@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# pre-commit — refuse to sign a commit whose user.email does not match any UID
+# on the configured signing key. Catches the offline-master-UID-expired
+# footgun where gpg silently falls back to the "wrong" UID for display.
+#
+# Installed via git init.templateDir; lives in ~/.config/git/templates/hooks/.
+
+set -e
+
+# A function rather than top-level exits, so hooks appended below this one
+# (e.g. by `bd init`) still run when the check passes.
+check_signing_uid() {
+  if ! git config --get commit.gpgsign | grep -qE '^(true|1)$'; then
+    return 0
+  fi
+
+  email=$(git config --get user.email || true)
+  signingkey=$(git config --get user.signingkey || true)
+
+  if [ -z "$email" ] || [ -z "$signingkey" ]; then
+    return 0
+  fi
+
+  key_ref=${signingkey%!}
+  matched_uid=$(gpg --list-keys --with-colons "$key_ref" 2>/dev/null \
+    | awk -F: -v e="$email" 'tolower($1)=="uid" && index(tolower($10), tolower(e)) { print $10; exit }')
+
+  if [ -z "$matched_uid" ]; then
+    cat >&2 <<EOF
+✗ pre-commit blocked: signing-key UID mismatch.
+
+  user.email      : $email
+  user.signingkey : $signingkey
+  primary key UIDs:
+EOF
+    gpg --list-keys --with-colons "$key_ref" 2>/dev/null \
+      | awk -F: '$1=="uid" { print "    - " $10 }' >&2
+    cat >&2 <<EOF
+
+  No UID on this key contains "$email".
+  Either fix user.email / user.signingkey, or attach a matching UID to the key.
+EOF
+    return 1
+  fi
+  return 0
+}
+
+check_signing_uid || exit 1

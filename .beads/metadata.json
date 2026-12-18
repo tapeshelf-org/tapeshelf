@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "tapeshelf",
+  "project_id": "964c2fb1-2621-4534-b282-2f8652a9b218"
+}
