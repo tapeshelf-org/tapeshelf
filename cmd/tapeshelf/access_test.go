@@ -21,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -65,7 +66,7 @@ func newInstance(t *testing.T, environ ...string) *instance {
 	i.app.UseSettings(current)
 	i.app.UseStorage(storage.New(storage.Config{Root: t.TempDir(), Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus}), current.Get)
 	gate := access.NewGate(current.Get, i.app.CallerWithToken, cfg.Hosts.Value)
-	i.handler = handler(gate, web.Routes(log, i.app, bus, sim), api.New(log, i.app, bus))
+	i.handler = server.Handler(gate, web.Routes(log, i.app, bus, sim), api.New(log, i.app, bus))
 	return i
 }
 

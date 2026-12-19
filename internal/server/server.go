@@ -1,0 +1,161 @@
+// Package server puts the application together and runs it: the wiring of every
+// package, and nothing else. cmd/tapeshelf runs it with what the computer has, and
+// the scenarios of test/e2e with simulated drives and the fake clock. So it starts
+// no process and opens no connection. Whoever calls Run does that.
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+)
+
+// Options are what differs between the program and a test.
+type Options struct {
+	Log      *slog.Logger
+	Config   *config.Config
+	Store    *store.Store // stays open when Run returns
+	Listener net.Listener // Run closes it
+	Versions app.Versions
+	// Drives finds the tape drives. nil means that there are none.
+	Drives drives.Source
+	// Simulator adds the pages for developers. nil leaves them out.
+	Simulator *simulator.Simulator
+}
+
+// Run serves until ctx ends, and returns when everything that it has started has
+// stopped. Only then may the store be closed.
+func Run(ctx context.Context, o Options) error {
+	log, cfg, st, ln := o.Log, o.Config, o.Store, o.Listener
+	// Start-up fails before ln has an owner.
+	fail := func(err error) error { return errors.Join(err, ln.Close()) }
+	current, err := settings.Open(ctx, cfg, st)
+	if err != nil {
+		return fail(err)
+	}
+	atStart, err := current.Get(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	access.Announce(log, atStart.Access)
+	// Everything in the process that changes something publishes it here.
+	bus := events.New()
+	// Before the jobs, because it deletes old copies of the catalog, and a job can
+	// make one.
+	backups, err := backup.Open(ctx, backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})
+	if err != nil {
+		return fail(err)
+	}
+	defer runUntilReturn(ctx, backups.Run)()
+	registry, err := drives.Open(ctx, log, st, bus, o.Drives)
+	if err != nil {
+		return fail(err)
+	}
+	tapes := library.New(st, bus, current)
+	registry.Recognize(tapes.Numbers)
+	defer runUntilReturn(ctx, registry.Run)()
+	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
+	jobs.Register(selftest.Name, selftest.New(registry))
+	if err := jobs.Start(ctx); err != nil {
+		return fail(err)
+	}
+	// The jobs and the HTTP server stop at the same time, when ctx ends.
+	defer jobs.Stop()
+
+	log.Info("listening", "addr", ln.Addr().String())
+	a := app.New(log, st, registry, jobs, o.Versions)
+	a.UseCatalog(catalog.New(st), backups)
+	a.UseSettings(current)
+	folders := storage.New(storage.Config{
+		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,
+	})
+	a.UseStorage(folders, current.Get)
+	collections := collection.New(st, bus, folders)
+	a.UseCollections(collections)
+	a.UseLibrary(tapes)
+	a.UseLabels(printing.New(st, tapes, current))
+	scanner := scan.New(scan.Config{
+		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Files: folders, Root: cfg.StorageDir.Value,
+		Nightly: scanTime(current), Busy: a.JobWithFiles,
+	})
+	a.UseScanner(scanner)
+	checked := make(chan struct{})
+	defer runUntilReturn(ctx, func(ctx context.Context) {
+		<-checked // a scan would make the mounts look slower than they are
+		scanner.Run(ctx)
+	})()
+	defer runUntilReturn(ctx, func(ctx context.Context) {
+		// In the background, because a share that does not answer takes a moment.
+		if err := a.FirstStorageCheck(ctx); err != nil && ctx.Err() == nil {
+			log.Error("cannot look at the storage folder", "err", err)
+		}
+		close(checked)
+		folders.Run(ctx)
+	})()
+	// A message that is under way does not delay the stop.
+	a.UseNotifier(notify.New(ctx, log, current.Get, cfg.Secrets))
+	gate := access.NewGate(current.Get, a.CallerWithToken, cfg.Hosts.Value)
+	return web.Serve(ctx, ln, Handler(gate, web.Routes(log, a, bus, o.Simulator), api.New(log, a, bus)))
+}
+
+// scanTime returns when the storage folder is scanned every day.
+func scanTime(current *settings.Service) func(context.Context) (*schedule.Daily, error) {
+	return func(ctx context.Context) (*schedule.Daily, error) {
+		s, err := current.Get(ctx)
+		if err != nil || s.Scan.At.Value == config.Off {
+			return nil, err
+		}
+		at, err := time.Parse("15:04", s.Scan.At.Value) // its check has accepted it
+		return &schedule.Daily{Hour: at.Hour(), Minute: at.Minute()}, err
+	}
+}
+
+// runUntilReturn starts run in the background. The returned function stops it and
+// waits for its end.
+func runUntilReturn(ctx context.Context, run func(context.Context)) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		run(ctx)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// Handler combines the user interface and the API into one handler, behind gate.
+func Handler(gate *access.Gate, ui *web.Mux, api *api.API) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/", ui)
+	mux.Handle("/api/", api)
+	mux.Handle("/healthz", api)
+	return requestid.Middleware(gate.Middleware(mux))
+}

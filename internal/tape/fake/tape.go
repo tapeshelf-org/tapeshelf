@@ -83,6 +83,9 @@ type entry struct {
 // blockSize is how much of a file goes into one block of the simulated tape.
 const blockSize = 1024
 
+// dataPartition has the files, as with LTFS. The other one has only the index.
+const dataPartition = "b"
+
 // firstBlock comes after the labels that LTFS writes first.
 const firstBlock = 5
 
@@ -98,6 +101,59 @@ func (t *Tape) ID() string { return t.id }
 // that ignores case, such as the one of macOS, of two files whose names differ
 // only in case one is missing.
 func (t *Tape) FilesDir() string { return t.path("files") }
+
+// Files returns the files of the last sync in the order on the tape, as List does
+// after the next mount. It needs no drive and takes no time, so a test can look
+// at a tape at any moment.
+func (t *Tape) Files() ([]tape.File, error) {
+	t.shelf.mu.Lock()
+	defer t.shelf.mu.Unlock()
+	if t.meta.Content != tape.ContentVolume {
+		return nil, tape.ErrNoVolume
+	}
+	idx, err := t.readIndex()
+	if err != nil {
+		return nil, err
+	}
+	var files []tape.File
+	for _, e := range idx.Files {
+		f := tape.File{Path: e.Path, Size: e.Size, ModTime: e.ModTime}
+		if e.Size > 0 {
+			f.Position = tape.Position{Partition: dataPartition, Block: e.Block}
+		}
+		files = append(files, f)
+	}
+	return files, nil
+}
+
+// ReadFile returns the content of one of Files, with its damage, as the drive
+// would read it.
+func (t *Tape) ReadFile(path string) ([]byte, error) {
+	t.shelf.mu.Lock()
+	defer t.shelf.mu.Unlock()
+	idx, err := t.readIndex()
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(idx.Files, func(e entry) bool { return e.Path == path })
+	if i < 0 {
+		return nil, fmt.Errorf("%s: %w", path, fs.ErrNotExist)
+	}
+	content, err := os.ReadFile(t.dataPath(idx.Files[i].Data))
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range t.meta.Damage {
+		switch {
+		case d.Data != idx.Files[i].Data || d.Offset >= int64(len(content)):
+		case d.Flip:
+			content[d.Offset] ^= 0xff
+		default:
+			return nil, fmt.Errorf("%s: %w", path, tape.ErrMedia)
+		}
+	}
+	return content, nil
+}
 
 // TapeState is what a person could know about a tape.
 type TapeState struct {

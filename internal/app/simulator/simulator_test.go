@@ -50,6 +50,7 @@ func TestEveryFaultCanBeTriggered(t *testing.T) {
 		"Tape.MakeUnreadable": "FailTape", "Tape.Corrupt": "FailTape", "Tape.ClearFaults": "FailTape",
 		"Tape.ID": "State", "Tape.State": "State",
 		"Tape.FilesDir": "for a look at the files, not a fault",
+		"Tape.Files":    "the same for tests", "Tape.ReadFile": "the same for tests",
 	}
 	application := reflect.TypeFor[tape.Drive]()
 	for prefix, of := range map[string]reflect.Type{"Drive.": reflect.TypeFor[*fake.Drive](), "Tape.": reflect.TypeFor[*fake.Tape]()} {

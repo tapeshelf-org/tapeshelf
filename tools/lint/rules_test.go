@@ -128,6 +128,13 @@ func TestImportDirections(t *testing.T) {
 		{"test/e2e", "internal/api", yes, yes},
 		{"tools/scsiredact", "internal/tape/scsi", yes, yes},
 		{"test/e2e", "cmd/tapeshelf", no, no},
+		{"test/e2e", "internal/server", yes, yes},
+		{"cmd/tapeshelf", "internal/server", yes, yes},
+		{"internal/server", "internal/web", yes, yes},
+		{"internal/server", "internal/lab", no, no},
+		{"internal/server", "internal/store/gen", no, no},
+		{"internal/web", "internal/server", no, no},
+		{"internal/app", "internal/server", no, no},
 	}
 	for _, tt := range tests {
 		if problem := importProblem(tt.from, tt.to, false); (problem == "") != tt.code {

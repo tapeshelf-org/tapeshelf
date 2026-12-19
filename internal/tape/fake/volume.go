@@ -109,7 +109,7 @@ func (v *volume) Stat(path string) (tape.File, error) {
 func (v *volume) file(e entry) tape.File {
 	f := tape.File{Path: e.Path, Size: e.Size, ModTime: e.ModTime}
 	if e.Size > 0 && e.Data < v.synced {
-		f.Position = tape.Position{Partition: "b", Block: e.Block}
+		f.Position = tape.Position{Partition: dataPartition, Block: e.Block}
 	}
 	return f
 }

@@ -65,7 +65,7 @@ All limits are in `test/budget.yml`. `make ci` fails when one is exceeded, even 
 | whole suite, budget | 12 minutes | fails; the message names the slowest packages |
 | whole suite, ceiling | 15 minutes | all processes are killed and the run fails |
 | one Go package | 90 seconds | fails; a hung test is stopped and prints its goroutines |
-| browser tier | 2 minutes | the tier is killed and fails |
+| `e2e` and `browser` tier | 2 minutes each | the tier is killed and fails |
 
 Rules:
 
@@ -108,7 +108,7 @@ func TestRetriesEvery15Minutes(t *testing.T) {
 | `lint` | `make lint-tools`: the standard tools of `make lint` |
 | `rules` | `make lint-rules`: the rules of this project, the rest of `make lint` |
 | `unit` | unit and golden tests: every Go package that no other tier names |
-| `e2e` | `test/e2e`: whole jobs on the fake drive |
+| `e2e` | `test/e2e`: whole jobs on the fake drive; see "Scenarios" |
 | `browser` | `test/browser`: behaviour that needs a real browser; see "Browser tests" |
 
 Gating tests run with the race detector, because workers, the scheduler, the scanner and SSE share state, and no assertion finds a data race reliably. It makes tests several times slower and adds one second to every package; the budget counts that. `make test` uses it too, so a failure in `make ci` can be repeated there. Extended tiers run without it, because some of them measure speed.
@@ -143,7 +143,8 @@ Packages are organised by domain, not by layer. These exist today:
 
 | Path | Contains |
 | --- | --- |
-| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, app, server, signals); the subcommands `version`, `healthcheck` and `lab`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
+| `cmd/tapeshelf` | `main.go`: what the program has and a test has not (signals, the network, the store, the installed programs, the simulated drive), then `server.Run`; the subcommands `version`, `healthcheck` and `lab`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
+| `internal/server` | the wiring: `Run` creates every part of the application, connects them, and stops them in the right order. The program and `test/e2e` use it, so a new part goes there |
 | `internal/app` | use cases: the only thing `web` and `api` call. `errors.go` says what the user may know about an error |
 | `internal/app/fixture` | the sample data of the mockups, in place of `app.App` for golden tests and `make screenshots`. So far for the page Jobs |
 | `internal/app/simulator` | the simulated drive and its tapes for `/dev/drive`: what a person does with the hardware, and the faults |
@@ -192,6 +193,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `test/browser` | the `browser` tier, and the helpers for its tests in `browser_test.go` |
 | `test/browser/chromium` | starts the browser, opens tabs and records their problems. Only tests and tools import it, and chromedp |
 | `test/browser/screenshots` | the list of screens for `make screenshots`, and the page that compares them with the mockups |
+| `test/e2e` | the `e2e` tier: scenarios with the whole application, simulated drives and the fake clock. See "Scenarios" |
 | `test/golden` | the golden test harness and the expected HTML |
 | `test/image` | the `image` tier: builds the production image and runs it with `compose.yml` |
 | `tools/screenshots` | the command behind `make screenshots` |
@@ -212,7 +214,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/notify` | also quiet hours and the weekly summary |
 | `internal/web/...` | the areas `home`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
-| `test/` | `e2e/` (whole jobs on the fake drive), `vm/` (mhvtl) |
+| `test/` | `vm/` (mhvtl) |
 
 ### Import directions
 
@@ -227,7 +229,8 @@ web, api  →  app  →  domains  →  settings  →  store
 - `pipeline` is a domain that may import only `tape` and `config`, because it must not know about jobs or the catalog.
 - `lab` is outside too. It uses `tape` and its subpackages, and only `cmd/tapeshelf` imports it.
 - Only `store` touches SQL. Rows from `store/gen` stay in `store`, `settings` and the domains.
-- `cmd/tapeshelf` wires everything together, so it may import any package. Nothing imports it.
+- `server` wires everything together, so it may import every package except `lab` and `store/gen`. Only `cmd/tapeshelf` and the packages under `test/` import it.
+- `cmd/tapeshelf` may import any package. Nothing imports it.
 - Tests may import everything to the right, to set up what they test, and the packages under `test/`. Only `store/gen` stays forbidden under `web`.
 
 `make lint` checks this. `web` and `api` may use types and constants of a domain, because `app` returns them, but no functions. Packages on the same place, such as two domains, may import each other, and a package below another one, such as `tape/scsi`, has its place. A new package directly under `internal` or `internal/web` fails the check until somebody decides what it may import: add it to the package map and to `groups` in `tools/lint/imports.go`.
@@ -243,7 +246,7 @@ A setting gets its value from the environment, else from the user interface, els
 | `cfg.DataDir.Value`, `cfg.StorageDir.Value`, … | what cannot change while the process runs |
 | `cfg.Secrets.NtfyToken.Reveal()` | a secret, only where it is sent to its service |
 
-`settings` in the table is the `*settings.Service` from `main.go`. In tests, use `config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir(), …})` with `storetest.New(t)`.
+`settings` in the table is the `*settings.Service` from `server.Run`. In tests, use `config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir(), …})` with `storetest.New(t)`.
 
 ### Add a setting
 
@@ -363,7 +366,7 @@ A button or an endpoint that starts long work has a method of `app` that calls `
 A kind is a type with the five methods of `job.Kind`, in the package of its domain, or in one below it if it needs several files. There are two examples: `volumes` in `internal/job/volumes_test.go` is small, with several tapes, a pause and a power cut. `internal/tape/selftest` is a real one, and shows how to treat a tape that somebody may have changed.
 
 1. Write the kind and its tests.
-2. Register it in `main.go`, before `jobs.Start`, under its name in the API: `jobs.Register(selftest.Name, selftest.New(registry))`.
+2. Register it in `server.Run`, before `jobs.Start`, under its name in the API: `jobs.Register(selftest.Name, selftest.New(registry))`.
 3. Add a method to `app` for its button, such as `TestDrive`, which calls `QueueJob`. If that endpoint needs another scope than `queue`, add the kind to `kindScopes` in `internal/app/jobs.go`, because `POST /jobs` creates every kind.
 4. Describe its parameters in `docs/api.md`, and in `openapi.yaml` under `POST /api/v1/jobs`. The handler needs no change.
 
@@ -436,6 +439,48 @@ Run the engine on the fake clock with `storetest.New(t)`, a fake drive in a `job
 SQLite is about 20 times slower under the race detector: a query takes a millisecond, and opening a store takes 50 to 100. So do not ask for the state of a job every second, but wait for `events.JobUpdated`, and give a simulated drive a `Speed` of 10 or more if the test does not measure time. Otherwise the engine also looks at its queue hundreds of times. `follow` and `with` in `internal/tape/selftest/rig_test.go` show both.
 
 A kind that formats or erases also needs a wrapper around the fake drive that checks every `Format` and `Erase`, and tests with a foreign tape and with interruptions at every moment. `internal/tape/selftest/rig_test.go` has both.
+
+These tests are for the cases of one kind. What a kind does together with the rest of the application, such as the scanner, the catalog and the API, belongs into a scenario.
+
+### Scenarios
+
+A scenario in `test/e2e` runs the whole application, as `cmd/tapeshelf` does, with simulated drives, a NAS folder and a data directory of its own, on the fake clock. It does what a user does:
+
+```go
+func TestJobGoesOnAfterAPowerCut(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 3)
+		s.collect("Games", collection.Archive, "games")
+		s.scan() // the files wait for a tape now
+		s.insert(s.blank())
+		job := s.drive.test()
+		s.wait(job, "write")
+		s.cutPower()
+		s.wait(job, "done")
+	})
+}
+```
+
+A job that writes a collection ends with `s.checkTapes()`.
+
+| Call | What happens |
+| --- | --- |
+| `s.nas.games`, `photos`, `projects`, `write` | files on the NAS: an archive with small files, photos, a tree for snapshots, one file. `s.nas.path` is for `os.Rename` and `os.Remove` |
+| `s.collect`, `s.scan`, `s.queue(kind, object{…})`, `s.tell(job, "pause")` | what a user or a script does, through the API. For everything else there are `get[T]` and `send[T]`, with the structs of `internal/api` |
+| `s.blank()`, `s.tape(options)`, `s.insert(tape)`, `s.drives[1].insert(tape)`, `s.drive.eject()` | what a person does with tapes. A blank tape has 10 MB |
+| `s.wait(job, "write")`, `s.waitUntil(job, what, func)` | waits for a state, for the beginning of a step, or for anything else in the job |
+| `s.pass(time.Hour)` | lets time pass |
+| `s.restart()` | stops the application as `docker stop` does, and starts it again |
+| `s.cutPower()` | cuts the power of the server and of all drives now, and starts everything again |
+| `s.drive.PowerOffAtSync(2, fake.AfterIndex)`, then `s.awaitPowerCut()` | the same at a moment inside a write or a sync. All faults of `internal/tape/fake` are there |
+| `s.checkTapes()` | compares the tapes with the catalog, file by file. Its comment says what it finds |
+
+- After a power cut, the next process has the transactions that were committed and the files of the last sync. Nothing that the old process does after that moment counts.
+- `play` runs the scenario in parallel with the others, so do not call `t.Parallel`. Use the `t` that the function gets, not the one outside.
+- A failed scenario prints all jobs with their steps and logs, the drives, the files on the tapes and the end of the log of the server.
+- A scenario takes less than a second. What costs time is the number of queries, not the fake time itself: the application looks at its drives every two seconds, so an hour of waiting is 1,800 rounds. Drives are 100 times as fast as real ones; `setup{speed: 1000}` makes them faster.
+- Do not test here what a test of one package can show. The whole tier has two minutes.
+- The second drive of `setup{drives: 2}` is accepted from the beginning, because the API cannot do that yet.
 
 ## Notifications
 
@@ -568,7 +613,7 @@ The settings of a kind are one JSON value in `collections.settings`, because onl
 
 ### Scans
 
-`main.go` creates one `scan.Scanner`, and `app` has `Scan`, `StartScan` and `CancelScan`.
+`server.Run` creates one `scan.Scanner`, and `app` has `Scan`, `StartScan` and `CancelScan`.
 
 - **What follows a scan** subscribes to `events.ScanDone`. `scan_id` of a file is the scan that found its last change, so `files.scan_id = scans.id` finds what is new, changed, back or gone. Files of which only the hash was filled in later do not count.
 - **Folders outside of collections** have no files in the catalog. `catalog.FolderStats` has their totals by age, size and extension, down to the third level. Suggestions are made from that.

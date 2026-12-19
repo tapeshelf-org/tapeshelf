@@ -89,8 +89,9 @@ Every step and every written file is committed to SQLite only after an LTFS inde
 The core is organised by domain, not by layer: with `models/`, `services/`, `repositories/` every change touches three directories. The dependency direction is enforced: `web` and `api` → `app` → domains → `store`.
 
 ```
-cmd/tapeshelf/main.go          # wiring only: config, db, drives, server
+cmd/tapeshelf/main.go          # config, db, listener, signals; then server.Run
 internal/
+  server/                      # the wiring of everything, for the program and for test/e2e
   config/                      # env parsing; every field carries Source (env|ui|default)
   settings/                    # merges env, UI-owned values and defaults
   store/                       # the only package that touches SQL

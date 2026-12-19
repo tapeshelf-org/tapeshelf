@@ -37,7 +37,7 @@ gating:
   # Whole jobs on the fake drive.
   - name: e2e
     packages: [./test/e2e/...]
-    no_checks_yet: true
+    limit: 2m
   # Behaviour that needs a real browser.
   - name: browser
     packages: [./test/browser/...]

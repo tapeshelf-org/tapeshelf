@@ -36,13 +36,22 @@ var template = sync.OnceValues(func() ([]byte, error) {
 // the test ends.
 func New(t testing.TB) *store.Store {
 	t.Helper()
-	content, err := template()
-	if err != nil {
-		t.Fatalf("create the template database: %v", err)
-	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, store.FileName), content, 0o600); err != nil {
-		t.Fatal(err)
+	return Open(t, t.TempDir())
+}
+
+// Open returns the store in the data directory of a whole application. If there is
+// none, it is like New. It is closed when the test ends, if not before.
+func Open(t testing.TB, dir string) *store.Store {
+	t.Helper()
+	name := filepath.Join(dir, store.FileName)
+	if _, err := os.Stat(name); errors.Is(err, fs.ErrNotExist) {
+		content, err := template()
+		if err != nil {
+			t.Fatalf("create the template database: %v", err)
+		}
+		if err := os.WriteFile(name, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return open(t, dir)
 }

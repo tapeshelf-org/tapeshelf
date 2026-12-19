@@ -1,0 +1,333 @@
+// Package e2e runs the whole application on simulated drives and the fake clock: a
+// scenario does what a user, a script or a power cut does, and looks at what is on
+// the tapes and in the catalog afterwards. "Scenarios" in AGENTS.md explains how to
+// write one.
+//
+// Everything in this package is for tests. This file has what a scenario says,
+// process_test.go starts and stops the application, nas_test.go makes files on the
+// NAS, tapes_test.go compares the tapes with the catalog, and report_test.go says
+// what there was when a scenario failed.
+package e2e
+
+import (
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+)
+
+const (
+	generation = tape.Generation(5)
+	// tapeSize is what a blank tape holds. Writing it takes three hours on a real
+	// drive, as for every simulated tape, and two minutes at the usual speed here.
+	tapeSize = 10_000_000
+	// patience is how long something may take on the fake clock before a scenario
+	// gives up. Waiting costs real time too: the application looks at its queue and
+	// its drives every few seconds.
+	patience = 30 * time.Minute
+)
+
+// setup is what a scenario begins with. The zero value is one drive and an instance
+// with the default settings.
+type setup struct {
+	drives int      // how many LTO-5 drives there are, at least 1
+	speed  float64  // how many times as fast as real ones they are. The default is 100
+	env    []string // more variables, such as "TAPESHELF_SCAN_AT=off"
+}
+
+// scenario is a home with a NAS, tape drives and a shelf of tapes, in which
+// tapeshelf runs. Its methods end the test when something does not work, so a
+// scenario has no errors to check.
+type scenario struct {
+	t     *testing.T
+	env   []string
+	shelf *fake.Shelf
+	// drive is the first of drives.
+	drive  *drive
+	drives []*drive
+	nas    *nas
+	// process is the application that runs now.
+	process *process
+	log     logBuffer
+}
+
+// drive is a tape drive with what a person does to it. The methods of fake.Drive
+// cause faults.
+type drive struct {
+	*fake.Drive
+	s  *scenario
+	id string
+}
+
+// play runs a scenario in parallel with the others. When it fails, the log has the
+// state of everything at that moment. f must use its own t: the one outside belongs
+// to another clock.
+func play(t *testing.T, with setup, f func(t *testing.T, s *scenario)) {
+	t.Helper()
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := open(t, with)
+		defer s.close()
+		f(t, s)
+	})
+}
+
+func open(t *testing.T, with setup) *scenario {
+	t.Helper()
+	dir := t.TempDir()
+	s := &scenario{t: t, env: with.env, nas: newNAS(t)}
+	var err error
+	s.shelf, err = fake.Open(filepath.Join(dir, "shelf"))
+	s.must(err)
+	if with.speed == 0 {
+		with.speed = 100
+	}
+	for n := range max(with.drives, 1) {
+		d := &drive{s: s, id: fmt.Sprintf("DRIVE%d", n+1)}
+		d.Drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: d.id, Generation: generation, Speed: with.speed})
+		s.must(err)
+		d.OnPowerOff(func() { s.process.losePower() })
+		s.drives = append(s.drives, d)
+	}
+	s.drive = s.drives[0]
+	first := newProcess(s, filepath.Join(dir, "run1"))
+	first.acceptDrives()
+	s.process = first
+	first.start()
+	// The registry finds the drives, and the first scan of the empty NAS is done.
+	s.pass(3 * time.Second)
+	for _, d := range get[[]api.Drive](s, "/api/v1/drives") {
+		if d.State != drives.StateIdle {
+			t.Fatalf("the drive %s is %s at the beginning", d.ID, d.State)
+		}
+	}
+	return s
+}
+
+// close also runs after a failure, which ends f early.
+func (s *scenario) close() {
+	if s.t.Failed() {
+		s.t.Log(s.report())
+	}
+	if err := s.process.stop(); err != nil {
+		s.t.Errorf("the server did not stop properly: %v", err)
+	}
+}
+
+func (s *scenario) must(err error) {
+	if err != nil {
+		s.t.Helper()
+		s.t.Fatal(err)
+	}
+}
+
+// pass lets time pass, and everything happen that is due.
+func (s *scenario) pass(d time.Duration) {
+	time.Sleep(d)
+	jobtest.Settle()
+}
+
+// blank puts a new tape with tapeSize on the shelf.
+func (s *scenario) blank() *fake.Tape {
+	s.t.Helper()
+	return s.tape(fake.TapeOptions{})
+}
+
+// tape puts another kind of tape on the shelf. It is for LTO-5 if options do not say
+// what it is.
+func (s *scenario) tape(options fake.TapeOptions) *fake.Tape {
+	s.t.Helper()
+	if options.Generation == 0 {
+		options.Generation = generation
+	}
+	if options.Capacity == 0 {
+		options.Capacity = tapeSize
+	}
+	t, err := s.shelf.AddTape(options)
+	s.must(err)
+	return t
+}
+
+// insert puts a tape into the first drive.
+func (s *scenario) insert(t *fake.Tape) {
+	s.t.Helper()
+	s.drive.insert(t)
+}
+
+// insert puts a tape into the drive, in place of one that was ejected.
+func (d *drive) insert(t *fake.Tape) {
+	d.s.t.Helper()
+	d.s.must(d.Insert(t))
+}
+
+// eject presses the button of the user interface, not the one of the drive.
+func (d *drive) eject() {
+	d.s.t.Helper()
+	send[struct{}](d.s, http.MethodPost, "/api/v1/drives/"+d.id+"/eject", nil)
+}
+
+// test starts the test of the drive.
+func (d *drive) test() int64 {
+	d.s.t.Helper()
+	return send[api.Job](d.s, http.MethodPost, "/api/v1/drives/"+d.id+"/test", nil).ID
+}
+
+// object is a JSON object in a request.
+type object map[string]any
+
+// queue adds a job of a kind with its parameters and returns its number.
+func (s *scenario) queue(kind string, params object) int64 {
+	s.t.Helper()
+	body := object{"kind": kind}
+	for name, value := range params {
+		body[name] = value
+	}
+	return send[api.Job](s, http.MethodPost, "/api/v1/jobs", body).ID
+}
+
+// tell asks for a change of a job: pause, resume, cancel, skip or run-now.
+func (s *scenario) tell(job int64, verb string) {
+	s.t.Helper()
+	send[api.Job](s, http.MethodPost, fmt.Sprintf("/api/v1/jobs/%d/%s", job, verb), nil)
+}
+
+func (s *scenario) job(id int64) api.Job {
+	s.t.Helper()
+	return get[api.Job](s, jobPath(id))
+}
+
+func jobPath(id int64) string { return fmt.Sprintf("/api/v1/jobs/%d", id) }
+
+// wait returns when a job has reached a state, such as "done", or has begun a step,
+// such as "write". It ends the test when the job cannot get there any more by
+// itself.
+func (s *scenario) wait(id int64, what string) api.Job {
+	s.t.Helper()
+	return s.waitUntil(id, what, func(j api.Job) bool {
+		for _, step := range j.Steps {
+			if step.Name == what && step.State != job.StepPending {
+				return true
+			}
+		}
+		return string(j.State) == what
+	})
+}
+
+// waitUntil is wait for anything else, such as the second tape of a job. what
+// describes it for the message of a failure. reached gets the job now and after each
+// change of it, also of its progress.
+func (s *scenario) waitUntil(id int64, what string, reached func(api.Job) bool) api.Job {
+	s.t.Helper()
+	j, err := s.follow(id, reached)
+	if err != nil {
+		s.t.Fatalf("job %d does not reach %q: %v\n%s", id, what, err, describeJob(j))
+	}
+	return j
+}
+
+func (s *scenario) follow(id int64, reached func(api.Job) bool) (last api.Job, err error) {
+	s.t.Helper()
+	found := false
+	err = s.watch(jobPath(id), []string{"job.updated", "job.progress"}, func(content []byte) (bool, error) {
+		j, err := decode[api.Job](content)
+		if err != nil || j.ID != id {
+			return false, err
+		}
+		last, found = j, reached(j)
+		switch {
+		case found:
+			return true, nil
+		case j.State == job.Paused, j.State == job.Stopped, j.State.Finished():
+			return false, fmt.Errorf("it is %s", j.State)
+		}
+		return false, nil
+	})
+	if err == nil {
+		// Whatever else the engine does at this moment is over too.
+		jobtest.Settle()
+	}
+	return last, err
+}
+
+// collect creates a collection of folders on the NAS and returns its id.
+func (s *scenario) collect(name string, kind collection.Kind, folders ...string) string {
+	s.t.Helper()
+	list := []object{}
+	for _, f := range folders {
+		list = append(list, object{"path": s.nas.path(f)})
+	}
+	return send[api.Collection](s, http.MethodPost, "/api/v1/collections", object{"name": name, "kind": kind, "folders": list}).ID
+}
+
+func (s *scenario) collection(id string) api.Collection {
+	s.t.Helper()
+	return get[api.Collection](s, "/api/v1/collections/"+id)
+}
+
+// scan compares the NAS with the catalog and returns when that is done and every
+// new file has its hash.
+func (s *scenario) scan() api.ScanStatus {
+	s.t.Helper()
+	send[api.ScanStatus](s, http.MethodPost, "/api/v1/scan", object{})
+	var status api.ScanStatus
+	err := s.watch("/api/v1/scan", []string{"scan.done", "scan.progress"}, func(content []byte) (done bool, err error) {
+		status, err = decode[api.ScanStatus](content)
+		return status.State == "idle" && status.Result != nil, err
+	})
+	if err != nil {
+		s.t.Fatalf("the scan does not end: %v\n%+v", err, status)
+	}
+	jobtest.Settle()
+	return status
+}
+
+// restart stops the application as "docker stop" does and starts it again on the
+// same data. The drives stay on.
+func (s *scenario) restart() {
+	s.t.Helper()
+	if err := s.process.stop(); err != nil {
+		s.t.Fatalf("the server did not stop properly: %v", err)
+	}
+	s.process = newProcess(s, s.process.dir)
+	s.process.start()
+}
+
+// cutPower turns off the whole house for a minute, wherever the application is at
+// this moment. Then the drives and the application start again, with what was
+// committed or synced.
+func (s *scenario) cutPower() {
+	s.t.Helper()
+	s.process.losePower()
+	s.awaitPowerCut()
+}
+
+// awaitPowerCut does the same at the moment for which a drive was prepared, with
+// PowerOffAfter or PowerOffAtSync. It waits until then.
+func (s *scenario) awaitPowerCut() {
+	s.t.Helper()
+	old := s.process
+	select {
+	case <-old.power.Done():
+	case <-time.After(patience):
+		s.t.Fatal("no drive has cut the power; prepare one before the job gets there")
+	}
+	old.stop() // it has lost everything, so what it says does not matter
+	s.must(old.afterCut)
+	s.pass(time.Minute)
+	for _, d := range s.drives {
+		d.CrashApp()
+		d.PowerOn()
+	}
+	s.process = newProcess(s, old.next())
+	s.process.start()
+}

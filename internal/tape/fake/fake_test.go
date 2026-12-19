@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -690,6 +691,41 @@ func TestDamagedFiles(t *testing.T) {
 		must(t, c.ClearFaults())
 		_, err = readFile(t, v, "fine")
 		must(t, err)
+		must(t, v.Unmount())
+	})
+}
+
+// A test can look at a tape without the drive, and sees what the drive would read.
+func TestLookAtATapeWithoutADrive(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
+		blank, err := s.AddTape(TapeOptions{Generation: 5})
+		must(t, err)
+		_, err = blank.Files()
+		wantError(t, "the files of a blank tape", err, tape.ErrNoVolume)
+
+		c, v := insertVolume(t, s, d)
+		for path, size := range map[string]int{"a/fine": 2000, "a/empty": 0, "a/flipped": 2000, "a/unreadable": 2000} {
+			must(t, writeFile(t.Context(), v, path, data(size)))
+		}
+		must(t, v.Sync())
+		want, err := v.List(t.Context())
+		must(t, err)
+		must(t, writeFile(t.Context(), v, "late", data(10))) // not synced
+		if got, err := c.Files(); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("the tape has %+v, %v, and List says %+v", got, err, want)
+		}
+
+		must(t, c.Corrupt("a/flipped", 500))
+		must(t, c.MakeUnreadable("a/unreadable", 1000))
+		for _, f := range want {
+			got, err := c.ReadFile(f.Path)
+			read, readErr := readFile(t, v, f.Path)
+			if (err == nil) != (readErr == nil) || err == nil && !bytes.Equal(got, read) {
+				t.Errorf("%s: %d bytes, %v, and the drive reads %d bytes, %v", f.Path, len(got), err, len(read), readErr)
+			}
+		}
+		_, err = c.ReadFile("late")
+		wantError(t, "a file that was not synced", err, fs.ErrNotExist)
 		must(t, v.Unmount())
 	})
 }
