@@ -5,6 +5,7 @@ import "github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 // table has every endpoint, in the order of docs/api.md.
 func (a *API) table() []route {
 	return []route{
+		{on: "POST /api/v1/settings/notifications/test", scope: access.Admin, do: a.testNotification},
 		{on: "GET /api/v1/tokens", scope: access.Admin, do: a.listTokens},
 		{on: "POST /api/v1/tokens", scope: access.Admin, do: a.createToken},
 		{on: "DELETE /api/v1/tokens/{id}", scope: access.Admin, do: a.revokeToken},

@@ -18,7 +18,7 @@ Library facts were checked on the web on 2026-12-18. Items marked *to verify* we
 | MAM, TapeAlert, serials | native `SG_IO` ioctls via `golang.org/x/sys/unix` (READ ATTRIBUTE, LOG SENSE 0x2E, INQUIRY) | about 300 lines of own code |
 | Previews | `exiftool` (embedded JPEG from RAW, EXIF), `vipsthumbnail`, `ffmpeg` for video frames, all subprocesses | licences *to verify* |
 | Label PDF | [signintech/gopdf](https://github.com/signintech/gopdf), bars and QR modules drawn as vector rectangles; QR matrix from boombuler/barcode | gopdf MIT; boombuler *to verify* |
-| Notifications | [nicholas-fedor/shoutrrr](https://github.com/nicholas-fedor/shoutrrr) as a library | MIT |
+| Notifications | [nicholas-fedor/shoutrrr](https://github.com/nicholas-fedor/shoutrrr) as a library for ntfy and the extra URLs; own code on `net/smtp` for email | MIT, v0.18.0; see [dependencies.md](dependencies.md) |
 | API contract tests | [santhosh-tekuri/jsonschema](https://github.com/santhosh-tekuri/jsonschema), in tests only | Apache-2.0, v6.0.3 |
 | Browser tests | [chromedp](https://github.com/chromedp/chromedp) with the Chrome or Chromium of the machine; only in tests and tools, never in the server | MIT, v0.24.8 |
 | Container | multi-stage build: LTFS compiled from source, runtime `debian:stable-slim` | needs `/dev/fuse`, `SYS_ADMIN`, device cgroup rules, and no AppArmor profile that forbids mounts |
@@ -113,7 +113,7 @@ internal/
     tapetest/                  # conformance suite for every implementation
   preview/                     # exiftool / vipsthumbnail / ffmpeg, previews DB
   label/                       # sheet layout -> SVG and PDF from one function
-  notify/                      # shoutrrr, quiet hours, weekly summary
+  notify/                      # ntfy, email, shoutrrr, quiet hours, weekly summary
   events/                      # in-process bus (job progress, tape inserted)
   eventstream/                 # what the streams for pages and for scripts share
   app/                         # use cases: the ONLY thing web and api call

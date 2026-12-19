@@ -13,6 +13,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
@@ -26,6 +27,7 @@ type App struct {
 	drives   *drives.Registry
 	jobs     *job.Engine
 	tokens   *token.Tokens
+	notifier *notify.Notifier
 }
 
 // New returns the application on top of st. The caller starts and stops the
@@ -33,6 +35,9 @@ type App struct {
 func New(log *slog.Logger, st *store.Store, registry *drives.Registry, jobs *job.Engine, versions Versions) *App {
 	return &App{versions: versions, keys: idempotency.New(log, st), drives: registry, jobs: jobs, tokens: token.New(log, st)}
 }
+
+// UseNotifier sets what TestNotification uses. Call it before anything else.
+func (a *App) UseNotifier(n *notify.Notifier) { a.notifier = n }
 
 // Versions are the versions of the installed programs.
 type Versions struct {

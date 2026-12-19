@@ -466,6 +466,14 @@ data:           {"name":"verify","state":"pending"},{"name":"finalize","state":"
 data:  "progress":{"done_bytes":64424509440,"total_bytes":103079215104,"rate_bytes_per_second":113246208,"eta_seconds":341}}
 ```
 
+`POST /api/v1/settings/notifications/test` with `{"channel": "ntfy"}`:
+
+```json
+{"ok": false, "detail": "ntfy.sh has refused the connection. Check the port, and whether the service is running."}
+```
+
+The message goes to the address in the settings, and a request cannot name another one. So a token with the scope `admin` cannot use it to reach other addresses in the home network, unless it changes the settings first. The answer is `200` also when the message did not get through, or when the channel is not set up; `detail` then says what to check. It is for people and never has a secret in it. `ok` means that every service of the channel has accepted the message, not that it has arrived. The answer takes up to 15 seconds.
+
 Error `409`:
 
 ```json

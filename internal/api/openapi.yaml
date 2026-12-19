@@ -35,6 +35,44 @@ paths:
                   ok: { const: true }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/settings/notifications/test:
+    post:
+      operationId: testNotification
+      security: [{ token: [admin] }]
+      summary: Sends a test message through one channel.
+      description: |
+        The message goes to the address in the settings. A request cannot name
+        another one. The answer takes up to 15 seconds.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel]
+              properties:
+                channel:
+                  type: string
+                  enum: [ntfy, email, extra]
+                  description: "`extra` means every service in TAPESHELF_NOTIFY_URLS."
+      responses:
+        "200":
+          description: The result, also when the message did not get through.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, detail]
+                properties:
+                  ok: { type: boolean, description: "Whether every service of the channel has accepted the message. That does not mean that it arrived." }
+                  detail:
+                    type: string
+                    description: One or more sentences for a person - what answered, and what to check after a failure. Never a secret.
+                    examples: [ntfy.sh has refused the connection. Check the port, and whether the service is running.]
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/tokens:
     get:
       operationId: listTokens

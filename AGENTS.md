@@ -158,6 +158,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
 | `internal/eventstream` | what `/events` and `/api/v1/events` share: continuing after `Last-Event-ID`, heartbeats, the check of access, slow clients, the end of the server |
 | `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind and a list of drives for tests |
+| `internal/notify` | sends a message through ntfy, by email or to a service of shoutrrr; `explain.go` has a sentence for each kind of failure; `notifytest/` records messages in tests. See "Notifications" |
 | `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
@@ -202,7 +203,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/label` | one layout function that produces SVG and PDF |
-| `internal/notify` | notifications, quiet hours, weekly summary |
+| `internal/notify` | also quiet hours and the weekly summary |
 | `internal/web/...` | the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
 | `test/` | `e2e/` (whole jobs on the fake drive), `vm/` (mhvtl) |
 
@@ -425,6 +426,14 @@ Rules:
 Run the engine on the fake clock with `storetest.New(t)`, a fake drive in a `jobtest.Drives`, and `events.New()`. `jobtest.Drives` answers at once; `internal/job/registry_test.go` shows how to use the real registry instead. Wait with `jobtest.Settle()` and not with `synctest.Wait()`, which can return while SQLite sleeps for a moment between two tries. `storetest.AfterCrash(t, st)` returns the database as the next process would find it; start a second engine on it. `drive.OnPowerOff` is the place to call it for a power cut in the middle of a sync.
 
 A kind that formats or erases also needs a wrapper around the fake drive that checks every `Format` and `Erase`, and tests with a foreign tape and with interruptions at every moment. `internal/tape/selftest/rig_test.go` has both.
+
+## Notifications
+
+Code that tells the user something takes a `notify.Sender` and gives it a `notify.Message` with a title, a text, a priority and a link. It names the channels and gets a result for each one. In tests, use `notifytest.Recorder`.
+
+- `Send` returns after 15 seconds at the latest. Do not call it in a transaction or in the worker of a drive.
+- `internal/notify` has no text of another error in a result or in the log, because such texts contain addresses with tokens. A new kind of failure gets its own sentence in `explain.go`. Never log an error from shoutrrr or from a request to a service.
+- Every HTTP service of shoutrrr uses the transport in `shoutrrr.go`, which has the time limit and follows no redirect. `TestEveryServiceOfShoutrrr` fails when an upgrade brings a service that does not, or one without a URL in the test.
 
 ## Database
 

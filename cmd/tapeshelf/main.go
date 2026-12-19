@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/lab"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -125,6 +126,8 @@ func run(environ []string, logOutput io.Writer) error {
 
 		log.Info("listening", "addr", ln.Addr().String())
 		a := app.New(log, st, registry, jobs, app.Versions{Tapeshelf: buildVersion(), LTFS: installed})
+		// A message that is under way does not delay the stop.
+		a.UseNotifier(notify.New(ctx, log, current.Get, cfg.Secrets))
 		gate := access.NewGate(current.Get, a.CallerWithToken, cfg.Hosts.Value)
 		return web.Serve(ctx, ln, handler(gate, web.Routes(log, a, bus, sim), api.New(log, a)))
 	}, st)

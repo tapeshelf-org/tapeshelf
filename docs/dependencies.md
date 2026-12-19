@@ -1,11 +1,20 @@
 # Dependencies
 
-What tapeshelf uses from others. Only the scripts of the user interface are listed so far; task `tapeshelf-qft.9` adds the rest.
+What tapeshelf uses from others. Only the scripts of the user interface and shoutrrr are listed so far; task `tapeshelf-qft.9` adds the rest.
 
 | Name | Version | Licence | How it is used | In the image | Checked |
 | --- | --- | --- | --- | --- | --- |
 | [htmx](https://github.com/bigskysoftware/htmx) | 4.0.2, npm package `htmx.org` | 0BSD (Zero-Clause BSD), text in `internal/web/static/htmax-LICENSE.txt` | `htmax.min.js` on every page: htmx and eleven extensions, of which only `hx-sse` is turned on. `make lint` also runs the upgrade check of the package | `internal/web/static/htmax.min.js`, embedded in the binary | 2026-12-19 |
 | [SortableJS](https://github.com/SortableJS/Sortable) | 1.15.7, npm package `sortablejs` | MIT, text in `internal/web/static/sortable-LICENSE.txt` | dragging in `ui.SortableList` | `internal/web/static/sortable.min.js`, embedded in the binary | 2026-12-19 |
+| [shoutrrr](https://github.com/nicholas-fedor/shoutrrr) | 0.18.0, the fork of nicholas-fedor | MIT | `internal/notify` sends to ntfy and to the services in `TAPESHELF_NOTIFY_URLS` | compiled into the binary, with `paho.golang`, `gorilla/websocket`, `go-colorable`, `go-isatty` and `golang.org/x/net`, `sys` and `term` | 2026-12-19 |
+
+## shoutrrr
+
+- The original, `containrrr/shoutrrr`, has had no release since 2023, so we use the fork.
+- 0.18.0 is the last version for Go 1.26. Later ones need Go 1.27.
+- This version cannot be cancelled, puts URLs with tokens into its errors, and follows redirects. `internal/notify` gives it an HTTP transport that takes care of that, and shows none of its errors. Versions from 0.22 on can be cancelled; look at what is still needed when you upgrade.
+- Two services do not use that transport: `smtp://` and `mqtt://` among the extra URLs. A message to them is given up after 15 seconds, but its connection can stay until the server closes it. There is never more than one for each URL.
+- Email in `TAPESHELF_SMTP_URL` does not use shoutrrr. Its `smtp` service has no time limit after it is connected, sends without encryption when the server offers none, and sends no `Message-ID`.
 
 ## Vendored files
 

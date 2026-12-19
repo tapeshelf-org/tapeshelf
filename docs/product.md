@@ -150,6 +150,15 @@ All environment variables:
 - The last seven belong to the process and are not in Settings. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
 - shoutrrr URLs usually contain a token, so all of them are treated as secrets: they are never stored in the catalog, and the UI and the API show only the service, such as `gotify://…`.
 
+**How messages are sent**
+
+- Every channel and every extra service gets its message by itself, within 15 seconds. One that does not answer does not hold up the others.
+- `smtps://` encrypts from the start, on port 465 if the address has none. `smtp://` uses port 587, and encrypts with STARTTLS if the server offers it. The password is never sent without encryption. A server without encryption works only without a user.
+- Mail comes from the user in `TAPESHELF_SMTP_URL` if that is an email address, and otherwise from the address in `TAPESHELF_MAIL_TO`.
+- An ntfy token goes unencrypted over the network if the address begins with `http://`.
+- Redirects are not followed, so that a token does not get to another server. Set the final address.
+- For a server with a certificate of your own authority, put the certificate of the authority into a directory as a PEM file, mount the directory into the container, and name it in the variable `SSL_CERT_DIR`. The public authorities still work. Parameters of shoutrrr URLs that turn off the check of certificates have no effect for services that use HTTP.
+
 The network in `TAPESHELF_TRUSTED_PROXY` must not contain anybody but the proxy. In Docker, name the address of its container, or do not publish port 8420: Docker can pass on connections to a published port from its own gateway address, such as `172.20.0.1`, which is in the same network as the proxy. Everybody who reaches the port could then name any user.
 
 **Reverse proxy.** Open pages get their updates through one long response, `/events`, and scripts through `/api/v1/events`. The proxy must pass them on at once:
