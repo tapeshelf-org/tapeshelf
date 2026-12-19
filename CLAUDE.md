@@ -156,4 +156,4 @@ make image                             # the production image, with LTFS; compos
 
 ## Architecture Overview
 
-One Go process holds the HTTP server, the scheduler, the scanner pool and one worker per drive. The web UI and the API call the same `app` layer. Only the HTTP server exists today. Details: `docs/implementation-plan.md`, "Architecture".
+One Go process holds the HTTP server, the scheduler, the scanner pool and one worker per drive. The web UI and the API call the same `app` layer. The HTTP server, the drive registry and the job engine exist today; no kind of job is registered yet. Details: `docs/implementation-plan.md`, "Architecture".

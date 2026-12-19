@@ -1,0 +1,364 @@
+package job
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"runtime/debug"
+	"sync"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+)
+
+const (
+	// pollInterval is how often a worker looks at its drive while a job waits, and
+	// how late a scheduled job can be. Events only make it look sooner.
+	pollInterval = 5 * time.Second
+	// storeProgressEvery is how old the progress in the database can be. It is for
+	// display only, so a crash may lose it.
+	storeProgressEvery = 30 * time.Second
+	// retryCleanupEvery is how long a failed Kind.Cleanup rests.
+	retryCleanupEvery = 15 * time.Minute
+	// shutdownGrace is how long steps get to return after the server was told to
+	// stop. It is shorter than the 10 seconds Docker waits before it kills a
+	// container.
+	shutdownGrace = 5 * time.Second
+)
+
+// Drives is what the engine needs from the registry of the drives, *drives.Registry.
+// A job uses a drive only inside Use. While it waits or is paused, the registry
+// can ask the drive, and a person can eject the tape.
+type Drives interface {
+	// List returns all drives, also those that are gone.
+	List() []drives.Drive
+	// Status returns the last answer of a drive without asking it.
+	Status(serial string) (tape.Status, error)
+	// Use calls f with the drive, unless somebody else uses it or it is gone.
+	Use(ctx context.Context, serial string, job int64, f func(tape.Drive) error) error
+}
+
+// Config is what an Engine works with.
+type Config struct {
+	Log    *slog.Logger
+	Store  *store.Store
+	Bus    *events.Bus
+	Drives Drives
+	// Explain returns what the user may know about an error. It is app.Explain.
+	Explain func(error) *fault.Error
+}
+
+// Engine keeps the queue and runs the jobs, with one worker for each drive. Its
+// methods are safe for concurrent use.
+type Engine struct {
+	log     *slog.Logger
+	store   *store.Store
+	bus     *events.Bus
+	drives  Drives
+	explain func(error) *fault.Error
+	kinds   map[string]Kind // complete before Start
+
+	stop    context.CancelFunc
+	stopped chan struct{} // closed when Stop may return
+	tasks   sync.WaitGroup
+	// cleaning has room for one goroutine that cleans up. It is a channel and not
+	// a mutex, because cleaning up can take long.
+	cleaning  chan struct{}
+	wakeClock chan struct{}
+	wakeClean chan struct{}
+
+	mu      sync.Mutex
+	workers map[string]chan struct{} // wakes the worker of each drive, by serial
+	runs    map[int64]*Run           // the jobs that workers run now
+}
+
+// New returns an engine that does not run jobs yet. Its other methods work
+// already.
+func New(cfg Config) *Engine {
+	return &Engine{
+		log: cfg.Log, store: cfg.Store, bus: cfg.Bus, drives: cfg.Drives, explain: cfg.Explain,
+		kinds:     map[string]Kind{},
+		stopped:   make(chan struct{}),
+		cleaning:  make(chan struct{}, 1),
+		wakeClock: make(chan struct{}, 1),
+		wakeClean: make(chan struct{}, 1),
+		workers:   map[string]chan struct{}{},
+		runs:      map[int64]*Run{},
+	}
+}
+
+// Register adds a kind of job under its name in the API. Call it before Start.
+func (e *Engine) Register(name string, kind Kind) {
+	if e.kinds[name] != nil {
+		panic("job: the kind " + name + " is registered twice")
+	}
+	e.kinds[name] = kind
+}
+
+// Start puts the jobs in order that the last process left behind, and begins to
+// run jobs until ctx ends. Then call Stop before the store is closed.
+func (e *Engine) Start(ctx context.Context) error {
+	if err := e.change(ctx, recoverJobs); err != nil {
+		return fmt.Errorf("recover the jobs: %w", err)
+	}
+	ctx, e.stop = context.WithCancel(ctx)
+	e.tasks.Go(func() { e.watchClock(ctx) })
+	e.tasks.Go(func() { e.watchDrives(ctx) })
+	e.tasks.Go(func() { e.cleanUpAll(ctx) })
+	go func() {
+		defer close(e.stopped)
+		<-ctx.Done()
+		finished := make(chan struct{})
+		go func() { e.tasks.Wait(); close(finished) }()
+		select {
+		case <-finished:
+		case <-time.After(shutdownGrace):
+			e.log.Warn("a job did not stop in time; it continues from its last checkpoint after the next start")
+		}
+	}()
+	return nil
+}
+
+// Stop ends the steps that run and waits for them for up to shutdownGrace. What
+// does not end in time is left to Kind.Resume.
+func (e *Engine) Stop() {
+	e.stop()
+	<-e.stopped
+}
+
+// recoverJobs changes the jobs that were running when the process ended. No
+// worker exists yet, so nothing else has touched them since.
+func recoverJobs(c *change) error {
+	for _, j := range c.jobs {
+		state := State(j.State)
+		if state != Running && state != Pausing {
+			continue
+		}
+		if err := c.log(j.ID, "tapeshelf was stopped while this job ran."); err != nil {
+			return err
+		}
+		var err error
+		switch {
+		case j.Cancelling == 1:
+			err = c.cancel(j)
+		case state == Pausing:
+			err = c.to(j, Paused)
+		default:
+			// Its drive may be gone. As a waiting job, the user can skip it then.
+			setWait(j, &Wait{Reason: ReasonDrive, Since: c.now})
+			err = c.to(j, Waiting)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Wake makes the engine look at once whether a job can start or go on, for
+// example because a problem was answered. Without it, that takes a few seconds.
+// It also takes that long for a job that has only just begun to wait.
+func (e *Engine) Wake() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, worker := range e.workers {
+		poke(worker)
+	}
+	for _, run := range e.runs {
+		poke(run.wake)
+	}
+	poke(e.wakeClock)
+}
+
+// poke wakes the reader of a channel with room for one value.
+func poke(c chan struct{}) {
+	select {
+	case c <- struct{}{}:
+	default:
+	}
+}
+
+// pause returns after d, when wake is poked, or with false when ctx ends.
+func pause(ctx context.Context, d time.Duration, wake <-chan struct{}) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-wake:
+	case <-ctx.Done():
+	}
+	return ctx.Err() == nil
+}
+
+// watchClock queues the scheduled jobs when their time has come, ends snoozes,
+// and starts a worker for every new drive.
+func (e *Engine) watchClock(ctx context.Context) {
+	for {
+		e.startWorkers(ctx)
+		if err := e.checkTimes(ctx); err != nil && ctx.Err() == nil {
+			e.log.ErrorContext(ctx, "cannot check the scheduled jobs", "err", err)
+		}
+		if !pause(ctx, pollInterval, e.wakeClock) {
+			return
+		}
+	}
+}
+
+func (e *Engine) startWorkers(ctx context.Context) {
+	list := e.drives.List()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, d := range list {
+		if e.workers[d.Serial] == nil {
+			w := &worker{Engine: e, serial: d.Serial, wake: make(chan struct{}, 1)}
+			e.workers[d.Serial] = w.wake
+			// It stays for good. Without its drive it does nothing.
+			e.tasks.Go(func() { w.work(ctx) })
+		}
+	}
+}
+
+// checkTimes writes only when there is something to do.
+func (e *Engine) checkTimes(ctx context.Context) error {
+	isDue := func(j *gen.Job, now time.Time) bool {
+		if State(j.State) == Scheduled {
+			return *j.ScheduledAt <= now.Unix()
+		}
+		w := waitOf(j)
+		return w != nil && w.SnoozedUntil != nil && !w.SnoozedUntil.After(now)
+	}
+	jobs, err := unfinishedJobs(ctx, e.store.Read())
+	if err != nil {
+		return err
+	}
+	due := false
+	for _, j := range jobs {
+		due = due || isDue(j, time.Now())
+	}
+	if !due {
+		return nil
+	}
+	err = e.change(ctx, func(c *change) error {
+		for _, j := range c.jobs { // the scheduled ones in the order of their time
+			if !isDue(j, c.now) {
+				continue
+			}
+			if State(j.State) == Scheduled {
+				j.Rank = c.end()
+				if err := c.to(j, Queued); err != nil {
+					return err
+				}
+				continue
+			}
+			w := waitOf(j)
+			w.SnoozedUntil = nil
+			setWait(j, w)
+			if err := c.save(j); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		e.Wake()
+	}
+	return err
+}
+
+// watchDrives wakes the workers when something was inserted, so that the user
+// does not wait for the next poll.
+func (e *Engine) watchDrives(ctx context.Context) {
+	for ctx.Err() == nil {
+		e.followEvents(ctx)
+		// Events were lost, because this goroutine was too slow.
+		e.Wake()
+	}
+}
+
+func (e *Engine) followEvents(ctx context.Context) {
+	sub := e.bus.Subscribe()
+	defer sub.Close()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case m, ok := <-sub.C:
+			if !ok {
+				return
+			}
+			if _, ok := m.Event.(events.DriveUpdated); ok {
+				e.Wake()
+			}
+		}
+	}
+}
+
+// cleanUpAll calls Kind.Cleanup for the jobs that a worker does not clean up:
+// those that were cancelled without running, and those of the last process.
+func (e *Engine) cleanUpAll(ctx context.Context) {
+	for {
+		e.cleanUp(ctx)
+		if !pause(ctx, retryCleanupEvery, e.wakeClean) {
+			return
+		}
+	}
+}
+
+func (e *Engine) cleanUp(ctx context.Context) {
+	select {
+	case e.cleaning <- struct{}{}:
+		defer func() { <-e.cleaning }()
+	case <-ctx.Done():
+		return
+	}
+	jobs, err := e.store.Read().ListJobsToCleanUp(ctx)
+	if err != nil && ctx.Err() == nil {
+		e.log.ErrorContext(ctx, "cannot list the jobs to clean up", "err", err)
+	}
+	for _, j := range jobs {
+		kind := e.kinds[j.Kind]
+		if kind == nil {
+			continue // a later version may know it again
+		}
+		_, err := guard(func() (struct{}, error) { return struct{}{}, kind.Cleanup(ctx, recordOf(&j)) })
+		if err == nil {
+			err = e.store.WriteTx(ctx, func(q *gen.Queries) error { return q.SetJobCleanedUp(ctx, j.ID) })
+		}
+		if err != nil && ctx.Err() == nil {
+			e.log.ErrorContext(ctx, "cannot clean up after a job; trying again later", "job", j.ID, "kind", j.Kind, "err", err)
+		}
+	}
+}
+
+// guard turns a panic of a kind into an error.
+func guard[T any](f func() (T, error)) (result T, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("panic: %v\n%s", p, debug.Stack())
+		}
+	}()
+	return f()
+}
+
+// explainFailure returns the message for the user about the error that made a
+// job fail. The log has the error itself.
+func (e *Engine) explainFailure(job int64, err error) string {
+	if f := e.explain(err); f.Code != fault.Internal {
+		return f.Message
+	}
+	return fmt.Sprintf("Something went wrong. The server log says what, under job %d.", job)
+}
+
+func (e *Engine) liveRun(job int64) *Run {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.runs[job]
+}
+
+var errCancelled = errors.New("the user has cancelled the job")

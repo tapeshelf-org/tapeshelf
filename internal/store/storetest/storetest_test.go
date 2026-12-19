@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -37,5 +38,30 @@ func TestNewIsFast(t *testing.T) {
 	t.Logf("fastest call: %s", fastest)
 	if fastest >= 50*time.Millisecond {
 		t.Errorf("New takes %s, want less than 50ms", fastest)
+	}
+}
+
+func TestAfterCrashHasWhatWasCommitted(t *testing.T) {
+	s := New(t)
+	set := func(value string) error {
+		return s.WriteTx(t.Context(), func(q *gen.Queries) error {
+			return q.SetSetting(t.Context(), gen.SetSettingParams{Key: "k", Value: value})
+		})
+	}
+	if err := set("before"); err != nil {
+		t.Fatal(err)
+	}
+	crashed := AfterCrash(t, s)
+	if err := set("after"); err != nil {
+		t.Fatal(err)
+	}
+	for name, tt := range map[string]struct {
+		got  *store.Store
+		want string
+	}{"crashed": {crashed, "before"}, "original": {s, "after"}, "crashed again": {AfterCrash(t, AfterCrash(t, s)), "after"}} {
+		settings, err := tt.got.Read().ListSettings(t.Context())
+		if err != nil || len(settings) != 1 || settings[0].Value != tt.want {
+			t.Errorf("%s: the store has %v, %v, want %s", name, settings, err, tt.want)
+		}
 	}
 }

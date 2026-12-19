@@ -52,7 +52,7 @@ func newInstance(t *testing.T, environ ...string) *instance {
 	must(err)
 	registry, err := drives.Open(t.Context(), log, st, events.New(), sim.Find)
 	must(err)
-	i.app = app.New(log, st, registry, app.Versions{Tapeshelf: "1.2.3"})
+	i.app = app.New(log, st, registry, nil, app.Versions{Tapeshelf: "1.2.3"})
 	gate := access.NewGate(current.Get, i.app.CallerWithToken, cfg.Hosts.Value)
 	i.handler = handler(gate, web.Routes(log, i.app, sim), api.New(log, i.app))
 	return i

@@ -44,7 +44,7 @@ func developerRoutes(t *testing.T) *Mux {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Routes(log, app.New(log, st, registry, app.Versions{}), sim)
+	return Routes(log, app.New(log, st, registry, nil, app.Versions{}), sim)
 }
 
 func TestUnmatchedRequests(t *testing.T) {

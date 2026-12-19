@@ -1,0 +1,296 @@
+// Package job runs everything that takes longer than a moment: it keeps the
+// queue, gives every drive one job at a time, and carries on after a restart.
+//
+// The database is the truth. Every change of a job is committed before anything
+// acts on it, and events are published after that. A worker that calls a kind
+// holds no transaction, so the user can act on the job at any time; whichever
+// transaction commits first wins, and the other one sees the result. The
+// possible states are in the table transitions, and the function after decides
+// what follows a step.
+//
+// "Jobs" in AGENTS.md explains how to write a kind of job.
+package job
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// Job is a job as the API shows it.
+type Job struct {
+	ID         int64
+	Kind       string
+	Title      string
+	Collection string // slug, or ""
+	Tapes      []string
+	Drive      string // serial number of the drive that runs it or ran it last
+	State      State
+	Wait       *Wait // only in the state Waiting
+	// Position is the place among the jobs that wait for their turn, from 1: the
+	// queue, then the scheduled ones. It is 0 for all others.
+	Position    int
+	AddedBy     string // "" when tapeshelf added it by itself
+	Automatic   bool
+	Steps       []Step
+	Progress    *Progress // nil when there is nothing to count
+	Problem     *int64
+	CreatedAt   time.Time
+	ScheduledAt *time.Time
+	StartedAt   *time.Time
+	FinishedAt  *time.Time
+
+	// These two are not in the API.
+
+	// HoldsDrive means that no other job can use the drive. A job that waits or is
+	// paused without it was skipped.
+	HoldsDrive bool
+	// Cancelling means that the user has cancelled the job and its step has not
+	// returned yet.
+	Cancelling bool
+}
+
+// Step is one step of a job.
+type Step struct {
+	Name  string
+	State StepState
+	// Detail is a short text about the progress, such as "item 2 of 5". For a step
+	// that has failed or met a problem, it is the message for the user.
+	Detail     string
+	StartedAt  *time.Time
+	FinishedAt *time.Time
+}
+
+// Amount is an amount of data.
+type Amount struct{ Bytes, Files int64 }
+
+// Progress is how far a job is, usually in its current step.
+type Progress struct {
+	Done, Total Amount
+	// Rate is in bytes per second, and 0 when the job is not running.
+	Rate int64
+	// Remaining is an estimate, and 0 when nothing can be said.
+	Remaining time.Duration
+}
+
+// LogLine is one line of the log that the user sees.
+type LogLine struct {
+	At   time.Time
+	Text string
+}
+
+// Get returns one job.
+func (e *Engine) Get(ctx context.Context, id int64) (*Job, error) {
+	var job *Job
+	err := e.store.ReadTx(ctx, func(q *gen.Queries) error {
+		row, err := findJob(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		unfinished, err := unfinishedJobs(ctx, q)
+		if err != nil {
+			return err
+		}
+		jobs, err := e.toJobs(ctx, q, []*gen.Job{row}, positions(unfinished))
+		if err == nil {
+			job = &jobs[0]
+		}
+		return err
+	})
+	return job, err
+}
+
+// List returns the jobs with one of the states, or all jobs if there are none.
+// The unfinished ones come first: those that hold a drive, those that were
+// skipped, the queue, the scheduled ones, and those that the user has put aside.
+// The history follows, the newest first.
+func (e *Engine) List(ctx context.Context, states []State, page paging.Request) (paging.Page[Job], error) {
+	if len(states) == 0 {
+		states = States()
+	}
+	wanted := map[State]bool{}
+	var finished []string
+	for _, s := range states {
+		if _, ok := transitions[s]; !ok {
+			return paging.Page[Job]{}, fault.Invalid("state", "must be the name of a state, such as queued.")
+		}
+		if s.Finished() && !wanted[s] {
+			finished = append(finished, string(s))
+		}
+		wanted[s] = true
+	}
+	// Before the first entry of each group.
+	start := place{Group: -1}
+	if err := page.After(&start); err != nil {
+		return paging.Page[Job]{}, err
+	}
+
+	var result paging.Page[Job]
+	err := e.store.ReadTx(ctx, func(q *gen.Queries) error {
+		unfinished, err := unfinishedJobs(ctx, q)
+		if err != nil {
+			return err
+		}
+		var rows []*gen.Job
+		for _, j := range unfinished {
+			if wanted[State(j.State)] && placeOf(j).compare(start) > 0 {
+				rows = append(rows, j)
+			}
+		}
+		if missing := page.Limit + 1 - len(rows); missing > 0 && len(finished) > 0 {
+			before, id := int64(math.MaxInt64), int64(math.MaxInt64)
+			if start.Group == groupFinished {
+				before, id = -start.Key, -start.ID
+			}
+			history, err := q.ListFinishedJobs(ctx, gen.ListFinishedJobsParams{
+				FinishedAt: &before, FinishedAt_2: &before, ID: id, States: finished, Limit: int64(missing),
+			})
+			if err != nil {
+				return fmt.Errorf("list finished jobs: %w", err)
+			}
+			rows = append(rows, pointers(history)...)
+		}
+		cut := paging.Cut(rows, page.Limit, func(j *gen.Job) any { return placeOf(j) })
+		result.Next = cut.Next
+		result.Items, err = e.toJobs(ctx, q, cut.Items, positions(unfinished))
+		return err
+	})
+	return result, err
+}
+
+// Log returns the log of a job, the oldest line first. It has the newest
+// maxLogLines lines.
+func (e *Engine) Log(ctx context.Context, id int64) ([]LogLine, error) {
+	var lines []LogLine
+	err := e.store.ReadTx(ctx, func(q *gen.Queries) error {
+		if _, err := findJob(ctx, q, id); err != nil {
+			return err
+		}
+		rows, err := q.ListJobLog(ctx, id)
+		for _, r := range rows {
+			lines = append(lines, LogLine{At: time.Unix(r.At, 0), Text: r.Text})
+		}
+		return err
+	})
+	return lines, err
+}
+
+// findJob returns a fault if there is no such job.
+func findJob(ctx context.Context, q *gen.Queries, id int64) (*gen.Job, error) {
+	row, err := q.GetJob(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fault.New(fault.NotFound, "There is no job %d.", id)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read job %d: %w", id, err)
+	}
+	return &row, nil
+}
+
+// unfinishedJobs returns all unfinished jobs in their order.
+func unfinishedJobs(ctx context.Context, q *gen.Queries) ([]*gen.Job, error) {
+	rows, err := q.ListUnfinishedJobs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list unfinished jobs: %w", err)
+	}
+	jobs := pointers(rows)
+	sortJobs(jobs)
+	return jobs, nil
+}
+
+func pointers(rows []gen.Job) []*gen.Job {
+	var jobs []*gen.Job
+	for i := range rows {
+		jobs = append(jobs, &rows[i])
+	}
+	return jobs
+}
+
+// toJobs adds the steps and the progress of running jobs to the rows.
+func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, rows []*gen.Job, positions map[int64]int) ([]Job, error) {
+	var ids []int64
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	stepRows, err := q.ListJobSteps(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list the steps of jobs: %w", err)
+	}
+	steps := map[int64][]Step{}
+	for _, s := range stepRows {
+		steps[s.Job] = append(steps[s.Job], Step{
+			Name: s.Name, State: StepState(s.State), Detail: s.Detail,
+			StartedAt: timeOf(s.StartedAt), FinishedAt: timeOf(s.FinishedAt),
+		})
+	}
+
+	var jobs []Job
+	for _, r := range rows {
+		j := Job{
+			ID: r.ID, Kind: r.Kind, Title: r.Title, Collection: r.Collection, Drive: r.Drive,
+			State: State(r.State), Wait: waitOf(r), Position: positions[r.ID],
+			AddedBy: r.AddedBy, Automatic: r.Automatic == 1, Steps: steps[r.ID], Problem: r.Problem,
+			CreatedAt: time.Unix(r.CreatedAt, 0), ScheduledAt: timeOf(r.ScheduledAt),
+			StartedAt: timeOf(r.StartedAt), FinishedAt: timeOf(r.FinishedAt),
+			HoldsDrive: r.HoldsDrive == 1, Cancelling: r.Cancelling == 1,
+		}
+		mustDecode(r.Tapes, &j.Tapes)
+		done, total := Amount{r.DoneBytes, r.DoneFiles}, Amount{r.TotalBytes, r.TotalFiles}
+		if done != (Amount{}) || total != (Amount{}) {
+			j.Progress = &Progress{Done: done, Total: total}
+		}
+		// The database gets the progress only from time to time.
+		if run := e.liveRun(r.ID); run != nil && (j.State == Running || j.State == Pausing) {
+			run.describe(&j)
+		}
+		jobs = append(jobs, j)
+	}
+	return jobs, nil
+}
+
+func timeOf(seconds *int64) *time.Time {
+	if seconds == nil {
+		return nil
+	}
+	t := time.Unix(*seconds, 0)
+	return &t
+}
+
+func waitOf(j *gen.Job) *Wait {
+	if j.Wait == nil {
+		return nil
+	}
+	w := &Wait{}
+	mustDecode(*j.Wait, w)
+	return w
+}
+
+func setWait(j *gen.Job, w *Wait) {
+	text := encode(w)
+	j.Wait = &text
+}
+
+// mustDecode reads a column that only this package writes. SQLite has checked
+// nothing about it, so a mistake here is a defect or a damaged catalog.
+func mustDecode(text string, v any) {
+	if err := json.Unmarshal([]byte(text), v); err != nil {
+		panic(fmt.Sprintf("job: invalid JSON in the catalog: %v", err))
+	}
+}
+
+// encode is for values that are always valid JSON.
+func encode(v any) string {
+	text, err := json.Marshal(v)
+	if err != nil {
+		panic(fmt.Sprintf("job: %v", err))
+	}
+	return string(text)
+}

@@ -308,7 +308,7 @@ func newExample(t *testing.T) (*client, *shelves) {
 	logger := slog.New(slog.NewTextHandler(log, nil))
 	st := storetest.New(t)
 	sh := &shelves{store: st, sort: func(context.Context) error { return nil }}
-	a := &API{log: logger, app: app.New(logger, st, nil, app.Versions{})}
+	a := &API{log: logger, app: app.New(logger, st, nil, nil, app.Versions{})}
 	a.register(append(a.table(), shelfAPI{sh}.table()...))
 	return &client{t, a, spec, log, accesstest.Owner}, sh
 }

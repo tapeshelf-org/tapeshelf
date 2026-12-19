@@ -156,6 +156,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/config` | `fields.go` declares every `TAPESHELF_*` variable and setting; the `Settings` structs, the checks and the `Secret` type |
 | `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
+| `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind and a list of drives for tests |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
@@ -192,7 +193,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/collection` | Archive, Snapshot and Photos rules, item depth |
 | `internal/scan` | walking the NAS, change detection, hashing |
 | `internal/plan` | packing items into volumes, thresholds (pure functions) |
-| `internal/job` | queue, state machine, one worker per drive, resume |
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/label` | one layout function that produces SVG and PDF |
@@ -280,6 +280,7 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 
 - `Use` does not wait for another user. It fails with `fault.DriveBusy`, or with `tape.ErrDriveGone` when the drive is not connected; the function was not called then. Do not call it inside `WriteTx`.
 - The registry asks every drive for its state every two seconds, but never during `Use`: a question to the drive could disturb LTFS. What `drive` does and learns in the function shows up in the registry.
+- The job engine calls `Use` for every job. A kind of job gets the drive from `run.Drive()` and never calls `Use` itself.
 - Code that waits for a person, for example for another tape, must return from the function first. Otherwise nobody can eject the tape. `registry.Status(serial)` has the last answer of the drive without asking it; look there every few seconds, because events can be lost.
 - `List` and `Get` return a `drives.Drive` with the state and the loaded tape in the words of the API. A busy drive is not a lost one: check for `drives.StateGone`.
 - The first drive of an instance gets the role `all`. One that is connected later has the state `new` and no role until the user accepts it, so it must not get jobs by itself.
@@ -306,6 +307,76 @@ for m := range sub.C { … } // m.ID, m.Event
 - `C` is closed when a subscriber falls 256 events behind; `sub.Dropped()` then returns true. End the stream, so that the client connects again.
 - `SubscribeAfter` continues after the given id, or reports that it cannot: the id is too old or from before a restart. The client must then load its state again.
 - Events can be lost, also in a restart. What must not be missed, such as a notification or the next step of a job, is decided from the database; an event may only be the reason to look.
+
+## Jobs
+
+Everything that takes longer than a moment is a job. `internal/job` keeps the queue, gives each drive one job at a time, and carries on after a restart. `state.go` has the table of states and transitions and the function `after`, which decides what follows a step; `next` in `queue.go` decides which job a drive takes. Change the rules only there.
+
+A button or an endpoint that starts long work has a method of `app` that calls `QueueJob` with a `job.Spec`. It returns at once, and fills in who has added the job. A job that nobody asked for has `Automatic: true`.
+
+### Add a kind of job
+
+A kind is a type with the five methods of `job.Kind`, in the package of its domain. `main.go` registers it under its name in the API: `jobs.Register("drive_test", …)`. `volumes` in `internal/job/volumes_test.go` is a small complete example, with several tapes, a pause and a power cut.
+
+| Method | What it does |
+| --- | --- |
+| `Describe` | checks the parameters and returns title, steps, tapes, size and `Access`. Nothing is changed yet |
+| `Step` | does the work of `run.Step()` and returns how it ended |
+| `Resume` | corrects the checkpoint when the last call could not finish: the process ended, or the drive was gone |
+| `Look` | says whether what a waiting job needs is there. Quick, and without any change. It gets the last answer of the drive, not the drive |
+| `Cleanup` | frees staging space and the like after the job has ended, in whatever way |
+
+| `Step` returns | Meaning |
+| --- | --- |
+| `job.End()` | the step is over. `job.End("format", "write")` also replaces the steps that are still pending, for example with those for the next tape |
+| `job.WaitFor(job.Wait{Reason: …})` | the user or the NAS must do something first. The job keeps the drive until the user skips it |
+| `job.Pause()` | the answer to `run.PauseRequested()`, which a step asks after every file |
+| `job.Stop(message, problem)` | the user must decide. The drive is free meanwhile |
+| an error | the job has failed for good. The user sees the message of a `*fault.Error`, and only the log sees any other error |
+
+`Access` decides with the role of a drive which jobs the drive gets. A drive without a role, that is a new one, gets none.
+
+| `Access` | Roles of the drives that can get the job |
+| --- | --- |
+| `job.ReadTape` | `all`, `new_volumes`, `read_only` |
+| `job.WriteNewTape`, for jobs that write only to tapes that they format | `all`, `new_volumes` |
+| `job.AppendToTape` | `all` |
+
+The engine calls `Step` and `Resume` inside `Use` of the drive registry, so nobody else can use the drive then. When one of them returns because the job waits, is paused or has ended, `Use` is over, `run.Drive()` does not work any more and a person can eject the tape.
+
+After a wait, a pause or a stop, the engine calls `Step` again for the same step. So every step begins like this:
+
+```go
+func (k *Write) write(ctx context.Context, run *job.Run) (out job.Outcome, err error) {
+	var c checkpoint
+	if err := run.Load(&c); err != nil { // what the last Save stored, if anything
+		return job.Outcome{}, err
+	}
+	// Is the right tape in the drive? Look may have said so, but check again.
+	// If not: return job.WaitFor(job.Wait{Reason: job.ReasonTape, Tape: "T008"}), nil
+	v, err := run.Drive().Mount(ctx, tape.ReadWrite)
+	if err != nil {
+		return job.Outcome{}, err
+	}
+	defer func() { err = errors.Join(err, v.Unmount()) }()
+	// For each file: write, v.Sync(), then run.Save(c, also). also adds the files
+	// to the catalog in the same transaction as the checkpoint.
+```
+
+Rules:
+
+- A call leaves nothing in memory and nothing mounted. The next one may come days later, in another process and with another tape in the drive.
+- Save before a change that cannot be recognised afterwards, such as the cartridge number before `Format`, and save the result after `Sync`. A crash can come between any two lines: then `Resume` is called with the last checkpoint and finds out what is on the tape.
+- When the context ends, return soon with the tape in a safe state and the error of the context. It does not matter whether the user has cancelled the job or the server stops. `run.Save` still works then. The server waits 5 seconds and leaves the rest to `Resume`.
+- A job that was cancelled gets no `Resume`. So the tape can be ahead of the catalog, and the next job for that tape must compare them.
+- `tape.ErrDriveGone` is not a failure. Return it like any error; the job waits for the drive, and then `Resume` is called.
+- `run.Progress` and `run.Detail` cost nothing and may be called for every file. `run.Log` and `run.SetTapes` are transactions, and so is `run.Save`.
+- Keep the checkpoint small. A list of files belongs into a table.
+- A goroutine that a kind starts must not panic. The engine can only catch a panic in the methods themselves.
+
+### Test a kind
+
+Run the engine on the fake clock with `storetest.New(t)`, a fake drive in a `jobtest.Drives`, and `events.New()`. `jobtest.Drives` answers at once; `internal/job/registry_test.go` shows how to use the real registry instead. Wait with `jobtest.Settle()` and not with `synctest.Wait()`, which can return while SQLite sleeps for a moment between two tries. `storetest.AfterCrash(t, st)` returns the database as the next process would find it; start a second engine on it. `drive.OnPowerOff` is the place to call it for a power cut in the middle of a sync.
 
 ## Database
 

@@ -244,6 +244,35 @@ func TestRunRefusesAnInvalidStoredSetting(t *testing.T) {
 	}
 }
 
+// The engine of the jobs starts with the server and puts the jobs in order that
+// the last process left behind.
+func TestRunRecoversJobs(t *testing.T) {
+	dir := t.TempDir()
+	withStore := func(f func(*gen.Queries) error) {
+		t.Helper()
+		st, err := store.Open(t.Context(), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(st.WriteTx(t.Context(), f), st.Close()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var id int64
+	withStore(func(q *gen.Queries) (err error) {
+		id, err = q.AddJob(t.Context(), gen.AddJobParams{Kind: "write", Tapes: "[]", Params: "{}", State: "running"})
+		return err
+	})
+	runUntilSIGTERM(t, environment("127.0.0.1:0", dir), func(string) {})
+	withStore(func(q *gen.Queries) error {
+		j, err := q.GetJob(t.Context(), id)
+		if j.State != "waiting" {
+			t.Errorf("the job is %s, want waiting", j.State)
+		}
+		return err
+	})
+}
+
 // Ignoring it would leave an instance open that its owner believes to be closed.
 func TestRunRefusesProxyOnlyWithoutAProxy(t *testing.T) {
 	environ := append(environment("127.0.0.1:0", t.TempDir()), "TAPESHELF_PROXY_ONLY=true")

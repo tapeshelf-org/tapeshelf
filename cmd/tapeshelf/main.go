@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -102,14 +103,22 @@ func run(environ []string, logOutput io.Writer) error {
 			}
 			source = sim.Find
 		}
-		registry, err := drives.Open(ctx, log, st, events.New(), source)
+		// Everything in the process that changes something publishes it here.
+		bus := events.New()
+		registry, err := drives.Open(ctx, log, st, bus, source)
 		if err != nil {
 			return fail(err)
 		}
 		defer runUntilReturn(ctx, registry.Run)()
+		jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
+		if err := jobs.Start(ctx); err != nil {
+			return fail(err)
+		}
+		// The jobs and the HTTP server stop at the same time, when ctx ends.
+		defer jobs.Stop()
 
 		log.Info("listening", "addr", ln.Addr().String())
-		a := app.New(log, st, registry, app.Versions{Tapeshelf: buildVersion(), LTFS: installed})
+		a := app.New(log, st, registry, jobs, app.Versions{Tapeshelf: buildVersion(), LTFS: installed})
 		gate := access.NewGate(current.Get, a.CallerWithToken, cfg.Hosts.Value)
 		return web.Serve(ctx, ln, handler(gate, web.Routes(log, a, sim), api.New(log, a)))
 	}, st)

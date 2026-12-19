@@ -123,7 +123,7 @@ func withPanel(t *testing.T, test func(p *panel)) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := &panel{t, New(render.New(log), app.New(log, st, registry, app.Versions{}), sim), registry, bus.Subscribe()}
+		p := &panel{t, New(render.New(log), app.New(log, st, registry, nil, app.Versions{}), sim), registry, bus.Subscribe()}
 		go registry.Run(t.Context())
 		synctest.Wait()
 		test(p)

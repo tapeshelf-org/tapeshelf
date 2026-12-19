@@ -178,7 +178,7 @@ type Job struct {
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
     Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, snoozed_until}
     Position int; AddedBy string; Automatic bool
-    Steps    []JobStep // {name: plan|format|write|verify|finalize, state, started_at, finished_at, detail}
+    Steps    []JobStep // {name: plan|format|read|write|verify|finalize, state: pending|running|done|cancelled|failed, started_at, finished_at, detail}
     Progress *Progress // {done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total}
     Problem *int; CreatedAt time.Time; StartedAt, FinishedAt, ScheduledAt *time.Time
 }
@@ -344,6 +344,17 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | POST `/jobs/{id}/run-now` | start a scheduled job early | → Job | Q | Run now |
 | POST `/jobs/{id}/skip` | leave it waiting, run the next | → Job | Q | InsertTape · Skip, run the next job |
 | POST `/jobs/{id}/snooze` | delay the reminder | `{seconds}` | Q | Remind me in 1 h |
+
+How the queue works:
+
+- One job runs per drive. A free drive takes the first job of the queue that its role allows: `read_only` gets only jobs that write nothing, `new_volumes` also those that write only to new tapes, and a drive in the state `new` gets none. `position` counts the queue from 1, then the scheduled jobs in the order of their time; all other jobs have `0`.
+- A job that waits or is paused keeps its drive, so nothing else starts there. `skip` frees the drive for the next job. A skipped job that waits goes on before the whole queue when a drive is free and what it needs is there. If its tape is inserted while the next job waits for another one, it gets the drive, and that job returns to its place in the queue.
+- `pause` works on a running job, which is `pausing` until the current file is done, and on a waiting one. `resume` continues on the same drive, or at the front of the queue if the job was skipped or has `stopped`. While a job is `pausing`, `resume` takes the pause back.
+- `cancel` works on every job that is not finished. A running one ends a moment later. `DELETE` is for a job that has never started.
+- `move` changes the order of the queue. Moving the first job up or the last one down does nothing. Scheduled jobs join the end of the queue at their time, and `run-now` puts them to the front.
+- `snooze` changes only `wait.snoozed_until`, which becomes `null` again at that time. `seconds` is 1 to 604800.
+- A step that has failed or has met a problem has the message in `detail`.
+- `GET /jobs` lists first the unfinished jobs, then the history, the newest first.
 
 ### Drives and migration
 

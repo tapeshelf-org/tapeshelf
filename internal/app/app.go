@@ -12,6 +12,7 @@ import (
 	"log/slog"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
@@ -23,13 +24,14 @@ type App struct {
 	versions Versions
 	keys     *idempotency.Keys
 	drives   *drives.Registry
+	jobs     *job.Engine
 	tokens   *token.Tokens
 }
 
-// New returns the application on top of st. A test that uses no drive may pass nil
-// for the registry.
-func New(log *slog.Logger, st *store.Store, registry *drives.Registry, versions Versions) *App {
-	return &App{versions: versions, keys: idempotency.New(log, st), drives: registry, tokens: token.New(log, st)}
+// New returns the application on top of st. The caller starts and stops the
+// registry and the jobs. A test that uses no drive or no job may pass nil.
+func New(log *slog.Logger, st *store.Store, registry *drives.Registry, jobs *job.Engine, versions Versions) *App {
+	return &App{versions: versions, keys: idempotency.New(log, st), drives: registry, jobs: jobs, tokens: token.New(log, st)}
 }
 
 // Versions are the versions of the installed programs.

@@ -83,7 +83,7 @@ func newClient(t *testing.T, versions app.Versions) *client {
 	}
 	log := &strings.Builder{}
 	logger := slog.New(slog.NewTextHandler(log, nil))
-	return &client{t, New(logger, app.New(logger, storetest.New(t), nil, versions)), spec, log, accesstest.Owner}
+	return &client{t, New(logger, app.New(logger, storetest.New(t), nil, nil, versions)), spec, log, accesstest.Owner}
 }
 
 // call sends a request. body may be empty, and headers are names and values.

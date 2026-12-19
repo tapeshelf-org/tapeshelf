@@ -1,0 +1,80 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+)
+
+// These methods are the rows of "Jobs and queue" in docs/api.md. The methods of
+// job.Engine explain each in detail.
+
+// QueueJob creates a job of any kind. Buttons that belong to one resource, such
+// as a collection, have methods of their own, which fill in the Spec and call
+// this one.
+//
+// It fills in AddedBy with the caller. Only an Automatic job needs none.
+func (a *App) QueueJob(ctx context.Context, spec job.Spec) (*job.Job, error) {
+	spec.AddedBy = ""
+	if !spec.Automatic {
+		caller, err := access.From(ctx)
+		if err != nil {
+			return nil, err
+		}
+		spec.AddedBy = caller.Name
+	}
+	return a.jobs.Queue(ctx, spec)
+}
+
+// Jobs lists the jobs with one of the states, or all of them if there are none:
+// what runs, then the queue, then the history.
+func (a *App) Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error) {
+	return a.jobs.List(ctx, states, page)
+}
+
+// Job returns one job.
+func (a *App) Job(ctx context.Context, id int64) (*job.Job, error) { return a.jobs.Get(ctx, id) }
+
+// JobLog returns what has happened in a job, the oldest line first.
+func (a *App) JobLog(ctx context.Context, id int64) ([]job.LogLine, error) {
+	return a.jobs.Log(ctx, id)
+}
+
+// PauseJob pauses a job after the current file.
+func (a *App) PauseJob(ctx context.Context, id int64) (*job.Job, error) {
+	return a.jobs.Pause(ctx, id)
+}
+
+// ResumeJob continues a job that is paused or has stopped.
+func (a *App) ResumeJob(ctx context.Context, id int64) (*job.Job, error) {
+	return a.jobs.Resume(ctx, id)
+}
+
+// CancelJob ends a job. One that runs may take a moment to end.
+func (a *App) CancelJob(ctx context.Context, id int64) (*job.Job, error) {
+	return a.jobs.Cancel(ctx, id)
+}
+
+// RemoveJob deletes a job that has never started.
+func (a *App) RemoveJob(ctx context.Context, id int64) error { return a.jobs.Remove(ctx, id) }
+
+// MoveJob changes the place of a job in the queue.
+func (a *App) MoveJob(ctx context.Context, id int64, to job.Direction) (*job.Job, error) {
+	return a.jobs.Move(ctx, id, to)
+}
+
+// RunJobNow starts a scheduled job before its time.
+func (a *App) RunJobNow(ctx context.Context, id int64) (*job.Job, error) {
+	return a.jobs.RunNow(ctx, id)
+}
+
+// SkipJob leaves a job waiting and lets the next one run.
+func (a *App) SkipJob(ctx context.Context, id int64) (*job.Job, error) { return a.jobs.Skip(ctx, id) }
+
+// SnoozeJob delays the reminder for what a job waits for.
+func (a *App) SnoozeJob(ctx context.Context, id int64, delay time.Duration) (*job.Job, error) {
+	return a.jobs.Snooze(ctx, id, delay)
+}

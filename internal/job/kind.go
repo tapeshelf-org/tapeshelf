@@ -1,0 +1,231 @@
+package job
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// Kind is one kind of job, such as writing a collection to tape. The engine
+// calls Step for one step after the other, and stores before and after each call
+// where the job is. "Jobs" in AGENTS.md shows how to write a kind.
+//
+// What a kind must keep to:
+//
+//   - A call of Step or Resume leaves nothing behind in memory or in the drive.
+//     It unmounts what it has mounted, and what the next call needs is in the
+//     checkpoint (Run.Save) or in the catalog. The next call may come days later,
+//     in another process and with another tape in the drive.
+//   - When the context ends, the call returns soon, with the tape in a safe state
+//     and the error of the context. The user has cancelled the job or the server
+//     stops; the engine knows which. Run.Save still works then.
+//   - Every method may be called for several jobs at once, one for each drive.
+//   - An error, also a panic, fails the job for good. For what the user can solve,
+//     return WaitFor or Stop. A *fault.Error is shown to the user as it is. Only
+//     tape.ErrDriveGone is different: the job waits for the drive, and then
+//     Resume is called, as after a restart.
+//   - A goroutine that a kind starts must not panic: that ends the process.
+type Kind interface {
+	// Describe checks the parameters of a new job and says what it will do. It
+	// changes nothing. The user sees its *fault.Error, such as for a parameter
+	// that is wrong.
+	Describe(ctx context.Context, params json.RawMessage) (Description, error)
+
+	// Step does the work of run.Step(). The engine calls it again for the same
+	// step after the job has waited, was paused or stopped, so it looks at its
+	// checkpoint first and goes on from there.
+	Step(ctx context.Context, run *Run) (Outcome, error)
+
+	// Resume is called before Step when the last call could not finish, because the
+	// process ended or the drive was gone. The step may have done anything between
+	// nothing and all of its work since the last checkpoint. Resume finds out, for
+	// example by comparing the tape with the catalog, and corrects the checkpoint.
+	// Then it returns Continue, or End if the step turns out to be over. It may
+	// also wait or stop like Step, such as for the tape; it is then called again
+	// later.
+	Resume(ctx context.Context, run *Run) (Outcome, error)
+
+	// Look says whether a waiting job can go on. The engine calls it every few
+	// seconds, whenever the drive answers. It must be quick and change nothing.
+	// status is the last answer of the drive and can be some seconds old, so Step
+	// checks again whatever Look has said.
+	Look(ctx context.Context, job Record, drive tape.DriveInfo, status tape.Status) (Sight, error)
+
+	// Cleanup frees what a job used outside the catalog and the tape, such as
+	// staging space. It is called after every job that has started, whether it is
+	// done, cancelled or failed, and it has no drive. After an error or the end of
+	// the process it is called again.
+	Cleanup(ctx context.Context, job Record) error
+}
+
+// Description is what is known about a job when it is created.
+type Description struct {
+	Title      string
+	Collection string // slug, or ""
+	// Tapes are the numbers of the tapes that the job needs, as far as they are
+	// known. Run.SetTapes changes them.
+	Tapes []string
+	// Access is what the job does with its tapes. It decides with the role of a
+	// drive whether the drive gets the job.
+	Access Access
+	// Drive is the serial number of the only drive that may run the job. Usually
+	// it is "", for any drive.
+	Drive string
+	Steps []string // at least one
+	Total Amount   // zero when it is not known yet
+}
+
+// Access is what a job does with its tapes. If it does several things, the last
+// one in this order counts.
+type Access string
+
+const (
+	// ReadTape is for jobs that write nothing.
+	ReadTape Access = "read"
+	// WriteNewTape is for jobs that write only to tapes that they format.
+	WriteNewTape Access = "new"
+	// AppendToTape is for jobs that also add to a tape with files on it.
+	AppendToTape Access = "append"
+)
+
+// The names of steps.
+const (
+	StepPlan     = "plan"
+	StepFormat   = "format"
+	StepRead     = "read"
+	StepWrite    = "write"
+	StepVerify   = "verify"
+	StepFinalize = "finalize"
+)
+
+var stepNames = []string{StepPlan, StepFormat, StepRead, StepWrite, StepVerify, StepFinalize}
+
+// Outcome is how a call of Step or Resume ended. Make it with End, Continue,
+// WaitFor, Pause or Stop.
+type Outcome struct {
+	how     ending
+	steps   []string
+	wait    Wait
+	message string
+	problem int64
+	// interrupted means that the call could not finish, so Resume comes next.
+	interrupted bool
+}
+
+// End means that the step is over. The next one follows, or the job is done.
+//
+// Steps given here take the place of those that are still pending. So planning
+// can choose the steps, and the last step of one volume can add those of the
+// next.
+func End(steps ...string) Outcome { return Outcome{how: ended, steps: steps} }
+
+// Continue is for Resume only: the checkpoint is right again, call Step.
+func Continue() Outcome { return Outcome{how: goesOn} }
+
+// WaitFor means that the step cannot go on before something has happened. Set
+// the reason and what the user must know. Look decides when the job goes on;
+// for ReasonDrive the engine does, see there.
+func WaitFor(w Wait) Outcome { return Outcome{how: waits, wait: w, problem: w.Problem} }
+
+// Pause answers Run.PauseRequested. Use it only after that has returned true.
+func Pause() Outcome { return Outcome{how: paused} }
+
+// Stop means that something went wrong and the user must decide. The drive is
+// free for other jobs, and Step is called again after Engine.Resume. message is
+// for the user. problem is the id of the problem, or 0.
+func Stop(message string, problem int64) Outcome {
+	return Outcome{how: stopped, message: message, problem: problem}
+}
+
+// check returns an error for an outcome that the kind must not return.
+func (o Outcome) check(resuming, pauseRequested bool) error {
+	switch o.how {
+	case noEnding:
+		return fmt.Errorf("the kind returned neither an outcome nor an error")
+	case goesOn:
+		if !resuming {
+			return fmt.Errorf("the kind returned Continue from Step")
+		}
+	case paused:
+		if !pauseRequested {
+			return fmt.Errorf("the kind returned Pause without a request")
+		}
+	case waits:
+		if !o.wait.Reason.valid() {
+			return fmt.Errorf("the kind waits for the unknown reason %q", o.wait.Reason)
+		}
+	case ended:
+		return checkSteps(o.steps)
+	}
+	return nil
+}
+
+func checkSteps(names []string) error {
+	for _, name := range names {
+		if !slices.Contains(stepNames, name) {
+			return fmt.Errorf("%q is not the name of a step", name)
+		}
+	}
+	return nil
+}
+
+// Wait is what a job waits for.
+type Wait struct {
+	Reason Reason `json:"reason"`
+	// Tape is the number of the tape that the user shall insert, if it has one.
+	Tape       string          `json:"tape,omitempty"`
+	Generation tape.Generation `json:"generation,omitempty"`
+	// WrongTape is the tape that was inserted instead.
+	WrongTape string `json:"wrong_tape,omitempty"`
+	// Problem is the id of the problem that the user must answer, or 0.
+	Problem int64 `json:"problem,omitempty"`
+
+	// The engine sets these two.
+	Since time.Time `json:"since"`
+	// SnoozedUntil is when the user wants to be reminded. It changes nothing
+	// else: the job goes on as soon as it can. It becomes nil at that time.
+	SnoozedUntil *time.Time `json:"snoozed_until,omitempty"`
+}
+
+// Reason says what kind of thing a job waits for.
+type Reason string
+
+const (
+	ReasonTape      Reason = "tape"
+	ReasonBlankTape Reason = "blank_tape"
+	// ReasonDrive ends as soon as the drive answers; the engine does not ask Look.
+	// After a restart every interrupted job begins with it.
+	ReasonDrive    Reason = "drive"
+	ReasonSource   Reason = "source"
+	ReasonCleaning Reason = "cleaning"
+	ReasonDecision Reason = "decision"
+)
+
+func (r Reason) valid() bool {
+	switch r {
+	case ReasonTape, ReasonBlankTape, ReasonDrive, ReasonSource, ReasonCleaning, ReasonDecision:
+		return true
+	}
+	return false
+}
+
+// forTape reports whether the job needs a certain tape in the drive.
+func (r Reason) forTape() bool { return r == ReasonTape || r == ReasonBlankTape }
+
+// Sight is the answer of Kind.Look.
+type Sight int
+
+const (
+	// NotYet means that there is nothing new: the job goes on waiting.
+	NotYet Sight = iota
+	// Right means that what the job waits for is there, so it goes on.
+	Right
+	// Wrong means that the step must deal with what is there, such as eject a
+	// wrong tape, and then probably wait again. The engine calls Step, but only if
+	// the job holds the drive: the tape may belong to another job otherwise.
+	Wrong
+)

@@ -1,0 +1,174 @@
+// Package jobtest has what tests need to run jobs without a real kind or a
+// registry of drives.
+package jobtest
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sync"
+	"testing/synctest"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+)
+
+// Kind is a kind of job that is made of functions. The zero value is a job with
+// one step that does nothing.
+type Kind struct {
+	// OnDescribe is optional, as are the others. Without it, the job has Steps.
+	OnDescribe func(params json.RawMessage) (job.Description, error)
+	Steps      []string // default: write
+	OnStep     func(ctx context.Context, run *job.Run) (job.Outcome, error)
+	OnResume   func(ctx context.Context, run *job.Run) (job.Outcome, error)
+	OnLook     func(r job.Record, status tape.Status) (job.Sight, error)
+	OnCleanup  func(r job.Record) error
+}
+
+var _ job.Kind = (*Kind)(nil)
+
+// Describe implements job.Kind.
+func (k *Kind) Describe(_ context.Context, params json.RawMessage) (job.Description, error) {
+	if k.OnDescribe != nil {
+		return k.OnDescribe(params)
+	}
+	steps := k.Steps
+	if steps == nil {
+		steps = []string{job.StepWrite}
+	}
+	return job.Description{Title: "Test", Access: job.ReadTape, Steps: steps}, nil
+}
+
+// Step implements job.Kind. By default, the step is over at once.
+func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
+	if k.OnStep != nil {
+		return k.OnStep(ctx, run)
+	}
+	return job.End(), nil
+}
+
+// Resume implements job.Kind. By default, it lets Step continue.
+func (k *Kind) Resume(ctx context.Context, run *job.Run) (job.Outcome, error) {
+	if k.OnResume != nil {
+		return k.OnResume(ctx, run)
+	}
+	return job.Continue(), nil
+}
+
+// Look implements job.Kind. By default, the job waits for ever.
+func (k *Kind) Look(_ context.Context, r job.Record, _ tape.DriveInfo, status tape.Status) (job.Sight, error) {
+	if k.OnLook != nil {
+		return k.OnLook(r, status)
+	}
+	return job.NotYet, nil
+}
+
+// Cleanup implements job.Kind.
+func (k *Kind) Cleanup(_ context.Context, r job.Record) error {
+	if k.OnCleanup != nil {
+		return k.OnCleanup(r)
+	}
+	return nil
+}
+
+// Settle waits in a bubble of testing/synctest until the engine has nothing more
+// to do for now. synctest.Wait alone is not enough: when a read meets a write,
+// SQLite sleeps for some microseconds, and in a bubble that looks like a
+// goroutine with nothing to do. So Settle lets a moment of fake time pass.
+func Settle() {
+	synctest.Wait()
+	time.Sleep(10 * time.Millisecond)
+	synctest.Wait()
+}
+
+// Drives takes the place of the registry. Unlike the registry, it asks a drive at
+// once and not every two seconds. It is safe for concurrent use.
+type Drives struct {
+	mu    sync.Mutex
+	list  []tape.Drive
+	roles map[string]drives.Role
+	users map[string]int64
+}
+
+var _ job.Drives = (*Drives)(nil)
+
+// Set replaces the drives.
+func (d *Drives) Set(list ...tape.Drive) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.list = list
+}
+
+// SetRole changes the role of a drive. It is drives.RoleAll at first.
+func (d *Drives) SetRole(serial string, role drives.Role) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.roles == nil {
+		d.roles = map[string]drives.Role{}
+	}
+	d.roles[serial] = role
+}
+
+// List implements job.Drives.
+func (d *Drives) List() []drives.Drive {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var list []drives.Drive
+	for _, drive := range d.list {
+		info := drive.Info()
+		role, ok := d.roles[info.Serial]
+		if !ok {
+			role = drives.RoleAll
+		}
+		list = append(list, drives.Drive{DriveInfo: info, Role: role, Job: d.users[info.Serial]})
+	}
+	return list
+}
+
+// find returns a drive if nobody uses it.
+func (d *Drives) find(serial string) (tape.Drive, error) {
+	if job := d.users[serial]; job != 0 {
+		return nil, fmt.Errorf("%w: job %d uses the drive", tape.ErrBusy, job)
+	}
+	for _, drive := range d.list {
+		if drive.Info().Serial == serial {
+			return drive, nil
+		}
+	}
+	return nil, tape.ErrDriveGone
+}
+
+// Status implements job.Drives.
+func (d *Drives) Status(serial string) (tape.Status, error) {
+	d.mu.Lock()
+	drive, err := d.find(serial)
+	d.mu.Unlock()
+	if err != nil {
+		return tape.Status{}, err
+	}
+	return drive.Status(context.Background())
+}
+
+// Use implements job.Drives.
+func (d *Drives) Use(_ context.Context, serial string, job int64, f func(tape.Drive) error) error {
+	d.mu.Lock()
+	drive, err := d.find(serial)
+	if err == nil {
+		if d.users == nil {
+			d.users = map[string]int64{}
+		}
+		d.users[serial] = job
+	}
+	d.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		delete(d.users, serial)
+	}()
+	return f(drive)
+}

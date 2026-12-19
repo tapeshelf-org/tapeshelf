@@ -3,6 +3,8 @@ package storetest
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -42,14 +44,52 @@ func New(t testing.TB) *store.Store {
 	if err := os.WriteFile(filepath.Join(dir, store.FileName), content, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	return open(t, dir)
+}
+
+// directories has the data directory of every open store.
+var directories sync.Map // *store.Store to string
+
+func open(t testing.TB, dir string) *store.Store {
+	t.Helper()
 	s, err := store.Open(t.Context(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	directories.Store(s, dir)
 	t.Cleanup(func() {
+		directories.Delete(s)
 		if err := s.Close(); err != nil {
 			t.Errorf("close the store: %v", err)
 		}
 	})
 	return s
+}
+
+// AfterCrash returns the store that the next process would find if this one
+// died now: with every transaction that was committed, and nothing else. s, a
+// store from this package, stays open and does not matter any more. Nothing may
+// write to it during the call.
+func AfterCrash(t testing.TB, s *store.Store) *store.Store {
+	t.Helper()
+	from, ok := directories.Load(s)
+	if !ok {
+		t.Fatal("storetest: this store is not from storetest, or it is closed")
+	}
+	// Copying the files of an open database is wrong everywhere else, see
+	// store.Store. Here no other process uses it, and the log is copied too.
+	to := t.TempDir()
+	for _, name := range []string{store.FileName, store.FileName + "-wal"} {
+		content, err := os.ReadFile(filepath.Join(from.(string), name))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // nothing was written since the log was emptied
+		}
+		if err == nil {
+			err = os.WriteFile(filepath.Join(to, name), content, 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return open(t, to)
 }

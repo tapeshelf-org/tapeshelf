@@ -34,7 +34,7 @@ func TestDrives(t *testing.T) {
 		log, st := slog.New(slog.DiscardHandler), storetest.New(t)
 		registry, err := drives.Open(t.Context(), log, st, events.New(), sim.Find)
 		must(err)
-		a := New(log, st, registry, Versions{})
+		a := New(log, st, registry, nil, Versions{})
 		if list := a.Drives(); len(list) != 0 {
 			t.Errorf("Drives = %+v before the first scan", list)
 		}

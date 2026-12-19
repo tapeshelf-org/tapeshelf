@@ -30,6 +30,54 @@ type IdempotencyKey struct {
 	Body        []byte
 }
 
+type Job struct {
+	ID          int64
+	Kind        string
+	Title       string
+	Collection  string
+	Tapes       string
+	Params      string
+	Checkpoint  *string
+	AddedBy     string
+	Automatic   int64
+	State       string
+	Wait        *string
+	Rank        int64
+	Access      string
+	OnlyDrive   string
+	Drive       string
+	HoldsDrive  int64
+	Interrupted int64
+	Cancelling  int64
+	Cleanup     int64
+	Problem     *int64
+	DoneBytes   int64
+	DoneFiles   int64
+	TotalBytes  int64
+	TotalFiles  int64
+	CreatedAt   int64
+	ScheduledAt *int64
+	StartedAt   *int64
+	FinishedAt  *int64
+}
+
+type JobLog struct {
+	Job  int64
+	N    int64
+	At   int64
+	Text string
+}
+
+type JobStep struct {
+	Job        int64
+	N          int64
+	Name       string
+	State      string
+	Detail     string
+	StartedAt  *int64
+	FinishedAt *int64
+}
+
 type SchemaMigration struct {
 	Name      string
 	Checksum  string
