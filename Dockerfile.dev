@@ -1,12 +1,13 @@
 # Development image: the tapeshelf binary only, without LTFS or the media tools.
-FROM golang:1.26-trixie AS build
+# The base images are pinned by digest, as in Dockerfile; Debian is the same one.
+FROM golang:1.26-trixie@sha256:d4ca7b1da911392371dfaa6475e733b7a6426da36ab8d28ccc7b0899c8191cf9 AS build
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     make build
 
-FROM debian:stable-slim
+FROM debian:stable-slim@sha256:cca278b81870b7181a348383880667206bd348c46de2d4aca3db9eb0ca94f873
 COPY --from=build /src/bin/tapeshelf /usr/local/bin/tapeshelf
 EXPOSE 8420
 CMD ["tapeshelf"]

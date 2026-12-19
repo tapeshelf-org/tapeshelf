@@ -1,8 +1,6 @@
 package static
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io/fs"
 	"net/http"
@@ -122,20 +120,6 @@ func TestVendoredScripts(t *testing.T) {
 	} {
 		if !strings.Contains(read(t, script), version) {
 			t.Errorf("%s does not contain %q, the version in tools/htmx/package.json", script, version)
-		}
-	}
-
-	list, err := os.ReadFile("../../../docs/dependencies.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	scripts, err := fs.Glob(files, "*.min.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, script := range scripts {
-		if sum := sha256.Sum256([]byte(read(t, script))); !strings.Contains(string(list), hex.EncodeToString(sum[:])) {
-			t.Errorf("docs/dependencies.md does not have the SHA-256 of %s, which is %x", script, sum)
 		}
 	}
 }

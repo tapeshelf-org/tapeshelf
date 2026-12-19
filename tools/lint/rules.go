@@ -38,6 +38,7 @@ var rules = []rule{
 	{"hx-attributes", "Forbidden", checkHXAttributes},
 	{"htmx2", "Forbidden", checkHTMX2},
 	{"fragment-names", "Conventions", checkFragmentNames},
+	{"dependencies", "Dependencies", checkDependencies},
 }
 
 // tree is the source code of the project. Paths are relative to its root and
@@ -46,6 +47,10 @@ type tree struct {
 	goFiles   []goFile
 	templates []template
 	texts     []textFile // .css, .js and .sql
+
+	manifests    []manifest   // every go.mod and package.json
+	copied       []copiedFile // fonts, minified files and licences of others
+	dependencies string       // docs/dependencies.md
 }
 
 type goFile struct {
@@ -157,7 +162,7 @@ func load(root string, report reporter) (*tree, error) {
 			return nil, err
 		}
 	}
-	return t, nil
+	return t, loadDependencies(root, t, report)
 }
 
 // under reports whether a file or package is in the directory dir.

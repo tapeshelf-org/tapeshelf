@@ -1,0 +1,12 @@
+docs/dependencies.md:7 [dependencies] example.org/direct is v1.2.3 in `go.mod`, not v1.2.2.
+docs/dependencies.md:9 [dependencies] the row of example.org/nolicence needs its licence
+docs/dependencies.md:10 [dependencies] example.org/gone is not in `go.mod` any more.
+docs/dependencies.md:11 [dependencies] example.org/good is listed twice for `go.mod`.
+docs/dependencies.md:17 [dependencies] example.org/old is listed for `tools/old/go.mod`, which does not exist.
+docs/dependencies.md:23 [dependencies] script is 4.0.2 in `tools/npm/package.json`, not 4.0.1.
+docs/dependencies.md:29 [dependencies] internal/web/static/script.min.js has another content: its SHA-256 is 
+docs/dependencies.md:30 [dependencies] the file internal/web/static/fonts/Gone.woff2 does not exist.
+go.mod:5 [dependencies] example.org/single is missing in docs/dependencies.md. Read its licence in the folder that `go list -m -f '{{.Dir}}' example.org/single` prints and add a row to a table whose heading names `go.mod`, with example.org/single, v1.0.0, the licence
+go.mod:13 [dependencies] example.org/indirect is missing in docs/dependencies.md.
+internal/web/static/fonts/Sans.woff2:1 [dependencies] this file comes from another project and is missing
+tools/gen/go.mod:5 [dependencies] example.org/good is missing in docs/dependencies.md. Read its licence in the folder that `go -C tools/gen list

@@ -2,7 +2,7 @@
 
 One Go binary, SQLite, server-rendered HTML (templ + htmx 4 + SSE), with the reference LTFS tools and media tools run as subprocesses, in a Debian-slim container. The choice optimises for two things only: long-term maintainability by one person, and implementation speed with AI coding agents. The API is specified separately in [api.md](api.md); what the product does is in [product.md](product.md).
 
-Library facts were checked on the web on 2026-12-18. Items marked *to verify* were not confirmed.
+Library facts were checked on the web on 2026-12-18. [dependencies.md](dependencies.md) has the version and the licence of everything that we use, and the day on which each was checked.
 
 ## Stack
 
@@ -16,7 +16,7 @@ Library facts were checked on the web on 2026-12-18. Items marked *to verify* we
 | Jobs | own `jobs` and `job_steps` tables, one worker per drive | no library |
 | LTFS | [LinearTapeFileSystem/ltfs](https://github.com/LinearTapeFileSystem/ltfs/releases): `mkltfs`, FUSE mount, `ltfsck` as subprocesses | BSD-3, v2.4.9.0 |
 | MAM, TapeAlert, serials | native `SG_IO` ioctls via `golang.org/x/sys/unix` (READ ATTRIBUTE, LOG SENSE 0x2E, INQUIRY) | about 300 lines of own code |
-| Previews | `exiftool` (embedded JPEG from RAW, EXIF), `vipsthumbnail`, `ffmpeg` for video frames, all subprocesses | licences *to verify* |
+| Previews | `exiftool` (embedded JPEG from RAW, EXIF), `vipsthumbnail`, `ffmpeg` for video frames, all subprocesses | packages of Debian 13: exiftool Artistic or GPL, libvips LGPL-2.1+ with GPL libraries, ffmpeg GPL-2+; see [dependencies.md](dependencies.md), also for what publishing the image needs |
 | Label PDF | [signintech/gopdf](https://github.com/signintech/gopdf), bars and QR modules drawn as vector rectangles; QR matrix from [boombuler/barcode](https://github.com/boombuler/barcode), Code 39 in own code | MIT, gopdf v0.39.1 and barcode v1.1.1; see [dependencies.md](dependencies.md) |
 | Notifications | [nicholas-fedor/shoutrrr](https://github.com/nicholas-fedor/shoutrrr) as a library for ntfy and the extra URLs; own code on `net/smtp` for email | MIT, v0.18.0; see [dependencies.md](dependencies.md) |
 | API contract tests | [santhosh-tekuri/jsonschema](https://github.com/santhosh-tekuri/jsonschema), in tests only | Apache-2.0, v6.0.3 |

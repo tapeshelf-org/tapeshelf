@@ -1020,6 +1020,15 @@ func TestPauseChangesTheCard(t *testing.T) {
 - htmx 4, not 2: one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>` and are swapped with `outerMorph`; 4xx/5xx responses are swapped, so the error of an action is a `<hx-partial>` for the message next to the fragment. See "htmx", "Live fragments", "Answers" and "The event stream".
 - CSS: `tokens.css` + one hand-written `app.css`.
 
+### Dependencies
+
+`docs/dependencies.md` lists everything that comes from others, with its version, its licence and the day on which the licence was read. When you add or upgrade something:
+
+1. Read the licence text of exactly that version, not a badge or a web page about it. `go list -m -f '{{.Dir}}' <module>` prints the folder of a Go module. A licence other than MIT, BSD, ISC, 0BSD or Apache-2.0 in the binary is the owner's decision.
+2. Add or change the row. The heading of the table names its file, such as `tools/sqlc/go.mod`. Indirect modules need a row too, because they are in the binary as well. `make lint` names every row that is missing or wrong, with the version.
+3. Pin it: a version in `go.mod` or `package.json`, a digest for a base image, a commit for source code. Only Debian packages follow their release, for security fixes.
+4. A font or a minified script keeps its name ending (`.min.js`), comes with a `<name>-LICENSE.txt`, and goes into the table "Files from others".
+
 ### Lint rules
 
 `make lint` reports everything in one run. It runs gofmt, `templ fmt`, `go vet`, [staticcheck](https://staticcheck.dev/docs/checks), the upgrade check of htmx, a comparison of the vendored scripts with their npm packages, and these rules of `tools/lint`:
@@ -1035,6 +1044,7 @@ func TestPauseChangesTheCard(t *testing.T) {
 | `hx-attributes` | `hx-*` outside `ui/hx.templ`, `internal/web/layout`, `<hx-partial>` and fragment roots; `hx-sse:connect` outside `internal/web/layout`; attributes that htmx runs as JavaScript: `hx-on…`, a condition in `hx-trigger`, a value with `js:` |
 | `htmx2` | `sse-swap`, `sse-connect`, `hx-disable` and camelCase event names such as `htmx:afterSwap` |
 | `fragment-names` | two components whose fragment roots have the same id |
+| `dependencies` | a module in a `go.mod`, a package in a `package.json` or a file of another project that is missing in `docs/dependencies.md`, has another version or content there, or is listed but gone |
 
 - A fragment root is the outermost element of a component, if it has an `id`. An `if` or a `switch` may be around it.
 - The rules do not look at `testdata`, at files that end in `.min.js`, or at colours in SVG files and tests.
@@ -1094,7 +1104,7 @@ To add a rule:
 
 ## Open points
 
-- Library versions/licences marked *to verify* in the plan: boombuler/barcode, exiftool/libvips/ffmpeg packaging.
+- Answered: versions and licences are checked and listed in `docs/dependencies.md`. Open: before an image is published, it needs licence texts and an offer of the source, and the repository needs a licence; see "Passing on the image" there.
 - API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
 - Whether reference LTFS works on mhvtl for CI.
 

@@ -1,18 +1,203 @@
 # Dependencies
 
-What tapeshelf uses from others. Only the scripts of the user interface, shoutrrr, compress and what the labels need are listed so far; task `tapeshelf-qft.9` adds the rest.
+What tapeshelf uses from others: the version, the licence, what it is for, and whether we pass it on. "Checked" is the day on which somebody read the licence text of exactly that version: the files in the module cache for Go modules, `/usr/share/doc/<package>/copyright` for Debian packages, and the repository at the pinned version for the rest.
 
-| Name | Version | Licence | How it is used | In the image | Checked |
-| --- | --- | --- | --- | --- | --- |
-| [htmx](https://github.com/bigskysoftware/htmx) | 4.0.2, npm package `htmx.org` | 0BSD (Zero-Clause BSD), text in `internal/web/static/htmax-LICENSE.txt` | `htmax.min.js` on every page: htmx and eleven extensions, of which only `hx-sse` is turned on. `make lint` also runs the upgrade check of the package | `internal/web/static/htmax.min.js`, embedded in the binary | 2026-12-19 |
-| [SortableJS](https://github.com/SortableJS/Sortable) | 1.15.7, npm package `sortablejs` | MIT, text in `internal/web/static/sortable-LICENSE.txt` | dragging in `ui.SortableList` | `internal/web/static/sortable.min.js`, embedded in the binary | 2026-12-19 |
-| [shoutrrr](https://github.com/nicholas-fedor/shoutrrr) | 0.18.0, the fork of nicholas-fedor | MIT | `internal/notify` sends to ntfy and to the services in `TAPESHELF_NOTIFY_URLS` | compiled into the binary, with `paho.golang`, `gorilla/websocket`, `go-colorable`, `go-isatty` and `golang.org/x/net`, `sys` and `term` | 2026-12-19 |
-| [compress](https://github.com/klauspost/compress) | 1.20.5, only the package `zstd` | BSD-3-Clause; the checksum in `zstd/internal/xxhash` is MIT. The Apache-2.0 parts are not used | `internal/catalog/backup` compresses the copies of the catalog for the NAS and the tapes | compiled into the binary; it has no dependencies | 2026-12-19 |
-| [gopdf](https://github.com/signintech/gopdf) | 0.39.1 | MIT | `internal/label` writes the PDF and reads the widths of the fonts | compiled into the binary, with `phpdave11/gofpdi` (MIT) and `pkg/errors` 0.8.1 (BSD-2-Clause) | 2026-12-19 |
-| [barcode](https://github.com/boombuler/barcode) | 1.1.1 | MIT | `internal/label` gets the modules of QR codes from its package `qr` | compiled into the binary; it has no dependencies | 2026-12-19 |
-| [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | 0.43.0 | BSD-3-Clause | `internal/label` joins letters and accents with `unicode/norm` | compiled into the binary | 2026-12-19 |
-| [Inter](https://github.com/rsms/inter) | 4.1, `Inter-Regular.ttf` and `Inter-Bold.ttf` | OFL-1.1, text in `internal/label/fonts/Inter-LICENSE.txt` | the words on labels | `internal/label/fonts`, embedded in the binary; a PDF has only the letters that it uses | 2026-12-19 |
-| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | 2.304, `JetBrainsMono-SemiBold.ttf` | OFL-1.1, text in `internal/label/fonts/JetBrainsMono-LICENSE.txt` | the numbers on labels | as Inter | 2026-12-19 |
+`make lint` compares the tables whose heading names a file, and the table of files at the end, with what is really used. It finds an entry that is missing, one that is not needed any more, and a wrong version. The other tables are kept by hand.
+
+## Go modules in the binary (`go.mod`)
+
+They are compiled into `/usr/local/bin/tapeshelf`, the only thing in the image that is built from Go code.
+
+Indirect modules have a row like the direct ones, because they are in the binary as well and their licences ask for the same. `go.mod` names every module that a package of ours is compiled from, so this stays complete. Modules that only appear in `go list -m all` or in `go.sum` are never compiled and are not listed.
+
+| Module | Version | Licence | How it is used | Checked |
+| --- | --- | --- | --- | --- |
+| github.com/a-h/templ | v0.3.1118 | MIT | the HTML templates of the user interface | 2026-12-19 |
+| github.com/boombuler/barcode | v1.1.1 | MIT | `internal/label` gets the modules of QR codes from its package `qr` | 2026-12-19 |
+| github.com/dustin/go-humanize | v1.1.0 | MIT | through `modernc.org/libc` | 2026-12-19 |
+| github.com/eclipse/paho.golang | v0.23.0 | EDL-1.0, which is BSD-3-Clause, or EPL-2.0. We use it under the EDL | through shoutrrr, for `mqtt://` | 2026-12-19 |
+| github.com/google/uuid | v1.6.0 | BSD-3-Clause | through `modernc.org/libc` | 2026-12-19 |
+| github.com/gorilla/websocket | v1.5.3 | BSD-2-Clause | through paho.golang | 2026-12-19 |
+| github.com/klauspost/compress | v1.20.5 | BSD-3-Clause; the checksum in `zstd/internal/xxhash` is MIT. The Apache-2.0 parts are not compiled | only the package `zstd`: `internal/catalog/backup` compresses the copies of the catalog for the NAS and the tapes | 2026-12-19 |
+| github.com/mattn/go-colorable | v0.1.16 | MIT | through shoutrrr | 2026-12-19 |
+| github.com/mattn/go-isatty | v0.0.24 | MIT | through shoutrrr | 2026-12-19 |
+| github.com/nicholas-fedor/shoutrrr | v0.18.0 | MIT; `pkg/color` also has the copyright of Fatih Arslan (MIT) | `internal/notify` sends to ntfy and to the services in `TAPESHELF_NOTIFY_URLS` | 2026-12-19 |
+| github.com/phpdave11/gofpdi | v1.0.14-0.20211212211723-1f10f9844311 | MIT | through gopdf | 2026-12-19 |
+| github.com/pkg/errors | v0.8.1 | BSD-2-Clause | through gopdf | 2026-12-19 |
+| github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | through `modernc.org/mathutil` | 2026-12-19 |
+| github.com/signintech/gopdf | v0.39.1 | MIT | `internal/label` writes the PDF and reads the widths of the fonts | 2026-12-19 |
+| golang.org/x/net | v0.62.0 | BSD-3-Clause | through paho.golang; also in the golden tests | 2026-12-19 |
+| golang.org/x/sys | v0.50.0 | BSD-3-Clause | system calls: tape drives, mounts, free space | 2026-12-19 |
+| golang.org/x/term | v0.47.0 | BSD-3-Clause | through shoutrrr | 2026-12-19 |
+| golang.org/x/text | v0.43.0 | BSD-3-Clause | `internal/label` joins letters and accents with `unicode/norm` | 2026-12-19 |
+| modernc.org/libc | v1.80.1 | BSD-3-Clause; contains musl (MIT) and others, listed in its `LICENSE-3RD-PARTY.md` | through `modernc.org/sqlite`, which needs exactly this version | 2026-12-19 |
+| modernc.org/mathutil | v1.7.1 | BSD-3-Clause | through `modernc.org/libc` | 2026-12-19 |
+| modernc.org/memory | v1.12.1 | BSD-3-Clause, also the parts from Go and mmap-go | through `modernc.org/libc` | 2026-12-19 |
+| modernc.org/sqlite | v1.64.0 | BSD-3-Clause; SQLite itself is in the public domain. `vec`, which is MIT, is not compiled | the database. `LICENSE-3RD-PARTY.md` has the texts of everything that it brings into the binary | 2026-12-19 |
+
+The binary also contains the runtime and the standard library of Go, which are BSD-3-Clause. Their version is the one of the `golang` image in `Dockerfile`, 1.26.12.
+
+`go version -m` prints the modules in a binary. `barcode`, `gopdf` and what they bring are missing there until the program uses `internal/label`.
+
+## Go modules only for tests and tools (`go.mod`)
+
+They are not in the binary of the image and not passed on.
+
+| Module | Version | Licence | How it is used | Checked |
+| --- | --- | --- | --- | --- |
+| github.com/a-h/parse | v0.0.42 | MIT | `tools/lint` reads templates, through the parser of templ | 2026-12-19 |
+| github.com/chromedp/cdproto | v0.161.4 | MIT | through chromedp | 2026-12-19 |
+| github.com/chromedp/chromedp | v0.24.8 | MIT | the browser tests and `make screenshots` | 2026-12-19 |
+| github.com/go-json-experiment/json | v0.0.0-20260213210345-44df1a37e875 | BSD-3-Clause | through chromedp | 2026-12-19 |
+| github.com/ncruces/go-strftime | v1.1.0 | MIT | through `modernc.org/libc`, only on macOS, so not in the image | 2026-12-19 |
+| github.com/santhosh-tekuri/jsonschema/v6 | v6.0.3 | Apache-2.0 | the contract tests of the API | 2026-12-19 |
+| go.yaml.in/yaml/v4 | v4.0.0 | Apache-2.0; the files ported from libyaml are MIT | the contract tests of the API and `tools/testbudget` | 2026-12-19 |
+
+## What the user interface contains (`tools/htmx/package.json`)
+
+Embedded in the binary. The files are in the table "Files from others" below. `tools/htmx` also installs the packages for checks in `make lint`; the build never uses npm.
+
+| Package | Version | Licence | How it is used | Checked |
+| --- | --- | --- | --- | --- |
+| [htmx.org](https://github.com/bigskysoftware/htmx) | 4.0.2 | 0BSD (Zero-Clause BSD), which asks for nothing | htmx and eleven extensions in one file on every page, of which only `hx-sse` is turned on. `make lint` runs the upgrade check of the package | 2026-12-19 |
+| [sortablejs](https://github.com/SortableJS/Sortable) | 1.15.7 | MIT | dragging in `ui.SortableList` | 2026-12-19 |
+
+## Fonts
+
+Embedded in the binary, in `internal/web/static/fonts` for the user interface and in `internal/label/fonts` for labels. The OFL asks that its text goes with the fonts: it is next to them, also in the binary, and a running server delivers it at `/static/<version>/fonts/Inter-LICENSE.txt`.
+
+| Font | Version | Licence | How it is used | Checked |
+| --- | --- | --- | --- | --- |
+| [Inter](https://github.com/rsms/inter) | 4.1 | OFL-1.1 | all words; a label PDF has only the letters that it uses | 2026-12-19 |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | 2.304 | OFL-1.1 | numbers and names of tapes | 2026-12-19 |
+
+## Programs in the image
+
+`Dockerfile` pins the base images by digest and LTFS by commit. It takes Debian packages in the version that Debian has on the day of the build, on purpose, so that a rebuild gets security fixes. The versions below are those of the day of the check, for `linux/amd64`. `dpkg-query --show` in the image prints those of a build.
+
+| Program | Version | Licence | How it is used | Checked |
+| --- | --- | --- | --- | --- |
+| [LTFS](https://github.com/LinearTapeFileSystem/ltfs) | 2.4.9.0, commit `efc9e3a5c498` | BSD-3-Clause; its `NOTICES` adds the queue macros of BSD | built from source without changes: `ltfs`, `mkltfs`, `ltfsck`. The texts are in `/usr/local/share/doc/ltfs` | 2026-12-19 |
+| [uthash](https://github.com/troydhanson/uthash) | commit `2031adfd8cd6`, the submodule of LTFS | BSD-1-Clause | compiled into LTFS; text next to that of LTFS | 2026-12-19 |
+| [Debian](https://www.debian.org) `stable-slim` | 13.8 (trixie), digest `cca278b81870` | many, mostly GPL, LGPL, BSD and MIT | the base of the image: 78 packages | 2026-12-19 |
+| `ffmpeg` | 7:7.1.6-0+deb13u1 | GPL-2+: built with `--enable-gpl`. It loads `libcdio19t64`, which is GPL-3+ | frames of videos for previews, as a program of its own | 2026-12-19 |
+| `libvips-tools`, `libvips42t64` | 8.16.1-1+deb13u2 | LGPL-2.1+. The library loads `libimagequant0` (GPL-3+) and `libfftw3-double3` (GPL-2+), and for PDF files `libpoppler147` (GPL-2 or GPL-3) | `vipsthumbnail` makes previews, as a program of its own | 2026-12-19 |
+| `libimage-exiftool-perl` | 13.25+dfsg-1 | Artistic or GPL-1+; `BZZ.pm` is GPL-1+ only, the place names are CC-BY-4.0 from GeoNames | `exiftool` reads data and previews in photos, as a program of its own | 2026-12-19 |
+| `libfuse2t64` | 2.9.9-9 | LGPL-2 | LTFS loads it | 2026-12-19 |
+| `libicu76` | 76.1-4 | MIT | LTFS loads it | 2026-12-19 |
+| `libxml2` | 2.12.7+dfsg+really2.9.14-2.1+deb13u3 | MIT, parts ISC | LTFS loads it | 2026-12-19 |
+| `libuuid1` | 2.41.5-0+deb13u1 | BSD-3-Clause | LTFS loads it | 2026-12-19 |
+| `tini` | 0.19.0-3+b8 | MIT | the first process of the container | 2026-12-19 |
+| `ca-certificates` | 20250419+deb13u1 | GPL-2+; the list of Mozilla is MPL-2.0 | to check the certificates of servers | 2026-12-19 |
+| `tzdata` | 2026f-0+deb13u1 | public domain | time zones | 2026-12-19 |
+
+The image has 364 packages from 255 source packages. All come from the section `main` of Debian, whose rules allow only software that may be passed on, also for money. The check covered the licence fields in the copyright files of the packages in the table, and a search through those of all others. 70 packages have a file without such fields; those were not read.
+
+## Tools for the build and the checks
+
+Nothing here is in the image. The modules of `sqlc`, `templ` and `staticcheck` are pinned by their own `go.mod` and checked against `go.sum`; `make gen` and `make lint` use no installed copy.
+
+| Tool | Version | Licence | How it is used | Checked |
+| --- | --- | --- | --- | --- |
+| [Go](https://go.dev) | 1.26.12 in the containers, by digest; any version from 1.26.0 on elsewhere | BSD-3-Clause | compiles everything. `gofmt` and `go vet` come with it | 2026-12-19 |
+| [OpenAPI schema](https://spec.openapis.org/oas/3.1/schema/2025-11-23) | 3.1, 2025-11-23 | Apache-2.0 | `internal/api/testdata/openapi-3.1-schema.json`, an exact copy, only in a test | 2026-12-19 |
+| [mhvtl](https://github.com/markh794/mhvtl) | 1.8-0, commit `469d79dc5b518d9eead9a18e6d3272b89350118e` | GPL-2 for the kernel module, GPL-2+ for the programs | not used yet: the virtual tape library for `make test-vtl`. Use this commit | 2026-12-19 |
+
+Not pinned, because the machine provides them: `npm`, Node.js and Python 3 for one check of `make lint`, Chrome or Chromium from version 132 on, Docker and git. The packages that compile LTFS come from Debian, as those in the image do.
+
+### sqlc (`tools/sqlc/go.mod`)
+
+The MPL-2.0 of `mysql` asks nothing of us, because we neither change nor pass on that module.
+
+| Module | Version | Licence | Checked |
+| --- | --- | --- | --- |
+| cel.dev/expr | v0.25.1 | Apache-2.0 | 2026-12-19 |
+| filippo.io/edwards25519 | v1.1.1 | BSD-3-Clause | 2026-12-19 |
+| github.com/antlr4-go/antlr/v4 | v4.13.1 | BSD-3-Clause | 2026-12-19 |
+| github.com/coreos/go-semver | v0.3.1 | Apache-2.0, with a NOTICE | 2026-12-19 |
+| github.com/cubicdaiya/gonp | v1.0.4 | MIT | 2026-12-19 |
+| github.com/davecgh/go-spew | v1.1.1 | ISC | 2026-12-19 |
+| github.com/fatih/structtag | v1.2.0 | BSD-3-Clause | 2026-12-19 |
+| github.com/go-sql-driver/mysql | v1.9.3 | MPL-2.0 | 2026-12-19 |
+| github.com/google/cel-go | v0.28.0 | Apache-2.0 and BSD-3-Clause | 2026-12-19 |
+| github.com/inconshreveable/mousetrap | v1.1.0 | Apache-2.0 | 2026-12-19 |
+| github.com/jackc/pgpassfile | v1.0.0 | MIT | 2026-12-19 |
+| github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | MIT | 2026-12-19 |
+| github.com/jackc/pgx/v5 | v5.9.2 | MIT | 2026-12-19 |
+| github.com/jackc/puddle/v2 | v2.2.2 | MIT | 2026-12-19 |
+| github.com/jinzhu/inflection | v1.0.0 | MIT | 2026-12-19 |
+| github.com/ncruces/go-sqlite3 | v0.32.0 | MIT | 2026-12-19 |
+| github.com/ncruces/julianday | v1.0.0 | MIT | 2026-12-19 |
+| github.com/pganalyze/pg_query_go/v6 | v6.2.2 | BSD-3-Clause; parts of PostgreSQL under its licence | 2026-12-19 |
+| github.com/pingcap/errors | v0.11.5-0.20250523034308-74f78ae071ee | BSD-2-Clause | 2026-12-19 |
+| github.com/pingcap/failpoint | v0.0.0-20240528011301-b51a646c7c86 | Apache-2.0 | 2026-12-19 |
+| github.com/pingcap/log | v1.1.0 | Apache-2.0 | 2026-12-19 |
+| github.com/pingcap/tidb/pkg/parser | v0.0.0-20260418072757-ce92298d1124 | Apache-2.0 | 2026-12-19 |
+| github.com/riza-io/grpc-go | v0.2.0 | MIT | 2026-12-19 |
+| github.com/spf13/cobra | v1.10.2 | Apache-2.0 | 2026-12-19 |
+| github.com/spf13/pflag | v1.0.10 | BSD-3-Clause | 2026-12-19 |
+| github.com/sqlc-dev/doubleclick | v1.0.0 | MIT | 2026-12-19 |
+| github.com/sqlc-dev/sqlc | v1.31.1 | MIT | 2026-12-19 |
+| github.com/tetratelabs/wazero | v1.11.0 | Apache-2.0, with a NOTICE | 2026-12-19 |
+| github.com/wasilibs/go-pgquery | v0.0.0-20250409022910-10ac41983c07 | MIT; parts are BSD-3-Clause, see its `NOTICE.txt` | 2026-12-19 |
+| github.com/wasilibs/wazero-helpers | v0.0.0-20240620070341-3dff1577cd52 | MIT | 2026-12-19 |
+| go.uber.org/atomic | v1.11.0 | MIT | 2026-12-19 |
+| go.uber.org/multierr | v1.11.0 | MIT | 2026-12-19 |
+| go.uber.org/zap | v1.27.0 | MIT | 2026-12-19 |
+| golang.org/x/exp | v0.0.0-20250620022241-b7579e27df2b | BSD-3-Clause | 2026-12-19 |
+| golang.org/x/net | v0.49.0 | BSD-3-Clause | 2026-12-19 |
+| golang.org/x/sync | v0.20.0 | BSD-3-Clause | 2026-12-19 |
+| golang.org/x/sys | v0.43.0 | BSD-3-Clause | 2026-12-19 |
+| golang.org/x/text | v0.36.0 | BSD-3-Clause | 2026-12-19 |
+| google.golang.org/genproto/googleapis/api | v0.0.0-20260120221211-b8f7ae30c516 | Apache-2.0 | 2026-12-19 |
+| google.golang.org/genproto/googleapis/rpc | v0.0.0-20260120221211-b8f7ae30c516 | Apache-2.0 | 2026-12-19 |
+| google.golang.org/grpc | v1.80.0 | Apache-2.0, with a NOTICE | 2026-12-19 |
+| google.golang.org/protobuf | v1.36.11 | BSD-3-Clause | 2026-12-19 |
+| gopkg.in/natefinch/lumberjack.v2 | v2.2.1 | MIT | 2026-12-19 |
+| gopkg.in/yaml.v3 | v3.0.1 | MIT and Apache-2.0 | 2026-12-19 |
+
+### templ (`tools/templ/go.mod`)
+
+The version must be the same as that of `github.com/a-h/templ` in the binary.
+
+| Module | Version | Licence | Checked |
+| --- | --- | --- | --- |
+| github.com/a-h/parse | v0.0.42 | MIT | 2026-12-19 |
+| github.com/a-h/templ | v0.3.1118 | MIT; `lsp` is BSD-3-Clause | 2026-12-19 |
+| github.com/andybalholm/brotli | v1.3.0 | MIT; `flate` is BSD-3-Clause | 2026-12-19 |
+| github.com/cenkalti/backoff/v4 | v4.3.0 | MIT | 2026-12-19 |
+| github.com/cli/browser | v1.3.0 | BSD-2-Clause | 2026-12-19 |
+| github.com/fatih/color | v1.19.0 | MIT | 2026-12-19 |
+| github.com/fsnotify/fsnotify | v1.10.1 | BSD-3-Clause | 2026-12-19 |
+| github.com/mattn/go-colorable | v0.1.16 | MIT | 2026-12-19 |
+| github.com/mattn/go-isatty | v0.0.24 | MIT | 2026-12-19 |
+| github.com/natefinch/atomic | v1.0.1 | MIT | 2026-12-19 |
+| golang.org/x/mod | v0.43.0 | BSD-3-Clause | 2026-12-19 |
+| golang.org/x/net | v0.62.0 | BSD-3-Clause | 2026-12-19 |
+| golang.org/x/sync | v0.25.0 | BSD-3-Clause | 2026-12-19 |
+| golang.org/x/sys | v0.50.0 | BSD-3-Clause | 2026-12-19 |
+| golang.org/x/tools | v0.52.0 | BSD-3-Clause | 2026-12-19 |
+
+### staticcheck (`tools/staticcheck/go.mod`)
+
+| Module | Version | Licence | Checked |
+| --- | --- | --- | --- |
+| github.com/BurntSushi/toml | v1.4.1-0.20240526193622-a339e1f7089c | MIT | 2026-12-19 |
+| golang.org/x/exp/typeparams | v0.0.0-20231108232855-2478ac86f678 | BSD-3-Clause | 2026-12-19 |
+| golang.org/x/mod | v0.41.0 | BSD-3-Clause | 2026-12-19 |
+| golang.org/x/sync | v0.23.0 | BSD-3-Clause | 2026-12-19 |
+| golang.org/x/tools | v0.51.0 | BSD-3-Clause | 2026-12-19 |
+| honnef.co/go/tools | v0.8.2 | MIT; others in `LICENSE-THIRD-PARTY` | 2026-12-19 |
+
+## Passing on the image
+
+Nobody gets an image from us today: there is no registry, and whoever runs `make image` builds it for themselves. Then none of the duties below apply. Before an image is published, these gaps must be closed. This is how we read the licences, not the advice of a lawyer.
+
+- **Texts for the binary.** MIT and BSD ask for their copyright lines and texts with every copy. Those of the fonts and of SortableJS are in the binary, and the server delivers them. Those of Go and of the Go modules are missing.
+- **Source code for GPL and LGPL.** The image contains programs under them, in Debian's base already: `bash` and `coreutils`, not only `ffmpeg`. Whoever passes on the image must also offer the source of exactly these versions. GPL-3 lets us point to the server of somebody else as long as the source is there; GPL-2 wants it at the same place as the image, or a written offer that is valid for three years. The mirrors of Debian delete old versions; https://snapshot.debian.org keeps them. The source of all packages was 1.3 GB on the day of the check.
+- **What is fine already.** The slim image of Debian keeps every `copyright` file and the common licences; all 364 packages had theirs. The texts of LTFS are in the image.
+- **tapeshelf itself.** It runs `ffmpeg`, `vipsthumbnail`, `exiftool` and LTFS as separate programs and links none of them, so the GPL does not reach our code. But the repository has no licence of its own, and without one nobody else may use or pass on tapeshelf.
+- **Patents.** Debian's `ffmpeg` can decode and encode H.264 and H.265, which are covered by patents in some countries. A licence for the program says nothing about them. We did not look into this.
 
 ## compress
 
@@ -22,6 +207,7 @@ What tapeshelf uses from others. Only the scripts of the user interface, shoutrr
 
 ## shoutrrr
 
+- Its licence file names only the author of the fork. The licence of the original has the line "Copyright (c) 2019 Containrrr", which the MIT licence asks to keep. Add it wherever we print the licence.
 - The original, `containrrr/shoutrrr`, has had no release since 2023, so we use the fork.
 - 0.18.0 is the last version for Go 1.26. Later ones need Go 1.27.
 - This version cannot be cancelled, puts URLs with tokens into its errors, and follows redirects. `internal/notify` gives it an HTTP transport that takes care of that, and shows none of its errors. Versions from 0.22 on can be cancelled; look at what is still needed when you upgrade.
@@ -34,22 +220,35 @@ What tapeshelf uses from others. Only the scripts of the user interface, shoutrr
 - gopdf cannot read the compressed WOFF2 files of the user interface, so the same fonts are there a second time as TTF, 1.1 MB in all. They are unchanged files from the release archives of the two projects. Upgrade them together with `internal/web/static/fonts`; a browser test fails when the widths differ.
 - Its constant `PageSizeA4` is rounded to 595 × 842 points. `internal/label` sets the exact size.
 
-## Vendored files
+## Files from others
 
-The files are exact copies from the npm packages. `tools/htmx/package.json` pins the versions, and its lock file has the checksums of the packages, which npm verifies. Nothing from npm is used in the build.
+Exact copies, except where the table says otherwise. `tools/htmx/package.json` pins the npm packages, and its lock file has their checksums, which npm verifies. `make lint` compares the two scripts with the packages byte by byte. The fonts were compared with the release archives of the two projects on 2026-12-19.
 
-| File in `internal/web/static` | File in the package | SHA-256 |
+A copy of a script has a name that ends in `.min.js`, and the licence of its project is next to it in a file that ends in `-LICENSE.txt`, so `make lint` can tell them from our own files.
+
+| File | Origin | SHA-256 |
 | --- | --- | --- |
-| `htmax.min.js` | `htmx.org/dist/htmax.min.js` | `178f42b3cca0296fa4918264940fa86c251b13a5e4bea33f65c96322adc61c29` |
-| `sortable.min.js` | `sortablejs/Sortable.min.js` | `bf4241bc73fef7f11c59a283a69fe8051cdd31c6d8ff5a2b9ba219e7831fcf76` |
-
-A test compares the files with these checksums and with the pinned versions. `make lint` compares them with the packages byte by byte.
+| `internal/web/static/htmax.min.js` | `htmx.org/dist/htmax.min.js` in the npm package | `178f42b3cca0296fa4918264940fa86c251b13a5e4bea33f65c96322adc61c29` |
+| `internal/web/static/htmax-LICENSE.txt` | `LICENSE` of htmx | `d3d2456f76414f2456104660ebd65aff1c04cd7966b942bdabd63f3cdb316a38` |
+| `internal/web/static/sortable.min.js` | `sortablejs/Sortable.min.js` in the npm package | `bf4241bc73fef7f11c59a283a69fe8051cdd31c6d8ff5a2b9ba219e7831fcf76` |
+| `internal/web/static/sortable-LICENSE.txt` | `LICENSE` of SortableJS, with other line ends | `e94dfc31e800d169257569db270457c9f028440c9ccae41e7eb78b2db18f1298` |
+| `internal/web/static/fonts/InterVariable.woff2` | `web/` in `Inter-4.1.zip` | `693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3` |
+| `internal/web/static/fonts/Inter-LICENSE.txt` | `LICENSE.txt` in `Inter-4.1.zip` | `262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a` |
+| `internal/web/static/fonts/JetBrainsMono-Medium.woff2` | `fonts/webfonts/` in `JetBrainsMono-2.304.zip` | `086c48dfbea9ddaff1320f7e09399b8e2924e88ce67453721255db3bdbb5a353` |
+| `internal/web/static/fonts/JetBrainsMono-Regular.woff2` | `fonts/webfonts/` in `JetBrainsMono-2.304.zip` | `a9cb1cd82332b23a47e3a1239d25d13c86d16c4220695e34b243effa999f45f2` |
+| `internal/web/static/fonts/JetBrainsMono-SemiBold.woff2` | `fonts/webfonts/` in `JetBrainsMono-2.304.zip` | `918edad542a1da608fd2ba8daebaff9ac802309103fe760eed465b8b4e47faf1` |
+| `internal/web/static/fonts/JetBrainsMono-LICENSE.txt` | `OFL.txt` in `JetBrainsMono-2.304.zip` | `30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad` |
+| `internal/label/fonts/Inter-Bold.ttf` | `extras/ttf/` in `Inter-4.1.zip` | `288316099b1e0a47a4716d159098005eef7c0066921f34e3200393dbdb01947f` |
+| `internal/label/fonts/Inter-Regular.ttf` | `extras/ttf/` in `Inter-4.1.zip` | `40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82` |
+| `internal/label/fonts/Inter-LICENSE.txt` | as above | `262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a` |
+| `internal/label/fonts/JetBrainsMono-SemiBold.ttf` | `fonts/ttf/` in `JetBrainsMono-2.304.zip` | `1b3bfa1ed5665a4ce3f9feb68d2d4e40e70bf8b4b7d9a3edd418f321b4e166a0` |
+| `internal/label/fonts/JetBrainsMono-LICENSE.txt` | as above | `30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad` |
 
 ### Upgrade a script
 
 1. Set the new version: `npm install --prefix tools/htmx --package-lock-only --save-exact htmx.org@<version>`.
 2. Install the packages with `npm ci --prefix tools/htmx`, and copy the file and the licence from `tools/htmx/node_modules` to `internal/web/static`.
-3. Update the version, the checksum and the date in this file.
+3. Update the version and the date in the table of the user interface, and the checksums in the table above.
 4. Run `make golden-update` and `make ci`. The browser tests check every behaviour that the section "htmx" in `AGENTS.md` describes; if one fails, change the convention with it.
 
 npm has the tag `latest` on htmx 2 and `next` on htmx 4 for now, so always name the version.
