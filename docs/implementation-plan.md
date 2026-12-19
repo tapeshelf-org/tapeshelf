@@ -11,8 +11,8 @@ Library facts were checked on the web on 2026-12-18. Items marked *to verify* we
 | Language | Go 1.26+ | BSD-3 |
 | HTTP | stdlib `net/http` (`ServeMux`), no framework | — |
 | UI | [templ](https://github.com/a-h/templ), htmx 4.0 with the `hx-sse` extension (one vendored `htmax.min.js`), SortableJS for drag reorder | templ MIT, version *to verify*; SortableJS *to verify* |
-| Database | SQLite in WAL mode via [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) (pure Go, no cgo) | BSD-3, v1.60.1 or newer |
-| Data access | [sqlc](https://github.com/sqlc-dev/sqlc) typed queries, plain SQL migrations | MIT, version *to verify* |
+| Database | SQLite in WAL mode via [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) (pure Go, no cgo) | BSD-3, v1.64.0 |
+| Data access | [sqlc](https://github.com/sqlc-dev/sqlc) typed queries, plain SQL migrations | MIT, v1.31.1, pinned in `tools/sqlc` |
 | Jobs | own `jobs` and `job_steps` tables, one worker per drive | no library |
 | LTFS | [LinearTapeFileSystem/ltfs](https://github.com/LinearTapeFileSystem/ltfs/releases): `mkltfs`, FUSE mount, `ltfsck` as subprocesses | BSD-3, v2.4.9.0 |
 | MAM, TapeAlert, serials | native `SG_IO` ioctls via `golang.org/x/sys/unix` (READ ATTRIBUTE, LOG SENSE 0x2E, INQUIRY) | about 300 lines of own code |
@@ -91,7 +91,7 @@ cmd/tapeshelf/main.go          # wiring only: config, db, drives, server
 internal/
   config/                      # env parsing; every field carries Source (env|ui)
   store/                       # the only package that touches SQL
-    migrations/0001_init.sql
+    migrations/*.sql           # named by UTC time, see AGENTS.md
     queries/*.sql              # sqlc input, one file per domain
     gen/                       # sqlc output, never edited
   catalog/                     # files, versions, items, search, export/rebuild

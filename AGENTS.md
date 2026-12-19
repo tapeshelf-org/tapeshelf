@@ -35,7 +35,7 @@ make build   # compile to bin/tapeshelf
 make run     # build, then serve on http://localhost:8420
 make test    # go test -race ./...
 make lint    # gofmt and go vet
-make gen     # regenerate generated code (there is none yet)
+make gen     # regenerate generated code (sqlc); needs no installed tools
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
@@ -116,14 +116,15 @@ Packages are organised by domain, not by layer. These exist today:
 | --- | --- |
 | `cmd/tapeshelf` | `main.go`: wiring only (config, listener, server, signals) |
 | `internal/config` | settings from `TAPESHELF_*` environment variables |
+| `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/web` | `routes.go` with every route, `server.go` with start and graceful shutdown, handlers |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
+| `tools/sqlc` | a separate module without code that pins the sqlc version for `make gen` |
 
 These are planned. Create a package when the task that needs it arrives, with this name and purpose. `docs/implementation-plan.md`, "Repository layout", has the full tree.
 
 | Path | Will contain |
 | --- | --- |
-| `internal/store` | the only package that touches SQL: migrations, sqlc queries, generated code in `gen/` |
 | `internal/catalog` | files, versions, items, search, export and rebuild |
 | `internal/collection` | Archive, Snapshot and Photos rules, item depth |
 | `internal/scan` | walking the NAS, change detection, hashing |
@@ -151,6 +152,58 @@ web, api  →  app  →  domains  →  store
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`.
 - Only `store` touches SQL. Rows from `store/gen` stay in `store` and the domains.
 - `cmd/tapeshelf` wires everything together, so it may import any package. Nothing imports it.
+
+## Database
+
+The catalog is the SQLite file `catalog.db` in the data directory. `store.Open` creates it and applies missing migrations. Domain packages use the generated queries through a `*store.Store`:
+
+| Call | Use |
+| --- | --- |
+| `s.Read().ListSettings(ctx)` | one query that reads |
+| `s.ReadTx(ctx, func(q *gen.Queries) error { … })` | several queries that must see the same state |
+| `s.WriteTx(ctx, func(q *gen.Queries) error { … })` | every write; commits when the function returns nil |
+
+- Only one write transaction runs at a time, and readers never wait for it. Do not read files, wait or call `WriteTx` inside `WriteTx`.
+- A commit survives a power cut, because it is synced to disk, and that sync takes time. Write many rows in one transaction, for example a few thousand in a scan, but not so many that other writers wait long.
+- In tests, `storetest.New(t)` returns an empty database with all migrations in a few milliseconds.
+- Nothing else in the process may open `catalog.db`, not even to copy it: closing it would drop SQLite's locks. Use `VACUUM INTO`.
+
+The reasons for the connection settings are in `openPool` in `internal/store/store.go`.
+
+### Add a migration
+
+1. Create the file with the current UTC time in its name. Take the time from the command; do not make one up.
+
+   ```bash
+   touch "internal/store/migrations/$(date -u +%Y%m%d%H%M)_add_tapes.sql"
+   ```
+
+2. Write plain SQL. Make tables `STRICT`, and store times as `INTEGER` Unix seconds unless you need more precision.
+3. Run `make gen` and commit the migration with the generated code.
+
+Rules:
+
+- The name is the identity of a migration. Every migration that a database lacks is applied in the order of the names, even if later ones already were. So branches can be merged in any order, and nobody has to pick the next number.
+- Because of that, a migration may build only on migrations that were on `main` when you created it. If `main` gets one that changes the same table while you work, or one that yours needs, rename yours to the current time before you merge.
+- Never edit, rename or delete a migration that is on `main`; add another one. `store.Open` refuses a database whose applied migration has changed. In your own branch you may do all three; delete your development database afterwards.
+- All missing migrations run in one transaction, and a failure undoes all of them. So a migration must not contain `COMMIT`, `ROLLBACK`, `VACUUM` or `PRAGMA foreign_keys`.
+- Foreign keys are not enforced while migrations run, and are checked at the end. To change a table in a way that `ALTER TABLE` cannot, create a new table, copy the rows with named columns, drop the old table and rename the new one.
+- There are no down migrations. An older binary refuses a newer database; going back means restoring a backup.
+
+### Add a query
+
+1. Add it to `internal/store/queries/<domain>.sql`, one file per domain, with an [sqlc annotation](https://docs.sqlc.dev/en/latest/reference/query-annotations.html):
+
+   ```sql
+   -- name: SetSetting :exec
+   INSERT INTO settings (key, value) VALUES (?, ?)
+   ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+   ```
+
+2. Run `make gen`. It creates the method `SetSetting` and its parameter struct in `internal/store/gen`. Query names are shared by all files there, so use names that say what they are about.
+3. Call it from the domain package, and turn the generated rows into domain structs there.
+
+If a merge conflicts in `internal/store/gen`, take either side and run `make gen`.
 
 ## Conventions
 
@@ -210,7 +263,7 @@ web, api  →  app  →  domains  →  store
 ## Open points
 
 - `<hx-partial>`: confirm it accepts `hx-swap="outerHTML"` (fallback: `hx-swap-oob` on the fragment root).
-- Library versions/licences marked *to verify* in the plan: templ, sqlc, SortableJS, boombuler/barcode, exiftool/libvips/ffmpeg packaging.
+- Library versions/licences marked *to verify* in the plan: templ, SortableJS, boombuler/barcode, exiftool/libvips/ffmpeg packaging.
 - API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
 - Whether reference LTFS works on mhvtl for CI.
 

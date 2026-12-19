@@ -1,0 +1,353 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"io/fs"
+	"maps"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// testMigrations returns the real migrations and the given ones. The names of
+// the test migrations start with 9, so they come last.
+func testMigrations(t *testing.T, extra map[string]string) fs.FS {
+	t.Helper()
+	files := fstest.MapFS{}
+	entries, err := embedded.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		content, err := embedded.ReadFile("migrations/" + e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[e.Name()] = &fstest.MapFile{Data: content}
+	}
+	for name, content := range extra {
+		files[name] = &fstest.MapFile{Data: []byte(content)}
+	}
+	return files
+}
+
+// mustOpen opens the store in dir with the real migrations and the given ones.
+func mustOpen(t *testing.T, dir string, extra map[string]string) *Store {
+	t.Helper()
+	s, err := open(t.Context(), dir, testMigrations(t, extra))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// mustFail opens the store in dir and returns the error.
+func mustFail(t *testing.T, dir string, extra map[string]string) error {
+	t.Helper()
+	s, err := open(t.Context(), dir, testMigrations(t, extra))
+	if err == nil {
+		s.Close()
+		t.Fatal("open succeeded, want an error")
+	}
+	return err
+}
+
+func mustClose(t *testing.T, s *Store) {
+	t.Helper()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustExec(t *testing.T, s *Store, query string) {
+	t.Helper()
+	if _, err := s.writer.ExecContext(t.Context(), query); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// query returns the single value that a query selects.
+func query[T any](t *testing.T, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, q string) T {
+	t.Helper()
+	var v T
+	if err := db.QueryRowContext(t.Context(), q).Scan(&v); err != nil {
+		t.Fatalf("%s: %v", q, err)
+	}
+	return v
+}
+
+func appliedNames(t *testing.T, s *Store) []string {
+	t.Helper()
+	rows, err := s.Read().ListMigrations(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range rows {
+		names = append(names, r.Name)
+	}
+	return names
+}
+
+func TestOpenCreatesAndMigratesADatabaseInWALMode(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+
+	if mode := query[string](t, s.readers, "PRAGMA journal_mode"); mode != "wal" {
+		t.Errorf("journal mode = %q, want wal", mode)
+	}
+	real, err := loadMigrations(testMigrations(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := appliedNames(t, s); len(got) == 0 || len(got) != len(real) {
+		t.Errorf("applied migrations = %v, want all %d", got, len(real))
+	}
+	if err := s.WriteTx(t.Context(), func(q *gen.Queries) error {
+		return q.SetSetting(t.Context(), gen.SetSettingParams{Key: "k", Value: "v"})
+	}); err != nil {
+		t.Errorf("write a setting: %v", err)
+	}
+
+	mustClose(t, s)
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Name() != "catalog.db" {
+		t.Errorf("files after Close = %v, want only catalog.db", files)
+	}
+}
+
+func TestOpenTwiceChangesNothing(t *testing.T) {
+	dir := t.TempDir()
+	mustClose(t, mustOpen(t, dir, nil))
+	before, err := os.ReadFile(filepath.Join(dir, FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustClose(t, mustOpen(t, dir, nil))
+	after, err := os.ReadFile(filepath.Join(dir, FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(before, after) {
+		t.Error("the second Open changed the database file")
+	}
+}
+
+func TestOpenRefusesANewerDatabaseAndLeavesItUsable(t *testing.T) {
+	newer := map[string]string{"900001010000_new.sql": "CREATE TABLE new (a INTEGER) STRICT;"}
+	dir := t.TempDir()
+	s := mustOpen(t, dir, newer)
+	mustExec(t, s, "INSERT INTO new VALUES (7)")
+	mustClose(t, s)
+
+	err := mustFail(t, dir, nil)
+	if !errors.Is(err, ErrNewerDatabase) || !strings.Contains(err.Error(), "900001010000_new") {
+		t.Errorf("error = %v, want ErrNewerDatabase that names the migration", err)
+	}
+
+	s = mustOpen(t, dir, newer)
+	if got := query[int](t, s.readers, "SELECT a FROM new"); got != 7 {
+		t.Errorf("row after the refusal = %d, want 7", got)
+	}
+}
+
+// Two branches add migrations, and the one with the earlier time is merged last.
+func TestAMigrationThatArrivesLateIsApplied(t *testing.T) {
+	const early, late = "900001010000_early.sql", "900002020000_late.sql"
+	migrations := map[string]string{late: "CREATE TABLE late (a INTEGER) STRICT;"}
+	dir := t.TempDir()
+	s := mustOpen(t, dir, migrations)
+	mustExec(t, s, "INSERT INTO late VALUES (7)")
+	mustClose(t, s)
+
+	migrations[early] = "CREATE TABLE early (a INTEGER) STRICT;"
+	s = mustOpen(t, dir, migrations)
+	if got := query[int](t, s.readers, "SELECT a FROM late"); got != 7 {
+		t.Errorf("row of the later migration = %d, want 7", got)
+	}
+	if got := query[int](t, s.readers, "SELECT count(*) FROM early"); got != 0 {
+		t.Errorf("rows of the earlier migration = %d, want 0", got)
+	}
+
+	// A new database gets the same migrations.
+	fresh := mustOpen(t, t.TempDir(), migrations)
+	if got, want := appliedNames(t, s), appliedNames(t, fresh); !slices.Equal(got, want) {
+		t.Errorf("applied = %v, want %v as in a new database", got, want)
+	}
+}
+
+func TestAFailedMigrationChangesNothing(t *testing.T) {
+	existing := map[string]string{"900001010000_items.sql": "CREATE TABLE items (a INTEGER PRIMARY KEY) STRICT; INSERT INTO items VALUES (7);"}
+	for name, broken := range map[string]string{
+		"SQL error":           "UPDATE items SET a = 8; CREATE TABLE half (a INTEGER); SELECT no_such_function();",
+		"missing row":         "CREATE TABLE half (a INTEGER REFERENCES items (a)) STRICT; INSERT INTO half VALUES (99);",
+		"misspelt column":     `UPDATE items SET a = 8; DELETE FROM items WHERE "aa" = 'aa';`,
+		"constraint violated": "UPDATE items SET a = 8; CREATE TABLE half (a INTEGER NOT NULL); INSERT INTO half VALUES (NULL);",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			mustClose(t, mustOpen(t, dir, existing))
+
+			// The one before the broken migration is undone too. Otherwise the old
+			// version would refuse the database as newer.
+			upgrade := maps.Clone(existing)
+			upgrade["900002020000_good.sql"] = "CREATE TABLE good (a INTEGER) STRICT;"
+			upgrade["900003030000_broken.sql"] = broken
+			err := mustFail(t, dir, upgrade)
+			want := "900003030000_broken"
+			if name == "missing row" {
+				want = "rows in half that refer to missing rows in items" // found at the end
+			}
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %v, want %q in it", err, want)
+			}
+
+			s := mustOpen(t, dir, existing)
+			if got := query[int](t, s.readers, "SELECT a FROM items"); got != 7 {
+				t.Errorf("row = %d, want 7 as before the upgrade", got)
+			}
+			if got := query[int](t, s.readers, "SELECT count(*) FROM sqlite_schema WHERE name IN ('good', 'half')"); got != 0 {
+				t.Errorf("%d tables of the failed upgrade are left", got)
+			}
+		})
+	}
+}
+
+func TestOpenRefusesAChangedMigration(t *testing.T) {
+	const name = "900001010000_items.sql"
+	dir := t.TempDir()
+	mustClose(t, mustOpen(t, dir, map[string]string{name: "CREATE TABLE items (a INTEGER) STRICT;"}))
+	err := mustFail(t, dir, map[string]string{name: "CREATE TABLE items (a INTEGER, b INTEGER) STRICT;"})
+	if !strings.Contains(err.Error(), "900001010000_items was changed") {
+		t.Errorf("error = %v, want one that names the changed migration", err)
+	}
+}
+
+func TestAMigrationCanRebuildATableThatOthersReferTo(t *testing.T) {
+	migrations := map[string]string{"900001010000_tables.sql": `
+		CREATE TABLE parent (id INTEGER PRIMARY KEY) STRICT;
+		CREATE TABLE child (parent INTEGER NOT NULL REFERENCES parent (id) ON DELETE CASCADE) STRICT;
+		INSERT INTO parent VALUES (1);
+		INSERT INTO child VALUES (1);`}
+	dir := t.TempDir()
+	mustClose(t, mustOpen(t, dir, migrations))
+
+	migrations["900002020000_rebuild.sql"] = `
+		CREATE TABLE new_parent (id INTEGER PRIMARY KEY, name TEXT NOT NULL) STRICT;
+		INSERT INTO new_parent (id, name) SELECT id, 'x' FROM parent;
+		DROP TABLE parent;
+		ALTER TABLE new_parent RENAME TO parent;`
+	s := mustOpen(t, dir, migrations)
+	if got := query[int](t, s.readers, "SELECT count(*) FROM child"); got != 1 {
+		t.Errorf("rows in child = %d, want 1", got)
+	}
+	if _, err := s.writer.ExecContext(t.Context(), "INSERT INTO child VALUES (2)"); err == nil {
+		t.Error("child no longer refers to parent")
+	}
+}
+
+func TestLoadMigrationsRefusesOtherNames(t *testing.T) {
+	for _, name := range []string{"0002_tapes.sql", "202612312359.sql", "202612312359_Tapes.sql", "notes.txt"} {
+		if _, err := loadMigrations(fstest.MapFS{name: &fstest.MapFile{}}); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+// A COMMIT in a migration would keep half of a failed upgrade.
+func TestMigrationsDoNotEndTheTransaction(t *testing.T) {
+	migrations, err := loadMigrations(testMigrations(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name := endsTransaction(t, migrations); name != "" {
+		t.Errorf("migration %s ends the transaction; remove its COMMIT, END or ROLLBACK", name)
+	}
+
+	bad := append(slices.Clone(migrations), migration{name: "bad", sql: "CREATE TABLE a (b INTEGER); COMMIT; BEGIN;"})
+	if name := endsTransaction(t, bad); name != "bad" {
+		t.Errorf("a migration with COMMIT was not found, got %q", name)
+	}
+}
+
+// endsTransaction returns the name of the first migration that ends the
+// transaction in which it runs.
+func endsTransaction(t *testing.T, migrations []migration) string {
+	t.Helper()
+	db, err := openPool(filepath.Join(t.TempDir(), FileName), 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	// A savepoint does not outlive its transaction.
+	if _, err := tx.ExecContext(t.Context(), "SAVEPOINT whole"); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range migrations {
+		if _, err := tx.ExecContext(t.Context(), m.sql); err != nil {
+			t.Fatalf("migration %s: %v", m.name, err)
+		}
+		if _, err := tx.ExecContext(t.Context(), "RELEASE whole; SAVEPOINT whole"); err != nil {
+			return m.name
+		}
+	}
+	return ""
+}
+
+func TestRequireWALRefusesAnotherMode(t *testing.T) {
+	db, err := openPool(filepath.Join(t.TempDir(), FileName), 1, url.Values{"_journal_mode": {"DELETE"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := requireWAL(t.Context(), db); err == nil || !strings.Contains(err.Error(), `"delete"`) {
+		t.Errorf("requireWAL = %v, want an error that names the mode", err)
+	}
+}
+
+// Containers can overlap for a moment when one replaces the other.
+func TestOverlappingOpensApplyAMigrationOnce(t *testing.T) {
+	dir := t.TempDir()
+	mustClose(t, mustOpen(t, dir, nil))
+	migrations := map[string]string{"900001010000_items.sql": "CREATE TABLE items (a INTEGER) STRICT;"}
+	files := testMigrations(t, migrations)
+	results := make(chan error)
+	for range 4 {
+		go func() {
+			s, err := open(t.Context(), dir, files)
+			if err == nil {
+				err = s.Close()
+			}
+			results <- err
+		}()
+	}
+	for range 4 {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	mustOpen(t, dir, migrations)
+}

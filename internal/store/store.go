@@ -1,0 +1,162 @@
+// Package store keeps tapeshelf's data in SQLite. It is the only package that
+// contains SQL. "Database" in AGENTS.md explains how to add to it.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	_ "modernc.org/sqlite" // the "sqlite" driver
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// Without cgo, sqlc builds faster and needs no C compiler.
+//
+//go:generate env CGO_ENABLED=0 go -C ../../tools/sqlc tool sqlc generate -f ../../internal/store/sqlc.yaml
+
+// FileName is the name of the catalog database in the data directory.
+const FileName = "catalog.db"
+
+// Store is the open catalog database. It is safe for concurrent use.
+//
+// No other code may open the database file while a Store has it open, not even
+// to copy it: closing any descriptor of the file drops the locks that SQLite
+// holds for the whole process. Use VACUUM INTO for a copy.
+type Store struct {
+	// writer has one connection, so writers queue in Go and never see
+	// SQLITE_BUSY from each other.
+	writer *sql.DB
+	// readers are read-only. WAL mode lets them run while the writer works.
+	readers *sql.DB
+}
+
+// Open opens the catalog database in the data directory dir, creates it if
+// needed and applies the migrations it lacks. If it fails, an existing database
+// keeps its schema and data. It returns ErrNewerDatabase for a database that a
+// newer tapeshelf has migrated.
+func Open(ctx context.Context, dir string) (*Store, error) {
+	migrations, err := fs.Sub(embedded, "migrations")
+	if err != nil {
+		return nil, err
+	}
+	return open(ctx, dir, migrations)
+}
+
+func open(ctx context.Context, dir string, migrations fs.FS) (*Store, error) {
+	// SQLite says only "unable to open database file".
+	if _, err := os.Stat(dir); err != nil {
+		return nil, fmt.Errorf("data directory: %w", err)
+	}
+	path, err := filepath.Abs(filepath.Join(dir, FileName))
+	if err != nil {
+		return nil, err
+	}
+	if err := migrateFile(ctx, path, migrations); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+
+	s := &Store{}
+	if s.writer, err = openPool(path, 1, url.Values{"_txlock": {"immediate"}}); err != nil {
+		return nil, err
+	}
+	// A few more than a small NAS has cores, because a long export may keep one.
+	if s.readers, err = openPool(path, max(4, runtime.NumCPU()), url.Values{"_query_only": {"1"}}); err != nil {
+		return nil, errors.Join(err, s.writer.Close())
+	}
+	return s, nil
+}
+
+// openPool returns a pool of at most size connections. The settings are part of
+// the data source name, so the driver applies them to every connection that the
+// pool opens, at any time. Values in extra override them.
+func openPool(path string, size int, extra url.Values) (*sql.DB, error) {
+	settings := url.Values{
+		"_journal_mode": {"WAL"},
+		// Sync the log at every commit. NORMAL could lose the last commits in a
+		// power cut, and the catalog must not forget what is already on a tape.
+		// It costs one sync per transaction, so write many rows in one.
+		"_synchronous":  {"FULL"},
+		"_foreign_keys": {"1"},
+		// Connections of this process do not block each other. This is for other
+		// processes, such as the sqlite3 shell.
+		"_busy_timeout": {"5000"},
+		// SQLite checkpoints the log into the database once it has 1000 pages
+		// (4 MB), but a large transaction or a long read lets it grow further.
+		// This shrinks the file again afterwards.
+		"_pragma": {"journal_size_limit(67108864)"},
+		// Without this, SQLite reads a misspelt "column" as a string.
+		"_dqs": {"0"},
+		// Without this, a file that cannot be opened is reported as "out of memory".
+		"_error_rc": {"1"},
+	}
+	for key, values := range extra {
+		settings[key] = values
+	}
+	dsn := url.URL{Scheme: "file", Path: path, RawQuery: settings.Encode()}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(size)
+	db.SetMaxIdleConns(size)
+	return db, nil
+}
+
+// Close closes the database. Stop everything that uses the store first. SQLite
+// then moves the log into the database file, so catalog.db is complete on its
+// own.
+func (s *Store) Close() error {
+	return errors.Join(s.readers.Close(), s.writer.Close())
+}
+
+// Read returns the queries for reading outside a transaction. Queries that
+// write fail on it. It sees only committed data, so inside WriteTx use the
+// queries given to the function instead.
+func (s *Store) Read() *gen.Queries {
+	return gen.New(s.readers)
+}
+
+// ReadTx runs fn with queries that all see the same state of the database. Keep
+// it short: the log cannot be reused while a read transaction is open.
+func (s *Store) ReadTx(ctx context.Context, fn func(*gen.Queries) error) error {
+	return inTx(ctx, s.readers, fn)
+}
+
+// WriteTx runs fn in the write transaction and commits if fn returns nil.
+// Otherwise it rolls back and returns the error of fn. All writes go through it.
+//
+// Only one write transaction runs at a time and the others wait. So fn must not
+// call WriteTx, which would wait for itself, and must not do slow work such as
+// reading files.
+func (s *Store) WriteTx(ctx context.Context, fn func(*gen.Queries) error) error {
+	return inTx(ctx, s.writer, fn)
+}
+
+func inTx(ctx context.Context, db *sql.DB, fn func(*gen.Queries) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	// This does nothing after a commit.
+	defer tx.Rollback()
+	if err := fn(gen.New(tx)); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		// A cancelled transaction may already be rolled back, and then Commit says
+		// only that it is done.
+		if errors.Is(err, sql.ErrTxDone) && ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	return nil
+}

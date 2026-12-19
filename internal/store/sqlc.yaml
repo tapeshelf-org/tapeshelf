@@ -1,0 +1,12 @@
+# Generates gen/ from the migrations and the queries. Run it with `make gen`.
+version: "2"
+sql:
+  - engine: sqlite
+    schema: migrations
+    queries: queries
+    gen:
+      go:
+        package: gen
+        out: gen
+        # Nullable columns become pointers, so domains need no database/sql.
+        emit_pointers_for_null_types: true

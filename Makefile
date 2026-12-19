@@ -15,8 +15,12 @@ run: build
 	./bin/tapeshelf
 
 # Regenerates all generated code. Generators are registered as //go:generate
-# directives; there are none yet.
+# directives: sqlc in internal/store/store.go. The first run builds sqlc.
+# The old query code goes first, because sqlc leaves the output of a removed
+# query file behind. This cannot be a directive: go generate fails when a file
+# disappears while it runs.
 gen:
+	find internal/store/gen -name '*.sql.go' -delete
 	go generate ./...
 
 # Fails when `make gen` changes a file that git does not ignore. It compares the

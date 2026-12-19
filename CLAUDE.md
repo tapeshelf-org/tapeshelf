@@ -53,7 +53,7 @@ They live in `AGENTS.md`, sections "Package map" to "Anti-patterns". `AGENTS.md`
 ## Open points
 
 - `<hx-partial>`: confirm it accepts `hx-swap="outerHTML"` (fallback: `hx-swap-oob` on the fragment root).
-- Library versions/licences marked *to verify* in the plan: templ, sqlc, SortableJS, boombuler/barcode, exiftool/libvips/ffmpeg packaging.
+- Library versions/licences marked *to verify* in the plan: templ, SortableJS, boombuler/barcode, exiftool/libvips/ffmpeg packaging.
 - API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
 - Whether reference LTFS works on mhvtl for CI.
 
@@ -135,7 +135,7 @@ make build   # compile to bin/tapeshelf
 make run     # build, then serve on http://localhost:8420
 make test    # go test -race ./...
 make lint    # gofmt and go vet
-make gen     # regenerate generated code (there is none yet)
+make gen     # regenerate generated code (sqlc); needs no installed tools
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
