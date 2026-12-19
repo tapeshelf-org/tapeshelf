@@ -131,6 +131,12 @@ document.addEventListener("htmx:finally:request", (e) => {
 	if (failed) retry = setTimeout(() => htmx.trigger(document.body, "stale"), 10000);
 });
 
+// The grid of the page Photos knows nothing of htmx. This element is empty, and comes
+// when a photo may have got a tape or a preview.
+document.addEventListener("htmx:after:settle", (e) => {
+	if (e.target.id === "photos-changed") document.getElementById("photos-grid")?.dispatchEvent(new Event("photogrid:refresh"));
+});
+
 // A button that says aria-disabled does nothing, but keeps the focus.
 //
 // The second click of a double click does nothing. hx-sync drops it only while

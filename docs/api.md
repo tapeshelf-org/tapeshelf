@@ -248,7 +248,14 @@ type Location struct {
     WrittenAt time.Time; VerifiedAt *time.Time
 }
 type Snapshot struct { ID int; Collection string; Tape string; TakenAt time.Time; Kind string; SizeBytes int64; Files int }
-type Preview struct { FileID int; Px int; URL string; Available string } // "local" | "on_tape"
+type Preview struct { FileID int; Px int; URL string; Available string } // "local" | "on_tape": only there | "none"; URL is "" unless it is local
+type Photo struct { File File; Preview Preview }
+type MonthBucket struct { // the photos of one month that are on the same tape, or on none
+    Month string // "2019-12": when they were taken, or else when the file was changed; "" without either
+    Tape  string // that of the first copy that counts; "" while no tape has them
+    Files int; SizeBytes int64
+    Previews string // "local" | "on_tape" | "none", as in Preview, for all of them
+}
 
 type Job struct {
     ID int; Kind string // write|snapshot|copy|check|restore|rebuild|migrate|load_previews|catalog_rebuild|drive_test|clean
@@ -515,13 +522,19 @@ What `docs/product.md`, "Collections", does not say:
 
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
-| GET `/collections/{id}/photos/months` | month buckets with counts and tape | → `[]MonthBucket` | R | PhotosBrowse · Jump to |
-| GET `/collections/{id}/photos?month=&tape=&q=&cursor=` | photos in a bucket | → page of `File` + `Preview` | R | PhotosBrowse · Show all |
+| GET `/collections/{id}/photos/months?tape=&q=` | month buckets with counts and tape | → `[]MonthBucket` | R | PhotosBrowse · Jump to |
+| GET `/collections/{id}/photos?month=&tape=&q=&cursor=` | photos in a bucket | → page of `Photo` | R | PhotosBrowse · Show all |
 | GET `/previews/{file_id}?px=` | the image itself | → `image/jpeg` | R | grid |
 | POST `/collections/{id}/previews/load` | read older previews from tape | `{tape}` → Job | Q | Load from T003 |
 | DELETE `/collections/{id}/previews` | drop local previews | none | M | Delete this collection's previews |
 
 Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `photos` block).
+
+- **The order** is from the newest to the oldest, of the buckets and of the photos in them. In a month with several buckets, the one without a tape comes first.
+- **Each photo counts once**, whatever the number of copies. Photos that only a tape still has are included, with `nas_status` `deleted`. One that was moved is there once, at its new path.
+- **`tape=none`** means the photos that no tape has yet. `q` works as in the search: each word is somewhere in the path, and accents and capital letters do not count.
+- **The counts** of the buckets are exact for the same `tape` and `q`, because the grid computes the height of each month from them.
+- **The grid** (`static/photogrid.js`) reads only `id`, `path`, `size_bytes`, `modified_at`, `nas_status`, `meta.taken_at` and `meta.duration_seconds` of a `File`. The page gets the same JSON from addresses of its own, `/collections/{id}/photos/months` and `/collections/{id}/photos/files`.
 
 ### Tapes
 

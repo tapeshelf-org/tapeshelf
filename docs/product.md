@@ -342,7 +342,7 @@ The page "Problems" (`/problems`) has what waits for a decision and is more than
 ## Photos and previews
 
 - Preview size is chosen per collection: 96, 160, 256 or 400 px (about 2, 5, 12 or 30 KB each).
-- How long previews stay in tapeshelf is set per collection: all, last 10/5/1 years, or none. Older previews are read back from tape on demand (about 10 s).
+- How long previews stay in tapeshelf is set per collection: all, last 10/5/1 years, or none. Older previews are read back from tape on demand (about 10 s). The years are whole ones: in 2026, the last 10 years begin with January 2016. A preview stays until a tape has it.
 - Previews are stored in a separate `/data/previews.db` and on each tape; they can be deleted from tapeshelf without touching tapes.
 - RAW files (e.g. NEF): use the embedded JPEG. Videos: one frame.
 - Saving GPS location is off by default.

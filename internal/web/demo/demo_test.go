@@ -197,6 +197,7 @@ func TestRewriter(t *testing.T) {
 		{"text/html", `<a href="/demo/migration/jobs">`, `<a href="/demo/migration/jobs">`},
 		{"text/html", `<a href="https://example.org/">, <a href="#x">, <main hx-action="">`, `<a href="https://example.org/">, <a href="#x">, <main hx-action="">`},
 		{"text/event-stream", "data: <button hx-action=\"/a\" hx-method=\"post\">\ndata: <form hx-put=\"/b\">\n\n", "data: <button hx-action=\"/demo/everyday/a\" hx-method=\"post\">\ndata: <form hx-put=\"/demo/everyday/b\">\n\n"},
+		{"application/json", `{"path":"/storage/a","url":"/previews/7?px=160"}`, `{"path":"/storage/a","url":"/demo/everyday/previews/7?px=160"}`},
 		{"text/javascript", ` href="/jobs"`, ` href="/jobs"`},
 	} {
 		rec := httptest.NewRecorder()

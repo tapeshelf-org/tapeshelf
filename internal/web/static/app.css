@@ -2119,7 +2119,240 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 
 /* Files and restore. */
 
-/* Photos. */
+/* Photos. photogrid.js places the months and their pictures, and its sizes fit to these:
+   GAP, HEAD and NOTE. Everything that begins with .photogrid is also for the page on a
+   tape, which has nothing else from here but the elements and .btn. */
+.photogrid-canvas {
+	position: relative;
+	overflow-anchor: none; /* the script keeps the place */
+}
+.photogrid-month {
+	position: absolute;
+	inset-inline: 0;
+}
+.photogrid-head {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-10);
+	height: 30px;
+	overflow: hidden;
+	white-space: nowrap;
+}
+.photogrid-tape {
+	color: var(--text-muted);
+	font: var(--text-12) var(--font-mono);
+}
+.photogrid-files, .photogrid-nas {
+	overflow: hidden;
+	color: var(--text-muted);
+	font-size: var(--text-13);
+	text-overflow: ellipsis;
+}
+.photogrid-nas, .photogrid-more { margin-left: auto; }
+.photogrid-more {
+	flex: none;
+	padding: 2px 0;
+	border: 0;
+	background: none;
+	color: var(--info);
+	font-size: var(--text-13);
+	cursor: pointer;
+}
+.photogrid-more:hover { color: var(--info-strong); }
+.photogrid-more:focus-visible { outline-offset: -2px; }
+.photogrid--narrow .photogrid-head {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-content: start;
+	gap: 0 var(--space-8);
+	height: 48px;
+}
+.photogrid--narrow .photogrid-head h2 { grid-column: 1 / 3; }
+.photogrid--narrow .photogrid-more, .photogrid--narrow .photogrid-nas { grid-area: 1 / 3; }
+.photogrid--narrow .photogrid-tape { grid-row: 2; }
+.photogrid--narrow .photogrid-files { grid-area: 2 / 2 / auto / 4; }
+
+.photogrid-pictures {
+	position: absolute;
+	inset-inline: 0;
+}
+.photogrid-photo, .photogrid-empty {
+	position: absolute;
+	overflow: hidden;
+	border-radius: var(--radius-4);
+	background: var(--raised);
+}
+.photogrid-photo {
+	cursor: pointer;
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: manipulation;
+}
+.photogrid-photo img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.photogrid-photo:hover { filter: brightness(1.12); }
+.photogrid-photo:focus-visible {
+	z-index: 1;
+	outline-offset: 1px;
+}
+.photogrid-photo[aria-selected="true"]::before {
+	position: absolute;
+	inset: 0;
+	border: 3px solid var(--accent);
+	border-radius: inherit;
+	content: "";
+}
+.photogrid-photo[aria-selected="true"]::after {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	width: 18px;
+	height: 18px;
+	border-radius: var(--radius-round);
+	background: var(--accent);
+	color: var(--on-accent);
+	font-size: var(--text-12);
+	font-weight: 700;
+	line-height: 18px;
+	text-align: center;
+	content: "✓";
+}
+.photogrid-length, .photogrid-name { font-size: var(--text-10); }
+.photogrid-length {
+	position: absolute;
+	bottom: 4px;
+	left: 4px;
+	padding: 0 4px;
+	border-radius: var(--radius-4);
+	background: var(--scrim);
+	color: var(--text);
+}
+.photogrid-name {
+	display: block;
+	max-height: 100%;
+	padding: var(--space-6);
+	overflow: hidden;
+	color: var(--text-muted);
+	line-height: 1.3;
+}
+/* A name below its picture, as on a tape. */
+.photogrid-name:nth-child(2) {
+	position: absolute;
+	inset: 0 0 auto;
+	padding: 2px 4px;
+	background: var(--scrim);
+	color: var(--text);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.photogrid-note {
+	position: absolute;
+	inset-inline: 0;
+	z-index: 1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	align-content: center;
+	justify-content: center;
+	gap: var(--space-8) var(--space-12);
+}
+.photogrid-note p {
+	padding: var(--space-8) var(--space-12);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-8);
+	background: var(--panel);
+	color: var(--text-soft);
+	font-size: var(--text-13);
+}
+.photogrid-note .btn { background: var(--panel); }
+.photogrid--narrow .photogrid-note p { font-size: var(--text-12); }
+.photogrid-failed, .photogrid-message {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-8) var(--space-12);
+}
+.photogrid-message { color: var(--text-muted); }
+.photogrid-message:empty { display: none; }
+.photogrid-failed {
+	position: absolute;
+	inset-inline: 0;
+	padding: var(--space-10) var(--space-12);
+	border: 1px solid var(--bad-line);
+	border-radius: var(--radius-8);
+	background: var(--bad-panel);
+	color: var(--bad-strong);
+}
+
+/* The page around the grid. The selection stays in sight: next to the grid, or at the
+   lower edge of a small window. */
+.photos-filter {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--space-10);
+}
+.photos-filter .field { flex: 0 1 150px; }
+.photos-filter .field:nth-child(2) { flex-basis: 200px; }
+.photos-filter .field:nth-child(3) { flex: 1 1 220px; }
+.photos-filter .field:nth-child(4) { flex-basis: 110px; }
+.photos-filter select, .photos-filter input { width: 100%; }
+.photos-page {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) clamp(260px, 25vw, 355px);
+	gap: var(--space-20);
+}
+.photos-side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-14);
+	min-width: 0;
+}
+.photos-selection {
+	position: sticky;
+	top: var(--space-16);
+	z-index: 2;
+}
+.photos-selection .btn { width: 100%; }
+.photos-selection .heading .btn { width: auto; }
+.photos-selection .kv dd { overflow-wrap: anywhere; }
+.photos-selection .kv dt { grid-column: 1; }
+.photos-selection .kv dd { grid-column: 2; }
+.photos-settings .btn { width: 100%; }
+/* The button that failed can be far down in the grid. */
+.shell-main:has(.photos-page) .action-error {
+	position: sticky;
+	top: var(--space-12);
+	z-index: 3;
+}
+@media (width < 1100px) {
+	.photos-page { grid-template-columns: minmax(0, 1fr); }
+	.photos-selection {
+		position: fixed;
+		inset: auto 0 0;
+	}
+	.photos-selection:not(.photos-selection--some) { display: none; }
+	.photos-selection .box {
+		gap: var(--space-8);
+		max-height: 45vh;
+		padding: var(--space-12) var(--space-16);
+		overflow: auto;
+		border-radius: var(--radius-14) var(--radius-14) 0 0;
+		box-shadow: var(--shadow);
+	}
+	.photos-selection .hint { display: none; }
+	/* So that it never covers the last pictures. */
+	.photos-page:has(.photos-selection--some) { padding-bottom: 240px; }
+}
+@media (width < 600px) {
+	.photos-filter .field, .photos-filter .field:nth-child(n) { flex: 1 1 calc(50% - var(--space-10)); }
+	.photos-filter .field:nth-child(3) { flex-basis: 100%; }
+	.photos-filter select, .photos-filter input { font-size: var(--text-16); } /* iOS would zoom */
+}
 
 /* Snapshots. The colours of the parts are those of the mockup: the full copy in the
    accent, changes lighter, and the next one, which is not there yet, dark. */
@@ -2300,7 +2533,7 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 /* The menu is above the page here, so it must be short, and the page uses the width. */
 @media (width < 600px) {
 	.trip-buttons .btn { flex: 1 1 100%; }
-	.shell:has(.trips, .insert-tape, .problems) .sidebar {
+	.shell:has(.trips, .insert-tape, .problems, .photos-page) .sidebar {
 		flex: 1 1 100%;
 		flex-flow: row wrap;
 		gap: 0;
@@ -2309,11 +2542,11 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 		border-right: 0;
 		border-bottom: 1px solid var(--line);
 	}
-	.shell:has(.trips, .insert-tape, .problems) .sidebar .brand {
+	.shell:has(.trips, .insert-tape, .problems, .photos-page) .sidebar .brand {
 		flex: 1 1 100%;
 		padding: 0 var(--space-12) var(--space-8);
 	}
-	.shell-main:has(.trips, .insert-tape, .problems) { padding: var(--space-20) var(--space-16) var(--space-24); }
+	.shell-main:has(.trips, .insert-tape, .problems, .photos-page) { padding: var(--space-20) var(--space-16) var(--space-24); }
 }
 
 /* Labels. */

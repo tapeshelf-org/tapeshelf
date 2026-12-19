@@ -4,6 +4,7 @@ package render
 
 import (
 	"bytes"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 
@@ -60,6 +61,24 @@ func (rd Renderer) FailAction(w http.ResponseWriter, r *http.Request, id string,
 func (rd Renderer) FailPage(w http.ResponseWriter, r *http.Request, err error, page func(message string) templ.Component) {
 	status, message := rd.explain(r, err)
 	rd.write(w, r, status, page(message))
+}
+
+// JSON answers a script of a page with a value, or with err in the form of the API.
+func (rd Renderer) JSON(w http.ResponseWriter, r *http.Request, value any, err error) {
+	status := http.StatusOK
+	if err != nil {
+		var message string
+		status, message = rd.explain(r, err)
+		value = map[string]any{"error": map[string]any{"code": app.Explain(err).Code, "message": message}}
+	}
+	body, err := json.Marshal(value)
+	if err != nil {
+		panic(err) // the values are our own structs
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	w.Write(body) // fails only when the browser is gone
 }
 
 // explain returns what the user may know about an error, and logs the rest.

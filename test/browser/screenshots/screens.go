@@ -32,6 +32,7 @@ var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.CollectionFiles("retro-games")), Mockup: "15-CollectionFiles"},
 	{URL: in(fixture.Everyday, routes.TapeFiles("T007")), Mockup: "16-TapeFiles"},
 	{URL: in(fixture.Everyday, routes.Photos("photos")), Mockup: "17-PhotosBrowse"},
+	{URL: in(fixture.FreshInstall, routes.Photos("photos"))}, // nothing is on tape
 	{URL: in(fixture.Everyday, routes.Restore()), Mockup: "18-Restore"},
 	{URL: in(fixture.Everyday, routes.Snapshots("projects-docs")), Mockup: "19-Snapshots"},
 	{URL: in(fixture.Everyday, routes.TapeCopy("T006")), Mockup: "20-CopyTape"},

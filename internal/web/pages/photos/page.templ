@@ -1,0 +1,150 @@
+package photos
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page is the whole page.
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Collections, Href: routes.Collections()}, Title: vm.Name, Sub: vm.Intro}) {
+			@ui.Btn(ui.BtnProps{Label: copy.PhotosSet, Href: vm.SettingsURL, Size: ui.Size44})
+		}
+		if !vm.Empty {
+			@Filter(vm.Filter)
+		}
+		@vm.Changed
+		<div class="photos-page">
+			if vm.Empty {
+				@ui.Box(ui.BoxProps{}) {
+					@ui.H2(copy.PhotosNone, "")
+					<p>{ copy.PhotosNoneText }</p>
+				}
+			} else {
+				@Grid(vm.Grid)
+			}
+			<aside class="photos-side">
+				if !vm.Empty {
+					@Selection(vm.Collection)
+				}
+				@previews(vm.Previews, vm.SettingsURL)
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.PhotosWithout, "")
+					<p>{ copy.PhotosWithoutHas } <code>{ copy.PhotosWithoutFile }</code>. { copy.PhotosWithoutHow }</p>
+				}
+			</aside>
+		</div>
+		for _, load := range vm.Grid.Load {
+			<div data-photogrid-load={ load.Tape } hidden>
+				@ui.ActionBtn(load.Action)
+			</div>
+		}
+		if !vm.Empty {
+			<script src={ routes.Static("photogrid.js") } defer></script>
+		}
+	}
+}
+
+// Changed is empty. It only arrives when something has changed; see changedID.
+templ Changed() {
+	<div id="photos-changed" hidden></div>
+}
+
+// The script fills in the three elements below, so nothing that comes later replaces them.
+
+// Filter narrows the grid. The script has the years for the first field.
+templ Filter(vm FilterVM) {
+	<form id="photos-filter" class="photos-filter" role="search" aria-label={ copy.PhotosFilter } action={ templ.SafeURL(vm.URL) } data-photogrid-filter hx-morph-skip>
+		@ui.Field(copy.PhotosJump, "") {
+			<select name={ fieldAt } autocomplete="off"></select>
+		}
+		@ui.Field(copy.PhotosTape, "") {
+			@options(fieldTape, vm.Tapes)
+		}
+		@ui.Field(copy.PhotosText, "") {
+			<input type="search" name={ fieldText } value={ vm.Text } placeholder={ copy.PhotosTextEg } autocomplete="off" spellcheck="false"/>
+		}
+		@ui.Field(copy.PhotosGrid, "") {
+			@options(fieldSize, vm.Size)
+		}
+	</form>
+}
+
+templ options(name string, all []OptionVM) {
+	<select name={ name } autocomplete="off">
+		for _, one := range all {
+			<option value={ one.Value } selected?={ one.Selected }>{ one.Label }</option>
+		}
+	</select>
+}
+
+// Grid is the place for the photos.
+templ Grid(vm GridVM) {
+	<div id="photos-grid" class="photogrid" data-photogrid data-months={ vm.MonthsURL } data-photos={ vm.PhotosURL } hx-morph-skip>
+		@templ.JSONScript("photos-data", vm.Data)
+	</div>
+}
+
+// Selection is what is selected, and the way to the page Restore with it.
+templ Selection(collection string) {
+	<section id="photos-selection" class="photos-selection" aria-label={ copy.PhotosSelection } data-photogrid-selection hx-morph-skip>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxStrong}) {
+			<div class="heading">
+				<div class="heading-text">
+					<h2 data-photogrid-count>{ copy.PhotosNoSelection }</h2>
+					<span class="caption" data-photogrid-bytes></span>
+				</div>
+				<div data-photogrid-some hidden>
+					<button type="button" class="btn btn--32" data-photogrid-clear>{ copy.PhotosClear }</button>
+				</div>
+			</div>
+			<dl class="kv" data-photogrid-facts hidden></dl>
+			<p class="caption" data-photogrid-rest hidden></p>
+			<form action={ templ.SafeURL(routes.Restore()) } data-photogrid-restore hidden>
+				<input type="hidden" name="collection" value={ collection }/>
+				@ui.Btn(ui.BtnProps{Label: copy.PhotosRestore, Kind: ui.BtnPrimary, Size: ui.Size44, Submit: true})
+			</form>
+			<p class="hint" data-photogrid-none>{ copy.PhotosSelectHow }</p>
+			<p class="hint" data-photogrid-some hidden>{ copy.PhotosRestoreOrder }</p>
+			<p class="visually-hidden" role="status" data-photogrid-status></p>
+		}
+	</section>
+}
+
+templ previews(vm PreviewsVM, settings string) {
+	<div class="photos-settings">
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+			@ui.H2(copy.PhotosPreviews, copy.PhotosPreviewsFor) {
+				<a class="small" href={ settings }>{ copy.PhotosPreviewsChange }<span class="visually-hidden">{ " " + copy.PhotosPreviews }</span></a>
+			}
+			@ui.KV() {
+				@ui.KVRow(copy.PhotosPreviewsSize) {
+					{ vm.Size }
+				}
+				@ui.KVRow(copy.PhotosPreviewsKeep) {
+					{ vm.Keep }
+				}
+				@ui.KVRow(copy.PhotosPreviewsHere) {
+					{ vm.Here }
+				}
+				@ui.KVRow(copy.PhotosPreviewsOnTape) {
+					if vm.OnTape == "" {
+						{ copy.PhotosPreviewsNoTape }
+					} else {
+						{ vm.OnTape } · <code class="caption">{ copy.PhotosPreviewsFile }</code>
+					}
+				}
+				@ui.KVRow(copy.PhotosPreviewsGPS) {
+					{ vm.GPS }
+				}
+			}
+			if vm.Delete.URL != "" {
+				@ui.ActionBtn(vm.Delete)
+			}
+			<p class="hint">{ copy.PhotosPreviewsHint }</p>
+		}
+	</div>
+}

@@ -195,11 +195,11 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant, and a demo of live updates; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the shells: the sidebar, the wizard for setup and recovery, `LightShell` without scripts for a phone, and `TapeTabs`, which the three pages about tapes share |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `tapes`, `tapecopy` for a copy of one tape, `itemchoice` for what of a collection goes on tape (a choice that only the page has until somebody saves it; every request sends it, and the answer is the whole form), `settings` with the frame, the tabs and the saving that all of its pages share (see "A form with settings"), `setup` with the steps of the wizard and the dialog that adds a folder, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, `tapecase` for the code on the case of a tape, `trips` for places and trips, `snapshots`, which shows only sample data until something takes snapshots, `migration` for a new generation of tapes, which shows only sample data until something moves collections, and `recovery` for a tape that is lost, the plan to rebuild it, and the catalog that comes back from the tapes (sample data only) |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `tapes`, `tapecopy` for a copy of one tape, `itemchoice` for what of a collection goes on tape (a choice that only the page has until somebody saves it; every request sends it, and the answer is the whole form), `settings` with the frame, the tabs and the saving that all of its pages share (see "A form with settings"), `setup` with the steps of the wizard and the dialog that adds a folder, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, `tapecase` for the code on the case of a tape, `trips` for places and trips, `snapshots`, which shows only sample data until something takes snapshots, `migration` for a new generation of tapes, which shows only sample data until something moves collections, `recovery` for a tape that is lost, the plan to rebuild it, and the catalog that comes back from the tapes (sample data only), and `photos` with the frame around `photogrid.js` and the JSON for it, which shows only sample data until something makes previews |
 | `internal/web/render` | writes pages, fragments and the messages of errors as responses |
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
-| `internal/web/static` | `tokens.css`, `app.css`, `app.js`, the fonts, the icon, and the copies of htmx and SortableJS, embedded in the binary |
+| `internal/web/static` | `tokens.css`, `app.css`, `app.js`, `photogrid.js` for the photos by month, which also goes on tapes and so knows nothing of the application, the fonts, the icon, and the copies of htmx and SortableJS, embedded in the binary |
 | `test/browser` | the `browser` tier, and the helpers for its tests in `browser_test.go` |
 | `test/browser/chromium` | starts the browser, opens tabs and records their problems. Only tests and tools import it, and chromedp |
 | `test/browser/screenshots` | the list of screens for `make screenshots`, and the page that compares them with the mockups |
@@ -221,7 +221,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/catalog` | also rebuild |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/notify` | also quiet hours and the weekly summary |
-| `internal/web/...` | the areas `files` and `photos` in `pages/` |
+| `internal/web/...` | the area `files` in `pages/` |
 | `test/` | `vm/` (mhvtl) |
 
 ### Import directions
@@ -983,7 +983,7 @@ func tapeScreens(s *site) {
 - An action returns `Refused()`. Its name must begin with a verb from the list in `fixture_test.go`, which calls every method in every scenario.
 - The time is always `fixture.Now`. Use the argument `now` of the page, never `time.Now`.
 
-`internal/web/demo` serves the scenarios at `/demo/everyday/`, `/demo/fresh-install/` and `/demo/migration/`. Each is a whole user interface with its own `web.Mux`, so the server does not remember who looks at what. `rewrite.go` puts the prefix in front of the URLs in the attributes of the HTML. Pages build their URLs as always; only a URL in a new attribute needs a change there, and `TestEveryLinkStaysInItsScenario` says so. That test also presses every button. `main.go` calls `server.RunDemo` before it opens the catalog, so the process has no store, no drive, no scanner and no notifier. The API is off, because made-up tapes could mislead a script.
+`internal/web/demo` serves the scenarios at `/demo/everyday/`, `/demo/fresh-install/` and `/demo/migration/`. Each is a whole user interface with its own `web.Mux`, so the server does not remember who looks at what. `rewrite.go` puts the prefix in front of the URLs in the attributes of the HTML, and of the pictures in the JSON for the grid of photos. Pages build their URLs as always; only a URL in a new attribute needs a change there, and `TestEveryLinkStaysInItsScenario` says so. That test also presses every button. `main.go` calls `server.RunDemo` before it opens the catalog, so the process has no store, no drive, no scanner and no notifier. The API is off, because made-up tapes could mislead a script.
 
 ### Primitives
 
@@ -1100,7 +1100,7 @@ An update from the server, in the event stream. Only `internal/web/sse` writes t
 - A button of `type="button"` inside a form sends the fields of the form, but not its own `name` and `value`; that is why `ActionBtn` has `Name` and `Value`. `DELETE` and `GET` do not send the form.
 - htmx compiles JavaScript from `hx-on…`, from conditions such as `click[ctrlKey]` in `hx-trigger`, and from values that begin with `js:`. A content security policy forbids that, so do not use them: put an event listener into `app.js`. Everything else works under `default-src 'self'`, which the browser tests set.
 - A list that was dragged and an `InstantForm` show a change before the server has agreed. If it refuses, or does not answer, `app.js` takes the change back.
-- `app.js` has all of our own JavaScript. It is small on purpose; there is no build step.
+- `app.js` has our own JavaScript, and `photogrid.js` the grid of photos. `app.js` is small on purpose; there is no build step.
 - Never name a field `form`, `action`, `method` or like another property of a form. It hides the property, htmx then does not find the form, and the button does nothing.
 - `settings.Copyable` shows an example for compose.yml with a button that copies it. It works without HTTPS too, where browsers have no `navigator.clipboard`.
 
@@ -1361,7 +1361,7 @@ To add a rule:
 ## Anti-patterns
 
 - sqlc rows or domain structs passed straight into templates.
-- Formatting in templates, or a second formatter in JS.
+- Formatting in templates, or a second formatter in JS. The only exception is `photogrid.js`, which also works on a tape without a server; a browser test compares its sizes with `format.Bytes`.
 - A generic "render any table" component driven by reflection or config; write the three or four real tables.
 - Fragments that swap large page regions "to be safe"; swap the smallest named unit.
 - Out-of-band swaps scattered through handlers; if several places must change, emit an event and let SSE do it.
