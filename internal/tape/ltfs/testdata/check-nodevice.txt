@@ -1,0 +1,12 @@
+LTFS16000I Starting ltfsck, LTFS version 2.4.9.0 (Prelim), log level 2.
+LTFS16088I Launched by "ltfsck --list-rollback-points /dev/sg9".
+LTFS16089I This binary is built for Linux (x86_64).
+LTFS16090I GCC version is 14.2.0.
+LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+LTFS16084I List indexes in backward direction strategy.
+LTFS17085I Plugin: Loading "sg" tape backend.
+LTFS30209I Opening a device through sg-ibmtape driver (/dev/sg9).
+LTFS30288I Opening a tape device for drive serial /dev/sg9.
+LTFS12012E Cannot open device: failed backend open call.
+LTFS16011E Cannot open device '/dev/sg9'.

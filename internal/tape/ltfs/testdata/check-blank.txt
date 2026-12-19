@@ -1,0 +1,19 @@
+LTFS16000I Starting ltfsck, LTFS version 2.4.9.0 (Prelim), log level 2.
+LTFS16088I Launched by "ltfsck --backend=file --list-rollback-points /tape/blank2".
+LTFS16089I This binary is built for Linux (x86_64).
+LTFS16090I GCC version is 14.2.0.
+LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+LTFS16084I List indexes in backward direction strategy.
+LTFS17085I Plugin: Loading "file" tape backend.
+LTFS30000I Opening a device through generic file driver (/tape/blank2).
+LTFS30003I Opening a directory through generic file driver (/tape/blank2).
+LTFS30061E Cannot unlock medium: unit not ready.
+LTFS17160I Maximum device block size is 4194304.
+LTFS11330I Loading cartridge.
+LTFS30048I Loading a directory through generic file driver (/tape/blank2).
+LTFS11332I Load successful.
+LTFS17157I Changing the drive setting to write-anywhere mode.
+LTFS16018I Listing LTFS file system rollback points on '/tape/blank2'.
+LTFS17168E Cannot read volume: medium is not partitioned.
+LTFS16074E Cannot list rollback points: failed to load the volume (8).

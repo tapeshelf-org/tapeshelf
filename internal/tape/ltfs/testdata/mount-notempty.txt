@@ -1,0 +1,36 @@
+20d0 LTFS14000I LTFS starting, LTFS version 2.4.9.0 (Prelim), log level 2.
+20d0 LTFS14058I LTFS Format Specification version 2.4.0.
+20d0 LTFS14104I Launched by "ltfs -f -o tape_backend=file -o work_directory=/w -o sync_type=unmount -o direct_io -o devname=/tape/a /ne".
+20d0 LTFS14105I This binary is built for Linux (x86_64).
+20d0 LTFS14106I GCC version is 14.2.0.
+20d0 LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+20d0 LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+20d0 LTFS14064I Sync type is "unmount".
+20d0 LTFS17085I Plugin: Loading "file" tape backend.
+20d0 LTFS17085I Plugin: Loading "unified" iosched backend.
+20d0 LTFS14095I Set the tape device write-anywhere mode to avoid cartridge ejection.
+20d0 LTFS30000I Opening a device through generic file driver (/tape/a).
+20d0 LTFS30003I Opening a directory through generic file driver (/tape/a).
+20d0 LTFS30061E Cannot unlock medium: unit not ready.
+20d0 LTFS17160I Maximum device block size is 4194304.
+20d0 LTFS11330I Loading cartridge.
+20d0 LTFS30048I Loading a directory through generic file driver (/tape/a).
+20d0 LTFS11332I Load successful.
+20d0 LTFS17157I Changing the drive setting to write-anywhere mode.
+20d0 LTFS11005I Mounting the volume.
+20d0 LTFS17227I Tape attribute: Vendor = IBM     .
+20d0 LTFS17227I Tape attribute: Application Name = LTFS                            .
+20d0 LTFS17227I Tape attribute: Application Version = 2.4.9.0 .
+20d0 LTFS17227I Tape attribute: Medium Label = Retro "Games" Żółw Vol. 1.
+20d0 LTFS17228I Tape attribute: Text Localization ID = 0x81.
+20d0 LTFS17227I Tape attribute: Barcode = T00001                          .
+20d0 LTFS17227I Tape attribute: Application Format Version = 2.4.0           .
+20d0 LTFS17228I Tape attribute: Volume Lock Status = 0x00.
+20d0 LTFS17227I Tape attribute: Media Pool name = .
+20d0 LTFS11031I Volume mounted successfully. T00001 : Gen = 2 / (a, 5) -> (b, 9) / DUMMY.
+20d0 LTFS14111I Initial setup completed successfully.
+20d0 LTFS14112I Invoke 'mount' command to check the result of final setup.
+20d0 LTFS14113I Specified mount point is listed if succeeded.
+fuse: mountpoint is not empty
+fuse: if you are sure this is safe, use the 'nonempty' mount option
+20d0 LTFS14123W The main function of FUSE returned error (1).

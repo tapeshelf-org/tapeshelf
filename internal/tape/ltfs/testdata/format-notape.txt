@@ -1,0 +1,24 @@
+LTFS15000I Starting mkltfs, LTFS version 2.4.9.0 (Prelim), log level 2.
+LTFS15041I Launched by "mkltfs --backend=file --device=/tape/drive_1234567.ULT3580-TD5 --tape-serial=T00001 --volume-name=Retro "Games" Żółw Vol. 1".
+LTFS15042I This binary is built for Linux (x86_64).
+LTFS15043I GCC version is 14.2.0.
+LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+LTFS15003I Formatting device '/tape/drive_1234567.ULT3580-TD5'.
+LTFS15004I LTFS volume blocksize: 524288.
+LTFS15005I Index partition placement policy: None.
+
+LTFS11337I Update index-dirty flag (1) - T00001 (0x0x555555579050).
+LTFS17085I Plugin: Loading "file" tape backend.
+LTFS30000I Opening a device through generic file driver (/tape/drive_1234567.ULT3580-TD5).
+LTFS30081I Getting the device directory (/tmp/ltfs8419).
+LTFS30082I No device directory is specified (/tmp/ltfs8419).
+LTFS30001I Opening a redirecting file through generic file driver (/tape/drive_1234567.ULT3580-TD5).
+LTFS30061E Cannot unlock medium: unit not ready.
+LTFS17160I Maximum device block size is 4194304.
+LTFS11330I Loading cartridge.
+LTFS30046I Dummy device shows empty ().
+LTFS12016E No medium present.
+LTFS11331E Failed to load the cartridge (ltfs_load_tape).
+LTFS15044E Cannot set up tape device.
+LTFS15023I Formatting failed.

@@ -1,0 +1,15 @@
+208c LTFS14000I LTFS starting, LTFS version 2.4.9.0 (Prelim), log level 2.
+208c LTFS14058I LTFS Format Specification version 2.4.0.
+208c LTFS14104I Launched by "ltfs -f -o devname=/dev/sg9 -o work_directory=/w -o sync_type=unmount -o direct_io /mnt/t".
+208c LTFS14105I This binary is built for Linux (x86_64).
+208c LTFS14106I GCC version is 14.2.0.
+208c LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+208c LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+208c LTFS14064I Sync type is "unmount".
+208c LTFS17085I Plugin: Loading "sg" tape backend.
+208c LTFS17085I Plugin: Loading "unified" iosched backend.
+208c LTFS14095I Set the tape device write-anywhere mode to avoid cartridge ejection.
+208c LTFS30209I Opening a device through sg-ibmtape driver (/dev/sg9).
+208c LTFS30288I Opening a tape device for drive serial /dev/sg9.
+208c LTFS12012E Cannot open device: failed backend open call.
+208c LTFS10004E Cannot open device '/dev/sg9'.

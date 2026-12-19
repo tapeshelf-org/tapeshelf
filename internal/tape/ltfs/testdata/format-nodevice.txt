@@ -1,0 +1,17 @@
+LTFS15000I Starting mkltfs, LTFS version 2.4.9.0 (Prelim), log level 2.
+LTFS15041I Launched by "mkltfs --device=/dev/sg9 --tape-serial=T00001 --volume-name=Retro "Games" Żółw Vol. 1".
+LTFS15042I This binary is built for Linux (x86_64).
+LTFS15043I GCC version is 14.2.0.
+LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+LTFS15003I Formatting device '/dev/sg9'.
+LTFS15004I LTFS volume blocksize: 524288.
+LTFS15005I Index partition placement policy: None.
+
+LTFS11337I Update index-dirty flag (1) - T00001 (0x0x5555555790a0).
+LTFS17085I Plugin: Loading "sg" tape backend.
+LTFS30209I Opening a device through sg-ibmtape driver (/dev/sg9).
+LTFS30288I Opening a tape device for drive serial /dev/sg9.
+LTFS12012E Cannot open device: failed backend open call.
+LTFS15009E Cannot open device '/dev/sg9' (-21711).
+LTFS15023I Formatting failed.

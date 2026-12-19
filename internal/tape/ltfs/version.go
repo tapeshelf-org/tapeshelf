@@ -1,4 +1,3 @@
-// Package ltfs runs the LTFS programs.
 package ltfs
 
 import (

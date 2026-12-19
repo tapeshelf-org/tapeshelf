@@ -203,6 +203,26 @@ func TestImage(t *testing.T) {
 		i.waitForLTFS()
 	})
 
+	// The hw test of the wrappers, with the directory backend.
+	t.Run("ltfs package", func(t *testing.T) {
+		i := installation{t, i.compose}
+		binary := filepath.Join(t.TempDir(), "ltfs.test")
+		build := exec.Command("go", "test", "-c", "-tags", "hw", "-o", binary, "./internal/tape/ltfs")
+		build.Dir = root
+		build.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0")
+		if out, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("go test -c: %v\n%s", err, out)
+		}
+		i.run("cp", binary, "tapeshelf:/tmp/ltfs.test")
+		out := i.shell(`
+			mkdir /tmp/hw-tape
+			export TAPESHELF_HW_DEVICE=/tmp/hw-tape TAPESHELF_HW_BACKEND=file TAPESHELF_HW_ERASE=TEST02
+			/tmp/ltfs.test -test.v -test.run '^TestRealPrograms$' 2>&1`)
+		if !strings.Contains(out, "--- PASS: TestRealPrograms ") {
+			t.Errorf("the test did not run:\n%s", out)
+		}
+	})
+
 	t.Run("files of any owner", func(t *testing.T) {
 		installation{t, i.compose}.shell(`
 			cd /staging && touch f && chown 1000:1000 f

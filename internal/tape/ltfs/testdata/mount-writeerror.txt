@@ -1,0 +1,49 @@
+20d5 LTFS14000I LTFS starting, LTFS version 2.4.9.0 (Prelim), log level 2.
+20d5 LTFS14058I LTFS Format Specification version 2.4.0.
+20d5 LTFS14104I Launched by "ltfs -f -o tape_backend=file -o work_directory=/w -o sync_type=unmount -o direct_io -o devname=/tape/e /mnt/t".
+20d5 LTFS14105I This binary is built for Linux (x86_64).
+20d5 LTFS14106I GCC version is 14.2.0.
+20d5 LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+20d5 LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+20d5 LTFS14064I Sync type is "unmount".
+20d5 LTFS17085I Plugin: Loading "file" tape backend.
+20d5 LTFS17085I Plugin: Loading "unified" iosched backend.
+20d5 LTFS14095I Set the tape device write-anywhere mode to avoid cartridge ejection.
+20d5 LTFS30000I Opening a device through generic file driver (/tape/e).
+20d5 LTFS30003I Opening a directory through generic file driver (/tape/e).
+20d5 LTFS30061E Cannot unlock medium: unit not ready.
+20d5 LTFS17160I Maximum device block size is 4194304.
+20d5 LTFS11330I Loading cartridge.
+20d5 LTFS30048I Loading a directory through generic file driver (/tape/e).
+20d5 LTFS11332I Load successful.
+20d5 LTFS17157I Changing the drive setting to write-anywhere mode.
+20d5 LTFS11005I Mounting the volume.
+20d5 LTFS17227I Tape attribute: Vendor = IBM     .
+20d5 LTFS17227I Tape attribute: Application Name = LTFS                            .
+20d5 LTFS17227I Tape attribute: Application Version = 2.4.9.0 .
+20d5 LTFS17227I Tape attribute: Medium Label = Retro "Games" Żółw Vol. 1.
+20d5 LTFS17228I Tape attribute: Text Localization ID = 0x81.
+20d5 LTFS17227I Tape attribute: Barcode = T00001                          .
+20d5 LTFS17227I Tape attribute: Application Format Version = 2.4.0           .
+20d5 LTFS17228I Tape attribute: Volume Lock Status = 0x00.
+20d5 LTFS17227I Tape attribute: Media Pool name = .
+20d5 LTFS11031I Volume mounted successfully. T00001 : Gen = 1 / (a, 5) -> (b, 5) / DUMMY.
+20d5 LTFS14111I Initial setup completed successfully.
+20d5 LTFS14112I Invoke 'mount' command to check the result of final setup.
+20d5 LTFS14113I Specified mount point is listed if succeeded.
+20d8 LTFS14029I Ready to receive file system requests.
+20d9 LTFS11337I Update index-dirty flag (1) - T00001 (0x0x5555555879c0).
+20d9 LTFS11338I Syncing index of T00001 DUMMY.
+20d9 LTFS17068I Syncing index of T00001 (Reason: Sync by EA) DUMMY.
+20d9 LTFS17235I Writing index of T00001 to b (Reason: Sync by EA, 1 files) DUMMY.
+20d9 LTFS17236I Wrote index of T00001 (Gen = 2, Part = b, Pos = 9, DUMMY).
+20d9 LTFS11337I Update index-dirty flag (0) - T00001 (0x0x5555555879c0).
+20d9 LTFS17070I Synced index of T00001 (0) DUMMY.
+20d9 LTFS11337I Update index-dirty flag (1) - T00001 (0x0x5555555879c0).
+20da LTFS30007E Pseudo-error on write.
+20da LTFS12045E Cannot write block: backend call failed (-20000). Dropping to read-only mode.
+20da LTFS11072E Cannot write blocks: failed to write to the medium (-20000).
+20da LTFS11077E Cannot write: failed to write blocks to the medium (-20000).
+20da LTFS13014W Data partition writer: failed to write data to the tape (-20000).
+20d9 LTFS14022E Cannot flush file data to the medium. Data might be lost (ltfs_fuse_flush).
+20d5 LTFS11033E Cannot unmount: failed to write an index.

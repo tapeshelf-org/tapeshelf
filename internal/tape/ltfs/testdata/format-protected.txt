@@ -1,0 +1,26 @@
+LTFS15000I Starting mkltfs, LTFS version 2.4.9.0 (Prelim), log level 2.
+LTFS15041I Launched by "mkltfs --backend=file --device=/tape/p --tape-serial=T00001 --volume-name=Retro "Games" Żółw Vol. 1 --force".
+LTFS15042I This binary is built for Linux (x86_64).
+LTFS15043I GCC version is 14.2.0.
+LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+LTFS15003I Formatting device '/tape/p'.
+LTFS15004I LTFS volume blocksize: 524288.
+LTFS15005I Index partition placement policy: None.
+
+LTFS11337I Update index-dirty flag (1) - T00001 (0x0x555555579100).
+LTFS17085I Plugin: Loading "file" tape backend.
+LTFS30000I Opening a device through generic file driver (/tape/p).
+LTFS30003I Opening a directory through generic file driver (/tape/p).
+LTFS30061E Cannot unlock medium: unit not ready.
+LTFS17160I Maximum device block size is 4194304.
+LTFS11330I Loading cartridge.
+LTFS30048I Loading a directory through generic file driver (/tape/p).
+LTFS11332I Load successful.
+LTFS17157I Changing the drive setting to write-anywhere mode.
+LTFS15049I Checking the medium (load).
+LTFS15010I Creating data partition b on SCSI partition 1.
+LTFS15011I Creating index partition a on SCSI partition 0.
+LTFS11095E Cannot format: the medium is write protected.
+LTFS15012E Failed to format the medium.
+LTFS15023I Formatting failed.

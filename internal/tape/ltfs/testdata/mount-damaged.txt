@@ -1,0 +1,26 @@
+209a LTFS14000I LTFS starting, LTFS version 2.4.9.0 (Prelim), log level 2.
+209a LTFS14058I LTFS Format Specification version 2.4.0.
+209a LTFS14104I Launched by "ltfs -f -o tape_backend=file -o work_directory=/w -o sync_type=unmount -o direct_io -o devname=/tape/d /mnt/t".
+209a LTFS14105I This binary is built for Linux (x86_64).
+209a LTFS14106I GCC version is 14.2.0.
+209a LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+209a LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+209a LTFS14064I Sync type is "unmount".
+209a LTFS17085I Plugin: Loading "file" tape backend.
+209a LTFS17085I Plugin: Loading "unified" iosched backend.
+209a LTFS14095I Set the tape device write-anywhere mode to avoid cartridge ejection.
+209a LTFS30000I Opening a device through generic file driver (/tape/d).
+209a LTFS30003I Opening a directory through generic file driver (/tape/d).
+209a LTFS30061E Cannot unlock medium: unit not ready.
+209a LTFS17160I Maximum device block size is 4194304.
+209a LTFS11330I Loading cartridge.
+209a LTFS30048I Loading a directory through generic file driver (/tape/d).
+209a LTFS11332I Load successful.
+209a LTFS17157I Changing the drive setting to write-anywhere mode.
+209a LTFS11005I Mounting the volume.
+209a LTFS30015E Cannot read: no block at current position.
+209a LTFS12049E Cannot read: backend call failed (-20301).
+209a LTFS11178E Cannot read LTFS label: read failed (-20301).
+209a LTFS11170E Failed to read label (-20301) from partition 0.
+209a LTFS11009E Cannot read volume: failed to read partition labels.
+209a LTFS14013E Cannot mount the volume.

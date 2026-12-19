@@ -32,8 +32,8 @@ func TestParseVersion(t *testing.T) {
 	}
 }
 
-// installFake makes a shell script the only ltfs program on PATH.
-func installFake(t *testing.T, script string) {
+// installScript makes a shell script the only ltfs program on PATH.
+func installScript(t *testing.T, script string) {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "ltfs"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
@@ -44,7 +44,7 @@ func installFake(t *testing.T, script string) {
 
 func TestVersion(t *testing.T) {
 	// The real program writes to standard error.
-	installFake(t, `[ "$*" = --version ] && echo "LTFS version 2.4.9.0 (Prelim)." >&2`)
+	installScript(t, `[ "$*" = --version ] && echo "LTFS version 2.4.9.0 (Prelim)." >&2`)
 	if got, err := Version(t.Context()); got != "2.4.9.0" || err != nil {
 		t.Errorf("Version = %q, %v; want 2.4.9.0", got, err)
 	}
@@ -58,7 +58,7 @@ func TestVersionWithoutLTFS(t *testing.T) {
 }
 
 func TestVersionOfABrokenInstallation(t *testing.T) {
-	installFake(t, "echo 'libltfs.so.0: cannot open shared object file' >&2; exit 127")
+	installScript(t, "echo 'libltfs.so.0: cannot open shared object file' >&2; exit 127")
 	_, err := Version(t.Context())
 	if err == nil || errors.Is(err, ErrNotInstalled) || !strings.Contains(err.Error(), "cannot open shared object file") {
 		t.Errorf("Version error = %v, want the output of the program", err)
@@ -66,7 +66,7 @@ func TestVersionOfABrokenInstallation(t *testing.T) {
 }
 
 func TestVersionGivesUpOnAProgramThatHangs(t *testing.T) {
-	installFake(t, "exec /bin/sleep 60")
+	installScript(t, "exec /bin/sleep 60")
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
 	start := time.Now()

@@ -154,7 +154,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
-| `internal/tape/ltfs` | running the LTFS programs; so far only `ltfs --version` |
+| `internal/tape/ltfs` | runs the LTFS programs: format, mount, sync, check, repair. Its package comment says what can change a tape |
 | `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
 | `internal/web` | `routes.go` with every route of the user interface, `server.go` with start and graceful shutdown |
 | `internal/web/routes` | a typed builder for every URL; imports only `static`, so everything below `web` can use it |

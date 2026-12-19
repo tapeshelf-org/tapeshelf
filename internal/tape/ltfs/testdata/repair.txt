@@ -1,0 +1,53 @@
+LTFS16000I Starting ltfsck, LTFS version 2.4.9.0 (Prelim), log level 2.
+LTFS16088I Launched by "ltfsck --backend=file /tape/k".
+LTFS16089I This binary is built for Linux (x86_64).
+LTFS16090I GCC version is 14.2.0.
+LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+LTFS17085I Plugin: Loading "file" tape backend.
+LTFS30000I Opening a device through generic file driver (/tape/k).
+LTFS30003I Opening a directory through generic file driver (/tape/k).
+LTFS30061E Cannot unlock medium: unit not ready.
+LTFS17160I Maximum device block size is 4194304.
+LTFS11330I Loading cartridge.
+LTFS30048I Loading a directory through generic file driver (/tape/k).
+LTFS11332I Load successful.
+LTFS17157I Changing the drive setting to write-anywhere mode.
+LTFS16014I Checking LTFS file system on '/tape/k'.
+LTFS16023I LTFS volume information:.
+LTFS16024I Volser (bar code) : T00001.
+LTFS16025I Volume UUID     : ae62049a-a1c8-485b-9f13-efb0993148ba.
+LTFS16026I Format time     : 2026-12-19 09:39:24.921391419 UTC.
+LTFS16027I Block size      : 524288.
+LTFS16028I Compression     : Enabled.
+LTFS16029I Index partition : ID = a, SCSI Partition = 0.
+LTFS16030I Data partition  : ID = b, SCSI Partition = 1.
+
+LTFS11005I Mounting the volume.
+LTFS11026I Performing a full medium consistency check.
+LTFS17037E XML parser: failed to read from XML stream.
+LTFS17016E Cannot parse index direct from medium (-5000).
+LTFS11194W Cannot read index: failed to read and parse XML data (-5000).
+LTFS11337I Update index-dirty flag (1) - T00001 (0x0x55555557d000).
+LTFS11227I Preserve existing unreferred data blocks in the data partition, put the latest index at 24.
+LTFS11230I Writing index(es) to restore consistency.
+LTFS17259I Recover an index on DP from (b, 16).
+LTFS17235I Writing index of T00001 to b (Reason: Recovery, 2 files) DUMMY.
+LTFS17236I Wrote index of T00001 (Gen = 4, Part = b, Pos = 25, DUMMY).
+LTFS11337I Update index-dirty flag (0) - T00001 (0x0x55555557d000).
+LTFS17259I Recover an index on IP from (b, 25).
+LTFS17235I Writing index of T00001 to a (Reason: Recovery, 2 files) DUMMY.
+LTFS17236I Wrote index of T00001 (Gen = 4, Part = a, Pos = 8, DUMMY).
+LTFS17227I Tape attribute: Vendor = IBM     .
+LTFS17227I Tape attribute: Application Name = LTFS                            .
+LTFS17227I Tape attribute: Application Version = 2.4.9.0 .
+LTFS17227I Tape attribute: Medium Label = Retro "Games" Żółw Vol. 1.
+LTFS17228I Tape attribute: Text Localization ID = 0x81.
+LTFS17227I Tape attribute: Barcode = T00001                          .
+LTFS17227I Tape attribute: Application Format Version = 2.4.0           .
+LTFS17228I Tape attribute: Volume Lock Status = 0x00.
+LTFS17227I Tape attribute: Media Pool name = .
+LTFS11031I Volume mounted successfully. T00001 : Gen = 4 / (a, 8) -> (b, 25) / DUMMY.
+LTFS17265I Skip writing the index because of the volume is not dirty and current self pointer points IP.
+LTFS11034I Volume unmounted successfully.
+LTFS16022I Volume is consistent.

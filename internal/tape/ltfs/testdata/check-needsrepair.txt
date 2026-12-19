@@ -1,0 +1,34 @@
+LTFS16000I Starting ltfsck, LTFS version 2.4.9.0 (Prelim), log level 2.
+LTFS16088I Launched by "ltfsck --backend=file --list-rollback-points /tape/k".
+LTFS16089I This binary is built for Linux (x86_64).
+LTFS16090I GCC version is 14.2.0.
+LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+LTFS16084I List indexes in backward direction strategy.
+LTFS17085I Plugin: Loading "file" tape backend.
+LTFS30000I Opening a device through generic file driver (/tape/k).
+LTFS30003I Opening a directory through generic file driver (/tape/k).
+LTFS30061E Cannot unlock medium: unit not ready.
+LTFS17160I Maximum device block size is 4194304.
+LTFS11330I Loading cartridge.
+LTFS30048I Loading a directory through generic file driver (/tape/k).
+LTFS11332I Load successful.
+LTFS17157I Changing the drive setting to write-anywhere mode.
+LTFS16018I Listing LTFS file system rollback points on '/tape/k'.
+LTFS16023I LTFS volume information:.
+LTFS16024I Volser (bar code) : T00001.
+LTFS16025I Volume UUID     : ae62049a-a1c8-485b-9f13-efb0993148ba.
+LTFS16026I Format time     : 2026-12-19 09:39:24.921391419 UTC.
+LTFS16027I Block size      : 524288.
+LTFS16028I Compression     : Enabled.
+LTFS16029I Index partition : ID = a, SCSI Partition = 0.
+LTFS16030I Data partition  : ID = b, SCSI Partition = 1.
+
+LTFS11005I Mounting the volume.
+LTFS11026I Performing a full medium consistency check.
+LTFS17037E XML parser: failed to read from XML stream.
+LTFS17016E Cannot parse index direct from medium (-5000).
+LTFS11194W Cannot read index: failed to read and parse XML data (-5000).
+LTFS11220E Medium check failed: extra blocks detected. Run ltfsck.
+LTFS11027E Cannot mount volume: medium consistency check failed.
+LTFS16087E Volume is inconsistent. Try to recover consistency with ltfsck first.

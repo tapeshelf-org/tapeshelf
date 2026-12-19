@@ -1,0 +1,205 @@
+// Package ltfs runs the LTFS programs: mkltfs formats a tape, ltfs mounts it as
+// a FUSE filesystem, and ltfsck checks and repairs it. What it relies on was
+// read in the source of LTFS 2.4.9.0, the version in the Dockerfile. Comments
+// name the source file or the number of the message.
+//
+// # What changes a tape
+//
+// LTFS writes in more cases than its options suggest:
+//
+//   - mkltfs refuses only a tape that has an LTFS volume. It formats a tape with
+//     any other data, such as a tar archive, without a question. See Existing.
+//   - ltfs repairs the index partition while it mounts, even read-only.
+//     Mount.Repaired tells that it did.
+//   - ltfsck has no mode that only looks. See Device.Check and Device.Repair.
+//
+// No method repeats a command with more force after a failure.
+//
+// # Interruptions
+//
+// When a context ends, the program gets SIGTERM and the method waits until the
+// program has exited. LTFS notices the signal between two steps and never
+// within one, so an index that it has begun to write is complete. This can take
+// minutes on a real drive. A program is killed only if it does not react and
+// has not reached the tape yet. The comment of each method says what an
+// interruption leaves behind.
+//
+// # When tapeshelf ends
+//
+// LTFS runs in the foreground (option -f) as a child process, in a session of
+// its own. In the background it would discard its messages and its exit status.
+// It writes its messages to a file and not to a pipe: without a reader, a pipe
+// kills LTFS with SIGPIPE at the first message of the unmount, before it has
+// written the index.
+//
+// If tapeshelf alone is killed, LTFS goes on and the tape stays mounted. The
+// next start calls Device.FinishLeftover. If the container is killed, the kernel
+// kills LTFS too. Everything since the last Sync is lost then, and the tape may
+// need Device.Repair.
+package ltfs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// Config says which drive a Device uses.
+type Config struct {
+	// Name is the SCSI generic device, such as /dev/sg1, or the serial number of
+	// the drive. The tape must be in the drive and loaded.
+	Name string
+	// Backend is the LTFS plug-in for the drive. Empty means the default, which is
+	// "sg" for real drives. With "file", Name is a directory that takes the place
+	// of the tape.
+	Backend string
+	// StateDir is a directory that belongs to this drive alone, as an absolute
+	// path. It is created if needed. It holds the messages of the running program
+	// and the work directory of LTFS, and it tells a later start of tapeshelf that
+	// LTFS still runs.
+	StateDir string
+	// Log receives every message of the programs.
+	Log *slog.Logger
+}
+
+// Device runs the LTFS programs for one drive, one at a time. While one of them
+// runs, also from an earlier start of tapeshelf, another one fails with
+// tape.ErrBusy.
+type Device struct {
+	name, backend, stateDir string
+
+	log    *slog.Logger
+	kernel kernel
+	// patience is how long a program that has not reached the tape may ignore
+	// SIGTERM.
+	patience time.Duration
+}
+
+// New checks the configuration. It does not touch the drive.
+func New(c Config) (*Device, error) {
+	if c.Name == "" || strings.HasPrefix(c.Name, "-") || !plainOption(c.Name) {
+		return nil, fmt.Errorf("invalid name of a tape device: %q", c.Name)
+	}
+	if !plainOption(c.Backend) {
+		return nil, fmt.Errorf("invalid LTFS backend: %q", c.Backend)
+	}
+	if !filepath.IsAbs(c.StateDir) || !plainOption(c.StateDir) {
+		return nil, fmt.Errorf("invalid state directory for LTFS: %q", c.StateDir)
+	}
+	if c.Log == nil {
+		return nil, errors.New("LTFS needs a logger")
+	}
+	return &Device{
+		name:     c.Name,
+		backend:  c.Backend,
+		stateDir: filepath.Clean(c.StateDir),
+		log:      c.Log.With("device", c.Name),
+		kernel:   systemKernel{},
+		patience: 30 * time.Second,
+	}, nil
+}
+
+// plainOption reports whether FUSE takes s as the value of an -o option as it
+// is. FUSE splits options at commas and treats backslashes as escapes.
+func plainOption(s string) bool {
+	return !strings.ContainsAny(s, `,\`) && printable(s)
+}
+
+// FinishLeftover ends an LTFS that an earlier run of tapeshelf left behind. Call
+// it once at the start, before anything else uses the drive. mountpoint is the
+// one that the earlier run passed to Mount.
+//
+// It unmounts the tape, waits until LTFS has written the index, and returns nil
+// when that succeeded or when nothing was left behind. It returns tape.ErrBusy
+// when a program still uses files on the tape. After an interruption the old
+// LTFS goes on, and FinishLeftover can be called again.
+func (d *Device) FinishLeftover(ctx context.Context, mountpoint string) error {
+	lock, err := d.lock()
+	if err == nil {
+		defer lock.Close()
+		return d.dropDeadMount(mountpoint)
+	}
+	if !errors.Is(err, tape.ErrBusy) {
+		return err
+	}
+	d.log.Warn("an earlier LTFS program still runs, waiting for it", "mountpoint", mountpoint)
+
+	unmounted := false
+	for {
+		if !unmounted {
+			// LTFS may still be mounting, so this is tried again until it works.
+			if unmounted, err = d.unmountLeftover(ctx, mountpoint); err != nil {
+				return err
+			}
+		}
+		lock, err := d.lock()
+		if err == nil {
+			defer lock.Close()
+			break
+		}
+		if !errors.Is(err, tape.ErrBusy) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("an earlier LTFS program still runs: %w", ctx.Err())
+		case <-time.After(pollInterval):
+		}
+	}
+
+	output, err := os.ReadFile(d.path(logFile))
+	if err != nil {
+		return err
+	}
+	var messages []Message
+	for line := range strings.Lines(string(output)) {
+		m := parseMessage(strings.TrimRight(line, "\r\n"))
+		m.log(d.log, "leftover")
+		messages = append(messages, m)
+	}
+	if err := d.dropDeadMount(mountpoint); err != nil {
+		return err
+	}
+	if unmounted && !indexWritten(messages) {
+		return &Error{Program: "ltfs", Status: unknownStatus, Messages: worthReporting(messages),
+			Err: join(ErrIndexNotWritten, classify(messages))}
+	}
+	return nil
+}
+
+func (d *Device) unmountLeftover(ctx context.Context, mountpoint string) (bool, error) {
+	if _, err := attribute(ctx, d.kernel, mountpoint, "volumeUUID"); err != nil {
+		return false, ctx.Err()
+	}
+	_, err := call(ctx, func() (struct{}, error) {
+		return struct{}{}, d.kernel.setxattr(mountpoint, syncAttribute, "1")
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		// The unmount below still writes the index if that is possible at all.
+		d.log.Warn("cannot sync the index of an earlier mount", "err", err)
+	}
+	if err := d.kernel.unmount(mountpoint); err != nil {
+		return false, unmountError(mountpoint, err)
+	}
+	return true, nil
+}
+
+func (d *Device) path(name string) string { return filepath.Join(d.stateDir, name) }
+
+// backendArgs returns the option that selects the plug-in for mkltfs and ltfsck.
+func (d *Device) backendArgs() []string {
+	if d.backend == "" {
+		return nil
+	}
+	return []string{"--backend=" + d.backend}
+}

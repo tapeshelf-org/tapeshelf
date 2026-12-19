@@ -1,0 +1,27 @@
+20c8 LTFS14000I LTFS starting, LTFS version 2.4.9.0 (Prelim), log level 2.
+20c8 LTFS14058I LTFS Format Specification version 2.4.0.
+20c8 LTFS14104I Launched by "ltfs -f -o tape_backend=file -o work_directory=/w -o sync_type=unmount -o direct_io -o devname=/tape/k /mnt/t".
+20c8 LTFS14105I This binary is built for Linux (x86_64).
+20c8 LTFS14106I GCC version is 14.2.0.
+20c8 LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 i386.
+20c8 LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+20c8 LTFS14064I Sync type is "unmount".
+20c8 LTFS17085I Plugin: Loading "file" tape backend.
+20c8 LTFS17085I Plugin: Loading "unified" iosched backend.
+20c8 LTFS14095I Set the tape device write-anywhere mode to avoid cartridge ejection.
+20c8 LTFS30000I Opening a device through generic file driver (/tape/k).
+20c8 LTFS30003I Opening a directory through generic file driver (/tape/k).
+20c8 LTFS30061E Cannot unlock medium: unit not ready.
+20c8 LTFS17160I Maximum device block size is 4194304.
+20c8 LTFS11330I Loading cartridge.
+20c8 LTFS30048I Loading a directory through generic file driver (/tape/k).
+20c8 LTFS11332I Load successful.
+20c8 LTFS17157I Changing the drive setting to write-anywhere mode.
+20c8 LTFS11005I Mounting the volume.
+20c8 LTFS11026I Performing a full medium consistency check.
+20c8 LTFS17037E XML parser: failed to read from XML stream.
+20c8 LTFS17016E Cannot parse index direct from medium (-5000).
+20c8 LTFS11194W Cannot read index: failed to read and parse XML data (-5000).
+20c8 LTFS11220E Medium check failed: extra blocks detected. Run ltfsck.
+20c8 LTFS11027E Cannot mount volume: medium consistency check failed.
+20c8 LTFS14013E Cannot mount the volume.
