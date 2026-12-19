@@ -34,7 +34,7 @@ You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the r
 make build   # compile to bin/tapeshelf
 make run     # build, then serve on http://localhost:8420
 make test    # go test -race ./...
-make lint    # gofmt and go vet
+make lint    # gofmt and go vet, also for Linux
 make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
@@ -147,6 +147,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/tape/ltfs` | running the LTFS programs; so far only `ltfs --version` |
+| `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
 | `internal/web` | `routes.go` with every route, `server.go` with start and graceful shutdown |
 | `internal/web/routes` | a typed builder for every URL; imports only `static`, so everything below `web` can use it |
 | `internal/web/layout` | the two shells: the sidebar, and the wizard for setup and recovery |
@@ -156,6 +157,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/static` | `tokens.css`, `app.css` and the fonts, embedded in the binary |
 | `test/golden` | the golden test harness and the expected HTML |
 | `test/image` | the `image` tier: builds the production image and runs it with `compose.yml` |
+| `tools/scsiredact` | removes serial numbers and names from recorded SCSI commands before they become fixtures |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
 | `tools/sqlc`, `tools/templ` | separate modules without code that pin the versions of sqlc and templ for `make gen` |
 
@@ -168,7 +170,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/scan` | walking the NAS, change detection, hashing |
 | `internal/plan` | packing items into volumes, thresholds (pure functions) |
 | `internal/job` | queue, state machine, one worker per drive, resume |
-| `internal/tape/...` | `ltfs/` and `scsi/` for real drives |
+| `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/label` | one layout function that produces SVG and PDF |
 | `internal/notify` | notifications, quiet hours, weekly summary |

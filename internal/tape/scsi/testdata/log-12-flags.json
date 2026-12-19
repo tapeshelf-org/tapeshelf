@@ -1,0 +1,11 @@
+{
+  "source": "Synthetic, written by hand from the layout in [HP5] p. 78: flags 4, 9, 20, 36 and 55 are set",
+  "synthetic": true,
+  "command": "LOG SENSE",
+  "cdb": "4d 00 52 00 00 00 00 40 00 00",
+  "in": 16384,
+  "data": "12 00 00 0c 00 00 e3 08 10 80 10 00 10 00 02 00",
+  "status": 0,
+  "host_status": 0,
+  "driver_status": 0
+}

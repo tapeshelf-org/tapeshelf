@@ -1,0 +1,10 @@
+{
+  "source": "Captured data (CC0-1.0) from https://github.com/archivetechie/remanence/blob/490be31d2e3a9193b609b064bea0de93b29dda23/fixtures/real-hardware/remanence-fixtures-datamover-20260516T162817Z/inquiry/vpd-00/drive1.bin; the command is ours; passed through Redact",
+  "command": "INQUIRY",
+  "cdb": "12 01 00 00 fc 00",
+  "in": 252,
+  "data": "01 00 00 17 00 03 80 83 86 87 88 90 b0 b1 b3 b4 b5 c0 c1 c2 c3 c7 c8 cc d0 e0 e1",
+  "status": 0,
+  "host_status": 0,
+  "driver_status": 0
+}

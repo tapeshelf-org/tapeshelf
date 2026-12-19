@@ -1,0 +1,11 @@
+{
+  "source": "Synthetic, written by hand from the layout in SPC-4: a disk",
+  "synthetic": true,
+  "command": "INQUIRY",
+  "cdb": "12 00 00 00 60 00",
+  "in": 96,
+  "data": "00 00 06 02 1f 00 00 02 41 43 4d 45 20 20 20 20 44 69 73 6b 20 20 20 20 20 20 20 20 20 20 20 20 31 2e 30 30",
+  "status": 0,
+  "host_status": 0,
+  "driver_status": 0
+}

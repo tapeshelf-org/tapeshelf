@@ -1,0 +1,11 @@
+{
+  "source": "Synthetic, written by hand from the layout in [HP5] p. 96: a write-protected LTO-4 tape",
+  "synthetic": true,
+  "command": "MODE SENSE",
+  "cdb": "5a 00 00 00 00 00 00 00 40 00",
+  "in": 64,
+  "data": "00 0e 00 90 00 00 00 08 46 00 00 00 00 00 00 00",
+  "status": 0,
+  "host_status": 0,
+  "driver_status": 0
+}

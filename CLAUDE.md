@@ -134,7 +134,7 @@ You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the r
 make build   # compile to bin/tapeshelf
 make run     # build, then serve on http://localhost:8420
 make test    # go test -race ./...
-make lint    # gofmt and go vet
+make lint    # gofmt and go vet, also for Linux
 make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done

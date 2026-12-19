@@ -1,0 +1,10 @@
+{
+  "source": "Captured data (CC0-1.0) from https://github.com/archivetechie/remanence/blob/490be31d2e3a9193b609b064bea0de93b29dda23/fixtures/inquiry/real/drive-lto9.bin; the command is ours; passed through Redact",
+  "command": "INQUIRY",
+  "cdb": "12 00 00 00 60 00",
+  "in": 96,
+  "data": "01 80 06 12 41 01 10 02 48 50 45 20 20 20 20 20 55 6c 74 72 69 75 6d 20 39 2d 53 43 53 49 20 20 53 32 53 31 00 00 58 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 58 00 58 00 20 00 58 00 00",
+  "status": 0,
+  "host_status": 0,
+  "driver_status": 0
+}

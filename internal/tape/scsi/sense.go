@@ -1,0 +1,121 @@
+package scsi
+
+import "fmt"
+
+// Sense is the reason that a drive gives for a CHECK CONDITION.
+type Sense struct {
+	Key       byte // sense key, 0 to 15
+	ASC, ASCQ byte // additional sense code and its qualifier
+	Deferred  bool // about an earlier command, not this one
+}
+
+func (s Sense) String() string {
+	deferred := ""
+	if s.Deferred {
+		deferred = "deferred "
+	}
+	return fmt.Sprintf("%s%X/%02X%02Xh", deferred, s.Key, s.ASC, s.ASCQ)
+}
+
+// Sense keys ([HP5] p. 213).
+const (
+	keyNoSense        = 0x0
+	keyRecovered      = 0x1
+	keyNotReady       = 0x2
+	keyMedium         = 0x3
+	keyHardware       = 0x4
+	keyIllegalRequest = 0x5
+	keyUnitAttention  = 0x6
+	keyDataProtect    = 0x7
+	keyAborted        = 0xB
+)
+
+// parseSense reads fixed (70h, 71h) and descriptor (72h, 73h) sense data
+// ([HP5] p. 205 to 209). Codes that were cut off are zero. It returns false if
+// not even the sense key is in it.
+func parseSense(b []byte) (Sense, bool) {
+	if len(b) == 0 {
+		return Sense{}, false
+	}
+	var s Sense
+	switch code := b[0] & 0x7F; code {
+	case 0x70, 0x71:
+		if len(b) < 3 {
+			return Sense{}, false
+		}
+		s.Deferred = code == 0x71
+		s.Key = b[2] & 0x0F
+		// Byte 7 counts the bytes after it.
+		if len(b) >= 14 && b[7] >= 6 {
+			s.ASC, s.ASCQ = b[12], b[13]
+		}
+	case 0x72, 0x73:
+		if len(b) < 2 {
+			return Sense{}, false
+		}
+		s.Deferred = code == 0x73
+		s.Key = b[1] & 0x0F
+		if len(b) >= 4 {
+			s.ASC, s.ASCQ = b[2], b[3]
+		}
+	default:
+		return Sense{}, false
+	}
+	return s, true
+}
+
+// kind maps sense data to one of the Err variables, or to nil if the command
+// was carried out. The codes are from [HP5] p. 213 to 220 and [IBM] annex B.
+func (s Sense) kind() error {
+	// The current command was not executed, whatever the key says.
+	if s.Deferred {
+		return ErrDeferred
+	}
+	code := uint16(s.ASC)<<8 | uint16(s.ASCQ)
+	switch code {
+	case 0x0410, // auxiliary memory not accessible
+		0x1112, // auxiliary memory read error
+		0x0C0B, // auxiliary memory write error (SPC-4; not in [HP5])
+		0x5506, // auxiliary memory out of space
+		0x5509: // MAM not accessible (SPC-4; not in [HP5])
+		return ErrCartridgeMemory
+	case 0x3003: // cleaning cartridge installed
+		return ErrCleaningCartridge
+	}
+	switch s.Key {
+	case keyNoSense, keyRecovered:
+		return nil
+	case keyNotReady:
+		switch {
+		case s.ASC == 0x3A:
+			return ErrNoMedium
+		case code == 0x0401:
+			return ErrBecomingReady
+		case code == 0x0402: // initializing command required
+			return ErrNotLoaded
+		}
+		return ErrNotReady
+	case keyMedium:
+		return ErrMedium
+	case keyHardware:
+		return ErrHardware
+	case keyIllegalRequest:
+		return ErrIllegalRequest
+	case keyUnitAttention:
+		switch s.ASC {
+		case 0x28:
+			return ErrMediumChanged
+		case 0x29:
+			return ErrReset
+		}
+		return ErrUnitAttention
+	case keyDataProtect:
+		if s.ASC == 0x27 {
+			return ErrWriteProtected
+		}
+		return ErrFailed
+	case keyAborted:
+		return ErrFailed
+	}
+	return ErrFailed
+}

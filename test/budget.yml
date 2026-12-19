@@ -65,4 +65,3 @@ extended:
     tag: hw
     limit: 12h
     needs_hardware: true
-    no_checks_yet: true

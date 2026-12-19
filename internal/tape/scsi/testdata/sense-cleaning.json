@@ -1,0 +1,10 @@
+{
+  "source": "Synthetic, written by hand from the layout in [HP5] p. 205 and 218: a cleaning cartridge is in the drive",
+  "synthetic": true,
+  "command": "TEST UNIT READY",
+  "cdb": "00 00 00 00 00 00",
+  "status": 2,
+  "host_status": 0,
+  "driver_status": 8,
+  "sense": "70 00 02 00 00 00 00 10 00 00 00 00 30 03 00 00 00 00 00 00 00 00 00 00"
+}

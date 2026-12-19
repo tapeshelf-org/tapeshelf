@@ -1,0 +1,10 @@
+{
+  "source": "Captured data (CC0-1.0) from https://github.com/archivetechie/remanence/blob/490be31d2e3a9193b609b064bea0de93b29dda23/fixtures/real-hardware/remanence-fixtures-datamover-20260516T172906Z/log-sense/drive1-p31.hex; the command is ours; passed through Redact",
+  "command": "LOG SENSE",
+  "cdb": "4d 00 71 00 00 00 00 40 00 00",
+  "in": 16384,
+  "data": "31 00 00 20 00 01 c0 04 00 9e 4e ef 00 02 c0 04 00 00 00 00 00 03 c0 04 01 05 ef 39 00 04 c0 04 00 00 00 00",
+  "status": 0,
+  "host_status": 0,
+  "driver_status": 0
+}

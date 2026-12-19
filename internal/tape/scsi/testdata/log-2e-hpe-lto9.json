@@ -1,0 +1,10 @@
+{
+  "source": "Captured data (CC0-1.0) from https://github.com/archivetechie/remanence/blob/490be31d2e3a9193b609b064bea0de93b29dda23/fixtures/real-hardware/remanence-fixtures-datamover-20260516T172906Z/log-sense/drive1-p2e.hex; the command is ours; passed through Redact",
+  "command": "LOG SENSE",
+  "cdb": "4d 00 6e 00 00 00 00 40 00 00",
+  "in": 16384,
+  "data": "2e 00 01 40 00 01 c0 01 00 00 02 c0 01 00 00 03 c0 01 00 00 04 c0 01 00 00 05 c0 01 00 00 06 c0 01 00 00 07 c0 01 00 00 08 c0 01 00 00 09 c0 01 00 00 0a c0 01 00 00 0b c0 01 00 00 0c c0 01 00 00 0d c0 01 00 00 0e c0 01 00 00 0f c0 01 00 00 10 c0 01 00 00 11 c0 01 00 00 12 c0 01 00 00 13 c0 01 00 00 14 c0 01 00 00 15 c0 01 00 00 16 c0 01 00 00 17 c0 01 00 00 18 c0 01 00 00 19 c0 01 00 00 1a c0 01 00 00 1b c0 01 00 00 1c c0 01 00 00 1d c0 01 00 00 1e c0 01 00 00 1f c0 01 00 00 20 c0 01 00 00 21 c0 01 00 00 22 c0 01 00 00 23 c0 01 00 00 24 c0 01 00 00 25 c0 01 00 00 26 c0 01 00 00 27 c0 01 00 00 28 c0 01 00 00 29 c0 01 00 00 2a c0 01 00 00 2b c0 01 00 00 2c c0 01 00 00 2d c0 01 00 00 2e c0 01 00 00 2f c0 01 00 00 30 c0 01 00 00 31 c0 01 00 00 32 c0 01 00 00 33 c0 01 00 00 34 c0 01 00 00 35 c0 01 00 00 36 c0 01 00 00 37 c0 01 00 00 38 c0 01 00 00 39 c0 01 00 00 3a c0 01 00 00 3b c0 01 00 00 3c c0 01 00 00 3d c0 01 00 00 3e c0 01 00 00 3f c0 01 00 00 40 c0 01 00",
+  "status": 0,
+  "host_status": 0,
+  "driver_status": 0
+}

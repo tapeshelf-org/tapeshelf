@@ -71,6 +71,8 @@ lint:
 		exit 1; \
 	fi
 	go vet ./...
+	@# The product runs on Linux, so check the files that other systems skip.
+	GOOS=linux go vet ./...
 
 # The same tests as in the gating suite, but with the test cache.
 test:
