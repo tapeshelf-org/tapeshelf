@@ -203,11 +203,8 @@ a.small { color: var(--info); }
 .brand svg { color: var(--accent); }
 .brand-name { font: 600 var(--text-16)/1.45 var(--font-mono); }
 
-/* Shell: the sidebar and the page. */
-.shell {
-	display: flex;
-	flex-wrap: wrap;
-}
+/* Shell: the sidebar and the page. "Narrow windows" below puts the one above the other. */
+.shell { display: flex; }
 .shell-main {
 	flex: 999 1 560px;
 	min-width: 0;
@@ -282,11 +279,13 @@ a.small { color: var(--info); }
 	background: var(--warn-panel);
 }
 .sidebar .demo { margin-top: var(--space-18); }
-.setup .demo {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: var(--space-4) var(--space-12);
+@media (width >= 780px) {
+	.setup .demo {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-4) var(--space-12);
+	}
 }
 .demo-title {
 	color: var(--warn-strong);
@@ -306,6 +305,52 @@ a.small { color: var(--info); }
 	color: var(--text);
 	font-weight: 600;
 	text-decoration: none;
+}
+
+/* Narrow windows: a short menu is above the page, and the page uses the width. The
+   sidebar and the 560 px of .shell-main begin to fit at 780 px. */
+@media (width < 780px) {
+	.shell { display: block; }
+	.shell-main { padding: var(--space-20) var(--space-16) var(--space-24); }
+	.sidebar {
+		flex-flow: row wrap;
+		gap: 0;
+		max-width: none;
+		padding: var(--space-12) var(--space-8);
+		border-right: 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.sidebar .brand {
+		flex: 1 1 100%;
+		padding: 0 var(--space-8) var(--space-8);
+	}
+	.sidebar .demo {
+		flex: 1 1 100%;
+		margin-top: var(--space-8);
+	}
+	.setup { padding: var(--space-20) var(--space-16) 40px; }
+	.setup-main { gap: var(--space-20); }
+	.setup-header { gap: var(--space-12); }
+	.setup .trail-step {
+		height: 28px;
+		padding: 0 var(--space-10);
+		font-size: var(--text-12);
+	}
+	.demo {
+		display: block;
+		padding-block: var(--space-8) 0;
+	}
+	.demo > p { display: inline; }
+	.demo-title { margin-right: var(--space-8); }
+}
+/* What leads to another page is 44 px high for a thumb. */
+@media (pointer: coarse), (width < 780px) {
+	.sidebar-link, .tabs > .tab { padding-block: var(--space-12); }
+	.demo-links a {
+		display: block;
+		padding-block: var(--space-12);
+		line-height: var(--space-20);
+	}
 }
 
 /* An error in the place of a fragment that could not be loaded, or of an action. */
@@ -2044,7 +2089,7 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 /* Jobs that wait, and problems. */
 
 /* Somebody reads this page next to the drive, so what to do is the largest text. The
-   block for phones is below; that of the menu is with the trips. */
+   block for phones is below. */
 .insert-title {
 	font-size: var(--text-24);
 	font-weight: 600;
@@ -2697,23 +2742,8 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	.trip-tape-link { padding-block: var(--space-14); }
 	.place-line { padding-block: var(--space-12); }
 }
-/* The menu is above the page here, so it must be short, and the page uses the width. */
 @media (width < 600px) {
 	.trip-buttons .btn { flex: 1 1 100%; }
-	.shell:has(.trips, .insert-tape, .problems, .photos-page) .sidebar {
-		flex: 1 1 100%;
-		flex-flow: row wrap;
-		gap: 0;
-		max-width: none;
-		padding: var(--space-12) var(--space-8);
-		border-right: 0;
-		border-bottom: 1px solid var(--line);
-	}
-	.shell:has(.trips, .insert-tape, .problems, .photos-page) .sidebar .brand {
-		flex: 1 1 100%;
-		padding: 0 var(--space-12) var(--space-8);
-	}
-	.shell-main:has(.trips, .insert-tape, .problems, .photos-page) { padding: var(--space-20) var(--space-16) var(--space-24); }
 }
 
 /* Labels. */

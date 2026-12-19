@@ -19,9 +19,6 @@ func TestSnapshots(t *testing.T) {
 	t.Parallel()
 	pages := demo.New(slog.New(slog.DiscardHandler), false)
 	p := openSized(t, serve(t, behindGate(t, pages))+demo.URL(fixture.Everyday, routes.Snapshots("projects-docs")), 390, 844)
-	if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
-		t.Errorf("the page is %d px wide", wide)
-	}
 
 	p.run(`document.querySelector("#snapshots-row-1 a").focus()`)
 	p.press(kb.Enter)

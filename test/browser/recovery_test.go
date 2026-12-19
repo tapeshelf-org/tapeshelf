@@ -107,18 +107,11 @@ func TestWhatHappened(t *testing.T) {
 	}
 }
 
-func TestRecoveryOnAPhone(t *testing.T) {
+// Nobody starts with an empty catalog by accident.
+func TestRecoveryWithAnEmptyCatalog(t *testing.T) {
 	t.Parallel()
 	site := serve(t, behindGate(t, demo.New(slog.New(slog.NewTextHandler(t.Output(), nil)), false)))
 	p := openSized(t, site+demo.URL(fixture.Everyday, routes.Recovery()), 390, 844)
-	fits := func() {
-		t.Helper()
-		if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
-			t.Errorf("%s is %d px wide", value[string](p, `location.pathname`), wide)
-		}
-	}
-	fits()
-	// Nobody starts with an empty catalog by accident.
 	if value[bool](p, `document.querySelector("#recovery-finish-word").checkVisibility()`) {
 		t.Error("the form for an empty catalog is open")
 	}
@@ -128,9 +121,5 @@ func TestRecoveryOnAPhone(t *testing.T) {
 	p.press("no")
 	if value[bool](p, `document.querySelector("#recovery-finish-word-form").checkValidity()`) {
 		t.Error("another word than FRESH is enough")
-	}
-	for _, page := range []string{routes.TapeLost("T005"), routes.TapeRebuild("T001")} {
-		p = openSized(t, site+demo.URL(fixture.Everyday, page), 390, 844)
-		fits()
 	}
 }

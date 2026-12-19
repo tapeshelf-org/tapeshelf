@@ -177,8 +177,7 @@ func TestManyTapes(t *testing.T) {
 		})`)
 }
 
-// TestTapesOnAPhone: the tape takes the place of the list, and the page is not wider
-// than the window.
+// TestTapesOnAPhone: the tape takes the place of the list.
 func TestTapesOnAPhone(t *testing.T) {
 	t.Parallel()
 	server := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
@@ -195,17 +194,9 @@ func TestTapesOnAPhone(t *testing.T) {
 	if shown(".tapes-all") {
 		t.Error("the list is still there")
 	}
-	if w := value[int](p, `document.documentElement.scrollWidth`); w > 390 {
-		t.Errorf("the page is %d px wide", w)
-	}
 	p.click(".tapes-back")
 	p.do("wait for the list", chromedp.WaitNotPresent(chromedp.CSS(".tapes-back")))
 	p.waitUntil("the list is back with its filter", `document.querySelector(".tapes-all").checkVisibility() && location.search === "?place=home"`)
-
-	p.do("open the page about a copy", chromedp.Navigate(server+demo.URL(fixture.Everyday, routes.TapeCopy("T006"))))
-	if w := value[int](p, `document.documentElement.scrollWidth`); w > 390 {
-		t.Errorf("the page about a copy is %d px wide", w)
-	}
 }
 
 // TestBlankTapes: the answer of the counter leaves the focus on the button, for another

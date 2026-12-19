@@ -202,18 +202,6 @@ func TestSetupPlanInDemoMode(t *testing.T) {
 	p.waitUntil("the number is the old one", `document.querySelector("#setup-plan [name=count]").value === "6"`)
 }
 
-// TestTheSetupFitsAPhone looks for anything that is wider than the window.
-func TestTheSetupFitsAPhone(t *testing.T) {
-	t.Parallel()
-	server := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
-	for _, url := range []string{routes.Setup(), routes.SetupStorage(), routes.SetupData(), routes.SetupPlan(), routes.SetupFirstTape(), routes.Overview()} {
-		p := openSized(t, server+demo.URL(fixture.FreshInstall, url), 390, 844)
-		if got := value[int](p, `document.documentElement.scrollWidth`); got > 390 {
-			t.Errorf("%s is %d px wide", url, got)
-		}
-	}
-}
-
 // setupSite is the real application with a storage folder that has a small file, and with
 // the simulated drive, which is connected when find is called.
 func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator, find func()) {

@@ -37,7 +37,7 @@ templ ProblemsPage(vm ProblemsPageVM) {
 // Problems has a card for each of them. The status line is the only part that screen
 // readers announce.
 templ Problems(vm ProblemsVM) {
-	<section id="jobs-problems" class="problems stack" aria-label={ copy.Problems }>
+	<section id="jobs-problems" class="stack" aria-label={ copy.Problems }>
 		<p class={ problemStatusClass(vm) } role="status">{ vm.Status }</p>
 		if vm.Scanning {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {

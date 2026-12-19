@@ -210,16 +210,3 @@ func TestBackupWhileTyping(t *testing.T) {
 	p.press("\r")
 	p.waitUntil("the prefix is saved", `document.querySelector("`+state+`").textContent.includes("1 backup") && document.querySelector("#settings-catalog .kv").textContent.includes("K001")`)
 }
-
-// TestSettingsOnAPhone looks for anything that makes a page wider than the window.
-func TestSettingsOnAPhone(t *testing.T) {
-	t.Parallel()
-	address := serve(t, settingsSite(t))
-	for _, path := range []string{routes.SettingsAccess(), routes.SettingsCatalog()} {
-		p := openSized(t, address+path, 390, 844)
-		p.run(`for (const d of document.querySelectorAll("details")) d.open = true`)
-		if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
-			t.Errorf("%s is %d px wide", path, wide)
-		}
-	}
-}

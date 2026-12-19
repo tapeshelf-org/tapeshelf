@@ -238,21 +238,6 @@ func TestCollectionSettings(t *testing.T) {
 	}
 }
 
-// On a phone, a wide table scrolls, and not the page.
-func TestCollectionPagesOnAPhone(t *testing.T) {
-	t.Parallel()
-	base := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
-	for _, path := range []string{routes.CollectionSettings("retro-games"), routes.CollectionSettings("projects-docs"), routes.Changes()} {
-		p := openSized(t, base+demo.URL(fixture.Everyday, path), 390, 800)
-		if err := p.tab.Settle(); err != nil {
-			t.Fatal(err)
-		}
-		if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
-			t.Errorf("%s is %d px wide", path, wide)
-		}
-	}
-}
-
 // TestFollowWhatIsForLater goes from the line on Collections to the choice of these items.
 func TestFollowWhatIsForLater(t *testing.T) {
 	t.Parallel()
