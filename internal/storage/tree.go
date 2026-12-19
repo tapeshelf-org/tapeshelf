@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/guard"
 )
 
 // Node is a folder in the tree.
@@ -85,7 +86,7 @@ func reading[T any](ctx context.Context, f *Folders, rel string, do func(ctx con
 			key = "folder " + strconv.Itoa(m.id)
 		}
 	}
-	result, err := guarded(ctx, &f.guard, key, listLimit, func(ctx context.Context) (T, error) { return do(ctx, v.root) })
+	result, err := guard.Within(ctx, &f.guard, key, listLimit, func(ctx context.Context) (T, error) { return do(ctx, v.root) })
 	if err != nil && ctx.Err() == nil {
 		err = explain(path.Join(f.Root, rel), err)
 	}
@@ -167,7 +168,7 @@ func explain(folder string, err error) error {
 		f = fault.New(fault.NotFound, "There is no folder %s.", folder)
 	case errors.Is(err, fs.ErrPermission):
 		f = fault.New(fault.SourceUnreachable, "tapeshelf is not allowed to open %s.", folder)
-	case errors.Is(err, errNoAnswer):
+	case errors.Is(err, guard.ErrNoAnswer):
 		f = fault.New(fault.SourceUnreachable, "%s does not answer. Check the server or the disk from which it comes.", folder)
 	default:
 		f = fault.New(fault.SourceUnreachable, "%s cannot be read.", folder)

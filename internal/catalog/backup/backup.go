@@ -12,7 +12,7 @@
 // # The backup folder
 //
 // It usually lies on a share, which can be gone, read-only or full, or hang. Every
-// call goes through guarded, so nothing waits for it for ever. A backup is written
+// call goes through the package guard, so nothing waits for it for ever. A backup is written
 // under another name, synced, read back and then renamed. Only after that are old
 // ones deleted, so a try that fails costs nothing.
 //
@@ -34,6 +34,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/guard"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -71,7 +72,7 @@ type Backups struct {
 	owner   string
 	started time.Time
 	wake    chan struct{}
-	guard   guard
+	guard   guard.Guard
 	// before is called before every step in the backup folder, to "write" a backup or to
 	// "list" them. Tests let steps fail or hang with it.
 	before  func(use, step string) error
@@ -247,7 +248,7 @@ func (b *Backups) try(ctx context.Context, now time.Time, before state, byHand b
 // inFolder runs f on the backup folder through the guard.
 func inFolder[T any](ctx context.Context, b *Backups, use, dir string, limit time.Duration, f func(context.Context, *folder) (T, error)) (T, error) {
 	before, owner := b.before, b.owner
-	return guarded(ctx, &b.guard, use+" "+dir, limit, func(ctx context.Context, alive func()) (result T, err error) {
+	return guard.WhileAlive(ctx, &b.guard, use+" "+dir, limit, func(ctx context.Context, alive func()) (result T, err error) {
 		in, err := openFolder(dir, owner, func(step string) error {
 			alive()
 			if err := ctx.Err(); err != nil {
@@ -365,7 +366,7 @@ var problems = []struct {
 	{[]error{errMissing}, "The backup folder does not exist. Mount a share there, or create it. tapeshelf does not do that, because the backups would land on the wrong disk when a share is not mounted."},
 	{[]error{errEmptied}, "The backup folder has lost its earlier backups, so its share is probably not mounted. Mount it. If you have deleted them yourself, start a backup by hand once."},
 	{[]error{errAltered}, "The backup was written, but reading it back gave something else. It was deleted, and the earlier ones are kept. Check the NAS and its disks."},
-	{[]error{errNoAnswer}, "The backup folder does not answer. Check whether the NAS is switched on and whether its share is mounted."},
+	{[]error{guard.ErrNoAnswer}, "The backup folder does not answer. Check whether the NAS is switched on and whether its share is mounted."},
 	{[]error{syscall.EROFS, syscall.EACCES, syscall.EPERM}, "The backup folder is read-only for tapeshelf. Mount it writable, without \":ro\", and check its permissions."},
 	{[]error{syscall.ENOSPC, syscall.EDQUOT}, "The backup folder is full. The earlier backups are kept. Make room, or keep fewer backups."},
 	{[]error{errNoFolder, syscall.ENOTDIR}, "The backup folder is not a folder."},

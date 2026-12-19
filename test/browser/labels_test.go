@@ -1,17 +1,22 @@
 package browser
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
@@ -68,6 +73,7 @@ func TestLabelPreviewHasTheWidthsOfThePrint(t *testing.T) {
 // labelsSite is the page Print labels with the tapes T001 and T002.
 type labelsSite struct {
 	*page
+	app      *app.App
 	requests *recorder
 }
 
@@ -93,7 +99,7 @@ func openLabels(t *testing.T) *labelsSite {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &labelsSite{requests: record(behindGate(t, shelf.pages))}
+	s := &labelsSite{app: shelf.app, requests: record(behindGate(t, shelf.pages))}
 	s.page = open(t, serve(t, s.requests)+routes.Labels())
 	s.waitUntil("the stream is open", `document.body._htmx?.sse?.status === 200`)
 	return s
@@ -190,6 +196,65 @@ func TestLabelsPDF(t *testing.T) {
 	if n := len(s.requests.all("POST " + routes.LabelsPDF())); n != 1 || !value[bool](s.page, `window.same === true`) {
 		t.Errorf("there were %d requests for a PDF, want one and the same page", n)
 	}
+}
+
+// TestThePDFHasThePreview saves the PDF as somebody who is about to print it. Every label
+// must be on the place that the preview has shown.
+//
+// The package label has one list of shapes for a sheet, and its tests read a PDF back to
+// see that SVG and PDF draw exactly that list. So this test compares the picture on the
+// screen and the saved file with the same list.
+func TestThePDFHasThePreview(t *testing.T) {
+	t.Parallel()
+	s := openLabels(t)
+	s.run(`window.was = ` + secondNumber)
+	s.replace("#labels-cartridge-shift_x_mm", "5")
+	s.waitUntil("the preview moves to the right", secondNumber+` > window.was + 3`)
+	s.replace("#labels-cartridge-next_free", "6")
+	s.waitUntil("the preview begins at another label", shows(labelsPreview, "labels 6–7 of this sheet"))
+
+	sheets, err := s.app.LabelSheets(t.Context(), printing.Request{Select: printing.Unprinted, Kinds: printing.Kinds})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var places []string
+	for i, sheet := range sheets {
+		for _, cell := range sheet.Cells {
+			if cell.State == label.Now {
+				places = append(places, fmt.Sprintf("%s on %s label %d", cell.Tape, sheet.Layout.Kind, cell.Index))
+			}
+		}
+		if !value[bool](s.page, fmt.Sprintf(`(() => {
+			const wanted = document.createElement("div");
+			wanted.innerHTML = %q;
+			return wanted.firstChild.isEqualNode(document.querySelectorAll("#labels-preview .label-sheet")[%d]);
+		})()`, sheet.SVG(), i)) {
+			t.Errorf("the preview of sheet %d on the screen is another one", i+1)
+		}
+	}
+	if got, want := strings.Join(places, ", "), "T001 on cartridge label 6, T002 on cartridge label 7, T001 on case label 1, T002 on case label 2"; got != want {
+		t.Errorf("the preview has %s, want %s", got, want)
+	}
+
+	path, err := s.tab.Download(t.TempDir(), func() { s.click(`button[value="cartridge case"]`) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := label.PDF(sheets...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(got, []byte("%PDF-")) {
+		t.Errorf("the file is no PDF, it begins with %.20q", got)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("the PDF has other labels than the preview: %d bytes, want %d", len(got), len(want))
+	}
+	s.waitUntil("the page knows that the labels are printed", shows("#labels-choice", "Every tape has its labels."))
 }
 
 // TestLabelsOnAPhone looks for a picture or a field that is wider than the window.

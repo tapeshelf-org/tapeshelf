@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/guard"
 )
 
 func none(string) bool { return false }
@@ -137,7 +139,7 @@ func TestSpeedTestEnds(t *testing.T) {
 		if _, err := slowly(1e8, 0, &read).measure(ctx, root, none); !errors.Is(err, context.Canceled) || time.Since(start) > 4*time.Second {
 			t.Errorf("after a cancel: %v, %v", err, time.Since(start))
 		}
-		if _, err := slowly(1, 0, &read).measure(t.Context(), root, none); !errors.Is(err, errNoAnswer) {
+		if _, err := slowly(1, 0, &read).measure(t.Context(), root, none); !errors.Is(err, guard.ErrNoAnswer) {
 			t.Errorf("with one block in the whole time: %v", err)
 		}
 		broken := defaultMeter

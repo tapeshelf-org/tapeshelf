@@ -5,7 +5,7 @@
 // # Shares that are gone
 //
 // A call to the file system of a network share whose server is gone can take for
-// ever, and nothing can interrupt it. So every call goes through guarded, which
+// ever, and nothing can interrupt it. So every call goes through the package guard, which
 // gives up after a moment. At most one goroutine for each mount and each of the
 // three uses (its state, its folders, its speed) is left behind, however often
 // somebody asks. When the server comes back, they end by themselves.
@@ -33,6 +33,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/guard"
 )
 
 // Mount is a place under the storage folder where something is mounted. The storage
@@ -109,7 +110,7 @@ type Config struct {
 type Folders struct {
 	Config
 	system
-	guard guard
+	guard guard.Guard
 	wake  chan struct{}
 
 	mu       sync.Mutex // never held while waiting
@@ -197,7 +198,7 @@ func (f *Folders) look(ctx context.Context) ([]target, error) {
 	for i := range targets {
 		all.Go(func() {
 			t := &targets[i]
-			_, err := guarded(ctx, &f.guard, "state "+t.key, answerLimit, func(context.Context) (int64, error) { return f.free(t.real) })
+			_, err := guard.Within(ctx, &f.guard, "state "+t.key, answerLimit, func(context.Context) (int64, error) { return f.free(t.real) })
 			t.State = Available
 			if err != nil {
 				t.State = Unreachable
@@ -243,7 +244,7 @@ func (f *Folders) withoutLinks(ctx context.Context, t table, p string) (string, 
 	if slices.ContainsFunc(t, func(m mountPoint) bool { return m.path == p }) {
 		return p, nil
 	}
-	return guarded(ctx, &f.guard, "path "+p, answerLimit, func(context.Context) (string, error) { return f.resolve(p) })
+	return guard.Within(ctx, &f.guard, "path "+p, answerLimit, func(context.Context) (string, error) { return f.resolve(p) })
 }
 
 // hasFiles reports whether there is anything directly in the storage folder besides
@@ -255,7 +256,7 @@ func (f *Folders) hasFiles(ctx context.Context, v view, mounted []mountPoint) bo
 		name, _, _ := strings.Cut(rest, "/")
 		leads[name] = true
 	}
-	found, err := guarded(ctx, &f.guard, "folder root", answerLimit, func(ctx context.Context) ([]string, error) {
+	found, err := guard.Within(ctx, &f.guard, "folder root", answerLimit, func(ctx context.Context) ([]string, error) {
 		return names(ctx, v.root, "", func(e fs.DirEntry) bool { return !leads[e.Name()] && !strings.HasPrefix(e.Name(), ".") })
 	})
 	return err == nil && len(found) > 0
@@ -356,7 +357,7 @@ func (f *Folders) Run(ctx context.Context) {
 			continue
 		}
 		f.Bus.Publish(events.SetupUpdated{})
-		speed, err := guarded(ctx, &f.guard, "speed "+t.key, speedLimit, func(ctx context.Context) (int64, error) {
+		speed, err := guard.Within(ctx, &f.guard, "speed "+t.key, speedLimit, func(ctx context.Context) (int64, error) {
 			return f.measure(ctx, t.real, func(p string) bool { return slices.Contains(t.nested, p) })
 		})
 		if ctx.Err() != nil {
@@ -414,7 +415,7 @@ func (f *Folders) lookAt(ctx context.Context, t table, o *OwnFolder) {
 	if err != nil {
 		real = o.Path
 	} else {
-		o.FreeBytes, err = guarded(ctx, &f.guard, "own "+real, answerLimit, func(context.Context) (int64, error) { return f.free(real) })
+		o.FreeBytes, err = guard.Within(ctx, &f.guard, "own "+real, answerLimit, func(context.Context) (int64, error) { return f.free(real) })
 	}
 	m, _ := t.at(real)
 	o.Kind, o.Filesystem = kindOf(m.filesystem), m.filesystem

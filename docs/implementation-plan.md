@@ -134,6 +134,7 @@ internal/
   app/                         # use cases: the ONLY thing web and api call
     simulator/                 # the drive of TAPESHELF_DEV=1 and its tapes
   fault/                       # errors that the user can act on, with the codes of the API
+  guard/                       # calls to a share that may never return
   paging/                      # cursors and pages for long lists
   idempotency/                 # answers to requests with an Idempotency-Key
   requestid/                   # connects a response with the log

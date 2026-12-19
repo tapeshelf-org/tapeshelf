@@ -79,7 +79,7 @@
 	// Pixels. app.css has the rest of the looks in the block "Photos".
 	const GAP = 6; // between two pictures
 	const SPACE = 18; // between two months
-	const HEAD = 30; // the heading of a month
+	const HEAD = matchMedia("(pointer: coarse)").matches ? 44 : 30; // the heading of a month; a thumb needs more
 	const HEAD_NARROW = 48; // it has two lines
 	const NOTE = 48; // the line about previews that are only on a tape
 	const NOTE_NARROW = 92;

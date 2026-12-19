@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/log"
@@ -34,11 +36,12 @@ type Tab struct {
 	mu       sync.Mutex
 	answer   func(question string) bool // for a dialog; nil if none is expected
 	problems []problem
-	requests map[network.RequestID]request // the ones that have not ended
-	sent     int                           // the last mark that Settle wrote
-	arrived  int                           // the last mark that came back
-	pages    int                           // how often another page came into the tab
-	changed  chan struct{}                 // closed when one of the last four changes
+	requests map[network.RequestID]request  // the ones that have not ended
+	sent     int                            // the last mark that Settle wrote
+	arrived  int                            // the last mark that came back
+	pages    int                            // how often another page came into the tab
+	download *browser.EventDownloadProgress // the last news about a file that is saved
+	changed  chan struct{}                  // closed when one of the last five changes
 }
 
 // problem is something that went wrong in a page.
@@ -129,6 +132,37 @@ func (t *Tab) Back() error {
 		err = t.wait(ctx, func() bool { return t.pages > pages })
 	}
 	return explain(ctx, "go back", err)
+}
+
+// Download calls start, which makes the page save a file, and returns the path of the file
+// when it is complete. It is in the given folder, under a name that the browser chooses.
+func (t *Tab) Download(folder string, start func()) (path string, err error) {
+	events := true
+	_, err = Run(t, "allow the page to save files", chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
+		_, err := cdp.Call(ctx, target, browser.SetDownloadBehavior, browser.SetDownloadBehaviorParams{
+			Behavior: browser.SetDownloadBehaviorBehaviorAllowAndName, DownloadPath: folder, EventsEnabled: &events,
+			BrowserContextID: chromedp.FromContext(t.ctx).BrowserContextID,
+		})
+		return err
+	}))
+	if err != nil {
+		return "", err
+	}
+	start()
+	ctx, cancel := context.WithTimeout(t.ctx, limit)
+	defer cancel()
+	var last browser.EventDownloadProgress
+	err = t.wait(ctx, func() bool {
+		if t.download == nil || t.download.State == browser.DownloadProgressStateInProgress {
+			return false
+		}
+		last, t.download = *t.download, nil
+		return true
+	})
+	if err == nil && last.State != browser.DownloadProgressStateCompleted {
+		err = errors.New("the browser gave up")
+	}
+	return filepath.Join(folder, last.GUID), explain(ctx, "save a file", err)
 }
 
 // Problems returns what went wrong in the tab so far: console errors, uncaught
@@ -268,6 +302,10 @@ func (t *Tab) handle(event any) {
 		}
 		// The listener must return before the browser takes the next command.
 		go t.answerDialog(e.Message, t.answer)
+
+	case *browser.EventDownloadProgress:
+		t.download = e
+		t.notify()
 
 	case *network.EventRequestWillBeSent:
 		t.requests[e.RequestID] = request{method: e.Request.Method, url: e.Request.URL, document: e.LoaderID}

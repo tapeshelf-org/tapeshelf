@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/guard"
 )
 
 // nas is a computer whose mounts answer, hang and have a speed as a test wants.
@@ -229,11 +230,9 @@ func TestDeadMountStopsNothingElse(t *testing.T) {
 		if got := n.states(t); !reflect.DeepEqual(got, dead) || time.Since(start) != 0 {
 			t.Errorf("later: %v after %v", got, time.Since(start))
 		}
-		n.guard.mu.Lock()
-		if len(n.guard.runs) != 1 {
-			t.Errorf("%d calls hang, want 1", len(n.guard.runs))
+		if calls := n.guard.Running(); calls != 1 {
+			t.Errorf("%d calls hang, want 1", calls)
 		}
-		n.guard.mu.Unlock()
 		if c := strings.Count(n.log.String(), "a mount cannot be used"); c != 1 {
 			t.Errorf("the log has it %d times, want once:\n%s", c, n.log)
 		}
@@ -257,7 +256,7 @@ func TestTreeOfADeadMount(t *testing.T) {
 			return table{{id: 1, path: "/"}, {id: 2, parent: 1, path: root + "/games"}, {id: 3, parent: 1, path: root + "/photos"}}, nil
 		}
 		// Nothing real can hang here, so the place of the mount is taken.
-		go guarded(t.Context(), &f.guard, "folder 2", listLimit, func(context.Context) (int, error) { <-comeBack; return 0, nil })
+		go guard.Within(t.Context(), &f.guard, "folder 2", listLimit, func(context.Context) (int, error) { <-comeBack; return 0, nil })
 		synctest.Wait()
 		start := time.Now()
 		_, err := f.Tree(t.Context(), root+"/games/ps5", nil)

@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/guard"
 )
 
 // tree makes files and folders below a new folder. A name that ends with a slash is
@@ -218,7 +219,7 @@ func TestErrorsOfFolders(t *testing.T) {
 	}{
 		{&fs.PathError{Err: syscall.EACCES}, fault.SourceUnreachable, "not allowed to open /storage/a"},
 		{syscall.ESTALE, fault.SourceUnreachable, "/storage/a cannot be read"},
-		{errNoAnswer, fault.SourceUnreachable, "/storage/a does not answer"},
+		{guard.ErrNoAnswer, fault.SourceUnreachable, "/storage/a does not answer"},
 	} {
 		f, _ := errors.AsType[*fault.Error](explain("/storage/a", tt.err))
 		if f == nil || f.Code != tt.code || !strings.Contains(f.Message, tt.message) || !errors.Is(f.Cause, tt.err) {

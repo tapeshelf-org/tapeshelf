@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/guard"
 )
 
 func TestPlaces(t *testing.T) {
@@ -235,7 +237,7 @@ func TestAShareThatHangsDuringAScan(t *testing.T) {
 		f := New(Config{Root: root})
 		place := Place{ID: 7, root: root}
 		hangs := make(chan struct{})
-		go guarded(t.Context(), &f.guard, "scan 7", scanLimit, func(context.Context) (int, error) { <-hangs; return 0, nil })
+		go guard.Within(t.Context(), &f.guard, "scan 7", scanLimit, func(context.Context) (int, error) { <-hangs; return 0, nil })
 		synctest.Wait()
 		start := time.Now()
 		for range 3 {
@@ -265,7 +267,7 @@ func TestCloseWaitsForACallThatHangs(t *testing.T) {
 		o, err := f.OpenFile(t.Context(), Place{ID: 7, root: root}, "a/x")
 		must(t, err)
 		hangs := make(chan struct{})
-		go guarded(t.Context(), &f.guard, o.key, scanLimit, func(context.Context) (int, error) { <-hangs; return 0, nil })
+		go guard.Within(t.Context(), &f.guard, o.key, scanLimit, func(context.Context) (int, error) { <-hangs; return 0, nil })
 		synctest.Wait()
 		if _, err := o.Read(t.Context(), make([]byte, 5)); Why(err) != NoAnswer {
 			t.Errorf("a read that hangs: %v", err)
@@ -286,7 +288,7 @@ func TestCloseWaitsForACallThatHangs(t *testing.T) {
 
 func TestWhy(t *testing.T) {
 	for err, want := range map[error]Trouble{
-		nil: NoTrouble, errNoAnswer: NoAnswer, fs.ErrPermission: Forbidden, unix.EACCES: Forbidden, unix.ENOENT: NotThere, unix.ENOTDIR: NotThere,
+		nil: NoTrouble, guard.ErrNoAnswer: NoAnswer, fs.ErrPermission: Forbidden, unix.EACCES: Forbidden, unix.ENOENT: NotThere, unix.ENOTDIR: NotThere,
 		ErrNotRegular: NotThere, unix.ENOTCONN: NoAnswer, &fs.PathError{Op: "open", Err: unix.ETIMEDOUT}: NoAnswer, unix.EIO: Broken, unix.ESTALE: Broken,
 	} {
 		if got := Why(err); got != want {

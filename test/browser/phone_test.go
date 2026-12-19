@@ -14,11 +14,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/screenshots"
 )
 
-// resize gives the window another width. It returns when the page has that width, and
-// when our own scripts have seen it.
+// resize gives the window another width and a touch screen. It returns when the page has
+// that width, and when our own scripts have seen it.
 func (p *page) resize(width int) {
 	p.t.Helper()
-	p.do("change the width of the window", chromedp.EmulateViewport(int64(width), 844))
+	p.do("change the width of the window", chromedp.EmulateViewport(int64(width), 844, chromedp.EmulateTouch))
 	p.waitUntil("the page is "+strconv.Itoa(width)+" px wide", `innerWidth === `+strconv.Itoa(width))
 	p.run(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))`)
 }
@@ -33,9 +33,44 @@ const tooWide = `(() => {
 		.map(e => e.tagName.toLowerCase() + (e.id && "#" + e.id) + [...e.classList].map(c => "." + c).join("")).slice(0, 8).join(", ");
 })()`
 
-// TestEveryPageFitsAPhone opens every screen of the list for make screenshots, also with
-// everything that can be unfolded. A new screen is in that list, so it needs no test of its
-// own for this.
+// tooSmall lists the controls of the page that a thumb misses: what reacts is less than
+// 44 px high, or less than 44 px wide if it is not a link with a short text. It asks the
+// browser what is at the points around the middle of the control, so the empty space around
+// a checkbox counts, and what another control covers does not.
+//
+// A link inside running text is the only exception. It has the height of its line, and the
+// next line can have a link too.
+const tooSmall = `(() => {
+	const thumb = 44, small = [], dialog = document.querySelector("dialog:modal");
+	const controls = "a[href], button, summary, select, textarea, input:not([type=hidden]), .tree-row";
+	const inText = e => {
+		let block = e.parentElement;
+		while (getComputedStyle(block).display === "inline") block = block.parentElement;
+		return e.matches("a:not(.btn)") && getComputedStyle(e).display === "inline" && /\p{L}/u.test(block.textContent.replace(e.textContent, ""));
+	};
+	for (const e of (dialog ?? document.querySelector("main")).querySelectorAll(controls)) {
+		// What unfolds may cover the controls next to it, so only what leads to this one is open.
+		for (const d of document.querySelectorAll("details")) d.open = d.contains(e);
+		if (!e.checkVisibility({visibilityProperty: true}) || e.closest("[aria-hidden=true]") || inText(e)) continue;
+		e.scrollIntoView({block: "center", inline: "center"});
+		const box = e.getClientRects()[0], x = box.x + box.width / 2, y = box.y + box.height / 2;
+		const labels = /^(checkbox|radio)$/.test(e.type) ? [...e.labels] : [];
+		const reacts = at => at && (e.contains(at) || labels.some(l => l.contains(at)) && !at.closest(controls));
+		const reach = (dx, dy) => {
+			let n = 0;
+			while (n < thumb && reacts(document.elementFromPoint(x + dx * n, y + dy * n))) n++;
+			return n;
+		};
+		const width = reach(-1, 0) + reach(1, 0), height = reach(0, -1) + reach(0, 1);
+		if (height < thumb || width < thumb && !e.matches("a:not(.btn)"))
+			small.push(e.tagName.toLowerCase() + [...e.classList].map(c => "." + c).join("") + " " + JSON.stringify((e.ariaLabel || e.name || e.textContent).trim()) + " is " + width + " x " + height + " px");
+	}
+	return small.join("\n");
+})()`
+
+// TestEveryPageFitsAPhone opens every screen of the list for make screenshots on two phones
+// and a tablet, also with everything that can be unfolded. A new screen is in that list, so
+// it needs no test of its own for this.
 func TestEveryPageFitsAPhone(t *testing.T) {
 	t.Parallel()
 	server := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), true)))
@@ -45,19 +80,22 @@ func TestEveryPageFitsAPhone(t *testing.T) {
 			t.Parallel()
 			p := openSized(t, server+part[0].URL, 390, 844)
 			for i, screen := range part {
+				p.resize(390)
 				if i > 0 {
-					p.resize(390)
 					if err := p.tab.Open(server + screen.URL); err != nil {
 						t.Fatal(err)
 					}
 				}
-				p.run(`for (const d of document.querySelectorAll("details")) d.open = true`)
-				for _, width := range []int{390, 320} {
+				for _, width := range []int{390, 320, 1024} { // the tablet has the layout of a desktop
 					if width != 390 {
 						p.resize(width)
 					}
+					p.run(`for (const d of document.querySelectorAll("details")) d.open = true`)
 					if got := value[string](p, tooWide); got != "" {
 						t.Errorf("%s in a window of %d px is %s", screen.URL, width, got)
+					}
+					if got := value[string](p, tooSmall); got != "" {
+						t.Errorf("%s in a window of %d px is hard to touch:\n%s", screen.URL, width, got)
 					}
 				}
 			}

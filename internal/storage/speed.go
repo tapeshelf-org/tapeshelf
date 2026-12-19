@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/guard"
 )
 
 // Speed is how fast the files of a mount can be read.
@@ -102,7 +104,7 @@ func (m meter) measure(ctx context.Context, root string, skip func(string) bool)
 		case s.problem != nil:
 			return 0, s.problem
 		case s.began && s.complete():
-			return 0, errNoAnswer // one block has taken the whole time
+			return 0, guard.ErrNoAnswer // one block has taken the whole time
 		}
 		return 0, errTooLittleData
 	}

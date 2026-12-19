@@ -157,6 +157,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/access` | who may do what: `gate.go` finds out who sends a request, `access.go` has the scopes and the `Caller`; `accesstest/` lets tests do without a gate. See "Access" |
 | `internal/token` | the API tokens: creating, checking and revoking them |
 | `internal/fault` | the error type for everything that the user can act on, with the codes of the API |
+| `internal/guard` | calls that may never return, such as those to a share whose server is gone: they take turns, and the caller gets an error in time. `storage` and `catalog/backup` use it |
 | `internal/paging` | cursors and pages for long lists |
 | `internal/idempotency` | the answers to requests with an `Idempotency-Key` |
 | `internal/requestid` | the id that connects a response with the log |
@@ -234,7 +235,7 @@ web, api  →  app  →  domains  →  settings  →  store
 
 - A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `library`, `scan`, `plan`, `job`, `pack`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `setup`, `storage` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
-- `access`, `eventstream`, `fault`, `paging`, `requestid` and `schedule` import nothing from the chain, so any package may use them.
+- `access`, `eventstream`, `fault`, `guard`, `paging`, `requestid` and `schedule` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
 - `pipeline` is a domain that may import only `tape` and `config`, because it must not know about jobs or the catalog.
 - `app/fixture` may be imported only by `web/demo`, by tools and by tests, so sample data never gets into the real application. Only `server`, tools and tests import `web/demo`.
@@ -1303,6 +1304,7 @@ All of them give the same status and message as the API; see "Errors". Where a m
 - `internal/web/static/app.css` has the elements, a few classes for layout and text, and one block per primitive or component. A modifier has two hyphens: `.step--done`. All sizes include padding and border (`border-box`); the mockups mix both models, so their buttons with an outline are 2 px higher than ours.
 - The classes for templates are `.row` (`--end`, `--tight`), `.stack` (`--tight`), `.grow`, the sizes `.figure`, `.small`, `.caption` and `.hint`, the colours `.soft`, `.muted`, `.text-ok`, `.text-warn`, `.text-bad` and `.text-info`, and `.list`, `.num`, `.nowrap`, `.visually-hidden`. Use `<code>` for paths. An `<input>` or `<select>` is 40 px high, or takes `.control-32`, `.control-36` or `.control-44`, and `.mono` for a path or a URL. `/dev/ui` shows them.
 - In a window narrower than 780 px, the shells put a short menu above the page and make the margins small. A page does nothing for that. A wide table scrolls in its own box, and nothing else is wider than the window: `TestEveryPageFitsAPhone` opens every page in `test/browser/screenshots/screens.go` at 390 and 320 px, so a new page needs no such test of its own.
+- On a touch screen, and in a window narrower than 780 px, everything to press is 44 px high: the sizes from 32 to 40 px become 44, and a checkbox or a link reaches as far into the empty space around it. The block "For a thumb" in `app.css` does that for elements and primitives, and the same test measures it, also on a tablet. Only a link inside a sentence may be smaller. A control that only your page has needs lines of its own with the same condition.
 - Fonts and everything else that a page loads are files in `internal/web/static`. The NAS may be offline, so nothing comes from another server.
 - The URL of a static file contains a hash of all of them, so browsers keep them for ever.
 

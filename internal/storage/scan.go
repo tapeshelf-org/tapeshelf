@@ -15,10 +15,11 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/guard"
 )
 
 // This file is for the scanner. It says what is mounted where, lists folders and
-// opens files. No call waits for ever for a share that is gone, see guarded.
+// opens files. No call waits for ever for a share that is gone, see the package guard.
 
 // scanLimit is how long a share may take for the next thousand files of a folder or
 // for the next block of a file. A cloud mount can need a minute for the first answer
@@ -114,7 +115,7 @@ const (
 func (f *Folders) ReadFolder(ctx context.Context, at Place, folder string) ([]Entry, error) {
 	key := fmt.Sprint("scan ", at.ID)
 	var entries []Entry
-	list, err := guarded(ctx, &f.guard, key, scanLimit, func(context.Context) (*lister, error) {
+	list, err := guard.Within(ctx, &f.guard, key, scanLimit, func(context.Context) (*lister, error) {
 		dir, err := openFolder(at.root, folder)
 		if err != nil {
 			return nil, err
@@ -126,10 +127,10 @@ func (f *Folders) ReadFolder(ctx context.Context, at Place, folder string) ([]En
 	}
 	for {
 		// The limit is for each part, because a folder can have a million files.
-		part, err := guarded(ctx, &f.guard, key, scanLimit, func(context.Context) ([]Entry, error) { return list.next(1000) })
+		part, err := guard.Within(ctx, &f.guard, key, scanLimit, func(context.Context) ([]Entry, error) { return list.next(1000) })
 		if err != nil && err != io.EOF {
 			// A call that hangs still uses the folder. Closing it would hang too.
-			if !errors.Is(err, errNoAnswer) && ctx.Err() == nil {
+			if !errors.Is(err, guard.ErrNoAnswer) && ctx.Err() == nil {
 				list.dir.Close()
 			} else {
 				go list.dir.Close()
@@ -196,7 +197,7 @@ func modTime(info *unix.Stat_t) time.Time {
 // folder. With an error nothing is certain.
 func (f *Folders) Missing(ctx context.Context, at Place, folder string, names []string) ([]bool, error) {
 	names = slices.Clone(names)
-	return guarded(ctx, &f.guard, fmt.Sprint("scan ", at.ID), scanLimit, func(ctx context.Context) ([]bool, error) {
+	return guard.Within(ctx, &f.guard, fmt.Sprint("scan ", at.ID), scanLimit, func(ctx context.Context) ([]bool, error) {
 		missing := make([]bool, len(names))
 		dir, err := openFolder(at.root, folder)
 		if why := Why(err); why == NotThere {
@@ -238,7 +239,7 @@ func (f *Folders) Attributes(ctx context.Context, at Place, folder string, names
 	var all []*filemeta.Attributes
 	// The limit is for each part, as in ReadFolder.
 	for part := range slices.Chunk(slices.Clone(names), 1000) {
-		found, err := guarded(ctx, &f.guard, fmt.Sprint("scan ", at.ID), scanLimit, func(ctx context.Context) ([]*filemeta.Attributes, error) {
+		found, err := guard.Within(ctx, &f.guard, fmt.Sprint("scan ", at.ID), scanLimit, func(ctx context.Context) ([]*filemeta.Attributes, error) {
 			dir, err := openFolder(at.root, folder)
 			if err != nil {
 				return nil, err
@@ -296,7 +297,7 @@ type OpenedFile struct {
 // and does not change the time of the last access if it can avoid that.
 func (f *Folders) OpenFile(ctx context.Context, at Place, file string) (*OpenedFile, error) {
 	key := fmt.Sprint("read ", at.ID)
-	o, err := guarded(ctx, &f.guard, key, scanLimit, func(ctx context.Context) (*OpenedFile, error) {
+	o, err := guard.Within(ctx, &f.guard, key, scanLimit, func(ctx context.Context) (*OpenedFile, error) {
 		fd, info, err := openRegular(at.root, file)
 		if err == nil && ctx.Err() != nil {
 			unix.Close(fd) // nobody waits for it any more
@@ -343,10 +344,10 @@ func openRegular(root, file string) (int, unix.Stat_t, error) {
 // used for anything else, because a call that hangs may still write to it.
 func (o *OpenedFile) Read(ctx context.Context, p []byte) (int, error) {
 	if o.stuck {
-		return 0, errNoAnswer
+		return 0, guard.ErrNoAnswer
 	}
 	fd, at, kept := o.fd, o.read, o.kept
-	n, err := guarded(ctx, &o.folders.guard, o.key, scanLimit, func(context.Context) (int, error) {
+	n, err := guard.Within(ctx, &o.folders.guard, o.key, scanLimit, func(context.Context) (int, error) {
 		for {
 			n, err := unix.Read(fd, p)
 			if err == unix.EINTR {
@@ -360,7 +361,7 @@ func (o *OpenedFile) Read(ctx context.Context, p []byte) (int, error) {
 		}
 	})
 	if err != nil {
-		o.stuck = errors.Is(err, errNoAnswer) || ctx.Err() != nil
+		o.stuck = errors.Is(err, guard.ErrNoAnswer) || ctx.Err() != nil
 		return 0, err
 	}
 	if at-kept >= 64<<20 || n == 0 {
@@ -387,11 +388,11 @@ func (o *OpenedFile) Check(ctx context.Context) error {
 // Unchanged is Check for a file that another program has read, with Handle or Path.
 func (o *OpenedFile) Unchanged(ctx context.Context) error {
 	if o.stuck {
-		return errNoAnswer
+		return guard.ErrNoAnswer
 	}
 	fd, root, file, size, modified := o.fd, o.root, o.path, o.Size, o.ModTime
 	same := func(info *unix.Stat_t) bool { return info.Size == size && modTime(info).Equal(modified) }
-	_, err := guarded(ctx, &o.folders.guard, o.key, scanLimit, func(context.Context) (struct{}, error) {
+	_, err := guard.Within(ctx, &o.folders.guard, o.key, scanLimit, func(context.Context) (struct{}, error) {
 		var info unix.Stat_t
 		if err := unix.Fstat(fd, &info); err != nil {
 			return struct{}{}, err
@@ -409,7 +410,7 @@ func (o *OpenedFile) Unchanged(ctx context.Context) error {
 		}
 		return struct{}{}, nil
 	})
-	o.stuck = err != nil && (errors.Is(err, errNoAnswer) || ctx.Err() != nil)
+	o.stuck = err != nil && (errors.Is(err, guard.ErrNoAnswer) || ctx.Err() != nil)
 	return err
 }
 
@@ -430,7 +431,7 @@ func (o *OpenedFile) Handle() (*os.File, error) {
 
 // Close closes the file. It never waits.
 func (o *OpenedFile) Close() {
-	if returned := o.folders.guard.returned(o.key); o.stuck && returned != nil {
+	if returned := o.folders.guard.Returned(o.key); o.stuck && returned != nil {
 		// The call may still use the number, and another file could get it.
 		go func() {
 			<-returned
@@ -460,7 +461,7 @@ func Why(err error) Trouble {
 		return NoTrouble
 	// The others come from a share that gives up by itself, and from FUSE without its
 	// process.
-	case errors.Is(err, errNoAnswer), errors.Is(err, unix.ETIMEDOUT), errors.Is(err, unix.EHOSTDOWN), errors.Is(err, unix.EHOSTUNREACH), errors.Is(err, unix.ENOTCONN):
+	case errors.Is(err, guard.ErrNoAnswer), errors.Is(err, unix.ETIMEDOUT), errors.Is(err, unix.EHOSTDOWN), errors.Is(err, unix.EHOSTUNREACH), errors.Is(err, unix.ENOTCONN):
 		return NoAnswer
 	case errors.Is(err, fs.ErrPermission):
 		return Forbidden
