@@ -16,9 +16,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
@@ -63,9 +65,13 @@ var accepted = exceptions{
 		"DELETE /dev/ui/{id}":      demoOnly,
 		"PUT /dev/ui/queue":        demoOnly,
 	},
+	// One group for each area, so that tasks for different screens do not meet.
 	onlyAPI: map[string]string{
-		"POST /api/v1/catalog/backup":                   "the Settings › Catalog screen is not built yet",
-		"PATCH /api/v1/settings":                        "the Settings screens are not built yet",
+		"POST /api/v1/drives/{id}/test":     "the setup screen of the drive is not built yet",
+		"POST /api/v1/storage/mounts/check": "the storage step of the setup is not built yet",
+		"POST /api/v1/scan":                 noScans,
+		"POST /api/v1/scan/cancel":          noScans,
+
 		"PUT /api/v1/storage/exclusions":                noCollections,
 		"POST /api/v1/collections":                      noCollections,
 		"POST /api/v1/collections/preview":              noCollections,
@@ -74,24 +80,26 @@ var accepted = exceptions{
 		"POST /api/v1/collections/{id}/folders":         noCollections,
 		"DELETE /api/v1/collections/{id}/folders/{fid}": noCollections,
 		"POST /api/v1/collections/{id}/stop":            noCollections,
-		"PATCH /api/v1/tapes/{id}":                      "the Tapes screen is not built yet",
-		"PUT /api/v1/labels/layouts/{kind}":             noLabels,
-		"POST /api/v1/labels/sheet":                     noLabels,
-		"POST /api/v1/labels/pdf":                       noLabels,
-		"POST /api/v1/labels/test-print":                noLabels,
-		"POST /api/v1/scan":                             noScans,
-		"POST /api/v1/scan/cancel":                      noScans,
-		"POST /api/v1/storage/mounts/check":             "the storage step of the setup is not built yet",
-		"POST /api/v1/settings/notifications/test":      "the Settings › Notifications screen is not built yet",
 
-		"POST /api/v1/tokens":        "the Settings › Access screen is not built yet",
-		"DELETE /api/v1/tokens/{id}": "the Settings › Access screen is not built yet",
+		"PATCH /api/v1/tapes/{id}": "the Tapes screen is not built yet",
 
-		"POST /api/v1/jobs":              "the Restore screen is not built yet",
+		"PUT /api/v1/labels/layouts/{kind}": noLabels,
+		"POST /api/v1/labels/sheet":         noLabels,
+		"POST /api/v1/labels/pdf":           noLabels,
+		"POST /api/v1/labels/test-print":    noLabels,
+
+		"POST /api/v1/jobs": "the Restore screen is not built yet",
+
 		"POST /api/v1/jobs/{id}/skip":    "the Insert tape screen is not built yet",
 		"POST /api/v1/jobs/{id}/snooze":  "the Insert tape screen is not built yet",
 		"POST /api/v1/drives/{id}/eject": "the Insert tape screen is not built yet",
-		"POST /api/v1/drives/{id}/test":  "the setup screen of the drive is not built yet",
+
+		"PATCH /api/v1/settings":                   "the Settings screens are not built yet",
+		"POST /api/v1/settings/notifications/test": "the Settings › Notifications screen is not built yet",
+
+		"POST /api/v1/tokens":         "the Settings › Access screen is not built yet",
+		"DELETE /api/v1/tokens/{id}":  "the Settings › Access screen is not built yet",
+		"POST /api/v1/catalog/backup": "the Settings › Catalog screen is not built yet",
 	},
 	withoutApp: map[string]string{
 		"GET /healthz":             "it says only that the server answers",
@@ -107,10 +115,30 @@ var accepted = exceptions{
 // walk is the method Walk of web.Mux and api.API.
 type walk func(visit func(pattern string, scope access.Scope, handlers ...any))
 
+// TestRoutes also looks at the pages that only demo mode has, because the application
+// cannot do everything yet that they need. Their buttons must fit to the API before the
+// page gets its real data.
 func TestRoutes(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
-	for _, problem := range routeProblems(web.Routes(log, nil, nil, &simulator.Simulator{}).Walk, api.New(log, nil, nil).Walk, accepted) {
+	real := web.Routes(log, nil, nil, &simulator.Simulator{})
+	demo := web.DemoRoutes(log, web.Demo{App: fixture.Open(fixture.Everyday), Now: time.Now, Refusal: fixture.Refused()})
+	for _, problem := range routeProblems(union(real.Walk, demo.Walk), api.New(log, nil, nil).Walk, accepted) {
 		t.Error(problem)
+	}
+}
+
+// union visits every pattern once.
+func union(walks ...walk) walk {
+	return func(visit func(pattern string, scope access.Scope, handlers ...any)) {
+		seen := map[string]bool{}
+		for _, w := range walks {
+			w(func(pattern string, scope access.Scope, handlers ...any) {
+				if !seen[pattern] {
+					seen[pattern] = true
+					visit(pattern, scope, handlers...)
+				}
+			})
+		}
 	}
 }
 
@@ -168,6 +196,12 @@ func routeProblems(ui, api walk, except exceptions) []string {
 		}
 		actions[pattern] = true
 		inAPI, exists := endpoints[pattern]
+		if len(handlers) == 0 { // announced with Mux.Later
+			if exists {
+				report("%s is announced with Later, but the API has it already. Register its handler with HandleFunc", pattern)
+			}
+			return
+		}
 		if !exists {
 			if !excuse(except.onlyHTML, pattern) {
 				report("%s is not in the API. Add %s /api/v1%s, or a reason to onlyHTML", pattern, method, path)
@@ -344,6 +378,9 @@ func TestDeliberateViolationsAreFound(t *testing.T) {
 			except: exceptions{open: reason("GET /jobs")}},
 		{name: "twins with different scopes", ui: walkOver(with(access.Read, button, h.pause)), api: walkOver(on(endpoint, h.pauseInAPI)),
 			want: `its twin in the API needs "queue"`},
+		{name: "button for later", ui: walkOver(on(button)), api: walkOver()},
+		{name: "button for later whose twin exists", ui: walkOver(on(button)), api: walkOver(on(endpoint, h.pauseInAPI)),
+			want: "but the API has it already"},
 		{name: "handler without a name", ui: walkOver(), api: walkOver(on("GET /api/v1/jobs", func() {})), want: "must be a method"},
 	}
 	for _, tt := range tests {

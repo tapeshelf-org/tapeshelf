@@ -1,12 +1,56 @@
 package screenshots
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+)
 
-// Screens are the ones that `make screenshots` renders. Add a line when you port
-// a mockup. Mockup is the name of its file in design/screenshots, without .png.
+// Screens are the ones that `make screenshots` renders, in demo mode: all mockups in the
+// order of design/README.md. Those that are not ported yet show a placeholder. Mockup is
+// the name of its file in design/screenshots, without .png.
 var Screens = []Screen{
-	{URL: routes.DevUI()},
-	{URL: routes.Overview(), Mockup: "08-Home"},
-	{URL: routes.Jobs(), Mockup: "13-JobsSimple"},
-	{URL: routes.Setup(), Mockup: "01-SetupDrive"},
+	{URL: in(fixture.Everyday, routes.DevUI())},
+
+	{URL: in(fixture.FreshInstall, routes.Setup()), Mockup: "01-SetupDrive"},
+	{URL: in(fixture.FreshInstall, routes.SetupStorage()), Mockup: "02-SetupStorage"},
+	{URL: in(fixture.FreshInstall, routes.SetupData()), Mockup: "03-SetupSources"},
+	{URL: in(fixture.FreshInstall, routes.SetupFolders()), Mockup: "04-SetupAddFolder"},
+	{URL: in(fixture.FreshInstall, routes.SetupPlan()), Mockup: "05-SetupPlan"},
+	{URL: in(fixture.FreshInstall, routes.SetupFirstTape()), Mockup: "06-SetupFirstTape"},
+	{URL: in(fixture.FreshInstall, routes.Overview()), Mockup: "07-FirstDay"},
+
+	{URL: in(fixture.Everyday, routes.Overview()), Mockup: "08-Home"},
+	{URL: in(fixture.Everyday, routes.Collections()), Mockup: "09-Collections"},
+	{URL: in(fixture.Everyday, routes.CollectionSettings("retro-games")), Mockup: "10-CollectionEdit"},
+	{URL: in(fixture.Everyday, routes.CollectionNew()), Mockup: "11-NewCollection"},
+	{URL: in(fixture.Everyday, routes.Tapes()), Mockup: "12-TapesSimple"},
+	{URL: in(fixture.Everyday, routes.Jobs()), Mockup: "13-JobsSimple"},
+	{URL: in(fixture.Everyday, routes.Changes()), Mockup: "14-Changes"},
+
+	{URL: in(fixture.Everyday, routes.CollectionFiles("retro-games")), Mockup: "15-CollectionFiles"},
+	{URL: in(fixture.Everyday, routes.TapeFiles("T007")), Mockup: "16-TapeFiles"},
+	{URL: in(fixture.Everyday, routes.Photos("photos")), Mockup: "17-PhotosBrowse"},
+	{URL: in(fixture.Everyday, routes.Restore()), Mockup: "18-Restore"},
+	{URL: in(fixture.Everyday, routes.Snapshots("projects-docs")), Mockup: "19-Snapshots"},
+	{URL: in(fixture.Everyday, routes.TapeCopy("T006")), Mockup: "20-CopyTape"},
+	{URL: in(fixture.Everyday, routes.Trips()), Mockup: "21-Transfers"},
+	{URL: in(fixture.Everyday, routes.Labels()), Mockup: "22-LabelsCol"},
+
+	{URL: in(fixture.Everyday, routes.JobInsertTape(58)), Mockup: "23-InsertTape"},
+	{URL: in(fixture.Everyday, routes.Problems()), Mockup: "24-Problems"},
+	{URL: in(fixture.Everyday, routes.TapeLost("T001")), Mockup: "25-TapeLost"},
+	{URL: in(fixture.Everyday, routes.TapeRebuild("T001")), Mockup: "26-Rebuild"},
+	{URL: in(fixture.Everyday, routes.Recovery()), Mockup: "27-RebuildCatalog"},
+
+	{URL: in(fixture.Migration, routes.SettingsDrives()), Mockup: "28-Drives"},
+	{URL: in(fixture.Everyday, routes.SettingsNotify()), Mockup: "29-SettingsNotify"},
+	{URL: in(fixture.Everyday, routes.SettingsAccess()), Mockup: "30-SettingsAccess"},
+	{URL: in(fixture.Everyday, routes.SettingsCatalog()), Mockup: "31-SettingsCatalog"},
+	{URL: in(fixture.Migration, routes.Overview()), Mockup: "32-HomeDrive"},
+	{URL: in(fixture.Migration, routes.Migration()), Mockup: "33-DriveChange"},
+	{URL: in(fixture.Migration, routes.MigrationPlan()), Mockup: "34-MigratePlan"},
+	{URL: in(fixture.Migration, routes.MigrationVerify("ps5")), Mockup: "35-MigrateVerify"},
 }
+
+func in(s fixture.Scenario, page string) string { return demo.URL(s, page) }

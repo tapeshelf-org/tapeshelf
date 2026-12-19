@@ -1,0 +1,25 @@
+package layout
+
+import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+
+// demoNotice is there only in demo mode.
+templ demoNotice() {
+	if d := demoOf(ctx); len(d.Scenarios) > 0 {
+		<section class="demo" aria-label={ copy.DemoScenarios }>
+			<p class="demo-title">{ copy.DemoData }</p>
+			<p class="caption muted">{ copy.DemoDataNote }</p>
+			<ul class="demo-links">
+				for _, s := range d.Scenarios {
+					<li>
+						<a
+							href={ s.URL }
+							if s.Current {
+								aria-current="true"
+							}
+						>{ s.Label }</a>
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}

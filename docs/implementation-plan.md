@@ -129,7 +129,8 @@ internal/
   schedule/                    # something that happens every day
   lab/                         # `tapeshelf lab`, the measurements for risks 1 to 4; deleted after them
   web/
-    server.go  routes.go       # every route in one file
+    server.go  routes.go       # what all pages share; their routes are in screens_<area>.go
+    demo/                      # TAPESHELF_DEMO=1: the pages with the sample data of app/fixture
     routes/                    # typed URL builders
     render/                    # pages, fragments and errors as responses
     ui/                        # primitives: pill, btn, box, tile, bar, tabs…
@@ -256,13 +257,13 @@ Every rule here can be checked automatically or by grep; together they keep 35 s
 
 - **Three kinds of struct, never mixed.** `store/gen` rows stay in `store` and the domain packages. `app` returns domain structs. Templates receive only view models: strings, ints, bools and URLs.
 - **Templates only lay out.** No SQL, no `app` calls, no arithmetic beyond `if` and `range`, no `format.*`. Missing a value → add a field to the view model.
-- **One name in four places.** `jobs-running-card` is the element id, the `<hx-partial>` target in the SSE stream, the templ component `jobs.RunningCard`, and the endpoint `GET /jobs/frag/jobs-running-card`.
-- **Routes.** Pages: `GET /jobs`. Fragments: `GET /<area>/frag/<name>`. Actions: `POST /<area>/<id>/<verb>`, returning the fragment they changed. API twin: `POST /api/v1/<area>/<id>/<verb>`. The UI HTML stream is `GET /events`; the JSON stream for scripts is `GET /api/v1/events`. All in `routes.go`, with typed URL builders so templates never concatenate paths.
+- **One name in four places.** `jobs-running-card` is the element id, the `<hx-partial>` target in the SSE stream, the templ component `jobs.RunningCard`, and the endpoint `GET /frag/jobs-running-card`.
+- **Routes.** Pages: `GET /jobs`. Fragments: `GET /frag/<name>`. Actions: `POST /<area>/<id>/<verb>`, returning the fragment they changed. API twin: `POST /api/v1/<area>/<id>/<verb>`. The UI HTML stream is `GET /events`; the JSON stream for scripts is `GET /api/v1/events`. All in `screens_<area>.go`, with typed URL builders so templates never concatenate paths.
 - **`hx-*` attributes** appear only in `ui` helpers (`ActionBtn`, `LazySection`, `SortableList`) and on fragment roots. In htmx 4 nothing is inherited without `:inherited`, which we do not use.
 - **Errors are fragments too.** htmx 4 swaps 4xx and 5xx responses, so an action handler returns a message for the place next to the fragment, never a bare error page. The fragment itself stays as it is, because the next progress event would replace a message inside it within a second.
 - **One SSE connection, in the shell.** Unnamed messages carry `<hx-partial>`; named events (`event:`) are only for `hx-trigger="… from:body"` and small scripts; there are `stale` and `heartbeat`.
 - **CSS: tokens plus one hand-written file, no Tailwind.** Tailwind would bring back npm, and utility strings are exactly the per-screen drift to avoid. The dozen colours from the mockups become custom properties in `tokens.css` (`--bg`, `--panel`, `--line`, `--accent`, `--archive`, `--snapshot`, `--photos`); `app.css` has one block per primitive plus a few layout classes (`.row`, `.stack`, `.two`). Target: a few hundred lines, zero `style=`.
-- **HTML and JSON share `app`.** Every button calls one `app` method, and the API handler calls the same one. A test walks `routes.go` and fails if an action has no API twin.
+- **HTML and JSON share `app`.** Every button calls one `app` method, and the API handler calls the same one. A test walks the routes and fails if an action has no API twin.
 - **Wording lives in `web/copy`.** Constants and small functions (`copy.JobTitle`, `copy.TapeNeeded`) used by pages, notifications and the README written to tape. A later translation is then one package.
 - **Minimal client state.** Our own JavaScript is in `app.js`, without a build step: the notice of a lost connection and what finds one, double clicks, dragging, and later selection. Only the photo grid gets a file of its own. Everything else is a server round trip, and no attribute of htmx that needs `eval` is used.
 

@@ -26,11 +26,11 @@ func mustParse(t *testing.T, environ ...string) *Config {
 func TestProcessSettings(t *testing.T) {
 	type values struct {
 		listen, data, storage, staging Setting[string]
-		dev                            Setting[bool]
+		dev, demo                      Setting[bool]
 		devDrive, hosts                Setting[string]
 	}
 	get := func(c *Config) values {
-		return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev, c.DevDriveDir, c.Hosts}
+		return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev, c.Demo, c.DevDriveDir, c.Hosts}
 	}
 
 	want := values{
@@ -39,6 +39,7 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"/storage", FromDefault, "TAPESHELF_STORAGE_DIR"},
 		Setting[string]{"/staging", FromDefault, "TAPESHELF_STAGING_DIR"},
 		Setting[bool]{false, FromDefault, "TAPESHELF_DEV"},
+		Setting[bool]{false, FromDefault, "TAPESHELF_DEMO"},
 		Setting[string]{"/data/dev-drive", FromDefault, "TAPESHELF_DEV_DRIVE_DIR"},
 		Setting[string]{"", FromDefault, "TAPESHELF_HOSTS"},
 	}
@@ -52,12 +53,13 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"/mnt/nas", FromEnv, "TAPESHELF_STORAGE_DIR"},
 		Setting[string]{"/srv/staging", FromEnv, "TAPESHELF_STAGING_DIR"},
 		Setting[bool]{true, FromEnv, "TAPESHELF_DEV"},
+		Setting[bool]{true, FromEnv, "TAPESHELF_DEMO"},
 		Setting[string]{"/srv/data/dev-drive", FromDefault, "TAPESHELF_DEV_DRIVE_DIR"},
 		Setting[string]{"nas.example.org,tapes", FromEnv, "TAPESHELF_HOSTS"},
 	}
 	got := get(mustParse(t, "TAPESHELF_LISTEN=127.0.0.1:9000", "TAPESHELF_DATA_DIR=/srv/data/",
 		"TAPESHELF_STORAGE_DIR=/mnt/nas", "TAPESHELF_STAGING_DIR=/srv/staging", "TAPESHELF_DEV=1",
-		"TAPESHELF_HOSTS=NAS.example.org, tapes"))
+		"TAPESHELF_DEMO=1", "TAPESHELF_HOSTS=NAS.example.org, tapes"))
 	if got != want {
 		t.Errorf("from the environment = %+v\nwant %+v", got, want)
 	}
@@ -332,6 +334,7 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_STORAGE_DIR", "hunter2"},
 		{"TAPESHELF_STAGING_DIR", "hunter2"},
 		{"TAPESHELF_DEV", "hunter2"},
+		{"TAPESHELF_DEMO", "hunter2"},
 		{"TAPESHELF_DEV_DRIVE_DIR", "hunter2"},
 		{"TAPESHELF_TRUSTED_PROXY", "hunter2"},
 		{"TAPESHELF_TRUSTED_PROXY", "172.20.0.0/hunter2"},

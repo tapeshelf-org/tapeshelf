@@ -41,6 +41,8 @@ var groups = map[string]string{
 	"internal/web/ui":           "ui",
 	"internal/api":              "api",
 	"internal/app":              "app",
+	"internal/app/fixture":      "fixture",
+	"internal/web/demo":         "demo",
 	"internal/lab":              "lab",
 	"internal/server":           "server",
 	"internal/catalog":          "domain",
@@ -72,9 +74,11 @@ var mayImport = map[string][]string{
 	"routes":   {"static"},
 	"static":   {},
 	"api":      {"app", "domain", "config", "events", "shared"},
+	"fixture":  {"app", "domain", "shared"},
+	"demo":     {"web", "routes", "fixture", "app", "shared"},
 	"app":      {"domain", "settings", "store", "config", "events", "shared"},
 	"lab":      {"domain", "config", "shared"},
-	"server":   {"web", "api", "app", "domain", "settings", "store", "config", "events", "shared"},
+	"server":   {"web", "demo", "api", "app", "domain", "settings", "store", "config", "events", "shared"},
 	"domain":   {"settings", "store", "gen", "config", "events", "shared"},
 	"settings": {"store", "gen", "config", "events", "shared"},
 	"store":    {"gen", "config", "events", "shared"},
@@ -94,7 +98,7 @@ var narrow = map[string][]string{
 // build what they need from everything to the right, such as a store with rows.
 // Only under internal/web do the rows stay forbidden.
 var testsMayImport = map[string][]string{
-	"web":    {"settings", "store"},
+	"web":    {"fixture", "settings", "store"},
 	"ui":     forWebTests,
 	"routes": forWebTests,
 	"static": forWebTests,
@@ -197,6 +201,8 @@ func importProblem(from, to string, test bool) string {
 		return ""
 	case b == "cmd":
 		return fmt.Sprintf("%s must not import %s: nothing imports cmd. Move what both need to a package under internal.", from, to)
+	case a == "cmd" && b == "fixture" && !test:
+		return fmt.Sprintf("%s must not import %s: the sample data must never get into the real application. Only internal/web/demo serves it; use that.", from, to)
 	case a == "cmd", a == "test", a == "tools", slices.Contains(mayImport[a], b):
 		return ""
 	case test && (b == "test" || slices.Contains(testsMayImport[a], b)):
@@ -205,6 +211,10 @@ func importProblem(from, to string, test bool) string {
 
 	var why string
 	switch {
+	case b == "fixture":
+		why = "the sample data must never get into the real application. Only internal/web/demo, tools and tests may use it. Take the data through the interface App of the page."
+	case b == "demo":
+		why = "the real application knows nothing about demo mode. Only internal/server, tools and tests may use it."
 	case b == "gen":
 		why = "rows from store/gen stay in store, settings and the domains. Turn them into structs of the domain there, and pass those on."
 	case b == "server":

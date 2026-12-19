@@ -29,6 +29,19 @@ func TestShells(t *testing.T) {
 	}
 }
 
+// The notice about demo data is in both shells.
+func TestShellsInDemoMode(t *testing.T) {
+	demo := Demo{Scenarios: []DemoLink{{Label: "Everyday", URL: "/demo/everyday/", Current: true}, {Label: "Migration", URL: "/demo/migration/"}}}
+	for name, shell := range map[string]templ.Component{
+		"demo":       Shell(ShellVM{Title: "Overview", Section: Overview, JobBadge: JobBadge("1")}),
+		"demo-setup": SetupShell("Setup", StepDrive),
+	} {
+		golden.Check(t, name, templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+			return shell.Render(WithDemo(ctx, demo), w)
+		}))
+	}
+}
+
 func TestJobBadge(t *testing.T) {
 	golden.Check(t, "job-badge", JobBadge("2"))
 	golden.Check(t, "job-badge-empty", JobBadge(""))

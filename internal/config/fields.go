@@ -20,6 +20,7 @@ func (c *Config) processFields() []field {
 		text("", "TAPESHELF_STORAGE_DIR", &c.StorageDir, "/storage", absolutePath),
 		text("", "TAPESHELF_STAGING_DIR", &c.StagingDir, "/staging", absolutePath),
 		toggle("", "TAPESHELF_DEV", &c.Dev, false),
+		toggle("", "TAPESHELF_DEMO", &c.Demo, false),
 		secretFile("TAPESHELF_NTFY_TOKEN_FILE", &c.Secrets.NtfyToken),
 		secretFile("TAPESHELF_SMTP_PASSWORD_FILE", &c.Secrets.SMTPPassword),
 	}

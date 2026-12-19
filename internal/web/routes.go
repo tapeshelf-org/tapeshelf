@@ -1,8 +1,10 @@
 package web
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
@@ -10,76 +12,117 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/devcatalogue"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/devdrive"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/placeholder"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/static"
 )
 
-// Routes returns the handler for the user interface. Every route of it is
-// registered in this file, and has a URL builder in the package routes.
+// App is what every page needs. A page asks for the rest with appFor.
+type App interface {
+	sse.App
+	StillAllowed(ctx context.Context) error
+}
+
+// site is a user interface while its routes are registered: the one of app.App, or a
+// scenario of demo mode. Every file screens_<area>.go adds its pages to it.
+type site struct {
+	app    App
+	now    func() time.Time
+	mux    *Mux
+	render render.Renderer
+	live   *sse.Live
+	soon   *placeholder.Handler
+}
+
+// screens are the functions that register the pages.
+var screens = []func(*site){
+	setupScreens, overviewScreens, collectionScreens, tapeScreens, jobScreens, fileScreens, photoScreens, snapshotScreens,
+	tripScreens, labelScreens, settingsScreens, recoveryScreens, migrationScreens,
+}
+
+// appFor returns the application as the interface T of a page. ok is false if it
+// lacks a method, because the use case does not exist yet. Then a placeholder takes
+// the place of the page; in demo mode the sample data has all methods.
+func appFor[T any](s *site) (a T, ok bool) {
+	if a, ok = s.app.(T); !ok {
+		s.mux.waiting = append(s.mux.waiting, reflect.TypeFor[T]())
+	}
+	return a, ok
+}
+
+// Routes returns the handler for the user interface. Every route has a URL builder in
+// the package routes.
 //
 // bus is the one on which everything publishes its changes.
 //
 // sim is the simulated drive of TAPESHELF_DEV=1. Without it, which is nil, the
 // routes for developers do not exist.
 func Routes(log *slog.Logger, a *app.App, bus *events.Bus, sim *simulator.Simulator) *Mux {
+	s := newSite(log, a, bus, time.Now, nil)
+	if sim != nil {
+		s.catalogue(bus)
+
+		drive := devdrive.New(s.render, s.live, a, sim)
+		s.mux.HandleFunc("GET /dev/drive", access.Read, drive.Page)
+		s.mux.HandleFunc("POST /dev/drive/tapes", access.Admin, drive.AddTape)
+		s.mux.HandleFunc("POST /dev/drive/insert", access.Admin, drive.Insert)
+		s.mux.HandleFunc("POST /dev/drive/take-out", access.Admin, drive.TakeOut)
+		s.mux.HandleFunc("POST /dev/drive/eject", access.Admin, drive.Eject)
+		s.mux.HandleFunc("POST /dev/drive/test", access.Admin, drive.Test)
+		s.mux.HandleFunc("POST /dev/drive/fail-drive", access.Admin, drive.FailDrive)
+		s.mux.HandleFunc("POST /dev/drive/fail-tape", access.Admin, drive.FailTape)
+	}
+	return s.mux
+}
+
+// Demo holds what demo mode has in place of the real application.
+type Demo struct {
+	App App
+	Now func() time.Time
+	// Refusal is the error of every action that the application cannot do yet. The
+	// other actions get theirs from App.
+	Refusal error
+	// Catalogue adds /dev/ui.
+	Catalogue bool
+}
+
+// DemoRoutes returns the same pages as Routes, with sample data. Only the package
+// demo calls it.
+func DemoRoutes(log *slog.Logger, d Demo) *Mux {
+	bus := events.New()
+	s := newSite(log, d.App, bus, d.Now, d.Refusal)
+	if d.Catalogue {
+		s.catalogue(bus)
+	}
+	return s.mux
+}
+
+func newSite(log *slog.Logger, a App, bus *events.Bus, now func() time.Time, refusal error) *site {
 	rd := render.New(log)
-	mux := newMux(rd)
 	live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
-	mux.failPage = func(w http.ResponseWriter, r *http.Request, err error) { live.Page(r).Fail(w, 0, err) }
+	s := &site{app: a, now: now, mux: newMux(rd), render: rd, live: live, soon: placeholder.New(rd, live)}
+	s.mux.refusal = refusal
+	s.mux.failPage = func(w http.ResponseWriter, r *http.Request, err error) { live.Page(r).Fail(w, 0, err) }
 
 	// Open, because the page that refuses a request needs them too. They are the
 	// same in every installation.
-	mux.HandleFunc("GET /static/{version}/{path...}", access.None, static.Serve)
+	s.mux.HandleFunc("GET /static/{version}/{path...}", access.None, static.Serve)
 
-	mux.HandleFunc("GET /events", access.Read, live.Events)
-
-	soon := placeholder.New(rd, live)
-	mux.HandleFunc("GET /{$}", access.Read, soon.Section(layout.Overview, copy.Overview))
-	mux.HandleFunc("GET /collections", access.Read, soon.Section(layout.Collections, copy.Collections))
-	mux.HandleFunc("GET /tapes", access.Read, soon.Section(layout.Tapes, copy.Tapes))
-	mux.HandleFunc("GET /files", access.Read, soon.Section(layout.Files, copy.Files))
-
-	job := jobs.New(rd, live, a, time.Now)
-	mux.HandleFunc("GET /jobs", access.Read, job.Page)
-	mux.HandleFunc("GET /jobs/history", access.Read, job.History)
-	mux.HandleFunc("POST /jobs/{id}/pause", access.Queue, job.Pause)
-	mux.HandleFunc("POST /jobs/{id}/resume", access.Queue, job.Resume)
-	mux.HandleFunc("POST /jobs/{id}/cancel", access.Queue, job.Cancel)
-	mux.HandleFunc("POST /jobs/{id}/run-now", access.Queue, job.RunNow)
-	mux.HandleFunc("POST /jobs/{id}/move", access.Queue, job.Move)
-	mux.HandleFunc("DELETE /jobs/{id}", access.Queue, job.Remove)
-
-	mux.HandleFunc("GET /settings", access.Read, soon.Section(layout.Settings, copy.Settings))
-	mux.HandleFunc("GET /setup", access.Read, soon.Setup)
-
-	if sim != nil {
-		ui := devcatalogue.New(rd, live, bus)
-		mux.HandleFunc("GET /dev/ui", access.Read, ui.Page)
-		mux.HandleFunc("POST /dev/ui/{id}/{verb}", access.Admin, ui.Act)
-		mux.HandleFunc("DELETE /dev/ui/{id}", access.Admin, ui.Remove)
-		mux.HandleFunc("PUT /dev/ui/queue", access.Admin, ui.Order)
-
-		drive := devdrive.New(rd, live, a, sim)
-		mux.HandleFunc("GET /dev/drive", access.Read, drive.Page)
-		mux.HandleFunc("POST /dev/drive/tapes", access.Admin, drive.AddTape)
-		mux.HandleFunc("POST /dev/drive/insert", access.Admin, drive.Insert)
-		mux.HandleFunc("POST /dev/drive/take-out", access.Admin, drive.TakeOut)
-		mux.HandleFunc("POST /dev/drive/eject", access.Admin, drive.Eject)
-		mux.HandleFunc("POST /dev/drive/test", access.Admin, drive.Test)
-		mux.HandleFunc("POST /dev/drive/fail-drive", access.Admin, drive.FailDrive)
-		mux.HandleFunc("POST /dev/drive/fail-tape", access.Admin, drive.FailTape)
+	s.mux.HandleFunc("GET /events", access.Read, live.Events)
+	s.mux.HandleFunc("GET /frag/{name}", access.Read, live.ServeFragment)
+	for _, add := range screens {
+		add(s)
 	}
+	return s
+}
 
-	// After everything that registers fragments.
-	for _, area := range live.Areas() {
-		mux.HandleFunc("GET /"+area+"/frag/{name}", access.Read, live.ServeFragment)
-	}
-	return mux
+func (s *site) catalogue(bus *events.Bus) {
+	ui := devcatalogue.New(s.render, s.live, bus)
+	s.mux.HandleFunc("GET /dev/ui", access.Read, ui.Page)
+	s.mux.HandleFunc("POST /dev/ui/{id}/{verb}", access.Admin, ui.Act)
+	s.mux.HandleFunc("DELETE /dev/ui/{id}", access.Admin, ui.Remove)
+	s.mux.HandleFunc("PUT /dev/ui/queue", access.Admin, ui.Order)
 }

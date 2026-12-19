@@ -17,7 +17,7 @@ import (
 
 func sampleJobs(t *testing.T, states ...job.State) []job.Job {
 	t.Helper()
-	page, err := fixture.Everyday{}.Jobs(t.Context(), states, paging.Request{})
+	page, err := fixture.Open(fixture.Everyday).Jobs(t.Context(), states, paging.Request{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestSteps(t *testing.T) {
 func TestSeveralDrives(t *testing.T) {
 	second := running(t, func(j *job.Job) { j.ID, j.Title, j.Drive, j.Tapes, j.State = 58, "Photos", "HU2", nil, job.Paused })
 	vm := newRunningCard([]job.Job{running(t, func(*job.Job) {}), second}, golden.Now)
-	if len(vm.Cards) != 2 || vm.Cards[0].Meta != "job #57 · T008 · drive HU1234ABCD" || vm.Cards[1].Meta != "job #58 · drive HU2" {
+	if len(vm.Cards) != 2 || vm.Cards[0].Meta != "job #57 · T008 · drive HU10427XJK" || vm.Cards[1].Meta != "job #58 · drive HU2" {
 		t.Errorf("%+v", vm.Cards)
 	}
 	if want := "PS5: 2 new items → Vol. 3: Running. Photos: Paused."; vm.Status != want {
@@ -250,7 +250,7 @@ func TestDrives(t *testing.T) {
 		drive drives.Drive
 		want  DriveVM
 	}{
-		{fixture.Everyday{}.Drives()[0], DriveVM{State: "Busy", Tone: ui.Info, Tape: "PS5 Vol. 3", Code: "T008", Job: "used by job #57"}},
+		{fixture.Open(fixture.Everyday).Drives()[0], DriveVM{State: "Busy", Tone: ui.Info, Tape: "PS5 Vol. 3", Code: "T008", Job: "used by job #57"}},
 		{drive(drives.StateIdle, nil), DriveVM{State: "Idle", Tone: ui.Ok, Tape: "No tape is in the drive."}},
 		{drive(drives.StateNeedsCleaning, &drives.Loaded{Blank: true}), DriveVM{State: "Needs cleaning", Tone: ui.Warn, Tape: "Blank tape"}},
 		{drive(drives.StateNew, &drives.Loaded{Foreign: true}), DriveVM{State: "New", Tone: ui.Violet, Tape: "A tape that is not in the catalog"}},

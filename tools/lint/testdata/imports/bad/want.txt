@@ -1,3 +1,4 @@
+cmd/tapeshelf/main.go:3 sample data must never get into
 internal/api/api.go:5 web and api call only app
 internal/api/api.go:6 do not import each other
 internal/api/api.go:9 must not use queue.Start
@@ -17,7 +18,9 @@ internal/web/pages/jobs/handler.go:8 web and api call only app
 internal/web/pages/jobs/handler.go:9 rows from store/gen stay
 internal/web/pages/jobs/handler.go:10 only tests may use it
 internal/web/pages/jobs/handler.go:11 not part of the application
-internal/web/pages/jobs/handler.go:14 must not use job.Start
+internal/web/pages/jobs/handler.go:13 sample data must never get into
+internal/web/pages/jobs/handler.go:14 knows nothing about demo mode
+internal/web/pages/jobs/handler.go:17 must not use job.Start
 internal/web/pages/jobs/handler_test.go:3 rows from store/gen stay
 internal/web/pages/jobs/page.templ:3 web and api call only app
 internal/web/routes/routes.go:3 everything below internal/web uses it

@@ -33,6 +33,8 @@ type Config struct {
 	Hosts Setting[string]
 	// Dev turns on the pages and tools for developers.
 	Dev Setting[bool]
+	// Demo serves sample data in place of everything that is real.
+	Demo Setting[bool]
 	// DevDriveDir holds the simulated drive and its tapes. It is used only with Dev.
 	DevDriveDir Setting[string]
 

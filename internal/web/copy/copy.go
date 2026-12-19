@@ -64,8 +64,27 @@ func UnexpectedError(requestID string) string {
 // ConnectionLost is on every page while the server does not answer.
 const ConnectionLost = "No connection to " + Brand + ". This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again."
 
-// Pages that do not exist yet.
+// NotBuiltYet is on a page that does not exist yet.
+const NotBuiltYet = "This screen is not built yet."
+
+// Demo mode.
 const (
-	Setup       = "Setup"
-	NotBuiltYet = "This screen is not built yet."
+	DemoData      = "Demo data"
+	DemoDataNote  = "Everything here is made up, and buttons change nothing."
+	DemoScenarios = "Examples" // read out by screen readers
+	DemoNoAPI     = "The API is off, because tapeshelf shows demo data."
 )
+
+// DemoScenario is the name of an example in the switch, which has little room. The
+// argument is a fixture.Scenario.
+func DemoScenario(scenario string) string {
+	switch scenario {
+	case "everyday":
+		return "Everyday"
+	case "fresh-install":
+		return "Fresh install"
+	case "migration":
+		return "Migration"
+	}
+	return scenario
+}

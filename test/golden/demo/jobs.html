@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Jobs · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/demo/everyday/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/demo/everyday/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/demo/everyday/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/demo/everyday/static/VERSION/htmax.min.js" defer></script>
+    <script src="/demo/everyday/static/VERSION/sortable.min.js" defer></script>
+    <script src="/demo/everyday/static/VERSION/app.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/demo/everyday/events?show=jobs-running-card,jobs-queue,jobs-done,jobs-drives,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/demo/everyday/">Overview&#32;</a>
+      <a class="sidebar-link" href="/demo/everyday/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/demo/everyday/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/demo/everyday/files">Files&#32;</a>
+      <a class="sidebar-link" href="/demo/everyday/jobs" aria-current="page">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/demo/everyday/settings">Settings&#32;</a>
+      <section class="demo" aria-label="Examples">
+        <p class="demo-title">Demo data</p>
+        <p class="caption muted">Everything here is made up, and buttons change nothing.</p>
+        <ul class="demo-links">
+          <li>
+            <a href="/demo/everyday/jobs" aria-current="true">Everyday</a>
+          </li>
+          <li>
+            <a href="/demo/fresh-install/jobs">Fresh install</a>
+          </li>
+          <li>
+            <a href="/demo/migration/jobs">Migration</a>
+          </li>
+        </ul>
+      </section>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Jobs</h1>
+          <p>Buttons on Overview and Collections add jobs here. Each drive runs one at a time; when the next one needs a different tape, tapeshelf waits and tells you which one to insert.&#32;</p>
+        </div>
+      </header>
+      <div class="two">
+        <div>
+          <section id="jobs-running-card" class="stack" aria-label="Under way">
+            <p class="visually-hidden" role="status">PS5: 2 new items → Vol. 3: Running.</p>
+            <article id="jobs-running-card-57" aria-label="PS5: 2 new items → Vol. 3">
+              <div class="box">
+                <div class="row">
+                  <span class="pill pill--info">Running</span>
+                  <div class="heading heading--large">
+                    <div class="heading-text">
+                      <h2>PS5: 2 new items → Vol. 3</h2>
+                    </div>
+                  </div>
+                  <code class="caption">job #57 · T008</code>
+                </div>&#32;
+                <div class="job-progress">
+                  <b>62%</b>&#32;
+                  <span class="soft">60 of 96 GB · 108 MB/s from the NAS · about 6 min left</span>
+                  <progress class="bar" max="100" value="62" aria-label="Progress of PS5: 2 new items → Vol. 3"></progress>
+                </div>&#32;
+                <ol class="steps">
+                  <li class="step step--done">
+                    <span class="step-marker">✓</span>
+                    <div class="step-text">
+                      <b>Plan</b>
+                      2 new items, 96 GB · 1 file already on tape under another name, so catalog only&#32;
+                    </div>
+                  </li>
+                  <li class="step step--current" aria-current="step">
+                    <span class="step-marker"></span>
+                    <div class="step-text">
+                      <b>Write to T008</b>
+                      Item 1 of 2 done, writing the second&#32;
+                      <progress class="bar" max="100" value="62" aria-label="Write to T008"></progress>
+                    </div>
+                  </li>
+                  <li class="step step--todo">
+                    <span class="step-marker"></span>
+                    <div class="step-text">
+                      <b>Read back and compare sha256</b>
+                      Every new file is read again from the tape&#32;
+                    </div>
+                  </li>
+                  <li class="step step--todo">
+                    <span class="step-marker"></span>
+                    <div class="step-text">
+                      <b>Finish</b>
+                      Manifest and catalog copy on the tape, catalog backup on the NAS&#32;
+                    </div>
+                  </li>
+                </ol>
+                <div class="row">
+                  <span class="grow caption">Started Dec 18, 21:13.</span>&#32;
+                  <button type="button" id="jobs-running-card:post:/jobs/57/pause" class="btn" hx-action="/demo/everyday/jobs/57/pause" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" aria-label="Pause after this file, PS5: 2 new items → Vol. 3">Pause after this file</button>
+                  <button type="button" id="jobs-running-card:post:/jobs/57/cancel" class="btn" hx-action="/demo/everyday/jobs/57/cancel" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Cancel “PS5: 2 new items → Vol. 3”? A cancelled job cannot go on later." aria-label="Cancel job, PS5: 2 new items → Vol. 3">Cancel job</button>
+                </div>
+              </div>
+            </article>
+          </section>
+          <div id="jobs-running-card-error" class="error action-error" role="alert"></div>
+          <section id="jobs-queue" aria-label="Queue">
+            <div class="box box--flush">
+              <div class="box-part">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Queue</h2>
+                    <span class="caption">runs in this order; you get a notification whenever a different tape is needed</span>
+                  </div>
+                </div>
+              </div>
+              <ul class="rows">
+                <li id="jobs-queue-58">
+                  <div class="grow">
+                    <b>1 · Family archive · Vol. 1 → new tape T010</b>
+                    <div class="caption">added by mikolaj</div>
+                  </div>
+                  <span class="pill pill--warn">next · T010</span>
+                  <div class="row row--tight">
+                    <button type="button" id="jobs-queue:post:/jobs/58/move:up" class="btn btn--glyph" hx-action="/demo/everyday/jobs/58/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up, Family archive · Vol. 1 → new tape T010" aria-disabled="true">↑</button>
+                    <button type="button" id="jobs-queue:post:/jobs/58/move:down" class="btn btn--glyph" hx-action="/demo/everyday/jobs/58/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down, Family archive · Vol. 1 → new tape T010">↓</button>
+                  </div>
+                  <button type="button" id="jobs-queue:delete:/jobs/58" class="btn" hx-action="/demo/everyday/jobs/58" hx-method="delete" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" aria-label="Remove, Family archive · Vol. 1 → new tape T010">Remove</button>
+                </li>
+                <li id="jobs-queue-59">
+                  <div class="grow">
+                    <b>2 · Retro Games · Vol. 2 → new tape T011</b>
+                    <div class="caption">added by itself</div>
+                  </div>
+                  <span class="pill pill--warn">T011</span>
+                  <div class="row row--tight">
+                    <button type="button" id="jobs-queue:post:/jobs/59/move:up" class="btn btn--glyph" hx-action="/demo/everyday/jobs/59/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up, Retro Games · Vol. 2 → new tape T011">↑</button>
+                    <button type="button" id="jobs-queue:post:/jobs/59/move:down" class="btn btn--glyph" hx-action="/demo/everyday/jobs/59/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down, Retro Games · Vol. 2 → new tape T011">↓</button>
+                  </div>
+                  <button type="button" id="jobs-queue:delete:/jobs/59" class="btn" hx-action="/demo/everyday/jobs/59" hx-method="delete" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" aria-label="Remove, Retro Games · Vol. 2 → new tape T011">Remove</button>
+                </li>
+                <li id="jobs-queue-60">
+                  <div class="grow">
+                    <b>3 · Copy 2 of PS5 Vol. 2 → new tape T106</b>
+                    <div class="caption">added by itself</div>
+                  </div>
+                  <span class="pill pill--warn">T006 + T106</span>
+                  <div class="row row--tight">
+                    <button type="button" id="jobs-queue:post:/jobs/60/move:up" class="btn btn--glyph" hx-action="/demo/everyday/jobs/60/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up, Copy 2 of PS5 Vol. 2 → new tape T106">↑</button>
+                    <button type="button" id="jobs-queue:post:/jobs/60/move:down" class="btn btn--glyph" hx-action="/demo/everyday/jobs/60/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down, Copy 2 of PS5 Vol. 2 → new tape T106" aria-disabled="true">↓</button>
+                  </div>
+                  <button type="button" id="jobs-queue:delete:/jobs/60" class="btn" hx-action="/demo/everyday/jobs/60" hx-method="delete" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" aria-label="Remove, Copy 2 of PS5 Vol. 2 → new tape T106">Remove</button>
+                </li>
+                <li id="jobs-queue-61">
+                  <div class="grow">
+                    <b>4 · Projects &amp; docs · snapshot</b>
+                    <div class="caption">Dec 30, 02:00 · added by itself</div>
+                  </div>
+                  <span class="pill">scheduled</span>
+                  <div class="row row--tight"></div>
+                  <button type="button" id="jobs-queue:post:/jobs/61/run-now" class="btn" hx-action="/demo/everyday/jobs/61/run-now" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" aria-label="Run now, Projects &amp; docs · snapshot">Run now</button>
+                  <button type="button" id="jobs-queue:delete:/jobs/61" class="btn" hx-action="/demo/everyday/jobs/61" hx-method="delete" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" aria-label="Remove, Projects &amp; docs · snapshot">Remove</button>
+                </li>
+              </ul>
+            </div>
+          </section>
+          <div id="jobs-queue-error" class="error action-error" role="alert"></div>
+          <section id="jobs-done" aria-label="Done">
+            <div class="box box--flush">
+              <div class="box-part">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Done</h2>
+                    <span class="caption">last 30 days</span>
+                  </div>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="table" aria-label="Done">
+                  <thead>
+                    <tr>
+                      <th scope="col">When</th>
+                      <th scope="col">Job</th>
+                      <th scope="col">What</th>
+                      <th scope="col">Result</th>
+                    </tr>
+                  </thead>&#32;
+                  <tbody>
+                    <tr>
+                      <td class="nowrap soft">Dec 12</td>
+                      <th scope="row">Retro Games · Vol. 1</th>
+                      <td class="soft">last 140 GB, tape closed as full</td>
+                      <td>
+                        <span class="pill pill--ok">✓ verified</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="nowrap soft">Dec 12</td>
+                      <th scope="row">PS5 · Vol. 3</th>
+                      <td class="soft">3 items, 210 GB</td>
+                      <td>
+                        <span class="pill pill--ok">✓ verified</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="nowrap soft">Nov 28</td>
+                      <th scope="row">PS5 · Vol. 3</th>
+                      <td class="soft">4 items, 260 GB</td>
+                      <td>
+                        <span class="pill pill--ok">✓ verified</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="nowrap soft">Nov 25</td>
+                      <th scope="row">PS5 · Vol. 3</th>
+                      <td class="soft">40% on Nov 24, until /storage/games was not reachable, and the rest on Nov 25</td>
+                      <td>
+                        <span class="pill pill--ok">✓ verified</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="nowrap soft">Nov 20</td>
+                      <th scope="row">Check PS4 Vol. 1</th>
+                      <td class="soft">T002 read back, 172 items</td>
+                      <td>
+                        <span class="pill pill--ok">✓ verified</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>&#32;
+            </div>
+          </section>
+          <div id="jobs-done-error" class="error action-error" role="alert"></div>
+        </div>
+        <aside>
+          <section id="jobs-drives" class="stack" aria-label="Drive">
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Drive</h2>
+                </div>
+              </div>
+              <div class="row">
+                <span class="grow">LTO-5 · Ultrium 3000</span>
+                <span class="pill pill--info">Busy</span>
+              </div>
+              <p>
+                PS5 Vol. 3&#32;
+                <code>T008</code>
+                &#32;· used by job #57
+              </p>
+            </div>
+          </section>
+          <div id="jobs-drives-error" class="error action-error" role="alert"></div>
+        </aside>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

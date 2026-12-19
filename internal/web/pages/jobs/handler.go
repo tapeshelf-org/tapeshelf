@@ -23,8 +23,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
-// App is what the page needs. app.App has it, and fixture.Everyday has it with the
-// sample data.
+// App is what the page needs. app.App has it, and fixture.App has it with the sample
+// data.
 type App interface {
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Drives() []drives.Drive

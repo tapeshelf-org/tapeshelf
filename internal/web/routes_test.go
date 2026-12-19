@@ -2,23 +2,28 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"html"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -26,7 +31,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 // usersRoutes returns the routes as users have them, without those for developers.
@@ -114,47 +121,59 @@ func TestUnmatchedRequests(t *testing.T) {
 	}
 }
 
-// builders has a line for every function in the package routes: the request for
-// an example URL and the pattern in routes.go that must answer it. Use arguments
-// that need escaping.
-var builders = map[string]struct{ method, url, pattern string }{
-	"Overview":    {"GET", routes.Overview(), "GET /{$}"},
-	"Collections": {"GET", routes.Collections(), "GET /collections"},
-	"Tapes":       {"GET", routes.Tapes(), "GET /tapes"},
-	"Files":       {"GET", routes.Files(), "GET /files"},
-	"Jobs":        {"GET", routes.Jobs(), "GET /jobs"},
-	"JobHistory":  {"GET", routes.JobHistory(""), "GET /jobs/history"},
-	"Job":         {"DELETE", routes.Job(57), "DELETE /jobs/{id}"},
-	"JobPause":    {"POST", routes.JobPause(57), "POST /jobs/{id}/pause"},
-	"JobResume":   {"POST", routes.JobResume(57), "POST /jobs/{id}/resume"},
-	"JobCancel":   {"POST", routes.JobCancel(57), "POST /jobs/{id}/cancel"},
-	"JobMove":     {"POST", routes.JobMove(57), "POST /jobs/{id}/move"},
-	"JobRunNow":   {"POST", routes.JobRunNow(57), "POST /jobs/{id}/run-now"},
-	"Settings":    {"GET", routes.Settings(), "GET /settings"},
-	"Setup":       {"GET", routes.Setup(), "GET /setup"},
-	"Events":      {"GET", routes.Events("shell-job-badge", "jobs-queue"), "GET /events"},
-	"Fragment":    {"GET", routes.Fragment("shell-job-badge"), "GET /shell/frag/{name}"},
-	"DevUI":       {"GET", routes.DevUI(), "GET /dev/ui"},
+// builder is the request for an example URL, and the pattern that must answer it.
+type builder struct{ method, url, pattern string }
 
-	"DevUIQueue":  {"PUT", routes.DevUIQueue(), "PUT /dev/ui/queue"},
-	"DevUIEntry":  {"DELETE", routes.DevUIEntry("5/8"), "DELETE /dev/ui/{id}"},
-	"DevUIAction": {"POST", routes.DevUIAction("5/8", "step"), "POST /dev/ui/{id}/{verb}"},
+// builders has a line for every function in the package routes. Those of an area are
+// in screens_<area>_test.go. Use arguments that need escaping.
+var builders = allBuilders(
+	setupBuilders, overviewBuilders, collectionsBuilders, tapesBuilders, jobsBuilders, filesBuilders, photosBuilders,
+	snapshotsBuilders, tripsBuilders, labelsBuilders, settingsBuilders, recoveryBuilders, migrationBuilders,
+	map[string]builder{
+		"Events":   {"GET", routes.Events("shell-job-badge", "jobs-queue"), "GET /events"},
+		"Fragment": {"GET", routes.Fragment("shell-job-badge"), "GET /frag/{name}"},
+		"Static":   {"GET", routes.Static("a b?c/d.css"), "GET /static/{version}/{path...}"},
 
-	"DevDrive":          {"GET", routes.DevDrive(), "GET /dev/drive"},
-	"DevDriveTapes":     {"POST", routes.DevDriveTapes(), "POST /dev/drive/tapes"},
-	"DevDriveInsert":    {"POST", routes.DevDriveInsert(), "POST /dev/drive/insert"},
-	"DevDriveTakeOut":   {"POST", routes.DevDriveTakeOut(), "POST /dev/drive/take-out"},
-	"DevDriveEject":     {"POST", routes.DevDriveEject(), "POST /dev/drive/eject"},
-	"DevDriveTest":      {"POST", routes.DevDriveTest(), "POST /dev/drive/test"},
-	"DevDriveFailDrive": {"POST", routes.DevDriveFailDrive(), "POST /dev/drive/fail-drive"},
-	"DevDriveFailTape":  {"POST", routes.DevDriveFailTape(), "POST /dev/drive/fail-tape"},
+		"DevUI":       {"GET", routes.DevUI(), "GET /dev/ui"},
+		"DevUIQueue":  {"PUT", routes.DevUIQueue(), "PUT /dev/ui/queue"},
+		"DevUIEntry":  {"DELETE", routes.DevUIEntry("5/8"), "DELETE /dev/ui/{id}"},
+		"DevUIAction": {"POST", routes.DevUIAction("5/8", "step"), "POST /dev/ui/{id}/{verb}"},
 
-	"Static": {"GET", routes.Static("a b?c/d.css"), "GET /static/{version}/{path...}"},
+		"DevDrive":          {"GET", routes.DevDrive(), "GET /dev/drive"},
+		"DevDriveTapes":     {"POST", routes.DevDriveTapes(), "POST /dev/drive/tapes"},
+		"DevDriveInsert":    {"POST", routes.DevDriveInsert(), "POST /dev/drive/insert"},
+		"DevDriveTakeOut":   {"POST", routes.DevDriveTakeOut(), "POST /dev/drive/take-out"},
+		"DevDriveEject":     {"POST", routes.DevDriveEject(), "POST /dev/drive/eject"},
+		"DevDriveTest":      {"POST", routes.DevDriveTest(), "POST /dev/drive/test"},
+		"DevDriveFailDrive": {"POST", routes.DevDriveFailDrive(), "POST /dev/drive/fail-drive"},
+		"DevDriveFailTape":  {"POST", routes.DevDriveFailTape(), "POST /dev/drive/fail-tape"},
+	},
+)
+
+func allBuilders(areas ...map[string]builder) map[string]builder {
+	all := map[string]builder{}
+	for _, area := range areas {
+		maps.Copy(all, area)
+	}
+	return all
 }
 
+// demoRoutes returns the routes of demo mode, with an example.
+func demoRoutes() *Mux {
+	return DemoRoutes(slog.New(slog.DiscardHandler), Demo{
+		App: fixture.Open(fixture.Everyday), Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused(), Catalogue: true,
+	})
+}
+
+// Demo mode has every page and every action, also those that the real application
+// cannot do yet. Only the simulated drive is not there.
 func TestEveryURLBuilderResolvesToItsRoute(t *testing.T) {
-	mux := developerRoutes(t)
+	developer, demo := developerRoutes(t), demoRoutes()
 	for name, b := range builders {
+		mux := demo
+		if strings.HasPrefix(b.url, "/dev/drive") {
+			mux = developer
+		}
 		if _, pattern := mux.Handler(httptest.NewRequest(b.method, b.url, nil)); pattern != b.pattern {
 			t.Errorf("routes.%s builds %s, which the route %q answers, want %q", name, b.url, pattern, b.pattern)
 		}
@@ -256,10 +275,15 @@ var streamURL = regexp.MustCompile(`hx-sse:connect="([^"]*)"`)
 // TestPagesStayCurrent opens every page with the menu. Each has one event stream,
 // the number next to Jobs, and only fragments that GET returns in the same form.
 func TestPagesStayCurrent(t *testing.T) {
-	mux := developerRoutes(t)
+	for mode, mux := range map[string]*Mux{"development": developerRoutes(t), "demo": demoRoutes()} {
+		t.Run(mode, func(t *testing.T) { testPagesStayCurrent(t, mux) })
+	}
+}
+
+func testPagesStayCurrent(t *testing.T, mux *Mux) {
 	found := 0
 	for name, b := range builders {
-		if b.method != http.MethodGet {
+		if _, pattern := mux.Handler(httptest.NewRequest(b.method, b.url, nil)); b.method != http.MethodGet || pattern == "" {
 			continue
 		}
 		rec := ask(mux, b.method, b.url)
@@ -314,38 +338,132 @@ func TestButtonsThatAreAllowed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mux := Routes(log, app.New(log, st, registry, engine, app.Versions{}), bus, &simulator.Simulator{})
-	actions := func(scope access.Scope, url string) (found int) {
-		rec := askAs(access.Caller{Scope: scope}, mux, http.MethodGet, url)
-		for _, m := range action.FindAllStringSubmatch(rec.Body.String(), -1) {
-			method := strings.ToUpper(m[1])
-			if m[1] == "action" {
-				method = strings.ToUpper(m[3])
-			}
-			if method == http.MethodGet {
+	real := Routes(log, app.New(log, st, registry, engine, app.Versions{}), bus, &simulator.Simulator{})
+	for mode, mux := range map[string]*Mux{"development": real, "demo": demoRoutes()} {
+		for _, b := range builders {
+			if b.method != http.MethodGet || b.url == routes.DevDrive() { // the simulator is empty
 				continue
 			}
-			found++
-			_, pattern := mux.Handler(httptest.NewRequest(method, html.UnescapeString(m[2]), nil))
-			if pattern == "" {
-				t.Errorf("%s: %s %s is no route", url, method, m[2])
-			} else if needed := mux.scopes[pattern]; !scope.Includes(needed) {
-				t.Errorf("%s: a caller with the scope %s sees a button for %s, which needs %s", url, scope, pattern, needed)
+			for _, scope := range access.Scopes {
+				buttons(t, mode, mux, scope, b.url)
 			}
 		}
-		return found
 	}
-	for _, b := range builders {
-		if b.method == http.MethodGet && b.url != routes.DevDrive() { // the simulator is empty
-			actions(access.Read, b.url)
-		}
-	}
-	if n := actions(access.Queue, routes.Jobs()); n != 6 {
+	if n := buttons(t, "development", real, access.Queue, routes.Jobs()); n != 6 {
 		t.Errorf("for somebody who may queue jobs, the page Jobs has %d buttons, want 3 for each of 2 jobs", n)
 	}
-	if n := actions(access.Admin, routes.DevUI()); n < 10 {
+	if n := buttons(t, "development", real, access.Admin, routes.DevUI()); n < 10 {
 		t.Errorf("for an administrator, the catalogue has only %d buttons", n)
 	}
+}
+
+// buttons checks the buttons that a caller sees on a page, and returns their number.
+func buttons(t *testing.T, mode string, mux *Mux, scope access.Scope, url string) (found int) {
+	t.Helper()
+	rec := askAs(access.Caller{Scope: scope}, mux, http.MethodGet, url)
+	for _, m := range action.FindAllStringSubmatch(rec.Body.String(), -1) {
+		method := strings.ToUpper(m[1])
+		if m[1] == "action" {
+			method = strings.ToUpper(m[3])
+		}
+		if method == http.MethodGet {
+			continue
+		}
+		found++
+		_, pattern := mux.Handler(httptest.NewRequest(method, html.UnescapeString(m[2]), nil))
+		if pattern == "" {
+			t.Errorf("%s: %s: %s %s is no route. Register its handler, or announce it with Later", mode, url, method, m[2])
+		} else if needed := mux.scopes[pattern]; !scope.Includes(needed) {
+			t.Errorf("%s: %s: a caller with the scope %s sees a button for %s, which needs %s", mode, url, scope, pattern, needed)
+		}
+	}
+	return found
+}
+
+// TestLater has a page with a button whose action does not exist yet.
+func TestLater(t *testing.T) {
+	const pattern = "POST /tapes/{id}/melt"
+	page := func(mux *Mux) string {
+		mux.Later(pattern, access.Manage)
+		mux.HandleFunc("GET /melting", access.Read, func(w http.ResponseWriter, r *http.Request) {
+			ui.ActionBtn(ui.Action{Label: "Melt", URL: "/tapes/T001/melt", Target: "#tapes-list"}).Render(r.Context(), w)
+		})
+		return ask(mux, "GET", "/melting").Body.String()
+	}
+	real, demo := usersRoutes(t), demoRoutes()
+	if body := page(real); body != "" {
+		t.Errorf("the page has the button %s", body)
+	}
+	if rec := ask(real, "POST", "/tapes/T001/melt"); rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("the action answers %d", rec.Code)
+	}
+	if body := page(demo); !strings.Contains(body, "Melt") {
+		t.Error("in demo mode, the page has no button")
+	}
+	if rec := ask(demo, "POST", "/tapes/T001/melt"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), fixture.Refused().Error()) {
+		t.Errorf("in demo mode, the action answers %d %s", rec.Code, rec.Body)
+	}
+	if rec := askAs(access.Caller{Scope: access.Read}, demo, "POST", "/tapes/T001/melt"); rec.Code != http.StatusForbidden {
+		t.Errorf("in demo mode, somebody who may only read gets %d", rec.Code)
+	}
+}
+
+// TestPagesThatWait looks at the pages that have a placeholder because app.App lacks a
+// method. A method that exists with another signature would keep the page away for ever,
+// and nobody would notice.
+func TestPagesThatWait(t *testing.T) {
+	for _, page := range usersRoutes(t).waiting {
+		for _, problem := range mismatches(page, reflect.TypeFor[*app.App]()) {
+			t.Error(problem)
+		}
+	}
+	if waiting := demoRoutes().waiting; len(waiting) != 0 {
+		t.Errorf("the sample data lacks methods of %v", waiting)
+	}
+
+	// Trips are only in the sample data so far.
+	type later interface {
+		Trips(ctx context.Context) ([]app.Trip, error)
+	}
+	for _, tt := range []struct {
+		app  App
+		want bool
+	}{{(*app.App)(nil), false}, {fixture.Open(fixture.Everyday), true}} {
+		s := &site{app: tt.app, mux: newMux(render.New(slog.New(slog.DiscardHandler)))}
+		if _, ok := appFor[later](s); ok != tt.want || ok == (len(s.mux.waiting) == 1) {
+			t.Errorf("%T has the page: %t, and waiting are %v", tt.app, ok, s.mux.waiting)
+		}
+	}
+
+	type wrong interface {
+		Drive(serial int) error
+		MeltTape(id string) error
+	}
+	if got := mismatches(reflect.TypeFor[wrong](), reflect.TypeFor[*app.App]()); len(got) != 1 || !strings.Contains(got[0], "Drive") {
+		t.Errorf("found %q, want only the method Drive", got)
+	}
+}
+
+func mismatches(page, application reflect.Type) (problems []string) {
+	for i := range page.NumMethod() {
+		want := page.Method(i)
+		got, exists := application.MethodByName(want.Name)
+		if !exists {
+			continue
+		}
+		in := []reflect.Type{application}
+		for j := range want.Type.NumIn() {
+			in = append(in, want.Type.In(j))
+		}
+		var out []reflect.Type
+		for j := range want.Type.NumOut() {
+			out = append(out, want.Type.Out(j))
+		}
+		if needed := reflect.FuncOf(in, out, want.Type.IsVariadic()); got.Type != needed {
+			problems = append(problems, fmt.Sprintf("%v wants %s as %v, but app.App has it as %v", page, want.Name, needed, got.Type))
+		}
+	}
+	return problems
 }
 
 // Generated code calls the templ runtime, so both must have the same version.

@@ -147,6 +147,7 @@ make image                             # the production image, with LTFS; compos
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
 - `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. That turns on the component catalogue at http://localhost:8420/dev/ui and the simulated drive at http://localhost:8420/dev/drive. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
+- `TAPESHELF_DEMO=1 make run` serves the screens with the sample data of the mockups and touches nothing real. `docs/product.md`, "Demo mode", describes the three scenarios.
 - `make run` has no sign-in and warns about it. To try tokens, create one: `curl -d '{"name":"test","scopes":["read"]}' localhost:8420/api/v1/tokens`, then send `-H "Authorization: Bearer ts_…"`.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.

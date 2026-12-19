@@ -251,10 +251,11 @@ All environment variables:
 | `TAPESHELF_HOSTS` | none | names under which tapeshelf is opened without sign-in, separated by commas, e.g. `nas.example.org`. IP addresses, names without a dot and private endings such as `.lan` and `.local` always work |
 | `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
 | `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |
+| `TAPESHELF_DEMO` | `false` | serves sample data in place of everything that is real; see "Demo mode" |
 
 - An empty variable counts as unset.
 - An unknown `TAPESHELF_*` variable or a malformed value stops start-up. The message lists every problem and never shows a value.
-- The last seven belong to the process and are not in Settings. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
+- The last eight belong to the process and are not in Settings. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
 - shoutrrr URLs usually contain a token, so all of them are treated as secrets: they are never stored in the catalog, and the UI and the API show only the service, such as `gotify://…`.
 
 **How messages are sent**
@@ -289,6 +290,23 @@ device_cgroup_rules:
 ```
 
 `/dev` is a volume on purpose. Under `devices:` it would give the container access to every disk of the host, and only to devices that exist when it starts. `compose.yml` is the complete example.
+
+## Demo mode
+
+With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data, for somebody who wants to look at it without a tape drive. Screens that are not built yet say so. The household is made up, and so is the time: it is always Dec 18, 2026, 21:24.
+
+| Scenario | Address | Shows |
+| --- | --- | --- |
+| Everyday | `/demo/everyday/` | a library after one year; job #57 writes to T008 |
+| Fresh install | `/demo/fresh-install/` | the setup is done, and job #1 writes the first tape; the pages of the setup show the same data |
+| Migration | `/demo/migration/` | Everyday with a second drive, LTO-7, and the plan to move the collections to T012 to T015 |
+
+- Every page says "Demo data" and has links to the other scenarios. The scenario is a part of the address, so every browser tab can show another one. An address without a scenario leads to Everyday.
+- Nothing real is touched. The catalog is not opened, no drive, file or share is looked at, and no notification is sent. The data directory must exist, but nothing is read from it or written to it.
+- A button answers "This is demo data, so nothing happens."
+- The API is off and says so. A script could otherwise take made-up tapes for real ones. `/healthz` works.
+- The sign-in and the check of host names work as always, but only with the variables of the environment, because settings from the UI are in the catalog. There are no API tokens.
+- Only the variable turns it on, and the process serves either the demo or the real data, never both.
 
 ## Setup and first day
 

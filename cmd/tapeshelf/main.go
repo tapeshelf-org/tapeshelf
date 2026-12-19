@@ -66,6 +66,13 @@ func run(environ []string, logOutput io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", cfg.Listen.EnvVar, err)
 	}
+	if cfg.Demo.Value {
+		if err := server.RunDemo(ctx, log, cfg, ln); err != nil {
+			return err
+		}
+		log.Info("stopped")
+		return nil
+	}
 	st, err := store.Open(ctx, cfg.DataDir.Value)
 	if err != nil {
 		return errors.Join(err, ln.Close())

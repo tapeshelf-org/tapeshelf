@@ -156,7 +156,7 @@ func TestOneFunction(t *testing.T) {
 			t.Errorf("the page has %s", got)
 		}
 		lazy := page.Lazy("tapes-secret")
-		if lazy.ID != "tapes-secret" || lazy.URL != "/tapes/frag/tapes-secret" {
+		if lazy.ID != "tapes-secret" || lazy.URL != "/frag/tapes-secret" {
 			t.Errorf("the section that loads later is %+v", lazy)
 		}
 		after := s.bus.LastID()

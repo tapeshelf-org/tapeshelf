@@ -17,14 +17,12 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -35,7 +33,7 @@ func TestMain(m *testing.M) { golden.Main(m) }
 
 // recorder is the sample data with actions that are written down.
 type recorder struct {
-	fixture.Everyday
+	*fixture.App
 	did       []string
 	err       error            // what the actions return
 	loads     [][]job.State    // of Jobs
@@ -44,12 +42,14 @@ type recorder struct {
 	brokenFor job.State
 }
 
+func newRecorder() *recorder { return &recorder{App: fixture.Open(fixture.Everyday)} }
+
 func (a *recorder) Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error) {
 	a.loads, a.asked = append(a.loads, states), append(a.asked, page)
 	if a.broken != nil && slices.Contains(states, a.brokenFor) {
 		return paging.Page[job.Job]{}, a.broken
 	}
-	return a.Everyday.Jobs(ctx, states, page)
+	return a.App.Jobs(ctx, states, page)
 }
 
 func (a *recorder) act(what string, id int64) (*job.Job, error) {
@@ -75,10 +75,8 @@ func (a *recorder) RemoveJob(_ context.Context, id int64) error {
 
 func (a *recorder) handler(t *testing.T) *Handler {
 	t.Helper()
-	log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
-	real := app.New(log, st, nil, job.New(job.Config{Log: log, Store: st, Bus: bus}), app.Versions{})
-	rd := render.New(log)
-	return New(rd, sse.New(rd, real, eventstream.New(bus, real.StillAllowed)), a, func() time.Time { return golden.Now })
+	rd := render.New(slog.New(slog.DiscardHandler))
+	return New(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, func() time.Time { return golden.Now })
 }
 
 // ask sends a request to one handler. The path has the id of a job after /jobs/.
@@ -91,7 +89,7 @@ func ask(h http.HandlerFunc, method, pattern, path string) *httptest.ResponseRec
 }
 
 func TestPage(t *testing.T) {
-	a := &recorder{}
+	a := newRecorder()
 	rec := ask(a.handler(t).Page, "GET", "/jobs", "/jobs")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
@@ -109,7 +107,8 @@ var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
 
 // A section that cannot be loaded does not take the others with it.
 func TestPageWithoutItsData(t *testing.T) {
-	a := &recorder{broken: errors.New("disk I/O error"), brokenFor: job.Queued}
+	a := newRecorder()
+	a.broken, a.brokenFor = errors.New("disk I/O error"), job.Queued
 	rec := ask(a.handler(t).Page, "GET", "/jobs", "/jobs")
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(body, `<div id="jobs-queue" class="error" role="alert">`) || !strings.Contains(body, "Ultrium 3000") || !strings.Contains(body, "62%") || strings.Contains(body, "I/O") {
@@ -119,7 +118,7 @@ func TestPageWithoutItsData(t *testing.T) {
 
 // The card is loaded for every step forward of a job.
 func TestTheCardLoadsOnlyWhatIsUnderWay(t *testing.T) {
-	a := &recorder{}
+	a := newRecorder()
 	if _, err := a.handler(t).runningCard(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +128,7 @@ func TestTheCardLoadsOnlyWhatIsUnderWay(t *testing.T) {
 }
 
 func TestActions(t *testing.T) {
-	a := &recorder{}
+	a := newRecorder()
 	h := a.handler(t)
 	for _, tt := range []struct {
 		handler               http.HandlerFunc
@@ -162,7 +161,7 @@ func TestActions(t *testing.T) {
 }
 
 func TestHistory(t *testing.T) {
-	a := &recorder{}
+	a := newRecorder()
 	h := a.handler(t)
 	rec := ask(h.History, "GET", "/jobs/history", "/jobs/history?after=abc")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "T002 read back, 172 items") {
@@ -191,7 +190,7 @@ func TestClassesHaveStyles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := ask((&recorder{}).handler(t).Page, "GET", "/jobs", "/jobs").Body.String()
+	body := ask(newRecorder().handler(t).Page, "GET", "/jobs", "/jobs").Body.String()
 	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
 		for class := range strings.FieldsSeq(m[1]) {
 			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {

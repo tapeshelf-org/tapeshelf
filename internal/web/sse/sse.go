@@ -1,7 +1,7 @@
 // Package sse keeps open pages current. It has the fragments: the parts of pages
 // that change while somebody looks at them. Each is registered once, with Add, and
 // its Load then makes it for the page, for the answer of an action, for
-// GET /<area>/frag/<name> and for the event stream.
+// GET /frag/<name> and for the event stream.
 //
 // "Live fragments" in AGENTS.md shows how a page uses it.
 package sse
@@ -65,15 +65,20 @@ type Live struct {
 	fragments map[string]*fragment
 }
 
+// App is what the fragment of all pages needs.
+type App interface {
+	JobsUnderWay(ctx context.Context) (int64, error)
+}
+
 // New returns a Live with the only fragment that all pages have: the number next to
 // Jobs in the sidebar.
-func New(rd render.Renderer, a *app.App, streams *eventstream.Streams) *Live {
+func New(rd render.Renderer, a App, streams *eventstream.Streams) *Live {
 	l := &Live{render: rd, streams: streams, fragments: map[string]*fragment{}}
 	l.Add(layout.JobBadgeID, access.Read, jobBadge(a), events.JobUpdated{})
 	return l
 }
 
-func jobBadge(a *app.App) Load {
+func jobBadge(a App) Load {
 	return func(ctx context.Context) (templ.Component, error) {
 		n, err := a.JobsUnderWay(ctx)
 		if err != nil || n == 0 {
@@ -106,27 +111,6 @@ func (l *Live) Add(id string, scope access.Scope, load Load, on ...events.Event)
 	l.fragments[id] = f
 }
 
-// Names returns the ids of all fragments in alphabetical order.
-func (l *Live) Names() []string {
-	var names []string
-	for id := range l.fragments {
-		names = append(names, id)
-	}
-	slices.Sort(names)
-	return names
-}
-
-// Areas returns the first part of the names, each once. web.Routes registers
-// ServeFragment for each.
-func (l *Live) Areas() []string {
-	var areas []string
-	for _, id := range l.Names() {
-		area, _, _ := strings.Cut(id, "-")
-		areas = append(areas, area)
-	}
-	return slices.Compact(areas)
-}
-
 // mustFind is for a name in the code. A wrong one fails every test of the page.
 func (l *Live) mustFind(id string) *fragment {
 	f := l.fragments[id]
@@ -148,7 +132,7 @@ func (l *Live) Answer(w http.ResponseWriter, r *http.Request, id string, err err
 	l.answer(w, r, f)
 }
 
-// ServeFragment answers GET /<area>/frag/{name}.
+// ServeFragment answers GET /frag/{name}.
 func (l *Live) ServeFragment(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("name")
 	f := l.fragments[id]

@@ -36,6 +36,7 @@ templ wizard(title, suffix string, steps []ui.TrailStep) {
 						@ui.StepTrail(copy.SetupSteps, steps, false)
 					}
 				</header>
+				@demoNotice()
 				{ children... }
 			</main>
 			@connectionNotice()

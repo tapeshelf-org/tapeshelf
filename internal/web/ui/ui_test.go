@@ -134,7 +134,7 @@ func TestHTMXHelpers(t *testing.T) {
 	golden.Check(t, "action-btn-disabled", ActionBtn(Action{Label: "Pause", URL: "/x", Target: "#x", Disabled: true}))
 	golden.Check(t, "action-btn-busy", ActionBtn(Action{Label: "Pause", URL: "/x", Target: "#x", Busy: true}))
 	golden.Check(t, "action-error", ActionError("jobs-queue", "The job is finished."))
-	golden.Check(t, "lazy-section", with(LazySection(LazyProps{ID: "changes-list", URL: "/changes/frag/changes-list"}), text("Counting the files…")))
+	golden.Check(t, "lazy-section", with(LazySection(LazyProps{ID: "changes-list", URL: "/frag/changes-list"}), text("Counting the files…")))
 	golden.Check(t, "sortable-list", with(SortableList(SortableProps{Label: "Order", URL: "/plan", Method: "PUT", Target: "#setup-plan"}), with(SortableItem("setup-plan-57", "57"), text("PS5"))))
 }
 

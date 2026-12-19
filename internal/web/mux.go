@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
@@ -23,6 +24,12 @@ type Mux struct {
 	scopes map[string]access.Scope // by pattern
 	// failPage answers a request for a page that does not exist.
 	failPage func(w http.ResponseWriter, r *http.Request, err error)
+	// later has the actions of Later, in an http.ServeMux only to match them.
+	later *http.ServeMux
+	// refusal answers the actions of Later. Only demo mode has one.
+	refusal error
+	// waiting are the interfaces of pages that the application does not satisfy yet.
+	waiting []reflect.Type
 }
 
 type route struct {
@@ -32,14 +39,18 @@ type route struct {
 }
 
 func newMux(rd render.Renderer) *Mux {
-	return &Mux{mux: http.NewServeMux(), render: rd, scopes: map[string]access.Scope{}}
+	return &Mux{mux: http.NewServeMux(), later: http.NewServeMux(), render: rd, scopes: map[string]access.Scope{}}
 }
 
 // HandleFunc registers a handler for a pattern, as in http.ServeMux. scope is what
 // the caller needs: access.Read for a page, and for an action the scope of its
 // twin in the API.
 func (m *Mux) HandleFunc(pattern string, scope access.Scope, handler http.HandlerFunc) {
-	m.routes = append(m.routes, route{pattern, scope, handler})
+	m.routes = append(m.routes, route{pattern: pattern, scope: scope, handler: handler})
+	m.handle(pattern, scope, handler)
+}
+
+func (m *Mux) handle(pattern string, scope access.Scope, handler http.HandlerFunc) {
 	m.scopes[pattern] = scope
 	m.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		if err := access.Check(r.Context(), scope); err != nil {
@@ -48,6 +59,18 @@ func (m *Mux) HandleFunc(pattern string, scope access.Scope, handler http.Handle
 		}
 		handler(w, r.WithContext(ui.WithMay(r.Context(), m.mayOf(r.Context()))))
 	})
+}
+
+// Later announces an action that the application cannot do yet. Its button is not on
+// the page, except in demo mode, where it says that nothing happens. An action whose
+// endpoint exists in the API needs HandleFunc instead, which TestRoutes checks.
+func (m *Mux) Later(pattern string, scope access.Scope) {
+	m.routes = append(m.routes, route{pattern: pattern, scope: scope})
+	if m.refusal == nil {
+		m.later.HandleFunc(pattern, http.NotFound)
+		return
+	}
+	m.handle(pattern, scope, func(w http.ResponseWriter, r *http.Request) { m.refuse(w, r, m.refusal) })
 }
 
 // mayOf returns what ui.May answers for the caller of ctx: a button is on the page only
@@ -59,8 +82,12 @@ func (m *Mux) mayOf(ctx context.Context) func(method, url string) bool {
 			return false
 		}
 		_, pattern := m.mux.Handler(r)
-		// A button that leads nowhere is a defect, which nobody would see without it.
-		return pattern == "" || access.Check(ctx, m.scopes[pattern]) == nil
+		if pattern == "" {
+			// A button that leads nowhere is a defect, which nobody would see without it.
+			_, announced := m.later.Handler(r)
+			return announced == ""
+		}
+		return access.Check(ctx, m.scopes[pattern]) == nil
 	}
 }
 
@@ -142,10 +169,14 @@ func forFragment(r *http.Request) bool {
 	return r.Header.Get("HX-Request") != "" && r.Header.Get("HX-Request-Type") != "full"
 }
 
-// Walk calls visit for every route with its pattern, its scope and its handler.
-// Tests use it to check rules for all routes.
+// Walk calls visit for every route with its pattern, its scope and its handler. An
+// action of Later has no handler. Tests use it to check rules for all routes.
 func (m *Mux) Walk(visit func(pattern string, scope access.Scope, handlers ...any)) {
 	for _, rt := range m.routes {
+		if rt.handler == nil {
+			visit(rt.pattern, rt.scope)
+			continue
+		}
 		visit(rt.pattern, rt.scope, rt.handler)
 	}
 }

@@ -11,9 +11,15 @@ templ Page(vm PageVM) {
 	}
 }
 
-templ SetupPage() {
-	@layout.SetupShell(copy.Setup, layout.StepDrive) {
-		@content(copy.Setup)
+templ SetupPage(step layout.SetupStep, title string) {
+	@layout.SetupShell(title, step) {
+		@content(title)
+	}
+}
+
+templ RecoveryPage(title string) {
+	@layout.RecoveryShell(title) {
+		@content(title)
 	}
 }
 

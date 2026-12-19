@@ -263,6 +263,42 @@ a.small { color: var(--info); }
 }
 .setup-header .brand { flex: 1 1 200px; }
 
+/* Over the page in a wizard and below the menu elsewhere: this is demo data. */
+.demo {
+	display: grid;
+	gap: var(--space-6);
+	padding: var(--space-12);
+	border: 1px solid var(--warn-line-strong);
+	border-radius: var(--radius-10);
+	background: var(--warn-panel);
+}
+.sidebar .demo { margin-top: var(--space-18); }
+.setup .demo {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-4) var(--space-12);
+}
+.demo-title {
+	color: var(--warn-strong);
+	font-weight: 600;
+}
+.demo-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-4) var(--space-12);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--text-13);
+}
+.demo-links a { text-decoration: underline; }
+.demo-links a[aria-current] {
+	color: var(--text);
+	font-weight: 600;
+	text-decoration: none;
+}
+
 /* An error in the place of a fragment that could not be loaded, or of an action. */
 .error {
 	padding: var(--space-18) var(--space-20);
@@ -1037,3 +1073,32 @@ a.small { color: var(--info); }
 	color: var(--text-muted);
 	font-size: var(--text-13);
 }
+
+/* What only one page has. Each area has its place here, so that a new block goes
+   below the line of its area. */
+
+/* Setup. */
+
+/* Overview. */
+
+/* Collections, and what changed. */
+
+/* Tapes. */
+
+/* Jobs that wait, and problems. */
+
+/* Files and restore. */
+
+/* Photos. */
+
+/* Snapshots. */
+
+/* Places and trips. */
+
+/* Labels. */
+
+/* Settings. */
+
+/* Lost tapes and recovery. */
+
+/* Migration. */
