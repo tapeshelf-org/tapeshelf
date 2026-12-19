@@ -934,7 +934,10 @@ func TestExportAndUnpack(t *testing.T) {
 		}
 		changed := bytes.Clone(packed.Bytes())
 		changed[cut] ^= 0x40
-		if err := Unpack(t.Context(), io.Discard, bytes.NewReader(changed)); err == nil {
+		// A few changes make no difference, such as a reference to other zeros. The
+		// checksum is that of the data, so they are accepted.
+		var got bytes.Buffer
+		if err := Unpack(t.Context(), &got, bytes.NewReader(changed)); err == nil && !bytes.Equal(got.Bytes(), database.Bytes()) {
 			t.Errorf("a change of byte %d is accepted", cut)
 		}
 	}
