@@ -1,0 +1,301 @@
+package label
+
+import (
+	"bytes"
+	"compress/zlib"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// drawn is what a file draws, in millimetres from the top left corner.
+type drawn struct {
+	rects []Rect
+	texts []Text
+	hex   []string // the glyphs of each text, only in a PDF
+}
+
+func numbers(t *testing.T, fields ...string) []float64 {
+	t.Helper()
+	var all []float64
+	for _, f := range fields {
+		v, err := strconv.ParseFloat(f, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, v)
+	}
+	return all
+}
+
+var (
+	pageContent = regexp.MustCompile(`/Filter/FlateDecode/Length \d+\n>>\nstream\n`)
+	mediaBox    = regexp.MustCompile(`/MediaBox \[ 0 0 (\S+) (\S+) \]`)
+	svgRect     = regexp.MustCompile(`M(\S+) (\S+)h([0-9.]+)v([0-9.]+)h-([0-9.]+)z`)
+)
+
+// readPDF returns what each page of a PDF draws.
+func readPDF(t *testing.T, pdf []byte) []drawn {
+	t.Helper()
+	var pages []drawn
+	for _, at := range pageContent.FindAllIndex(pdf, -1) {
+		r, err := zlib.NewReader(bytes.NewReader(pdf[at[1]:]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const height = 841.89 // the origin of a PDF is at the bottom
+		var d drawn
+		text := Text{}
+		for line := range strings.Lines(string(content)) {
+			f := strings.Fields(line)
+			switch {
+			case f[len(f)-1] == "TD":
+				v := numbers(t, f[0], f[1])
+				text.X, text.Y = v[0]*point, (height-v[1])*point
+			case len(f) > 2 && f[2] == "Tf":
+				text.Size = numbers(t, f[1])[0] * point
+			case f[len(f)-1] == "TJ":
+				d.texts = append(d.texts, text)
+				d.hex = append(d.hex, strings.Trim(f[0], "[<>]"))
+			case len(f) > 4 && f[4] == "re":
+				v := numbers(t, f[:4]...)
+				d.rects = append(d.rects, Rect{v[0] * point, (height - v[1] - v[3]) * point, v[2] * point, v[3] * point})
+			case strings.Contains(" BT ET q Q ", " "+f[0]+" "):
+			default:
+				t.Fatalf("an operator that the test does not know: %s", line)
+			}
+		}
+		pages = append(pages, d)
+	}
+	return pages
+}
+
+// readSVG returns what the group with the print draws.
+func readSVG(t *testing.T, svg []byte) drawn {
+	t.Helper()
+	var root struct {
+		Groups []struct {
+			Class string `xml:"class,attr"`
+			Shape []struct {
+				XMLName xml.Name
+				D       string `xml:"d,attr"`
+				X       string `xml:"x,attr"`
+				Y       string `xml:"y,attr"`
+				Family  string `xml:"font-family,attr"`
+				Weight  int    `xml:"font-weight,attr"`
+				Size    string `xml:"font-size,attr"`
+				Text    string `xml:",chardata"`
+			} `xml:",any"`
+		} `xml:"g"`
+	}
+	if err := xml.Unmarshal(svg, &root); err != nil {
+		t.Fatal(err)
+	}
+	if len(root.Groups) != 1 || root.Groups[0].Class != "label-print" {
+		t.Fatalf("groups: %v", root.Groups)
+	}
+	var d drawn
+	for _, s := range root.Groups[0].Shape {
+		if s.XMLName.Local == "path" {
+			found := svgRect.FindAllStringSubmatch(s.D, -1)
+			if len(found) != strings.Count(s.D, "M") {
+				t.Fatalf("a path has something else than rectangles: %s", s.D)
+			}
+			for _, m := range found {
+				v := numbers(t, m[1:]...)
+				d.rects = append(d.rects, Rect{v[0], v[1], v[2], v[3]})
+			}
+			continue
+		}
+		x := strings.Fields(s.X)
+		if len(x) != len([]rune(s.Text)) {
+			t.Errorf("%q has %d places for its characters", s.Text, len(x))
+		}
+		text := Text{X: numbers(t, x[0])[0], Y: numbers(t, s.Y)[0], Size: numbers(t, s.Size)[0], Text: s.Text}
+		for f, font := range fonts {
+			if font.family == s.Family && font.weight == s.Weight {
+				text.Font = Font(f)
+			}
+		}
+		// The last character starts where the widths in the PDF put it.
+		runes := []rune(s.Text)
+		if want := text.X + text.Font.width(string(runes[:len(runes)-1]), text.Size); math.Abs(numbers(t, x[len(x)-1])[0]-want) > 0.005 {
+			t.Errorf("the last character of %q is at %s, want %v", s.Text, x[len(x)-1], want)
+		}
+		d.texts = append(d.texts, text)
+	}
+	return d
+}
+
+// SVG and PDF must both draw exactly the shapes of the sheet, in this order.
+func TestSVGAndPDFDrawTheSameShapes(t *testing.T) {
+	var all []Sheet
+	for name, l := range layouts {
+		test, err := l.TestSheet()
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		all = append(append(all, sheets(t, l, retro, second, blank, long)...), test)
+	}
+	pdf, err := PDF(all...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := readPDF(t, pdf)
+	if len(pages) != len(all) {
+		t.Fatalf("%d pages for %d sheets", len(pages), len(all))
+	}
+	for i, sheet := range all {
+		var rects []Rect
+		var texts []Text
+		for _, s := range sheet.Shapes {
+			switch s := s.(type) {
+			case Area:
+				rects = append(rects, s...)
+			case Text:
+				texts = append(texts, s)
+			}
+		}
+		for name, d := range map[string]drawn{"SVG": readSVG(t, SVG(sheet)), "PDF": pages[i]} {
+			if len(d.rects) != len(rects) || len(d.texts) != len(texts) || len(texts) == 0 {
+				t.Fatalf("%s: %d rectangles and %d texts, want %d and %d", name, len(d.rects), len(d.texts), len(rects), len(texts))
+			}
+			// The PDF has two decimals of a point, which is 0.0035 mm.
+			same := func(a, b float64) bool { return math.Abs(a-b) < 0.006 }
+			for j, want := range rects {
+				if got := d.rects[j]; !same(got.X, want.X) || !same(got.Y, want.Y) || !same(got.W, want.W) || !same(got.H, want.H) {
+					t.Fatalf("%s: rectangle %d is %v, want %v", name, j, got, want)
+				}
+			}
+			for j, want := range texts {
+				got := d.texts[j]
+				if !same(got.X, want.X) || !same(got.Y, want.Y) || !same(got.Size, want.Size) {
+					t.Fatalf("%s: text %d is %v, want %v", name, j, got, want)
+				}
+				if name == "SVG" && (got.Text != want.Text || got.Font != want.Font) {
+					t.Fatalf("SVG: text %d is %v, want %v", j, got, want)
+				}
+				if name == "PDF" && d.hex[j] != glyphs(t, want) {
+					t.Fatalf("PDF: text %d has the glyphs %s, want those of %v", j, d.hex[j], want)
+				}
+			}
+		}
+	}
+}
+
+// glyphs returns the glyphs of a text as they are in a PDF.
+func glyphs(t *testing.T, text Text) string {
+	t.Helper()
+	var b strings.Builder
+	for _, r := range text.Text {
+		glyph, err := parsed()[text.Font].CharCodeToGlyphIndex(r)
+		if err != nil || glyph == 0 {
+			t.Fatalf("the font has no %q", r)
+		}
+		fmt.Fprintf(&b, "%04X", glyph)
+	}
+	return b.String()
+}
+
+func TestPDFPage(t *testing.T) {
+	sheet := Sheet{Layout: Default(Case), Shapes: []Shape{Area{{X: 25.4, Y: 50.8, W: 12.7, H: 2.54}}}}
+	pdf, err := PDF(sheet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	box := mediaBox.FindSubmatch(pdf)
+	if box == nil || string(box[1]) != "595.28" || string(box[2]) != "841.89" {
+		t.Errorf("the page is %q, want A4: 210 × 297 mm are 595.28 × 841.89 points", box)
+	}
+	// One inch from the left and two from the top, in points from the bottom.
+	content := pdf[pageContent.FindIndex(pdf)[1]:]
+	r, err := zlib.NewReader(bytes.NewReader(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "72.00 690.69 36.00 7.20 re f"; !strings.Contains(string(stream), want) {
+		t.Errorf("the page draws %q, want %q", stream, want)
+	}
+	if bytes.Contains(pdf, []byte("/FontFile2")) {
+		t.Error("a page without text has a font")
+	}
+}
+
+func TestPDFIsDeterministic(t *testing.T) {
+	var first []byte
+	for range 5 {
+		pdf, err := PDF(sheets(t, Default(Case), retro, second, long)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first == nil {
+			first = pdf
+		} else if !bytes.Equal(first, pdf) {
+			t.Fatal("the same sheets give another PDF")
+		}
+	}
+	if bytes.Contains(first, []byte("CreationDate")) {
+		t.Error("the PDF has a date")
+	}
+	// Only the letters that the labels use are in the file, not 1.1 MB of fonts.
+	if n := bytes.Count(first, []byte("/FontFile2")); n != 3 || len(first) > 100_000 {
+		t.Errorf("the PDF has %d fonts and %d bytes", n, len(first))
+	}
+}
+
+// The preview is shown in a page whose policy allows no inline styles or scripts,
+// and names come from the user.
+func TestSVGIsSafe(t *testing.T) {
+	label := retro
+	label.Collection = `<b>"a"&'b'` // short enough to stay whole
+	svg := string(SVG(sheets(t, Default(Case), label)[0]))
+	if strings.Contains(svg, "<b>") || !strings.Contains(svg, "&lt;b&gt;") {
+		t.Error("the name is not escaped")
+	}
+	d := xml.NewDecoder(strings.NewReader(svg))
+	for {
+		token, err := d.Token()
+		if err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		e, ok := token.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		if !strings.Contains(" svg g rect path text ", " "+e.Name.Local+" ") {
+			t.Errorf("the element <%s> is not expected", e.Name.Local)
+		}
+		for _, a := range e.Attr {
+			if a.Name.Local == "style" || a.Name.Local == "href" || strings.HasPrefix(a.Name.Local, "on") {
+				t.Errorf("<%s> has the attribute %s", e.Name.Local, a.Name.Local)
+			}
+		}
+	}
+}
+
+func TestSVGShowsTheStates(t *testing.T) {
+	svg := string(SVG(sheets(t, with(Case, func(l *Layout) { l.NextFree = 3 }), retro, second)[0]))
+	for class, want := range map[string]int{"label-used": 2, "label-now": 2, "label-free": 4, "label-unprintable": 1} {
+		if got := strings.Count(svg, `class="`+class+`"`); got != want {
+			t.Errorf("%d elements with the class %s, want %d", got, class, want)
+		}
+	}
+	if !strings.Contains(svg, `viewBox="0 0 210 297"`) || !strings.Contains(svg, "printed now: T007, T101") {
+		t.Error("the size of the sheet or its description is wrong")
+	}
+}

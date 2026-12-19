@@ -129,9 +129,12 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - What matters is that the human-readable number on the cartridge label matches the one on the case label, so tapes don't end up in the wrong case. Barcodes are optional (only for autoloaders).
 - Labels are printed as an exact-scale PDF on A4 label sheets people can buy. Sizes, margins, gaps, columns/rows and a printer offset are adjustable; "start at label N" uses partly used sheets.
 - Cartridge label ideal size is 79 × 17 mm (same for every LTO generation); 70–79 × 15.9–17 mm is fine; never larger than 79 × 17 mm. A common stock is 70 × 16.9 mm, 51 per A4 sheet (3 × 17).
-- With a barcode: Code 39, 600 dpi, narrow bar 9 dots (0.381 mm), wide 25 dots, full code about 65.7 mm, label at least 68 mm wide.
+- With a barcode: Code 39, 600 dpi, narrow bar 9 dots (0.381 mm), wide 25 dots, full code about 65.7 mm, label at least 68 mm wide and 15.9 mm high. The [specification of IBM](https://www.ibm.com/support/pages/ibm-lto-ultrium-cartridge-label-specification) asks for bars of at least 11.1 mm, on the side of the hub, so the number stands above them, together with the text of the barcode. There is no check character.
 - Case labels: no standard. Default stock 99.1 × 67.7 mm, 8 per A4 (2 × 4). They show number, collection, volume, contents summary and a QR code; where a tape lives is not printed (it changes with every trip).
-- Copies say so on both labels: "T101 · copy 2 of T001".
+- Copies say so on both labels: "T101 · copy 2 of T001". This line and the number are never cut, only printed smaller.
+- A collection name that is too long becomes smaller, down to 75 %, and is then cut with "…". The fonts have Latin, Greek and Cyrillic letters. Any other character, such as a Chinese one or most emoji, is printed as "□"; the preview shows the same.
+- Nothing is printed within 4.3 mm of the edge of the paper, because most printers cannot. On labels that touch the edge, the content moves inward.
+- The test print has the outline of every label, marks with millimetres and a line of 100 mm to check the scale.
 
 ## Notifications
 

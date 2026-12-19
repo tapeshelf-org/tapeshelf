@@ -1,12 +1,17 @@
 # Dependencies
 
-What tapeshelf uses from others. Only the scripts of the user interface and shoutrrr are listed so far; task `tapeshelf-qft.9` adds the rest.
+What tapeshelf uses from others. Only the scripts of the user interface, shoutrrr and what the labels need are listed so far; task `tapeshelf-qft.9` adds the rest.
 
 | Name | Version | Licence | How it is used | In the image | Checked |
 | --- | --- | --- | --- | --- | --- |
 | [htmx](https://github.com/bigskysoftware/htmx) | 4.0.2, npm package `htmx.org` | 0BSD (Zero-Clause BSD), text in `internal/web/static/htmax-LICENSE.txt` | `htmax.min.js` on every page: htmx and eleven extensions, of which only `hx-sse` is turned on. `make lint` also runs the upgrade check of the package | `internal/web/static/htmax.min.js`, embedded in the binary | 2026-12-19 |
 | [SortableJS](https://github.com/SortableJS/Sortable) | 1.15.7, npm package `sortablejs` | MIT, text in `internal/web/static/sortable-LICENSE.txt` | dragging in `ui.SortableList` | `internal/web/static/sortable.min.js`, embedded in the binary | 2026-12-19 |
 | [shoutrrr](https://github.com/nicholas-fedor/shoutrrr) | 0.18.0, the fork of nicholas-fedor | MIT | `internal/notify` sends to ntfy and to the services in `TAPESHELF_NOTIFY_URLS` | compiled into the binary, with `paho.golang`, `gorilla/websocket`, `go-colorable`, `go-isatty` and `golang.org/x/net`, `sys` and `term` | 2026-12-19 |
+| [gopdf](https://github.com/signintech/gopdf) | 0.39.1 | MIT | `internal/label` writes the PDF and reads the widths of the fonts | compiled into the binary, with `phpdave11/gofpdi` (MIT) and `pkg/errors` 0.8.1 (BSD-2-Clause) | 2026-12-19 |
+| [barcode](https://github.com/boombuler/barcode) | 1.1.1 | MIT | `internal/label` gets the modules of QR codes from its package `qr` | compiled into the binary; it has no dependencies | 2026-12-19 |
+| [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | 0.43.0 | BSD-3-Clause | `internal/label` joins letters and accents with `unicode/norm` | compiled into the binary | 2026-12-19 |
+| [Inter](https://github.com/rsms/inter) | 4.1, `Inter-Regular.ttf` and `Inter-Bold.ttf` | OFL-1.1, text in `internal/label/fonts/Inter-LICENSE.txt` | the words on labels | `internal/label/fonts`, embedded in the binary; a PDF has only the letters that it uses | 2026-12-19 |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | 2.304, `JetBrainsMono-SemiBold.ttf` | OFL-1.1, text in `internal/label/fonts/JetBrainsMono-LICENSE.txt` | the numbers on labels | as Inter | 2026-12-19 |
 
 ## shoutrrr
 
@@ -15,6 +20,12 @@ What tapeshelf uses from others. Only the scripts of the user interface and shou
 - This version cannot be cancelled, puts URLs with tokens into its errors, and follows redirects. `internal/notify` gives it an HTTP transport that takes care of that, and shows none of its errors. Versions from 0.22 on can be cancelled; look at what is still needed when you upgrade.
 - Two services do not use that transport: `smtp://` and `mqtt://` among the extra URLs. A message to them is given up after 15 seconds, but its connection can stay until the server closes it. There is never more than one for each URL.
 - Email in `TAPESHELF_SMTP_URL` does not use shoutrrr. Its `smtp` service has no time limit after it is connected, sends without encryption when the server offers none, and sends no `Message-ID`.
+
+## gopdf and the fonts of the labels
+
+- gopdf 0.40.0 came out on the day of this check and changes nothing that labels use, so we stay on the version before it.
+- gopdf cannot read the compressed WOFF2 files of the user interface, so the same fonts are there a second time as TTF, 1.1 MB in all. They are unchanged files from the release archives of the two projects. Upgrade them together with `internal/web/static/fonts`; a browser test fails when the widths differ.
+- Its constant `PageSizeA4` is rounded to 595 × 842 points. `internal/label` sets the exact size.
 
 ## Vendored files
 

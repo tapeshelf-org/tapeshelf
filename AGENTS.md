@@ -158,6 +158,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
 | `internal/eventstream` | what `/events` and `/api/v1/events` share: continuing after `Last-Event-ID`, heartbeats, the check of access, slow clients, the end of the server |
 | `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind and a list of drives for tests |
+| `internal/label` | lays out labels for cartridges and cases on A4 sheets; one list of shapes becomes the SVG of the preview and the PDF. Its package comment says how, `code39.go` has the geometry of the barcode |
 | `internal/storage` | what is mounted under the storage folder, how fast it reads, the advice about it, and the folder tree. Its package comment says how it deals with a share that does not answer and with symbolic links |
 | `internal/notify` | sends a message through ntfy, by email or to a service of shoutrrr; `explain.go` has a sentence for each kind of failure; `notifytest/` records messages in tests. See "Notifications" |
 | `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
@@ -204,7 +205,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/plan` | packing items into volumes, thresholds (pure functions) |
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
-| `internal/label` | one layout function that produces SVG and PDF |
 | `internal/notify` | also quiet hours and the weekly summary |
 | `internal/web/...` | the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
 | `test/` | `e2e/` (whole jobs on the fake drive), `vm/` (mhvtl) |
