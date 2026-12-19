@@ -117,7 +117,7 @@ func check(op string, r Response) error {
 			return &Error{Op: op, Kind: kind, Sense: &s}
 		}
 	}
-	if kind, text := hostError(r.Host); kind != nil {
+	if text, kind := hostError(r.Host); kind != nil {
 		return &Error{Op: op, Kind: kind, Detail: text}
 	}
 	// The low four bits are the status; older kernels put a suggestion into the
@@ -149,22 +149,22 @@ func check(op string, r Response) error {
 
 // hostError explains a host_status, the DID_* codes of Linux ([LTFS] lists them
 // in linux/sg/sg_scsi_tape.h).
-func hostError(h uint16) (kind error, text string) {
+func hostError(h uint16) (text string, kind error) {
 	switch h {
 	case 0x00:
-		return nil, ""
+		return "", nil
 	case 0x01:
-		return ErrNoDevice, "host status 01h (no connection)"
+		return "host status 01h (no connection)", ErrNoDevice
 	case 0x02:
-		return ErrBusy, "host status 02h (bus busy)"
+		return "host status 02h (bus busy)", ErrBusy
 	case 0x03:
-		return ErrTimeout, "host status 03h (timeout)"
+		return "host status 03h (timeout)", ErrTimeout
 	case 0x04:
-		return ErrNoDevice, "host status 04h (bad target)"
+		return "host status 04h (bad target)", ErrNoDevice
 	case 0x08:
-		return ErrTransport, "host status 08h (bus reset)"
+		return "host status 08h (bus reset)", ErrTransport
 	case 0x11:
-		return ErrReserved, "host status 11h (reservation conflict)"
+		return "host status 11h (reservation conflict)", ErrReserved
 	}
-	return ErrTransport, fmt.Sprintf("host status %02Xh", h)
+	return fmt.Sprintf("host status %02Xh", h), ErrTransport
 }

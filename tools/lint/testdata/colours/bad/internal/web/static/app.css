@@ -1,0 +1,5 @@
+.card {
+	color: #fff; background: var(--panel);
+	border: 1px solid #2E3542AA;
+	box-shadow: 0 0 2px rgb(0 0 0 / .6);
+}

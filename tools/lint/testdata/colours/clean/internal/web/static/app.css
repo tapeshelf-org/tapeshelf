@@ -1,0 +1,10 @@
+/* #0B0D11 in a mockup is --bg. */
+#add, a[href="#fff"] {
+	color: var(--accent);
+	background: color-mix(in srgb, var(--accent), transparent);
+	mask: url(icons.svg#bed);
+}
+
+@media (min-width: 1280px) {
+	#feed { color: currentColor; }
+}

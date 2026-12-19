@@ -1,4 +1,4 @@
-.PHONY: gen gen-check golden-update lint test build image run ci
+.PHONY: gen gen-check golden-update lint lint-tools lint-rules test build image run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
 
 # Runs tiers within the limits in test/budget.yml. The clock starts before the
@@ -7,6 +7,8 @@
 # its build.
 testbudget = @started=$$(date +%s); go build -buildvcs=false -o bin/testbudget ./tools/testbudget && \
 	exec ./bin/testbudget -started $$started
+
+lint = @go build -buildvcs=false -o bin/lint ./tools/lint && ./bin/lint
 
 build:
 	CGO_ENABLED=0 go build -o bin/tapeshelf ./cmd/tapeshelf
@@ -62,17 +64,19 @@ gen-check:
 golden-update: gen
 	UPDATE_GOLDEN=1 go test -count=1 ./internal/web/...
 
-# Hidden directories are skipped because .claude/worktrees holds other checkouts.
+# gofmt, templ fmt, go vet, staticcheck, the htmx upgrade check and the rules of
+# tools/lint, all at the same time. "Lint rules" in AGENTS.md explains them. The
+# htmx check is skipped when npm is missing.
 lint:
-	@unformatted=$$(find . -path './.*' -prune -o -name '*.go' -exec gofmt -l {} +) || exit 1; \
-	if [ -n "$$unformatted" ]; then \
-		echo "These files need gofmt -w:" >&2; \
-		echo "$$unformatted" >&2; \
-		exit 1; \
-	fi
-	go vet ./...
-	@# The product runs on Linux, so check the files that other systems skip.
-	GOOS=linux go vet ./...
+	$(lint)
+
+# The two parts of `make lint` that `make ci` runs as tiers of their own, so that
+# the report shows the time of each. Here the htmx check is not skipped.
+lint-tools:
+	$(lint) -require-npm tools
+
+lint-rules:
+	$(lint) rules
 
 # The same tests as in the gating suite, but with the test cache.
 test:

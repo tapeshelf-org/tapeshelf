@@ -1,0 +1,8 @@
+package jobs
+
+// A template must not contain style="…", as this comment does.
+templ Page(style string) {
+	<!-- <div style="width: 50%"></div> -->
+	<label class={ "style", style } data-style="compact">The old style="…" is gone.</label>
+	<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2"></svg>
+}

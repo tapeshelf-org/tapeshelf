@@ -1,0 +1,14 @@
+package jobs
+
+import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+
+templ RunningCard(vm RunningVM) {
+	if vm.Idle {
+		<section id="jobs-running-card" hx-get={ vm.URL } hx-trigger="every 5s">Nothing runs.</section>
+	} else {
+		<section id={ vm.ID } hx-swap-oob="true">
+			@ui.ActionBtn(ui.Action{Label: "Pause", Post: vm.PauseURL, Target: "#jobs-running-card"})
+			<p>Attributes such as hx-get="…" are text here.</p>
+		</section>
+	}
+}

@@ -1,0 +1,7 @@
+{
+  "description": "Pins the htmx version whose upgrade check `make lint` runs. Nothing else uses npm. To upgrade: npm install --prefix tools/htmx --package-lock-only --save-exact htmx.org@X.Y.Z",
+  "private": true,
+  "dependencies": {
+    "htmx.org": "4.0.2"
+  }
+}

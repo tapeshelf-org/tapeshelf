@@ -3,6 +3,7 @@ module github.com/mikolajmikolajczyk/tapeshelf
 go 1.26.0
 
 require (
+	github.com/a-h/parse v0.0.42
 	github.com/a-h/templ v0.3.1118
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	go.yaml.in/yaml/v4 v4.0.0

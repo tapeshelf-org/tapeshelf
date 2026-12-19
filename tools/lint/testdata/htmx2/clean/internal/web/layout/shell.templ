@@ -1,0 +1,9 @@
+package layout
+
+// sse-swap and htmx:afterSwap were htmx 2.
+templ Shell() {
+	<body hx-sse:connect="/events" hx-swap:inherited="none">
+		<div hx-ignore hx-trigger="htmx:after:swap from:body" hx-on:htmx:after:viewTransition="draw()"></div>
+		{ children... }
+	</body>
+}

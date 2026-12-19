@@ -1,0 +1,26 @@
+package jobs
+
+import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+
+templ RunningCard(vm RunningVM) {
+	<section id="jobs-running-card">
+		<button hx-post={ vm.PauseURL }>Pause</button>
+		@ui.Box() {
+			<form
+				id="jobs-form"
+				if vm.Busy {
+					hx-disabled-elt="this"
+				}
+			></form>
+		}
+	</section>
+}
+
+templ Row(vm RowVM) {
+	<li data-hx-get={ vm.URL }>{ vm.Title }</li>
+}
+
+templ Progress(vm RunningVM) {
+	<div id="jobs-progress" hx-sse:connect={ vm.Stream }></div>
+	<p { templ.Attributes{"hx-get": vm.URL}... }></p>
+}

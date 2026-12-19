@@ -17,3 +17,6 @@
 # Written by `make ci` and the extended tiers
 /test/budget-report.json
 /test/extended-report.json
+
+# The htmx upgrade check, installed by `make lint`
+/tools/htmx/node_modules/

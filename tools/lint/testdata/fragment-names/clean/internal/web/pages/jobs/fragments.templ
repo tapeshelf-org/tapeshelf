@@ -1,0 +1,30 @@
+package jobs
+
+import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+
+// The two branches are one fragment in two states.
+templ Queue(vm QueueVM) {
+	if vm.Empty {
+		<section id="jobs-queue">Nothing waits.</section>
+	} else {
+		<section id="jobs-queue">
+			<input id="name"/>
+		</section>
+	}
+}
+
+// LazySection has the name of the fragment that takes its place.
+templ Later(vm QueueVM) {
+	@ui.LazySection(ui.LazyProps{ID: "jobs-queue", URL: vm.URL})
+	<div>
+		<input id="name"/>
+	</div>
+}
+
+templ Row(id string) {
+	<li id={ id }></li>
+}
+
+templ Drive(id string) {
+	<li id={ id }></li>
+}

@@ -28,13 +28,13 @@ The package map, conventions, forbidden list and anti-patterns are only in this 
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
 make run     # build, then serve on http://localhost:8420
 make test    # go test -race ./...
-make lint    # gofmt and go vet, also for Linux
+make lint    # formatting, go vet, staticcheck and the rules of this project
 make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
@@ -102,7 +102,8 @@ func TestRetriesEvery15Minutes(t *testing.T) {
 | Tier | Runs |
 | --- | --- |
 | `gen` | `make gen-check` |
-| `lint` | `make lint` |
+| `lint` | `make lint-tools`: the standard tools of `make lint` |
+| `rules` | `make lint-rules`: the rules of this project, the rest of `make lint` |
 | `unit` | unit and golden tests: every Go package that no other tier names |
 | `e2e` | `test/e2e`: whole jobs on the fake drive |
 | `browser` | `test/browser`: behaviour that needs a real browser |
@@ -128,7 +129,7 @@ A tier without tests prints "no checks yet" and does not claim to have passed.
 ### Adding to a tier
 
 - **A unit or golden test** needs nothing: the `unit` tier finds it.
-- **A lint rule** goes into `make lint`.
+- **A lint rule** goes into `tools/lint`; see "Lint rules" below.
 - **The first test of an empty tier:** put it in the tier's directory, or start the file with the tier's tag, such as `//go:build scale`. Then remove `no_checks_yet` from that tier in `test/budget.yml`; the run fails until you do. Without that line, the run also fails if the tier ever loses its tests.
 - **A tagged tier** runs the whole package that contains a tagged test, so give slow tests a package of their own. Write them as `Test` functions: benchmarks do not run.
 - **A new tier** is an entry in `test/budget.yml`, where the comments explain the fields, and a row in the tables above. An extended tier also needs a `test-<name>` target in the `Makefile`.
@@ -168,7 +169,9 @@ Packages are organised by domain, not by layer. These exist today:
 | `test/image` | the `image` tier: builds the production image and runs it with `compose.yml` |
 | `tools/scsiredact` | removes serial numbers and names from recorded SCSI commands before they become fixtures |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
-| `tools/sqlc`, `tools/templ` | separate modules without code that pin the versions of sqlc and templ for `make gen` |
+| `tools/lint` | `make lint`: runs the standard tools and the rules of this project |
+| `tools/sqlc`, `tools/templ`, `tools/staticcheck` | separate modules without code that pin the versions of sqlc and templ for `make gen`, and of staticcheck for `make lint` |
+| `tools/htmx` | pins the npm package with the htmx upgrade check for `make lint`; nothing else uses npm |
 
 These are planned. Create a package when the task that needs it arrives, with this name and purpose. `docs/implementation-plan.md`, "Repository layout", has the full tree.
 
@@ -185,7 +188,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/notify` | notifications, quiet hours, weekly summary |
 | `internal/web/...` | `sse/`, and the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
 | `test/` | `e2e/` (whole jobs on the fake drive), `browser/` (browser tests), `vm/` (mhvtl) |
-| `tools/lint` | custom lint rules |
 
 ### Import directions
 
@@ -199,6 +201,9 @@ web, api  →  app  →  domains  →  settings  →  store
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
 - Only `store` touches SQL. Rows from `store/gen` stay in `store`, `settings` and the domains.
 - `cmd/tapeshelf` wires everything together, so it may import any package. Nothing imports it.
+- Tests may import everything to the right, to set up what they test, and the packages under `test/`. Only `store/gen` stays forbidden under `web`.
+
+`make lint` checks this. `web` and `api` may use types and constants of a domain, because `app` returns them, but no functions. Packages on the same place, such as two domains, may import each other, and a package below another one, such as `tape/scsi`, has its place. A new package directly under `internal` or `internal/web` fails the check until somebody decides what it may import: add it to the package map and to `groups` in `tools/lint/imports.go`.
 
 ## Configuration
 
@@ -533,7 +538,7 @@ func TestPages(t *testing.T) {
 
 ## Conventions
 
-`make lint` checks only gofmt and `go vet` so far. Follow the rest by hand until the custom lint rules exist. Format templates with `go -C tools/templ tool templ fmt ../../internal/web`.
+"Lint rules" below says what `make lint` checks. Follow the rest by hand. Format templates with `go -C tools/templ tool templ fmt ../../internal/web`.
 
 - Templates get view models only (strings, ints, bools, URLs). No SQL, no `app` calls, no formatting in templates; formatting lives in `web/format`, wording in `web/copy`.
 - One fragment name in four places: element id, `<hx-partial>` target, templ component, `GET /<area>/frag/<name>`.
@@ -541,6 +546,34 @@ func TestPages(t *testing.T) {
 - Every web route is registered in `internal/web/routes.go` and has a builder in `internal/web/routes`.
 - htmx 4, not 2: attributes inherit only with `:inherited`; one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>`; 4xx/5xx responses are swapped, so errors are fragments.
 - CSS: `tokens.css` + one hand-written `app.css`.
+
+### Lint rules
+
+`make lint` reports everything in one run. It runs gofmt, `templ fmt`, `go vet`, [staticcheck](https://staticcheck.dev/docs/checks), the upgrade check of htmx and these rules of `tools/lint`:
+
+| Rule | Fails on |
+| --- | --- |
+| `imports` | an import against "Import directions", in Go files and templates; a function of a domain in `web` or `api`; a package without a place |
+| `sql` | a database driver, `database/sql` or a `.sql` file outside `internal/store`. `sql.ErrNoRows` and the `sql.Null…` types are allowed |
+| `package-names` | a package named `utils` or `helpers` |
+| `template-imports` | a `.templ` file that imports `web/format` or a package outside `web` |
+| `styles` | `style=`, a `<style>` element or a `css` block in a template; a third style sheet |
+| `colours` | a colour under `internal/web` outside `tokens.css`: in CSS, in an attribute such as `fill`, or as a string in Go and JavaScript |
+| `hx-attributes` | `hx-*` outside `ui/hx.templ`, `internal/web/layout`, `<hx-partial>` and fragment roots; `hx-sse:connect` outside `internal/web/layout` |
+| `htmx2` | `sse-swap`, `sse-connect`, `hx-disable` and camelCase event names such as `htmx:afterSwap` |
+| `fragment-names` | two components whose fragment roots have the same id |
+
+- A fragment root is the outermost element of a component, if it has an `id`. An `if` or a `switch` may be around it.
+- The rules do not look at `testdata`, at files that end in `.min.js`, or at colours in SVG files and tests.
+- The upgrade check finds more syntax of htmx 2 but misses attributes inside an `if` in a tag. `make lint` skips it when `npm`, Node.js or Python 3 is missing or the package cannot be installed; `make ci` fails then.
+- There is no comment that turns a rule off. If a rule is wrong, change the rule and its fixtures, in a change of its own.
+
+To add a rule:
+
+1. Write the convention into this file. A rule never checks something that is not written here.
+2. Add a function and an entry in `rules` in `tools/lint/rules.go`, with the heading in this file that explains it. The message says what is wrong and what to do instead. Use the parsed code in `tree`; matching text also finds comments.
+3. Add `tools/lint/testdata/<rule>/bad` with violations and `want.txt`, and `clean` with code that is similar but allowed.
+4. Add a row to the table above. Tests fail when the fixtures or the row are missing.
 
 ## Forbidden
 

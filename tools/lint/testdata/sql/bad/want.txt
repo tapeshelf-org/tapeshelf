@@ -1,0 +1,4 @@
+internal/catalog/catalog.go:6 is a database driver
+internal/catalog/catalog.go:9 sql.DB is used here
+internal/catalog/catalog.go:9 sql.Open is used here
+internal/catalog/schema.sql:1 this is SQL

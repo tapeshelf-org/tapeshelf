@@ -1,0 +1,7 @@
+internal/web/pages/jobs/page.templ:3 a css block
+internal/web/pages/jobs/page.templ:8 a <style> element
+internal/web/pages/jobs/page.templ:11 style= (here on <div>)
+internal/web/pages/jobs/page.templ:12 style= (here on <div>)
+internal/web/pages/jobs/page.templ:15 style= (here on <div>)
+internal/web/pages/jobs/page.templ:18 the attribute style
+internal/web/static/jobs.css:1 only two style sheets

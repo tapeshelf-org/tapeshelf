@@ -26,8 +26,11 @@ package: 90s
 gating:
   - name: gen
     command: [make, gen-check]
+  # Together these two are `make lint`.
   - name: lint
-    command: [make, lint]
+    command: [make, lint-tools]
+  - name: rules
+    command: [make, lint-rules]
   # Unit and golden tests.
   - name: unit
     packages: [./...]

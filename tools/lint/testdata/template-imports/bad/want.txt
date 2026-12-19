@@ -1,0 +1,4 @@
+internal/web/pages/jobs/page.templ:4 view models only
+internal/web/pages/jobs/page.templ:5 view models only
+internal/web/pages/jobs/page.templ:6 view models only
+internal/web/pages/jobs/page.templ:7 templates do not format

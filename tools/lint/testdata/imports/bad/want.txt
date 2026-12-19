@@ -1,0 +1,24 @@
+internal/api/api.go:5 web and api call only app
+internal/api/api.go:6 do not import each other
+internal/api/api.go:9 must not use queue.Start
+internal/app/app.go:4 rows from store/gen stay
+internal/app/app.go:5 only to the right
+internal/billing/billing.go:1 not in the package map
+internal/config/config.go:3 config imports no other package
+internal/events/events.go:3 events never imports
+internal/paging/paging.go:3 imports nothing from the chain
+internal/settings/settings.go:3 only to the right
+internal/store/store_linux.go:4 nothing imports cmd
+internal/store/store_linux.go:5 only to the right
+internal/tape/ltfs/drive.go:3 only to the right
+internal/web/pages/jobs/handler.go:6 do not import each other
+internal/web/pages/jobs/handler.go:8 web and api call only app
+internal/web/pages/jobs/handler.go:9 rows from store/gen stay
+internal/web/pages/jobs/handler.go:10 only tests may use it
+internal/web/pages/jobs/handler.go:11 not part of the application
+internal/web/pages/jobs/handler.go:14 must not use job.Start
+internal/web/pages/jobs/handler_test.go:3 rows from store/gen stay
+internal/web/pages/jobs/page.templ:3 web and api call only app
+internal/web/routes/routes.go:3 everything below internal/web uses it
+internal/web/ui/ui.go:3 primitives import nothing
+internal/web/widgets/widgets.go:1 not in the package map

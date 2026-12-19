@@ -1,0 +1,7 @@
+internal/web/pages/jobs/page.templ:4 the colour #F5A54A
+internal/web/pages/jobs/page.templ:5 the colour #0e1014
+internal/web/pages/jobs/vm.go:3 the colour #F5A54A
+internal/web/static/app.css:2 the colour #fff
+internal/web/static/app.css:3 the colour #2E3542AA
+internal/web/static/app.css:4 the colour rgb
+internal/web/static/photogrid.js:1 the colour '#E7EAEE'

@@ -1,0 +1,2 @@
+internal/web/pages/jobs/fragments.templ:8 QueueEmpty and Queue (internal/web/pages/jobs/fragments.templ:4) are both the fragment "jobs-queue"
+internal/web/pages/jobs/fragments.templ:12 Running and Running (internal/web/pages/home/fragments.templ:4) are both the fragment "jobs-running-card"

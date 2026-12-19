@@ -1,0 +1,15 @@
+package jobs
+
+import (
+	"strconv"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+)
+
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		<a href={ routes.Jobs() }>{ copy.Jobs }</a>
+		<progress max="100" value={ strconv.Itoa(vm.Pct) }></progress>
+	}
+}

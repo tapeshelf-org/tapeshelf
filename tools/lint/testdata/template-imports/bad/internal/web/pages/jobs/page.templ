@@ -1,0 +1,12 @@
+package jobs
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+)
+
+templ Page(j app.Job, s job.State, cfg config.Settings) {
+	<p>{ format.Bytes(j.Size) }</p>
+}

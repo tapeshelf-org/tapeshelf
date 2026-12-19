@@ -28,7 +28,7 @@ Reasons for the less obvious choices:
 - **RAW previews** extract the JPEG the file already contains. On a modest NAS CPU that is far cheaper than demosaicing; libvips RAW decoding is the fallback.
 - **Previews in a second SQLite file.** The catalog stays small and is cheap to copy to tape (`VACUUM INTO`, then zstd).
 - **gopdf, not go-pdf/fpdf**, because fpdf was archived in 2025.
-- **htmx 4.0.** Built-in morph swaps (no lost focus or scroll in tables and the photo grid), `fetch()` instead of XHR, explicit attribute inheritance (`:inherited`), `<hx-partial>` for multi-target updates, SSE via the `hx-sse` extension over `fetch` + `ReadableStream`. Watch out: on npm 4.0 is tagged `next` until early 2027, and coding agents know 2.x better. So AGENTS.md carries an htmx 4 cheat sheet, and CI runs `npx htmx.org@4 upgrade-check` on the templates to catch 2.x syntax (npm in CI only, never in the build).
+- **htmx 4.0.** Built-in morph swaps (no lost focus or scroll in tables and the photo grid), `fetch()` instead of XHR, explicit attribute inheritance (`:inherited`), `<hx-partial>` for multi-target updates, SSE via the `hx-sse` extension over `fetch` + `ReadableStream`. Watch out: on npm 4.0 is tagged `next` until early 2027, and coding agents know 2.x better. So AGENTS.md carries an htmx 4 cheat sheet, and CI runs the `upgrade-check` of the npm package `htmx.org`, pinned in `tools/htmx`, on the templates to catch 2.x syntax (npm in checks only, never in the build).
 - **One label layout function** produces both the on-screen SVG preview and the PDF, so they cannot drift.
 
 ## Alternatives considered
@@ -270,9 +270,9 @@ Agents produce consistent code when they have one example to copy and a CI that 
 - `store/gen` is imported under `web/`;
 - `format` is imported from a `.templ`;
 - two fragments share a name;
-- `htmx.org@4 upgrade-check` finds htmx 2 syntax.
+- the `upgrade-check` of htmx 4 finds htmx 2 syntax.
 
-The direction `web → app → domains → store` is enforced by depguard or a similar import rule.
+The direction `web → app → domains → store` is enforced by a rule in `tools/lint`. "Lint rules" in `AGENTS.md` lists all rules.
 
 ### Porting the 35 mockups
 

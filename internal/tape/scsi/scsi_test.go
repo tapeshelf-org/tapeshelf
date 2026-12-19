@@ -517,8 +517,10 @@ func TestErrors(t *testing.T) {
 		t.Errorf("error of the transport: %v", err)
 	}
 	d := New(&answer{})
-	if d.Close() != nil || d.Close() != nil {
-		t.Error("Close must work twice")
+	for range 2 {
+		if err := d.Close(); err != nil {
+			t.Errorf("Close must work twice: %v", err)
+		}
 	}
 	if err := d.TestUnitReady(); !errors.Is(err, ErrNoDevice) {
 		t.Errorf("after Close: %v", err)

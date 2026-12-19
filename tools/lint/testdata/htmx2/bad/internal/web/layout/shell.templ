@@ -1,0 +1,15 @@
+package layout
+
+templ Shell(busy bool) {
+	<body sse-connect="/events">
+		<div
+			if busy {
+				hx-disable
+			}
+			sse-swap="jobs"
+			hx-trigger="htmx:afterSwap from:body"
+		></div>
+		<p hx-on:htmx:beforeRequest="start()" hx-on::afterRequest="stop()"></p>
+		{ children... }
+	</body>
+}

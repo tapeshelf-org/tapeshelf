@@ -1,0 +1,20 @@
+package jobs
+
+css wide() {
+	width: 100%;
+}
+
+templ Page(pct string, busy bool) {
+	<style>
+		.card { width: 50%; }
+	</style>
+	<div style="width: 50%">fixed</div>
+	<div style={ "width: " + pct }>computed</div>
+	<div
+		if busy {
+			style="opacity: .5"
+		}
+	>
+		<p { templ.Attributes{"style": "margin: 0"}... }>spread</p>
+	</div>
+}

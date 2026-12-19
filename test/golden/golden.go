@@ -132,7 +132,7 @@ func (f *files) check(name, got string) error {
 	if string(want) == got {
 		return nil
 	}
-	return fmt.Errorf("the HTML differs from %s (- golden file, + rendered now)\n%s\nIf this change is intended, %s.",
+	return fmt.Errorf("the HTML differs from %s (- golden file, + rendered now)\n%s\nIf this change is intended, %s",
 		path, diff(string(want), got), updateHint)
 }
 
