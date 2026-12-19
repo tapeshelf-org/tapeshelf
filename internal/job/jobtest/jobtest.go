@@ -3,9 +3,12 @@
 package jobtest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing/synctest"
 	"time"
@@ -138,6 +141,37 @@ func (d *Drives) List() []drives.Drive {
 		list = append(list, drives.Drive{DriveInfo: info, Role: role, Job: d.users[info.Serial]})
 	}
 	return list
+}
+
+// Get is for a kind that asks about the tape in its own drive. The name of the stay is made
+// of everything that the registry looks at, so it changes at the same moments.
+func (d *Drives) Get(serial string) (drives.Drive, error) {
+	d.mu.Lock()
+	list, job, role := d.list, d.users[serial], d.roles[serial]
+	d.mu.Unlock()
+	i := slices.IndexFunc(list, func(one tape.Drive) bool { return one.Info().Serial == serial })
+	if i < 0 {
+		return drives.Drive{}, tape.ErrDriveGone
+	}
+	one := drives.Drive{DriveInfo: list[i].Info(), Role: cmp.Or(role, drives.RoleAll), Job: job, State: drives.StateIdle}
+	status, err := list[i].Status(context.Background())
+	switch {
+	case errors.Is(err, tape.ErrDriveGone):
+		one.State = drives.StateGone
+		return one, nil
+	case err != nil:
+		return one, err
+	case job != 0:
+		one.State = drives.StateBusy
+	}
+	one.Alerts, one.CleanedAt, one.Loads = status.Alerts, status.CleanedAt, status.Loads
+	if t := status.Tape; t != nil {
+		one.Loaded = &drives.Loaded{
+			Blank: t.Content == tape.ContentBlank, WriteProtected: t.WriteProtected, LTFS: t.Content == tape.ContentVolume, Foreign: t.Content != tape.ContentBlank,
+			Cartridge: *t, Stay: fmt.Sprint(status.Loads, t.Cartridge, t.Content, t.Volume.UUID, t.WriteProtected),
+		}
+	}
+	return one, nil
 }
 
 // find returns a drive if nobody uses it.

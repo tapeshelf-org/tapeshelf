@@ -53,3 +53,10 @@ INSERT INTO blank_tapes (id, count) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET
 -- Nothing changes if nobody has counted them, or if there should be none.
 -- name: TakeBlankTape :execrows
 UPDATE blank_tapes SET count = count - 1 WHERE count > 0;
+
+-- name: SetTapeErased :exec
+UPDATE tapes SET erased_at = ? WHERE id = ?;
+
+-- Nothing changes if nobody has counted them.
+-- name: ReturnBlankTape :execrows
+UPDATE blank_tapes SET count = min(count + 1, CAST(sqlc.arg(most) AS INTEGER));

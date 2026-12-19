@@ -105,6 +105,8 @@ type TapeOptions struct {
 	// Cleaning makes it a cleaning cartridge. The fields above except ID do not
 	// matter then.
 	Cleaning bool
+	// UsedUp is a cleaning cartridge that does not clean any more.
+	UsedUp bool
 }
 
 // AddTape puts a new tape on the shelf.
@@ -134,6 +136,9 @@ func (s *Shelf) AddTape(opts TapeOptions) (*Tape, error) {
 	}}
 	if opts.Cleaning {
 		t.meta = cartridge{Serial: t.meta.Serial, CleaningsLeft: newCleaningCartridge, Cleaning: true}
+		if opts.UsedUp {
+			t.meta.CleaningsLeft = 0
+		}
 	} else {
 		capacity, _ := opts.Generation.Native()
 		// A drive can be given an LTO-4 tape too; it is of no use to LTFS.

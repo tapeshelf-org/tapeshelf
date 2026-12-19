@@ -485,8 +485,9 @@ func TestFullTape(t *testing.T) {
 	if f, err := v.Stat(written[0]); err != nil || f.Position.Block == 0 {
 		t.Errorf("%+v, %v", f, err)
 	}
+	r.must(v.SetLabel("PS5 Vol. 3, full")) // the chip has room
 	r.must(v.Unmount())
-	if got := r.loadedTape(); got.Content != tape.ContentVolume {
+	if got := r.loadedTape(); got.Content != tape.ContentVolume || got.Label != "PS5 Vol. 3, full" {
 		t.Errorf("%+v", got)
 	}
 }

@@ -68,6 +68,12 @@ func (h *Handler) Snooze(w http.ResponseWriter, r *http.Request) {
 	h.live.Answer(w, r, runningCardID, err)
 }
 
+// Clean puts a cleaning before the queue of a drive.
+func (h *Handler) Clean(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.CleanDrive(r.Context(), r.PathValue("id"))
+	h.live.Answer(w, r, problemsID, err)
+}
+
 // Eject answers when the tape is out, which can take two minutes.
 func (h *Handler) Eject(w http.ResponseWriter, r *http.Request) {
 	err := h.app.EjectDrive(r.Context(), r.PathValue("id"))

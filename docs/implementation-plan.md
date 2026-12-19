@@ -86,7 +86,7 @@ Until then: only `internal/tape`, the lab and the code that starts the program m
 
 Every step and every written file is committed to SQLite only after an LTFS index sync. On start-up, jobs in `running` are reconciled: read the tape's index, compare with the catalog, resume from the last synced file.
 
-**Waiting for a human.** `wait_tape` is just a state. The worker polls the drive, reads the MAM and the LTFS volume UUID, and either proceeds or raises "wrong tape".
+**Waiting for a human.** `wait_tape` is just a state. The worker looks at what the registry knows about the drive, compares the cartridge number from the MAM and the LTFS volume UUID, and either proceeds, ejects the tape, or asks whether it may be erased. `internal/tape/blanktape` has the rules for blank tapes.
 
 **Live progress.** An in-process event bus feeds one SSE endpoint; htmx swaps fragments. The JSON API reads the same service layer and the same events.
 

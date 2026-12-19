@@ -325,7 +325,7 @@ func TestReport(t *testing.T) {
 		got := s.report()
 		for _, want := range []string{
 			`(?m)^job 1, drive_test "Test of the drive .*": paused on DRIVE1`,
-			`(?m)^  step format: \w+ \S+`,
+			`(?m)^  step format: running`,
 			`(?m)^  step finalize: pending`,
 			`(?m)^  \d\d:\d\d:\d\d \w+`, // a line of its log
 			`(?m)^DRIVE1: the application says idle`,

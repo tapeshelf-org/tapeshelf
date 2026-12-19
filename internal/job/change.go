@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -30,7 +31,8 @@ type change struct {
 	// committed is called after the transaction.
 	committed []func()
 
-	updated []int64 // the jobs for which JobUpdated is published
+	updated []int64        // the jobs for which JobUpdated is published
+	events  []events.Event // about problems
 	// leaving is the progress of a run that ends with this change.
 	leaving *events.Progress
 }
@@ -63,6 +65,9 @@ func (e *Engine) change(ctx context.Context, f func(*change) error) error {
 
 	for _, f := range c.committed {
 		f()
+	}
+	for _, event := range c.events {
+		e.bus.Publish(event)
 	}
 	for _, id := range c.updated {
 		// Done keeps a progress event from coming after this one.
@@ -108,7 +113,19 @@ func (c *change) to(j *gen.Job, state State) error {
 	}
 	j.State = string(state)
 	if state != Waiting {
+		// Nobody can answer the question any more, so nothing may ask it.
+		if w := waitOf(j); w != nil && w.Reason == ReasonDecision {
+			if err := c.dropQuestion(j.ID); err != nil {
+				return err
+			}
+		}
 		j.Wait = nil
+	}
+	if state != Waiting && state != Stopped {
+		j.Problem = nil
+	}
+	if err := c.closeProblems(j); err != nil {
+		return err
 	}
 	if state == Stopped || state.Finished() {
 		j.HoldsDrive = 0
@@ -126,6 +143,20 @@ func (c *change) to(j *gen.Job, state State) error {
 		}
 	}
 	return c.save(j)
+}
+
+// closeProblems ends every problem of a job for which it does not wait any more. So a late
+// answer never reaches a job that does something else by now.
+func (c *change) closeProblems(j *gen.Job) error {
+	keep := int64(0)
+	if j.Problem != nil {
+		keep = *j.Problem
+	}
+	closed, err := problem.CloseOfJob(c.ctx, c.q, j.ID, keep, c.now)
+	for _, id := range closed {
+		c.events = append(c.events, events.ProblemResolved{Problem: id})
+	}
+	return err
 }
 
 // ended gives up what is kept for a job, also by its kind.

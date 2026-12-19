@@ -142,8 +142,9 @@ func (r *rig) interrupt(i int, slug, how string) {
 	// Help until the job has ended.
 	var second *fake.Tape
 	j := r.follow(id, func(j *job.Job) bool {
-		if j.State == job.Waiting && j.Wait.Reason == job.ReasonBlankTape && second == nil {
-			// A tape whose format was interrupted is not blank, so nobody may format it.
+		if j.State == job.Waiting && j.Wait.Reason == job.ReasonDecision && second == nil {
+			// A tape whose format was interrupted is not blank, so the job asks.
+			r.must(r.drive.Eject())
 			second = r.blank()
 			r.insert(second)
 		}

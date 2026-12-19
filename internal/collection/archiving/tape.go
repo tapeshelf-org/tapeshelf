@@ -16,28 +16,32 @@ import (
 
 // This file decides whether the tape in the drive is the right one.
 
-// waitForBlank asks for a blank tape. why says what was wrong with the one in the drive, if
-// there was one; it must be ejected then.
-func (w *work) waitForBlank(why string, wrong *tape.Tape) job.Outcome {
-	generation := w.drive.Info().Generation
-	wait := job.Wait{Reason: job.ReasonBlankTape, Generation: generation}
-	if wrong != nil {
-		wait.WrongTape = wrong.KnownAs()
-		why += " It was ejected, and nothing was written to it."
+// becomes is the number that the next blank tape gets, or "" if nobody knows it.
+func (w *work) becomes() string {
+	if w.c.Cartridge != "" { // the number is used up
+		return ""
 	}
-	becomes := ""
-	if w.c.Cartridge == "" { // otherwise the number is used up
-		becomes = " It becomes " + w.c.Tape + "."
+	return w.c.Tape
+}
+
+// numberOf returns the number of a tape in the library, or "". It is only for a text, so an
+// error does not matter.
+func (w *work) numberOf(t *tape.Tape) string {
+	if t.Volume.UUID == "" {
+		return ""
 	}
-	w.run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert a blank %s tape.%s", why, generation.Printed(), becomes)))
-	return job.WaitFor(wait)
+	numbers, err := w.Library.Numbers(context.Background(), []string{t.Volume.UUID})
+	if err != nil {
+		w.Log.Error("cannot find out the number of a tape", "err", err)
+	}
+	return numbers[t.Volume.UUID]
 }
 
 // waitForOwn asks for the tape of the job.
 func (w *work) waitForOwn(why string, wrong *tape.Tape) job.Outcome {
 	wait := job.Wait{Reason: job.ReasonTape, Tape: w.c.Tape}
 	if wrong != nil {
-		wait.WrongTape = wrong.KnownAs()
+		wait.WrongTape, wait.WrongNumber = wrong.KnownAs(), w.numberOf(wrong)
 		why += " It was ejected, and nothing was written to it."
 	}
 	w.run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert the tape %s.", why, w.c.Tape)))

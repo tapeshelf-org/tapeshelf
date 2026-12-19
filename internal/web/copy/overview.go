@@ -159,6 +159,7 @@ const (
 	OverviewWriting     = "Writing"
 	OverviewReadingBack = "Reading back"
 	OverviewFinishing   = "Finishing"
+	OverviewCleaning    = "Cleaning"
 
 	OverviewThenReadBack = ", then read-back"
 	OverviewNothingToAdd = "Nothing to add"

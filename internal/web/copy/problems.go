@@ -3,16 +3,18 @@ package copy
 // The page for a job that needs a tape. Somebody reads it next to the drive, often on a
 // phone, so each sentence says what is there or what to do.
 const (
-	InsertTape      = "Insert a tape"
-	InsertExample   = "An example from a few minutes later: the job before this one is done."
-	InsertWhich     = "This page says which tape the job needs, and what happens if you insert another one."
-	InsertNothing   = "There is nothing to insert now"
-	InsertNotYet    = "Not yet"
-	InsertOwn       = "Insert the tape of this job"
-	InsertAnyBlank  = "Insert a blank tape"
-	InsertCleaning  = "Insert a cleaning cartridge"
-	InsertDecision  = "This tape belongs to another program"
-	InsertBackToJob = "Go to this job on the page Jobs"
+	InsertTape       = "Insert a tape"
+	InsertExample    = "An example from a few minutes later: the job before this one is done."
+	InsertWhich      = "This page says which tape the job needs, and what happens if you insert another one."
+	InsertNothing    = "There is nothing to insert now"
+	InsertNotYet     = "Not yet"
+	InsertOwn        = "Insert the tape of this job"
+	InsertAnyBlank   = "Insert a blank tape"
+	InsertCleaning   = "Insert a cleaning cartridge"
+	InsertDecision   = "This tape belongs to another program"
+	InsertGivenUp    = "This is a tape that you have given up"
+	InsertOtherShelf = "This tape belongs to another catalog"
+	InsertBackToJob  = "Go to this job on the page Jobs"
 )
 
 // InsertNamed has the number of a tape, and InsertBlank a generation.
@@ -127,7 +129,7 @@ func WrongGeneration(generation string) string {
 	return "This drive cannot write " + generation + " tapes."
 }
 
-// The question about the tape of another program.
+// The question about a tape that is not blank.
 const (
 	EraseFoundName   = "Name of the tape"
 	EraseFoundFiles  = "What LTFS finds on it"
@@ -137,9 +139,32 @@ const (
 	EraseWord        = "ERASE"
 	EraseButton      = "Erase this tape and use it"
 	EraseUnreadable  = "nothing that LTFS can read"
-	EraseNotRead     = "an LTFS volume, and nobody has looked into it yet"
 	EraseStaysAsItIs = "The tape stays as it is until you decide."
+
+	EraseFoundArchive = "Written by tapeshelf as"
+	EraseFoundOnly    = "Files that exist nowhere else"
+
+	EraseForeignNote = "It may hold data that exists nowhere else."
+	EraseOther       = "tapeshelf has written that tape, but it is not in your catalog."
+	EraseOtherNote   = "It belongs to another tapeshelf, or to a catalog that was lost. If it was yours, do not erase it: the catalog can be recovered from it."
+	EraseGivenUpNote = "You have given it up, so it can be used again."
 )
+
+// EraseGivenUp has the number of a tape and its condition, such as "destroyed".
+func EraseGivenUp(tape, condition string) string {
+	return "That's " + tape + ", which is marked as " + condition + "."
+}
+
+// EraseArchive has the number of a tape, its collection, and the number of the volume or "".
+func EraseArchive(tape, collection, volume string) string {
+	if collection != "" {
+		tape += ", " + collection
+	}
+	if volume != "" {
+		tape += " Vol. " + volume
+	}
+	return tape
+}
 
 // What happens with each kind of tape.
 const (
@@ -285,7 +310,8 @@ func ProblemAmount(files, bytes string) string { return files + ", " + bytes }
 // What to do with a drive that asks for cleaning.
 const (
 	ProblemDirtyText = "When no job is using the drive, eject the tape and insert an LTO Universal cleaning cartridge. " +
-		"The drive cleans itself in a few minutes and ejects the cartridge, and then this is over."
+		"The drive cleans itself in a few minutes and ejects the cartridge, and then this is over. " +
+		"If jobs wait in the queue, “Clean the drive first” goes before them: it ejects the tape and asks for the cartridge."
 	ProblemDirtyExpired = "The last cleaning cartridge was used up and has not cleaned the drive. Take another one."
 )
 
@@ -310,6 +336,7 @@ const (
 	ProblemClean         = "Clean the drive first"
 	ProblemRebuild       = "Rebuild the tape"
 	ProblemCheckAgain    = "Check again"
+	ProblemLookAtTape    = "Look at the tape"
 )
 
 func ProblemContinue(tape string) string { return "Continue · insert " + tape }

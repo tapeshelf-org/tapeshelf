@@ -8,7 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -205,6 +207,9 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, id int64, sights m
 		}
 		run = w.newRun(ctx, j, step, drive)
 		run.Wait = waited
+		if waited != nil && waited.Outage != nil {
+			run.outage = *waited.Outage
+		}
 		return nil
 	})
 	if err != nil {
@@ -264,7 +269,12 @@ func (w *worker) call(ctx context.Context, kind Kind, run *Run, resuming bool) (
 	if errors.Is(err, tape.ErrDriveGone) {
 		// Somebody will switch it on again. A night of writing must not be lost.
 		w.log.WarnContext(ctx, "the drive was gone during a job, which waits for it", "job", run.ID, "drive", w.serial, "err", err)
-		out, err = WaitFor(Wait{Reason: ReasonDrive}), nil
+		outage := run.gone()
+		out, err = WaitFor(Wait{Reason: ReasonDrive, Outage: &outage}), nil
+		if outage.Times >= maxOutages {
+			out = Stop(fmt.Sprintf("The drive was gone %d times at the same place of the job, and came back each time. Nothing that counts is lost. "+
+				"Look at the cable and the power of the drive, and at the log of the server. Then resume the job.", outage.Times), 0)
+		}
 		out.interrupted = true
 	}
 	return out, err
@@ -392,6 +402,19 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 	}
 	if (state == Waiting || state == Stopped) && out.problem != 0 {
 		j.Problem = &out.problem
+	}
+	if out.opens != nil && (state == Waiting && how == waits || state == Stopped) {
+		id, err := problem.Open(c.ctx, c.q, j.ID, *out.opens, c.now)
+		if err != nil {
+			return "", nil, err
+		}
+		j.Problem = &id
+		if state == Waiting {
+			wait := waitOf(j)
+			wait.Problem = id
+			setWait(j, wait)
+		}
+		c.events = append(c.events, events.ProblemOpened{Problem: id})
 	}
 	return state, step, c.to(j, state)
 }

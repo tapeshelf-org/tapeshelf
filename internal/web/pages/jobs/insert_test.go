@@ -13,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
@@ -32,7 +33,7 @@ func sampleRequest(t *testing.T, s fixture.Scenario, id int64) app.TapeRequest {
 func waitsFor(t *testing.T, change func(r *app.TapeRequest)) app.TapeRequest {
 	t.Helper()
 	r := sampleRequest(t, fixture.FreshInstall, 2)
-	r.CanErase, r.Example, r.Notified, r.Blank = false, false, nil, nil
+	r.Example, r.Notified, r.Blank = false, nil, nil
 	change(&r)
 	return r
 }
@@ -55,15 +56,28 @@ func inDrive(l drives.Loaded) func(r *app.TapeRequest) {
 
 var (
 	nothing = func(*library.Case) {}
-	foreign = drives.Loaded{Foreign: true, LTFS: true, Cartridge: tape.Tape{Generation: 5, Volume: tape.VolumeInfo{Name: "Old backups"}}}
+	foreign = drives.Loaded{Foreign: true, LTFS: true, Stay: "one", Cartridge: tape.Tape{Cartridge: "C1", Generation: 5, Volume: tape.VolumeInfo{Name: "Old backups"}}}
 )
 
-// asks makes the job ask about the tape in the drive.
-func asks(problem int64, l drives.Loaded) func(r *app.TapeRequest) {
+// asks makes the job ask about the tape in the drive, with a change of the question.
+func asks(l drives.Loaded, change func(q *blanktape.Question)) func(r *app.TapeRequest) {
 	return func(r *app.TapeRequest) {
-		r.Job.Wait = &job.Wait{Reason: job.ReasonDecision, Problem: problem}
+		r.Job.Wait, r.Job.Problem = &job.Wait{Reason: job.ReasonDecision, Otherwise: job.ReasonBlankTape, Problem: 6}, new(int64(6))
 		r.Drive.Loaded = &l
+		r.Erase = &blanktape.Question{Cartridge: l.Cartridge.Cartridge, Stay: l.Stay, Name: l.Cartridge.Volume.Name}
+		change(r.Erase)
 	}
+}
+
+func asIs(*blanktape.Question) {}
+
+// givenUp and another make the question about a tape that tapeshelf has written.
+func givenUp(q *blanktape.Question) {
+	q.Known = &blanktape.Known{Tape: "T004", Condition: library.Destroyed, OnlyFiles: 120, OnlyBytes: 3_000_000_000}
+	q.Archive = &blanktape.Archive{Tape: "T004", Collection: "PS4", Volume: 2, Copy: 1}
+}
+func another(q *blanktape.Question) {
+	q.Archive = &blanktape.Archive{Tape: "X012", Collection: "Films", Volume: 1, Copy: 1}
 }
 
 // requests are the states of the page, by the name of their golden file.
@@ -78,7 +92,7 @@ func requests(t *testing.T) map[string]app.TapeRequest {
 			r.Blank, r.Next = new(0), nil
 		}),
 		"ejected": waitsFor(t, func(r *app.TapeRequest) {
-			r.Job.Wait.WrongTape = "PS4"
+			r.Job.Wait.WrongTape, r.Job.Wait.WrongNumber = "PS4", "T004"
 			r.Job.Steps = []job.Step{{Name: job.StepFormat, State: job.StepRunning, Detail: insert}}
 		}),
 		"own":       waitsFor(t, wants(t, "T006", nothing)),
@@ -92,6 +106,12 @@ func requests(t *testing.T) map[string]app.TapeRequest {
 		}),
 		"skipped": waitsFor(t, func(r *app.TapeRequest) {
 			r.Job.HoldsDrive, r.Drive, r.Job.Wait.SnoozedUntil = false, nil, at(22, 30)
+		}),
+		"given-up":          waitsFor(t, asks(ours("T004"), givenUp)),
+		"another-tapeshelf": waitsFor(t, asks(foreign, another)),
+		"answered": waitsFor(t, func(r *app.TapeRequest) {
+			asks(foreign, asIs)(r)
+			r.Job.Problem, r.Erase, r.Job.Wait.Answer = nil, nil, "erase"
 		}),
 		"cleaning": waitsFor(t, func(r *app.TapeRequest) { r.Job.Wait = &job.Wait{Reason: job.ReasonCleaning} }),
 		"queued":   sampleRequest(t, fixture.Everyday, 59),
@@ -117,21 +137,24 @@ func TestInsertStates(t *testing.T) {
 		buttons string
 		kinds   int
 	}{
-		"mockup":     {"Insert a blank LTO-5 tape", "3 blank tapes on the shelf.", "Skip, run the next job, Remind me in 1 h", 6},
-		"foreign":    {"This tape belongs to another program", "Use this drive: LTO-5 · Ultrium 3000, serial number HU10427XJK.", "Skip, run the next job, Remind me in 1 h", 6},
-		"blank":      {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
-		"no-blank":   {"Insert a blank LTO-5 tape", "No blank tape is left", "Skip, run the next job, Remind me in 1 h", 6},
-		"ejected":    {"Insert a blank LTO-5 tape", "", "Skip, run the next job, Remind me in 1 h", 6},
-		"own":        {"Insert T006", "It is here (Home), in the case marked T006.", "Skip, run the next job, Remind me in 1 h", 7},
-		"elsewhere":  {"Insert T101", "It is at Family house, 102 km away, so somebody has to bring it first. Until it is here, you can skip", "Skip, run the next job, Remind me in 1 h", 7},
-		"on-the-way": {"Insert T101", "It is on the way to Home, and nobody has said yet that it has arrived. Until it is here, you can skip", "Skip, run the next job, Remind me in 1 h", 7},
-		"lost":       {"Insert T006", "It is marked as lost", "Skip, run the next job, Remind me in 1 h", 7},
-		"two-drives": {"Insert a blank LTO-5 tape", "serial number HU10427XJK", "Skip, run the next job, Remind me in 1 h", 6},
-		"skipped":    {"Insert a blank LTO-5 tape", "You will be reminded on Dec 18, 22:30. You have skipped this job", "Remind me in 1 h", 6},
-		"cleaning":   {"Insert a cleaning cartridge", "The job goes on by itself after it.", "Skip, run the next job, Remind me in 1 h", 0},
-		"queued":     {"Not yet", "waits for its turn", "", 0},
-		"running":    {"There is nothing to insert now", "working with the drive", "", 0},
-		"done":       {"There is nothing to insert now", "The job is over.", "", 0},
+		"mockup":            {"Insert a blank LTO-5 tape", "3 blank tapes on the shelf.", "Skip, run the next job, Remind me in 1 h", 6},
+		"foreign":           {"This tape belongs to another program", "Use this drive: LTO-5 · Ultrium 3000, serial number HU10427XJK.", "Skip, run the next job, Remind me in 1 h", 6},
+		"blank":             {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
+		"no-blank":          {"Insert a blank LTO-5 tape", "No blank tape is left", "Skip, run the next job, Remind me in 1 h", 6},
+		"ejected":           {"Insert a blank LTO-5 tape", "", "Skip, run the next job, Remind me in 1 h", 6},
+		"own":               {"Insert T006", "It is here (Home), in the case marked T006.", "Skip, run the next job, Remind me in 1 h", 7},
+		"elsewhere":         {"Insert T101", "It is at Family house, 102 km away, so somebody has to bring it first. Until it is here, you can skip", "Skip, run the next job, Remind me in 1 h", 7},
+		"on-the-way":        {"Insert T101", "It is on the way to Home, and nobody has said yet that it has arrived. Until it is here, you can skip", "Skip, run the next job, Remind me in 1 h", 7},
+		"lost":              {"Insert T006", "It is marked as lost", "Skip, run the next job, Remind me in 1 h", 7},
+		"two-drives":        {"Insert a blank LTO-5 tape", "serial number HU10427XJK", "Skip, run the next job, Remind me in 1 h", 6},
+		"skipped":           {"Insert a blank LTO-5 tape", "You will be reminded on Dec 18, 22:30. You have skipped this job", "Remind me in 1 h", 6},
+		"given-up":          {"This is a tape that you have given up", "Eject this one and insert a blank LTO-5 tape", "Skip, run the next job, Remind me in 1 h", 6},
+		"another-tapeshelf": {"This tape belongs to another catalog", "Eject this one and insert a blank LTO-5 tape", "Skip, run the next job, Remind me in 1 h", 6},
+		"answered":          {"There is nothing to insert now", "Your answer has arrived.", "", 0},
+		"cleaning":          {"Insert a cleaning cartridge", "The job goes on by itself after it.", "Skip, run the next job, Remind me in 1 h", 0},
+		"queued":            {"Not yet", "waits for its turn", "", 0},
+		"running":           {"There is nothing to insert now", "working with the drive", "", 0},
+		"done":              {"There is nothing to insert now", "The job is over.", "", 0},
 	} {
 		vm := newRequest(all[name], golden.Now)
 		var buttons []string
@@ -159,12 +182,23 @@ func TestInsertStates(t *testing.T) {
 	}
 }
 
-// What is in the drive, what tapeshelf does with it, and whether it can be erased: only
-// the tape of another program, and only as the answer to a question.
+// ours is a tape of the library.
+func ours(number string) drives.Loaded {
+	return drives.Loaded{Tape: number, LTFS: true, Stay: "one", Cartridge: tape.Tape{Cartridge: "C4", Generation: 5, Volume: tape.VolumeInfo{Name: "PS4 Vol. 2"}}}
+}
+
+// What is in the drive, what tapeshelf does with it, and whether it can be erased: only as
+// the answer to a question, and only the tape that the question is about.
 func TestWrongTapes(t *testing.T) {
-	ours := drives.Loaded{Tape: "T004", LTFS: true, Cartridge: tape.Tape{Generation: 5, Volume: tape.VolumeInfo{Name: "PS4 Vol. 2"}}}
-	both := ours
-	both.Foreign = true // it cannot be, and still nothing is erased
+	again, other := foreign, foreign
+	again.Stay = "two"
+	other.Cartridge.Cartridge = "C2"
+	instead := func(l drives.Loaded) func(r *app.TapeRequest) {
+		return func(r *app.TapeRequest) {
+			asks(foreign, asIs)(r)
+			r.Drive.Loaded = &l
+		}
+	}
 	for name, tt := range map[string]struct {
 		change func(r *app.TapeRequest)
 		title  string // "" for none
@@ -172,29 +206,33 @@ func TestWrongTapes(t *testing.T) {
 		eject  bool
 		erase  string
 	}{
-		"nothing":              {func(*app.TapeRequest) {}, "", "", false, ""},
-		"a blank one":          {inDrive(drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 5}}), "", "", false, ""},
-		"an own one":           {inDrive(ours), "That's T004, PS4 Vol. 2. It isn't blank.", "Nothing was written. It goes back into the case marked T004.", true, ""},
-		"an own one, asked":    {asks(6, ours), "", "", false, ""},
-		"both, asked":          {asks(6, both), "", "", false, ""},
-		"another program":      {inDrive(foreign), "That tape is not in your catalog, and it is not blank.", "may hold data that exists nowhere else", true, ""},
-		"another, asked":       {asks(6, foreign), "That tape is not in your catalog, and it is not blank.", "stays as it is until you decide", true, "/problems/6/resolve"},
-		"another, no question": {asks(0, foreign), "", "", false, ""},
-		"write-protected":      {inDrive(drives.Loaded{Blank: true, WriteProtected: true, Cartridge: tape.Tape{Generation: 5}}), "This tape is write-protected.", "red tab", true, ""},
-		"too new":              {inDrive(drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 7}}), "This drive cannot write LTO-7 tapes.", "Nothing was written.", true, ""},
+		"nothing":            {func(*app.TapeRequest) {}, "", "", false, ""},
+		"a blank one":        {inDrive(drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 5}}), "", "", false, ""},
+		"an own one":         {inDrive(ours("T004")), "That's T004, PS4 Vol. 2. It isn't blank.", "Nothing was written. It goes back into the case marked T004.", true, ""},
+		"an own one, asked":  {asks(ours("T004"), asIs), "That's T004, PS4 Vol. 2. It isn't blank.", "never writes over a tape from your catalog", true, ""},
+		"another own, asked": {asks(ours("T005"), givenUp), "That's T005, PS4 Vol. 2. It isn't blank.", "never writes over a tape from your catalog", true, ""},
+		"given up":           {asks(ours("T004"), givenUp), "That's T004, which is marked as destroyed.", "You have given it up", true, "/problems/6/resolve"},
+		"another tapeshelf":  {asks(foreign, another), "tapeshelf has written that tape, but it is not in your catalog.", "the catalog can be recovered from it", true, "/problems/6/resolve"},
+		"another program":    {inDrive(foreign), "That tape is not in your catalog, and it is not blank.", "may hold data that exists nowhere else", true, ""},
+		"another, asked":     {asks(foreign, asIs), "That tape is not in your catalog, and it is not blank.", "stays as it is until you decide", true, "/problems/6/resolve"},
+		"put in again":       {instead(again), "That tape is not in your catalog, and it is not blank.", "Nothing was written.", true, ""},
+		"exchanged":          {instead(other), "That tape is not in your catalog, and it is not blank.", "Nothing was written.", true, ""},
+		"write-protected":    {inDrive(drives.Loaded{Blank: true, WriteProtected: true, Cartridge: tape.Tape{Generation: 5}}), "This tape is write-protected.", "red tab", true, ""},
+		"too new":            {inDrive(drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 7}}), "This drive cannot write LTO-7 tapes.", "Nothing was written.", true, ""},
 		"blank for an own one": {func(r *app.TapeRequest) {
 			wants(t, "T006", nothing)(r)
 			inDrive(drives.Loaded{Blank: true})(r)
 		}, "That's a blank tape.", "Nothing was written.", true, ""},
 		"T004 for T006": {func(r *app.TapeRequest) {
 			wants(t, "T006", nothing)(r)
-			inDrive(ours)(r)
+			inDrive(ours("T004"))(r)
 		}, "That's T004, PS4 Vol. 2.", "Nothing was written.", true, ""},
 		"T006 for T006": {func(r *app.TapeRequest) {
 			wants(t, "T006", nothing)(r)
 			inDrive(drives.Loaded{Tape: "T006"})(r)
 		}, "", "", false, ""},
-		"ejected": {func(r *app.TapeRequest) { r.Job.Wait.WrongTape = "PS4" }, "That was “PS4”, not the right tape.", "It was ejected, and nothing was written to it.", false, ""},
+		"one of ours, ejected": {func(r *app.TapeRequest) { r.Job.Wait.WrongTape, r.Job.Wait.WrongNumber = "PS4 Vol. 2", "T004" }, "That's T004, PS4 Vol. 2.", "It was ejected, and nothing was written to it.", false, ""},
+		"ejected":              {func(r *app.TapeRequest) { r.Job.Wait.WrongTape = "PS4" }, "That was “PS4”, not the right tape.", "It was ejected, and nothing was written to it.", false, ""},
 	} {
 		vm := newRequest(waitsFor(t, tt.change), golden.Now)
 		if (vm.Wrong != nil) != (tt.title != "") {
@@ -232,7 +270,8 @@ func TestErasingNeedsAWord(t *testing.T) {
 		}
 	}
 	for name, r := range requests(t) {
-		if has := strings.Contains(html(t, Request(newRequest(r, golden.Now))), "ERASE\""); has != (name == "foreign") {
+		asked := name == "foreign" || name == "given-up" || name == "another-tapeshelf"
+		if has := strings.Contains(html(t, Request(newRequest(r, golden.Now))), "ERASE\""); has != asked {
 			t.Errorf("%s: the word can be typed: %t", name, has)
 		}
 	}
@@ -253,11 +292,11 @@ func TestKindsOfTapes(t *testing.T) {
 		kinds := newRequest(r, golden.Now).Kinds
 		return kinds[slices.IndexFunc(kinds, func(k TapeKindVM) bool { return k.Title == "Data from another program" })].Text
 	}
-	if got := text(requests(t)["blank"]); !strings.Contains(got, "ejected, nothing written") {
-		t.Errorf("without the question: %q", got)
+	if got := text(requests(t)["own"]); !strings.Contains(got, "ejected, nothing written") {
+		t.Errorf("for a tape with data: %q", got)
 	}
-	if got := text(requests(t)["mockup"]); !strings.Contains(got, "only if you type ERASE") {
-		t.Errorf("with the question: %q", got)
+	if got := text(requests(t)["blank"]); !strings.Contains(got, "only if you type ERASE") {
+		t.Errorf("for a blank tape: %q", got)
 	}
 	last := newRequest(requests(t)["blank"], golden.Now).Kinds
 	if got := last[len(last)-1].Title; got != "LTO-6 or newer" {

@@ -43,8 +43,10 @@ type App interface {
 	SkipJob(ctx context.Context, id int64) (*job.Job, error)
 	SnoozeJob(ctx context.Context, id int64, delay time.Duration) (*job.Job, error)
 	EjectDrive(ctx context.Context, serial string) error
+	CleanDrive(ctx context.Context, serial string) (*job.Job, error)
 
 	Problems(ctx context.Context) (app.Problems, error)
+	ResolveProblem(ctx context.Context, id int64, action, confirm string) (app.Problem, error)
 	ConfirmDeleted(ctx context.Context, path, version string) (scan.Status, error)
 }
 
@@ -83,7 +85,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	// A tape can arrive from a trip while somebody looks at the page.
 	live.AddFor(insertID, access.Read, h.request,
 		events.JobUpdated{}, events.QueueChanged{}, events.DriveUpdated{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{},
-		events.BlankTapesChanged{})
+		events.BlankTapesChanged{}, events.ProblemOpened{}, events.ProblemResolved{})
 	live.AddFor(insertSideID, access.Read, h.side, events.JobUpdated{}, events.DriveUpdated{})
 	// ScanProgress says that a scan has begun, which takes its questions away.
 	live.Add(problemsID, access.Read, h.problems,
@@ -192,7 +194,7 @@ func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 	h.live.Answer(w, r, queueID, err)
 }
 
-// jobID returns the number in the path.
+// jobID returns the number in the path, also that of a problem.
 func jobID(r *http.Request) int64 { return number(r.PathValue("id")) }
 
 // number returns 0 for what is none. No job has this number, so app says that the job

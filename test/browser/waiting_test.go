@@ -17,7 +17,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -27,8 +26,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
@@ -40,7 +42,6 @@ const problems = "#jobs-problems"
 type waitingSite struct {
 	t           *testing.T
 	url, movies string
-	announced   string // the address of the same with what is only announced
 	app         *app.App
 	jobs        *job.Engine
 	shelf       *fake.Shelf
@@ -82,7 +83,12 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	s.must(err)
 	current, err := settings.Open(t.Context(), cfg, st)
 	s.must(err)
-	s.app.UseLibrary(library.New(st, bus, current))
+	tapes := library.New(st, bus, current)
+	s.app.UseLibrary(tapes)
+	blank := blanktape.New(st, tapes, registry)
+	s.app.UseBlankTapes(blank)
+	s.jobs.Register(selftest.Name, selftest.New(registry, blank))
+	s.jobs.Register(cleaning.Name, cleaning.New(registry))
 	files := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
 	s.app.UseStorage(files, current.Get)
 	collections := collection.New(st, bus, files)
@@ -94,6 +100,8 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	})
 	s.app.UseScanner(scanner)
 
+	changes := bus.Subscribe()
+	defer changes.Close()
 	ctx, stop := context.WithCancel(context.Background())
 	ended := make(chan struct{}, 2)
 	for _, run := range []func(context.Context){registry.Run, scanner.Run} {
@@ -102,9 +110,10 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	t.Cleanup(func() { stop(); <-ended; <-ended })
 	s.must(s.jobs.Start(t.Context()))
 	t.Cleanup(s.jobs.Stop)
+	for found := false; !found; { // a test of the drive needs it
+		found = (<-changes.C).Event == events.DriveUpdated{Drive: "HU1"}
+	}
 	s.url = serve(t, behindGate(t, web.Routes(log, s.app, bus, nil)))
-	// The sample data uses the same pages, and shows buttons that have no endpoint yet.
-	s.announced = serve(t, behindGate(t, web.DemoRoutes(log, web.Demo{App: s.app, Now: time.Now, Refusal: fault.New(fault.Conflict, "This comes later.")})))
 	return s
 }
 
@@ -125,11 +134,12 @@ func (s *waitingSite) queue(title string, wait job.Wait) int64 {
 }
 
 // insert puts a tape with the volume of another program into the drive.
-func (s *waitingSite) insert() {
+func (s *waitingSite) insert() *fake.Tape {
 	s.t.Helper()
 	foreign, err := s.shelf.AddTape(fake.TapeOptions{Generation: 5, Content: tape.ContentVolume})
 	s.must(err)
 	s.must(s.drive.Insert(foreign))
+	return foreign
 }
 
 func (s *waitingSite) open(path string, width, height int) *page {
@@ -196,9 +206,11 @@ func TestInsertTapeByPhone(t *testing.T) {
 func TestEraseIsTyped(t *testing.T) {
 	t.Parallel()
 	s := openWaitingSite(t)
-	id := s.queue("Photos Vol. 2", job.Wait{Reason: job.ReasonDecision, Problem: 6})
-	s.insert()
-	p := openSized(t, s.announced+routes.JobInsertTape(id), 1440, 900)
+	j, err := s.jobs.Queue(t.Context(), selftest.Spec("HU1"))
+	s.must(err)
+	id := j.ID
+	foreign := s.insert()
+	p := s.open(routes.JobInsertTape(id), 1440, 900)
 	const word, send = `.insert-erase [name="confirm"]`, `.insert-erase [type="submit"]`
 	p.waitUntil("the page asks", `document.querySelector('`+word+`')`)
 	sent := `performance.getEntriesByType("resource").filter(e => e.name.includes("/problems/")).length`
@@ -217,14 +229,65 @@ func TestEraseIsTyped(t *testing.T) {
 		t.Errorf("after the update, the field has %q", got)
 	}
 
-	// The answer itself comes with tapeshelf-89u.8, so here it is refused.
-	p.expect("/problems/6/resolve: status 409")
+	if state := foreign.State(); state.Content != tape.ContentVolume || state.Volume.Name != "BACKUP" {
+		t.Fatalf("without the word, the tape is %+v", state)
+	}
+
 	p.do("go back to the field", chromedp.Focus(chromedp.CSS(word)))
 	p.press(kb.End + "SE" + kb.Enter)
-	p.waitUntil("the message is there", shows("main", "This comes later."))
+	p.waitUntil("the question is gone", `!document.querySelector(".insert-erase")`)
+	p.waitUntil("the job is over", shows(".insert-tape", "The job is over."))
 	if n := value[int](p, sent); n != 1 {
 		t.Errorf("with the word, the form was sent %d times", n)
 	}
+	if state := foreign.State(); state.Content != tape.ContentBlank {
+		t.Errorf("after the test, the tape is %+v", state)
+	}
+}
+
+// TestErasingAfterAnExchange has somebody who exchanges the tape while the word is in the
+// field. What was typed about the first tape is gone with it.
+func TestErasingAfterAnExchange(t *testing.T) {
+	t.Parallel()
+	s := openWaitingSite(t)
+	j, err := s.jobs.Queue(t.Context(), selftest.Spec("HU1"))
+	s.must(err)
+	first := s.insert()
+	p := s.open(routes.JobInsertTape(j.ID), 390, 844)
+	const word = `.insert-erase [name="confirm"]`
+	p.waitUntil("the page asks", `document.querySelector('`+word+`')`)
+	p.click(word)
+	p.press("ERASE")
+	form := value[string](p, `document.querySelector(".insert-erase").id`)
+	if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
+		t.Errorf("the page is %d px wide", wide)
+	}
+	s.must(s.drive.PullOut())
+	second := s.insert()
+	p.waitUntil("the page asks about the second tape", `document.querySelector(".insert-erase") && document.querySelector(".insert-erase").id !== "`+form+`"`)
+	if got := value[string](p, `document.querySelector('`+word+`').value`); got != "" {
+		t.Errorf("the field for the second tape has %q", got)
+	}
+	for _, tp := range []*fake.Tape{first, second} {
+		if tp.State().Content != tape.ContentVolume {
+			t.Errorf("the tape %s is %+v", tp.ID(), tp.State())
+		}
+	}
+}
+
+// TestCleanTheDriveFirst has the button on the card of a drive that asks for cleaning.
+func TestCleanTheDriveFirst(t *testing.T) {
+	t.Parallel()
+	s := openWaitingSite(t)
+	s.drive.RaiseAlert(tape.AlertCleanNow)
+	p := s.open(routes.Problems(), 390, 844)
+	p.waitUntil("the drive asks", shows(problems, "The drive asks for cleaning"))
+	p.click(button(routes.DriveClean("HU1")))
+	p.waitUntil("the job asks for the cartridge", shows(problems, "Waiting for a cleaning")+" && "+shows(problems, "Insert a cleaning cartridge."))
+	cleaner, err := s.shelf.AddTape(fake.TapeOptions{Cleaning: true})
+	s.must(err)
+	s.must(s.drive.Insert(cleaner))
+	p.waitUntil("nothing is open", shows(problems, "No problem is open"))
 }
 
 // TestProblemIsSolvedInAnotherTab empties a folder for real, and says so.

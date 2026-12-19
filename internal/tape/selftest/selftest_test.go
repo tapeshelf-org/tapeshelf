@@ -74,8 +74,8 @@ func TestADriveThatWorks(t *testing.T) {
 	})
 }
 
-// Whatever is not certainly blank and writable is ejected unchanged, and the job
-// goes on with the next tape.
+// Whatever is not certainly blank and writable is ejected unchanged, or stays unchanged
+// while the job asks about it. The job goes on with the next tape.
 func TestATapeThatIsNotBlank(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -84,10 +84,12 @@ func TestATapeThatIsNotBlank(t *testing.T) {
 		tape   fake.TapeOptions
 		answer func(*tape.Status)
 		wrong  string // Wait.WrongTape; "cartridge" for its number
+		asks   bool   // whether the tape may be erased
 		detail string
 	}{
-		{name: "another volume", tape: fake.TapeOptions{Content: tape.ContentVolume}, wrong: "BACKUP", detail: "The tape “BACKUP” is not blank."},
-		{name: "other data", tape: fake.TapeOptions{Content: tape.ContentOther}, wrong: "cartridge", detail: "is not blank."},
+		{name: "another volume", tape: fake.TapeOptions{Content: tape.ContentVolume}, asks: true, detail: "The tape “BACKUP” is not blank. It is not in the catalog. Type ERASE"},
+		{name: "other data", tape: fake.TapeOptions{Content: tape.ContentOther}, asks: true, detail: "is not blank. It is not in the catalog. Type ERASE"},
+		{name: "a write-protected volume", tape: fake.TapeOptions{Content: tape.ContentVolume, WriteProtected: true}, wrong: "BACKUP", detail: "The tape “BACKUP” is not blank, and it is write-protected."},
 		{name: "write-protected", tape: fake.TapeOptions{WriteProtected: true}, wrong: "cartridge", detail: "The tape is write-protected. Slide the red tab"},
 		{name: "too old to write", drive: 7, tape: fake.TapeOptions{Generation: 5}, wrong: "cartridge", detail: "This drive cannot write LTO-5 tapes."},
 		{name: "too new to read", tape: fake.TapeOptions{Generation: 6}, wrong: "cartridge", detail: "This drive cannot write LTO-6 tapes."},
@@ -125,14 +127,18 @@ func TestATapeThatIsNotBlank(t *testing.T) {
 						t.Errorf("the wrong tape is called %q", number)
 					}
 				}
-				if j.Wait.Reason != job.ReasonBlankTape || j.Wait.WrongTape != number {
+				reason, ends := job.ReasonBlankTape, "It was ejected, and nothing was written to it. Insert a blank LTO-"
+				if tt.asks {
+					reason, ends = job.ReasonDecision, "or insert a blank LTO-5 tape instead."
+				}
+				if j.Wait.Reason != reason || j.Wait.WrongTape != number || (j.Wait.Problem != 0) != tt.asks {
 					t.Errorf("the job waits for %+v", j.Wait)
 				}
 				detail := current(j).Detail
-				if !strings.Contains(detail, tt.detail) || !strings.Contains(detail, "It was ejected, and nothing was written to it. Insert a blank LTO-") {
+				if !strings.Contains(detail, tt.detail) || !strings.Contains(detail, ends) {
 					t.Errorf("the job says %q", detail)
 				}
-				if s := wrong.State(); !s.Ejected || r.print(wrong) != before {
+				if s := wrong.State(); s.Ejected == tt.asks || r.print(wrong) != before {
 					t.Errorf("the tape is %+v and was changed: %v", s, r.print(wrong) != before)
 				}
 
@@ -142,6 +148,9 @@ func TestATapeThatIsNotBlank(t *testing.T) {
 				}
 
 				r.drive.setAnswer(nil)
+				if tt.asks {
+					r.must(r.registry.Eject(t.Context(), serial))
+				}
 				r.insert(r.blank("right"))
 				r.until(id, "done")
 				if r.print(wrong) != before {
@@ -161,8 +170,10 @@ func TestTheTapeChangesRightBeforeTheFormat(t *testing.T) {
 		wrong  string
 		detail string
 	}{
-		{"a volume", func(tp *tape.Tape) { tp.Content, tp.Volume.Name = tape.ContentVolume, "T008" }, "T008",
-			"The tape “T008” is not blank. It was ejected, and nothing was written to it."},
+		{"it cannot be read any more", func(tp *tape.Tape) { tp.Content = tape.ContentUnknown }, "ejected",
+			"The drive cannot read this tape, so it may hold data. It was ejected, and nothing was written to it."},
+		// It would ask about the volume, but at the next look the tape is blank again.
+		{"a volume for a moment", func(tp *tape.Tape) { tp.Content, tp.Volume.Name = tape.ContentVolume, "T008" }, "", "The tape left the drive."},
 		// The job has stored the number of the first tape, so it must begin again.
 		{"another blank tape", func(tp *tape.Tape) { tp.Cartridge = "ANOTHER" }, "", "The tape was changed at this moment."},
 	}
@@ -187,7 +198,7 @@ func TestTheTapeChangesRightBeforeTheFormat(t *testing.T) {
 				r.insert(tp)
 				r.follow(id, func(j *job.Job) bool { return looks.Load() >= 3 && j.State != job.Running })
 				j := r.want(id, "waiting format:running write:pending verify:pending finalize:pending: "+tt.detail+" Insert a blank LTO-5 tape.")
-				if looks.Load() != 3 || r.drive.formats != 0 || r.print(tp) != before || j.Wait.WrongTape != tt.wrong {
+				if r.drive.formats != 0 || r.print(tp) != before || (j.Wait.WrongTape != "") != (tt.wrong != "") {
 					t.Errorf("after %d looks and %d formats, the job waits for %+v", looks.Load(), r.drive.formats, j.Wait)
 				}
 			})
@@ -278,10 +289,10 @@ func TestCancel(t *testing.T) {
 
 				left, erases := r.print(tp), r.drive.erases
 				id = r.queue()
-				if j := r.until(id, "waiting"); !strings.Contains(current(j).Detail, "is not blank. It was ejected, and nothing was written to it.") {
+				if j := r.until(id, "waiting"); j.Wait.Reason != job.ReasonDecision || !strings.Contains(current(j).Detail, "is not blank. It is not in the catalog. Type ERASE") {
 					t.Errorf("the next test says %q", current(j).Detail)
 				}
-				r.insert(r.blank("another"))
+				r.swap(r.blank("another"))
 				r.until(id, "done")
 				if r.print(tp) != left || r.drive.erases != erases+1 {
 					t.Error("the next test has changed the tape of the first one")
@@ -517,9 +528,9 @@ func (r *rig) interrupt(i int, after time.Duration, how string, foreign bool) st
 	// Help until the job has ended.
 	second := (*fake.Tape)(nil)
 	j := r.follow(id, func(j *job.Job) bool {
-		if j.State == job.Waiting && j.Wait.Reason == job.ReasonBlankTape && second == nil && tp.State().Ejected {
+		if j.State == job.Waiting && j.Wait.Reason == job.ReasonDecision && second == nil {
 			second = r.blank("")
-			r.insert(second)
+			r.swap(second)
 		}
 		return j.State.Finished()
 	})
@@ -535,7 +546,7 @@ func (r *rig) interrupt(i int, after time.Duration, how string, foreign bool) st
 	case !foreign && j.State == job.Done && second == nil && content == tape.ContentBlank:
 		return "done"
 	case !foreign && j.State == job.Done && second != nil && where == "format" && content == tape.ContentOther:
-		if !strings.Contains(r.lines(id), "was interrupted, so it is not blank any more. "+toBlank) {
+		if !strings.Contains(r.lines(id), "was interrupted, so it is not blank any more.") {
 			t.Errorf("the log does not say that the first tape is not blank:\n%s", r.lines(id))
 		}
 		return "done with another tape"
@@ -629,9 +640,14 @@ func (r *rig) interruptAfter(i int, how, inside string) {
 
 	told := "" // when the job has ejected the other tape
 	j := r.follow(id, func(j *job.Job) bool {
-		if j.State == job.Waiting && inside == anotherTape && told == "" && foreign.State().Ejected {
+		switch {
+		case j.State != job.Waiting || inside != anotherTape || told != "":
+		case foreign.State().Ejected:
 			told = current(j).Detail
 			r.insert(own)
+		case j.Wait.Reason == job.ReasonDecision:
+			told = current(j).Detail
+			r.swap(own)
 		}
 		return j.State.Finished()
 	})
@@ -649,7 +665,7 @@ func (r *rig) interruptAfter(i int, how, inside string) {
 	case inside == itsCartridge:
 		fine = j.State == job.Failed && strings.Contains(detail, "so tapeshelf has left it as it is")
 	default:
-		fine = j.State == job.Done && strings.Contains(told, "ejected, and nothing was written to it. Insert ")
+		fine = j.State == job.Done && (strings.Contains(told, "ejected, and nothing was written to it. Insert ") || strings.Contains(told, "Type ERASE"))
 	}
 	if !fine {
 		t.Errorf("%s after %s, then %s: the job says %q, and is %s\n%s", how, at, inside, told, summary(j), r.lines(id))
@@ -790,7 +806,7 @@ func TestTheTapeLeavesTheDrive(t *testing.T) {
 				r.insert(tp)
 				if step == "format" {
 					time.Sleep(time.Minute)
-					r.insert(r.blank("another"))
+					r.swap(r.blank("another"))
 				}
 				r.until(id, "done")
 			})
@@ -823,7 +839,7 @@ func TestAJobThatIsNotPossible(t *testing.T) {
 		drives.RoleReadOnly:   "The drive HU1 is only for reading, and the test writes to a tape. Change its role first.",
 		drives.RoleNewVolumes: "",
 	} {
-		k := New(oneDrive{tape.DriveInfo{Serial: "HU1"}, role})
+		k := New(oneDrive{tape.DriveInfo{Serial: "HU1"}, role}, nil)
 		_, err := k.Describe(t.Context(), Spec("HU1").Params)
 		if got := fmt.Sprint(err); err != nil && got != want || err == nil && want != "" {
 			t.Errorf("with the role %q: %v, want %q", role, err, want)

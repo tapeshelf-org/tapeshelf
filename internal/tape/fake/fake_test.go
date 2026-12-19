@@ -250,9 +250,10 @@ func TestCleaning(t *testing.T) {
 		wantError(t, "Load", d.Load(t.Context()), tape.ErrNoTape)
 
 		// A used up cartridge does not clean.
-		must(t, cleaner.change(func() { cleaner.meta.CleaningsLeft = 0 }))
+		old, err := s.AddTape(TapeOptions{Cleaning: true, UsedUp: true})
+		must(t, err)
 		d.RaiseAlert(tape.AlertCleanPeriodic)
-		must(t, d.Insert(cleaner))
+		must(t, d.Insert(old))
 		wantError(t, "Load", d.Load(t.Context()), tape.ErrNoTape)
 		if got := fmt.Sprint(status(t, d).Alerts); got != "[21 22]" {
 			t.Errorf("alerts = %v, want 21 and 22", got)

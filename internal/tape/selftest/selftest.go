@@ -19,6 +19,10 @@
 // says so. The price is that some interruptions leave a tape that is not blank,
 // and that only a person can decide to erase it.
 //
+// The step format gets its blank tape from the package blanktape, as every job does. That
+// one asks the user about a tape with data, so it also erases what an earlier test has left
+// behind, if somebody types ERASE.
+//
 // # Interruptions
 //
 // Every step looks at the tape first and can be repeated from its beginning, so
@@ -47,6 +51,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -78,12 +83,15 @@ type Drives interface {
 }
 
 // Kind implements job.Kind.
-type Kind struct{ drives Drives }
+type Kind struct {
+	drives Drives
+	blank  *blanktape.Finder
+}
 
 var _ job.Kind = (*Kind)(nil)
 
 // New returns the kind. Register it as Name.
-func New(d Drives) *Kind { return &Kind{d} }
+func New(d Drives, blank *blanktape.Finder) *Kind { return &Kind{d, blank} }
 
 type params struct {
 	Drive string `json:"drive"` // serial number
@@ -172,7 +180,10 @@ func (c *checkpoint) has(t *tape.Tape) bool {
 }
 
 // Look implements job.Kind.
-func (k *Kind) Look(_ context.Context, r job.Record, drive tape.DriveInfo, status tape.Status) (job.Sight, error) {
+func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, status tape.Status) (job.Sight, error) {
+	if r.Wait.Reason != job.ReasonTape {
+		return k.blank.Look(ctx, *r.Wait, drive, status)
+	}
 	if status.Tape == nil {
 		return job.NotYet, nil
 	}
@@ -180,11 +191,7 @@ func (k *Kind) Look(_ context.Context, r job.Record, drive tape.DriveInfo, statu
 	if err := r.Load(&c); err != nil {
 		return job.NotYet, err
 	}
-	fits := tape.Unfit(status.Tape, drive) == ""
-	if r.Wait.Reason == job.ReasonTape {
-		fits = status.Tape.Cartridge == c.Cartridge && !status.Tape.WriteProtected
-	}
-	if fits {
+	if status.Tape.Cartridge == c.Cartridge && !status.Tape.WriteProtected {
 		return job.Right, nil
 	}
 	return job.Wrong, nil // Step ejects it and says why
@@ -199,7 +206,7 @@ func (k *Kind) Cleanup(context.Context, job.Record) error { return nil }
 // Step implements job.Kind. It never asks for a pause: a step is over in a few
 // minutes, and the engine pauses between two steps.
 func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
-	t := &test{run: run, drive: run.Drive()}
+	t := &test{run: run, drive: run.Drive(), blank: k.blank}
 	if err := run.Load(&t.c); err != nil {
 		return job.Outcome{}, err
 	}
@@ -225,6 +232,7 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 type test struct {
 	run   *job.Run
 	drive tape.Drive
+	blank *blanktape.Finder
 	c     checkpoint
 	// changed means that this call may have changed the tape.
 	changed bool
@@ -256,7 +264,7 @@ func (t *test) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 	case errors.Is(err, tape.ErrNoTape), errors.Is(err, tape.ErrWrongTape):
 		// The tape left the drive during the step.
 		if formatting {
-			return t.waitForBlank("The tape left the drive.", nil), nil
+			return blanktape.Wait(t.run, "The tape left the drive.", nil, ""), nil
 		}
 		return t.waitForOwn("The tape left the drive."), nil
 	case errors.Is(err, tape.ErrMedia), errors.Is(err, tape.ErrNoSpace):
@@ -272,40 +280,11 @@ func failure(cause error, message string) error {
 	return f
 }
 
-// waitForBlank asks for a blank tape. why says what was wrong with the one in the
-// drive, if there was one.
-func (t *test) waitForBlank(why string, wrong *tape.Tape) job.Outcome {
-	generation := t.drive.Info().Generation
-	wait := job.Wait{Reason: job.ReasonBlankTape, Generation: generation}
-	if wrong != nil {
-		wait.WrongTape = wrong.KnownAs()
-		why += " It was ejected, and nothing was written to it."
-	}
-	t.run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert a blank %s tape.", why, generation.Printed())))
-	return job.WaitFor(wait)
-}
-
 // waitForOwn asks for the tape that the job has formatted.
 func (t *test) waitForOwn(why string) job.Outcome {
 	t.run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert the tape of this test again; its cartridge has the number %s. "+
 		"If you cancel the test instead, that tape is not blank.", why, t.c.Cartridge)))
 	return job.WaitFor(job.Wait{Reason: job.ReasonTape})
-}
-
-// blank returns the tape in the drive if the job may format it. Otherwise it
-// ejects the tape, and the outcome says what the job waits for.
-func (t *test) blank(ctx context.Context) (*tape.Tape, job.Outcome, error) {
-	in, err := tape.Inside(ctx, t.drive)
-	if err != nil {
-		return nil, job.Outcome{}, err
-	}
-	if in == nil {
-		return nil, t.waitForBlank("", nil), nil
-	}
-	if why := tape.Unfit(in, t.drive.Info()); why != "" {
-		return nil, t.waitForBlank(why, in), t.drive.Eject()
-	}
-	return in, job.Outcome{}, nil
 }
 
 func (t *test) format(ctx context.Context) (job.Outcome, error) {
@@ -317,14 +296,14 @@ func (t *test) format(ctx context.Context) (job.Outcome, error) {
 		// The last call has formatted it and could not store that.
 		return t.formatted(in)
 	}
-	if in != nil && in.Cartridge == t.c.Cartridge && in.Content == tape.ContentOther {
+	if in != nil && in.Cartridge == t.c.Cartridge && in.Content == tape.ContentOther && !blanktape.Answered(t.run) {
 		// It looks like the last call, but another program may have used the tape
 		// since. Nobody can tell, so it is like every tape that is not blank.
-		if err := t.run.Log("Formatting the tape with the cartridge number %s was interrupted, so it is not blank any more. %s", in.Cartridge, toBlank); err != nil {
+		if err := t.run.Log("Formatting the tape with the cartridge number %s was interrupted, so it is not blank any more.", in.Cartridge); err != nil {
 			return job.Outcome{}, err
 		}
 	}
-	in, out, err := t.blank(ctx)
+	in, out, err := t.blank.Find(ctx, t.run, "")
 	if in == nil {
 		return out, err
 	}
@@ -340,17 +319,17 @@ func (t *test) format(ctx context.Context) (job.Outcome, error) {
 	}
 	// Storing that took a moment, and somebody could have pressed the button of the
 	// drive. So this is the check that counts. Format makes one more.
-	again, out, err := t.blank(ctx)
+	again, out, err := t.blank.Find(ctx, t.run, "")
 	if again == nil {
 		return out, err
 	}
 	if again.Cartridge != in.Cartridge {
-		return t.waitForBlank("The tape was changed at this moment.", nil), nil
+		return blanktape.Wait(t.run, "The tape was changed at this moment.", nil, ""), nil
 	}
 	t.changed = true
 	err = t.drive.Format(ctx, tape.FormatOptions{Name: t.c.volumeName(), Barcode: fmt.Sprintf("TEST00L%d", int(in.Generation))})
 	if errors.Is(err, tape.ErrNotBlank) {
-		return t.waitForBlank("The drive has found data on the tape.", in), t.drive.Eject()
+		return blanktape.Wait(t.run, "The drive has found data on the tape. It was ejected, and nothing was written to it.", &blanktape.Ejected{Tape: in}, ""), t.drive.Eject()
 	}
 	if err != nil {
 		return job.Outcome{}, err

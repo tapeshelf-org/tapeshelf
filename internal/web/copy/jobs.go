@@ -65,6 +65,7 @@ const (
 	JobFindSource    = "A folder on the NAS cannot be read. The job goes on by itself when it is back."
 	JobCleanDrive    = "Insert a cleaning cartridge. The job goes on by itself after it."
 	JobDecide        = "The job cannot decide by itself how to go on."
+	JobAnswered      = "Your answer has arrived. The job goes on in a moment."
 )
 
 // JobInsertTape has the number of a tape.
@@ -137,6 +138,7 @@ const (
 	JobWrite    = "Write to the tape"
 	JobVerify   = "Read back and compare sha256"
 	JobFinalize = "Finish"
+	JobClean    = "Clean the drive"
 )
 
 func JobWriteTo(tape string) string { return "Write to " + tape }

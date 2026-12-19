@@ -749,12 +749,15 @@ func (v *mountedVolume) syncByRemount() error {
 }
 
 // SetLabel implements tape.Volume. The chip can be written only when LTFS has left the
-// drive, so Unmount does that.
+// drive, so Unmount does that. A tape that is too full for another change of the index still
+// takes it, because the chip is no part of the tape.
 func (v *mountedVolume) SetLabel(text string) error {
-	if err := v.begin(true); err != nil {
+	switch err := v.begin(true); {
+	case err == nil:
+		defer v.end()
+	case err != errFrozen:
 		return err
 	}
-	defer v.end()
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.label = new(text)

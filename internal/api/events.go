@@ -112,6 +112,10 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 	case events.DriveUpdated:
 		d, err := a.app.Drive(e.Drive)
 		return toDrive(d), err
+	case events.ProblemOpened:
+		return a.problemResource(ctx, e.Problem)
+	case events.ProblemResolved:
+		return a.problemResource(ctx, e.Problem)
 	case events.ScanProgress, events.ScanDone:
 		s, err := a.app.Scan(ctx)
 		return toScanStatus(s), err
@@ -120,6 +124,14 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 		return toCatalogStatus(s), err
 	}
 	return nil, nil
+}
+
+func (a *API) problemResource(ctx context.Context, id int64) (any, error) {
+	p, err := a.app.Problem(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return toProblem(p), nil
 }
 
 func (a *API) jobResource(ctx context.Context, id int64) (any, error) {

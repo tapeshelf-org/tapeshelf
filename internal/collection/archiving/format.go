@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -116,20 +117,30 @@ func (w *work) nothing(planned *collection.Planned) (job.Outcome, error) {
 	return job.End(job.StepFinalize), w.run.SetTapes()
 }
 
-// blank returns the tape in the drive if the job may format it. Otherwise it ejects the
-// tape, and the outcome says what the job waits for.
-func (w *work) blank(ctx context.Context) (*tape.Tape, job.Outcome, error) {
-	in, err := tape.Inside(ctx, w.drive)
-	if err != nil {
-		return nil, job.Outcome{}, err
+// needless returns an outcome if the job does not need a blank tape any more. It can have
+// waited for weeks for this one.
+func (w *work) needless(ctx context.Context, in *tape.Tape) (*job.Outcome, error) {
+	if why, err := w.missing(ctx); why != "" || err != nil {
+		return new(job.Stop(why, 0)), err
 	}
-	if in == nil {
-		return nil, w.waitForBlank("", nil), nil
+	planned, v, err := w.next(ctx, w.p, w.tapes(in))
+	if err != nil || v != nil || planned.Collection.State == collection.Stopped {
+		return nil, err
 	}
-	if why := tape.Unfit(in, w.drive.Info()); why != "" {
-		return nil, w.waitForBlank(why, in), w.drive.Eject()
+	out, err := w.nothing(planned)
+	return &out, err
+}
+
+func value(out *job.Outcome) job.Outcome {
+	if out == nil {
+		return job.Outcome{}
 	}
-	return in, job.Outcome{}, nil
+	return *out
+}
+
+// ejected ejects a tape that the job must not format after all, and asks for another one.
+func (w *work) ejected(why string, in *tape.Tape) (job.Outcome, error) {
+	return blanktape.Wait(w.run, why+" It was ejected, and nothing was written to it.", &blanktape.Ejected{Tape: in, Number: w.numberOf(in)}, w.becomes()), w.drive.Eject()
 }
 
 func (w *work) format(ctx context.Context) (job.Outcome, error) {
@@ -148,26 +159,28 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 				return w.formatted(ctx)
 			}
 		case tape.ContentOther:
+			if blanktape.Answered(w.run) {
+				break
+			}
 			// It looks like the last call, but another program may have used the tape since.
 			// Nobody can tell, so it is like every tape that is not blank.
-			if err := w.run.Log("Formatting the tape with the cartridge number %s was interrupted, so it is not blank any more. To use it again, insert it when a job asks for a blank tape, and type ERASE.", in.Cartridge); err != nil {
+			if err := w.run.Log("Formatting the tape with the cartridge number %s was interrupted, so it is not blank any more.", in.Cartridge); err != nil {
 				return job.Outcome{}, err
 			}
 		}
 	}
-	in, out, err := w.blank(ctx)
+	if blanktape.Answered(w.run) {
+		// Nothing is erased for a job that does not need the tape any more.
+		if out, err := w.needless(ctx, in); out != nil || err != nil {
+			return value(out), err
+		}
+	}
+	in, out, err := w.Blank.Find(ctx, w.run, w.becomes())
 	if in == nil {
 		return out, err
 	}
-
-	// The job can have waited for weeks for this tape.
-	if why, err := w.missing(ctx); why != "" || err != nil {
-		return job.Stop(why, 0), err
-	}
-	if planned, v, err := w.next(ctx, w.p, w.tapes(in)); err != nil {
-		return job.Outcome{}, err
-	} else if v == nil && planned.Collection.State != collection.Stopped {
-		return w.nothing(planned) // and the tape stays blank
+	if out, err := w.needless(ctx, in); out != nil || err != nil {
+		return value(out), err // and the tape stays blank
 	}
 
 	// The number is stored before it is on a tape, so no other tape ever gets it.
@@ -186,7 +199,7 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 	})
 	if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.Conflict && stopped == nil {
 		// The catalog counts on this cartridge, although it is blank.
-		return w.waitForBlank(f.Message, in), w.drive.Eject()
+		return w.ejected(f.Message, in)
 	}
 	if err != nil {
 		return job.Outcome{}, err
@@ -200,17 +213,17 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 	}
 	// Storing that took a moment, and somebody could have pressed the button of the drive.
 	// So this is the check that counts. Format makes one more.
-	again, out, err := w.blank(ctx)
+	again, out, err := w.Blank.Find(ctx, w.run, w.becomes())
 	if again == nil {
 		return out, err
 	}
 	if again.Cartridge != in.Cartridge {
-		return w.waitForBlank("The tape was changed at this moment.", nil), nil
+		return blanktape.Wait(w.run, "The tape was changed at this moment.", nil, w.becomes()), nil
 	}
 	// This also writes the name into the chip of the cartridge.
 	err = w.drive.Format(ctx, tape.FormatOptions{Name: begun.Name, Barcode: begun.Barcode})
 	if errors.Is(err, tape.ErrNotBlank) || errors.Is(err, tape.ErrWriteProtected) {
-		return w.waitForBlank("The drive has found data on the tape, or it is write-protected.", in), w.drive.Eject()
+		return w.ejected("The drive has found data on the tape, or it is write-protected.", in)
 	}
 	if err != nil {
 		return job.Outcome{}, err

@@ -321,6 +321,18 @@ type PrintedLabel struct {
 	Kind   string
 }
 
+type Problem struct {
+	ID         int64
+	Kind       string
+	Job        *int64
+	Tape       string
+	Drive      string
+	Facts      string
+	OpenedAt   int64
+	ResolvedAt *int64
+	Action     string
+}
+
 type Scan struct {
 	ID         int64
 	StartedAt  int64
@@ -389,6 +401,7 @@ type Tape struct {
 	Note          string
 	Version       int64
 	PlacedAt      *int64
+	ErasedAt      *int64
 }
 
 type TapeFile struct {

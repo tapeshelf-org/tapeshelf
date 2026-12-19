@@ -101,8 +101,8 @@ func TestProblemCards(t *testing.T) {
 		{real(t)[2], card{"A folder is empty, and not everything from it is on tape", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "Safe on tape: 88 files. Not on tape: 2 files, 10 GB.", "Look again, Show the files /collections/movies/files, I deleted them?"}},
 		{real(t)[3], card{"A folder is gone, and not everything from it is on tape", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "Nothing from it is on tape yet: 1 file, 5.0 GB.", "Look again, Show the files /collections/movies/files, I deleted them?"}},
 		{real(t)[4], card{"A folder can't be reached", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "does not answer. Check the server or the disk from which it comes. The files that tapeshelf knows", "Look again"}},
-		{real(t)[5], card{"The drive asks for cleaning", "HP Ultrium 5-SCSI · HU10427XJK", ui.BoxWarn, "insert an LTO Universal cleaning cartridge", ""}},
-		{dirty(20, 22), card{"The drive asks for cleaning", "HP Ultrium 5-SCSI · HU10427XJK", ui.BoxWarn, "was used up and has not cleaned the drive. Take another one. When no job", ""}},
+		{real(t)[5], card{"The drive asks for cleaning", "HP Ultrium 5-SCSI · HU10427XJK", ui.BoxWarn, "insert an LTO Universal cleaning cartridge", "Clean the drive first"}},
+		{dirty(20, 22), card{"The drive asks for cleaning", "HP Ultrium 5-SCSI · HU10427XJK", ui.BoxWarn, "was used up and has not cleaned the drive. Take another one. When no job", "Clean the drive first"}},
 		{changed, card{"A folder has changed during the scan", "scan, Dec 18, 03:04", ui.BoxWarn, "", "Look again"}},
 		{folder("/storage/x", scan.Forbidden, nil), card{"A folder could not be scanned", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "", "Look again"}},
 	} {

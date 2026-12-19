@@ -39,6 +39,13 @@ func (h *Handler) problemNote(ctx context.Context) (templ.Component, error) {
 
 // The actions.
 
+// Resolve answers a problem. The form that erases a tape sends the word that somebody has
+// typed, and app checks it.
+func (h *Handler) Resolve(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.ResolveProblem(r.Context(), jobID(r), r.FormValue("action"), r.FormValue("confirm"))
+	h.live.Answer(w, r, problemsID, err)
+}
+
 // ConfirmDeleted is "I deleted them". The form has the version that the user has seen, so
 // app refuses it if there is something else now.
 func (h *Handler) ConfirmDeleted(w http.ResponseWriter, r *http.Request) {

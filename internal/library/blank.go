@@ -15,7 +15,8 @@ import (
 // for all generations. It has every tape on which tapeshelf has written nothing, also one
 // that is in a drive already. The moment in which such a tape becomes one of the library is
 // Formatted, which takes it out of the number. So nobody has to count it twice, or to
-// remember to take it off.
+// remember to take it off. A tape of the library that the user lets tapeshelf erase comes
+// back into the number; see Erase.
 
 // maxBlank is far more than anybody has. It catches a slip of the finger.
 const maxBlank = 9999

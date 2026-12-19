@@ -8,6 +8,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 )
 
@@ -32,6 +33,7 @@ func (a *App) QueueJob(ctx context.Context, spec job.Spec) (*job.Job, error) {
 		}
 		spec.AddedBy = caller.Name
 	}
+	spec.First = spec.First || spec.Kind == cleaning.Name // the same as with its own endpoint
 	return a.jobs.Queue(ctx, spec)
 }
 

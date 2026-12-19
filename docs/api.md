@@ -95,7 +95,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `collection.updated` | `Collection`, as in `GET /collections` |
 | `scan.progress`, `scan.done` | `ScanStatus` |
 | `previews.progress` | `CatalogStatus`, when the work on the previews begins and ends, and at most once a second in between |
-| `problem.opened`, `problem.resolved` | `Problem` |
+| `problem.opened`, `problem.resolved` | `Problem` (resolved also means that the question went away without an answer; then `action` is empty) |
 | `trip.updated` | `Trip` (somebody has changed or packed it, or a tape on it has arrived; not for a proposal, which changes with its tapes) |
 | `catalog.backed_up` | `CatalogStatus` (a backup has ended, also one that failed) |
 | `setup.updated` | `SetupState` (also after a change of the plan) |
@@ -270,9 +270,9 @@ type Job struct {
     ID int; Kind string // write|snapshot|copy|check|restore|rebuild|migrate|load_previews|catalog_rebuild|drive_test|clean
     Title string; Collection string; Tapes []string; Drive string
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
-    Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, snoozed_until}
+    Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, snoozed_until}
     Position int; AddedBy string; Automatic bool
-    Steps    []JobStep // {name: plan|format|read|write|verify|finalize, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, rate_bytes_per_second}
+    Steps    []JobStep // {name: plan|format|read|write|verify|finalize|clean, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, rate_bytes_per_second}
     Progress *Progress // {done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total}
     Problem *int; CreatedAt time.Time; StartedAt, FinishedAt, ScheduledAt *time.Time
 }
@@ -340,10 +340,20 @@ type ChangedFile struct {
     OnTapes []OnTape  // {version, tape, copy_number, condition, written_at, verified}
 }
 type Problem struct {
-    ID int; Kind string // power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty
-    Job *int; Tape string; Message string
-    Actions []string // the verbs accepted by /problems/{id}/resolve
+    ID int; Kind string // erase|power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty
+    Job *int; Tape, Drive string; Message string
+    Actions []string // the verbs accepted by /problems/{id}/resolve; empty when it is resolved
+    Action string    // the answer; "" if there was none
     OpenedAt time.Time; ResolvedAt *time.Time
+    Erase *EraseQuestion // only for the kind erase
+}
+type EraseQuestion struct { // the tape that would be erased
+    Name, Cartridge, Generation string
+    Files, SizeBytes *int // null if LTFS cannot read the tape
+    Folders []string      // the first ones at the top of it
+    Tapeshelf bool; Number, Collection string // if a tapeshelf has written it, this one or another one
+    State string          // "destroyed" | "retired" if it was in this library, or ""
+    OnlyFiles, OnlyBytes int // what exists nowhere else, as far as this catalog knows
 }
 
 type CatalogStatus struct {
@@ -686,15 +696,22 @@ How drives work:
 - `GET /drives` lists every drive that was ever connected, also one that is `gone`.
 - The first drive gets the role `all`. One that is connected later is `new`, has the role `""` and gets no jobs until it is adopted.
 - `eject` answers when the tape is out, which can take two minutes. If you stop waiting, the drive goes on, and `drive.updated` tells you the result. Without a tape it does nothing.
+- `clean` adds a job before all others in the queue, with the one step `clean`. It ejects the tape that is in the drive, waits with the reason `cleaning`, and is done when the drive has counted the cleaning. It is the same as `POST /jobs` with `kind: "clean"` and `drive`. It is `drive_busy` while a job holds the drive, also one that waits or is paused, and `conflict` while another cleaning of the drive is not done; `details.job` names that job. A cleaning cartridge also works without it, at any time when no job uses the drive.
 - `eject` is `drive_busy` while a job uses the drive, with the job in `details.job`, and while another `eject` runs. It is allowed while a job only waits for a tape. A drive that is gone, or that has not answered for three minutes, is `no_drive`.
 
 How a drive test works (`POST /drives/{id}/test`, the same as `POST /jobs` with `kind: "drive_test"` and `drive`, the serial number):
 
 - Steps: `format` waits for a blank tape and formats it, `write` writes 2 GB that cannot be compressed, `verify` mounts the tape again and compares the sha256, `finalize` erases the tape. The measured rates are in `rate_bytes_per_second` of `write` and `verify`. On a simulated tape, the data is a 500th of the capacity.
 - It is refused with `drive_busy` while a job holds the drive, also one that waits or is paused, or while another test of the drive is not done; `details.job` names it. Jobs in the queue do not matter. A drive that is gone answers `no_drive`, and a new or a `read_only` one `conflict`.
-- A tape that is not certainly blank, is write-protected or cannot be written by the drive is ejected unchanged. The job goes on waiting with `blank_tape`, and `wrong_tape` has the name of that tape.
+- A tape that is not certainly blank is ejected unchanged, or the job asks about it; see "How a job gets a blank tape".
 - If the tape of the test was taken out in the meantime, the job waits with the reason `tape`. This tape has no number, so `wait.tape` is empty, and `detail` of the step has the number of the cartridge.
 - A test that fails or is cancelled leaves the tape with the test data on it, so it is not blank, and no later test erases it. `detail` and the log say so.
+
+How a job gets a blank tape, in the step `format`:
+
+- It takes a tape only if the drive has proved that it is blank. `docs/product.md`, "Which tape a job takes", has the whole table.
+- A tape that counts in the library, is write-protected, cannot be identified or cannot be written by the drive is ejected unchanged. The job goes on waiting with `blank_tape`. `wrong_tape` has the name of that tape, and `wrong_tape_number` its number if it is in the library.
+- For any other tape that is not blank, the job waits with `decision`, and `problem` is the question. The tape stays in the drive. `GET /problems/{id}` says what is on it. To erase it, resolve the problem. To use another one, eject it and insert that; the job takes it by itself.
 
 How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionally `force: true`):
 
@@ -702,7 +719,7 @@ How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionall
 - A job for a new volume has its tape number from the beginning, in `tapes`. The number is free again if the job ends before it has begun to format.
 - Steps: `plan` looks again at what waits, `format` waits for a blank tape and formats it, `write` writes the items, `verify` mounts the tape again and compares every new file with its sha256, `finalize` writes `/_tapeshelf/` and reads it back. For an open volume there is no `format`. If nothing is left to write, only `finalize` follows, and no tape is touched.
 - A file counts as archived from `verify` on, whole items at once. `progress` counts the bytes of `write` and then of `verify`.
-- Any tape that is not certainly the right one is ejected unchanged. The job waits with `blank_tape` or `tape`, and `wrong_tape` has the name of that tape. If the tape is the right one but lacks a file that the catalog has on it, or a newer version of tapeshelf has described it, the job fails and writes nothing.
+- Any tape that is not certainly the right one is ejected unchanged. The job waits with `tape`, and `wrong_tape` and `wrong_tape_number` say which one it was. For a blank tape, see above. If the tape is the right one but lacks a file that the catalog has on it, or a newer version of tapeshelf has described it, the job fails and writes nothing.
 - A file that changes, cannot be read or is gone is left out after a second try, and goes on waiting; the log names the first 20. If the share of the collection is not mounted, or many files in a row fail, the job is `stopped`, and `resume` goes on.
 - A tape that is full or damaged earlier than planned is closed. The item that did not fit is taken off it and waits as a whole for the next one.
 
@@ -711,9 +728,16 @@ How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionall
 | Method and path | Purpose | Body | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
 | GET `/problems?open=true`, GET `/problems/{id}` | list, one | → `Problem` | R | Problems |
-| POST `/problems/{id}/resolve` | answer it | `{action}`, one of the problem's `actions`: `continue`, `retry`, `finish_without`, `use_blank_tape`, `check_again`, `later` | Q | Continue, Try now, Finish without them, Insert a blank tape, Check again, Later |
+| POST `/problems/{id}/resolve` | answer it | `{action, confirm}` → `Problem`. `action` is one of the problem's `actions`: `erase`, `continue`, `retry`, `finish_without`, `use_blank_tape`, `check_again`, `later` | Q | InsertTape · Erase; Continue, Try now, Finish without them, Insert a blank tape, Check again, Later |
 
-Erasing a tape that holds foreign data has no endpoint of its own: the job stops with a `decision` wait, and `POST /problems/{id}/resolve` requires `{action: "erase", confirm: "ERASE"}`.
+Erasing a tape that has data has no endpoint of its own. The job waits with the reason `decision`, and `POST /problems/{id}/resolve` needs `{"action": "erase", "confirm": "ERASE"}`:
+
+- Without exactly that word, the answer is `400 confirm_required`, and nothing has changed.
+- The question belongs to one cartridge, for as long as it stays in the drive. If it was taken out, also if it is back, the answer is `409 wrong_tape`, or `409 conflict` as soon as the job has noticed it. The job asks again about the tape that is there now.
+- A question can be answered once, and only while its job waits for it. After a skip, a pause, a cancel, a restart of the server or an earlier answer it is `409 conflict`.
+- The answer comes before the tape is erased. `GET /jobs/{id}` says how it goes on. The job checks the tape again and erases nothing if it is not the same one any more.
+
+A resolved problem stays readable under its id. Today the only stored problems are questions of the kind `erase`. `GET /problems` and the other kinds come with tapeshelf-89u.9.
 
 `Message` is for scripts. The cards of the page Problems have texts of their own, so whoever stores the problems stores these facts too. `app.Problem` has a field for each of them, and only the sample data fills them in today. Besides the job, its collection and the tape, the card needs:
 
@@ -722,7 +746,7 @@ Erasing a tape that holds foreign data has no endpoint of its own: the job stops
 - `write_error`: the bytes that were written and read back (`Written`), the drive for "Clean the drive first".
 - `tape_failed_check`: the files on the tape, those that cannot be read, those of them that exist nowhere else (`Files`, `Unreadable`, `Lost`), and the place of another copy (`CopyPlace`).
 
-A question about the tape in the drive (`erase`) belongs to exactly that cartridge: if another one is in the drive when the answer arrives, nothing may be erased. A job that has stopped or waits, and a folder that the last scan could not judge, are on the page without a stored problem: their buttons use `/jobs/{id}/…`, `POST /scan` and `POST /scan/confirm-deleted`.
+A job that has stopped or waits, and a folder that the last scan could not judge, are on the page without a stored problem: their buttons use `/jobs/{id}/…`, `POST /scan` and `POST /scan/confirm-deleted`.
 
 ### Catalog and recovery
 

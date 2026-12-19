@@ -11,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -71,21 +72,27 @@ func (h *household) passOn(r *app.TapeRequest, in Scenario) {
 	d := &h.drives[0]
 	d.State, d.Job, d.Loaded = drives.StateIdle, 0, nil
 	name := h.volumeName(h.promised[0].collection, h.promised[0].volume)
-	r.Before, r.Example, r.CanErase = &before, true, true
+	r.Before, r.Example = &before, true
 	r.Notified = &app.Notified{At: on(21, 24), Message: notify.Message{
 		Title: "Insert a blank tape", Text: name + " is next. The drive at Home is free.",
 	}}
 	switch in {
 	case Migration:
-		j.Wait.Reason, j.Wait.Problem, j.Wait.WrongTape = job.ReasonDecision, 6, "Old backups"
-		d.Loaded = &drives.Loaded{LTFS: true, Foreign: true, Cartridge: tape.Tape{
+		j.Wait.Reason, j.Wait.Otherwise, j.Wait.Problem = job.ReasonDecision, job.ReasonBlankTape, 6
+		j.Problem = new(j.Wait.Problem)
+		d.Loaded = &drives.Loaded{LTFS: true, Foreign: true, Stay: "example", Cartridge: tape.Tape{
 			Cartridge: "HP-S2619057714", Generation: 5, Content: tape.ContentVolume,
 			Volume: tape.VolumeInfo{UUID: "0d1c0000-0000-4000-8000-000000000001", Name: "Old backups"},
 		}}
-		r.Found = &app.FoundOnTape{Files: 18_204, Bytes: 812 * gb, Folders: []string{"2016", "2017", "laptop"}}
+		in := d.Loaded.Cartridge
+		r.Erase = &blanktape.Question{
+			Cartridge: in.Cartridge, Content: in.Content.String(), UUID: in.Volume.UUID, Stay: d.Loaded.Stay,
+			Name: in.Volume.Name, Generation: in.Generation,
+			Found: &blanktape.Found{Files: 18_204, Bytes: 812 * gb, Folders: []string{"2016", "2017", "laptop"}},
+		}
 	case Everyday:
 		h.load("T004", 0)
-		d.State, j.Wait.WrongTape = drives.StateIdle, d.Loaded.Cartridge.Volume.Name
+		d.State, j.Wait.WrongTape, j.Wait.WrongNumber = drives.StateIdle, d.Loaded.Cartridge.Volume.Name, d.Loaded.Tape
 	}
 }
 
@@ -147,3 +154,9 @@ func (a *App) Problems(context.Context) (app.Problems, error) {
 func (a *App) ConfirmDeleted(context.Context, string, string) (scan.Status, error) {
 	return scan.Status{}, Refused()
 }
+
+func (a *App) ResolveProblem(context.Context, int64, string, string) (app.Problem, error) {
+	return app.Problem{}, Refused()
+}
+
+func (a *App) CleanDrive(context.Context, string) (*job.Job, error) { return nil, Refused() }

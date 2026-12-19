@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -140,9 +141,10 @@ const (
 	StepWrite    = "write"
 	StepVerify   = "verify"
 	StepFinalize = "finalize"
+	StepClean    = "clean"
 )
 
-var stepNames = []string{StepPlan, StepFormat, StepRead, StepWrite, StepVerify, StepFinalize}
+var stepNames = []string{StepPlan, StepFormat, StepRead, StepWrite, StepVerify, StepFinalize, StepClean}
 
 // Outcome is how a call of Step or Resume ended. Make it with End, Continue,
 // WaitFor, Pause or Stop.
@@ -152,6 +154,7 @@ type Outcome struct {
 	wait    Wait
 	message string
 	problem int64
+	opens   *problem.New
 	// interrupted means that the call could not finish, so Resume comes next.
 	interrupted bool
 }
@@ -179,6 +182,14 @@ func Pause() Outcome { return Outcome{how: paused} }
 // for the user. problem is the id of the problem, or 0.
 func Stop(message string, problem int64) Outcome {
 	return Outcome{how: stopped, message: message, problem: problem}
+}
+
+// Opening adds a new problem to WaitFor or Stop. It is stored together with the state of
+// the job, and is open as long as the job is in that state. With ReasonDecision, the answer
+// of the user comes in Wait.Answer; see Engine.Answer.
+func (o Outcome) Opening(p problem.New) Outcome {
+	o.opens = &p
+	return o
 }
 
 // check returns an error for an outcome that the kind must not return.
@@ -219,17 +230,41 @@ type Wait struct {
 	// Tape is the number of the tape that the user shall insert, if it has one.
 	Tape       string          `json:"tape,omitempty"`
 	Generation tape.Generation `json:"generation,omitempty"`
-	// WrongTape is the tape that was inserted instead.
-	WrongTape string `json:"wrong_tape,omitempty"`
+	// WrongTape is the tape that was inserted instead, as the user knows it. WrongNumber is
+	// its number, if it is one of the library.
+	WrongTape   string `json:"wrong_tape,omitempty"`
+	WrongNumber string `json:"wrong_number,omitempty"`
 	// Problem is the id of the problem that the user must answer, or 0.
 	Problem int64 `json:"problem,omitempty"`
+	// Otherwise is for ReasonDecision, if the question is about the tape in the drive: the
+	// reason that takes its place when the user skips the job, because the tape is the
+	// matter of the next job then.
+	Otherwise Reason `json:"otherwise,omitempty"`
 
-	// The engine sets these two.
-	Since time.Time `json:"since"`
+	// The engine sets the rest.
+
+	// Answer is the action that the user has chosen. The kind gets it once, in the first
+	// call after the wait. A call that is interrupted has to ask again.
+	Answer string    `json:"answer,omitempty"`
+	Since  time.Time `json:"since"`
 	// SnoozedUntil is when the user wants to be reminded. It changes nothing
 	// else: the job goes on as soon as it can. It becomes nil at that time.
 	SnoozedUntil *time.Time `json:"snoozed_until,omitempty"`
+	// Outage is for ReasonDrive.
+	Outage *outage `json:"outage,omitempty"`
 }
+
+// outage counts how often the drive was gone at the same place of a job.
+type outage struct {
+	Times int   `json:"times"`
+	Step  int64 `json:"step"`
+	Bytes int64 `json:"bytes"` // that were done
+}
+
+// maxOutages is how often the drive may be gone at one place. After a power cut or a loose
+// cable the job goes on, and the next time it gets further. If LTFS ends each time it is
+// started, or the drive resets at the same block, trying again would go on for ever.
+const maxOutages = 3
 
 // Reason says what kind of thing a job waits for.
 type Reason string

@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
 )
@@ -44,12 +45,14 @@ type App struct {
 	scanner     *scan.Scanner
 	previews    *preview.Service // nil without UsePreviews
 	setup       *setup.Setup
+	store       *store.Store
+	blank       *blanktape.Finder // nil without UseBlankTapes
 }
 
 // New returns the application on top of st. The caller starts and stops the
 // registry and the jobs. A test that uses no drive or no job may pass nil.
 func New(log *slog.Logger, st *store.Store, registry *drives.Registry, jobs *job.Engine, versions Versions) *App {
-	return &App{versions: versions, keys: idempotency.New(log, st), drives: registry, jobs: jobs, tokens: token.New(log, st)}
+	return &App{store: st, versions: versions, keys: idempotency.New(log, st), drives: registry, jobs: jobs, tokens: token.New(log, st)}
 }
 
 // UseNotifier sets what TestNotification uses. Call it before anything else.
@@ -62,6 +65,10 @@ func (a *App) UseSettings(s *settings.Service) { a.settings = s }
 // UseSetup sets what FirstDay, HideChecklist and TestNotification use. Call it before
 // anything else.
 func (a *App) UseSetup(s *setup.Setup) { a.setup = s }
+
+// UseBlankTapes sets what ResolveProblem asks about a tape that may be erased. Call it
+// before anything else.
+func (a *App) UseBlankTapes(f *blanktape.Finder) { a.blank = f }
 
 // Versions are the versions of the installed programs.
 type Versions struct {

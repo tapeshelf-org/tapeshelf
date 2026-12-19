@@ -31,6 +31,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 )
@@ -52,6 +54,8 @@ const (
 	jobsURL   = "/api/v1/jobs"
 	drivesURL = "/api/v1/drives"
 	driveURL  = drivesURL + "/" + simulator.Serial
+
+	problemsURL = "/api/v1/problems"
 )
 
 // withWorkshop runs a test after the drive has answered. Besides the drive test
@@ -73,7 +77,9 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		ctx, stop := context.WithCancel(t.Context())
 		w.stop = stop
 		engine := job.New(job.Config{Log: log, Store: w.store, Bus: w.bus, Drives: w.registry, Explain: app.Explain})
-		engine.Register(selftest.Name, selftest.New(w.registry))
+		blank := blanktape.New(w.store, w.library, w.registry)
+		engine.Register(selftest.Name, selftest.New(w.registry, blank))
+		engine.Register(cleaning.Name, cleaning.New(w.registry))
 		for name, kind := range kinds {
 			engine.Register(name, kind)
 		}
@@ -86,6 +92,7 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		w.app.UseCollections(collections)
 		w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))
 		w.app.UseLibrary(w.library)
+		w.app.UseBlankTapes(blank)
 		w.app.UseStorage(folders, nil)
 		w.app.UseLabels(printing.New(w.store, w.bus, w.library, current))
 		w.app.UseSetup(setup.New(w.store, w.bus))
@@ -258,7 +265,7 @@ func (s *stream) next() event {
 	if e.at.Sub(s.opened) > time.Hour { // heartbeats come for ever
 		s.client.t.Fatal("what the test waits for has not come within an hour")
 	}
-	if schema := map[string]string{"job.updated": "Job", "job.progress": "Job", "drive.updated": "Drive", "tape.updated": "Tape", "collection.updated": "Collection", "trip.updated": "Trip"}[e.name]; schema != "" {
+	if schema := map[string]string{"job.updated": "Job", "job.progress": "Job", "drive.updated": "Drive", "tape.updated": "Tape", "collection.updated": "Collection", "trip.updated": "Trip", "problem.opened": "Problem", "problem.resolved": "Problem"}[e.name]; schema != "" {
 		if err := s.client.spec.checkSchema(schema, e.data); err != nil {
 			s.client.t.Errorf("%s: %s\nis not what the OpenAPI document says: %v", e.name, e.data, err)
 		}

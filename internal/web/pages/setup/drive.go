@@ -155,8 +155,8 @@ type TestVM struct {
 	Steps              []ui.StepProps
 	Bar                *BarVM
 	Actions            []ui.Action
-	Blocked            string // why there is no button, or ""
-	JobsURL            string // of the page Jobs, while the test runs
+	Blocked            string  // why there is no button, or ""
+	More               ui.Link // to the page Jobs, while the test runs, or to the question about the tape
 }
 
 // BarVM is below the step that is under way.
@@ -434,7 +434,7 @@ func beforeTest(d drives.Drive) string {
 // underWay is a test that waits or runs.
 func underWay(t *TestVM, j job.Job) {
 	number := strconv.FormatInt(j.ID, 10)
-	t.Title, t.Box, t.JobsURL = copy.SetupTestDone, ui.BoxInfo, routes.Jobs()
+	t.Title, t.Box, t.More = copy.SetupTestDone, ui.BoxInfo, ui.Link{Label: copy.SetupTestSee, Href: routes.Jobs()}
 	switch j.State {
 	case job.Queued, job.Scheduled:
 		t.State, t.Tone, t.Text = copy.SetupTestQueued, ui.Info, []string{copy.SetupTestNext}
@@ -446,6 +446,9 @@ func underWay(t *TestVM, j job.Job) {
 		t.Box, t.Problem = ui.BoxWarn, current.Detail
 		if t.Problem == "" {
 			t.Problem = copy.SetupTestSeeJob(number)
+		}
+		if j.Problem != nil {
+			t.More = ui.Link{Label: copy.ProblemLookAtTape, Href: routes.JobInsertTape(j.ID)}
 		}
 	}
 	t.Text = append(t.Text, copy.SetupTestOnly)

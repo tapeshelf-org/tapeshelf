@@ -104,6 +104,12 @@ type Loaded struct {
 	// Cartridge is what the drive says about the tape. To find out which tape it
 	// is, compare the UUID of the volume, not the barcode.
 	Cartridge tape.Tape
+	// Stay names the time that the tape has been in the drive without a break, for a
+	// question about exactly this tape: an answer counts only as long as the name is the
+	// same. It is another one as soon as the registry cannot be certain, so also after the
+	// drive was gone or another program has used it, when what is on the tape has changed,
+	// and after a restart of tapeshelf. It is "" while the registry does not know.
+	Stay string
 }
 
 // describe summarises a tape. Whether it has a number, and so whether it is

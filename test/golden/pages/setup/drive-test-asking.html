@@ -1,0 +1,49 @@
+<section id="setup-drive-tests" class="setup-checks" aria-label="Test write">
+  <p class="visually-hidden" role="status">Test of HP Ultrium 3000: Waiting for your decision.</p>
+  <div id="setup-drive-tests-HU1">
+    <div class="box box--warn">
+      <div class="setup-line">
+        <div class="grow">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>Test write</h2>
+            </div>
+            <span class="pill pill--warn">Waiting for your decision</span>
+          </div>
+          <p>The tape “BACKUP” is not blank. Type ERASE to erase it and use it.</p>
+          <p class="small">It takes only a tape that is certainly blank. It changes any other one only if you type ERASE for it.</p>
+        </div>
+        <div class="row">
+          <button type="button" id="setup-drive-tests:post:/jobs/4/cancel" class="btn" hx-action="/jobs/4/cancel" hx-method="post" hx-target="#setup-drive-tests" hx-swap="outerMorph" hx-sync="drop">Cancel test</button>
+        </div>
+      </div>
+      <ol class="steps">
+        <li class="step step--current" aria-current="step">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Format the tape</b>
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Write 2 GB</b>
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Read it back and compare</b>
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Erase the tape</b>
+          </div>
+        </li>
+      </ol>&#32;
+      <a class="small" href="/jobs/4/insert-tape">Look at the tape</a>
+    </div>
+  </div>
+</section>

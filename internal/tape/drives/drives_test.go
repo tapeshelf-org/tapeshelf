@@ -448,7 +448,7 @@ func TestLoadedTape(t *testing.T) {
 					t.Error("the serial number of the cartridge is missing")
 				}
 				summary := *got
-				summary.Cartridge = tape.Tape{}
+				summary.Cartridge, summary.Stay = tape.Tape{}, ""
 				if summary != tt.want {
 					t.Errorf("Loaded = %+v\nwant %+v", summary, tt.want)
 				}
@@ -683,7 +683,7 @@ func TestDriveThatAnotherProgramUsesIsBusyAndNotGone(t *testing.T) {
 		if got := r.wantState("HU1", StateIdle); got.Loaded == nil {
 			t.Error("an unknown error made the registry forget the tape")
 		}
-		r.wantEvents("an unknown error")
+		r.wantEvents("an unknown error ends the stay of the tape", "HU1")
 		if n := r.log.count("i/o error"); n != 1 {
 			t.Errorf("the problem is %d times in the log, want once", n)
 		}

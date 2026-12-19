@@ -189,6 +189,8 @@ func working(j job.Job) (string, ui.Tone) {
 		state = copy.OverviewReadingBack
 	case job.StepFinalize:
 		state = copy.OverviewFinishing
+	case job.StepClean:
+		state = copy.OverviewCleaning
 	}
 	return state, tone
 }

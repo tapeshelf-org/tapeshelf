@@ -3,6 +3,7 @@ package drives
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,6 +50,10 @@ type Registry struct {
 	// stopping is closed when the context of Run has ended.
 	stopping chan struct{}
 
+	// The names of the stays are unique also across restarts. stays needs changing.
+	process string
+	stays   int
+
 	// changing is full while somebody changes a drive, from reading the old facts until
 	// the event is published. So facts and events have the same order. It is not a
 	// mutex, because its holder waits for the database: the fake clock of the tests
@@ -86,6 +91,9 @@ type facts struct {
 	// status is the last answer, without meaning before the first one.
 	status tape.Status
 	loaded *Loaded
+	// unsure means that the drive could not say anything the last time, not even that it is
+	// gone.
+	unsure bool
 	// user is who uses the drive, or nil. The registry itself does not count.
 	user *user
 }
@@ -114,7 +122,7 @@ type poll struct {
 // about their state before Run. A nil source means that there are no drives,
 // which is a normal state.
 func Open(ctx context.Context, log *slog.Logger, st *store.Store, bus *events.Bus, source Source) (*Registry, error) {
-	r := &Registry{log: log, store: st, bus: bus, source: source, stopping: make(chan struct{}), changing: make(chan struct{}, 1), drives: map[string]*drive{}}
+	r := &Registry{process: rand.Text(), log: log, store: st, bus: bus, source: source, stopping: make(chan struct{}), changing: make(chan struct{}, 1), drives: map[string]*drive{}}
 	if r.source == nil {
 		r.source = func(context.Context) ([]tape.Drive, error) { return nil, nil }
 	}
@@ -325,6 +333,7 @@ func (r *Registry) change(d *drive, f func(*facts) error) error {
 	if err := f(&next); err != nil {
 		return err
 	}
+	r.follow(&d.facts, &next)
 	if next.row != d.stored {
 		// What the drive says counts, also if the catalog cannot be written. The
 		// next change tries to store it again.
@@ -347,6 +356,37 @@ func (r *Registry) change(d *drive, f func(*facts) error) error {
 		r.log.Info("tape drive", "serial", d.serial, "state", after.State, "device", after.Device)
 	}
 	return nil
+}
+
+// follow names the stay of the tape that is in the drive now. See Loaded.Stay.
+func (r *Registry) follow(before, now *facts) {
+	if now.loaded == nil {
+		return
+	}
+	stay := ""
+	if now.contact == answered && !now.unsure {
+		if before.loaded != nil && before.loaded.Stay != "" && before.same(now) {
+			stay = before.loaded.Stay
+		} else {
+			r.stays++
+			stay = fmt.Sprintf("%s-%d", r.process, r.stays)
+		}
+	}
+	if now.loaded.Stay != stay {
+		loaded := *now.loaded // others may have the old one
+		loaded.Stay = stay
+		now.loaded = &loaded
+	}
+}
+
+// same reports whether nothing says that the tape has left the drive or was changed. The
+// drive counts how often it has loaded a tape, so a tape that was out between two
+// questions is noticed too.
+func (f *facts) same(now *facts) bool {
+	a, b := &f.loaded.Cartridge, &now.loaded.Cartridge
+	return f.device == now.device && f.status.Loads == now.status.Loads &&
+		a.Cartridge == b.Cartridge && a.Generation == b.Generation && a.Content == b.Content &&
+		a.Volume.UUID == b.Volume.UUID && a.WriteProtected == b.WriteProtected
 }
 
 func (r *Registry) save(row gen.Drive) error {
@@ -534,8 +574,15 @@ func (r *Registry) note(d *drive, device tape.Drive, status tape.Status, err err
 		return
 	case errors.Is(err, tape.ErrDriveGone), errors.Is(err, tape.ErrBusy):
 	case err != nil:
-		// It says nothing about the drive, so what is known stays.
+		// It says nothing about the drive, so what is known stays, except for the stay.
 		d.asked.report(r.log, "cannot read the state of a tape drive", err, "serial", d.serial)
+		r.change(d, func(f *facts) error {
+			if f.device != device || f.unsure {
+				return errNoChange
+			}
+			f.unsure = true
+			return nil
+		})
 		return
 	default:
 		d.asked.report(r.log, "", nil)
@@ -557,7 +604,7 @@ func (r *Registry) note(d *drive, device tape.Drive, status tape.Status, err err
 			if len(status.Alerts) == 0 {
 				status.Alerts = nil // so that two answers without alerts are the same
 			}
-			f.contact, f.status, f.loaded = answered, status, describe(status.Tape)
+			f.contact, f.unsure, f.status, f.loaded = answered, false, status, describe(status.Tape)
 			f.row.PowerOnHours, f.row.Loads, f.row.TapeAlerts = int64(status.PowerOnHours), int64(status.Loads), string(alerts)
 			// A drive forgets its own date when it is connected again.
 			if at := status.CleanedAt; !at.IsZero() && (f.row.CleanedAt == nil || *f.row.CleanedAt < at.Unix()) {

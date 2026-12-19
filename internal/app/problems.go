@@ -7,9 +7,12 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -38,7 +41,13 @@ type Problem struct {
 	Collection, CollectionName string
 	Volume, Tape               string // "PS5 Vol. 1" and "T001"
 	Drive                      string // serial number
+	// ResolvedAt is nil while it is open. Action is the answer, or "" if it went away without
+	// one. The list has only open ones.
+	ResolvedAt *time.Time
+	Action     string
 
+	// Erase is set for ProblemErase.
+	Erase *blanktape.Question
 	// Dirty is set for ProblemDriveDirty.
 	Dirty *drives.Drive
 	// Scan is set for ProblemFolder.
@@ -68,6 +77,8 @@ const (
 	// ProblemJob is a job that has stopped, or waits for something other than a tape. Its
 	// current step says what is wrong.
 	ProblemJob ProblemKind = "job"
+	// ProblemErase is the question of a job whether it may erase the tape in the drive.
+	ProblemErase = ProblemKind(blanktape.Erase)
 	// ProblemFolder is a folder that the last scan could not judge.
 	ProblemFolder ProblemKind = "folder"
 	// ProblemDriveDirty is a drive that asks for a cleaning cartridge. It is over when the
@@ -95,12 +106,17 @@ func (a *App) Problems(ctx context.Context) (Problems, error) {
 		return p, err
 	}
 	for _, j := range page.Items {
-		if j.Cancelling || waitsForTape(j) {
+		if j.Cancelling || waitsForTape(j) || j.Wait != nil && j.Wait.Answer != "" {
 			continue
 		}
 		one := Problem{Kind: ProblemJob, Job: &j, Collection: j.Collection, Drive: j.Drive}
 		if j.Wait != nil {
 			one.OpenedAt = j.Wait.Since
+		}
+		if asksToErase(j) {
+			if one, err = a.Problem(ctx, *j.Problem); err != nil {
+				return p, err
+			}
 		}
 		p.All = append(p.All, one)
 	}
@@ -137,6 +153,57 @@ func (a *App) Problems(ctx context.Context) (Problems, error) {
 	}
 	p.All = slices.Concat(p.All, questions, others)
 	return p, nil
+}
+
+// Problem returns a problem that has a number, also one that is over.
+func (a *App) Problem(ctx context.Context, id int64) (Problem, error) {
+	stored, err := problem.Get(ctx, a.store.Read(), id)
+	if err != nil {
+		return Problem{}, err
+	}
+	p := Problem{
+		ID: stored.ID, Kind: ProblemKind(stored.Kind), OpenedAt: stored.OpenedAt, ResolvedAt: stored.ResolvedAt, Action: stored.Action,
+		Tape: stored.Tape, Drive: stored.Drive,
+	}
+	if stored.Job != 0 {
+		if p.Job, err = a.jobs.Get(ctx, stored.Job); err != nil {
+			return p, err
+		}
+		p.Collection = p.Job.Collection
+	}
+	if stored.Kind == blanktape.Erase {
+		p.Erase = &blanktape.Question{}
+		err = stored.Facts(p.Erase)
+	}
+	return p, err
+}
+
+// Actions are the answers that ResolveProblem takes now.
+func (p Problem) Actions() []string {
+	if p.Kind == ProblemErase && p.ResolvedAt == nil {
+		return []string{blanktape.ActionErase}
+	}
+	return nil
+}
+
+// ResolveProblem answers a problem with one of its actions. confirm is the word that the user
+// has typed, for an action that destroys something. An answer counts only as long as the
+// problem is open; afterwards it is a fault.Conflict, also if it is the same one again.
+func (a *App) ResolveProblem(ctx context.Context, id int64, action, confirm string) (Problem, error) {
+	p, err := a.Problem(ctx, id)
+	if err != nil {
+		return p, err
+	}
+	if p.ResolvedAt != nil {
+		return p, problem.Over(id)
+	}
+	if !slices.Contains(p.Actions(), action) {
+		return p, fault.Invalid("action", "must be one of "+strings.Join(p.Actions(), ", ")+".")
+	}
+	if _, err := a.blank.Answer(ctx, a.jobs, id, confirm); err != nil { // the only kind so far
+		return p, err
+	}
+	return a.Problem(ctx, id)
 }
 
 // dirtyDrives returns a problem for each drive that asks for cleaning, also while a job

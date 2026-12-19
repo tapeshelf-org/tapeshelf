@@ -9,6 +9,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -33,24 +34,17 @@ type TapeRequest struct {
 	// Before is the last job that this drive has done, or nil.
 	Before *job.Job
 
+	// Erase is what the job asks about the tape in the drive: whether it may erase it. It is
+	// nil without such a question. The answer goes to ResolveProblem, with the problem in the
+	// Wait of the job.
+	Erase *blanktape.Question
+
 	// The application does not know the rest yet. Only the sample data has it.
 
-	// CanErase means that tapeshelf asks about the tape of another program, and erases it
-	// if the user types ERASE. Without it, every such tape is ejected. The question is the
-	// problem in the Wait of the job. See tapeshelf-89u.8.
-	CanErase bool
-	// Found is what LTFS has found on the tape of another program in the drive, or nil.
-	Found *FoundOnTape
 	// Notified is the message that the user got about this, or nil. See tapeshelf-cdl.2.
 	Notified *Notified
 	// Example means that this is a moment later than the rest of the sample data.
 	Example bool
-}
-
-// FoundOnTape says what is on a tape that is not in the catalog.
-type FoundOnTape struct {
-	Files, Bytes int64
-	Folders      []string // at the top of the tape, the first ones
 }
 
 // Notified is a message that was sent.
@@ -72,6 +66,13 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (TapeRequest, error) {
 	}
 	if r.Want, err = a.wantedTape(ctx, *j); err != nil {
 		return r, err
+	}
+	if asksToErase(*j) {
+		p, err := a.Problem(ctx, *j.Problem)
+		if err != nil {
+			return r, err
+		}
+		r.Erase = p.Erase
 	}
 	blank, err := a.library.BlankTapes(ctx)
 	if err != nil {
@@ -95,7 +96,7 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (TapeRequest, error) {
 			if r.Next == nil && !other.HoldsDrive && (other.OnlyDrive == "" || other.OnlyDrive == j.Drive) {
 				r.Next = &other
 			}
-		case other.HoldsDrive && waitsForTape(other):
+		case other.HoldsDrive && (waitsForTape(other) || asksToErase(other)):
 			r.Others = append(r.Others, other)
 		}
 	}
@@ -114,7 +115,7 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (TapeRequest, error) {
 func (a *App) wantedTape(ctx context.Context, j job.Job) (library.Case, error) {
 	numbers, blank := j.Tapes, false
 	if j.Wait != nil {
-		blank = j.Wait.Reason == job.ReasonBlankTape
+		blank = j.Wait.Reason == job.ReasonBlankTape || j.Wait.Otherwise == job.ReasonBlankTape
 		if j.Wait.Tape != "" {
 			numbers = []string{j.Wait.Tape}
 		}
@@ -134,4 +135,10 @@ func (a *App) wantedTape(ctx context.Context, j job.Job) (library.Case, error) {
 // waitsForTape reports whether a job needs somebody to insert a tape.
 func waitsForTape(j job.Job) bool {
 	return j.State == job.Waiting && j.Wait != nil && (j.Wait.Reason == job.ReasonTape || j.Wait.Reason == job.ReasonBlankTape)
+}
+
+// asksToErase reports whether a job asks about the tape in the drive, and nobody has
+// answered yet.
+func asksToErase(j job.Job) bool {
+	return j.State == job.Waiting && j.Problem != nil && j.Wait != nil && j.Wait.Reason == job.ReasonDecision && j.Wait.Otherwise == job.ReasonBlankTape
 }

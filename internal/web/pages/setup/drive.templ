@@ -200,8 +200,8 @@ templ DriveTests(vm DriveTestsVM) {
 							}
 						}
 					}
-					if t.JobsURL != "" {
-						<a class="small" href={ t.JobsURL }>{ copy.SetupTestSee }</a>
+					if t.More.Href != "" {
+						<a class="small" href={ t.More.Href }>{ t.More.Label }</a>
 					}
 				}
 			</div>

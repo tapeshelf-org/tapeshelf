@@ -36,6 +36,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
@@ -97,7 +99,9 @@ func Run(ctx context.Context, o Options) error {
 	tapes.WatchDrives(registry.Volumes)
 	defer runUntilReturn(ctx, registry.Run)()
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
-	jobs.Register(selftest.Name, selftest.New(registry))
+	blank := blanktape.New(st, tapes, registry)
+	jobs.Register(selftest.Name, selftest.New(registry, blank))
+	jobs.Register(cleaning.Name, cleaning.New(registry))
 	files := catalog.New(st)
 	folders := storage.New(storage.Config{
 		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,
@@ -108,7 +112,7 @@ func Run(ctx context.Context, o Options) error {
 		return filemeta.KeepOf(s.Catalog), err
 	}
 	jobs.Register(archiving.Name, archiving.New(archiving.Config{
-		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Folders: folders, Settings: current.Get,
+		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Blank: blank, Folders: folders, Settings: current.Get,
 		Writer:     &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep},
 		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value,
 	}))
@@ -138,6 +142,7 @@ func Run(ctx context.Context, o Options) error {
 	a.UseCollections(collections)
 	defer runUntilReturn(ctx, func(ctx context.Context) { collections.Run(ctx, log) })()
 	a.UseLibrary(tapes)
+	a.UseBlankTapes(blank)
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	a.UseSetup(setup.New(st, bus))
 	scanner := scan.New(scan.Config{

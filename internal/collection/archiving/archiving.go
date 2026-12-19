@@ -15,8 +15,9 @@
 //
 // # What it may change on a tape
 //
-// Nothing is ever erased. Format gets only a tape that tape.Unfit accepts, twice: before
-// the number is taken and again right before the format. A volume gets files only if its
+// This package never erases anything. Format gets only a tape that blanktape.Finder.Find
+// returns, twice: before the number is taken and again right before the format. That one
+// erases a tape only if the user types ERASE for it. A volume gets files only if its
 // UUID and the serial number of its cartridge are those of the registry, the registry
 // counts on it, and everything is on it that the catalog has there. In every doubt the job
 // writes nothing and says why. A file is only removed from a tape by the job that wrote it,
@@ -71,6 +72,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -89,7 +91,9 @@ type Config struct {
 	Catalog     *catalog.Catalog
 	Library     *library.Library
 	Drives      Drives
-	Folders     Folders
+	// Blank finds the tapes that the jobs format.
+	Blank   *blanktape.Finder
+	Folders Folders
 	// Writer describes the tapes. Its backups are also asked for one after each tape.
 	Writer   *ontape.Writer
 	Settings func(context.Context) (config.Settings, error)
@@ -372,7 +376,10 @@ func (k *Kind) Ended(ctx context.Context, q *gen.Queries, id int64) (func(), err
 }
 
 // Look implements job.Kind.
-func (k *Kind) Look(_ context.Context, r job.Record, drive tape.DriveInfo, status tape.Status) (job.Sight, error) {
+func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, status tape.Status) (job.Sight, error) {
+	if r.Wait.Reason != job.ReasonTape {
+		return k.Blank.Look(ctx, *r.Wait, drive, status)
+	}
 	if status.Tape == nil {
 		return job.NotYet, nil
 	}
@@ -380,11 +387,7 @@ func (k *Kind) Look(_ context.Context, r job.Record, drive tape.DriveInfo, statu
 	if err := r.Load(&c); err != nil {
 		return job.NotYet, err
 	}
-	fits := tape.Unfit(status.Tape, drive) == ""
-	if r.Wait.Reason == job.ReasonTape {
-		fits = c.foreign(status.Tape) == "" && !status.Tape.WriteProtected
-	}
-	if fits {
+	if c.foreign(status.Tape) == "" && !status.Tape.WriteProtected {
 		return job.Right, nil
 	}
 	return job.Wrong, nil // Step ejects it and says why
@@ -526,7 +529,7 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 		w.run.Detail("The drive was gone. The job goes on when it is back, from the last file that is on the tape for certain.")
 	case errors.Is(err, tape.ErrNoTape), errors.Is(err, tape.ErrWrongTape), errors.Is(err, tape.ErrNoVolume):
 		if formatting {
-			return w.waitForBlank("The tape left the drive.", nil), nil
+			return blanktape.Wait(w.run, "The tape left the drive.", nil, w.becomes()), nil
 		}
 		return w.waitForOwn("The tape left the drive.", nil), nil
 	case errors.Is(err, tape.ErrMedia):

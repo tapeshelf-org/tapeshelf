@@ -98,7 +98,10 @@
         </div>
         <code class="caption problem-meta">HP Ultrium 5-SCSI · HU10427XJK</code>
       </div>
-      <p class="problem-text">When no job is using the drive, eject the tape and insert an LTO Universal cleaning cartridge. The drive cleans itself in a few minutes and ejects the cartridge, and then this is over.</p>&#32;
+      <p class="problem-text">When no job is using the drive, eject the tape and insert an LTO Universal cleaning cartridge. The drive cleans itself in a few minutes and ejects the cartridge, and then this is over. If jobs wait in the queue, “Clean the drive first” goes before them: it ejects the tape and asks for the cartridge.</p>&#32;
+      <div class="row problem-buttons">
+        <button type="button" id="jobs-problems:post:/drives/HU10427XJK/clean" class="btn" hx-action="/drives/HU10427XJK/clean" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" aria-label="Clean the drive first, HU10427XJK">Clean the drive first</button>
+      </div>
     </div>
   </article>
   <p class="caption">The last scan has 1,200 more of these. They are here when you have dealt with the others.</p>

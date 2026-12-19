@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -29,6 +31,8 @@ type Spec struct {
 	// ScheduledAt is when the job joins the queue. nil and a time in the past mean
 	// now.
 	ScheduledAt *time.Time
+	// First puts the job before the whole queue.
+	First bool
 }
 
 // action is something that the user does with an existing job.
@@ -123,6 +127,9 @@ func (e *Engine) Queue(ctx context.Context, spec Spec) (*Job, error) {
 			Kind: spec.Kind, Title: d.Title, Collection: d.Collection, Tapes: encode(append([]string{}, d.Tapes...)),
 			Params: string(spec.Params), AddedBy: spec.AddedBy, State: string(Queued), Rank: c.end(), Access: string(d.Access), OnlyDrive: d.Drive,
 			TotalBytes: d.Total.Bytes, TotalFiles: d.Total.Files, CreatedAt: c.now.Unix(),
+		}
+		if spec.First {
+			params.Rank = c.front()
 		}
 		if spec.Automatic {
 			params.Automatic = 1
@@ -424,8 +431,83 @@ func (e *Engine) Skip(ctx context.Context, id int64) (*Job, error) {
 		if err := c.log(id, "Skipped by the user, so that the next job can run."); err != nil {
 			return err
 		}
+		if err := c.withdraw(j); err != nil {
+			return err
+		}
 		return c.save(j)
 	})
+}
+
+// withdraw takes back a question about the tape in the drive, also one that was answered a
+// moment ago. The next job decides what happens with that tape.
+func (c *change) withdraw(j *gen.Job) error {
+	w := waitOf(j)
+	if w == nil || w.Reason != ReasonDecision || w.Otherwise == "" {
+		return nil
+	}
+	setWait(j, &Wait{Reason: w.Otherwise, Tape: w.Tape, Generation: w.Generation, Since: w.Since, SnoozedUntil: w.SnoozedUntil})
+	j.Problem = nil
+	if err := c.closeProblems(j); err != nil {
+		return err
+	}
+	return c.dropQuestion(j.ID)
+}
+
+// dropQuestion takes the question out of the step, which says what a job waits for.
+func (c *change) dropQuestion(job int64) error {
+	step, _, err := c.currentStep(job)
+	if err != nil {
+		return err
+	}
+	step.Detail = ""
+	return c.setStep(step, StepState(step.State))
+}
+
+// Answer gives a job the answer to the problem for which it waits with ReasonDecision. The
+// job goes on at once, and its kind finds the action in Run.Wait. check gets the serial
+// number of the drive that the job holds. It decides in the same transaction whether the
+// answer is possible now, so it must be quick and must not call the engine. Its error means
+// that nothing has changed.
+//
+// Only the first answer counts, and only as long as the job waits for it: after a pause, a
+// skip, a cancel or a change of the tape, the error is problem.Over.
+func (e *Engine) Answer(ctx context.Context, id int64, action string, check func(q *gen.Queries, p *problem.Problem, drive string) error) (*Job, error) {
+	p, err := problem.Get(ctx, e.store.Read(), id)
+	if err != nil {
+		return nil, err
+	}
+	err = e.change(ctx, func(c *change) error {
+		if p.Job == 0 {
+			return problem.Over(id)
+		}
+		j, err := c.find(p.Job)
+		if err != nil {
+			return err
+		}
+		w := waitOf(j)
+		if State(j.State) != Waiting || j.HoldsDrive == 0 || w.Reason != ReasonDecision || w.Problem != id || w.Answer != "" {
+			return problem.Over(id)
+		}
+		if err := check(c.q, p, j.Drive); err != nil {
+			return err
+		}
+		if err := problem.Resolve(ctx, c.q, id, action, c.now); err != nil {
+			return err
+		}
+		c.events = append(c.events, events.ProblemResolved{Problem: id})
+		w.Answer, w.SnoozedUntil = action, nil
+		setWait(j, w)
+		j.Problem = nil
+		if err := c.dropQuestion(j.ID); err != nil {
+			return err
+		}
+		return c.save(j)
+	})
+	if err != nil {
+		return nil, err
+	}
+	e.Wake()
+	return e.Get(ctx, p.Job)
 }
 
 // Snooze delays the reminder for what a job waits for. The job goes on waiting,

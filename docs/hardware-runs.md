@@ -1,15 +1,15 @@
 # Hardware runs
 
-Four runs with the real tape drive answer the questions on which the design depends (risks 1 to 4 in `docs/implementation-plan.md`). The commands are in `tapeshelf lab`. This page says what to prepare, what to type and what to send back. `tapeshelf lab <command> --help` says more about each command.
+Four runs with the real tape drive answer the questions on which the design depends (risks 1 to 4 in `docs/implementation-plan.md`). The commands are in `tapeshelf lab`. Run 5 is different: it tries what tapeshelf does with a tape that is not the right one. This page says what to prepare, what to type and what to send back. `tapeshelf lab <command> --help` says more about each command.
 
 One more command, `lab previews`, needs no drive; see "Previews, without the drive".
 
-The commands are a tool for these runs only. When the results are in, `internal/lab` and this page can be deleted.
+The commands are a tool for these runs only. When the results are in, `internal/lab` and this page can be deleted, except run 5.
 
 ## What you need
 
 - **The NAS** with Docker, the drive switched on, and this repository. At least 4 GB of free memory; 6 GB if you want the `standard` matrix.
-- **One LTO-5 tape that may be erased**, for all runs. It can be new or used, but not write-protected. Have a second one ready in case the first is bad. No other tape is needed, so keep the tapes with data away from the drive.
+- **One LTO-5 tape that may be erased**, for all runs. It can be new or used, but not write-protected. Have a second one ready in case the first is bad. Runs 1 to 4 need no other tape, so keep the tapes with data away from the drive.
 - **A folder with large files on a slow network share**, at least 170 GB, for the run with a real source. It is only read.
 - **Time.** About three hours with you nearby, and one night.
 
@@ -133,6 +133,34 @@ The same steps each time:
 Cut C writes for about 3 hours and then asks for the cut. Start it in the evening, cut the power before you go to bed, and let `verify` run during the night.
 
 Every line of the log is on the disk of the NAS before the step that it describes begins. So after a cut the log can say more than the tape has, but never less. The order of the lines comes from their numbers, not from the clock, which may be wrong after a restart.
+
+## Run 5: the wrong tape, ERASE and cleaning
+
+**This run uses tapeshelf itself, not `lab`, and it erases tapes.** Nobody has tried any of it on a real drive. Use only tapes that may be erased, and a tapeshelf with a data folder of its own, so that its catalog has nothing that matters. Put every other tape away before you begin.
+
+Besides the tape of the other runs you need a blank tape, a cleaning cartridge, a tape that LTFS or another program has written, and if possible a tape of another generation.
+
+Add a small collection, and start its first tape in Jobs. The job asks for a blank tape. Note for each row what the page says, and what the log of the job says.
+
+| Do this | It must do this |
+| --- | --- |
+| Insert a tape that LTFS has written with a few files on it. | The page shows the name, the number of files and the folders, and asks for the word. The tape still has its files on another computer, or with `ltfs -o ro`, and no new index. |
+| Insert one that another program has written, such as `tar`, and one that was written from beginning to end. | The page asks too, without a number of files. |
+| Type ERASE, eject the tape by hand with the button on the drive, insert it again, and only then press the button of the page. | The answer is refused, or the job asks again. Nothing is erased. |
+| The same, but insert another tape within ten seconds. | The same. tapeshelf looks at an idle drive every 10 seconds only, so this shows whether the load counter of the drive gives the change away, and whether the last check, which reads the chip again right before erasing, works. |
+| Type ERASE for real. | `unformat` and the format work, the job goes on, and the tape is in the library. Note how long the erase takes, and whether the drive reports the tape as blank after it. |
+| Type ERASE, and cut the power of the drive while it erases or formats. | After the drive is back, the job asks again. It does not go on by itself. |
+| Set the red tab of a tape with data and insert it. | It is ejected with a note about the red tab. |
+| Insert a tape of another generation: one that the drive can only read, and a newer one. | It is ejected. Note what the drive says about a newer one; some drives eject it themselves. |
+| Take a blank tape straight out of its wrapper. | It is used without a question. Note whether the drive can tell that it is blank; some report an error instead, and then the tape would be ejected as "may hold data". |
+| Insert a cartridge whose chip cannot be read, if you have one. | It is ejected. |
+| Insert the cleaning cartridge while the job waits. | The drive cleans itself, the date appears in Settings · Drives, and the job asks again. Note what the drive reports while it cleans, how long it takes, and whether it ejects the cartridge itself. |
+| Press "Clean the drive first" and insert the cartridge. | The job ends when the cleaning is over. |
+| Insert a cleaning cartridge that is used up (50 uses). | The drive raises the TapeAlert flag "Expired Cleaning Media" or an additional sense code of its own. The job must ask for another cartridge. |
+| Fill a tape to the end, and let the job close it. | The state in the chip changes, also on the full tape (`SetLabel`). |
+| Kill the process `ltfs` during a write, three times at the same place. | The job goes on twice, and stops the third time. |
+
+In between, look at the tapes of the library: none of them may ever be offered for erasing.
 
 ## Previews, without the drive
 

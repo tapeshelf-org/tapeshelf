@@ -1242,7 +1242,7 @@ paths:
               required: [kind]
               properties:
                 kind: { $ref: "#/components/schemas/JobKind" }
-                drive: { type: string, description: "For `drive_test`: the serial number of the drive." }
+                drive: { type: string, description: "For `drive_test` and `clean`: the serial number of the drive." }
                 collection: { type: string, description: "For `write`: the id of the collection." }
                 force: { type: boolean, description: "For `write`: begin a volume however little waits." }
       responses:
@@ -1482,6 +1482,84 @@ paths:
           description: There is no tape in the drive any more.
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/drives/{id}/clean:
+    parameters:
+      - { name: id, in: path, required: true, description: The serial number., schema: { type: string }, example: HU10427XJK }
+    post:
+      operationId: cleanDrive
+      security: [{ token: [queue] }]
+      summary: Puts a cleaning before the queue of the drive.
+      description: |
+        The same as `POST /jobs` with the kind `clean`. When the drive is free, the job ejects
+        the tape that is in it and waits with the reason `cleaning` until somebody inserts a
+        cleaning cartridge. The drive cleans itself, and then the queue goes on.
+
+        It is refused with `drive_busy` while another job keeps the drive and waits or is
+        paused. The cartridge can be inserted at once then, without a job. While another
+        cleaning of the drive is not done, the answer is `conflict`.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The new job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/problems/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: getProblem
+      security: [{ token: [read] }]
+      summary: One problem, also one that is over.
+      responses:
+        "200":
+          description: The problem.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/problems/{id}/resolve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: resolveProblem
+      security: [{ token: [queue] }]
+      summary: Answers a problem.
+      description: |
+        `action` is one of the `actions` of the problem. Only the first answer counts. After it,
+        and when the problem is over for another reason, the answer is `conflict`.
+
+        `erase` destroys everything that is on the tape in the drive, so it needs `confirm` with
+        the word `ERASE` in capital letters; without it, the answer is `confirm_required`. It
+        counts only for the cartridge about which the job has asked, and only as long as that one
+        stays in the drive. If it was taken out in the meantime, the answer is `wrong_tape`, also
+        if it is in the drive again. Nothing is erased in any of these cases.
+
+        The answer comes before the tape is erased. The job says the rest.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [erase] }
+                confirm: { type: string, description: "For `erase`: the word `ERASE`." }
+      responses:
+        "200":
+          description: The problem, which is over now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/exposure:
     get:
       operationId: exposure
@@ -1507,7 +1585,7 @@ paths:
       description: |
         The data of `job.updated` and `job.progress` is a Job, that of
         `collection.updated` a Collection, that of `tape.updated` a Tape, that of
-        `trip.updated` a Trip, that of `label_layout.updated` a LabelLayout and that of
+        `trip.updated` a Trip, that of `problem.opened` and `problem.resolved` a Problem, that of `label_layout.updated` a LabelLayout and that of
         `drive.updated` a Drive, each as it is when the event is sent. That
         of `places.changed` is the list of `GET /places`, and that of
         `blank_tapes.changed` the answer of `GET /inventory/blank-tapes`. The Collection is the one of
@@ -3216,18 +3294,57 @@ components:
       enum: [scheduled, queued, waiting, running, pausing, paused, stopped, done, cancelled, failed]
     JobWait:
       type: object
-      required: [reason, tape, generation, wrong_tape, snoozed_until]
+      required: [reason, tape, generation, wrong_tape, wrong_tape_number, snoozed_until]
       properties:
         reason: { type: string, enum: [tape, blank_tape, drive, source, cleaning, decision] }
         tape: { type: string, description: "The number of the tape to insert, or empty." }
         generation: { type: string, description: "The generation of the tape to insert, or empty.", examples: [lto5] }
-        wrong_tape: { type: string, description: "The tape that is in the drive instead, or empty." }
+        wrong_tape: { type: string, description: "The name of the tape that was inserted instead, or empty." }
+        wrong_tape_number: { type: string, description: "Its number, if it is a tape of the catalog.", examples: [T004] }
         snoozed_until: { type: [string, "null"], format: date-time }
+    Problem:
+      type: object
+      required: [id, kind, job, tape, drive, message, actions, action, opened_at, resolved_at, erase]
+      properties:
+        id: { type: integer }
+        kind: { type: string, description: "More kinds will follow.", examples: [erase] }
+        job: { type: [integer, "null"], description: The job that waits for the answer. }
+        tape: { type: string, description: "The number of the tape that it is about, or empty." }
+        drive: { type: string, description: "The serial number of the drive that it is about, or empty." }
+        message: { type: string }
+        actions:
+          type: array
+          description: What `POST /problems/{id}/resolve` takes. It is empty when the problem is over.
+          items: { type: string }
+        action: { type: string, description: "The answer that it has got. Empty while it is open, and if it was over without an answer." }
+        opened_at: { type: string, format: date-time }
+        resolved_at: { type: [string, "null"], format: date-time }
+        erase: { anyOf: [{ $ref: "#/components/schemas/EraseQuestion" }, { type: "null" }] }
+    EraseQuestion:
+      type: object
+      description: For the kind `erase`, the tape in the drive that is not blank.
+      required: [name, cartridge, generation, files, size_bytes, folders, tapeshelf, number, collection, state, only_files, only_bytes]
+      properties:
+        name: { type: string, description: "What it calls itself, or else the number of the cartridge." }
+        cartridge: { type: string, description: The number in the memory chip of the cartridge. }
+        generation: { type: string, examples: [lto5] }
+        files: { type: [integer, "null"], description: How many files LTFS finds on it. null if LTFS cannot read it. }
+        size_bytes: { type: [integer, "null"] }
+        folders: { type: array, description: Some of the folders at the top of the tape., items: { type: string } }
+        tapeshelf: { type: boolean, description: "tapeshelf has written it, this one or another one." }
+        number: { type: string, description: "Its number then, or empty." }
+        collection: { type: string, description: "The name of the collection that it says it belongs to, or empty." }
+        state:
+          type: string
+          enum: ["", destroyed, retired]
+          description: For a tape of this catalog that was given up. A tape that still counts is never in a question.
+        only_files: { type: integer, description: "For a tape of this catalog: the files on it that exist nowhere else." }
+        only_bytes: { type: integer }
     JobStep:
       type: object
       required: [name, state, started_at, finished_at, detail, rate_bytes_per_second]
       properties:
-        name: { type: string, enum: [plan, format, read, write, verify, finalize] }
+        name: { type: string, enum: [plan, format, read, write, verify, finalize, clean] }
         state: { type: string, enum: [pending, running, done, cancelled, failed] }
         started_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }

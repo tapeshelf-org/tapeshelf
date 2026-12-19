@@ -114,11 +114,11 @@ const (
 	SetupTestDone = "Test write"
 	SetupTestHow  = "tapeshelf writes 2 GB to a blank tape, reads it back, then erases it. About 5 minutes."
 	// SetupTestOnly is what keeps the tapes of the user safe.
-	SetupTestOnly = "It takes only a tape that is certainly blank. Any other one is ejected as it is."
+	SetupTestOnly = "It takes only a tape that is certainly blank. It changes any other one only if you type ERASE for it."
 
 	SetupTestInsert = "Insert a blank tape now, or when the test asks for it."
 	SetupTestBlank  = "The test would use the blank tape that is in the drive now."
-	SetupTestWrong  = "The tape that is in the drive now is not certainly blank, so the test would eject it unchanged and ask for another one."
+	SetupTestWrong  = "The tape that is in the drive now is not certainly blank, so the test would change nothing on it: it ejects the tape, or asks whether it may be erased."
 
 	SetupTestRun    = "Run test"
 	SetupTestAgain  = "Run again"

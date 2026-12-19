@@ -39,6 +39,7 @@ type JobWait struct {
 	Tape         string     `json:"tape"`
 	Generation   string     `json:"generation"`
 	WrongTape    string     `json:"wrong_tape"`
+	WrongNumber  string     `json:"wrong_tape_number"`
 	SnoozedUntil *time.Time `json:"snoozed_until"`
 }
 
@@ -76,7 +77,7 @@ func toJob(j job.Job) Job {
 		StartedAt: utc(j.StartedAt), FinishedAt: utc(j.FinishedAt), ScheduledAt: utc(j.ScheduledAt),
 	}
 	if w := j.Wait; w != nil {
-		result.Wait = &JobWait{Reason: w.Reason, Tape: w.Tape, Generation: generation(w.Generation), WrongTape: w.WrongTape, SnoozedUntil: utc(w.SnoozedUntil)}
+		result.Wait = &JobWait{Reason: w.Reason, Tape: w.Tape, Generation: generation(w.Generation), WrongTape: w.WrongTape, WrongNumber: w.WrongNumber, SnoozedUntil: utc(w.SnoozedUntil)}
 	}
 	if p := j.Progress; p != nil {
 		result.Progress = &Progress{DoneBytes: p.Done.Bytes, TotalBytes: p.Total.Bytes, Rate: p.Rate, FilesDone: p.Done.Files, FilesTotal: p.Total.Files}

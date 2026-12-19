@@ -257,6 +257,9 @@ func waitingFor(j job.Job) (state, instruction string) {
 		state, instruction = copy.JobWaitsForClean, copy.JobCleanDrive
 	default: // job.ReasonDecision
 		state, instruction = copy.JobWaitsForAnswer, copy.JobDecide
+		if w.Answer != "" {
+			instruction = copy.JobAnswered
+		}
 	}
 	return state, cmp.Or(currentDetail(j), instruction)
 }
@@ -312,6 +315,8 @@ func stepTitle(name string, tapes []string) string {
 		return copy.JobVerify
 	case job.StepFinalize:
 		return copy.JobFinalize
+	case job.StepClean:
+		return copy.JobClean
 	}
 	return name
 }

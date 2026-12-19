@@ -11,12 +11,16 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 )
@@ -99,7 +103,11 @@ func TestTestDrive(t *testing.T) {
 		defer cancel()
 		go registry.Run(ctx)
 		engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: Explain})
-		engine.Register(selftest.Name, selftest.New(registry))
+		cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
+		must(err)
+		current, err := settings.Open(ctx, cfg, st)
+		must(err)
+		engine.Register(selftest.Name, selftest.New(registry, blanktape.New(st, library.New(st, bus, current), registry)))
 		must(engine.Start(ctx))
 		defer engine.Stop()
 		a := New(log, st, registry, engine, Versions{})

@@ -126,6 +126,8 @@ func TestDriveTests(t *testing.T) {
 	moving.Progress = &job.Progress{Done: job.Amount{Bytes: 600_000_000}, Total: job.Amount{Bytes: 2_000_000_000}, Rate: 138_000_000}
 	waiting := testJob(job.Waiting, 0, job.StepRunning, "The tape “PS4 Vol. 2” is not blank. It was ejected, and nothing was written to it. Insert a blank LTO-5 tape.")
 	waiting.Wait = &job.Wait{Reason: job.ReasonBlankTape, Generation: 5, WrongTape: "PS4 Vol. 2"}
+	asking := testJob(job.Waiting, 0, job.StepRunning, "The tape “BACKUP” is not blank. Type ERASE to erase it and use it.")
+	asking.Wait, asking.Problem = &job.Wait{Reason: job.ReasonDecision, Problem: 6, Otherwise: job.ReasonBlankTape}, new(int64(6))
 	queued := testJob(job.Queued, 0, job.StepPending, "")
 	queued.Steps[0].StartedAt = nil
 	dropped := testJob(job.Cancelled, 0, job.StepPending, "")
@@ -138,12 +140,13 @@ func TestDriveTests(t *testing.T) {
 	}{
 		"queued":    {queued, []string{"Waits for its turn", "Cancel test"}, []string{"Run test", "hx-confirm"}},
 		"waiting":   {waiting, []string{"PS4 Vol. 2", "Insert a blank LTO-5 tape.", "Cancel test"}, []string{"hx-confirm", "Run test"}},
+		"asking":    {asking, []string{"is not blank", "Look at the tape", `href="/jobs/`, "/insert-tape"}, []string{"hx-confirm", "/resolve"}},
 		"running":   {moving, []string{"600 MB of 2 GB · ", "138 MB/s", `value="30"`, "not blank any more"}, []string{"Run test", "Run again"}},
 		"passed":    {testJob(job.Done, 4, "", ""), []string{"Passed", "Wrote at 138 MB/s, read at 141 MB/s.", "blank again", "Run again"}, []string{"Cancel test"}},
 		"failed":    {testJob(job.Failed, 2, job.StepFailed, "The drive test failed: what was read back from the tape is not what was written."), []string{"Failed", "is not what was written", "Run again"}, []string{"blank again"}},
 		"broken":    {testJob(job.Failed, 2, job.StepFailed, ""), []string{"The page Jobs has the details"}, nil},
-		"cancelled": {testJob(job.Cancelled, 1, job.StepCancelled, ""), []string{"Cancelled", "type ERASE", "Run again"}, []string{"blank again"}},
-		"dropped":   {dropped, []string{"Cancelled"}, []string{"ERASE"}},
+		"cancelled": {testJob(job.Cancelled, 1, job.StepCancelled, ""), []string{"Cancelled", "has test data now", "Run again"}, []string{"blank again"}},
+		"dropped":   {dropped, []string{"Cancelled"}, []string{"has test data now"}},
 	} {
 		html := check(t, "drive-test-"+name, DriveTests(newDriveTests([]app.TestedDrive{{Drive: with(blank()), Test: tt.test}}, now)))
 		for _, part := range tt.want {

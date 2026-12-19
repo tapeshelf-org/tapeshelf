@@ -212,10 +212,9 @@ func TestCombine(t *testing.T) {
 // All resources in the table need the scope read, like the stream.
 func TestEveryEventHasAResource(t *testing.T) {
 	later := map[events.Event]bool{
-		events.ProblemOpened{}:   true,
-		events.ProblemResolved{}: true, events.SetupUpdated{}: true,
+		events.SetupUpdated{}: true,
 	}
-	now := []events.Event{events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.PreviewsProgress{}, events.CatalogBackedUp{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{}, events.BlankTapesChanged{}, events.LabelLayoutUpdated{Kind: "case"}}
+	now := []events.Event{events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.PreviewsProgress{}, events.CatalogBackedUp{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{}, events.BlankTapesChanged{}, events.LabelLayoutUpdated{Kind: "case"}, events.ProblemOpened{}, events.ProblemResolved{}}
 
 	documented := documentedEvents(t)
 	if len(documented) != len(later)+len(now) {

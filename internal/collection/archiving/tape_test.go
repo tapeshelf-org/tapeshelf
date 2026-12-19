@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -331,10 +332,10 @@ func TestFormatsOnlyABlankTape(t *testing.T) {
 		prepare func(r *rig, own, blank *fake.Tape) *fake.Tape
 		says    string
 	}{
-		{"it has a volume", func(_ *rig, own, _ *fake.Tape) *fake.Tape { return own }, "is not blank"},
-		{"it has something else", func(r *rig, _, _ *fake.Tape) *fake.Tape {
-			return must(r.shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: capacity, Content: tape.ContentOther}))
-		}, "is not blank"},
+		{"the catalog counts on it", func(_ *rig, own, _ *fake.Tape) *fake.Tape { return own }, "This is T001, and the catalog counts on it"},
+		{"it has something else, and the red tab is set", func(r *rig, _, _ *fake.Tape) *fake.Tape {
+			return must(r.shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: capacity, Content: tape.ContentOther, WriteProtected: true}))
+		}, "is not blank, and it is write-protected"},
 		{"it cannot be read", func(r *rig, _, blank *fake.Tape) *fake.Tape {
 			r.drive.answer = func(s *tape.Status) { s.Tape.Content = tape.ContentUnknown }
 			return blank
@@ -366,7 +367,7 @@ func TestFormatsOnlyABlankTape(t *testing.T) {
 				id := r.queue(other)
 				j := r.until(id, "waiting")
 				r.wait(time.Minute)
-				if detail := current(r.get(id)).Detail; !strings.Contains(detail, tt.says) || !strings.Contains(detail, "nothing was written to it. Insert a blank LTO-5 tape. It becomes T002.") {
+				if detail := current(r.get(id)).Detail; !strings.Contains(detail, tt.says) || !strings.HasSuffix(detail, "nothing was written to it. Insert a blank LTO-5 tape. It becomes T002.") {
 					t.Errorf("the job says %q", detail)
 				}
 				if j.Wait.Reason != job.ReasonBlankTape || !in.State().Ejected || r.print(in) != before || r.drive.formats != formats {
@@ -378,6 +379,55 @@ func TestFormatsOnlyABlankTape(t *testing.T) {
 				r.until(id, "done")
 				if w := r.waiting(other); len(w) > 0 || len(r.numbers(other)) != 1 || r.numbers(other)[0] != "T002" {
 					t.Errorf("%v wait, the tapes are %v", w, r.numbers(other))
+				}
+			})
+		})
+	}
+}
+
+// With the word, a tape of somebody else becomes the next volume. Without it, or if nothing
+// is left to write after the answer, it stays as it is.
+func TestErasesOnlyWithTheWord(t *testing.T) {
+	t.Parallel()
+	for _, needless := range []bool{false, true} {
+		t.Run(fmt.Sprintf("needless %v", needless), func(t *testing.T) {
+			t.Parallel()
+			with(t, 1000, func(t *testing.T, r *rig) {
+				r.item("g/one")
+				g := r.collect("g")
+				r.scan()
+				foreign := must(r.shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: capacity, Content: tape.ContentOther}))
+				before := r.print(foreign)
+				r.insert(foreign)
+				id := r.queue(g)
+				j := r.until(id, "waiting")
+				for j.Wait.Reason != job.ReasonDecision {
+					r.wait(time.Second)
+					j = r.get(id)
+				}
+				r.wait(time.Hour)
+				if _, err := r.finder.Answer(t.Context(), r.engine, j.Wait.Problem, "erase"); err == nil || r.print(foreign) != before {
+					t.Fatalf("without the word: %v", err)
+				}
+				if needless {
+					r.chooseOnly(g, collection.ItemsLater, "g")
+				} else {
+					status := must(r.drive.Status(t.Context()))
+					r.drive.set(func() { r.drive.allowed = status.Tape.Cartridge })
+				}
+				must(r.finder.Answer(t.Context(), r.engine, j.Wait.Problem, blanktape.Word))
+				r.until(id, "done")
+				if needless {
+					if r.print(foreign) != before || !strings.Contains(r.lines(id), "Nothing is left to write.") {
+						t.Errorf("the tape is %+v, and the job says %s", foreign.State(), r.lines(id))
+					}
+					return
+				}
+				r.wantStatuses(g, "one:on_tape")
+				r.compare(g)
+				// The job looks for its tape twice, but the answer counts once.
+				if log := r.lines(id); strings.Contains(log, "nothing was erased") {
+					t.Errorf("the job says %s", log)
 				}
 			})
 		})

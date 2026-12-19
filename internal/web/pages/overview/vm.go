@@ -496,7 +496,8 @@ func stateOfJob(j job.Job, copies string) StateVM {
 func working(j job.Job) bool { return j.State == job.Running && !j.Cancelling }
 
 func waitsForTape(j job.Job) bool {
-	return j.State == job.Waiting && !j.Cancelling && j.Wait != nil && (j.Wait.Reason == job.ReasonTape || j.Wait.Reason == job.ReasonBlankTape)
+	return j.State == job.Waiting && !j.Cancelling && j.Wait != nil &&
+		(j.Wait.Reason == job.ReasonTape || j.Wait.Reason == job.ReasonBlankTape || j.Wait.Otherwise == job.ReasonBlankTape)
 }
 
 // doing returns what a job does, in one or two words, and how much of it is done.
@@ -523,6 +524,8 @@ func doing(j job.Job) (state string, tone ui.Tone, percent string) {
 		state = copy.OverviewReadingBack
 	case job.StepFinalize:
 		state = copy.OverviewFinishing
+	case job.StepClean:
+		state = copy.OverviewCleaning
 	}
 	return state, tone, percent
 }

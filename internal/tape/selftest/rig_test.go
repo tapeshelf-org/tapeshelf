@@ -15,13 +15,17 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
@@ -215,7 +219,11 @@ func (r *rig) start(st *store.Store) {
 	done := make(chan struct{})
 	go func() { defer close(done); registry.Run(ctx) }()
 	engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: explain})
-	engine.Register(Name, New(registry))
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + r.t.TempDir()})
+	r.must(err)
+	current, err := settings.Open(ctx, cfg, st)
+	r.must(err)
+	engine.Register(Name, New(registry, blanktape.New(st, library.New(st, bus, current), registry)))
 	r.must(engine.Start(ctx))
 	r.server = &server{engine: engine, bus: bus, registry: registry, store: st, stop: func() { engine.Stop(); cancel(); <-done }}
 	r.wait(5 * time.Second)

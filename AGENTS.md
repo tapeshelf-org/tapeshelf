@@ -174,7 +174,10 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/pack` | tar files with many small files: how they are written, how one file is read back by its offset, their names. Its package comment has the format and the commands to unpack one by hand. See "Packs" |
 | `internal/filemeta` | owner, mode, type and extended attributes of a file: which are kept, how they are stored and written, and `Apply`, which gives them to a restored file. Its package comment has the limits; `filemetatest/` sets attributes in tests. See "Owner, type and extended attributes" |
 | `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
+| `internal/problem` | what waits for an answer of the user, in the table `problems`. Its package comment says who opens and closes one |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
+| `internal/tape/blanktape` | finds the blank tape for every job that formats one, and is the only place that erases the tape of somebody else, after the word ERASE. Its package comment has the rules |
+| `internal/tape/cleaning` | the job kind `clean` |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
 | `internal/tape/selftest` | the job kind `drive_test`; its package comment says when it may erase a tape |
@@ -387,7 +390,7 @@ A button or an endpoint that starts long work has a method of `app` that calls `
 A kind is a type with the five methods of `job.Kind`, in the package of its domain, or in one below it if it needs several files. There are two examples: `volumes` in `internal/job/volumes_test.go` is small, with several tapes, a pause and a power cut. `internal/tape/selftest` is a real one, and shows how to treat a tape that somebody may have changed. `internal/collection/archiving` is the one that works with the catalog.
 
 1. Write the kind and its tests.
-2. Register it in `server.Run`, before `jobs.Start`, under its name in the API: `jobs.Register(selftest.Name, selftest.New(registry))`.
+2. Register it in `server.Run`, before `jobs.Start`, under its name in the API: `jobs.Register(selftest.Name, selftest.New(registry, blank))`.
 3. Add a method to `app` for its button, such as `TestDrive`, which calls `QueueJob`. If that endpoint needs another scope than `queue`, add the kind to `kindScopes` in `internal/app/jobs.go`, because `POST /jobs` creates every kind.
 4. Describe its parameters in `docs/api.md`, and in `openapi.yaml` under `POST /api/v1/jobs`. The handler needs no change.
 
@@ -405,6 +408,7 @@ A kind is a type with the five methods of `job.Kind`, in the package of its doma
 | `job.WaitFor(job.Wait{Reason: …})` | the user or the NAS must do something first. The job keeps the drive until the user skips it |
 | `job.Pause()` | the answer to `run.PauseRequested()`, which a step asks after every file |
 | `job.Stop(message, problem)` | the user must decide. The drive is free meanwhile |
+| one of these two with `.Opening(problem.New{…})` | the same, with a question that the user answers with `POST /problems/{id}/resolve`. The engine stores it in the same transaction, and closes it when the job does anything else. `Engine.Answer` gives the answer to the job, in `run.Wait.Answer`, for one call of `Step` |
 | an error | the job has failed for good. The user sees the message of a `*fault.Error`, and only the log sees any other error |
 
 A job that must not be added next to another one, such as a second test of a drive, sets `Description.Refuse`. The engine calls it with all unfinished jobs in the transaction that adds the new one. A check anywhere else lets two requests at the same time pass.
@@ -455,7 +459,7 @@ Rules:
 - `run.Measured` sets the rate of a step for the history: the bytes divided by the time of the transfer alone. The comment of `job.Step` says what does not count.
 - `run.Progress` and `run.Detail` cost nothing and may be called for every file. `run.Log`, `run.SetTapes` and `run.SetTitle` are transactions, and so is `run.Save`.
 - Keep the checkpoint small. A list of files belongs into a table. For a list of items there is one: `run.SetItems` and `run.Items`.
-- Find the tape in the drive with `tape.Inside`, and ask `tape.Unfit` before every `Format`. No kind has a rule of its own for what is blank.
+- Find the tape in the drive with `tape.Inside`. A kind that formats gets its tape from `Finder.Find` in `internal/tape/blanktape`, and calls it again right before `Format`. No kind has a rule of its own for what is blank or may be erased.
 - A goroutine that a kind starts must not panic. The engine can only catch a panic in the methods themselves.
 
 ### Test a kind

@@ -195,8 +195,8 @@ func TestMoveAJobThatHasJustBegun(t *testing.T) {
 func TestCreateJobRefuses(t *testing.T) {
 	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
 		for body, want := range map[string]struct{ field, message string }{
-			`{}`:                    {"kind", "kind must be a kind of job that this version knows. Possible are check, copy, drive_test, write."},
-			`{"kind":"restore"}`:    {"kind", "kind must be a kind of job that this version knows. Possible are check, copy, drive_test, write."},
+			`{}`:                    {"kind", "kind must be a kind of job that this version knows. Possible are check, clean, copy, drive_test, write."},
+			`{"kind":"restore"}`:    {"kind", "kind must be a kind of job that this version knows. Possible are check, clean, copy, drive_test, write."},
 			`{"kind":7}`:            {"kind", "kind must be a text."},
 			`{"kind":"drive_test"}`: {"drive", "drive must be the serial number of a drive."},
 			`{"kind":"drive_test","drive":"HU1","files":[1]}`: {"", "A drive test has only the parameter drive, the serial number of the drive."},
@@ -323,7 +323,7 @@ func TestJobsAndDrivesThatDoNotExist(t *testing.T) {
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.api.Walk(func(pattern string, _ access.Scope, _ ...any) {
 			method, path, _ := strings.Cut(pattern, " ")
-			if !strings.HasPrefix(path, jobsURL+"/{id}") && !strings.HasPrefix(path, drivesURL+"/{id}") {
+			if !strings.HasPrefix(path, jobsURL+"/{id}") && !strings.HasPrefix(path, drivesURL+"/{id}") && !strings.HasPrefix(path, problemsURL+"/{id}") {
 				return
 			}
 			body := ""

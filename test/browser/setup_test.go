@@ -24,10 +24,12 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
@@ -250,15 +252,14 @@ func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator,
 	must(err)
 	registry, err := drives.Open(t.Context(), log, st, bus, sim.Find)
 	must(err)
-	engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
-	engine.Register(selftest.Name, selftest.New(registry))
-	must(engine.Start(t.Context()))
-	t.Cleanup(engine.Stop)
-
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
 	must(err)
 	current, err := settings.Open(t.Context(), cfg, st)
 	must(err)
+	engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
+	engine.Register(selftest.Name, selftest.New(registry, blanktape.New(st, library.New(st, bus, current), registry)))
+	must(engine.Start(t.Context()))
+	t.Cleanup(engine.Stop)
 	root := t.TempDir()
 	must(os.WriteFile(filepath.Join(root, "readme.txt"), []byte("hello"), 0o644))
 	folders := storage.New(storage.Config{Root: root, Data: cfg.DataDir.Value, Staging: root + "-none", Log: log, Bus: bus})
@@ -273,8 +274,8 @@ func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator,
 }
 
 // TestSetupDrive opens the page without a drive. Everything after that changes by itself
-// while it is open: the drive appears, its test asks for a blank tape, refuses one with
-// data, and is cancelled.
+// while it is open: the drive appears, its test asks for a blank tape, asks about one
+// with data, and is cancelled.
 func TestSetupDrive(t *testing.T) {
 	t.Parallel()
 	site, _, sim, find := setupSite(t)
@@ -292,7 +293,8 @@ func TestSetupDrive(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p.waitUntil("the tape was refused", shows("#setup-drive-tests", "is not blank. It was ejected, and nothing was written to it."))
+	p.waitUntil("the test asks about the tape", shows("#setup-drive-tests", "is not blank. It is not in the catalog. Type ERASE to erase it")+
+		` && document.querySelector("#setup-drive-tests a[href$='/insert-tape']")`)
 	if tapes := sim.State().Tapes; len(tapes) != 1 || tapes[0].Content != tape.ContentVolume {
 		t.Errorf("the tape is %+v", tapes)
 	}

@@ -42,6 +42,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -65,6 +66,8 @@ type guard struct {
 	// uuid is what every mounted volume says, if it is set.
 	uuid    string
 	formats int
+	// allowed is the cartridge for which the test has typed ERASE, until it was erased.
+	allowed string
 }
 
 func (g *guard) Status(ctx context.Context) (tape.Status, error) {
@@ -103,9 +106,14 @@ func (g *guard) Format(ctx context.Context, opts tape.FormatOptions) error {
 	return g.Drive.Format(ctx, opts)
 }
 
-func (g *guard) Erase(context.Context, string) error {
-	g.r.t.Error("the job erases a tape")
-	return errors.New("never")
+func (g *guard) Erase(ctx context.Context, cartridge string) error {
+	var allowed bool
+	g.set(func() { allowed, g.allowed = cartridge != "" && cartridge == g.allowed, "" })
+	if !allowed {
+		g.r.t.Errorf("the job erases the cartridge %q", cartridge)
+		return errors.New("never")
+	}
+	return g.Drive.Erase(ctx, cartridge)
 }
 
 func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
@@ -187,6 +195,7 @@ type server struct {
 	collections *collection.Collections
 	scanner     *scan.Scanner
 	drives      *jobtest.Drives
+	finder      *blanktape.Finder
 	kind        *Kind
 	stop        func()
 }
@@ -275,8 +284,10 @@ func (r *rig) start(st *store.Store) {
 		Keep:    keep,
 	})
 	s.drives.Set(r.watch)
+	s.finder = blanktape.New(st, s.library, s.drives)
 	s.kind = New(Config{
 		Log: log, Collections: s.collections, Catalog: s.catalog, Library: s.library, Drives: s.drives, Folders: nasFolders{folders, r},
+		Blank:    s.finder,
 		Writer:   &ontape.Writer{Catalog: s.catalog, Backups: backups, TempDir: data, Program: "tapeshelf test", Keep: keep},
 		Settings: current.Get, StorageDir: r.nas, StagingDir: filepath.Join(data, "staging"),
 	})

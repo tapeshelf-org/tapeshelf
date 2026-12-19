@@ -206,7 +206,7 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - The list of tapes keeps its filter and the chosen tape in its address (`/tapes?place=home&tape=T007`), so they survive a reload and "back", and a link leads somebody else to the same view. `/tapes/T007` is a page of its own: the one behind the code on the case.
 - See "Lost and damaged tapes" for what happens then.
 - A page about a copy says that the original is only read, which blank tape the copy needs, and where the copy goes. tapeshelf never chooses a tape that has data for a copy.
-- Blank tapes are counted by hand ("Blank tapes on the shelf"); the plan says how many to buy. There is one number for all generations. It has every tape on which tapeshelf has written nothing, also one that is in a drive already. tapeshelf takes off each tape that it formats for a collection, so nobody has to do that. A drive test leaves its tape blank and changes nothing. If the number is 0 already, somebody has forgotten a tape, and it stays 0.
+- Blank tapes are counted by hand ("Blank tapes on the shelf"); the plan says how many to buy. There is one number for all generations. It has every tape on which tapeshelf has written nothing, also one that is in a drive already. tapeshelf takes off each tape that it formats for a collection, so nobody has to do that. A drive test leaves its tape blank and changes nothing. A tape that was in the library and is erased counts as a blank one again. A tape of another program does not, because nobody knows whether somebody has counted it: whoever keeps it as a blank one adds it. If the number is 0 already, somebody has forgotten a tape, and it stays 0.
 
 ### Tape numbers
 
@@ -274,18 +274,48 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - A tape that ends earlier than it says, or that the drive cannot write any more, is closed with what is whole on it. The item that did not fit waits for the next tape.
 - A power cut loses at most what was written since the last LTFS index sync (`TAPESHELF_SYNC_EVERY_GB`); the job resumes from the last synced file. While many files are copied to staging, nothing is synced, so there it is the last batch.
 - A job writes one volume. One collection has one write job at a time.
-- A tape with data on it is never overwritten unless the user types ERASE. A write-protected tape is ejected with a note. A cleaning cartridge just cleans. A tape from the catalog inserted when a blank one is wanted is ejected.
+- A tape with data on it is never overwritten unless the user types ERASE. See "Which tape a job takes".
 - Files are never deleted from the NAS by tapeshelf.
+
+### Which tape a job takes
+
+A job that needs its own tape takes only that one: the same cartridge with the same volume on it, whatever the labels say. Everything else is ejected, and nothing is written to it.
+
+A job that needs a blank tape, also a drive test, does this:
+
+| In the drive | What happens |
+| --- | --- |
+| a blank tape that the drive can write | It is used. Blank means that the drive has proved it. Any doubt, such as an error while reading, counts as "not blank". |
+| a tape of the library | Ejected. The message names it and its number. |
+| a blank tape on a cartridge of the library | Ejected, as long as the catalog counts on that cartridge. |
+| a tape with data that nobody here counts on | The job asks. The user types ERASE, or inserts another tape. |
+| a write-protected tape | Ejected, with a note about the red tab. |
+| a tape whose chip or data the drive cannot identify, or one of a generation that the drive cannot write | Ejected. There is no question about it. |
+| a cleaning cartridge | It cleans the drive, the date is recorded, and the job asks for its tape again. |
+
+**Tapes that were in the library.** The question comes only for a tape that the user has marked as destroyed or retired. It says which tape it was and how many of its files exist nowhere else. A tape that counts, and one marked as lost, damaged or replaced, is never offered, also if all its files have a copy elsewhere: a lost one was just found, a damaged one may have the last copy of a file, and a replaced one still has its files. The message says what to do instead. The same is true for a copy of the volume on another cartridge.
+
+**Tapes of another tapeshelf,** with another prefix or another catalog, are like the tapes of any other program: this instance cannot know whether somebody counts on them. The question says that tapeshelf has written the tape, with its number and its collection, and warns that a lost catalog can be recovered from it.
+
+**What was left behind.** A tape on which formatting or erasing was interrupted, or with the data of a drive test that has failed or was cancelled, is not blank. The question comes for it, too. If a job was interrupted while it formatted, the number of that tape is used up.
+
+**What ERASE is worth:**
+
+- It is exactly this word, in capital letters, and the server checks it. A script sends it, too.
+- It is for the tape that is in the drive at that moment, and only until it leaves the drive, is ejected, or the server or the drive restarts. The same tape inserted again gets a new question.
+- It counts once. Before it erases, the job compares the cartridge and what is on it again. If anything is different, nothing is erased, and the job asks again.
+- If the job was skipped, paused or cancelled meanwhile, the answer comes too late and is refused. If the job does not need a tape any more, nothing is erased.
+- If erasing is interrupted, the job does not go on by itself: it asks again. If the drive cannot erase the tape, or the tape is not blank after that, it is ejected, and the message says not to use it any more.
 
 ### A job that waits for a tape
 
 The page "Insert a tape" of a job (`/jobs/{id}/insert-tape`) is for somebody who stands at the drive with a phone. It follows the job by itself.
 
 - It says which tape the job needs, where that tape is, which drive to use if there are several, and what happens with every other tape. If the tape is at another place or on the way to one, it says so and proposes to skip the job.
-- For another tape in the drive it says what that tape is, and what happens with it. One from the catalog is never offered for erasing. For a tape of another program, somebody types ERASE; a click is not enough. Until a write job can ask that question, such a tape is ejected, and the page says that.
-- **Skip, run the next job** gives the drive to the next job in the queue. The skipped one is not lost: it goes on when its tape is inserted while no job runs in the drive.
-- **Remind me in 1 h** changes nothing for the job. It goes on as soon as it has its tape.
-- **Eject now** works while no job uses the tape.
+- For another tape in the drive it says what that tape is, and what happens with it. One from the catalog is never offered for erasing. For a tape with data that nobody here counts on, somebody types ERASE; a click is not enough. The page shows how many files are on it and the first folders, so that people recognise their own tape.
+- **Skip, run the next job** gives the drive to the next job in the queue. The skipped one is not lost: it goes on when its tape is inserted while no job runs in the drive. If it has asked about the tape in the drive, the question is gone, and it does not ask about that tape again: it goes on with a blank one.
+- **Remind me in 1 h** changes nothing for the job. It goes on as soon as it has its tape, and a question stays open.
+- **Eject now** works while no job uses the tape. It takes a question about the tape back.
 
 ### Problems
 
@@ -479,6 +509,9 @@ With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks every five seconds which tap
 - A drive without a serial number is not used. Of two with the same number, only one is: the one that is known already, or else the first.
 - A drive that nobody uses is asked every 10 seconds whether a tape is in it. Every 5 minutes, and after each job, each new tape and each cleaning, tapeshelf also reads the power-on hours, the number of loads and the TapeAlert flags. Nothing is asked while a job uses the drive.
 - A drive that asks for cleaning is on the page "Problems" until it does not ask any more. The date of the last cleaning is the time when tapeshelf noticed that a cleaning was over and the drive had counted it. A cleaning from before tapeshelf knew the drive has no date.
+- **Cleaning.** A cleaning cartridge can be inserted at any time when no job uses the drive, also while a job waits for a tape. For a drive that has a queue there is "Clean the drive first" on the page "Problems": a job that goes before all others, ejects the tape that is in the drive, and asks for the cartridge. While another job keeps the drive, because it waits for a tape or is paused, the button is refused and says so; insert the cartridge directly then. A cartridge that is used up is ejected, and the job asks for another one.
+- **A drive that asks for cleaning still gets jobs.** Every file is read back before it counts, so a dirty drive cannot lose anything unnoticed: it gets slower, or the job stops. Waiting for a cleaning cartridge that somebody has to buy first would leave new files without any copy for days.
+- **A drive that is gone** during a job is waited for, and the job goes on when it is back. If that happens three times at the same place, the job stops and says so. Otherwise a drive or an LTFS that fails each time would keep it busy for ever. "Resume" tries again.
 
 What keeps tapeshelf from using a drive is in the log once, with what to do, and not again until it changes.
 
@@ -652,9 +685,9 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 
 ### Drive test
 
-- It uses only a tape that is certainly blank. Any other one is ejected unchanged, with the reason, and the test waits for the next.
+- It uses only a tape that is certainly blank. For any other one the rules of "Which tape a job takes" hold: it is ejected unchanged, or the test asks, and somebody types ERASE.
 - At the end it erases only the volume that it has made itself, and only if nothing else was added to it. If somebody has used the tape for something else during a pause or a restart, the test ends and leaves the tape alone.
-- If it fails, is cancelled, or is interrupted while it formats or erases, the tape is not blank. tapeshelf never erases such a tape by itself, also not in the next test. The user is told, and makes it blank like any tape with data: insert it when a job asks for a blank tape, and type ERASE.
+- If it fails, is cancelled, or is interrupted while it formats or erases, the tape is not blank. tapeshelf never erases such a tape by itself, also not in the next test. The user is told, and makes it blank like any tape with data: insert it when a job or a test asks for a blank tape, and type ERASE.
 - One test per drive at a time, and only while no job holds the drive.
 
 ## Drive changes and migration

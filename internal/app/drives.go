@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 )
@@ -28,4 +29,11 @@ func (a *App) EjectDrive(ctx context.Context, serial string) error {
 // one that waits or is paused, and while there is another test of the drive.
 func (a *App) TestDrive(ctx context.Context, serial string) (*job.Job, error) {
 	return a.QueueJob(ctx, selftest.Spec(serial))
+}
+
+// CleanDrive adds a job that goes before the queue, ejects the tape that is in the drive and
+// waits until somebody has inserted a cleaning cartridge. It is refused while another job
+// keeps the drive and waits, because the cartridge can be inserted at once then.
+func (a *App) CleanDrive(ctx context.Context, serial string) (*job.Job, error) {
+	return a.QueueJob(ctx, cleaning.Spec(serial))
 }

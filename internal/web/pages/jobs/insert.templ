@@ -119,6 +119,16 @@ templ wrongTape(vm WrongVM) {
 				@ui.KVRow(copy.EraseFoundFiles) {
 					{ vm.Erase.Files }
 				}
+				if vm.Erase.Archive != "" {
+					@ui.KVRow(copy.EraseFoundArchive) {
+						{ vm.Erase.Archive }
+					}
+				}
+				if vm.Erase.Only != "" {
+					@ui.KVRow(copy.EraseFoundOnly) {
+						<b>{ vm.Erase.Only }</b>
+					}
+				}
 				if vm.Erase.Folders != "" {
 					@ui.KVRow(copy.EraseFoundTop) {
 						{ vm.Erase.Folders }

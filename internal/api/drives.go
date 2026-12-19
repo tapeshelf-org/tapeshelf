@@ -86,3 +86,7 @@ func (a *API) ejectDrive(r *http.Request) (*response, error) {
 func (a *API) testDrive(r *http.Request) (*response, error) {
 	return acceptedJob(a.app.TestDrive(r.Context(), r.PathValue("id")))
 }
+
+func (a *API) cleanDrive(r *http.Request) (*response, error) {
+	return acceptedJob(a.app.CleanDrive(r.Context(), r.PathValue("id")))
+}

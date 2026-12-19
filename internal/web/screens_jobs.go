@@ -25,13 +25,10 @@ func jobScreens(s *site) {
 		s.mux.HandleFunc("POST /jobs/{id}/skip", access.Queue, job.Skip)
 		s.mux.HandleFunc("POST /jobs/{id}/snooze", access.Queue, job.Snooze)
 		s.mux.HandleFunc("POST /drives/{id}/eject", access.Queue, job.Eject)
+		s.mux.HandleFunc("POST /drives/{id}/clean", access.Queue, job.Clean)
 
 		s.mux.HandleFunc("GET /problems", access.Read, job.ProblemsPage)
+		s.mux.HandleFunc("POST /problems/{id}/resolve", access.Queue, job.Resolve)
 		s.mux.HandleFunc("POST /scan/confirm-deleted", access.Manage, job.ConfirmDeleted)
 	}
-
-	// Only the sample data has problems with these answers, until tapeshelf-89u.8 and
-	// tapeshelf-89u.9.
-	s.mux.Later("POST /problems/{id}/resolve", access.Queue)
-	s.mux.Later("POST /drives/{id}/clean", access.Queue)
 }
