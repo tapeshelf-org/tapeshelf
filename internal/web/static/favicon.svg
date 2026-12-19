@@ -1,0 +1,7 @@
+<!-- The logo from the template "brand" in internal/web/layout, in the accent colour of tokens.css. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2">
+	<rect x="2" y="6" width="24" height="16" rx="3"/>
+	<circle cx="9" cy="14" r="3"/>
+	<circle cx="19" cy="14" r="3"/>
+	<path d="M9 17h10"/>
+</svg>

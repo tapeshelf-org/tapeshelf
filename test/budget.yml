@@ -42,7 +42,6 @@ gating:
   - name: browser
     packages: [./test/browser/...]
     limit: 2m
-    no_checks_yet: true
 
 # These are outside the gating suite on purpose, one `make test-<name>` each.
 # `make test-extended` runs the ones without needs_hardware. Each needs a tag

@@ -28,6 +28,7 @@ func TestServe(t *testing.T) {
 		mime, cacheHeader string
 	}{
 		{Version, "app.css", http.StatusOK, "text/css; charset=utf-8", forever},
+		{Version, "favicon.svg", http.StatusOK, "image/svg+xml", forever},
 		{Version, "fonts/InterVariable.woff2", http.StatusOK, "font/woff2", forever},
 		{"older", "app.css", http.StatusOK, "text/css; charset=utf-8", "no-store"},
 		{Version, "missing.css", http.StatusNotFound, "text/plain; charset=utf-8", ""},
@@ -96,6 +97,17 @@ func TestStyleSheetReferences(t *testing.T) {
 		if strings.Contains(css, "@import") {
 			t.Errorf("%s uses @import; add a <link> to the shell", sheet)
 		}
+	}
+}
+
+// TestFaviconHasTheAccentColour is here because an image cannot use a token.
+func TestFaviconHasTheAccentColour(t *testing.T) {
+	accent := regexp.MustCompile(`--accent: (#\w+);`).FindStringSubmatch(read(t, "tokens.css"))
+	if accent == nil {
+		t.Fatal("tokens.css does not define --accent")
+	}
+	if !strings.Contains(read(t, "favicon.svg"), `stroke="`+accent[1]+`"`) {
+		t.Errorf("favicon.svg does not have the colour --accent, which is %s", accent[1])
 	}
 }
 

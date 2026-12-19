@@ -128,7 +128,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
@@ -137,6 +137,7 @@ make test    # go test -race ./...
 make lint    # formatting, go vet, staticcheck and the rules of this project
 make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden
+make screenshots     # render screens next to their mockups in test/screenshots/index.html
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
@@ -148,6 +149,7 @@ make image                             # the production image, with LTFS; compos
 - `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. That turns on the component catalogue at http://localhost:8420/dev/ui. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
+- The browser tests start a browser of their own without a window; they never touch one that is open. `CHROME_PATH` names the program if it is not found or if you want another one. Without a browser, `make ci` fails.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
 - The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit.
 

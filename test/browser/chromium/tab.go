@@ -1,0 +1,278 @@
+package chromium
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/log"
+	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/chromedp"
+)
+
+// limit is how long one step may take. Steps take milliseconds; the rest is for
+// a machine that is busy with other things.
+const limit = 20 * time.Second
+
+// Tab is a page with cookies, storage and messages of its own. It is visible and
+// has the focus, whatever other tabs do. Only one goroutine may use it at a time.
+type Tab struct {
+	ctx   context.Context
+	close func()
+
+	mu       sync.Mutex
+	problems []problem
+	requests map[network.RequestID]request // the ones that have not ended
+	sent     int                           // the last mark that Settle wrote
+	arrived  int                           // the last mark that came back
+	changed  chan struct{}                 // closed when requests or arrived changes
+}
+
+// problem is something that went wrong in a page.
+type problem struct {
+	text string
+	url  string // for a request
+}
+
+type request struct {
+	method, url string
+	document    cdp.LoaderID // the page that it belongs to
+	stream      bool         // an event stream that is open; it does not end by itself
+}
+
+func (r request) String() string { return r.method + " " + r.url }
+
+// OpenTab opens an empty tab whose window has the given size in pixels.
+func (b *Browser) OpenTab(width, height int) (*Tab, error) {
+	t := &Tab{requests: map[network.RequestID]request{}, changed: make(chan struct{})}
+	t.ctx, t.close = chromedp.NewContext(b.ctx, chromedp.WithNewBrowserContext(), chromedp.WithListener(t.handle))
+	// The tab lives as long as the context of its first action, so that context
+	// cannot have a deadline.
+	timer := time.AfterFunc(limit, t.close)
+	err := chromedp.Do(t.ctx,
+		chromedp.EmulateViewport(int64(width), int64(height)),
+		chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
+			_, err := cdp.Call(ctx, target, emulation.SetFocusEmulationEnabled,
+				emulation.SetFocusEmulationEnabledParams{Enabled: true})
+			return err
+		}))
+	if !timer.Stop() {
+		err = fmt.Errorf("it was not ready after %s", limit)
+	}
+	if err != nil {
+		t.close()
+		return nil, fmt.Errorf("open a tab: %w", err)
+	}
+	return t, nil
+}
+
+// Close closes the tab and deletes its cookies and its storage.
+func (t *Tab) Close() { t.close() }
+
+// Run does one step in the tab. The text says what the step does or waits for,
+// as in "open the menu". The error contains it.
+func Run[T any](t *Tab, what string, action chromedp.Action[T]) (T, error) {
+	ctx, cancel := context.WithTimeout(t.ctx, limit)
+	defer cancel()
+	result, err := chromedp.Run(ctx, action)
+	return result, explain(ctx, what, err)
+}
+
+func explain(ctx context.Context, what string, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return fmt.Errorf("%s: this did not happen within %s", what, limit)
+	default:
+		return fmt.Errorf("%s: %w", what, err)
+	}
+}
+
+// Open loads a page and waits until it is complete: every request that it makes
+// at the start has an answer, and the fonts are there.
+func (t *Tab) Open(url string) error {
+	if _, err := Run(t, "load "+url, chromedp.Navigate(url)); err != nil {
+		return err
+	}
+	if err := t.Settle(); err != nil {
+		return err
+	}
+	_, err := Run(t, "load the fonts of "+url,
+		chromedp.Evaluate[chromedp.Void](`document.fonts.ready.then(() => {})`, chromedp.EvalAwaitPromise))
+	return err
+}
+
+// Problems returns what went wrong in the tab so far: console errors, uncaught
+// exceptions, requests that failed and answers with a status of 400 or more. Call
+// Settle first, or the last ones may be missing.
+func (t *Tab) Problems() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var texts []string
+	for _, p := range t.problems {
+		texts = append(texts, p.text)
+	}
+	return texts
+}
+
+// Settle waits until the page has no running request and everything that it
+// reported until now has arrived here. An event stream does not count as running
+// once it is open.
+func (t *Tab) Settle() error {
+	ctx, cancel := context.WithTimeout(t.ctx, limit)
+	defer cancel()
+	for {
+		// Messages arrive in the order in which the page wrote them, so when this
+		// one is here, all earlier ones are.
+		const reading = "read the messages of the page"
+		t.mu.Lock()
+		t.sent++
+		mark := t.sent
+		t.mu.Unlock()
+		write := fmt.Sprintf("console.debug(%q)", markPrefix+strconv.Itoa(mark))
+		if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](write)); err != nil {
+			return explain(ctx, reading, err)
+		}
+		if err := t.wait(ctx, func() bool { return t.arrived >= mark }); err != nil {
+			return explain(ctx, reading, err)
+		}
+
+		if len(t.running()) == 0 {
+			return nil
+		}
+		// An answer may make the page do more, so look again after it.
+		if err := t.wait(ctx, func() bool { return len(t.runningLocked()) == 0 }); err != nil {
+			return explain(ctx, "finish "+strings.Join(t.running(), ", "), err)
+		}
+	}
+}
+
+func (t *Tab) running() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.runningLocked()
+}
+
+func (t *Tab) runningLocked() []string {
+	var running []string
+	for _, r := range t.requests {
+		if !r.stream {
+			running = append(running, r.String())
+		}
+	}
+	return running
+}
+
+// wait returns when done does. It holds the lock while it calls done.
+func (t *Tab) wait(ctx context.Context, done func() bool) error {
+	for {
+		t.mu.Lock()
+		ok, changed := done(), t.changed
+		t.mu.Unlock()
+		if ok {
+			return nil
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// markPrefix starts the messages that Settle writes to the console.
+const markPrefix = "tapeshelf-mark-"
+
+// handle receives every event of the tab, one after the other.
+func (t *Tab) handle(event any) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	switch e := event.(type) {
+	case *runtime.EventConsoleAPICalled:
+		text := consoleText(e.Args)
+		if mark, ok := strings.CutPrefix(text, markPrefix); ok {
+			t.arrived, _ = strconv.Atoi(mark)
+			t.notify()
+		} else if e.Type == runtime.ConsoleAPICalledTypeError || e.Type == runtime.ConsoleAPICalledTypeAssert {
+			t.report("", "console error: %s", text)
+		}
+	case *runtime.EventExceptionThrown:
+		text := e.ExceptionDetails.Text
+		if thrown := e.ExceptionDetails.Exception; thrown != nil {
+			text += " " + consoleText([]*runtime.RemoteObject{thrown})
+		}
+		t.report("", "exception: %s", text)
+	case *log.EventEntryAdded:
+		// The browser itself writes to the console, too. Most of it is about
+		// requests that are in the list already.
+		known := e.Entry.Source == log.EntrySourceNetwork &&
+			slices.ContainsFunc(t.problems, func(p problem) bool { return p.url == e.Entry.URL })
+		if e.Entry.Level == log.EntryLevelError && !known {
+			t.report(e.Entry.URL, "browser error: %s %s", e.Entry.Text, e.Entry.URL)
+		}
+
+	case *network.EventRequestWillBeSent:
+		t.requests[e.RequestID] = request{method: e.Request.Method, url: e.Request.URL, document: e.LoaderID}
+	case *page.EventFrameNavigated:
+		// Another page has replaced the old one, whose requests do not always get
+		// an end.
+		if e.Frame.ParentID == "" {
+			maps.DeleteFunc(t.requests, func(_ network.RequestID, r request) bool { return r.document != e.Frame.LoaderID })
+			t.notify()
+		}
+	case *network.EventResponseReceived:
+		r := t.requests[e.RequestID]
+		if e.Response.Status >= 400 {
+			t.report(r.url, "%s: status %d", r, e.Response.Status)
+		}
+		if e.Response.MimeType == "text/event-stream" {
+			r.stream = true
+			t.requests[e.RequestID] = r
+			t.notify()
+		}
+	case *network.EventLoadingFinished:
+		delete(t.requests, e.RequestID)
+		t.notify()
+	case *network.EventLoadingFailed:
+		// Pages and navigations cancel requests on purpose.
+		if r := t.requests[e.RequestID]; !e.Canceled {
+			t.report(r.url, "%s: %s", r, e.ErrorText)
+		}
+		delete(t.requests, e.RequestID)
+		t.notify()
+	}
+}
+
+// consoleText is what the console shows for the arguments of a call.
+func consoleText(args []*runtime.RemoteObject) string {
+	var parts []string
+	for _, arg := range args {
+		part := arg.Description // of an object, with the stack of an error
+		if part == "" && json.Unmarshal(arg.Value, &part) != nil {
+			part = string(arg.Value)
+		}
+		parts = append(parts, part)
+	}
+	return strings.Join(parts, " ")
+}
+
+func (t *Tab) report(url, format string, args ...any) {
+	t.problems = append(t.problems, problem{text: fmt.Sprintf(format, args...), url: url})
+}
+
+func (t *Tab) notify() {
+	close(t.changed)
+	t.changed = make(chan struct{})
+}

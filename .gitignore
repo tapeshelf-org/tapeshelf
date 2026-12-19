@@ -20,3 +20,6 @@
 
 # The htmx upgrade check, installed by `make lint`
 /tools/htmx/node_modules/
+
+# Written by `make screenshots`
+/test/screenshots/

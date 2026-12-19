@@ -1,4 +1,4 @@
-// Package static holds the style sheets and fonts, which are part of the
+// Package static holds the style sheets, the fonts and the icon, which are part of the
 // binary. Nothing that a page needs comes from the internet.
 package static
 
@@ -10,7 +10,7 @@ import (
 	"net/http"
 )
 
-//go:embed *.css fonts
+//go:embed *.css *.svg fonts
 var files embed.FS
 
 // Version identifies the content of all files together. It is part of their

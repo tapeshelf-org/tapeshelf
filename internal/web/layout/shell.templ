@@ -48,6 +48,7 @@ templ document(title string) {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ copy.PageTitle(title) }</title>
+			<link rel="icon" type="image/svg+xml" href={ routes.Static("favicon.svg") }/>
 			<link rel="stylesheet" href={ routes.Static("tokens.css") }/>
 			<link rel="stylesheet" href={ routes.Static("app.css") }/>
 		</head>
@@ -56,7 +57,7 @@ templ document(title string) {
 }
 
 // brand is the logo and the name. The suffix names the part of the application
-// and may be empty.
+// and may be empty. favicon.svg in web/static is the same logo.
 templ brand(suffix string) {
 	<div class="brand">
 		<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

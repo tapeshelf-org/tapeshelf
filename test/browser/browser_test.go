@@ -1,0 +1,136 @@
+// Package browser tests what only a real browser can show. "Browser tests" in
+// AGENTS.md says what belongs here and how to write a test.
+package browser
+
+import (
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/chromedp/chromedp"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
+)
+
+// shared is the browser of all tests. Each test has its own tab.
+var shared *chromium.Browser
+
+func TestMain(m *testing.M) { os.Exit(run(m)) }
+
+func run(m *testing.M) (code int) {
+	b, err := chromium.Start()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer func() {
+		if err := b.Close(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			code = 1
+		}
+	}()
+	shared = b
+	return m.Run()
+}
+
+// serve starts a server for one test and returns its URL.
+func serve(t *testing.T, h http.Handler) string {
+	server := httptest.NewServer(h)
+	t.Cleanup(server.Close)
+	return server.URL
+}
+
+// application is tapeshelf with the routes for developers.
+func application(t *testing.T) http.Handler {
+	return web.Routes(slog.New(slog.NewTextHandler(t.Output(), nil)), true)
+}
+
+// page is a tab with a page of tapeshelf. Its methods end the test when
+// something does not happen in time.
+type page struct {
+	t        *testing.T
+	tab      *chromium.Tab
+	expected []string
+}
+
+// open loads a page in a tab of its own, 1440 px wide. At the end, the test fails
+// if the page had a problem: a console error, an uncaught exception, or a request
+// that failed or was answered with a status of 400 or more.
+func open(t *testing.T, url string) *page {
+	t.Helper()
+	tab, err := shared.OpenTab(1440, 800)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &page{t: t, tab: tab}
+	t.Cleanup(func() {
+		defer tab.Close()
+		// After a failure, the page may never settle.
+		if !t.Failed() {
+			if err := tab.Settle(); err != nil {
+				t.Error(err)
+			}
+		}
+		for _, text := range unexpected(tab.Problems(), p.expected) {
+			t.Error(text)
+		}
+	})
+	if err := tab.Open(url); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// expect says that the page will have a problem whose text contains the given
+// one, such as "/jobs/57/pause: status 409". The test fails if it does not.
+func (p *page) expect(text string) { p.expected = append(p.expected, text) }
+
+// unexpected compares the problems of a page with the expected ones. It returns
+// a message for each difference.
+func unexpected(problems, expected []string) []string {
+	var messages []string
+	for _, problem := range problems {
+		if !slices.ContainsFunc(expected, func(text string) bool { return strings.Contains(problem, text) }) {
+			messages = append(messages, "the page had a problem: "+problem)
+		}
+	}
+	for _, text := range expected {
+		if !slices.ContainsFunc(problems, func(problem string) bool { return strings.Contains(problem, text) }) {
+			messages = append(messages, "the page should have had this problem, but did not: "+text)
+		}
+	}
+	return messages
+}
+
+// do does something in the page, such as chromedp.Click. The text says what, as
+// in "open the menu"; it is in the message if it fails.
+func (p *page) do(what string, action chromedp.Action[chromedp.Void]) {
+	p.t.Helper()
+	if _, err := chromium.Run(p.tab, what, action); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// waitUntil waits until a JavaScript expression is true. It looks again before
+// each frame. It cannot wait for another page to load; use do with
+// chromedp.WaitVisible for that.
+func (p *page) waitUntil(what, expression string) {
+	p.t.Helper()
+	p.do("wait until "+what, chromedp.Poll[chromedp.Void](expression, chromedp.WithPollingTimeout(0)))
+}
+
+// value returns the value of a JavaScript expression. It waits for a promise.
+func value[T any](p *page, expression string) T {
+	p.t.Helper()
+	v, err := chromium.Run(p.tab, "evaluate "+expression, chromedp.Evaluate[T](expression, chromedp.EvalAwaitPromise))
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return v
+}

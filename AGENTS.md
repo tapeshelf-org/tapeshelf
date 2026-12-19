@@ -28,7 +28,7 @@ The package map, conventions, forbidden list and anti-patterns are only in this 
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
@@ -37,6 +37,7 @@ make test    # go test -race ./...
 make lint    # formatting, go vet, staticcheck and the rules of this project
 make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden
+make screenshots     # render screens next to their mockups in test/screenshots/index.html
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
@@ -48,6 +49,7 @@ make image                             # the production image, with LTFS; compos
 - `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. That turns on the component catalogue at http://localhost:8420/dev/ui. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
+- The browser tests start a browser of their own without a window; they never touch one that is open. `CHROME_PATH` names the program if it is not found or if you want another one. Without a browser, `make ci` fails.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
 - The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit.
 
@@ -106,7 +108,7 @@ func TestRetriesEvery15Minutes(t *testing.T) {
 | `rules` | `make lint-rules`: the rules of this project, the rest of `make lint` |
 | `unit` | unit and golden tests: every Go package that no other tier names |
 | `e2e` | `test/e2e`: whole jobs on the fake drive |
-| `browser` | `test/browser`: behaviour that needs a real browser |
+| `browser` | `test/browser`: behaviour that needs a real browser; see "Browser tests" |
 
 Gating tests run with the race detector, because workers, the scheduler, the scanner and SSE share state, and no assertion finds a data race reliably. It makes tests several times slower and adds one second to every package; the budget counts that. `make test` uses it too, so a failure in `make ci` can be repeated there. Extended tiers run without it, because some of them measure speed.
 
@@ -164,9 +166,13 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. Only `placeholder` exists |
 | `internal/web/render` | writes pages, fragments and error fragments as responses |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
-| `internal/web/static` | `tokens.css`, `app.css` and the fonts, embedded in the binary |
+| `internal/web/static` | `tokens.css`, `app.css`, the fonts and the icon, embedded in the binary |
+| `test/browser` | the `browser` tier, and the helpers for its tests in `browser_test.go` |
+| `test/browser/chromium` | starts the browser, opens tabs and records their problems. Only tests and tools import it, and chromedp |
+| `test/browser/screenshots` | the list of screens for `make screenshots`, and the page that compares them with the mockups |
 | `test/golden` | the golden test harness and the expected HTML |
 | `test/image` | the `image` tier: builds the production image and runs it with `compose.yml` |
+| `tools/screenshots` | the command behind `make screenshots` |
 | `tools/scsiredact` | removes serial numbers and names from recorded SCSI commands before they become fixtures |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
 | `tools/lint` | `make lint`: runs the standard tools and the rules of this project |
@@ -187,7 +193,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/label` | one layout function that produces SVG and PDF |
 | `internal/notify` | notifications, quiet hours, weekly summary |
 | `internal/web/...` | `sse/`, and the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
-| `test/` | `e2e/` (whole jobs on the fake drive), `browser/` (browser tests), `vm/` (mhvtl) |
+| `test/` | `e2e/` (whole jobs on the fake drive), `vm/` (mhvtl) |
 
 ### Import directions
 
@@ -442,7 +448,7 @@ Pages are rendered on the server with [templ](https://templ.guide). `make gen` t
 3. Write the handler in `handler.go`: a method of `Handler` that ends with one call of the renderer (see below).
 4. Register the route in `internal/web/routes.go`, in place of the placeholder. If the URL is new, add a builder to `internal/web/routes/routes.go` and a line to `builders` in `internal/web/routes_test.go`; a test fails without it.
 5. Add a golden test (see below), and table tests for the function that builds the view model.
-6. Run `make gen` and `make golden-update`, then compare the page with the mockup at the same window size: 1440 px wide, or 1280 px for setup and recovery.
+6. Run `make gen` and `make golden-update`. Add a line for the page to `Screens` in `test/browser/screenshots/screens.go`, run `make screenshots`, and compare the page with its mockup in `test/screenshots/index.html`. Both have the same width: 1440 px, or 1280 px for setup and recovery.
 
 ### Primitives
 
@@ -535,6 +541,37 @@ func TestPages(t *testing.T) {
 - `make golden-update` generates the code, writes all golden files and removes unused ones. Review their diff like code.
 - The files have one element per line. The line breaks and the indentation are not in the HTML; white space that is in the HTML shows as `&#32;`.
 - If a merge conflicts in `test/golden` or in a `_templ.go` file, take either side and run `make golden-update`.
+
+### Browser tests
+
+A browser test is justified only for behaviour that does not exist without a browser: what htmx does with an answer, updates over SSE, focus and scroll position, drag and drop, our own JavaScript. Everything else has a cheaper test:
+
+| To check | Use |
+| --- | --- |
+| which HTML a page or a fragment has | a golden test |
+| a text, a number or a state in a view model | a table test of the function that builds it |
+| the status and the fragment that an action answers with | a handler test |
+| how a page looks | `make screenshots` and your eyes; no test compares pictures |
+
+Put the test into the package `test/browser`, in one file per area. One package means one browser; each test has its own tab in it, with its own cookies and storage.
+
+```go
+func TestPauseChangesTheCard(t *testing.T) {
+	t.Parallel()
+	p := open(t, serve(t, application(t))+routes.Jobs())
+
+	p.do("pause the job", chromedp.Click(chromedp.CSS("#jobs-running-card button")))
+	p.waitUntil("the card says paused",
+		`document.querySelector("#jobs-running-card").textContent.includes("Paused")`)
+}
+```
+
+- `open` waits until the page, its requests and its fonts are complete. `value[int](p, "scrollY")` returns the value of a JavaScript expression.
+- A console error, an uncaught exception, a request that failed and an answer with a status of 400 or more fail the test. If the test causes one on purpose, say so with a part of its text: `p.expect("/jobs/57/pause: status 409")`. It then fails if the problem does not occur.
+- Never wait for a time. Wait for what the user would see, with `waitUntil`. Every step has a limit of 20 seconds, and the message contains the text that you gave it.
+- The browser reaches only `127.0.0.1`, so a page that needs the internet fails.
+- Start every test with `t.Parallel()`. All of them together must stay below 90 seconds, the limit for one package.
+- To repeat a test that failed once: `go test -race -count=50 -run TestPause ./test/browser`. Find the cause of a test that fails now and then; do not run it again until it passes.
 
 ## Conventions
 

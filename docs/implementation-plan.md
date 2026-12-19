@@ -20,6 +20,7 @@ Library facts were checked on the web on 2026-12-18. Items marked *to verify* we
 | Label PDF | [signintech/gopdf](https://github.com/signintech/gopdf), bars and QR modules drawn as vector rectangles; QR matrix from boombuler/barcode | gopdf MIT; boombuler *to verify* |
 | Notifications | [nicholas-fedor/shoutrrr](https://github.com/nicholas-fedor/shoutrrr) as a library | MIT |
 | API contract tests | [santhosh-tekuri/jsonschema](https://github.com/santhosh-tekuri/jsonschema), in tests only | Apache-2.0, v6.0.3 |
+| Browser tests | [chromedp](https://github.com/chromedp/chromedp) with the Chrome or Chromium of the machine; only in tests and tools, never in the server | MIT, v0.24.8 |
 | Container | multi-stage build: LTFS compiled from source, runtime `debian:stable-slim` | needs `/dev/fuse`, `SYS_ADMIN`, device cgroup rules, and no AppArmor profile that forbids mounts |
 
 Reasons for the less obvious choices:
@@ -135,9 +136,11 @@ internal/
 test/
   golden/                      # rendered HTML snapshots and their harness
   e2e/                         # whole jobs on tape/fake
+  browser/                     # tests in a headless browser, and the screens for make screenshots
   vm/                          # mhvtl VM provisioning + nightly script
 design/                        # the 35 mockups, frozen as reference
 tools/lint/                    # custom lint rules
+tools/screenshots/             # screens next to their mockups
 AGENTS.md
 ```
 
