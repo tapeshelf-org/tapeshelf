@@ -1,0 +1,165 @@
+<dialog id="setup-folders-dialog" class="dialog" aria-labelledby="setup-folders-dialog-title" data-modal data-opener="dialog:/setup/data/folders?folder=%2Fstorage%2Fnone">
+  <div class="dialog-head">
+    <h2 id="setup-folders-dialog-title">Add a folder to a collection</h2>
+    <button type="button" class="btn btn--bare" data-close aria-label="Close">×</button>
+  </div>
+  <form id="setup-folders-path" class="setup-folders-path" hx-get="/setup/data/folders" hx-target="#setup-folders-dialog" hx-swap="outerHTML" hx-sync="replace">
+    <input type="hidden" name="collection" value="">
+    &#32;
+    <input type="hidden" name="opener" value="dialog:/setup/data/folders?folder=%2Fstorage%2Fnone">
+    &#32;
+    <label for="setup-folders-typed" class="small muted">Type a path</label>&#32;
+    <input id="setup-folders-typed" name="folder" value="/storage/none" placeholder="such as /storage/home" autocomplete="off" autocapitalize="off" spellcheck="false" aria-invalid="true" aria-describedby="setup-folders-wrong">
+    <button class="btn btn--40" type="submit">Go</button>
+    <p id="setup-folders-wrong" class="text-bad small" role="alert">There is no folder /storage/none.</p>
+  </form>
+  <form id="setup-folders" class="setup-folders" data-refills hx-get="/setup/data/folders/chosen" hx-trigger="change" hx-target="#setup-folders-chosen" hx-swap="outerMorph" hx-sync="replace">
+    <input type="hidden" name="collection" value="">
+    <div class="setup-tree">
+      <ul class="tree" role="tree" aria-label="Folders">
+        <li id="setup-folder-_L3N0b3JhZ2UvY2xvdWQ" role="treeitem" aria-selected="false" aria-labelledby="setup-folder-_L3N0b3JhZ2UvY2xvdWQ-label" aria-expanded="false" tabindex="0">
+          <div class="tree-row">
+            <span class="tree-toggle" aria-hidden="true"></span>&#32;
+            <input type="radio" name="folder" value="/storage/cloud" tabindex="-1" aria-hidden="true">
+            &#32;
+            <span id="setup-folder-_L3N0b3JhZ2UvY2xvdWQ-label" class="tree-text">
+              <span class="tree-label">cloud/</span>&#32;
+              <span class="tree-note">
+                <span class="dot">
+                  <span class="dot-mark fill--grey" aria-hidden="true"></span>&#32;
+                  <span>not scanned</span>
+                </span>
+              </span>&#32;
+            </span>
+          </div>
+          <ul role="group" data-loading="Reading the folder…" hx-get="/setup/data/folders/tree?in=%2Fstorage%2Fcloud" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+        </li>
+        <li id="setup-folder-_L3N0b3JhZ2UvZG9jcw" role="treeitem" aria-selected="false" aria-labelledby="setup-folder-_L3N0b3JhZ2UvZG9jcw-label" aria-expanded="false" tabindex="-1">
+          <div class="tree-row">
+            <span class="tree-toggle" aria-hidden="true"></span>&#32;
+            <input type="radio" name="folder" value="/storage/docs" tabindex="-1" aria-hidden="true">
+            &#32;
+            <span id="setup-folder-_L3N0b3JhZ2UvZG9jcw-label" class="tree-text">
+              <span class="tree-label">docs/</span>&#32;
+              <span class="tree-note">
+                <span class="dot">
+                  <span class="dot-mark" aria-hidden="true"></span>&#32;
+                  <span>Projects &amp; docs</span>
+                </span>
+              </span>&#32;
+              <span class="tree-aside">12 GB</span>
+            </span>
+          </div>
+          <ul role="group" data-loading="Reading the folder…" hx-get="/setup/data/folders/tree?in=%2Fstorage%2Fdocs" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+        </li>
+        <li id="setup-folder-_L3N0b3JhZ2UvZ2FtZXM" role="treeitem" aria-selected="false" aria-labelledby="setup-folder-_L3N0b3JhZ2UvZ2FtZXM-label" aria-expanded="false" tabindex="-1">
+          <div class="tree-row">
+            <span class="tree-toggle" aria-hidden="true"></span>&#32;
+            <input type="radio" name="folder" value="/storage/games" tabindex="-1" aria-hidden="true">
+            &#32;
+            <span id="setup-folder-_L3N0b3JhZ2UvZ2FtZXM-label" class="tree-text">
+              <span class="tree-label">games/</span>&#32;
+              <span class="tree-note">
+                <span class="dot">
+                  <span class="dot-mark fill--green" aria-hidden="true"></span>&#32;
+                  <span>parts in PS5, PS4, Retro Games</span>
+                </span>
+              </span>&#32;
+              <span class="tree-aside">9.10 TB</span>
+            </span>
+          </div>
+          <ul role="group" data-loading="Reading the folder…" hx-get="/setup/data/folders/tree?in=%2Fstorage%2Fgames" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+        </li>
+        <li id="setup-folder-_L3N0b3JhZ2UvaG9tZQ" role="treeitem" aria-selected="false" aria-labelledby="setup-folder-_L3N0b3JhZ2UvaG9tZQ-label" aria-expanded="false" tabindex="-1">
+          <div class="tree-row">
+            <span class="tree-toggle" aria-hidden="true"></span>&#32;
+            <input type="radio" name="folder" value="/storage/home" tabindex="-1" aria-hidden="true">
+            &#32;
+            <span id="setup-folder-_L3N0b3JhZ2UvaG9tZQ-label" class="tree-text">
+              <span class="tree-label">home/</span>&#32;
+              <span class="tree-note">
+                <span class="dot">
+                  <span class="dot-mark fill--green" aria-hidden="true"></span>&#32;
+                  <span>parts in Family archive</span>
+                </span>
+              </span>&#32;
+              <span class="tree-aside">1.17 TB</span>
+            </span>
+          </div>
+          <ul role="group" data-loading="Reading the folder…" hx-get="/setup/data/folders/tree?in=%2Fstorage%2Fhome" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+        </li>
+        <li id="setup-folder-_L3N0b3JhZ2UvbW92aWVz" role="treeitem" aria-selected="false" aria-labelledby="setup-folder-_L3N0b3JhZ2UvbW92aWVz-label" aria-expanded="false" tabindex="-1">
+          <div class="tree-row">
+            <span class="tree-toggle" aria-hidden="true"></span>&#32;
+            <input type="radio" name="folder" value="/storage/movies" tabindex="-1" aria-hidden="true">
+            &#32;
+            <span id="setup-folder-_L3N0b3JhZ2UvbW92aWVz-label" class="tree-text">
+              <span class="tree-label">movies/</span>&#32;
+              <span class="tree-note">
+                <span class="dot">
+                  <span class="dot-mark fill--grey" aria-hidden="true"></span>&#32;
+                  <span>left out, parts in Family archive</span>
+                </span>
+              </span>&#32;
+              <span class="tree-aside">6.30 TB</span>
+            </span>
+          </div>
+          <ul role="group" data-loading="Reading the folder…" hx-get="/setup/data/folders/tree?in=%2Fstorage%2Fmovies" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+        </li>
+        <li id="setup-folder-_L3N0b3JhZ2UvcGhvdG9z" role="treeitem" aria-selected="false" aria-labelledby="setup-folder-_L3N0b3JhZ2UvcGhvdG9z-label" aria-expanded="false" tabindex="-1">
+          <div class="tree-row">
+            <span class="tree-toggle" aria-hidden="true"></span>&#32;
+            <input type="radio" name="folder" value="/storage/photos" tabindex="-1" aria-hidden="true">
+            &#32;
+            <span id="setup-folder-_L3N0b3JhZ2UvcGhvdG9z-label" class="tree-text">
+              <span class="tree-label">photos/</span>&#32;
+              <span class="tree-note">
+                <span class="dot">
+                  <span class="dot-mark fill--violet" aria-hidden="true"></span>&#32;
+                  <span>Photos</span>
+                </span>
+              </span>&#32;
+              <span class="tree-aside">3.00 TB</span>
+            </span>
+          </div>
+          <ul role="group" data-loading="Reading the folder…" hx-get="/setup/data/folders/tree?in=%2Fstorage%2Fphotos" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+        </li>
+        <li id="setup-folder-_L3N0b3JhZ2UvcHJvamVjdHM" role="treeitem" aria-selected="false" aria-labelledby="setup-folder-_L3N0b3JhZ2UvcHJvamVjdHM-label" aria-expanded="false" tabindex="-1">
+          <div class="tree-row">
+            <span class="tree-toggle" aria-hidden="true"></span>&#32;
+            <input type="radio" name="folder" value="/storage/projects" tabindex="-1" aria-hidden="true">
+            &#32;
+            <span id="setup-folder-_L3N0b3JhZ2UvcHJvamVjdHM-label" class="tree-text">
+              <span class="tree-label">projects/</span>&#32;
+              <span class="tree-note">
+                <span class="dot">
+                  <span class="dot-mark" aria-hidden="true"></span>&#32;
+                  <span>Projects &amp; docs, parts in Family archive</span>
+                </span>
+              </span>&#32;
+              <span class="tree-aside">310 GB</span>
+            </span>
+          </div>
+          <ul role="group" data-loading="Reading the folder…" hx-get="/setup/data/folders/tree?in=%2Fstorage%2Fprojects" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+        </li>
+      </ul>
+      <p class="hint">Files that belong to a collection stay there when you add the folder around them. To move them, choose their own folder.</p>
+    </div>
+    <div id="setup-folders-chosen" class="setup-chosen">
+      <div class="setup-chosen-side">
+        <div>
+          <h3>Choose a folder</h3>
+          <p class="small">Then you see what is in it, and which collections can have it.</p>
+        </div>
+      </div>
+      <div class="setup-chosen-foot">
+        <div class="grow">
+          <p class="small"></p>
+          <div id="setup-folders-chosen-error" class="error action-error" role="alert"></div>
+        </div>
+        <button type="button" class="btn btn--44" data-close>Cancel</button>
+        <button type="button" id="setup-folders-chosen:post:/collections" class="btn btn--primary btn--44" hx-action="/collections" hx-method="post" hx-target="#setup-folders-chosen" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Add</button>
+      </div>
+    </div>
+  </form>
+</dialog>

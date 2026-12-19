@@ -1,0 +1,69 @@
+package fixture
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+)
+
+// The sample of FolderInfo has the rules of the package collection, with its words.
+func TestFolderInfo(t *testing.T) {
+	a := Open(FreshInstall)
+	for folder, want := range map[string]struct{ owner, leftOut, inside, newOne, inFamily string }{
+		recordings:             {},
+		cloud:                  {},
+		"/storage/games":       {inside: "ps5 ps4 retro-games"},
+		"/storage/games/ps5":   {owner: ps5, newOne: "belongs to PS5", inFamily: "belongs to PS5"},
+		"/storage/home/scans":  {owner: family, newOne: "belongs to Family archive", inFamily: "already in Family archive."},
+		"/storage/home":        {inside: family, inFamily: "Remove it before you add the folder around it"},
+		movies:                 {leftOut: movies, inside: family, newOne: "left out on purpose", inFamily: "left out on purpose"},
+		"/storage/projects":    {owner: docs, inside: family, newOne: "belongs to Projects & docs", inFamily: "belongs to Projects & docs"},
+		movies + "/family":     {owner: family, newOne: "belongs to", inFamily: "already in"},
+		recordings + "/2019":   {},
+		"/storage/home/shared": {},
+	} {
+		got, err := a.FolderInfo(t.Context(), collection.NewFolder{Path: folder, IncludeSubfolders: true})
+		if err != nil {
+			t.Errorf("%s: %v", folder, err)
+			continue
+		}
+		if got.Owner != want.owner || got.LeftOut != want.leftOut || strings.Join(got.Inside, " ") != want.inside {
+			t.Errorf("%s: %+v, want %+v", folder, got, want)
+		}
+		for id, text := range map[string]string{"": want.newOne, family: want.inFamily} {
+			if said := got.Refused[id]; (said == "") != (text == "") || !strings.Contains(said, text) {
+				t.Errorf("%s in %q: %q, want %q", folder, id, said, text)
+			}
+		}
+	}
+	for _, wrong := range []string{"", storageDir, "/storage/none", "/etc"} {
+		if _, err := a.FolderInfo(t.Context(), collection.NewFolder{Path: wrong}); err == nil {
+			t.Errorf("there is a folder %q", wrong)
+		}
+	}
+}
+
+func TestSuggestionsAreAboutTheHousehold(t *testing.T) {
+	a := Open(FreshInstall)
+	all, err := a.Suggestions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range all.Collections {
+		a.home.collection(s.Collection) // panics without one
+	}
+	changes, err := a.Changes(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := map[string]bool{}
+	for _, f := range changes.NotInCollection.Folders {
+		known[f.Path] = true
+	}
+	for _, s := range all.Folders {
+		if !known[s.Path] {
+			t.Errorf("there is a guess for %s, which is not undecided", s.Path)
+		}
+	}
+}

@@ -398,7 +398,7 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | POST `/storage/mounts/check` | re-probe mounts | → `202` `[]Mount` | A | SetupStorage · Check again |
 | GET `/storage/tree?path=` | browse `/storage` | → `[]TreeNode` | R | SetupAddFolder |
 | GET `/scan`, POST `/scan` | scan status; start a scan | `{include_cloud}` → `202` `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
-| POST `/scan/cancel` | end the scan that runs | → `202` `ScanStatus` | Q | none yet |
+| POST `/scan/cancel` | end the scan that runs | → `202` `ScanStatus` | Q | SetupSources · Stop the scan |
 | POST `/scan/confirm-deleted` | the files of an empty folder were deleted on purpose | `{path, version}` → `202` `ScanStatus` | M | Problems · I deleted them |
 | GET `/setup/suggestions` | suggested collections | → `[]Suggestion` | R | SetupSources |
 | POST, DELETE `/setup/suggestions/{id}/accept` | accept, or undo | → `Collection` | A | SetupSources · Add, Undo |
@@ -439,7 +439,7 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
 | GET `/collections` | list | → `[]Collection` | R | Collections, Home |
-| POST `/collections` | create | `Collection` without ID → `Collection` | M | NewCollection · Create; SetupSources · + New collection |
+| POST `/collections` | create | `Collection` without ID → `Collection` | M | NewCollection · Create; SetupAddFolder · Create the collection |
 | GET `/collections/{id}` | one, with volumes | → `Collection` | R | CollectionEdit, Snapshots |
 | PATCH `/collections/{id}` | name, label name, color, kind, state, settings, copies, places | partial + `version` → `Collection` | M | CollectionEdit · Save; TapeLost, Tapes · Keep 2 copies |
 | POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | `{collection, kind, folders, archive}` → `PlanPreview` | R | CollectionEdit, SetupSources · Refresh |

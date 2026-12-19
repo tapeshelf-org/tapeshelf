@@ -165,7 +165,8 @@ templ StorageNotes(vm StorageNotesVM) {
 	</div>
 }
 
-// MissingFolder says how to mount a folder. The step Your data can show it too.
+// MissingFolder says how to mount a folder. The step Your data shows it too, if there is
+// none.
 templ MissingFolder() {
 	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 		@ui.H2(copy.SetupMissing, "")

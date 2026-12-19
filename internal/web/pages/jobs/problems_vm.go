@@ -181,7 +181,7 @@ func newFolderProblem(vm *ProblemVM, p app.Problem, scanned string) {
 	if p.CollectionName != "" {
 		vm.Meta += " · " + p.CollectionName
 	}
-	again := ui.Action{Label: copy.ProblemLookAgain, Of: s.Path, URL: routes.ScanStart(), Key: s.Path, Target: "#" + problemsID}
+	again := ui.Action{Label: copy.ProblemLookAgain, Of: s.Path, URL: routes.Scan(), Key: s.Path, Target: "#" + problemsID}
 	vm.addActions(again)
 	d := s.Deletion
 	if d == nil {

@@ -1,0 +1,94 @@
+<div id="setup-folders-chosen" class="setup-chosen">
+  <div class="setup-chosen-side">
+    <div role="status">
+      <h3>
+        <code>/storage/games</code>
+      </h3>
+      <p class="small muted">3 subfolders</p>
+    </div>
+    <div class="box box--inset">
+      <p class="small">PS5, PS4, Retro Games keep their folders in here.</p>
+    </div>
+    <div class="box box--inset">
+      <p class="small">No scan has counted this folder yet. The next one does, and then you see how many tapes it takes.</p>
+    </div>
+    <fieldset class="setup-to">
+      <legend>Add to</legend>&#32;
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="ps5" disabled>
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">PS5</span>&#32;
+          <span class="choice-note">/storage/games/ps5 is already in PS5. Remove it before you add the folder around it.</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="ps4" disabled>
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">PS4</span>&#32;
+          <span class="choice-note">/storage/games/ps4 is already in PS4. Remove it before you add the folder around it.</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="retro-games" disabled>
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Retro Games</span>&#32;
+          <span class="choice-note">/storage/games/retro is already in Retro Games. Remove it before you add the folder around it.</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="photos">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Photos</span>&#32;
+          <span class="choice-note">Photos · 3.00 TB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="family-archive">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Family archive</span>&#32;
+          <span class="choice-note">Archive · 474 GB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="projects-docs">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Projects &amp; docs</span>&#32;
+          <span class="choice-note">Snapshot · 322 GB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="+">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">New collection…</span>&#32;
+          <span class="choice-note">With its own tapes</span>
+        </span>
+      </label>
+    </fieldset>
+    <div>
+      <input type="hidden" name="include_subfolders" value="false">
+      <label class="choice">
+        <input type="checkbox" name="include_subfolders" value="true" checked>
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Include the subfolders</span>&#32;
+          <span class="choice-note">Without this, only the files directly in it belong to the collection.</span>
+        </span>
+      </label>
+    </div>
+  </div>
+  <div class="setup-chosen-foot">
+    <div class="grow">
+      <p class="small"></p>
+      <div id="setup-folders-chosen-error" class="error action-error" role="alert"></div>
+    </div>
+    <button type="button" class="btn btn--44" data-close>Cancel</button>
+    <button type="button" id="setup-folders-chosen:post:/collections" class="btn btn--primary btn--44" hx-action="/collections" hx-method="post" hx-target="#setup-folders-chosen" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Add</button>
+  </div>
+</div>

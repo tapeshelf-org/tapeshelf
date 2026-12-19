@@ -29,6 +29,7 @@ func New(rd render.Renderer, live *sse.Live, bus *events.Bus) *Handler {
 	live.Add(lazyID, access.Read, h.lazy)
 	live.Add(noteID, access.Read, h.note)
 	live.Add(instantID, access.Read, h.instant)
+	live.Add(chosenID, access.Read, h.chosen)
 	return h
 }
 

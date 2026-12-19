@@ -1,0 +1,37 @@
+<dialog id="setup-folders-dialog" class="dialog" aria-labelledby="setup-folders-dialog-title" data-modal data-opener="dialog:/setup/data/folders">
+  <div class="dialog-head">
+    <h2 id="setup-folders-dialog-title">Add a folder to a collection</h2>
+    <button type="button" class="btn btn--bare" data-close aria-label="Close">×</button>
+  </div>
+  <form id="setup-folders-path" class="setup-folders-path" hx-get="/setup/data/folders" hx-target="#setup-folders-dialog" hx-swap="outerHTML" hx-sync="replace">
+    <input type="hidden" name="collection" value="">
+    &#32;
+    <input type="hidden" name="opener" value="dialog:/setup/data/folders">
+    &#32;
+    <label for="setup-folders-typed" class="small muted">Type a path</label>&#32;
+    <input id="setup-folders-typed" name="folder" value="" placeholder="such as /storage/home" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="btn btn--40" type="submit">Go</button>
+  </form>
+  <form id="setup-folders" class="setup-folders" data-refills hx-get="/setup/data/folders/chosen" hx-trigger="change" hx-target="#setup-folders-chosen" hx-swap="outerMorph" hx-sync="replace">
+    <input type="hidden" name="collection" value="">
+    <div class="setup-tree">
+      <p>Nothing is mounted under /storage, so there is no folder to choose.</p>
+    </div>
+    <div id="setup-folders-chosen" class="setup-chosen">
+      <div class="setup-chosen-side">
+        <div>
+          <h3>Choose a folder</h3>
+          <p class="small">Then you see what is in it, and which collections can have it.</p>
+        </div>
+      </div>
+      <div class="setup-chosen-foot">
+        <div class="grow">
+          <p class="small"></p>
+          <div id="setup-folders-chosen-error" class="error action-error" role="alert"></div>
+        </div>
+        <button type="button" class="btn btn--44" data-close>Cancel</button>
+        <button type="button" id="setup-folders-chosen:post:/collections" class="btn btn--primary btn--44" hx-action="/collections" hx-method="post" hx-target="#setup-folders-chosen" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Add</button>
+      </div>
+    </div>
+  </form>
+</dialog>

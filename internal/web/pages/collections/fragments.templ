@@ -98,7 +98,7 @@ templ volumes(label string, all []ui.VolumeProps) {
 // Undecided has the folders that belong to nobody. Its inner form has the list that the
 // buttons send.
 templ Undecided(vm UndecidedVM) {
-	<section id="collections-undecided" aria-label={ copy.CollectionUndecidedTitle }>
+	<section id={ vm.ID } aria-label={ copy.CollectionUndecidedTitle }>
 		<form>
 			for _, path := range vm.Excluded {
 				<input type="hidden" name="excluded" value={ path }/>
@@ -119,7 +119,7 @@ templ Undecided(vm UndecidedVM) {
 				@ui.Box(ui.BoxProps{Flush: true}) {
 					@ui.BoxPart() {
 						@ui.H2(copy.CollectionUndecidedTitle, "")
-						<p>{ copy.CollectionUndecidedNone }</p>
+						<p>{ vm.None }</p>
 					}
 					@leftOut(vm)
 				}
@@ -136,8 +136,18 @@ templ undecidedRow(row UndecidedRowVM) {
 			if row.Note != "" {
 				<div class="caption">{ row.Note }</div>
 			}
+			if row.Guess != "" {
+				<div class="hint">{ row.Guess }</div>
+			}
 		</div>
-		if ui.May(ctx, "PUT", row.LeaveOut.URL) {
+		if row.Scan != nil {
+			@ui.ActionBtn(*row.Scan)
+		}
+		if !ui.May(ctx, "PUT", row.LeaveOut.URL) {
+			// Only somebody who may change it gets the rest.
+		} else if row.Choose != nil {
+			@ui.DialogBtn(*row.Choose)
+		} else {
 			<details class="collection-add">
 				<summary class="btn" aria-label={ copy.CollectionOf(copy.CollectionUndecidedAdd, row.Path) }>{ copy.CollectionUndecidedAdd }</summary>
 				<div class="row">

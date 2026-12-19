@@ -125,4 +125,7 @@ func (s *site) catalogue(bus *events.Bus) {
 	s.mux.HandleFunc("POST /dev/ui/{id}/{verb}", access.Admin, ui.Act)
 	s.mux.HandleFunc("DELETE /dev/ui/{id}", access.Admin, ui.Remove)
 	s.mux.HandleFunc("PUT /dev/ui/queue", access.Admin, ui.Order)
+	s.mux.HandleFunc("GET /dev/ui/dialog", access.Read, ui.Dialog)
+	s.mux.HandleFunc("GET /dev/ui/folders", access.Read, ui.Folders)
+	s.mux.HandleFunc("GET /dev/ui/chosen", access.Read, ui.Chosen)
 }

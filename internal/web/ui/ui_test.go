@@ -142,6 +142,22 @@ func TestHTMXHelpers(t *testing.T) {
 	golden.Check(t, "instant-form", with(InstantForm(InstantProps{ID: "setup-order", URL: "/plan", Method: "PUT", Target: "#setup-plan"}), text("fields")))
 }
 
+func TestDialogAndTree(t *testing.T) {
+	golden.Check(t, "dialog", with(Dialog(DialogProps{ID: "setup-folders", Title: "Add folders", Close: "Close", Opener: DialogBtnID("/setup/data/folders")}), DialogClose("Cancel", Size40)))
+	golden.Check(t, "dialog-page", Dialog(DialogProps{ID: "setup-folders", Title: "Add folders", Close: "Close", PageURL: "/setup/data"}))
+	golden.Check(t, "dialog-place", with(DialogPlace("setup-dialog"), text("the dialog")))
+	golden.Check(t, "dialog-btn", DialogBtn(DialogBtnProps{Label: "+ Add folder", URL: "/setup/data/folders", Place: "setup-dialog"}))
+	golden.Check(t, "dialog-btn-full", DialogBtn(DialogBtnProps{Label: "+ Add folder", Of: "PS5", URL: "/setup/data/folders", Place: "setup-dialog", Kind: BtnDashed, Size: Size32}))
+	item := TreeItemProps{ID: "setup-folder-1", Name: "folder", Value: "/storage/home", Label: "home/", First: true}
+	golden.Check(t, "tree", with(Tree("Folders"), TreeItem(item)))
+	item.URL, item.Loading, item.Note, item.NoteFill, item.Aside, item.Checked, item.First = "/folders?in=home", "Reading…", "PS5", FillBlue, "4.1 TB", true, false
+	golden.Check(t, "tree-item", TreeItem(item))
+	item.Open, item.NoteFill = true, ""
+	golden.Check(t, "tree-item-open", with(TreeItem(item), TreeNote("setup-folder-2", "It cannot be read.", true)))
+	golden.Check(t, "tree-more", TreeMore(TreeMoreProps{ID: "setup-folder-more", Label: "Show 200 more", URL: "/folders?from=200"}))
+	golden.Check(t, "tree-note", TreeNote("setup-folder-2", "No folders in here", false))
+}
+
 // A caller who may not change anything sees the same page without the ways to do it.
 func TestMay(t *testing.T) {
 	var asked []string

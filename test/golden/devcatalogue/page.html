@@ -1388,6 +1388,67 @@
         <section id="dev-lazy" class="lazy" aria-busy="true" hx-get="/frag/dev-lazy" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the files…</section>
         <div id="dev-lazy-error" class="error action-error" role="alert"></div>
       </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Dialog</h2>
+            <span class="caption">over the page; DialogBtn loads it into a DialogPlace, which no update touches</span>
+          </div>
+        </div>
+        <div class="row">
+          <a id="dialog:/dev/ui/dialog" class="btn btn--dashed" href="/dev/ui/dialog" hx-get="/dev/ui/dialog" hx-target="#dev-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Choose a folder, PS5">Choose a folder</a>
+        </div>
+        <div id="dev-place" hx-morph-skip></div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Tree</h2>
+            <span class="caption">folders that load what is in them when somebody opens them; TreeMore loads the rest of a long list, and TreeNote says why nothing is there</span>
+          </div>
+        </div>
+        <ul class="tree" role="tree" aria-label="Folders of the catalogue">
+          <li id="dev-tree-1" role="treeitem" aria-selected="false" aria-labelledby="dev-tree-1-label" aria-expanded="true" tabindex="0">
+            <div class="tree-row">
+              <span class="tree-toggle" aria-hidden="true"></span>&#32;
+              <input type="radio" name="dev-tree" value="/storage" tabindex="-1" aria-hidden="true">
+              &#32;
+              <span id="dev-tree-1-label" class="tree-text">
+                <span class="tree-label">storage/</span>&#32;
+              </span>
+            </div>
+            <ul role="group" data-loading="Reading the folder…" hx-get="/dev/ui/folders?from=0&amp;in=" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop">
+              <li id="dev-tree-2" role="treeitem" aria-selected="true" aria-labelledby="dev-tree-2-label" tabindex="-1">
+                <div class="tree-row">
+                  <span class="tree-toggle" aria-hidden="true"></span>&#32;
+                  <input type="radio" name="dev-tree" value="/storage/home" checked tabindex="-1" aria-hidden="true">
+                  &#32;
+                  <span id="dev-tree-2-label" class="tree-text">
+                    <span class="tree-label">home/</span>&#32;
+                    <span class="tree-note">
+                      <span class="dot">
+                        <span class="dot-mark fill--red" aria-hidden="true"></span>&#32;
+                        <span>no collection</span>
+                      </span>
+                    </span>&#32;
+                    <span class="tree-aside">38 GB</span>
+                  </span>
+                </div>
+              </li>
+              <li id="dev-tree-3" role="treeitem" tabindex="-1" data-again>
+                <div class="tree-row">
+                  <span class="tree-text muted">This folder cannot be read.</span>
+                </div>
+              </li>
+              <li id="dev-tree-4" role="treeitem" tabindex="-1" data-more hx-get="/dev/ui/folders?from=3&amp;in=" hx-trigger="open" hx-swap="outerHTML" hx-sync="drop">
+                <div class="tree-row">
+                  <span class="tree-text text-info">Show 200 more</span>
+                </div>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </section>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
   </body>

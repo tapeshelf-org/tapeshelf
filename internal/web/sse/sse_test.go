@@ -502,6 +502,9 @@ func TestAnswerForAnotherPage(t *testing.T) {
 	} {
 		got := ask(tt.caller, func(w http.ResponseWriter, r *http.Request) {
 			r.Header.Set("HX-Target", tt.target)
+			if other := s.OnAnotherPage(r, "tapes-list"); other != (tt.target == "p#tapes-secret") || s.OnAnotherPage(r, "tapes-secret") {
+				t.Errorf("for %s: another page is %t", tt.target, other)
+			}
 			s.Answer(w, r, "tapes-list", tt.err)
 		})
 		if body := got.Body.String(); got.Code != tt.status || !strings.Contains(body, tt.want) || tt.caller == reader && strings.Contains(body, "ts_1") {

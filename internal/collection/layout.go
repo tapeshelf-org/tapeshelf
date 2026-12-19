@@ -47,16 +47,19 @@ func (l *Layout) Owner(folder string) (catalog.Source, bool) {
 
 // LeftOut says whether the files directly in a folder are left out on purpose: no
 // collection has them, because the nearest of the folders that count is an exclusion.
-func (l *Layout) LeftOut(folder string) bool {
+func (l *Layout) LeftOut(folder string) bool { return l.leftOutAt(folder) != "" }
+
+// leftOutAt returns that exclusion, or "".
+func (l *Layout) leftOutAt(folder string) string {
 	for path := folder; path != ""; path = path[:max(strings.LastIndexByte(path, '/'), 0)] {
 		if f := l.at(path); f != nil && (path == folder || f.IncludeSubfolders) {
-			return false
+			return ""
 		}
 		if slices.Contains(l.excluded, path) {
-			return true
+			return path
 		}
 	}
-	return false
+	return ""
 }
 
 // SameIn says whether a folder and everything inside it belong to the same

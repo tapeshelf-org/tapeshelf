@@ -187,7 +187,7 @@ func (h *Handler) lookUp(ctx context.Context, path string) folder {
 
 // AddFolder adds a folder that belongs to nobody to a collection.
 func (h *Handler) AddFolder(w http.ResponseWriter, r *http.Request) {
-	_, err := h.app.AddFolder(r.Context(), r.PathValue("id"), collection.NewFolder{Path: r.FormValue(fieldFolder), IncludeSubfolders: true})
+	_, err := h.app.AddFolder(r.Context(), r.PathValue("id"), newFolderOf(r))
 	h.live.Answer(w, r, undecidedID, err)
 }
 
@@ -230,10 +230,15 @@ func previewRequest(v url.Values) collection.PreviewRequest {
 	return collection.PreviewRequest{Kind: &kind, Folders: &folders, Archive: changes(v, kind).Archive}
 }
 
-// Create adds the collection and leads to the list.
+// Create adds the collection and leads to the list. The setup has a small form of its own,
+// and stays where it is.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	set, folders := newCollection(fields(r))
 	_, err := h.app.CreateCollection(r.Context(), set, folders)
+	if h.live.OnAnotherPage(r, newID) {
+		h.live.Answer(w, r, newID, err)
+		return
+	}
 	if err == nil {
 		w.Header().Set("HX-Redirect", routes.Collections())
 		return
@@ -248,7 +253,11 @@ func newCollection(v url.Values) (collection.Changes, []collection.NewFolder) {
 	if set.Name != nil && *set.Name == "" {
 		set.Name = nil // so that the message is that there has to be one
 	}
-	return set, newFolders(foldersOf(v))
+	folders := newFolders(foldersOf(v))
+	for i := range folders {
+		folders[i].IncludeSubfolders = withSubfolders(v)
+	}
+	return set, folders
 }
 
 // answerForm returns the form with everything that was typed. An error of a field is next

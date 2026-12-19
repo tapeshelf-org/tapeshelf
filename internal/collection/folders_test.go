@@ -11,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	pages "github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -51,7 +52,13 @@ func TestWhichFoldersCanBeAdded(t *testing.T) {
 				continue // the file system of this machine does not know the difference
 			}
 		}
-		_, err := l.add(step.id, step.folder, step.subfolders)
+		info, err := l.FolderInfo(t.Context(), collection.NewFolder{Path: l.path(step.folder), IncludeSubfolders: step.subfolders})
+		l.must(err)
+		_, err = l.add(step.id, step.folder, step.subfolders)
+		// Who asks before gets the same answer.
+		if said := info.Refused[step.id]; (said == "") != (err == nil) || err != nil && said != err.Error() {
+			t.Errorf("%s in %s: FolderInfo says %q, and AddFolder %v", step.folder, step.id, said, err)
+		}
 		if step.refused == "" {
 			if err != nil {
 				t.Errorf("%s in %s: %v", step.folder, step.id, err)
@@ -263,8 +270,67 @@ func TestExclusions(t *testing.T) {
 	if _, err := l.add("games", "games/vm/keep", true); err != nil {
 		t.Error(err)
 	}
+	for len(l.events.C) > 0 {
+		<-l.events.C
+	}
 	if got, err := set(); err != nil || len(got) != 0 {
 		t.Errorf("the exclusions are %v, %v, want none", got, err)
+	}
+	// No collection has changed, and still there is another list to show.
+	if _, ok := (<-l.events.C).Event.(events.SetupUpdated); !ok {
+		t.Error("the pages do not learn that the exclusions are others")
+	}
+}
+
+// FolderInfo is what somebody reads before choosing a folder.
+func TestFolderInfo(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games/retro/snes", "left/keep/deep", "docs/2026", "a/b/c/d")
+	l.create("A", collection.Archive, "games", "left/keep", "a")
+	l.create("B", collection.Archive, "games/retro")
+	_, err := l.SetExclusions(t.Context(), []string{l.path("left")})
+	l.must(err)
+	l.scan("a", "a/b/c/d")
+	newest := catalog.FolderDetails{Newest: 1_700_000_000, Kinds: map[string]catalog.Amount{".wav": {Files: 9, Bytes: 90}}}
+	l.must(l.catalog.SetFolderStats(t.Context(), 1, []catalog.FolderStats{
+		{Path: "games", Amount: catalog.Amount{Files: 9, Bytes: 90}, FolderDetails: newest},
+	}, nil))
+
+	belongs := func(folder, name string) string {
+		return l.path(folder) + " belongs to " + name + ". Remove it there first."
+	}
+	out := l.path("left") + " is left out on purpose. Take it off the list of those folders first."
+	for folder, want := range map[string]collection.FolderInfo{
+		"games": {
+			Amount: &catalog.Amount{Files: 9, Bytes: 90}, Details: &newest, Owner: "a", Of: l.path("games"), Inside: []string{"b"},
+			Refused: map[string]string{"": belongs("games", "A"), "a": l.path("games") + " is already in A.", "b": belongs("games", "A")},
+		},
+		"games/retro/snes": {Owner: "b", Of: l.path("games/retro"), Refused: map[string]string{
+			"b": l.path("games/retro/snes") + " is already in B, as a part of " + l.path("games/retro") + ".",
+		}},
+		"left":           {LeftOut: l.path("left"), Inside: []string{"a"}, Refused: map[string]string{"": out, "a": out, "b": out}},
+		"left/keep/deep": {Owner: "a", Of: l.path("left/keep"), Refused: map[string]string{"a": l.path("left/keep/deep") + " is already in A, as a part of " + l.path("left/keep") + "."}},
+		"docs":           {Refused: map[string]string{}},
+		"a/b/c/d": {Amount: &catalog.Amount{Files: 1, Bytes: 10}, Deep: true, Owner: "a", Of: l.path("a"), Refused: map[string]string{
+			"a": l.path("a/b/c/d") + " is already in A, as a part of " + l.path("a") + ".",
+		}},
+	} {
+		got, err := l.FolderInfo(t.Context(), collection.NewFolder{Path: l.path(folder), IncludeSubfolders: true})
+		if err != nil {
+			t.Errorf("%s: %v", folder, err)
+			continue
+		}
+		if got.Details != nil && got.ScannedAt == nil {
+			t.Errorf("%s: nobody knows from when the details are", folder)
+		}
+		want.Path, want.MountKind, want.ScannedAt = l.path(folder), got.MountKind, got.ScannedAt
+		if !reflect.DeepEqual(*got, want) {
+			t.Errorf("%s: %+v, want %+v", folder, *got, want)
+		}
+	}
+	for _, wrong := range []string{"none", "", "../x"} {
+		_, err := l.FolderInfo(t.Context(), collection.NewFolder{Path: l.path(wrong), IncludeSubfolders: true})
+		wantFault(t, err, fault.BadRequest, "")
 	}
 }
 

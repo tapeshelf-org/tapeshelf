@@ -59,6 +59,9 @@ type household struct {
 	// undecided are the folders that belong to no collection and were not left out
 	// either.
 	undecided []storage.Node
+	// cloudUnseen means that no scan has looked into the cloud mount, so that nobody knows
+	// what is in it.
+	cloudUnseen bool
 }
 
 // collected is a collection with the facts that its statistics come from.

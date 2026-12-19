@@ -120,3 +120,53 @@ type InstantProps struct {
 	Method string // such as "PUT"; empty for POST
 	Target string // the fragment that the answer replaces
 }
+
+// DialogProps describes a dialog over the page.
+type DialogProps struct {
+	ID, Title string
+	Close     string // what the button × is called
+	Opener    string // the id of what opened it, which gets the focus back if it can
+	// PageURL is the address of the page below, if the page came with the dialog. The
+	// browser then has the address of the dialog, which must not open it again.
+	PageURL string
+}
+
+// DialogBtnProps describes a button that opens a dialog.
+type DialogBtnProps struct {
+	Label, Of string // see Action
+	URL       string // answers with the Dialog, or with a page that has it already
+	Place     string // the id of a DialogPlace
+	Kind      BtnKind
+	Size      BtnSize
+}
+
+// DialogBtnID is the id of the DialogBtn with an address, for DialogProps.Opener.
+func DialogBtnID(url string) string { return "dialog:" + url }
+
+// name is what screen readers call the button, or "" for the text in it.
+func (p DialogBtnProps) name() string { return Action{Label: p.Label, Of: p.Of}.name() }
+
+// TreeItemProps describes a folder, or anything else that can contain more of its kind.
+type TreeItemProps struct {
+	ID          string // of the element
+	Name, Value string // of the field, if it is the chosen one
+	Label       string
+	Note        string // a word about it
+	NoteFill    Fill   // a dot before Note; empty for none
+	Aside       string // at the end of the line, such as a size
+	// URL answers with the TreeItem in it, when somebody opens it. If it is open already,
+	// they are its children. It is empty if there are none.
+	URL     string
+	Loading string // stands there until the answer comes
+	Open    bool
+	Checked bool
+	// First gets the focus when somebody comes to the tree with the key Tab. Exactly one
+	// item has it.
+	First bool
+}
+
+// TreeMoreProps describes the last line of a long list of TreeItem.
+type TreeMoreProps struct {
+	ID, Label string
+	URL       string // answers with the next items, which take its place
+}

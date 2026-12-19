@@ -231,6 +231,10 @@ func (h *SettingsHandler) saved(w http.ResponseWriter, r *http.Request, s submit
 		h.live.Answer(w, r, sse.ID(sideID, id), err)
 		return
 	}
+	if h.live.OnAnotherPage(r, fragment) {
+		h.live.Answer(w, r, fragment, err)
+		return
+	}
 	now, failed := h.load(r.Context(), id)
 	if failed != nil {
 		h.live.Answer(w, r, fragment, failed)
@@ -287,10 +291,10 @@ func (h *SettingsHandler) Stop(w http.ResponseWriter, r *http.Request) {
 	h.live.Answer(w, r, sse.ID(sideID, id), h.app.StopCollection(r.Context(), id))
 }
 
-// Delete removes the collection and leads to the others.
+// Delete removes the collection. Its own page leads to the others then.
 func (h *SettingsHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := h.app.DeleteCollection(r.Context(), id); err != nil {
+	if err := h.app.DeleteCollection(r.Context(), id); err != nil || h.live.OnAnotherPage(r, sse.ID(sideID, id)) {
 		h.live.Answer(w, r, sse.ID(sideID, id), err)
 		return
 	}
@@ -301,7 +305,7 @@ func (h *SettingsHandler) Delete(w http.ResponseWriter, r *http.Request) {
 // collections exists, and answers with the fragment that the button names.
 func (h *SettingsHandler) AddFolder(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	_, err := h.app.AddFolder(r.Context(), id, collection.NewFolder{Path: r.FormValue(fieldFolder), IncludeSubfolders: true})
+	_, err := h.app.AddFolder(r.Context(), id, newFolderOf(r))
 	h.live.Answer(w, r, sse.ID(foldersID, id), err)
 }
 

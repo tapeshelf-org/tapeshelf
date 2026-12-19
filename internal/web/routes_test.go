@@ -34,6 +34,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -96,6 +98,8 @@ func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.
 	files := storage.New(storage.Config{Root: t.TempDir(), Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus})
 	a.UseStorage(files, current.Get)
 	a.UseCollections(collection.New(st, bus, files))
+	never := func(context.Context) (*schedule.Daily, error) { return nil, nil }
+	a.UseScanner(scan.New(scan.Config{Log: log, Bus: bus, Catalog: catalog.New(st), Files: files, Nightly: never}))
 	backups, err := backup.Open(t.Context(), backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})
 	if err != nil {
 		t.Fatal(err)
@@ -171,10 +175,13 @@ var builders = allBuilders(
 		"Fragment": {"GET", routes.Fragment("shell-job-badge"), "GET /frag/{name}"},
 		"Static":   {"GET", routes.Static("a b?c/d.css"), "GET /static/{version}/{path...}"},
 
-		"DevUI":       {"GET", routes.DevUI(), "GET /dev/ui"},
-		"DevUIQueue":  {"PUT", routes.DevUIQueue(), "PUT /dev/ui/queue"},
-		"DevUIEntry":  {"DELETE", routes.DevUIEntry("5/8"), "DELETE /dev/ui/{id}"},
-		"DevUIAction": {"POST", routes.DevUIAction("5/8", "step"), "POST /dev/ui/{id}/{verb}"},
+		"DevUI":        {"GET", routes.DevUI(), "GET /dev/ui"},
+		"DevUIQueue":   {"PUT", routes.DevUIQueue(), "PUT /dev/ui/queue"},
+		"DevUIEntry":   {"DELETE", routes.DevUIEntry("5/8"), "DELETE /dev/ui/{id}"},
+		"DevUIAction":  {"POST", routes.DevUIAction("5/8", "step"), "POST /dev/ui/{id}/{verb}"},
+		"DevUIDialog":  {"GET", routes.DevUIDialog(), "GET /dev/ui/dialog"},
+		"DevUIFolders": {"GET", routes.DevUIFolders("/a b", 3), "GET /dev/ui/folders"},
+		"DevUIChosen":  {"GET", routes.DevUIChosen(), "GET /dev/ui/chosen"},
 
 		"DevDrive":          {"GET", routes.DevDrive(), "GET /dev/drive"},
 		"DevDriveTapes":     {"POST", routes.DevDriveTapes(), "POST /dev/drive/tapes"},

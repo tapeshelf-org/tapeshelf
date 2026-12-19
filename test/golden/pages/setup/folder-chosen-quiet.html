@@ -1,0 +1,103 @@
+<div id="setup-folders-chosen" class="setup-chosen">
+  <div class="setup-chosen-side">
+    <div role="status">
+      <h3>
+        <code>/storage/home/mikolaj/recordings</code>
+      </h3>
+      <p class="small muted">38 GB · 214 files · 6 subfolders · last change Jan 2025</p>
+    </div>
+    <div>
+      <svg class="setup-shares" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+        <rect x="0" y="0" width="88" height="1"></rect>
+        <rect x="88" y="0" width="8" height="1"></rect>
+        <rect x="96" y="0" width="4" height="1"></rect>
+      </svg>
+      <ul class="setup-share-names" aria-label="Kinds of files by size">
+        <li>.wav 88 %</li>
+        <li>.flac 8 %</li>
+        <li>other 4 %</li>
+      </ul>
+    </div>
+    <div class="box box--info">
+      <p class="small">Nothing has changed for almost 2 years. Our guess: Family archive.</p>
+    </div>
+    <fieldset class="setup-to">
+      <legend>Add to</legend>&#32;
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="family-archive" checked>
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Family archive</span>&#32;
+          <span class="choice-note">Archive · 474 GB · our guess</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="ps5">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">PS5</span>&#32;
+          <span class="choice-note">Archive · 4.10 TB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="ps4">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">PS4</span>&#32;
+          <span class="choice-note">Archive · 2.90 TB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="retro-games">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Retro Games</span>&#32;
+          <span class="choice-note">Archive · 2.10 TB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="photos">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Photos</span>&#32;
+          <span class="choice-note">Photos · 3.00 TB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="projects-docs">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Projects &amp; docs</span>&#32;
+          <span class="choice-note">Snapshot · 322 GB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="+">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">New collection…</span>&#32;
+          <span class="choice-note">With its own tapes</span>
+        </span>
+      </label>
+    </fieldset>
+    <div>
+      <input type="hidden" name="include_subfolders" value="false">
+      <label class="choice">
+        <input type="checkbox" name="include_subfolders" value="true" checked>
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Include the subfolders</span>&#32;
+          <span class="choice-note">Without this, only the files directly in it belong to the collection.</span>
+        </span>
+      </label>
+    </div>
+  </div>
+  <div class="setup-chosen-foot">
+    <div class="grow">
+      <p class="small">Adds 38 GB to Family archive. It fits without another tape.</p>
+      <div id="setup-folders-chosen-error" class="error action-error" role="alert"></div>
+    </div>
+    <button type="button" class="btn btn--44" data-close>Cancel</button>
+    <button type="button" id="setup-folders-chosen:post:/collections/family-archive/folders" class="btn btn--primary btn--44" hx-action="/collections/family-archive/folders" hx-method="post" hx-target="#setup-folders-chosen" hx-swap="outerMorph" hx-sync="drop">Add to Family archive</button>
+  </div>
+</div>

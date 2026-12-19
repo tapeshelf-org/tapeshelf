@@ -1,6 +1,7 @@
 package collections
 
 import (
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -27,6 +28,7 @@ const (
 	fieldColour  = "color"
 	fieldCopies  = "copies"
 	fieldFolder  = "folder" // once for each
+	fieldInclude = "include_subfolders"
 	fieldDepth   = "archive.item_depth"
 	fieldPack    = "archive.pack_below_bytes"
 	fieldPackMax = "archive.pack_max_bytes"
@@ -384,3 +386,24 @@ func newFolders(paths []string) []collection.NewFolder {
 	}
 	return all
 }
+
+// newFolderOf reads the folder that a button adds.
+func newFolderOf(r *http.Request) collection.NewFolder {
+	path := r.FormValue(fieldFolder)
+	return collection.NewFolder{Path: path, IncludeSubfolders: withSubfolders(r.Form)}
+}
+
+// withSubfolders is true unless a form has the question and the answer is no.
+func withSubfolders(v url.Values) bool {
+	include := truth(v, fieldInclude)
+	return include == nil || *include
+}
+
+// NewFromForm reads a small form for a new collection: only its kind, its name and its
+// folders. It has the settings that the kind begins with.
+func NewFromForm(r *http.Request) (collection.Changes, []collection.NewFolder) {
+	return newCollection(fields(r))
+}
+
+// ExclusionsFromForm reads what the buttons of Undecided send.
+func ExclusionsFromForm(r *http.Request) []string { return exclusions(r) }

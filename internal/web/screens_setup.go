@@ -4,6 +4,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/setup"
 )
 
@@ -20,9 +21,22 @@ func setupScreens(s *site) {
 		s.mux.HandleFunc("POST /storage/mounts/check", access.Admin, h.Check)
 	}
 
-	s.mux.HandleFunc("GET /setup/data", access.Read, s.soon.Setup(layout.StepData, copy.SetupData))
+	if a, ok := appFor[setup.DataApp](s); ok {
+		h := setup.NewData(s.render, s.live, a, s.now)
+		s.mux.HandleFunc("GET /setup/data", access.Read, h.Page)
+		s.mux.HandleFunc("GET /setup/data/folders", access.Read, h.Folders)
+		s.mux.HandleFunc("GET /setup/data/folders/tree", access.Read, h.FolderTree)
+		s.mux.HandleFunc("GET /setup/data/folders/chosen", access.Read, h.FolderChosen)
+		s.mux.HandleFunc("POST /scan", access.Queue, h.StartScan)
+		s.mux.HandleFunc("POST /scan/cancel", access.Queue, h.CancelScan)
 
-	s.mux.HandleFunc("GET /setup/data/folders", access.Read, s.soon.Setup(layout.StepData, copy.SetupFolders))
+		// The pages about collections have these two as well, but app.App cannot do
+		// everything that those need. Where they exist, their handlers answer.
+		if _, all := s.app.(collections.App); !all {
+			s.mux.HandleFunc("PUT /storage/exclusions", access.Manage, h.LeaveOut)
+			s.mux.HandleFunc("POST /collections", access.Manage, h.Create)
+		}
+	}
 
 	if a, ok := appFor[setup.App](s); ok {
 		s.mux.HandleFunc("GET /setup/plan", access.Read, setup.New(s.render, s.live, a).PlanPage)

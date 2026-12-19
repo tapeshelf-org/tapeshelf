@@ -12,7 +12,12 @@ var setupBuilders = map[string]builder{
 
 	"SetupData": {"GET", routes.SetupData(), "GET /setup/data"},
 
-	"SetupFolders": {"GET", routes.SetupFolders(), "GET /setup/data/folders"},
+	"SetupFolders":      {"GET", routes.SetupFolders(), "GET /setup/data/folders"},
+	"SetupFoldersWith":  {"GET", routes.SetupFoldersWith(routes.FoldersView{Collection: routes.FoldersToNew, Folder: "/storage/b c"}), "GET /setup/data/folders"},
+	"SetupFolderTree":   {"GET", routes.SetupFolderTree("/storage/b c", 200), "GET /setup/data/folders/tree"},
+	"SetupFolderChosen": {"GET", routes.SetupFolderChosen(), "GET /setup/data/folders/chosen"},
+	"Scan":              {"POST", routes.Scan(), "POST /scan"},
+	"ScanCancel":        {"POST", routes.ScanCancel(), "POST /scan/cancel"},
 
 	"SetupPlan": {"GET", routes.SetupPlan(), "GET /setup/plan"},
 

@@ -45,8 +45,6 @@ const simulated = "a person does this with a real drive, so it exists only with 
 
 const demoOnly = "it belongs to the demo of the component catalogue"
 
-const noScans = "the Set up screen of the sources is not built yet"
-
 var accepted = exceptions{
 	onlyHTML: map[string]string{
 		"POST /dev/drive/tapes":      simulated,
@@ -65,8 +63,6 @@ var accepted = exceptions{
 	},
 	// One group for each area, so that tasks for different screens do not meet.
 	onlyAPI: map[string]string{
-		"POST /api/v1/scan/cancel": noScans,
-
 		"POST /api/v1/labels/sheet": "it changes nothing, and the page Print labels shows its answer for the choice in its address",
 
 		"POST /api/v1/jobs": "the Restore screen is not built yet",

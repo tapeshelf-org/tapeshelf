@@ -88,7 +88,9 @@ func (l *library) published() string {
 	for {
 		select {
 		case m := <-l.events.C:
-			slugs = append(slugs, m.Event.(events.CollectionUpdated).Collection)
+			if e, ok := m.Event.(events.CollectionUpdated); ok {
+				slugs = append(slugs, e.Collection)
+			}
 		default:
 			return strings.Join(slugs, " ")
 		}

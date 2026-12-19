@@ -195,7 +195,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant, and a demo of live updates; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the shells: the sidebar, the wizard for setup and recovery, `LightShell` without scripts for a phone, and `TapeTabs`, which the three pages about tapes share |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `tapes`, `tapecopy` for a copy of one tape, `itemchoice` for what of a collection goes on tape (a choice that only the page has until somebody saves it; every request sends it, and the answer is the whole form), `settings` with the frame, the tabs and the saving that all of its pages share (see "A form with settings"), `setup` with the steps of the wizard except Your data, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, `tapecase` for the code on the case of a tape, `trips` for places and trips, `snapshots`, which shows only sample data until something takes snapshots, and `migration` for a new generation of tapes, which shows only sample data until something moves collections |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `tapes`, `tapecopy` for a copy of one tape, `itemchoice` for what of a collection goes on tape (a choice that only the page has until somebody saves it; every request sends it, and the answer is the whole form), `settings` with the frame, the tabs and the saving that all of its pages share (see "A form with settings"), `setup` with the steps of the wizard and the dialog that adds a folder, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, `tapecase` for the code on the case of a tape, `trips` for places and trips, `snapshots`, which shows only sample data until something takes snapshots, and `migration` for a new generation of tapes, which shows only sample data until something moves collections |
 | `internal/web/render` | writes pages, fragments and the messages of errors as responses |
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
@@ -1016,6 +1016,9 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | `LazySection` | stands in for a fragment that takes long to produce. It tries again every 5 seconds until the server answers |
 | `SortableList`, `SortableItem` | `Rows` in an order that the user can change. Every item needs an id that moves with it, and buttons to move it without a mouse |
 | `InstantForm` | A form that is sent after each change and has no button to save, such as the order of a plan with a checkbox per entry. An `ActionBtn` in it sends all its fields too. If the server refuses a change, the form shows its old values again |
+| `Dialog`, `DialogClose` | a window over the page, with a title and ×. An action in it that has worked closes it, and the focus goes back to what opened it |
+| `DialogBtn`, `DialogPlace` | the link that loads a dialog, and where the dialog goes: outside of every fragment, so that no update takes what somebody is choosing |
+| `Tree`, `TreeItem`, `TreeMore`, `TreeNote` | folders to choose one from, with the keys of a list of folders on a desktop. What is in a folder is loaded when somebody opens it. `TreeMore` loads the rest of a long list; `TreeNote` says why nothing is there |
 
 `Btn`, `ActionBtn` and `Chip` can have an icon: `IconFolder` or `IconRefresh`.
 
@@ -1058,6 +1061,16 @@ Forms that save every change at once are for a page where somebody works through
 - A tick and a choice follow the server when another tab changes them. Without `app.js`, the browser would ignore the attribute as soon as somebody has used the control, and the next change would put the old value back.
 - `data-reset` on a form that adds an entry empties it after a success. `hx-morph-skip` on a form whose `id` contains the version keeps what somebody types until the thing itself has changed; see `pages/trips`.
 - `data-choose` is on the form of `pages/itemchoice`, the only one whose boxes can be in between, or ticked as a range with Shift. A wrapper with `hx-morph-skip` keeps it when `<main>` loads the page again, and the form sends itself on `stale` instead.
+
+A dialog has an address. `ui.DialogBtn` loads it into the page, and the page at that address comes with the same dialog open, for a new tab, a reload and a link. The handler tells the two apart by the header `HX-Target`, which names the `ui.DialogPlace`. An action in a dialog has a fragment in the dialog as its `Target`, because nobody sees an error on the page below; the event stream brings the change to the page. The demo has one, and `pages/setup/folders.go` is the real example.
+
+A form that loads another part of the page after each change, such as what is known about the chosen folder. Until the answer is there, the buttons in that part do nothing, because they still belong to the choice before:
+
+```html
+<form id="setup-folders" data-refills hx-get={ vm.URL } hx-trigger="change" hx-target="#setup-folders-chosen" hx-swap="outerMorph" hx-sync="replace">
+```
+
+Put `data-quiet` on a field in it on which nothing of that part depends, such as a name. Then a click on the button directly after typing counts.
 
 A fragment that takes long, and a list to drag. Both are in the place of the fragment until its first answer comes:
 

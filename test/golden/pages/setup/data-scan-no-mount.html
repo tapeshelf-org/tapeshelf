@@ -1,0 +1,64 @@
+<section id="setup-data-scan" class="stack" aria-label="Scan">
+  <p class="visually-hidden" role="status"></p>
+  <div class="box">
+    <div class="setup-line">
+      <div class="grow">
+        <div>
+          <b>Nothing is mounted under /storage</b>&#32;
+          <span class="muted small"></span>
+        </div>
+      </div>
+      <a class="btn" href="/setup/storage">Mounts &amp; speeds</a>
+    </div>&#32;
+  </div>
+  <div class="box box--raised">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>Missing a folder?</h2>
+      </div>
+    </div>
+    <p class="small">
+      Mount it under&#32;
+      <code>/storage</code>
+      &#32;in your compose.yml and start the container again. Network shares are mounted on the host first (fstab or autofs), then passed in like any folder.
+    </p>
+    <p class="small">This is a whole compose.yml. Change the paths on the left. If you have one already, take only the lines under volumes that you need.</p>
+    <div class="settings-copy">
+      <pre class="code">services:
+  tapeshelf:
+    image: tapeshelf/tapeshelf
+    restart: unless-stopped
+    ports:
+      - &#34;8420:8420&#34;
+    stop_grace_period: 10m  # for the index of a tape
+    cap_drop: [ALL]
+    cap_add: [SYS_ADMIN, DAC_OVERRIDE, CHOWN, FOWNER]
+    security_opt:
+      - apparmor:unconfined  # to mount tapes
+    devices:
+      - /dev/fuse
+    device_cgroup_rules:
+      - &#34;c 9:* rmw&#34;   # tape drives
+      - &#34;c 21:* rmw&#34;  # sg, drive logs
+    volumes:
+      - /dev:/dev
+      - /srv/tapeshelf/data:/data
+      - /srv/tapeshelf/staging:/staging
+      - /mnt/nas/photos:/storage/photos:ro
+      - /mnt/nas/projects:/storage/projects:ro
+      # add more under /storage/…
+    environment:
+      TZ: Europe/Warsaw  # your time zone
+      # more: Settings › Notifications</pre>
+      <div class="row">
+        <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
+        <span class="hint" role="status"></span>
+      </div>
+    </div>
+    <p class="hint">
+      Mounts added on the host while tapeshelf runs show up only after a restart, unless you pass in the folder that they are in, and its line ends with&#32;
+      <code>:ro,rslave</code>
+      .
+    </p>
+  </div>
+</section>

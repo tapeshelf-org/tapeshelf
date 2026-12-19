@@ -1,0 +1,83 @@
+<div id="setup-folders-chosen" class="setup-chosen">
+  <div class="setup-chosen-side">
+    <div role="status">
+      <h3>
+        <code>/storage/cloud</code>
+      </h3>
+      <p class="small muted"></p>
+    </div>
+    <div class="box box--warn">
+      <p class="small">It is on a cloud mount. Everything has to be downloaded to write it on tape, which is slow and can cost money.</p>
+    </div>
+    <div class="box box--inset">
+      <p class="small">No scan has counted this folder yet. The next one does, and then you see how many tapes it takes.</p>
+    </div>
+    <fieldset class="setup-to">
+      <legend>Add to</legend>&#32;
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="ps5" checked>
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">PS5</span>&#32;
+          <span class="choice-note">Archive · 4.10 TB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="ps4">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">PS4</span>&#32;
+          <span class="choice-note">Archive · 2.90 TB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="retro-games">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Retro Games</span>&#32;
+          <span class="choice-note">Archive · 2.10 TB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="photos">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Photos</span>&#32;
+          <span class="choice-note">Photos · 3.00 TB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="family-archive">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Family archive</span>&#32;
+          <span class="choice-note">Archive · 474 GB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="projects-docs">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Projects &amp; docs</span>&#32;
+          <span class="choice-note">Snapshot · 322 GB</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="+">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">New collection…</span>&#32;
+          <span class="choice-note">With its own tapes</span>
+        </span>
+      </label>
+    </fieldset>
+  </div>
+  <div class="setup-chosen-foot">
+    <div class="grow">
+      <p class="small">Nothing is written yet, and nothing on the NAS changes.</p>
+      <div id="setup-folders-chosen-error" class="error action-error" role="alert"></div>
+    </div>
+    <button type="button" class="btn btn--44" data-close>Cancel</button>
+    <button type="button" id="setup-folders-chosen:post:/collections/ps5/folders" class="btn btn--primary btn--44" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#setup-folders-chosen" hx-swap="outerMorph" hx-sync="drop">Add to PS5</button>
+  </div>
+</div>

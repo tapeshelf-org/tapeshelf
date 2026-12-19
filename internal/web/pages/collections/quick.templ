@@ -1,0 +1,137 @@
+package collections
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Quick is a collection with its most important settings. Who may not change them sees the
+// same.
+templ Quick(vm QuickVM) {
+	<article id={ vm.ID } aria-label={ vm.Name }>
+		@ui.Box(ui.BoxProps{Stripe: vm.Stripe}) {
+			@ui.InstantForm(vm.Form) {
+				<input type="hidden" name="version" value={ vm.Settings.Version }/>
+				<input type="hidden" name={ vm.Kind.Name } value={ vm.Kind.Value }/>
+				for _, was := range vm.Settings.Was {
+					<input type="hidden" name={ was.Name } value={ was.Value }/>
+				}
+				<fieldset class="quick" disabled?={ !ui.May(ctx, "PATCH", vm.Form.URL) }>
+					<div class="row">
+						@ui.PillSmall(vm.Kind.Label, vm.KindTone)
+						<input class="collection-title" name="name" value={ vm.Settings.Fields.Name.Value } aria-label={ copy.CollectionOf(copy.CollectionFieldName, vm.Name) } autocomplete="off" required/>
+						if vm.Origin != "" {
+							@ui.PillSmall(vm.Origin, ui.Info)
+						}
+						<span class="quick-amount">{ vm.Amount }</span>
+						@quickMore(vm)
+					</div>
+					<div class="row">
+						for _, f := range vm.Folders {
+							<div id={ f.ID }>
+								@ui.Chip(ui.IconFolder, f.Path, f.Note) {
+									@ui.ActionBtn(f.Remove)
+								}
+							</div>
+						}
+						if ui.May(ctx, "POST", vm.FoldersURL) {
+							@ui.DialogBtn(vm.AddFolder)
+						}
+					</div>
+					@quickItems(vm)
+					@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+						<div class="row">
+							@sentence(vm.Settings.Fields.Copies, "")
+							@copyPlaces(vm.Settings.Places)
+							<a class="small collection-second" href={ vm.PlacesURL }>{ copy.QuickPlaces }</a>
+						</div>
+						if vm.CopiesNote != "" {
+							<p class="caption">{ vm.CopiesNote }</p>
+						}
+					}
+					if len(vm.Inside) > 0 {
+						<div class="quick-inside">
+							<p class="caption">{ copy.QuickInsideOf }</p>
+							<ul class="list">
+								for _, f := range vm.Inside {
+									<li><code>{ f.Path }</code> { f.Note }</li>
+								}
+							</ul>
+						</div>
+					}
+					<div class="quick-end">
+						if vm.Why != "" {
+							<p class="caption"><b>{ copy.QuickWhy }</b> { vm.Why }</p>
+						}
+						if !vm.Snapshot {
+							@sentence(vm.Settings.Fields.Start, copy.QuickWaits)
+						}
+					</div>
+				</fieldset>
+			}
+		}
+	</article>
+}
+
+// quickItems is what the kinds differ in.
+templ quickItems(vm QuickVM) {
+	if vm.Snapshot {
+		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+			<div class="row">
+				@sentence(vm.Settings.Fields.Every, "")
+				@sentence(vm.Settings.Fields.Mode, "")
+			</div>
+			if vm.Settings.Fields.Command.Value != "" {
+				<p class="caption">{ copy.QuickCommand } <code>{ vm.Settings.Fields.Command.Value }</code></p>
+			}
+		}
+	} else {
+		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+			@sentence(vm.Settings.Fields.Depth, "")
+			<div class="row">
+				@sentence(vm.Settings.Fields.Pack, "")
+				@sentence(vm.Settings.Fields.PackMax, "")
+			</div>
+			@quickCountsPlace(vm)
+		}
+		if vm.Photos {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+				<div class="row">
+					@sentence(vm.Settings.Fields.PreviewSize, "")
+					@sentence(vm.Settings.Fields.KeepPreviews, "")
+				</div>
+				@checkField(vm.Settings.Fields.GPS)
+			}
+		}
+	}
+}
+
+// quickCountsPlace keeps the numbers while the card around them is rendered again. Other
+// settings make another id, so that the numbers are loaded again.
+templ quickCountsPlace(vm QuickVM) {
+	<div id={ vm.CountsID } hx-morph-skip>
+		@ui.LazySection(vm.Counts) {
+			{ copy.CollectionCountsLoading }
+		}
+	</div>
+}
+
+templ quickMore(vm QuickVM) {
+	<details id={ vm.ID + "-more" } class="quick-more">
+		<summary class="btn btn--32" aria-label={ copy.CollectionOf(copy.QuickMore, vm.Name) }>{ copy.QuickMore }</summary>
+		<div class="quick-menu">
+			@ui.Btn(ui.BtnProps{Label: copy.QuickAll, Href: vm.SettingsURL, Size: ui.Size32})
+			if vm.Delete != nil {
+				@ui.ActionBtn(*vm.Delete)
+			}
+		</div>
+	</details>
+}
+
+// QuickCounts says what the settings of one Quick make of its files.
+templ QuickCounts(vm CountsVM) {
+	<section id={ vm.ID } class="collection-counts stack stack--tight" aria-label={ copy.CollectionCountsLabel }>
+		@countsText(vm)
+		@countsTooLarge(vm)
+	</section>
+}

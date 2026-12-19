@@ -80,9 +80,25 @@ func newFolderList(c collection.Collection, unassigned []collection.UnassignedFo
 	target := "#" + vm.ID
 	vm.OtherID = vm.ID + "-other-" + strconv.Itoa(len(c.Folders))
 	vm.Add = ui.Action{Label: copy.CollectionNewOtherAdd, URL: vm.URL, Target: target}
+	vm.Folders = ownFolders(c, vm.ID, target)
+	for _, f := range unassigned {
+		if len(vm.Others) == shownOthers {
+			break
+		}
+		vm.Others = append(vm.Others, ui.Action{
+			Label: copy.CollectionFoldersAdd(f.Path), URL: vm.URL, Name: fieldFolder, Value: f.Path, Target: target, Kind: ui.BtnDashed, Size: ui.Size32,
+		})
+	}
+	return vm
+}
+
+// ownFolders are the folders that a collection has. idPrefix begins the ids, and target is
+// the fragment that changes when one is removed.
+func ownFolders(c collection.Collection, idPrefix, target string) []OwnFolderVM {
+	var all []OwnFolderVM
 	for _, f := range c.Folders {
 		row := OwnFolderVM{
-			ID: vm.ID + "-" + strconv.FormatInt(f.ID, 10), Path: f.Path, Note: copy.CollectionNewUnscanned,
+			ID: idPrefix + "-" + strconv.FormatInt(f.ID, 10), Path: f.Path, Note: copy.CollectionNewUnscanned,
 			Remove: ui.Action{
 				Label: copy.CollectionFoldersRemove, Of: f.Path, Glyph: "×", Kind: ui.BtnBare, Method: "DELETE",
 				URL: routes.CollectionFolder(c.ID, f.ID), Target: target, Confirm: copy.CollectionFoldersRemoveAsk(f.Path, c.Name),
@@ -94,17 +110,9 @@ func newFolderList(c collection.Collection, unassigned []collection.UnassignedFo
 		if !f.IncludeSubfolders {
 			row.Note += " · " + copy.CollectionFoldersOnlyTop
 		}
-		vm.Folders = append(vm.Folders, row)
+		all = append(all, row)
 	}
-	for _, f := range unassigned {
-		if len(vm.Others) == shownOthers {
-			break
-		}
-		vm.Others = append(vm.Others, ui.Action{
-			Label: copy.CollectionFoldersAdd(f.Path), URL: vm.URL, Name: fieldFolder, Value: f.Path, Target: target, Kind: ui.BtnDashed, Size: ui.Size32,
-		})
-	}
-	return vm
+	return all
 }
 
 // SettingsVM is the form.
@@ -549,12 +557,18 @@ func newSide(c collection.Collection, jobs []job.Job) SideVM {
 		activate.Label = copy.CollectionSideNow
 		vm.Now = &activate
 	}
-	if !c.HasTape() {
-		vm.Delete = &ui.Action{
-			Label: copy.CollectionSideDeleteLabel(c.Name), URL: routes.Collection(c.ID), Method: "DELETE", Target: target, Confirm: copy.CollectionSideDeleteAsk(c.Name),
-		}
-	}
+	vm.Delete = deleteAction(c, target)
 	return vm
+}
+
+// deleteAction returns nil for a collection that has a tape.
+func deleteAction(c collection.Collection, target string) *ui.Action {
+	if c.HasTape() {
+		return nil
+	}
+	return &ui.Action{
+		Label: copy.CollectionSideDeleteLabel(c.Name), URL: routes.Collection(c.ID), Method: "DELETE", Target: target, Confirm: copy.CollectionSideDeleteAsk(c.Name),
+	}
 }
 
 func newTape(c collection.Collection, v library.Volume) TapeVM {

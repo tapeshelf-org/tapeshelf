@@ -20,6 +20,5 @@ var jobsBuilders = map[string]builder{
 
 	"Problems":           {"GET", routes.Problems(), "GET /problems"},
 	"ProblemResolve":     {"POST", routes.ProblemResolve(4), "POST /problems/{id}/resolve"},
-	"ScanStart":          {"POST", routes.ScanStart(), "POST /scan"},
 	"ScanConfirmDeleted": {"POST", routes.ScanConfirmDeleted(), "POST /scan/confirm-deleted"},
 }

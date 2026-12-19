@@ -44,7 +44,5 @@ func JobSnooze(id int64) string { return Job(id) + "/snooze" }
 func DriveEject(serial string) string { return drive(serial) + "/eject" }
 func DriveClean(serial string) string { return drive(serial) + "/clean" }
 
-// ScanStart begins a scan. ScanConfirmDeleted says that the files of a folder were
-// deleted on purpose.
-func ScanStart() string          { return "/scan" }
+// ScanConfirmDeleted says that the files of a folder were deleted on purpose.
 func ScanConfirmDeleted() string { return "/scan/confirm-deleted" }

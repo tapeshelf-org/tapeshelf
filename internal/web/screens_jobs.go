@@ -27,7 +27,6 @@ func jobScreens(s *site) {
 		s.mux.HandleFunc("POST /drives/{id}/eject", access.Queue, job.Eject)
 
 		s.mux.HandleFunc("GET /problems", access.Read, job.ProblemsPage)
-		s.mux.HandleFunc("POST /scan", access.Queue, job.Scan)
 		s.mux.HandleFunc("POST /scan/confirm-deleted", access.Manage, job.ConfirmDeleted)
 	}
 

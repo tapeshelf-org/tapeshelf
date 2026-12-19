@@ -394,6 +394,8 @@
             <form>
               <input type="hidden" name="excluded" value="/storage/movies">
               &#32;
+              <input type="hidden" name="excluded" value="/storage/projects/vm-images">
+              &#32;
               <div class="box box--warn box--flush">
                 <div class="box-part">
                   <div class="heading">
@@ -491,11 +493,15 @@
                 </ul>
                 <div class="box-part">
                   <details>
-                    <summary class="small">1 folder left out on purpose</summary>
+                    <summary class="small">2 folders left out on purpose</summary>
                     <ul class="rows">
                       <li id="collections-undecided-out-%2Fstorage%2Fmovies">
                         <code class="grow">/storage/movies</code>
                         <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/movies" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/movies&#34;}" aria-label="Put back, /storage/movies">Put back</button>
+                      </li>
+                      <li id="collections-undecided-out-%2Fstorage%2Fprojects%2Fvm-images">
+                        <code class="grow">/storage/projects/vm-images</code>
+                        <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/projects/vm-images" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/projects/vm-images&#34;}" aria-label="Put back, /storage/projects/vm-images">Put back</button>
                       </li>
                     </ul>
                   </details>

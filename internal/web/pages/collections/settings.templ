@@ -201,35 +201,43 @@ templ Counts(vm CountsVM) {
 	<section id={ vm.ID } class="collection-counts" aria-label={ copy.CollectionCountsLabel }>
 		<div class="row">
 			<div class="grow stack stack--tight">
-				if vm.Unknown {
-					<p>{ copy.CollectionCountsUnknown }</p>
-				} else {
-					<div>
-						<b>{ vm.Items }</b>
-						if vm.Marked != "" {
-							<span class="text-info">+ { vm.Marked }{ copy.CollectionCountsMarked }<code>{ copy.CollectionVolumesItemMarker }</code></span>
-						}
-					</div>
-					if vm.Packs != "" {
-						<div class="muted">{ vm.Packs }</div>
-					}
-					if vm.Tapes != "" {
-						<div class="muted">{ vm.Tapes }</div>
-					}
-				}
+				@countsText(vm)
 			</div>
 			@ui.ActionBtn(vm.Refresh)
 		</div>
-		if vm.TooLarge != "" {
-			<p class="text-warn">
-				{ vm.TooLarge }
-				{ copy.CollectionCountsTooLarge }<code>{ copy.CollectionVolumesItemMarker }</code>{ copy.CollectionCountsTooEnd }
-			</p>
-		}
+		@countsTooLarge(vm)
 		if vm.Unsaved {
 			<p class="text-info" role="status">{ copy.CollectionCountsUnsaved }</p>
 		}
 	</section>
+}
+
+templ countsText(vm CountsVM) {
+	if vm.Unknown {
+		<p>{ copy.CollectionCountsUnknown }</p>
+	} else {
+		<div>
+			<b>{ vm.Items }</b>
+			if vm.Marked != "" {
+				<span class="text-info">+ { vm.Marked }{ copy.CollectionCountsMarked }<code>{ copy.CollectionVolumesItemMarker }</code></span>
+			}
+		</div>
+		if vm.Packs != "" {
+			<div class="muted">{ vm.Packs }</div>
+		}
+		if vm.Tapes != "" {
+			<div class="muted">{ vm.Tapes }</div>
+		}
+	}
+}
+
+templ countsTooLarge(vm CountsVM) {
+	if vm.TooLarge != "" {
+		<p class="text-warn">
+			{ vm.TooLarge }
+			{ copy.CollectionCountsTooLarge }<code>{ copy.CollectionVolumesItemMarker }</code>{ copy.CollectionCountsTooEnd }
+		</p>
+	}
 }
 
 templ fillSettings(vm SettingsVM) {
@@ -257,15 +265,7 @@ templ copySettings(vm SettingsVM) {
 		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
 			<div class="row">
 				@sentence(vm.Fields.Copies, vm.CopiesAt)
-				for i, place := range vm.Places {
-					if i == 0 {
-						<div class="collection-second">
-							@sentence(place, "")
-						</div>
-					} else {
-						@sentence(place, "")
-					}
-				}
+				@copyPlaces(vm.Places)
 			</div>
 			if vm.CopyWork != "" {
 				<p>{ vm.CopyWork }</p>
@@ -276,6 +276,19 @@ templ copySettings(vm SettingsVM) {
 				{ note + " " }
 			}
 		</p>
+	}
+}
+
+// copyPlaces says where the copies after the first one belong.
+templ copyPlaces(places []FieldVM) {
+	for i, place := range places {
+		if i == 0 {
+			<div class="collection-second">
+				@sentence(place, "")
+			</div>
+		} else {
+			@sentence(place, "")
+		}
 	}
 }
 

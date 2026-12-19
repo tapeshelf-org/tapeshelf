@@ -16,7 +16,7 @@ var Screens = []Screen{
 	{URL: in(fixture.FreshInstall, routes.Setup()), Mockup: "01-SetupDrive"},
 	{URL: in(fixture.FreshInstall, routes.SetupStorage()), Mockup: "02-SetupStorage"},
 	{URL: in(fixture.FreshInstall, routes.SetupData()), Mockup: "03-SetupSources"},
-	{URL: in(fixture.FreshInstall, routes.SetupFolders()), Mockup: "04-SetupAddFolder"},
+	{URL: in(fixture.FreshInstall, routes.SetupFoldersWith(routes.FoldersView{Collection: "family-archive", Folder: "/storage/home/mikolaj/recordings"})), Mockup: "04-SetupAddFolder"},
 	{URL: in(fixture.FreshInstall, routes.SetupPlan()), Mockup: "05-SetupPlan"},
 	{URL: in(fixture.FreshInstall, routes.SetupFirstTape()), Mockup: "06-SetupFirstTape"},
 	{URL: in(fixture.FreshInstall, routes.Overview()), Mockup: "07-FirstDay"},

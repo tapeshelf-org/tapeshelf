@@ -18,7 +18,7 @@ type rewriter struct {
 
 // link matches the attributes with a URL of this server. In a text, templ escapes the
 // quotation mark.
-var link = regexp.MustCompile(`( (?:href|src|action|formaction|hx-(?:action|get|post|put|patch|delete)|hx-sse:connect)=")(/[^"]*)`)
+var link = regexp.MustCompile(`( (?:href|src|action|formaction|data-page|hx-(?:action|get|post|put|patch|delete)|hx-sse:connect)=")(/[^"]*)`)
 
 func (w *rewriter) WriteHeader(status int) {
 	w.begin()

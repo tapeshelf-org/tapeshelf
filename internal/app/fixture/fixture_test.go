@@ -258,8 +258,9 @@ func TestStatesOfTapes(t *testing.T) {
 func TestEveryMethodWorksInEveryScenario(t *testing.T) {
 	ctx := access.With(t.Context(), access.Caller{Scope: access.Admin})
 	arguments := map[reflect.Type]reflect.Value{
-		reflect.TypeFor[context.Context](): reflect.ValueOf(ctx),
-		reflect.TypeFor[paging.Request]():  reflect.ValueOf(paging.Request{Limit: 10}),
+		reflect.TypeFor[context.Context]():      reflect.ValueOf(ctx),
+		reflect.TypeFor[paging.Request]():       reflect.ValueOf(paging.Request{Limit: 10}),
+		reflect.TypeFor[collection.NewFolder](): reflect.ValueOf(collection.NewFolder{Path: "/storage/games"}),
 	}
 	for _, s := range Scenarios {
 		a := reflect.ValueOf(Open(s))

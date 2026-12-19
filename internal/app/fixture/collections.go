@@ -26,22 +26,48 @@ var scans = storage.Node{
 // UnassignedFolders returns the folders that belong to no collection, the largest first.
 func (a *App) UnassignedFolders(context.Context) ([]app.UnassignedFolder, error) {
 	var all []app.UnassignedFolder
-	for _, f := range a.home.undecided {
-		all = append(all, app.UnassignedFolder{Path: f.Path, Whole: true, Amount: &catalog.Amount{Bytes: f.Totals.Bytes, Files: f.Totals.Files}})
+	for _, f := range a.home.unassigned() {
+		one := app.UnassignedFolder{Path: f.Path, Whole: true}
+		if f.Totals != nil {
+			one.Amount = &catalog.Amount{Bytes: f.Totals.Bytes, Files: f.Totals.Files}
+		}
+		all = append(all, one)
 	}
-	slices.SortStableFunc(all, func(a, b app.UnassignedFolder) int { return cmp.Compare(b.Amount.Bytes, a.Amount.Bytes) })
 	return all, nil
 }
 
-// Exclusions returns the folders that are left out on purpose. The one of movies is from
-// the mockup of the setup.
+// unassigned returns the undecided folders, the largest first, as the last scan has seen
+// them.
+func (h *household) unassigned() []storage.Node {
+	all := slices.Clone(h.undecided)
+	for i := range all {
+		if h.cloudUnseen && all[i].Path == cloud {
+			all[i].Totals = nil
+		}
+	}
+	bytes := func(n storage.Node) int64 {
+		if n.Totals == nil {
+			return -1
+		}
+		return n.Totals.Bytes
+	}
+	slices.SortStableFunc(all, func(a, b storage.Node) int { return cmp.Compare(bytes(b), bytes(a)) })
+	return all
+}
+
+// Exclusions returns the folders that are left out on purpose, as in the mockup of the
+// setup.
 func (a *App) Exclusions(context.Context) ([]string, error) {
-	return []string{"/storage/movies"}, nil
+	var paths []string
+	for _, n := range leftOut() {
+		paths = append(paths, n.Path)
+	}
+	return paths, nil
 }
 
 // folders returns every folder that the household knows about.
 func (h *household) folders() []storage.Node {
-	all := append(slices.Clone(h.undecided), scans)
+	all := slices.Concat(h.unassigned(), []storage.Node{scans}, leftOut(), insideRecordings())
 	for _, c := range h.collections {
 		for _, f := range c.Folders {
 			all = append(all, storage.Node{Name: path.Base(f.Path), Path: f.Path, Facts: storage.Facts{
@@ -57,6 +83,7 @@ func (h *household) folders() []storage.Node {
 func (a *App) StorageTree(_ context.Context, folder string) ([]storage.Node, error) {
 	folder = cmp.Or(folder, storageDir)
 	found := map[string]storage.Node{}
+	between := map[string]bool{} // they only lead to others
 	exists := folder == storageDir
 	for _, n := range a.home.folders() {
 		exists = exists || n.Path == folder
@@ -74,8 +101,11 @@ func (a *App) StorageTree(_ context.Context, folder string) ([]storage.Node, err
 		above, known := found[name]
 		if !known {
 			above = storage.Node{Name: name, Path: folder + "/" + name, Facts: storage.Facts{Totals: &storage.Totals{}}}
+			between[name] = true
 		}
-		if above.Collection == "" && n.Collection != "" { // the undecided ones count what is in them
+		// An undecided folder counts what is in it, unless a collection has that.
+		counted := slices.ContainsFunc(a.home.undecided, func(u storage.Node) bool { return strings.HasPrefix(n.Path, u.Path+"/") })
+		if above.Collection == "" && n.Totals != nil && (n.Collection != "" || between[name] && !counted) {
 			above.Totals = &storage.Totals{Bytes: above.Totals.Bytes + n.Totals.Bytes}
 		}
 		if n.Collection != "" && !slices.Contains(above.CollectionsInside, n.Collection) {
@@ -114,8 +144,10 @@ func (a *App) PreviewCollection(_ context.Context, request collection.PreviewReq
 			err.Message = "There is no folder " + f.Path + "."
 			return nil, err
 		}
-		bytes += known[i].Totals.Bytes
-		files += known[i].Totals.Files
+		if known[i].Totals != nil {
+			bytes += known[i].Totals.Bytes
+			files += known[i].Totals.Files
+		}
 		p.Folders = append(p.Folders, collection.PreviewFolder{Path: f.Path, Known: collection.KnowsTotals, ScannedAt: a.home.scan.StartedAt})
 	}
 	*p.TapesNeeded = (bytes + lto5 - 1) / lto5

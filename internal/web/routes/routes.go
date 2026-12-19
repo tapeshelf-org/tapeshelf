@@ -7,6 +7,7 @@ package routes
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/static"
@@ -30,8 +31,15 @@ func DevUI() string { return "/dev/ui" }
 // The demo on that page. DevUIAction is something that the entry id can do.
 
 func DevUIQueue() string                 { return DevUI() + "/queue" }
+func DevUIDialog() string                { return DevUI() + "/dialog" }
+func DevUIChosen() string                { return DevUI() + "/chosen" }
 func DevUIEntry(id string) string        { return DevUI() + "/" + url.PathEscape(id) }
 func DevUIAction(id, verb string) string { return DevUIEntry(id) + "/" + url.PathEscape(verb) }
+
+// DevUIFolders are the folders in one of the demo, without the first ones.
+func DevUIFolders(in string, from int) string {
+	return DevUI() + "/folders?" + url.Values{"in": {in}, "from": {strconv.Itoa(from)}}.Encode()
+}
 
 // DevDrive is the page with the simulated drive. The functions after it are its
 // actions. The routes exist only with TAPESHELF_DEV=1.

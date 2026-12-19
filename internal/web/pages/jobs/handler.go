@@ -45,7 +45,6 @@ type App interface {
 	EjectDrive(ctx context.Context, serial string) error
 
 	Problems(ctx context.Context) (app.Problems, error)
-	StartScan(ctx context.Context, o scan.Options) (scan.Status, error)
 	ConfirmDeleted(ctx context.Context, path, version string) (scan.Status, error)
 }
 

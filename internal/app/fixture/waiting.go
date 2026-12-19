@@ -144,9 +144,6 @@ func (a *App) Problems(context.Context) (app.Problems, error) {
 
 // The actions.
 
-func (a *App) StartScan(context.Context, scan.Options) (scan.Status, error) {
-	return scan.Status{}, Refused()
-}
 func (a *App) ConfirmDeleted(context.Context, string, string) (scan.Status, error) {
 	return scan.Status{}, Refused()
 }

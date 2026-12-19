@@ -258,3 +258,142 @@ function takeBack(element) {
 	}
 	if (element.matches("form[data-instant]")) element.reset();
 }
+
+// ui.Dialog. A dialog opens as soon as it is in the page, whether a button has loaded it or
+// the page came with it. It exists only while it is open.
+document.addEventListener("htmx:after:process", () => {
+	for (const dialog of document.querySelectorAll("dialog[data-modal]:not([open], [data-closed])")) {
+		dialog.showModal();
+		dialog.querySelector('[role="treeitem"][tabindex="0"]')?.focus(); // and not the button ×
+	}
+});
+const shut = (dialog) => {
+	dialog.dataset.closed = "";
+	dialog.close();
+};
+document.addEventListener("click", (e) => {
+	const button = e.target.closest("[data-close]");
+	if (button) shut(button.closest("dialog"));
+});
+document.addEventListener("cancel", ({ target }) => { // the key Esc
+	if (target.matches("dialog[data-modal]")) target.dataset.closed = "";
+}, true);
+document.addEventListener("close", ({ target: dialog }) => {
+	if (!dialog.matches("dialog[data-modal]")) return;
+	const { opener, page } = dialog.dataset;
+	if (page) history.replaceState(history.state, "", page);
+	dialog.remove();
+	// The browser gives the focus back to the button. It cannot if the page came with the
+	// dialog, and Safari does not focus a link that is clicked.
+	if (document.activeElement === document.body) document.getElementById(opener)?.focus();
+}, true);
+document.addEventListener("htmx:finally:request", (e) => {
+	const { sourceElement, status, request, response } = e.detail.ctx;
+	const dialog = sourceElement.closest("dialog[data-modal]");
+	if (dialog && request.method !== "GET" && status === "swapped" && response.status < 400) shut(dialog);
+});
+
+// A form that loads another part of the page after each change, such as what is known about
+// a chosen folder. Until the answer is there, the buttons in that part still belong to the
+// choice before, so they do nothing. The answer has them anew.
+const refills = new WeakMap(); // how many requests of a form run, and the buttons that it has switched off
+document.addEventListener("htmx:before:request", (e) => {
+	const form = e.detail.ctx.sourceElement;
+	if (!form.matches("form[data-refills]")) return;
+	const now = refills.get(form) ?? { running: 0, off: [] };
+	refills.set(form, now);
+	now.running++;
+	for (const button of document.querySelectorAll(form.getAttribute("hx-target") + ' button[hx-action]:not([aria-disabled="true"])')) {
+		button.ariaDisabled = "true";
+		now.off.push(button);
+	}
+});
+document.addEventListener("htmx:finally:request", (e) => {
+	const { sourceElement: form, status } = e.detail.ctx;
+	const now = refills.get(form);
+	if (!now || --now.running > 0) return;
+	refills.delete(form);
+	if (status !== "swapped") for (const button of now.off) button.ariaDisabled = null;
+});
+document.addEventListener("submit", (e) => {
+	if (e.target.matches("form[data-refills]")) e.preventDefault(); // Enter is a change
+});
+// Nothing in that part depends on a field with data-quiet. Otherwise, a button that somebody
+// clicks directly after typing would still be switched off.
+document.addEventListener("change", (e) => {
+	if (e.target.matches("[data-quiet]")) e.stopPropagation();
+}, true);
+
+// ui.Tree. One entry has tabindex 0, so Tab goes to the tree and past it, and the keys
+// move within it. The radio button in the chosen entry is only a picture and the field of
+// the form: the entry itself has the focus.
+const entriesOf = (tree) => [...tree.querySelectorAll('[role="treeitem"]')].filter((entry) => entry.checkVisibility());
+const moveTo = (entry) => {
+	for (const before of entry.closest('[role="tree"]').querySelectorAll('[tabindex="0"]')) before.tabIndex = -1;
+	entry.tabIndex = 0;
+	entry.focus();
+};
+// The event does not bubble, or the entries around this one would load too.
+const load = (element) => element.dispatchEvent(new CustomEvent("open"));
+const unfold = (entry, open) => {
+	entry.ariaExpanded = String(open);
+	const inside = entry.querySelector(':scope > [role="group"]');
+	if (open && (!inside.firstElementChild || inside.querySelector(":scope > [data-again]"))) load(inside);
+};
+const choose = (entry) => {
+	if (entry.matches("[data-more]")) {
+		load(entry);
+		return;
+	}
+	const field = entry.querySelector(':scope > .tree-row > input');
+	if (!field || field.checked) return;
+	field.checked = true;
+	for (const chosen of entry.closest('[role="tree"]').querySelectorAll('[aria-selected="true"]')) chosen.ariaSelected = "false";
+	entry.ariaSelected = "true";
+	field.dispatchEvent(new Event("change", { bubbles: true }));
+};
+// The entries that a TreeMore loads take its place, and the first of them gets its focus.
+const beforeMore = new WeakMap(); // by request, because htmx forgets which element it was
+document.addEventListener("htmx:before:request", ({ detail: { ctx } }) => {
+	if (ctx.sourceElement.matches("[data-more]")) beforeMore.set(ctx, ctx.sourceElement.previousElementSibling);
+});
+document.addEventListener("htmx:finally:request", (e) => {
+	const before = beforeMore.get(e.detail.ctx);
+	if (before && document.activeElement.matches("body, dialog")) moveTo(before.nextElementSibling ?? before);
+});
+document.addEventListener("click", (e) => {
+	const row = e.target.closest(".tree-row");
+	if (!row) return;
+	const entry = row.parentElement;
+	moveTo(entry);
+	if (e.target.matches(".tree-toggle") && entry.ariaExpanded) unfold(entry, entry.ariaExpanded === "false");
+	else choose(entry);
+});
+document.addEventListener("keydown", (e) => {
+	const entry = e.target;
+	if (!entry.matches?.('[role="treeitem"]') || e.ctrlKey || e.metaKey || e.altKey) return;
+	const all = entriesOf(entry.closest('[role="tree"]'));
+	const at = all.indexOf(entry);
+	let next;
+	switch (e.key) {
+	case "ArrowDown": next = all[at + 1]; break;
+	case "ArrowUp": next = all[at - 1]; break;
+	case "Home": next = all[0]; break;
+	case "End": next = all.at(-1); break;
+	case "ArrowRight":
+		if (entry.ariaExpanded === "false") unfold(entry, true);
+		else next = entry.querySelector('[role="treeitem"]');
+		break;
+	case "ArrowLeft":
+		if (entry.ariaExpanded === "true") unfold(entry, false);
+		else next = entry.parentElement.closest('[role="treeitem"]');
+		break;
+	case "Enter":
+	case " ": choose(entry); break;
+	default:
+		if (e.key.length !== 1) return;
+		next = [...all.slice(at + 1), ...all.slice(0, at)].find((other) => other.querySelector(".tree-label")?.textContent.toLowerCase().startsWith(e.key.toLowerCase()));
+	}
+	e.preventDefault();
+	if (next) moveTo(next);
+});

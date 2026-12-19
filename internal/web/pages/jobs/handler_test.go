@@ -82,10 +82,6 @@ func (a *recorder) EjectDrive(_ context.Context, serial string) error {
 	a.did = append(a.did, "eject "+serial)
 	return a.err
 }
-func (a *recorder) StartScan(_ context.Context, o scan.Options) (scan.Status, error) {
-	a.did = append(a.did, fmt.Sprintf("scan %+v", o))
-	return scan.Status{}, a.err
-}
 func (a *recorder) ConfirmDeleted(_ context.Context, path, version string) (scan.Status, error) {
 	a.did = append(a.did, "deleted "+path+" "+version)
 	return scan.Status{}, a.err
@@ -164,7 +160,6 @@ func TestActions(t *testing.T) {
 		{h.Snooze, "POST", "/jobs/{id}/snooze", "/jobs/58/snooze?seconds=3600", "snooze 1h0m0s 58", runningCardID},
 		{h.Snooze, "POST", "/jobs/{id}/snooze", "/jobs/58/snooze?seconds=soon", "snooze 0s 58", runningCardID},
 		{h.Eject, "POST", "/drives/{id}/eject", "/drives/HU%201/eject", "eject HU 1", drivesID},
-		{h.Scan, "POST", "/scan", "/scan", "scan {IncludeCloud:false confirmed:[]}", problemsID},
 		{h.ConfirmDeleted, "POST", "/scan/confirm-deleted", "/scan/confirm-deleted?path=/storage/a+b&version=v1", "deleted /storage/a b v1", problemsID},
 	} {
 		a.did, a.err = nil, nil

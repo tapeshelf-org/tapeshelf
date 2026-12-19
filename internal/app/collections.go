@@ -102,6 +102,12 @@ func (a *App) AddFolder(ctx context.Context, id string, folder collection.NewFol
 	return a.collections.AddFolder(ctx, id, folder)
 }
 
+// FolderInfo looks at a folder that somebody wants to add to a collection: what is in it,
+// to whom it belongs, and which collections can have it. It changes nothing.
+func (a *App) FolderInfo(ctx context.Context, folder collection.NewFolder) (*collection.FolderInfo, error) {
+	return a.collections.FolderInfo(ctx, folder)
+}
+
 // RemoveFolder removes a folder from a collection. Its files on the NAS stay as
 // they are.
 func (a *App) RemoveFolder(ctx context.Context, id string, folder int64) error {

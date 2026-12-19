@@ -1,0 +1,18 @@
+<section id="setup-data-scan" class="stack" aria-label="Scan">
+  <p class="visually-hidden" role="status">Scanning</p>
+  <div class="box">
+    <div class="setup-line">
+      <div class="grow">
+        <div>
+          <b>Scanning</b>&#32;
+          <span class="muted small">120,000 files of about 240,000</span>
+        </div>
+        <p class="small">You can choose meanwhile. The numbers grow until the scan ends.</p>
+        <p class="small">The scan waits until job #57 ends, because both would slow each other.</p>
+      </div>
+      <button type="button" id="setup-data-scan:post:/scan/cancel" class="btn" hx-action="/scan/cancel" hx-method="post" hx-target="#setup-data-scan" hx-swap="outerMorph" hx-sync="drop">Stop the scan</button>
+      <a class="btn" href="/setup/storage">Mounts &amp; speeds</a>
+    </div>
+    <progress class="bar fill--blue" max="100" value="50" aria-label="Files found, compared with the scan before"></progress>&#32;
+  </div>
+</section>

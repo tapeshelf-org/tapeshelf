@@ -466,6 +466,16 @@ Nothing in the setup erases a tape or offers to:
 
 Both buttons end setup and open Overview in its first-day state: a "Setup is done" card with a short checklist (notifications tested, print labels, buy tapes), the plan shown as dashed volumes, and the drive card writing T001 (or, if skipped, saying "Insert a blank tape to start").
 
+**Your data**
+
+- The page works while the first scan runs, which can take hours. The sizes of the collections grow meanwhile and say "so far". The folders without a collection are listed when a scan has ended. "Scan now" starts the first scan if none has run yet; see "Scans".
+- Each collection shows its most important settings, and every change is saved at once. The rest, also the kind, is on its own page.
+- A folder goes into a collection through a dialog with the tree of `/storage`. Before anybody chooses a folder, its line says to whom it belongs, or that it is left out, not scanned or cannot be read. Beside the tree is what is in the chosen folder, and for each collection why it cannot have it.
+- The folder belongs to one collection. One that is inside a folder of another collection moves from there. The folder itself has to be removed from its collection first. When somebody adds a folder around those of others, the others keep theirs, and a collection cannot have a folder twice. What is left out on purpose stays out until somebody puts it back, but a folder inside of it can be added.
+- A file on a cloud mount has to be downloaded to go on tape. The dialog says so, and the scan looks into such a mount only if somebody asks for it, or a collection has a folder there.
+- The number of tapes in the dialog is an estimate from the sizes. The plan and the page of the collection count the items.
+- Nobody has to decide about every folder to go on. The button "Next" says how many are left.
+
 **The plan**
 
 - The plan has the collections of which nothing is on tape yet. Those that are kept for later are in a list of their own below it, and nothing counts them: not the size, not the tapes, not the hours, not what to buy. Who takes one back gets it at the end of the order.

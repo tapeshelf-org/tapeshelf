@@ -1086,6 +1086,106 @@ a.small { color: var(--info); }
 	font-size: var(--text-13);
 }
 
+/* Dialog. */
+.dialog {
+	width: min(960px, 100vw - 2 * var(--space-16));
+	max-width: none;
+	max-height: calc(100dvh - 2 * var(--space-16));
+	padding: 0;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-14);
+	background: var(--panel);
+	color: var(--text);
+	box-shadow: var(--shadow);
+	overflow: auto;
+}
+.dialog::backdrop { background: var(--scrim); }
+.dialog-head {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-10);
+	padding: var(--space-14) var(--space-20);
+	border-bottom: 1px solid var(--line);
+	background: inherit;
+}
+.dialog-head h2 { font-size: var(--text-18); }
+
+/* Tree. The line of an entry is in .tree-row, and what is in it is below that. */
+.tree, .tree [role="group"] {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.tree [role="group"] { padding-left: var(--space-20); }
+.tree [aria-expanded="false"] > [role="group"] { display: none; }
+.tree [role="group"]:empty::before {
+	content: attr(data-loading);
+	display: block;
+	padding: var(--space-6) var(--space-24);
+	color: var(--text-muted);
+	font-size: var(--text-13);
+}
+.tree [role="treeitem"]:focus-visible { outline: 0; }
+.tree [role="treeitem"]:focus-visible > .tree-row {
+	outline: 2px solid var(--info);
+	outline-offset: -2px;
+}
+.tree-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-8);
+	min-height: var(--control-32);
+	padding: var(--space-4) var(--space-8);
+	border-radius: var(--radius-6);
+	font-size: var(--text-13);
+	cursor: pointer;
+}
+.tree-row:hover { background: var(--control); }
+.tree [aria-selected="true"] > .tree-row { background: var(--info-panel); }
+.tree-row > input {
+	flex: none;
+	margin: 0;
+	pointer-events: none;
+}
+.tree-toggle {
+	flex: none;
+	width: 24px;
+	margin: calc(-1 * var(--space-4)) 0;
+	color: var(--text-muted);
+	line-height: var(--control-32);
+	text-align: center;
+}
+.tree [aria-expanded="false"] > .tree-row > .tree-toggle::before { content: "▸"; }
+.tree [aria-expanded="true"] > .tree-row > .tree-toggle::before { content: "▾"; }
+.tree-text {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--space-10);
+	min-width: 0;
+}
+.tree-label {
+	min-width: 0;
+	font-family: var(--font-mono);
+}
+.tree-note {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-6);
+	color: var(--text-muted);
+	font-size: var(--text-12);
+}
+.tree-aside {
+	margin-left: auto;
+	color: var(--text-muted);
+	font-size: var(--text-12);
+}
+
 /* What only one page has. Each area has its place here, so that a new block goes
    below the line of its area. */
 
@@ -1247,6 +1347,121 @@ a.small { color: var(--info); }
 }
 .setup-how { flex: 1 1 100%; }
 .setup-becomes { font-size: var(--text-24); }
+/* The step Your data. */
+.setup-next {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-8) var(--space-14);
+}
+.setup-kinds {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-12);
+	padding: 0;
+	list-style: none;
+	font-size: var(--text-13);
+}
+.setup-kinds > li {
+	display: flex;
+	gap: var(--space-10);
+}
+.setup-kinds .dot-mark { margin-top: var(--space-4); }
+.setup-kinds b { color: var(--text); }
+.setup-problems { padding-left: var(--space-18); }
+/* The dialog: the tree on the left, the chosen folder on the right, and the buttons below
+   both. The last two come together from the server, so their frame is not a box. */
+.setup-folders-path {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-8) var(--space-10);
+	padding: var(--space-12) var(--space-20);
+	border-bottom: 1px solid var(--line);
+}
+.setup-folders-path label { margin-left: auto; }
+.setup-folders-path input { flex: 0 1 320px; }
+.setup-folders-path p {
+	flex: 1 1 100%;
+	text-align: right;
+}
+.setup-folders {
+	display: grid;
+	grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+}
+/* Both have one height, so the buttons below stay where they are. */
+.setup-tree {
+	height: min(480px, 60dvh);
+	padding: var(--space-12) var(--space-14);
+	overflow: auto;
+}
+.setup-tree .hint { padding: var(--space-10) var(--space-8) 0; }
+.setup-chosen { display: contents; }
+.setup-chosen-side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-14);
+	height: min(480px, 60dvh);
+	padding: var(--space-18) var(--space-20);
+	border-left: 1px solid var(--line);
+	overflow: auto;
+}
+.setup-chosen-side h3 { overflow-wrap: anywhere; }
+.setup-chosen-side h3 code { font-size: var(--text-14); }
+.setup-chosen-foot {
+	position: sticky;
+	bottom: 0;
+	display: flex;
+	grid-column: 1 / -1;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-10);
+	min-height: 76px; /* so the buttons stay where they are when the text gets a second line */
+	padding: var(--space-14) var(--space-20);
+	border-top: 1px solid var(--line);
+	background: var(--panel);
+}
+.setup-chosen-foot > .grow { flex: 1 1 260px; }
+.setup-shares {
+	display: block;
+	width: 100%;
+	height: 8px;
+	border-radius: var(--radius-4);
+}
+.setup-shares rect { fill: var(--line-strong); }
+.setup-shares rect:nth-child(1) { fill: var(--info); }
+.setup-shares rect:nth-child(2) { fill: var(--photos); }
+.setup-shares rect:nth-child(3) { fill: var(--ok); }
+.setup-share-names {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-4) var(--space-14);
+	margin-top: var(--space-6);
+	padding: 0;
+	color: var(--text-muted);
+	font-size: var(--text-12);
+	list-style: none;
+}
+.setup-to, .setup-new, .setup-new fieldset {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+}
+@media (width < 760px) {
+	.setup-folders { grid-template-columns: minmax(0, 1fr); }
+	.setup-folders-path label { flex: 1 1 100%; }
+	.setup-folders-path input { flex: 1 1 160px; }
+	.setup-tree { height: 40dvh; }
+	.setup-chosen-side {
+		height: auto;
+		border-top: 1px solid var(--line);
+		border-left: 0;
+	}
+}
+
 /* A piece of the paper that is on the cartridge. */
 .setup-label {
 	display: flex;
@@ -1465,6 +1680,48 @@ input:not([type]).collection-title { /* as specific as the rule for all inputs *
 form:has([name="copies"] > [value="1"]:checked) .collection-second { display: none; }
 .collection-side { gap: var(--space-14); }
 .collection-side .btn { width: 100%; }
+
+/* A collection with a few of its settings, in the setup. */
+.quick {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-10);
+	min-width: 0;
+}
+.quick-amount {
+	margin-left: auto;
+	color: var(--text-muted);
+	font-size: var(--text-13);
+}
+.quick-end {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-8) var(--space-18);
+}
+.quick-end:empty { display: none; }
+.quick-end > p { flex: 1 1 300px; }
+.quick-more { position: relative; }
+.quick-menu {
+	position: absolute;
+	z-index: 1;
+	top: calc(100% + var(--space-4));
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+	width: max-content;
+	padding: var(--space-10);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-8);
+	background: var(--raised);
+	box-shadow: var(--shadow);
+}
+.quick-inside ul {
+	padding-left: var(--space-18);
+	font-size: var(--text-13);
+}
 
 /* What changed. */
 .changes-filter {

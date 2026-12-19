@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -166,41 +167,52 @@ func (c *Collections) SetExclusions(ctx context.Context, folders []string) ([]st
 		return nil, err
 	}
 	c.publish(changed...)
+	// The pages that list the folders without a collection change also if no collection does.
+	c.bus.Publish(events.SetupUpdated{})
 	return c.Exclusions(ctx)
 }
 
 // add puts a folder into a collection and returns it.
 func (s *state) add(row catalog.Collection, path string, includeSubfolders bool) (catalog.Source, error) {
 	added := catalog.Source{Collection: row.ID, Path: path, IncludeSubfolders: includeSubfolders}
-	if f := s.at(path); f != nil {
-		if f.Collection == row.ID {
-			return added, fault.New(fault.Conflict, "%s is already in %s.", s.absolute(path), row.Name)
-		}
-		return added, fault.New(fault.Conflict, "%s belongs to %s. Remove it there first.", s.absolute(path), s.row(f.Collection).Name)
-	}
-	if slices.Contains(s.excluded, path) {
-		return added, fault.New(fault.Conflict, "%s is left out on purpose. Take it off the list of those folders first.", s.absolute(path))
-	}
-	if f := s.nearest(path); f != nil && f.Collection == row.ID {
-		return added, fault.New(fault.Conflict, "%s is already in %s, as a part of %s.", s.absolute(path), row.Name, s.absolute(f.Path))
+	if err := s.fits(row, path, includeSubfolders); err != nil {
+		return added, err
 	}
 	s.sources = append(s.sources, added)
-	for _, inside := range s.sources {
-		// The same rule the other way round: the new folder must not cover one that
-		// the collection already has.
-		if inside.Collection != row.ID || !below(inside.Path, path) {
-			continue
-		}
-		if f := s.above(inside.Path); f != nil && f.Path == path {
-			return added, fault.New(fault.Conflict, "%s is already in %s. Remove it before you add the folder around it.", s.absolute(inside.Path), row.Name)
-		}
-	}
 	var err error
 	if added.ID, err = s.tx.AddSource(row.ID, path, includeSubfolders); err != nil {
 		return added, err
 	}
 	s.sources[len(s.sources)-1] = added
 	return added, s.leave(path)
+}
+
+// fits returns the error that says why a collection cannot have a folder, or nil.
+func (s *state) fits(row catalog.Collection, path string, includeSubfolders bool) *fault.Error {
+	if f := s.at(path); f != nil {
+		if f.Collection == row.ID {
+			return fault.New(fault.Conflict, "%s is already in %s.", s.absolute(path), row.Name)
+		}
+		return fault.New(fault.Conflict, "%s belongs to %s. Remove it there first.", s.absolute(path), s.row(f.Collection).Name)
+	}
+	if slices.Contains(s.excluded, path) {
+		return fault.New(fault.Conflict, "%s is left out on purpose. Take it off the list of those folders first.", s.absolute(path))
+	}
+	if f := s.nearest(path); f != nil && f.Collection == row.ID {
+		return fault.New(fault.Conflict, "%s is already in %s, as a part of %s.", s.absolute(path), row.Name, s.absolute(f.Path))
+	}
+	// The same rule the other way round: the new folder must not cover one that the
+	// collection already has.
+	then := Layout{append(slices.Clone(s.sources), catalog.Source{Collection: row.ID, Path: path, IncludeSubfolders: includeSubfolders}), s.excluded}
+	for _, inside := range s.sources {
+		if inside.Collection != row.ID || !below(inside.Path, path) {
+			continue
+		}
+		if f := then.above(inside.Path); f != nil && f.Path == path {
+			return fault.New(fault.Conflict, "%s is already in %s. Remove it before you add the folder around it.", s.absolute(inside.Path), row.Name)
+		}
+	}
+	return nil
 }
 
 // at returns the folder of a collection with exactly this path, or nil.

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"strconv"
 	"strings"
 )
 
@@ -122,4 +123,138 @@ templ InstantForm(p InstantProps) {
 			{ children... }
 		</div>
 	}
+}
+
+// Dialog is a window over the page, which cannot be used meanwhile. app.js opens it as
+// soon as it is in the page. It closes with Esc, ×, a DialogClose, and an action in it
+// that has worked. The error of an action belongs into the dialog, because nobody sees
+// the page: let the action have a fragment in it as its Target, and let the event stream
+// bring the change to the page.
+templ Dialog(p DialogProps) {
+	<dialog
+		id={ p.ID }
+		class="dialog"
+		aria-labelledby={ p.ID + "-title" }
+		data-modal
+		data-opener={ p.Opener }
+		if p.PageURL != "" {
+			data-page={ p.PageURL }
+		}
+	>
+		<div class="dialog-head">
+			<h2 id={ p.ID + "-title" }>{ p.Title }</h2>
+			<button type="button" class="btn btn--bare" data-close aria-label={ p.Close }>×</button>
+		</div>
+		{ children... }
+	</dialog>
+}
+
+// DialogPlace is where the dialogs of a page go, outside of every fragment. No update
+// touches it, so a choice in the dialog stays. Its child is the dialog that the page comes
+// with, if it has the address of one.
+templ DialogPlace(id string) {
+	<div id={ id } hx-morph-skip>
+		{ children... }
+	</div>
+}
+
+// DialogBtn opens a dialog. It is a link, so it also works in a new tab.
+templ DialogBtn(p DialogBtnProps) {
+	<a
+		id={ DialogBtnID(p.URL) }
+		class={ btnClass(p.Kind, p.Size, "") }
+		href={ p.URL }
+		hx-get={ p.URL }
+		hx-target={ "#" + p.Place }
+		hx-swap="innerHTML"
+		hx-sync="drop"
+		aria-haspopup="dialog"
+		if p.name() != "" {
+			aria-label={ p.name() }
+		}
+	>
+		@btnContent(p.Label, "", "")
+	</a>
+}
+
+// DialogClose closes the dialog around it without doing anything.
+templ DialogClose(label string, size BtnSize) {
+	<button type="button" class={ btnClass("", size, "") } data-close>{ label }</button>
+}
+
+// Tree is a list in which an entry can be opened to see what is in it. One entry is
+// chosen, as with radio buttons; a change is an event "change" of the form around it. Its
+// children are TreeItem, TreeMore and TreeNote.
+//
+// With the keyboard it is like the list of folders of a desktop: the arrows move and open,
+// Home and End go to the ends, a letter goes to the next entry that begins with it, and
+// Enter or Space chooses.
+templ Tree(label string) {
+	<ul class="tree" role="tree" aria-label={ label }>
+		{ children... }
+	</ul>
+}
+
+// TreeItem is an entry. It asks for what is in it only when it is opened.
+templ TreeItem(p TreeItemProps) {
+	<li
+		id={ p.ID }
+		role="treeitem"
+		aria-selected={ strconv.FormatBool(p.Checked) }
+		aria-labelledby={ p.ID + "-label" }
+		if p.URL != "" {
+			aria-expanded={ strconv.FormatBool(p.Open) }
+		}
+		if p.First {
+			tabindex="0"
+		} else {
+			tabindex="-1"
+		}
+	>
+		<div class="tree-row">
+			<span class="tree-toggle" aria-hidden="true"></span>
+			<input type="radio" name={ p.Name } value={ p.Value } checked?={ p.Checked } tabindex="-1" aria-hidden="true"/>
+			<span id={ p.ID + "-label" } class="tree-text">
+				<span class="tree-label">{ p.Label }</span>
+				if p.Note != "" {
+					<span class="tree-note">
+						if p.NoteFill != "" {
+							@Dot(p.NoteFill) {
+								{ p.Note }
+							}
+						} else {
+							{ p.Note }
+						}
+					</span>
+				}
+				if p.Aside != "" {
+					<span class="tree-aside">{ p.Aside }</span>
+				}
+			</span>
+		</div>
+		if p.URL != "" {
+			<ul role="group" data-loading={ p.Loading } hx-get={ p.URL } hx-trigger="open" hx-swap="innerHTML" hx-sync="drop">
+				{ children... }
+			</ul>
+		}
+	</li>
+}
+
+// TreeMore is the last entry of a list that is too long to load at once.
+templ TreeMore(p TreeMoreProps) {
+	<li id={ p.ID } role="treeitem" tabindex="-1" data-more hx-get={ p.URL } hx-trigger="open" hx-swap="outerHTML" hx-sync="drop">
+		<div class="tree-row">
+			<span class="tree-text text-info">{ p.Label }</span>
+		</div>
+	</li>
+}
+
+// TreeNote says why there is no entry. With again, the next time that somebody opens the
+// entry around it asks for what is in it once more.
+templ TreeNote(id, text string, again bool) {
+	<li id={ id } role="treeitem" tabindex="-1" data-again?={ again }>
+		<div class="tree-row">
+			<span class="tree-text muted">{ text }</span>
+		</div>
+	</li>
 }

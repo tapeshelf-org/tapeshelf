@@ -408,6 +408,8 @@ func nextVolume(c collection.Collection) (ui.VolumeProps, bool) {
 
 // UndecidedVM has the folders that belong to nobody, and those that are left out.
 type UndecidedVM struct {
+	ID           string
+	None         string // in place of Rows, if there are none
 	Rows         []UndecidedRowVM
 	LeftOut      []LeftOutVM
 	LeftOutLabel string
@@ -422,6 +424,11 @@ type UndecidedRowVM struct {
 	Add                     []ui.Action
 	NewURL                  string
 	LeaveOut                ui.Action
+
+	// What only another page has; see UndecidedOn.
+	Choose *ui.DialogBtnProps // in place of Add and NewURL
+	Guess  string
+	Scan   *ui.Action // for a folder that a scan leaves out until somebody asks for it
 }
 
 type LeftOutVM struct {
@@ -437,13 +444,19 @@ const (
 )
 
 func newUndecided(folders []app.UnassignedFolder, all []collection.Collection, excluded []string) UndecidedVM {
-	vm := UndecidedVM{Excluded: excluded, URL: routes.Exclusions()}
+	return UndecidedOn(undecidedID, folders, all, excluded)
+}
+
+// UndecidedOn is for another page. id is the name of its fragment, which the buttons
+// change. The page can then add to the rows what only it has.
+func UndecidedOn(id string, folders []app.UnassignedFolder, all []collection.Collection, excluded []string) UndecidedVM {
+	vm := UndecidedVM{ID: id, None: copy.CollectionUndecidedNone, Excluded: excluded, URL: routes.Exclusions()}
 	change := func(label, field, path string) ui.Action {
-		return ui.Action{Label: label, Of: path, URL: routes.Exclusions(), Method: "PUT", Name: field, Value: path, Target: "#" + undecidedID}
+		return ui.Action{Label: label, Of: path, URL: routes.Exclusions(), Method: "PUT", Name: field, Value: path, Target: "#" + id}
 	}
 	for _, f := range folders {
 		row := UndecidedRowVM{
-			ID: undecidedID + "-" + url.PathEscape(f.Path), Path: f.Path, Amounts: copy.CollectionNewUnscanned,
+			ID: id + "-" + url.PathEscape(f.Path), Path: f.Path, Amounts: copy.CollectionNewUnscanned,
 			NewURL:   routes.CollectionNewWith(f.Path),
 			LeaveOut: change(copy.CollectionUndecidedLeaveOut, fieldLeaveOut, f.Path),
 		}
@@ -456,7 +469,7 @@ func newUndecided(folders []app.UnassignedFolder, all []collection.Collection, e
 		for _, c := range all {
 			if c.State != collection.Stopped {
 				row.Add = append(row.Add, ui.Action{
-					Label: c.Name, Of: f.Path, URL: routes.CollectionFolders(c.ID), Name: fieldFolder, Value: f.Path, Target: "#" + undecidedID,
+					Label: c.Name, Of: f.Path, URL: routes.CollectionFolders(c.ID), Name: fieldFolder, Value: f.Path, Target: "#" + id,
 				})
 			}
 		}
@@ -464,7 +477,7 @@ func newUndecided(folders []app.UnassignedFolder, all []collection.Collection, e
 	}
 	for _, path := range excluded {
 		vm.LeftOut = append(vm.LeftOut, LeftOutVM{
-			ID: undecidedID + "-out-" + url.PathEscape(path), Path: path, PutBack: change(copy.CollectionUndecidedPutBack, fieldPutBack, path),
+			ID: id + "-out-" + url.PathEscape(path), Path: path, PutBack: change(copy.CollectionUndecidedPutBack, fieldPutBack, path),
 		})
 	}
 	vm.LeftOutLabel = copy.CollectionUndecidedLeftOut(format.Count(len(excluded)), len(excluded) == 1)

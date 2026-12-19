@@ -6,7 +6,6 @@ import (
 
 	"github.com/a-h/templ"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 )
@@ -39,12 +38,6 @@ func (h *Handler) problemNote(ctx context.Context) (templ.Component, error) {
 }
 
 // The actions.
-
-// Scan looks at the folders again.
-func (h *Handler) Scan(w http.ResponseWriter, r *http.Request) {
-	_, err := h.app.StartScan(r.Context(), scan.Options{})
-	h.live.Answer(w, r, problemsID, err)
-}
 
 // ConfirmDeleted is "I deleted them". The form has the version that the user has seen, so
 // app refuses it if there is something else now.

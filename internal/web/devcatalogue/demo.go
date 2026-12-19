@@ -5,17 +5,20 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 // The demo has the parts of a live screen: a card and a list that change through
-// buttons and through the event stream, three forms, and a section that is loaded
-// later. Its state is in memory. The browser tests in test/browser use it to check
+// buttons and through the event stream, three forms, a section that is loaded later, and
+// a dialog with a tree. Its state is in memory. The browser tests in test/browser use it to check
 // the conventions for htmx in AGENTS.md.
 
 // The fragments of the demo. They are the ids of their elements.
@@ -25,7 +28,11 @@ const (
 	lazyID    = "dev-lazy"
 	noteID    = "dev-note"
 	instantID = "dev-instant"
+	chosenID  = "dev-chosen" // in the dialog
 )
+
+// placeID is where the dialog goes.
+const placeID = "dev-place"
 
 type demo struct {
 	mu     sync.Mutex
@@ -113,6 +120,61 @@ func (h *Handler) instant(context.Context) (templ.Component, error) {
 
 func (h *Handler) lazy(context.Context) (templ.Component, error) { return demoLazy(), nil }
 
+func (h *Handler) chosen(context.Context) (templ.Component, error) { return demoChosen(""), nil }
+
+// Dialog answers with a dialog that has a tree.
+func (h *Handler) Dialog(w http.ResponseWriter, r *http.Request) {
+	h.render.OK(w, r, demoDialog(demoFolders("", 0)))
+}
+
+// Folders answers with what is in a folder of the tree.
+func (h *Handler) Folders(w http.ResponseWriter, r *http.Request) {
+	from, _ := strconv.Atoi(r.FormValue("from"))
+	h.render.OK(w, r, demoLevel(demoFolders(r.FormValue("in"), from)))
+}
+
+// Chosen says which folder is chosen.
+func (h *Handler) Chosen(w http.ResponseWriter, r *http.Request) {
+	h.render.OK(w, r, demoChosen(r.FormValue("folder")))
+}
+
+// LevelVM is what the demo has in a folder: folders with folders, three levels of them.
+// The folder "empty" has none.
+type LevelVM struct {
+	In    string
+	Items []ui.TreeItemProps
+	More  *ui.TreeMoreProps
+}
+
+const (
+	demoBatch = 3
+	demoDepth = 3
+)
+
+func demoFolders(in string, from int) LevelVM {
+	vm := LevelVM{In: in}
+	names := []string{"empty", "games", "music", "photos", "videos"}
+	if strings.HasSuffix(in, "/empty") {
+		return vm
+	}
+	for i, name := range names[min(from, len(names)):] {
+		path := in + "/" + name
+		if i == demoBatch {
+			vm.More = &ui.TreeMoreProps{ID: "dev-folder-more" + in, Label: "Show the rest", URL: routes.DevUIFolders(in, from+demoBatch)}
+			break
+		}
+		item := ui.TreeItemProps{
+			ID: "dev-folder" + path, Name: "folder", Value: path, Label: name + "/", Note: "no collection", NoteFill: ui.FillRed, Aside: "38 GB",
+			First: in == "" && from+i == 0,
+		}
+		if strings.Count(path, "/") < demoDepth {
+			item.URL, item.Loading = routes.DevUIFolders(path, 0), "Reading the folder…"
+		}
+		vm.Items = append(vm.Items, item)
+	}
+	return vm
+}
+
 // Page answers with the catalogue.
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
@@ -151,6 +213,12 @@ func (h *Handler) Act(w http.ResponseWriter, r *http.Request) {
 		return
 	case "copies":
 		h.live.Answer(w, r, instantID, h.keep(r.FormValue("copies"), r.FormValue("later") != ""))
+		return
+	case "choose":
+		h.live.Answer(w, r, chosenID, nil)
+		return
+	case "refuse":
+		h.live.Answer(w, r, chosenID, fault.New(fault.Conflict, "This folder belongs to another collection."))
 		return
 	case "refresh":
 	default:

@@ -215,6 +215,13 @@ func (l *Live) Answer(w http.ResponseWriter, r *http.Request, id string, err err
 	l.answer(w, r, f)
 }
 
+// OnAnotherPage says that a button on a page without the fragment id has sent the request,
+// for an action that has more than one answer. Answer then has the right one for that page.
+func (l *Live) OnAnotherPage(r *http.Request, id string) bool {
+	target := l.target(r)
+	return target != nil && target.id != id
+}
+
 // target returns the fragment that the answer to a request of htmx is going to replace,
 // or nil. The header has the name of the element in front of it: "section#jobs-queue".
 func (l *Live) target(r *http.Request) *fragment {

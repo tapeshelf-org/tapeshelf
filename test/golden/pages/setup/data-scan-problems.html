@@ -1,0 +1,26 @@
+<section id="setup-data-scan" class="stack" aria-label="Scan">
+  <p class="visually-hidden" role="status">scanned Dec 18, 19:46</p>
+  <div class="box">
+    <div class="setup-line">
+      <div class="grow">
+        <div>
+          <b>2 mounts, 120,000 files</b>&#32;
+          <span class="muted small">1 network, 1 local · scanned Dec 18, 19:46, names, sizes and dates only</span>
+        </div>
+      </div>
+      <button type="button" id="setup-data-scan:post:/scan" class="btn" hx-action="/scan" hx-method="post" hx-target="#setup-data-scan" hx-swap="outerMorph" hx-sync="drop">Rescan</button>
+      <a class="btn" href="/setup/storage">Mounts &amp; speeds</a>
+    </div>&#32;
+    <div class="small">
+      <p class="text-warn">The scan could not look at everything:</p>
+      <ul class="setup-problems">
+        <li>tapeshelf is not allowed to read /storage/games/1.</li>
+        <li>tapeshelf is not allowed to read /storage/games/2.</li>
+        <li>tapeshelf is not allowed to read /storage/games/3.</li>
+        <li>tapeshelf is not allowed to read /storage/games/4.</li>
+        <li>tapeshelf is not allowed to read /storage/games/5.</li>
+        <li>and 4 more</li>
+      </ul>
+    </div>
+  </div>
+</section>

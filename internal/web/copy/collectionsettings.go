@@ -210,3 +210,24 @@ func CollectionSettingsSaved(time string) string { return "Saved at " + time + "
 func CollectionSettingsClash(fields string) string {
 	return "Somebody else has saved this page in the meantime and changed: " + fields + ". Nothing of yours is lost, and nothing is saved yet. Fields that you have changed have your value, the others have the new one. Look at them and press Save again."
 }
+
+// A collection with a few of its settings, in the setup.
+const (
+	QuickNoFolder = "no folder yet"
+	QuickFolder   = "folder"
+	QuickFolders  = "folders"
+	QuickLeftOut  = "left out"
+	QuickMore     = "More"
+	QuickAll      = "All settings"
+	QuickInsideOf = "Inside, but not a part of it:"
+	QuickCommand  = "Before each one:"
+	QuickPlaces   = "Add a place"
+	QuickWhy      = "Why:"
+	QuickWaits    = "is waiting"
+)
+
+func QuickSoFar(size string) string { return size + " so far" }
+func QuickWithout(size, folders string) string {
+	return size + " without " + folders + " not scanned yet"
+}
+func QuickInside(collection string) string { return "in " + collection }

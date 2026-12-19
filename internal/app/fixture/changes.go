@@ -67,14 +67,14 @@ func (a *App) Changes(context.Context) (*collection.NASChanges, error) {
 		all.Deleted.Add(one.Deleted)
 		all.Items += one.Items
 	}
-	for _, f := range h.undecided {
-		one := catalog.Amount{Files: f.Totals.Files, Bytes: f.Totals.Bytes}
-		all.NotInCollection.Add(one)
-		all.NotInCollection.Folders = append(all.NotInCollection.Folders, collection.UnassignedFolder{
-			Path: f.Path, Whole: true, Amount: &one, ScannedAt: h.scan.StartedAt,
-		})
+	for _, f := range h.unassigned() {
+		one := collection.UnassignedFolder{Path: f.Path, Whole: true}
+		if f.Totals != nil {
+			one.Amount, one.ScannedAt = &catalog.Amount{Files: f.Totals.Files, Bytes: f.Totals.Bytes}, h.scan.StartedAt
+			all.NotInCollection.Add(*one.Amount)
+		}
+		all.NotInCollection.Folders = append(all.NotInCollection.Folders, one)
 	}
-	slices.SortStableFunc(all.NotInCollection.Folders, func(a, b collection.UnassignedFolder) int { return cmp.Compare(b.Amount.Bytes, a.Amount.Bytes) })
 	return all, nil
 }
 

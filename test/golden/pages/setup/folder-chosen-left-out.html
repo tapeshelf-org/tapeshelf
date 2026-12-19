@@ -1,0 +1,24 @@
+<div id="setup-folders-chosen" class="setup-chosen">
+  <div class="setup-chosen-side">
+    <div role="status">
+      <h3>
+        <code>/storage/movies</code>
+      </h3>
+      <p class="small muted">6.12 TB · 1,904 files · 1 subfolder</p>
+    </div>
+    <div class="box box--inset">
+      <p class="small">Family archive keeps its folder in here.</p>
+    </div>
+    <div class="box box--bad">
+      <p class="small">/storage/movies is left out on purpose. Take it off the list of those folders first.</p>
+    </div>
+  </div>
+  <div class="setup-chosen-foot">
+    <div class="grow">
+      <p class="small"></p>
+      <div id="setup-folders-chosen-error" class="error action-error" role="alert"></div>
+    </div>
+    <button type="button" class="btn btn--44" data-close>Cancel</button>
+    <button type="button" id="setup-folders-chosen:post:/collections" class="btn btn--primary btn--44" hx-action="/collections" hx-method="post" hx-target="#setup-folders-chosen" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Add</button>
+  </div>
+</div>

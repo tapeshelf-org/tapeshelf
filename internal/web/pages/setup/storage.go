@@ -142,20 +142,8 @@ const fullBar = 600_000_000
 func newMounts(s app.Storage) MountsVM {
 	vm := MountsVM{Check: ui.Action{Label: copy.SetupMountsAgain, URL: routes.StorageCheck(), Target: "#" + mountsID}}
 	staging := stagingWorks(s)
-	var kinds []string
-	for _, kind := range []storage.Kind{storage.Network, storage.Local, storage.Cloud} {
-		n := 0
-		for _, m := range s.Mounts {
-			if m.Kind == kind {
-				n++
-			}
-		}
-		if n > 0 {
-			kinds = append(kinds, copy.SetupMountsOf(format.Count(n), kind))
-		}
-	}
 	if len(s.Mounts) > 0 {
-		vm.Found = copy.SetupMountsFound(format.Count(len(s.Mounts))) + " · " + strings.Join(kinds, ", ") + " · " + copy.SetupMountsRead
+		vm.Found = copy.SetupMountsFound(format.Count(len(s.Mounts))) + " · " + mountKinds(s.Mounts) + " · " + copy.SetupMountsRead
 		vm.Status = copy.SetupMountsChecked
 	}
 	if measuring(s.Mounts) {
@@ -165,6 +153,23 @@ func newMounts(s app.Storage) MountsVM {
 		vm.Rows = append(vm.Rows, newMount(m, staging))
 	}
 	return vm
+}
+
+// mountKinds counts the mounts of each kind: "4 network, 2 local".
+func mountKinds(mounts []storage.Mount) string {
+	var kinds []string
+	for _, kind := range []storage.Kind{storage.Network, storage.Local, storage.Cloud} {
+		n := 0
+		for _, m := range mounts {
+			if m.Kind == kind {
+				n++
+			}
+		}
+		if n > 0 {
+			kinds = append(kinds, copy.SetupMountsOf(format.Count(n), kind))
+		}
+	}
+	return strings.Join(kinds, ", ")
 }
 
 func measuring(mounts []storage.Mount) bool {

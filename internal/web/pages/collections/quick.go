@@ -1,0 +1,162 @@
+package collections
+
+import (
+	"strings"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// QuickVM is a collection with the settings that matter at the beginning, for the setup.
+// Every change is saved at once, by the same action as that of the page Collection
+// settings, which has the rest.
+type QuickVM struct {
+	ID       string
+	Form     ui.InstantProps
+	Settings SettingsVM // its fields, with what they were before
+	Kind     ValueVM
+	KindTone ui.Tone
+	// They say which settings there are.
+	Snapshot, Photos bool
+	Stripe           ui.Fill
+	Name             string
+	Amount           string
+	Folders          []OwnFolderVM
+	FoldersURL       string
+	Counts           ui.LazyProps
+	CountsID         string // of the element around Counts, which no update touches
+	CopiesNote       string
+	PlacesURL        string
+	Inside           []InsideVM
+	SettingsURL      string
+	Delete           *ui.Action
+
+	// What the page adds.
+	AddFolder   ui.DialogBtnProps
+	Origin, Why string
+}
+
+// InsideVM is a folder within one of the collection that is not a part of it.
+type InsideVM struct{ Path, Note string }
+
+// QuickContext is what a QuickVM needs besides its collection.
+type QuickContext struct {
+	All      []collection.Collection
+	Places   []library.Place
+	Excluded []string
+	Scanning bool   // so the numbers are not complete
+	Target   string // the id of the fragment that the buttons change
+	// Counts makes the id of the fragment with QuickCounts. It has to be another one
+	// whenever the numbers could be others, because it is loaded once.
+	Counts func(c collection.Collection) string
+}
+
+func NewQuick(c collection.Collection, with QuickContext) QuickVM {
+	target := "#" + with.Target
+	vm := QuickVM{
+		ID: with.Target + "-" + c.ID, Name: c.Name, Settings: newSettings(known{collection: c, all: with.All, places: with.Places}, nil, problem{}),
+		Kind: ValueVM{fieldKind, string(c.Kind), copy.CollectionKind(string(c.Kind))}, KindTone: kindTone(c.Kind),
+		Snapshot: c.Kind == collection.Snapshot, Photos: c.Kind == collection.Photos, Stripe: KindFill(c.Kind),
+		FoldersURL: routes.CollectionFolders(c.ID), SettingsURL: routes.CollectionSettings(c.ID), PlacesURL: routes.Trips(),
+		Delete: deleteAction(c, target),
+	}
+	vm.Form = ui.InstantProps{ID: vm.ID + "-form", URL: routes.Collection(c.ID), Method: "PATCH", Target: target}
+	vm.Folders = ownFolders(c, vm.ID, target)
+	vm.Amount = quickAmount(c, with.Scanning)
+	if c.Kind != collection.Snapshot {
+		id := with.Counts(c)
+		vm.Counts, vm.CountsID = ui.LazyProps{ID: id, URL: routes.Fragment(id)}, id+"-place"
+	}
+	if c.Copies == 1 {
+		vm.CopiesNote = copy.CollectionSettingsProtects
+		for _, p := range with.Places {
+			if p.HasDrive {
+				vm.CopiesNote = copy.CollectionSettingsOnlyAt(p.Name) + " " + vm.CopiesNote
+			}
+		}
+	}
+	vm.Inside = insideOf(c, with)
+	return vm
+}
+
+// quickAmount is the size on the NAS, as far as anybody knows it.
+func quickAmount(c collection.Collection, scanning bool) string {
+	unseen := 0
+	for _, f := range c.Folders {
+		if f.Size == nil {
+			unseen++
+		}
+	}
+	size := format.Bytes(c.Statistics.Bytes)
+	switch {
+	case len(c.Folders) == 0:
+		return copy.QuickNoFolder
+	case scanning:
+		return copy.QuickSoFar(size)
+	case unseen == len(c.Folders):
+		return copy.CollectionNewUnscanned
+	case unseen > 0:
+		return copy.QuickWithout(size, format.CountOf(unseen, copy.QuickFolder, copy.QuickFolders))
+	}
+	return size
+}
+
+// insideOf lists what lies in the folders of a collection and is not a part of it.
+func insideOf(c collection.Collection, with QuickContext) []InsideVM {
+	var all []InsideVM
+	in := func(path string) bool {
+		for _, f := range c.Folders {
+			if f.IncludeSubfolders && strings.HasPrefix(path, f.Path+"/") {
+				return true
+			}
+		}
+		return false
+	}
+	for _, other := range with.All {
+		for _, f := range other.Folders {
+			if other.ID == c.ID || !in(f.Path) {
+				continue
+			}
+			note := copy.QuickInside(other.Name)
+			if f.Size != nil {
+				note = format.Bytes(*f.Size) + " · " + note
+			}
+			all = append(all, InsideVM{f.Path, note})
+		}
+	}
+	for _, path := range with.Excluded {
+		if in(path) {
+			all = append(all, InsideVM{path, copy.QuickLeftOut})
+		}
+	}
+	return all
+}
+
+// KindFill is the colour of a kind on a stripe or a dot.
+func KindFill(kind collection.Kind) ui.Fill {
+	switch kind {
+	case collection.Snapshot:
+		return ui.FillAccent
+	case collection.Photos:
+		return ui.FillViolet
+	}
+	return ui.FillGreen
+}
+
+// NewQuickCounts is what QuickCounts shows. id is the one that QuickContext.Counts made.
+func NewQuickCounts(id, collection string, p *app.CollectionPreview) CountsVM {
+	vm := newCounts(collection, p, false)
+	vm.ID = id
+	return vm
+}
+
+// KindsShort are the kinds with one sentence each, for a page that explains them.
+func KindsShort() []KindVM { return newKinds("") }
+
+// KindFillOf is KindFill for one of KindsShort.
+func KindFillOf(k KindVM) ui.Fill { return KindFill(collection.Kind(k.Value)) }

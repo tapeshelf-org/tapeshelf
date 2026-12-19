@@ -1,0 +1,148 @@
+package setup
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// DataPage is the third step.
+templ DataPage(vm DataPageVM) {
+	@layout.LiveSetupShell(vm.Shell) {
+		@intro(copy.SetupData) {
+			<p>
+				{ copy.DataIntro } <code>{ copy.SetupStorageRoot }</code> { copy.DataIntroEnd }
+				if vm.Suggested {
+					{ copy.DataIntroSuggest }
+				} else {
+					{ copy.DataIntroMake }
+				}
+			</p>
+		}
+		@vm.Scan
+		@ui.Two(ui.RatioSide) {
+			<div>
+				@vm.Collections
+				@vm.Undecided
+			</div>
+			<aside>
+				@dataHelp(vm)
+			</aside>
+		}
+		@ui.Footer() {
+			@ui.Btn(ui.BtnProps{Label: copy.SetupBack, Href: routes.SetupStorage(), Size: ui.Size48})
+			<div class="setup-next">
+				@vm.Left
+				@ui.Btn(ui.BtnProps{Label: copy.DataNext, Href: routes.SetupPlan(), Kind: ui.BtnPrimary, Size: ui.Size48})
+			</div>
+		}
+		@ui.DialogPlace(foldersPlaceID) {
+			if vm.Dialog != nil {
+				@FoldersDialog(*vm.Dialog)
+			}
+		}
+	}
+}
+
+templ dataHelp(vm DataPageVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.DataKinds, "")
+		<ul class="setup-kinds">
+			for _, k := range vm.Kinds {
+				<li>
+					@ui.Dot(collections.KindFillOf(k))
+					<div>
+						<b>{ k.Label }</b>
+						<span class="muted">· { k.For }</span>
+						<p>{ k.Text }</p>
+					</div>
+				</li>
+			}
+		</ul>
+		<p class="hint">{ copy.DataKindsHow }</p>
+	}
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.DataItem, "")
+		<p class="small">{ copy.DataItemIs } <code>{ copy.CollectionVolumesItemMarker }</code> { copy.DataItemIsEnd }</p>
+		<p class="small"><b>{ copy.DataItemFill }</b> { copy.DataItemFillI }</p>
+		<p class="small"><b>{ copy.DataItemPacks }</b> { copy.DataItemPackI }</p>
+	}
+	if vm.Suggested {
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+			@ui.H2(copy.DataSuggest, "")
+			<p class="small">{ copy.DataSuggestIs }</p>
+		}
+	}
+}
+
+// DataScan says what the last scan has found, or how far the one is that runs.
+templ DataScan(vm DataScanVM) {
+	<section id="setup-data-scan" class="stack" aria-label={ copy.DataScan }>
+		<p class="visually-hidden" role="status">{ vm.Status }</p>
+		@ui.Box(ui.BoxProps{}) {
+			<div class="setup-line">
+				<div class="grow">
+					<div>
+						<b>{ vm.Title }</b>
+						<span class="muted small">{ vm.Detail }</span>
+					</div>
+					for _, note := range vm.Notes {
+						<p class="small">{ note }</p>
+					}
+				</div>
+				if vm.Start != nil {
+					@ui.ActionBtn(*vm.Start)
+				}
+				if vm.Stop != nil {
+					@ui.ActionBtn(*vm.Stop)
+				}
+				@ui.Btn(ui.BtnProps{Label: copy.DataScanMounts, Href: routes.SetupStorage()})
+			</div>
+			if vm.HasBar {
+				@ui.Bar(vm.Pct, copy.DataScanBar, ui.FillBlue)
+			}
+			if len(vm.Problems) > 0 {
+				<div class="small">
+					<p class="text-warn">{ copy.DataScanProblems }</p>
+					<ul class="setup-problems">
+						for _, p := range vm.Problems {
+							<li>{ p.Message }</li>
+						}
+						if vm.More != "" {
+							<li>{ vm.More }</li>
+						}
+					</ul>
+				</div>
+			}
+		}
+		if vm.NoMount {
+			@MissingFolder()
+		}
+	</section>
+}
+
+// DataCollections has the collections with their first settings.
+templ DataCollections(vm DataCollectionsVM) {
+	<section id="setup-data-collections" class="stack" aria-label={ copy.DataCollections }>
+		@ui.H2(copy.DataCollections, vm.Summary) {
+			if ui.May(ctx, "POST", routes.Collections()) {
+				@ui.DialogBtn(vm.New)
+			}
+		}
+		if len(vm.Cards) == 0 {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxDashed}) {
+				<p><b>{ copy.DataNone }</b> { copy.DataNoneHow }</p>
+			}
+		}
+		for _, c := range vm.Cards {
+			@collections.Quick(c)
+		}
+	</section>
+}
+
+// DataLeft is next to the button that leads on.
+templ DataLeft(vm DataLeftVM) {
+	<span id="setup-data-left" class={ "small", templ.KV("text-warn", vm.Warn), templ.KV("muted", !vm.Warn) }>{ vm.Text }</span>
+}
