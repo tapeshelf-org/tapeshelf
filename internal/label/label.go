@@ -14,6 +14,7 @@ package label
 import (
 	"fmt"
 	"regexp"
+	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -164,7 +165,9 @@ type Label struct {
 	Barcode    string
 	Generation tape.Generation
 	Collection string
-	Volume     int // 0 if it has none
+	// Colour is that of the collection. One never comes without the other.
+	Colour Colour
+	Volume int // 0 if it has none
 	// CopyNumber is 2 for the second copy, whose original is CopyOf. An original
 	// has none of the two.
 	CopyNumber int
@@ -189,6 +192,9 @@ func (l Label) check(layout Layout) error {
 	}
 	if l.CopyOf != "" && !validNumber.MatchString(l.CopyOf) {
 		return fmt.Errorf("label %s: %q is not the number of a tape", l.Number, l.CopyOf)
+	}
+	if (l.Colour == "") != (l.Collection == "") || l.Colour != "" && !slices.Contains(Colours(), l.Colour) {
+		return fmt.Errorf("label %s: the colour %q does not go with the collection %q", l.Number, l.Colour, l.Collection)
 	}
 	if layout.Barcode && !validVolser.MatchString(l.Barcode) {
 		return fmt.Errorf("label %s: the barcode %q does not have eight capital letters and digits", l.Number, l.Barcode)
@@ -223,22 +229,33 @@ type Sheet struct {
 	Shapes []Shape
 }
 
-// Shape is something black: Area or Text.
+// Shape is an Area, a Band or a Text.
 type Shape interface{ shape() }
 
 // Area is the union of rectangles, which may overlap. A renderer fills it as one
-// shape, so that no light seams appear between the modules of a QR code.
+// shape, so that no light seams appear between the modules of a QR code. It is
+// always black, because every code is an Area and scanners look with red light, in
+// which orange and red are as bright as the paper.
 type Area []Rect
 
-// Text is one line of text.
+// Band is a rectangle in the colour of a collection.
+type Band struct {
+	Rect
+	Colour Colour
+}
+
+// Text is one line of text, black or White.
 type Text struct {
 	X, Y float64 // the start of the baseline
 	Size float64 // the em size in millimetres
 	Font Font
 	Text string
+	// White is for text on a Band. Numbers are always black.
+	White bool
 }
 
 func (Area) shape() {}
+func (Band) shape() {}
 func (Text) shape() {}
 
 // Rect is a rectangle in millimetres from the top left corner of the paper.

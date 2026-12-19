@@ -17,7 +17,7 @@ func TestLabelPreviewHasTheWidthsOfThePrint(t *testing.T) {
 	t.Parallel()
 	layout := label.Default(label.Case)
 	sheets, err := layout.Sheets([]label.Label{{
-		Number: "T101", Generation: 5, Collection: `Zażółć gęślą jaźń & <b>`, Volume: 1, CopyNumber: 2, CopyOf: "T001",
+		Number: "T101", Generation: 5, Collection: `Zażółć gęślą jaźń & <b>`, Colour: "magenta", Volume: 1, CopyNumber: 2, CopyOf: "T001",
 		Contents: "38 items · WAVE To. fi 1:1 → Straße, Привет", URL: "https://tapes.example.org/tapes/T101",
 	}})
 	if err != nil {
@@ -37,6 +37,10 @@ func TestLabelPreviewHasTheWidthsOfThePrint(t *testing.T) {
 
 	if n := value[int](p, `document.querySelectorAll(".label-print text").length`); n != len(sheets[0].Cells[0].Lines) {
 		t.Fatalf("the sheet has %d texts, want those of the label: %q", n, sheets[0].Cells[0].Lines)
+	}
+	// Neither the policy nor the style sheet may take the colours away.
+	if fills := value[string](p, `[...document.querySelectorAll(".label-band, .label-print text")].slice(0, 3).map(e => getComputedStyle(e).fill).join()`); fills != "rgb(162, 60, 122),rgb(255, 255, 255),rgb(0, 0, 0)" {
+		t.Errorf("the band, the collection and the number have the colours %s", fills)
 	}
 	// The font is as large as 4 mm or more, and a character may be off by a
 	// hundredth of that: the PDF rounds widths to thousandths.

@@ -21,6 +21,7 @@ type Collection struct {
 	State     string // active, later or stopped; "" is active in AddCollection
 	LabelName string
 	Copies    int    // 0 is 1 in AddCollection
+	Colour    string // on labels, a name of the palette in the package label
 	Settings  string // a JSON object that the catalog does not look into; "" is {}
 	Version   int64  // of everything above
 	CreatedAt time.Time
@@ -50,7 +51,7 @@ func (t Tx) Collections() ([]Collection, error) {
 		c := r.Collection
 		all[i] = Collection{
 			ID: c.ID, Slug: c.Slug, Name: c.Name, Kind: c.Kind, State: c.State, LabelName: c.LabelName, Copies: int(c.Copies),
-			Settings: c.Settings, Version: c.Version, CreatedAt: time.Unix(c.CreatedAt, 0),
+			Colour: c.Color, Settings: c.Settings, Version: c.Version, CreatedAt: time.Unix(c.CreatedAt, 0),
 			Statistics: Statistics{
 				Totals: Totals{r.Files, r.Bytes, r.WaitingFiles, r.WaitingBytes, r.GoneFiles},
 				Items:  c.Items, OnTapeBytes: c.OnTapeBytes,
@@ -71,7 +72,7 @@ func (t Tx) Add(c Collection) (int64, error) {
 	}
 	id, err := t.q.AddCollection(t.ctx, gen.AddCollectionParams{
 		Slug: c.Slug, Name: c.Name, Kind: c.Kind, State: c.State, LabelName: c.LabelName, Copies: int64(max(c.Copies, 1)),
-		Settings: c.Settings, CreatedAt: c.CreatedAt.Unix(),
+		Color: c.Colour, Settings: c.Settings, CreatedAt: c.CreatedAt.Unix(),
 	})
 	if err != nil {
 		return 0, err
@@ -83,7 +84,7 @@ func (t Tx) Add(c Collection) (int64, error) {
 func (t Tx) Set(c Collection) error {
 	return t.q.SetCollection(t.ctx, gen.SetCollectionParams{
 		ID: c.ID, Name: c.Name, Kind: c.Kind, State: c.State, LabelName: c.LabelName, Copies: int64(c.Copies),
-		Settings: c.Settings, Version: c.Version,
+		Color: c.Colour, Settings: c.Settings, Version: c.Version,
 	})
 }
 

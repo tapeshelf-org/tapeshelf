@@ -24,12 +24,23 @@ func PDF(sheets ...Sheet) ([]byte, error) {
 	for _, sheet := range sheets {
 		doc.AddPage()
 		for _, s := range sheet.Shapes {
+			// The colour stays in effect until the next one on the page, so every
+			// shape sets its own. After SetGrayFill, the library does not write
+			// another colour for text. Black has only the one component that printers
+			// turn into pure black, which bars need.
+			doc.SetGrayFill(0)
 			switch s := s.(type) {
+			case Band:
+				doc.SetFillColor(s.Colour.rgb())
+				doc.RectFromUpperLeftWithStyle(s.X/point, s.Y/point, s.W/point, s.H/point, "F")
 			case Area:
 				for _, r := range s {
 					doc.RectFromUpperLeftWithStyle(r.X/point, r.Y/point, r.W/point, r.H/point, "F")
 				}
 			case Text:
+				if s.White {
+					doc.SetGrayFill(1)
+				}
 				name := strings.TrimSuffix(fonts[s.Font].file, ".ttf")
 				if !loaded[s.Font] {
 					if err := doc.AddTTFFontData(name, s.Font.data()); err != nil {

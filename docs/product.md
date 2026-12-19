@@ -44,6 +44,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 | Setting | Choices | Default |
 | --- | --- | --- |
 | Copies | 1 to 3 | 1. The user interface suggests 2 for what cannot be replaced |
+| Colour on the labels | magenta, blue, orange, violet, green, teal, red, gray | the first that no other collection has |
 | Item depth | 1 to 3 | 1 |
 | Files that go into packs | off, or below a size up to 16 MB | below 1 MB |
 | Size of a pack | 256 MB to 4 GB | 1 GB |
@@ -54,6 +55,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 | Previews | 96, 160, 256 or 400 px; keep all, 10, 5 or 1 years, or none on the NAS | 256 px, all |
 | GPS position of photos | saved or not | not saved |
 
+- Two collections may have the same colour. When all eight are taken, a new collection gets the one that the fewest collections have, and of several the first in the order of the table. A stopped collection counts too, because its tapes stay on the shelf. The colour of a collection changes only when the user changes it; labels that are printed already keep theirs.
 - "Stop archiving" writes nothing new. A job that is writing comes to its end. It can be undone.
 - A collection can be deleted only when nothing of it is on a tape, not even a lost one.
 
@@ -142,6 +144,8 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - Cartridge label ideal size is 79 × 17 mm (same for every LTO generation); 70–79 × 15.9–17 mm is fine; never larger than 79 × 17 mm. A common stock is 70 × 16.9 mm, 51 per A4 sheet (3 × 17).
 - With a barcode: Code 39, 600 dpi, narrow bar 9 dots (0.381 mm), wide 25 dots, full code about 65.7 mm, label at least 68 mm wide and 15.9 mm high. The [specification of IBM](https://www.ibm.com/support/pages/ibm-lto-ultrium-cartridge-label-specification) asks for bars of at least 11.1 mm, on the side of the hub, so the number stands above them, together with the text of the barcode. There is no check character.
 - Case labels: no standard. Default stock 99.1 × 67.7 mm, 8 per A4 (2 × 4). They show number, collection, volume, contents summary and a QR code; where a tape lives is not printed (it changes with every trip).
+- Both labels show the colour of the collection, so that its tapes can be found on the shelf: a strip of 4 mm on the left edge of the cartridge label, and a band on top of the case label with the name of the collection in white. A blank tape has no colour. The numbers, the barcode and the QR code are always black on white, and the name of the collection is on every label, so a label from a black and white printer says the same. White text has a contrast of at least 4.5 to 1 on every colour.
+- On a cartridge label with a barcode, the strip is only as high as the row of text (about 4 mm), because there is no room beside the bars. It stays 1 mm away from them.
 - Copies say so on both labels: "T101 · copy 2 of T001". This line and the number are never cut, only printed smaller.
 - A collection name that is too long becomes smaller, down to 75 %, and is then cut with "…". The fonts have Latin, Greek and Cyrillic letters. Any other character, such as a Chinese one or most emoji, is printed as "□"; the preview shows the same.
 - Nothing is printed within 4.3 mm of the edge of the paper, because most printers cannot. On labels that touch the edge, the content moves inward.

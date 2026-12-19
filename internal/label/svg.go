@@ -50,11 +50,16 @@ func SVG(s Sheet) []byte {
 				b.WriteString(path(r))
 			}
 			b.WriteString(`"/>`)
+		case Band:
+			fmt.Fprintf(&b, `<path class="label-band" fill="%s" d="%s"/>`, shape.Colour.Hex(), path(shape.Rect))
 		case Text:
-			font := fonts[shape.Font]
+			font, colour := fonts[shape.Font], ""
+			if shape.White {
+				colour = ` fill="#fff"`
+			}
 			// One x for each character, so that the browser adds no kerning.
-			fmt.Fprintf(&b, `<text x="%s" y="%s" font-family="%s" font-weight="%d" font-size="%s">%s</text>`,
-				strings.Join(shape.positions(), " "), number(shape.Y), font.family, font.weight, number(shape.Size), escape(shape.Text))
+			fmt.Fprintf(&b, `<text x="%s" y="%s" font-family="%s" font-weight="%d" font-size="%s"%s>%s</text>`,
+				strings.Join(shape.positions(), " "), number(shape.Y), font.family, font.weight, number(shape.Size), colour, escape(shape.Text))
 		}
 	}
 	b.WriteString(`</g></svg>`)

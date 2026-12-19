@@ -13,12 +13,12 @@ import (
 )
 
 var (
-	retro = Label{Number: "T007", Barcode: "T00007L5", Generation: 5, Collection: "Retro Games", Volume: 1,
+	retro = Label{Number: "T007", Barcode: "T00007L5", Generation: 5, Collection: "Retro Games", Colour: "magenta", Volume: 1,
 		Contents: "1,832 items · 2026", URL: "https://tapes.example.org/tapes/T007"}
-	second = Label{Number: "T101", Barcode: "T00101L5", Generation: 5, Collection: "PS5", Volume: 1, CopyNumber: 2, CopyOf: "T001",
+	second = Label{Number: "T101", Barcode: "T00101L5", Generation: 5, Collection: "PS5", Colour: "blue", Volume: 1, CopyNumber: 2, CopyOf: "T001",
 		Contents: "38 items · Dec 2025", URL: "https://tapes.example.org/tapes/T101"}
 	blank = Label{Number: "T010", Barcode: "T00010L5", Generation: 5}
-	long  = Label{Number: "AB0010", Barcode: "AB0010M8", Generation: 8, Collection: strings.Repeat("Zażółć gęślą jaźń ", 5), Volume: 12,
+	long  = Label{Number: "AB0010", Barcode: "AB0010M8", Generation: 8, Collection: strings.Repeat("Zażółć gęślą jaźń ", 5), Colour: "orange", Volume: 12,
 		CopyNumber: 3, CopyOf: "AB0009", Contents: strings.Repeat("Straße, śluby, ", 20), URL: "https://tapes.example.org/tapes/AB0010"}
 )
 
@@ -128,6 +128,8 @@ func bounds(s Shape) Rect {
 			r = Rect{x, y, max(r.right(), o.right()) - x, max(r.bottom(), o.bottom()) - y}
 		}
 		return r
+	case Band:
+		return s.Rect
 	}
 	panic("unknown shape")
 }
@@ -162,15 +164,24 @@ func TestEverythingFits(t *testing.T) {
 					at := l
 					at.NextFree = i
 					var taken []Rect
+					var band Rect // only white text stands on it
 					for _, s := range sheets(t, at, label)[0].Shapes {
 						b := bounds(s)
 						if !contains(printable, b) || !contains(l.box(i), b) {
 							t.Fatalf("%s at %d: %v of %v is outside the label %v or the printable area", label.Number, i, b, s, l.box(i))
 						}
 						for _, o := range taken {
+							if text, ok := s.(Text); ok && text.White && o == band {
+								continue
+							}
 							if c := b.within(o); c.W > 0.03 && c.H > 0.03 {
 								t.Fatalf("%s at %d: %v covers something at %v", label.Number, i, s, o)
 							}
+						}
+						if _, ok := s.(Band); ok {
+							band = b
+						} else if text, ok := s.(Text); ok && text.White != contains(band.inset(1, 0.5), b) {
+							t.Fatalf("%s at %d: %v is on the wrong ground, the band is %v", label.Number, i, s, band)
 						}
 						taken = append(taken, b)
 					}
@@ -320,6 +331,9 @@ func TestWrongLabels(t *testing.T) {
 		"seven":           {Number: "T007", Barcode: "T0007L5"},
 		"small letters":   {Number: "T007", Barcode: "t00007l5"},
 		"wrong original":  {Number: "T101", Barcode: "T00101L5", CopyOf: "original"},
+		"no colour":       {Number: "T007", Barcode: "T00007L5", Collection: "Retro Games"},
+		"only a colour":   {Number: "T007", Barcode: "T00007L5", Colour: "blue"},
+		"unknown colour":  {Number: "T007", Barcode: "T00007L5", Collection: "Retro Games", Colour: "pink"},
 		"start character": {Number: "T007", Barcode: "*0007*L5"},
 	} {
 		if _, err := layouts["barcode"].Sheets([]Label{label}); err == nil {
@@ -380,8 +394,8 @@ func ExampleLayout_Sheets() {
 	l := Default(Case)
 	l.NextFree = 8 // seven labels of the sheet are used
 	all, err := l.Sheets([]Label{
-		{Number: "T001", Generation: 5, Collection: "PS5", Volume: 1},
-		{Number: "T101", Generation: 5, Collection: "PS5", Volume: 1, CopyNumber: 2, CopyOf: "T001"},
+		{Number: "T001", Generation: 5, Collection: "PS5", Colour: "blue", Volume: 1},
+		{Number: "T101", Generation: 5, Collection: "PS5", Colour: "blue", Volume: 1, CopyNumber: 2, CopyOf: "T001"},
 	})
 	if err != nil {
 		panic(err)

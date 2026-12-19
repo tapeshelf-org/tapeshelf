@@ -128,6 +128,7 @@ type Collection struct {
     Copies     int        // 1..3
     CopyPlaces []string   // place IDs for copy 2, 3
     LabelName  string
+    Color      string     // on labels: "magenta" | "blue" | "orange" | "violet" | "green" | "teal" | "red" | "gray"
     Archive  *ArchiveSettings  // archive and photos
     Snapshot *SnapshotSettings // snapshot only
     Photos   *PhotoSettings    // photos only
@@ -318,7 +319,7 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 | GET `/collections` | list | → `[]Collection` | R | Collections, Home |
 | POST `/collections` | create | `Collection` without ID → `Collection` | M | NewCollection · Create; SetupSources · + New collection |
 | GET `/collections/{id}` | one, with volumes | → `Collection` | R | CollectionEdit, Snapshots |
-| PATCH `/collections/{id}` | name, label name, kind, state, settings, copies, places | partial + `version` → `Collection` | M | CollectionEdit · Save; TapeLost, Tapes · Keep 2 copies |
+| PATCH `/collections/{id}` | name, label name, color, kind, state, settings, copies, places | partial + `version` → `Collection` | M | CollectionEdit · Save; TapeLost, Tapes · Keep 2 copies |
 | POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | settings → `PlanPreview` | R | CollectionEdit, SetupSources · Refresh |
 | POST `/collections/{id}/folders`, DELETE `/collections/{id}/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` → `Folder` | M | + Add folder, × |
 | POST `/collections/{id}/stop` | stop archiving; tapes remain | none | M | CollectionEdit · Stop archiving |
@@ -332,6 +333,7 @@ What `docs/product.md`, "Collections", does not say:
 
 - **Create.** Only `name` and `kind` are required. `folders` has the entries of `POST /collections/{id}/folders`. `id`, `version` and `stats` cannot be sent.
 - **The id** is made from the first name: "Zdjęcia 2010–2021" becomes `zdjecia-2010-2021`. Letters of other scripts than Latin are left out, and without any usable letter it is `collection`. If the id is taken or is a word that the URLs need, such as `preview`, it gets a number: `games-2`.
+- **`color`** is a name, not a hex value. Without it, a new collection gets a colour that no other one has, as long as there is one. Any other name is `bad_request`.
 - **PATCH** changes the fields of a settings block one by one. A block of another kind is refused with `bad_request`. The answer has the same `version` if nothing has changed. Folders do not change the version, and `folders` is not a field of this request.
 - **Kind.** `409 kind_immutable` as soon as a tape has something of the collection, also if it was not read back yet, is lost or is gone from the NAS. `409 conflict` while a job of the collection has not ended. The new kind gets its defaults, and the settings that it does not have are lost.
 - **Stop** sets the state `stopped`. The jobs of the collection stay: one that writes comes to its end. `PATCH` with `"state": "active"` goes on.
@@ -527,7 +529,7 @@ A request with a token is always let in, so a script can change everything. If n
 {
   "id": "retro-games", "name": "Retro Games", "kind": "archive", "state": "active", "version": 7,
   "folders": [{"id": 4, "path": "/storage/games/retro", "size_bytes": 2100000000000, "mount_kind": "network"}],
-  "copies": 1, "copy_places": [], "label_name": "Retro Games",
+  "copies": 1, "copy_places": [], "label_name": "Retro Games", "color": "magenta",
   "archive": {"item_depth": 2, "pack_below_bytes": 1048576, "pack_max_bytes": 1073741824,
               "start_volume_at_bytes": 200000000000, "keep_open_above_bytes": 50000000000, "fill_gaps": true},
   "stats": {"on_tape_bytes": 1470000000000, "waiting_bytes": 630000000000, "items": 2046, "files": 412906, "volumes": 1},

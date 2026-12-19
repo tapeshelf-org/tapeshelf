@@ -5,6 +5,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 )
 
@@ -19,6 +20,7 @@ type Collection struct {
 	Copies     int               `json:"copies"`
 	CopyPlaces []string          `json:"copy_places"` // always empty, until there are places
 	LabelName  string            `json:"label_name"`
+	Color      label.Colour      `json:"color"`
 	Archive    *ArchiveSettings  `json:"archive"`
 	Snapshot   *SnapshotSettings `json:"snapshot"`
 	Photos     *PhotoSettings    `json:"photos"`
@@ -75,6 +77,7 @@ type collectionBody struct {
 	Folders    *[]newFolder      `json:"folders"` // only to create
 	Name       *string           `json:"name"`
 	LabelName  *string           `json:"label_name"`
+	Color      *label.Colour     `json:"color"`
 	Kind       *collection.Kind  `json:"kind"`
 	State      *collection.State `json:"state"`
 	Copies     *int              `json:"copies"`
@@ -108,7 +111,7 @@ type (
 
 func (c collectionBody) toDomain() collection.Changes {
 	return collection.Changes{
-		Name: c.Name, LabelName: c.LabelName, Kind: c.Kind, State: c.State, Copies: c.Copies, CopyPlaces: c.CopyPlaces,
+		Name: c.Name, LabelName: c.LabelName, Colour: c.Color, Kind: c.Kind, State: c.State, Copies: c.Copies, CopyPlaces: c.CopyPlaces,
 		Archive: (*collection.ArchiveChanges)(c.Archive), Snapshot: (*collection.SnapshotChanges)(c.Snapshot), Photos: (*collection.PhotoChanges)(c.Photos),
 	}
 }
@@ -130,7 +133,7 @@ func toFolder(f collection.Folder) Folder {
 func toCollection(c collection.Collection) Collection {
 	result := Collection{
 		ID: c.ID, Name: c.Name, Kind: c.Kind, State: c.State, Version: c.Version, Folders: each(c.Folders, toFolder),
-		Copies: c.Copies, CopyPlaces: []string{}, LabelName: c.LabelName,
+		Copies: c.Copies, CopyPlaces: []string{}, LabelName: c.LabelName, Color: c.Colour,
 		Archive: (*ArchiveSettings)(c.Settings.Archive), Photos: (*PhotoSettings)(c.Settings.Photos),
 		Stats: CollectionStats{
 			OnTapeBytes: c.Statistics.OnTapeBytes, WaitingBytes: c.Statistics.WaitingBytes,

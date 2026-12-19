@@ -26,6 +26,7 @@ type Collection struct {
 	Items       int64
 	OnTapeBytes int64
 	Settings    string
+	Color       string
 }
 
 type Content struct {

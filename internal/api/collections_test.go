@@ -11,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -28,7 +29,7 @@ func TestCollections(t *testing.T) {
 	c.want(200, `[]`, "GET", all, "")
 	folder := fmt.Sprintf(`{"id":1,"path":%q,"include_subfolders":true,"size_bytes":null,"mount_kind":"local"}`, retro)
 	created := `{"id":"retro-games","name":"Retro Games","kind":"archive","state":"active","version":1,"folders":[` + folder + `],` +
-		`"copies":2,"copy_places":[],"label_name":"Retro Games","archive":` + strings.Replace(archiveDefaults, `:1,`, `:2,`, 1) +
+		`"copies":2,"copy_places":[],"label_name":"Retro Games","color":"magenta","archive":` + strings.Replace(archiveDefaults, `:1,`, `:2,`, 1) +
 		`,"snapshot":null,"photos":null,` + noStats
 	c.want(201, created, "POST", all,
 		fmt.Sprintf(`{"name":"Retro Games","kind":"archive","copies":2,"folders":[{"path":%q}],"archive":{"item_depth":2}}`, retro))
@@ -57,11 +58,23 @@ func TestCollections(t *testing.T) {
 func TestKindsInJSON(t *testing.T) {
 	c := newClient(t, app.Versions{})
 	c.want(201, `{"id":"docs","name":"Docs","kind":"snapshot","state":"later","version":1,"folders":[],"copies":1,"copy_places":[],`+
-		`"label_name":"Documents","archive":null,"snapshot":{"every_months":3,"mode":"incremental","pre_command":"","next_at":null},"photos":null,`+noStats,
+		`"label_name":"Documents","color":"magenta","archive":null,"snapshot":{"every_months":3,"mode":"incremental","pre_command":"","next_at":null},"photos":null,`+noStats,
 		"POST", "/api/v1/collections", `{"name":"Docs","kind":"snapshot","state":"later","label_name":"Documents","copy_places":[]}`)
 	c.want(201, `{"id":"photos","name":"Photos","kind":"photos","state":"active","version":1,"folders":[],"copies":1,"copy_places":[],`+
-		`"label_name":"Photos","archive":`+archiveDefaults+`,"snapshot":null,"photos":{"preview_px":256,"keep_local":"5y","save_gps":false},`+noStats,
+		`"label_name":"Photos","color":"blue","archive":`+archiveDefaults+`,"snapshot":null,"photos":{"preview_px":256,"keep_local":"5y","save_gps":false},`+noStats,
 		"POST", "/api/v1/collections", `{"name":"Photos","kind":"photos","photos":{"keep_local":"5y"}}`)
+}
+
+// The document has every colour of the palette, or call would fail.
+func TestColoursInJSON(t *testing.T) {
+	c := newClient(t, app.Versions{})
+	for i, colour := range label.Colours() {
+		c.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"c%d","kind":"archive","color":"gray"}`, i))
+		rec := c.call("PATCH", fmt.Sprintf("/api/v1/collections/c%d", i), fmt.Sprintf(`{"version":1,"color":%q}`, colour))
+		if want := fmt.Sprintf(`"color":%q`, colour); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s: %d %s", colour, rec.Code, rec.Body)
+		}
+	}
 }
 
 func TestExclusions(t *testing.T) {
@@ -106,6 +119,8 @@ func TestCollectionRefusals(t *testing.T) {
 		{400, "bad_request", "POST", all, `{"name":"x","kind":"archive","folders":[{"path":"/etc"}]}`, "path"},
 		{409, "conflict", "POST", all, `{"name":"x","kind":"archive","folders":[` + games + `]}`, ""},
 		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"copies":4}`, "copies"},
+		{400, "bad_request", "POST", all, `{"name":"x","kind":"archive","color":"#a23c7a"}`, "color"},
+		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"color":"pink"}`, "color"},
 		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"copy_places":["home"]}`, "copy_places"},
 		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"folders":[]}`, "folders"},
 		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"photos":{"save_gps":true}}`, "photos"},

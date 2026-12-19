@@ -902,9 +902,13 @@ components:
       type: string
       description: "`later` waits until the other collections have their first archive. Nothing more is written for `stopped`."
       enum: [active, later, stopped]
+    CollectionColor:
+      type: string
+      description: The colour on the labels of its tapes. Two collections can have the same one.
+      enum: [magenta, blue, orange, violet, green, teal, red, gray]
     Collection:
       type: object
-      required: [id, name, kind, state, version, folders, copies, copy_places, label_name, archive, snapshot, photos, stats]
+      required: [id, name, kind, state, version, folders, copies, copy_places, label_name, color, archive, snapshot, photos, stats]
       properties:
         id: { type: string, description: Made from the first name. It never changes. }
         name: { type: string }
@@ -915,6 +919,7 @@ components:
         copies: { type: integer, minimum: 1, maximum: 3 }
         copy_places: { type: array, items: { type: string }, description: The places of copy 2 and 3. Always empty, because there are no places yet. }
         label_name: { type: string, description: "The name on tapes, before `Vol. 1`." }
+        color: { $ref: "#/components/schemas/CollectionColor" }
         archive:
           description: Null for a snapshot collection.
           anyOf: [{ $ref: "#/components/schemas/ArchiveSettings" }, { type: "null" }]
@@ -1006,6 +1011,7 @@ components:
       properties:
         name: { type: string, maxLength: 120 }
         label_name: { type: string, maxLength: 120, description: "The name on tapes, before `Vol. 1`. It is the first name of the collection if you do not set it." }
+        color: { $ref: "#/components/schemas/CollectionColor" }
         kind: { $ref: "#/components/schemas/CollectionKind" }
         state: { $ref: "#/components/schemas/CollectionState" }
         copies: { type: integer, minimum: 1, maximum: 3 }
@@ -1021,6 +1027,7 @@ components:
         version: { type: integer, format: int64, description: The version that the changes are based on. }
         name: { type: string, maxLength: 120 }
         label_name: { type: string, maxLength: 120, description: "The name on tapes, before `Vol. 1`. It is the first name of the collection if you do not set it." }
+        color: { $ref: "#/components/schemas/CollectionColor" }
         kind: { $ref: "#/components/schemas/CollectionKind" }
         state: { $ref: "#/components/schemas/CollectionState" }
         copies: { type: integer, minimum: 1, maximum: 3 }

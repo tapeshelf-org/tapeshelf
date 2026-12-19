@@ -130,6 +130,17 @@ func TestBarcodeFollowsTheSpecification(t *testing.T) {
 				t.Errorf("%s, label %d: the quiet zones %v are not on the label %v", name, i, quiet, box)
 			}
 			for _, shape := range s.Shapes {
+				// In red light a blue strip is as black as a bar. It also stays away from
+				// the code of the label above.
+				if band, ok := shape.(Band); ok {
+					above := quiet
+					above.Y -= l.Height + l.GapY
+					for _, code := range []Rect{quiet, above} {
+						if o := band.Rect.inset(-0.9, -0.9).within(code); o.W > 0 && o.H > 0 {
+							t.Errorf("%s, label %d: the colour at %v is too close to the code at %v", name, i, band.Rect, code)
+						}
+					}
+				}
 				if text, ok := shape.(Text); ok {
 					b := bounds(text)
 					if text.Font != Mono { // numbers have no letters such as y

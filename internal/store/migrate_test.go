@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"net/url"
@@ -261,6 +262,38 @@ func TestAMigrationCanRebuildATableThatOthersReferTo(t *testing.T) {
 	}
 	if _, err := s.writer.ExecContext(t.Context(), "INSERT INTO child VALUES (2)"); err == nil {
 		t.Error("child no longer refers to parent")
+	}
+}
+
+// Collections from before they had a colour get those of a new instance in turn.
+func TestOldCollectionsGetColours(t *testing.T) {
+	const first = "202612191235_add_collection_color.sql"
+	before := testMigrations(t, nil).(fstest.MapFS)
+	maps.DeleteFunc(before, func(name string, _ *fstest.MapFile) bool { return name >= first })
+	dir := t.TempDir()
+	s, err := open(t.Context(), dir, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id := 2; id < 32; id += 3 { // those between were deleted
+		mustExec(t, s, fmt.Sprintf("INSERT INTO collections (id, slug, name, kind, label_name, version, created_at) VALUES (%d, 'c%[1]d', 'C', 'archive', 'C', 7, 0)", id))
+	}
+	mustClose(t, s)
+
+	s = mustOpen(t, dir, nil)
+	colours := func() string {
+		return query[string](t, s.readers, "SELECT group_concat(color || version, ' ') FROM (SELECT color, version FROM collections ORDER BY id)")
+	}
+	// internal/label has a test that the palette has these names.
+	const want = "magenta7 blue7 orange7 violet7 green7 teal7 red7 gray7 magenta7 blue7"
+	if got := colours(); got != want {
+		t.Errorf("the colours are %s, want %s", got, want)
+	}
+	mustExec(t, s, "DELETE FROM collections WHERE id = 2")
+	mustClose(t, s)
+	s = mustOpen(t, dir, nil)
+	if got := colours(); got != strings.TrimPrefix(want, "magenta7 ") {
+		t.Errorf("after a collection was deleted, the colours are %s", got)
 	}
 }
 

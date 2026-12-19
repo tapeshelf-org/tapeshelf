@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -240,6 +241,8 @@ func TestSettingsAreChecked(t *testing.T) {
 		{"photos", "kind", changes{Kind: new(collection.Kind(""))}},
 		{"photos", "name", changes{Name: new(" ")}},
 		{"photos", "name", changes{Name: new("a\nb")}},
+		{"photos", "color", changes{Colour: new(label.Colour("pink"))}},
+		{"photos", "color", changes{Colour: new(label.Colour(""))}},
 		{"photos", "label_name", changes{LabelName: new(strings.Repeat("ę", 61))}},
 		{"photos", "", changes{LabelName: new(strings.Repeat("ę", 60)), CopyPlaces: &[]string{}}},
 		{"photos", "copy_places", changes{CopyPlaces: &[]string{"home"}}},
@@ -282,6 +285,62 @@ func TestUpdateNeedsTheCurrentVersion(t *testing.T) {
 	}
 	if got := l.published(); got != "games" {
 		t.Errorf("events for %q, want one", got)
+	}
+}
+
+// The shelf should show as many colours as there are.
+func TestColour(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	all := label.Colours()
+	for i := range len(all) + 2 {
+		name := fmt.Sprint("c", i)
+		if c := l.create(name, collection.Archive); c.Colour != all[i%len(all)] || l.get(name).Colour != c.Colour {
+			t.Errorf("collection %d has the colour %s, want %s", i, c.Colour, all[i%len(all)])
+		}
+	}
+
+	// The colour that only the deleted collection had is free again. Nobody else's
+	// changes, not even with the kind.
+	l.must(l.Delete(t.Context(), "c3"))
+	kind := collection.Snapshot
+	c, err := l.Update(t.Context(), "c4", 1, collection.Changes{Kind: &kind})
+	if err != nil || c.Colour != all[4] {
+		t.Errorf("another kind gave %+v, %v", c, err)
+	}
+	if c := l.create("new", collection.Archive); c.Colour != all[3] {
+		t.Errorf("a new collection has the colour %s, want %s, which is free", c.Colour, all[3])
+	}
+
+	// The user may choose one that is taken, for a new collection too.
+	if c, err = l.Update(t.Context(), "c4", 2, collection.Changes{Colour: &all[0]}); err != nil || c.Colour != all[0] || c.Version != 3 || l.get("c4").Colour != all[0] {
+		t.Errorf("changed to %+v, %v", c, err)
+	}
+	if c, err = l.Create(t.Context(), collection.Changes{Name: new("Same"), Kind: &kind, Colour: &all[0]}, nil); err != nil || c.Colour != all[0] {
+		t.Errorf("created %+v, %v", c, err)
+	}
+	_, err = l.Create(t.Context(), collection.Changes{Name: new("Pink"), Kind: &kind, Colour: new(label.Colour("pink"))}, nil)
+	wantFault(t, err, fault.BadRequest, "must be one of magenta, blue, ")
+}
+
+// Collections that are created at the same time do not get the same colour.
+func TestColoursAtTheSameTime(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	all := label.Colours()
+	kind := collection.Archive
+	for _, err := range atOnce(len(all), func(i int) error {
+		_, err := l.Create(t.Context(), collection.Changes{Name: new(fmt.Sprint("Name ", i)), Kind: &kind}, nil)
+		return err
+	}) {
+		l.must(err)
+	}
+	collections, err := l.List(t.Context())
+	l.must(err)
+	for i, c := range collections { // the oldest first
+		if c.Colour != all[i] {
+			t.Errorf("collection %d has the colour %s, want %s", i, c.Colour, all[i])
+		}
 	}
 }
 

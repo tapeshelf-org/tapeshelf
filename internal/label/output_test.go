@@ -2,12 +2,14 @@ package label
 
 import (
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"encoding/xml"
 	"fmt"
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,7 +20,11 @@ type drawn struct {
 	rects []Rect
 	texts []Text
 	hex   []string // the glyphs of each text, only in a PDF
+	// The colours of the rectangles and of the texts, such as "#a23c7a".
+	fills, inks []string
 }
+
+const black, white = "#000000", "#ffffff"
 
 func numbers(t *testing.T, fields ...string) []float64 {
 	t.Helper()
@@ -54,7 +60,7 @@ func readPDF(t *testing.T, pdf []byte) []drawn {
 		}
 		const height = 841.89 // the origin of a PDF is at the bottom
 		var d drawn
-		text := Text{}
+		text, colour := Text{}, black // with which every page begins
 		for line := range strings.Lines(string(content)) {
 			f := strings.Fields(line)
 			switch {
@@ -66,9 +72,15 @@ func readPDF(t *testing.T, pdf []byte) []drawn {
 			case f[len(f)-1] == "TJ":
 				d.texts = append(d.texts, text)
 				d.hex = append(d.hex, strings.Trim(f[0], "[<>]"))
+				d.inks = append(d.inks, colour)
+			case f[len(f)-1] == "g":
+				colour = hexOf(numbers(t, f[0], f[0], f[0]))
+			case f[len(f)-1] == "rg":
+				colour = hexOf(numbers(t, f[:3]...))
 			case len(f) > 4 && f[4] == "re":
 				v := numbers(t, f[:4]...)
 				d.rects = append(d.rects, Rect{v[0] * point, (height - v[1] - v[3]) * point, v[2] * point, v[3] * point})
+				d.fills = append(d.fills, colour)
 			case strings.Contains(" BT ET q Q ", " "+f[0]+" "):
 			default:
 				t.Fatalf("an operator that the test does not know: %s", line)
@@ -79,15 +91,22 @@ func readPDF(t *testing.T, pdf []byte) []drawn {
 	return pages
 }
 
+// hexOf writes red, green and blue from 0 to 1 as SVG does.
+func hexOf(v []float64) string {
+	return fmt.Sprintf("#%02x%02x%02x", int(math.Round(v[0]*255)), int(math.Round(v[1]*255)), int(math.Round(v[2]*255)))
+}
+
 // readSVG returns what the group with the print draws.
 func readSVG(t *testing.T, svg []byte) drawn {
 	t.Helper()
 	var root struct {
 		Groups []struct {
 			Class string `xml:"class,attr"`
+			Fill  string `xml:"fill,attr"`
 			Shape []struct {
 				XMLName xml.Name
 				D       string `xml:"d,attr"`
+				Fill    string `xml:"fill,attr"`
 				X       string `xml:"x,attr"`
 				Y       string `xml:"y,attr"`
 				Family  string `xml:"font-family,attr"`
@@ -104,7 +123,10 @@ func readSVG(t *testing.T, svg []byte) drawn {
 		t.Fatalf("groups: %v", root.Groups)
 	}
 	var d drawn
+	long := map[string]string{"#000": black, "#fff": white}
 	for _, s := range root.Groups[0].Shape {
+		colour := cmp.Or(s.Fill, root.Groups[0].Fill)
+		colour = cmp.Or(long[colour], colour)
 		if s.XMLName.Local == "path" {
 			found := svgRect.FindAllStringSubmatch(s.D, -1)
 			if len(found) != strings.Count(s.D, "M") {
@@ -113,6 +135,7 @@ func readSVG(t *testing.T, svg []byte) drawn {
 			for _, m := range found {
 				v := numbers(t, m[1:]...)
 				d.rects = append(d.rects, Rect{v[0], v[1], v[2], v[3]})
+				d.fills = append(d.fills, colour)
 			}
 			continue
 		}
@@ -132,11 +155,13 @@ func readSVG(t *testing.T, svg []byte) drawn {
 			t.Errorf("the last character of %q is at %s, want %v", s.Text, x[len(x)-1], want)
 		}
 		d.texts = append(d.texts, text)
+		d.inks = append(d.inks, colour)
 	}
 	return d
 }
 
-// SVG and PDF must both draw exactly the shapes of the sheet, in this order.
+// SVG and PDF must both draw exactly the shapes of the sheet, in this order and in
+// these colours. After a label in a colour comes one without.
 func TestSVGAndPDFDrawTheSameShapes(t *testing.T) {
 	var all []Sheet
 	for name, l := range layouts {
@@ -157,17 +182,26 @@ func TestSVGAndPDFDrawTheSameShapes(t *testing.T) {
 	for i, sheet := range all {
 		var rects []Rect
 		var texts []Text
+		var fills, inks []string
 		for _, s := range sheet.Shapes {
 			switch s := s.(type) {
 			case Area:
 				rects = append(rects, s...)
+				fills = append(fills, slices.Repeat([]string{black}, len(s))...)
+			case Band:
+				rects = append(rects, s.Rect)
+				fills = append(fills, s.Colour.Hex())
 			case Text:
 				texts = append(texts, s)
+				inks = append(inks, map[bool]string{false: black, true: white}[s.White])
 			}
 		}
 		for name, d := range map[string]drawn{"SVG": readSVG(t, SVG(sheet)), "PDF": pages[i]} {
 			if len(d.rects) != len(rects) || len(d.texts) != len(texts) || len(texts) == 0 {
 				t.Fatalf("%s: %d rectangles and %d texts, want %d and %d", name, len(d.rects), len(d.texts), len(rects), len(texts))
+			}
+			if !slices.Equal(d.fills, fills) || !slices.Equal(d.inks, inks) {
+				t.Fatalf("%s: the colours are %v and %v, want %v and %v", name, d.fills, d.inks, fills, inks)
 			}
 			// The PDF has two decimals of a point, which is 0.0035 mm.
 			same := func(a, b float64) bool { return math.Abs(a-b) < 0.006 }

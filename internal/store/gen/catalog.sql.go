@@ -11,7 +11,7 @@ import (
 )
 
 const addCollection = `-- name: AddCollection :one
-INSERT INTO collections (slug, name, kind, state, label_name, copies, settings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+INSERT INTO collections (slug, name, kind, state, label_name, copies, color, settings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
 `
 
 type AddCollectionParams struct {
@@ -21,6 +21,7 @@ type AddCollectionParams struct {
 	State     string
 	LabelName string
 	Copies    int64
+	Color     string
 	Settings  string
 	CreatedAt int64
 }
@@ -33,6 +34,7 @@ func (q *Queries) AddCollection(ctx context.Context, arg AddCollectionParams) (i
 		arg.State,
 		arg.LabelName,
 		arg.Copies,
+		arg.Color,
 		arg.Settings,
 		arg.CreatedAt,
 	)
@@ -908,7 +910,7 @@ func (q *Queries) ListChangedSinceWritten(ctx context.Context, dirs []int64) ([]
 }
 
 const listCollections = `-- name: ListCollections :many
-SELECT collections.id, collections.slug, collections.name, collections.kind, collections.state, collections.label_name, collections.copies, collections.version, collections.created_at, collections.items, collections.on_tape_bytes, collections.settings, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files
+SELECT collections.id, collections.slug, collections.name, collections.kind, collections.state, collections.label_name, collections.copies, collections.version, collections.created_at, collections.items, collections.on_tape_bytes, collections.settings, collections.color, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files
 FROM collections CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
 ORDER BY collections.id
 `
@@ -945,6 +947,7 @@ func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, er
 			&i.Collection.Items,
 			&i.Collection.OnTapeBytes,
 			&i.Collection.Settings,
+			&i.Collection.Color,
 			&i.Files,
 			&i.Bytes,
 			&i.WaitingFiles,
@@ -1784,7 +1787,7 @@ func (q *Queries) NextDir(ctx context.Context, arg NextDirParams) (int64, error)
 }
 
 const setCollection = `-- name: SetCollection :exec
-UPDATE collections SET name = ?, kind = ?, state = ?, label_name = ?, copies = ?, settings = ?, version = ? WHERE id = ?
+UPDATE collections SET name = ?, kind = ?, state = ?, label_name = ?, copies = ?, color = ?, settings = ?, version = ? WHERE id = ?
 `
 
 type SetCollectionParams struct {
@@ -1793,6 +1796,7 @@ type SetCollectionParams struct {
 	State     string
 	LabelName string
 	Copies    int64
+	Color     string
 	Settings  string
 	Version   int64
 	ID        int64
@@ -1805,6 +1809,7 @@ func (q *Queries) SetCollection(ctx context.Context, arg SetCollectionParams) er
 		arg.State,
 		arg.LabelName,
 		arg.Copies,
+		arg.Color,
 		arg.Settings,
 		arg.Version,
 		arg.ID,

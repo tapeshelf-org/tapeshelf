@@ -13,6 +13,7 @@ package collection
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -37,6 +39,7 @@ type Collection struct {
 	ID        string // the slug. It never changes
 	Name      string
 	LabelName string // the name on tapes, before "Vol. 1"
+	Colour    label.Colour
 	Kind      Kind
 	State     State
 	Copies    int
@@ -65,6 +68,7 @@ const (
 type Changes struct {
 	Name       *string
 	LabelName  *string
+	Colour     *label.Colour
 	Kind       *Kind
 	State      *State
 	Copies     *int
@@ -149,6 +153,9 @@ func (c *Collections) Create(ctx context.Context, set Changes, folders []NewFold
 		row.Slug = slug(row.Name, func(slug string) bool {
 			return slices.ContainsFunc(s.rows, func(other catalog.Collection) bool { return other.Slug == slug })
 		})
+		if row.Colour == "" {
+			row.Colour = string(nextColour(s.rows))
+		}
 		if row.ID, err = s.tx.Add(row); err != nil {
 			return err
 		}
@@ -167,6 +174,18 @@ func (c *Collections) Create(ctx context.Context, set Changes, folders []NewFold
 	}
 	c.publish(append(others, row.Slug)...)
 	return result, c.withKinds(ctx, result.Folders)
+}
+
+// nextColour returns the colour of a new collection: the one that the fewest
+// collections have, and of several the first one of the palette. So no colour comes
+// twice as long as there is another one, and then they come in the same order again.
+// A stopped collection counts too, because its tapes are still on the shelf.
+func nextColour(rows []catalog.Collection) label.Colour {
+	used := map[label.Colour]int{}
+	for _, row := range rows {
+		used[label.Colour(row.Colour)]++
+	}
+	return slices.MinFunc(label.Colours(), func(a, b label.Colour) int { return used[a] - used[b] })
 }
 
 // Update changes a collection. version is the one that the changes are based on.
@@ -328,7 +347,7 @@ func (s *state) view(row catalog.Collection) (*Collection, error) {
 		return nil, err
 	}
 	result := &Collection{
-		ID: row.Slug, Name: row.Name, LabelName: row.LabelName, Kind: Kind(row.Kind), State: State(row.State), Copies: row.Copies,
+		ID: row.Slug, Name: row.Name, LabelName: row.LabelName, Colour: label.Colour(row.Colour), Kind: Kind(row.Kind), State: State(row.State), Copies: row.Copies,
 		Settings: settings, Version: row.Version, CreatedAt: row.CreatedAt, Statistics: row.Statistics,
 	}
 	for _, source := range s.sources {
@@ -362,6 +381,13 @@ func apply(row *catalog.Collection, set Changes) error {
 	}
 	if row.LabelName == "" {
 		row.LabelName = row.Name
+	}
+	if set.Colour != nil {
+		if all := label.Colours(); !slices.Contains(all, *set.Colour) {
+			list := strings.ReplaceAll(strings.Trim(fmt.Sprint(all), "[]"), " ", ", ")
+			return fault.Invalid("color", "must be one of "+list+".")
+		}
+		row.Colour = string(*set.Colour)
 	}
 	if set.State != nil {
 		if !slices.Contains([]State{Active, Later, Stopped}, *set.State) {

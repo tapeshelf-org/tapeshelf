@@ -75,12 +75,29 @@ type pen struct {
 
 // text draws a fitted text with its capital letters between top and
 // top + size*capHeight.
-func (p *pen) text(x, top float64, f fitted) {
+func (p *pen) text(x, top float64, f fitted) { p.write(x, top, f, false) }
+
+func (p *pen) write(x, top float64, f fitted, white bool) {
 	if f.text == "" {
 		return
 	}
-	p.shapes = append(p.shapes, Text{X: x, Y: top + capHeight*f.size, Size: f.size, Font: f.font, Text: f.text})
+	p.shapes = append(p.shapes, Text{X: x, Y: top + capHeight*f.size, Size: f.size, Font: f.font, Text: f.text, White: white})
 	p.lines = append(p.lines, f.text)
+}
+
+// strip draws the colour of a collection at the left edge of box, as high as it
+// is, and returns what is left of content to the right of it. A printer does not
+// reach the edge of the paper, so the strip moves inward there.
+func (p *pen) strip(box, content Rect, width, gap float64, colour Colour) Rect {
+	if colour == "" {
+		return content
+	}
+	s := Rect{max(box.X, printable.X), box.Y, width, box.H}.within(printable)
+	p.shapes = append(p.shapes, Band{s, colour})
+	left := max(content.X, s.right()+gap)
+	content.W -= left - content.X
+	content.X = left
+	return content
 }
 
 // Words on labels.
@@ -167,7 +184,7 @@ func (l Layout) drawCartridge(p *pen, box Rect, label Label) error {
 		return l.drawBarcodeLabel(p, box, label)
 	}
 	k := box.H / 16.9 // the sizes are for the default label
-	content := box.inset(2, 1).within(printable)
+	content := p.strip(box, box.inset(2, 1).within(printable), 4*k, 2*k, label.Colour)
 	words := []line{
 		{Bold, 3.5 * k, label.Collection, true},
 		{Regular, 2.9 * k, join(label.volume(), label.generation()), false},
@@ -188,6 +205,9 @@ const (
 	barcodeMargin = 0.5 // above the text and below the bars
 	barcodeGap    = 0.6 // between the two
 	barcodeHeight = 2*barcodeMargin + minTextRow + barcodeGap + minBarHeight
+	// stripGap is the space between the colour and the bars, which is more than the
+	// text has: in the light of a scanner, blue is a black block.
+	stripGap = 1.0
 )
 
 // barcodeRows divides a label into the row of text and the bars, which lie on the
@@ -216,6 +236,9 @@ func (l Layout) drawBarcodeLabel(p *pen, box Rect, label Label) error {
 	if err != nil {
 		return err
 	}
+	// There is no room beside the bars, so the strip is only next to the text. It
+	// begins below the edge, because the bars of the label above end there.
+	row = p.strip(Rect{box.X, row.Y, box.W, bars.Y - stripGap - row.Y}, row, 4, 1, label.Colour)
 	number := fitWhole(Mono, row.H/capHeight, row.W*0.3, label.Number)
 	p.text(row.X, row.Y, number)
 	// People must be able to read everything that is in the barcode.
@@ -240,18 +263,24 @@ func (l Layout) drawBarcodeLabel(p *pen, box Rect, label Label) error {
 	return nil
 }
 
-// drawCase draws the collection on top, the number below it, then the words, and
-// the QR code in the lower right corner.
+// drawCase draws a band with the collection on top, the number below it, then the
+// words, and the QR code in the lower right corner.
 func (l Layout) drawCase(p *pen, box Rect, label Label) error {
 	def := Default(Case)
 	k := min(box.W/def.Width, box.H/def.Height, 2) // the sizes are for the default label
 	content := box.inset(4*k, 4*k).within(printable)
 	y := content.Y
 
-	if name := fit(Bold, 6*k, content.W, label.Collection); name.text != "" {
-		p.text(content.X, y, name)
-		p.shapes = append(p.shapes, Area{{content.X, y + 6.8*k, content.W, 0.4 * k}})
-		y += 11 * k
+	if label.Collection != "" {
+		// 11k high, or as little as 7k where the printer does not reach the edge of
+		// the label, so that everything below has the same room.
+		band := Rect{box.X, box.Y, box.W, y + 7*k - box.Y}.within(printable)
+		p.shapes = append(p.shapes, Band{band, label.Colour})
+		// The name begins above the number, but never at the very end of the band.
+		inside := content.within(band.inset(2*k, 0))
+		name := fit(Bold, 6*k, inside.W, label.Collection)
+		p.write(inside.X, band.Y+(band.H-capHeight*name.size)/2, name, true)
+		y = band.bottom() + 4*k
 	}
 	number := fitWhole(Mono, 20*k, content.W, label.Number)
 	p.text(content.X, y, number)

@@ -1,5 +1,5 @@
 -- name: AddCollection :one
-INSERT INTO collections (slug, name, kind, state, label_name, copies, settings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
+INSERT INTO collections (slug, name, kind, state, label_name, copies, color, settings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
 
 -- The totals are those of the root. CROSS JOIN keeps SQLite from sorting.
 -- name: ListCollections :many
@@ -8,7 +8,7 @@ FROM collections CROSS JOIN dirs d ON d.collection_id = collections.id AND d.par
 ORDER BY collections.id;
 
 -- name: SetCollection :exec
-UPDATE collections SET name = ?, kind = ?, state = ?, label_name = ?, copies = ?, settings = ?, version = ? WHERE id = ?;
+UPDATE collections SET name = ?, kind = ?, state = ?, label_name = ?, copies = ?, color = ?, settings = ?, version = ? WHERE id = ?;
 
 -- Its folders go with it. Everything else must be gone before.
 -- name: DeleteCollection :exec
