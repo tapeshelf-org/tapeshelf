@@ -17,7 +17,7 @@ func (a *App) Overview(context.Context) (app.Overview, error) {
 	h := a.home
 	return app.Overview{
 		Totals: a.Totals(), CopyPlaces: h.copyPlaces(), TapeChanges: h.tapeChanges(), MissingCopies: h.missingCopies(),
-		ChecksDue: h.checksDue(), Undecided: slices.Clone(h.undecided), NewDrives: h.newDrives(),
+		ChecksDue: h.checksDue(), Undecided: slices.Clone(h.undecided), NewDrives: h.newDrives(), FirstDay: h.firstDay(),
 	}, nil
 }
 
@@ -34,19 +34,14 @@ func (h *household) copyPlaces() []string {
 // tapeChanges has one for every job in the queue, because each of them writes a tape of
 // its own. The times are those of one drive that reads and writes one after the other.
 func (h *household) tapeChanges() []app.TapeChange {
-	_, speed := tape.Generation(5).Native()
-	reading := func(bytes int64) time.Duration { return time.Duration(bytes/speed) * time.Second }
-
 	var in time.Duration
-	rate := speed
 	waiting := map[string]int64{} // what no job has taken yet, by collection
 	for _, c := range h.collections {
 		waiting[c.ID] = c.waiting.bytes
 	}
 	for _, j := range h.jobs {
 		if j.State == job.Running {
-			rate = j.Progress.Rate
-			in = j.Progress.Remaining + reading(j.Progress.Total.Bytes)
+			in = h.left(j)
 			waiting[j.Collection] -= j.Progress.Total.Bytes
 		}
 	}
@@ -59,11 +54,33 @@ func (h *household) tapeChanges() []app.TapeChange {
 		} else {
 			bytes := min(waiting[p.collection], lto5)
 			waiting[p.collection] -= bytes
-			in += time.Duration(bytes/rate)*time.Second + reading(bytes)
+			in += h.writing(bytes) + reading(bytes)
 		}
 		all = append(all, c)
 	}
 	return all
+}
+
+// reading is how long the drive reads, as fast as it can.
+func reading(bytes int64) time.Duration {
+	_, speed := tape.Generation(5).Native()
+	return time.Duration(bytes/speed) * time.Second
+}
+
+// writing is how long it writes. That is as fast as the job that writes now gets the data
+// from the NAS.
+func (h *household) writing(bytes int64) time.Duration {
+	for _, j := range h.jobs {
+		if j.State == job.Running {
+			return time.Duration(bytes/j.Progress.Rate) * time.Second
+		}
+	}
+	return reading(bytes)
+}
+
+// left is how long a job that writes still needs the drive, with reading back.
+func (h *household) left(j job.Job) time.Duration {
+	return j.Progress.Remaining + reading(j.Progress.Total.Bytes)
 }
 
 // tripOf returns the day on which a tape is going to leave.

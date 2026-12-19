@@ -204,7 +204,7 @@ func TestStateOfACollection(t *testing.T) {
 		{"queued by hand", waits("retro-games", 50*gb, nil), queued("write", 3, false), "50 GB to add / waits for its turn / Queued · 3rd"},
 		{"queued by the threshold", waits("retro-games", 630*gb, nil), queued("write", 1, true), "630 GB to add / over the 200 GB threshold, so queued / Queued · next"},
 		{"only a copy is queued", waits("retro-games", 50*gb, nil), queued(copyJob, 1, true), "50 GB to add / waits for 200 GB · 150 GB to go / Start now anyway"},
-		{"later", waits("retro-games", 50*gb, func(c *collection.Collection) { c.State = collection.Later }), nil, "Later / starts when the other collections are on tape / "},
+		{"later", waits("retro-games", 50*gb, func(c *collection.Collection) { c.State = collection.Later }), nil, "Later / no tape is planned until you start it / Add to queue"},
 		{"stopped", waits("retro-games", 50*gb, func(c *collection.Collection) { c.State = collection.Stopped }), nil, "Stopped / nothing more is written; the tapes stay / "},
 		{"a snapshot without a date", waits("projects-docs", 0, nil), nil, "Nothing changed / no snapshot is scheduled / Snapshot now"},
 		{

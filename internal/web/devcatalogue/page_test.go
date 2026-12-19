@@ -22,11 +22,12 @@ func TestMain(m *testing.M) { golden.Main(m) }
 func sample() PageVM {
 	demo := newDemo().vm()
 	return PageVM{
-		Shell: layout.ShellVM{Title: "Component catalogue", JobBadge: layout.JobBadge(""), Stream: layout.Stream{URL: routes.Events(jobID, layout.JobBadgeID), After: 1}},
-		Job:   demoJob(demo),
-		Queue: demoQueue(demo),
-		Lazy:  ui.LazyProps{ID: lazyID, URL: routes.Fragment(lazyID)},
-		Note:  demoNote(demo),
+		Shell:   layout.ShellVM{Title: "Component catalogue", JobBadge: layout.JobBadge(""), Stream: layout.Stream{URL: routes.Events(jobID, layout.JobBadgeID), After: 1}},
+		Job:     demoJob(demo),
+		Queue:   demoQueue(demo),
+		Lazy:    ui.LazyProps{ID: lazyID, URL: routes.Fragment(lazyID)},
+		Note:    demoNote(demo),
+		Instant: demoInstant(demo),
 	}
 }
 

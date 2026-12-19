@@ -1,0 +1,310 @@
+package overview
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
+)
+
+// firstDay is the fresh install: what the fragments get.
+type firstDay struct {
+	o           app.Overview
+	collections []collection.Collection
+	jobs        []job.Job
+	drives      []drives.Drive
+}
+
+// writing is the sample data, where job 1 writes the first tape.
+func writing(t *testing.T) firstDay {
+	t.Helper()
+	a := fixture.Open(fixture.FreshInstall)
+	var d firstDay
+	var err error
+	if d.o, err = a.Overview(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if d.collections, err = a.Collections(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	page, err := a.Jobs(t.Context(), notEnded, paging.Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.jobs, d.drives = page.Items, a.Drives()
+	return d
+}
+
+// skipped is the same household after the button "Skip": the whole plan is in the queue,
+// and the drive is empty.
+func skipped(t *testing.T) firstDay {
+	d := writing(t)
+	first := d.jobs[0]
+	first.State, first.HoldsDrive, first.Drive, first.StartedAt, first.Progress = job.Queued, false, "", nil, nil
+	d.jobs = append([]job.Job{first}, d.jobs[1:]...)
+	d.drives[0].State, d.drives[0].Job, d.drives[0].Loaded = drives.StateIdle, 0, nil
+	for i, c := range d.collections {
+		if c.ID == first.Collection {
+			planned := library.Volume{Collection: c.ID, Number: 1, State: library.VolumePlanned, Copies: []library.Copy{{Number: 1, State: library.CopyQueued, Tape: "T001"}}}
+			d.collections[i].Volumes = []library.Volume{planned}
+		}
+	}
+	p := &d.o.FirstDay.Plan
+	p.Blank, p.Begun, d.o.Blank, d.o.Volumes = p.Have(), 0, p.Have(), 0
+	d.o.FirstDay.Left = p.Time()
+	d.o.TapeChanges = append([]app.TapeChange{{Job: 1, Tape: "T001", Blank: true, Name: "Projects & docs Vol. 1", Copy: 1}}, d.o.TapeChanges...)
+	return d
+}
+
+// under are the jobs that have begun.
+func (d firstDay) under() []job.Job {
+	return slices.DeleteFunc(slices.Clone(d.jobs), func(j job.Job) bool { return j.State == job.Queued })
+}
+
+func (d firstDay) card() FirstDayVM { return newFirstDay(d.o.FirstDay, d.drives, d.under()) }
+
+func (d firstDay) list() CollectionsVM {
+	return newFirstCollections(d.o.FirstDay.Plan, d.collections, d.jobs, d.drives, golden.Now)
+}
+
+// keepForLater takes the collections out of the plan.
+func (d *firstDay) keepForLater() {
+	p := &d.o.FirstDay.Plan
+	p.Later, p.Order = p.Order, nil
+	for i := range d.collections {
+		d.collections[i].State, d.collections[i].Volumes = collection.Later, nil
+	}
+	d.jobs, d.o.TapeChanges = nil, nil
+}
+
+func TestFirstDayFragments(t *testing.T) {
+	golden.Check(t, "first-day-hidden", FirstDay(newFirstDay(nil, nil, nil)))
+	d := skipped(t)
+	golden.Check(t, "first-day-skipped", FirstDay(d.card()))
+	golden.Check(t, "first-day-skipped-collections", Collections(d.list()))
+	golden.Check(t, "first-day-skipped-next", Next(newFirstNext(d.o, d.under())))
+	vm := newDrives(d.drives, d.under())
+	vm.Insert = insertTape(d.o.FirstDay, d.drives, d.under())
+	golden.Check(t, "first-day-skipped-drives", Drives(vm))
+
+	d.keepForLater()
+	golden.Check(t, "first-day-all-later", FirstDay(d.card()))
+	golden.Check(t, "first-day-all-later-collections", Collections(d.list()))
+}
+
+func TestTextOfTheCard(t *testing.T) {
+	waitsFor := func(reason job.Reason) func(d *firstDay) {
+		return func(d *firstDay) { d.jobs[0].State, d.jobs[0].Wait = job.Waiting, &job.Wait{Reason: reason} }
+	}
+	for _, tt := range []struct {
+		name   string
+		from   func(t *testing.T) firstDay
+		change func(d *firstDay)
+		want   string // the beginning
+		insert bool   // the box of the drive asks for a tape
+	}{
+		{"writing", writing, func(*firstDay) {}, "Tape 1 is being written;", false},
+		{"paused", writing, func(d *firstDay) { d.jobs[0].State = job.Paused }, "Tape 1 has begun, but nothing is being written now.", false},
+		{"waiting for the drive", writing, waitsFor(job.ReasonDrive), "Tape 1 has begun, but nothing is being written now.", false},
+		{"the job asks for the first tape", skipped, waitsFor(job.ReasonBlankTape), "Insert a blank tape to start:", true},
+		{"skipped", skipped, func(*firstDay) {}, "Insert a blank tape to start:", true},
+		{"no drive", skipped, func(d *firstDay) { d.drives = nil }, "The plan is ready, but there is no tape drive.", false},
+		{"the drive is gone", skipped, func(d *firstDay) { d.drives[0].State = drives.StateGone }, "The plan is ready, but there is no tape drive.", false},
+		{"everything is for later", skipped, (*firstDay).keepForLater, "You have kept every collection for later,", false},
+		{"no collection", skipped, func(d *firstDay) { d.o.FirstDay.Plan, d.collections, d.jobs = app.FirstPlan{Generation: 5}, nil, nil }, "There is no collection yet,", false},
+	} {
+		d := tt.from(t)
+		tt.change(&d)
+		if got := d.card(); got.Title == "" || !strings.HasPrefix(got.Text, tt.want) {
+			t.Errorf("%s: %+v, want %q", tt.name, got, tt.want)
+		}
+		if got := insertTape(d.o.FirstDay, d.drives, d.under()); (got != "") != tt.insert {
+			t.Errorf("%s: the box of the drive says %q", tt.name, got)
+		}
+	}
+
+	d := writing(t)
+	d.o.FirstDay.Hidden = true
+	if got := d.card(); got.Title != "" || len(got.Tasks) != 0 {
+		t.Errorf("a hidden card has %+v", got)
+	}
+}
+
+func TestTasks(t *testing.T) {
+	plan := func(tapes, blank int) app.FirstPlan {
+		return app.FirstPlan{Order: []app.FirstPlanRow{{Tapes: tapes}}, Blank: blank, Generation: 5}
+	}
+	for _, tt := range []struct {
+		name string
+		day  app.FirstDay
+		want []string
+	}{
+		{"the sample", *writing(t).o.FirstDay, []string{
+			"[x] Notifications / test message reached ntfy / ",
+			"[ ] Print labels for tapes 1–6 / one A4 sheet of each kind / Print labels",
+			"[ ] Buy 6 blank tapes / you have enough for tapes 1–6 · 5 to finish and 1 spare / ",
+		}},
+		{"all is done", app.FirstDay{Plan: plan(2, 5), Tested: "email", LabelsPrinted: true}, []string{
+			"[x] Notifications / test message reached your mailbox / ", "[x] Print labels for tapes 1–2 / printed / ", "[x] Blank tapes / enough for the whole plan / ",
+		}},
+		{"nothing is done", app.FirstDay{Plan: plan(2, 0)}, []string{
+			"[ ] Notifications / no test message has reached you yet / Send one", "[ ] Buy 3 blank tapes / 2 to finish and 1 spare / ",
+		}},
+		{"only the spare tape is missing", app.FirstDay{Plan: plan(1, 1), Tested: "extra"}, []string{
+			"[x] Notifications / test message reached your other services / ", "[ ] Print labels for tape 1 / one A4 sheet of each kind / Print labels",
+			"[ ] Buy 1 blank tape / to have a spare one for new data / ",
+		}},
+		{"no tape is planned", app.FirstDay{Tested: "ntfy"}, []string{"[x] Notifications / test message reached ntfy / "}},
+	} {
+		var got []string
+		for _, task := range newTasks(&tt.day) {
+			box := "[ ] "
+			if task.Done {
+				box = "[x] "
+			}
+			got = append(got, box+task.Title+" / "+task.Text+" / "+task.Link.Label)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s:\ngot  %q\nwant %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestFirstNumbers(t *testing.T) {
+	d, s := writing(t), skipped(t)
+	later := skipped(t)
+	later.keepForLater()
+	enough := skipped(t)
+	enough.o.FirstDay.Plan.Blank = 20
+	for _, tt := range []struct {
+		name, status string
+		day          firstDay
+		tiles        []string
+	}{
+		{"writing", "1 tape in progress · 6 collections · plan: 11 tapes", d, []string{
+			"Nothing yet / the first tape has begun", "12.9 TB / 6 collections · 11 tapes planned", "about 63 h / one tape a day: done in about 2 weeks", "5 / after this one · the plan needs 10 more",
+		}},
+		{"skipped", "no tape yet · 6 collections · plan: 11 tapes", s, []string{
+			"Nothing yet / the first tape is still to come", "12.9 TB / 6 collections · 11 tapes planned", "about 63 h / one tape a day: done in about 2 weeks", "6 / the plan needs 11",
+		}},
+		{"enough tapes", "no tape yet · 6 collections · plan: 11 tapes", enough, []string{
+			"Nothing yet / the first tape is still to come", "12.9 TB / 6 collections · 11 tapes planned", "about 63 h / one tape a day: done in about 2 weeks", "20 / enough for the whole plan",
+		}},
+	} {
+		if got := newFirstStatus(tt.day.o.FirstDay.Plan, len(tt.day.collections)).Text; got != tt.status {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.status)
+		}
+		var got []string
+		for _, tile := range newFirstTiles(tt.day.o).Tiles {
+			got = append(got, tile.Value+" / "+tile.Note)
+		}
+		if !slices.Equal(got, tt.tiles) {
+			t.Errorf("%s:\ngot  %q\nwant %q", tt.name, got, tt.tiles)
+		}
+	}
+	if got := newFirstStatus(later.o.FirstDay.Plan, 6).Text; got != "no tape yet · 6 collections" {
+		t.Errorf("everything is for later: %q", got)
+	}
+	if got := newFirstTiles(later.o).Tiles; !slices.Equal(got, newTiles(later.o).Tiles) {
+		t.Errorf("a plan without tapes has the tiles %+v", got)
+	}
+}
+
+func TestInDays(t *testing.T) {
+	for n, want := range map[int]string{1: "1 day", 9: "9 days", 10: "1 week", 11: "2 weeks", 17: "2 weeks", 18: "3 weeks"} {
+		if got := inDays(n); got != want {
+			t.Errorf("%d tapes take %s, want %s", n, got, want)
+		}
+	}
+}
+
+// The rows are in the order of the plan, and the numbers of the tapes go on from one
+// collection to the next.
+func TestFirstCollections(t *testing.T) {
+	rows := func(vm CollectionsVM) (all []string) {
+		for _, r := range vm.Rows {
+			text := r.Name + ":"
+			for _, v := range r.Volumes {
+				text += " " + string(v.State) + " " + v.Code + v.Note + ","
+			}
+			all = append(all, text+" "+r.State+" / "+r.Note+" / "+r.Pill+r.Link.Label+r.Action.Label)
+		}
+		return all
+	}
+	d := writing(t)
+	want := []string{
+		"Projects & docs: current T0010 B · , Writing now · 38% / Projects & docs · Vol. 1 · about 35 min left, then read-back / Open job",
+		"Family archive: planned tape 2 · next, 474 GB to write / when you insert the next blank tape / Planned · 2nd",
+		"Photos: planned tape 3, planned tape 4, 3.00 TB to write /  / Planned · 3rd",
+		"PS5: planned tape 5, planned tape 6, planned tape 7, 4.10 TB to write /  / Planned · 4th",
+		"PS4: planned tape 8, planned tape 9, 2.90 TB to write /  / Planned · 5th",
+		"Retro Games: planned tape 10, planned tape 11, 2.10 TB to write /  / Planned · 6th",
+	}
+	if got := rows(d.list()); !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	// PS5 is for later, so PS4 moves up and the row of PS5 is the last one.
+	p := &d.o.FirstDay.Plan
+	p.Later, p.Order = []app.FirstPlanRow{p.Order[3]}, slices.Delete(slices.Clone(p.Order), 3, 4)
+	for i := range d.collections {
+		if d.collections[i].ID == "ps5" {
+			d.collections[i].State, d.collections[i].Volumes = collection.Later, nil
+		}
+	}
+	d.jobs = slices.DeleteFunc(d.jobs, func(j job.Job) bool { return j.Collection == "ps5" })
+	want = append(want[:3:3],
+		"PS4: planned tape 5, planned tape 6, 2.90 TB to write /  / Planned · 4th",
+		"Retro Games: planned tape 7, planned tape 8, 2.10 TB to write /  / Planned · 5th",
+		"PS5: Later / no tape is planned until you start it / Add to queue",
+	)
+	if got := rows(d.list()); !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestFirstNext(t *testing.T) {
+	d := writing(t)
+	spare := writing(t)
+	spare.o.FirstDay.Plan.Blank = 10
+	last := writing(t)
+	last.o.FirstDay.Plan.Order, last.o.FirstDay.Plan.Blank, last.o.TapeChanges = last.o.FirstDay.Plan.Order[:1], 4, nil
+	none := skipped(t)
+	none.keepForLater()
+	slow := writing(t)
+	slow.o.TapeChanges = []app.TapeChange{{Job: 2, In: 3 * time.Hour, Tape: "T002", Name: "Family archive Vol. 1"}}
+	done := "In about 1 h 15 min: tape 1 is done / it's ejected; stick on label T001 and put it in its case. You'll get a notification."
+	second := "Insert a blank tape whenever you like / it becomes T002, Family archive Vol. 1, about 2 h"
+	for _, tt := range []struct {
+		name string
+		day  firstDay
+		want []string
+	}{
+		{"writing", d, []string{done, second, "Before tape 7: buy blank tapes / 5 left on the shelf"}},
+		{"only the spare tape is missing", spare, []string{done, second, "Buy 1 blank tape / to have a spare one for new data"}},
+		{"the only tape", last, []string{"When tape 1 is done / it's ejected; stick on label T001 and put it in its case. You'll get a notification."}},
+		{"nothing after the next one", slow, []string{
+			"In about 3 h: tape 1 is done / it's ejected; stick on label T001 and put it in its case. You'll get a notification.",
+			"Insert a blank tape whenever you like / it becomes T002, Family archive Vol. 1", "Before tape 7: buy blank tapes / 5 left on the shelf",
+		}},
+		{"skipped", skipped(t), []string{"Insert a blank tape to start / it becomes T001, Projects & docs Vol. 1, about 1 h 15 min", "Before tape 7: buy blank tapes / 6 left on the shelf"}},
+		{"no plan", none, nil},
+	} {
+		var got []string
+		for _, e := range newFirstNext(tt.day.o, tt.day.under()).Entries {
+			got = append(got, e.Title+" / "+e.Text)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s:\ngot  %q\nwant %q", tt.name, got, tt.want)
+		}
+	}
+}

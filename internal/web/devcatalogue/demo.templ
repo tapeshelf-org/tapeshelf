@@ -10,6 +10,7 @@ templ demoSection(vm PageVM) {
 		@vm.Job
 		@vm.Queue
 		@vm.Note
+		@vm.Instant
 		@ui.LazySection(vm.Lazy) {
 			Counting the files…
 		}
@@ -92,6 +93,24 @@ templ demoNote(vm DemoVM) {
 	} else {
 		<p id="dev-note">{ vm.Note }</p>
 	}
+}
+
+// demoInstant is a form that is sent after each change. The server refuses more than 3.
+templ demoInstant(vm DemoVM) {
+	<section id="dev-instant">
+		@ui.InstantForm(ui.InstantProps{ID: "dev-instant-form", URL: routes.DevUIAction("57", "copies"), Method: "POST", Target: "#" + instantID}) {
+			@ui.FieldInline("Keep", "copies, at most 3") {
+				<input type="number" class="control-32" name="copies" value={ vm.Copies } min="1" max="9"/>
+			}
+			@ui.Choice(ui.ChoiceProps{Name: "later", Value: "1", Title: "Later", Checked: vm.Later})
+		}
+		<p class="caption">
+			The server has { vm.Copies }.
+			if vm.Later {
+				Later.
+			}
+		</p>
+	</section>
 }
 
 templ demoLazy() {

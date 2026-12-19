@@ -20,7 +20,7 @@ func TestLabelSheets(t *testing.T) {
 		{Everyday, printing.Request{Select: printing.Chosen, Tapes: []string{"T101", "T001"}, Kinds: []label.Kind{label.Case}}, "case 3:T101 4:T001"},
 		// T010 and T011 are promised to jobs, but no cartridge has them yet.
 		{Everyday, printing.Request{Select: printing.NextBlank, Count: 3, Kinds: []label.Kind{label.Cartridge}}, "cartridge 5:T010 6:T011 7:T012"},
-		{FreshInstall, printing.Request{Select: printing.Unprinted, Kinds: printing.Kinds}, "cartridge case"},
+		{FreshInstall, printing.Request{Select: printing.Unprinted, Kinds: printing.Kinds}, "cartridge 1:T001 case 1:T001"},
 		{FreshInstall, printing.Request{Select: printing.All, Kinds: printing.Kinds}, "cartridge 1:T001 case 1:T001"},
 	}
 	for _, tt := range tests {

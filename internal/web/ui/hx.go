@@ -100,3 +100,11 @@ type SortableProps struct {
 	Method string // such as "PUT"; empty for POST
 	Target string // the fragment that the answer replaces
 }
+
+// InstantProps describes a form without a button to save.
+type InstantProps struct {
+	ID     string // of the form
+	URL    string // receives all fields after each change
+	Method string // such as "PUT"; empty for POST
+	Target string // the fragment that the answer replaces
+}

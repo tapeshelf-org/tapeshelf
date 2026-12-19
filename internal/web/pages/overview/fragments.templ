@@ -8,7 +8,12 @@ import (
 
 // Status is the line under the title.
 templ Status(vm StatusVM) {
-	<p id="overview-status">{ vm.Text } · <a href={ routes.Changes() }>{ copy.Changes }</a></p>
+	<p id="overview-status">
+		{ vm.Text }
+		if !vm.NoChanges {
+			· <a href={ routes.Changes() }>{ copy.Changes }</a>
+		}
+	</p>
 }
 
 // NewDrives is the banner for a drive that was connected for the first time. It is
@@ -57,8 +62,8 @@ templ Collections(vm CollectionsVM) {
 	<section id="overview-collections" aria-label={ copy.Collections }>
 		@ui.Box(ui.BoxProps{Flush: true}) {
 			@ui.BoxPart() {
-				@ui.H2Large(copy.Collections, copy.OverviewCollectionsNote) {
-					<a class="small" href={ routes.Collections() }>{ copy.OverviewManage }</a>
+				@ui.H2Large(copy.Collections, vm.Note) {
+					<a class="small" href={ vm.Link.Href }>{ vm.Link.Label }</a>
 				}
 				if len(vm.Rows) == 0 {
 					<p>{ copy.OverviewCollectionsNone }</p>
@@ -108,7 +113,11 @@ templ collectionRow(row RowVM) {
 			}
 		</div>
 		if row.Pill != "" {
-			@ui.Pill(row.Pill, ui.Info)
+			if row.Planned {
+				@ui.Pill(row.Pill, ui.Muted)
+			} else {
+				@ui.Pill(row.Pill, ui.Info)
+			}
 		}
 		if row.Link.Href != "" {
 			@ui.Btn(ui.BtnProps{Label: row.Link.Label, Href: row.Link.Href})
@@ -147,6 +156,9 @@ templ Drives(vm DrivesVM) {
 				<div>
 					<p>{ vm.Drives[0].Model }</p>
 					@inDrive(vm.Drives[0])
+					if vm.Insert != "" {
+						<p><b>{ vm.Insert }</b></p>
+					}
 				</div>
 				@ui.Btn(ui.BtnProps{Label: copy.OverviewOpenJobs, Href: routes.Jobs(), Kind: ui.BtnSolid, Size: ui.Size40})
 			} else {
@@ -164,6 +176,8 @@ templ Drives(vm DrivesVM) {
 				}
 				if len(vm.Drives) == 0 {
 					<p>{ copy.JobDriveNone }</p>
+				} else if vm.Insert != "" {
+					<p><b>{ vm.Insert }</b></p>
 				}
 			}
 		}

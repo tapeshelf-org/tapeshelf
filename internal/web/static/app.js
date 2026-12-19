@@ -17,11 +17,15 @@ const report = (what, wrong) => {
 // does not get it.
 document.addEventListener("htmx:error", (e) => {
 	const ctx = e.detail.ctx;
-	if (ctx && ctx.text === undefined) report("request", true);
+	if (ctx && ctx.text === undefined) {
+		report("request", true);
+		takeBack(ctx.sourceElement);
+	}
 });
 document.addEventListener("htmx:after:request", (e) => {
 	const ours = e.detail.ctx.response.headers.has("X-Tapeshelf");
 	report("request", !ours);
+	if (!ours || e.detail.ctx.response.status >= 400) takeBack(e.detail.ctx.sourceElement);
 	if (!ours) e.preventDefault();
 	// The user has gone on, so the error of the last action is over. The answer may
 	// bring a new one. GET is not an action: pages load fragments with it.
@@ -133,15 +137,41 @@ document.addEventListener("click", async (e) => {
 // ui.SortableList. Sortable fires the event "end" on the list, which sends the
 // new order. Until then, live updates leave the list alone. The fallback mode
 // works in the same way with a mouse and a finger.
+const entriesBeforeDrag = new WeakMap(); // the entries of a list in their old order
 document.addEventListener("htmx:after:process", () => {
 	for (const list of document.querySelectorAll("[data-sortable]")) {
 		if (!Sortable.get(list)) {
 			new Sortable(list, {
 				handle: ".sortable-handle",
 				forceFallback: true,
-				onStart: () => list.setAttribute("hx-morph-skip", ""),
+				onStart: () => {
+					entriesBeforeDrag.set(list, [...list.children].filter((entry) => !entry.matches(".sortable-fallback")));
+					list.setAttribute("hx-morph-skip", "");
+				},
 				onEnd: () => list.removeAttribute("hx-morph-skip"),
+			});
+			// Sortable also has an event "change" for each step of the way. An InstantForm
+			// around the list would take it for a change of one of its fields.
+			list.addEventListener("change", (e) => {
+				if (e.target === list) e.stopPropagation();
 			});
 		}
 	}
 });
+
+// The key Enter in an InstantForm is a change, which is sent, and then a submit, which
+// would load a page.
+document.addEventListener("submit", (e) => {
+	if (e.target.matches("form[data-instant]")) e.preventDefault();
+});
+
+// A list that was dragged and an InstantForm show a change before the server has agreed.
+// If it does not, they go back to what it sent last.
+function takeBack(element) {
+	if (element.matches("[data-sortable]")) {
+		for (const entry of entriesBeforeDrag.get(element) ?? []) {
+			if (entry.parentNode === element) element.append(entry);
+		}
+	}
+	if (element.matches("form[data-instant]")) element.reset();
+}

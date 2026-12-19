@@ -1,0 +1,331 @@
+package setup
+
+import (
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// PlanVM is the plan for the first archive.
+type PlanVM struct {
+	// Status has a sentence for each place in the order, so that a screen reader reads out
+	// only the places that have changed.
+	Status []string
+	Tiles  []ui.TileProps
+	Blank  BlankVM
+	Guess  string
+	Reset  ui.Action // without a Label if there is no order to reset
+	Rows   []PlanRowVM
+	Later  []PlanRowVM
+	Empty  string // why there are no Rows
+	// None means that there is no collection at all.
+	None      bool
+	Reminders []ReminderVM
+	Phone     PhoneVM
+}
+
+// BlankVM is the tile with the number of blank tapes, which the user counts.
+type BlankVM struct {
+	Count, Note string
+	Warn        bool
+}
+
+// PlanRowVM is a collection in the plan.
+type PlanRowVM struct {
+	ID, Collection string
+	Number         string // the place
+	Name           string
+	Kind           string
+	KindTone       ui.Tone
+	Stripe         ui.Fill
+	Facts          string
+	Tapes          string // "tapes 3–4"
+	Up, Down       ui.Action
+}
+
+type ReminderVM struct {
+	Fill       ui.Fill
+	What, When string
+}
+
+// PhoneVM says whether reminders go to a phone.
+type PhoneVM struct {
+	Title  string
+	Topic  string // without its scheme; empty for none
+	Locked bool   // it is from the environment
+	EnvVar string
+	Text   string
+	Link   string
+}
+
+func countTapes(n int) string  { return format.CountOf(n, "tape", "tapes") }
+func countMonths(n int) string { return format.CountOf(n, "month", "months") }
+
+func newPlan(p app.FirstPlan, all []collection.Collection, s config.Settings) PlanVM {
+	vm := PlanVM{Tiles: []ui.TileProps{toWrite(p, len(all)), tapesNeeded(p), writingTime(p)}, Blank: newBlank(p), Phone: newPhone(s.Notify)}
+	var planned []collection.Collection
+	for i, r := range p.Order {
+		c, ok := find(all, r.Collection)
+		if !ok {
+			continue // it was deleted a moment ago
+		}
+		planned = append(planned, c)
+		row := newPlanRow(r, c)
+		row.Number = format.Count(i + 1)
+		if first, last := p.Tapes(i); first > 0 {
+			row.Tapes = copy.PlanTapeRange(format.Count(first), format.Count(last))
+		}
+		row.Up = move(copy.PlanMoveUp, "↑", "up", c, i == 0)
+		row.Down = move(copy.PlanMoveDown, "↓", "down", c, i == len(p.Order)-1)
+		vm.Rows = append(vm.Rows, row)
+		vm.Status = append(vm.Status, copy.PlanPlace(format.Ordinal(i+1), c.Name, row.Tapes))
+	}
+	var later []string
+	for _, r := range p.Later {
+		if c, ok := find(all, r.Collection); ok {
+			vm.Later = append(vm.Later, newPlanRow(r, c))
+			later = append(later, c.Name)
+		}
+	}
+
+	if len(vm.Rows) > 0 && p.Generation > 0 {
+		vm.Status = append(vm.Status, copy.PlanTapesInAll(countTapes(p.Needed())))
+	}
+	if len(later) > 0 {
+		vm.Status = append(vm.Status, copy.PlanLaterAre(strings.Join(later, ", ")))
+	}
+	switch {
+	case len(vm.Rows) == 0 && len(vm.Later) == 0:
+		vm.None, vm.Empty = true, copy.PlanNone
+	case len(vm.Rows) == 0:
+		vm.Empty = copy.PlanEmpty
+	}
+	if !vm.None {
+		vm.Reset = ui.Action{Label: copy.PlanReset, URL: routes.PlanReset(), Target: "#" + planID, Size: ui.Size32, Disabled: p.Suggested}
+	}
+	if p.Suggested {
+		vm.Guess = copy.PlanGuess
+	}
+	vm.Reminders = newReminders(planned, s.Checks.EveryMonths.Value)
+	return vm
+}
+
+func find(all []collection.Collection, id string) (collection.Collection, bool) {
+	i := slices.IndexFunc(all, func(c collection.Collection) bool { return c.ID == id })
+	if i < 0 {
+		return collection.Collection{}, false
+	}
+	return all[i], true
+}
+
+// The tiles.
+
+func toWrite(p app.FirstPlan, collections int) ui.TileProps {
+	t := ui.TileProps{Label: copy.PlanToWrite, Value: copy.PlanNothing, Note: copy.PlanAllLater}
+	switch {
+	case len(p.Order) > 0:
+		t.Value, t.Note = format.Bytes(p.Bytes()), copy.PlanInOrder(format.CountOf(len(p.Order), "collection", "collections"))
+	case collections == 0:
+		t.Note = copy.PlanNoneAtAll
+	}
+	return t
+}
+
+func tapesNeeded(p app.FirstPlan) ui.TileProps {
+	t := ui.TileProps{Label: copy.PlanTapes, Value: copy.PlanNoTape}
+	switch {
+	case p.Generation == 0:
+		t.Value, t.Note = copy.PlanUnknown, copy.PlanNoDrive
+	case p.Needed() > 0:
+		t.Value = copy.PlanTapesOf(format.Count(p.Needed()), format.Generation(p.Generation))
+		if spare := p.Spare(); spare > 0 {
+			t.Note = copy.PlanSpare(format.Count(spare))
+		}
+	}
+	return t
+}
+
+func writingTime(p app.FirstPlan) ui.TileProps {
+	t := ui.TileProps{Label: copy.PlanTime, Value: copy.PlanNothing}
+	switch {
+	case p.Generation == 0:
+		t.Value, t.Note = copy.PlanUnknown, copy.PlanNoDrive
+	case p.Needed() > 0:
+		t.Value = format.About(p.Time())
+		t.Note = copy.PlanEachTape(format.About(p.FullWrite), format.About(p.FullRead))
+	}
+	return t
+}
+
+func newBlank(p app.FirstPlan) BlankVM {
+	vm := BlankVM{Count: strconv.Itoa(p.Blank)}
+	switch {
+	case p.Generation == 0:
+		vm.Note = copy.PlanNoDrive
+		return vm
+	case p.Needed() == 0:
+		vm.Note = copy.PlanNoneNeeded
+		return vm
+	case p.ToBuy() == 0:
+		vm.Note = copy.PlanEnough + " " + copy.PlanLeftOver(format.Count(p.Have()-p.Needed()))
+		return vm
+	}
+	var finish, spare string
+	if n := p.Missing(); n > 0 {
+		finish = format.Count(n)
+	} else {
+		vm.Note = copy.PlanEnough + " "
+	}
+	if n := p.Spare(); n > 0 {
+		spare = format.Count(n)
+	}
+	if have := p.Have(); finish != "" && have > 0 {
+		vm.Note = copy.PlanEnoughFor(copy.PlanTapeRange("1", format.Count(have))) + " "
+	}
+	vm.Note += copy.PlanBuy(format.Count(p.ToBuy()), finish, spare)
+	vm.Warn = finish != ""
+	return vm
+}
+
+// The order.
+
+// move is an arrow. It sends the same request as dragging, with what it moves and where.
+func move(label, glyph, to string, c collection.Collection, disabled bool) ui.Action {
+	return ui.Action{
+		Label: label, Of: c.Name, Glyph: glyph, URL: routes.Plan(), Method: "PUT", Name: "move", Value: to + ":" + c.ID,
+		Target: "#" + planID, Size: ui.Size32, Disabled: disabled,
+	}
+}
+
+func newPlanRow(r app.FirstPlanRow, c collection.Collection) PlanRowVM {
+	row := PlanRowVM{ID: planID + "-" + c.ID, Collection: c.ID, Name: c.Name}
+	facts := []string{format.Bytes(r.Bytes)}
+	switch c.Kind {
+	case collection.Photos:
+		row.Kind, row.KindTone, row.Stripe = copy.OverviewPhotos, ui.Violet, ui.FillViolet
+		facts = append(facts, copy.PlanPhotos)
+	case collection.Snapshot:
+		row.Kind, row.KindTone, row.Stripe = copy.OverviewSnapshot, ui.Warn, ui.FillAccent
+		if s := c.Settings.Snapshot; s != nil {
+			say := copy.PlanSnapshotGrows
+			if s.Mode == "full" {
+				say = copy.PlanSnapshotFull
+			}
+			facts = []string{say(format.Bytes(r.Bytes), everyMonths(s.EveryMonths))}
+		}
+	default: // collection.Archive
+		row.Kind, row.KindTone, row.Stripe = copy.OverviewArchive, ui.Ok, ui.FillGreen
+		if len(c.Folders) > 1 {
+			var names []string
+			for _, f := range c.Folders {
+				names = append(names, path.Base(f.Path))
+			}
+			facts = append(facts, strings.Join(names, ", "))
+		}
+		if n := c.Statistics.Items; n > 0 && len(c.Folders) <= 1 {
+			facts = append(facts, copy.PlanItems(format.CountOf(n, "item", "items")))
+		}
+	}
+	row.Facts = strings.Join(facts, " · ")
+	if r.Bytes == 0 {
+		row.Facts = copy.PlanEmptyRow
+	}
+	return row
+}
+
+func everyMonths(n int) string {
+	if n == 1 {
+		return copy.OverviewEveryMonth
+	}
+	return copy.PlanEvery(countMonths(n))
+}
+
+// What comes after the plan.
+
+func newReminders(planned []collection.Collection, checkMonths int) []ReminderVM {
+	var photos, snapshots, archives []collection.Collection
+	for _, c := range planned {
+		switch c.Kind {
+		case collection.Photos:
+			photos = append(photos, c)
+		case collection.Snapshot:
+			snapshots = append(snapshots, c)
+		default:
+			archives = append(archives, c)
+		}
+	}
+	var all []ReminderVM
+	if len(photos) > 0 {
+		all = append(all, ReminderVM{ui.FillViolet, copy.PlanAddPhotos(names(photos)), piledUp(photos)})
+	}
+	for _, c := range snapshots {
+		if s := c.Settings.Snapshot; s != nil {
+			all = append(all, ReminderVM{ui.FillAccent, copy.PlanAddSnapshot(c.Name), copy.PlanSnapshotHow(everyMonths(s.EveryMonths))})
+		}
+	}
+	if len(archives) > 0 {
+		all = append(all, ReminderVM{ui.FillGreen, copy.PlanAddItems(names(archives)), piledUp(archives)})
+	}
+	if checkMonths > 0 {
+		when := copy.PlanOnceAYear
+		if checkMonths != 12 {
+			when = everyMonths(checkMonths)
+		}
+		all = append(all, ReminderVM{ui.FillGrey, copy.PlanCheckTapes, when})
+	}
+	return all
+}
+
+func names(all []collection.Collection) string {
+	var list []string
+	for _, c := range all {
+		list = append(list, c.Name)
+	}
+	if last := len(list) - 1; last > 0 {
+		return copy.PlanAnd(strings.Join(list[:last], ", "), list[last])
+	}
+	return strings.Join(list, "")
+}
+
+// piledUp says how much has to wait before a new volume begins.
+func piledUp(all []collection.Collection) string {
+	var sizes []int64
+	for _, c := range all {
+		if a := c.Settings.Archive; a != nil {
+			sizes = append(sizes, a.StartVolumeAt)
+		}
+	}
+	if len(sizes) == 0 {
+		return ""
+	}
+	least, most := slices.Min(sizes), slices.Max(sizes)
+	if least == most {
+		return copy.PlanPiledUp(format.Bytes(least))
+	}
+	return copy.PlanPiledUp(copy.PlanFromTo(format.Bytes(least), format.Bytes(most))) + copy.PlanArchivePerEach
+}
+
+func newPhone(s config.NotificationSettings) PhoneVM {
+	vm := PhoneVM{Title: copy.PlanPhone, EnvVar: s.NtfyURL.EnvVar, Text: copy.PlanPhoneOther, Link: copy.PlanPhoneTest}
+	vm.Topic = s.NtfyURL.Value
+	if _, rest, ok := strings.Cut(vm.Topic, "://"); ok {
+		vm.Topic = rest
+	}
+	vm.Locked = s.NtfyURL.Source == config.FromEnv
+	switch {
+	case vm.Topic == "":
+		vm.Title, vm.Text, vm.Link = copy.PlanPhoneOff, "", copy.PlanPhoneChange
+	case !slices.ContainsFunc(s.Rules, func(r config.NotifyRule) bool { return r.Event == config.EventTapeNeeded && r.Phone }):
+		vm.Title, vm.Text, vm.Link = copy.PlanPhoneOff, copy.PlanPhoneRules, copy.PlanPhoneChange
+	}
+	return vm
+}

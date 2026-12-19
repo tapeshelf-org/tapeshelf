@@ -415,6 +415,20 @@ With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data,
 
 Both buttons end setup and open Overview in its first-day state: a "Setup is done" card with a short checklist (notifications tested, print labels, buy tapes), the plan shown as dashed volumes, and the drive card writing T001 (or, if skipped, saying "Insert a blank tape to start").
 
+**The plan**
+
+- The plan has the collections of which nothing is on tape yet. Those that are kept for later are in a list of their own below it, and nothing counts them: not the size, not the tapes, not the hours, not what to buy. Who takes one back gets it at the end of the order.
+- The tapes and hours of a collection come from "Filling tapes". Without a drive that writes, nobody can say, and the page shows "–".
+- To buy is what is missing for the whole plan, and one tape to spare for new data. A plan that needs no tape needs no spare one.
+- Every change counts at once; there is no button to save. "Reset to our order" brings back the suggested order, with nothing kept for later.
+
+**The first day**
+
+- It begins when the setup ends, and ends when the first tape is complete: read back, so that something counts as on tape. From then on, Overview is the everyday one, and the rest of the plan is in it as queued volumes. A library that already has something on tape, for example after recovery, has no first day.
+- The first day shows the plan in its order, the numbers of its tapes, the time that is left in place of the copies, and what comes next. Collections that are kept for later come last, each with a button to start it.
+- "Hide this" closes only the card, for good. Labels and blank tapes are still on their own pages.
+- The card asks for what is missing: a collection, a drive or a blank tape. If everything is kept for later, it says so. If tape 1 has begun and nothing is being written, it leads to Jobs.
+
 ### Storage check
 
 - Everything mounted under `/storage` is listed with its kind (network, local or cloud), where it comes from, and whether it can be frozen during a job (btrfs, ZFS). `/storage` itself is listed only if files lie directly in it or in a folder that is not a mount.

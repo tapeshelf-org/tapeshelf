@@ -4,6 +4,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/setup"
 )
 
 func setupScreens(s *site) {
@@ -15,7 +16,13 @@ func setupScreens(s *site) {
 
 	s.mux.HandleFunc("GET /setup/data/folders", access.Read, s.soon.Setup(layout.StepData, copy.SetupFolders))
 
-	s.mux.HandleFunc("GET /setup/plan", access.Read, s.soon.Setup(layout.StepPlan, copy.SetupPlan))
+	if a, ok := appFor[setup.App](s); ok {
+		s.mux.HandleFunc("GET /setup/plan", access.Read, setup.New(s.render, s.live, a).PlanPage)
+	} else {
+		s.mux.HandleFunc("GET /setup/plan", access.Read, s.soon.Setup(layout.StepPlan, copy.SetupPlan))
+	}
+	s.mux.Later("PUT /plan", access.Manage)
+	s.mux.Later("POST /plan/reset", access.Manage)
 
 	s.mux.HandleFunc("GET /setup/first-tape", access.Read, s.soon.Setup(layout.StepFirstTape, copy.SetupFirstTape))
 }

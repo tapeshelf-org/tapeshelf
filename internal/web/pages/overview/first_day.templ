@@ -1,0 +1,50 @@
+package overview
+
+import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+
+// FirstDay is the card after the setup, with what is left to do. It is hidden when the
+// user has closed it, and when the first day ends while the page is open.
+templ FirstDay(vm FirstDayVM) {
+	<section id="overview-first-day" aria-label={ copy.FirstDayTitle } hidden?={ vm.Title == "" }>
+		if vm.Title != "" {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxOk}) {
+				<div class="overview-first-day">
+					<div>
+						<h2>{ vm.Title }</h2>
+						<p>{ vm.Text }</p>
+					</div>
+					<ul>
+						for _, task := range vm.Tasks {
+							<li>
+								@tick(task.Done)
+								<span>
+									<b>{ task.Title }</b>
+									if task.Text != "" {
+										· { task.Text }
+									}
+									if task.Link.Href != "" {
+										· <a href={ task.Link.Href }>{ task.Link.Label }</a>
+									}
+								</span>
+							</li>
+						}
+					</ul>
+					@ui.ActionBtn(vm.Hide)
+				</div>
+			}
+		}
+	</section>
+}
+
+// tick is no checkbox, because tapeshelf finds out by itself what is done.
+templ tick(done bool) {
+	<span class={ "overview-tick", templ.KV("overview-tick--done", done) }>
+		if done {
+			<span aria-hidden="true">✓</span>
+			<span class="visually-hidden">{ copy.FirstDayDone }</span>
+		} else {
+			<span class="visually-hidden">{ copy.FirstDayToDo }</span>
+		}
+	</span>
+}

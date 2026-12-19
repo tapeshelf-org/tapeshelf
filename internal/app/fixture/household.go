@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -54,7 +55,8 @@ type household struct {
 	contents map[string]contents
 	blank    int // tapes on the shelf, as the user has counted them
 	scan     scan.Status
-	backupAt *time.Time // the last backup of the catalog, or nil
+	backupAt *time.Time     // the last backup of the catalog, or nil
+	tested   notify.Channel // through which a test message got during the setup
 	// undecided are the folders that belong to no collection and were not left out
 	// either.
 	undecided []storage.Node

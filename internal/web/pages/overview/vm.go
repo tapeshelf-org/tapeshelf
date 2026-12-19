@@ -27,10 +27,16 @@ import (
 type PageVM struct {
 	Shell                                                          layout.ShellVM
 	Status, NewDrives, Tiles, Collections, Undecided, Drives, Next templ.Component
+	// FirstDay is nil, except on the first day.
+	FirstDay templ.Component
 }
 
 // StatusVM is the line under the title.
-type StatusVM struct{ Text string }
+type StatusVM struct {
+	Text string
+	// NoChanges leaves out the link to what has changed since the last tape.
+	NoChanges bool
+}
 
 // NewDrivesVM has a banner for each drive that waits for a decision. There is usually
 // none.
@@ -45,7 +51,11 @@ type NewDriveVM struct {
 type TilesVM struct{ Tiles []ui.TileProps }
 
 // CollectionsVM has a row for each collection.
-type CollectionsVM struct{ Rows []RowVM }
+type CollectionsVM struct {
+	Note string
+	Link ui.Link
+	Rows []RowVM
+}
 
 type RowVM struct {
 	ID, Name, URL string
@@ -64,6 +74,7 @@ type StateVM struct {
 	State, Note string
 	Tone        ui.Tone
 	Pill        string
+	Planned     bool // Pill is about a plan and not about a job
 	Link        ui.Link
 	Action      ui.Action // without a Label for none
 }
@@ -74,6 +85,7 @@ type UndecidedVM struct{ Title, Facts string }
 type DrivesVM struct {
 	Status string // one sentence for each job, read out when it changes
 	Drives []DriveVM
+	Insert string // that the first tape is missing, or ""
 }
 
 type DriveVM struct {
@@ -119,7 +131,7 @@ func newStatus(o app.Overview, collections int, last scan.Status, now time.Time)
 		// Not "3 min ago", because the page may be open for hours.
 		synced = copy.OverviewSynced(format.DateTime(*last.FinishedAt, now))
 	}
-	return StatusVM{join(format.CountOf(o.Volumes+o.Copies, "tape", "tapes"), format.CountOf(collections, "collection", "collections"), synced)}
+	return StatusVM{Text: join(format.CountOf(o.Volumes+o.Copies, "tape", "tapes"), format.CountOf(collections, "collection", "collections"), synced)}
 }
 
 // The banner for a new drive.
@@ -252,7 +264,7 @@ func onlyForOneCopy(o app.Overview) (app.MissingCopy, bool) {
 // The collections.
 
 func newCollections(all []collection.Collection, list []job.Job, connected []drives.Drive, now time.Time) CollectionsVM {
-	var vm CollectionsVM
+	vm := CollectionsVM{Note: copy.OverviewCollectionsNote, Link: ui.Link{Label: copy.OverviewManage, Href: routes.Collections()}}
 	for _, c := range all {
 		vm.Rows = append(vm.Rows, newRow(c, all, list, connected, now))
 	}
@@ -435,7 +447,9 @@ func newState(c collection.Collection, all []collection.Collection, list []job.J
 	case waits == 0:
 		return StateVM{State: copy.OverviewNothingToAdd, Note: copies, Tone: ui.Ok}
 	case c.State == collection.Later:
-		return StateVM{State: copy.OverviewLater, Note: copy.OverviewLaterNote, Tone: ui.Muted}
+		vm := StateVM{State: copy.OverviewLater, Note: copy.OverviewLaterNote, Tone: ui.Muted}
+		vm.Action = ui.Action{Label: copy.OverviewAddToQueue, Of: c.Name, URL: routes.CollectionArchive(c.ID), Name: "force", Value: "true", Target: "#" + collectionsID}
+		return vm
 	}
 
 	vm := StateVM{State: copy.OverviewToAdd(format.Bytes(waits)), Note: copy.OverviewAnyTime}

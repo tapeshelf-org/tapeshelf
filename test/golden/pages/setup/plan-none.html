@@ -1,0 +1,77 @@
+<div id="setup-plan" class="stack">
+  <div class="visually-hidden" role="status" aria-atomic="false"></div>
+  <section class="tiles" aria-label="The plan in numbers">
+    <div class="tile">
+      <div class="caption">To write</div>
+      <div class="tile-value">Nothing</div>
+      <div class="hint">there is no collection yet</div>
+    </div>
+    <div class="tile">
+      <div class="caption">Tapes needed</div>
+      <div class="tile-value">None</div>
+    </div>
+    <div class="tile">
+      <div class="caption">Writing time</div>
+      <div class="tile-value">Nothing</div>
+    </div>&#32;
+    <div class="tile">
+      <div class="caption">Blank tapes you have</div>
+      <form id="setup-plan-blank" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="queue last">
+        <input class="setup-blank" type="number" name="count" value="6" min="0" max="9999" required aria-label="Blank tapes you have" aria-describedby="setup-plan-blank-note">
+      </form>
+      <div id="setup-plan-blank-note" class="hint">The plan needs none yet.</div>
+    </div>
+  </section>
+  <div class="two two--side">
+    <div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Order of writing</h2>
+            <span class="caption">Drag a row or use the arrows. The top one goes on tape 1.</span>
+          </div>
+        </div>
+        <p>There is no collection, so there is nothing to write. Go back and pick your folders first.</p>
+        <div class="row">
+          <a class="btn" href="/setup/data">Pick folders</a>
+        </div>
+      </div>
+    </div>
+    <aside>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>After that, tapeshelf will remind you to</h2>
+          </div>
+        </div>
+        <ul class="setup-reminders">
+          <li>
+            <span class="dot">
+              <span class="dot-mark fill--grey" aria-hidden="true"></span>&#32;
+              <span></span>
+            </span>
+            <span>
+              <b>Check each tape</b>
+              &#32;once a year
+            </span>
+          </li>
+        </ul>&#32;
+        <div class="box box--inset">
+          <b>Reminders go to your phone</b>&#32;
+          <div class="row row--tight">
+            ntfy&#32;
+            <code>ntfy.sh/ts-7f3a</code>&#32;
+            <span class="pill pill--small">🔒 compose.yml</span>
+          </div>&#32;
+          <p class="hint">
+            From&#32;
+            <code>TAPESHELF_NTFY_URL</code>
+            . Email and other services are in Settings.
+          </p>
+          <a class="small" href="/settings/notifications">Test it in Settings</a>
+        </div>
+      </div>
+      <div class="box box--dashed">Want a second copy kept somewhere else? Once tapes are full you can copy them with one click, or set a collection to keep 2 copies and pick the place where copy 2 lives.</div>
+    </aside>
+  </div>
+</div>

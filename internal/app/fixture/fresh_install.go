@@ -6,6 +6,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
@@ -13,7 +14,7 @@ import (
 // freshInstall is another household: the setup is done, the first tape is being
 // written, and the plan is in the queue. The pages of the setup show the same data.
 func freshInstall() *household {
-	h := &household{blank: 5, places: places(), undecided: undecided()}
+	h := &household{blank: 5, places: places(), undecided: undecided(), tested: notify.Ntfy}
 
 	h.addCollections()
 	h.collection(ps5).waiting = contents{4100 * gb, 212, 19_424}
@@ -27,7 +28,8 @@ func freshInstall() *household {
 		h.collections[i].CreatedAt = on(19, 50)
 	}
 
-	h.write("T001", docs, 1, 1, home, 0, on(20, 48)).WrittenAt = nil // nothing was read back yet
+	first := h.write("T001", docs, 1, 1, home, 0, on(20, 48))
+	first.WrittenAt, first.LabelPrinted = nil, false // nothing was read back yet
 
 	h.drives = []drives.Drive{lto5Drive(1284, 3301)}
 	h.load("T001", 1)

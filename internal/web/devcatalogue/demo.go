@@ -14,16 +14,17 @@ import (
 )
 
 // The demo has the parts of a live screen: a card and a list that change through
-// buttons and through the event stream, two forms, and a section that is loaded
+// buttons and through the event stream, three forms, and a section that is loaded
 // later. Its state is in memory. The browser tests in test/browser use it to check
 // the conventions for htmx in AGENTS.md.
 
 // The fragments of the demo. They are the ids of their elements.
 const (
-	jobID   = "dev-job"
-	queueID = "dev-queue"
-	lazyID  = "dev-lazy"
-	noteID  = "dev-note"
+	jobID     = "dev-job"
+	queueID   = "dev-queue"
+	lazyID    = "dev-lazy"
+	noteID    = "dev-note"
+	instantID = "dev-instant"
 )
 
 type demo struct {
@@ -33,14 +34,17 @@ type demo struct {
 	paused bool
 	queue  []demoEntry
 	note   string
+	copies string
+	later  bool
 }
 
 type demoEntry struct{ id, name string }
 
 func newDemo() *demo {
 	return &demo{
-		name:  "PS5 Vol. 3",
-		queue: []demoEntry{{"58", "Family archive Vol. 1"}, {"59", "Retro Games Vol. 2"}, {"60", "Copy of T006"}},
+		name:   "PS5 Vol. 3",
+		copies: "1",
+		queue:  []demoEntry{{"58", "Family archive Vol. 1"}, {"59", "Retro Games Vol. 2"}, {"60", "Copy of T006"}},
 	}
 }
 
@@ -52,6 +56,8 @@ type DemoVM struct {
 	Paused bool
 	Queue  []QueueVM
 	Note   string
+	Copies string
+	Later  bool
 }
 
 type QueueVM struct {
@@ -62,7 +68,7 @@ type QueueVM struct {
 func (d *demo) vm() DemoVM {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	vm := DemoVM{Name: d.name, Pct: min(d.steps*10, 100), Step: strconv.Itoa(d.steps), Paused: d.paused, Note: d.note}
+	vm := DemoVM{Name: d.name, Pct: min(d.steps*10, 100), Step: strconv.Itoa(d.steps), Paused: d.paused, Note: d.note, Copies: d.copies, Later: d.later}
 	for i, e := range d.queue {
 		vm.Queue = append(vm.Queue, QueueVM{ID: e.id, Title: e.name, First: i == 0, Last: i == len(d.queue)-1})
 	}
@@ -101,17 +107,22 @@ func (h *Handler) queue(context.Context) (templ.Component, error) {
 // The fragment with the form has no events, so nothing touches what the user types.
 func (h *Handler) note(context.Context) (templ.Component, error) { return demoNote(h.demo.vm()), nil }
 
+func (h *Handler) instant(context.Context) (templ.Component, error) {
+	return demoInstant(h.demo.vm()), nil
+}
+
 func (h *Handler) lazy(context.Context) (templ.Component, error) { return demoLazy(), nil }
 
 // Page answers with the catalogue.
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
 	h.render.OK(w, r, Page(PageVM{
-		Job:   live.Fragment(jobID),
-		Queue: live.Fragment(queueID),
-		Lazy:  live.Lazy(lazyID),
-		Note:  live.Fragment(noteID),
-		Shell: live.Shell("Component catalogue", 0),
+		Job:     live.Fragment(jobID),
+		Queue:   live.Fragment(queueID),
+		Lazy:    live.Lazy(lazyID),
+		Note:    live.Fragment(noteID),
+		Instant: live.Fragment(instantID),
+		Shell:   live.Shell("Component catalogue", 0),
 	}))
 }
 
@@ -138,6 +149,9 @@ func (h *Handler) Act(w http.ResponseWriter, r *http.Request) {
 	case "note":
 		h.live.Answer(w, r, noteID, h.saveNote(r.FormValue("note")))
 		return
+	case "copies":
+		h.live.Answer(w, r, instantID, h.keep(r.FormValue("copies"), r.FormValue("later") != ""))
+		return
 	case "refresh":
 	default:
 		h.live.Answer(w, r, jobID, fault.New(fault.Conflict, "Job 57 is not running."))
@@ -153,6 +167,16 @@ func (h *Handler) saveNote(note string) error {
 	h.demo.mu.Lock()
 	defer h.demo.mu.Unlock()
 	h.demo.note = note
+	return nil
+}
+
+func (h *Handler) keep(copies string, later bool) error {
+	if n, err := strconv.Atoi(copies); err != nil || n < 1 || n > 3 {
+		return fault.New(fault.BadRequest, "Keep 1 to 3 copies.")
+	}
+	h.demo.mu.Lock()
+	defer h.demo.mu.Unlock()
+	h.demo.copies, h.demo.later = copies, later
 	return nil
 }
 

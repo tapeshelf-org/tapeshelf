@@ -1,0 +1,42 @@
+<section id="overview-first-day" aria-label="Setup is done">
+  <div class="box box--ok">
+    <div class="overview-first-day">
+      <div>
+        <h2>Setup is done</h2>
+        <p>Insert a blank tape to start: it becomes tape 1, and the first collection in the plan goes on it. From now on everything happens here and in Jobs. tapeshelf never asks for the next tape on its own schedule: insert one when it suits you, and it picks the next collection in the plan.</p>
+      </div>
+      <ul>
+        <li>
+          <span class="overview-tick overview-tick--done">
+            <span aria-hidden="true">✓</span>&#32;
+            <span class="visually-hidden">Done:</span>
+          </span>
+          <span>
+            <b>Notifications</b>
+            &#32;· test message reached ntfy&#32;
+          </span>
+        </li>
+        <li>
+          <span class="overview-tick">
+            <span class="visually-hidden">To do:</span>
+          </span>
+          <span>
+            <b>Print labels for tapes 1–6</b>
+            &#32;· one A4 sheet of each kind ·&#32;
+            <a href="/labels">Print labels</a>
+          </span>
+        </li>
+        <li>
+          <span class="overview-tick">
+            <span class="visually-hidden">To do:</span>
+          </span>
+          <span>
+            <b>Buy 6 blank tapes</b>
+            &#32;· you have enough for tapes 1–6 · 5 to finish and 1 spare&#32;
+          </span>
+        </li>
+      </ul>
+      <button type="button" id="overview-first-day:post:/setup/checklist/hide" class="btn" hx-action="/setup/checklist/hide" hx-method="post" hx-target="#overview-first-day" hx-swap="outerMorph" hx-sync="drop">Hide this</button>
+    </div>
+  </div>
+</section>

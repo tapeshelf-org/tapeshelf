@@ -170,7 +170,7 @@ const (
 	OverviewStopped      = "Stopped"
 	OverviewStoppedNote  = "nothing more is written; the tapes stay"
 	OverviewLater        = "Later"
-	OverviewLaterNote    = "starts when the other collections are on tape"
+	OverviewLaterNote    = "no tape is planned until you start it"
 )
 
 // OverviewNow is "Writing now".

@@ -12,8 +12,9 @@ templ Page(vm PageVM) {
 	@layout.Shell(vm.Shell) {
 		@header(vm)
 		@vm.NewDrives
-		// The card "Setup is done" of the first day goes here, as a fragment that is hidden
-		// on all other days, like the banner above.
+		if vm.FirstDay != nil {
+			@vm.FirstDay
+		}
 		@vm.Tiles
 		@ui.Two(ui.RatioSide) {
 			<div>

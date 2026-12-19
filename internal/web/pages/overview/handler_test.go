@@ -82,6 +82,13 @@ func TestPage(t *testing.T) {
 				t.Errorf("%s: the page has the fragment %s %d times", s, id, n)
 			}
 		}
+		want := 0
+		if s == fixture.FreshInstall {
+			want = 1
+		}
+		if n := strings.Count(rec.Body.String(), firstDayID+`"`); min(n, 1) != want {
+			t.Errorf("%s: the card of the first day is there %d times", s, n)
+		}
 		if strings.Count(rec.Body.String(), `role="status"`) != 1 {
 			t.Errorf("%s: the page needs one status line", s)
 		}
@@ -117,19 +124,19 @@ func TestEventsUpdateThePage(t *testing.T) {
 		want  []string
 	}{
 		{events.JobProgress{Job: 57}, []string{collectionsID, drivesID, nextID}},
-		{events.JobUpdated{Job: 57}, []string{collectionsID, drivesID, nextID, tilesID}},
-		{events.QueueChanged{}, []string{collectionsID, nextID, tilesID}},
-		{events.DriveUpdated{Drive: "HU1"}, []string{collectionsID, drivesID, newDrivesID}},
-		{events.TapeUpdated{Tape: "T001"}, []string{collectionsID, nextID, statusID, tilesID}},
+		{events.JobUpdated{Job: 57}, []string{collectionsID, drivesID, firstDayID, nextID, tilesID}},
+		{events.QueueChanged{}, []string{collectionsID, firstDayID, nextID, tilesID}},
+		{events.DriveUpdated{Drive: "HU1"}, []string{collectionsID, drivesID, firstDayID, newDrivesID}},
+		{events.TapeUpdated{Tape: "T001"}, []string{collectionsID, drivesID, firstDayID, nextID, statusID, tilesID}},
 		{events.TripUpdated{}, []string{nextID, tilesID}},
 		{events.ScanDone{}, []string{collectionsID, statusID, tilesID, undecidedID}},
-		{events.CollectionUpdated{}, []string{collectionsID, nextID, statusID, tilesID, undecidedID}},
+		{events.CollectionUpdated{}, []string{collectionsID, firstDayID, nextID, statusID, tilesID, undecidedID}},
 	} {
 		a := &sample{App: fixture.Open(fixture.Everyday)}
 		h := a.handler(t)
 		server := httptest.NewServer(accesstest.As(accesstest.Owner, http.HandlerFunc(h.live.Events)))
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-		r, err := http.NewRequestWithContext(ctx, "GET", server.URL+routes.Events(statusID, newDrivesID, tilesID, collectionsID, undecidedID, drivesID, nextID), nil)
+		r, err := http.NewRequestWithContext(ctx, "GET", server.URL+routes.Events(statusID, newDrivesID, firstDayID, tilesID, collectionsID, undecidedID, drivesID, nextID), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

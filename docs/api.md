@@ -374,6 +374,8 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | POST `/setup/complete` | end setup | `{start_first_tape: bool}` → `{job?}` | A | SetupFirstTape · Start writing tape 1, Skip |
 | POST `/setup/checklist/hide` | hide the first-day card | none | M | FirstDay · Hide this |
 
+`PUT /plan` without `/api/v1` takes the form of the page. It has the field `item` for each collection, in the order in which they are shown, and `later` for each one that is ticked. An arrow also sends `move`, such as `up:ps5`. The order is the items that are not ticked, after the move. Every other collection of the plan is for later, because dragging sends only the list of the order.
+
 `POST /storage/mounts/check` answers at once with the mounts as they are, and then measures how fast each one can be read, one after the other. There is no Job, because a job belongs to a drive. Every change sends `setup.updated`; without the event stream, ask for `GET /storage/mounts` again until no `speed.state` is `waiting` or `measuring`. A second request starts nothing twice. While a job other than a drive test runs, the answer is `409 conflict` with `details.job`.
 
 In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one that does not exist or goes through a symbolic link is `not_found`, and one that cannot be read is `source_unreachable`.

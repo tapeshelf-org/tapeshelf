@@ -94,3 +94,28 @@ templ SortableItem(id, value string) {
 		{ children... }
 	</li>
 }
+
+// InstantForm sends itself as soon as something in it changes, so it has no button to
+// save. If the server refuses a change, app.js takes it back. For a caller who may not
+// send it, there is no form around its children; they ask May about their inputs.
+templ InstantForm(p InstantProps) {
+	if May(ctx, strings.ToUpper(cmp.Or(p.Method, "POST")), p.URL) {
+		<form
+			id={ p.ID }
+			class="stack"
+			data-instant
+			hx-action={ p.URL }
+			hx-method={ strings.ToLower(cmp.Or(p.Method, "POST")) }
+			hx-trigger="change"
+			hx-target={ p.Target }
+			hx-swap="outerMorph"
+			hx-sync="queue last"
+		>
+			{ children... }
+		</form>
+	} else {
+		<div id={ p.ID } class="stack">
+			{ children... }
+		</div>
+	}
+}

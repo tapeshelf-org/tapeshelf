@@ -138,6 +138,7 @@ func TestHTMXHelpers(t *testing.T) {
 	golden.Check(t, "action-error", ActionError("jobs-queue", "The job is finished."))
 	golden.Check(t, "lazy-section", with(LazySection(LazyProps{ID: "changes-list", URL: "/frag/changes-list"}), text("Counting the files…")))
 	golden.Check(t, "sortable-list", with(SortableList(SortableProps{Label: "Order", URL: "/plan", Method: "PUT", Target: "#setup-plan"}), with(SortableItem("setup-plan-57", "57"), text("PS5"))))
+	golden.Check(t, "instant-form", with(InstantForm(InstantProps{ID: "setup-order", URL: "/plan", Method: "PUT", Target: "#setup-plan"}), text("fields")))
 }
 
 // A caller who may not change anything sees the same page without the ways to do it.
@@ -164,7 +165,11 @@ func TestMay(t *testing.T) {
 	if got := render(list); !strings.Contains(got, "entries") || strings.Contains(got, "hx-") || strings.Contains(got, "data-sortable") {
 		t.Errorf("a list whose order must stay is %q", got)
 	}
-	if want := []string{"POST /allowed", "DELETE /refused", "PUT /refused"}; !slices.Equal(asked, want) {
+	form := with(InstantForm(InstantProps{URL: "/refused", Method: "PUT"}), text("fields"))
+	if got := render(form); !strings.Contains(got, "fields") || strings.Contains(got, "hx-") || strings.Contains(got, "<form") {
+		t.Errorf("a form that may not be sent is %q", got)
+	}
+	if want := []string{"POST /allowed", "DELETE /refused", "PUT /refused", "PUT /refused"}; !slices.Equal(asked, want) {
 		t.Errorf("asked for %q, want %q", asked, want)
 	}
 }

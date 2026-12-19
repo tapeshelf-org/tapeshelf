@@ -1367,6 +1367,23 @@
           </label>
           <button class="btn" type="submit">Save</button>
         </form>
+        <section id="dev-instant">
+          <form id="dev-instant-form" class="stack" data-instant hx-action="/dev/ui/57/copies" hx-method="post" hx-trigger="change" hx-target="#dev-instant" hx-swap="outerMorph" hx-sync="queue last">
+            <label class="field field--inline">
+              Keep
+              <input type="number" class="control-32" name="copies" value="1" min="1" max="9">
+              <span class="muted">copies, at most 3</span>
+            </label>
+            <label class="choice">
+              <input type="checkbox" name="later" value="1">
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title">Later</span>&#32;
+              </span>
+            </label>
+          </form>
+          <p class="caption">The server has 1.&#32;</p>
+        </section>
         <section id="dev-lazy" class="lazy" aria-busy="true" hx-get="/frag/dev-lazy" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the files…</section>
         <div id="dev-lazy-error" class="error action-error" role="alert"></div>
       </section>

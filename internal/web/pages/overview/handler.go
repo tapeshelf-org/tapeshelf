@@ -1,10 +1,9 @@
 // Package overview is the first page: what is on tape and what waits, what every
 // collection is doing, the drives, and what somebody has to do next.
 //
-// It has three states. Two are here: everyday use, which also gets along with a library
-// that has nothing yet, and the banner for a new drive, a fragment that is hidden
-// without one. The state of the first day after the setup comes with tapeshelf-ndq.4;
-// page.templ says where.
+// It has three states: everyday use, which also gets along with a library that has nothing
+// yet; the banner for a new drive, a fragment that is hidden without one; and the first day
+// after the setup, in first_day.go, as long as app.Overview.FirstDay is there.
 package overview
 
 import (
@@ -42,6 +41,7 @@ type App interface {
 const (
 	statusID      = "overview-status"
 	newDrivesID   = "overview-new-drives"
+	firstDayID    = "overview-first-day"
 	tilesID       = "overview-tiles"
 	collectionsID = "overview-collections"
 	undecidedID   = "overview-undecided"
@@ -62,13 +62,14 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.Add(statusID, access.Read, h.status, events.TapeUpdated{}, events.CollectionUpdated{}, events.ScanDone{})
 	live.Add(newDrivesID, access.Read, h.newDrives, events.DriveUpdated{})
 	live.Add(tilesID, access.Read, h.tiles, events.TapeUpdated{}, events.TripUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.QueueChanged{}, events.JobUpdated{})
+	live.Add(firstDayID, access.Read, h.firstDay, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.DriveUpdated{}, events.CollectionUpdated{})
 	live.Add(undecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{})
 
 	// These three show how far a job is, so they are loaded every second while one
 	// runs. They must not need anything that takes long.
 	live.Add(collectionsID, access.Read, h.collections, events.JobProgress{}, events.JobUpdated{}, events.QueueChanged{},
 		events.CollectionUpdated{}, events.ScanDone{}, events.TapeUpdated{}, events.DriveUpdated{})
-	live.Add(drivesID, access.Read, h.drives, events.JobProgress{}, events.JobUpdated{}, events.DriveUpdated{})
+	live.Add(drivesID, access.Read, h.drives, events.JobProgress{}, events.JobUpdated{}, events.DriveUpdated{}, events.TapeUpdated{})
 	live.Add(nextID, access.Read, h.next, events.JobProgress{}, events.JobUpdated{}, events.QueueChanged{},
 		events.TapeUpdated{}, events.TripUpdated{}, events.CollectionUpdated{})
 	return h
@@ -76,7 +77,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
-	h.render.OK(w, r, Page(PageVM{
+	vm := PageVM{
 		Status:      live.Fragment(statusID),
 		NewDrives:   live.Fragment(newDrivesID),
 		Tiles:       live.Fragment(tilesID),
@@ -84,8 +85,14 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 		Undecided:   live.Fragment(undecidedID),
 		Drives:      live.Fragment(drivesID),
 		Next:        live.Fragment(nextID),
-		Shell:       live.Shell(copy.Overview, layout.Overview),
-	}))
+	}
+	// Nobody sees the end of the setup on this page, so on all other days the page does not
+	// need the card, also not a hidden one.
+	if h.isFirstDay(r.Context()) != nil {
+		vm.FirstDay = live.Fragment(firstDayID)
+	}
+	vm.Shell = live.Shell(copy.Overview, layout.Overview)
+	h.render.OK(w, r, Page(vm))
 }
 
 // What the fragments load.
@@ -109,6 +116,9 @@ func (h *Handler) status(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
+	if o.FirstDay != nil {
+		return Status(newFirstStatus(o.FirstDay.Plan, len(all))), nil
+	}
 	last, err := h.app.Scan(ctx)
 	if err != nil {
 		return nil, err
@@ -130,7 +140,12 @@ func (h *Handler) newDrives(ctx context.Context) (templ.Component, error) {
 }
 
 func (h *Handler) tiles(ctx context.Context) (templ.Component, error) {
-	return h.fromOverview(ctx, func(o app.Overview) templ.Component { return Tiles(newTiles(o)) })
+	return h.fromOverview(ctx, func(o app.Overview) templ.Component {
+		if o.FirstDay != nil {
+			return Tiles(newFirstTiles(o))
+		}
+		return Tiles(newTiles(o))
+	})
 }
 
 func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
@@ -138,7 +153,40 @@ func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
 }
 
 func (h *Handler) next(ctx context.Context) (templ.Component, error) {
-	return h.fromOverview(ctx, func(o app.Overview) templ.Component { return Next(newNext(o, h.now())) })
+	o, err := h.app.Overview(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if o.FirstDay == nil {
+		return Next(newNext(o, h.now())), nil
+	}
+	jobs, err := h.jobs(ctx, underWay)
+	if err != nil {
+		return nil, err
+	}
+	return Next(newFirstNext(o, jobs)), nil
+}
+
+// isFirstDay returns nil on all other days, and also if nobody can say. The fragments that
+// need the rest of Overview have the error then, and these show what they can.
+func (h *Handler) isFirstDay(ctx context.Context) *app.FirstDay {
+	o, err := h.app.Overview(ctx)
+	if err != nil {
+		return nil
+	}
+	return o.FirstDay
+}
+
+func (h *Handler) firstDay(ctx context.Context) (templ.Component, error) {
+	o, err := h.app.Overview(ctx)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := h.jobs(ctx, underWay)
+	if err != nil {
+		return nil, err
+	}
+	return FirstDay(newFirstDay(o.FirstDay, h.app.Drives(), jobs)), nil
 }
 
 func (h *Handler) collections(ctx context.Context) (templ.Component, error) {
@@ -150,6 +198,9 @@ func (h *Handler) collections(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
+	if d := h.isFirstDay(ctx); d != nil {
+		return Collections(newFirstCollections(d.Plan, all, jobs, h.app.Drives(), h.now())), nil
+	}
 	return Collections(newCollections(all, jobs, h.app.Drives(), h.now())), nil
 }
 
@@ -158,5 +209,7 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Drives(newDrives(h.app.Drives(), jobs)), nil
+	vm := newDrives(h.app.Drives(), jobs)
+	vm.Insert = insertTape(h.isFirstDay(ctx), h.app.Drives(), jobs)
+	return Drives(vm), nil
 }

@@ -16,6 +16,8 @@ import (
 // own way.
 type Overview struct {
 	Totals
+	// FirstDay is nil, except from the end of the setup until something counts as on tape.
+	FirstDay *FirstDay
 	// CopyPlaces are the names of the places with a second or third copy.
 	CopyPlaces []string
 	// TapeChanges are the moments when somebody has to insert a tape for a job that

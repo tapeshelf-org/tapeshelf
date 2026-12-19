@@ -11,7 +11,7 @@
       <input type="radio" name="select" value="unprinted" checked>
       &#32;
       <span class="choice-text">
-        <span class="choice-title">Not printed yet · 0</span>&#32;
+        <span class="choice-title">Not printed yet · 1</span>&#32;
       </span>
     </label>
     <label class="choice">
@@ -37,5 +37,11 @@
       </span>
     </label>
   </fieldset>
-  <p>Every tape has its labels. Those for the next tapes can be printed in advance, with the number only.</p>
+  <div class="row">
+    <button class="btn btn--primary" type="submit" name="kinds" value="cartridge case">PDF for 1 pair</button>
+    <button class="btn" type="submit" name="kinds" value="cartridge">Only cartridge labels</button>
+    <button class="btn" type="submit" name="kinds" value="case">Only case labels</button>
+  </div>
+  <p class="hint">You get a PDF at exact size, one page per sheet. Print it at 100 %.</p>
+  <p class="hint">A label counts as printed as soon as the PDF is made. If you lose it, pick the same tapes and set “Start at label” back.</p>
 </form>

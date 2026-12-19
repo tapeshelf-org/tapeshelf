@@ -501,6 +501,64 @@ func TestSortableList(t *testing.T) {
 	p.waitUntil("the entry is gone", order+` === "59"`)
 }
 
+// refuseOrder answers the new order of a list with an error.
+func refuseOrder(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			r.Method, r.URL.Path = http.MethodPost, routes.DevUIAction("57", "fail")
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// TestRefusedChangesAreTakenBack drags an entry and changes a form, which both show the
+// change before the server has agreed.
+func TestRefusedChangesAreTakenBack(t *testing.T) {
+	t.Parallel()
+	app := record(application(t))
+	p := openDemo(t, serve(t, refuseOrder(app)))
+	p.expect(routes.DevUIQueue() + ": status 409")
+	p.expect(routes.DevUIAction("57", "copies") + ": status 400")
+	const order = `[...document.querySelectorAll("#dev-queue li:not(.sortable-fallback)")].map(e => e.id.slice(-2)).join()`
+	x, y := p.center(queue + "-60 .sortable-handle")
+	_, up := p.center(queue + "-58 .sortable-handle")
+	mouse := func(typ input.DispatchMouseEventType, y float64) {
+		t.Helper()
+		p.do("move the mouse", chromedp.MouseEvent(typ, x, y, chromedp.ButtonLeft, chromedp.ClickCount(1)))
+	}
+	mouse(chromedp.MousePressed, y)
+	for i := range 10 {
+		mouse(chromedp.MouseMoved, y+(up-y-10)*float64(i+1)/10)
+	}
+	p.waitUntil("the list shows the new order", order+` === "60,58,59"`)
+	mouse(chromedp.MouseReleased, up-10)
+	p.waitUntil("the list is as it was, with the reason", order+` === "58,59,60" && `+shows(queue+"-error", "not running"))
+
+	const copies, later = "#dev-instant [name=copies]", "#dev-instant [name=later]"
+	state := func(want string) string {
+		return fmt.Sprintf(`document.querySelector(%q).value + " " + document.querySelector(%q).checked === %q`, copies, later, want)
+	}
+	p.click(later)
+	p.waitUntil("the server has it", shows("#dev-instant", "Later.")+" && "+state("1 true"))
+	typeOver := func(number string) {
+		p.run(fmt.Sprintf(`document.querySelector(%q).select()`, copies))
+		p.press(number + kb.Enter)
+	}
+	typeOver("7")
+	p.waitUntil("the form has its old value, with the reason", shows("#dev-instant-error", "1 to 3")+" && "+state("1 true"))
+	typeOver("2")
+	p.waitUntil("the server has the number", shows("#dev-instant", "The server has 2.")+" && "+state("2 true"))
+	p.click(later)
+	p.waitUntil("the server has both", "!"+shows("#dev-instant", "Later.")+" && "+state("2 false"))
+	if focus := value[string](p, `document.activeElement.name`); focus != "later" {
+		t.Errorf("the focus is on %q", focus)
+	}
+	// Enter in a number is a change and not a submit too.
+	if n := len(app.all("POST " + routes.DevUIAction("57", "copies"))); n != 4 {
+		t.Errorf("there were %d requests for 4 changes", n)
+	}
+}
+
 // echo answers requests to /echo with what it got, and to /nothing with 204.
 func echo(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
