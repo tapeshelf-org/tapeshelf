@@ -1,0 +1,96 @@
+package settings
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// DrivesApp is what the page Drives needs. app.App has everything except DriveHistories.
+type DrivesApp interface {
+	Drives() []drives.Drive
+	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
+	Tapes(ctx context.Context) ([]library.Tape, error)
+	DriveHistories(ctx context.Context) ([]app.DriveHistory, error)
+}
+
+// The fragments. They are the ids of their elements.
+const (
+	summaryID = "settings-drives-summary"
+	drivesID  = "settings-drives-list"
+	tapesID   = "settings-drives-tapes"
+)
+
+type DrivesHandler struct {
+	render render.Renderer
+	live   *sse.Live
+	app    DrivesApp
+	now    func() time.Time
+}
+
+// NewDrives registers the fragments of the page. now is time.Now, except in tests.
+func NewDrives(rd render.Renderer, live *sse.Live, a DrivesApp, now func() time.Time) *DrivesHandler {
+	h := &DrivesHandler{render: rd, live: live, app: a, now: now}
+	live.Add(summaryID, access.Read, h.summary, events.DriveUpdated{})
+	live.Add(drivesID, access.Read, h.list, events.DriveUpdated{}, events.JobUpdated{})
+	live.Add(tapesID, access.Read, h.tapes, events.DriveUpdated{}, events.TapeUpdated{})
+	return h
+}
+
+func (h *DrivesHandler) Page(w http.ResponseWriter, r *http.Request) {
+	live := h.live.Page(r)
+	vm := DrivesPageVM{
+		Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Device: deviceOf(h.app.Drives()),
+	}
+	status := live.Fragment(summaryID)
+	vm.Frame = newFrame(live, Drives)
+	vm.Frame.Status = status
+	vm.Frame.Action = ui.BtnProps{Label: copy.SettingsDriveBuy, Href: routes.Migration(), Size: ui.Size40}
+	h.render.OK(w, r, DrivesPage(vm))
+}
+
+func (h *DrivesHandler) summary(context.Context) (templ.Component, error) {
+	return Summary(newSummary(h.app.Drives())), nil
+}
+
+// begun are the states of a job that can have a drive.
+var begun = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped}
+
+func (h *DrivesHandler) list(ctx context.Context) (templ.Component, error) {
+	jobs, err := h.app.Jobs(ctx, begun, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	histories, err := h.app.DriveHistories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tapes, err := h.app.Tapes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return DriveList(newDriveList(h.app.Drives(), histories, jobs.Items, len(tapes), h.now())), nil
+}
+
+func (h *DrivesHandler) tapes(ctx context.Context) (templ.Component, error) {
+	tapes, err := h.app.Tapes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return TapeTable(newTapeTable(h.app.Drives(), tapes)), nil
+}

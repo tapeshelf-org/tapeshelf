@@ -9,6 +9,10 @@ var settingsBuilders = map[string]builder{
 
 	"SettingsNotify": {"GET", routes.SettingsNotify(), "GET /settings/notifications"},
 
+	"SettingsChange":     {"PATCH", routes.SettingsChange(), "PATCH /settings"},
+	"SettingsNotifyTest": {"POST", routes.SettingsNotifyTest(), "POST /settings/notifications/test"},
+	"Drive":              {"PATCH", routes.Drive("HU 1/2"), "PATCH /drives/{id}"},
+
 	"SettingsAccess": {"GET", routes.SettingsAccess(), "GET /settings/access"},
 
 	"SettingsCatalog": {"GET", routes.SettingsCatalog(), "GET /settings/catalog"},

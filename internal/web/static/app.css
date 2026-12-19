@@ -1338,6 +1338,57 @@ details > .collection-fields { margin-top: var(--space-12); }
 .labels-options input[aria-invalid], .labels-layout input[aria-invalid] { border-color: var(--bad); }
 
 /* Settings. */
+.settings-copy {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+	min-width: 0;
+}
+.settings-variables {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+	margin-top: var(--space-8);
+}
+.settings-drives {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--space-20);
+}
+.settings-drives > * {
+	flex: 1 1 420px;
+	min-width: 0;
+	max-width: 100%;
+}
+.settings-generation {
+	padding: var(--space-4) var(--space-10);
+	border: 1px solid var(--line-input);
+	border-radius: var(--radius-8);
+	background: var(--inset);
+	font-weight: 600;
+}
+.settings-facts {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(140px, 50% - var(--space-12)), 1fr)); /* two on a phone */
+	gap: var(--space-12);
+}
+.settings-facts dt {
+	color: var(--text-muted);
+	font-size: var(--text-12);
+}
+.settings-facts dd { margin-top: 2px; }
+.settings-result:empty { margin-top: calc(-1 * var(--space-12)); } /* it takes no room */
+.settings-app { width: 120px; }
+.settings-wide { width: 340px; }
+.settings-mail { width: 260px; }
+.settings-server { width: 220px; }
+.settings-user { width: 160px; }
+.settings-time { width: 110px; }
+.table .settings-tick {
+	width: 80px;
+	text-align: center;
+}
 
 /* Lost tapes and recovery. */
 

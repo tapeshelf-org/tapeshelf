@@ -95,9 +95,6 @@ var accepted = exceptions{
 		"POST /api/v1/jobs/{id}/snooze":  "the Insert tape screen is not built yet",
 		"POST /api/v1/drives/{id}/eject": "the Insert tape screen is not built yet",
 
-		"PATCH /api/v1/settings":                   "the Settings screens are not built yet",
-		"POST /api/v1/settings/notifications/test": "the Settings › Notifications screen is not built yet",
-
 		"POST /api/v1/tokens":         "the Settings › Access screen is not built yet",
 		"DELETE /api/v1/tokens/{id}":  "the Settings › Access screen is not built yet",
 		"POST /api/v1/catalog/backup": "the Settings › Catalog screen is not built yet",

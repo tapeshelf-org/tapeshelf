@@ -300,6 +300,9 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - Channels: ntfy, email (SMTP), and any service via shoutrrr-style URLs.
 - Configured by docker-compose environment variables; a value set by env wins and shows locked in the UI. Secrets only via `*_FILE`.
 - Events: tape needs changing, a problem (repeated every morning while open), job finished (only if it ran longer than N min), check or copy due, weekly summary. Quiet hours; tape changes wait for the morning, problems are sent anyway.
+- Quiet hours may go over midnight. The same time twice means no quiet hours.
+- Settings › Notifications stores only what was changed there, so other defaults can still change with a new version. A test goes to the saved addresses. Its result is shown on the page and not stored.
+- Ticking the weekly summary switches it on again if it was switched off through the API. If `TAPESHELF_WEEKLY_SUMMARY` switched it off, its boxes are locked.
 
 All environment variables:
 

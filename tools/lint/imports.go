@@ -76,7 +76,7 @@ var mayImport = map[string][]string{
 	"routes":   {"static"},
 	"static":   {},
 	"api":      {"app", "domain", "config", "events", "shared"},
-	"fixture":  {"app", "domain", "shared"},
+	"fixture":  {"app", "domain", "config", "shared"},
 	"demo":     {"web", "routes", "fixture", "app", "shared"},
 	"app":      {"domain", "settings", "store", "config", "events", "shared"},
 	"lab":      {"domain", "config", "shared"},

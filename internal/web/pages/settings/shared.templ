@@ -1,0 +1,62 @@
+package settings
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Frame surrounds every page of the settings. Its children are the page.
+templ Frame(vm FrameVM) {
+	@layout.Shell(vm.Shell) {
+		<header class="header">
+			<div class="header-text">
+				<h1>{ copy.Settings }</h1>
+				if vm.Status != nil {
+					@vm.Status
+				}
+				if vm.Sub != "" {
+					<p>{ vm.Sub }</p>
+				}
+			</div>
+			if vm.Action.Label != "" {
+				@ui.Btn(vm.Action)
+			}
+		</header>
+		@ui.Tabs(copy.Settings, vm.Tabs)
+		{ children... }
+	}
+}
+
+templ soon(vm FrameVM) {
+	@Frame(vm) {
+		<p class="muted">{ copy.NotBuiltYet }</p>
+	}
+}
+
+// Lock goes below a field whose value comes from compose.yml.
+templ Lock(vm LockVM) {
+	<p class="row hint">
+		@ui.PillSmall(copy.SettingsLocked, ui.Muted)
+		<span>{ copy.SettingsLockedFrom } <code>{ vm.EnvVar }</code>{ copy.SettingsLockedHow }</span>
+	</p>
+}
+
+// Copyable is a text with a button that copies it. app.js does that, and then writes one
+// of the two texts of the button into the line next to it.
+templ Copyable(text string) {
+	<div class="settings-copy">
+		@ui.Code(text)
+		<div class="row">
+			<button type="button" class="btn btn--32" data-copy data-copied={ copy.SettingsCopied } data-selected={ copy.SettingsSelected }>{ copy.SettingsCopy }</button>
+			<span class="hint" role="status"></span>
+		</div>
+	</div>
+}
+
+// fieldError is next to the field that it is about.
+templ fieldError(id, message string) {
+	if message != "" {
+		<p id={ id } class="text-bad small" role="alert">{ message }</p>
+	}
+}

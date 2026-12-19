@@ -1,0 +1,74 @@
+<section id="settings-drives-list" class="settings-drives" aria-label="Drives">
+  <article id="settings-drives-list-HU10427XJK" aria-label="HP Ultrium 3000">
+    <div class="box box--raised">
+      <div class="row">
+        <code class="settings-generation">LTO-5</code>
+        <div class="grow">
+          <h2>HP Ultrium 3000</h2>
+          <p class="caption">
+            Serial&#32;
+            <code>HU10427XJK</code>
+          </p>
+        </div>
+        <span class="pill pill--warn">Needs cleaning</span>
+      </div>
+      <dl class="settings-facts">
+        <div>
+          <dt>Device</dt>
+          <dd>
+            <code>/dev/nst0</code>
+          </dd>
+        </div>
+        <div>
+          <dt>Firmware</dt>
+          <dd>Z51U</dd>
+        </div>
+        <div>
+          <dt>Power-on hours</dt>
+          <dd>1,320 (used)</dd>
+        </div>
+        <div>
+          <dt>Tape loads</dt>
+          <dd>3,412</dd>
+        </div>
+        <div>
+          <dt>Last cleaning</dt>
+          <dd>never seen</dd>
+        </div>
+        <div>
+          <dt>TapeAlert</dt>
+          <dd>Cleaning advised</dd>
+        </div>
+        <div>
+          <dt>Tapes it wrote</dt>
+          <dd>0</dd>
+        </div>
+        <div>
+          <dt>Max speed</dt>
+          <dd>140 MB/s</dd>
+        </div>
+      </dl>
+      <form id="settings-drives-list-HU10427XJK-role" class="row row--end" hx-patch="/drives/HU10427XJK" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop">
+        <input type="hidden" name="version" value="1">
+        <div class="grow">
+          <label class="field">
+            Role
+            <select name="role">
+              <option value="all" selected>Write everything</option>
+              <option value="new_volumes">Write new volumes</option>
+              <option value="read_only">Read only</option>
+            </select>
+          </label>
+        </div>
+        <button class="btn btn--40" type="submit">Save</button>
+      </form>&#32;
+      <div class="box box--warn">
+        <p class="small">
+          The drive asks for cleaning. Insert a&#32;
+          <b>LTO Universal cleaning cartridge</b>
+          ; tapeshelf notes the date.
+        </p>
+      </div>&#32;
+    </div>
+  </article>
+</section>

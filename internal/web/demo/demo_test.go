@@ -98,7 +98,7 @@ func TestEveryLinkStaysInItsScenario(t *testing.T) {
 				address := html.UnescapeString(m[2])
 				switch {
 				case m[1] == "value": // a folder on the NAS, in a form
-				case m[1] == "hx-action" || m[1] == "hx-post" || m[1] == "hx-put" || m[1] == "hx-delete":
+				case m[1] == "hx-action" || m[1] == "hx-post" || m[1] == "hx-put" || m[1] == "hx-patch" || m[1] == "hx-delete":
 					if !strings.HasPrefix(address, URL(s, "/")) {
 						t.Errorf("%s: the action %s leads out of the scenario", url, address)
 					}

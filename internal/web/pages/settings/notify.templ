@@ -1,0 +1,229 @@
+package settings
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+templ NotifyPage(vm NotifyPageVM) {
+	@Frame(vm.Frame) {
+		@vm.Form
+	}
+}
+
+// NotifyForm has all settings of the page. Somebody who may not change them sees the same
+// without buttons.
+templ NotifyForm(vm NotifyVM) {
+	if ui.May(ctx, "PATCH", vm.SaveURL) {
+		<form id="settings-notify" class="stack" aria-label={ copy.SettingsNotify } hx-patch={ vm.SaveURL } hx-target="#settings-notify" hx-swap="outerMorph" hx-sync="drop">
+			<input type="hidden" name="version" value={ vm.Version }/>
+			@notifyFields(vm, true)
+			<div class="row">
+				@ui.Btn(ui.BtnProps{Label: copy.SettingsSave, Kind: ui.BtnPrimary, Submit: true, Size: ui.Size40})
+				<span class="text-ok small" role="status">{ vm.Saved }</span>
+			</div>
+		</form>
+	} else {
+		<section id="settings-notify" class="stack" aria-label={ copy.SettingsNotify }>
+			@notifyFields(vm, false)
+			<p class="hint">{ copy.SettingsReadOnly }</p>
+		</section>
+	}
+}
+
+templ notifyFields(vm NotifyVM, may bool) {
+	@ui.Two(ui.Ratio32) {
+		<div>
+			@ui.Box(ui.BoxProps{}) {
+				@ui.H2(copy.SettingsNotifyWhere, "")
+				@channels(vm, may)
+				<details open>
+					<summary class="small">{ copy.SettingsNotifyVariables }</summary>
+					<div class="settings-variables">
+						@Copyable(copy.SettingsNotifyCompose)
+						<p class="hint">{ copy.SettingsNotifyVariablesWin }</p>
+					</div>
+				</details>
+			}
+		</div>
+		<aside>
+			@what(vm, may)
+		</aside>
+	}
+}
+
+templ channels(vm NotifyVM, may bool) {
+	<div class="row row--end">
+		@ui.Field(copy.SettingsNotifyPhone, "") {
+			<input class="mono settings-app" value={ copy.SettingsNotifyApp } readonly/>
+		}
+		@textField(vm.Topic, "settings-wide", "url", may)
+		@ui.ActionBtn(vm.Phone.Button)
+	</div>
+	@fieldError(vm.Topic.ErrorID(), vm.Topic.Error)
+	@TestResult(vm.Phone.Result)
+	if vm.Topic.Locked {
+		@Lock(vm.Topic.Lock)
+	}
+	<div class="row row--end">
+		@textField(vm.MailTo, "settings-mail", "email", may)
+		@textField(vm.Server, "settings-server", "url", may)
+		@textField(vm.User, "settings-user", "email", may)
+		@ui.ActionBtn(vm.Email.Button)
+	</div>
+	@fieldError(vm.MailTo.ErrorID(), vm.MailTo.Error)
+	@fieldError(vm.Server.ErrorID(), vm.Server.Error)
+	@TestResult(vm.Email.Result)
+	for _, lock := range vm.MailLocks {
+		@Lock(lock)
+	}
+	<p class="hint">
+		if vm.MailHere {
+			{ copy.SettingsNotifyMailHere }
+		}
+		{ copy.SettingsNotifyPassword }<code>{ copy.SettingsNotifyPasswordFile }</code>{ copy.SettingsNotifyPasswordEnd }
+	</p>
+	if may {
+		<p class="hint">{ copy.SettingsNotifyPorts }</p>
+	}
+	if len(vm.Extra) > 0 {
+		<div class="row">
+			<span class="caption">{ copy.SettingsNotifyExtra }</span>
+			for _, service := range vm.Extra {
+				@ui.Chip("", service, "")
+			}
+			@ui.ActionBtn(vm.Others.Button)
+		</div>
+		@TestResult(vm.Others.Result)
+		@Lock(vm.ExtraLock)
+	}
+	if may {
+		<p class="hint">{ copy.SettingsNotifyTestNote }</p>
+	}
+}
+
+// textField has no name if its value is locked, so that the form does not send it.
+templ textField(f FieldVM, class, keyboard string, may bool) {
+	@ui.Field(f.Label, "") {
+		<input
+			id={ f.ID }
+			class={ "mono", class }
+			inputmode={ keyboard }
+			value={ f.Value }
+			placeholder={ f.Sample }
+			autocomplete="off"
+			autocapitalize="none"
+			spellcheck="false"
+			if f.Locked || !may {
+				readonly
+			} else {
+				name={ f.Name }
+			}
+			if f.Error != "" {
+				aria-invalid="true"
+				aria-describedby={ f.ErrorID() }
+			}
+		/>
+	}
+}
+
+// TestResult is the line below a channel. It stays on the page while it is empty, so that
+// the answer to a test finds it and a screen reader says it.
+templ TestResult(r ResultVM) {
+	<p id={ r.ID } class={ "small settings-result", templ.KV("text-ok", r.Ok), templ.KV("text-warn", r.Partly), templ.KV("text-bad", r.Bad) } role="status">{ r.Text }</p>
+}
+
+templ what(vm NotifyVM, may bool) {
+	@ui.Box(ui.BoxProps{Flush: true}) {
+		@ui.BoxPart() {
+			@ui.H2(copy.SettingsNotifyWhat, "")
+		}
+		@ui.Table(ui.TableProps{Label: copy.SettingsNotifyWhat}) {
+			<thead>
+				<tr>
+					<th scope="col">{ copy.SettingsNotifyWhen }</th>
+					<th scope="col" class="settings-tick">{ copy.SettingsNotifyPhone }</th>
+					<th scope="col" class="settings-tick">{ copy.SettingsNotifyEmail }</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, rule := range vm.Rules {
+					<tr>
+						<th scope="row">
+							{ rule.Name }
+							if rule.Note != "" {
+								<div class="hint">{ rule.Note }</div>
+							}
+							if rule.Off {
+								<div class="hint">{ copy.SettingsNotifyWeeklyOff }</div>
+								@Lock(rule.Lock)
+							}
+						</th>
+						<td class="settings-tick">
+							@tick(rule.Phone, may)
+						</td>
+						<td class="settings-tick">
+							@tick(rule.Email, may)
+						</td>
+					</tr>
+				}
+			</tbody>
+		}
+		@ui.BoxPart() {
+			for _, text := range vm.Missing {
+				<p class="small text-warn">{ text }</p>
+			}
+			@fieldError("settings-notify-rules-error", vm.RulesError)
+			<div class="row small">
+				@timeField(vm.From, may, true)
+				<span>{ copy.SettingsNotifyQuietTo }</span>
+				@timeField(vm.To, may, false)
+				<span class="muted">{ vm.QuietNote }</span>
+			</div>
+			@fieldError(vm.From.ID+"-error", vm.From.Error)
+			@fieldError(vm.To.ID+"-error", vm.To.Error)
+			for _, lock := range vm.QuietLocks {
+				@Lock(lock)
+			}
+		}
+	}
+}
+
+// tick sends "false" without a tick, because a browser would send nothing.
+templ tick(t TickVM, may bool) {
+	if may && !t.Locked {
+		<input type="hidden" name={ t.Name } value="false"/>
+	}
+	<input type="checkbox" name={ t.Name } value="true" aria-label={ t.Label } checked?={ t.On } disabled?={ t.Locked || !may }/>
+}
+
+// timeField has a label that is in sight only for the first of the two times.
+templ timeField(s SelectVM, may, labelled bool) {
+	if labelled {
+		@ui.FieldInline(s.Label, "") {
+			@timeSelect(s, may, "")
+		}
+	} else {
+		@timeSelect(s, may, s.Label)
+	}
+}
+
+templ timeSelect(s SelectVM, may bool, label string) {
+	<select
+		id={ s.ID }
+		class="control-36 settings-time"
+		name={ s.Name }
+		disabled?={ s.Locked || !may }
+		if label != "" {
+			aria-label={ label }
+		}
+		if s.Error != "" {
+			aria-invalid="true"
+			aria-describedby={ s.ID + "-error" }
+		}
+	>
+		for _, o := range s.Options {
+			<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+		}
+	</select>
+}

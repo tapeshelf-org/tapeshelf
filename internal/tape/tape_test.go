@@ -37,6 +37,18 @@ func TestGenerationCompatibility(t *testing.T) {
 	}
 }
 
+func TestGenerations(t *testing.T) {
+	if len(Generations) != len(native) {
+		t.Errorf("Generations has %d entries, and native %d", len(Generations), len(native))
+	}
+	for i, g := range Generations {
+		capacity, speed := g.Native()
+		if capacity == 0 || speed == 0 || !g.Writes(g) || g != Generations[0]+Generation(i) {
+			t.Errorf("%s is not the next generation that a drive can write, or its size is not known", g)
+		}
+	}
+}
+
 func TestGenerationString(t *testing.T) {
 	if got := Generation(5).String() + " " + Generation(0).String(); got != "lto5 unknown" {
 		t.Errorf("got %q", got)

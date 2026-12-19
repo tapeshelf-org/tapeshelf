@@ -72,7 +72,8 @@ func newRoutes(t *testing.T, sim *simulator.Simulator) *Mux {
 	return Routes(log, withTapes(t, app.New(log, st, registry, jobs, app.Versions{}), st, bus), bus, sim)
 }
 
-// withTapes gives an application its tapes, of which there are none, and its labels.
+// withTapes gives an application its settings, its tapes, of which there are none, and
+// its labels.
 func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.App {
 	t.Helper()
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
@@ -83,6 +84,7 @@ func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.UseSettings(current)
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)
 	a.UseLabels(printing.New(st, bus, tapes, current))
@@ -346,7 +348,7 @@ func testPagesStayCurrent(t *testing.T, mux *Mux) {
 	}
 }
 
-var action = regexp.MustCompile(`hx-(action|get|post|put|delete)="([^"]+)"(?: hx-method="(\w+)")?`)
+var action = regexp.MustCompile(`hx-(action|get|post|put|patch|delete)="([^"]+)"(?: hx-method="(\w+)")?`)
 
 // TestButtonsThatAreAllowed opens every page for somebody who may only read. What is
 // left on it must work for this caller. For the owner, every button leads to a route.

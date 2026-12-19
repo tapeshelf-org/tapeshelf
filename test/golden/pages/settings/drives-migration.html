@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Drives · Settings · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=settings-drives-list,settings-drives-tapes,settings-drives-summary,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings" aria-current="page">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Settings</h1>
+          <p id="settings-drives-summary">2 drives · a new drive waits for your decision</p>
+          <div id="settings-drives-summary-error" class="error action-error" role="alert"></div>
+        </div>
+        <a class="btn btn--40" href="/migration">What if I buy another drive…</a>
+      </header>
+      <nav class="tabs" aria-label="Settings">
+        <a class="tab" href="/settings/drives" aria-current="page">Drives</a>
+        <a class="tab" href="/settings/notifications">Notifications</a>
+        <a class="tab" href="/settings/access">Access &amp; API</a>
+        <a class="tab" href="/settings/catalog">Catalog &amp; previews</a>
+      </nav>
+      <section id="settings-drives-list" class="settings-drives" aria-label="Drives">
+        <article id="settings-drives-list-HU10427XJK" aria-label="HP Ultrium 3000">
+          <div class="box box--raised">
+            <div class="row">
+              <code class="settings-generation">LTO-5</code>
+              <div class="grow">
+                <h2>HP Ultrium 3000</h2>
+                <p class="caption">
+                  Serial&#32;
+                  <code>HU10427XJK</code>
+                </p>
+              </div>
+              <span class="pill pill--info">Writing · T008, job #57</span>
+            </div>
+            <dl class="settings-facts">
+              <div>
+                <dt>Device</dt>
+                <dd>
+                  <code>/dev/nst0</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Firmware</dt>
+                <dd>Z51U</dd>
+              </div>
+              <div>
+                <dt>Power-on hours</dt>
+                <dd>1,320</dd>
+              </div>
+              <div>
+                <dt>Tape loads</dt>
+                <dd>3,412</dd>
+              </div>
+              <div>
+                <dt>Last cleaning</dt>
+                <dd>41 days ago</dd>
+              </div>
+              <div>
+                <dt>TapeAlert</dt>
+                <dd>none</dd>
+              </div>
+              <div>
+                <dt>Tapes it wrote</dt>
+                <dd>11 of 11</dd>
+              </div>
+              <div>
+                <dt>Read errors, 90 days</dt>
+                <dd>0 corrected</dd>
+              </div>
+            </dl>
+            <form id="settings-drives-list-HU10427XJK-role" class="row row--end" hx-patch="/drives/HU10427XJK" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop">
+              <input type="hidden" name="version" value="1">
+              <div class="grow">
+                <label class="field">
+                  Role
+                  <select name="role">
+                    <option value="all" selected>Write everything</option>
+                    <option value="new_volumes">Write new volumes</option>
+                    <option value="read_only">Read only</option>
+                  </select>
+                </label>
+              </div>
+              <button class="btn btn--40" type="submit">Save</button>
+            </form>&#32;
+          </div>
+        </article>
+        <article id="settings-drives-list-CZ17HK2041" aria-label="HP Ultrium 15000">
+          <div class="box box--raised">
+            <div class="row">
+              <code class="settings-generation">LTO-7</code>
+              <div class="grow">
+                <h2>HP Ultrium 15000</h2>
+                <p class="caption">
+                  Serial&#32;
+                  <code>CZ17HK2041</code>
+                </p>
+              </div>
+              <span class="pill pill--violet">New</span>
+            </div>
+            <dl class="settings-facts">
+              <div>
+                <dt>Device</dt>
+                <dd>
+                  <code>/dev/nst1</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Firmware</dt>
+                <dd>J5SW</dd>
+              </div>
+              <div>
+                <dt>Power-on hours</dt>
+                <dd>318 (used)</dd>
+              </div>
+              <div>
+                <dt>Tape loads</dt>
+                <dd>402</dd>
+              </div>
+              <div>
+                <dt>Last cleaning</dt>
+                <dd>never seen</dd>
+              </div>
+              <div>
+                <dt>TapeAlert</dt>
+                <dd>none</dd>
+              </div>
+              <div>
+                <dt>Tapes it wrote</dt>
+                <dd>0</dd>
+              </div>
+              <div>
+                <dt>Max speed</dt>
+                <dd>300 MB/s</dd>
+              </div>
+            </dl>
+            <div class="box box--info">
+              <p>
+                This drive is new. It gets no jobs until you decide what it is for.&#32;
+                <a href="/migration">See what changes</a>
+              </p>
+              <div class="row">
+                <button type="button" id="settings-drives-list:post:/drives/CZ17HK2041/adopt:add" class="btn" hx-action="/drives/CZ17HK2041/adopt" hx-method="post" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;add&#34;}" aria-label="Keep both drives, Ultrium 15000">Keep both drives</button>
+                <button type="button" id="settings-drives-list:post:/drives/CZ17HK2041/adopt:replace" class="btn" hx-action="/drives/CZ17HK2041/adopt" hx-method="post" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;replace&#34;}" aria-label="It replaces the old drive, Ultrium 15000">It replaces the old drive</button>
+              </div>
+            </div>&#32;
+          </div>
+        </article>
+      </section>
+      <div id="settings-drives-list-error" class="error action-error" role="alert"></div>
+      <div class="two two--equal">
+        <div>
+          <section id="settings-drives-tapes" aria-label="Which tapes each drive can use">
+            <div class="box box--flush">
+              <div class="box-part">
+                <div>
+                  <h2>Which tapes each drive can use</h2>
+                  <p class="caption">All 11 of your tapes are LTO-5 (highlighted).</p>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="table table--compact" aria-label="Which tapes each drive can use">
+                  <thead>
+                    <tr>
+                      <th scope="col">Tape</th>
+                      <th scope="col">LTO-5 drive</th>
+                      <th scope="col">LTO-7 drive</th>
+                    </tr>
+                  </thead>&#32;
+                  <tbody>
+                    <tr aria-current="true">
+                      <th scope="row" class="nowrap">LTO-5 · 1.50 TB</th>
+                      <td>
+                        <b class="text-ok">read + write</b>
+                      </td>
+                      <td>
+                        <b class="text-info">read only</b>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="nowrap">LTO-6 · 2.50 TB</th>
+                      <td>
+                        <span class="muted" aria-hidden="true">–</span>&#32;
+                        <span class="visually-hidden">cannot be used</span>
+                      </td>
+                      <td>
+                        <b class="text-ok">read + write</b>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="nowrap">LTO-7 · 6.00 TB</th>
+                      <td>
+                        <span class="muted" aria-hidden="true">–</span>&#32;
+                        <span class="visually-hidden">cannot be used</span>
+                      </td>
+                      <td>
+                        <b class="text-ok">read + write</b>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="nowrap">LTO-8 · 12.0 TB</th>
+                      <td>
+                        <span class="muted" aria-hidden="true">–</span>&#32;
+                        <span class="visually-hidden">cannot be used</span>
+                      </td>
+                      <td>
+                        <span class="muted" aria-hidden="true">–</span>&#32;
+                        <span class="visually-hidden">cannot be used</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="nowrap">LTO-9 · 18.0 TB</th>
+                      <td>
+                        <span class="muted" aria-hidden="true">–</span>&#32;
+                        <span class="visually-hidden">cannot be used</span>
+                      </td>
+                      <td>
+                        <span class="muted" aria-hidden="true">–</span>&#32;
+                        <span class="visually-hidden">cannot be used</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>&#32;
+              <div class="box-part">
+                <p class="hint">An LTO-8 drive does not read LTO-5 tapes. Before you ever move past LTO-7, they need to be copied.</p>
+              </div>
+            </div>
+          </section>
+          <div id="settings-drives-tapes-error" class="error action-error" role="alert"></div>
+        </div>
+        <div>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>New drives without a restart</h2>
+              </div>
+            </div>
+            <p class="small">
+              With a single&#32;
+              <code>/dev/nst0</code>
+              &#32;line in compose.yml the container sees only that drive. Pass on all tape devices instead, and tapeshelf notices a new or swapped drive by itself.
+            </p>
+            <div class="settings-copy">
+              <pre class="code">    volumes:
+      - /dev:/dev
+    device_cgroup_rules:
+      - &#34;c 9:* rmw&#34;     # st / nst tape devices
+      - &#34;c 21:* rmw&#34;    # sg, for LTFS and drive logs</pre>
+              <div class="row">
+                <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
+                <span class="hint" role="status"></span>
+              </div>
+            </div>
+            <p class="hint">Drives are matched by serial number, so it does not matter when a drive gets another device name after a reboot.</p>
+          </div>
+        </div>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

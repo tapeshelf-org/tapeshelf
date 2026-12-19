@@ -190,7 +190,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant, and a demo of live updates; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the shells: the sidebar, the wizard for setup and recovery, and `LightShell` without scripts for a phone |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, and `tapecase` for the code on the case of a tape |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `settings` with the frame and the tabs that all of its pages share, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, and `tapecase` for the code on the case of a tape |
 | `internal/web/render` | writes pages, fragments and the messages of errors as responses |
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
@@ -217,7 +217,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/notify` | also quiet hours and the weekly summary |
-| `internal/web/...` | the areas `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
+| `internal/web/...` | the areas `collections`, `tapes`, `files`, `photos`, `labels`, `setup` and `recovery` in `pages/` |
 | `test/` | `vm/` (mhvtl) |
 
 ### Import directions
@@ -1004,6 +1004,7 @@ An update from the server, in the event stream. Only `internal/web/sse` writes t
 - A button of `type="button"` inside a form sends the fields of the form, but not its own `name` and `value`; that is why `ActionBtn` has `Name` and `Value`. `DELETE` and `GET` do not send the form.
 - htmx compiles JavaScript from `hx-on…`, from conditions such as `click[ctrlKey]` in `hx-trigger`, and from values that begin with `js:`. A content security policy forbids that, so do not use them: put an event listener into `app.js`. Everything else works under `default-src 'self'`, which the browser tests set.
 - `app.js` has all of our own JavaScript. It is small on purpose; there is no build step.
+- `settings.Copyable` shows an example for compose.yml with a button that copies it. It works without HTTPS too, where browsers have no `navigator.clipboard`.
 
 Habits of htmx 2 that are wrong now:
 

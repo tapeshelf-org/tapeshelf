@@ -110,6 +110,26 @@ document.addEventListener("click", (e) => {
 	}
 }, true);
 
+// A button that copies the text above it. The clipboard exists only for a page over HTTPS
+// or from the same computer, and most NAS have neither. The old command still works there.
+// If that fails too, the text is selected, and the user presses the keys.
+document.addEventListener("click", async (e) => {
+	const button = e.target.closest("[data-copy]");
+	if (!button) return;
+	const text = button.closest(".settings-copy").querySelector("pre");
+	const done = async () => {
+		if (navigator.clipboard) {
+			try {
+				await navigator.clipboard.writeText(text.textContent);
+				return true;
+			} catch { /* not allowed, so try the other way */ }
+		}
+		getSelection().selectAllChildren(text);
+		return document.execCommand("copy");
+	};
+	button.nextElementSibling.textContent = (await done()) ? button.dataset.copied : button.dataset.selected;
+});
+
 // ui.SortableList. Sortable fires the event "end" on the list, which sends the
 // new order. Until then, live updates leave the list alone. The fallback mode
 // works in the same way with a mouse and a finger.

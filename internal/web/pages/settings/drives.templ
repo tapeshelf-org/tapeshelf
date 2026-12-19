@@ -1,0 +1,225 @@
+package settings
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+templ DrivesPage(vm DrivesPageVM) {
+	@Frame(vm.Frame) {
+		@vm.Drives
+		@ui.Two(ui.RatioEqual) {
+			<div>
+				@vm.Tapes
+			</div>
+			<div>
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.SettingsHotplug, "")
+					<p class="small">{ copy.SettingsHotplugWith }<code>{ vm.Device }</code>{ copy.SettingsHotplugLine }</p>
+					@Copyable(copy.SettingsHotplugCompose)
+					<p class="hint">{ copy.SettingsHotplugSerial }</p>
+				}
+			</div>
+		}
+	}
+}
+
+// Summary says how many drives there are.
+templ Summary(text string) {
+	<p id="settings-drives-summary">{ text }</p>
+}
+
+templ DriveList(vm DriveListVM) {
+	<section id="settings-drives-list" class="settings-drives" aria-label={ copy.SettingsDrives }>
+		for _, c := range vm.Cards {
+			@driveCard(c)
+		}
+		if len(vm.Cards) == 0 {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.H2(copy.SettingsDrivesNone, "")
+				<p class="small">{ copy.SettingsDrivesHow }</p>
+			}
+		}
+	</section>
+}
+
+templ driveCard(c DriveCardVM) {
+	<article id={ c.ID } aria-label={ c.Name }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+			<div class="row">
+				<code class="settings-generation">{ c.Generation }</code>
+				<div class="grow">
+					<h2>{ c.Name }</h2>
+					<p class="caption">{ copy.SettingsDriveSerial } <code>{ c.Serial }</code></p>
+				</div>
+				@ui.Pill(c.State, c.Tone)
+			</div>
+			<dl class="settings-facts">
+				for _, f := range c.Facts {
+					<div>
+						<dt>{ f.Label }</dt>
+						<dd
+							if f.Bad {
+								class="text-bad"
+							}
+						>
+							if f.Code {
+								<code>{ f.Value }</code>
+							} else {
+								{ f.Value }
+							}
+						</dd>
+					</div>
+				}
+			</dl>
+			if c.New {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+					<p>{ copy.SettingsDriveIsNew } <a href={ c.ChangesURL }>{ copy.SettingsDriveChanges }</a></p>
+					<div class="row">
+						for _, a := range c.Decide {
+							@ui.ActionBtn(a)
+						}
+					</div>
+				}
+			} else if ui.May(ctx, "PATCH", c.Role.URL) {
+				@roleForm(c.Role)
+			} else {
+				<p class="small">{ copy.SettingsDriveRole }: { c.Role.Current }</p>
+			}
+			if c.Gone {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+					<p class="small">{ copy.SettingsDriveGone }</p>
+				}
+			}
+			if c.Check != nil {
+				@driveCheck(*c.Check)
+			}
+			if c.Clean {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+					<p class="small">{ copy.SettingsDriveClean }<b>{ copy.SettingsDriveCartridge }</b>{ copy.SettingsDriveCleanAfter }</p>
+				}
+			}
+			if c.Expired {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+					<p class="small">{ copy.SettingsDriveExpired }</p>
+				}
+			}
+		}
+	</article>
+}
+
+templ roleForm(r RoleVM) {
+	<form id={ r.ID } class="row row--end" hx-patch={ r.URL } hx-target={ r.Target } hx-swap="outerMorph" hx-sync="drop">
+		<input type="hidden" name="version" value={ r.Version }/>
+		<div class="grow">
+			@ui.Field(copy.SettingsDriveRole, "") {
+				<select name="role">
+					for _, o := range r.Options {
+						<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+					}
+				</select>
+			}
+		</div>
+		@ui.Btn(ui.BtnProps{Label: copy.SettingsSave, Submit: true, Size: ui.Size40})
+	</form>
+}
+
+templ driveCheck(c CheckVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+		<div class="row">
+			<b class="grow">{ copy.SettingsDriveCheck }</b>
+			<span class="caption">{ c.Reads }</span>
+		</div>
+		if !c.Done {
+			@ui.Bar(c.Pct, c.BarLabel, ui.FillBlue)
+		}
+		<p class="small">
+			if c.Before != "" {
+				{ c.Before } ·
+			}
+			for i, t := range c.Tapes {
+				if i > 0 {
+					·
+				}
+				{ t.Text }
+				if t.OK {
+					<b class="text-ok">✓</b>
+				} else {
+					<b class="text-bad">✗</b>
+				}
+			}
+			if c.Next != "" {
+				if len(c.Tapes) > 0 {
+					·
+				}
+				{ c.Next }.
+			}
+			if !c.Done {
+				{ copy.SettingsDriveCheckOnce }
+			} else if c.Bad == "" {
+				· { copy.SettingsDriveCheckDone }
+			}
+		</p>
+		if c.Bad != "" {
+			<p class="small text-bad">{ c.Bad }</p>
+		}
+	}
+}
+
+// TapeTable says which tapes each drive can use. The rows of the tapes that the library
+// has are highlighted, and the caption names them.
+templ TapeTable(vm TapeTableVM) {
+	<section id="settings-drives-tapes" aria-label={ copy.SettingsTapes }>
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				<div>
+					<h2>{ copy.SettingsTapes }</h2>
+					<p class="caption">{ vm.Caption }</p>
+				</div>
+				if len(vm.Drives) == 0 {
+					<p class="small">{ copy.SettingsTapesNoDrive }</p>
+				}
+			}
+			if len(vm.Drives) > 0 {
+				@ui.Table(ui.TableProps{Label: copy.SettingsTapes, Compact: true}) {
+					<thead>
+						<tr>
+							<th scope="col">{ copy.SettingsTapesTape }</th>
+							for _, d := range vm.Drives {
+								<th scope="col">{ d }</th>
+							}
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range vm.Rows {
+							<tr
+								if row.Yours {
+									aria-current="true"
+								}
+							>
+								<th scope="row" class="nowrap">{ row.Label }</th>
+								for _, u := range row.Uses {
+									<td>
+										if u.Writes {
+											<b class="text-ok">{ u.Text }</b>
+										} else if u.Reads {
+											<b class="text-info">{ u.Text }</b>
+										} else {
+											<span class="muted" aria-hidden="true">{ u.Text }</span>
+											<span class="visually-hidden">{ copy.SettingsTapesUnusable }</span>
+										}
+									</td>
+								}
+							</tr>
+						}
+					</tbody>
+				}
+			}
+			if vm.Limit != "" {
+				@ui.BoxPart() {
+					<p class="hint">{ vm.Limit }</p>
+				}
+			}
+		}
+	</section>
+}

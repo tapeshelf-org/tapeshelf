@@ -10,6 +10,10 @@ type Generation int
 // LTFS needs.
 const firstLTFS Generation = 5
 
+// Generations has every generation whose tapes tapeshelf can use, the oldest first.
+// Native knows all of them.
+var Generations = []Generation{firstLTFS, 6, 7, 8, 9}
+
 // String returns the form that the API uses, such as "lto5".
 func (g Generation) String() string {
 	if g <= 0 {
