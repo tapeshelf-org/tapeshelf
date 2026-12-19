@@ -4,8 +4,7 @@ package copy
 const (
 	DataIntro        = "Everything on tape belongs to a collection: a few folders from"
 	DataIntroEnd     = "that share their own tapes and one way of writing."
-	DataIntroSuggest = "We suggested collections from the scan. Rename them, move folders between them, or make new ones."
-	DataIntroMake    = "Make one for each kind of thing that you want to keep. Everything that you change here is saved at once."
+	DataIntroSuggest = "We suggest collections from the scan, and nothing happens before you add one. Rename them, move folders between them, or make new ones."
 	DataNext         = "Next: plan"
 
 	DataScan         = "Scan"
@@ -46,8 +45,6 @@ const (
 	DataItemFillI = "When the next item doesn't fit, smaller items of the same collection fill the gap. Only a single file bigger than a whole tape is ever split."
 	DataItemPacks = "Packs"
 	DataItemPackI = "are plain tar, not compressed. The manifest keeps where each file starts, so one file is restored by reading just its bytes, not the whole pack."
-	DataSuggest   = "How we suggest"
-	DataSuggestIs = "Only names, sizes and dates are read. Old files that never change while new ones arrive: Archive. Most files touched in recent months: Snapshot. Folders where nothing stays longer than a few months: leave out. The type of a file alone never decides."
 )
 
 func DataMounts(mounts, files string) string  { return mounts + ", " + files }
@@ -80,43 +77,6 @@ func DataUndecided(count string, one bool) string {
 	}
 	return count + " folders still undecided"
 }
-
-// DataWhy says why a collection was suggested. reason is an app.SuggestionReason. items is
-// for growing items, and like is the name of another collection.
-func DataWhy(reason, items string, like string) string {
-	switch reason {
-	case "growing_items":
-		return items + " added this year, none of the old ones changed."
-	case "like_another":
-		return "same pattern as " + like + "."
-	case "small_files":
-		return "many small files, only added. Packing them keeps the tape streaming and the LTFS index small."
-	case "new_folders":
-		return "a new folder each month, old ones untouched. Most files are images."
-	case "often_changed":
-		return "files change every week. All folders are frozen at the same moment."
-	}
-	return ""
-}
-
-// DataFolderIs says what the files of a folder look like.
-func DataFolderIs(reason string) string {
-	switch reason {
-	case "short_lived":
-		return "New files every week, almost none older than 3 months."
-	case "quiet":
-		return "Nothing has changed for almost 2 years."
-	case "partly_changing":
-		return "Half of it has not changed for years, and the rest changes monthly."
-	}
-	return ""
-}
-
-// The guess for a folder.
-const DataGuessLeaveOut = "Our guess: leave it out."
-
-func DataGuessTo(collection string) string { return "Our guess: " + collection + "." }
-func DataGuessNew(kind string) string      { return "Our guess: a new collection, " + kind + "." }
 
 // The dialog that adds a folder.
 const (

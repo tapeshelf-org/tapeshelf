@@ -292,8 +292,8 @@ func TestEveryMethodWorksInEveryScenario(t *testing.T) {
 
 // actions are the verbs with which the methods of app.App begin that change something.
 var actions = []string{
-	"Add", "Arrive", "BackUp", "Cancel", "Change", "Check", "Choose", "Confirm", "Create", "Delete", "Edit", "Eject", "Find", "Mark", "Move", "Pack", "Pause", "Print", "Queue",
-	"Remove", "Replace", "Resume", "Revoke", "RunJob", "Set", "Skip", "Snooze", "Start", "Stop", "Test", "Update",
+	"Accept", "Add", "Arrive", "BackUp", "Cancel", "Change", "Check", "Choose", "Confirm", "Create", "Delete", "Edit", "Eject", "Find", "Mark", "Move", "Pack", "Pause", "Print", "Queue",
+	"Remove", "Replace", "Resume", "Revoke", "RunJob", "Set", "Skip", "Snooze", "Start", "Stop", "Test", "Undo", "Update",
 }
 
 // notActions begin with such a verb and only answer a question.

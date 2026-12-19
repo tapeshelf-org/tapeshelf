@@ -5,14 +5,13 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/itemchoice"
 )
 
 // The real application can do everything on these pages, so they need no placeholder.
 var (
+	_ collections.App         = (*app.App)(nil)
 	_ collections.SettingsApp = (*app.App)(nil)
 	_ collections.ChangesApp  = (*app.App)(nil)
 	_ itemchoice.App          = (*app.App)(nil)
@@ -40,9 +39,6 @@ func collectionScreens(s *site) {
 		s.mux.HandleFunc("GET /collections/new", access.Read, h.NewPage)
 		s.mux.HandleFunc("POST /collections", access.Manage, h.Create)
 		addFolder, preview = h.AddFolder, h.Preview
-	} else {
-		s.mux.HandleFunc("GET /collections", access.Read, s.soon.Section(layout.Collections, copy.Collections))
-		s.mux.HandleFunc("GET /collections/new", access.Read, s.soon.Section(layout.Collections, copy.CollectionNew))
 	}
 	s.mux.HandleFunc("POST /collections/{id}/folders", access.Manage, addFolder)
 	s.mux.HandleFunc("POST /collections/preview", access.Read, preview)

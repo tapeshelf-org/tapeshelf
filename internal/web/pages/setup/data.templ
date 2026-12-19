@@ -14,11 +14,7 @@ templ DataPage(vm DataPageVM) {
 		@intro(copy.SetupData) {
 			<p>
 				{ copy.DataIntro } <code>{ copy.SetupStorageRoot }</code> { copy.DataIntroEnd }
-				if vm.Suggested {
-					{ copy.DataIntroSuggest }
-				} else {
-					{ copy.DataIntroMake }
-				}
+				{ copy.DataIntroSuggest }
 			</p>
 		}
 		@vm.Scan
@@ -69,11 +65,15 @@ templ dataHelp(vm DataPageVM) {
 		<p class="small"><b>{ copy.DataItemFill }</b> { copy.DataItemFillI }</p>
 		<p class="small"><b>{ copy.DataItemPacks }</b> { copy.DataItemPackI }</p>
 	}
-	if vm.Suggested {
-		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
-			@ui.H2(copy.DataSuggest, "")
-			<p class="small">{ copy.DataSuggestIs }</p>
-		}
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.SuggestHow, "")
+		<p class="small">{ copy.SuggestHowAll }</p>
+		<ul class="list small">
+			for _, rule := range copy.SuggestRules {
+				<li>{ rule.Seen }: <b>{ rule.Then }</b></li>
+			}
+		</ul>
+		<p class="hint">{ copy.SuggestHowNot }</p>
 	}
 }
 
@@ -131,13 +131,22 @@ templ DataCollections(vm DataCollectionsVM) {
 				@ui.DialogBtn(vm.New)
 			}
 		}
-		if len(vm.Cards) == 0 {
+		if len(vm.Cards) == 0 && len(vm.Suggested) == 0 {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxDashed}) {
 				<p><b>{ copy.DataNone }</b> { copy.DataNoneHow }</p>
 			}
 		}
 		for _, c := range vm.Cards {
 			@collections.Quick(c)
+		}
+		if len(vm.Suggested) > 0 {
+			@ui.H2(vm.SuggestedTitle, vm.SuggestedCount)
+		}
+		if vm.Note != "" {
+			<p class="hint">{ vm.Note }</p>
+		}
+		for _, s := range vm.Suggested {
+			@collections.Suggestion(s)
 		}
 	</section>
 }

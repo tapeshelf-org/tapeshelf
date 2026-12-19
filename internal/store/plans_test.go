@@ -111,6 +111,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListAllFolders":          {},
 		"DeleteFolder":            {byID},
 		"ListExclusions":          {},
+		"ListAcceptedSuggestions": {},
 		"DeleteExclusions":        {},
 		"ListFolders":             {"folders_by_collection (collection_id=?)"},
 		"SetFolderScan":           {byID},

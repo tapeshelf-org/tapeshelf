@@ -499,3 +499,9 @@ DELETE FROM folder_stats WHERE parent = ? AND name = ?;
 SELECT t.tape_id, t.files FROM collections
     CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
     CROSS JOIN dir_tapes t ON t.dir_id = d.id;
+
+-- name: ListAcceptedSuggestions :many
+SELECT * FROM accepted_suggestions ORDER BY collection_id;
+
+-- name: AddAcceptedSuggestion :exec
+INSERT INTO accepted_suggestions (collection_id, suggestion, details) VALUES (?, ?, ?);

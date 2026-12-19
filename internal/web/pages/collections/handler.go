@@ -26,13 +26,14 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
-// App is what the two pages need. app.App has everything except UnassignedFolders.
+// App is what the two pages need.
 type App interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	ItemChoices(ctx context.Context) (map[string]app.ItemChoice, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Scan(ctx context.Context) (scan.Status, error)
 	UnassignedFolders(ctx context.Context) ([]app.UnassignedFolder, error)
+	Suggestions(ctx context.Context) (*collection.Suggestions, error)
 	Exclusions(ctx context.Context) ([]string, error)
 	StorageTree(ctx context.Context, path string) ([]storage.Node, error)
 
@@ -62,7 +63,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	// The progress of a job comes every second, and this list is long. So it says that a
 	// job writes, and Jobs says how far it is.
 	live.Add(listID, access.Read, h.list, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.ScanDone{})
-	live.Add(undecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{})
+	live.Add(undecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
 	live.Add(newID, access.Read, h.newForm)
 	return h
 }
@@ -127,7 +128,15 @@ func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Undecided(newUndecided(folders, all, excluded)), nil
+	s, err := h.app.Suggestions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	vm := newUndecided(folders, all, excluded)
+	for i := range vm.Rows {
+		vm.Rows[i].Guess = Guess(vm.Rows[i].Path, s, all)
+	}
+	return Undecided(vm), nil
 }
 
 func (h *Handler) newForm(ctx context.Context) (templ.Component, error) {

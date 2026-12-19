@@ -181,7 +181,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape; the lists of files and the search. `catalogtest/` fills a catalog with realistic files. See "Catalog" and "Lists and search" |
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
-| `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack. It has no tables. See "Who a folder belongs to" and "Items and packs" |
+| `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
 | `internal/slug` | makes the ids of collections and places from their names |
@@ -581,7 +581,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search` and `add_item_choice`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice` and `add_accepted_suggestions`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -746,7 +746,7 @@ err = folder.Check(ctx)
 
 - **What follows a scan** subscribes to `events.ScanDone`. `scan_id` of a file is the scan that found its last change, so `files.scan_id = scans.id` finds what is new, changed, back or gone. Files of which only the hash was filled in later do not count.
 - **What changed** is `Collections.Changes` and `Collections.ChangedFiles`. `docs/product.md`, "What changed", says what counts: what no tape has, and what moved or went since a tape of the collection was written. Every file that is gone is in `files_gone`, an index by scan, and triggers keep `gone_totals`. So both the sums and the pages are quick, however many files there are. A job that writes files of the NAS must call `library.Tx.Written`, or the count begins too early.
-- **Folders outside of collections** have no files in the catalog. `catalog.FolderStats` has their totals by age, size and extension, down to the third level. Suggestions are made from that.
+- **Folders outside of collections** have no files in the catalog. `catalog.FolderStats` has their totals by age, size and extension, down to the third level. Suggestions are made from that, anew for every request: `internal/collection/guess.go` has the rules and `suggestions.go` what follows. A new rule needs a `Reason`, its place in `rules`, cases in `TestRules`, a text in `internal/web/copy/suggestions.go`, a value in `openapi.yaml` and a line in `docs/product.md`.
 - **The hash of a new file** can be missing for a while (`File.SHA256` is nil), and on a cloud mount for good. Whoever reads the file anyway records its hash: `RecordWritten` does.
 - **A folder without any file** is judged in `internal/scan/emptied.go`, and only there. `catalog.Unsaved` says what no tape has, also of items that are kept for later, because they would be lost as well.
 - **The disk belongs to jobs.** The scanner asks `App.JobWithFiles` every two seconds, so a job need not tell it anything.

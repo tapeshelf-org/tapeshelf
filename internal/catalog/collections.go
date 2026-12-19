@@ -321,3 +321,25 @@ func (c *Catalog) AddSource(ctx context.Context, collection int64, path string, 
 	})
 	return id, err
 }
+
+// Accepted is a collection that came from a suggestion.
+type Accepted struct {
+	Collection int64
+	Suggestion string // its id
+	Details    string // a JSON object that the catalog does not look into
+}
+
+// Accepted returns the collections that came from a suggestion, the oldest first.
+func (t Tx) Accepted() ([]Accepted, error) {
+	rows, err := t.q.ListAcceptedSuggestions(t.ctx)
+	all := make([]Accepted, len(rows))
+	for i, r := range rows {
+		all[i] = Accepted{r.CollectionID, r.Suggestion, r.Details}
+	}
+	return all, err
+}
+
+// Accept remembers from which suggestion a collection came. Delete forgets it.
+func (t Tx) Accept(a Accepted) error {
+	return t.q.AddAcceptedSuggestion(t.ctx, gen.AddAcceptedSuggestionParams{CollectionID: a.Collection, Suggestion: a.Suggestion, Details: a.Details})
+}

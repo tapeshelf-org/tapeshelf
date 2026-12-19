@@ -29,8 +29,9 @@ var inCopies = map[string]string{
 	"volumes": "the tape registry", "tapes": "the tape registry; without it, a number could be used twice",
 	"items": "the catalog", "contents": "the catalog", "files": "the catalog", "past_versions": "the catalog",
 	"packs": "the catalog", "pack_members": "the catalog", "tape_files": "the catalog", "dir_tapes": "the catalog",
-	"exclusions":    "a recovered catalog must not archive folders that the user has left out on purpose",
-	"total_changes": "it is always empty",
+	"exclusions":           "a recovered catalog must not archive folders that the user has left out on purpose",
+	"total_changes":        "it is always empty",
+	"accepted_suggestions": "they belong to the collections, and say nothing that their folders do not say",
 
 	"search": searchIndex, "search_data": searchIndex, "search_idx": searchIndex, "search_docsize": searchIndex, "search_config": searchIndex,
 	"search_progress": searchIndex,

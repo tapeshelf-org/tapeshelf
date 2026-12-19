@@ -407,8 +407,9 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | GET `/scan`, POST `/scan` | scan status; start a scan | `{include_cloud}` → `202` `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
 | POST `/scan/cancel` | end the scan that runs | → `202` `ScanStatus` | Q | SetupSources · Stop the scan |
 | POST `/scan/confirm-deleted` | the files of an empty folder were deleted on purpose | `{path, version}` → `202` `ScanStatus` | M | Problems · I deleted them |
-| GET `/setup/suggestions` | suggested collections | → `[]Suggestion` | R | SetupSources |
-| POST, DELETE `/setup/suggestions/{id}/accept` | accept, or undo | → `Collection` | A | SetupSources · Add, Undo |
+| GET `/setup/suggestions` | suggested collections, and a guess for each folder without one | → `[]Suggestion` | R | SetupSources, Collections |
+| POST `/setup/suggestions/{id}/accept` | create the collection as suggested | → `201` `Collection`, or `200` if it was accepted before | A | SetupSources · Add |
+| DELETE `/setup/suggestions/{id}/accept` | remove that collection again | none | A | SetupSources · Undo |
 | GET, PUT `/storage/exclusions` | folders left out on purpose; PUT replaces the whole list | `{paths}` → `{paths}` | R / M | SetupSources, Collections · Leave out |
 | GET `/plan` | first-archive plan | → `Plan` | R | SetupPlan, FirstDay |
 | PUT `/plan` | order and "Later" | `{order: [ids], later: [ids]}` → `Plan` | M | SetupPlan · drag, ↑ ↓, Later; FirstDay · Change the order |
@@ -419,6 +420,8 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 `PUT /plan` without `/api/v1` takes the form of the page. It has the field `item` for each collection, in the order in which they are shown, and `later` for each one that is ticked. An arrow also sends `move`, such as `up:ps5`. The order is the items that are not ticked, after the move. Every other collection of the plan is for later, because dragging sends only the list of the order.
 
 `POST /storage/mounts/check` answers at once with the mounts as they are, and then measures how fast each one can be read, one after the other. There is no Job, because a job belongs to a drive. Every change sends `setup.updated`; without the event stream, ask for `GET /storage/mounts` again until no `speed.state` is `waiting` or `measuring`. A second request starts nothing twice. While a job other than a drive test runs, the answer is `409 conflict` with `details.job`.
+
+A suggestion has the action `create`, `add`, `leave_out` or `none`, and only one that can be accepted has an `id`. The `id` stands for the name, the folders and the settings. If one of them would be another one now, accepting it is `409 conflict`, and nothing is created. Undo is `409 conflict` as soon as the collection has a tape or a job, or somebody has changed it. `docs/product.md`, "Suggestions", has the rules.
 
 In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one that does not exist or goes through a symbolic link is `not_found`, and one that cannot be read is `source_unreachable`.
 

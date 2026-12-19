@@ -11,6 +11,7 @@
 package collection
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -147,7 +148,7 @@ func (c *Collections) Create(ctx context.Context, set Changes, folders []NewFold
 	case set.Kind == nil:
 		return nil, fault.Invalid("kind", "is required.")
 	}
-	row := catalog.Collection{State: string(Active), Copies: 1, Version: 1, CreatedAt: time.Now()}
+	row := catalog.Collection{Copies: 1}
 	if err := apply(&row, set); err != nil {
 		return nil, err
 	}
@@ -155,29 +156,18 @@ func (c *Collections) Create(ctx context.Context, set Changes, folders []NewFold
 	if err != nil {
 		return nil, err
 	}
+	folders = slices.Clone(folders)
+	for i := range folders {
+		folders[i].Path = paths[i]
+	}
 	var others []string
 	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
 		s, err := c.load(ctx, q)
 		if err != nil {
 			return err
 		}
-		row.Slug = slug.Make(row.Name, "collection", func(id string) bool {
-			return slices.ContainsFunc(s.rows, func(other catalog.Collection) bool { return other.Slug == id })
-		})
-		if row.Colour == "" {
-			row.Colour = string(nextColour(s.rows))
-		}
-		if row.ID, err = s.tx.Add(row); err != nil {
+		if row, err = s.insert(row, set.CopyPlaces, folders); err != nil {
 			return err
-		}
-		s.rows = append(s.rows, row)
-		if _, err := s.setCopyPlaces(row, set.CopyPlaces); err != nil {
-			return err
-		}
-		for i, folder := range folders {
-			if _, err := s.add(row, paths[i], folder.IncludeSubfolders); err != nil {
-				return err
-			}
 		}
 		others = s.changed
 		result, err = s.view(row)
@@ -188,6 +178,32 @@ func (c *Collections) Create(ctx context.Context, set Changes, folders []NewFold
 	}
 	c.publish(append(others, row.Slug)...)
 	return result, c.withKinds(ctx, result.Folders)
+}
+
+// insert adds a collection with its folders, whose paths are as the catalog has them. It
+// fills in what row does not say.
+func (s *state) insert(row catalog.Collection, copyPlaces *[]string, folders []NewFolder) (_ catalog.Collection, err error) {
+	row.State, row.Copies = cmp.Or(row.State, string(Active)), max(row.Copies, 1)
+	row.Version, row.CreatedAt = 1, time.Now()
+	row.Slug = slug.Make(row.Name, "collection", func(id string) bool {
+		return slices.ContainsFunc(s.rows, func(other catalog.Collection) bool { return other.Slug == id })
+	})
+	if row.Colour == "" {
+		row.Colour = string(nextColour(s.rows))
+	}
+	if row.ID, err = s.tx.Add(row); err != nil {
+		return row, err
+	}
+	s.rows = append(s.rows, row)
+	if _, err := s.setCopyPlaces(row, copyPlaces); err != nil {
+		return row, err
+	}
+	for _, folder := range folders {
+		if _, err := s.add(row, folder.Path, folder.IncludeSubfolders); err != nil {
+			return row, err
+		}
+	}
+	return row, nil
 }
 
 // nextColour returns the colour of a new collection: the one that the fewest

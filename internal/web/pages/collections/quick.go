@@ -39,6 +39,7 @@ type QuickVM struct {
 	// What the page adds.
 	AddFolder   ui.DialogBtnProps
 	Origin, Why string
+	Undo        *ui.Action // of a suggestion
 }
 
 // InsideVM is a folder within one of the collection that is not a part of it.

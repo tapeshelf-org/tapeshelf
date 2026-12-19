@@ -4,7 +4,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/setup"
 )
 
@@ -29,13 +28,8 @@ func setupScreens(s *site) {
 		s.mux.HandleFunc("GET /setup/data/folders/chosen", access.Read, h.FolderChosen)
 		s.mux.HandleFunc("POST /scan", access.Queue, h.StartScan)
 		s.mux.HandleFunc("POST /scan/cancel", access.Queue, h.CancelScan)
-
-		// The pages about collections have these two as well, but app.App cannot do
-		// everything that those need. Where they exist, their handlers answer.
-		if _, all := s.app.(collections.App); !all {
-			s.mux.HandleFunc("PUT /storage/exclusions", access.Manage, h.LeaveOut)
-			s.mux.HandleFunc("POST /collections", access.Manage, h.Create)
-		}
+		s.mux.HandleFunc("POST /setup/suggestions/{id}/accept", access.Admin, h.Accept)
+		s.mux.HandleFunc("DELETE /setup/suggestions/{id}/accept", access.Admin, h.Undo)
 	}
 
 	if a, ok := appFor[setup.App](s); ok {

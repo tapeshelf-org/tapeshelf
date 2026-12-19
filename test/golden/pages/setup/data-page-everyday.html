@@ -39,7 +39,7 @@
           <p>
             Everything on tape belongs to a collection: a few folders from&#32;
             <code>/storage</code>
-            &#32;that share their own tapes and one way of writing. Make one for each kind of thing that you want to keep. Everything that you change here is saved at once.
+            &#32;that share their own tapes and one way of writing. We suggest collections from the scan, and nothing happens before you add one. Rename them, move folders between them, or make new ones.
           </p>
         </div>
       </header>
@@ -945,6 +945,7 @@
                         <b>/storage/home/mikolaj/Downloads</b>
                       </code>&#32;
                       <span class="caption">620 GB · 9,412 files</span>&#32;
+                      <div class="hint">95 % of the files are newer than 3 months, so hardly anything stays here. Our guess: leave it out.</div>
                     </div>
                     <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/mikolaj/Downloads">Add to collection…</a>
                     <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/mikolaj/Downloads" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}" aria-label="Leave out, /storage/home/mikolaj/Downloads">Leave out</button>
@@ -955,6 +956,7 @@
                         <b>/storage/cloud</b>
                       </code>&#32;
                       <span class="caption">310 GB · 5,827 files</span>&#32;
+                      <div class="hint">The sizes and dates don&#39;t say what this is.</div>
                     </div>
                     <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fcloud" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fcloud" hx-get="/setup/data/folders?folder=%2Fstorage%2Fcloud" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/cloud">Add to collection…</a>
                     <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/cloud" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/cloud&#34;}" aria-label="Leave out, /storage/cloud">Leave out</button>
@@ -965,6 +967,7 @@
                         <b>/storage/home/shared</b>
                       </code>&#32;
                       <span class="caption">300 GB · 12,880 files</span>&#32;
+                      <div class="hint">50 % of the files have not changed for a year, and the rest is newer. Our guess: a new collection, Archive.</div>
                     </div>
                     <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/shared">Add to collection…</a>
                     <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/shared" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/shared&#34;}" aria-label="Leave out, /storage/home/shared">Leave out</button>
@@ -975,6 +978,7 @@
                         <b>/storage/home/mikolaj/recordings</b>
                       </code>&#32;
                       <span class="caption">38 GB · 214 files</span>&#32;
+                      <div class="hint">Nothing has changed since Jan 2025. Our guess: Family archive.</div>
                     </div>
                     <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/mikolaj/recordings">Add to collection…</a>
                     <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/mikolaj/recordings" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/mikolaj/recordings&#34;}" aria-label="Leave out, /storage/home/mikolaj/recordings">Leave out</button>
@@ -1063,6 +1067,37 @@
               <b>Packs</b>
               &#32;are plain tar, not compressed. The manifest keeps where each file starts, so one file is restored by reading just its bytes, not the whole pack.
             </p>
+          </div>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>How we suggest</h2>
+              </div>
+            </div>
+            <p class="small">Only names, sizes and dates are read. The numbers decide, never the name of a folder:</p>
+            <ul class="list small">
+              <li>
+                Nearly everything is from the last three months, and nothing stays:&#32;
+                <b>leave out</b>
+              </li>
+              <li>
+                Mostly images, and some videos:&#32;
+                <b>Photos</b>
+              </li>
+              <li>
+                Old folders and large files stay as they are while new ones arrive:&#32;
+                <b>Archive</b>
+              </li>
+              <li>
+                Nothing new for a year, or very many small files that nobody touches:&#32;
+                <b>Archive</b>
+              </li>
+              <li>
+                New files lie among old ones, and none is large:&#32;
+                <b>Snapshot</b>
+              </li>
+            </ul>
+            <p class="hint">The type of a file alone never decides. Where the numbers say little, we don&#39;t guess. Nothing is created or left out before you say so.</p>
           </div>
         </aside>
       </div>

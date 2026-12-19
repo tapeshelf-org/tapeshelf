@@ -163,10 +163,15 @@ func toCollection(c collection.Collection) Collection {
 			result.Stats.Volumes++
 		}
 	}
-	if s := c.Settings.Snapshot; s != nil {
-		result.Snapshot = &SnapshotSettings{EveryMonths: s.EveryMonths, Mode: s.Mode, PreCommand: s.PreCommand}
-	}
+	result.Snapshot = toSnapshotSettings(c.Settings.Snapshot)
 	return result
+}
+
+func toSnapshotSettings(s *collection.SnapshotSettings) *SnapshotSettings {
+	if s == nil {
+		return nil
+	}
+	return &SnapshotSettings{EveryMonths: s.EveryMonths, Mode: s.Mode, PreCommand: s.PreCommand}
 }
 
 func (a *API) listCollections(r *http.Request) (*response, error) {

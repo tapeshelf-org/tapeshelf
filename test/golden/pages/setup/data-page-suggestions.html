@@ -1,0 +1,1190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>What should go on tape? · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>
+  <body class="setup" hx-sse:connect="/events?show=setup-data-scan,setup-data-collections,setup-data-undecided,setup-data-left" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="setup-header">
+        <div class="brand">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+            <circle cx="9" cy="14" r="3"></circle>&#32;
+            <circle cx="19" cy="14" r="3"></circle>&#32;
+            <path d="M9 17h10"></path>
+          </svg>&#32;
+          <span class="brand-name">tapeshelf</span>&#32;
+          <span class="muted">· setup</span>
+        </div>
+        <ol class="trail" aria-label="Setup steps">
+          <li class="trail-step trail-step--done">✓ Drive</li>
+          <li class="trail-step trail-step--done">✓ Storage</li>
+          <li class="trail-step trail-step--current" aria-current="step">3 · Your data</li>
+          <li class="trail-step">4 · Plan</li>
+          <li class="trail-step">5 · First tape</li>
+        </ol>
+      </header>
+      <header class="header">
+        <div class="header-text">
+          <h1>What should go on tape?</h1>
+          <p>
+            Everything on tape belongs to a collection: a few folders from&#32;
+            <code>/storage</code>
+            &#32;that share their own tapes and one way of writing. We suggest collections from the scan, and nothing happens before you add one. Rename them, move folders between them, or make new ones.
+          </p>
+        </div>
+      </header>
+      <section id="setup-data-scan" class="stack" aria-label="Scan">
+        <p class="visually-hidden" role="status">scanned Dec 18, 18:46</p>
+        <div class="box">
+          <div class="setup-line">
+            <div class="grow">
+              <div>
+                <b>7 mounts, 538,204 files</b>&#32;
+                <span class="muted small">4 network, 2 local, 1 cloud · scanned Dec 18, 18:46, names, sizes and dates only</span>
+              </div>
+            </div>
+            <button type="button" id="setup-data-scan:post:/scan" class="btn" hx-action="/scan" hx-method="post" hx-target="#setup-data-scan" hx-swap="outerMorph" hx-sync="drop">Rescan</button>
+            <a class="btn" href="/setup/storage">Mounts &amp; speeds</a>
+          </div>&#32;
+        </div>
+      </section>
+      <div id="setup-data-scan-error" class="error action-error" role="alert"></div>
+      <div class="two two--side">
+        <div>
+          <section id="setup-data-collections" class="stack" aria-label="Collections">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Collections</h2>
+                <span class="caption">6 collections · 12.9 TB</span>
+              </div>
+              <a id="dialog:/setup/data/folders?collection=%2B" class="btn btn--solid" href="/setup/data/folders?collection=%2B" hx-get="/setup/data/folders?collection=%2B" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog">+ New collection</a>
+            </div>
+            <article id="setup-data-collections-ps5" aria-label="PS5">
+              <div class="box box--stripe">
+                <span class="stripe fill--green" aria-hidden="true"></span>
+                <form id="setup-data-collections-ps5-form" class="stack" data-instant hx-action="/collections/ps5" hx-method="patch" hx-trigger="change" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="queue last">
+                  <input type="hidden" name="version" value="1">
+                  &#32;
+                  <input type="hidden" name="kind" value="archive">
+                  &#32;
+                  <input type="hidden" name="was.name" value="PS5">
+                  <input type="hidden" name="was.kind" value="archive">
+                  <input type="hidden" name="was.archive.item_depth" value="1">
+                  <input type="hidden" name="was.archive.pack_below_bytes" value="1048576">
+                  <input type="hidden" name="was.archive.pack_max_bytes" value="1073741824">
+                  <input type="hidden" name="was.archive.start_volume_at_bytes" value="50000000000">
+                  <input type="hidden" name="was.archive.keep_open_above_bytes" value="50000000000">
+                  <input type="hidden" name="was.archive.fill_gaps" value="true">
+                  <input type="hidden" name="was.snapshot.every_months" value="3">
+                  <input type="hidden" name="was.snapshot.mode" value="incremental">
+                  <input type="hidden" name="was.snapshot.pre_command" value="">
+                  <input type="hidden" name="was.copies" value="2">
+                  <input type="hidden" name="was.copy_places" value="family-house">
+                  <input type="hidden" name="was.photos.preview_px" value="256">
+                  <input type="hidden" name="was.photos.keep_local" value="all">
+                  <input type="hidden" name="was.photos.save_gps" value="false">
+                  <input type="hidden" name="was.label_name" value="PS5">
+                  <input type="hidden" name="was.color" value="blue">
+                  &#32;
+                  <fieldset class="quick">
+                    <div class="row">
+                      <span class="pill pill--small pill--ok">Archive</span>
+                      <input class="collection-title" name="name" value="PS5" aria-label="Name, PS5" autocomplete="off" required>
+                      &#32;
+                      <span class="pill pill--small pill--info">Made by you</span>
+                      <span class="quick-amount">4.10 TB</span>
+                      <details id="setup-data-collections-ps5-more" class="quick-more">
+                        <summary class="btn btn--32" aria-label="More, PS5">More</summary>
+                        <div class="quick-menu">
+                          <a class="btn btn--32" href="/collections/ps5/settings">All settings</a>
+                          <button type="button" id="setup-data-collections:delete:/collections/ps5" class="btn" hx-action="/collections/ps5" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the collection PS5 with its settings? The files on the NAS stay.">Delete PS5</button>
+                        </div>
+                      </details>
+                    </div>
+                    <div class="row">
+                      <div id="setup-data-collections-ps5-1">
+                        <span class="chip">
+                          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>
+                          <code class="chip-text">/storage/games/ps5</code>&#32;
+                          <span class="hint">4.10 TB</span>
+                          <button type="button" id="setup-data-collections:delete:/collections/ps5/folders/1" class="btn btn--bare btn--glyph" hx-action="/collections/ps5/folders/1" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Remove /storage/games/ps5 from PS5? Nothing on the NAS is deleted, and what is on tape stays there. What isn&#39;t on tape yet is no longer archived." aria-label="Remove, /storage/games/ps5">×</button>
+                        </span>
+                      </div>
+                      <a id="dialog:/setup/data/folders?collection=ps5" class="btn btn--dashed btn--32" href="/setup/data/folders?collection=ps5" hx-get="/setup/data/folders?collection=ps5" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="+ Add folder, PS5">+ Add folder</a>
+                    </div>
+                    <div class="box box--inset">
+                      <div>
+                        <label class="field field--inline">
+                          Items
+                          <select id="collections-settings-ps5-archive-item_depth" name="archive.item_depth">
+                            <option value="1" selected>1 level deep · ps5/&lt;item&gt;</option>
+                            <option value="2">2 levels deep · ps5/&lt;folder&gt;/&lt;item&gt;</option>
+                            <option value="3">3 levels deep · ps5/&lt;folder&gt;/&lt;folder&gt;/&lt;item&gt;</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Pack files smaller than
+                            <select id="collections-settings-ps5-archive-pack_below_bytes" name="archive.pack_below_bytes">
+                              <option value="0">Do not pack</option>
+                              <option value="65536">64 KB</option>
+                              <option value="1048576" selected>1 MB</option>
+                              <option value="16777216">16 MB</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div>
+                          <label class="field field--inline">
+                            into packs up to
+                            <select id="collections-settings-ps5-archive-pack_max_bytes" name="archive.pack_max_bytes">
+                              <option value="268435456">256 MB</option>
+                              <option value="1073741824" selected>1 GB</option>
+                              <option value="4294967296">4 GB</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                      <div id="setup-data-counts-_cHM1LndsZmdlYg-place" hx-morph-skip>
+                        <section id="setup-data-counts-_cHM1LndsZmdlYg" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_cHM1LndsZmdlYg" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
+                        <div id="setup-data-counts-_cHM1LndsZmdlYg-error" class="error action-error" role="alert"></div>
+                      </div>
+                    </div>
+                    <div class="box box--inset">
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Copies
+                            <select id="collections-settings-ps5-copies" name="copies">
+                              <option value="1">1 copy</option>
+                              <option value="2" selected>2 copies</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div class="collection-second">
+                          <div>
+                            <label class="field field--inline">
+                              Copy 2 belongs at
+                              <select id="collections-settings-ps5-place-2" name="copy_places">
+                                <option value="">not chosen yet</option>
+                                <option value="home">Home</option>
+                                <option value="family-house" selected>Family house</option>
+                              </select>
+                            </label>
+                          </div>
+                        </div>
+                        <a class="small collection-second" href="/trips">Add a place</a>
+                      </div>
+                    </div>
+                    <div class="quick-end">
+                      <div>
+                        <label class="field field--inline">
+                          Start a new volume when
+                          <select id="collections-settings-ps5-archive-start_volume_at_bytes" name="archive.start_volume_at_bytes">
+                            <option value="0">Any amount</option>
+                            <option value="10000000000">10 GB</option>
+                            <option value="50000000000" selected>50 GB</option>
+                            <option value="200000000000">200 GB</option>
+                            <option value="500000000000">500 GB</option>
+                          </select>
+                          <span class="muted">is waiting</span>
+                        </label>
+                      </div>
+                    </div>
+                  </fieldset>
+                </form>
+              </div>
+            </article>
+            <article id="setup-data-collections-ps4" aria-label="PS4">
+              <div class="box box--stripe">
+                <span class="stripe fill--green" aria-hidden="true"></span>
+                <form id="setup-data-collections-ps4-form" class="stack" data-instant hx-action="/collections/ps4" hx-method="patch" hx-trigger="change" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="queue last">
+                  <input type="hidden" name="version" value="1">
+                  &#32;
+                  <input type="hidden" name="kind" value="archive">
+                  &#32;
+                  <input type="hidden" name="was.name" value="PS4">
+                  <input type="hidden" name="was.kind" value="archive">
+                  <input type="hidden" name="was.archive.item_depth" value="1">
+                  <input type="hidden" name="was.archive.pack_below_bytes" value="1048576">
+                  <input type="hidden" name="was.archive.pack_max_bytes" value="1073741824">
+                  <input type="hidden" name="was.archive.start_volume_at_bytes" value="50000000000">
+                  <input type="hidden" name="was.archive.keep_open_above_bytes" value="50000000000">
+                  <input type="hidden" name="was.archive.fill_gaps" value="true">
+                  <input type="hidden" name="was.snapshot.every_months" value="3">
+                  <input type="hidden" name="was.snapshot.mode" value="incremental">
+                  <input type="hidden" name="was.snapshot.pre_command" value="">
+                  <input type="hidden" name="was.copies" value="2">
+                  <input type="hidden" name="was.copy_places" value="family-house">
+                  <input type="hidden" name="was.photos.preview_px" value="256">
+                  <input type="hidden" name="was.photos.keep_local" value="all">
+                  <input type="hidden" name="was.photos.save_gps" value="false">
+                  <input type="hidden" name="was.label_name" value="PS4">
+                  <input type="hidden" name="was.color" value="violet">
+                  &#32;
+                  <fieldset class="quick">
+                    <div class="row">
+                      <span class="pill pill--small pill--ok">Archive</span>
+                      <input class="collection-title" name="name" value="PS4" aria-label="Name, PS4" autocomplete="off" required>
+                      &#32;
+                      <span class="pill pill--small pill--info">Made by you</span>
+                      <span class="quick-amount">2.90 TB</span>
+                      <details id="setup-data-collections-ps4-more" class="quick-more">
+                        <summary class="btn btn--32" aria-label="More, PS4">More</summary>
+                        <div class="quick-menu">
+                          <a class="btn btn--32" href="/collections/ps4/settings">All settings</a>
+                          <button type="button" id="setup-data-collections:delete:/collections/ps4" class="btn" hx-action="/collections/ps4" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the collection PS4 with its settings? The files on the NAS stay.">Delete PS4</button>
+                        </div>
+                      </details>
+                    </div>
+                    <div class="row">
+                      <div id="setup-data-collections-ps4-11">
+                        <span class="chip">
+                          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>
+                          <code class="chip-text">/storage/games/ps4</code>&#32;
+                          <span class="hint">2.90 TB</span>
+                          <button type="button" id="setup-data-collections:delete:/collections/ps4/folders/11" class="btn btn--bare btn--glyph" hx-action="/collections/ps4/folders/11" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Remove /storage/games/ps4 from PS4? Nothing on the NAS is deleted, and what is on tape stays there. What isn&#39;t on tape yet is no longer archived." aria-label="Remove, /storage/games/ps4">×</button>
+                        </span>
+                      </div>
+                      <a id="dialog:/setup/data/folders?collection=ps4" class="btn btn--dashed btn--32" href="/setup/data/folders?collection=ps4" hx-get="/setup/data/folders?collection=ps4" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="+ Add folder, PS4">+ Add folder</a>
+                    </div>
+                    <div class="box box--inset">
+                      <div>
+                        <label class="field field--inline">
+                          Items
+                          <select id="collections-settings-ps4-archive-item_depth" name="archive.item_depth">
+                            <option value="1" selected>1 level deep · ps4/&lt;item&gt;</option>
+                            <option value="2">2 levels deep · ps4/&lt;folder&gt;/&lt;item&gt;</option>
+                            <option value="3">3 levels deep · ps4/&lt;folder&gt;/&lt;folder&gt;/&lt;item&gt;</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Pack files smaller than
+                            <select id="collections-settings-ps4-archive-pack_below_bytes" name="archive.pack_below_bytes">
+                              <option value="0">Do not pack</option>
+                              <option value="65536">64 KB</option>
+                              <option value="1048576" selected>1 MB</option>
+                              <option value="16777216">16 MB</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div>
+                          <label class="field field--inline">
+                            into packs up to
+                            <select id="collections-settings-ps4-archive-pack_max_bytes" name="archive.pack_max_bytes">
+                              <option value="268435456">256 MB</option>
+                              <option value="1073741824" selected>1 GB</option>
+                              <option value="4294967296">4 GB</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                      <div id="setup-data-counts-_cHM0LnkzbGEwdQ-place" hx-morph-skip>
+                        <section id="setup-data-counts-_cHM0LnkzbGEwdQ" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_cHM0LnkzbGEwdQ" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
+                        <div id="setup-data-counts-_cHM0LnkzbGEwdQ-error" class="error action-error" role="alert"></div>
+                      </div>
+                    </div>
+                    <div class="box box--inset">
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Copies
+                            <select id="collections-settings-ps4-copies" name="copies">
+                              <option value="1">1 copy</option>
+                              <option value="2" selected>2 copies</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div class="collection-second">
+                          <div>
+                            <label class="field field--inline">
+                              Copy 2 belongs at
+                              <select id="collections-settings-ps4-place-2" name="copy_places">
+                                <option value="">not chosen yet</option>
+                                <option value="home">Home</option>
+                                <option value="family-house" selected>Family house</option>
+                              </select>
+                            </label>
+                          </div>
+                        </div>
+                        <a class="small collection-second" href="/trips">Add a place</a>
+                      </div>
+                    </div>
+                    <div class="quick-end">
+                      <div>
+                        <label class="field field--inline">
+                          Start a new volume when
+                          <select id="collections-settings-ps4-archive-start_volume_at_bytes" name="archive.start_volume_at_bytes">
+                            <option value="0">Any amount</option>
+                            <option value="10000000000">10 GB</option>
+                            <option value="50000000000" selected>50 GB</option>
+                            <option value="200000000000">200 GB</option>
+                            <option value="500000000000">500 GB</option>
+                          </select>
+                          <span class="muted">is waiting</span>
+                        </label>
+                      </div>
+                    </div>
+                  </fieldset>
+                </form>
+              </div>
+            </article>
+            <article id="setup-data-collections-retro-games" aria-label="Retro Games">
+              <div class="box box--stripe">
+                <span class="stripe fill--green" aria-hidden="true"></span>
+                <form id="setup-data-collections-retro-games-form" class="stack" data-instant hx-action="/collections/retro-games" hx-method="patch" hx-trigger="change" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="queue last">
+                  <input type="hidden" name="version" value="1">
+                  &#32;
+                  <input type="hidden" name="kind" value="archive">
+                  &#32;
+                  <input type="hidden" name="was.name" value="Retro Games">
+                  <input type="hidden" name="was.kind" value="archive">
+                  <input type="hidden" name="was.archive.item_depth" value="2">
+                  <input type="hidden" name="was.archive.pack_below_bytes" value="1048576">
+                  <input type="hidden" name="was.archive.pack_max_bytes" value="1073741824">
+                  <input type="hidden" name="was.archive.start_volume_at_bytes" value="200000000000">
+                  <input type="hidden" name="was.archive.keep_open_above_bytes" value="50000000000">
+                  <input type="hidden" name="was.archive.fill_gaps" value="true">
+                  <input type="hidden" name="was.snapshot.every_months" value="3">
+                  <input type="hidden" name="was.snapshot.mode" value="incremental">
+                  <input type="hidden" name="was.snapshot.pre_command" value="">
+                  <input type="hidden" name="was.copies" value="1">
+                  <input type="hidden" name="was.copy_places" value="">
+                  <input type="hidden" name="was.photos.preview_px" value="256">
+                  <input type="hidden" name="was.photos.keep_local" value="all">
+                  <input type="hidden" name="was.photos.save_gps" value="false">
+                  <input type="hidden" name="was.label_name" value="Retro Games">
+                  <input type="hidden" name="was.color" value="magenta">
+                  &#32;
+                  <fieldset class="quick">
+                    <div class="row">
+                      <span class="pill pill--small pill--ok">Archive</span>
+                      <input class="collection-title" name="name" value="Retro Games" aria-label="Name, Retro Games" autocomplete="off" required>
+                      &#32;
+                      <span class="pill pill--small pill--info">Made by you</span>
+                      <span class="quick-amount">2.10 TB</span>
+                      <details id="setup-data-collections-retro-games-more" class="quick-more">
+                        <summary class="btn btn--32" aria-label="More, Retro Games">More</summary>
+                        <div class="quick-menu">
+                          <a class="btn btn--32" href="/collections/retro-games/settings">All settings</a>
+                          <button type="button" id="setup-data-collections:delete:/collections/retro-games" class="btn" hx-action="/collections/retro-games" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the collection Retro Games with its settings? The files on the NAS stay.">Delete Retro Games</button>
+                        </div>
+                      </details>
+                    </div>
+                    <div class="row">
+                      <div id="setup-data-collections-retro-games-21">
+                        <span class="chip">
+                          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>
+                          <code class="chip-text">/storage/games/retro</code>&#32;
+                          <span class="hint">2.10 TB</span>
+                          <button type="button" id="setup-data-collections:delete:/collections/retro-games/folders/21" class="btn btn--bare btn--glyph" hx-action="/collections/retro-games/folders/21" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Remove /storage/games/retro from Retro Games? Nothing on the NAS is deleted, and what is on tape stays there. What isn&#39;t on tape yet is no longer archived." aria-label="Remove, /storage/games/retro">×</button>
+                        </span>
+                      </div>
+                      <a id="dialog:/setup/data/folders?collection=retro-games" class="btn btn--dashed btn--32" href="/setup/data/folders?collection=retro-games" hx-get="/setup/data/folders?collection=retro-games" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="+ Add folder, Retro Games">+ Add folder</a>
+                    </div>
+                    <div class="box box--inset">
+                      <div>
+                        <label class="field field--inline">
+                          Items
+                          <select id="collections-settings-_cmV0cm8tZ2FtZXM-archive-item_depth" name="archive.item_depth">
+                            <option value="1">1 level deep · retro/&lt;item&gt;</option>
+                            <option value="2" selected>2 levels deep · retro/&lt;folder&gt;/&lt;item&gt;</option>
+                            <option value="3">3 levels deep · retro/&lt;folder&gt;/&lt;folder&gt;/&lt;item&gt;</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Pack files smaller than
+                            <select id="collections-settings-_cmV0cm8tZ2FtZXM-archive-pack_below_bytes" name="archive.pack_below_bytes">
+                              <option value="0">Do not pack</option>
+                              <option value="65536">64 KB</option>
+                              <option value="1048576" selected>1 MB</option>
+                              <option value="16777216">16 MB</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div>
+                          <label class="field field--inline">
+                            into packs up to
+                            <select id="collections-settings-_cmV0cm8tZ2FtZXM-archive-pack_max_bytes" name="archive.pack_max_bytes">
+                              <option value="268435456">256 MB</option>
+                              <option value="1073741824" selected>1 GB</option>
+                              <option value="4294967296">4 GB</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                      <div id="setup-data-counts-_cmV0cm8tZ2FtZXMuczVtaGYw-place" hx-morph-skip>
+                        <section id="setup-data-counts-_cmV0cm8tZ2FtZXMuczVtaGYw" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_cmV0cm8tZ2FtZXMuczVtaGYw" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
+                        <div id="setup-data-counts-_cmV0cm8tZ2FtZXMuczVtaGYw-error" class="error action-error" role="alert"></div>
+                      </div>
+                    </div>
+                    <div class="box box--inset">
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Copies
+                            <select id="collections-settings-_cmV0cm8tZ2FtZXM-copies" name="copies">
+                              <option value="1" selected>1 copy</option>
+                              <option value="2">2 copies</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div class="collection-second">
+                          <div>
+                            <label class="field field--inline">
+                              Copy 2 belongs at
+                              <select id="collections-settings-_cmV0cm8tZ2FtZXM-place-2" name="copy_places">
+                                <option value="" selected>not chosen yet</option>
+                                <option value="home">Home</option>
+                                <option value="family-house">Family house</option>
+                              </select>
+                            </label>
+                          </div>
+                        </div>
+                        <a class="small collection-second" href="/trips">Add a place</a>
+                      </div>
+                      <p class="caption">Only at Home. A second copy in another place protects against fire or theft.</p>
+                    </div>
+                    <div class="quick-end">
+                      <div>
+                        <label class="field field--inline">
+                          Start a new volume when
+                          <select id="collections-settings-_cmV0cm8tZ2FtZXM-archive-start_volume_at_bytes" name="archive.start_volume_at_bytes">
+                            <option value="0">Any amount</option>
+                            <option value="10000000000">10 GB</option>
+                            <option value="50000000000">50 GB</option>
+                            <option value="200000000000" selected>200 GB</option>
+                            <option value="500000000000">500 GB</option>
+                          </select>
+                          <span class="muted">is waiting</span>
+                        </label>
+                      </div>
+                    </div>
+                  </fieldset>
+                </form>
+              </div>
+            </article>
+            <article id="setup-data-collections-photos" aria-label="Photos">
+              <div class="box box--stripe">
+                <span class="stripe fill--violet" aria-hidden="true"></span>
+                <form id="setup-data-collections-photos-form" class="stack" data-instant hx-action="/collections/photos" hx-method="patch" hx-trigger="change" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="queue last">
+                  <input type="hidden" name="version" value="1">
+                  &#32;
+                  <input type="hidden" name="kind" value="photos">
+                  &#32;
+                  <input type="hidden" name="was.name" value="Photos">
+                  <input type="hidden" name="was.kind" value="photos">
+                  <input type="hidden" name="was.archive.item_depth" value="2">
+                  <input type="hidden" name="was.archive.pack_below_bytes" value="1048576">
+                  <input type="hidden" name="was.archive.pack_max_bytes" value="1073741824">
+                  <input type="hidden" name="was.archive.start_volume_at_bytes" value="200000000000">
+                  <input type="hidden" name="was.archive.keep_open_above_bytes" value="50000000000">
+                  <input type="hidden" name="was.archive.fill_gaps" value="true">
+                  <input type="hidden" name="was.snapshot.every_months" value="3">
+                  <input type="hidden" name="was.snapshot.mode" value="incremental">
+                  <input type="hidden" name="was.snapshot.pre_command" value="">
+                  <input type="hidden" name="was.copies" value="1">
+                  <input type="hidden" name="was.copy_places" value="">
+                  <input type="hidden" name="was.photos.preview_px" value="160">
+                  <input type="hidden" name="was.photos.keep_local" value="10y">
+                  <input type="hidden" name="was.photos.save_gps" value="false">
+                  <input type="hidden" name="was.label_name" value="Photos">
+                  <input type="hidden" name="was.color" value="green">
+                  &#32;
+                  <fieldset class="quick">
+                    <div class="row">
+                      <span class="pill pill--small pill--violet">Photos</span>
+                      <input class="collection-title" name="name" value="Photos" aria-label="Name, Photos" autocomplete="off" required>
+                      &#32;
+                      <span class="pill pill--small pill--info">Made by you</span>
+                      <span class="quick-amount">3.00 TB</span>
+                      <details id="setup-data-collections-photos-more" class="quick-more">
+                        <summary class="btn btn--32" aria-label="More, Photos">More</summary>
+                        <div class="quick-menu">
+                          <a class="btn btn--32" href="/collections/photos/settings">All settings</a>
+                          <button type="button" id="setup-data-collections:delete:/collections/photos" class="btn" hx-action="/collections/photos" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the collection Photos with its settings? The files on the NAS stay.">Delete Photos</button>
+                        </div>
+                      </details>
+                    </div>
+                    <div class="row">
+                      <div id="setup-data-collections-photos-31">
+                        <span class="chip">
+                          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>
+                          <code class="chip-text">/storage/photos</code>&#32;
+                          <span class="hint">3.00 TB</span>
+                          <button type="button" id="setup-data-collections:delete:/collections/photos/folders/31" class="btn btn--bare btn--glyph" hx-action="/collections/photos/folders/31" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Remove /storage/photos from Photos? Nothing on the NAS is deleted, and what is on tape stays there. What isn&#39;t on tape yet is no longer archived." aria-label="Remove, /storage/photos">×</button>
+                        </span>
+                      </div>
+                      <a id="dialog:/setup/data/folders?collection=photos" class="btn btn--dashed btn--32" href="/setup/data/folders?collection=photos" hx-get="/setup/data/folders?collection=photos" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="+ Add folder, Photos">+ Add folder</a>
+                    </div>
+                    <div class="box box--inset">
+                      <div>
+                        <label class="field field--inline">
+                          Items
+                          <select id="collections-settings-photos-archive-item_depth" name="archive.item_depth">
+                            <option value="1">1 level deep · photos/&lt;item&gt;</option>
+                            <option value="2" selected>2 levels deep · photos/&lt;folder&gt;/&lt;item&gt;</option>
+                            <option value="3">3 levels deep · photos/&lt;folder&gt;/&lt;folder&gt;/&lt;item&gt;</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Pack files smaller than
+                            <select id="collections-settings-photos-archive-pack_below_bytes" name="archive.pack_below_bytes">
+                              <option value="0">Do not pack</option>
+                              <option value="65536">64 KB</option>
+                              <option value="1048576" selected>1 MB</option>
+                              <option value="16777216">16 MB</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div>
+                          <label class="field field--inline">
+                            into packs up to
+                            <select id="collections-settings-photos-archive-pack_max_bytes" name="archive.pack_max_bytes">
+                              <option value="268435456">256 MB</option>
+                              <option value="1073741824" selected>1 GB</option>
+                              <option value="4294967296">4 GB</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                      <div id="setup-data-counts-_cGhvdG9zLnFsNXlqZQ-place" hx-morph-skip>
+                        <section id="setup-data-counts-_cGhvdG9zLnFsNXlqZQ" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_cGhvdG9zLnFsNXlqZQ" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
+                        <div id="setup-data-counts-_cGhvdG9zLnFsNXlqZQ-error" class="error action-error" role="alert"></div>
+                      </div>
+                    </div>
+                    <div class="box box--inset">
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Preview size
+                            <select id="collections-settings-photos-photos-preview_px" name="photos.preview_px">
+                              <option value="96">96 px · about 2.0 KB each</option>
+                              <option value="160" selected>160 px · about 5.0 KB each</option>
+                              <option value="256">256 px · about 12 KB each</option>
+                              <option value="400">400 px · about 30 KB each</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div>
+                          <label class="field field--inline">
+                            Keep in tapeshelf
+                            <select id="collections-settings-photos-photos-keep_local" name="photos.keep_local">
+                              <option value="all">All</option>
+                              <option value="10y" selected>Last 10 years</option>
+                              <option value="5y">Last 5 years</option>
+                              <option value="1y">Last year</option>
+                              <option value="none">None, read from tape</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                      <div>
+                        <input type="hidden" name="photos.save_gps" value="false">
+                        <label class="choice">
+                          <input type="checkbox" name="photos.save_gps" value="true">
+                          &#32;
+                          <span class="choice-text">
+                            <span class="choice-title">Keep the place where a photo was taken</span>&#32;
+                            <span class="choice-note">Only in the catalog of tapeshelf. The files on tape always keep it</span>
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                    <div class="box box--inset">
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Copies
+                            <select id="collections-settings-photos-copies" name="copies">
+                              <option value="1" selected>1 copy</option>
+                              <option value="2">2 copies</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div class="collection-second">
+                          <div>
+                            <label class="field field--inline">
+                              Copy 2 belongs at
+                              <select id="collections-settings-photos-place-2" name="copy_places">
+                                <option value="" selected>not chosen yet</option>
+                                <option value="home">Home</option>
+                                <option value="family-house">Family house</option>
+                              </select>
+                            </label>
+                          </div>
+                        </div>
+                        <a class="small collection-second" href="/trips">Add a place</a>
+                      </div>
+                      <p class="caption">Only at Home. A second copy in another place protects against fire or theft.</p>
+                    </div>
+                    <div class="quick-end">
+                      <div>
+                        <label class="field field--inline">
+                          Start a new volume when
+                          <select id="collections-settings-photos-archive-start_volume_at_bytes" name="archive.start_volume_at_bytes">
+                            <option value="0">Any amount</option>
+                            <option value="10000000000">10 GB</option>
+                            <option value="50000000000">50 GB</option>
+                            <option value="200000000000" selected>200 GB</option>
+                            <option value="500000000000">500 GB</option>
+                          </select>
+                          <span class="muted">is waiting</span>
+                        </label>
+                      </div>
+                    </div>
+                  </fieldset>
+                </form>
+              </div>
+            </article>
+            <article id="setup-data-collections-family-archive" aria-label="Family archive">
+              <div class="box box--stripe">
+                <span class="stripe fill--green" aria-hidden="true"></span>
+                <form id="setup-data-collections-family-archive-form" class="stack" data-instant hx-action="/collections/family-archive" hx-method="patch" hx-trigger="change" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="queue last">
+                  <input type="hidden" name="version" value="1">
+                  &#32;
+                  <input type="hidden" name="kind" value="archive">
+                  &#32;
+                  <input type="hidden" name="was.name" value="Family archive">
+                  <input type="hidden" name="was.kind" value="archive">
+                  <input type="hidden" name="was.archive.item_depth" value="1">
+                  <input type="hidden" name="was.archive.pack_below_bytes" value="1048576">
+                  <input type="hidden" name="was.archive.pack_max_bytes" value="1073741824">
+                  <input type="hidden" name="was.archive.start_volume_at_bytes" value="50000000000">
+                  <input type="hidden" name="was.archive.keep_open_above_bytes" value="50000000000">
+                  <input type="hidden" name="was.archive.fill_gaps" value="true">
+                  <input type="hidden" name="was.snapshot.every_months" value="3">
+                  <input type="hidden" name="was.snapshot.mode" value="incremental">
+                  <input type="hidden" name="was.snapshot.pre_command" value="">
+                  <input type="hidden" name="was.copies" value="1">
+                  <input type="hidden" name="was.copy_places" value="">
+                  <input type="hidden" name="was.photos.preview_px" value="256">
+                  <input type="hidden" name="was.photos.keep_local" value="all">
+                  <input type="hidden" name="was.photos.save_gps" value="false">
+                  <input type="hidden" name="was.label_name" value="Family archive">
+                  <input type="hidden" name="was.color" value="teal">
+                  &#32;
+                  <fieldset class="quick">
+                    <div class="row">
+                      <span class="pill pill--small pill--ok">Archive</span>
+                      <input class="collection-title" name="name" value="Family archive" aria-label="Name, Family archive" autocomplete="off" required>
+                      &#32;
+                      <span class="pill pill--small pill--info">Made by you</span>
+                      <span class="quick-amount">474 GB</span>
+                      <details id="setup-data-collections-family-archive-more" class="quick-more">
+                        <summary class="btn btn--32" aria-label="More, Family archive">More</summary>
+                        <div class="quick-menu">
+                          <a class="btn btn--32" href="/collections/family-archive/settings">All settings</a>
+                          <button type="button" id="setup-data-collections:delete:/collections/family-archive" class="btn" hx-action="/collections/family-archive" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the collection Family archive with its settings? The files on the NAS stay.">Delete Family archive</button>
+                        </div>
+                      </details>
+                    </div>
+                    <div class="row">
+                      <div id="setup-data-collections-family-archive-41">
+                        <span class="chip">
+                          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>
+                          <code class="chip-text">/storage/home/scans</code>&#32;
+                          <span class="hint">210 GB</span>
+                          <button type="button" id="setup-data-collections:delete:/collections/family-archive/folders/41" class="btn btn--bare btn--glyph" hx-action="/collections/family-archive/folders/41" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Remove /storage/home/scans from Family archive? Nothing on the NAS is deleted, and what is on tape stays there. What isn&#39;t on tape yet is no longer archived." aria-label="Remove, /storage/home/scans">×</button>
+                        </span>
+                      </div>
+                      <div id="setup-data-collections-family-archive-42">
+                        <span class="chip">
+                          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>
+                          <code class="chip-text">/storage/movies/family</code>&#32;
+                          <span class="hint">180 GB</span>
+                          <button type="button" id="setup-data-collections:delete:/collections/family-archive/folders/42" class="btn btn--bare btn--glyph" hx-action="/collections/family-archive/folders/42" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Remove /storage/movies/family from Family archive? Nothing on the NAS is deleted, and what is on tape stays there. What isn&#39;t on tape yet is no longer archived." aria-label="Remove, /storage/movies/family">×</button>
+                        </span>
+                      </div>
+                      <div id="setup-data-collections-family-archive-43">
+                        <span class="chip">
+                          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>
+                          <code class="chip-text">/storage/projects/old-2015</code>&#32;
+                          <span class="hint">84 GB</span>
+                          <button type="button" id="setup-data-collections:delete:/collections/family-archive/folders/43" class="btn btn--bare btn--glyph" hx-action="/collections/family-archive/folders/43" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Remove /storage/projects/old-2015 from Family archive? Nothing on the NAS is deleted, and what is on tape stays there. What isn&#39;t on tape yet is no longer archived." aria-label="Remove, /storage/projects/old-2015">×</button>
+                        </span>
+                      </div>
+                      <a id="dialog:/setup/data/folders?collection=family-archive" class="btn btn--dashed btn--32" href="/setup/data/folders?collection=family-archive" hx-get="/setup/data/folders?collection=family-archive" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="+ Add folder, Family archive">+ Add folder</a>
+                    </div>
+                    <div class="box box--inset">
+                      <div>
+                        <label class="field field--inline">
+                          Items
+                          <select id="collections-settings-_ZmFtaWx5LWFyY2hpdmU-archive-item_depth" name="archive.item_depth">
+                            <option value="1" selected>1 level deep · scans/&lt;item&gt;</option>
+                            <option value="2">2 levels deep · scans/&lt;folder&gt;/&lt;item&gt;</option>
+                            <option value="3">3 levels deep · scans/&lt;folder&gt;/&lt;folder&gt;/&lt;item&gt;</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Pack files smaller than
+                            <select id="collections-settings-_ZmFtaWx5LWFyY2hpdmU-archive-pack_below_bytes" name="archive.pack_below_bytes">
+                              <option value="0">Do not pack</option>
+                              <option value="65536">64 KB</option>
+                              <option value="1048576" selected>1 MB</option>
+                              <option value="16777216">16 MB</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div>
+                          <label class="field field--inline">
+                            into packs up to
+                            <select id="collections-settings-_ZmFtaWx5LWFyY2hpdmU-archive-pack_max_bytes" name="archive.pack_max_bytes">
+                              <option value="268435456">256 MB</option>
+                              <option value="1073741824" selected>1 GB</option>
+                              <option value="4294967296">4 GB</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                      <div id="setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXl6eGtvag-place" hx-morph-skip>
+                        <section id="setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXl6eGtvag" class="lazy" aria-busy="true" hx-get="/frag/setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXl6eGtvag" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
+                        <div id="setup-data-counts-_ZmFtaWx5LWFyY2hpdmUuMXl6eGtvag-error" class="error action-error" role="alert"></div>
+                      </div>
+                    </div>
+                    <div class="box box--inset">
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Copies
+                            <select id="collections-settings-_ZmFtaWx5LWFyY2hpdmU-copies" name="copies">
+                              <option value="1" selected>1 copy</option>
+                              <option value="2">2 copies</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div class="collection-second">
+                          <div>
+                            <label class="field field--inline">
+                              Copy 2 belongs at
+                              <select id="collections-settings-_ZmFtaWx5LWFyY2hpdmU-place-2" name="copy_places">
+                                <option value="" selected>not chosen yet</option>
+                                <option value="home">Home</option>
+                                <option value="family-house">Family house</option>
+                              </select>
+                            </label>
+                          </div>
+                        </div>
+                        <a class="small collection-second" href="/trips">Add a place</a>
+                      </div>
+                      <p class="caption">Only at Home. A second copy in another place protects against fire or theft.</p>
+                    </div>
+                    <div class="quick-end">
+                      <div>
+                        <label class="field field--inline">
+                          Start a new volume when
+                          <select id="collections-settings-_ZmFtaWx5LWFyY2hpdmU-archive-start_volume_at_bytes" name="archive.start_volume_at_bytes">
+                            <option value="0">Any amount</option>
+                            <option value="10000000000">10 GB</option>
+                            <option value="50000000000" selected>50 GB</option>
+                            <option value="200000000000">200 GB</option>
+                            <option value="500000000000">500 GB</option>
+                          </select>
+                          <span class="muted">is waiting</span>
+                        </label>
+                      </div>
+                    </div>
+                  </fieldset>
+                </form>
+              </div>
+            </article>
+            <article id="setup-data-collections-projects-docs" aria-label="Projects &amp; docs">
+              <div class="box box--stripe">
+                <span class="stripe" aria-hidden="true"></span>
+                <form id="setup-data-collections-projects-docs-form" class="stack" data-instant hx-action="/collections/projects-docs" hx-method="patch" hx-trigger="change" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="queue last">
+                  <input type="hidden" name="version" value="1">
+                  &#32;
+                  <input type="hidden" name="kind" value="snapshot">
+                  &#32;
+                  <input type="hidden" name="was.name" value="Projects &amp; docs">
+                  <input type="hidden" name="was.kind" value="snapshot">
+                  <input type="hidden" name="was.snapshot.every_months" value="3">
+                  <input type="hidden" name="was.snapshot.mode" value="incremental">
+                  <input type="hidden" name="was.snapshot.pre_command" value="forgejo dump">
+                  <input type="hidden" name="was.copies" value="1">
+                  <input type="hidden" name="was.copy_places" value="">
+                  <input type="hidden" name="was.label_name" value="Projects &amp; docs">
+                  <input type="hidden" name="was.color" value="orange">
+                  &#32;
+                  <fieldset class="quick">
+                    <div class="row">
+                      <span class="pill pill--small pill--warn">Snapshot</span>
+                      <input class="collection-title" name="name" value="Projects &amp; docs" aria-label="Name, Projects &amp; docs" autocomplete="off" required>
+                      &#32;
+                      <span class="pill pill--small pill--info">Suggested</span>
+                      <span class="quick-amount">322 GB</span>
+                      <details id="setup-data-collections-projects-docs-more" class="quick-more">
+                        <summary class="btn btn--32" aria-label="More, Projects &amp; docs">More</summary>
+                        <div class="quick-menu">
+                          <a class="btn btn--32" href="/collections/projects-docs/settings">All settings</a>
+                        </div>
+                      </details>
+                    </div>
+                    <div class="row">
+                      <div id="setup-data-collections-projects-docs-51">
+                        <span class="chip">
+                          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>
+                          <code class="chip-text">/storage/projects</code>&#32;
+                          <span class="hint">310 GB</span>
+                          <button type="button" id="setup-data-collections:delete:/collections/projects-docs/folders/51" class="btn btn--bare btn--glyph" hx-action="/collections/projects-docs/folders/51" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Remove /storage/projects from Projects &amp; docs? Nothing on the NAS is deleted, and what is on tape stays there. What isn&#39;t on tape yet is no longer archived." aria-label="Remove, /storage/projects">×</button>
+                        </span>
+                      </div>
+                      <div id="setup-data-collections-projects-docs-52">
+                        <span class="chip">
+                          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>
+                          <code class="chip-text">/storage/docs</code>&#32;
+                          <span class="hint">12 GB</span>
+                          <button type="button" id="setup-data-collections:delete:/collections/projects-docs/folders/52" class="btn btn--bare btn--glyph" hx-action="/collections/projects-docs/folders/52" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Remove /storage/docs from Projects &amp; docs? Nothing on the NAS is deleted, and what is on tape stays there. What isn&#39;t on tape yet is no longer archived." aria-label="Remove, /storage/docs">×</button>
+                        </span>
+                      </div>
+                      <a id="dialog:/setup/data/folders?collection=projects-docs" class="btn btn--dashed btn--32" href="/setup/data/folders?collection=projects-docs" hx-get="/setup/data/folders?collection=projects-docs" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="+ Add folder, Projects &amp; docs">+ Add folder</a>
+                    </div>
+                    <div class="box box--inset">
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Take a snapshot
+                            <select id="collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-every_months" name="snapshot.every_months">
+                              <option value="1">Every month</option>
+                              <option value="3" selected>Every 3 months</option>
+                              <option value="6">Every 6 months</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div>
+                          <label class="field field--inline">
+                            Each snapshot has
+                            <select id="collections-settings-_cHJvamVjdHMtZG9jcw-snapshot-mode" name="snapshot.mode">
+                              <option value="incremental" selected>Only what changed</option>
+                              <option value="full">Everything</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                      <p class="caption">
+                        Before each one:&#32;
+                        <code>forgejo dump</code>
+                      </p>
+                    </div>
+                    <div class="box box--inset">
+                      <div class="row">
+                        <div>
+                          <label class="field field--inline">
+                            Copies
+                            <select id="collections-settings-_cHJvamVjdHMtZG9jcw-copies" name="copies">
+                              <option value="1" selected>1 copy</option>
+                              <option value="2">2 copies</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div class="collection-second">
+                          <div>
+                            <label class="field field--inline">
+                              Copy 2 belongs at
+                              <select id="collections-settings-_cHJvamVjdHMtZG9jcw-place-2" name="copy_places">
+                                <option value="" selected>not chosen yet</option>
+                                <option value="home">Home</option>
+                                <option value="family-house">Family house</option>
+                              </select>
+                            </label>
+                          </div>
+                        </div>
+                        <a class="small collection-second" href="/trips">Add a place</a>
+                      </div>
+                      <p class="caption">Only at Home. A second copy in another place protects against fire or theft.</p>
+                    </div>
+                    <div class="quick-inside">
+                      <p class="caption">Inside, but not a part of it:</p>
+                      <ul class="list">
+                        <li>
+                          <code>/storage/projects/old-2015</code>
+                          &#32;84 GB · in Family archive
+                        </li>
+                        <li>
+                          <code>/storage/projects/vm-images</code>
+                          &#32;left out
+                        </li>
+                      </ul>
+                    </div>
+                    <div class="quick-end">
+                      <p class="caption">
+                        <b>Why:</b>
+                        &#32;62 % of the files changed in the last 3 months, next to older ones. All folders are written as they are on the same day.
+                      </p>
+                      <button type="button" id="setup-data-collections:delete:/setup/suggestions/44556677/accept" class="btn btn--32" hx-action="/setup/suggestions/44556677/accept" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" aria-label="Undo, Projects &amp; docs">Undo</button>
+                    </div>
+                  </fieldset>
+                </form>
+              </div>
+            </article>
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Suggested from the scan</h2>
+                <span class="caption">1 suggestion</span>
+              </div>
+            </div>
+            <article id="setup-data-collections-00112233" aria-label="Films &amp; games">
+              <div class="box box--dashed">
+                <div class="quick">
+                  <div class="row">
+                    <span class="pill pill--small pill--ok">Archive</span>
+                    <b>Films &amp; games</b>&#32;
+                    <span class="quick-amount">340 GB · 1,200 files</span>
+                    <button type="button" id="setup-data-collections:post:/setup/suggestions/00112233/accept" class="btn btn--solid" hx-action="/setup/suggestions/00112233/accept" hx-method="post" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" aria-label="Add, Films &amp; games">Add</button>
+                  </div>
+                  <div class="row">
+                    <span class="chip">
+                      <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                        <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                      </svg>
+                      <code class="chip-text">/storage/films</code>&#32;
+                      <span class="hint">180 GB</span>
+                    </span>
+                    <span class="chip">
+                      <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                        <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                      </svg>
+                      <code class="chip-text">/storage/games</code>&#32;
+                      <span class="hint">160 GB</span>
+                    </span>
+                  </div>
+                  <p class="caption">items 2 levels deep · keeps 1 copy · files below 1 MB in packs · a tape starts when 50 GB wait</p>
+                  <p class="caption">
+                    <b>Why:</b>
+                    &#32;Each of these folders is too small for tapes of its own, and the same kind fits all of them.
+                  </p>
+                </div>
+              </div>
+            </article>
+          </section>
+          <div id="setup-data-collections-error" class="error action-error" role="alert"></div>
+          <section id="setup-data-undecided" aria-label="Not in a collection">
+            <form>
+              <input type="hidden" name="excluded" value="/storage/movies">
+              &#32;
+              <input type="hidden" name="excluded" value="/storage/projects/vm-images">
+              &#32;
+              <div class="box box--warn box--flush">
+                <div class="box-part">
+                  <div class="heading">
+                    <div class="heading-text">
+                      <h2>Not in a collection</h2>
+                      <span class="caption">nothing in these folders is archived until you decide</span>
+                    </div>
+                  </div>
+                </div>
+                <ul class="rows">
+                  <li id="setup-data-undecided-%2Fstorage%2Fhome%2Fmikolaj%2FDownloads">
+                    <div class="grow">
+                      <code>
+                        <b>/storage/home/mikolaj/Downloads</b>
+                      </code>&#32;
+                      <span class="caption">620 GB · 9,412 files</span>&#32;
+                    </div>
+                    <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/mikolaj/Downloads">Add to collection…</a>
+                    <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/mikolaj/Downloads" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}" aria-label="Leave out, /storage/home/mikolaj/Downloads">Leave out</button>
+                  </li>
+                  <li id="setup-data-undecided-%2Fstorage%2Fhome%2Fshared">
+                    <div class="grow">
+                      <code>
+                        <b>/storage/home/shared</b>
+                      </code>&#32;
+                      <span class="caption">300 GB · 12,880 files</span>&#32;
+                    </div>
+                    <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/shared">Add to collection…</a>
+                    <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/shared" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/shared&#34;}" aria-label="Leave out, /storage/home/shared">Leave out</button>
+                  </li>
+                  <li id="setup-data-undecided-%2Fstorage%2Fhome%2Fmikolaj%2Frecordings">
+                    <div class="grow">
+                      <code>
+                        <b>/storage/home/mikolaj/recordings</b>
+                      </code>&#32;
+                      <span class="caption">38 GB · 214 files</span>&#32;
+                    </div>
+                    <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/mikolaj/recordings">Add to collection…</a>
+                    <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/mikolaj/recordings" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/mikolaj/recordings&#34;}" aria-label="Leave out, /storage/home/mikolaj/recordings">Leave out</button>
+                  </li>
+                  <li id="setup-data-undecided-%2Fstorage%2Fcloud">
+                    <div class="grow">
+                      <code>
+                        <b>/storage/cloud</b>
+                      </code>&#32;
+                      <span class="caption">not scanned yet</span>&#32;
+                      <div class="hint">On a cloud mount, not scanned yet: reading it is slow.</div>
+                    </div>
+                    <button type="button" id="setup-data-undecided:post:/scan:true" class="btn" hx-action="/scan" hx-method="post" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;include_cloud&#34;:&#34;true&#34;}" aria-label="Scan now, /storage/cloud">Scan now</button>
+                    <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fcloud" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fcloud" hx-get="/setup/data/folders?folder=%2Fstorage%2Fcloud" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/cloud">Add to collection…</a>
+                    <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/cloud" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/cloud&#34;}" aria-label="Leave out, /storage/cloud">Leave out</button>
+                  </li>
+                </ul>
+                <div class="box-part">
+                  <details>
+                    <summary class="small">2 folders left out on purpose</summary>
+                    <ul class="rows">
+                      <li id="setup-data-undecided-out-%2Fstorage%2Fmovies">
+                        <code class="grow">/storage/movies</code>
+                        <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/movies" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/movies&#34;}" aria-label="Put back, /storage/movies">Put back</button>
+                      </li>
+                      <li id="setup-data-undecided-out-%2Fstorage%2Fprojects%2Fvm-images">
+                        <code class="grow">/storage/projects/vm-images</code>
+                        <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/projects/vm-images" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/projects/vm-images&#34;}" aria-label="Put back, /storage/projects/vm-images">Put back</button>
+                      </li>
+                    </ul>
+                  </details>
+                </div>
+              </div>
+            </form>
+          </section>
+          <div id="setup-data-undecided-error" class="error action-error" role="alert"></div>
+        </div>
+        <aside>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Kinds of collection</h2>
+              </div>
+            </div>
+            <ul class="setup-kinds">
+              <li>
+                <span class="dot">
+                  <span class="dot-mark fill--green" aria-hidden="true"></span>&#32;
+                  <span></span>
+                </span>
+                <div>
+                  <b>Archive</b>&#32;
+                  <span class="muted">· you mostly add</span>
+                  <p>Every file that ever appeared is kept. New files go to the open volume until it&#39;s full, then Vol. 2 starts.</p>
+                </div>
+              </li>
+              <li>
+                <span class="dot">
+                  <span class="dot-mark" aria-hidden="true"></span>&#32;
+                  <span></span>
+                </span>
+                <div>
+                  <b>Snapshot</b>&#32;
+                  <span class="muted">· you edit and delete</span>
+                  <p>How the folders looked on each date, deletions included. One full copy per tape, then only changes.</p>
+                </div>
+              </li>
+              <li>
+                <span class="dot">
+                  <span class="dot-mark fill--violet" aria-hidden="true"></span>&#32;
+                  <span></span>
+                </span>
+                <div>
+                  <b>Photos</b>&#32;
+                  <span class="muted">· an Archive you can see</span>
+                  <p>Written like an Archive, plus a small preview of every image and video, 96 to 400 px, in tapeshelf and on each tape.</p>
+                </div>
+              </li>
+            </ul>
+            <p class="hint">Archive and Snapshot both add to a tape until it&#39;s full. Pick Archive if you only add, and Snapshot if you need to go back to an earlier state.</p>
+          </div>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>What is an item</h2>
+              </div>
+            </div>
+            <p class="small">
+              A file or folder at the level you pick. An item is never split across tapes, however many files it holds. To keep a folder together at any depth, put an empty&#32;
+              <code>.tapeshelf-item</code>
+              &#32;file in it.
+            </p>
+            <p class="small">
+              <b>Filling a tape.</b>
+              &#32;When the next item doesn&#39;t fit, smaller items of the same collection fill the gap. Only a single file bigger than a whole tape is ever split.
+            </p>
+            <p class="small">
+              <b>Packs</b>
+              &#32;are plain tar, not compressed. The manifest keeps where each file starts, so one file is restored by reading just its bytes, not the whole pack.
+            </p>
+          </div>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>How we suggest</h2>
+              </div>
+            </div>
+            <p class="small">Only names, sizes and dates are read. The numbers decide, never the name of a folder:</p>
+            <ul class="list small">
+              <li>
+                Nearly everything is from the last three months, and nothing stays:&#32;
+                <b>leave out</b>
+              </li>
+              <li>
+                Mostly images, and some videos:&#32;
+                <b>Photos</b>
+              </li>
+              <li>
+                Old folders and large files stay as they are while new ones arrive:&#32;
+                <b>Archive</b>
+              </li>
+              <li>
+                Nothing new for a year, or very many small files that nobody touches:&#32;
+                <b>Archive</b>
+              </li>
+              <li>
+                New files lie among old ones, and none is large:&#32;
+                <b>Snapshot</b>
+              </li>
+            </ul>
+            <p class="hint">The type of a file alone never decides. Where the numbers say little, we don&#39;t guess. Nothing is created or left out before you say so.</p>
+          </div>
+        </aside>
+      </div>
+      <footer class="footer">
+        <a class="btn btn--48" href="/setup/storage">Back</a>
+        <div class="setup-next">
+          <span id="setup-data-left" class="small text-warn">4 folders still undecided</span>
+          <div id="setup-data-left-error" class="error action-error" role="alert"></div>
+          <a class="btn btn--primary btn--48" href="/setup/plan">Next: plan</a>
+        </div>
+      </footer>
+      <div id="setup-folders-place" hx-morph-skip></div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

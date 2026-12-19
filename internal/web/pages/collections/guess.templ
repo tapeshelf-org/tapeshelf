@@ -1,0 +1,30 @@
+package collections
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Suggestion is a collection that does not exist yet. It is created as it is shown here,
+// so there is nothing to fill in.
+templ Suggestion(vm SuggestionVM) {
+	<article id={ vm.ID } aria-label={ vm.Name }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxDashed}) {
+			<div class="quick">
+				<div class="row">
+					@ui.PillSmall(vm.Kind, vm.KindTone)
+					<b>{ vm.Name }</b>
+					<span class="quick-amount">{ vm.Amount }</span>
+					@ui.ActionBtn(vm.Add)
+				</div>
+				<div class="row">
+					for _, f := range vm.Folders {
+						@ui.Chip(ui.IconFolder, f.Name, f.Label)
+					}
+				</div>
+				<p class="caption">{ vm.Settings }</p>
+				<p class="caption"><b>{ copy.QuickWhy }</b> { vm.Why }</p>
+			</div>
+		}
+	</article>
+}

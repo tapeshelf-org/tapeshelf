@@ -45,25 +45,32 @@ func TestFolderInfo(t *testing.T) {
 }
 
 func TestSuggestionsAreAboutTheHousehold(t *testing.T) {
-	a := Open(FreshInstall)
-	all, err := a.Suggestions(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range all.Collections {
-		a.home.collection(s.Collection) // panics without one
-	}
-	changes, err := a.Changes(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	known := map[string]bool{}
-	for _, f := range changes.NotInCollection.Folders {
-		known[f.Path] = true
-	}
-	for _, s := range all.Folders {
-		if !known[s.Path] {
-			t.Errorf("there is a guess for %s, which is not undecided", s.Path)
+	for _, scenario := range Scenarios {
+		a := Open(scenario)
+		all, err := a.Suggestions(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range all.Accepted {
+			c := a.home.collection(s.Collection) // panics without one
+			if s.Facts.Files != c.Statistics.Files || s.Facts.NewItems > s.Facts.Items || s.Facts.Small > s.Facts.Files {
+				t.Errorf("%s: %s has %d files, and its suggestion says %+v", scenario, c.ID, c.Statistics.Files, s.Facts)
+			}
+		}
+		folders, err := a.UnassignedFolders(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(folders) != len(all.Folders) {
+			t.Fatalf("%s: %d guesses for %d folders", scenario, len(all.Folders), len(folders))
+		}
+		for i, s := range all.Folders {
+			if folders[i].Path != s.Path {
+				t.Errorf("%s: there is a guess for %s, which is not undecided", scenario, s.Path)
+			}
+			if s.To != "" {
+				a.home.collection(s.To)
+			}
 		}
 	}
 }

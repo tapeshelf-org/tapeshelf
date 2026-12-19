@@ -63,6 +63,9 @@ templ Quick(vm QuickVM) {
 						if vm.Why != "" {
 							<p class="caption"><b>{ copy.QuickWhy }</b> { vm.Why }</p>
 						}
+						if vm.Undo != nil {
+							@ui.ActionBtn(*vm.Undo)
+						}
 						if !vm.Snapshot {
 							@sentence(vm.Settings.Fields.Start, copy.QuickWaits)
 						}

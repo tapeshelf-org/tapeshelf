@@ -511,7 +511,36 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - The folder belongs to one collection. One that is inside a folder of another collection moves from there. The folder itself has to be removed from its collection first. When somebody adds a folder around those of others, the others keep theirs, and a collection cannot have a folder twice. What is left out on purpose stays out until somebody puts it back, but a folder inside of it can be added.
 - A file on a cloud mount has to be downloaded to go on tape. The dialog says so, and the scan looks into such a mount only if somebody asks for it, or a collection has a folder there.
 - The number of tapes in the dialog is an estimate from the sizes. The plan and the page of the collection count the items.
+- tapeshelf suggests collections from the scan; see "Suggestions". "Add" creates one as it is shown there, and "Undo" removes it again.
 - Nobody has to decide about every folder to go on. The button "Next" says how many are left.
+
+**Suggestions**
+
+- Nothing is created, added or left out before somebody says so. Where the numbers say little, there is no suggestion, and the page says why.
+- They come from what the last complete scan has counted for the folders of the first three levels: how many files there are, how old and how large, and which extensions are frequent. Nothing is read from the NAS for them. The name of a folder never matters; it only becomes the name of the collection.
+- Before the first scan has ended, there is none, also if it was stopped or interrupted. The page says which. A later scan that does not end leaves those of the scan before.
+- The first rule that fits decides about a folder:
+
+  | Rule | What was measured | Then |
+  | --- | --- | --- |
+  | `few_files` | fewer than 10 files | no guess |
+  | `short_lived` | at least 50 files; 90 % of the files and of the bytes are from the last 90 days, with at least 10 % of the files in the last 30 days and 10 % before | leave out |
+  | `pictures` | 80 % images and videos, and half of those are images; not mostly below 64 KB, not mostly films above 1 GB, and not often changed | Photos |
+  | `same_date` | 95 % is from the last 30 days, as after a copy that has not kept the dates | no guess |
+  | `small_files` | at least 10,000 files, 80 % below 1 MB, and the old ones stay as they are | Archive with packs |
+  | `growing_items` | something was added in the last year, at least 5 items are older, and the old ones stay as they are | Archive |
+  | `quiet` | at most 1 % of the files are from the last year | Archive |
+  | `often_changed` | 10 % is older than a year and half is from the last 90 days, or something has changed in half of the older folders; files have less than 16 MB on average, and all together at most 1 TB | Snapshot |
+  | `partly_changing` | a quarter is older than a year | only a guess: a new Archive |
+  | `unclear` | nothing of that | no guess |
+
+  An item is a folder directly inside, or a file if those beside it have 16 MB or more on average. "The old ones stay as they are" allows one in ten that has changed.
+- If no rule is clear about a folder, or if a quarter of it calls for something else, tapeshelf looks at the folders inside. That is `mixed`.
+- A folder of 200 GB or more gets a collection of its own. Up to ten smaller ones of the same kind share one, because each collection needs tapes of its own. If there already is a collection of that kind with only small folders, the guess is to add them there. There are at most ten suggestions, the largest first.
+- The settings fit to the numbers: items are one or two levels further down where they would be larger than 200 GB, packs are off where there are hardly any small files, and a volume begins at 200, 50 or 10 GB, so that the last year would have filled it about twice. Everything else has its default, with one copy.
+- Nothing from a cloud mount is suggested, because all of it would have to be downloaded. A guess for such a folder is there after somebody has scanned it.
+- What somebody accepts is what was shown: the same name, kind, folders and settings. If a scan, another collection or a change of the folders would make it another one, or if a folder is not there, nothing is created, and the page says so. To accept it twice, also in two tabs, makes one collection.
+- Undo is there as long as the collection has no tape and no job that has not ended, and nobody has changed its settings, its folders or the choice of its items. A scan does not count. After that, only deleting the collection helps. Then, and after undo, the suggestion can come again.
 
 **The plan**
 

@@ -404,12 +404,3 @@ func withSubfolders(v url.Values) bool {
 	include := truth(v, fieldInclude)
 	return include == nil || *include
 }
-
-// NewFromForm reads a small form for a new collection: only its kind, its name and its
-// folders. It has the settings that the kind begins with.
-func NewFromForm(r *http.Request) (collection.Changes, []collection.NewFolder) {
-	return newCollection(fields(r))
-}
-
-// ExclusionsFromForm reads what the buttons of Undecided send.
-func ExclusionsFromForm(r *http.Request) []string { return exclusions(r) }

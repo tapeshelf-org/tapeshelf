@@ -31,14 +31,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
-// withUnassigned is the real application with the only method that the pages about
-// collections wait for.
-type withUnassigned struct{ *app.App }
-
-func (withUnassigned) UnassignedFolders(context.Context) ([]app.UnassignedFolder, error) {
-	return nil, nil
-}
-
 // nas is the real application with a storage folder that a scanner can read.
 type nas struct {
 	t    *testing.T
@@ -110,7 +102,7 @@ func TestNewCollection(t *testing.T) {
 	t.Parallel()
 	n := newNAS(t)
 	work := filepath.Join(n.root, "work")
-	site := behindGate(t, web.DemoRoutes(n.log, web.Demo{App: withUnassigned{n.app}, Now: time.Now}))
+	site := behindGate(t, web.DemoRoutes(n.log, web.Demo{App: n.app, Now: time.Now}))
 	p := open(t, serve(t, site)+routes.CollectionNew())
 	p.expect("/collections: status 400")
 	shown := func(field string) string {
@@ -285,16 +277,12 @@ func TestChooseFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p := open(t, serve(t, behindGate(t, web.DemoRoutes(n.log, web.Demo{App: withUnassigned{n.app}, Now: time.Now})))+routes.CollectionNew()+"?folder="+n.root+"/work")
+	p := open(t, serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))+routes.CollectionNew()+"?folder="+n.root+"/work")
 	p.click(`#collections-new input[type="checkbox"][name="archive.new_items"]`)
 	p.click(`#collections-new-name`)
 	p.press("Work\r")
 	const noScan = `document.querySelector("#collections-choose-first-work")?.textContent.includes("No scan has found anything")`
 	p.waitUntil("the choice says that no scan was there", `location.pathname === "`+routes.CollectionItems("work")+`" && `+noScan)
-
-	// The page New collection is not in the real routes yet, and the others get no events.
-	p = open(t, serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))+routes.CollectionItems("work"))
-	p.waitUntil("the same page is there", noScan)
 
 	// What somebody has set before the scan is not lost.
 	p.run(`{ const select = document.querySelector('[name="new_items"]'); select.value = "now"; select.dispatchEvent(new Event("change", { bubbles: true })); }`)

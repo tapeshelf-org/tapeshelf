@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -43,26 +42,65 @@ func insideRecordings() []storage.Node {
 	return all
 }
 
-// Suggestions are those of the first evening, when the collections are new.
-func (a *App) Suggestions(context.Context) (app.Suggestions, error) {
-	if a.scenario != FreshInstall {
-		return app.Suggestions{}, nil
+// Suggestions has a guess for each folder without a collection. On the first evening it
+// also has the reasons for the collections, all but one of which were suggested. Nobody can
+// undo that any more, because each has a job. What the numbers say is as in the mockup, and
+// the numbers are made up.
+func (a *App) Suggestions(context.Context) (*collection.Suggestions, error) {
+	h := a.home
+	all := &collection.Suggestions{ScannedAt: h.scan.StartedAt}
+	for _, f := range h.unassigned() {
+		guess := collection.FolderGuess{Path: f.Path, Reason: collection.NotScanned, Action: collection.GuessNothing}
+		if f.Totals != nil {
+			files := f.Totals.Files
+			guess.Facts.Amount = catalog.Amount{Files: files, Bytes: f.Totals.Bytes}
+			switch f.Path {
+			case recordings:
+				guess.Reason, guess.Action, guess.To = collection.Quiet, collection.GuessAdd, family
+				guess.Facts.Newest = at(2025, time.January, 12, 18, 0).Unix()
+			case "/storage/home/shared":
+				guess.Reason, guess.Action, guess.Kind = collection.PartlyChanging, collection.GuessNew, collection.Archive
+				guess.Facts.LastYear = files / 2
+			case cloud:
+				guess.Reason = collection.Unclear
+			default:
+				guess.Reason, guess.Action = collection.ShortLived, collection.GuessLeaveOut
+				guess.Facts.LastMonth, guess.Facts.LastQuarter = files*55/100, files*96/100
+			}
+		}
+		all.Folders = append(all.Folders, guess)
 	}
-	return app.Suggestions{
-		Collections: []app.CollectionSuggestion{
-			{Collection: ps5, Reason: app.GrowingItems, Items: 9},
-			{Collection: ps4, Reason: app.LikeAnother, Like: ps5},
-			{Collection: retro, Reason: app.SmallFiles},
-			{Collection: photos, Reason: app.NewFolders},
-			{Collection: docs, Reason: app.OftenChanged},
-		},
-		Folders: []app.FolderSuggestion{
-			{Path: "/storage/home/mikolaj/Downloads", Reason: app.ShortLived},
-			{Path: recordings, Reason: app.Quiet, To: family},
-			{Path: "/storage/home/shared", Reason: app.PartlyChanging, Kind: collection.Archive},
-		},
-	}, nil
+	if a.scenario != FreshInstall {
+		return all, nil
+	}
+	for _, one := range []struct {
+		collection string
+		reason     collection.Reason
+		measured   func(f *collection.Facts)
+	}{
+		{ps5, collection.GrowingItems, func(f *collection.Facts) { f.NewItems = 9 }},
+		{ps4, collection.GrowingItems, func(f *collection.Facts) { f.NewItems = 4 }},
+		{retro, collection.SmallFiles, func(f *collection.Facts) { f.Small = 412_906 }},
+		{photos, collection.Pictures, func(f *collection.Facts) { f.Images, f.Videos = f.Files*94/100, f.Files*5/100 }},
+		{docs, collection.OftenChanged, func(f *collection.Facts) { f.LastQuarter = f.Files * 62 / 100 }},
+	} {
+		c := h.collection(one.collection)
+		accepted := collection.AcceptedSuggestion{Collection: c.ID}
+		accepted.ID, accepted.Name, accepted.Kind, accepted.Settings, accepted.Reason = c.ID, c.Name, c.Kind, c.Settings, one.reason
+		accepted.Facts.Amount, accepted.Facts.Items = catalog.Amount{Files: c.Statistics.Files, Bytes: c.Statistics.Bytes}, c.Statistics.Items
+		for _, f := range c.Folders {
+			accepted.Folders = append(accepted.Folders, f.Path)
+		}
+		one.measured(&accepted.Facts)
+		all.Accepted = append(all.Accepted, accepted)
+	}
+	return all, nil
 }
+
+func (a *App) AcceptSuggestion(context.Context, string) (*collection.Collection, bool, error) {
+	return nil, false, Refused()
+}
+func (a *App) UndoSuggestion(context.Context, string) error { return Refused() }
 
 // FolderInfo looks at a folder as the package collection does.
 func (a *App) FolderInfo(_ context.Context, folder collection.NewFolder) (*collection.FolderInfo, error) {

@@ -10,6 +10,21 @@ import (
 	"strings"
 )
 
+const addAcceptedSuggestion = `-- name: AddAcceptedSuggestion :exec
+INSERT INTO accepted_suggestions (collection_id, suggestion, details) VALUES (?, ?, ?)
+`
+
+type AddAcceptedSuggestionParams struct {
+	CollectionID int64
+	Suggestion   string
+	Details      string
+}
+
+func (q *Queries) AddAcceptedSuggestion(ctx context.Context, arg AddAcceptedSuggestionParams) error {
+	_, err := q.db.ExecContext(ctx, addAcceptedSuggestion, arg.CollectionID, arg.Suggestion, arg.Details)
+	return err
+}
+
 const addCollection = `-- name: AddCollection :one
 INSERT INTO collections (slug, name, kind, state, label_name, copies, color, settings, created_at, items_behind)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0) RETURNING id
@@ -962,6 +977,33 @@ func (q *Queries) GetTapeFile(ctx context.Context, id int64) (TapeFile, error) {
 		&i.Readable,
 	)
 	return i, err
+}
+
+const listAcceptedSuggestions = `-- name: ListAcceptedSuggestions :many
+SELECT collection_id, suggestion, details FROM accepted_suggestions ORDER BY collection_id
+`
+
+func (q *Queries) ListAcceptedSuggestions(ctx context.Context) ([]AcceptedSuggestion, error) {
+	rows, err := q.db.QueryContext(ctx, listAcceptedSuggestions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AcceptedSuggestion
+	for rows.Next() {
+		var i AcceptedSuggestion
+		if err := rows.Scan(&i.CollectionID, &i.Suggestion, &i.Details); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAllFolders = `-- name: ListAllFolders :many

@@ -63,7 +63,7 @@ func newFilmsSite(t *testing.T) filmsSite {
 		status, err := n.app.Scan(t.Context())
 		must(err)
 		if c.Statistics.WaitingItems == 63 && status.State == scan.Idle {
-			return filmsSite{behindGate(t, web.DemoRoutes(n.log, web.Demo{App: withUnassigned{n.app}, Now: time.Now})), n.app, n.root + "/work"}
+			return filmsSite{behindGate(t, web.DemoRoutes(n.log, web.Demo{App: n.app, Now: time.Now})), n.app, n.root + "/work"}
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("the scan has found %+v", c.Statistics)

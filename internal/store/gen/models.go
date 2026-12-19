@@ -4,6 +4,12 @@
 
 package gen
 
+type AcceptedSuggestion struct {
+	CollectionID int64
+	Suggestion   string
+	Details      string
+}
+
 type CatalogBackup struct {
 	ID       int64
 	Owner    string

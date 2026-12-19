@@ -369,23 +369,16 @@ func TestPreview(t *testing.T) {
 	}
 }
 
-// real is app.App with the only method that it lacks.
-type real struct{ *app.App }
-
-func (real) UnassignedFolders(context.Context) ([]app.UnassignedFolder, error) {
-	return []app.UnassignedFolder{{Path: "/storage/work", Whole: true}}, nil
-}
-
 // realApp has a storage folder with the given folders, and no collection.
-func realApp(t *testing.T, folders ...string) (a real, root string) {
+func realApp(t *testing.T, folders ...string) (a *app.App, root string) {
 	t.Helper()
 	shelf := newShelf(t, folders...)
-	return shelf.real, shelf.root
+	return shelf.App, shelf.root
 }
 
 // shelf is the real application with what a test needs to fill it.
 type shelf struct {
-	real
+	*app.App
 	t     *testing.T
 	root  string
 	store *store.Store
@@ -408,7 +401,7 @@ func newShelf(t *testing.T, folders ...string) *shelf {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := real{app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{})}
+	a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{})
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -432,7 +425,7 @@ func newShelf(t *testing.T, folders ...string) *shelf {
 	ended := make(chan struct{})
 	go func() { defer close(ended); scanner.Run(ctx) }()
 	t.Cleanup(func() { stop(); <-ended })
-	return &shelf{real: a, t: t, root: root, store: st, bus: bus}
+	return &shelf{App: a, t: t, root: root, store: st, bus: bus}
 }
 
 // TestWithTheRealApplication creates collections of every kind from the untouched form,

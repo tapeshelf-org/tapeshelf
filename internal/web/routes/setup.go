@@ -53,6 +53,11 @@ func SetupFolderTree(folder string, from int) string {
 // SetupFolderChosen says what is known about the chosen folder.
 func SetupFolderChosen() string { return SetupFolders() + "/chosen" }
 
+// SuggestionAccept creates the collection of a suggestion, and with DELETE removes it again.
+func SuggestionAccept(id string) string {
+	return "/setup/suggestions/" + url.PathEscape(id) + "/accept"
+}
+
 // Scan starts to look at the storage folder. The page Problems has it too.
 func Scan() string { return "/scan" }
 

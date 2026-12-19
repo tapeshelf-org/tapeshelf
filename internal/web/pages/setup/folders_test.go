@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -300,7 +299,7 @@ func TestGuessesLeadToTheDialog(t *testing.T) {
 			t.Errorf("%s: %+v", row.Path, row)
 		}
 	}
-	if bare := newDataUndecided(&collection.NASChanges{}, nil, nil, app.Suggestions{}, nil); !strings.Contains(bare.None, "when the first scan has ended") {
+	if bare := newDataUndecided(&collection.NASChanges{}, nil, nil, &collection.Suggestions{}, nil); !strings.Contains(bare.None, "when the first scan has ended") {
 		t.Errorf("before the first scan it says %q", bare.None)
 	}
 }

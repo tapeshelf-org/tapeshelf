@@ -18,19 +18,23 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
 // dataApp is the sample household, in which a test changes what it is about.
 type dataApp struct {
 	*fixture.App
-	nodes   map[string][]storage.Node // in place of the tree
-	listed  error
-	none    bool // no collection, no mount and no scan
-	status  *scan.Status
-	started []scan.Options
-	made    []collection.NewFolder
-	set     collection.Changes
+	nodes  map[string][]storage.Node // in place of the tree
+	listed error
+	none   bool // no collection, no mount and no scan
+	status *scan.Status
+	// suggested and refuses are what the methods about suggestions answer, and asked is
+	// what they were called with.
+	suggested *collection.Suggestions
+	refuses   error
+	asked     []string
+	started   []scan.Options
 }
 
 func (a *dataApp) StorageTree(ctx context.Context, path string) ([]storage.Node, error) {
@@ -74,9 +78,12 @@ func (a *dataApp) Exclusions(ctx context.Context) ([]string, error) {
 	return a.App.Exclusions(ctx)
 }
 
-func (a *dataApp) Suggestions(ctx context.Context) (app.Suggestions, error) {
+func (a *dataApp) Suggestions(ctx context.Context) (*collection.Suggestions, error) {
+	if a.suggested != nil {
+		return a.suggested, nil
+	}
 	if a.none {
-		return app.Suggestions{}, nil
+		return &collection.Suggestions{}, nil
 	}
 	return a.App.Suggestions(ctx)
 }
@@ -96,9 +103,14 @@ func (a *dataApp) StartScan(_ context.Context, o scan.Options) (scan.Status, err
 	return scan.Status{}, nil
 }
 
-func (a *dataApp) CreateCollection(_ context.Context, set collection.Changes, folders []collection.NewFolder) (*collection.Collection, error) {
-	a.set, a.made = set, folders
-	return &collection.Collection{}, nil
+func (a *dataApp) AcceptSuggestion(_ context.Context, id string) (*collection.Collection, bool, error) {
+	a.asked = append(a.asked, "accept "+id)
+	return &collection.Collection{}, true, a.refuses
+}
+
+func (a *dataApp) UndoSuggestion(_ context.Context, id string) error {
+	a.asked = append(a.asked, "undo "+id)
+	return a.refuses
 }
 
 func evening() time.Time { return time.Date(2026, time.December, 18, 19, 50, 0, 0, time.UTC) }
@@ -115,11 +127,7 @@ func TestDataPage(t *testing.T) {
 		checkPage(t, "data-page-"+string(s), ask(h.Page, "GET", routes.SetupData()), all...)
 	}
 	h := newDataHandler(&dataApp{App: fixture.Open(fixture.FreshInstall), none: true})
-	rec := ask(h.Page, "GET", routes.SetupData())
-	checkPage(t, "data-page-nothing", rec, all...)
-	if strings.Contains(rec.Body.String(), "suggest") {
-		t.Error("the page speaks of suggestions, and there are none")
-	}
+	checkPage(t, "data-page-nothing", ask(h.Page, "GET", routes.SetupData()), all...)
 }
 
 func TestDataScan(t *testing.T) {
@@ -211,21 +219,85 @@ func TestDataActions(t *testing.T) {
 		t.Errorf("the scans were %+v, want the second one with the cloud mounts", a.started)
 	}
 
-	rec := send(h.Create, "POST", chosenID, url.Values{
-		fieldFolder: {"/storage/cloud"}, fieldName: {"Cloud"}, fieldKind: {"snapshot"}, fieldInclude: {"false"}, "copies": {"1"},
-	})
-	if rec.Code != http.StatusOK || rec.Header().Get("HX-Redirect") != "" {
-		t.Errorf("a new collection: %d, redirect %q", rec.Code, rec.Header().Get("HX-Redirect"))
+	if rec := send(h.CancelScan, "POST", scanID, nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), scanID+"-error") {
+		t.Errorf("a refusal: %d %s", rec.Code, rec.Body)
 	}
-	if len(a.made) != 1 || a.made[0] != (collection.NewFolder{Path: "/storage/cloud"}) || *a.set.Name != "Cloud" || *a.set.Kind != collection.Snapshot {
-		t.Errorf("created %+v with %+v", a.set, a.made)
+}
+
+// suggested has one suggestion that can be accepted and one that is.
+func suggested() *collection.Suggestions {
+	at := evening()
+	games := collection.Suggestion{
+		ID: "00112233", Name: "Films & games", Kind: collection.Archive, Folders: []string{"/storage/films", "/storage/games"}, Reason: collection.SmallFolders,
+		Settings: collection.Settings{Archive: &collection.ArchiveSettings{ItemDepth: 2, PackBelow: 1 << 20, PackMax: 1 << 30, StartVolumeAt: 50e9, FillGaps: true, NewItems: collection.ItemsNow}},
+		Facts:    collection.Facts{Amount: catalog.Amount{Files: 1200, Bytes: 340e9}},
+	}
+	letters := collection.Suggestion{ID: "44556677", Name: "Letters", Kind: collection.Snapshot, Folders: []string{"/storage/docs"}, Reason: collection.OftenChanged,
+		Settings: collection.Settings{Snapshot: &collection.SnapshotSettings{EveryMonths: 3, Mode: "incremental"}},
+		Facts:    collection.Facts{Amount: catalog.Amount{Files: 100, Bytes: 5e9}, LastQuarter: 62}}
+	half := func(path string, bytes int64) collection.FolderGuess {
+		return collection.FolderGuess{Path: path, Reason: collection.Quiet, Action: collection.GuessNew, Kind: collection.Archive, Suggestion: games.ID, Facts: collection.Facts{Amount: catalog.Amount{Files: 600, Bytes: bytes}}}
+	}
+	return &collection.Suggestions{
+		ScannedAt: &at, New: []collection.Suggestion{games}, Folders: []collection.FolderGuess{half("/storage/films", 180e9), half("/storage/games", 160e9)},
+		Accepted: []collection.AcceptedSuggestion{{Suggestion: letters, Collection: "projects-docs", CanUndo: true}},
+	}
+}
+
+func TestSuggestionsOnThePage(t *testing.T) {
+	a := &dataApp{App: fixture.Open(fixture.FreshInstall), suggested: suggested()}
+	h := newDataHandler(a)
+	rec := ask(h.Page, "GET", routes.SetupData())
+	checkPage(t, "data-page-suggestions", rec)
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Films &amp; games", "/storage/films", "180 GB", "items 2 levels deep", "files below 1 MB in packs", "a tape starts when 50 GB wait", "too small for tapes of its own",
+		"62 % of the files changed in the last 3 months",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page does not say %q", want)
+		}
 	}
 
-	// The sample data refuses the others, and the message has its place in the fragment.
-	for target, action := range map[string]http.HandlerFunc{scanID: h.CancelScan, dataUndecidedID: h.LeaveOut} {
-		if rec := send(action, "POST", target, nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), target+"-error") {
-			t.Errorf("%s: %d %s", target, rec.Code, rec.Body)
+	if rec := send(h.Accept, "POST", collectionsID, nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="`+collectionsID+`"`) {
+		t.Errorf("accept: %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(h.Undo, "DELETE", collectionsID, nil); rec.Code != http.StatusOK {
+		t.Errorf("undo: %d %s", rec.Code, rec.Body)
+	}
+	if len(a.asked) != 2 || a.asked[0] != "accept " || a.asked[1] != "undo " {
+		t.Errorf("asked for %q", a.asked)
+	}
+	a.refuses = errUnreachable
+	if rec := send(h.Accept, "POST", collectionsID, nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "/storage/games does not answer.") {
+		t.Errorf("a refusal: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestSuggestNote(t *testing.T) {
+	at := evening()
+	idle, runs := scan.Status{State: scan.Idle, StartedAt: &at}, scan.Status{State: scan.Walking, StartedAt: &at}
+	nothing := &collection.Suggestions{ScannedAt: &at, Folders: []collection.FolderGuess{{Reason: collection.Unclear}}}
+	for _, tt := range []struct {
+		name   string
+		s      *collection.Suggestions
+		status scan.Status
+		want   string
+	}{
+		{"before the first scan", &collection.Suggestions{}, scan.Status{State: scan.Idle}, copy.SuggestNever},
+		{"while it runs", &collection.Suggestions{}, runs, copy.SuggestScanning},
+		{"after it was interrupted", &collection.Suggestions{}, idle, copy.SuggestUnfinished},
+		{"with suggestions", suggested(), idle, ""},
+		{"while the next one runs", suggested(), runs, copy.SuggestOlder},
+		{"nothing is clear", nothing, idle, copy.SuggestNothing},
+		{"everything has a place", &collection.Suggestions{ScannedAt: &at}, idle, ""},
+	} {
+		if got := suggestNote(tt.s, tt.status, false); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}
+	}
+	if got := suggestNote(nothing, idle, true); got != "" {
+		t.Errorf("with a collection it says %q", got)
 	}
 }
 

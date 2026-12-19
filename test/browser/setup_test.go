@@ -181,7 +181,7 @@ func TestSetupPlanInDemoMode(t *testing.T) {
 func TestTheSetupFitsAPhone(t *testing.T) {
 	t.Parallel()
 	server := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
-	for _, url := range []string{routes.Setup(), routes.SetupStorage(), routes.SetupPlan(), routes.SetupFirstTape(), routes.Overview()} {
+	for _, url := range []string{routes.Setup(), routes.SetupStorage(), routes.SetupData(), routes.SetupPlan(), routes.SetupFirstTape(), routes.Overview()} {
 		p := openSized(t, server+demo.URL(fixture.FreshInstall, url), 390, 844)
 		if got := value[int](p, `document.documentElement.scrollWidth`); got > 390 {
 			t.Errorf("%s is %d px wide", url, got)

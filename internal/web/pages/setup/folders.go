@@ -366,7 +366,7 @@ func (h *DataHandler) chosen(ctx context.Context, c choice) (vm ChosenVM, err er
 	if err != nil {
 		return vm, err
 	}
-	s, err := suggestionsOf(ctx, h.app)
+	s, err := h.app.Suggestions(ctx)
 	if err != nil {
 		return vm, err
 	}
@@ -376,11 +376,9 @@ func (h *DataHandler) chosen(ctx context.Context, c choice) (vm ChosenVM, err er
 	}
 	vm.Folder, vm.AskInclude = info.Path, len(inside) > 0
 	vm.describe(info, len(inside), all, h.now())
-	guess := guessFor(info.Path, s)
-	if guess != nil {
-		if is := copy.DataFolderIs(string(guess.Reason)); is != "" {
-			vm.Notes = append([]NoteVM{{ui.BoxInfo, is + " " + guessText(*guess, all)}}, vm.Notes...)
-		}
+	guess := collections.GuessFor(info.Path, s)
+	if guess != nil && guess.Reason != collection.NotScanned { // which the facts say already
+		vm.Notes = append([]NoteVM{{ui.BoxInfo, collections.Guess(info.Path, s, all)}}, vm.Notes...)
 	}
 	vm.offer(c, info, guess, all, known.Limits.TapeBytes)
 	return vm, nil
@@ -465,7 +463,7 @@ func kindShares(kinds map[string]catalog.Amount) []KindShareVM {
 }
 
 // offer says which collections can have the folder, chooses one, and says what that does.
-func (vm *ChosenVM) offer(c choice, info *collection.FolderInfo, guess *app.FolderSuggestion, all []collection.Collection, tapeBytes int64) {
+func (vm *ChosenVM) offer(c choice, info *collection.FolderInfo, guess *collection.FolderGuess, all []collection.Collection, tapeBytes int64) {
 	can := func(id string) bool {
 		if id == routes.FoldersToNew {
 			return info.Refused[""] == ""
@@ -492,7 +490,7 @@ func (vm *ChosenVM) offer(c choice, info *collection.FolderInfo, guess *app.Fold
 	if guess != nil && guess.To != "" {
 		wishes = append(wishes, guess.To)
 	}
-	if guess != nil && guess.To == "" && guess.Kind != "" || len(ids) == 1 {
+	if guess != nil && guess.Action == collection.GuessNew || len(ids) == 1 {
 		wishes = append(wishes, routes.FoldersToNew)
 	}
 	for _, id := range wishes {
@@ -556,7 +554,7 @@ func rank(list []string, id string) int {
 	return len(list)
 }
 
-func newCollection(c choice, folder string, guess *app.FolderSuggestion) *NewVM {
+func newCollection(c choice, folder string, guess *collection.FolderGuess) *NewVM {
 	suggested := nameFor(folder)
 	vm := &NewVM{Name: c.name, Suggested: suggested}
 	if c.name == "" || c.name == c.suggested {
@@ -603,4 +601,14 @@ func summary(c collection.Collection, amount *catalog.Amount, tapeBytes int64) s
 		return text + " " + copy.FoldersFitsOn
 	}
 	return text + " " + copy.FoldersTakes(format.CountOf(more, copy.FoldersTape, copy.FoldersTapes))
+}
+
+// nameOf returns "" for an id that does not exist.
+func nameOf(all []collection.Collection, id string) string {
+	for _, c := range all {
+		if c.ID == id {
+			return c.Name
+		}
+	}
+	return ""
 }

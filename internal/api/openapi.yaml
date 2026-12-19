@@ -19,6 +19,69 @@ servers:
 security: []
 
 paths:
+  /api/v1/setup/suggestions:
+    get:
+      operationId: listSuggestions
+      security: [{ token: [read] }]
+      summary: The collections that tapeshelf suggests, and guesses for folders.
+      description: |
+        They come from the numbers of the last scan that went to its end, and nothing happens
+        by itself. The list begins with the suggestions that can be accepted, the largest
+        first. Then come those that were accepted, and then a guess for each other folder
+        without a collection. If the numbers say little, the action is `none`, and `reason`
+        says what is missing.
+
+        Before the first scan has ended, the list is empty. `GET /scan` says whether one runs.
+      responses:
+        "200":
+          description: The suggestions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Suggestion" } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/setup/suggestions/{id}/accept:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: 5f0c1d2e3a4b5c6d }
+    post:
+      operationId: acceptSuggestion
+      security: [{ token: [admin] }]
+      summary: Creates the collection of a suggestion.
+      description: |
+        It gets exactly the name, the folders and the settings of the suggestion. If they would
+        be others now, because a scan, a collection or a folder has changed, the answer is
+        `conflict` and nothing is created. Ask for the suggestions again then.
+
+        To accept a suggestion twice changes nothing. The second answer is the collection as it
+        is now.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: The collection that came from the suggestion before.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Collection" }
+        "201":
+          description: The new collection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Collection" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: undoSuggestion
+      security: [{ token: [admin] }]
+      summary: Removes the collection of an accepted suggestion.
+      description: |
+        The suggestion is there again after that. It is refused with `conflict` when the
+        collection has a tape or a job that has not ended, or when somebody has changed its
+        settings, its folders or the choice of its items. The message says which. The second
+        time it is `not_found`.
+      responses:
+        "204":
+          description: The collection is gone.
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/storage/exclusions:
     get:
       operationId: getExclusions
@@ -1953,6 +2016,70 @@ components:
       properties:
         path: { type: string, description: "An existing folder inside the storage folder, without a link in its path.", examples: [/storage/games/retro] }
         include_subfolders: { type: boolean, default: true }
+    Suggestion:
+      type: object
+      required: [id, action, reason, folders, name, kind, archive, snapshot, photos, add_to, accepted, can_undo, facts]
+      properties:
+        id: { type: [string, "null"], description: "To accept it. It is another one as soon as the collection would be another one. Null for a guess, which nobody can accept." }
+        action:
+          type: string
+          enum: [create, add, leave_out, none]
+          description: |
+            What tapeshelf would do: create a collection of `kind`, add the folder to the
+            collection `add_to`, or leave the folder out. `none` is for numbers that say too
+            little.
+        reason:
+          type: string
+          enum: [short_lived, pictures, small_files, growing_items, quiet, often_changed, partly_changing, small_folders, few_files, same_date, mixed, unclear, not_scanned]
+          description: |
+            The rule that fits.
+
+            - `short_lived`: nearly all files are from the last three months.
+            - `pictures`: mostly images, with or without videos.
+            - `small_files`: very many small files, and old ones stay as they are.
+            - `growing_items`: new items arrive, and old ones stay as they are.
+            - `quiet`: hardly a file is from the last year.
+            - `often_changed`: new files lie next to old ones, and none is large.
+            - `partly_changing`: a part is old. That is enough for a guess only.
+            - `small_folders`: several small folders for which the same kind fits.
+
+            The others say why there is no guess: `few_files`, `same_date` if all files are from
+            the last month, `mixed` if the folders inside have guesses of their own, `unclear`
+            if no rule fits, and `not_scanned`.
+        folders: { type: array, items: { type: string }, description: "Absolute paths. A guess has one. Bytes that are not valid UTF-8 are shown as `\uFFFD`." }
+        name: { type: [string, "null"], description: Null for a guess. }
+        kind:
+          description: Null unless the action is `create`.
+          anyOf: [{ $ref: "#/components/schemas/CollectionKind" }, { type: "null" }]
+        archive:
+          description: Null for a guess and for a snapshot collection.
+          anyOf: [{ $ref: "#/components/schemas/ArchiveSettings" }, { type: "null" }]
+        snapshot:
+          description: Null for a guess and for the other kinds.
+          anyOf: [{ $ref: "#/components/schemas/SnapshotSettings" }, { type: "null" }]
+        photos:
+          description: Null for a guess and for the other kinds.
+          anyOf: [{ $ref: "#/components/schemas/PhotoSettings" }, { type: "null" }]
+        add_to: { type: [string, "null"], description: "The id of a collection, for the action `add`." }
+        accepted: { type: [string, "null"], description: "The id of the collection that came from the suggestion. The name, the folders and the settings are those that it has now." }
+        can_undo: { type: boolean, description: Whether nothing has used or changed that collection since. }
+        facts:
+          type: object
+          description: What the rule goes by, of all folders together. After accepting, it is from that day.
+          required: [files, bytes, newest_at, files_last_month, files_last_quarter, files_last_year, images, videos, small_files, items, new_items, changed_items]
+          properties:
+            files: { type: integer, format: int64 }
+            bytes: { type: integer, format: int64 }
+            newest_at: { type: [string, "null"], format: date-time, description: When the last file was changed. }
+            files_last_month: { type: integer, format: int64, description: Changed in the last 30 days. }
+            files_last_quarter: { type: integer, format: int64, description: Changed in the last 90 days. }
+            files_last_year: { type: integer, format: int64, description: Changed in the last 365 days. }
+            images: { type: integer, format: int64 }
+            videos: { type: integer, format: int64 }
+            small_files: { type: integer, format: int64, description: Those below 1 MB. }
+            items: { type: integer, format: int64, description: The folders directly inside and the large files next to them. 0 if they are not counted one by one. }
+            new_items: { type: integer, format: int64, description: Those in which everything is from the last year. }
+            changed_items: { type: integer, format: int64, description: Older ones in which something is from the last year. }
     ArchiveSettings:
       type: object
       description: For the kinds archive and photos.
