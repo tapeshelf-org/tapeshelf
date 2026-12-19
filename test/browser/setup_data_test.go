@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/chromedp/chromedp/kb"
@@ -98,6 +99,23 @@ func TestYourData(t *testing.T) {
 	p.press(kb.Enter)
 	p.waitUntil("the typed folder is chosen", ready("Create the collection")+" && "+focused(entry(work)))
 
+	// The name of another collection is refused next to the field, and stays there.
+	if _, err := n.app.CreateCollection(t.Context(), collection.Changes{Name: new("Taken"), Kind: new(collection.Archive)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.expect("/collections: status 400")
+	p.run(`document.querySelector("` + chosenFolder + ` [name=name]").select()`)
+	p.press("taken")
+	p.resize(390) // where the field is out of sight when somebody presses the button
+	p.run(`document.querySelector(".setup-folders").scrollTop = 0`)
+	p.click(addFolder)
+	p.waitUntil("the message is at the name", shows(chosenFolder+" .field-error", "already taken by the collection Taken")+` && document.querySelector("`+chosenFolder+` [name=name]").value === "taken"`)
+	p.waitUntil("the message is in sight", `(() => {
+		const at = document.querySelector("`+chosenFolder+` .field-error").getBoundingClientRect();
+		return document.elementFromPoint(at.left + 5, at.top + at.height / 2)?.matches(".field-error");
+	})()`)
+	p.resize(1440)
+
 	// The name is typed, and the button pressed directly after it.
 	p.run(`document.querySelector("` + chosenFolder + ` [name=name]").select()`)
 	p.press("Docs")
@@ -182,6 +200,9 @@ func TestCardInTwoTabs(t *testing.T) {
 	if _, err := n.app.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: new(collection.Archive)}, []collection.NewFolder{{Path: n.root + "/work", IncludeSubfolders: true}}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := n.app.CreateCollection(t.Context(), collection.Changes{Name: new("Taken"), Kind: new(collection.Archive)}, nil); err != nil {
+		t.Fatal(err)
+	}
 	url := serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil))) + routes.SetupData()
 	first, second := open(t, url), open(t, url)
 	const card = "#setup-data-collections-work"
@@ -216,9 +237,26 @@ func TestCardInTwoTabs(t *testing.T) {
 		t.Errorf("stored %+v, %v", c, err)
 	}
 
+	// The name of another collection is refused next to the field. It stays there to be
+	// corrected, also when the card changes, and the other tab has what is stored.
+	const refused = card + " .field-error"
+	first.expect("/collections/work: status 400")
+	first.run(field("name") + `.select()`)
+	first.press("TAKEN" + kb.Tab)
+	first.waitUntil("the message is at the name", shows(refused, "already taken by the collection Taken"))
+	choose(second, "archive.item_depth", "3")
+	first.waitUntil("the first tab has the new depth", field("archive.item_depth")+`.value === "3"`)
+	if got := value[string](first, field("name")+`.value + document.querySelector("`+refused+`").textContent`); !strings.HasPrefix(got, "TAKENName is already taken") {
+		t.Errorf("the name and its message have become %q", got)
+	}
+	first.run(field("name") + `.select()`)
+	first.press("Cinema 2" + kb.Tab)
+	first.waitUntil("the message is gone", `document.querySelector("`+refused+`").textContent === ""`)
+	second.waitUntil("the second tab has the corrected name", field("name")+`.value === "Cinema 2"`)
+
 	// Both change the same before the first tab hears of it.
 	first.expect("/collections/work: status 409")
 	first.run(field("version") + `.value = "1"; ` + field("was.name") + `.value = "Work"`)
 	choose(first, "name", "Mine")
-	first.waitUntil("the first tab has what is stored, and the message has what was typed", shows("#setup-data-collections-error", "You had typed “Mine”.")+" && "+field("name")+`.value === "Cinema"`)
+	first.waitUntil("the first tab has what is stored, and the message has what was typed", shows("#setup-data-collections-error", "You had typed “Mine”.")+" && "+field("name")+`.value === "Cinema 2"`)
 }

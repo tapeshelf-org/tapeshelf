@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/attachment"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 )
@@ -86,6 +87,17 @@ func (a *API) getCatalog(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	return ok(toCatalogStatus(s))
+}
+
+// downloadBackup answers with the file itself, which can be too large for the memory.
+func (a *API) downloadBackup(w http.ResponseWriter, r *http.Request) {
+	d, err := a.app.DownloadBackup(r.Context(), r.PathValue("name"))
+	if err != nil {
+		write(w, a.fail(r, err))
+		return
+	}
+	defer d.Close()
+	attachment.Serve(w, r, attachment.File{Name: d.Name, Type: backup.MediaType, ModTime: d.MadeAt, Content: d})
 }
 
 func (a *API) backUpCatalog(r *http.Request) (*response, error) {

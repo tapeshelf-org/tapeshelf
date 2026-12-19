@@ -9,12 +9,15 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/attachment"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
@@ -27,6 +30,7 @@ type CatalogApp interface {
 	UpcomingNumbers(ctx context.Context) (library.Upcoming, error)
 
 	BackUpCatalog(ctx context.Context) (app.CatalogStatus, error)
+	DownloadBackup(ctx context.Context, name string) (*backup.Download, error)
 }
 
 // The state of the backups is inside the form, next to the settings of the backups. It
@@ -102,4 +106,16 @@ func (h *CatalogHandler) answer(ctx context.Context, s config.Settings, e entry)
 func (h *CatalogHandler) BackUp(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.BackUpCatalog(r.Context())
 	h.live.Answer(w, r, backupID, err)
+}
+
+// Download answers a plain link with a backup. An error is a page, so the link has no
+// attribute "download", with which a browser would save that page as a file.
+func (h *CatalogHandler) Download(w http.ResponseWriter, r *http.Request) {
+	d, err := h.app.DownloadBackup(r.Context(), r.PathValue("name"))
+	if err != nil {
+		h.live.Page(r).Fail(w, layout.Settings, err)
+		return
+	}
+	defer d.Close()
+	attachment.Serve(w, r, attachment.File{Name: d.Name, Type: backup.MediaType, ModTime: d.MadeAt, Content: d})
 }

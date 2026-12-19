@@ -16,11 +16,12 @@ import (
 // Every change is saved at once, by the same action as that of the page Collection
 // settings, which has the rest.
 type QuickVM struct {
-	ID       string
-	Form     ui.InstantProps
-	Settings SettingsVM // its fields, with what they were before
-	Kind     ValueVM
-	KindTone ui.Tone
+	ID         string
+	Collection string // its id
+	Form       ui.InstantProps
+	Settings   SettingsVM // its fields, with what they were before
+	Kind       ValueVM
+	KindTone   ui.Tone
 	// They say which settings there are.
 	Snapshot, Photos bool
 	Stripe           ui.Fill
@@ -60,7 +61,7 @@ type QuickContext struct {
 func NewQuick(c collection.Collection, with QuickContext) QuickVM {
 	target := "#" + with.Target
 	vm := QuickVM{
-		ID: with.Target + "-" + c.ID, Name: c.Name, Settings: newSettings(known{collection: c, all: with.All, places: with.Places}, nil, problem{}),
+		ID: with.Target + "-" + c.ID, Collection: c.ID, Name: c.Name, Settings: newSettings(known{collection: c, all: with.All, places: with.Places}, nil, problem{}),
 		Kind: ValueVM{fieldKind, string(c.Kind), copy.CollectionKind(string(c.Kind))}, KindTone: kindTone(c.Kind),
 		Snapshot: c.Kind == collection.Snapshot, Photos: c.Kind == collection.Photos, Stripe: KindFill(c.Kind),
 		FoldersURL: routes.CollectionFolders(c.ID), SettingsURL: routes.CollectionSettings(c.ID), PlacesURL: routes.Trips(),

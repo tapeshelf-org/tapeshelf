@@ -69,11 +69,17 @@ type BackupVM struct {
 	Dir, Kept        string
 	Last, Name, Next string
 	Files            string // how many are in the folder; empty if nobody knows
+	Newest           BackupFileVM
+	OlderFiles       string // how many Older has
+	Older            []BackupFileVM
 	Runs             bool
 	Failed           string
 	Unreadable, Same bool
 	Now              ui.Action
 }
+
+// BackupFileVM is a backup that can be downloaded.
+type BackupFileVM struct{ Made, Name, Size, URL string }
 
 // PreviewVM is a collection with previews.
 type PreviewVM struct{ Name, Href, Size, Kept, Uses string }
@@ -152,6 +158,13 @@ func newBackup(s app.CatalogStatus, now time.Time) BackupVM {
 		vm.Name = newest.Name
 		vm.Last += copy.SettingsBackupSize(format.Bytes(newest.Size))
 		vm.Files = copy.SettingsBackupFiles(format.CountOf(len(b.Files), "backup", "backups"))
+	}
+	for _, f := range b.Files {
+		vm.Older = append(vm.Older, BackupFileVM{Made: format.DateTime(f.MadeAt, now), Name: f.Name, Size: format.Bytes(f.Size), URL: routes.CatalogBackupFile(f.Name)})
+	}
+	if len(vm.Older) > 0 {
+		vm.Newest, vm.Older = vm.Older[0], vm.Older[1:]
+		vm.OlderFiles = copy.SettingsBackupOlder(format.CountOf(len(vm.Older), "backup", "backups"))
 	}
 	if b.FailedAt != nil {
 		vm.Failed = copy.SettingsBackupFailed(format.RelDate(*b.FailedAt, now), b.Problem)

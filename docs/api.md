@@ -532,6 +532,7 @@ What `docs/product.md`, "Collections", does not say:
 
 - **Create.** Only `name` and `kind` are required. `folders` has the entries of `POST /collections/{id}/folders`. `id`, `version`, `stats` and `volumes` cannot be sent.
 - **The id** is made from the first name: "Zdjęcia 2010–2021" becomes `zdjecia-2010-2021`. Letters of other scripts than Latin are left out, and without any usable letter it is `collection`. If the id is taken or is a word that the URLs need, such as `preview`, it gets a number: `games-2`.
+- **`name`** is refused with `bad_request` if another collection has it, when a collection is created and when its name changes. `details.field` is `name`, and `details.collection` the id of the other one. `docs/product.md` says which names are the same. A PATCH that sends the name the collection already has is never refused for it.
 - **`color`** is a name, not a hex value. Without it, a new collection gets a colour that no other one has, as long as there is one. Any other name is `bad_request`.
 - **PATCH** changes the fields of a settings block one by one. A block of another kind is refused with `bad_request`. The answer has the same `version` if nothing has changed. Folders do not change the version, and `folders` is not a field of this request.
 - **Kind.** `409 kind_immutable` as soon as the collection has a tape, also one that is empty, lost or destroyed. `409 conflict` while a job of the collection has not ended. The new kind gets its defaults, and the settings that it does not have are lost. For a snapshot, the choice of the items is lost too.
@@ -829,6 +830,7 @@ A job that has stopped or waits, and a folder that the last scan could not judge
 | --- | --- | --- | --- | --- |
 | GET `/catalog` | size, counts, backups, preview usage | → `CatalogStatus` | R | SettingsCatalog |
 | POST `/catalog/backup` | back up now | → `202` `CatalogStatus` | A | SettingsCatalog |
+| GET `/catalog/backups/{name}` | download a backup | → `application/zstd` | A | SettingsCatalog · Download |
 | GET `/recovery` | state when `/data` is empty | → `RecoveryState{tapes_seen, tapes_missing}` | R | RebuildCatalog |
 | POST `/recovery/read-tape` | read the catalog from the inserted tape | → Job (`catalog_rebuild`) | A | I inserted T008 |
 | POST `/recovery/skip-tape` | carry on without a tape | `{tape}` | A | Skip, T008 is not here |
@@ -837,6 +839,8 @@ A job that has stopped or waits, and a folder that the last scan could not judge
 `/recovery` does not exist yet. `app.CatalogRecovery` has what the page shows, and the sample data fills it in: the newest copy of the catalog that was read, the tapes that it knows and whether each may be newer, and what is in the drive. `read-tape` reads whatever tape is in the drive, also if the page asks for another one.
 
 `POST /catalog/backup` answers at once, with `running` true. There is no Job, because a job belongs to a drive. `catalog.backed_up` is sent when a backup has ended, **also when it has failed**: then `failed_at` and `problem` say so, and `last_at` stays. Without the event stream, ask for `GET /catalog` until `running` is false. A request during a backup adds one more after it, because the running one may lack the last changes. A backup folder that does not work is never an error of these two requests.
+
+`GET /catalog/backups/{name}` answers with the file itself. `name` is one of `backup.files` in `GET /catalog`; anything else is `not_found`, also if a file with that name is in the folder. It needs the scope `admin`, because a backup has the names of all files and the settings; `docs/product.md`, "Backups of the catalog", says what is in it. A folder that cannot be read or does not answer is `source_unreachable`. There is no time limit. A backup that is deleted during its download arrives completely. If the folder fails in the middle, the connection is closed before the last byte, so compare the size with `Content-Length`, as `curl` does. `Range` with `If-Range` goes on where a download has stopped.
 
 ### Settings, tokens, meta
 
@@ -968,9 +972,3 @@ Error codes to start with: `bad_request`, `unauthorized`, `forbidden_scope`, `no
 - The on-tape format (`/_tapeshelf/` manifest and catalog copy) has its own `format_version`, independent of the API.
 
 Not in v1: users and roles, tape encryption, tape libraries and changers, several libraries in one instance, uploading data through the API, webhook subscriptions, bulk-edit endpoints and GraphQL, addresses or coordinates for places.
-
-## Open decisions
-
-- Restore goes only through `POST /jobs`, while single-resource buttons get shortcuts. This slightly bends the "every POST is `/<area>/<id>/<verb>`" rule; both call one `app.QueueJob`.
-- Scope names (`read`, `queue`, `manage`, `admin`) are a proposal; the mockup shows only "queue jobs, read status" and "read status", which map to the first two.
-- `GET /previews/{file_id}` returns an image, the only non-JSON GET besides the PDFs. It is built that way.

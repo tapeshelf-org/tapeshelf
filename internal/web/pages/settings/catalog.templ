@@ -158,11 +158,28 @@ templ Backup(vm BackupVM) {
 				if vm.Name != "" {
 					<div class="hint"><code>{ vm.Name }</code></div>
 					<div class="hint">{ vm.Files }</div>
+					@download(vm.Newest)
 				}
 			}
 			@ui.KVRow(copy.SettingsBackupNext) {
 				{ vm.Next }
 			}
+		}
+		if vm.Newest.URL != "" && ui.May(ctx, "GET", vm.Newest.URL) {
+			if len(vm.Older) > 0 {
+				<details id="settings-backup-older" class="settings-backups">
+					<summary class="small">{ vm.OlderFiles }</summary>
+					@ui.Rows() {
+						for _, f := range vm.Older {
+							<li id={ "settings-" + f.Name } class="small">
+								<span class="grow">{ f.Made } · { f.Size }</span>
+								@download(f)
+							</li>
+						}
+					}
+				</details>
+			}
+			<p class="hint">{ copy.SettingsBackupGetNote }</p>
 		}
 		if vm.Failed != "" {
 			<p class="text-bad small" role="alert">{ vm.Failed }</p>
@@ -179,6 +196,13 @@ templ Backup(vm BackupVM) {
 			}
 		</div>
 	</div>
+}
+
+// download is a plain link: the browser saves the file, and the page stays as it is.
+templ download(f BackupFileVM) {
+	if ui.May(ctx, "GET", f.URL) {
+		<a href={ f.URL }>{ copy.SettingsBackupGet }<span class="visually-hidden">{ copy.SettingsBackupOf(f.Made) }</span></a>
+	}
 }
 
 templ backupFields(vm CatalogVM, may bool) {

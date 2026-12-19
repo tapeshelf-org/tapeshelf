@@ -438,6 +438,8 @@ const (
 	SettingsBackupRuns    = "A backup is being made."
 	SettingsBackupUnread  = "The folder cannot be read now, so nobody knows which backups are in it."
 	SettingsBackupSame    = "The folder is on the same disk as the catalog. If the disk fails, both are lost. Choose a folder on another disk."
+	SettingsBackupGet     = "Download"
+	SettingsBackupGetNote = "A backup has the names of all your files and your settings. Keep it where only you can read it."
 	SettingsBackupLost    = "If "
 	SettingsBackupData    = "/data"
 	SettingsBackupRebuilt = " is lost, the newest catalog is rebuilt from your tapes in a few minutes. "
@@ -503,6 +505,12 @@ func SettingsBackupKept(n string) string    { return ", last " + n + " kept" }
 
 // SettingsBackupFiles says what is in the folder.
 func SettingsBackupFiles(backups string) string { return backups + " in the folder" }
+
+// SettingsBackupOlder opens the list of all backups but the newest.
+func SettingsBackupOlder(backups string) string { return backups + " before it" }
+
+// SettingsBackupOf is for screen readers, after the word on the link.
+func SettingsBackupOf(at string) string { return " the backup of " + at }
 
 // SettingsBackupFailed is about the last try. problem is a sentence.
 func SettingsBackupFailed(at, problem string) string {

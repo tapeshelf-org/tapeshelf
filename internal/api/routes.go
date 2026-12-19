@@ -102,6 +102,7 @@ func (a *API) table() []route {
 
 		{on: "GET /api/v1/catalog", scope: access.Read, do: a.getCatalog},
 		{on: "POST /api/v1/catalog/backup", scope: access.Admin, do: a.backUpCatalog},
+		{on: "GET /api/v1/catalog/backups/{name}", scope: access.Admin, stream: a.downloadBackup},
 
 		{on: "GET /api/v1/settings", scope: access.Read, do: a.getSettings},
 		{on: "PATCH /api/v1/settings", scope: access.Admin, do: a.changeSettings},

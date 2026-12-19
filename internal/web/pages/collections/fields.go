@@ -1,6 +1,7 @@
 package collections
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
@@ -125,6 +127,16 @@ func (p problem) in(field, label string) string {
 		return copy.CollectionFieldError(label, reason)
 	}
 	return p.message
+}
+
+// NameErrorID is the id of the message about the name of a collection, or of a new one if id
+// is "". It is for the forms of the setup; the others are rendered again with the message.
+func NameErrorID(id string) string { return "collection-name-error-" + cmp.Or(id, "new") } // no collection has the id "new"
+
+// failName answers a form of the setup whose name was refused. also is a sentence for the end.
+func failName(rd render.Renderer, w http.ResponseWriter, r *http.Request, id string, err error, wrong problem, also string) {
+	message := strings.TrimSpace(wrong.in(fieldName, copy.CollectionFieldName) + " " + also)
+	rd.FailField(w, r, NameErrorID(id), err, nameError(id, message))
 }
 
 // valuesOf returns the fields for settings.

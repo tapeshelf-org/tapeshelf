@@ -23,8 +23,11 @@
         <input type="hidden" name="suggested" value="Shared">
         <label class="field">
           Name
-          <input name="name" value="Shared" autocomplete="off" required data-quiet>
+          <input name="name" value="Shared" aria-describedby="collection-name-error-new" autocomplete="off" required data-quiet>
         </label>
+        <div id="collection-name-error-new-place" hx-morph-skip>
+          <p id="collection-name-error-new" class="field-error text-bad small" role="alert"></p>
+        </div>
         <fieldset>
           <legend>Kind</legend>&#32;
           <label class="choice">

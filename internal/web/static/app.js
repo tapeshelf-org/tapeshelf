@@ -25,14 +25,21 @@ document.addEventListener("htmx:error", (e) => {
 document.addEventListener("htmx:after:request", (e) => {
 	const ours = e.detail.ctx.response.headers.has("X-Tapeshelf");
 	report("request", !ours);
-	if (!ours || e.detail.ctx.response.status >= 400) takeBack(e.detail.ctx.sourceElement);
+	const form = e.detail.ctx.sourceElement;
+	// What is wrong with a field stands next to it, and what was typed stays there.
+	const keep = e.detail.ctx.response.headers.has("X-Tapeshelf-Typed");
+	if (!ours || (e.detail.ctx.response.status >= 400 && !keep)) takeBack(form);
+	if (ours) {
+		// A button in a form that saves by itself sends something else than its fields.
+		const sent = form.matches("form") ? form : form.closest("form:not([data-instant])");
+		for (const place of sent?.querySelectorAll(".field-error") ?? []) place.replaceChildren();
+	}
 	if (!ours) e.preventDefault();
 	// The user has gone on, so the error of the last action is over. The answer may
 	// bring a new one. GET is not an action: pages load fragments with it.
 	else if (e.detail.ctx.request.method !== "GET") {
 		for (const place of document.querySelectorAll(".action-error")) place.replaceChildren();
 		// A form that adds an entry is empty again for the next one.
-		const form = e.detail.ctx.sourceElement;
 		if (e.detail.ctx.response.status < 400 && form.matches("form[data-reset]")) form.reset();
 	}
 });
@@ -227,8 +234,10 @@ document.addEventListener("htmx:after:process", showBoxes);
 // keyboard goes on at the heading of the list.
 let pressed = null;
 document.addEventListener("htmx:before:swap", () => { pressed = document.activeElement?.closest("form[data-choose]"); });
-document.addEventListener("htmx:after:swap", () => {
+document.addEventListener("htmx:after:swap", (e) => {
 	showBoxes();
+	// On a phone, the button of a dialog can be far below the field that is wrong.
+	if (e.detail.ctx?.response?.headers.has("X-Tapeshelf-Typed")) document.querySelector(".field-error:not(:empty)")?.scrollIntoView({ block: "nearest" });
 	if (pressed && document.activeElement === document.body) document.querySelector("form[data-choose] [tabindex='-1']")?.focus();
 });
 // A click with the key Shift does to all boxes since the last one what it does to this one.

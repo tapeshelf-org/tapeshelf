@@ -29,3 +29,8 @@ func Token(id string) string { return Tokens() + "/" + url.PathEscape(id) }
 
 // CatalogBackup starts a backup of the catalog.
 func CatalogBackup() string { return "/catalog/backup" }
+
+// CatalogBackupFile downloads a backup of the catalog. It is below the page that has the link, // where an error leads back to it.
+func CatalogBackupFile(name string) string {
+	return "/settings/catalog/backups/" + url.PathEscape(name)
+}

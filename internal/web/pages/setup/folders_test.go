@@ -151,11 +151,6 @@ func TestNewCollectionKeepsWhatWasTyped(t *testing.T) {
 			}
 		}
 	}
-	for folder, want := range map[string]string{"/storage/łódź": "Łódź", "/storage/a b": "A b"} {
-		if got := nameFor(folder); got != want {
-			t.Errorf("%s is called %s, want %s", folder, got, want)
-		}
-	}
 }
 
 func TestSummary(t *testing.T) {

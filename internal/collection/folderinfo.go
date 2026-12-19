@@ -13,7 +13,9 @@ import (
 
 // FolderInfo is what somebody should know about a folder before a collection gets it.
 type FolderInfo struct {
-	Path      string // absolute
+	Path string // absolute
+	// Name is one for a new collection with the folder, which no other collection has.
+	Name      string
 	MountKind storage.Kind
 	// Amount is nil if no scan has seen the folder, or if it is too far down: below
 	// catalog.StatsDepth only the folders of collections are counted one by one. Deep says
@@ -56,7 +58,7 @@ func (c *Collections) FolderInfo(ctx context.Context, folder NewFolder) (*Folder
 		if err != nil {
 			return err
 		}
-		info.Path = s.absolute(path)
+		info.Path, info.Name = s.absolute(path), suggestedName([]string{path}, s.names())
 		for _, row := range append(s.rows, catalog.Collection{}) {
 			if reason := s.fits(row, path, folder.IncludeSubfolders); reason != nil {
 				info.Refused[row.Slug] = reason.Message

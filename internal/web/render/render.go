@@ -56,6 +56,19 @@ func (rd Renderer) FailAction(w http.ResponseWriter, r *http.Request, id string,
 	rd.write(w, r, status, Partial(ui.ErrorID(id), ui.ActionError(id, message)))
 }
 
+// keepTyped tells app.js that a form which is sent after each change keeps what was typed,
+// although the server has refused it.
+const keepTyped = "X-Tapeshelf-Typed"
+
+// FailField answers with the error of one field in a form that is only a part of the
+// fragment. message is the element with the id, next to the field. Nothing else on the page
+// changes, and what the user has typed stays there to be corrected.
+func (rd Renderer) FailField(w http.ResponseWriter, r *http.Request, id string, err error, message templ.Component) {
+	status, _ := rd.explain(r, err)
+	w.Header().Set(keepTyped, "keep")
+	rd.write(w, r, status, Partial(id, message))
+}
+
 // FailPage answers a request for a whole page. page returns that page with the
 // message on it.
 func (rd Renderer) FailPage(w http.ResponseWriter, r *http.Request, err error, page func(message string) templ.Component) {

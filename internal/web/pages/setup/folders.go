@@ -9,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/a-h/templ"
 
@@ -535,7 +533,7 @@ func (vm *ChosenVM) offer(c choice, info *collection.FolderInfo, guess *collecti
 	case to == "":
 		return
 	case to == routes.FoldersToNew:
-		vm.New = newCollection(c, info.Path, guess)
+		vm.New = newCollection(c, info.Name, guess)
 		vm.Action.Label, vm.Action.URL = copy.FoldersCreate, routes.Collections()
 		vm.Summary = copy.FoldersNothing
 	default:
@@ -554,8 +552,7 @@ func rank(list []string, id string) int {
 	return len(list)
 }
 
-func newCollection(c choice, folder string, guess *collection.FolderGuess) *NewVM {
-	suggested := nameFor(folder)
+func newCollection(c choice, suggested string, guess *collection.FolderGuess) *NewVM {
 	vm := &NewVM{Name: c.name, Suggested: suggested}
 	if c.name == "" || c.name == c.suggested {
 		vm.Name = suggested
@@ -569,13 +566,6 @@ func newCollection(c choice, folder string, guess *collection.FolderGuess) *NewV
 		vm.Kinds = append(vm.Kinds, k)
 	}
 	return vm
-}
-
-// nameFor makes a name for a collection: "Recordings" for /storage/home/ann/recordings.
-func nameFor(folder string) string {
-	name := path.Base(folder)
-	first, size := utf8.DecodeRuneInString(name)
-	return string(unicode.ToUpper(first)) + name[size:]
 }
 
 // summary says how much the folder adds, and about how many tapes more that takes: the

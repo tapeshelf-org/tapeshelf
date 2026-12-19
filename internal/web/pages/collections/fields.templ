@@ -90,6 +90,18 @@ templ fieldError(f FieldVM) {
 	}
 }
 
+// NameErrorPlace is where a form of the setup gets the message about the name. No update takes
+// it away, because what was typed stays too. app.js empties it with the next answer.
+templ NameErrorPlace(id string) {
+	<div id={ NameErrorID(id) + "-place" } hx-morph-skip>
+		@nameError(id, "")
+	</div>
+}
+
+templ nameError(id, message string) {
+	<p id={ NameErrorID(id) } class="field-error text-bad small" role="alert">{ message }</p>
+}
+
 // colourField shows the palette of the labels. The colours are data, so they are drawn and
 // not set with a style.
 templ colourField(f FieldsVM) {

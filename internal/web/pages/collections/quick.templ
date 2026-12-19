@@ -19,13 +19,14 @@ templ Quick(vm QuickVM) {
 				<fieldset class="quick" disabled?={ !ui.May(ctx, "PATCH", vm.Form.URL) }>
 					<div class="row">
 						@ui.PillSmall(vm.Kind.Label, vm.KindTone)
-						<input class="collection-title" name="name" value={ vm.Settings.Fields.Name.Value } aria-label={ copy.CollectionOf(copy.CollectionFieldName, vm.Name) } autocomplete="off" required/>
+						<input class="collection-title" name="name" value={ vm.Settings.Fields.Name.Value } aria-label={ copy.CollectionOf(copy.CollectionFieldName, vm.Name) } aria-describedby={ NameErrorID(vm.Collection) } autocomplete="off" required/>
 						if vm.Origin != "" {
 							@ui.PillSmall(vm.Origin, ui.Info)
 						}
 						<span class="quick-amount">{ vm.Amount }</span>
 						@quickMore(vm)
 					</div>
+					@NameErrorPlace(vm.Collection)
 					<div class="row">
 						for _, f := range vm.Folders {
 							<div id={ f.ID }>

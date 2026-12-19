@@ -238,6 +238,7 @@ const (
 	QuickInsideOf = "Inside, but not a part of it:"
 	QuickCommand  = "Before each one:"
 	QuickPlaces   = "Add a place"
+	QuickNotSaved = "Nothing that you change in this card is saved until the name is right."
 	QuickWhy      = "Why:"
 	QuickWaits    = "is waiting"
 )

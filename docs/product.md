@@ -29,6 +29,8 @@ A collection is a set of folders under `/storage` that share their own tapes and
 | Snapshot | Each tape starts with one full copy; later snapshots add only what changed (deletions recorded). The whole chain lives on one tape; when the next snapshot won't fit, a new chain starts on a new tape. | Work in progress you may want to roll back |
 | Photos | An Archive plus a small preview of every image and video, kept in tapeshelf and on each tape. | Photos and home videos you look for by eye |
 
+Two collections never have the same name, because their tapes would look the same on the shelf. Capital letters, the number of spaces and the way an accent is stored make no other name: "PS5 Games" and "ps5  games" are the same, "Zdjęcia" and "Zdjecia" are not. A stopped collection keeps its name, because its tapes stay. The message about a taken name is next to the field, and what was typed stays there. A catalog from before this rule can have the same name twice. Both collections work as before, and all their other settings can be changed; only a new name has to be a free one. The name on the labels is a setting of its own and is not checked.
+
 ### Folders
 
 - A folder belongs to one collection at most. Inside it there can be a folder of another collection: **the nearest folder above a file decides**. So `/storage/projects` can be a snapshot while `/storage/projects/old-2015` is in an archive.
@@ -43,7 +45,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 
 | Setting | Choices | Default |
 | --- | --- | --- |
-| Copies | 1 to 3 | 1. The user interface suggests 2 for what cannot be replaced |
+| Copies | 1 or 2; 3 only through the API | 1. The user interface suggests 2 for what cannot be replaced |
 | Colour on the labels | magenta, blue, orange, violet, green, teal, red, gray | the first that no other collection has |
 | Item depth | 1 to 3 | 1 |
 | Files that go into packs | off, or below a size up to 16 MB | below 1 MB |
@@ -53,7 +55,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 | Keep a volume open | above any free space | above 50 GB |
 | Fill gaps | on, off | on |
 | Snapshot | every 1, 3 or 6 months; only changes or everything | every 3 months, only changes |
-| Previews | 96, 160, 256 or 400 px; keep all, 10, 5 or 1 years, or none on the NAS | 256 px, all |
+| Previews, only of the kind Photos | 96, 160, 256 or 400 px; keep all, 10, 5 or 1 years, or none on the NAS | 256 px, all |
 | GPS position of photos | saved or not | not saved |
 
 - Two collections may have the same colour. When all eight are taken, a new collection gets the one that the fewest collections have, and of several the first in the order of the table. A stopped collection counts too, because its tapes stay on the shelf. The colour of a collection changes only when the user changes it; labels that are printed already keep theirs.
@@ -167,8 +169,8 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 
 ### Copies, places, trips
 
-- Each collection keeps 1 or 2 copies (3 allowed by the API). Copy 2 lives at another place (e.g. "Family house").
-- Full volumes are copied tape to tape; an open volume is copied when it closes. Snapshot collections keep their second copy as a separate chain written from the NAS.
+- Each collection keeps 1 or 2 copies. The pages offer no more; 3 are possible only through the API, and then the pages show them. Copy 2 lives at another place (e.g. "Family house").
+- Full volumes are copied tape to tape; an open volume is copied when it closes. Snapshot collections keep their second copy as a separate chain written from the NAS. This follows from the kind, so there is no setting for it.
 - Places are names only, no addresses. Trips move tapes between places: plan, "Mark as packed", "Confirm arrival" (also by scanning the QR on the case). See "Where a tape is and where it belongs" and "Trips".
 - Copy numbering: original + 100 (T106 is copy 2 of T006, T206 copy 3) or "next free" — set in Settings › Catalog. "Tape numbers" has the exact rule.
 - Overview and Places & trips show how much data has every copy in one place. See "Data with every copy in one place".
@@ -423,8 +425,9 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - **When:** every day at 04:00, in the time zone of the variable `TZ`, after every tape that was finished, and with "Back up now". The time is not a setting. If tapeshelf was off at 04:00, it makes one backup five minutes after it starts. After a failure it tries again every hour.
 - Every night has its backup, also if nothing has changed: the scan of the NAS changes the catalog anyway, and a new date shows that the backups work.
 - **What:** the whole catalog at one moment, with the collections, the settings, the drives and the history of the jobs, in one file such as `tapeshelf-catalog-3f9a1c02-20261219T030000Z.db.zst`. The time in the name is in UTC. `zstd -d` unpacks it to an SQLite database. The API tokens are not in it, because a recovery would bring revoked ones back; create new ones afterwards. The answers kept for `Idempotency-Key` are not in it either.
-- **Who can read it:** only the owner of the file, which is root in the container, if the share knows permissions. A backup has the names of all your files, and an ntfy address that was typed into the UI. It has no passwords.
+- **Who can read it:** only the owner of the file, which is root in the container, if the share knows permissions. A backup has the names of all your files, the addresses for notifications that were typed into the UI, the positions of your photos if they are kept, the extended attributes of files if they are kept, and the commands before a snapshot. A password in such a command is in the backup too. Secrets from a file (`*_FILE`) and the API tokens are never in it.
 - **Deleting old ones:** a new backup is written, read back and only then counted; after that, the oldest are deleted until `TAPESHELF_BACKUP_KEEP` are left. A failed backup deletes nothing. tapeshelf deletes only files with its own names and the number of this instance, which is in the name, so several instances can share the folder. Rename a backup to keep it for ever.
+- **Downloading:** Settings lists the backups in the folder, each with the link "Download". Only somebody with the scope `admin` sees it. An interrupted download can go on, and a backup that is deleted meanwhile still arrives completely. If the folder fails in the middle, the browser reports that the download has failed. tapeshelf keeps no record of downloads.
 - **The folder** must exist and be writable. tapeshelf does not create it, and does not use a folder that has suddenly lost all its backups, because the share is then probably not mounted. "Back up now" uses it anyway, for somebody who has deleted them.
 - Settings shows when the last backup was, why the last try failed, and whether the folder is on the disk with the catalog, where it would be lost together with it. It can be on the same disk without tapeshelf noticing, for example in another subvolume.
 - **Room:** a backup of 300,000 files takes 43 MB. From that, we estimate about 720 MB for five million files; nobody has measured it yet. While it is made, `/data` needs as much free room as the catalog takes, and 200 MB more.
@@ -614,7 +617,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 **Suggestions**
 
 - Nothing is created, added or left out before somebody says so. Where the numbers say little, there is no suggestion, and the page says why.
-- They come from what the last complete scan has counted for the folders of the first three levels: how many files there are, how old and how large, and which extensions are frequent. Nothing is read from the NAS for them. The name of a folder never matters; it only becomes the name of the collection.
+- They come from what the last complete scan has counted for the folders of the first three levels: how many files there are, how old and how large, and which extensions are frequent. Nothing is read from the NAS for them. The name of a folder never matters; it only becomes the name of the collection. If a collection has that name already, the suggestion gets another one, such as "Old games" or "Games 2".
 - Before the first scan has ended, there is none, also if it was stopped or interrupted. The page says which. A later scan that does not end leaves those of the scan before.
 - The first rule that fits decides about a folder:
 

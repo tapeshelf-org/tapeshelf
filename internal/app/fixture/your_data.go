@@ -2,6 +2,7 @@ package fixture
 
 import (
 	"context"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -113,7 +114,8 @@ func (a *App) FolderInfo(_ context.Context, folder collection.NewFolder) (*colle
 		err.Message = "There is no folder " + folder.Path + "."
 		return nil, err
 	}
-	info := &collection.FolderInfo{Path: folder.Path, Deep: strings.Count(folder.Path, "/") > catalog.StatsDepth+1, MountKind: storage.Local, Refused: map[string]string{}}
+	base := path.Base(folder.Path)
+	info := &collection.FolderInfo{Path: folder.Path, Name: strings.ToUpper(base[:1]) + base[1:], Deep: strings.Count(folder.Path, "/") > catalog.StatsDepth+1, MountKind: storage.Local, Refused: map[string]string{}}
 	for _, m := range mounts() {
 		if within(folder.Path, m.Path) {
 			info.MountKind = m.Kind

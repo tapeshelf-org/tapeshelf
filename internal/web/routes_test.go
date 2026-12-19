@@ -368,7 +368,7 @@ func testPagesStayCurrent(t *testing.T, mux *Mux) {
 			continue
 		}
 		rec := ask(mux, b.method, b.url)
-		if rec.Code == http.StatusNotFound {
+		if slices.Contains([]int{http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable}, rec.Code) {
 			continue // nothing on the page for an error changes
 		}
 		page := rec.Body.String()

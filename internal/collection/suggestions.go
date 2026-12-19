@@ -417,10 +417,7 @@ func (s *state) suggest(all *Suggestions, seen []judged, places []storage.Place,
 	}
 	slices.SortStableFunc(wishes, func(a, b []judged) int { return cmp.Or(cmp.Compare(total(b), total(a)), larger(a[0], b[0])) })
 
-	var names []string
-	for _, row := range s.rows {
-		names = append(names, row.Name)
-	}
+	names := s.names()
 	for _, wish := range wishes {
 		one := s.suggestion(wish, names)
 		known := slices.ContainsFunc(all.Accepted, func(a AcceptedSuggestion) bool { return a.ID == one.ID })
@@ -517,11 +514,21 @@ func (s *state) suggestion(wish []judged, names []string) Suggestion {
 
 const idBytes = 8
 
+// names are those that the collections have.
+func (s *state) names() []string {
+	names := make([]string, len(s.rows))
+	for i, row := range s.rows {
+		names[i] = row.Name
+	}
+	return names
+}
+
 // suggestedName makes a name from those of the folders: "Scans", "Docs & projects",
-// "Docs, notes & more". taken are the names that others have.
+// "Docs, notes & more". taken are the names that others have. The result is always one that
+// nameFree accepts, or nobody could accept the suggestion.
 func suggestedName(paths, taken []string) string {
 	free := func(name string) bool {
-		return name != "" && !slices.ContainsFunc(taken, func(t string) bool { return strings.EqualFold(t, name) })
+		return name != "" && !slices.ContainsFunc(taken, func(t string) bool { return sameName(t, name) })
 	}
 	name := folderName(paths[0])
 	switch {

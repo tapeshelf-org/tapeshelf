@@ -279,6 +279,10 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	set, folders := newCollection(fields(r))
 	c, err := h.app.CreateCollection(r.Context(), set, folders)
 	if h.live.OnAnotherPage(r, newID) {
+		if wrong, ok := problemOf(err, nil); ok && wrong.field == fieldName {
+			failName(h.render, w, r, "", err, wrong, "")
+			return
+		}
 		h.live.Answer(w, r, newID, err)
 		return
 	}

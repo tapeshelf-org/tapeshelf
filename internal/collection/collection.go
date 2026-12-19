@@ -186,6 +186,9 @@ func (c *Collections) Create(ctx context.Context, set Changes, folders []NewFold
 // insert adds a collection with its folders, whose paths are as the catalog has them. It
 // fills in what row does not say.
 func (s *state) insert(row catalog.Collection, copyPlaces *[]string, folders []NewFolder) (_ catalog.Collection, err error) {
+	if err := s.nameFree(row); err != nil {
+		return row, err
+	}
 	row.State, row.Copies = cmp.Or(row.State, string(Active)), max(row.Copies, 1)
 	row.Version, row.CreatedAt = 1, time.Now()
 	row.Slug = slug.Make(row.Name, "collection", func(id string) bool {
@@ -255,6 +258,11 @@ func (c *Collections) change(ctx context.Context, id string, copyPlaces *[]strin
 		after := before
 		if err := change(&after); err != nil {
 			return err
+		}
+		if after.Name != before.Name {
+			if err := s.nameFree(after); err != nil {
+				return err
+			}
 		}
 		if after.Kind != before.Kind {
 			if err := s.mayChangeKind(before); err != nil {

@@ -1,6 +1,12 @@
 package web
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+import (
+	"net/http"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+)
 
 var settingsBuilders = map[string]builder{
 	"Settings": {"GET", routes.Settings(), "GET /settings"},
@@ -19,4 +25,19 @@ var settingsBuilders = map[string]builder{
 
 	"SettingsCatalog": {"GET", routes.SettingsCatalog(), "GET /settings/catalog"},
 	"CatalogBackup":   {"POST", routes.CatalogBackup(), "POST /catalog/backup"},
+
+	"CatalogBackupFile": {"GET", routes.CatalogBackupFile("a b/c"), "GET /settings/catalog/backups/{name}"},
+}
+
+// A backup says more than any page, so reading it needs more than other links do.
+func TestWhoMayDownloadABackup(t *testing.T) {
+	mux := demoRoutes()
+	for scope, want := range map[access.Scope]int{
+		access.Read: http.StatusForbidden, access.Queue: http.StatusForbidden, access.Manage: http.StatusForbidden,
+		access.Admin: http.StatusConflict, // the demo has no files
+	} {
+		if got := askAs(access.Caller{Scope: scope}, mux, "GET", routes.CatalogBackupFile("a")).Code; got != want {
+			t.Errorf("%s: status %d, want %d", scope, got, want)
+		}
+	}
 }

@@ -112,6 +112,11 @@ func (a *App) Previews(context.Context) (s app.PreviewsStatus, err error) {
 	return s, nil
 }
 
+// DownloadBackup is refused, because there is no file behind the names.
+func (a *App) DownloadBackup(context.Context, string) (*backup.Download, error) {
+	return nil, Refused()
+}
+
 // BackUpCatalog is refused, as every other action.
 func (a *App) BackUpCatalog(context.Context) (app.CatalogStatus, error) {
 	return app.CatalogStatus{}, Refused()

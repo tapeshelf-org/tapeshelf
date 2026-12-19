@@ -1,16 +1,20 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
@@ -22,7 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 )
 
-const catalogURL, backupURL = "/api/v1/catalog", "/api/v1/catalog/backup"
+const catalogURL, backupURL, backupsURL = "/api/v1/catalog", "/api/v1/catalog/backup", "/api/v1/catalog/backups/"
 
 // useCatalog gives the API backups in a folder. The caller runs them.
 func (c *client) useCatalog(st *store.Store, bus *events.Bus, folder string) *backup.Backups {
@@ -85,6 +89,36 @@ func TestCatalogBackup(t *testing.T) {
 		}
 		if len(sent.Backup.Files) != 1 || sent.Backup.Files[0] != got.Backup.Files[0] || sent.Backup.Running {
 			t.Errorf("the event has %+v", sent)
+		}
+
+		// The same file, whole and in parts. No other file comes out, however the name is written.
+		one := got.Backup.Files[0]
+		stored, err := os.ReadFile(filepath.Join(folder, one.Name))
+		w.must(err)
+		file := w.call("GET", backupsURL+one.Name, "")
+		if file.Code != 200 || !bytes.Equal(file.Body.Bytes(), stored) {
+			t.Errorf("the download is %d with %d bytes, want %d bytes", file.Code, file.Body.Len(), len(stored))
+		}
+		for name, want := range map[string]string{
+			"Content-Type": "application/zstd", "Content-Length": fmt.Sprint(one.SizeBytes), "Cache-Control": "no-store",
+			"X-Content-Type-Options": "nosniff", "Content-Disposition": "attachment; filename=" + one.Name,
+		} {
+			if got := file.Header().Get(name); got != want {
+				t.Errorf("%s is %q, want %q", name, got, want)
+			}
+		}
+		if part := w.call("GET", backupsURL+one.Name, "", "Range", "bytes=100-", "If-Range", file.Header().Get("ETag")); part.Code != 206 || !bytes.Equal(part.Body.Bytes(), stored[100:]) {
+			t.Errorf("the rest is %d with %d bytes", part.Code, part.Body.Len())
+		}
+		w.must(os.WriteFile(filepath.Join(folder, "private.txt"), []byte("private"), 0o600))
+		w.must(os.WriteFile(filepath.Join(filepath.Dir(folder), one.Name), []byte("private"), 0o600))
+		for _, name := range []string{"private.txt", "..%2F" + one.Name, "%2e%2e%2f" + one.Name, ".%2F" + one.Name, "%2Fetc%2Fpasswd", one.Name + "%00", "..", "."} {
+			r := httptest.NewRequest("GET", backupsURL+name, nil)
+			rec := httptest.NewRecorder()
+			accesstest.As(accesstest.Owner, w.api).ServeHTTP(rec, r)
+			if rec.Code == 200 {
+				t.Errorf("%s = %d %s", name, rec.Code, rec.Body)
+			}
 		}
 	})
 }

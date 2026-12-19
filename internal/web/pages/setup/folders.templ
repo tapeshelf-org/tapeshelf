@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
@@ -171,8 +172,9 @@ templ folderNew(vm NewVM) {
 	<div class="setup-new">
 		<input type="hidden" name="suggested" value={ vm.Suggested }/>
 		@ui.Field(copy.CollectionFieldName, "") {
-			<input name="name" value={ vm.Name } autocomplete="off" required data-quiet/>
+			<input name="name" value={ vm.Name } aria-describedby={ collections.NameErrorID("") } autocomplete="off" required data-quiet/>
 		}
+		@collections.NameErrorPlace("")
 		<fieldset>
 			<legend>{ copy.CollectionFieldKind }</legend>
 			for _, k := range vm.Kinds {

@@ -99,7 +99,7 @@
                   <fieldset class="quick">
                     <div class="row">
                       <span class="pill pill--small pill--ok">Archive</span>
-                      <input class="collection-title" name="name" value="PS5" aria-label="Name, PS5" autocomplete="off" required>
+                      <input class="collection-title" name="name" value="PS5" aria-label="Name, PS5" aria-describedby="collection-name-error-ps5" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Suggested</span>
                       <span class="quick-amount">4.10 TB</span>
@@ -110,6 +110,9 @@
                           <button type="button" id="setup-data-collections:delete:/collections/ps5" class="btn" hx-action="/collections/ps5" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the collection PS5 with its settings? The files on the NAS stay.">Delete PS5</button>
                         </div>
                       </details>
+                    </div>
+                    <div id="collection-name-error-ps5-place" hx-morph-skip>
+                      <p id="collection-name-error-ps5" class="field-error text-bad small" role="alert"></p>
                     </div>
                     <div class="row">
                       <div id="setup-data-collections-ps5-1">
@@ -242,7 +245,7 @@
                   <fieldset class="quick">
                     <div class="row">
                       <span class="pill pill--small pill--ok">Archive</span>
-                      <input class="collection-title" name="name" value="PS4" aria-label="Name, PS4" autocomplete="off" required>
+                      <input class="collection-title" name="name" value="PS4" aria-label="Name, PS4" aria-describedby="collection-name-error-ps4" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Suggested</span>
                       <span class="quick-amount">2.90 TB</span>
@@ -253,6 +256,9 @@
                           <button type="button" id="setup-data-collections:delete:/collections/ps4" class="btn" hx-action="/collections/ps4" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the collection PS4 with its settings? The files on the NAS stay.">Delete PS4</button>
                         </div>
                       </details>
+                    </div>
+                    <div id="collection-name-error-ps4-place" hx-morph-skip>
+                      <p id="collection-name-error-ps4" class="field-error text-bad small" role="alert"></p>
                     </div>
                     <div class="row">
                       <div id="setup-data-collections-ps4-11">
@@ -385,7 +391,7 @@
                   <fieldset class="quick">
                     <div class="row">
                       <span class="pill pill--small pill--ok">Archive</span>
-                      <input class="collection-title" name="name" value="Retro Games" aria-label="Name, Retro Games" autocomplete="off" required>
+                      <input class="collection-title" name="name" value="Retro Games" aria-label="Name, Retro Games" aria-describedby="collection-name-error-retro-games" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Suggested</span>
                       <span class="quick-amount">2.10 TB</span>
@@ -396,6 +402,9 @@
                           <button type="button" id="setup-data-collections:delete:/collections/retro-games" class="btn" hx-action="/collections/retro-games" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the collection Retro Games with its settings? The files on the NAS stay.">Delete Retro Games</button>
                         </div>
                       </details>
+                    </div>
+                    <div id="collection-name-error-retro-games-place" hx-morph-skip>
+                      <p id="collection-name-error-retro-games" class="field-error text-bad small" role="alert"></p>
                     </div>
                     <div class="row">
                       <div id="setup-data-collections-retro-games-21">
@@ -529,7 +538,7 @@
                   <fieldset class="quick">
                     <div class="row">
                       <span class="pill pill--small pill--violet">Photos</span>
-                      <input class="collection-title" name="name" value="Photos" aria-label="Name, Photos" autocomplete="off" required>
+                      <input class="collection-title" name="name" value="Photos" aria-label="Name, Photos" aria-describedby="collection-name-error-photos" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Suggested</span>
                       <span class="quick-amount">3.00 TB</span>
@@ -540,6 +549,9 @@
                           <button type="button" id="setup-data-collections:delete:/collections/photos" class="btn" hx-action="/collections/photos" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the collection Photos with its settings? The files on the NAS stay.">Delete Photos</button>
                         </div>
                       </details>
+                    </div>
+                    <div id="collection-name-error-photos-place" hx-morph-skip>
+                      <p id="collection-name-error-photos" class="field-error text-bad small" role="alert"></p>
                     </div>
                     <div class="row">
                       <div id="setup-data-collections-photos-31">
@@ -711,7 +723,7 @@
                   <fieldset class="quick">
                     <div class="row">
                       <span class="pill pill--small pill--ok">Archive</span>
-                      <input class="collection-title" name="name" value="Family archive" aria-label="Name, Family archive" autocomplete="off" required>
+                      <input class="collection-title" name="name" value="Family archive" aria-label="Name, Family archive" aria-describedby="collection-name-error-family-archive" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Made by you</span>
                       <span class="quick-amount">474 GB</span>
@@ -722,6 +734,9 @@
                           <button type="button" id="setup-data-collections:delete:/collections/family-archive" class="btn" hx-action="/collections/family-archive" hx-method="delete" hx-target="#setup-data-collections" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the collection Family archive with its settings? The files on the NAS stay.">Delete Family archive</button>
                         </div>
                       </details>
+                    </div>
+                    <div id="collection-name-error-family-archive-place" hx-morph-skip>
+                      <p id="collection-name-error-family-archive" class="field-error text-bad small" role="alert"></p>
                     </div>
                     <div class="row">
                       <div id="setup-data-collections-family-archive-41">
@@ -862,7 +877,7 @@
                   <fieldset class="quick">
                     <div class="row">
                       <span class="pill pill--small pill--warn">Snapshot</span>
-                      <input class="collection-title" name="name" value="Projects &amp; docs" aria-label="Name, Projects &amp; docs" autocomplete="off" required>
+                      <input class="collection-title" name="name" value="Projects &amp; docs" aria-label="Name, Projects &amp; docs" aria-describedby="collection-name-error-projects-docs" autocomplete="off" required>
                       &#32;
                       <span class="pill pill--small pill--info">Suggested</span>
                       <span class="quick-amount">322 GB</span>
@@ -872,6 +887,9 @@
                           <a class="btn btn--32" href="/collections/projects-docs/settings">All settings</a>
                         </div>
                       </details>
+                    </div>
+                    <div id="collection-name-error-projects-docs-place" hx-morph-skip>
+                      <p id="collection-name-error-projects-docs" class="field-error text-bad small" role="alert"></p>
                     </div>
                     <div class="row">
                       <div id="setup-data-collections-projects-docs-51">

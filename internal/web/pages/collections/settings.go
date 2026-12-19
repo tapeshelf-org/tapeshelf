@@ -231,6 +231,10 @@ func (h *SettingsHandler) saved(w http.ResponseWriter, r *http.Request, s submit
 		return
 	}
 	if h.live.OnAnotherPage(r, fragment) {
+		if wrong, ok := problemOf(err, nil); ok && wrong.field == fieldName {
+			failName(h.render, w, r, id, err, wrong, copy.QuickNotSaved)
+			return
+		}
 		h.answerOther(w, r, id, err)
 		return
 	}

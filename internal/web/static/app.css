@@ -1579,6 +1579,7 @@ a.small { color: var(--info); }
 	flex-direction: column;
 	gap: var(--space-8);
 }
+.setup-new .field-error { scroll-margin-bottom: 160px; } /* above the buttons, which cover the end */
 @media (width < 760px) {
 	.setup-folders { grid-template-columns: minmax(0, 1fr); }
 	.setup-folders-path label { flex: 1 1 100%; }
@@ -1785,6 +1786,8 @@ details > .collection-fields { margin-top: var(--space-12); }
 	gap: var(--space-6);
 }
 .field [aria-invalid="true"], .collection-title[aria-invalid="true"] { border-color: var(--bad-line); }
+.quick:has(.field-error:not(:empty)) .collection-title, .setup-new:has(.field-error:not(:empty)) [name="name"] { border-color: var(--bad-line); }
+div:has(> .field-error:empty) { display: none; }
 /* The settings. */
 .collection-settings, .collection-side {
 	display: flex;
@@ -3000,6 +3003,7 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	gap: var(--space-12);
 }
 details > .settings-token { margin-top: var(--space-12); }
+.settings-backups .rows .grow { flex-basis: 0; } /* the link stays beside a short text */
 .table .settings-tick {
 	width: 80px;
 	text-align: center;

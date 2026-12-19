@@ -77,7 +77,7 @@ func (s *Streams) LastID() uint64 { return s.bus.LastID() }
 // convert gets all events that wait, the oldest first and at least one. It returns
 // the messages for them, or none if the client needs not know.
 func (s *Streams) Serve(w http.ResponseWriter, r *http.Request, convert func(waiting []events.Message) []Message) {
-	stop := stopOf(r.Context())
+	stop := Stopping(r.Context())
 	if stop.Err() != nil {
 		// A client that has just lost its stream can be back before the server
 		// stops to accept connections.
@@ -171,7 +171,8 @@ func WithStop(ctx, stop context.Context) context.Context {
 	return context.WithValue(ctx, stopKey{}, stop)
 }
 
-func stopOf(ctx context.Context) context.Context {
+// Stopping returns the context from WithStop, for another answer that can take very long.
+func Stopping(ctx context.Context) context.Context {
 	if stop, ok := ctx.Value(stopKey{}).(context.Context); ok {
 		return stop
 	}

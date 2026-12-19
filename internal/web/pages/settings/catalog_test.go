@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
 
@@ -52,7 +54,7 @@ func TestCatalogPage(t *testing.T) {
 
 func TestCatalogPageForReaders(t *testing.T) {
 	body := askAs(access.Read, handlers(fixture.Open(fixture.Everyday)).catalog.Page, "GET", "/settings/catalog", nil).Body.String()
-	for _, wrong := range []string{"<form", "hx-patch", `hx-action="/`, `type="submit"`, `type="hidden"`, ` name="numbering.prefix"`} {
+	for _, wrong := range []string{routes.CatalogBackupFile(""), copy.SettingsBackupGet, "<form", "hx-patch", `hx-action="/`, `type="submit"`, `type="hidden"`, ` name="numbering.prefix"`} {
 		if strings.Contains(body, wrong) {
 			t.Errorf("a reader gets %s", wrong)
 		}
@@ -202,6 +204,41 @@ func TestBackUpNow(t *testing.T) {
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || k.asked != 1 || !strings.HasPrefix(body, `<div id="settings-backup"`) || !strings.Contains(body, copy.SettingsBackupRuns) || !strings.Contains(body, `aria-busy="true"`) {
 		t.Errorf("%d %s", rec.Code, body)
+	}
+}
+
+func (k *keeper) DownloadBackup(_ context.Context, name string) (*backup.Download, error) {
+	if name != "b.db.zst" {
+		return nil, fault.New(fault.NotFound, "There is no backup %s.", name)
+	}
+	return backup.NewDownload(backup.File{Name: name, Size: 7, MadeAt: golden.Now}, strings.NewReader("content"), func() { k.asked++ }), nil
+}
+
+func TestDownload(t *testing.T) {
+	k := &keeper{household: open(t), next: library.Upcoming{Tape: "T001"}}
+	k.status.Backup.Files = []backup.File{{Name: "b.db.zst", Size: 7, MadeAt: golden.Now}, {Name: "a b.db.zst", Size: 7, MadeAt: golden.Now.Add(-24 * time.Hour)}}
+	h := handlers(k).catalog
+	page := ask(h.Page, "GET", "/settings/catalog", nil).Body.String()
+	for _, link := range []string{
+		`<a href="/settings/catalog/backups/b.db.zst">Download<span class="visually-hidden"> the backup of Dec 18, 21:24</span></a>`,
+		`<a href="/settings/catalog/backups/a%20b.db.zst">Download<span class="visually-hidden"> the backup of Dec 17, 21:24</span></a>`,
+		"1 backup before it",
+	} {
+		if strings.Count(page, link) != 1 {
+			t.Errorf("the page has %d times %s", strings.Count(page, link), link)
+		}
+	}
+
+	download := func(name string) *httptest.ResponseRecorder {
+		return ask(func(w http.ResponseWriter, r *http.Request) { r.SetPathValue("name", name); h.Download(w, r) }, "GET", "/settings/catalog/backups/x", nil)
+	}
+	rec := download("b.db.zst")
+	if rec.Code != http.StatusOK || rec.Body.String() != "content" || rec.Header().Get("Content-Disposition") != "attachment; filename=b.db.zst" || k.asked != 1 {
+		t.Errorf("%d %v %s, closed %d times", rec.Code, rec.Header(), rec.Body, k.asked)
+	}
+	rec = download("c.db.zst")
+	if rec.Code != http.StatusNotFound || rec.Header().Get("Content-Disposition") != "" || !strings.Contains(rec.Body.String(), "There is no backup c.db.zst.") || !strings.Contains(rec.Body.String(), `<nav class="sidebar"`) {
+		t.Errorf("%d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
 }
 

@@ -314,6 +314,9 @@ paths:
         `name` and `kind` are required. What is missing gets its default. The id is made
         from the name and never changes. Either everything is stored or nothing, so one
         folder that cannot be added refuses the whole request.
+
+        A name that another collection has is refused with `bad_request`, and
+        `details.collection` is the id of that one.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -375,7 +378,8 @@ paths:
       summary: Changes the settings of a collection.
       description: |
         Send `version` and only what changes.
-        Settings of another kind are refused.
+        Settings of another kind are refused, and so is the name of another collection,
+        as when one is created.
 
         The kind cannot change once something is on tape (`kind_immutable`), and not while
         a job of the collection has not ended (`conflict`). Settings that the new kind does
@@ -2152,6 +2156,49 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CatalogStatus" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/catalog/backups/{name}:
+    get:
+      operationId: downloadCatalogBackup
+      security: [{ token: [admin] }]
+      summary: Downloads a backup of the catalog.
+      description: |
+        The answer is the file itself, an SQLite database compressed with zstd. It has the
+        names of all files and the settings, so keep it where only you can read it.
+        `docs/product.md`, "Backups of the catalog", says what else is in it.
+
+        A download that was interrupted goes on with `Range` and `If-Range`. If the file
+        cannot be read to its end, the connection is closed before `Content-Length` bytes.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: A `name` from `backup.files` of the catalog. Nothing else in the folder can be downloaded.
+          schema: { type: string }
+          example: tapeshelf-catalog-3f9a1c02-20261219T030000Z.db.zst
+        - name: Range
+          in: header
+          schema: { type: string }
+        - name: If-Range
+          in: header
+          description: The `ETag` of the first part.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The backup.
+          headers:
+            Content-Disposition: { schema: { type: string } }
+            Content-Length: { schema: { type: integer, format: int64 } }
+            ETag: { schema: { type: string } }
+          content:
+            application/zstd:
+              schema: { type: string, format: binary }
+        "206":
+          description: The part of the backup that was asked for.
+          content:
+            application/zstd:
+              schema: { type: string, format: binary }
         default: { $ref: "#/components/responses/Error" }
 
   /api/v1/settings/notifications/test:

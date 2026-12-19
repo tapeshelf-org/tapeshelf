@@ -188,6 +188,12 @@ func check(t *testing.T, answers *answers, s fixture.Scenario, url string) (foun
 		return found // it never ends
 	}
 	rec := answers.to("GET", url)
+	if strings.HasPrefix(url, URL(s, routes.CatalogBackupFile(""))) { // a download, which is refused
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), fixture.Refused().Error()) {
+			t.Errorf("%s: status %d, want that nothing happens", url, rec.Code)
+		}
+		return found
+	}
 	if rec.Code != http.StatusOK {
 		t.Errorf("%s: status %d", url, rec.Code)
 	}

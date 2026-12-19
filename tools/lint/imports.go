@@ -20,6 +20,7 @@ var groups = map[string]string{
 	"tools": "tools",
 
 	"internal/access":      "shared",
+	"internal/attachment":  "shared",
 	"internal/config":      "config",
 	"internal/events":      "events",
 	"internal/eventstream": "shared",

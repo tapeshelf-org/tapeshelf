@@ -15,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 )
 
 func quickContext(all []collection.Collection) QuickContext {
@@ -166,6 +167,49 @@ func TestActionsFromAnotherPage(t *testing.T) {
 	ask(s.AddFolder, "POST", "/collections/{id}/folders", "/collections/ps5/folders", url.Values{fieldFolder: {"/storage/cloud"}, fieldInclude: {"false"}})
 	if last := a.did[len(a.did)-1]; last != "add ps5{/storage/cloud false}" {
 		t.Errorf("did %q", last)
+	}
+}
+
+// The setup sends the name as soon as it is typed. If it is refused, the message stands next
+// to it, and nothing is rendered again, so what was typed stays to be corrected.
+func TestNameIsRefusedInTheSetup(t *testing.T) {
+	a := newRecorder()
+	rd, live := parts(a)
+	h, s := New(rd, live, a, now), NewSettings(rd, live, a, now)
+	send := func(do http.HandlerFunc, method, pattern, path string, form url.Values) *httptest.ResponseRecorder {
+		return ask(func(w http.ResponseWriter, r *http.Request) {
+			r.Header.Set("HX-Target", "div#"+undecidedID)
+			do(w, r)
+		}, method, pattern, path, form)
+	}
+	create := func() *httptest.ResponseRecorder {
+		return send(h.Create, "POST", "/collections", "/collections", typed())
+	}
+	change := func() *httptest.ResponseRecorder {
+		return send(s.Save, "PATCH", "/collections/{id}", "/collections/ps5", url.Values{"version": {"7"}, fieldKind: {"archive"}, fieldName: {"PS4"}})
+	}
+
+	a.err = fault.Invalid("name", "is already taken by the collection PS4.")
+	const message = "Name is already taken by the collection PS4."
+	for id, rec := range map[string]*httptest.ResponseRecorder{"": create(), "ps5": change()} {
+		body := rec.Body.String()
+		if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tapeshelf-Typed") != "keep" {
+			t.Errorf("%q: status %d, headers %v", id, rec.Code, rec.Header())
+		}
+		if !strings.HasPrefix(body, `<hx-partial hx-target="#`+NameErrorID(id)+`"`) || !strings.Contains(body, message) || strings.Contains(body, undecidedID) {
+			t.Errorf("%q: %s", id, body)
+		}
+		if strings.Contains(body, "this card") != (id != "") {
+			t.Errorf("%q does not say what is saved: %s", id, body)
+		}
+	}
+
+	// What has nothing to do with the name is above the list, with what is stored.
+	a.err = fault.Invalid("copies", "must be from 1 to 3.")
+	for _, rec := range []*httptest.ResponseRecorder{create(), change()} {
+		if body := rec.Body.String(); rec.Header().Get("X-Tapeshelf-Typed") != "" || strings.Contains(body, "collection-name-error") || !strings.Contains(body, undecidedID) {
+			t.Errorf("%v: %s", rec.Header(), body)
+		}
 	}
 }
 

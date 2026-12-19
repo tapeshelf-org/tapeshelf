@@ -546,15 +546,15 @@ func TestIDs(t *testing.T) {
 		{"Games", "games"},
 		{"GAMES!", "games-2"},
 		{"Games 2", "games-2-2"},
-		{"games", "games-3"},
+		{"Games?", "games-3"},
 		{strings.Repeat("ab ", 40), strings.Repeat("ab-", 19) + "ab"},
 	} {
 		if got := l.create(c[0], collection.Archive).ID; got != c[1] {
 			t.Errorf("%q got the id %q, want %q", c[0], got, c[1])
 		}
 	}
-	errs := atOnce(10, func(int) error {
-		_, err := l.Create(t.Context(), collection.Changes{Name: new("Same"), Kind: new(collection.Photos)}, nil)
+	errs := atOnce(10, func(i int) error {
+		_, err := l.Create(t.Context(), collection.Changes{Name: new("Same" + strings.Repeat("!", i)), Kind: new(collection.Photos)}, nil)
 		return err
 	})
 	l.must(errors.Join(errs...))

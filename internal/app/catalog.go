@@ -70,6 +70,12 @@ func (a *App) Previews(ctx context.Context) (status PreviewsStatus, err error) {
 	return status, err
 }
 
+// DownloadBackup opens a backup of the catalog by the name that it has in Catalog. The caller
+// closes it.
+func (a *App) DownloadBackup(ctx context.Context, name string) (*backup.Download, error) {
+	return a.catalog.backups.Download(ctx, name)
+}
+
 // BackUpCatalog starts a backup of the catalog and does not wait for it. The status
 // says that it is running, and later how it ended.
 func (a *App) BackUpCatalog(ctx context.Context) (CatalogStatus, error) {

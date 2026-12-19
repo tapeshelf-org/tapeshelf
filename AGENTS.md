@@ -55,7 +55,7 @@ make image                             # the production image, with LTFS; compos
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - The browser tests start a browser of their own without a window; they never touch one that is open. `CHROME_PATH` names the program if it is not found or if you want another one. Without a browser, `make ci` fails.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
-- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit.
+- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit. Until the first release, the owner's Mac is the reference machine.
 
 ## Test budget
 
@@ -69,6 +69,8 @@ All limits are in `test/budget.yml`. `make ci` fails when one is exceeded, even 
 | whole suite, ceiling | 15 minutes | all processes are killed and the run fails |
 | one Go package | 90 seconds | fails; a hung test is stopped and prints its goroutines |
 | `e2e` and `browser` tier | 2 minutes each | the tier is killed and fails |
+
+**Where it runs.** The owner's Mac is the reference machine: the limits are meant for it, and `make ci` and the extended tiers run there until the first release, started by hand. There is no CI server, and nothing runs at night by itself.
 
 Rules:
 
@@ -172,6 +174,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/access` | who may do what: `gate.go` finds out who sends a request, `access.go` has the scopes and the `Caller`; `accesstest/` lets tests do without a gate. See "Access" |
 | `internal/token` | the API tokens: creating, checking and revoking them |
 | `internal/fault` | the error type for everything that the user can act on, with the codes of the API |
+| `internal/attachment` | a large file as a download, without a time limit and without having it in memory |
 | `internal/guard` | calls that may never return, such as those to a share whose server is gone: they take turns, and the caller gets an error in time. `storage` and `catalog/backup` use it |
 | `internal/media` | which files are photos, RAW photos and videos, by their names |
 | `internal/paging` | cursors and pages for long lists |
@@ -254,7 +257,7 @@ web, api  →  app  →  domains  →  settings  →  store
 
 - A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `library`, `scan`, `plan`, `job`, `pack`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `setup`, `storage` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
-- `access`, `eventstream`, `fault`, `guard`, `media`, `paging`, `requestid` and `schedule` import nothing from the chain, so any package may use them.
+- `access`, `attachment`, `eventstream`, `fault`, `guard`, `media`, `paging`, `requestid` and `schedule` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
 - `pipeline` is a domain that may import only `tape` and `config`, because it must not know about jobs or the catalog.
 - `app/fixture` may be imported only by `web/demo`, by tools and by tests, so sample data never gets into the real application. Only `server`, tools and tests import `web/demo`.
@@ -894,6 +897,7 @@ After you add or change a query in `queries/catalog.sql`, `changes.sql`, `files.
 | --- | --- |
 | `backups.StartAfterTape()` | at the end of every job that has finished a tape, after its last commit. It returns at once and never fails |
 | `backups.Export(ctx, w)` | writes the same compressed copy to `w`, for `/_tapeshelf/catalog.db.zst`, without what `notOnTapes` in `internal/store/copy.go` removes |
+| `backups.Download(ctx, name)` | opens a backup that `Status` lists, and nothing else in the folder. `attachment.Serve` sends it, for the page and the API |
 | `backup.Unpack(ctx, w, r)` | reads one back. Write it to `catalog.db` in an empty directory, and `store.Open` opens it and adds missing migrations |
 
 - Other people keep tapes. So before you store an address, a command or anything else that is nobody's business, decide whether it belongs into `notOnTapes`. A secret never goes into the database at all.
@@ -995,7 +999,7 @@ A handler has no other logic than this. It calls exactly one method of `app`, an
 
 - Convert every time with `.UTC()`.
 - The route of an action with a dry run has a second handler: `{on: …, scope: …, do: a.archive, dryRun: a.planArchive}`. Without one, `?dry_run=true` is refused.
-- A route whose answer stays open has `stream` in place of `do`, an `http.HandlerFunc`. Only its scope is checked; everything else is up to it. `/api/v1/events` is the only one.
+- A route whose answer stays open has `stream` in place of `do`, an `http.HandlerFunc`. Only its scope is checked; everything else is up to it. Besides `/api/v1/events`, only the download of a backup has one, because the file does not fit into the memory.
 - Nothing is needed for the check of the scope, `Idempotency-Key`, request ids, the log and the size limit. `api.go` does it for all.
 
 ### Buttons and endpoints
@@ -1130,7 +1134,7 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | `ActionError` | the error of an action, next to its fragment. `live.Fragment` and `LazySection` put it on the page; never write it into a template |
 | `LazySection` | stands in for a fragment that takes long to produce. It tries again every 5 seconds until the server answers |
 | `SortableList`, `SortableItem` | `Rows` in an order that the user can change. Every item needs an id that moves with it, and buttons to move it without a mouse |
-| `InstantForm` | A form that is sent after each change and has no button to save, such as the order of a plan with a checkbox per entry. An `ActionBtn` in it sends all its fields too. If the server refuses a change, the form shows its old values again |
+| `InstantForm` | A form that is sent after each change and has no button to save, such as the order of a plan with a checkbox per entry. An `ActionBtn` in it sends all its fields too. If the server refuses a change, the form shows its old values again, except after `FailField` |
 | `Dialog`, `DialogClose` | a window over the page, with a title and ×. An action in it that has worked closes it, and the focus goes back to what opened it |
 | `DialogBtn`, `DialogPlace` | the link that loads a dialog, and where the dialog goes: outside of every fragment, so that no update takes what somebody is choosing |
 | `Tree`, `TreeItem`, `TreeMore`, `TreeNote` | folders to choose one from, with the keys of a list of folders on a desktop. What is in a folder is loaded when somebody opens it. `TreeMore` loads the rest of a long list; `TreeNote` says why nothing is there |
@@ -1213,7 +1217,7 @@ An update from the server, in the event stream. Only `internal/web/sse` writes t
 - Without a server, an action does nothing and is not repeated later. `app.js` shows the notice of the shell until the server answers again. It does the same with an answer that does not come from tapeshelf, such as the login page of a proxy: every answer of `internal/web` has the header `X-Tapeshelf`, and one without it never replaces anything.
 - A button of `type="button"` inside a form sends the fields of the form, but not its own `name` and `value`; that is why `ActionBtn` has `Name` and `Value`. `DELETE` and `GET` do not send the form.
 - htmx compiles JavaScript from `hx-on…`, from conditions such as `click[ctrlKey]` in `hx-trigger`, and from values that begin with `js:`. A content security policy forbids that, so do not use them: put an event listener into `app.js`. Everything else works under `default-src 'self'`, which the browser tests set.
-- A list that was dragged and an `InstantForm` show a change before the server has agreed. If it refuses, or does not answer, `app.js` takes the change back.
+- A list that was dragged and an `InstantForm` show a change before the server has agreed. If it refuses, or does not answer, `app.js` takes the change back, except after `FailField`.
 - **A page whose form is its address**, as Find and restore: `<form hx-get hx-trigger="submit, change, input changed delay:400ms from:#…" hx-sync="replace" hx-replace-url="true">`. A new request gives up the one before it, so answers never come in the wrong order, and typing leaves nothing in the history. For a step that the button Back should undo, the handler answers with `HX-Push-Url: true`. After Back, `app.js` loads the page again instead of the copy that htmx would put in.
 - `app.js` has our own JavaScript, and `photogrid.js` the grid of photos. `app.js` is small on purpose; there is no build step.
 - Never name a field `form`, `action`, `method` or like another property of a form. It hides the property, htmx then does not find the form, and the button does nothing.
@@ -1315,6 +1319,7 @@ htmx connects again after about 0.5, 1, 2, 4 and 8 seconds and then every 10, ea
 | --- | --- |
 | `h.render.OK(w, r, Page(vm))` | a page |
 | `h.live.Answer(w, r, queueID, err)` | every action on a live fragment, after a success and after an error |
+| `h.render.FailField(w, r, id, err, message)` | a wrong field in an `InstantForm` or in a dialog, whose fragment is not the form itself: only the message, which goes to the element `id` next to the field, and what was typed stays. The place has the class `field-error`, and `app.js` empties it with the next answer. `collections.NameErrorPlace` is the example |
 | `h.live.AnswerStale(w, r, planID, err)` | an action that is refused because the page was too old (`app.IsStale(err)`), if nothing that was typed is lost with the fragment: the message, and the fragment as it is now |
 | `live.Fail(w, layout.Tapes, err)` | a page whose data cannot be loaded, or that does not exist: the message inside the shell, with the menu. `live` is `h.live.Page(r)` |
 | `h.render.FailPage(w, r, err, page)` | a plain form without htmx, which loads a whole page: `page(message)` returns that page with the message. After a success, redirect with `http.StatusSeeOther` |
@@ -1510,8 +1515,8 @@ To add a rule:
 ## Open points
 
 - Answered: versions and licences are checked and listed in `docs/dependencies.md`. Open: before an image is published, it needs licence texts and an offer of the source; see "Passing on the image" there.
-- API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
-- Answered: reference LTFS works on mhvtl, with a fixed commit and not with its release 1.8-0. `make test-vtl` uses it; see "Virtual drives" in `AGENTS.md`. Open: on which machine it runs every night.
+- Answered: the API choices are confirmed by the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
+- Answered: reference LTFS works on mhvtl, with a fixed commit and not with its release 1.8-0. `make test-vtl` uses it; see "Virtual drives" in `AGENTS.md`. It runs by hand on the owner's Mac until the first release, and nothing runs at night by itself.
 
 ## First two weeks (when implementation starts)
 

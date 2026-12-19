@@ -164,7 +164,7 @@ test/
   golden/                      # rendered HTML snapshots and their harness
   e2e/                         # whole jobs on tape/fake
   browser/                     # tests in a headless browser, and the screens for make screenshots
-  vm/                          # VM with virtual drives (mhvtl) + nightly test
+  vm/                          # VM with virtual drives (mhvtl), for make test-vtl
 design/                        # the 36 mockups, frozen as reference
 tools/lint/                    # custom lint rules
 tools/screenshots/             # screens next to their mockups
@@ -324,8 +324,8 @@ The direction `web → app → domains → store` is enforced by a rule in `tool
 About 90% of the logic is tested in plain `go test` on a fake drive; a real drive is needed only for a manual pre-release checklist.
 
 1. **`Drive` and `Volume` interfaces with a directory-backed implementation** (`tape/fake`). Covers planning, packing, catalog, jobs and UI; runs in any CI.
-2. **[mhvtl](https://github.com/markh794/mhvtl) in a throwaway VM** for the SCSI layer. It needs a kernel module, so it won't run in hosted CI containers; use a self-hosted runner. Its releases are rare and the last one crashes, so `test/vm` pins a commit. [CERN CTA](https://eoscta.docs.cern.ch/v5/dev/setup/mhvtl) uses it this way.
-3. **A nightly job in that VM**, `make test-vtl`: `mkltfs`, write, `kill -9` mid-write, resume, verify.
+2. **[mhvtl](https://github.com/markh794/mhvtl) in a throwaway VM** for the SCSI layer. It needs a kernel module, so it won't run in hosted CI containers. Until the first release it runs on the owner's Mac. Its releases are rare and the last one crashes, so `test/vm` pins a commit. [CERN CTA](https://eoscta.docs.cern.ch/v5/dev/setup/mhvtl) uses it this way.
+3. **Whole jobs in that VM**, `make test-vtl`, started by hand: `mkltfs`, write, `kill -9` mid-write, resume, verify.
 4. **The real drive** only for the manual pre-release checklist.
 
 Reference LTFS 2.4.9.0 formats, mounts, writes, checks and repairs tapes on mhvtl, so the fallback, QuadStor VTL, is not needed. "Virtual drives" in `AGENTS.md` says what the VM does and how it differs from a real drive.

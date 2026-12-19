@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
@@ -324,6 +325,7 @@ func TestFolderInfo(t *testing.T) {
 			t.Errorf("%s: nobody knows from when the details are", folder)
 		}
 		want.Path, want.MountKind, want.ScannedAt = l.path(folder), got.MountKind, got.ScannedAt
+		want.Name = map[string]string{"games": "Games", "games/retro/snes": "Snes", "left": "Left", "left/keep/deep": "Deep", "docs": "Docs", "a/b/c/d": "D"}[folder]
 		if !reflect.DeepEqual(*got, want) {
 			t.Errorf("%s: %+v, want %+v", folder, *got, want)
 		}
@@ -332,6 +334,19 @@ func TestFolderInfo(t *testing.T) {
 		_, err := l.FolderInfo(t.Context(), collection.NewFolder{Path: l.path(wrong), IncludeSubfolders: true})
 		wantFault(t, err, fault.BadRequest, "")
 	}
+}
+
+// The dialog proposes a name that the new collection can get.
+func TestFolderInfoProposesAFreeName(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "old/games", "new/games")
+	l.create("GAMES", collection.Archive, "old/games")
+	info, err := l.FolderInfo(t.Context(), collection.NewFolder{Path: l.path("new/games"), IncludeSubfolders: true})
+	l.must(err)
+	if info.Name == "" || strings.EqualFold(info.Name, "games") {
+		t.Errorf("the name is %q", info.Name)
+	}
+	l.create(info.Name, collection.Archive, "new/games")
 }
 
 // Known is what the dialog with the folders shows.

@@ -32,6 +32,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
@@ -76,8 +77,8 @@ func ask(h http.HandlerFunc, method, path string, form url.Values) *httptest.Res
 	return askAs(access.Admin, h, method, path, form)
 }
 
-// askAs does what web.Mux does: ui.May knows that everything here that changes something
-// is for an administrator.
+// askAs does what web.Mux does: ui.May knows that everything here that changes something, and
+// the download of a backup, is for an administrator.
 func askAs(scope access.Scope, h http.HandlerFunc, method, path string, form url.Values) *httptest.ResponseRecorder {
 	var body io.Reader
 	if form != nil {
@@ -87,7 +88,9 @@ func askAs(scope access.Scope, h http.HandlerFunc, method, path string, form url
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 	accesstest.As(access.Caller{Scope: scope}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h(w, r.WithContext(ui.WithMay(r.Context(), func(method, _ string) bool { return method == "GET" || scope == access.Admin })))
+		h(w, r.WithContext(ui.WithMay(r.Context(), func(method, url string) bool {
+			return method == "GET" && !strings.HasPrefix(url, routes.CatalogBackupFile("")) || scope == access.Admin
+		})))
 	})).ServeHTTP(rec, r)
 	return rec
 }
