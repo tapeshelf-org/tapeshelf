@@ -3,13 +3,16 @@ package web
 import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 
 var collectionsBuilders = map[string]builder{
-	"Collections": {"GET", routes.Collections(), "GET /collections"},
+	"Collections":       {"GET", routes.Collections(), "GET /collections"},
+	"CollectionFolders": {"POST", routes.CollectionFolders("a b/c"), "POST /collections/{id}/folders"},
+	"CollectionArchive": {"POST", routes.CollectionArchive("a b/c"), "POST /collections/{id}/archive"},
+	"Exclusions":        {"PUT", routes.Exclusions(), "PUT /storage/exclusions"},
 
-	"CollectionNew": {"GET", routes.CollectionNew(), "GET /collections/new"},
+	"CollectionNew":     {"GET", routes.CollectionNew(), "GET /collections/new"},
+	"CollectionNewWith": {"GET", routes.CollectionNewWith("/storage/a b&c"), "GET /collections/new"},
+	"CollectionPreview": {"POST", routes.CollectionPreview(), "POST /collections/preview"},
 
 	"CollectionSettings": {"GET", routes.CollectionSettings("a b/c"), "GET /collections/{id}/settings"},
-
-	"CollectionArchive": {"POST", routes.CollectionArchive("a b/c"), "POST /collections/{id}/archive"},
 
 	"Changes": {"GET", routes.Changes(), "GET /changes"},
 }

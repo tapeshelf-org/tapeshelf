@@ -329,6 +329,9 @@ func testPagesStayCurrent(t *testing.T, mux *Mux) {
 		}
 		for _, id := range shown {
 			fragment := ask(mux, http.MethodGet, routes.Fragment(id))
+			if strings.HasPrefix(fragment.Body.String(), "<form") && strings.Contains(b.url, "?") {
+				continue // the query has filled in its fields, and no event replaces a form
+			}
 			lazy := strings.Contains(page, `hx-get="`+routes.Fragment(id)+`"`)
 			if fragment.Code != http.StatusOK || !lazy && !strings.Contains(page, fragment.Body.String()) {
 				t.Errorf("routes.%s: the page does not have the fragment %s as GET returns it: %d %s", name, id, fragment.Code, fragment.Body)

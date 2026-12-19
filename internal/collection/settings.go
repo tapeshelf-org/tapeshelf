@@ -110,6 +110,10 @@ func defaults(kind Kind) Settings {
 	return s
 }
 
+// Defaults returns the settings that a new collection of a kind has if nobody says
+// otherwise.
+func Defaults(kind Kind) Settings { return defaults(kind) }
+
 // decode reads stored settings. What another kind has is dropped, so it also
 // turns the settings of one kind into those of another.
 func decode(kind Kind, stored string) (Settings, error) {

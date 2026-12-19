@@ -1,0 +1,47 @@
+package collections
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page is the list of collections.
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Title: copy.Collections, Sub: copy.CollectionsIntro}) {
+			@ui.Btn(ui.BtnProps{Label: copy.Changes, Href: routes.Changes(), Size: ui.Size44})
+			if ui.May(ctx, "POST", routes.Collections()) {
+				@ui.Btn(ui.BtnProps{Label: copy.CollectionNew, Href: routes.CollectionNew(), Kind: ui.BtnPrimary, Size: ui.Size44})
+			}
+		}
+		@ui.Two(ui.RatioSide) {
+			<div>
+				@vm.List
+				@vm.Undecided
+			</div>
+			<aside>
+				@howVolumesWork()
+			</aside>
+		}
+	}
+}
+
+templ howVolumesWork() {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.CollectionVolumesHow, "")
+		<p><b>{ copy.CollectionVolumesItem }</b>{ copy.CollectionVolumesItemText }<code>{ copy.CollectionVolumesItemMarker }</code>{ copy.CollectionVolumesItemEnd }</p>
+		<p><b>{ copy.CollectionVolumesFill }</b>{ copy.CollectionVolumesFillText }</p>
+		<p><b>{ copy.CollectionVolumesOne }</b>{ copy.CollectionVolumesOneText }</p>
+		<p>{ copy.CollectionVolumesSplit }</p>
+	}
+}
+
+// NewPage has the form for a new collection, with the title, because the button that
+// sends the form is next to it.
+templ NewPage(vm NewPageVM) {
+	@layout.Shell(vm.Shell) {
+		@vm.Form
+	}
+}

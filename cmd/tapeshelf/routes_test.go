@@ -51,7 +51,7 @@ const noLabels = "the Print labels screen is not built yet"
 
 const noTrips = "the Places & trips screen is not built yet"
 
-const noCollections = "the Collections screen is not built yet"
+const noCollections = "the Collection settings screen is not built yet"
 
 var accepted = exceptions{
 	onlyHTML: map[string]string{
@@ -74,12 +74,8 @@ var accepted = exceptions{
 		"POST /api/v1/scan":                 noScans,
 		"POST /api/v1/scan/cancel":          noScans,
 
-		"PUT /api/v1/storage/exclusions":                noCollections,
-		"POST /api/v1/collections":                      noCollections,
-		"POST /api/v1/collections/preview":              noCollections,
 		"PATCH /api/v1/collections/{id}":                noCollections,
 		"DELETE /api/v1/collections/{id}":               noCollections,
-		"POST /api/v1/collections/{id}/folders":         noCollections,
 		"DELETE /api/v1/collections/{id}/folders/{fid}": noCollections,
 		"POST /api/v1/collections/{id}/stop":            noCollections,
 

@@ -1,8 +1,350 @@
 package copy
 
+import "strings"
+
 // The pages about collections.
 const (
 	CollectionNew      = "New collection"
 	CollectionSettings = "Collection settings"
 	Changes            = "What changed"
+)
+
+// The list of collections.
+const (
+	CollectionsIntro    = "Your collections and their tapes. The settings of each one are on its own page."
+	CollectionsList     = "Your collections"
+	CollectionsNone     = "No collections yet"
+	CollectionsNoneNote = "A collection is a set of folders that have their own tapes. Nothing is archived before there is one."
+
+	CollectionFiles     = "Files"
+	CollectionOpen      = "Open"
+	CollectionBrowse    = "Browse"
+	CollectionOpenJob   = "Open job"
+	CollectionStartNow  = "Start now anyway"
+	CollectionItem      = "item"
+	CollectionItems     = "items"
+	CollectionFile      = "file"
+	CollectionFileMany  = "files"
+	CollectionUnpacked  = "small files not packed"
+	CollectionOnlyDiffs = "only changes"
+	CollectionFullEach  = "a full copy each time"
+)
+
+// CollectionKind names a kind, which is a collection.Kind.
+func CollectionKind(kind string) string {
+	switch kind {
+	case "snapshot":
+		return "Snapshot"
+	case "photos":
+		return "Photos"
+	}
+	return "Archive"
+}
+
+func CollectionMoreFolders(count string) string { return "+ " + count + " more folders" }
+
+func CollectionDepth(levels string, one bool) string { return "items " + CollectionLevels(levels, one) }
+func CollectionLevels(levels string, one bool) string {
+	if one {
+		return levels + " level deep"
+	}
+	return levels + " levels deep"
+}
+
+func CollectionCopies(count string, one bool) string {
+	if one {
+		return count + " copy"
+	}
+	return count + " copies"
+}
+func CollectionKeeps(copies string) string { return "keeps " + copies }
+
+func CollectionEvery(months string, one bool) string {
+	if one {
+		return "every month"
+	}
+	return "every " + months + " months"
+}
+
+func CollectionPreviews(keep string) string { return "previews kept here: " + strings.ToLower(keep) }
+
+// CollectionKeep says which previews stay on the NAS.
+func CollectionKeep(keep string) string {
+	switch keep {
+	case "10y":
+		return "Last 10 years"
+	case "5y":
+		return "Last 5 years"
+	case "1y":
+		return "Last year"
+	case "none":
+		return "None, read from tape"
+	}
+	return "All"
+}
+
+// What a collection is waiting for, and why.
+const (
+	CollectionWriting       = "Writing now"
+	CollectionCopying       = "Copying now"
+	CollectionChecking      = "Checking now"
+	CollectionJobWaits      = "Waits for you"
+	CollectionJobPaused     = "Job paused"
+	CollectionJobStopped    = "Job stopped"
+	CollectionNothingNew    = "Nothing new"
+	CollectionUnscanned     = "Not scanned yet"
+	CollectionUnscannedNote = "the next scan counts its files"
+	CollectionStopped       = "Stopped"
+	CollectionStoppedNote   = "nothing more is written, and its tapes stay"
+	CollectionLater         = "Later"
+	CollectionLaterNote     = "starts when the other collections are done"
+	CollectionEnough        = "enough for a new volume"
+)
+
+func CollectionWaiting(size string) string    { return size + " waiting" }
+func CollectionChanged(size string) string    { return size + " changed" }
+func CollectionNextSnap(date string) string   { return "next snapshot " + date }
+func CollectionGoesTo(volume string) string   { return "goes to " + volume }
+func CollectionStartsAt(size string) string   { return "a new volume starts at " + size }
+func CollectionOver(size string) string       { return "more than " + size + ", so it's queued" }
+func CollectionStartsAfter(job string) string { return "starts when " + job + " is done" }
+
+// CollectionQueued says when the turn of a job comes: "next" or "2nd".
+func CollectionQueued(place string) string { return "Queued · " + place }
+
+const CollectionNext = "next"
+
+// CollectionOf is what screen readers call a link or a button that there is for each
+// collection or folder.
+func CollectionOf(label, of string) string { return label + ", " + of }
+
+// CollectionStatus is read out when the state of a collection changes.
+func CollectionStatus(name, state string) string { return name + ": " + state + "." }
+
+// The volumes of a collection.
+const (
+	CollectionVolumeFull       = "full · closed"
+	CollectionVolumeOpen       = "open"
+	CollectionVolumeReplaced   = "replaced by another tape"
+	CollectionVolumeQueued     = "queued"
+	CollectionVolumeEnough     = "enough is waiting"
+	CollectionVolumeNextItem   = "starts with the next new item"
+	CollectionVolumeAfterOther = "starts when the other collections are done"
+)
+
+func CollectionVolumes(collection string) string    { return "Volumes of " + collection }
+func CollectionVolumeName(number string) string     { return "Vol. " + number }
+func CollectionVolumeHas(size, state string) string { return size + " · " + state }
+func CollectionVolumeUsed(volume string) string     { return "Used on " + volume }
+func CollectionVolumeQueuedOn(tape string) string   { return "queued · new tape " + tape }
+func CollectionVolumeAfter(volume string) string    { return "starts when " + volume + " is full" }
+func CollectionVolumeAt(size string) string         { return "starts at " + size + " waiting" }
+func CollectionVolumeCopyLost(copy string) string   { return "copy " + copy + " lost" }
+func CollectionVolumeCopyQueued(copy, tape string) string {
+	return "copy " + copy + " queued · " + tape
+}
+func CollectionVolumeCopyLater(copy string) string   { return "copy " + copy + " when full" }
+func CollectionVolumeCopyMissing(copy string) string { return "copy " + copy + " missing" }
+
+func CollectionVolumesMore(count string, one bool) string {
+	if one {
+		return count + " older volume, complete"
+	}
+	return count + " older volumes, complete"
+}
+
+// The folders that belong to nobody.
+const (
+	CollectionUndecidedTitle    = "Not in a collection"
+	CollectionUndecidedNote     = "nothing in these folders is archived until you decide"
+	CollectionUndecidedNone     = "The last scan found no folder without a collection."
+	CollectionUndecidedAdd      = "Add to collection…"
+	CollectionUndecidedLeaveOut = "Leave out"
+	CollectionUndecidedPutBack  = "Put back"
+	CollectionUndecidedRest     = "only what no collection has of it"
+)
+
+func CollectionUndecidedAddTo(collection string) string { return "Add to " + collection }
+func CollectionUndecidedNew() string                    { return CollectionNew + "…" }
+func CollectionUndecidedLeftOut(count string, one bool) string {
+	if one {
+		return count + " folder left out on purpose"
+	}
+	return count + " folders left out on purpose"
+}
+
+// How volumes work. The bold part comes first.
+const (
+	CollectionVolumesHow = "How volumes work"
+
+	CollectionVolumesItem       = "An item"
+	CollectionVolumesItemText   = " is a file or folder at the level the collection sets, or any folder with a file "
+	CollectionVolumesItemMarker = ".tapeshelf-item"
+	CollectionVolumesItemEnd    = ". An item is never split between tapes."
+
+	CollectionVolumesFill     = "Filling a tape."
+	CollectionVolumesFillText = " If the next item doesn't fit, smaller items of the same collection fill the gap first. A volume stays open while it has more free space than the collection sets. Then it's closed for good and can be copied."
+
+	CollectionVolumesOne     = "One collection per tape."
+	CollectionVolumesOneText = " Duplicates are skipped only inside a collection, so restoring one collection never needs a tape of another."
+
+	CollectionVolumesSplit = "The only thing ever split is a single file bigger than a whole tape."
+)
+
+// The form for a new collection.
+const (
+	CollectionNewIntro    = "Folders from /storage that share their own tapes and one way of writing."
+	CollectionNewCreate   = "Create collection"
+	CollectionNewCancel   = "Cancel"
+	CollectionNewNotYours = "Your access allows you to look, but not to create a collection."
+
+	CollectionNewKind     = "1 · Kind"
+	CollectionNewKindNote = "can't be changed once something is on tape"
+	CollectionNewFolders  = "2 · Name and folders"
+	CollectionNewTapes    = "3 · Copies and tapes"
+
+	CollectionNewTapesNote         = "Defaults: 1 copy, new volume at 50 GB waiting, items 1 level deep."
+	CollectionNewTapesNoteSnapshot = "Default: 1 copy."
+	CollectionNewTapesChange       = "Change them here, or later on the settings page of the collection."
+
+	CollectionNewTapesShow = "Show these settings"
+
+	CollectionNewChosen     = "Folders"
+	CollectionNewNoFolder   = "No folder yet. You can also add folders later."
+	CollectionNewMore       = "+ Add folder"
+	CollectionNewMoreNote   = "These folders are in no collection yet:"
+	CollectionNewOther      = "Another folder, with its whole path, such as /storage/photos/2024"
+	CollectionNewOtherAdd   = "Add"
+	CollectionNewFolderGone = "there is no such folder"
+	CollectionNewFolderFree = "is in no collection"
+	CollectionNewUnscanned  = "not scanned yet"
+	CollectionNewFolderWord = "The folder"
+)
+
+func CollectionNewFolderOf(collection string) string { return "belongs to " + collection }
+func CollectionNewFolderAround(collections string) string {
+	return "parts of it belong to " + collections + " and stay there"
+}
+
+// CollectionKindFor, CollectionKindText and CollectionKindWhen explain a kind.
+func CollectionKindFor(kind string) string {
+	switch kind {
+	case "snapshot":
+		return "you edit and delete"
+	case "photos":
+		return "an Archive you can see"
+	}
+	return "you mostly add"
+}
+
+func CollectionKindText(kind string) string {
+	switch kind {
+	case "snapshot":
+		return "How the folders looked on each date, deletions included. One full copy per tape, then only changes."
+	case "photos":
+		return "Written like an Archive, plus a small preview of every image and video, 96 to 400 px, in tapeshelf and on each tape."
+	}
+	return "Every file that ever appeared is kept. New files go to the open volume until it's full, then Vol. 2 starts."
+}
+
+func CollectionKindWhen(kind string) string {
+	switch kind {
+	case "snapshot":
+		return "For work in progress you may want to roll back."
+	case "photos":
+		return "For photos and home videos you'll look for by eye."
+	}
+	return "For things that arrive and don't change."
+}
+
+// The fields of a collection, in the form for a new one and in its settings.
+const (
+	CollectionFieldName       = "Name"
+	CollectionFieldColour     = "Color on the labels"
+	CollectionFieldColourAuto = "Automatic"
+	CollectionFieldColourNote = "the first one that is free"
+	CollectionFieldCopies     = "Copies"
+	CollectionFieldCopiesHint = "Keep at least 2 of what you cannot get again, and one of them in another place."
+
+	CollectionFieldDepth     = "An item is a file or folder"
+	CollectionFieldDepthHint = "Counted from each folder of the collection"
+	CollectionFieldPack      = "Pack files smaller than"
+	CollectionFieldPackHint  = "Small files go into tar files, because a tape writes them one by one very slowly"
+	CollectionFieldPackMax   = "Up to one pack of"
+	CollectionFieldPackOff   = "Do not pack"
+	CollectionFieldStart     = "Start a new volume when this is waiting"
+	CollectionFieldStartAny  = "Any amount"
+	CollectionFieldKeepOpen  = "Keep a volume open while this is free"
+	CollectionFieldFill      = "Fill gaps with smaller items"
+	CollectionFieldFillNote  = "If the next item does not fit, smaller ones come first"
+
+	CollectionFieldEvery       = "Take a snapshot"
+	CollectionFieldMode        = "Each snapshot has"
+	CollectionFieldIncremental = "Only what changed"
+	CollectionFieldWhole       = "Everything"
+	CollectionFieldCommand     = "Command before each snapshot"
+	CollectionFieldCommandHint = "Such as a database dump. Empty for none"
+
+	CollectionFieldPreview = "Preview size"
+	CollectionFieldKeep    = "Keep in tapeshelf"
+	CollectionFieldGPS     = "Keep the place where a photo was taken"
+	CollectionFieldGPSNote = "Only in the catalog of tapeshelf. The files on tape always keep it"
+)
+
+// CollectionColour names a colour of the palette, which is a label.Colour.
+func CollectionColour(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
+
+// CollectionFieldSnapshots is how often a snapshot is taken, as an answer on its own.
+func CollectionFieldSnapshots(months string, one bool) string {
+	if one {
+		return "Every month"
+	}
+	return "Every " + months + " months"
+}
+
+func CollectionFieldPixels(pixels, size string) string {
+	return pixels + " px · about " + size + " each"
+}
+
+// CollectionFieldError says what is wrong with a field. reason begins with a verb.
+func CollectionFieldError(label, reason string) string { return label + " " + reason }
+
+// What a form for a collection would do.
+const (
+	CollectionPreviewTitle   = "What this would archive"
+	CollectionPreviewShow    = "Work it out"
+	CollectionPreviewAgain   = "Work it out again"
+	CollectionPreviewEmpty   = "Choose a folder, and tapeshelf counts what is in it, with the settings of this form."
+	CollectionPreviewStale   = "Nobody has counted what is in these folders with the settings of this form."
+	CollectionPreviewUnknown = "No scan has seen all of these folders yet, so nobody knows how much is in them."
+	CollectionPreviewGuess   = "Estimated, because no scan has looked at each file yet."
+	CollectionPreviewFiles   = "Files"
+	CollectionPreviewWaiting = "Not on tape yet"
+	CollectionPreviewItems   = "Items"
+	CollectionPreviewLargest = "Largest item"
+	CollectionPreviewPacks   = "Packed"
+	CollectionPreviewTapes   = "For one copy"
+	CollectionPreviewTape    = "tape"
+	CollectionPreviewTapeN   = "tapes"
+	CollectionPreviewPack    = "pack"
+	CollectionPreviewPackN   = "packs"
+)
+
+func CollectionPreviewAmount(files, size string) string { return files + " · " + size }
+func CollectionPreviewMarked(items, marked string) string {
+	return items + ", " + marked + " of them marked"
+}
+func CollectionPreviewInPacks(files, packs string) string    { return files + " in " + packs }
+func CollectionPreviewNeeds(tapes, generation string) string { return tapes + ", " + generation }
+
+// What happens after a collection was created.
+const (
+	CollectionNextTitle = "What happens next"
+
+	CollectionNextPreviews = "Previews are made from the NAS right away, so the grid works before anything is on tape."
+	CollectionNextScan     = "The next scan looks at every file. Nothing on the NAS is ever changed."
+	CollectionNextVolume   = "The first volume is queued when enough is waiting, or when you start it."
+	CollectionNextZip      = "Each tape gets its own previews.zip and index.html."
+	CollectionNextSnapshot = "The first snapshot is a full copy on a tape of its own."
+	CollectionNextChanges  = "Later ones add only what changed, until the tape is full."
 )

@@ -11,9 +11,22 @@ func collection(id string) string { return Collections() + "/" + url.PathEscape(
 
 func CollectionNew() string { return "/collections/new" }
 
+// CollectionNewWith is CollectionNew with a folder that is already chosen.
+func CollectionNewWith(folder string) string {
+	return CollectionNew() + "?" + url.Values{"folder": {folder}}.Encode()
+}
+
+// CollectionPreview says what the form for a new collection would do.
+func CollectionPreview() string { return "/collections/preview" }
+
 func CollectionSettings(id string) string { return collection(id) + "/settings" }
 
-func Changes() string { return "/changes" }
+func CollectionFolders(id string) string { return collection(id) + "/folders" }
 
-// CollectionArchive queues what waits in a collection.
+// CollectionArchive writes what waits now, whatever the settings say about when.
 func CollectionArchive(id string) string { return collection(id) + "/archive" }
+
+// Exclusions are the folders that are left out on purpose.
+func Exclusions() string { return "/storage/exclusions" }
+
+func Changes() string { return "/changes" }

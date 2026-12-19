@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Collections · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=collections-list,collections-undecided,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections" aria-current="page">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Collections</h1>
+          <p>Your collections and their tapes. The settings of each one are on its own page.&#32;</p>
+        </div>
+        <a class="btn btn--44" href="/changes">What changed</a>
+        <a class="btn btn--primary btn--44" href="/collections/new">New collection</a>
+      </header>
+      <div class="two two--side">
+        <div>
+          <section id="collections-list" class="stack" aria-label="Your collections">
+            <p class="visually-hidden" role="status">PS5: Writing now.</p>
+            <article id="collections-list-ps5" aria-label="PS5">
+              <div class="box">
+                <div class="collection-head">
+                  <div class="collection-text">
+                    <h2>
+                      PS5
+                      <span class="pill pill--ok">Archive</span>
+                    </h2>
+                    <div class="caption">
+                      &#32;
+                      <code>/storage/games/ps5</code>
+                      &#32;· 4.20 TB · 214 items
+                    </div>
+                    <div class="hint">
+                      items 1 level deep · keeps 2 copies ·&#32;
+                      <a href="/collections/ps5/files" aria-label="Files, PS5">Files</a>
+                      &#32;·&#32;
+                      <a href="/collections/ps5/settings" aria-label="Settings, PS5">Settings</a>
+                    </div>
+                  </div>
+                  <div class="collection-state">
+                    <div>
+                      <div class="text-info">Writing now</div>
+                      <div class="caption">PS5: 2 new items → Vol. 3</div>
+                    </div>
+                    <a class="btn btn--44" href="/jobs">Open job</a>
+                  </div>
+                </div>&#32;
+                <ul class="volumes" aria-label="Volumes of PS5">
+                  <li class="volume volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 1</b>&#32;
+                      <code>T001</code>
+                    </div>
+                    <progress class="bar fill--grey" max="100" value="97" aria-label="Used on Vol. 1"></progress>
+                    <div class="volume-foot">
+                      <span>1.46 TB · full · closed&#32;</span>&#32;
+                      <span class="pill pill--ok">2 copies</span>
+                    </div>
+                  </li>
+                  <li class="volume volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 2</b>&#32;
+                      <code>T006</code>
+                    </div>
+                    <progress class="bar fill--grey" max="100" value="99" aria-label="Used on Vol. 2"></progress>
+                    <div class="volume-foot">
+                      <span>1.49 TB · full · closed&#32;</span>&#32;
+                      <span class="pill pill--warn">copy 2 queued · T106</span>
+                    </div>
+                  </li>
+                  <li class="volume volume--current volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 3</b>&#32;
+                      <code>T008</code>
+                    </div>
+                    <progress class="bar" max="100" value="76" aria-label="Used on Vol. 3"></progress>
+                    <div class="volume-foot">
+                      <span>1.15 TB · open&#32;</span>&#32;
+                      <span class="pill">copy 2 when full</span>
+                    </div>
+                  </li>
+                  <li class="volume volume--planned volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 4</b>&#32;
+                    </div>
+                    <div class="volume-foot">
+                      <span>starts when Vol. 3 is full&#32;</span>&#32;
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </article>
+            <article id="collections-list-ps4" aria-label="PS4">
+              <div class="box">
+                <div class="collection-head">
+                  <div class="collection-text">
+                    <h2>
+                      PS4
+                      <span class="pill pill--ok">Archive</span>
+                    </h2>
+                    <div class="caption">
+                      &#32;
+                      <code>/storage/games/ps4</code>
+                      &#32;· 2.90 TB · 340 items
+                    </div>
+                    <div class="hint">
+                      items 1 level deep · keeps 2 copies ·&#32;
+                      <a href="/collections/ps4/files" aria-label="Files, PS4">Files</a>
+                      &#32;·&#32;
+                      <a href="/collections/ps4/settings" aria-label="Settings, PS4">Settings</a>
+                    </div>
+                  </div>
+                  <div class="collection-state">
+                    <div>
+                      <div class="text-ok">Nothing new</div>
+                    </div>
+                  </div>
+                </div>&#32;
+                <ul class="volumes" aria-label="Volumes of PS4">
+                  <li class="volume volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 1</b>&#32;
+                      <code>T002</code>
+                    </div>
+                    <progress class="bar fill--grey" max="100" value="96" aria-label="Used on Vol. 1"></progress>
+                    <div class="volume-foot">
+                      <span>1.45 TB · full · closed&#32;</span>&#32;
+                      <span class="pill pill--ok">2 copies</span>
+                    </div>
+                  </li>
+                  <li class="volume volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 2</b>&#32;
+                      <code>T004</code>
+                    </div>
+                    <progress class="bar fill--grey" max="100" value="96" aria-label="Used on Vol. 2"></progress>
+                    <div class="volume-foot">
+                      <span>1.45 TB · full · closed&#32;</span>&#32;
+                      <span class="pill pill--bad">copy 2 missing</span>
+                    </div>
+                  </li>
+                  <li class="volume volume--planned volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 3</b>&#32;
+                    </div>
+                    <div class="volume-foot">
+                      <span>starts at 50 GB waiting&#32;</span>&#32;
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </article>
+            <article id="collections-list-retro-games" aria-label="Retro Games">
+              <div class="box">
+                <div class="collection-head">
+                  <div class="collection-text">
+                    <h2>
+                      Retro Games
+                      <span class="pill pill--ok">Archive</span>
+                    </h2>
+                    <div class="caption">
+                      &#32;
+                      <code>/storage/games/retro</code>
+                      &#32;· 2.10 TB · 2,046 items
+                    </div>
+                    <div class="hint">
+                      items 2 levels deep · keeps 1 copy ·&#32;
+                      <a href="/collections/retro-games/files" aria-label="Files, Retro Games">Files</a>
+                      &#32;·&#32;
+                      <a href="/collections/retro-games/settings" aria-label="Settings, Retro Games">Settings</a>
+                    </div>
+                  </div>
+                  <div class="collection-state">
+                    <div>
+                      <div class="text-warn">630 GB waiting</div>
+                      <div class="caption">more than 200 GB, so it&#39;s queued</div>
+                    </div>
+                    <span class="pill pill--info">Queued · 2nd</span>
+                  </div>
+                </div>&#32;
+                <ul class="volumes" aria-label="Volumes of Retro Games">
+                  <li class="volume volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 1</b>&#32;
+                      <code>T007</code>
+                    </div>
+                    <progress class="bar fill--grey" max="100" value="98" aria-label="Used on Vol. 1"></progress>
+                    <div class="volume-foot">
+                      <span>1.47 TB · full · closed&#32;</span>&#32;
+                      <span class="pill">1 copy</span>
+                    </div>
+                  </li>
+                  <li class="volume volume--planned volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 2</b>&#32;
+                    </div>
+                    <div class="volume-foot">
+                      <span>queued · new tape T011&#32;</span>&#32;
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </article>
+            <article id="collections-list-photos" aria-label="Photos">
+              <div class="box">
+                <div class="collection-head">
+                  <div class="collection-text">
+                    <h2>
+                      Photos
+                      <span class="pill pill--violet">Photos</span>
+                    </h2>
+                    <div class="caption">
+                      &#32;
+                      <code>/storage/photos</code>
+                      &#32;· 3.02 TB · 217 items · 48,211 files
+                    </div>
+                    <div class="hint">
+                      items 2 levels deep · previews kept here: last 10 years · keeps 1 copy ·&#32;
+                      <a href="/collections/photos/files" aria-label="Files, Photos">Files</a>
+                      &#32;·&#32;
+                      <a href="/collections/photos/settings" aria-label="Settings, Photos">Settings</a>
+                    </div>
+                  </div>
+                  <div class="collection-state">
+                    <div>
+                      <div class="soft">74 GB waiting</div>
+                      <div class="caption">a new volume starts at 200 GB</div>
+                    </div>
+                    <a class="btn btn--44" href="/collections/photos/photos">Browse</a>
+                    <button type="button" id="collections-list:post:/collections/photos/archive" class="btn btn--44" hx-action="/collections/photos/archive" hx-method="post" hx-target="#collections-list" hx-swap="outerMorph" hx-sync="drop" aria-label="Start now anyway, Photos">Start now anyway</button>
+                  </div>
+                </div>&#32;
+                <ul class="volumes" aria-label="Volumes of Photos">
+                  <li class="volume volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 1</b>&#32;
+                      <code>T003</code>
+                    </div>
+                    <progress class="bar fill--grey" max="100" value="98" aria-label="Used on Vol. 1"></progress>
+                    <div class="volume-foot">
+                      <span>1.47 TB · full · closed&#32;</span>&#32;
+                      <span class="pill">1 copy</span>
+                    </div>
+                  </li>
+                  <li class="volume volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 2</b>&#32;
+                      <code>T005</code>
+                    </div>
+                    <progress class="bar fill--grey" max="100" value="98" aria-label="Used on Vol. 2"></progress>
+                    <div class="volume-foot">
+                      <span>1.48 TB · full · closed&#32;</span>&#32;
+                      <span class="pill">1 copy</span>
+                    </div>
+                  </li>
+                  <li class="volume volume--planned volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 3</b>&#32;
+                    </div>
+                    <div class="volume-foot">
+                      <span>starts at 200 GB waiting&#32;</span>&#32;
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </article>
+            <article id="collections-list-family-archive" aria-label="Family archive">
+              <div class="box">
+                <div class="collection-head">
+                  <div class="collection-text">
+                    <h2>
+                      Family archive
+                      <span class="pill pill--ok">Archive</span>
+                    </h2>
+                    <div class="caption">
+                      &#32;
+                      <code>/storage/home/scans</code>
+                      &#32;+ 2 more folders · 474 GB · 6,519 items
+                    </div>
+                    <div class="hint">
+                      items 1 level deep · keeps 1 copy ·&#32;
+                      <a href="/collections/family-archive/files" aria-label="Files, Family archive">Files</a>
+                      &#32;·&#32;
+                      <a href="/collections/family-archive/settings" aria-label="Settings, Family archive">Settings</a>
+                    </div>
+                  </div>
+                  <div class="collection-state">
+                    <div>
+                      <div class="text-warn">474 GB waiting</div>
+                      <div class="caption">starts when PS5 is done</div>
+                    </div>
+                    <span class="pill pill--info">Queued · next</span>
+                  </div>
+                </div>&#32;
+                <ul class="volumes" aria-label="Volumes of Family archive">
+                  <li class="volume volume--planned volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 1</b>&#32;
+                    </div>
+                    <div class="volume-foot">
+                      <span>queued · new tape T010&#32;</span>&#32;
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </article>
+            <article id="collections-list-projects-docs" aria-label="Projects &amp; docs">
+              <div class="box">
+                <div class="collection-head">
+                  <div class="collection-text">
+                    <h2>
+                      Projects &amp; docs
+                      <span class="pill pill--warn">Snapshot</span>
+                    </h2>
+                    <div class="caption">
+                      &#32;
+                      <code>/storage/projects</code>
+                      &#32;+&#32;
+                      <code>/storage/docs</code>
+                      &#32;· 322 GB
+                    </div>
+                    <div class="hint">
+                      every 3 months, only changes · keeps 1 copy ·&#32;
+                      <a href="/collections/projects-docs/files" aria-label="Files, Projects &amp; docs">Files</a>
+                      &#32;·&#32;
+                      <a href="/collections/projects-docs/settings" aria-label="Settings, Projects &amp; docs">Settings</a>
+                    </div>
+                  </div>
+                  <div class="collection-state">
+                    <div>
+                      <div class="soft">31 GB changed</div>
+                      <div class="caption">next snapshot Dec 30</div>
+                    </div>
+                    <a class="btn btn--44" href="/collections/projects-docs/snapshots">Open</a>
+                  </div>
+                </div>&#32;
+                <ul class="volumes" aria-label="Volumes of Projects &amp; docs">
+                  <li class="volume volume--large">
+                    <div class="volume-head">
+                      <b>Vol. 1</b>&#32;
+                      <code>T009</code>
+                    </div>
+                    <progress class="bar" max="100" value="25" aria-label="Used on Vol. 1"></progress>
+                    <div class="volume-foot">
+                      <span>381 GB · open&#32;</span>&#32;
+                      <span class="pill">1 copy</span>
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </article>
+          </section>
+          <div id="collections-list-error" class="error action-error" role="alert"></div>
+          <section id="collections-undecided" aria-label="Not in a collection">
+            <form>
+              <input type="hidden" name="excluded" value="/storage/movies">
+              &#32;
+              <div class="box box--warn box--flush">
+                <div class="box-part">
+                  <div class="heading">
+                    <div class="heading-text">
+                      <h2>Not in a collection</h2>
+                      <span class="caption">nothing in these folders is archived until you decide</span>
+                    </div>
+                  </div>
+                </div>
+                <ul class="rows">
+                  <li id="collections-undecided-%2Fstorage%2Fhome%2Fmikolaj%2FDownloads">
+                    <div class="grow">
+                      <code>
+                        <b>/storage/home/mikolaj/Downloads</b>
+                      </code>&#32;
+                      <span class="caption">620 GB · 9,412 files</span>&#32;
+                    </div>
+                    <details class="collection-add">
+                      <summary class="btn" aria-label="Add to collection…, /storage/home/mikolaj/Downloads">Add to collection…</summary>
+                      <div class="row">
+                        <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/home/mikolaj/Downloads" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}" aria-label="PS5, /storage/home/mikolaj/Downloads">PS5</button>
+                        <button type="button" id="collections-undecided:post:/collections/ps4/folders:/storage/home/mikolaj/Downloads" class="btn" hx-action="/collections/ps4/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}" aria-label="PS4, /storage/home/mikolaj/Downloads">PS4</button>
+                        <button type="button" id="collections-undecided:post:/collections/retro-games/folders:/storage/home/mikolaj/Downloads" class="btn" hx-action="/collections/retro-games/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}" aria-label="Retro Games, /storage/home/mikolaj/Downloads">Retro Games</button>
+                        <button type="button" id="collections-undecided:post:/collections/photos/folders:/storage/home/mikolaj/Downloads" class="btn" hx-action="/collections/photos/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}" aria-label="Photos, /storage/home/mikolaj/Downloads">Photos</button>
+                        <button type="button" id="collections-undecided:post:/collections/family-archive/folders:/storage/home/mikolaj/Downloads" class="btn" hx-action="/collections/family-archive/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}" aria-label="Family archive, /storage/home/mikolaj/Downloads">Family archive</button>
+                        <button type="button" id="collections-undecided:post:/collections/projects-docs/folders:/storage/home/mikolaj/Downloads" class="btn" hx-action="/collections/projects-docs/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}" aria-label="Projects &amp; docs, /storage/home/mikolaj/Downloads">Projects &amp; docs</button>
+                        <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads">New collection…</a>
+                      </div>
+                    </details>
+                    <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/home/mikolaj/Downloads" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}" aria-label="Leave out, /storage/home/mikolaj/Downloads">Leave out</button>
+                  </li>
+                  <li id="collections-undecided-%2Fstorage%2Fcloud">
+                    <div class="grow">
+                      <code>
+                        <b>/storage/cloud</b>
+                      </code>&#32;
+                      <span class="caption">310 GB · 5,827 files</span>&#32;
+                    </div>
+                    <details class="collection-add">
+                      <summary class="btn" aria-label="Add to collection…, /storage/cloud">Add to collection…</summary>
+                      <div class="row">
+                        <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/cloud" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/cloud&#34;}" aria-label="PS5, /storage/cloud">PS5</button>
+                        <button type="button" id="collections-undecided:post:/collections/ps4/folders:/storage/cloud" class="btn" hx-action="/collections/ps4/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/cloud&#34;}" aria-label="PS4, /storage/cloud">PS4</button>
+                        <button type="button" id="collections-undecided:post:/collections/retro-games/folders:/storage/cloud" class="btn" hx-action="/collections/retro-games/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/cloud&#34;}" aria-label="Retro Games, /storage/cloud">Retro Games</button>
+                        <button type="button" id="collections-undecided:post:/collections/photos/folders:/storage/cloud" class="btn" hx-action="/collections/photos/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/cloud&#34;}" aria-label="Photos, /storage/cloud">Photos</button>
+                        <button type="button" id="collections-undecided:post:/collections/family-archive/folders:/storage/cloud" class="btn" hx-action="/collections/family-archive/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/cloud&#34;}" aria-label="Family archive, /storage/cloud">Family archive</button>
+                        <button type="button" id="collections-undecided:post:/collections/projects-docs/folders:/storage/cloud" class="btn" hx-action="/collections/projects-docs/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/cloud&#34;}" aria-label="Projects &amp; docs, /storage/cloud">Projects &amp; docs</button>
+                        <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fcloud">New collection…</a>
+                      </div>
+                    </details>
+                    <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/cloud" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/cloud&#34;}" aria-label="Leave out, /storage/cloud">Leave out</button>
+                  </li>
+                  <li id="collections-undecided-%2Fstorage%2Fhome%2Fshared">
+                    <div class="grow">
+                      <code>
+                        <b>/storage/home/shared</b>
+                      </code>&#32;
+                      <span class="caption">300 GB · 12,880 files</span>&#32;
+                    </div>
+                    <details class="collection-add">
+                      <summary class="btn" aria-label="Add to collection…, /storage/home/shared">Add to collection…</summary>
+                      <div class="row">
+                        <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/home/shared" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/shared&#34;}" aria-label="PS5, /storage/home/shared">PS5</button>
+                        <button type="button" id="collections-undecided:post:/collections/ps4/folders:/storage/home/shared" class="btn" hx-action="/collections/ps4/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/shared&#34;}" aria-label="PS4, /storage/home/shared">PS4</button>
+                        <button type="button" id="collections-undecided:post:/collections/retro-games/folders:/storage/home/shared" class="btn" hx-action="/collections/retro-games/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/shared&#34;}" aria-label="Retro Games, /storage/home/shared">Retro Games</button>
+                        <button type="button" id="collections-undecided:post:/collections/photos/folders:/storage/home/shared" class="btn" hx-action="/collections/photos/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/shared&#34;}" aria-label="Photos, /storage/home/shared">Photos</button>
+                        <button type="button" id="collections-undecided:post:/collections/family-archive/folders:/storage/home/shared" class="btn" hx-action="/collections/family-archive/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/shared&#34;}" aria-label="Family archive, /storage/home/shared">Family archive</button>
+                        <button type="button" id="collections-undecided:post:/collections/projects-docs/folders:/storage/home/shared" class="btn" hx-action="/collections/projects-docs/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/shared&#34;}" aria-label="Projects &amp; docs, /storage/home/shared">Projects &amp; docs</button>
+                        <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fhome%2Fshared">New collection…</a>
+                      </div>
+                    </details>
+                    <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/home/shared" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/shared&#34;}" aria-label="Leave out, /storage/home/shared">Leave out</button>
+                  </li>
+                  <li id="collections-undecided-%2Fstorage%2Fhome%2Fmikolaj%2Frecordings">
+                    <div class="grow">
+                      <code>
+                        <b>/storage/home/mikolaj/recordings</b>
+                      </code>&#32;
+                      <span class="caption">38 GB · 214 files</span>&#32;
+                    </div>
+                    <details class="collection-add">
+                      <summary class="btn" aria-label="Add to collection…, /storage/home/mikolaj/recordings">Add to collection…</summary>
+                      <div class="row">
+                        <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/home/mikolaj/recordings" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/recordings&#34;}" aria-label="PS5, /storage/home/mikolaj/recordings">PS5</button>
+                        <button type="button" id="collections-undecided:post:/collections/ps4/folders:/storage/home/mikolaj/recordings" class="btn" hx-action="/collections/ps4/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/recordings&#34;}" aria-label="PS4, /storage/home/mikolaj/recordings">PS4</button>
+                        <button type="button" id="collections-undecided:post:/collections/retro-games/folders:/storage/home/mikolaj/recordings" class="btn" hx-action="/collections/retro-games/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/recordings&#34;}" aria-label="Retro Games, /storage/home/mikolaj/recordings">Retro Games</button>
+                        <button type="button" id="collections-undecided:post:/collections/photos/folders:/storage/home/mikolaj/recordings" class="btn" hx-action="/collections/photos/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/recordings&#34;}" aria-label="Photos, /storage/home/mikolaj/recordings">Photos</button>
+                        <button type="button" id="collections-undecided:post:/collections/family-archive/folders:/storage/home/mikolaj/recordings" class="btn" hx-action="/collections/family-archive/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/recordings&#34;}" aria-label="Family archive, /storage/home/mikolaj/recordings">Family archive</button>
+                        <button type="button" id="collections-undecided:post:/collections/projects-docs/folders:/storage/home/mikolaj/recordings" class="btn" hx-action="/collections/projects-docs/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/recordings&#34;}" aria-label="Projects &amp; docs, /storage/home/mikolaj/recordings">Projects &amp; docs</button>
+                        <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings">New collection…</a>
+                      </div>
+                    </details>
+                    <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/home/mikolaj/recordings" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/mikolaj/recordings&#34;}" aria-label="Leave out, /storage/home/mikolaj/recordings">Leave out</button>
+                  </li>
+                </ul>
+                <div class="box-part">
+                  <details>
+                    <summary class="small">1 folder left out on purpose</summary>
+                    <ul class="rows">
+                      <li id="collections-undecided-out-%2Fstorage%2Fmovies">
+                        <code class="grow">/storage/movies</code>
+                        <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/movies" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/movies&#34;}" aria-label="Put back, /storage/movies">Put back</button>
+                      </li>
+                    </ul>
+                  </details>
+                </div>
+              </div>
+            </form>
+          </section>
+          <div id="collections-undecided-error" class="error action-error" role="alert"></div>
+        </div>
+        <aside>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>How volumes work</h2>
+              </div>
+            </div>
+            <p>
+              <b>An item</b>
+              &#32;is a file or folder at the level the collection sets, or any folder with a file&#32;
+              <code>.tapeshelf-item</code>
+              . An item is never split between tapes.
+            </p>
+            <p>
+              <b>Filling a tape.</b>
+              &#32;If the next item doesn&#39;t fit, smaller items of the same collection fill the gap first. A volume stays open while it has more free space than the collection sets. Then it&#39;s closed for good and can be copied.
+            </p>
+            <p>
+              <b>One collection per tape.</b>
+              &#32;Duplicates are skipped only inside a collection, so restoring one collection never needs a tape of another.
+            </p>
+            <p>The only thing ever split is a single file bigger than a whole tape.</p>
+          </div>
+        </aside>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

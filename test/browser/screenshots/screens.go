@@ -24,7 +24,7 @@ var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.Overview()), Mockup: "08-Home"},
 	{URL: in(fixture.Everyday, routes.Collections()), Mockup: "09-Collections"},
 	{URL: in(fixture.Everyday, routes.CollectionSettings("retro-games")), Mockup: "10-CollectionEdit"},
-	{URL: in(fixture.Everyday, routes.CollectionNew()), Mockup: "11-NewCollection"},
+	{URL: in(fixture.Everyday, routes.CollectionNewWith("/storage/home/shared/scans-1990s")+"&kind=photos&name=Scans+of+family+photos"), Mockup: "11-NewCollection"},
 	{URL: in(fixture.Everyday, routes.Tapes()), Mockup: "12-TapesSimple"},
 	{URL: in(fixture.Everyday, routes.Jobs()), Mockup: "13-JobsSimple"},
 	{URL: in(fixture.Everyday, routes.Changes()), Mockup: "14-Changes"},

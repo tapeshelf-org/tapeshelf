@@ -1134,6 +1134,96 @@ a.small { color: var(--info); }
 .overview-drive { font-variant-numeric: tabular-nums; }
 
 /* Collections, and what changed. */
+.collection-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--space-10) var(--space-16);
+}
+.collection-text {
+	flex: 999 1 300px;
+	min-width: 0;
+}
+.collection-text h2 {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4) var(--space-10);
+	margin-bottom: var(--space-4);
+	font-size: var(--text-20);
+}
+.collection-state {
+	display: flex;
+	flex: 0 1 auto;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-8) var(--space-12);
+	max-width: 100%;
+	margin-left: auto;
+	font-size: var(--text-13);
+	text-align: right;
+}
+.collection-state > div {
+	min-width: 0;
+	max-width: 320px;
+}
+details > summary { cursor: pointer; }
+details > .volumes, details > .rows { margin-top: var(--space-10); }
+/* A button that opens what it is about, below itself. */
+summary.btn { list-style: none; }
+summary.btn::-webkit-details-marker { display: none; }
+/* The button stays where it is, and what it opens is below it. */
+.rows > li:has(> .collection-add[open]) { align-items: flex-start; }
+.collection-add[open] {
+	flex: 0 1 420px;
+	text-align: right;
+}
+.collection-add > .row {
+	justify-content: flex-end;
+	margin-top: var(--space-10);
+}
+/* The form. Only the fields of the chosen kind are there. */
+form:has([name="kind"][value="archive"]:checked) :is(.for-snapshot, .for-photos),
+form:has([name="kind"][value="photos"]:checked) .for-snapshot,
+form:has([name="kind"][value="snapshot"]:checked) :is(.for-archive, .for-photos) { display: none; }
+.collection-kinds {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+	gap: var(--space-12);
+}
+.collection-kinds .choice--card { padding: var(--space-14) var(--space-16); }
+.collection-kinds > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.collection-kinds .choice-text { gap: var(--space-8); }
+.collection-kinds .choice-title { display: none; } /* the pill is the title */
+.collection-kinds .choice--card:has([value="photos"]:checked) {
+	border-color: var(--photos);
+	background: var(--photos-panel);
+	box-shadow: inset 0 0 0 1px var(--photos);
+}
+.collection-kinds [value="photos"] { accent-color: var(--photos); }
+.collection-folders {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-10);
+}
+details > .collection-folders { margin-top: var(--space-10); }
+.collection-fields {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--space-14) var(--space-18);
+}
+.collection-fields > div { max-width: 320px; }
+.collection-fields > .collection-fields { max-width: none; }
+details > .collection-fields { margin-top: var(--space-12); }
+.collection-name { width: min(320px, 100%); }
+.collection-colour {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-6);
+}
+.field [aria-invalid="true"] { border-color: var(--bad-line); }
 
 /* Tapes. */
 

@@ -197,6 +197,17 @@ func TestRelDate(t *testing.T) {
 	}
 }
 
+func TestBinaryBytes(t *testing.T) {
+	for n, want := range map[int64]string{
+		64 << 10: "64 KB", 1 << 20: "1 MB", 1536 << 10: "1536 KB", 16 << 20: "16 MB", 1 << 30: "1 GB", 4 << 30: "4 GB",
+		0: "0 B", 1000: "1.0 KB", 1_000_001: "1.0 MB",
+	} {
+		if got := BinaryBytes(n); got != want {
+			t.Errorf("BinaryBytes(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
 func TestBytesOf(t *testing.T) {
 	for want, n := range map[string][2]int64{
 		"60 of 96 GB":       {60e9, 96e9},

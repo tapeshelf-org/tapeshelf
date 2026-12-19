@@ -97,6 +97,7 @@ func TestEveryLinkStaysInItsScenario(t *testing.T) {
 			for _, m := range local.FindAllStringSubmatch(body, -1) {
 				address := html.UnescapeString(m[2])
 				switch {
+				case m[1] == "value": // a folder on the NAS, in a form
 				case m[1] == "hx-action" || m[1] == "hx-post" || m[1] == "hx-put" || m[1] == "hx-delete":
 					if !strings.HasPrefix(address, URL(s, "/")) {
 						t.Errorf("%s: the action %s leads out of the scenario", url, address)
@@ -119,6 +120,12 @@ func TestEveryLinkStaysInItsScenario(t *testing.T) {
 					continue
 				}
 				buttons++
+				if strings.HasSuffix(m[1], routes.CollectionPreview()) { // it only computes something
+					if rec := ask(h, "POST", m[1], "HX-Request", "true"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="`+m[3]+`"`) {
+						t.Errorf("%s: %s answers %d %s, want %s", url, m[1], rec.Code, rec.Body, m[3])
+					}
+					continue
+				}
 				rec := ask(h, strings.ToUpper(m[2]), html.UnescapeString(m[1]), "HX-Request", "true", "HX-Target", "section#"+m[3])
 				if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), fixture.Refused().Error()) || !strings.Contains(rec.Body.String(), `hx-target="#`+m[3]) {
 					t.Errorf("%s: %s %s answers %d %s, want that nothing happens, next to %s", url, m[2], m[1], rec.Code, rec.Body, m[3])

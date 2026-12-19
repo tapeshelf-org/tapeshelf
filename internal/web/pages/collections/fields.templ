@@ -1,0 +1,108 @@
+package collections
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// The fields of a collection, for every form that has them. A group begins with the class
+// of the kinds that have it. app.css hides it in a form whose field "kind" has another
+// value, so a change of the kind needs no request, and what was typed is still there.
+templ archiveFields(f FieldsVM) {
+	<div class="collection-fields for-archive">
+		@selectField(f.Depth)
+		@selectField(f.Start)
+		@selectField(f.KeepOpen)
+		@selectField(f.Pack)
+		@selectField(f.PackMax)
+		@checkField(f.Fill)
+	</div>
+}
+
+templ photoFields(f FieldsVM) {
+	<div class="collection-fields for-photos">
+		@selectField(f.PreviewSize)
+		@selectField(f.KeepPreviews)
+		@checkField(f.GPS)
+	</div>
+}
+
+templ snapshotFields(f FieldsVM) {
+	<div class="collection-fields for-snapshot">
+		@selectField(f.Every)
+		@selectField(f.Mode)
+		@commandField(f.Command)
+	</div>
+}
+
+templ selectField(f FieldVM) {
+	<div>
+		@ui.Field(f.Label, f.Hint) {
+			<select id={ f.ID } name={ f.Name } { invalid(f)... }>
+				for _, o := range f.Options {
+					<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+				}
+			</select>
+		}
+		@fieldError(f)
+	</div>
+}
+
+templ textField(f FieldVM) {
+	<div class="collection-name">
+		@ui.Field(f.Label, f.Hint) {
+			<input id={ f.ID } name={ f.Name } value={ f.Value } autocomplete="off" { invalid(f)... }/>
+		}
+		@fieldError(f)
+	</div>
+}
+
+templ commandField(f FieldVM) {
+	<div class="collection-name">
+		@ui.Field(f.Label, f.Hint) {
+			<input id={ f.ID } class="mono" name={ f.Name } value={ f.Value } autocomplete="off" spellcheck="false" { invalid(f)... }/>
+		}
+		@fieldError(f)
+	</div>
+}
+
+// checkField sends "false" without a tick, because a browser would send nothing.
+templ checkField(f FieldVM) {
+	<div>
+		<input type="hidden" name={ f.Name } value="false"/>
+		@ui.Choice(ui.ChoiceProps{Name: f.Name, Value: "true", Title: f.Label, Note: f.Hint, Checked: f.Checked})
+		@fieldError(f)
+	</div>
+}
+
+templ fieldError(f FieldVM) {
+	if f.Error != "" {
+		<p id={ f.ErrorID() } class="text-bad" role="alert">{ f.Error }</p>
+	}
+}
+
+// colourField shows the palette of the labels. The colours are data, so they are drawn and
+// not set with a style.
+templ colourField(f FieldsVM) {
+	<fieldset>
+		<legend class="hint">{ copy.CollectionFieldColour }</legend>
+		<div class="row">
+			for _, c := range f.Colours {
+				@ui.Choice(ui.ChoiceProps{Radio: true, Name: f.ColourName, Value: c.Value, Checked: c.Checked}) {
+					<span class="collection-colour">
+						if c.Hex != "" {
+							<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect width="14" height="14" rx="3" fill={ c.Hex }></rect></svg>
+						}
+						{ c.Label }
+						if c.Note != "" {
+							<span class="hint">{ c.Note }</span>
+						}
+					</span>
+				}
+			}
+		</div>
+		if f.ColourError != "" {
+			<p class="text-bad" role="alert">{ f.ColourError }</p>
+		}
+	</fieldset>
+}

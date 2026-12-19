@@ -33,28 +33,28 @@ func CountOf[N int | int64](n N, one, many string) string {
 	return Count(n) + " " + many
 }
 
-// Ordinal writes a place in an order: "1st", "2nd", "11th", "23rd".
-func Ordinal(n int) string {
-	suffix := "th"
-	if tens := n / 10 % 10; tens != 1 {
-		switch n % 10 {
-		case 1:
-			suffix = "st"
-		case 2:
-			suffix = "nd"
-		case 3:
-			suffix = "rd"
-		}
-	}
-	return Count(n) + suffix
-}
-
 const (
 	kB = 1000
 	mB = 1000 * kB
 	gB = 1000 * mB
 	tB = 1000 * gB
 )
+
+// Ordinal writes the place in a row: "1st", "2nd", "13th", "1,021st".
+func Ordinal(n int) string {
+	ending := "th"
+	if tens := n / 10 % 10; tens != 1 {
+		switch n % 10 {
+		case 1:
+			ending = "st"
+		case 2:
+			ending = "nd"
+		case 3:
+			ending = "rd"
+		}
+	}
+	return Count(n) + ending
+}
 
 // Bytes writes a size, which must not be negative, in decimal units like the
 // capacity on a tape. Terabytes have three digits, because tapes are compared by
@@ -77,6 +77,17 @@ func Bytes(n int64) string {
 	default:
 		return Count(round(n, tB)) + " TB"
 	}
+}
+
+// BinaryBytes writes a size that is set in units of 1024, such as the size of a pack, as
+// the user knows it: "64 KB", "1 MB", "4 GB". Any other size looks as with Bytes.
+func BinaryBytes(n int64) string {
+	for i, unit := range []string{"GB", "MB", "KB"} {
+		if size := int64(1) << (30 - 10*i); n > 0 && n%size == 0 {
+			return strconv.FormatInt(n/size, 10) + " " + unit
+		}
+	}
+	return Bytes(n)
 }
 
 // BytesOf writes how much of a size is done, with the unit once if it is the same:

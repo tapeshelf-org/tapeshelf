@@ -17,7 +17,7 @@ import (
 func (a *App) Collections(context.Context) ([]collection.Collection, error) {
 	var all []collection.Collection
 	for _, c := range a.home.collections {
-		c.Collection.Volumes = a.home.volumes(c.ID)
+		c.Volumes = a.home.volumes(c.ID)
 		all = append(all, c.Collection)
 	}
 	return all, nil
@@ -27,7 +27,7 @@ func (a *App) Collections(context.Context) ([]collection.Collection, error) {
 func (a *App) Collection(_ context.Context, id string) (*collection.Collection, error) {
 	for _, c := range a.home.collections {
 		if c.ID == id {
-			c.Collection.Volumes = a.home.volumes(id)
+			c.Volumes = a.home.volumes(id)
 			return &c.Collection, nil
 		}
 	}
