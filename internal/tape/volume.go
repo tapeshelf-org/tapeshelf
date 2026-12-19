@@ -7,6 +7,9 @@ import (
 	"io/fs"
 	"strings"
 	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Volume is the mounted volume of a tape.
@@ -112,7 +115,8 @@ type Volume interface {
 	Sync() error
 
 	// SetLabel changes the text in the chip of the cartridge, cut by FitLabel. It
-	// may be written as late as in Unmount.
+	// may be written as late as in Unmount. A backend that cannot write it then only
+	// logs that, because the label is for people and no data is lost.
 	SetLabel(text string) error
 
 	// Unmount syncs and releases the tape, also after an error. An error means
@@ -174,13 +178,22 @@ type Usage struct {
 // and old indexes.
 func (u Usage) Used() int64 { return u.Capacity - u.Free }
 
-// maxNameBytes is the limit of Linux file systems for one part of a path.
-const maxNameBytes = 255
+// Limits of Linux: one part of a path, and a path that a system call takes, with
+// room for the folder in which the volume is mounted.
+const (
+	maxNameBytes = 255
+	maxPathBytes = 3800
+)
 
 // ValidatePath checks a path on a volume. Paths are relative to the root of the
 // volume and use slashes, such as "_tapeshelf/README.txt". They must be valid
 // UTF-8 without control characters, because LTFS keeps its index as XML. The
 // error is an ErrInvalidPath.
+//
+// LTFS stores every name in the Unicode form NFC, so a name in another form, as
+// macOS makes them, would come back with other bytes. It is refused. So is a name
+// with a character that is newer than the Unicode tables of Go, because LTFS may
+// know a composed form for it.
 func ValidatePath(path string) error {
 	// fs.ValidPath checks UTF-8, empty and dotted parts and slashes at the ends.
 	if path == "." || !fs.ValidPath(path) {
@@ -194,5 +207,17 @@ func ValidatePath(path string) error {
 	if strings.ContainsFunc(path, func(r rune) bool { return r < ' ' || r == 0x7f }) {
 		return fmt.Errorf("%w %q: control character", ErrInvalidPath, path)
 	}
+	if len(path) > maxPathBytes {
+		return fmt.Errorf("%w of %d bytes, longer than %d", ErrInvalidPath, len(path), maxPathBytes)
+	}
+	if !keepsForm(path) {
+		return fmt.Errorf("%w %q: LTFS would change the name, because it is not in the Unicode form NFC", ErrInvalidPath, path)
+	}
 	return nil
+}
+
+// keepsForm reports whether LTFS stores a text with the same bytes.
+func keepsForm(text string) bool {
+	return norm.NFC.IsNormalString(text) &&
+		!strings.ContainsFunc(text, func(r rune) bool { return r > unicode.MaxLatin1 && unicode.Is(unicode.Cn, r) })
 }

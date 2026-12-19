@@ -7,6 +7,7 @@ type Sense struct {
 	Key       byte // sense key, 0 to 15
 	ASC, ASCQ byte // additional sense code and its qualifier
 	Deferred  bool // about an earlier command, not this one
+	Filemark  bool // READ met a file mark instead of a block
 }
 
 func (s Sense) String() string {
@@ -27,6 +28,7 @@ const (
 	keyIllegalRequest = 0x5
 	keyUnitAttention  = 0x6
 	keyDataProtect    = 0x7
+	keyBlankCheck     = 0x8
 	keyAborted        = 0xB
 )
 
@@ -45,6 +47,7 @@ func parseSense(b []byte) (Sense, bool) {
 		}
 		s.Deferred = code == 0x71
 		s.Key = b[2] & 0x0F
+		s.Filemark = b[2]&0x80 != 0
 		// Byte 7 counts the bytes after it.
 		if len(b) >= 14 && b[7] >= 6 {
 			s.ASC, s.ASCQ = b[12], b[13]
@@ -58,10 +61,22 @@ func parseSense(b []byte) (Sense, bool) {
 		if len(b) >= 4 {
 			s.ASC, s.ASCQ = b[2], b[3]
 		}
+		s.Filemark = descriptorFilemark(b)
 	default:
 		return Sense{}, false
 	}
 	return s, true
+}
+
+// descriptorFilemark looks for the stream commands descriptor (type 04h, SPC-4)
+// behind the eight bytes of the header.
+func descriptorFilemark(b []byte) bool {
+	for i := 8; i+3 < len(b); i += 2 + int(b[i+1]) {
+		if b[i] == 0x04 {
+			return b[i+3]&0x80 != 0
+		}
+	}
+	return false
 }
 
 // kind maps sense data to one of the Err variables, or to nil if the command
@@ -82,9 +97,19 @@ func (s Sense) kind() error {
 	case 0x3003: // cleaning cartridge installed
 		return ErrCleaningCartridge
 	}
+	if s.Filemark {
+		return ErrFilemark
+	}
 	switch s.Key {
 	case keyNoSense, keyRecovered:
 		return nil
+	case keyBlankCheck:
+		// Nothing but "end-of-data detected" proves that nothing was written. 1401h
+		// and 1403h say that something expected was not found.
+		if code == 0x0005 {
+			return ErrEndOfData
+		}
+		return ErrMedium
 	case keyNotReady:
 		switch {
 		case s.ASC == 0x3A:

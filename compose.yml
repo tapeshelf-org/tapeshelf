@@ -50,6 +50,7 @@ services:
     # docs/product.md, "Notifications", explains them.
     environment:
       TZ: Europe/Warsaw   # for quiet hours and the nightly backup
+      # TAPESHELF_DRIVE_DEVICE: /dev/sg1   # the tape drive; see docs/product.md first
       # TAPESHELF_TRUSTED_PROXY: 172.20.0.0/16
       # TAPESHELF_USER_HEADER: Remote-User
       # TAPESHELF_PROXY_ONLY: "true"

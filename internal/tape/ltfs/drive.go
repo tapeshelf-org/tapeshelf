@@ -1,0 +1,822 @@
+package ltfs
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+)
+
+// DriveConfig says which drive a Drive is.
+type DriveConfig struct {
+	// Info comes from Identify. Info.Device is the SCSI generic device.
+	Info tape.DriveInfo
+	// StateDir is a directory that belongs to this drive alone, as an absolute path.
+	// It must be the same after a restart of tapeshelf, because it tells about an LTFS
+	// that was left behind. The tape is mounted in a directory below it.
+	StateDir string
+	Log      *slog.Logger
+}
+
+// mountDir is the mountpoint below DriveConfig.StateDir.
+const mountDir = "mnt"
+
+// Identify asks the device who it is. Do not call it while LTFS may be using the
+// device.
+func Identify(device string) (tape.DriveInfo, error) {
+	dev, err := scsi.Open(device)
+	if err != nil {
+		return tape.DriveInfo{}, cmp.Or(deviceError(err), err)
+	}
+	defer dev.Close()
+	id, err := dev.Inquiry()
+	if err != nil {
+		return tape.DriveInfo{}, cmp.Or(deviceError(err), err)
+	}
+	if !id.Tape {
+		return tape.DriveInfo{}, fmt.Errorf("%s is no tape drive but %s %s", device, id.Vendor, id.Product)
+	}
+	return tape.DriveInfo{Serial: id.Serial, Vendor: id.Vendor, Model: id.Product, Firmware: id.Firmware,
+		Device: device, Generation: generation(id.Generation)}, nil
+}
+
+// Drive is a real tape drive, whose volumes are LTFS. It implements tape.Drive.
+//
+// # Who uses the device
+//
+// LTFS and package scsi cannot use the drive at the same time, so one of them at a time
+// has the hands. During an operation, and as long as a volume is mounted, Status answers
+// from memory.
+//
+// # What is proved before a tape is changed
+//
+// Format and Erase read the chip and the beginning of the tape right before, whatever
+// was known. Format goes on only with a tape that is blank on every partition, because
+// mkltfs itself looks only for LTFS volumes. Erase goes on only with the cartridge that
+// it was given. A tape that leaves a doubt is tape.ContentUnknown, and only Erase
+// changes one.
+type Drive struct {
+	info       tape.DriveInfo
+	mountpoint string
+	log        *slog.Logger
+	programs   programs
+	open       func(writable bool) (*scsi.Device, error)
+
+	// hands holds one value. Who takes it out may use the device. It is not a mutex,
+	// because the holder waits for the drive.
+	hands chan struct{}
+
+	// The next fields belong to the holder of hands.
+	tidied    bool      // nothing is left of an earlier tapeshelf
+	known     *identity // the tape in the drive, or nil if it must be read
+	refreshed time.Time // when the counters and the chip were read
+	cleanings scsi.Count
+	cleaning  bool // a cleaning cartridge was at work at the last look
+
+	mu     sync.Mutex
+	user   string         // the operation that runs, or ""
+	volume *mountedVolume // the mounted one, or nil
+	last   tape.Status
+	gone   error // why the last look found no drive, or nil
+}
+
+var _ tape.Drive = (*Drive)(nil)
+
+// programs is what a Drive needs of a Device.
+type programs interface {
+	Format(context.Context, FormatOptions) (uuid string, err error)
+	Wipe(context.Context) error
+	Repair(context.Context, RepairMode) (bool, error)
+	FinishLeftover(ctx context.Context, mountpoint string) error
+	mount(context.Context, MountOptions) (session, error)
+}
+
+// session is what a Drive needs of a Mount.
+type session interface {
+	Volume(context.Context) (Volume, error)
+	Usage(context.Context) (tape.Usage, error)
+	Sync(context.Context) (Index, error)
+	Unmount(context.Context) error
+	Stop(context.Context) error
+	Done() <-chan struct{} // closed when LTFS has ended
+	Repaired() bool
+	mark() int
+	callFailed(mark int, err error) error
+	kill()
+	// files opens the mounted files. The tree must be closed before Unmount.
+	files() (tree, error)
+}
+
+func (d *Device) mount(ctx context.Context, opts MountOptions) (session, error) {
+	m, err := d.Mount(ctx, opts)
+	if err != nil {
+		return nil, err // not m, which would be an interface that is not nil
+	}
+	return m, nil
+}
+
+// NewDrive returns the drive. It does not touch the device: the first call that does
+// also ends what an earlier run of tapeshelf has left behind.
+func NewDrive(c DriveConfig) (*Drive, error) { return newDrive(c, "") }
+
+// newDrive can also use another plug-in of LTFS than the one for real drives.
+func newDrive(c DriveConfig, backend string) (*Drive, error) {
+	d, err := New(Config{Name: c.Info.Device, Backend: backend, StateDir: c.StateDir, Log: c.Log})
+	if err != nil {
+		return nil, err
+	}
+	return assemble(c, d, func(writable bool) (*scsi.Device, error) {
+		if writable {
+			return scsi.OpenWritable(c.Info.Device)
+		}
+		return scsi.Open(c.Info.Device)
+	}), nil
+}
+
+func assemble(c DriveConfig, p programs, open func(bool) (*scsi.Device, error)) *Drive {
+	d := &Drive{info: c.Info, mountpoint: filepath.Join(c.StateDir, mountDir), log: c.Log.With("drive", c.Info.Serial),
+		programs: p, open: open, hands: make(chan struct{}, 1), last: tape.Status{State: tape.StateMoving}}
+	d.hands <- struct{}{}
+	return d
+}
+
+func (d *Drive) Info() tape.DriveInfo { return d.info }
+
+// Status implements tape.Drive. It opens the device only while no operation runs and no
+// volume is mounted.
+func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
+	if err := ctx.Err(); err != nil {
+		return tape.Status{}, err
+	}
+	if st, err, ok := d.remembered(); ok {
+		return st, err
+	}
+	if err := d.take(ctx); err != nil {
+		return tape.Status{}, err
+	}
+	// Somebody may have mounted a volume while this waited.
+	if st, err, ok := d.remembered(); ok {
+		d.release()
+		return st, err
+	}
+	type answer struct {
+		st  tape.Status
+		err error
+	}
+	done := make(chan answer, 1)
+	go func() { // a command cannot be interrupted
+		defer d.release()
+		st, err := d.look(ctx)
+		done <- answer{st, err}
+	}()
+	select {
+	case a := <-done:
+		return a.st, a.err
+	case <-ctx.Done():
+		return tape.Status{}, ctx.Err()
+	}
+}
+
+// remembered returns the answer of Status while the device must not be opened.
+func (d *Drive) remembered() (tape.Status, error, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.user == "" && d.volume == nil {
+		return tape.Status{}, nil, false
+	}
+	if d.volume != nil {
+		if err := d.volume.lost(); errors.Is(err, tape.ErrDriveGone) {
+			return tape.Status{}, err, true
+		}
+	}
+	if d.gone != nil {
+		return tape.Status{}, d.gone, true
+	}
+	st := d.last
+	st.Alerts = slices.Clone(st.Alerts)
+	if st.Tape != nil {
+		st.Tape = new(*st.Tape)
+	}
+	return st, nil, true
+}
+
+func (d *Drive) take(ctx context.Context) error {
+	select {
+	case <-d.hands:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (d *Drive) release() { d.hands <- struct{}{} }
+
+// begin reserves the drive for an operation and takes the hands. end gives both back.
+func (d *Drive) begin(ctx context.Context, what string) (end func(), err error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	d.mu.Lock()
+	busy := d.user
+	if d.volume != nil {
+		busy = "a mounted volume"
+	}
+	if busy == "" {
+		d.user = what
+	}
+	d.mu.Unlock()
+	if busy != "" {
+		return nil, fmt.Errorf("the drive is used by %s: %w", busy, tape.ErrBusy)
+	}
+	free := func() {
+		d.mu.Lock()
+		d.user = ""
+		d.mu.Unlock()
+	}
+	if err := d.take(ctx); err != nil {
+		free()
+		return nil, err
+	}
+	return func() { d.release(); free() }, nil
+}
+
+// tidy ends an LTFS that an earlier tapeshelf left behind, once.
+func (d *Drive) tidy(ctx context.Context) error {
+	if d.tidied {
+		return nil
+	}
+	err := d.programs.FinishLeftover(ctx, d.mountpoint)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil && !errors.Is(err, ErrIndexNotWritten) {
+		return fmt.Errorf("a tape is still mounted from before the start: %w", err)
+	}
+	if err != nil {
+		// The old LTFS is gone. What it could not write is lost, and the mount will find
+		// that out.
+		d.log.Error("the last index of an earlier mount is not on the tape", "err", err)
+	}
+	d.tidied = true
+	return nil
+}
+
+// with opens the device for f. The caller has the hands.
+func (d *Drive) with(writable bool, f func(*scsi.Device) error) error {
+	dev, err := d.open(writable)
+	if err != nil {
+		return cmp.Or(deviceError(err), err)
+	}
+	defer dev.Close()
+	return f(dev)
+}
+
+// look asks the drive what is in it. The caller has the hands.
+func (d *Drive) look(ctx context.Context) (tape.Status, error) {
+	if err := d.tidy(ctx); err != nil {
+		return tape.Status{}, err
+	}
+	var st tape.Status
+	err := d.with(false, func(dev *scsi.Device) (err error) {
+		st, err = d.ask(ctx, dev)
+		return err
+	})
+	d.note(st, err)
+	return st, err
+}
+
+// note keeps an answer for remembered.
+func (d *Drive) note(st tape.Status, err error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err == nil {
+		d.last, d.gone = st, nil
+	} else if errors.Is(err, tape.ErrDriveGone) {
+		d.gone = err
+	}
+	if err != nil {
+		// Nobody has watched the drive.
+		d.known = nil
+	}
+}
+
+// maxNews is how often a command is repeated because the drive has news. Each of them
+// is reported once.
+const maxNews = 5
+
+// ask is look with an open device.
+func (d *Drive) ask(ctx context.Context, dev *scsi.Device) (st tape.Status, err error) {
+	for range maxNews {
+		if st, err = d.askOnce(ctx, dev); !news(err) {
+			return st, err
+		}
+		d.log.Info("the drive has news", "news", err)
+		// The tape may be another one, or the same after a reset.
+		d.known = nil
+	}
+	// It goes on resetting, or somebody changes tapes all the time.
+	d.log.Warn("the drive does not come to rest", "news", err)
+	return d.status(tape.StateMoving), nil
+}
+
+func news(err error) bool {
+	return errors.Is(err, scsi.ErrUnitAttention) || errors.Is(err, scsi.ErrDeferred) || errors.Is(err, scsi.ErrMediumChanged)
+}
+
+// status returns a Status with what is known of before.
+func (d *Drive) status(state tape.State) tape.Status {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return tape.Status{State: state, Alerts: d.last.Alerts, PowerOnHours: d.last.PowerOnHours, Loads: d.last.Loads}
+}
+
+func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, error) {
+	state, err := readiness(dev)
+	if err != nil {
+		return tape.Status{}, err
+	}
+	if state != tape.StateLoaded {
+		d.known = nil
+	}
+	cleaned := d.cleaning && state != tape.StateCleaning
+	d.cleaning = state == tape.StateCleaning
+	inserted := state == tape.StateLoaded && d.known == nil
+	if inserted {
+		id, err := identify(ctx, dev, d.info.Generation, d.log)
+		if err != nil {
+			return tape.Status{}, err
+		}
+		if id.kind == scsi.KindCleaning {
+			return d.status(tape.StateCleaning), nil
+		}
+		d.log.Info("a tape is in the drive", "cartridge", id.Cartridge, "generation", id.Generation, "content", id.Content,
+			"volume", id.Volume.Name, "barcode", id.Volume.Barcode, "write_protected", id.WriteProtected)
+		d.known = &id
+	}
+	if inserted || cleaned || time.Since(d.refreshed) >= refreshEvery {
+		if err := d.refresh(dev, inserted, cleaned); err != nil {
+			return tape.Status{}, err
+		}
+	}
+	st := d.status(state)
+	if state == tape.StateLoaded {
+		st.Tape = new(d.known.Tape)
+	}
+	return st, nil
+}
+
+// readiness translates the answer to TEST UNIT READY.
+func readiness(dev *scsi.Device) (tape.State, error) {
+	err := dev.TestUnitReady()
+	switch {
+	case err == nil:
+		return tape.StateLoaded, nil
+	case errors.Is(err, scsi.ErrCleaningCartridge):
+		return tape.StateCleaning, nil
+	case errors.Is(err, scsi.ErrNoMedium), errors.Is(err, scsi.ErrNotLoaded):
+		return tape.StateNoTape, nil
+	case errors.Is(err, scsi.ErrNotReady):
+		return tape.StateMoving, nil
+	}
+	if about := deviceError(err); about != nil {
+		return 0, about
+	}
+	// Such as a hardware error. The drive is there, but it is no use.
+	return 0, fmt.Errorf("the drive reports a fault: %w", err)
+}
+
+// refresh reads what can change without a new tape: the counters, the TapeAlert flags
+// and the chip, which tells whether this is still the tape that was identified. None of
+// them is needed to use the tape, so a drive that does not have them is accepted.
+func (d *Drive) refresh(dev *scsi.Device, inserted, cleaned bool) error {
+	d.refreshed = time.Now()
+	st := d.status(tape.StateMoving)
+
+	if statistics, err := dev.Statistics(); err == nil {
+		st.PowerOnHours, st.Loads = int(statistics.PowerOnHours.N), int(statistics.Loads.N)
+		cleaned = cleaned || d.cleanings.Known && statistics.Cleanings.N > d.cleanings.N
+		d.cleanings = statistics.Cleanings
+	} else if err := d.optional("the counters", err); err != nil {
+		return err
+	}
+
+	if flags, err := dev.TapeAlerts(); err == nil {
+		// A flag can go out in the drive before anybody has seen it. So each one stays
+		// until the next tape, and a request for cleaning until the drive was cleaned.
+		alerts := slices.DeleteFunc(slices.Clone(st.Alerts), func(a tape.Alert) bool {
+			if a == tape.AlertCleanNow || a == tape.AlertCleanPeriodic {
+				return cleaned
+			}
+			return inserted
+		})
+		for _, flag := range flags {
+			alerts = append(alerts, tape.Alert(flag))
+		}
+		slices.Sort(alerts)
+		st.Alerts = slices.Compact(alerts)
+	} else if err := d.optional("the TapeAlert flags", err); err != nil {
+		return err
+	}
+
+	if !inserted && d.known != nil {
+		if chip, err := dev.Cartridge(0); err == nil {
+			if chip.Serial != d.known.Cartridge {
+				// The change went to another program.
+				return fmt.Errorf("the chip has another serial number: %w", scsi.ErrMediumChanged)
+			}
+			d.known.Label = chip.VolumeName
+		} else if err := d.optional("the chip", err); err != nil {
+			return err
+		}
+	}
+	d.note(st, nil)
+	return nil
+}
+
+// optional returns nil for the failure of a command that a drive may not have.
+func (d *Drive) optional(what string, err error) error {
+	if about := deviceError(err); about != nil {
+		return about
+	}
+	d.log.Debug("the drive does not tell "+what, "err", err)
+	return nil
+}
+
+// Load implements tape.Drive.
+func (d *Drive) Load(ctx context.Context) error {
+	end, err := d.begin(ctx, "loading")
+	if err != nil {
+		return err
+	}
+	defer end()
+	begun := time.Now()
+	var asked time.Time // when the command to load was sent
+	cleaned := false
+	for {
+		st, err := d.look(ctx)
+		if err != nil {
+			return err
+		}
+		switch st.State {
+		case tape.StateLoaded:
+			return nil
+		case tape.StateCleaning:
+			cleaned = true
+		case tape.StateNoTape:
+			switch {
+			case cleaned, !asked.IsZero() && time.Since(asked) > loadGrace:
+				return tape.ErrNoTape
+			case asked.IsZero():
+				// The drive refuses if it has no cartridge.
+				if err := d.with(false, pullIn); err != nil {
+					return err
+				}
+				asked = time.Now()
+				continue
+			}
+		}
+		if !cleaned && time.Since(begun) > loadLimit {
+			return fmt.Errorf("the tape did not become ready within %v", loadLimit)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(loadEvery):
+		}
+	}
+}
+
+func pullIn(dev *scsi.Device) error {
+	err := repeat(dev.Load)
+	if about := deviceError(err); about != nil {
+		return about
+	}
+	if err != nil {
+		return fmt.Errorf("the drive does not load the tape: %w", err)
+	}
+	return nil
+}
+
+// repeat calls f again while it fails only because the drive has news.
+func repeat(f func() error) (err error) {
+	for range maxNews {
+		if err = f(); !news(err) {
+			return err
+		}
+	}
+	return err
+}
+
+// Eject implements tape.Drive.
+func (d *Drive) Eject() error {
+	ctx := context.Background()
+	end, err := d.begin(ctx, "ejecting")
+	if err != nil {
+		return err
+	}
+	defer end()
+	st, err := d.look(ctx)
+	switch {
+	case err != nil:
+		return err
+	case st.State == tape.StateNoTape:
+		return nil
+	case st.State != tape.StateLoaded:
+		return fmt.Errorf("the drive is %s: %w", st.State, tape.ErrBusy)
+	}
+	d.known = nil
+	d.note(d.status(tape.StateMoving), nil)
+	err = d.with(false, func(dev *scsi.Device) error {
+		// An LTFS that was killed leaves the button locked, and then UNLOAD fails too.
+		if err := repeat(dev.AllowRemoval); err != nil {
+			d.log.Warn("cannot unlock the eject button", "err", err)
+		}
+		err := repeat(dev.Unload)
+		if errors.Is(err, scsi.ErrNotReady) {
+			return nil // somebody pressed the button
+		}
+		if err != nil {
+			return cmp.Or(deviceError(err), fmt.Errorf("the drive does not eject the tape: %w", err))
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	_, err = d.look(ctx)
+	return err
+}
+
+// loaded returns the tape in the drive, or why there is none that can be used now. With
+// fresh it reads the tape even if it is known.
+func (d *Drive) loaded(ctx context.Context, fresh bool) (*identity, error) {
+	if fresh {
+		d.known = nil
+	}
+	d.refreshed = time.Time{} // so that the chip is compared
+	st, err := d.look(ctx)
+	if err != nil {
+		return nil, err
+	}
+	switch st.State {
+	case tape.StateNoTape:
+		return nil, tape.ErrNoTape
+	case tape.StateLoaded:
+		return d.known, nil
+	}
+	return nil, fmt.Errorf("the drive is %s: %w", st.State, tape.ErrBusy)
+}
+
+// writable returns why nothing can be written to the tape, or nil.
+func (d *Drive) writable(id *identity) error {
+	switch {
+	case !d.info.Generation.Writes(id.Generation):
+		return fmt.Errorf("a tape of %s in a drive of %s: %w", id.Generation, d.info.Generation, tape.ErrGeneration)
+	case id.kind == scsi.KindUnknown:
+		return fmt.Errorf("the chip in the cartridge does not say what the cartridge is: %w", tape.ErrMedia)
+	case id.kind != scsi.KindData:
+		return fmt.Errorf("the cartridge is of the kind %q, not for data that can be erased: %w", id.kind, tape.ErrGeneration)
+	case id.WriteProtected:
+		return tape.ErrWriteProtected
+	}
+	return nil
+}
+
+// Format implements tape.Drive.
+func (d *Drive) Format(ctx context.Context, opts tape.FormatOptions) error {
+	if err := opts.Validate(); err != nil {
+		return err
+	}
+	end, err := d.begin(ctx, "formatting")
+	if err != nil {
+		return err
+	}
+	defer end()
+	id, err := d.loaded(ctx, true)
+	if err != nil {
+		return err
+	}
+	if err := d.writable(id); err != nil {
+		return err
+	}
+	if id.Content != tape.ContentBlank {
+		return fmt.Errorf("the content of the tape is %s: %w", id.Content, tape.ErrNotBlank)
+	}
+	cartridge := id.Cartridge
+	d.known = nil
+	uuid, err := d.programs.Format(ctx, FormatOptions{Name: opts.Name, Serial: opts.Barcode[:6], Existing: Blank, BlockSize: tapeBlock})
+	if err != nil {
+		return err
+	}
+	// The volume is complete, so the rest is not interrupted.
+	ctx = context.WithoutCancel(ctx)
+	id, err = d.loaded(ctx, true)
+	if err != nil {
+		return fmt.Errorf("after the format: %w", err)
+	}
+	if id.Cartridge != cartridge {
+		return fmt.Errorf("the cartridge was changed during the format: %w", tape.ErrWrongTape)
+	}
+	if id.Volume.UUID != uuid {
+		return fmt.Errorf("the tape does not have the volume that was just made: %w", tape.ErrMedia)
+	}
+	if err := d.label(cartridge, opts.Name, opts.Barcode); err != nil {
+		return err
+	}
+	_, err = d.loaded(ctx, true)
+	return err
+}
+
+// Erase implements tape.Drive.
+func (d *Drive) Erase(ctx context.Context, cartridge string) error {
+	end, err := d.begin(ctx, "erasing")
+	if err != nil {
+		return err
+	}
+	defer end()
+	id, err := d.loaded(ctx, true)
+	if err != nil {
+		return err
+	}
+	if cartridge == "" || id.Cartridge != cartridge {
+		return fmt.Errorf("the cartridge in the drive is %q, not %q: %w", id.Cartridge, cartridge, tape.ErrWrongTape)
+	}
+	if err := d.writable(id); err != nil {
+		return err
+	}
+	d.known = nil
+	if err := d.programs.Wipe(ctx); err != nil {
+		return err
+	}
+	id, err = d.loaded(context.WithoutCancel(ctx), true)
+	if err != nil {
+		return fmt.Errorf("after the erasure: %w", err)
+	}
+	if id.Cartridge != cartridge {
+		return fmt.Errorf("the cartridge was changed during the erasure: %w", tape.ErrWrongTape)
+	}
+	if id.Content != tape.ContentBlank {
+		return fmt.Errorf("the tape is not blank after the erasure but %s: %w", id.Content, tape.ErrMedia)
+	}
+	return nil
+}
+
+// label writes the names into the chip, empty ones not. A failure is only logged,
+// because the names are for people. The exception is the news that earlier data did not
+// reach the tape.
+func (d *Drive) label(cartridge, text, barcode string) error {
+	text = labelText(text)
+	if cartridge == "" || text == "" && barcode == "" {
+		return nil
+	}
+	err := d.with(true, func(dev *scsi.Device) error {
+		return repeatUnlessLost(func() error {
+			return dev.WriteLabel(cartridge, scsi.Label{VolumeName: text, Barcode: barcode})
+		})
+	})
+	if errors.Is(err, scsi.ErrDeferred) {
+		return fmt.Errorf("%w: %w", tape.ErrMedia, err)
+	}
+	if err != nil {
+		d.log.Warn("the label in the chip of the cartridge is not written", "err", err)
+	}
+	return nil
+}
+
+// repeatUnlessLost is repeat, except that an earlier write that failed is reported.
+func repeatUnlessLost(f func() error) (err error) {
+	for range maxNews {
+		if err = f(); !errors.Is(err, scsi.ErrUnitAttention) {
+			return err
+		}
+	}
+	return err
+}
+
+// labelText makes a text that the chip can hold: what cannot be shown becomes a space,
+// and spaces at the ends do not survive.
+func labelText(text string) string {
+	text = strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(text, " "))
+	return strings.TrimSpace(tape.FitLabel(strings.TrimSpace(text)))
+}
+
+// Mount implements tape.Drive.
+func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
+	end, err := d.begin(ctx, "mounting")
+	if err != nil {
+		return nil, err
+	}
+	defer end()
+	id, err := d.loaded(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.mountable(id, mode); err != nil {
+		return nil, err
+	}
+	opts := MountOptions{Dir: d.mountpoint, Sync: syncMode, ReadOnly: mode == tape.ReadOnly}
+	s, err := d.programs.mount(ctx, opts)
+	if errors.Is(err, tape.ErrNeedsRepair) && mode == tape.ReadWrite {
+		repair := RestoreIndex
+		if errors.Is(err, ErrNoEnd) {
+			repair = FindEnd
+		}
+		d.log.Warn("the volume was not unmounted properly; going back to its last index", "volume", id.Volume.Name, "reason", err)
+		if _, err := d.programs.Repair(ctx, repair); err != nil {
+			return nil, fmt.Errorf("repair the volume: %w", err)
+		}
+		s, err = d.programs.mount(ctx, opts)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if s.Repaired() {
+		if mode == tape.ReadOnly {
+			d.log.Error("LTFS has written an index although it was told not to write", "volume", id.Volume.Name)
+		} else {
+			d.log.Warn("LTFS has completed the last session", "volume", id.Volume.Name)
+		}
+	}
+	v, err := newVolume(ctx, d, s, id, mode)
+	if err != nil {
+		d.known = nil
+		return nil, err
+	}
+	d.mu.Lock()
+	d.volume = v
+	d.mu.Unlock()
+	return v, nil
+}
+
+// mountable returns why the tape cannot be mounted in this mode, or nil.
+func (d *Drive) mountable(id *identity, mode tape.MountMode) error {
+	if !d.info.Generation.Reads(id.Generation) {
+		return fmt.Errorf("a tape of %s in a drive of %s: %w", id.Generation, d.info.Generation, tape.ErrGeneration)
+	}
+	switch id.Content {
+	case tape.ContentVolume:
+	case tape.ContentUnknown:
+		return fmt.Errorf("the beginning of the tape cannot be read: %w", tape.ErrMedia)
+	default:
+		return tape.ErrNoVolume
+	}
+	if mode == tape.ReadWrite {
+		return d.writable(id)
+	}
+	if !id.clean && !id.WriteProtected {
+		// LTFS would write the missing index while it mounts, even read-only.
+		return fmt.Errorf("%w, or set the write-protect tab of the cartridge to read it as it is", tape.ErrNeedsRepair)
+	}
+	return nil
+}
+
+// unmounted takes the drive back from a volume. clean means that LTFS has written the
+// last index. It returns an error when the drive says that data was lost.
+func (d *Drive) unmounted(v *mountedVolume, clean bool, label *string) (err error) {
+	d.mu.Lock()
+	d.user = "unmounting" // Status still must not open the device
+	d.volume = nil
+	d.mu.Unlock()
+	d.take(context.Background())
+	defer func() {
+		d.release()
+		d.mu.Lock()
+		d.user = ""
+		d.mu.Unlock()
+	}()
+
+	id := v.id
+	id.clean = clean
+	d.known, d.refreshed = &id, time.Time{}
+	if !clean {
+		d.known = nil
+		return nil
+	}
+	if v.mode == tape.ReadOnly {
+		return nil
+	}
+	err = d.with(false, func(dev *scsi.Device) error { return repeatUnlessLost(dev.TestUnitReady) })
+	if errors.Is(err, scsi.ErrDeferred) {
+		d.known = nil
+		return fmt.Errorf("%w: %w", tape.ErrMedia, err)
+	}
+	if label != nil {
+		return d.label(id.Cartridge, *label, "")
+	}
+	return nil
+}

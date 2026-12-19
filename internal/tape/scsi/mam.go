@@ -21,13 +21,16 @@ const (
 	AttrFormattedDensity  AttributeID = 0x0006 // binary, 1
 	// AttrInitializationCount is 1 byte in [HP5] and 2 bytes in [IBM].
 	AttrInitializationCount AttributeID = 0x0007
-	AttrWrittenInLife       AttributeID = 0x0220 // binary, 8, MiB
-	AttrReadInLife          AttributeID = 0x0221 // binary, 8, MiB
-	AttrManufacturer        AttributeID = 0x0400 // ASCII, 8
-	AttrMediumSerial        AttributeID = 0x0401 // ASCII, 32
-	AttrMediumLength        AttributeID = 0x0402 // binary, 4, meters
-	AttrMediumDensity       AttributeID = 0x0405 // binary, 1
-	AttrManufactureDate     AttributeID = 0x0406 // ASCII, 8, YYYYMMDD
+	// AttrVolumeChange is a number that the drive changes when the tape is written,
+	// binary, 4.
+	AttrVolumeChange    AttributeID = 0x0009
+	AttrWrittenInLife   AttributeID = 0x0220 // binary, 8, MiB
+	AttrReadInLife      AttributeID = 0x0221 // binary, 8, MiB
+	AttrManufacturer    AttributeID = 0x0400 // ASCII, 8
+	AttrMediumSerial    AttributeID = 0x0401 // ASCII, 32
+	AttrMediumLength    AttributeID = 0x0402 // binary, 4, meters
+	AttrMediumDensity   AttributeID = 0x0405 // binary, 1
+	AttrManufactureDate AttributeID = 0x0406 // ASCII, 8, YYYYMMDD
 	// AttrMediumType is 00h for data, 01h for a cleaning cartridge and 80h for
 	// WORM, binary, 1. [HP5] lists only the first two.
 	AttrMediumType AttributeID = 0x0408
@@ -48,6 +51,8 @@ const (
 	// slip: the text describes a bar code, and [HP6] and [IBM] have no such
 	// sentence.
 	AttrBarcode AttributeID = 0x0806
+	// AttrCoherency is the volume coherency information, binary. See Coherency.
+	AttrCoherency AttributeID = 0x080C
 )
 
 // Values of AttrTextEncoding ([HP5] p. 150).
@@ -298,4 +303,30 @@ func newCartridge(as Attributes) Cartridge {
 		c.PreviousAlerts = alertsFromBits(a.Value)
 	}
 	return c
+}
+
+// Coherency is what LTFS notes about a partition when it has written an index
+// there: which index, and the state of the tape at that moment.
+type Coherency struct {
+	VolumeChange uint64 // the value of AttrVolumeChange then
+	Generation   uint64 // of the index
+	UUID         string // of the volume
+}
+
+// Coherency returns the note of LTFS, and false if there is none. The layout is the
+// one of tape_get_cart_coherency in [LTFS] libltfs/tape.c.
+func (as Attributes) Coherency() (Coherency, bool) {
+	a, ok := as.Find(AttrCoherency)
+	v := a.Value
+	// The length of the first number (1), three numbers (8 each), the length of the
+	// rest (2), "LTFS" with a NUL (5), the UUID with a NUL (37), the version (1). LTFS
+	// does not rely on version 0.
+	if !ok || len(v) != 70 || v[0] != 8 || string(v[27:32]) != "LTFS\x00" || v[69] == 0 {
+		return Coherency{}, false
+	}
+	return Coherency{
+		VolumeChange: binary.BigEndian.Uint64(v[1:]),
+		Generation:   binary.BigEndian.Uint64(v[9:]),
+		UUID:         printable(string(v[32:68])),
+	}, true
 }

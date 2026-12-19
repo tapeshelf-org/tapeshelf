@@ -1,12 +1,15 @@
 package browser
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
@@ -73,10 +76,25 @@ func (p *page) swap(html string) {
 	p.run(fmt.Sprintf(`htmx.swap({text: %q, sourceElement: document.body, swap: "none"})`, html))
 }
 
+// press types into the element that has the focus. A long text, such as the path of a
+// temporary folder, comes at once, as if it was pasted: each key takes several messages to the
+// browser and back, and on a busy machine a hundred of them took longer than p.do waits.
 func (p *page) press(keys string) {
 	p.t.Helper()
-	p.do("press "+fmt.Sprintf("%q", keys), chromedp.KeyEvent(keys))
+	text := strings.TrimRightFunc(keys, unicode.IsControl)
+	if len(text) > longText && !strings.ContainsFunc(text, unicode.IsControl) {
+		p.do("insert "+fmt.Sprintf("%q", text), chromedp.Func(func(ctx context.Context, tab *chromedp.Target) error {
+			_, err := cdp.Call(ctx, tab, input.InsertText, input.InsertTextParams{Text: text})
+			return err
+		}))
+		keys = keys[len(text):]
+	}
+	if keys != "" {
+		p.do("press "+fmt.Sprintf("%q", keys), chromedp.KeyEvent(keys))
+	}
 }
+
+const longText = 30
 
 // doubleClick sends what a mouse sends: two clicks, and the second one says that
 // it is the second.

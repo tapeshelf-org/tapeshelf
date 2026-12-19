@@ -1,0 +1,310 @@
+package ltfs
+
+import (
+	"bytes"
+	"context"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+)
+
+// identity is what the chip and the beginning of a tape say.
+type identity struct {
+	tape.Tape
+	kind scsi.CartridgeKind
+	// clean means that the last session ended with an unmount, so LTFS can mount the
+	// volume without a change. LTFS decides the same way; see ltfs_mount in
+	// libltfs/ltfs.c.
+	clean bool
+}
+
+// firstBytes is how much of a block identify reads. A label is shorter, and the name of
+// the volume is near the beginning of an index.
+const firstBytes = 64 << 10
+
+// identify finds out which tape is in the drive, by reading alone. It moves the tape.
+//
+// It fails only when the drive does not answer or has no tape ready. Everything that
+// leaves a doubt about the content makes it tape.ContentUnknown, and never
+// tape.ContentBlank: a blank tape is one on which the drive finds the end of the data at
+// the beginning of every partition.
+func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log *slog.Logger) (identity, error) {
+	var id identity
+	doubt := func(what string, err error) (identity, error) {
+		if about := deviceError(err); about != nil {
+			return identity{}, about
+		}
+		log.Warn("the content of the tape stays unknown", "step", what, "err", err)
+		id.Content, id.Volume = tape.ContentUnknown, tape.VolumeInfo{}
+		return id, nil
+	}
+
+	chip, err := dev.Cartridge(0)
+	if about := deviceError(err); about != nil {
+		return identity{}, about
+	} else if err != nil {
+		// The tape can still be read without its chip.
+		log.Warn("the chip in the cartridge cannot be read", "err", err)
+		chip = scsi.Cartridge{}
+	}
+	id.kind, id.Cartridge, id.Label = chip.Kind, chip.Serial, chip.VolumeName
+
+	medium, err := dev.Medium()
+	if err != nil {
+		return doubt("write protection", err)
+	}
+	id.WriteProtected = medium.WriteProtected
+	generation := medium.Generation
+	if generation == "" {
+		generation = chip.Generation
+	}
+	id.Generation = tapeGeneration(generation, drive)
+	if !drive.Reads(id.Generation) {
+		return id, nil
+	}
+
+	content := beginning{ctx: ctx, dev: dev}
+	id.Content, err = content.read()
+	if ctx.Err() != nil {
+		return identity{}, ctx.Err()
+	}
+	if err != nil {
+		return doubt("beginning of the tape", err)
+	}
+	if id.Content != tape.ContentVolume {
+		return id, nil
+	}
+	id.Volume = tape.VolumeInfo{UUID: content.uuid, Name: content.name}
+	// Another program may have formatted the tape without a serial.
+	if serial.MatchString(content.volser) {
+		id.Volume.Barcode = content.volser + mediaID(generation)
+		if strings.HasPrefix(chip.Barcode, content.volser) && barcode.MatchString(chip.Barcode) {
+			id.Volume.Barcode = chip.Barcode
+		}
+	}
+
+	other, err := dev.Attributes(1)
+	if about := deviceError(err); about != nil {
+		return identity{}, about
+	}
+	id.clean = unmounted(content.uuid, chip.Attributes, other, content.indexPartition)
+	return id, nil
+}
+
+var barcode = regexp.MustCompile(`^[A-Z0-9]{6}(L[5-9]|M8)$`)
+
+// tapeGeneration returns the generation of a tape for tape.Generation. An LTO-7
+// cartridge that was initialized as M8 belongs to LTO-8 drives alone.
+func tapeGeneration(g scsi.Generation, drive tape.Generation) tape.Generation {
+	if g == scsi.LTOM8 {
+		if drive == 8 {
+			return 8
+		}
+		return 0
+	}
+	return generation(g)
+}
+
+func generation(g scsi.Generation) tape.Generation {
+	var n int
+	if _, err := fmt.Sscanf(string(g), "LTO-%d", &n); err != nil {
+		return 0
+	}
+	return tape.Generation(n)
+}
+
+func mediaID(g scsi.Generation) string {
+	if g == scsi.LTOM8 {
+		return "M8"
+	}
+	return fmt.Sprintf("L%d", generation(g))
+}
+
+// beginning reads what is at the beginning of each partition. docs/tape-format.md and
+// the LTFS Format Specification 2.4 have the layout:
+//
+//	block 0  the label VOL1, 80 bytes
+//	      1  a file mark
+//	      2  the label of LTFS, as XML
+//	      3  a file mark, and another one
+//	      5  an index, as XML
+type beginning struct {
+	ctx context.Context
+	dev *scsi.Device
+
+	volser, uuid, name string
+	indexPartition     int
+}
+
+// read returns an error for everything that it does not understand or cannot read.
+func (b *beginning) read() (tape.Content, error) {
+	partitions, err := b.dev.Partitions()
+	if err != nil {
+		return 0, err
+	}
+	first, err := b.blockZero(0)
+	switch {
+	case errors.Is(err, scsi.ErrEndOfData):
+		for p := 1; p < partitions; p++ {
+			_, err := b.blockZero(p)
+			if err == nil || errors.Is(err, scsi.ErrFilemark) {
+				return tape.ContentOther, nil
+			}
+			if !errors.Is(err, scsi.ErrEndOfData) {
+				return 0, err
+			}
+		}
+		return tape.ContentBlank, nil
+	case errors.Is(err, scsi.ErrFilemark):
+		return tape.ContentOther, nil
+	case err != nil:
+		return 0, err
+	}
+
+	var ok bool
+	if b.volser, ok = parseVOL1(first); !ok || partitions != 2 {
+		return tape.ContentOther, nil
+	}
+	// A format that was interrupted ends somewhere in the rest.
+	label, err := b.afterFilemarks()
+	if err == nil {
+		ok = b.parseLabel(label)
+	}
+	var index []byte
+	if err == nil && ok {
+		index, err = b.afterFilemarks()
+	}
+	if errors.Is(err, scsi.ErrEndOfData) || err == nil && (!ok || !b.parseIndex(index)) {
+		return tape.ContentOther, nil
+	}
+	return tape.ContentVolume, err
+}
+
+func (b *beginning) blockZero(partition int) ([]byte, error) {
+	if err := b.ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := b.dev.Locate(uint8(partition), 0); err != nil {
+		return nil, err
+	}
+	return b.dev.ReadBlock(firstBytes)
+}
+
+// afterFilemarks returns the next block that is no file mark.
+func (b *beginning) afterFilemarks() (block []byte, err error) {
+	for range 3 {
+		if err := b.ctx.Err(); err != nil {
+			return nil, err
+		}
+		if block, err = b.dev.ReadBlock(firstBytes); !errors.Is(err, scsi.ErrFilemark) {
+			return block, err
+		}
+	}
+	return nil, err
+}
+
+// parseVOL1 returns the serial in the first label of an LTFS tape.
+func parseVOL1(b []byte) (volser string, ok bool) {
+	if len(b) < 80 || string(b[:4]) != "VOL1" || string(b[24:28]) != "LTFS" {
+		return "", false
+	}
+	return string(b[4:10]), true
+}
+
+func (b *beginning) parseLabel(content []byte) bool {
+	var label struct {
+		XMLName  xml.Name `xml:"ltfslabel"`
+		UUID     string   `xml:"volumeuuid"`
+		Location string   `xml:"location>partition"`
+		Index    string   `xml:"partitions>index"`
+	}
+	if err := xml.Unmarshal(bytes.TrimRight(content, "\x00"), &label); err != nil || !uuidPattern.MatchString(label.UUID) {
+		return false
+	}
+	b.uuid = label.UUID
+	if label.Location != label.Index {
+		b.indexPartition = 1
+	}
+	return true
+}
+
+// parseIndex reads the beginning of an index, up to the name of the root folder, which
+// is the name of the volume.
+func (b *beginning) parseIndex(content []byte) bool {
+	d := xml.NewDecoder(bytes.NewReader(content))
+	uuid, root := "", ""
+	for {
+		token, err := d.Token()
+		if err != nil {
+			return false // the block ends before the name
+		}
+		start, ok := token.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		if root == "" {
+			root = start.Name.Local
+		}
+		switch start.Name.Local {
+		case "volumeuuid":
+			if d.DecodeElement(&uuid, &start) != nil {
+				return false
+			}
+		case "name":
+			if d.DecodeElement(&b.name, &start) != nil {
+				return false
+			}
+			for _, a := range start.Attr {
+				if a.Name.Local == "percentencoded" && a.Value == "true" {
+					if name, err := url.PathUnescape(b.name); err == nil {
+						b.name = name
+					}
+				}
+			}
+			return root == "ltfsindex" && uuid == b.uuid
+		}
+	}
+}
+
+// unmounted reports whether the chip says that both partitions have the last index and
+// that nothing was written after it. parts are the attributes of partitions 0 and 1.
+func unmounted(uuid string, first, second scsi.Attributes, indexPartition int) bool {
+	change := first.Uint(scsi.AttrVolumeChange)
+	index, ok0 := first.Coherency()
+	data, ok1 := second.Coherency()
+	if indexPartition == 1 {
+		index, data = data, index
+	}
+	return ok0 && ok1 && change.Known && change.N != 0 && change.N != 0xFFFFFFFF &&
+		index.UUID == uuid && data.UUID == uuid &&
+		index.VolumeChange == change.N && data.VolumeChange == change.N &&
+		index.Generation >= data.Generation
+}
+
+// deviceError translates an error that concerns the drive as a whole or the presence of
+// a tape. It returns nil for one that concerns only the command. The news of a drive
+// (scsi.ErrUnitAttention, scsi.ErrDeferred) keep their kind: the caller asks again.
+func deviceError(err error) error {
+	wrap := func(kind error) error { return fmt.Errorf("%w: %w", kind, err) }
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, scsi.ErrBusy), errors.Is(err, scsi.ErrReserved):
+		return wrap(tape.ErrBusy)
+	case errors.Is(err, scsi.ErrNoDevice), errors.Is(err, scsi.ErrTimeout), errors.Is(err, scsi.ErrTransport):
+		return wrap(tape.ErrDriveGone)
+	case errors.Is(err, scsi.ErrNotReady):
+		return wrap(tape.ErrNoTape)
+	case errors.Is(err, scsi.ErrUnitAttention), errors.Is(err, scsi.ErrDeferred),
+		errors.Is(err, scsi.ErrPermission), errors.Is(err, scsi.ErrUnsupported), errors.Is(err, scsi.ErrNotSG):
+		return err
+	}
+	return nil
+}

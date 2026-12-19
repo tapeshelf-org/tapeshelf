@@ -1,0 +1,772 @@
+package ltfs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/tapetest"
+)
+
+// rig is a Drive with a tape, all of it in memory.
+type rig struct {
+	*Drive
+	t    *testing.T
+	scsi *emulator
+	ltfs *fakeLTFS
+	tape *cartridge
+}
+
+func newRig(t *testing.T) *rig {
+	c := newCartridge("ABC1234567")
+	e := newEmulator(c)
+	l := &fakeLTFS{drive: e}
+	d := assemble(DriveConfig{
+		Info:     tape.DriveInfo{Serial: "HU1", Vendor: "HP", Model: "Ultrium 5-SCSI", Device: "/dev/sg1", Generation: 5},
+		StateDir: "/nowhere",
+		Log:      slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelDebug})),
+	}, l, e.device)
+	return &rig{Drive: d, t: t, scsi: e, ltfs: l, tape: c}
+}
+
+// cutPower switches the drive off and on again.
+func (r *rig) cutPower() {
+	r.scsi.set(func() { r.scsi.news = append(r.scsi.news, resetNews) })
+	if s := r.ltfs.session; s != nil {
+		s.c.mu.Lock()
+		s.lost, s.message = syscall.EIO, "LTFS12045E Cannot write block: backend call failed (-21723)."
+		s.c.mu.Unlock()
+	}
+}
+
+func TestConformance(t *testing.T) {
+	tapetest.Run(t, func(t *testing.T) tapetest.Bench {
+		r := newRig(t)
+		r.tape.capacity = 5 << 20
+		return tapetest.Bench{Drive: r, CutPower: func(*testing.T) { r.cutPower() }, FillTape: true}
+	})
+}
+
+// must fails the test for an error that is not expected.
+func (r *rig) must(err error) {
+	r.t.Helper()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *rig) want(what string, got, want error) {
+	r.t.Helper()
+	if !errors.Is(got, want) {
+		r.t.Errorf("%s: %v, want %v", what, got, want)
+	}
+}
+
+func (r *rig) status() tape.Status {
+	r.t.Helper()
+	st, err := r.Status(r.t.Context())
+	r.must(err)
+	return st
+}
+
+// loadedTape returns what Status says about the tape.
+func (r *rig) loadedTape() tape.Tape {
+	r.t.Helper()
+	st := r.status()
+	if st.Tape == nil {
+		r.t.Fatalf("no tape in %+v", st)
+	}
+	return *st.Tape
+}
+
+// wantCalls checks which programs ran since the last call.
+func (r *rig) wantCalls(want ...string) {
+	r.t.Helper()
+	got := slices.DeleteFunc(r.ltfs.called(), func(c string) bool {
+		return slices.Contains([]string{"leftover", "volume", "usage", "root", "walk", "end"}, c)
+	})
+	if !slices.Equal(got, want) {
+		r.t.Errorf("LTFS was called for %q, want %q", got, want)
+	}
+}
+
+var options = tape.FormatOptions{Name: "Retro Games Vol. 1", Barcode: "T00007L5"}
+
+// TestIdentify has everything that can be in a drive, and what each operation makes of
+// it. No program of LTFS may start for a tape that is not proved to be right.
+func TestIdentify(t *testing.T) {
+	const uuid = "83850c7f-3fc3-4e41-9977-049beee964d4"
+	index := firstIndex(uuid, "Vol &amp; 1")
+	volume := []any{vol1("T00001"), nil, label(uuid, "a"), nil, nil, index, nil}
+	data := []any{vol1("T00001"), nil, label(uuid, "b"), nil, nil, index, nil}
+	upTo := func(n int) [2][]any { return [2][]any{volume[:n:n], data} }
+	replaced := func(at int, with any) [2][]any {
+		b := slices.Clone(volume)
+		b[at] = with
+		return [2][]any{b, data}
+	}
+	known := tape.VolumeInfo{UUID: uuid, Name: "Vol &amp; 1", Barcode: "T00001L5"}
+
+	for _, tt := range []struct {
+		name    string
+		blocks  [2][]any
+		change  func(*rig)
+		content tape.Content
+		volume  tape.VolumeInfo
+		// The errors of Format, and of a ReadWrite mount.
+		format, mount error
+	}{
+		{name: "blank", content: tape.ContentBlank, mount: tape.ErrNoVolume},
+		{name: "blank with two partitions", change: func(r *rig) { r.scsi.partitions = 2 }, content: tape.ContentBlank, mount: tape.ErrNoVolume},
+		{name: "data on the second partition alone", blocks: [2][]any{nil, {[]byte("tar")}},
+			content: tape.ContentOther, format: tape.ErrNotBlank, mount: tape.ErrNoVolume},
+		{name: "file mark on the second partition alone", blocks: [2][]any{nil, {nil}},
+			content: tape.ContentOther, format: tape.ErrNotBlank, mount: tape.ErrNoVolume},
+		{name: "second partition unreadable", blocks: [2][]any{nil, {unreadable}},
+			content: tape.ContentUnknown, format: tape.ErrNotBlank, mount: tape.ErrMedia},
+		{name: "tar archive", blocks: [2][]any{{[]byte("Games/a.iso\x00\x00\x00")}, nil},
+			content: tape.ContentOther, format: tape.ErrNotBlank, mount: tape.ErrNoVolume},
+		{name: "file mark first", blocks: [2][]any{{nil, []byte("data")}, nil},
+			content: tape.ContentOther, format: tape.ErrNotBlank, mount: tape.ErrNoVolume},
+		{name: "label of a backup program", blocks: [2][]any{{[]byte("VOL1BACKUP" + strings.Repeat(" ", 70))}, nil},
+			content: tape.ContentOther, format: tape.ErrNotBlank, mount: tape.ErrNoVolume},
+
+		{name: "volume", blocks: [2][]any{volume, data},
+			content: tape.ContentVolume, volume: known, format: tape.ErrNotBlank},
+		{name: "volume with the whole barcode in the chip", blocks: [2][]any{volume, data},
+			change:  func(r *rig) { r.scsi.override[0x0806] = memoryValue(0x0806, 1, padded("T00001L6", 32, ' ')) },
+			content: tape.ContentVolume, volume: tape.VolumeInfo{UUID: uuid, Name: known.Name, Barcode: "T00001L6"}, format: tape.ErrNotBlank},
+		{name: "volume with the barcode of another tape in the chip", blocks: [2][]any{volume, data},
+			change:  func(r *rig) { r.scsi.override[0x0806] = memoryValue(0x0806, 1, padded("T00002L5", 32, ' ')) },
+			content: tape.ContentVolume, volume: known, format: tape.ErrNotBlank},
+		{name: "volume without a serial", blocks: replaced(0, vol1("")),
+			content: tape.ContentVolume, volume: tape.VolumeInfo{UUID: uuid, Name: known.Name}, format: tape.ErrNotBlank},
+		{name: "volume with an encoded name",
+			blocks:  replaced(5, bytes.Replace(index, []byte("<name>Vol &amp;amp; 1"), []byte(`<name percentencoded="true">A%3AB`), 1)),
+			content: tape.ContentVolume, volume: tape.VolumeInfo{UUID: uuid, Name: "A:B", Barcode: "T00001L5"}, format: tape.ErrNotBlank},
+
+		{name: "format ended after the first label", blocks: upTo(1), content: tape.ContentOther, format: tape.ErrNotBlank, mount: tape.ErrNoVolume},
+		{name: "format ended after the file mark", blocks: upTo(2), content: tape.ContentOther, format: tape.ErrNotBlank, mount: tape.ErrNoVolume},
+		{name: "format ended after the labels", blocks: upTo(5), content: tape.ContentOther, format: tape.ErrNotBlank, mount: tape.ErrNoVolume},
+		{name: "one partition", blocks: [2][]any{volume, nil}, content: tape.ContentOther, format: tape.ErrNotBlank, mount: tape.ErrNoVolume},
+		{name: "index of another volume", blocks: replaced(5, firstIndex("11111111-3fc3-4e41-9977-049beee964d4", "x")),
+			content: tape.ContentOther, format: tape.ErrNotBlank, mount: tape.ErrNoVolume},
+		{name: "no label of LTFS", blocks: replaced(2, []byte("<other/>")), content: tape.ContentOther, format: tape.ErrNotBlank, mount: tape.ErrNoVolume},
+		{name: "label unreadable", blocks: replaced(2, unreadable), content: tape.ContentUnknown, format: tape.ErrNotBlank, mount: tape.ErrMedia},
+		{name: "index unreadable", blocks: replaced(5, unreadable), content: tape.ContentUnknown, format: tape.ErrNotBlank, mount: tape.ErrMedia},
+
+		{name: "first block unreadable", blocks: [2][]any{{unreadable}, nil},
+			content: tape.ContentUnknown, format: tape.ErrNotBlank, mount: tape.ErrMedia},
+		{name: "void tape", blocks: [2][]any{{sense{key: 8, code: 0x1401}}, nil},
+			content: tape.ContentUnknown, format: tape.ErrNotBlank, mount: tape.ErrMedia},
+		{name: "a drive that does not locate", change: func(r *rig) { r.scsi.refuse[0x92] = unsupported },
+			content: tape.ContentUnknown, format: tape.ErrNotBlank, mount: tape.ErrMedia},
+		{name: "a drive that does not tell the partitions", change: func(r *rig) { r.scsi.partitions = -1 },
+			content: tape.ContentUnknown, format: tape.ErrNotBlank, mount: tape.ErrMedia},
+
+		{name: "write-protected", change: func(r *rig) { r.tape.tab = true },
+			content: tape.ContentBlank, format: tape.ErrWriteProtected, mount: tape.ErrNoVolume},
+		{name: "write-protected volume", blocks: [2][]any{volume, data}, change: func(r *rig) { r.tape.tab = true },
+			content: tape.ContentVolume, volume: known, format: tape.ErrWriteProtected, mount: tape.ErrWriteProtected},
+		{name: "LTO-4", change: func(r *rig) { r.scsi.density = 0x46 },
+			content: tape.ContentUnknown, format: tape.ErrGeneration, mount: tape.ErrGeneration},
+		{name: "LTO-6", change: func(r *rig) { r.scsi.density = 0x5A },
+			content: tape.ContentUnknown, format: tape.ErrGeneration, mount: tape.ErrGeneration},
+		{name: "unknown generation", change: func(r *rig) { r.scsi.density = 0 },
+			content: tape.ContentUnknown, format: tape.ErrGeneration, mount: tape.ErrGeneration},
+		{name: "WORM", change: func(r *rig) { r.scsi.override[0x0408] = memoryValue(0x0408, 0x80, []byte{0x80}) },
+			content: tape.ContentBlank, format: tape.ErrGeneration, mount: tape.ErrNoVolume},
+		{name: "chip unreadable", change: func(r *rig) { r.scsi.refuse[0x8C] = sense{key: 3, code: 0x1112} },
+			content: tape.ContentBlank, format: tape.ErrMedia, mount: tape.ErrNoVolume},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t)
+			r.tape.blocks = tt.blocks
+			if tt.volume != (tape.VolumeInfo{}) {
+				// What LTFS knows about it.
+				r.tape.uuid = uuid
+				r.tape.last = &content{files: map[string]*stored{}, folders: map[string]bool{}}
+				r.tape.vouch(0, 1)
+				r.tape.vouch(1, 1)
+			}
+			if tt.change != nil {
+				tt.change(r)
+			}
+			if got := r.loadedTape(); got.Content != tt.content || got.Volume != tt.volume {
+				t.Errorf("the tape is %+v, want %s with %+v", got, tt.content, tt.volume)
+			}
+			r.wantCalls()
+
+			v, err := r.Mount(t.Context(), tape.ReadWrite)
+			r.want("Mount", err, tt.mount)
+			if err == nil {
+				r.must(v.Unmount())
+				r.ltfs.called()
+			}
+			r.wantCalls()
+			err = r.Format(t.Context(), options)
+			r.want("Format", err, tt.format)
+			if tt.format != nil {
+				r.wantCalls()
+			} else {
+				r.wantCalls("format")
+			}
+		})
+	}
+}
+
+func TestGenerationOfTape(t *testing.T) {
+	for _, tt := range []struct {
+		medium scsi.Generation
+		drive  tape.Generation
+		want   tape.Generation
+		id     string
+	}{
+		{scsi.LTO5, 5, 5, "L5"}, {scsi.LTO3, 5, 3, "L3"}, {scsi.LTO10, 9, 10, "L10"}, {"", 5, 0, "L0"},
+		{scsi.LTO7, 8, 7, "L7"}, {scsi.LTOM8, 8, 8, "M8"}, {scsi.LTOM8, 7, 0, "M8"}, {scsi.LTOM8, 9, 0, "M8"},
+	} {
+		if got := tapeGeneration(tt.medium, tt.drive); got != tt.want {
+			t.Errorf("%s in a drive of %s is %s", tt.medium, tt.drive, got)
+		}
+		if got := mediaID(tt.medium); got != tt.id {
+			t.Errorf("the media ID of %q is %s", tt.medium, got)
+		}
+	}
+}
+
+// TestFormatReadsAgain changes the tape behind the back of the drive.
+func TestFormatReadsAgain(t *testing.T) {
+	r := newRig(t)
+	if got := r.loadedTape(); got.Content != tape.ContentBlank {
+		t.Fatalf("%+v", got)
+	}
+	// The news about the change went to another program.
+	used := newCartridge("USED")
+	used.format("Family archive", "T00010")
+	r.scsi.set(func() { r.scsi.reel = used })
+	r.want("Format", r.Format(t.Context(), options), tape.ErrNotBlank)
+
+	// The same cartridge, which another program has written.
+	used = newCartridge("SAME")
+	r.scsi.insert(used)
+	if got := r.loadedTape(); got.Content != tape.ContentBlank {
+		t.Fatalf("%+v", got)
+	}
+	used.set(func() { used.blocks[0] = []any{[]byte("tar")} })
+	r.want("Format", r.Format(t.Context(), options), tape.ErrNotBlank)
+	r.want("Erase", r.Erase(t.Context(), "ABC1234567"), tape.ErrWrongTape)
+	r.wantCalls()
+}
+
+func TestDriveFormat(t *testing.T) {
+	r := newRig(t)
+	r.must(r.Format(t.Context(), options))
+	if got, want := r.ltfs.formats, (FormatOptions{Name: options.Name, Serial: "T00007", Existing: Blank, BlockSize: 524288}); len(got) != 1 || got[0] != want {
+		t.Errorf("mkltfs got %+v, want %+v", got, want)
+	}
+	if got := r.loadedTape(); got.Volume.Barcode != "T00007L5" || got.Label != options.Name {
+		t.Errorf("%+v", got)
+	}
+
+	// Somebody presses the button and puts another tape in.
+	r = newRig(t)
+	other := newCartridge("OTHER")
+	r.ltfs.within = func() { r.scsi.insert(other) }
+	r.want("Format", r.Format(t.Context(), options), tape.ErrWrongTape)
+	if other.chip[0][0x0803] != nil {
+		t.Error("the label went to the other tape")
+	}
+
+	// The format fails halfway, and the tape is neither blank nor a volume.
+	r = newRig(t)
+	failure := errors.New("mkltfs failed")
+	r.ltfs.within = func() { r.tape.blocks[0] = []any{vol1("T00007")} }
+	r.ltfs.on(func(what string) error {
+		if what == "format" {
+			r.ltfs.within()
+			return failure
+		}
+		return nil
+	})
+	r.want("Format", r.Format(t.Context(), options), failure)
+	if got := r.loadedTape(); got.Content != tape.ContentOther {
+		t.Errorf("after a format that failed the tape is %+v", got)
+	}
+}
+
+func TestDriveErase(t *testing.T) {
+	r := newRig(t)
+	for _, wrong := range []string{"", "other"} {
+		r.want("Erase", r.Erase(t.Context(), wrong), tape.ErrWrongTape)
+	}
+	r.wantCalls()
+	r.tape.blocks[0] = []any{unreadable} // whatever is on it
+	r.must(r.Erase(t.Context(), r.tape.serial))
+	r.wantCalls("wipe")
+
+	// A drive that does not call the tape blank afterwards.
+	r = newRig(t)
+	r.scsi.refuse[0x08] = sense{key: 8, code: 0x1403}
+	r.want("Erase", r.Erase(t.Context(), r.tape.serial), tape.ErrMedia)
+
+	// A chip that cannot be read has no serial number to compare.
+	r = newRig(t)
+	r.scsi.refuse[0x8C] = sense{key: 3, code: 0x1112}
+	for _, cartridge := range []string{"", r.tape.serial} {
+		r.want("Erase", r.Erase(t.Context(), cartridge), tape.ErrWrongTape)
+	}
+	r.wantCalls()
+}
+
+func TestLabelOfTheChip(t *testing.T) {
+	r := newRig(t)
+	// The chip refuses the label. The volume is good anyway.
+	r.scsi.refuse[0x8D] = unsupported
+	r.must(r.Format(t.Context(), options))
+	delete(r.scsi.refuse, 0x8D)
+
+	for _, tt := range []struct{ text, want string }{
+		{"PS5 Vol. 3", "PS5 Vol. 3"},
+		{" two\nlines ", "two lines"},
+		{"", "two lines"}, // nothing to write
+		{strings.Repeat("a", 159) + " b", strings.Repeat("a", 159)},
+	} {
+		v, err := r.Mount(t.Context(), tape.ReadWrite)
+		r.must(err)
+		r.must(v.SetLabel(tt.text))
+		r.must(v.Unmount())
+		if got := r.loadedTape().Label; got != tt.want {
+			t.Errorf("SetLabel(%q) made %q", tt.text, got)
+		}
+	}
+}
+
+// TestLostWrites has a drive that says after the unmount that data did not reach the
+// tape.
+func TestLostWrites(t *testing.T) {
+	r := newRig(t)
+	r.must(r.Format(t.Context(), options))
+	v, err := r.Mount(t.Context(), tape.ReadWrite)
+	r.must(err)
+	r.ltfs.on(func(what string) error {
+		if what == "end" {
+			r.scsi.set(func() { r.scsi.news = append(r.scsi.news, lostWrite) })
+		}
+		return nil
+	})
+	r.want("Unmount", v.Unmount(), tape.ErrMedia)
+
+	// The same news before anything was written is old.
+	r.ltfs.on(nil)
+	r.scsi.set(func() { r.scsi.news = append(r.scsi.news, lostWrite) })
+	if got := r.loadedTape(); got.Content != tape.ContentVolume {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestDriveRepair(t *testing.T) {
+	dirty := func(t *testing.T) *rig {
+		r := newRig(t)
+		r.must(r.Format(t.Context(), options))
+		r.tape.mu.Lock()
+		r.tape.write() // after the last index
+		r.tape.mu.Unlock()
+		r.known = nil
+		r.ltfs.called()
+		return r
+	}
+
+	r := dirty(t)
+	_, err := r.Mount(t.Context(), tape.ReadOnly)
+	r.want("ReadOnly", err, tape.ErrNeedsRepair)
+	r.wantCalls() // LTFS itself could have written to the tape
+	v, err := r.Mount(t.Context(), tape.ReadWrite)
+	r.must(err)
+	r.wantCalls("mount", "repair", "mount")
+	if r.ltfs.last.Sync != SyncManually || r.ltfs.last.ReadOnly {
+		t.Errorf("mounted with %+v", r.ltfs.last)
+	}
+	r.must(v.Unmount())
+
+	// A tape that nobody can write needs no such care.
+	r = dirty(t)
+	r.tape.tab = true
+	_, err = r.Mount(t.Context(), tape.ReadOnly)
+	r.want("ReadOnly with the tab", err, tape.ErrNeedsRepair) // from LTFS
+	r.wantCalls("mount")
+
+	r = dirty(t)
+	failed := false
+	r.ltfs.on(func(what string) error {
+		if what == "mount" && !failed {
+			failed = true
+			return ErrNoEnd
+		}
+		return nil
+	})
+	v, err = r.Mount(t.Context(), tape.ReadWrite)
+	r.must(err)
+	r.wantCalls("mount", "find-end", "mount")
+	r.must(v.Unmount())
+
+	// No second attempt.
+	r = dirty(t)
+	r.ltfs.on(func(what string) error {
+		if what == "mount" {
+			return tape.ErrNeedsRepair
+		}
+		return nil
+	})
+	_, err = r.Mount(t.Context(), tape.ReadWrite)
+	r.want("Mount", err, tape.ErrNeedsRepair)
+	r.wantCalls("mount", "repair", "mount")
+}
+
+// TestUnmountedProperly compares the decision with the one of ltfs_mount.
+func TestUnmountedProperly(t *testing.T) {
+	const uuid = "83850c7f-3fc3-4e41-9977-049beee964d4"
+	attributes := func(change, vouched uint32, generation uint64, uuid string) scsi.Attributes {
+		c := &cartridge{uuid: uuid, changes: vouched, chip: [2]map[uint16][]byte{{}, {}}}
+		c.vouch(0, generation)
+		return scsi.Attributes{
+			{ID: scsi.AttrVolumeChange, Value: []byte{byte(change >> 24), byte(change >> 16), byte(change >> 8), byte(change)}},
+			{ID: scsi.AttrCoherency, Value: c.chip[0][0x080C][5:]},
+		}
+	}
+	good := attributes(9, 9, 4, uuid)
+	for _, tt := range []struct {
+		name          string
+		first, second scsi.Attributes
+		index         int
+		want          bool
+	}{
+		{"unmounted", good, good, 0, true},
+		{"written after the last index", attributes(10, 9, 4, uuid), attributes(10, 9, 4, uuid), 0, false},
+		{"one partition is older", good, attributes(9, 8, 4, uuid), 0, false},
+		{"the index partition has an older index", good, attributes(9, 9, 5, uuid), 0, false},
+		{"the index partition has a newer index", good, attributes(9, 9, 3, uuid), 0, true},
+		{"the index partition is the second", good, attributes(9, 9, 5, uuid), 1, true},
+		{"another volume", good, attributes(9, 9, 4, strings.Replace(uuid, "8", "9", 1)), 0, false},
+		{"nothing in the chip", nil, nil, 0, false},
+		{"no note for the second partition", good, nil, 0, false},
+		{"a drive that does not count", attributes(0, 0, 4, uuid), attributes(0, 0, 4, uuid), 0, false},
+		{"a drive that has lost count", attributes(1<<32-1, 1<<32-1, 4, uuid), attributes(1<<32-1, 1<<32-1, 4, uuid), 0, false},
+	} {
+		if got := unmounted(uuid, tt.first, tt.second, tt.index); got != tt.want {
+			t.Errorf("%s: %t", tt.name, got)
+		}
+	}
+}
+
+func TestMountChecksTheVolume(t *testing.T) {
+	r := newRig(t)
+	r.must(r.Format(t.Context(), options))
+	r.ltfs.on(func(what string) error {
+		if what == "mount" {
+			r.tape.mu.Lock()
+			defer r.tape.mu.Unlock()
+			r.tape.uuid = "11111111-3fc3-4e41-9977-049beee964d4"
+		}
+		return nil
+	})
+	_, err := r.Mount(t.Context(), tape.ReadWrite)
+	r.want("Mount", err, tape.ErrWrongTape)
+	r.wantCalls("format", "mount", "unmount")
+	if r.scsi.busy {
+		t.Error("the tape is still mounted")
+	}
+}
+
+// TestNoCommandsWhileMounted is the rule that nothing may disturb LTFS. The registry asks
+// for the status after every mount.
+func TestNoCommandsWhileMounted(t *testing.T) {
+	r := newRig(t)
+	during := func(what string) func() {
+		return func() {
+			before := r.scsi.opened
+			if st, err := r.Status(t.Context()); err != nil || st.State != tape.StateLoaded {
+				t.Errorf("Status while %s = %+v, %v", what, st, err)
+			}
+			if r.scsi.opened != before {
+				t.Errorf("Status opened the device while %s", what)
+			}
+			r.want("Eject while "+what, r.Eject(), tape.ErrBusy)
+			r.want("Load while "+what, r.Load(t.Context()), tape.ErrBusy)
+		}
+	}
+	r.ltfs.within = during("formatting")
+	r.must(r.Format(t.Context(), options))
+	r.ltfs.on(func(what string) error {
+		if what == "mount" || what == "unmount" {
+			during(what)()
+		}
+		return nil
+	})
+	v, err := r.Mount(t.Context(), tape.ReadWrite)
+	r.must(err)
+	during("mounted")()
+	st := r.status()
+	st.Tape.Label = "changed" // the caller may do that
+	if r.status().Tape.Label == "changed" {
+		t.Error("Status returns its own memory")
+	}
+	r.must(v.Unmount())
+	if st := r.status(); st.State != tape.StateLoaded || r.scsi.open != 0 {
+		t.Errorf("after Unmount: %+v, %d open", st, r.scsi.open)
+	}
+}
+
+// TestStatusThatWaited has a Status that began before Mount and gets its turn after it.
+func TestStatusThatWaited(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.must(r.Format(t.Context(), options))
+		r.must(r.take(t.Context())) // another look at the drive
+		answered := make(chan error, 1)
+		go func() {
+			_, err := r.Status(t.Context())
+			answered <- err
+		}()
+		synctest.Wait()
+		r.mu.Lock()
+		r.user = "mounting"
+		r.mu.Unlock()
+		before := r.scsi.opened
+		r.release()
+		if err := <-answered; err != nil || r.scsi.opened != before {
+			t.Errorf("Status = %v and opened the device %d times", err, r.scsi.opened-before)
+		}
+	})
+}
+
+func TestStates(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		next := func() { time.Sleep(2 * time.Second) } // until the registry asks again
+		state := func(s sense, want tape.State) {
+			t.Helper()
+			next()
+			r.scsi.set(func() { r.scsi.state = s })
+			if st := r.status(); st.State != want || (st.Tape != nil) != (want == tape.StateLoaded) {
+				t.Errorf("%+v: %+v, want %s", s, st, want)
+			}
+		}
+		state(sense{}, tape.StateLoaded)
+		state(loading, tape.StateMoving)
+		state(sense{key: 2, code: 0x0400}, tape.StateMoving)
+		state(notLoaded, tape.StateNoTape)
+		state(noTape, tape.StateNoTape)
+
+		// A cleaning cartridge, and the drive that asks for one.
+		r.scsi.set(func() { r.scsi.alerts = []int{6, 20} })
+		state(sense{}, tape.StateLoaded)
+		if st := r.status(); !st.NeedsCleaning() || len(st.Alerts) != 2 || st.PowerOnHours != 100 || st.Loads != 7 {
+			t.Errorf("%+v", st)
+		}
+		state(noTape, tape.StateNoTape)
+		r.scsi.set(func() { r.scsi.alerts = nil }) // the drive forgets them at once
+		r.scsi.insert(newCartridge("NEXT"))
+		if st := r.status(); !slices.Equal(st.Alerts, []tape.Alert{20}) {
+			t.Errorf("with the next tape: alerts %v, want only the request for cleaning", st.Alerts)
+		}
+		state(cleaning, tape.StateCleaning)
+		if st := r.status(); !st.NeedsCleaning() {
+			t.Error("the request is gone before the end of the cleaning")
+		}
+		r.scsi.set(func() { r.scsi.reel = nil })
+		state(sense{}, tape.StateNoTape)
+		if st := r.status(); st.NeedsCleaning() {
+			t.Errorf("after the cleaning: %+v", st)
+		}
+
+		// A drive in trouble.
+		r.scsi.set(func() { r.scsi.state = sense{key: 4, code: 0x4400} })
+		if _, err := r.Status(t.Context()); err == nil || errors.Is(err, tape.ErrDriveGone) || errors.Is(err, tape.ErrBusy) {
+			t.Errorf("a hardware error: %v", err)
+		}
+		r.scsi.set(func() { r.scsi.busy = true })
+		_, err := r.Status(t.Context())
+		r.want("another program has the device", err, tape.ErrBusy)
+		r.scsi.set(func() { r.scsi.busy, r.scsi.gone = false, true })
+		_, err = r.Status(t.Context())
+		r.want("switched off", err, tape.ErrDriveGone)
+		r.want("Format", r.Format(t.Context(), options), tape.ErrDriveGone)
+		r.scsi.set(func() {
+			r.scsi.gone, r.scsi.state = false, sense{}
+			r.scsi.news = []sense{resetNews, mediumChange}
+		})
+		r.scsi.insert(newCartridge("LAST"))
+		if got := r.loadedTape(); got.Cartridge != "LAST" {
+			t.Errorf("switched on again: %+v", got)
+		}
+		// News without an end.
+		r.scsi.set(func() {
+			r.scsi.onCommand = func([]byte) { r.scsi.set(func() { r.scsi.news = []sense{resetNews} }) }
+		})
+		if st := r.status(); st.State != tape.StateMoving {
+			t.Errorf("a drive that is never at rest: %+v", st)
+		}
+	})
+}
+
+// TestSilentChange is for a tape whose change was reported to another program.
+func TestSilentChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.loadedTape()
+		other := newCartridge("OTHER")
+		other.format("Family archive", "T00010")
+		r.scsi.set(func() { r.scsi.reel = other })
+		time.Sleep(refreshEvery)
+		if got := r.loadedTape(); got.Cartridge != "OTHER" || got.Volume.Name != "Family archive" {
+			t.Errorf("%+v", got)
+		}
+	})
+}
+
+// TestQuietPolls keeps the question that the registry asks every two seconds small.
+func TestQuietPolls(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.loadedTape()
+		commands := 0
+		r.scsi.set(func() { r.scsi.onCommand = func([]byte) { commands++ } })
+		for range 10 {
+			time.Sleep(2 * time.Second)
+			r.loadedTape()
+		}
+		if commands != 10 {
+			t.Errorf("%d commands for 10 polls", commands)
+		}
+	})
+}
+
+func TestStatusCanBeCancelled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.scsi.onCommand = func(cdb []byte) {
+			if cdb[0] == 0x92 {
+				time.Sleep(time.Minute) // the tape moves
+			}
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		_, err := r.Status(ctx)
+		r.want("Status", err, context.DeadlineExceeded)
+		// The next one waits for the command.
+		if got := r.loadedTape(); got.Content != tape.ContentBlank {
+			t.Errorf("%+v", got)
+		}
+	})
+}
+
+func TestDriveLeftover(t *testing.T) {
+	r := newRig(t)
+	busy := true
+	r.ltfs.on(func(what string) error {
+		if what == "leftover" && busy {
+			return tape.ErrBusy
+		}
+		return nil
+	})
+	// Somebody still uses files on the tape of the earlier tapeshelf.
+	for range 2 {
+		_, err := r.Status(t.Context())
+		r.want("Status", err, tape.ErrBusy)
+		r.want("Format", r.Format(t.Context(), options), tape.ErrBusy)
+	}
+	if r.scsi.opened != 0 {
+		t.Error("the device was opened before the old LTFS had ended")
+	}
+	busy = false
+	r.loadedTape()
+	r.loadedTape()
+	if calls := r.ltfs.called(); !slices.Equal(calls, []string{"leftover", "leftover", "leftover", "leftover", "leftover"}) {
+		t.Errorf("calls: %q, want none after the first success", calls)
+	}
+
+	r = newRig(t)
+	r.ltfs.on(func(string) error { return ErrIndexNotWritten })
+	r.loadedTape() // the old LTFS is gone, so the drive is free
+	r.loadedTape()
+	if calls := r.ltfs.called(); len(calls) != 1 {
+		t.Errorf("calls: %q", calls)
+	}
+}
+
+func TestLoad(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.scsi.set(func() { r.scsi.state = loading })
+		go func() {
+			time.Sleep(time.Minute)
+			r.scsi.set(func() { r.scsi.state = sense{} })
+		}()
+		r.must(r.Load(t.Context()))
+
+		// A drive that accepts the command and needs a moment to find the tape.
+		r.scsi.set(func() {
+			r.scsi.state = noTape
+			r.scsi.refuse[0x1B] = sense{}
+		})
+		go func() {
+			time.Sleep(5 * time.Second)
+			r.scsi.set(func() { r.scsi.state = sense{} })
+		}()
+		r.must(r.Load(t.Context()))
+		r.scsi.set(func() { r.scsi.state = noTape }) // it found none
+		begun := time.Now()
+		r.want("Load", r.Load(t.Context()), tape.ErrNoTape)
+		if took := time.Since(begun); took > time.Minute {
+			t.Errorf("that took %v", took)
+		}
+
+		// The drive does not pull the cleaning cartridge in again.
+		r.scsi.set(func() { r.scsi.state = cleaning; delete(r.scsi.refuse, 0x1B) })
+		go func() {
+			time.Sleep(3 * time.Minute)
+			r.scsi.set(func() { r.scsi.state = noTape })
+		}()
+		r.want("Load", r.Load(t.Context()), tape.ErrNoTape)
+
+		r.scsi.set(func() { r.scsi.state = loading })
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		r.want("Load", r.Load(ctx), context.DeadlineExceeded)
+		begun = time.Now()
+		if err := r.Load(t.Context()); err == nil || time.Since(begun) > loadLimit+time.Minute {
+			t.Errorf("a tape that never becomes ready: %v after %v", err, time.Since(begun))
+		}
+		r.scsi.insert(nil)
+		r.want("Load", r.Load(t.Context()), tape.ErrNoTape)
+	})
+}
+
+func TestEject(t *testing.T) {
+	r := newRig(t)
+	var commands []byte
+	r.scsi.onCommand = func(cdb []byte) { commands = append(commands, cdb[0]) }
+	r.must(r.Eject())
+	if i := bytes.IndexByte(commands, 0x1E); i < 0 || bytes.IndexByte(commands, 0x1B) < i {
+		t.Errorf("commands % X, want the button unlocked before the tape is ejected", commands)
+	}
+	r.scsi.set(func() { r.scsi.state = loading })
+	r.want("Eject while a tape is loaded", r.Eject(), tape.ErrBusy)
+	r.scsi.set(func() { r.scsi.state = cleaning })
+	r.want("Eject while the drive is cleaned", r.Eject(), tape.ErrBusy)
+
+	r = newRig(t)
+	r.scsi.refuse[0x1B] = sense{key: 4, code: 0x5300}
+	if err := r.Eject(); err == nil {
+		t.Error("a drive that does not eject the tape")
+	}
+}

@@ -9,9 +9,9 @@ import (
 // Request is one SCSI command. At most one of In and Out is used.
 type Request struct {
 	CDB     []byte
-	In      int    // how many bytes the drive may return
-	Out     []byte // the bytes to send to the drive
-	Timeout time.Duration
+	In      int           // how many bytes the drive may return
+	Out     []byte        // the bytes to send to the drive
+	Timeout time.Duration // 0 means commandTimeout, for a Device
 }
 
 // Response is what came back. Nothing in it has been checked.
@@ -31,8 +31,8 @@ type Transport interface {
 	Close() error
 }
 
-// commandTimeout is the 60 seconds that [LTFS] gives these commands
-// (sg_tape.c). Shorter is worse than longer: see the package comment.
+// commandTimeout is the 60 seconds that [LTFS] gives the commands that do not move
+// the tape (sg_tape.c). Shorter is worse than longer: see the package comment.
 const commandTimeout = 60 * time.Second
 
 // Device is one tape drive. Its methods can be called from several goroutines;
@@ -90,7 +90,9 @@ func (d *Device) do(r Request) ([]byte, error) {
 	if d.t == nil {
 		return nil, &Error{Op: op, Kind: ErrNoDevice, Detail: "the device is closed"}
 	}
-	r.Timeout = commandTimeout
+	if r.Timeout == 0 {
+		r.Timeout = commandTimeout
+	}
 	resp, err := d.t.Do(r)
 	if err != nil {
 		var e *Error
@@ -108,11 +110,15 @@ func (d *Device) do(r Request) ([]byte, error) {
 // Operation codes ([HP5] "Commands", table of supported commands).
 const (
 	opTestUnitReady  = 0x00
+	opRead6          = 0x08
 	opInquiry        = 0x12
+	opLoadUnload     = 0x1B
+	opPreventAllow   = 0x1E
 	opLogSense       = 0x4D
 	opModeSense10    = 0x5A
 	opReadAttribute  = 0x8C
 	opWriteAttribute = 0x8D
+	opLocate16       = 0x92
 )
 
 func commandName(cdb []byte) string {
@@ -124,6 +130,14 @@ func commandName(cdb []byte) string {
 		return "TEST UNIT READY"
 	case opInquiry:
 		return "INQUIRY"
+	case opRead6:
+		return "READ"
+	case opLoadUnload:
+		return "LOAD UNLOAD"
+	case opPreventAllow:
+		return "PREVENT ALLOW MEDIUM REMOVAL"
+	case opLocate16:
+		return "LOCATE"
 	case opLogSense:
 		return "LOG SENSE"
 	case opModeSense10:

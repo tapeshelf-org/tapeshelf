@@ -1,7 +1,8 @@
 // Package scsi sends the few SCSI commands that tapeshelf needs to a tape
 // drive through the Linux SCSI generic driver (/dev/sg*): who the drive is,
 // what the chip in the cartridge says (MAM, medium auxiliary memory), which
-// TapeAlert flags are set and how much the drive has worked.
+// TapeAlert flags are set, how much the drive has worked, and what is at the
+// beginning of the tape.
 //
 // Every method sends commands when it is called and never retries one. Four
 // facts decide when it is safe to call them:
@@ -19,9 +20,10 @@
 //     Open returns ErrBusy; while a Device is open, LTFS cannot start. Open a
 //     Device only for as long as it is needed.
 //   - A command cannot be cancelled. If it times out, Linux aborts it and may
-//     reset the drive, so the timeout is generous.
+//     reset the drive, so the timeouts are generous.
 //
-// WriteLabel is the only method that changes anything.
+// WriteLabel is the only method that writes. Locate, ReadBlock, Load and Unload
+// move the tape, so nothing else may use it meanwhile.
 //
 // The sources that the comments cite:
 //

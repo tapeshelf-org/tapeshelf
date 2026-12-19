@@ -250,6 +250,20 @@ func TestRunReportsAProblemWithTheSimulatedDrive(t *testing.T) {
 	runUntilSIGTERM(t, environ, func(string) {})
 }
 
+// TestRunWithoutTheDrive has a drive that is not connected, which must not keep the rest
+// from working.
+func TestRunWithoutTheDrive(t *testing.T) {
+	dir := t.TempDir()
+	environ := append(environment("127.0.0.1:0", dir), "TAPESHELF_DRIVE_DEVICE="+filepath.Join(dir, "sg1"))
+	runUntilSIGTERM(t, environ, func(addr string) {
+		waitForAnswer(t, "http://"+addr+"/api/v1/drives", `^\[\]`)
+	})
+	// Next to the simulated drive it is ignored.
+	runUntilSIGTERM(t, append(environ, "TAPESHELF_DEV=1"), func(addr string) {
+		waitForAnswer(t, "http://"+addr+"/api/v1/drives", `"id":"SIMULATOR"`)
+	})
+}
+
 func TestRunReportsAllConfigurationProblems(t *testing.T) {
 	environ := append(environment("not-an-address", t.TempDir()), "TAPESHELF_TAPE_DIGITS=many", "TAPESHELF_TYPO=1")
 	err := run(environ, io.Discard)

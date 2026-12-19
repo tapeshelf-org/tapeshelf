@@ -62,11 +62,29 @@ func TestFormatOptionsValidate(t *testing.T) {
 		}
 	}
 	for _, bad := range []FormatOptions{
-		{"", "T00003L5"}, {"a\tb", "T00003L5"}, {"\xff", "T00003L5"},
+		{"", "T00003L5"}, {"a\tb", "T00003L5"}, {"\xff", "T00003L5"}, {"Audio/Video Vol. 1", "T00003L5"}, {"e\u0301", "T00003L5"}, {" x", "T00003L5"},
 		{"x", ""}, {"x", "T003"}, {"x", "T003L5"}, {"x", "t00003L5"}, {"x", "T00003L4"}, {"x", "T00003L5\n"},
 	} {
 		if bad.Validate() == nil {
 			t.Errorf("%+v is accepted", bad)
+		}
+	}
+}
+
+func TestFitVolumeName(t *testing.T) {
+	for _, tt := range []struct{ text, want string }{
+		{"PS5 Vol. 1", "PS5 Vol. 1"},
+		{"Audio/Video Vol. 1", "Audio-Video Vol. 1"},
+		{"cafe\u0301 \t1\xff", "caf\u00e9 1"},
+		{strings.Repeat("ż", 200), strings.Repeat("ż", 127)},
+		{"\n ", ""},
+	} {
+		got := FitVolumeName(tt.text)
+		if got != tt.want {
+			t.Errorf("FitVolumeName(%q) = %q, want %q", tt.text, got, tt.want)
+		}
+		if err := (FormatOptions{got, "T00003L5"}).Validate(); (err == nil) != (got != "") {
+			t.Errorf("%q: %v", got, err)
 		}
 	}
 }
@@ -85,12 +103,19 @@ func TestFitLabel(t *testing.T) {
 }
 
 func TestValidatePath(t *testing.T) {
-	for _, ok := range []string{"a", "_tapeshelf/README.txt", "a b/ż", ".hidden", "...", strings.Repeat("x", 255)} {
+	for _, ok := range []string{"a", "_tapeshelf/README.txt", "a b/ż", ".hidden", "...", strings.Repeat("x", 255),
+		"caf\u00e9/写真/📼", "\ue000", // the last one is for private use
+	} {
 		if err := ValidatePath(ok); err != nil {
 			t.Error(err)
 		}
 	}
-	for _, bad := range []string{"", ".", "..", "/a", "a/", "a//b", "a/./b", "a/../b", "\xff", "a\tb", "a\x7f", "d/" + strings.Repeat("x", 256)} {
+	for _, bad := range []string{"", ".", "..", "/a", "a/", "a//b", "a/./b", "a/../b", "\xff", "a\tb", "a\x7f", "d/" + strings.Repeat("x", 256),
+		strings.Repeat("d/", 1900) + "x",
+		// LTFS would give these back with other bytes: a decomposed letter as macOS
+		// writes it, the Angstrom sign, and characters that Unicode has not assigned.
+		"cafe\u0301", "\u212b", "a\u0378", "\ufffe",
+	} {
 		if err := ValidatePath(bad); !errors.Is(err, ErrInvalidPath) {
 			t.Errorf("%q: %v, want ErrInvalidPath", bad, err)
 		}

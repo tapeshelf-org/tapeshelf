@@ -388,13 +388,14 @@ All environment variables:
 | `TAPESHELF_LISTEN` | `:8420` | address of the web server |
 | `TAPESHELF_BASE_URL` | none | address under which you open tapeshelf, for the QR codes on labels, e.g. `https://tapes.example.org`; see "Labels" |
 | `TAPESHELF_HOSTS` | none | names under which tapeshelf is opened without sign-in, separated by commas, e.g. `nas.example.org`. IP addresses, names without a dot and private endings such as `.lan` and `.local` always work |
+| `TAPESHELF_DRIVE_DEVICE` | none | the tape drive, as a SCSI generic device such as `/dev/sg1`. Without it there is no drive. Not used together with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. Until the runs with a real drive are done, use it only with tapes that may be lost |
 | `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
 | `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |
 | `TAPESHELF_DEMO` | `false` | serves sample data in place of everything that is real; see "Demo mode" |
 
 - An empty variable counts as unset.
 - An unknown `TAPESHELF_*` variable or a malformed value stops start-up. The message lists every problem and never shows a value.
-- The last eight belong to the process and are not in Settings. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
+- `TAPESHELF_DATA_DIR` and the ones after it belong to the process and are not in Settings, except for `TAPESHELF_BASE_URL`. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
 - shoutrrr URLs usually contain a token, so all of them are treated as secrets: they are never stored in the catalog, and the UI and the API show only the service, such as `gotify://…`.
 
 **How messages are sent**

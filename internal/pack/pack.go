@@ -84,11 +84,11 @@ type Entry struct {
 }
 
 // Storable reports whether a file can be on a volume under its own path. A path that
-// LTFS does not take cannot, and neither can one with the name of a pack in it: a pack
-// may need that name later. The same goes for a folder of the user with the name of
-// OwnFolder at the top, also in other letters, because Windows and macOS show it as the
-// same one. Such a file always goes into a pack, so nothing of tapeshelf is ever in the
-// way of a file of the user.
+// LTFS does not take or would change (tape.ValidatePath) cannot, and neither can one
+// with the name of a pack in it: a pack may need that name later. The same goes for a
+// folder of the user with the name of OwnFolder at the top, also in other letters,
+// because Windows and macOS show it as the same one. Such a file always goes into a
+// pack, so nothing of tapeshelf is ever in the way of a file of the user.
 func Storable(name string) bool {
 	if top, _, _ := strings.Cut(name, "/"); strings.EqualFold(top, OwnFolder) {
 		return false

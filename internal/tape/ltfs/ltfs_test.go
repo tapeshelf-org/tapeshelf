@@ -54,6 +54,25 @@ func TestFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	k.wantArgs("--backend=file", "--device=/dev/sg1", "--tape-serial=T00001", "--volume-name=", "--force")
+	if _, err := d.Format(t.Context(), FormatOptions{Serial: "T00001", Existing: Blank, BlockSize: 1 << 20}); err != nil {
+		t.Fatal(err)
+	}
+	k.wantArgs("--backend=file", "--device=/dev/sg1", "--tape-serial=T00001", "--volume-name=", "--blocksize=1048576")
+}
+
+func TestWipe(t *testing.T) {
+	// 1 is what mkltfs returns for a success.
+	d, k := install(t, script{Output: "wipe", Exit: 1})
+	if err := d.Wipe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	k.wantArgs("--device=/dev/sg1", "--wipe")
+
+	// The same status without the message.
+	d, _ = install(t, script{Output: "format-nodevice", Exit: 1})
+	if err := d.Wipe(t.Context()); err == nil {
+		t.Error("Wipe without a drive succeeded")
+	}
 }
 
 func TestFormatRefusesBadOptions(t *testing.T) {
@@ -82,6 +101,7 @@ func TestFailures(t *testing.T) {
 		_, err := d.Format(t.Context(), FormatOptions{Name: volume, Serial: "T00001", Existing: Blank})
 		return err
 	}
+	wipe := func(d *Device, _ string) error { return d.Wipe(t.Context()) }
 	check := func(d *Device, _ string) error {
 		_, err := d.Check(t.Context())
 		return err
@@ -106,6 +126,7 @@ func TestFailures(t *testing.T) {
 		{"format-damaged", 16, format, tape.ErrMedia, "12049E"},
 		{"format-notape", 8, format, tape.ErrNoTape, "12016E"},
 		{"format-nodevice", 8, format, tape.ErrDriveGone, "15009E"},
+		{"wipe-protected", 8, wipe, tape.ErrWriteProtected, "11095E"},
 		{"check-blank", 8, check, tape.ErrNoVolume, "17168E"},
 		{"check-nodevice", 8, check, tape.ErrDriveGone, "16011E"},
 		{"check-needsrepair", 4, check, tape.ErrNeedsRepair, "11220E"},

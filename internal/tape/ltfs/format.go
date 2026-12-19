@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -30,6 +31,8 @@ type FormatOptions struct {
 	// Serial is the first six characters of the barcode.
 	Serial   string
 	Existing Existing
+	// BlockSize is the size of the blocks on the tape in bytes. 0 leaves it to LTFS.
+	BlockSize int
 }
 
 var serial = regexp.MustCompile(`^[A-Z0-9]{6}$`)
@@ -55,6 +58,9 @@ func (d *Device) Format(ctx context.Context, opts FormatOptions) (uuid string, e
 		"--device="+d.name,
 		"--tape-serial="+opts.Serial,
 		"--volume-name="+opts.Name)
+	if opts.BlockSize > 0 {
+		args = append(args, "--blocksize="+strconv.Itoa(opts.BlockSize))
+	}
 	if opts.Existing == EraseEverything {
 		args = append(args, "--force")
 	}
@@ -78,6 +84,28 @@ func (d *Device) Format(ctx context.Context, opts FormatOptions) (uuid string, e
 		return "", p.interrupted(ctx)
 	}
 	return "", p.failure(nil)
+}
+
+// Wipe makes any tape blank, with one partition, as it came from the factory.
+// Everything on it is lost. It takes as long as Format, because the data is not
+// overwritten: what was written is out of reach for every drive, but this is no way to
+// destroy secrets.
+//
+// After an interruption or an error the tape can be anything, and needs another Wipe.
+func (d *Device) Wipe(ctx context.Context) error {
+	// 17071I is "Unpartitioning the medium".
+	p, err := d.run(ctx, "17071I", "mkltfs", append(d.backendArgs(), "--device="+d.name, "--wipe")...)
+	if err != nil {
+		return err
+	}
+	// The exit status after a success is 1, MKLTFS_UNFORMATTED in utils/mkltfs.c.
+	if messages := p.all(); p.status() <= 1 && has(messages, "15040I") && !has(messages, "15039I") {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return p.interrupted(ctx)
+	}
+	return p.failure(nil)
 }
 
 var uuidPattern = regexp.MustCompile(`[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`)

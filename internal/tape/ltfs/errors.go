@@ -137,8 +137,9 @@ func classify(messages []Message) error {
 	switch {
 	case code(is(21710, 21719)): // busy, reservation conflict
 		return tape.ErrBusy
-	case has(messages, "10004E", "15009E", "16011E"), code(is(20403, 21711, 21720)):
-		// Cannot open the device; no connection; unopenable; connection lost.
+	case has(messages, "10004E", "15009E", "16011E"), code(is(20403, 20603, 21711, 21720, 21723)):
+		// Cannot open the device; no connection; reset or switched on; unopenable;
+		// connection lost; switched on while it was in use.
 		return tape.ErrDriveGone
 	case has(messages, "12016E"), code(is(1008, 20209)):
 		return tape.ErrNoTape

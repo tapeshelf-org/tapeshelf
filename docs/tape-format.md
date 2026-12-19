@@ -41,6 +41,8 @@ A pack is a tar file in the pax format. The names in it are the paths below the 
 
 The folder `versions` has content, see above. A program that copies a tape copies it, and writes the rest of `_tapeshelf` anew for the copy.
 
+While tapeshelf writes a file, its name is `_tapeshelf/unfinished`. It gets its own name when it is complete, so no other file on the tape is a part of one. The file `unfinished` is left only when the writing was interrupted, and means nothing.
+
 These names are reserved for later: `previews.zip`, `index.html`, `REPLACED.txt` and `history`. A reader ignores every file that it does not know.
 
 ### When it is written

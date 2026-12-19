@@ -647,6 +647,7 @@ func TestNames(t *testing.T) {
 	for name, want := range map[string]bool{
 		"a/b": true, "a/pack-0001.tar": false, "pack-12345.tar/b": false, "pack-1.tar": true, "pack-0001.tar.gz": true,
 		"a\nb": false, "pack--001.tar": true, "pack-+001.tar": true, "pack-0001": true,
+		"caf\u00e9/a": true, "cafe\u0301/a": false, // LTFS would compose the second one
 		"_tapeshelf": false, "_tapeshelf/a/b": false, "_TapeShelf/a": false, "a/_tapeshelf/b": true, "_tapeshelf2/a": true,
 	} {
 		if Storable(name) != want {

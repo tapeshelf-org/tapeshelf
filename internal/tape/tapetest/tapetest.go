@@ -105,7 +105,7 @@ func testBlankTape(t *testing.T, b Bench) {
 
 func testFormatAndErase(t *testing.T, b Bench) {
 	d := b.Drive
-	for _, bad := range []tape.FormatOptions{{}, {Name: "x"}, {Name: "x", Barcode: "T007"}, {Name: "a\nb", Barcode: "T00007L5"}} {
+	for _, bad := range []tape.FormatOptions{{}, {Name: "x"}, {Name: "x", Barcode: "T007"}, {Name: "a\nb", Barcode: "T00007L5"}, {Name: "a/b", Barcode: "T00007L5"}} {
 		if err := d.Format(t.Context(), bad); err == nil {
 			t.Fatalf("Format(%+v) succeeded", bad)
 		}

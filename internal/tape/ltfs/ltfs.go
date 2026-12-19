@@ -1,7 +1,11 @@
-// Package ltfs runs the LTFS programs: mkltfs formats a tape, ltfs mounts it as
-// a FUSE filesystem, and ltfsck checks and repairs it. What it relies on was
-// read in the source of LTFS 2.4.9.0, the version in the Dockerfile. Comments
-// name the source file or the number of the message.
+// Package ltfs is the real tape drive. Device runs the LTFS programs: mkltfs
+// formats a tape, ltfs mounts it as a FUSE filesystem, and ltfsck checks and
+// repairs it. Drive makes a tape.Drive of them and of package scsi.
+//
+// What it relies on was read in the source of LTFS 2.4.9.0, the version in the
+// Dockerfile. Comments name the source file or the number of the message. It
+// was tried with the real programs and a directory in place of the tape, but
+// never with a real drive: the run tapeshelf-7yd.6 will be the first.
 //
 // # What changes a tape
 //

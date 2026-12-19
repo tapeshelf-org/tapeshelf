@@ -187,7 +187,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/slug` | makes the ids of collections and places from their names |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
-| `internal/tape/ltfs` | runs the LTFS programs: format, mount, sync, check, repair. Its package comment says what can change a tape |
+| `internal/tape/ltfs` | the real tape drive: `Device` runs the LTFS programs, `Drive` and the mounted volume implement the contract of `internal/tape` with them and with `scsi`, `OneDrive` finds the drive. Its package comment says what can change a tape; `defaults.go` has every value that only a measurement can settle |
 | `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
 | `internal/web` | the routes of the user interface: `routes.go` with what all pages share, `screens_<area>.go` with the pages of each area; `server.go` with start and graceful shutdown |
 | `internal/web/demo` | `TAPESHELF_DEMO=1`: the same pages with sample data, one user interface for each scenario |
@@ -219,7 +219,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | Path | Will contain |
 | --- | --- |
 | `internal/catalog` | also rebuild |
-| `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/notify` | also quiet hours and the weekly summary |
 | `internal/web/...` | the areas `collections`, `files`, `photos`, `labels` and `recovery` in `pages/` |
@@ -294,7 +293,14 @@ err = drive.Load(ctx) // waits until the tape is ready
 drive.PowerOffAfter(5000)
 ```
 
-A change of the contract needs a check in `internal/tape/tapetest`, which also runs against real drives.
+A change of the contract needs a check in `internal/tape/tapetest`. `internal/tape/ltfs` runs that suite three times: in `make ci` on fakes of LTFS and of the SCSI commands, in `make test-image` with the real LTFS programs and a directory as the tape, and in `make test-hw` with a real drive, which nobody has done yet.
+
+Rules for `internal/tape/ltfs`:
+
+- `Drive` sends no SCSI command while a volume is mounted. `Status` answers from memory then.
+- A tape is blank only if the drive reports the end of the data at the beginning of every partition. Any doubt is `ContentUnknown`.
+- Change files on the tape only through the `tree`, which holds the root folder open. After an unmount, a path below the mountpoint is a directory on the disk of the NAS.
+- A call that LTFS has to answer can hang. Make it through `do` or `change`.
 
 ### Get a drive
 
@@ -317,7 +323,7 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - The first drive of an instance gets the role `all`. One that is connected later has the state `new` and no role until the user accepts it, so it must not get jobs by itself.
 - There may be no drive at all. That is a normal state.
 
-`TAPESHELF_DEV=1` connects one simulated LTO-5 drive, 60 times as fast as a real one. `/dev/drive` creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
+`TAPESHELF_DRIVE_DEVICE=/dev/sg1` connects a real drive, except with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. `TAPESHELF_DEV=1` connects one simulated LTO-5 drive, 60 times as fast as a real one. `/dev/drive` creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
 
 ### Write files to a tape
 

@@ -1,0 +1,21 @@
+LTFS15000I Starting mkltfs, LTFS version 2.4.9.0 (Prelim), log level 2.
+LTFS15041I Launched by "mkltfs --backend=file --device=/tmp/tape --wipe".
+LTFS15042I This binary is built for Linux (unknown).
+LTFS15043I GCC version is 14.2.0.
+LTFS17087I Kernel version: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Fri Sep 18 10:19:32 UTC 2026 unknown.
+LTFS17089I Distribution: PRETTY_NAME="Debian GNU/Linux 13 (trixie)".
+LTFS15003I Formatting device '/tmp/tape'.
+LTFS15004I LTFS volume blocksize: 524288.
+LTFS15005I Index partition placement policy: None.
+
+LTFS17085I Plugin: Loading "file" tape backend.
+LTFS30000I Opening a device through generic file driver (/tmp/tape).
+LTFS30003I Opening a directory through generic file driver (/tmp/tape).
+LTFS30061E Cannot unlock medium: unit not ready.
+LTFS17160I Maximum device block size is 4194304.
+LTFS30058E Cannot get remaining capacity: unit not ready.
+LTFS17157I Changing the drive setting to write-anywhere mode.
+LTFS30048I Loading a directory through generic file driver (/tmp/tape).
+LTFS11095E Cannot format: the medium is write protected.
+LTFS15038E Failed to unformat the medium.
+LTFS15039I Unformatting failed.

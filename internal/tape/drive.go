@@ -27,6 +27,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Drive is one tape drive. Its methods may be called from several goroutines.
@@ -239,8 +241,8 @@ var barcodePattern = regexp.MustCompile(`^[A-Z0-9]{6}(L[5-9]|M8)$`)
 // Validate returns an error for names that a tape cannot store. Format calls it
 // before it touches the tape.
 func (o FormatOptions) Validate() error {
-	if o.Name == "" || !utf8.ValidString(o.Name) || strings.ContainsFunc(o.Name, unicode.IsControl) {
-		return fmt.Errorf("volume name %q must be text without control characters", o.Name)
+	if o.Name == "" || o.Name != FitVolumeName(o.Name) {
+		return fmt.Errorf("volume name %q must be text that LTFS can store, such as %q", o.Name, FitVolumeName(o.Name))
 	}
 	if !barcodePattern.MatchString(o.Barcode) {
 		return fmt.Errorf("barcode %q must be six capital letters or digits and a media ID, such as T00007L5", o.Barcode)
@@ -248,16 +250,34 @@ func (o FormatOptions) Validate() error {
 	return nil
 }
 
+// FitVolumeName makes a name for FormatOptions of any text: LTFS stores no slash, no
+// control characters and only the Unicode form NFC, and the name of a volume is at
+// most as long as that of a file. The result is empty if nothing is left.
+func FitVolumeName(text string) string {
+	text = strings.Map(func(r rune) rune {
+		switch {
+		case r == '/':
+			return '-'
+		case unicode.IsControl(r), unicode.Is(unicode.Cn, r), r == utf8.RuneError:
+			return -1
+		}
+		return r
+	}, text)
+	return strings.TrimSpace(cut(strings.TrimSpace(norm.NFC.String(text)), maxNameBytes))
+}
+
 // maxLabelBytes is the size of the attribute "user medium text label".
 const maxLabelBytes = 160
 
 // FitLabel cuts a text to what fits into the chip of a cartridge, without
 // cutting a character in half.
-func FitLabel(text string) string {
-	if len(text) <= maxLabelBytes {
+func FitLabel(text string) string { return cut(text, maxLabelBytes) }
+
+func cut(text string, limit int) string {
+	if len(text) <= limit {
 		return text
 	}
-	end := maxLabelBytes
+	end := limit
 	for !utf8.RuneStart(text[end]) {
 		end--
 	}

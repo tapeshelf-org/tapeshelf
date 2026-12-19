@@ -41,6 +41,10 @@ var (
 	ErrWriteProtected  = errors.New("the tape is write-protected")
 	ErrFailed          = errors.New("the command failed")
 
+	// What ReadBlock found instead of a block.
+	ErrFilemark  = errors.New("a file mark is here")
+	ErrEndOfData = errors.New("nothing is written from here on")
+
 	// The answer makes no sense or is not complete.
 	ErrMalformed = errors.New("the drive returned malformed data")
 

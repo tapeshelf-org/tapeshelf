@@ -409,6 +409,18 @@ func (m *Mount) explain(err error, messages []Message) error {
 	return &Error{Program: "ltfs", Status: unknownStatus, Messages: worthReporting(messages), Err: fmt.Errorf("%w: %w", cause, err)}
 }
 
+// mark returns a moment for callFailed.
+func (m *Mount) mark() int { return m.p.mark() }
+
+// callFailed turns the error of a system call for a file on the tape into one of
+// package tape, with the help of what LTFS has printed since mark.
+func (m *Mount) callFailed(mark int, err error) error { return m.explain(err, m.p.since(mark)) }
+
+// kill ends an LTFS that does not answer any more. Everything since the last Sync is
+// lost. A command that the drive is carrying out holds it up until Linux gives up on
+// that.
+func (m *Mount) kill() { m.p.signal(syscall.SIGKILL) }
+
 // Unmount syncs, unmounts the tape and waits until LTFS has written the index and
 // ended. It returns nil only if the index is on the tape. If LTFS has ended
 // before by itself, Unmount returns what Err does and makes Dir usable again.

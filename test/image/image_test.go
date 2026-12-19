@@ -217,9 +217,11 @@ func TestImage(t *testing.T) {
 		out := i.shell(`
 			mkdir /tmp/hw-tape
 			export TAPESHELF_HW_DEVICE=/tmp/hw-tape TAPESHELF_HW_BACKEND=file TAPESHELF_HW_ERASE=TEST02
-			/tmp/ltfs.test -test.v -test.run '^TestRealPrograms$' 2>&1`)
-		if !strings.Contains(out, "--- PASS: TestRealPrograms ") {
-			t.Errorf("the test did not run:\n%s", out)
+			/tmp/ltfs.test -test.v -test.run '^(TestRealPrograms|TestRealDrive)$' 2>&1`)
+		for _, name := range []string{"TestRealPrograms", "TestRealDrive"} {
+			if !strings.Contains(out, "--- PASS: "+name+" ") {
+				t.Errorf("%s did not run:\n%s", name, out)
+			}
 		}
 	})
 
