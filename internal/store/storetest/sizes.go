@@ -58,3 +58,23 @@ func Rows(t testing.TB, s *store.Store, table string) int {
 	}
 	return n
 }
+
+// checkIntegrity compares every index with its table, and every reference with the
+// row that it names, in the database in dir. No store may have it open.
+func checkIntegrity(t testing.TB, dir string) {
+	t.Helper()
+	dsn := url.URL{Scheme: "file", Path: filepath.Join(dir, store.FileName), RawQuery: "mode=ro"}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var result string
+	if err := db.QueryRowContext(t.Context(), "PRAGMA integrity_check").Scan(&result); err != nil || result != "ok" {
+		t.Errorf("the database is damaged: %s, %v", result, err)
+	}
+	var missing int
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM pragma_foreign_key_check").Scan(&missing); err != nil || missing > 0 {
+		t.Errorf("%d rows refer to missing ones, %v", missing, err)
+	}
+}

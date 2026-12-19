@@ -16,6 +16,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -57,6 +59,9 @@ func newInstance(t *testing.T, environ ...string) *instance {
 	must(err)
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	i.app = app.New(log, st, registry, jobs, app.Versions{Tapeshelf: "1.2.3"})
+	backups, err := backup.Open(t.Context(), backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})
+	must(err)
+	i.app.UseCatalog(catalog.New(st), backups)
 	i.app.UseSettings(current)
 	i.app.UseStorage(storage.New(storage.Config{Root: t.TempDir(), Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus}), current.Get)
 	gate := access.NewGate(current.Get, i.app.CallerWithToken, cfg.Hosts.Value)

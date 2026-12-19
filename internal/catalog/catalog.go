@@ -112,6 +112,26 @@ func (c *Catalog) Statistics(ctx context.Context, collection int64) (Statistics,
 	}, nil
 }
 
+// Overview counts what is in the whole catalog.
+type Overview struct {
+	Collections int64
+	Items       int64
+	Files       int64 // on the NAS
+	Gone        int64 // deleted or moved away, and not in Files
+	Bytes       int64 // of the database
+}
+
+// Overview returns the numbers of all collections together. They are stored, so it
+// takes no longer with many files.
+func (c *Catalog) Overview(ctx context.Context) (Overview, error) {
+	r, err := c.store.Read().GetCatalogTotals(ctx)
+	if err != nil {
+		return Overview{}, err
+	}
+	size, err := c.store.Size(ctx)
+	return Overview{r.Collections, r.Items, r.Files, r.GoneFiles, size}, err
+}
+
 func unlessMissing(err error, message string) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return fault.New(fault.NotFound, "%s", message)

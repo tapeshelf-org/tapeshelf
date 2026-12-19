@@ -1,17 +1,24 @@
 # Dependencies
 
-What tapeshelf uses from others. Only the scripts of the user interface, shoutrrr and what the labels need are listed so far; task `tapeshelf-qft.9` adds the rest.
+What tapeshelf uses from others. Only the scripts of the user interface, shoutrrr, compress and what the labels need are listed so far; task `tapeshelf-qft.9` adds the rest.
 
 | Name | Version | Licence | How it is used | In the image | Checked |
 | --- | --- | --- | --- | --- | --- |
 | [htmx](https://github.com/bigskysoftware/htmx) | 4.0.2, npm package `htmx.org` | 0BSD (Zero-Clause BSD), text in `internal/web/static/htmax-LICENSE.txt` | `htmax.min.js` on every page: htmx and eleven extensions, of which only `hx-sse` is turned on. `make lint` also runs the upgrade check of the package | `internal/web/static/htmax.min.js`, embedded in the binary | 2026-12-19 |
 | [SortableJS](https://github.com/SortableJS/Sortable) | 1.15.7, npm package `sortablejs` | MIT, text in `internal/web/static/sortable-LICENSE.txt` | dragging in `ui.SortableList` | `internal/web/static/sortable.min.js`, embedded in the binary | 2026-12-19 |
 | [shoutrrr](https://github.com/nicholas-fedor/shoutrrr) | 0.18.0, the fork of nicholas-fedor | MIT | `internal/notify` sends to ntfy and to the services in `TAPESHELF_NOTIFY_URLS` | compiled into the binary, with `paho.golang`, `gorilla/websocket`, `go-colorable`, `go-isatty` and `golang.org/x/net`, `sys` and `term` | 2026-12-19 |
+| [compress](https://github.com/klauspost/compress) | 1.20.5, only the package `zstd` | BSD-3-Clause; the checksum in `zstd/internal/xxhash` is MIT. The Apache-2.0 parts are not used | `internal/catalog/backup` compresses the copies of the catalog for the NAS and the tapes | compiled into the binary; it has no dependencies | 2026-12-19 |
 | [gopdf](https://github.com/signintech/gopdf) | 0.39.1 | MIT | `internal/label` writes the PDF and reads the widths of the fonts | compiled into the binary, with `phpdave11/gofpdi` (MIT) and `pkg/errors` 0.8.1 (BSD-2-Clause) | 2026-12-19 |
 | [barcode](https://github.com/boombuler/barcode) | 1.1.1 | MIT | `internal/label` gets the modules of QR codes from its package `qr` | compiled into the binary; it has no dependencies | 2026-12-19 |
 | [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | 0.43.0 | BSD-3-Clause | `internal/label` joins letters and accents with `unicode/norm` | compiled into the binary | 2026-12-19 |
 | [Inter](https://github.com/rsms/inter) | 4.1, `Inter-Regular.ttf` and `Inter-Bold.ttf` | OFL-1.1, text in `internal/label/fonts/Inter-LICENSE.txt` | the words on labels | `internal/label/fonts`, embedded in the binary; a PDF has only the letters that it uses | 2026-12-19 |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | 2.304, `JetBrainsMono-SemiBold.ttf` | OFL-1.1, text in `internal/label/fonts/JetBrainsMono-LICENSE.txt` | the numbers on labels | as Inter | 2026-12-19 |
+
+## compress
+
+- The standard library of Go 1.26 has no zstd. This package is written in Go, so the binary still needs no cgo. The alternatives are bindings to the C library, or the program `zstd`, which would be one more thing in the image.
+- 1.21.0 was six days old and changes the encoder a lot, so we wait with it. 1.18.1 was withdrawn. Every backup is read back before an older one is deleted, so a broken encoder would be noticed.
+- Never compare two compressed copies byte by byte: the output can change with every version.
 
 ## shoutrrr
 

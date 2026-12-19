@@ -655,6 +655,44 @@ paths:
               schema: { $ref: "#/components/schemas/Settings" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/catalog:
+    get:
+      operationId: getCatalog
+      security: [{ token: [read] }]
+      summary: The size of the catalog, and the state of its backups.
+      description: |
+        The answer takes two seconds at most, also when the backup folder does not
+        answer.
+      responses:
+        "200":
+          description: The catalog as a whole.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogStatus" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/catalog/backup:
+    post:
+      operationId: backUpCatalog
+      security: [{ token: [admin] }]
+      summary: Backs up the catalog now.
+      description: |
+        The answer comes before the backup, which can take minutes. The event
+        `catalog.backed_up` says that it has ended. Without events, ask for the catalog
+        again until `backup.running` is false. Then `backup.problem` is empty if it
+        worked.
+
+        A request during a backup adds one more, which begins after it.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The catalog as a whole. The backup begins.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogStatus" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/settings/notifications/test:
     post:
       operationId: testNotification
@@ -1043,6 +1081,50 @@ components:
               description: The server log has more under this id.
               examples: [req_4KXQ2M7ZPA]
 
+    CatalogStatus:
+      type: object
+      required: [size_bytes, collections, items, files, gone_files, backup, previews]
+      properties:
+        size_bytes: { type: integer, description: The size of the database. }
+        collections: { type: integer }
+        items: { type: integer }
+        files: { type: integer, description: The files on the NAS that the catalog knows. }
+        gone_files: { type: integer, description: "The files that were deleted from the NAS or moved. They are not in `files`." }
+        backup: { $ref: "#/components/schemas/CatalogBackup" }
+        previews:
+          type: [array, "null"]
+          description: How much the previews of each collection take. null if it is not known, as in this version.
+          items:
+            type: object
+            required: [collection, size_bytes]
+            properties:
+              collection: { type: string }
+              size_bytes: { type: integer }
+    CatalogBackup:
+      type: object
+      required: [dir, keep, running, next_at, last_at, failed_at, problem, on_data_disk, files]
+      properties:
+        dir: { type: string, description: The backup folder of the settings., examples: [/storage/backup/tapeshelf] }
+        keep: { type: integer, description: How many backups are kept. }
+        running: { type: boolean, description: Whether a backup is being made or is about to begin. }
+        next_at: { type: string, format: date-time, description: When the next one begins by itself. }
+        last_at:
+          type: [string, "null"]
+          format: date-time
+          description: "The newest backup has the catalog as it was then. null before the first one."
+        failed_at: { type: [string, "null"], format: date-time, description: "When the last try failed. null if it did not." }
+        problem: { type: string, description: "Why the last try failed, and what to do, for a person. Empty if it did not fail." }
+        on_data_disk: { type: boolean, description: "Whether the folder is certainly on the disk with the catalog, so that both would be lost together." }
+        files:
+          type: [array, "null"]
+          description: The backups of this instance in the folder, the newest first. null if the folder cannot be read now.
+          items:
+            type: object
+            required: [name, size_bytes, made_at]
+            properties:
+              name: { type: string, examples: [tapeshelf-catalog-3f9a1c02-20261219T030000Z.db.zst] }
+              size_bytes: { type: integer }
+              made_at: { type: string, format: date-time }
     Scope:
       type: string
       enum: [read, queue, manage, admin]

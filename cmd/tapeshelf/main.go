@@ -18,6 +18,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -113,6 +115,13 @@ func run(environ []string, logOutput io.Writer) error {
 		}
 		// Everything in the process that changes something publishes it here.
 		bus := events.New()
+		// Before the jobs, because it deletes old copies of the catalog, and a job can
+		// make one.
+		backups, err := backup.Open(ctx, backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})
+		if err != nil {
+			return fail(err)
+		}
+		defer runUntilReturn(ctx, backups.Run)()
 		registry, err := drives.Open(ctx, log, st, bus, source)
 		if err != nil {
 			return fail(err)
@@ -128,6 +137,7 @@ func run(environ []string, logOutput io.Writer) error {
 
 		log.Info("listening", "addr", ln.Addr().String())
 		a := app.New(log, st, registry, jobs, app.Versions{Tapeshelf: buildVersion(), LTFS: installed})
+		a.UseCatalog(catalog.New(st), backups)
 		a.UseSettings(current)
 		folders := storage.New(storage.Config{
 			Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,

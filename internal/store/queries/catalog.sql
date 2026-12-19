@@ -24,6 +24,13 @@ SELECT d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, c.items
 FROM collections c JOIN dirs d ON d.collection_id = c.id AND d.parent_id IS NULL
 WHERE c.id = ?;
 
+-- A few rows for each collection, whatever the number of files. CROSS JOIN keeps
+-- SQLite from starting with the directories.
+-- name: GetCatalogTotals :one
+SELECT count(*) AS collections, CAST(coalesce(sum(collections.items), 0) AS INTEGER) AS items,
+    CAST(coalesce(sum(d.files), 0) AS INTEGER) AS files, CAST(coalesce(sum(d.gone_files), 0) AS INTEGER) AS gone_files
+FROM collections CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL;
+
 -- name: AddFolder :one
 INSERT INTO folders (collection_id, path, include_subfolders) VALUES (?, ?, ?) RETURNING id;
 

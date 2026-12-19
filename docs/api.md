@@ -93,7 +93,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `scan.progress`, `scan.done` | `ScanStatus` |
 | `problem.opened`, `problem.resolved` | `Problem` |
 | `trip.updated` | `Trip` |
-| `catalog.backed_up` | `CatalogStatus` |
+| `catalog.backed_up` | `CatalogStatus` (a backup has ended, also one that failed) |
 | `setup.updated` | `SetupState` |
 
 Two more events are not about a resource. Their data are `{}`:
@@ -230,6 +230,22 @@ type Problem struct {
     Job *int; Tape string; Message string
     Actions []string // the verbs accepted by /problems/{id}/resolve
     OpenedAt time.Time; ResolvedAt *time.Time
+}
+
+type CatalogStatus struct {
+    SizeBytes int64 // of the database
+    Collections, Items, Files, GoneFiles int // files on the NAS; files deleted from it or moved
+    Backup   CatalogBackup
+    Previews []PreviewUsage // {collection, size_bytes}; null if it is not known, as in this version
+}
+type CatalogBackup struct {
+    Dir string; Keep int     // from the settings
+    Running bool             // also while one is about to begin
+    NextAt time.Time         // when the next one begins by itself
+    LastAt *time.Time        // the newest backup has the catalog as it was then
+    FailedAt *time.Time; Problem string // of the last try; null and "" if it did not fail
+    OnDataDisk bool          // the folder is on the disk with the catalog
+    Files []BackupFile       // {name, size_bytes, made_at}, the newest first; null if the folder cannot be read now
 }
 
 type Setting[T any] struct { Value T; Source string; EnvVar string } // source: "env" | "ui" | "default"
@@ -455,11 +471,13 @@ Erasing a tape that holds foreign data has no endpoint of its own: the job stops
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
 | GET `/catalog` | size, counts, backups, preview usage | → `CatalogStatus` | R | SettingsCatalog |
-| POST `/catalog/backup` | back up now | → `CatalogStatus` | A | SettingsCatalog |
+| POST `/catalog/backup` | back up now | → `202` `CatalogStatus` | A | SettingsCatalog |
 | GET `/recovery` | state when `/data` is empty | → `RecoveryState{tapes_seen, tapes_missing}` | R | RebuildCatalog |
 | POST `/recovery/read-tape` | read the catalog from the inserted tape | → Job (`catalog_rebuild`) | A | I inserted T008 |
 | POST `/recovery/skip-tape` | carry on without a tape | `{tape}` | A | Skip, T008 is not here |
 | POST `/recovery/start-fresh` | abandon recovery | `{confirm: "FRESH"}` | A | Start fresh instead |
+
+`POST /catalog/backup` answers at once, with `running` true. There is no Job, because a job belongs to a drive. `catalog.backed_up` is sent when a backup has ended, **also when it has failed**: then `failed_at` and `problem` say so, and `last_at` stays. Without the event stream, ask for `GET /catalog` until `running` is false. A request during a backup adds one more after it, because the running one may lack the last changes. A backup folder that does not work is never an error of these two requests.
 
 ### Settings, tokens, meta
 

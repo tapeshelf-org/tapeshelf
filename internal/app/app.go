@@ -32,6 +32,7 @@ type App struct {
 	storage     *storageUse // nil without UseStorage
 	notifier    *notify.Notifier
 	collections *collection.Collections
+	catalog     catalogUse
 	settings    *settings.Service
 }
 

@@ -93,3 +93,15 @@ func AfterCrash(t testing.TB, s *store.Store) *store.Store {
 	}
 	return open(t, to)
 }
+
+// Unpacked returns the store that a copy of the catalog becomes when it is put into a
+// new data directory. It fails the test if SQLite finds anything wrong in the copy.
+func Unpacked(t testing.TB, database []byte) *store.Store {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, store.FileName), database, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	checkIntegrity(t, dir)
+	return open(t, dir)
+}

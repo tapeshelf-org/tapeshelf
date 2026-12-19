@@ -213,15 +213,16 @@ func TestCombine(t *testing.T) {
 func TestEveryEventHasAResource(t *testing.T) {
 	later := map[events.Event]bool{
 		events.TapeUpdated{}: true, events.ScanProgress{}: true, events.ScanDone{}: true, events.ProblemOpened{}: true,
-		events.ProblemResolved{}: true, events.TripUpdated{}: true, events.CatalogBackedUp{}: true, events.SetupUpdated{}: true,
+		events.ProblemResolved{}: true, events.TripUpdated{}: true, events.SetupUpdated{}: true,
 	}
-	now := []events.Event{events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}}
+	now := []events.Event{events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.CatalogBackedUp{}}
 
 	documented := documentedEvents(t)
 	if len(documented) != len(later)+len(now) {
 		t.Errorf("docs/api.md has the events %q, but this test knows %d", documented, len(later)+len(now))
 	}
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.useCatalog(w.store, w.bus, t.TempDir())
 		for e := range later {
 			if r, err := w.api.resource(t.Context(), e); r != nil || err != nil || !slices.Contains(documented, e.Name()) {
 				t.Errorf("%s has the resource %v, %v", e.Name(), r, err)

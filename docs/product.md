@@ -113,8 +113,19 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 
 - The catalog lives in `/data` (SQLite) and knows every file ever archived, every version, where it is on tape and whether it is still on the NAS. Around 300 bytes per file; the sample install has 509,871 files and a 180 MB catalog.
 - Per file: path, item, size and mtime, sha256, tape location, versions, seen on the NAS, last check; optional owner and permissions, MIME type from contents, extended attributes; photo and video details (date taken, camera, length, GPS optional) only in Photos collections.
-- The catalog is backed up nightly to the NAS (keep last 30) and copied to every tape. If `/data` is lost, the newest catalog is rebuilt from any tape plus the tapes written after it (Recovery screen).
+- The catalog is backed up nightly to the NAS (keep last 30) and copied to every tape. See "Backups of the catalog". If `/data` is lost, the newest catalog is rebuilt from any tape plus the tapes written after it (Recovery screen).
 - Change detection by size and mtime, then sha256. Moved or renamed files with the same content are recorded in the catalog only, not written again.
+
+### Backups of the catalog
+
+- **When:** every day at 04:00, in the time zone of the variable `TZ`, after every tape that was finished, and with "Back up now". The time is not a setting. If tapeshelf was off at 04:00, it makes one backup five minutes after it starts. After a failure it tries again every hour.
+- Every night has its backup, also if nothing has changed: the scan of the NAS changes the catalog anyway, and a new date shows that the backups work.
+- **What:** the whole catalog at one moment, with the collections, the settings, the drives and the history of the jobs, in one file such as `tapeshelf-catalog-3f9a1c02-20261219T030000Z.db.zst`. The time in the name is in UTC. `zstd -d` unpacks it to an SQLite database. The API tokens are not in it, because a recovery would bring revoked ones back; create new ones afterwards. The answers kept for `Idempotency-Key` are not in it either.
+- **Who can read it:** only the owner of the file, which is root in the container, if the share knows permissions. A backup has the names of all your files, and an ntfy address that was typed into the UI. It has no passwords.
+- **Deleting old ones:** a new backup is written, read back and only then counted; after that, the oldest are deleted until `TAPESHELF_BACKUP_KEEP` are left. A failed backup deletes nothing. tapeshelf deletes only files with its own names and the number of this instance, which is in the name, so several instances can share the folder. Rename a backup to keep it for ever.
+- **The folder** must exist and be writable. tapeshelf does not create it, and does not use a folder that has suddenly lost all its backups, because the share is then probably not mounted. "Back up now" uses it anyway, for somebody who has deleted them.
+- Settings shows when the last backup was, why the last try failed, and whether the folder is on the disk with the catalog, where it would be lost together with it. It can be on the same disk without tapeshelf noticing, for example in another subvolume.
+- **Room:** a backup of 300,000 files takes 43 MB. From that, we estimate about 720 MB for five million files; nobody has measured it yet. While it is made, `/data` needs as much free room as the catalog takes, and 200 MB more.
 
 ## Photos and previews
 
@@ -161,7 +172,7 @@ All environment variables:
 | `TAPESHELF_TAPE_PREFIX` | `T` | start of tape numbers: 1 or 2 capital letters |
 | `TAPESHELF_TAPE_DIGITS` | `3` | digits in tape numbers: 3 or 4 |
 | `TAPESHELF_COPY_SCHEME` | `plus_100` | numbers of copies: `plus_100` or `next_free` |
-| `TAPESHELF_BACKUP_DIR` | `/storage/backup/tapeshelf` | folder for the nightly catalog backup; the default is inside `TAPESHELF_STORAGE_DIR` |
+| `TAPESHELF_BACKUP_DIR` | `/storage/backup/tapeshelf` | folder for the nightly catalog backup, which must exist and be writable; the default is inside `TAPESHELF_STORAGE_DIR` |
 | `TAPESHELF_BACKUP_KEEP` | `30` | how many catalog backups to keep, up to 365 |
 | `TAPESHELF_KEEP_OWNER` | `true` | keep owner and permissions in the catalog |
 | `TAPESHELF_KEEP_MIME` | `true` | keep the type from contents in the catalog |

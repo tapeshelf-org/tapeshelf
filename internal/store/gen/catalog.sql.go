@@ -616,6 +616,33 @@ func (q *Queries) ForgetMovesWithoutTape(ctx context.Context, dirs []int64) erro
 	return err
 }
 
+const getCatalogTotals = `-- name: GetCatalogTotals :one
+SELECT count(*) AS collections, CAST(coalesce(sum(collections.items), 0) AS INTEGER) AS items,
+    CAST(coalesce(sum(d.files), 0) AS INTEGER) AS files, CAST(coalesce(sum(d.gone_files), 0) AS INTEGER) AS gone_files
+FROM collections CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
+`
+
+type GetCatalogTotalsRow struct {
+	Collections int64
+	Items       int64
+	Files       int64
+	GoneFiles   int64
+}
+
+// A few rows for each collection, whatever the number of files. CROSS JOIN keeps
+// SQLite from starting with the directories.
+func (q *Queries) GetCatalogTotals(ctx context.Context) (GetCatalogTotalsRow, error) {
+	row := q.db.QueryRowContext(ctx, getCatalogTotals)
+	var i GetCatalogTotalsRow
+	err := row.Scan(
+		&i.Collections,
+		&i.Items,
+		&i.Files,
+		&i.GoneFiles,
+	)
+	return i, err
+}
+
 const getCollectionTotals = `-- name: GetCollectionTotals :one
 SELECT d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, c.items, c.on_tape_bytes
 FROM collections c JOIN dirs d ON d.collection_id = c.id AND d.parent_id IS NULL

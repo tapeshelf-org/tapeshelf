@@ -1,0 +1,131 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+)
+
+var (
+	// ErrDamaged means that SQLite cannot read the whole database.
+	ErrDamaged = errors.New("the database is damaged")
+	// ErrNoRoom means that the disk is full.
+	ErrNoRoom = errors.New("the disk is full")
+)
+
+// notInCopies has the tables that are empty in a copy of the catalog. A copy can
+// lie on a share that others read, or on a tape that leaves the house, and it is
+// what the catalog is recovered from. TestCopyDecidesAboutEveryTable has the
+// reason for every other table to be in it.
+var notInCopies = []string{
+	// Answers to requests, for 24 hours. Nobody will ask for them again.
+	"idempotency_keys",
+	// The hashes of the tokens. With them, a recovery would bring a token back that
+	// was revoked after the copy was made.
+	"tokens",
+}
+
+// CopyTo writes a copy of the database to a new file at path, which only the owner
+// can read. The copy has everything that was committed when the call began, except
+// for what is in the tables of notInCopies. Writers go on meanwhile. The log grows
+// with what they write until the copy is done.
+//
+// The copy needs as much room as the database. It is not synced to the disk. It is
+// complete in this one file, and store.Open accepts it under the name FileName. If
+// CopyTo fails, it leaves no file behind, and the error can be ErrDamaged or
+// ErrNoRoom.
+func (s *Store) CopyTo(ctx context.Context, path string) (err error) {
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	// SQLite would create it for everybody to read. It accepts an empty file.
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			for _, name := range []string{path, path + "-journal"} {
+				if removeErr := os.Remove(name); !errors.Is(removeErr, fs.ErrNotExist) {
+					err = errors.Join(err, removeErr)
+				}
+			}
+		}
+	}()
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := s.vacuumInto(ctx, path); err != nil {
+		return fmt.Errorf("copy the catalog: %w", reasonOf(err))
+	}
+	if err := strip(ctx, path); err != nil {
+		return fmt.Errorf("remove what does not belong into a copy of the catalog: %w", reasonOf(err))
+	}
+	return nil
+}
+
+// reasonOf adds ErrDamaged or ErrNoRoom to an error of SQLite that means it.
+func reasonOf(err error) error {
+	if failed, ok := errors.AsType[*sqlite.Error](err); ok {
+		switch failed.Code() & 0xff { // the rest is a detail
+		case sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB:
+			return fmt.Errorf("%w: %w", ErrDamaged, err)
+		case sqlite3.SQLITE_FULL:
+			return fmt.Errorf("%w: %w", ErrNoRoom, err)
+		}
+	}
+	return err
+}
+
+// vacuumInto has a connection of its own, because SQLite takes the command for a
+// write, which the readers refuse. It reads one state of the database and takes no
+// lock that a writer needs.
+func (s *Store) vacuumInto(ctx context.Context, path string) (err error) {
+	db, err := openPool(s.path, 1, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	_, err = db.ExecContext(ctx, "VACUUM INTO ?", path)
+	return err
+}
+
+// strip empties the tables of notInCopies in the copy at path.
+func strip(ctx context.Context, path string) (err error) {
+	dsn := url.URL{Scheme: "file", Path: path, RawQuery: url.Values{
+		"mode": {"rw"},
+		// A copy that was not finished is thrown away, so nothing has to be safe.
+		"_journal_mode": {"MEMORY"}, "_synchronous": {"OFF"}, "_locking_mode": {"EXCLUSIVE"},
+		// Otherwise the deleted rows would still be in the file.
+		"_pragma": {"secure_delete(1)"},
+	}.Encode()}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	db.SetMaxOpenConns(1)
+	return inTx(ctx, db, func(tx *sql.Tx) error {
+		for _, table := range notInCopies {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Size returns how many bytes the database takes, without its log.
+func (s *Store) Size(ctx context.Context) (size int64, err error) {
+	err = s.readers.QueryRowContext(ctx, "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size").Scan(&size)
+	return size, err
+}

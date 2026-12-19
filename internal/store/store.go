@@ -31,6 +31,7 @@ const FileName = "catalog.db"
 // to copy it: closing any descriptor of the file drops the locks that SQLite
 // holds for the whole process. Use VACUUM INTO for a copy.
 type Store struct {
+	path string
 	// writer has one connection, so writers queue in Go and never see
 	// SQLITE_BUSY from each other.
 	writer *sql.DB
@@ -63,7 +64,7 @@ func open(ctx context.Context, dir string, migrations fs.FS) (*Store, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 
-	s := &Store{}
+	s := &Store{path: path}
 	if s.writer, err = openPool(path, 1, url.Values{
 		"_txlock": {"immediate"},
 		// 64 MB instead of 2 MB. Hashes go to random places of their index, and

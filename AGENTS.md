@@ -169,6 +169,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |
 | `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape. `catalogtest/` fills a catalog with realistic files. See "Catalog" |
+| `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
+| `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when something is on tape. It has no tables. See "Who a folder belongs to" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/tape/ltfs` | runs the LTFS programs: format, mount, sync, check, repair. Its package comment says what can change a tape |
@@ -199,7 +201,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 
 | Path | Will contain |
 | --- | --- |
-| `internal/catalog` | also search, export and rebuild |
+| `internal/catalog` | also search and rebuild |
 | `internal/collection` | also which files are an item |
 | `internal/scan` | walking the NAS, change detection, hashing |
 | `internal/plan` | packing items into volumes, thresholds (pure functions) |
@@ -217,7 +219,7 @@ web, api  →  app  →  domains  →  settings  →  store
 
 - A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `storage` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
-- `access`, `eventstream`, `fault`, `paging` and `requestid` import nothing from the chain, so any package may use them.
+- `access`, `eventstream`, `fault`, `paging`, `requestid` and `schedule` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
 - `pipeline` is a domain that may import only `tape` and `config`, because it must not know about jobs or the catalog.
 - `lab` is outside too. It uses `tape` and its subpackages, and only `cmd/tapeshelf` imports it.
@@ -452,7 +454,7 @@ The catalog is the SQLite file `catalog.db` in the data directory. `store.Open` 
 - Only one write transaction runs at a time, and readers never wait for it. Do not read files, wait or call `WriteTx` inside `WriteTx`.
 - A commit survives a power cut, because it is synced to disk, and that sync takes time. Write many rows in one transaction, for example a few thousand in a scan, but not so many that other writers wait long.
 - In tests, `storetest.New(t)` returns an empty database with all migrations in a few milliseconds.
-- Nothing else in the process may open `catalog.db`, not even to copy it: closing it would drop SQLite's locks. Use `VACUUM INTO`.
+- Nothing else in the process may open `catalog.db`, not even to copy it: closing it would drop SQLite's locks. Use `Store.CopyTo`, or `Backups.Export` for a compressed copy.
 
 The reasons for the connection settings are in `openPool` in `internal/store/store.go`.
 
@@ -464,7 +466,7 @@ The reasons for the connection settings are in `openPool` in `internal/store/sto
    touch "internal/store/migrations/$(date -u +%Y%m%d%H%M)_add_tapes.sql"
    ```
 
-2. Write plain SQL. Make tables `STRICT`, and store times as `INTEGER` Unix seconds unless you need more precision.
+2. Write plain SQL. A new table needs a decision whether it belongs into the backups and into the copy on every tape: add it to `inCopies` in `internal/store/copy_test.go` with the reason, or to `notInCopies` in `copy.go`. Make tables `STRICT`, and store times as `INTEGER` Unix seconds unless you need more precision.
 3. Run `make gen` and commit the migration with the generated code.
 
 Rules:
@@ -532,6 +534,23 @@ Width matters: five million files make 1.5 GB at 300 bytes each. `TestBytesPerFi
 After you add or change a query in `queries/catalog.sql`, add the index that it must use to `TestCatalogQueryPlans` in `internal/store`. The test fails for a query without a line, for a scan of a large table, and for a sort. SQLite may start a join from the wrong table, because it has no statistics; `CROSS JOIN` fixes the order.
 
 `EXPLAIN` shows a plan, not a speed. `catalogtest.Fill` makes a catalog of any size to measure.
+
+### Backups of the catalog
+
+`internal/catalog/backup` makes one backup at a time, in the background and without a job, because jobs belong to drives.
+
+| Call | Use |
+| --- | --- |
+| `backups.StartAfterTape()` | at the end of every job that has finished a tape, after its last commit. It returns at once and never fails |
+| `backups.Export(ctx, w)` | writes the same compressed copy to `w`, for `/_tapeshelf/catalog.db.zst` |
+| `backup.Unpack(ctx, w, r)` | reads one back. Write it to `catalog.db` in an empty directory, and `store.Open` opens it and adds missing migrations |
+
+- A copy has no API tokens and no answers to requests. It has the jobs as they were: the job that wrote the tape is still running in the copy on that tape.
+- For some minutes, a copy needs as much room in the data directory as the catalog. Writers do not wait for it, but the log grows meanwhile.
+- A rule that deletes a file in the backup folder needs a case in `TestDeletesOnlyItsOwn`.
+- Measured on an Apple M-series computer with 300,000 files, 85 MB: the copy takes 0.7 s and compressing it to 43 MB 0.3 s. While the copy was made, a write transaction took 0.3 ms in the middle and 19 ms at most, against 7 ms without a copy.
+
+Something else that runs every day, such as the scan of the NAS, uses `schedule.Daily` and `schedule.Wait` in the same way. See the package comment.
 
 ## Errors
 

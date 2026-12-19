@@ -4,6 +4,15 @@
 
 package gen
 
+type CatalogBackup struct {
+	ID       int64
+	Owner    string
+	Dir      string
+	LastAt   *int64
+	FailedAt *int64
+	Problem  string
+}
+
 type Collection struct {
 	ID          int64
 	Slug        string

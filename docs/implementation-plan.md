@@ -97,7 +97,8 @@ internal/
     migrations/*.sql           # named by UTC time, see AGENTS.md
     queries/*.sql              # sqlc input, one file per domain
     gen/                       # sqlc output, never edited
-  catalog/                     # files, versions, items, search, export/rebuild
+  catalog/                     # files, versions, items, search, rebuild
+    backup/                    # nightly backups, the copy for a tape
   collection/                  # Archive / Snapshot / Photos rules, item depth
   storage/                     # what is mounted under /storage, its speed, the folder tree
   scan/                        # walking the NAS, change detection, hashing
@@ -123,6 +124,7 @@ internal/
   paging/                      # cursors and pages for long lists
   idempotency/                 # answers to requests with an Idempotency-Key
   requestid/                   # connects a response with the log
+  schedule/                    # something that happens every day
   lab/                         # `tapeshelf lab`, the measurements for risks 1 to 4; deleted after them
   web/
     server.go  routes.go       # every route in one file

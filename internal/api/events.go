@@ -96,6 +96,9 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 	case events.DriveUpdated:
 		d, err := a.app.Drive(e.Drive)
 		return toDrive(d), err
+	case events.CatalogBackedUp:
+		s, err := a.app.Catalog(ctx)
+		return toCatalogStatus(s), err
 	}
 	return nil, nil
 }

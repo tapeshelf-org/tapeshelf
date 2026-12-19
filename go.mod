@@ -8,6 +8,7 @@ require (
 	github.com/boombuler/barcode v1.1.1
 	github.com/chromedp/cdproto v0.161.4
 	github.com/chromedp/chromedp v0.24.8
+	github.com/klauspost/compress v1.20.5
 	github.com/nicholas-fedor/shoutrrr v0.18.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/signintech/gopdf v0.39.1
