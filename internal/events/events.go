@@ -1,0 +1,47 @@
+package events
+
+// Event says that a resource changed. Its type says what happened, and its field
+// is the id of the resource as in the API. An event without a field is about
+// something that exists only once.
+type Event interface {
+	// Name is the name in the event streams, such as "job.updated".
+	Name() string
+}
+
+// These are the events of docs/api.md, "Event stream".
+type (
+	// JobUpdated means that the state or the step of a job changed.
+	JobUpdated struct{ Job int64 }
+	// JobProgress is published through a Progress, at most once a second.
+	JobProgress struct{ Job int64 }
+	// QueueChanged means that jobs were added, removed or moved.
+	QueueChanged struct{}
+	// DriveUpdated carries the serial number of the drive.
+	DriveUpdated struct{ Drive string }
+	// TapeUpdated carries the number of the tape, such as "T007".
+	TapeUpdated struct{ Tape string }
+	// CollectionUpdated carries the slug of the collection.
+	CollectionUpdated struct{ Collection string }
+	// ScanProgress is published through a Progress, at most once a second.
+	ScanProgress    struct{}
+	ScanDone        struct{}
+	ProblemOpened   struct{ Problem int64 }
+	ProblemResolved struct{ Problem int64 }
+	TripUpdated     struct{ Trip int64 }
+	CatalogBackedUp struct{}
+	SetupUpdated    struct{}
+)
+
+func (JobUpdated) Name() string        { return "job.updated" }
+func (JobProgress) Name() string       { return "job.progress" }
+func (QueueChanged) Name() string      { return "queue.changed" }
+func (DriveUpdated) Name() string      { return "drive.updated" }
+func (TapeUpdated) Name() string       { return "tape.updated" }
+func (CollectionUpdated) Name() string { return "collection.updated" }
+func (ScanProgress) Name() string      { return "scan.progress" }
+func (ScanDone) Name() string          { return "scan.done" }
+func (ProblemOpened) Name() string     { return "problem.opened" }
+func (ProblemResolved) Name() string   { return "problem.resolved" }
+func (TripUpdated) Name() string       { return "trip.updated" }
+func (CatalogBackedUp) Name() string   { return "catalog.backed_up" }
+func (SetupUpdated) Name() string      { return "setup.updated" }

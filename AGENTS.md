@@ -142,6 +142,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, server, signals); the subcommands `version` and `healthcheck` |
 | `internal/config` | `fields.go` declares every `TAPESHELF_*` variable and setting; the `Settings` structs, the checks and the `Secret` type |
 | `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
+| `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
@@ -176,7 +177,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/label` | one layout function that produces SVG and PDF |
 | `internal/notify` | notifications, quiet hours, weekly summary |
-| `internal/events` | in-process event bus |
 | `internal/app` | use cases: the only thing `web` and `api` call |
 | `internal/api` | `/api/v1` handlers, token authentication, `openapi.yaml` |
 | `internal/web/...` | `sse/`, and the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
@@ -242,6 +242,26 @@ drive.PowerOffAfter(5000)
 ```
 
 A change of the contract needs a check in `internal/tape/tapetest`, which also runs against real drives.
+
+## Events
+
+`internal/events` tells the event streams that something changed. An event has only the id of the resource; the subscriber loads the state.
+
+```go
+bus.Publish(events.DriveUpdated{Drive: "HU10427XJK"}) // after WriteTx returned, never inside it
+
+progress := events.NewProgress(bus, events.JobProgress{Job: 57}) // one for each run of a job or scan
+progress.Report()                                                // as often as you like
+progress.Done(events.JobUpdated{Job: 57})                        // the last event, sent at once
+
+sub := bus.Subscribe() // or bus.SubscribeAfter(lastEventID)
+defer sub.Close()
+for m := range sub.C { … } // m.ID, m.Event
+```
+
+- `C` is closed when a subscriber falls 256 events behind; `sub.Dropped()` then returns true. End the stream, so that the client connects again.
+- `SubscribeAfter` continues after the given id, or reports that it cannot: the id is too old or from before a restart. The client must then load its state again.
+- Events can be lost, also in a restart. What must not be missed, such as a notification or the next step of a job, is decided from the database; an event may only be the reason to look.
 
 ## Database
 
