@@ -226,6 +226,19 @@ type TreeNode struct {
     SizeBytes, Files *int64 // null until a scan has seen the folder
     Collection string; CollectionsInside []string
 }
+type ScanStatus struct {
+    State  string  // "idle" | "walking" | "reading"; idle: the rest is about the last scan
+    Result *string // "complete" | "incomplete" | "cancelled" | "interrupted" | "failed"; null while it runs
+    StartedAt, FinishedAt *time.Time
+    Found, ToRead, Read   Amount // {files, bytes}; to_read and read are for the state "reading"
+    ExpectedFiles *int64         // what the scan before has found; null if nobody knows
+    WaitsForJob   *int           // the job that has to end before the scan reads on
+    Changes struct{ New, Changed, Returned, Moved, Deleted int }
+    Problems []ScanProblem; MoreProblems int // {path, reason, message}; at most 100
+                                             // reason: unreachable|forbidden|missing|not_mounted|other_mount|empty|changed
+    Unread Amount     // files in collections that nobody has read yet
+    NextAt *time.Time // the next scan by itself; null if it is switched off
+}
 type Problem struct {
     ID int; Kind string // power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty
     Job *int; Tape string; Message string
@@ -257,6 +270,7 @@ type Settings struct {
     Numbering struct{ Prefix Setting[string]; Digits Setting[int]; CopyScheme Setting[string] } // "plus_100" | "next_free"
     Catalog   struct{ BackupDir Setting[string]; BackupKeep Setting[int]; KeepOwner, KeepMime, KeepXattrs Setting[bool] }
     Checks    struct{ EveryMonths Setting[int] }
+    Scan      struct{ At Setting[string] } // "03:00" | "off"
     Writing   struct{ BufferMB, StageBelowMBps Setting[int] } // buffer_mb, stage_below_mb_s
 }
 type NotificationSettings struct {
@@ -290,7 +304,8 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | GET `/storage/mounts` | mounts, kind, speed | → `[]Mount` | R | SetupStorage |
 | POST `/storage/mounts/check` | re-probe mounts | → `202` `[]Mount` | A | SetupStorage · Check again |
 | GET `/storage/tree?path=` | browse `/storage` | → `[]TreeNode` | R | SetupAddFolder |
-| GET `/scan`, POST `/scan` | scan status; start a scan | → `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
+| GET `/scan`, POST `/scan` | scan status; start a scan | `{include_cloud}` → `202` `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
+| POST `/scan/cancel` | end the scan that runs | → `202` `ScanStatus` | Q | none yet |
 | GET `/setup/suggestions` | suggested collections | → `[]Suggestion` | R | SetupSources |
 | POST, DELETE `/setup/suggestions/{id}/accept` | accept, or undo | → `Collection` | A | SetupSources · Add, Undo |
 | GET, PUT `/storage/exclusions` | folders left out on purpose; PUT replaces the whole list | `{paths}` → `{paths}` | R / M | SetupSources, Collections · Leave out |
@@ -340,6 +355,13 @@ What `docs/product.md`, "Collections", does not say:
 - **Delete** is refused with `409 conflict` when a tape has something, by the same rule as for the kind, and while a job of the collection has not ended.
 - **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in `docs/product.md`. `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files.
 - **`copy_places`** is always `[]` and cannot be anything else before there are places. `next_at` and `stats.volumes` are not there yet either: they are `null` and `0`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
+
+### Scans
+
+- **`POST /scan`** during a scan starts nothing twice and returns the one that runs. If that one waits for a job (`waits_for_job`), the new one takes its place. With `include_cloud`, another scan follows one that runs without it. The answer to a wrong path, a share that is gone or a folder without permission is not an error of the request: `problems` has it.
+- **Progress.** `found` grows while the state is `walking`, and `expected_files` is what the scan before has found, so "about 80%" is possible from the second scan on. `to_read` is exact as soon as the state is `reading`.
+- **`changes.moved`** counts files with a new path. They are also in `new` or `returned`, because the new path is.
+- **`result`.** With `incomplete`, everything that could be judged is recorded, and the rest of the catalog stays as it was. After `cancelled`, no file counts as deleted. A scan that the server has interrupted is repeated when it starts again, but only once.
 
 ### Items, files, search
 

@@ -1,0 +1,484 @@
+// Package scan keeps the picture that the catalog has of the NAS current.
+//
+// # What a scan does
+//
+//  1. It goes through the storage folder and compares the names, sizes and times of
+//     the files with the catalog, folder by folder. New files get into the catalog at
+//     once, without a hash. A file with the known size and time is not opened, and
+//     nothing is written for it.
+//  2. It reads the files that cannot be judged without their content: one with the
+//     known size and another time, and a new one that is as large as a missing one,
+//     because it can be the same file at another path.
+//  3. Now it knows which of the missing files were moved, and which are gone.
+//
+// Between two scans, the Scanner reads the other files that nobody has read yet. So
+// their hash is known when they are moved or turn out to be duplicates. A file that
+// goes to a tape before that gets its hash from there and is not read twice.
+//
+// # When a file counts as gone
+//
+// Only if its folder was read to the end, or is missing in a folder that was, and if
+// the file is still not there when everything else is done. And never
+//
+//   - on a share that does not answer, or that was mounted or unmounted during the
+//     scan;
+//   - where something else is mounted than when the files were last seen, unless it
+//     has at least half of them. A share that is not mounted leaves an ordinary
+//     folder behind, which can be empty or have files of its own;
+//   - if no file at all is left of what a folder of a collection has on a mount. That
+//     is what a share looks like whose server has lost its disk.
+//
+// In these cases the scan reports a Problem, and the files stay as they are.
+//
+// # What uses the disk
+//
+// One goroutine works on each disk, server or cloud mount, so one folder is listed or
+// one file is read at a time there. A spinning disk and a network become slower with
+// two, and a slow mount does not hold up the others. A file of a cloud mount is read
+// only if point 2 needs it, because every byte takes long and can cost money, and the
+// folders of one that is in no collection are listed only if the user asks for it.
+//
+// While a job uses files of the user, or the speed of a mount is measured, nothing is
+// read. A file that is being read then is read again from the beginning later. Listing
+// folders goes on, because a job can last for days. Only a scan that begins during a
+// measurement waits for its end, which takes some seconds for each mount.
+//
+// # Memory
+//
+// Nothing is kept for a file that has not changed. A scan holds the entries of one
+// folder for each disk, about 80 bytes and the name for each, and 8 to 16 bytes for
+// each file that is missing or that was only touched.
+package scan
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"path"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+)
+
+// Files is the storage folder. *storage.Folders is the only real one.
+type Files interface {
+	Places(ctx context.Context) ([]storage.Place, error)
+	ReadFolder(ctx context.Context, at storage.Place, folder string) ([]storage.Entry, error)
+	Missing(ctx context.Context, at storage.Place, folder string, names []string) ([]bool, error)
+	OpenFile(ctx context.Context, at storage.Place, file string) (*storage.OpenedFile, error)
+	Measuring() bool
+}
+
+// Config has what a Scanner needs.
+type Config struct {
+	Log     *slog.Logger
+	Bus     *events.Bus
+	Catalog *catalog.Catalog
+	// Layout returns the folders of all collections. *collection.Collections has it.
+	Layout func(context.Context) (collection.Layout, error)
+	Files  Files
+	Root   string // the storage folder, as the user knows it
+	// Nightly returns when to scan every day, or nil for never.
+	Nightly func(context.Context) (*schedule.Daily, error)
+	// Busy returns the number of a job that uses files of the user now, or 0.
+	Busy func(context.Context) (int64, error)
+}
+
+// Scanner runs one scan at a time. It is safe for concurrent use.
+type Scanner struct {
+	Config
+	record func(context.Context, catalog.Batch) (catalog.Changes, error)
+	wake   chan struct{}
+
+	mu       sync.Mutex
+	status   Status
+	options  Options
+	last     time.Time // when the last scan began, for the schedule
+	lastID   int64
+	next     *Options // a scan that follows the one that runs
+	stopped  error    // why the scan that runs has to end
+	stop     context.CancelCauseFunc
+	progress *events.Progress
+}
+
+// Options are what the user can choose for a scan.
+type Options struct {
+	// IncludeCloud also lists the cloud mounts that are in no collection.
+	IncludeCloud bool
+}
+
+// State says what the scanner does.
+type State string
+
+const (
+	Idle    State = "idle"
+	Walking State = "walking" // compares names, sizes and times
+	Reading State = "reading" // reads the files for which that is not enough
+)
+
+// Result says how a scan ended.
+type Result string
+
+const (
+	Complete Result = "complete"
+	// Incomplete means that a folder of a collection could not be judged; Problems
+	// say why.
+	Incomplete Result = "incomplete"
+	Cancelled  Result = "cancelled"
+	// Interrupted means that the server stopped, or that another scan has taken the
+	// place of one that waited for a job.
+	Interrupted Result = "interrupted"
+	Failed      Result = "failed" // the log says why
+)
+
+// Status is the scan that runs, or else the last one.
+type Status struct {
+	State State
+	// StartedAt is nil before the first scan. FinishedAt is nil while one runs, and
+	// for one that a restart has interrupted.
+	StartedAt, FinishedAt *time.Time
+	// WaitsForJob is the number of the job that has to end before the scan goes on
+	// with reading, or 0.
+	WaitsForJob int64
+	NextAt      *time.Time // the next scan by itself; nil if it is switched off
+	Report
+	// Unread are the files in collections that nobody has read yet, so that their hash
+	// is not known. They are read between the scans, except those of cloud mounts.
+	Unread catalog.Amount
+}
+
+// Report is what is stored about a scan.
+type Report struct {
+	Result Result `json:"result"` // "" while it runs
+	// Found is everything in the storage folder that was listed.
+	Found catalog.Amount `json:"found"`
+	// Expected is how many files the scan before found, or 0 if nobody knows.
+	Expected int64 `json:"expected"`
+	// ToRead has to be read to judge it, and Read is how much of that is done. ToRead
+	// is 0 until everything is listed.
+	ToRead  catalog.Amount  `json:"to_read"`
+	Read    catalog.Amount  `json:"read"`
+	Changes catalog.Changes `json:"changes"`
+	// Problems are the first hundred, those of collections first.
+	Problems     []Problem `json:"problems"`
+	MoreProblems int       `json:"more_problems"`
+}
+
+// Problem is something that the scan could not judge. The files that the catalog has
+// there stay as they are.
+type Problem struct {
+	Path    string `json:"path"` // absolute
+	Reason  Reason `json:"reason"`
+	Message string `json:"message"`
+}
+
+// Reason says what is wrong.
+type Reason string
+
+const (
+	Unreachable Reason = "unreachable" // it does not answer or cannot be read
+	Forbidden   Reason = "forbidden"
+	Missing     Reason = "missing"     // a folder of a collection does not exist
+	NotMounted  Reason = "not_mounted" // a share is not there
+	OtherMount  Reason = "other_mount"
+	Empty       Reason = "empty"
+	Changed     Reason = "changed" // it changed during the scan
+)
+
+const maxProblems = 100
+
+// New returns a Scanner. Run does the work.
+func New(c Config) *Scanner {
+	return &Scanner{
+		Config: c, record: c.Catalog.RecordScan, wake: make(chan struct{}, 1),
+		status: Status{State: Idle, Report: Report{Problems: []Problem{}}},
+	}
+}
+
+var (
+	errCancelled  = errors.New("the user has cancelled the scan")
+	errSuperseded = errors.New("another scan takes the place of the one that waited")
+)
+
+// Start begins a scan and returns at once. While one runs it starts nothing, unless
+// the one that runs would not do: one that waits for a job ends for the new one, and
+// after one without the cloud mounts another follows if they are asked for.
+func (s *Scanner) Start(ctx context.Context, o Options) (Status, error) {
+	s.mu.Lock()
+	switch {
+	case s.status.State == Idle:
+		s.begin(o)
+		s.notify()
+	case s.status.WaitsForJob != 0:
+		s.next = &Options{IncludeCloud: o.IncludeCloud || s.options.IncludeCloud}
+		s.end(errSuperseded)
+	case o.IncludeCloud && !s.options.IncludeCloud:
+		s.next = &o
+	}
+	s.mu.Unlock()
+	return s.Status(ctx)
+}
+
+// Cancel ends the scan that runs, which can take a moment. What it has recorded
+// stays. It does nothing if none runs.
+func (s *Scanner) Cancel(ctx context.Context) (Status, error) {
+	s.mu.Lock()
+	if s.status.State != Idle {
+		s.next = nil
+		s.end(errCancelled)
+	}
+	s.mu.Unlock()
+	return s.Status(ctx)
+}
+
+// Status returns the scan that runs, or else the last one.
+func (s *Scanner) Status(ctx context.Context) (Status, error) {
+	s.mu.Lock()
+	status, last := s.status, s.last
+	status.Problems = slices.Clone(status.Problems)
+	s.mu.Unlock()
+	nightly, err := s.Nightly(ctx)
+	if err != nil {
+		return Status{}, err
+	}
+	if nightly != nil {
+		now := time.Now()
+		at := nightly.Due(last, now)
+		if at.Before(now) {
+			at = now // it is late and begins soon
+		}
+		status.NextAt = &at
+	}
+	return status, nil
+}
+
+// begin needs s.mu. The status says at once that a scan runs.
+func (s *Scanner) begin(o Options) {
+	now := time.Now()
+	expected := s.status.Found.Files
+	if s.status.Result != Complete && s.status.Result != Incomplete {
+		expected = s.status.Expected
+	}
+	s.status = Status{
+		State: Walking, StartedAt: &now, Unread: s.status.Unread,
+		Report: Report{Expected: expected, Problems: []Problem{}},
+	}
+	s.options, s.last, s.stopped = o, now, nil
+	s.Bus.Publish(events.ScanProgress{})
+	s.progress = events.NewProgress(s.Bus, events.ScanProgress{})
+}
+
+// end needs s.mu.
+func (s *Scanner) end(why error) {
+	s.stopped = why
+	if s.stop != nil {
+		s.stop(why)
+	}
+}
+
+func (s *Scanner) notify() {
+	select {
+	case s.wake <- struct{}{}:
+	default: // Run will look anyway
+	}
+}
+
+// update changes the status of the scan that runs and tells the subscribers.
+func (s *Scanner) update(change func(*Status)) {
+	s.mu.Lock()
+	change(&s.status)
+	progress := s.progress
+	s.mu.Unlock()
+	if progress != nil {
+		progress.Report()
+	}
+}
+
+// Run scans every day and when Start asks for it, and reads files in between. It
+// returns soon after ctx has ended.
+func (s *Scanner) Run(ctx context.Context) {
+	if err := s.restore(ctx); err != nil {
+		if ctx.Err() == nil {
+			s.Log.ErrorContext(ctx, "cannot read what came of the last scan", "err", err)
+		}
+	}
+	for {
+		between, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			if err := s.readRest(between); err != nil && between.Err() == nil {
+				s.Log.ErrorContext(ctx, "cannot read the files that are new", "err", err)
+			}
+		}()
+		more := schedule.Wait(ctx, s.wake, func(now time.Time) time.Time { return s.due(ctx, now) })
+		stop()
+		<-done
+		if !more {
+			return
+		}
+		s.mu.Lock()
+		if s.status.State == Idle {
+			s.begin(Options{})
+		}
+		s.mu.Unlock()
+		for s.scan(ctx) {
+		}
+		if ctx.Err() != nil {
+			return
+		}
+	}
+}
+
+// due returns when the next scan begins by itself.
+func (s *Scanner) due(ctx context.Context, now time.Time) time.Time {
+	nightly, err := s.Nightly(ctx)
+	if err != nil || nightly == nil {
+		if err != nil && ctx.Err() == nil {
+			s.Log.ErrorContext(ctx, "cannot find out when to scan", "err", err)
+		}
+		return now.AddDate(1, 0, 0)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return nightly.Due(s.last, now)
+}
+
+// restore loads the last scan after a restart. One that the restart has interrupted
+// is repeated at once. If that was already the repetition, the scan may be what stops
+// the server, so the next one waits for the night.
+func (s *Scanner) restore(ctx context.Context) error {
+	scans, err := s.Catalog.LastScans(ctx, 2)
+	if err != nil || len(scans) == 0 {
+		return err
+	}
+	newest := scans[0]
+	report := Report{Problems: []Problem{}}
+	if newest.Result != "" {
+		if err := json.Unmarshal([]byte(newest.Result), &report); err != nil {
+			return fmt.Errorf("scan %d: %w", newest.ID, err)
+		}
+	}
+	again := false
+	if newest.FinishedAt == nil {
+		report.Result = Interrupted
+		again = len(scans) == 1 || scans[1].FinishedAt != nil
+		if len(scans) > 1 && scans[1].Result != "" {
+			var before Report
+			if err := json.Unmarshal([]byte(scans[1].Result), &before); err != nil {
+				return fmt.Errorf("scan %d: %w", scans[1].ID, err)
+			}
+			report.Expected = before.Found.Files
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastID = newest.ID
+	if s.status.State != Idle {
+		return nil // somebody was faster
+	}
+	s.status.StartedAt, s.status.FinishedAt, s.status.Report = &newest.StartedAt, newest.FinishedAt, report
+	if !again {
+		s.last = newest.StartedAt
+	}
+	return nil
+}
+
+// scan runs the scan that begin has prepared, and says whether another one has to
+// follow at once. The other one is prepared then.
+func (s *Scanner) scan(ctx context.Context) (again bool) {
+	scanCtx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	s.mu.Lock()
+	s.stop = stop
+	if s.stopped != nil {
+		stop(s.stopped)
+	}
+	options, started := s.options, *s.status.StartedAt
+	s.mu.Unlock()
+
+	id, err := s.Catalog.StartScan(context.WithoutCancel(ctx), started)
+	var r *run
+	var changed bool
+	if err == nil {
+		s.mu.Lock()
+		s.lastID = id
+		s.mu.Unlock()
+		r = newRun(s, id, started, options)
+		changed, err = r.do(scanCtx)
+	}
+	if ctx.Err() != nil {
+		return false // The server stops. The next process finds a scan without an end.
+	}
+	result := Complete
+	cause := context.Cause(scanCtx)
+	switch {
+	case errors.Is(cause, errCancelled):
+		result = Cancelled
+	case errors.Is(cause, errSuperseded):
+		result = Interrupted
+	case err != nil:
+		result = Failed
+		s.Log.ErrorContext(ctx, "the scan has failed", "err", err)
+	case r.incomplete():
+		result = Incomplete
+	}
+
+	finished := time.Now()
+	s.mu.Lock()
+	report := s.status.Report
+	s.mu.Unlock()
+	report.Result = result
+	if r != nil {
+		report.Problems, report.MoreProblems = r.problems.list()
+		if err := r.finish(ctx, finished, report); err != nil && ctx.Err() == nil {
+			s.Log.ErrorContext(ctx, "cannot record the end of the scan", "err", err)
+			report.Result = Failed
+		}
+	}
+	files, bytes, err := s.Catalog.CountUnread(ctx)
+	if err != nil && ctx.Err() == nil {
+		s.Log.ErrorContext(ctx, "cannot count the files that nobody has read", "err", err)
+	}
+	for _, p := range report.Problems {
+		s.Log.WarnContext(ctx, "the scan has a problem", "path", p.Path, "reason", p.Reason)
+	}
+	s.Log.InfoContext(ctx, "the scan has ended", "result", report.Result, "files", report.Found.Files, "took", finished.Sub(started).Round(time.Millisecond),
+		"new", report.Changes.New, "changed", report.Changes.Changed, "moved", report.Changes.Moved, "gone", report.Changes.Gone, "read", report.Read.Files)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stop = nil
+	s.status.State, s.status.FinishedAt, s.status.WaitsForJob, s.status.Report = Idle, &finished, 0, report
+	s.status.Unread = catalog.Amount{Files: files, Bytes: bytes}
+	s.progress.Done(events.ScanDone{})
+	s.progress = nil
+	// The folders of the collections have changed, so some were not looked at.
+	if s.next == nil && changed && result != Cancelled && report.Result != Failed {
+		s.next = &options
+	}
+	if s.next != nil {
+		s.begin(*s.next)
+		s.next = nil
+		return true
+	}
+	return false
+}
+
+// absolute returns a path as the user knows it.
+func (s *Scanner) absolute(p string) string { return path.Join(s.Root, p) }
+
+func join(folder, name string) string {
+	if folder == "" {
+		return name
+	}
+	return folder + "/" + name
+}

@@ -593,6 +593,68 @@ paths:
               schema: { type: array, items: { $ref: "#/components/schemas/Mount" } }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/scan:
+    get:
+      operationId: getScan
+      security: [{ token: [read] }]
+      summary: The scan that runs, or else the last one.
+      responses:
+        "200":
+          description: What it has found so far.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScanStatus" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: startScan
+      security: [{ token: [queue] }]
+      summary: Compares the files in the storage folder with the catalog.
+      description: |
+        The answer comes before the scan is done. `scan.progress` and `scan.done` in the
+        event stream say when there is something new. There is one scan at a time: a
+        request while one runs starts nothing twice. Only if the one that runs waits for
+        a job, the new one takes its place.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                include_cloud:
+                  type: boolean
+                  default: false
+                  description: |
+                    Also lists the cloud mounts that are in no collection. That can take long.
+                    If a scan without them runs, another one follows.
+      responses:
+        "202":
+          description: The scan that has begun, or the one that runs already.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScanStatus" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/scan/cancel:
+    post:
+      operationId: cancelScan
+      security: [{ token: [queue] }]
+      summary: Ends the scan that runs.
+      description: |
+        It ends a moment later. What it has found stays in the catalog, and no file counts
+        as deleted. Without a scan, nothing happens.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The scan as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScanStatus" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/storage/tree:
     get:
       operationId: storageTree
@@ -1150,7 +1212,7 @@ components:
 
     Settings:
       type: object
-      required: [version, access, notify, numbering, catalog, checks, writing]
+      required: [version, access, notify, numbering, catalog, checks, scan, writing]
       properties:
         version: { type: integer, description: "Starts at 1 and changes with every PATCH that changes something." }
         access:
@@ -1214,6 +1276,11 @@ components:
           required: [every_months]
           properties:
             every_months: { $ref: "#/components/schemas/NumberSetting" }
+        scan:
+          type: object
+          required: [at]
+          properties:
+            at: { $ref: "#/components/schemas/TextSetting" }
         writing:
           type: object
           required: [buffer_mb, stage_below_mb_s]
@@ -1304,6 +1371,14 @@ components:
           minProperties: 1
           properties:
             every_months: { type: [integer, "null"], minimum: 1, maximum: 120 }
+        scan:
+          type: object
+          minProperties: 1
+          properties:
+            at:
+              type: [string, "null"]
+              examples: ["03:00"]
+              description: When the storage folder is scanned every day, in the time zone of the server. `off` means never.
         writing:
           type: object
           minProperties: 1
@@ -1355,6 +1430,71 @@ components:
             last test.
         bytes_per_second: { type: [integer, "null"], description: null without a result. }
         measured_at: { type: [string, "null"], format: date-time, description: When the last test ended. }
+
+    ScanStatus:
+      type: object
+      required: [state, result, started_at, finished_at, found, expected_files, to_read, read, waits_for_job, changes, problems, more_problems, unread, next_at]
+      properties:
+        state:
+          type: string
+          enum: [idle, walking, reading]
+          description: |
+            While it is `walking`, a scan compares names, sizes and times. While it is
+            `reading`, it reads the files for which that is not enough. `idle` means that no
+            scan runs, and the other fields are those of the last one.
+        result:
+          type: [string, "null"]
+          enum: [complete, incomplete, cancelled, interrupted, failed, null]
+          description: |
+            `incomplete` means that something in a collection could not be judged; `problems`
+            says what. `interrupted` means that the server was stopped. null while a scan
+            runs, and before the first one.
+        started_at: { type: [string, "null"], format: date-time, description: null before the first scan. }
+        finished_at: { type: [string, "null"], format: date-time }
+        found: { $ref: "#/components/schemas/Amount" }
+        expected_files:
+          type: [integer, "null"]
+          description: How many files the scan before has found, as an estimate for this one. null if nobody knows.
+        to_read: { $ref: "#/components/schemas/Amount" }
+        read: { $ref: "#/components/schemas/Amount" }
+        waits_for_job:
+          type: [integer, "null"]
+          description: The number of the job that has to end before the scan reads on, because both would slow each other.
+        changes:
+          type: object
+          required: [new, changed, returned, moved, deleted]
+          properties:
+            new: { type: integer }
+            changed: { type: integer, description: Files with another content. }
+            returned: { type: integer, description: Files that were gone and are back as they were. }
+            moved: { type: integer, description: "Files that have another path now. They are also in `new` or `returned`, for that path." }
+            deleted: { type: integer }
+        problems:
+          type: array
+          description: What could not be judged, at most 100. The files there stay in the catalog as they were.
+          items:
+            type: object
+            required: [path, reason, message]
+            properties:
+              path: { type: string, examples: [/storage/games] }
+              reason:
+                type: string
+                enum: [unreachable, forbidden, missing, not_mounted, other_mount, empty, changed]
+              message: { type: string, description: A sentence that can be shown. }
+        more_problems: { type: integer, description: How many problems are not in the list. }
+        unread:
+          description: |
+            Files in collections that nobody has read yet, so that a rename of them is not
+            recognised. They are read between the scans, except those of cloud mounts.
+          $ref: "#/components/schemas/Amount"
+        next_at: { type: [string, "null"], format: date-time, description: The next scan by itself. null if it is switched off. }
+
+    Amount:
+      type: object
+      required: [files, bytes]
+      properties:
+        files: { type: integer }
+        bytes: { type: integer, format: int64 }
 
     TreeNode:
       type: object

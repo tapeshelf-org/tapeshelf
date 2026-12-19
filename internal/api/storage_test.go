@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,10 +45,19 @@ func newStorageClient(t *testing.T, root string) (*client, *events.Bus) {
 	a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus}), app.Versions{})
 	folders := storage.New(storage.Config{Root: root, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus})
 	a.UseStorage(folders, current.Get)
-	a.UseCollections(collection.New(st, bus, folders))
+	collections := collection.New(st, bus, folders)
+	a.UseCollections(collections)
+	scanner := newScanner(log, st, bus, collections, folders, root)
+	a.UseScanner(scanner)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { folders.Run(ctx); close(done) }()
+	go func() {
+		defer close(done)
+		var both sync.WaitGroup
+		both.Go(func() { folders.Run(ctx) })
+		both.Go(func() { scanner.Run(ctx) })
+		both.Wait()
+	}()
 	t.Cleanup(func() { cancel(); <-done })
 	c.api = New(log, a, bus)
 	return c, bus

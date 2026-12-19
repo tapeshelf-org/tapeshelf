@@ -173,6 +173,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when something is on tape. It has no tables. See "Who a folder belongs to" |
+| `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/tape/ltfs` | runs the LTFS programs: format, mount, sync, check, repair. Its package comment says what can change a tape |
 | `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
@@ -204,7 +205,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | --- | --- |
 | `internal/catalog` | also search and rebuild |
 | `internal/collection` | also which files are an item |
-| `internal/scan` | walking the NAS, change detection, hashing |
 | `internal/plan` | packing items into volumes, thresholds (pure functions) |
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
@@ -496,12 +496,14 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings` and `add_collection_color`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color` and `add_scan_results`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
 | `collections`, `folders`, `scans` | a collection, a folder of the NAS that belongs to it, a run of the scanner |
 | `exclusions` | a folder that is left out on purpose |
+| `scanned_mounts` | what was mounted at a path when its files were last seen |
+| `folder_stats` | the totals of a folder near the top of the storage folder, in a collection or not |
 | `dirs` | a directory. Each collection has its own tree, whose root stands for the storage directory |
 | `items` | what stays together on one tape: a directory or a single file |
 | `files` | a path, with its current version |
@@ -527,6 +529,16 @@ The tables are in the migrations `add_catalog`, `add_collection_settings` and `a
 `docs/product.md`, "Folders", has the rule: the nearest folder above a file decides, whether it belongs to a collection or is left out. `nearest` in `internal/collection/folders.go` is its only implementation. After any change of folders or exclusions, `leave` applies it to the files that the catalog has. The collection that a folder goes to gets the files with the next scan.
 
 The settings of a kind are one JSON value in `collections.settings`, because only `internal/collection` looks into it. A new setting needs a field and a default in `settings.go`, and no migration. Read them through `Collections.Get`, never from the column.
+
+### Scans
+
+`main.go` creates one `scan.Scanner`, and `app` has `Scan`, `StartScan` and `CancelScan`.
+
+- **What follows a scan** subscribes to `events.ScanDone`. `scan_id` of a file is the scan that found its last change, so `files.scan_id = scans.id` finds what is new, changed, back or gone. Files of which only the hash was filled in later do not count.
+- **Folders outside of collections** have no files in the catalog. `catalog.FolderStats` has their totals by age, size and extension, down to the third level. Suggestions are made from that.
+- **The hash of a new file** can be missing for a while (`File.SHA256` is nil), and on a cloud mount for good. Whoever reads the file anyway records its hash: `RecordWritten` does.
+- **The disk belongs to jobs.** The scanner asks `App.JobWithFiles` every two seconds, so a job need not tell it anything.
+- **Never record what a long walk has found without `Batch.Belongs`.** The user can change the folders of a collection meanwhile.
 
 ### Size
 

@@ -125,6 +125,17 @@ func timeOfDay(s string) (string, error) {
 	return t.Format("15:04"), nil
 }
 
+func timeOfDayOrOff(s string) (string, error) {
+	if s == Off {
+		return s, nil
+	}
+	at, err := timeOfDay(s)
+	if err != nil {
+		return "", errors.New("must be a time of day, such as 03:00, or off")
+	}
+	return at, nil
+}
+
 func capitalLetters(low, high int) func(string) (string, error) {
 	return func(s string) (string, error) {
 		if len(s) < low || len(s) > high || strings.Trim(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {

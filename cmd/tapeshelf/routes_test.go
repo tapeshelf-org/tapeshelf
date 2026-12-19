@@ -43,6 +43,8 @@ const simulated = "a person does this with a real drive, so it exists only with 
 
 const demoOnly = "it belongs to the demo of the component catalogue"
 
+const noScans = "the Set up screen of the sources is not built yet"
+
 const noCollections = "the Collections screen is not built yet"
 
 var accepted = exceptions{
@@ -69,6 +71,8 @@ var accepted = exceptions{
 		"POST /api/v1/collections/{id}/folders":         noCollections,
 		"DELETE /api/v1/collections/{id}/folders/{fid}": noCollections,
 		"POST /api/v1/collections/{id}/stop":            noCollections,
+		"POST /api/v1/scan":                             noScans,
+		"POST /api/v1/scan/cancel":                      noScans,
 		"POST /api/v1/storage/mounts/check":             "the storage step of the setup is not built yet",
 		"POST /api/v1/settings/notifications/test":      "the Settings › Notifications screen is not built yet",
 

@@ -125,6 +125,5 @@ func (a *App) describeStorage(ctx context.Context, mounts []storage.Mount) (Stor
 // StorageTree returns the folders directly in a folder under the storage folder, or
 // in the storage folder itself if the path is empty.
 func (a *App) StorageTree(ctx context.Context, path string) ([]storage.Node, error) {
-	// There are no scans yet. The scanner (tapeshelf-kys.4) adds the totals.
 	return a.storage.folders.Tree(ctx, path, a.collections.Known)
 }

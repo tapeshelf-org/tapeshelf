@@ -274,6 +274,24 @@ func (q *Queries) ContentIsRecorded(ctx context.Context, content *int64) (int64,
 	return recorded, err
 }
 
+const countUnreadFiles = `-- name: CountUnreadFiles :one
+SELECT count(*) AS files, CAST(coalesce(sum(size), 0) AS INTEGER) AS bytes FROM files
+WHERE content_id IS NULL AND nas = 0 AND dir_id > 0
+`
+
+type CountUnreadFilesRow struct {
+	Files int64
+	Bytes int64
+}
+
+// The condition on dir_id is always true. It makes SQLite search the index.
+func (q *Queries) CountUnreadFiles(ctx context.Context) (CountUnreadFilesRow, error) {
+	row := q.db.QueryRowContext(ctx, countUnreadFiles)
+	var i CountUnreadFilesRow
+	err := row.Scan(&i.Files, &i.Bytes)
+	return i, err
+}
+
 const deleteCollection = `-- name: DeleteCollection :exec
 DELETE FROM collections WHERE id = ?
 `
@@ -368,6 +386,20 @@ func (q *Queries) DeleteFolder(ctx context.Context, id int64) error {
 	return err
 }
 
+const deleteFolderStats = `-- name: DeleteFolderStats :exec
+DELETE FROM folder_stats WHERE parent = ? AND name = ?
+`
+
+type DeleteFolderStatsParams struct {
+	Parent string
+	Name   string
+}
+
+func (q *Queries) DeleteFolderStats(ctx context.Context, arg DeleteFolderStatsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteFolderStats, arg.Parent, arg.Name)
+	return err
+}
+
 const deleteItemsIn = `-- name: DeleteItemsIn :exec
 DELETE FROM items WHERE dir_id IN (/*SLICE:dirs*/?)
 `
@@ -430,6 +462,15 @@ type DeletePastVersionParams struct {
 
 func (q *Queries) DeletePastVersion(ctx context.Context, arg DeletePastVersionParams) error {
 	_, err := q.db.ExecContext(ctx, deletePastVersion, arg.FileID, arg.N)
+	return err
+}
+
+const deleteScannedMount = `-- name: DeleteScannedMount :exec
+DELETE FROM scanned_mounts WHERE path = ?
+`
+
+func (q *Queries) DeleteScannedMount(ctx context.Context, path string) error {
+	_, err := q.db.ExecContext(ctx, deleteScannedMount, path)
 	return err
 }
 
@@ -1369,6 +1410,51 @@ func (q *Queries) ListFilesByID(ctx context.Context, ids []int64) ([]ListFilesBy
 	return items, nil
 }
 
+const listFilesNowWithContent = `-- name: ListFilesNowWithContent :many
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.content_id = ? ORDER BY f.id
+`
+
+type ListFilesNowWithContentRow struct {
+	File         File
+	CollectionID int64
+}
+
+func (q *Queries) ListFilesNowWithContent(ctx context.Context, contentID *int64) ([]ListFilesNowWithContentRow, error) {
+	rows, err := q.db.QueryContext(ctx, listFilesNowWithContent, contentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFilesNowWithContentRow
+	for rows.Next() {
+		var i ListFilesNowWithContentRow
+		if err := rows.Scan(
+			&i.File.ID,
+			&i.File.DirID,
+			&i.File.Name,
+			&i.File.ItemID,
+			&i.File.Nas,
+			&i.File.N,
+			&i.File.Size,
+			&i.File.Mtime,
+			&i.File.ContentID,
+			&i.File.MovedTo,
+			&i.File.ScanID,
+			&i.CollectionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFilesWithContent = `-- name: ListFilesWithContent :many
 SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
 WHERE f.id IN (
@@ -1427,6 +1513,80 @@ func (q *Queries) ListFilesWithContent(ctx context.Context, arg ListFilesWithCon
 	return items, nil
 }
 
+const listFolderStats = `-- name: ListFolderStats :many
+SELECT folder_stats.parent, folder_stats.name, folder_stats.scan_id, folder_stats.files, folder_stats.bytes, folder_stats.details, scans.started_at FROM folder_stats JOIN scans ON scans.id = folder_stats.scan_id
+ORDER BY folder_stats.parent, folder_stats.name
+`
+
+type ListFolderStatsRow struct {
+	FolderStat FolderStat
+	StartedAt  int64
+}
+
+func (q *Queries) ListFolderStats(ctx context.Context) ([]ListFolderStatsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listFolderStats)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFolderStatsRow
+	for rows.Next() {
+		var i ListFolderStatsRow
+		if err := rows.Scan(
+			&i.FolderStat.Parent,
+			&i.FolderStat.Name,
+			&i.FolderStat.ScanID,
+			&i.FolderStat.Files,
+			&i.FolderStat.Bytes,
+			&i.FolderStat.Details,
+			&i.StartedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFolderStatsIn = `-- name: ListFolderStatsIn :many
+SELECT name, files, bytes FROM folder_stats WHERE parent = ? AND name <> ''
+`
+
+type ListFolderStatsInRow struct {
+	Name  string
+	Files int64
+	Bytes int64
+}
+
+func (q *Queries) ListFolderStatsIn(ctx context.Context, parent string) ([]ListFolderStatsInRow, error) {
+	rows, err := q.db.QueryContext(ctx, listFolderStatsIn, parent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFolderStatsInRow
+	for rows.Next() {
+		var i ListFolderStatsInRow
+		if err := rows.Scan(&i.Name, &i.Files, &i.Bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFolders = `-- name: ListFolders :many
 SELECT f.id, f.collection_id, f.path, f.include_subfolders, f.scan_id, s.started_at AS scanned_at
 FROM folders f LEFT JOIN scans s ON s.id = f.scan_id
@@ -1458,6 +1618,88 @@ func (q *Queries) ListFolders(ctx context.Context, collectionID int64) ([]ListFo
 			&i.IncludeSubfolders,
 			&i.ScanID,
 			&i.ScannedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKnownFiles = `-- name: ListKnownFiles :many
+SELECT id, name, nas, size, mtime, content_id FROM files WHERE dir_id = ?1 AND name > ?2 ORDER BY name LIMIT ?3
+`
+
+type ListKnownFilesParams struct {
+	Dir   int64
+	After string
+	Count int64
+}
+
+type ListKnownFilesRow struct {
+	ID        int64
+	Name      string
+	Nas       int64
+	Size      int64
+	Mtime     int64
+	ContentID *int64
+}
+
+// What a scan compares with a folder on the NAS.
+func (q *Queries) ListKnownFiles(ctx context.Context, arg ListKnownFilesParams) ([]ListKnownFilesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listKnownFiles, arg.Dir, arg.After, arg.Count)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListKnownFilesRow
+	for rows.Next() {
+		var i ListKnownFilesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Nas,
+			&i.Size,
+			&i.Mtime,
+			&i.ContentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLastScans = `-- name: ListLastScans :many
+SELECT id, started_at, finished_at, result FROM scans ORDER BY id DESC LIMIT ?
+`
+
+func (q *Queries) ListLastScans(ctx context.Context, limit int64) ([]Scan, error) {
+	rows, err := q.db.QueryContext(ctx, listLastScans, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Scan
+	for rows.Next() {
+		var i Scan
+		if err := rows.Scan(
+			&i.ID,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.Result,
 		); err != nil {
 			return nil, err
 		}
@@ -1577,6 +1819,105 @@ func (q *Queries) ListPastVersions(ctx context.Context, files []int64) ([]PastVe
 	return items, nil
 }
 
+const listScannedMounts = `-- name: ListScannedMounts :many
+SELECT path, identity FROM scanned_mounts ORDER BY path
+`
+
+func (q *Queries) ListScannedMounts(ctx context.Context) ([]ScannedMount, error) {
+	rows, err := q.db.QueryContext(ctx, listScannedMounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScannedMount
+	for rows.Next() {
+		var i ScannedMount
+		if err := rows.Scan(&i.Path, &i.Identity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubdirTotals = `-- name: ListSubdirTotals :many
+SELECT name, files, bytes, gone_files FROM dirs WHERE parent_id = ?
+`
+
+type ListSubdirTotalsRow struct {
+	Name      string
+	Files     int64
+	Bytes     int64
+	GoneFiles int64
+}
+
+func (q *Queries) ListSubdirTotals(ctx context.Context, parentID *int64) ([]ListSubdirTotalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSubdirTotals, parentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSubdirTotalsRow
+	for rows.Next() {
+		var i ListSubdirTotalsRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Files,
+			&i.Bytes,
+			&i.GoneFiles,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubdirs = `-- name: ListSubdirs :many
+SELECT id, name, files FROM dirs WHERE parent_id = ? ORDER BY name
+`
+
+type ListSubdirsRow struct {
+	ID    int64
+	Name  string
+	Files int64
+}
+
+func (q *Queries) ListSubdirs(ctx context.Context, parentID *int64) ([]ListSubdirsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSubdirs, parentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSubdirsRow
+	for rows.Next() {
+		var i ListSubdirsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Files); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTapeFiles = `-- name: ListTapeFiles :many
 SELECT id, tape_id, "partition", start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at, verified_at, readable FROM tape_files
 WHERE tape_id = ?1 AND (partition <> ?2 OR start_block >= ?3) AND id <> ?4
@@ -1623,6 +1964,61 @@ func (q *Queries) ListTapeFiles(ctx context.Context, arg ListTapeFilesParams) ([
 			&i.WrittenAt,
 			&i.VerifiedAt,
 			&i.Readable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnreadFiles = `-- name: ListUnreadFiles :many
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
+WHERE f.content_id IS NULL AND f.nas = 0 AND f.dir_id >= ?1 AND (f.dir_id, f.id) > (?1, ?2)
+ORDER BY f.dir_id, f.id LIMIT ?3
+`
+
+type ListUnreadFilesParams struct {
+	Dir   int64
+	ID    int64
+	Count int64
+}
+
+type ListUnreadFilesRow struct {
+	File         File
+	CollectionID int64
+}
+
+// The order is that of the folders as they were found, so a disk reads what lies
+// together.
+func (q *Queries) ListUnreadFiles(ctx context.Context, arg ListUnreadFilesParams) ([]ListUnreadFilesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUnreadFiles, arg.Dir, arg.ID, arg.Count)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnreadFilesRow
+	for rows.Next() {
+		var i ListUnreadFilesRow
+		if err := rows.Scan(
+			&i.File.ID,
+			&i.File.DirID,
+			&i.File.Name,
+			&i.File.ItemID,
+			&i.File.Nas,
+			&i.File.N,
+			&i.File.Size,
+			&i.File.Mtime,
+			&i.File.ContentID,
+			&i.File.MovedTo,
+			&i.File.ScanID,
+			&i.CollectionID,
 		); err != nil {
 			return nil, err
 		}
@@ -1878,6 +2274,61 @@ type SetFolderScanParams struct {
 
 func (q *Queries) SetFolderScan(ctx context.Context, arg SetFolderScanParams) error {
 	_, err := q.db.ExecContext(ctx, setFolderScan, arg.ScanID, arg.ID)
+	return err
+}
+
+const setFolderStats = `-- name: SetFolderStats :exec
+INSERT INTO folder_stats (parent, name, scan_id, files, bytes, details) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (parent, name) DO UPDATE SET
+    scan_id = excluded.scan_id, files = excluded.files, bytes = excluded.bytes, details = excluded.details
+`
+
+type SetFolderStatsParams struct {
+	Parent  string
+	Name    string
+	ScanID  int64
+	Files   int64
+	Bytes   int64
+	Details string
+}
+
+func (q *Queries) SetFolderStats(ctx context.Context, arg SetFolderStatsParams) error {
+	_, err := q.db.ExecContext(ctx, setFolderStats,
+		arg.Parent,
+		arg.Name,
+		arg.ScanID,
+		arg.Files,
+		arg.Bytes,
+		arg.Details,
+	)
+	return err
+}
+
+const setScanResult = `-- name: SetScanResult :exec
+UPDATE scans SET result = ? WHERE id = ?
+`
+
+type SetScanResultParams struct {
+	Result *string
+	ID     int64
+}
+
+func (q *Queries) SetScanResult(ctx context.Context, arg SetScanResultParams) error {
+	_, err := q.db.ExecContext(ctx, setScanResult, arg.Result, arg.ID)
+	return err
+}
+
+const setScannedMount = `-- name: SetScannedMount :exec
+INSERT INTO scanned_mounts (path, identity) VALUES (?, ?) ON CONFLICT (path) DO UPDATE SET identity = excluded.identity
+`
+
+type SetScannedMountParams struct {
+	Path     string
+	Identity string
+}
+
+func (q *Queries) SetScannedMount(ctx context.Context, arg SetScannedMountParams) error {
+	_, err := q.db.ExecContext(ctx, setScannedMount, arg.Path, arg.Identity)
 	return err
 }
 

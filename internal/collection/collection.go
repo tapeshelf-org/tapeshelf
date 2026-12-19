@@ -292,22 +292,20 @@ func (c *Collections) publish(slugs ...string) {
 
 // state is everything that the rules depend on, as it is in one transaction.
 type state struct {
-	ctx      context.Context
-	q        *gen.Queries
-	tx       catalog.Tx
-	storage  string // the storage folder
-	rows     []catalog.Collection
-	sources  []catalog.Source
-	excluded []string
-	changed  []string // slugs of other collections that lost files
+	Layout
+	ctx     context.Context
+	q       *gen.Queries
+	tx      catalog.Tx
+	storage string // the storage folder
+	rows    []catalog.Collection
+	changed []string // slugs of other collections that lost files
 }
 
 func (c *Collections) load(ctx context.Context, q *gen.Queries) (*state, error) {
 	s := &state{ctx: ctx, q: q, tx: catalog.In(ctx, q), storage: c.folders.Root}
-	var errs [3]error
+	var errs [2]error
 	s.rows, errs[0] = s.tx.Collections()
-	s.sources, errs[1] = s.tx.Sources()
-	s.excluded, errs[2] = s.tx.Exclusions()
+	s.Layout, errs[1] = layoutIn(s.tx)
 	return s, errors.Join(errs[:]...)
 }
 

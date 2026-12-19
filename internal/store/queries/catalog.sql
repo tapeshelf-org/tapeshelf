@@ -295,3 +295,58 @@ SELECT * FROM tape_files WHERE content_id IN (sqlc.slice(contents));
 -- name: ListPackLocations :many
 SELECT sqlc.embed(t), m.offset, m.content_id, m.file_id FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id
 WHERE m.content_id IN (sqlc.slice(contents));
+
+-- What a scan compares with a folder on the NAS.
+-- name: ListKnownFiles :many
+SELECT id, name, nas, size, mtime, content_id FROM files WHERE dir_id = @dir AND name > @after ORDER BY name LIMIT @count;
+
+-- name: ListSubdirs :many
+SELECT id, name, files FROM dirs WHERE parent_id = ? ORDER BY name;
+
+-- name: ListSubdirTotals :many
+SELECT name, files, bytes, gone_files FROM dirs WHERE parent_id = ?;
+
+-- The order is that of the folders as they were found, so a disk reads what lies
+-- together.
+-- name: ListUnreadFiles :many
+SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
+WHERE f.content_id IS NULL AND f.nas = 0 AND f.dir_id >= @dir AND (f.dir_id, f.id) > (@dir, @id)
+ORDER BY f.dir_id, f.id LIMIT @count;
+
+-- The condition on dir_id is always true. It makes SQLite search the index.
+-- name: CountUnreadFiles :one
+SELECT count(*) AS files, CAST(coalesce(sum(size), 0) AS INTEGER) AS bytes FROM files
+WHERE content_id IS NULL AND nas = 0 AND dir_id > 0;
+
+-- name: ListFilesNowWithContent :many
+SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.content_id = ? ORDER BY f.id;
+
+-- name: ListLastScans :many
+SELECT * FROM scans ORDER BY id DESC LIMIT ?;
+
+-- name: SetScanResult :exec
+UPDATE scans SET result = ? WHERE id = ?;
+
+-- name: ListScannedMounts :many
+SELECT * FROM scanned_mounts ORDER BY path;
+
+-- name: SetScannedMount :exec
+INSERT INTO scanned_mounts (path, identity) VALUES (?, ?) ON CONFLICT (path) DO UPDATE SET identity = excluded.identity;
+
+-- name: DeleteScannedMount :exec
+DELETE FROM scanned_mounts WHERE path = ?;
+
+-- name: ListFolderStats :many
+SELECT sqlc.embed(folder_stats), scans.started_at FROM folder_stats JOIN scans ON scans.id = folder_stats.scan_id
+ORDER BY folder_stats.parent, folder_stats.name;
+
+-- name: ListFolderStatsIn :many
+SELECT name, files, bytes FROM folder_stats WHERE parent = ? AND name <> '';
+
+-- name: SetFolderStats :exec
+INSERT INTO folder_stats (parent, name, scan_id, files, bytes, details) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (parent, name) DO UPDATE SET
+    scan_id = excluded.scan_id, files = excluded.files, bytes = excluded.bytes, details = excluded.details;
+
+-- name: DeleteFolderStats :exec
+DELETE FROM folder_stats WHERE parent = ? AND name = ?;

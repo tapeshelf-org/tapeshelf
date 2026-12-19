@@ -29,6 +29,9 @@ var inCopies = map[string]string{
 	"packs": "the catalog", "pack_members": "the catalog", "tape_files": "the catalog", "dir_tapes": "the catalog",
 	"exclusions":    "a recovered catalog must not archive folders that the user has left out on purpose",
 	"total_changes": "it is always empty",
+
+	"scanned_mounts": "without them, the first scan after a recovery would take the empty folder of a share that is not mounted for its files",
+	"folder_stats":   "they belong to the scans, and are at most 20,000 rows",
 }
 
 func TestCopyDecidesAboutEveryTable(t *testing.T) {

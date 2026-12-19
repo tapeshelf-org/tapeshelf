@@ -80,3 +80,14 @@ func guarded[T any](ctx context.Context, g *guard, key string, limit time.Durati
 		return nothing, context.Cause(ctx)
 	}
 }
+
+// returned is closed when the call with a key that runs now has returned. It is nil
+// if there is none.
+func (g *guard) returned(key string) <-chan struct{} {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if r := g.runs[key]; r != nil {
+		return r.done
+	}
+	return nil
+}

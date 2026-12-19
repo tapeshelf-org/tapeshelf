@@ -197,10 +197,10 @@ func (s *state) add(row catalog.Collection, path string, includeSubfolders bool)
 }
 
 // at returns the folder of a collection with exactly this path, or nil.
-func (s *state) at(path string) *catalog.Source {
-	for i := range s.sources {
-		if s.sources[i].Path == path {
-			return &s.sources[i]
+func (l *Layout) at(path string) *catalog.Source {
+	for i := range l.sources {
+		if l.sources[i].Path == path {
+			return &l.sources[i]
 		}
 	}
 	return nil
@@ -209,24 +209,24 @@ func (s *state) at(path string) *catalog.Source {
 // nearest returns the folder to which the files directly in path belong, or nil:
 // path itself, or the nearest folder above with its subfolders. An exclusion in
 // between ends the search.
-func (s *state) nearest(path string) *catalog.Source {
-	if f := s.at(path); f != nil {
+func (l *Layout) nearest(path string) *catalog.Source {
+	if f := l.at(path); f != nil {
 		return f
 	}
-	if slices.Contains(s.excluded, path) {
+	if slices.Contains(l.excluded, path) {
 		return nil
 	}
-	return s.above(path)
+	return l.above(path)
 }
 
 // above is nearest without path itself.
-func (s *state) above(path string) *catalog.Source {
+func (l *Layout) above(path string) *catalog.Source {
 	for i := strings.LastIndexByte(path, '/'); i > 0; i = strings.LastIndexByte(path, '/') {
 		path = path[:i]
-		if f := s.at(path); f != nil && f.IncludeSubfolders {
+		if f := l.at(path); f != nil && f.IncludeSubfolders {
 			return f
 		}
-		if slices.Contains(s.excluded, path) {
+		if slices.Contains(l.excluded, path) {
 			return nil
 		}
 	}
@@ -320,7 +320,7 @@ func (c *Collections) withKinds(ctx context.Context, folders []Folder) error {
 	return err
 }
 
-// Known is a storage.Known. It does not know the totals.
+// Known is a storage.Known.
 func (c *Collections) Known(ctx context.Context, folder string, names []string) (map[string]storage.Facts, error) {
 	known := make(map[string]storage.Facts, len(names))
 	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
@@ -328,9 +328,20 @@ func (c *Collections) Known(ctx context.Context, folder string, names []string) 
 		if err != nil {
 			return err
 		}
+		var owner int64
+		if f := s.nearest(folder); f != nil {
+			owner = f.Collection
+		}
+		amounts, err := s.tx.FolderAmounts(folder, owner)
+		if err != nil {
+			return err
+		}
 		for _, name := range names {
 			path := strings.TrimPrefix(folder+"/"+name, "/")
 			var facts storage.Facts
+			if a, ok := amounts[name]; ok {
+				facts.Totals = &storage.Totals{Bytes: a.Bytes, Files: a.Files}
+			}
 			if f := s.nearest(path); f != nil {
 				facts.Collection = s.row(f.Collection).Slug
 			}

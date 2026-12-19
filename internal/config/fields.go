@@ -66,6 +66,9 @@ func (c *Config) settingsFields() []field {
 
 		number("checks.every_months", "TAPESHELF_CHECK_EVERY_MONTHS", &s.Checks.EveryMonths, 12, 1, 120),
 
+		// An hour before the backup of the catalog, which then has the changes.
+		text("scan.at", "TAPESHELF_SCAN_AT", &s.Scan.At, "03:00", timeOfDayOrOff),
+
 		// Both defaults are provisional until the hardware runs; see the issue
 		// tapeshelf-ebk.9. 47 MB/s is the lowest speed of an LTO-5 drive.
 		number("writing.buffer_mb", "TAPESHELF_BUFFER_MB", &s.Writing.BufferMB, 2000, 64, 64000),

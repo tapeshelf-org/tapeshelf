@@ -57,6 +57,8 @@ type Source struct {
 	// in it that is present was seen at that time or later. It is nil before the
 	// first one.
 	ScannedAt *time.Time
+	// Scan is the number of that scan, or 0.
+	Scan int64
 }
 
 // Sources returns the folders of a collection.
@@ -74,7 +76,8 @@ func (c *Catalog) Sources(ctx context.Context, collection int64) ([]Source, erro
 
 func toSource(r gen.ListFoldersRow) Source {
 	return Source{
-		ID: r.ID, Collection: r.CollectionID, Path: r.Path, IncludeSubfolders: r.IncludeSubfolders != 0, ScannedAt: unixOrNil(r.ScannedAt),
+		ID: r.ID, Collection: r.CollectionID, Path: r.Path, IncludeSubfolders: r.IncludeSubfolders != 0,
+		ScannedAt: unixOrNil(r.ScannedAt), Scan: value(r.ScanID),
 	}
 }
 

@@ -35,16 +35,22 @@ type Batch struct {
 	// Gone are files that are not on the NAS any more. One that was moved belongs
 	// into MovedFrom.
 	Gone []int64
+	// Belongs is called in the transaction. It returns a function that says whether the
+	// files directly in a folder belong to the collection now; collection.Owns makes
+	// one. A scan takes long, and the user can change the folders meanwhile. So with
+	// it, RecordScan leaves out what does not belong there any more, and what has
+	// changed in the catalog since the scan looked. Without it, everything is recorded.
+	Belongs func(Tx) (func(folder string) bool, error)
 }
 
 // Changes count what a batch changed.
 type Changes struct {
-	New       int
-	Changed   int // has another content, and so a new version if a tape has the old one
-	Returned  int // was gone or Left and is back with the content it had
-	Moved     int // counts the new path, also in New, Changed or Returned
-	Gone      int
-	Unchanged int
+	New       int `json:"new"`
+	Changed   int `json:"changed"`  // has another content, and so a new version if a tape has the old one
+	Returned  int `json:"returned"` // was gone or Left and is back with the content it had
+	Moved     int `json:"moved"`    // counts the new path, also in New, Changed or Returned
+	Gone      int `json:"gone"`
+	Unchanged int `json:"-"`
 }
 
 // StartScan records that a scan has begun and returns its number.
@@ -81,7 +87,17 @@ func (c *Catalog) RecordScan(ctx context.Context, batch Batch) (Changes, error) 
 	err := c.store.WriteTx(ctx, func(q *gen.Queries) error {
 		changes = Changes{}
 		s := scanWriter{ctx: ctx, q: q, batch: batch, dirs: map[string]int64{}, items: map[string]int64{}, changes: &changes}
+		belongs := func(string) bool { return true }
+		if batch.Belongs != nil {
+			var err error
+			if belongs, err = batch.Belongs(In(ctx, q)); err != nil {
+				return err
+			}
+		}
 		for _, f := range batch.Found {
+			if folder, _ := split(f.Path); !belongs(folder) {
+				continue
+			}
 			if err := s.found(f); err != nil {
 				return fmt.Errorf("record %q: %w", f.Path, err)
 			}
@@ -181,6 +197,9 @@ func sameVersion(a, b gen.File) bool {
 
 func (s *scanWriter) moved(from, to, content int64) error {
 	old, err := s.q.GetFile(s.ctx, from)
+	if s.batch.Belongs != nil && (errors.Is(err, sql.ErrNoRows) || err == nil && (old.File.Nas != 0 || value(old.File.ContentID) != content)) {
+		return nil // the collection was changed meanwhile, or a job was faster
+	}
 	if err != nil {
 		return unlessMissing(err, errNoSuchFile.Message)
 	}
@@ -197,6 +216,9 @@ func (s *scanWriter) moved(from, to, content int64) error {
 
 func (s *scanWriter) gone(id int64) error {
 	old, err := s.q.GetFile(s.ctx, id)
+	if s.batch.Belongs != nil && errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
 	if err != nil {
 		return unlessMissing(err, errNoSuchFile.Message)
 	}

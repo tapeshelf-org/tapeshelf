@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,9 +19,13 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -200,32 +205,57 @@ func TestToolsForDevelopersNeedTheVariable(t *testing.T) {
 	}
 }
 
-// The server measures the mounts by itself when it starts.
+// The server measures the mounts by itself when it starts, and then scans them for the
+// first time.
 func TestRunChecksTheStorageFolder(t *testing.T) {
 	dir, storage := t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(storage, "small"), []byte("data"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	environ := append(environment("127.0.0.1:0", dir), "TAPESHELF_STORAGE_DIR="+storage)
+	environ := append(environment("127.0.0.1:0", dir), "TAPESHELF_STORAGE_DIR="+storage, "TAPESHELF_SCAN_AT=04:30")
 	runUntilSIGTERM(t, environ, func(addr string) {
-		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-			res, err := http.Get("http://" + addr + "/api/v1/storage/mounts")
-			if err != nil {
-				t.Fatal(err)
-			}
-			body, err := io.ReadAll(res.Body)
-			res.Body.Close()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if strings.Contains(string(body), "too_little_data") {
-				return
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("the mount was not measured: %d %s", res.StatusCode, body)
-			}
-		}
+		waitForAnswer(t, "http://"+addr+"/api/v1/storage/mounts", `"too_little_data"`)
+		waitForAnswer(t, "http://"+addr+"/api/v1/scan", `"result":"complete".*"found":{"files":1,"bytes":4}.*"next_at":"20`)
 	})
+}
+
+// waitForAnswer asks again and again until the answer matches a pattern.
+func waitForAnswer(t *testing.T, url, pattern string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		res, err := http.Get(url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if regexp.MustCompile(pattern).Match(body) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s answers %d %s, want %s", url, res.StatusCode, body, pattern)
+		}
+	}
+}
+
+// The setting of the time gets to the scanner.
+func TestScanTime(t *testing.T) {
+	for value, want := range map[string]*schedule.Daily{"": {Hour: 3}, "4:30": {Hour: 4, Minute: 30}, "off": nil} {
+		cfg, err := config.Load([]string{"TAPESHELF_SCAN_AT=" + value, "TAPESHELF_DATA_DIR=" + t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		current, err := settings.Open(t.Context(), cfg, storetest.New(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := scanTime(current)(t.Context()); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %+v, %v, want %+v", value, got, err, want)
+		}
+	}
 }
 
 func TestRunReportsAProblemWithTheSimulatedDrive(t *testing.T) {

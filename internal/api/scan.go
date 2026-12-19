@@ -1,0 +1,91 @@
+package api
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+)
+
+// ScanStatus is the scan that runs, or else the last one, in JSON.
+type ScanStatus struct {
+	State         scan.State     `json:"state"`
+	Result        *scan.Result   `json:"result"`
+	StartedAt     *time.Time     `json:"started_at"`
+	FinishedAt    *time.Time     `json:"finished_at"`
+	Found         catalog.Amount `json:"found"`
+	ExpectedFiles *int64         `json:"expected_files"`
+	ToRead        catalog.Amount `json:"to_read"`
+	Read          catalog.Amount `json:"read"`
+	WaitsForJob   *int64         `json:"waits_for_job"`
+	Changes       ScanChanges    `json:"changes"`
+	Problems      []scan.Problem `json:"problems"`
+	MoreProblems  int            `json:"more_problems"`
+	Unread        catalog.Amount `json:"unread"`
+	NextAt        *time.Time     `json:"next_at"`
+}
+
+// ScanChanges count what a scan changed in the catalog, in JSON.
+type ScanChanges struct {
+	New      int `json:"new"`
+	Changed  int `json:"changed"`
+	Returned int `json:"returned"`
+	Moved    int `json:"moved"`
+	Deleted  int `json:"deleted"`
+}
+
+func toScanStatus(s scan.Status) ScanStatus {
+	result := ScanStatus{
+		State: s.State, StartedAt: utc(s.StartedAt), FinishedAt: utc(s.FinishedAt), Found: s.Found, ToRead: s.ToRead, Read: s.Read,
+		Problems: each(s.Problems, same[scan.Problem]), MoreProblems: s.MoreProblems, Unread: s.Unread, NextAt: utc(s.NextAt),
+		Changes: ScanChanges{
+			New: s.Changes.New, Changed: s.Changes.Changed, Returned: s.Changes.Returned, Moved: s.Changes.Moved, Deleted: s.Changes.Gone,
+		},
+	}
+	if s.Result != "" {
+		result.Result = &s.Result
+	}
+	if s.Expected != 0 {
+		result.ExpectedFiles = &s.Expected
+	}
+	if s.WaitsForJob != 0 {
+		result.WaitsForJob = &s.WaitsForJob
+	}
+	return result
+}
+
+func (a *API) getScan(r *http.Request) (*response, error) {
+	s, err := a.app.Scan(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	return ok(toScanStatus(s))
+}
+
+// startScan answers before the scan is done, so the status is 202. There is no job,
+// because a job belongs to a tape drive.
+func (a *API) startScan(r *http.Request) (*response, error) {
+	var body struct {
+		IncludeCloud bool `json:"include_cloud"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	s, err := a.app.StartScan(r.Context(), scan.Options{IncludeCloud: body.IncludeCloud})
+	if err != nil {
+		return nil, err
+	}
+	return accepted(toScanStatus(s))
+}
+
+func (a *API) cancelScan(r *http.Request) (*response, error) {
+	if err := readBody(r, &struct{}{}); err != nil {
+		return nil, err
+	}
+	s, err := a.app.CancelScan(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	return accepted(toScanStatus(s))
+}

@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
@@ -27,6 +28,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/lab"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -143,12 +146,24 @@ func run(environ []string, logOutput io.Writer) error {
 			Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,
 		})
 		a.UseStorage(folders, current.Get)
-		a.UseCollections(collection.New(st, bus, folders))
+		collections := collection.New(st, bus, folders)
+		a.UseCollections(collections)
+		scanner := scan.New(scan.Config{
+			Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Files: folders, Root: cfg.StorageDir.Value,
+			Nightly: scanTime(current), Busy: a.JobWithFiles,
+		})
+		a.UseScanner(scanner)
+		checked := make(chan struct{})
+		defer runUntilReturn(ctx, func(ctx context.Context) {
+			<-checked // a scan would make the mounts look slower than they are
+			scanner.Run(ctx)
+		})()
 		defer runUntilReturn(ctx, func(ctx context.Context) {
 			// In the background, because a share that does not answer takes a moment.
 			if err := a.FirstStorageCheck(ctx); err != nil && ctx.Err() == nil {
 				log.Error("cannot look at the storage folder", "err", err)
 			}
+			close(checked)
 			folders.Run(ctx)
 		})()
 		// A message that is under way does not delay the stop.
@@ -161,6 +176,18 @@ func run(environ []string, logOutput io.Writer) error {
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// scanTime returns when the storage folder is scanned every day.
+func scanTime(current *settings.Service) func(context.Context) (*schedule.Daily, error) {
+	return func(ctx context.Context) (*schedule.Daily, error) {
+		s, err := current.Get(ctx)
+		if err != nil || s.Scan.At.Value == config.Off {
+			return nil, err
+		}
+		at, err := time.Parse("15:04", s.Scan.At.Value) // its check has accepted it
+		return &schedule.Daily{Hour: at.Hour(), Minute: at.Minute()}, err
+	}
 }
 
 // runUntilReturn starts run in the background. The returned function stops it and

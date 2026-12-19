@@ -37,6 +37,7 @@ type Settings struct {
 	Numbering NumberingSettings    `json:"numbering"`
 	Catalog   CatalogSettings      `json:"catalog"`
 	Checks    CheckSettings        `json:"checks"`
+	Scan      ScanSettings         `json:"scan"`
 	Writing   WritingSettings      `json:"writing"`
 }
 
@@ -155,6 +156,16 @@ type CatalogSettings struct {
 type CheckSettings struct {
 	EveryMonths Setting[int] `json:"every_months"`
 }
+
+// ScanSettings control the regular comparison of the storage folder with the
+// catalog.
+type ScanSettings struct {
+	// At is a time of day such as "03:00", or Off.
+	At Setting[string] `json:"at"`
+}
+
+// Off is the value of ScanSettings.At for no scan by itself.
+const Off = "off"
 
 // WritingSettings control how data gets from the NAS to a tape.
 type WritingSettings struct {

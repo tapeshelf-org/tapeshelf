@@ -98,6 +98,15 @@ type Folder struct {
 	ScanID            *int64
 }
 
+type FolderStat struct {
+	Parent  string
+	Name    string
+	ScanID  int64
+	Files   int64
+	Bytes   int64
+	Details string
+}
+
 type IdempotencyKey struct {
 	Caller      string
 	Key         string
@@ -193,6 +202,12 @@ type Scan struct {
 	ID         int64
 	StartedAt  int64
 	FinishedAt *int64
+	Result     *string
+}
+
+type ScannedMount struct {
+	Path     string
+	Identity string
 }
 
 type SchemaMigration struct {

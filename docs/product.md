@@ -182,6 +182,7 @@ All environment variables:
 | `TAPESHELF_KEEP_MIME` | `true` | keep the type from contents in the catalog |
 | `TAPESHELF_KEEP_XATTRS` | `false` | keep extended attributes in the catalog |
 | `TAPESHELF_CHECK_EVERY_MONTHS` | `12` | how often every tape is read back, up to 120 months |
+| `TAPESHELF_SCAN_AT` | `03:00` | when the storage folder is scanned every day, in the time zone of the variable `TZ`; `off` means only with "Scan now". The catalog is backed up at 04:00, so choose another time |
 | `TAPESHELF_BUFFER_MB` | `2000` | memory for data that waits for a tape, in MB for each drive, 64 to 64000. It is taken only while tapeshelf writes. With less free memory, half of what is free is used. The default is provisional until measurements with a real drive |
 | `TAPESHELF_STAGE_BELOW_MB_S` | `47` | sources that read more slowly than this, in MB/s, are copied to the staging folder before they are written; `0` switches that off. The default is provisional too |
 | `TAPESHELF_DATA_DIR` | `/data` | the catalog and the previews; the directory must exist |
@@ -248,6 +249,20 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - The advice: a mount slower than the drive is fine; one that is too slow to keep the tape moving goes through `/staging`; one that cannot be frozen has its files checked before and after writing; a writable one could be read-only. The mount with the backup folder has to be writable.
 - A share that does not answer is shown as unreachable and holds up nothing else.
 - Symbolic links under `/storage` are neither listed nor followed. Mount the folder that a link points to instead.
+
+### Scans
+
+A scan compares the files in `/storage` with the catalog. It runs every night at 03:00 (`TAPESHELF_SCAN_AT`), soon after the start if it was missed, and with "Scan now". There is one at a time, and it can be cancelled.
+
+- **What it looks at:** names, sizes and times. A file that has the known size and time is not opened. A file with the known size and another time is read, so that one that was only touched does not need a tape again.
+- **Moved files:** a new file that is as large as a missing one is read. If the contents are the same, the file was moved, and nothing of it is written again. If several files have the same content, the same name and the same renamed folder decide.
+- **Deleted files** stay in the catalog and are marked. A file counts as deleted only when its folder could be read, and never on a share that is not mounted, does not answer, has changed during the scan, or has become empty. Then the scan ends as "incomplete" and says where the problem is.
+- **A folder of a collection that is really empty** therefore stays a problem until the user removes it from its collection. Removing it marks nothing as deleted: what is on tape stays in the catalog as "left".
+- **Another share at the same place** is accepted if at least half of the known files are there, for example when a server has a new name.
+- **New files are read in the background** after the scan, so that they can be recognised when they are moved. One file at a time is read from each disk or server, and none while a job uses files of the user.
+- **Cloud mounts** outside of the collections are not even listed, unless the user asks for it. Inside a collection, their files are listed but not read in the background, because that costs time and sometimes money.
+- **Folders in no collection:** only their totals are stored, down to three levels below `/storage`, by age, size and kind of file.
+- **What it cannot see:** a file that was changed without another size or time. A disk that is missing in a pool such as mergerfs looks like deleted files, if others of the same folder are still there; they count as back when the disk is back.
 
 ### Drive test
 
