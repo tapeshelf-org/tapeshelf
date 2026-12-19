@@ -53,7 +53,7 @@ They live in `AGENTS.md`, sections "Package map" to "Anti-patterns". `AGENTS.md`
 ## Open points
 
 - Answered: `<hx-partial>` accepts `hx-swap`, also `outerHTML`. We use `outerMorph`, which keeps focus and typed text. See "htmx" in `AGENTS.md`.
-- Answered: versions and licences are checked and listed in `docs/dependencies.md`. Open: before an image is published, it needs licence texts and an offer of the source, and the repository needs a licence; see "Passing on the image" there.
+- Answered: versions and licences are checked and listed in `docs/dependencies.md`. Open: before an image is published, it needs licence texts and an offer of the source; see "Passing on the image" there.
 - API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
 - Whether reference LTFS works on mhvtl for CI.
 

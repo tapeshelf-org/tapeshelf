@@ -44,3 +44,11 @@ The image contains LTFS 2.4.9.0, built from its source without changes, and the 
 | `docs/hardware-runs.md` | the measurements with the real drive, step by step |
 | `design/screens/` | 35 static mockups; open `index.html` in a browser |
 | `design/screenshots/` | full-page PNG of every screen |
+
+## Licence
+
+Copyright (C) 2026 Mikołaj Mikołajczyk
+
+tapeshelf is free software under the GNU Affero General Public License, version 3 (`AGPL-3.0-only`). The text is in `LICENSE`. You may use, change and pass on tapeshelf. If you pass on a changed version, or let others use one over a network, you must offer them its source under the same licence. There is no warranty.
+
+What tapeshelf uses from others has its own licences; see `docs/dependencies.md`.
