@@ -221,6 +221,7 @@ type Choice struct { // the result of a choice, saved or not
     Version       int    // of the collection, for the next choice
     Now, Later    ItemAmount // Now is what waits
     WasNowBytes   int64  // before this request
+    ChangedItems  int64  // were later and go on tape now, or the other way round
     TapesNeeded   *int   // null without a drive that writes
     Jobs          []int  // queued jobs that follow the choice
     RemovedJobs   []int  // queued jobs that have nothing left to write
@@ -502,11 +503,12 @@ What `docs/product.md`, "Collections", does not say:
 
 - **The list** is for one folder: first the folders that have items inside, by name, each with the sums of everything below (`now` waits for a tape, `later` is kept back), then the items directly in it, the newest `changed_at` first. An entry is `{folder, item}`, and one of the two is `null`. Without `path` it has the folders of the collection, whatever `show` is. With `q` it has no folders, but all items in the folder and below whose own name contains the text.
 - **`show`** is `not_on_tape` without a value: every item with something to choose. `waiting` and `later` are the two parts of it. An item that is completely on tape is in `on_tape` and `all` only, and its `choice` is `null`.
-- **`changes`** is a list of `{item, choice}`, `{path, choice}` for everything in a folder, and `{all: true, choice}`, with `choice` being `now` or `later`. They apply in their order, so "everything later, then this folder" is two entries. `q` with `path` or `all` limits an entry to the names that the filter of the page shows. At most 1,000 entries. Either all of them are stored or none.
+- **`changes`** is a list of `{item, choice}`, `{path, choice}` for everything in a folder, and `{all: true, choice}`, with `choice` being `now` or `later`. They apply in their order, so "everything later, then this folder" is two entries. `q` with `path` or `all` limits an entry to the names that the filter of the page shows. At most 1,000 entries. Either all of them are stored or none. The list can be empty or missing with `dry_run`, which then says how it is, and with `new_items`.
 - **`?dry_run=true`** stores nothing and returns what the choice would give. The page uses it for "With this choice".
-- **`version`** is that of the collection, which every saved choice raises if it changes something. With an old one the answer is `409 conflict`, also to a dry run, so that two open pages do not overwrite each other. A scan does not raise it. An item that a scan finds in the meantime is no conflict: an entry for its folder or for everything is for it too. If an item of the list is gone or has become another one, the answer is `409 conflict` with its number in `details.item`. A choice for a Snapshot collection is `bad_request`.
+- **`version`** is that of the collection, which every saved choice raises if it changes something. With an old one the answer is `409 conflict`, also to a dry run, so that two open pages do not overwrite each other. A scan does not raise it. An item that a scan finds in the meantime is no conflict: an entry for its folder or for everything is for it too. If an item of the list is gone or has become another one, the answer is `409 conflict` with the numbers of all such items in `details.items`. A choice for a Snapshot collection is `bad_request`.
 - **`tapes_needed`** goes by the size of `now` alone, less the free space of the open volumes. It does not matter whether enough waits to begin a volume; `GET /collections/{id}/volumes` says that. Without a drive that writes it is `null`.
 - **`jobs`** are the jobs in the queue that follow the choice, and `removed_jobs` those that had nothing left to write and have left the queue.
+- **`new_items`** in the choice, `now` or `later`, sets `archive.new_items` in the same step, for a page that has both. Who sends the choice without it leaves the setting as it is.
 - **`archive.new_items`** of `PATCH /collections/{id}` sets what new items are, and does not change those that are there. `POST /collections` takes it too; with `later`, every item of the new collection starts as later.
 
 ### Photos and previews

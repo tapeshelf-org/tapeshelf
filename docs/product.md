@@ -115,6 +115,9 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - A Snapshot collection has no such choice, because a snapshot is the state of everything. To keep a folder out of it, leave the folder out. If another collection becomes one, which is possible as long as nothing is on tape, its choice is lost.
 - **In the setup** there is no choice of items, only "Later" for a collection. Who wants only a part of a collection on its first tape ticks "Later" there, chooses the items on Collections afterwards, and starts the collection from Overview.
 - **What the page shows in other states.** With nothing ticked: "Nothing of this collection goes on tape", and which job leaves the queue. With nothing that waits: the list is empty and says that everything is on tape and that new items appear after the next scan. During a scan: the sizes are those of the last finished scan, and a line says so. While a job of the collection writes: its items are shown as being written and cannot be unticked.
+- **What is not saved** lives only in the open page. It stays there when the user opens another folder, turns a page of the list or filters, and it is gone when the page is left. The list goes by the saved choice, so a row stays where it is when its box changes.
+- **If somebody else has saved in the meantime**, the page shows the new state with the changes of its user on top of it, says so, and saves nothing. "Save" once more stores both, and "Discard my changes" takes one's own back. A changed item that is not there any more is dropped, and the page says how many.
+- **At most 1,000 single changes** fit into one choice. A folder as a whole, or everything that a filter finds, counts as one, and takes the place of the single ones in it. A change above that is not taken, and the page says what to do.
 
 ### Filling tapes
 

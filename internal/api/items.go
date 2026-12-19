@@ -5,6 +5,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 )
 
 // ItemAmount counts items and what no tape has of them, in JSON.
@@ -35,6 +36,7 @@ type Choice struct {
 	Now         ItemAmount `json:"now"`
 	Later       ItemAmount `json:"later"`
 	WasNowBytes int64      `json:"was_now_bytes"`
+	Changed     int64      `json:"changed_items"`
 	TapesNeeded *int64     `json:"tapes_needed"`
 	Jobs        []int64    `json:"jobs"`
 	RemovedJobs []int64    `json:"removed_jobs"`
@@ -69,11 +71,11 @@ func (a *API) listCollectionItems(r *http.Request) (*response, error) {
 }
 
 func (a *API) chooseItems(r *http.Request) (*response, error) {
-	version, choices, err := readChoices(r)
+	request, err := readChoices(r)
 	if err != nil {
 		return nil, err
 	}
-	c, err := a.app.ChooseItems(r.Context(), r.PathValue("id"), version, choices)
+	c, err := a.app.ChooseItems(r.Context(), r.PathValue("id"), request)
 	if err != nil {
 		return nil, err
 	}
@@ -81,21 +83,22 @@ func (a *API) chooseItems(r *http.Request) (*response, error) {
 }
 
 func (a *API) planChoice(r *http.Request) (*response, error) {
-	version, choices, err := readChoices(r)
+	request, err := readChoices(r)
 	if err != nil {
 		return nil, err
 	}
-	c, err := a.app.PlanChoice(r.Context(), r.PathValue("id"), version, choices)
+	c, err := a.app.PlanChoice(r.Context(), r.PathValue("id"), request)
 	if err != nil {
 		return nil, err
 	}
 	return ok(toChoice(c))
 }
 
-func readChoices(r *http.Request) (version int64, choices []collection.ItemChoice, err error) {
+func readChoices(r *http.Request) (request collection.ChoiceRequest, err error) {
 	var body struct {
-		Version int64 `json:"version"`
-		Changes []struct {
+		Version  int64   `json:"version"`
+		NewItems *string `json:"new_items"`
+		Changes  []struct {
 			Item   *int64  `json:"item"`
 			Path   *string `json:"path"`
 			All    bool    `json:"all"`
@@ -104,15 +107,21 @@ func readChoices(r *http.Request) (version int64, choices []collection.ItemChoic
 		} `json:"changes"`
 	}
 	err = readBody(r, &body)
+	request.Version = body.Version
 	for _, c := range body.Changes {
-		choices = append(choices, collection.ItemChoice{Item: c.Item, Path: c.Path, All: c.All, Names: c.Q, To: c.Choice})
+		request.Changes = append(request.Changes, collection.ItemChoice{Item: c.Item, Path: c.Path, All: c.All, Names: c.Q, To: c.Choice})
 	}
-	return body.Version, choices, err
+	if body.NewItems != nil {
+		if request.NewItems = *body.NewItems; request.NewItems == "" {
+			return request, fault.Invalid("new_items", "must be now or later.")
+		}
+	}
+	return request, err
 }
 
 func toChoice(c *collection.Choice) Choice {
 	return Choice{
-		Version: c.Version, Now: ItemAmount(c.Now), Later: ItemAmount(c.Later), WasNowBytes: c.WasNow, TapesNeeded: c.TapesNeeded,
+		Version: c.Version, Now: ItemAmount(c.Now), Later: ItemAmount(c.Later), WasNowBytes: c.WasNow, Changed: c.Changed, TapesNeeded: c.TapesNeeded,
 		Jobs: each(c.Jobs, same[int64]), RemovedJobs: each(c.RemovedJobs, same[int64]),
 	}
 }

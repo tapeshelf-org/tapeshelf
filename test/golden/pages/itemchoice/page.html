@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Choose items · Family archive · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=collections-choose-now-_ZmFtaWx5LWFyY2hpdmU,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections" aria-current="page">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <a class="header-back" href="/collections">← Collections</a>
+          <h1>Family archive</h1>
+          <p>Choose items. What is ticked goes on tape. What is not stays in the collection for later: still scanned and shown, but no tape is planned for it.&#32;</p>
+        </div>
+        <div class="row">
+          <a class="btn btn--44" href="/collections">Cancel</a>
+          <button type="button" id="collections-choose:post:/collections/family-archive/choice" class="btn btn--primary btn--44" hx-action="/collections/family-archive/choice" hx-method="post" hx-target="#collections-choose" hx-swap="outerMorph" hx-sync="#collections-choose:queue all" form="collections-choose">Save</button>
+        </div>
+      </header>
+      <div id="collections-choose-error" class="error action-error" role="alert"></div>
+      <div id="collections-choose-frame" hx-morph-skip>
+        <form id="collections-choose" class="choose" data-choose hx-post="/collections/family-archive/items" hx-trigger="change, stale from:body" hx-target="#collections-choose" hx-swap="outerMorph" hx-sync="#collections-choose:queue all">
+          <input type="hidden" name="version" value="1">
+          &#32;
+          <input type="hidden" name="changes" value="[{&#34;path&#34;:&#34;/storage/projects/old-2015&#34;,&#34;choice&#34;:&#34;later&#34;},{&#34;item&#34;:1,&#34;path&#34;:&#34;/storage/movies/family/2026&#34;,&#34;choice&#34;:&#34;later&#34;}]">
+          &#32;
+          <input type="hidden" name="new_were" value="now">
+          &#32;
+          <input type="hidden" name="path" value="/storage/movies/family">
+          &#32;
+          <input type="hidden" name="show_was" value="not_on_tape">
+          &#32;
+          <input type="hidden" name="q_was" value="">
+          &#32;
+          <input type="hidden" name="cursor" value="">
+          &#32;
+          <input type="hidden" name="trail" value="">
+          &#32;
+          <input type="hidden" name="next" value="">
+          &#32;
+          <div class="choose-folders">
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Folders</h2>
+                  <span class="caption">6,519 items</span>
+                </div>
+              </div>
+              <ul class="choose-tree" aria-label="Folders">
+                <li class="choose-folder" data-depth="0">
+                  <input type="checkbox" id="collections-choose-tree-%2Fstorage%2Fhome%2Fscans" name="tick" value="tree:/storage/home/scans" aria-label="Everything in /storage/home/scans" checked>
+                  &#32;
+                  <input type="hidden" name="was" value="tree:/storage/home/scans">
+                  <div class="choose-name">
+                    <button type="button" id="collections-choose:post:/collections/family-archive/items:treeopen%3A%2Fstorage%2Fhome%2Fscans" class="btn" hx-action="/collections/family-archive/items" hx-method="post" hx-target="#collections-choose" hx-swap="outerMorph" hx-sync="#collections-choose:queue all" form="collections-choose" hx-vals="{&#34;do&#34;:&#34;open:/storage/home/scans&#34;}">/​storage/​home/​scans</button>
+                    <span class="hint">all 6,460 items · 210 GB</span>
+                  </div>
+                </li>
+                <li class="choose-folder" data-depth="0" aria-current="true">
+                  <input type="checkbox" id="collections-choose-tree-%2Fstorage%2Fmovies%2Ffamily" name="tick" value="tree:/storage/movies/family" aria-label="Everything in /storage/movies/family" data-mixed>
+                  &#32;
+                  <div class="choose-name">
+                    <button type="button" id="collections-choose:post:/collections/family-archive/items:treeopen%3A%2Fstorage%2Fmovies%2Ffamily" class="btn" hx-action="/collections/family-archive/items" hx-method="post" hx-target="#collections-choose" hx-swap="outerMorph" hx-sync="#collections-choose:queue all" form="collections-choose" hx-vals="{&#34;do&#34;:&#34;open:/storage/movies/family&#34;}">/​storage/​movies/​family</button>
+                    <span class="hint">18 of 19 items · 168 of 180 GB</span>
+                  </div>
+                </li>
+                <li class="choose-folder" data-depth="0">
+                  <input type="checkbox" id="collections-choose-tree-%2Fstorage%2Fprojects%2Fold-2015" name="tick" value="tree:/storage/projects/old-2015" aria-label="Everything in /storage/projects/old-2015">
+                  &#32;
+                  <div class="choose-name">
+                    <button type="button" id="collections-choose:post:/collections/family-archive/items:treeopen%3A%2Fstorage%2Fprojects%2Fold-2015" class="btn" hx-action="/collections/family-archive/items" hx-method="post" hx-target="#collections-choose" hx-swap="outerMorph" hx-sync="#collections-choose:queue all" form="collections-choose" hx-vals="{&#34;do&#34;:&#34;open:/storage/projects/old-2015&#34;}">/​storage/​projects/​old-2015</button>
+                    <span class="hint">none of 40 items · 84 GB</span>
+                  </div>
+                </li>
+              </ul>&#32;
+              <p class="hint">The box of a folder ticks everything in it. Items are 1 level deep, and an item always goes on tape whole.</p>
+            </div>
+          </div>
+          <div class="choose-items">
+            <div class="box box--flush">
+              <div class="box-part">
+                <div class="row">
+                  <h2 id="collections-choose-folder" class="choose-title" tabindex="-1">movies / family /</h2>
+                  <span class="caption">19 items · 180 GB</span>
+                  <div class="row choose-controls">
+                    <input type="search" id="collections-choose-filter-%2Fstorage%2Fmovies%2Ffamily" class="control-36" name="q" value="" placeholder="Filter in family/…" aria-label="Filter by name" autocomplete="off">
+                    &#32;
+                    <select class="control-36" name="show" aria-label="Show">
+                      <option value="not_on_tape" selected>Not on tape yet</option>
+                      <option value="later">Later</option>
+                      <option value="on_tape">On tape</option>
+                      <option value="all">Everything</option>
+                    </select>&#32;
+                    <button type="button" id="collections-choose:post:/collections/family-archive/items:all" class="btn" hx-action="/collections/family-archive/items" hx-method="post" hx-target="#collections-choose" hx-swap="outerMorph" hx-sync="#collections-choose:queue all" form="collections-choose" hx-vals="{&#34;do&#34;:&#34;all&#34;}">Tick all 19</button>&#32;
+                    <button type="button" id="collections-choose:post:/collections/family-archive/items:none" class="btn" hx-action="/collections/family-archive/items" hx-method="post" hx-target="#collections-choose" hx-swap="outerMorph" hx-sync="#collections-choose:queue all" form="collections-choose" hx-vals="{&#34;do&#34;:&#34;none&#34;}">Untick all</button>
+                  </div>
+                </div>
+                <p class="visually-hidden" role="status">movies / family / 19 items · 180 GB</p>
+              </div>
+              <div class="table-scroll">
+                <table class="table table--compact" aria-label="Items">
+                  <thead>
+                    <tr>
+                      <th class="choose-box">
+                        <span class="visually-hidden">Goes on tape</span>
+                      </th>
+                      <th>Item</th>
+                      <th class="num">Size</th>
+                      <th>Last change</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>&#32;
+                  <tbody>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-1" name="tick" value="item:1:/storage/movies/family/2026" aria-label="2026/, 12 GB">
+                        &#32;
+                      </td>
+                      <td>
+                        <span class="choose-item muted">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2026/</code>
+                        </span>
+                      </td>
+                      <td class="num">12 GB&#32;</td>
+                      <td class="choose-date">Dec 14</td>
+                      <td class="choose-state">
+                        <span class="pill">later</span>
+                        <span class="text-warn small">not saved yet</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-2" name="tick" value="item:2:/storage/movies/family/2025" aria-label="2025/, 14 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:2:/storage/movies/family/2025">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2025/</code>
+                        </span>
+                      </td>
+                      <td class="num">14 GB&#32;</td>
+                      <td class="choose-date">Jan 6</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-3" name="tick" value="item:3:/storage/movies/family/2024" aria-label="2024/, 13 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:3:/storage/movies/family/2024">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2024/</code>
+                        </span>
+                      </td>
+                      <td class="num">13 GB&#32;</td>
+                      <td class="choose-date">Jan 3, 2025</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-4" name="tick" value="item:4:/storage/movies/family/2023" aria-label="2023/, 13 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:4:/storage/movies/family/2023">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2023/</code>
+                        </span>
+                      </td>
+                      <td class="num">13 GB&#32;</td>
+                      <td class="choose-date">Jan 2, 2024</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-5" name="tick" value="item:5:/storage/movies/family/2022" aria-label="2022/, 12 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:5:/storage/movies/family/2022">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2022/</code>
+                        </span>
+                      </td>
+                      <td class="num">12 GB&#32;</td>
+                      <td class="choose-date">Dec 30, 2022</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-6" name="tick" value="item:6:/storage/movies/family/2021" aria-label="2021/, 12 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:6:/storage/movies/family/2021">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2021/</code>
+                        </span>
+                      </td>
+                      <td class="num">12 GB&#32;</td>
+                      <td class="choose-date">Dec 29, 2021</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-7" name="tick" value="item:7:/storage/movies/family/2020" aria-label="2020/, 11 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:7:/storage/movies/family/2020">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2020/</code>
+                        </span>
+                      </td>
+                      <td class="num">11 GB&#32;</td>
+                      <td class="choose-date">Jan 2, 2021</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-8" name="tick" value="item:8:/storage/movies/family/2019" aria-label="2019/, 10 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:8:/storage/movies/family/2019">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2019/</code>
+                        </span>
+                      </td>
+                      <td class="num">10 GB&#32;</td>
+                      <td class="choose-date">Dec 31, 2019</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-9" name="tick" value="item:9:/storage/movies/family/2018" aria-label="2018/, 9.0 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:9:/storage/movies/family/2018">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2018/</code>
+                        </span>
+                      </td>
+                      <td class="num">9.0 GB&#32;</td>
+                      <td class="choose-date">Dec 28, 2018</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-10" name="tick" value="item:10:/storage/movies/family/2017" aria-label="2017/, 8.0 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:10:/storage/movies/family/2017">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2017/</code>
+                        </span>
+                      </td>
+                      <td class="num">8.0 GB&#32;</td>
+                      <td class="choose-date">Jan 4, 2018</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-11" name="tick" value="item:11:/storage/movies/family/2016" aria-label="2016/, 8.0 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:11:/storage/movies/family/2016">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2016/</code>
+                        </span>
+                      </td>
+                      <td class="num">8.0 GB&#32;</td>
+                      <td class="choose-date">Jan 5, 2017</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-12" name="tick" value="item:12:/storage/movies/family/2015" aria-label="2015/, 8.0 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:12:/storage/movies/family/2015">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2015/</code>
+                        </span>
+                      </td>
+                      <td class="num">8.0 GB&#32;</td>
+                      <td class="choose-date">Jan 5, 2016</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-13" name="tick" value="item:13:/storage/movies/family/2014" aria-label="2014/, 8.0 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:13:/storage/movies/family/2014">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2014/</code>
+                        </span>
+                      </td>
+                      <td class="num">8.0 GB&#32;</td>
+                      <td class="choose-date">Jan 5, 2015</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-14" name="tick" value="item:14:/storage/movies/family/2013" aria-label="2013/, 8.0 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:14:/storage/movies/family/2013">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2013/</code>
+                        </span>
+                      </td>
+                      <td class="num">8.0 GB&#32;</td>
+                      <td class="choose-date">Jan 5, 2014</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-15" name="tick" value="item:15:/storage/movies/family/2012" aria-label="2012/, 7.0 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:15:/storage/movies/family/2012">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2012/</code>
+                        </span>
+                      </td>
+                      <td class="num">7.0 GB&#32;</td>
+                      <td class="choose-date">Jan 5, 2013</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-16" name="tick" value="item:16:/storage/movies/family/2011" aria-label="2011/, 7.0 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:16:/storage/movies/family/2011">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2011/</code>
+                        </span>
+                      </td>
+                      <td class="num">7.0 GB&#32;</td>
+                      <td class="choose-date">Jan 5, 2012</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-17" name="tick" value="item:17:/storage/movies/family/2010" aria-label="2010/, 7.0 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:17:/storage/movies/family/2010">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2010/</code>
+                        </span>
+                      </td>
+                      <td class="num">7.0 GB&#32;</td>
+                      <td class="choose-date">Jan 5, 2011</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-18" name="tick" value="item:18:/storage/movies/family/2009" aria-label="2009/, 7.0 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:18:/storage/movies/family/2009">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2009/</code>
+                        </span>
+                      </td>
+                      <td class="num">7.0 GB&#32;</td>
+                      <td class="choose-date">Jan 5, 2010</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="choose-box">
+                        <input type="checkbox" id="collections-choose-19" name="tick" value="item:19:/storage/movies/family/2008" aria-label="2008/, 6.0 GB" checked>
+                        &#32;
+                        <input type="hidden" name="was" value="item:19:/storage/movies/family/2008">
+                      </td>
+                      <td>
+                        <span class="choose-item">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                            <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+                          </svg>&#32;
+                          <code>2008/</code>
+                        </span>
+                      </td>
+                      <td class="num">6.0 GB&#32;</td>
+                      <td class="choose-date">Jan 5, 2009</td>
+                      <td class="choose-state">
+                        <span class="pill pill--info">queued</span>
+                        <code>T010</code>&#32;
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>&#32;
+              <div class="box-part">
+                &#32;
+                <div class="row choose-foot">
+                  <p class="hint">newest first · Shift-click ticks a range. “Tick all” takes everything that the folder and the filter show, also what is on another page.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside class="choose-side">
+            <div class="box box--strong">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>With this choice</h2>
+                </div>
+              </div>
+              <p class="visually-hidden" role="status">378 GB goes on tape, 96 GB is for later. 41 items changed, not saved yet.</p>&#32;
+              <dl class="choose-amounts">
+                <dt>
+                  <b>Goes on tape</b>&#32;
+                  <span class="caption">6,478 items · it was 474 GB</span>
+                </dt>
+                <dd>
+                  <b>378 GB</b>
+                </dd>
+                <dt>
+                  Later&#32;
+                  <span class="caption">41 items</span>
+                </dt>
+                <dd>96 GB</dd>
+              </dl>
+              <div class="box box--inset">
+                <div class="choose-volume">
+                  <b>Vol. 1</b>&#32;
+                  <code>T010</code>
+                </div>
+                <progress class="bar" max="100" value="25" aria-label="Used on Vol. 1"></progress>
+                <p class="hint">1 blank tape, as before · 1.12 TB of it stays free</p>
+              </div>&#32;
+              <p>
+                The job that is next in the&#32;
+                <a href="/jobs">queue</a>
+                &#32;has not begun, so it follows the choice: 378 GB, about 1 h plus read-back.
+              </p>&#32;
+              <p class="text-warn">41 items changed · not saved yet</p>
+            </div>
+            <div id="collections-choose-now-_ZmFtaWx5LWFyY2hpdmU" class="choose-now" aria-live="polite"></div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>New items</h2>
+                </div>
+              </div>
+              <select name="new_items" aria-label="New items">
+                <option value="now" selected>go on tape by themselves</option>
+                <option value="later">wait until I tick them</option>
+              </select>
+              <p class="caption">What a scan finds from now on. Choose waiting for a collection that you archive by hand, such as a year when it is over.</p>
+            </div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Once it is on tape</h2>
+                </div>
+              </div>
+              <p>An item counts as on tape when it has been written and read back. You can then delete it from the NAS, even a whole folder: the catalog still lists it, with its tape.</p>
+              <p class="caption">Family archive keeps 1 copy, so that tape is then the only one. tapeshelf itself never deletes anything on the NAS.</p>
+            </div>
+          </aside>
+        </form>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

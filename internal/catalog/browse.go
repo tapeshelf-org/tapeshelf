@@ -411,6 +411,8 @@ type Item struct {
 	// Later is the choice of the item: nothing of it that waits is written before the user
 	// ticks it. An item that is completely on tape has none to make.
 	Later bool
+	// Single says that the item is a file and not a folder.
+	Single bool
 	// ChangedAt is the newest time of modification that a file of it ever had.
 	ChangedAt time.Time
 }
@@ -474,7 +476,7 @@ func toItems(ctx context.Context, q *gen.Queries, rows []gen.Item) ([]Item, erro
 		items[i] = Item{
 			ID: r.ID, Collection: r.CollectionID, Path: path,
 			Totals: Totals{r.Files, r.Bytes, r.WaitingFiles, r.WaitingBytes, r.LaterFiles, r.LaterBytes, r.GoneFiles},
-			Later:  r.Later != 0, ChangedAt: time.Unix(0, r.Changed),
+			Later:  r.Later != 0, Single: r.Name != "", ChangedAt: time.Unix(0, r.Changed),
 		}
 	}
 	return items, nil

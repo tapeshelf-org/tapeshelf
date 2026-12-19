@@ -80,7 +80,7 @@ func TestItemsAndTheirChoice(t *testing.T) {
 
 		// A dry run says the same as the real one, and changes nothing.
 		const entries = `"changes":[{"all":true,"choice":"later"},{"path":"$/games/retro","choice":"now"},{"item":2,"choice":"later"}]}`
-		const answer = `"now":{"items":1,"bytes":40000000000},"later":{"items":2,"bytes":1420000000000},"was_now_bytes":1460000000000,"tapes_needed":1,"jobs":[],"removed_jobs":[]}`
+		const answer = `"now":{"items":1,"bytes":40000000000},"later":{"items":2,"bytes":1420000000000},"was_now_bytes":1460000000000,"changed_items":2,"tapes_needed":1,"jobs":[],"removed_jobs":[]}`
 		body := strings.ReplaceAll(`{"version":1,`+entries, "$", w.storage)
 		w.want(200, `{"version":1,`+answer, "POST", gamesURL+"/choice?dry_run=true", body)
 		list("?path=$/games&show=later", "")
@@ -111,12 +111,14 @@ func TestItemsAndTheirChoice(t *testing.T) {
 				t.Errorf("the details of a stale version are %v", details)
 			}
 		}
-		if details := w.wantError(409, "conflict", "POST", gamesURL+"/choice", `{"version":2,"changes":[{"all":true,"choice":"now"},{"item":99,"choice":"now"}]}`); details["item"] != 99.0 {
+		if details := w.wantError(409, "conflict", "POST", gamesURL+"/choice", `{"version":2,"changes":[{"all":true,"choice":"now"},{"item":99,"choice":"now"},{"item":98,"choice":"now"}]}`); fmt.Sprint(details["items"]) != "[98 99]" {
 			t.Errorf("the details of an item that is gone are %v", details)
 		}
 		for body, field := range map[string]string{
 			`{"changes":[{"all":true,"choice":"now"}]}`: "version",
-			`{"version":2}`: "changes",
+			`{"version":2}`:                                                      "changes",
+			`{"version":2,"new_items":""}`:                                       "new_items",
+			`{"version":2,"new_items":"never"}`:                                  "archive.new_items",
 			`{"version":2,"changes":[{"choice":"now"}]}`:                         "changes[0]",
 			`{"version":2,"changes":[{"all":true}]}`:                             "changes[0].choice",
 			`{"version":2,"changes":[{"path":"/etc","choice":"now"}]}`:           "changes[0].path",
@@ -132,6 +134,16 @@ func TestItemsAndTheirChoice(t *testing.T) {
 			if rec, _ := w.send("GET", gamesURL+"/items?"+query, ""); rec.Code != 400 {
 				t.Errorf("%s = %d %s", query, rec.Code, rec.Body)
 			}
+		}
+
+		// Without changes, a dry run says how it is, and "new_items" is saved alone.
+		w.want(200, `{"version":2,"now":{"items":1,"bytes":40000000000},"later":{"items":2,"bytes":1420000000000},"was_now_bytes":40000000000,"changed_items":0,"tapes_needed":1,"jobs":[],"removed_jobs":[]}`,
+			"POST", gamesURL+"/choice?dry_run=true", `{"version":2}`)
+		if got := w.choice("", `{"version":2,"new_items":"later"}`); got.Version != 3 || got.Changed != 0 {
+			t.Errorf("a choice for new items gives %+v", got)
+		}
+		if got := w.call("GET", gamesURL, "").Body.String(); !strings.Contains(got, `"new_items":"later"`) {
+			t.Errorf("the collection is %s", got)
 		}
 
 		// Photos can begin with later, and a collection of snapshots has no choice.

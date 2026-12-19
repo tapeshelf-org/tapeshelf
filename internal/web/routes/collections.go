@@ -38,6 +38,27 @@ func CollectionSettings(id string) string { return collection(id) + "/settings" 
 // CollectionItems is the page on which the user chooses what goes on tape.
 func CollectionItems(id string) string { return collection(id) + "/items" }
 
+// ItemsView is what CollectionItems shows: a folder, a catalog.Show and a part of the names.
+// Changes is a choice that was not saved, as the page itself writes it.
+type ItemsView struct{ Folder, Show, Names, Changes string }
+
+// CollectionItemsWith is CollectionItems with one folder open.
+func CollectionItemsWith(id string, v ItemsView) string {
+	query := url.Values{}
+	for name, value := range map[string]string{"path": v.Folder, "show": v.Show, "q": v.Names, "changes": v.Changes} {
+		if value != "" {
+			query.Set(name, value)
+		}
+	}
+	if len(query) == 0 {
+		return CollectionItems(id)
+	}
+	return CollectionItems(id) + "?" + query.Encode()
+}
+
+// CollectionChoice saves what goes on tape.
+func CollectionChoice(id string) string { return collection(id) + "/choice" }
+
 func CollectionFolders(id string) string { return collection(id) + "/folders" }
 
 // CollectionFolder is one of the folders, by its number.

@@ -56,6 +56,20 @@ func (l *library) later(path string) bool {
 	return item.Later
 }
 
+// open returns the items of files that have something to choose.
+func (l *library) open(files []catalog.File) map[int64]catalog.Item {
+	l.t.Helper()
+	items := map[int64]catalog.Item{}
+	for _, f := range files {
+		item, err := l.Item(l.t.Context(), f.Item)
+		l.must(err)
+		if item.Open() {
+			items[f.Item] = item
+		}
+	}
+	return items
+}
+
 // nested records files in items that lie in and beside each other, some of them on tape.
 func (l *library) nested(r *rand.Rand, n int) (files []catalog.File) {
 	var all []catalog.Found
@@ -91,14 +105,17 @@ func TestIfChosenIsWhatChooseGives(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(6) {
 		l := newLibrary(t)
+		folders := []string{"", "a", "a/a0", "a/b1", "a/b1/b", "b", "b/a0", "nothing/here"}
 		r := rand.New(rand.NewPCG(seed, 7))
 		files := l.nested(r, 40)
 		for step := range 12 {
 			choices := l.anyChoices(r, files)
-			var before, promised, got catalog.Chosen
+			var before, got catalog.Chosen
+			var promised catalog.Outcome
+			was := l.open(files)
 			l.read(func(tx catalog.Tx) (err error) {
 				if before, err = tx.Chosen(l.collection); err == nil {
-					promised, err = tx.IfChosen(l.collection, choices)
+					promised, err = tx.IfChosen(l.collection, choices, folders...)
 				}
 				return err
 			})
@@ -107,8 +124,38 @@ func TestIfChosenIsWhatChooseGives(t *testing.T) {
 				got, err = tx.Chosen(l.collection)
 				return err
 			})
-			if got != promised || got != before && !changed {
+			if got != promised.Chosen || got != before && !changed {
 				t.Fatalf("seed %d, step %d: %+v gives %+v (changed %v), but %+v was promised", seed, step, choices, got, changed, promised)
+			}
+			var others int64
+			in := make([]catalog.Chosen, len(folders))
+			for id, item := range l.open(files) {
+				if item.Later != was[id].Later {
+					others++
+				}
+				wanted := was[id].Later
+				for _, c := range choices {
+					if c.Covers(id, item.Path) {
+						wanted = c.Later
+					}
+				}
+				if wanted != item.Later {
+					t.Errorf("seed %d, step %d: Covers says that %s is later: %v, after %+v", seed, step, item.Path, wanted, choices)
+				}
+				for i, folder := range folders {
+					if folder != "" && item.Path != folder && !strings.HasPrefix(item.Path, folder+"/") {
+						continue
+					}
+					amount := &in[i].Waiting
+					if item.Later {
+						amount = &in[i].Later
+					}
+					amount.Items++
+					amount.Bytes += item.WaitingBytes + item.LaterBytes
+				}
+			}
+			if promised.Changed != others || !slices.Equal(promised.Folders, in) {
+				t.Fatalf("seed %d, step %d: %+v changes %d items and gives %+v, but %+v was promised", seed, step, choices, others, in, promised)
 			}
 		}
 		l.checkTotals(true)
@@ -144,7 +191,8 @@ func TestChoose(t *testing.T) {
 		{"the name is that of the item", []catalog.Choice{{Later: true, Names: "a"}}, catalog.ItemAmount{Items: 5, Bytes: 20}, catalog.ItemAmount{}},
 		{"names in a folder", []catalog.Choice{all, {Folder: "b", Names: "o"}}, catalog.ItemAmount{Items: 1, Bytes: 6}, catalog.ItemAmount{Items: 4, Bytes: 14}},
 	} {
-		var promised, got catalog.Chosen
+		var got catalog.Chosen
+		var promised catalog.Outcome
 		l.read(func(tx catalog.Tx) (err error) {
 			promised, err = tx.IfChosen(l.collection, tt.choices)
 			return err
@@ -154,7 +202,7 @@ func TestChoose(t *testing.T) {
 			got, err = tx.Chosen(l.collection)
 			return err
 		})
-		if want := (catalog.Chosen{Waiting: tt.waiting, Later: tt.left}); got != want || promised != want {
+		if want := (catalog.Chosen{Waiting: tt.waiting, Later: tt.left}); got != want || promised.Chosen != want {
 			t.Errorf("%s: %+v, promised was %+v, want %+v", tt.name, got, promised, want)
 		}
 		l.checkTotals(true)
@@ -186,7 +234,7 @@ func TestAChoiceForAnItemThatIsGone(t *testing.T) {
 		l.read(func(tx catalog.Tx) error {
 			_, err := tx.IfChosen(l.collection, []catalog.Choice{{Later: true}, {Item: id}})
 			fault, ok := err.(*fault.Error)
-			if !ok || fault.Code != "conflict" || fault.Details["item"] != id {
+			if !ok || fault.Code != "conflict" || !slices.Equal(fault.Details["items"].([]int64), []int64{id}) {
 				t.Errorf("item %d: %v", id, err)
 			}
 			return nil

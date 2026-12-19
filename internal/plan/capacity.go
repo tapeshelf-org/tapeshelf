@@ -88,9 +88,14 @@ func newOverhead(capacity, files, catalogFiles, previewBytes int64) overhead {
 // TapesFor returns how many new tapes a content takes by its size alone, for an estimate
 // when nobody knows the items.
 func (in *Input) TapesFor(bytes int64) int64 {
-	room := in.Capacity - endReserve(in.Capacity) - newOverhead(in.Capacity, 0, in.CatalogFiles, 0).fixed
-	if room <= 0 {
+	room := in.Room()
+	if room == 0 {
 		return 0
 	}
 	return (bytes + room - 1) / room
+}
+
+// Room returns how much content a new tape takes, without what depends on the items.
+func (in *Input) Room() int64 {
+	return max(in.Capacity-endReserve(in.Capacity)-newOverhead(in.Capacity, 0, in.CatalogFiles, 0).fixed, 0)
 }

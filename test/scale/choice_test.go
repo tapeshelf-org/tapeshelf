@@ -84,7 +84,8 @@ func choose(t *testing.T, files int, items int64, place func(int) (path, item st
 		{"a folder later", []catalog.Choice{{Later: true, Folder: "media"}}, items},
 		{"all now, then one name later", []catalog.Choice{{}, {Later: true, Names: "000123"}}, -1},
 	} {
-		var promised, got catalog.Chosen
+		var promised catalog.Outcome
+		var got catalog.Chosen
 		read("what "+tt.name+" would give", 5*time.Second, func(tx catalog.Tx) (err error) {
 			promised, err = tx.IfChosen(id, tt.choices)
 			return err
@@ -99,7 +100,7 @@ func choose(t *testing.T, files int, items int64, place func(int) (path, item st
 		}))
 		took, wait := time.Since(started), waits()
 		t.Logf("%s took %v, and another writer waited for %v at most", tt.name, took, wait)
-		if got != promised || tt.later >= 0 && got.Later.Items != tt.later || got.Later.Items+got.Waiting.Items != items {
+		if got != promised.Chosen || tt.later >= 0 && got.Later.Items != tt.later || got.Later.Items+got.Waiting.Items != items {
 			t.Errorf("%s gives %+v, but %+v was promised", tt.name, got, promised)
 		}
 		if wait > 15*time.Second {

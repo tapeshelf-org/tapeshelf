@@ -1,0 +1,305 @@
+package itemchoice
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+	"strconv"
+)
+
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Collections, Href: routes.Collections()}, Title: vm.Name, Sub: copy.ChooseIntro}) {
+			<div class="row">
+				@ui.Btn(ui.BtnProps{Label: copy.ChooseCancel, Href: routes.Collections(), Size: ui.Size44})
+				@ui.ActionBtn(vm.Save)
+			</div>
+		}
+		@ui.ActionError(formID, "")
+		@frame(vm.Form)
+	}
+}
+
+// frame stays as it is when the page loads itself again after the event "stale", because
+// the server does not know the changes in the form. The form has the same event in its
+// hx-trigger: it sends what it has, and gets what is new.
+templ frame(form templ.Component) {
+	<div id="collections-choose-frame" hx-morph-skip>
+		@form
+	</div>
+}
+
+// Form has every box and every number as they are with the changes that nobody has saved
+// yet. The hidden fields have these changes. app.js knows the attribute data-choose.
+templ Form(vm FormVM) {
+	<form
+		id="collections-choose"
+		class="choose"
+		data-choose
+		hx-post={ vm.URL }
+		hx-trigger="change, stale from:body"
+		hx-target="#collections-choose"
+		hx-swap="outerMorph"
+		hx-sync="#collections-choose:queue all"
+	>
+		for _, h := range vm.Hidden {
+			<input type="hidden" name={ h.Name } value={ h.Value }/>
+		}
+		if len(vm.Notices) > 0 {
+			<div class="choose-notice" role="alert">
+				@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+					for _, n := range vm.Notices {
+						<p>{ n }</p>
+					}
+					if vm.Discard != nil {
+						<div class="row">
+							@ui.ActionBtn(*vm.Discard)
+						</div>
+					}
+				}
+			</div>
+		}
+		<div class="choose-folders">
+			@folders(vm)
+		</div>
+		<div class="choose-items">
+			@items(vm)
+		</div>
+		<aside class="choose-side">
+			@summary(vm.Summary)
+			@vm.Now
+			@ui.Box(ui.BoxProps{}) {
+				@ui.H2(copy.ChooseNew, "")
+				<select name={ fieldNew } aria-label={ copy.ChooseNew } disabled?={ !ui.May(ctx, "POST", vm.SaveURL) }>
+					@options(vm.NewItems)
+				</select>
+				<p class="caption">{ copy.ChooseNewNote }</p>
+			}
+			@ui.Box(ui.BoxProps{}) {
+				@ui.H2(copy.ChooseOnce, "")
+				<p>{ copy.ChooseOnceText }</p>
+				<p class="caption">{ vm.Once }</p>
+			}
+		</aside>
+	</form>
+}
+
+templ options(all []OptionVM) {
+	for _, o := range all {
+		<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+	}
+}
+
+// box is a checkbox, and beside a ticked one its key once more; see ticked. A part of a
+// folder is neither ticked nor empty, which HTML cannot say: app.js does it.
+templ box(b BoxVM, mayChange bool) {
+	if b.Key != "" {
+		<input
+			type="checkbox"
+			id={ b.ID }
+			name={ fieldTick }
+			value={ b.Key }
+			aria-label={ b.Label }
+			checked?={ b.Ticked }
+			data-mixed?={ b.Mixed }
+			disabled?={ b.Fixed || !mayChange }
+		/>
+		if b.Ticked && !b.Fixed && mayChange {
+			<input type="hidden" name={ fieldWas } value={ b.Key }/>
+		}
+	}
+}
+
+templ folders(vm FormVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.ChooseFolders, vm.FoldersNote)
+		<ul class="choose-tree" aria-label={ copy.ChooseFolders }>
+			for _, f := range vm.Folders {
+				<li
+					class="choose-folder"
+					data-depth={ strconv.Itoa(min(f.Depth, 3)) }
+					if f.IsOpen {
+						aria-current="true"
+					}
+				>
+					@box(f.Box, ui.May(ctx, "POST", vm.SaveURL))
+					<div class="choose-name">
+						@ui.ActionBtn(f.Open)
+						<span class="hint">{ f.Amounts }</span>
+					</div>
+				</li>
+			}
+		</ul>
+		if vm.MoreFolders != "" {
+			<p class="hint">{ vm.MoreFolders }</p>
+		}
+		<p class="hint">{ vm.Depth }</p>
+	}
+}
+
+templ items(vm FormVM) {
+	@ui.Box(ui.BoxProps{Flush: true}) {
+		@ui.BoxPart() {
+			<div class="row">
+				<h2 id="collections-choose-folder" class="choose-title" tabindex="-1">{ vm.List.Title }</h2>
+				<span class="caption">{ vm.List.Amounts }</span>
+				<div class="row choose-controls">
+					<input
+						type="search"
+						id={ vm.List.Filter }
+						class="control-36"
+						name={ fieldNames }
+						value={ vm.List.Names }
+						placeholder={ vm.List.Hint }
+						aria-label={ copy.ChooseFilter }
+						autocomplete="off"
+					/>
+					<select class="control-36" name={ fieldShow } aria-label={ copy.ChooseShow }>
+						@options(vm.List.Shows)
+					</select>
+					if ui.May(ctx, "POST", vm.SaveURL) {
+						if vm.List.All != nil {
+							@ui.ActionBtn(*vm.List.All)
+						}
+						if vm.List.None != nil {
+							@ui.ActionBtn(*vm.List.None)
+						}
+					}
+				</div>
+			</div>
+			<p class="visually-hidden" role="status">{ vm.List.Status }</p>
+		}
+		if len(vm.List.Rows) > 0 {
+			@ui.Table(ui.TableProps{Label: copy.ChooseItems, Compact: true}) {
+				<thead>
+					<tr>
+						<th class="choose-box"><span class="visually-hidden">{ copy.ChooseBox }</span></th>
+						<th>{ copy.ChooseItem }</th>
+						<th class="num">{ copy.ChooseSize }</th>
+						<th>{ copy.ChooseLastChange }</th>
+						<th>{ copy.ChooseState }</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, r := range vm.List.Rows {
+						@row(r, ui.May(ctx, "POST", vm.SaveURL))
+					}
+				</tbody>
+			}
+		}
+		@ui.BoxPart() {
+			for _, text := range vm.List.Empty {
+				<p>{ text }</p>
+			}
+			if len(vm.List.Rows) > 0 {
+				<div class="row choose-foot">
+					if vm.List.Newer != nil {
+						@ui.ActionBtn(*vm.List.Newer)
+						@ui.ActionBtn(*vm.List.Older)
+					}
+					<p class="hint">{ vm.List.Place } · { copy.ChooseHint }</p>
+				</div>
+			}
+		}
+	}
+}
+
+templ row(r RowVM, mayChange bool) {
+	<tr>
+		<td class="choose-box">
+			@box(r.Box, mayChange)
+		</td>
+		<td>
+			<span class={ "choose-item", templ.KV("muted", r.Later) }>
+				if r.Folder {
+					<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path></svg>
+				}
+				if r.Open != nil {
+					@ui.ActionBtn(*r.Open)
+				} else {
+					<code>{ r.Name }</code>
+				}
+			</span>
+		</td>
+		<td class="num">
+			{ r.Size }
+			if r.New != "" {
+				<div class="hint">{ r.New }</div>
+			}
+		</td>
+		<td class="choose-date">{ r.Changed }</td>
+		<td class="choose-state">
+			if r.Open != nil {
+				<span class="caption">{ r.Status }</span>
+			} else {
+				@ui.Pill(r.Status, r.Tone)
+			}
+			if r.Tape != "" {
+				<code>{ r.Tape }</code>
+			}
+			if r.Unsaved {
+				<span class="text-warn small">{ copy.ChooseNotSaved }</span>
+			}
+		</td>
+	</tr>
+}
+
+templ summary(vm SummaryVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxStrong}) {
+		@ui.H2(copy.ChooseSummary, "")
+		<p class="visually-hidden" role="status">{ vm.Status }</p>
+		if vm.Nothing != "" {
+			<p><b>{ vm.Nothing }</b></p>
+		}
+		<dl class="choose-amounts">
+			<dt>
+				<b>{ copy.ChooseNow }</b>
+				<span class="caption">{ vm.Now.Items }</span>
+			</dt>
+			<dd><b>{ vm.Now.Bytes }</b></dd>
+			<dt>
+				{ copy.ChooseLater }
+				<span class="caption">{ vm.Late.Items }</span>
+			</dt>
+			<dd>{ vm.Late.Bytes }</dd>
+		</dl>
+		for _, v := range vm.Volumes {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+				<div class="choose-volume">
+					<b>{ v.Name }</b>
+					if v.Tape != "" {
+						<code>{ v.Tape }</code>
+					}
+				</div>
+				@ui.Bar(v.Pct, copy.CollectionVolumeUsed(v.Name), ui.FillAccent)
+				<p class="hint">{ v.Note }</p>
+			}
+		}
+		if vm.More != "" {
+			<p class="caption">{ vm.More }</p>
+		}
+		if vm.Job != nil {
+			<p>{ vm.Job.Before }<a href={ routes.Jobs() }>{ copy.ChooseQueue }</a>{ vm.Job.After }</p>
+		}
+		for _, n := range vm.Notes {
+			<p>{ n }</p>
+		}
+		if vm.Unsaved != "" {
+			<p class="text-warn">{ vm.Unsaved }</p>
+		}
+	}
+}
+
+// Now says what a scan or a job does to the collection while the page is open.
+templ Now(vm NowVM) {
+	<div id={ vm.ID } class="choose-now" aria-live="polite">
+		if len(vm.Lines) > 0 {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+				for _, line := range vm.Lines {
+					<p>{ line }</p>
+				}
+			}
+		}
+	</div>
+}

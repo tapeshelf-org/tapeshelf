@@ -57,6 +57,8 @@ var accepted = exceptions{
 		"POST /dev/drive/eject":      "the endpoint for every drive is POST /api/v1/drives/{id}/eject",
 		"POST /dev/drive/test":       "the endpoint for every drive is POST /api/v1/drives/{id}/test",
 
+		"POST /collections/{id}/items": "it changes nothing: the page Choose items sends what is ticked and gets its numbers, as from ?dry_run=true of the choice",
+
 		"POST /dev/ui/{id}/{verb}": demoOnly,
 		"DELETE /dev/ui/{id}":      demoOnly,
 		"PUT /dev/ui/queue":        demoOnly,
@@ -64,8 +66,6 @@ var accepted = exceptions{
 	// One group for each area, so that tasks for different screens do not meet.
 	onlyAPI: map[string]string{
 		"POST /api/v1/scan/cancel": noScans,
-
-		"POST /api/v1/collections/{id}/choice": "the Choose items screen is not built yet",
 
 		"POST /api/v1/labels/sheet": "it changes nothing, and the page Print labels shows its answer for the choice in its address",
 

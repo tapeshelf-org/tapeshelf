@@ -1488,6 +1488,128 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 .changes-path { min-width: 260px; }
 .changes-wide { min-width: 220px; }
 
+/* Choose items: the folders, the items of one, and what the choice gives. */
+.choose {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--space-16);
+}
+.choose > * { min-width: 0; }
+.choose-notice { flex: 1 1 100%; }
+.choose-folders { flex: 1 1 220px; }
+.choose-items { flex: 999 1 460px; }
+.choose-side {
+	display: flex;
+	flex: 1 1 280px;
+	flex-direction: column;
+	gap: var(--space-14);
+}
+@media (min-width: 900px) {
+	.choose-folders { max-width: 280px; }
+}
+@media (min-width: 1300px) { /* all three next to each other */
+	.choose-side { max-width: 340px; }
+}
+/* Many folders scroll by themselves, so that the items stay next to them. */
+.choose-tree {
+	position: relative;
+	max-height: 60vh;
+	margin: 0 calc(-1 * var(--space-8));
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+}
+.choose-folder {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--space-10);
+	min-height: 18px;
+	padding: var(--space-8);
+	border-radius: var(--radius-6);
+}
+.choose-folder[data-depth="1"] { padding-left: var(--space-24); }
+.choose-folder[data-depth="2"] { padding-left: calc(2 * var(--space-20)); }
+.choose-folder[data-depth="3"] { padding-left: calc(3 * var(--space-18)); }
+.choose-folder:hover { background: var(--control); }
+.choose-folder[aria-current="true"] { background: var(--info-bg); }
+.choose-folder > input {
+	position: relative;
+	z-index: 1; /* above the button, which is as large as the entry */
+}
+.choose-name {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+/* The button that opens a folder looks like its path. */
+.choose-name > .btn, .choose-item > .btn {
+	justify-content: flex-start;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font-family: var(--font-mono);
+	font-size: var(--text-12);
+	line-height: inherit;
+	text-align: left;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.choose-item > .btn { color: var(--info); }
+.choose-name > .btn::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+.choose-title {
+	font-family: var(--font-mono);
+	font-size: var(--text-13);
+	font-weight: 400;
+	overflow-wrap: anywhere;
+}
+.choose-title:focus { outline: none; } /* only app.js puts the focus there */
+.choose-controls > input, .choose-controls > select { width: 160px; }
+.choose .table td { vertical-align: middle; }
+.table .choose-box {
+	width: 18px;
+	padding-right: 0;
+}
+.choose-item {
+	display: flex;
+	align-items: center;
+	gap: var(--space-8);
+	min-width: 120px;
+	overflow-wrap: anywhere;
+}
+.choose-item > svg {
+	flex: none;
+	color: var(--text-faint);
+}
+.choose-item > code { font-size: var(--text-12); }
+.choose-date { white-space: nowrap; }
+.choose-state > * + * { margin-left: var(--space-8); }
+.choose-state > * { white-space: nowrap; }
+.choose-state code { font-size: var(--text-12); }
+.choose-foot > .hint { flex: 1 1 260px; }
+.choose-amounts {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: var(--space-8) var(--space-14);
+	font-size: var(--text-13);
+}
+.choose-amounts .caption { display: block; }
+.choose-amounts dd { text-align: right; }
+.choose-volume {
+	display: flex;
+	justify-content: space-between;
+	font-size: var(--text-13);
+}
+.choose-now:empty { display: none; }
+
 /* Tapes. */
 
 .tapes-blank {

@@ -31,12 +31,13 @@ func (l *library) entry(path, to string) collection.ItemChoice {
 func (l *library) choose(choices ...collection.ItemChoice) *collection.Choice {
 	l.t.Helper()
 	ctx, before := l.t.Context(), l.get("games")
-	promised, err := l.Choose(ctx, "games", before.Version, choices, lto5, true)
+	request := collection.ChoiceRequest{Version: before.Version, Changes: choices}
+	promised, err := l.Choose(ctx, "games", request, lto5, true)
 	l.must(err)
 	if after := l.get("games"); after.Version != before.Version || after.Statistics != before.Statistics {
 		l.t.Errorf("a dry run has changed %+v to %+v", before, after)
 	}
-	got, err := l.Choose(ctx, "games", before.Version, choices, lto5, false)
+	got, err := l.Choose(ctx, "games", request, lto5, false)
 	l.must(err)
 	promised.Version = got.Version
 	if a, b := shown(promised), shown(got); a != b {
@@ -163,7 +164,6 @@ func TestChoose(t *testing.T) {
 		code    fault.Code
 		message string
 	}{
-		"nothing":                {nil, fault.BadRequest, "changes"},
 		"too many":               {slices.Repeat([]collection.ItemChoice{l.later("")}, 1001), fault.BadRequest, "changes"},
 		"no target":              {[]collection.ItemChoice{l.later(""), {To: "now"}}, fault.BadRequest, "changes[1]"},
 		"two targets":            {[]collection.ItemChoice{{All: true, Item: &gone, To: "now"}}, fault.BadRequest, "changes[0]"},
@@ -176,18 +176,20 @@ func TestChoose(t *testing.T) {
 		"an item that is gone":   {[]collection.ItemChoice{l.later(""), {Item: &gone, To: "now"}}, fault.Conflict, "An item"},
 	} {
 		for _, dryRun := range []bool{true, false} {
-			_, err := l.Choose(t.Context(), "games", version, test.choices, lto5, dryRun)
+			_, err := l.Choose(t.Context(), "games", collection.ChoiceRequest{Version: version, Changes: test.choices}, lto5, dryRun)
 			wantFault(t, err, test.code, "")
 			if text := fmt.Sprintf("%v %+v", err, err); !strings.Contains(text, test.message) {
 				t.Errorf("%s: %s, want %s in it", name, text, test.message)
 			}
 		}
 	}
+	_, err := l.Choose(t.Context(), "games", collection.ChoiceRequest{Version: version}, lto5, false)
+	wantFault(t, err, fault.BadRequest, "")
 	l.wantChosen("after what was refused", before)
-	_, err := l.Choose(t.Context(), "nobody", 1, []collection.ItemChoice{l.later("")}, lto5, false)
+	_, err = l.Choose(t.Context(), "nobody", collection.ChoiceRequest{Version: 1, Changes: []collection.ItemChoice{l.later("")}}, lto5, false)
 	wantFault(t, err, fault.NotFound, "nobody")
 	l.create("Docs", collection.Snapshot)
-	_, err = l.Choose(t.Context(), "docs", 1, []collection.ItemChoice{l.later("")}, lto5, false)
+	_, err = l.Choose(t.Context(), "docs", collection.ChoiceRequest{Version: 1, Changes: []collection.ItemChoice{l.later("")}}, lto5, false)
 	wantFault(t, err, fault.BadRequest, "snapshot")
 }
 
@@ -200,7 +202,7 @@ func TestTheVersionOfAChoice(t *testing.T) {
 	l.find("games", "g/a/x", 30, "g/b/x", 10)
 	seen := l.get("games").Version
 	save := func(version int64, dryRun bool, choices ...collection.ItemChoice) error {
-		_, err := l.Choose(t.Context(), "games", version, choices, lto5, dryRun)
+		_, err := l.Choose(t.Context(), "games", collection.ChoiceRequest{Version: version, Changes: choices}, lto5, dryRun)
 		return err
 	}
 	l.find("games", "g/c/x", 5, "g/a/y", 7)
@@ -549,4 +551,138 @@ func TestEverythingAgreesOnWhatWaits(t *testing.T) {
 	if mixed < 10 {
 		t.Errorf("only %d steps had items of both kinds, which proves little", mixed)
 	}
+}
+
+// The list shows what somebody has not saved yet, and it is the same list: what is unticked
+// stays in sight.
+func TestItemsAsTheyWouldBe(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g", "h")
+	l.create("Games", collection.Archive, "g", "h")
+	l.setDepth(2)
+	l.record("games", []string{"g/ps5/a", "g/ps5/b", "g/ps4/done/x", "h/c"})
+	l.verified("games", "g/ps4/done")
+	l.choose(collection.ItemChoice{Path: new(l.path("g/ps5")), Names: "B", To: collection.ItemsLater})
+	before := l.chosen()
+	changes := []collection.ItemChoice{l.later(""), {Path: new(l.path("g")), Names: "b", To: collection.ItemsNow}}
+	for _, test := range []struct {
+		folder string
+		show   catalog.Show
+		names  string
+		want   string
+	}{
+		{"", "", "", "[g 1 1] [h 0 1]"},
+		{"g", "", "", "[g/ps5 1 1]"},
+		{"g/ps5", "", "", "g/ps5/a later!, g/ps5/b now!"},
+		{"g/ps5", catalog.ShowLater, "", "g/ps5/b now!"},
+		{"g/ps4", catalog.ShowAll, "", "g/ps4/done now"},
+		{"", catalog.ShowAll, "c", "h/c later!"},
+	} {
+		filter := collection.ItemFilter{Show: test.show, Names: test.names, If: changes}
+		if test.folder != "" {
+			filter.Folder = l.path(test.folder)
+		}
+		page, err := l.Items(t.Context(), "games", filter, paging{Limit: 10})
+		l.must(err)
+		var got []string
+		for _, e := range page.Items {
+			path := strings.TrimPrefix(e.Path, l.storage+"/")
+			if f := e.Folder; f != nil {
+				if f.WaitingBytes != 10*f.WaitingItems || f.LaterBytes != 10*f.LaterItems {
+					t.Errorf("the folder %s is %+v", path, f)
+				}
+				got = append(got, fmt.Sprintf("[%s %d %d]", path, f.WaitingItems, f.LaterItems))
+				continue
+			}
+			line := path + " now"
+			if e.Item.Later {
+				line = path + " later"
+			}
+			if e.Item.Open() && (e.Item.LaterBytes == 10) != e.Item.Later {
+				t.Errorf("the item %s is %+v", path, e.Item)
+			}
+			if e.Changed {
+				line += "!"
+			}
+			got = append(got, line)
+		}
+		slices.Sort(got)
+		separator := ", "
+		if strings.HasPrefix(test.want, "[") {
+			separator = " "
+		}
+		if got := strings.Join(got, separator); got != test.want {
+			t.Errorf("%q, show %q, names %q: %s, want %s", test.folder, test.show, test.names, got, test.want)
+		}
+	}
+	l.wantChosen("after looking", before)
+	_, err := l.Items(t.Context(), "games", collection.ItemFilter{If: []collection.ItemChoice{{To: "now"}}}, paging{Limit: 10})
+	wantFault(t, err, fault.BadRequest, "")
+}
+
+func TestAChoiceWithNewItems(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.record("games", []string{"g/a"})
+	l.published()
+	choose := func(to string, dryRun bool, choices ...collection.ItemChoice) (*collection.Choice, error) {
+		return l.Choose(t.Context(), "games", collection.ChoiceRequest{Version: l.get("games").Version, Changes: choices, NewItems: to}, lto5, dryRun)
+	}
+	before := l.get("games")
+	_, err := choose(collection.ItemsLater, true, l.later(""))
+	l.must(err)
+	if after := l.get("games"); after.Version != before.Version || after.Settings.Archive.NewItems != collection.ItemsNow || l.published() != "" {
+		t.Errorf("a dry run has changed the collection to %+v", after)
+	}
+	for _, to := range []string{collection.ItemsLater, collection.ItemsLater, collection.ItemsNow} {
+		before := l.get("games")
+		c, err := choose(to, false)
+		l.must(err)
+		after := l.get("games")
+		changed := before.Settings.Archive.NewItems != to
+		if after.Settings.Archive.NewItems != to || (after.Version > before.Version) != changed || c.Version != after.Version || (l.published() != "") != changed {
+			t.Errorf("%s: %+v gave version %d after %d", to, after.Settings.Archive, after.Version, before.Version)
+		}
+	}
+	_, err = choose("never", false, l.later(""))
+	wantFault(t, err, fault.BadRequest, "")
+	l.wantChosen("a wrong setting changes nothing", "g/a now")
+}
+
+func TestWhereAChoiceGoes(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.find("games", "g/a/x", 500, "g/b/x", 1600, "g/c/x", 900)
+	shares := func(tapes collection.Tapes, choices ...collection.ItemChoice) string {
+		t.Helper()
+		c, err := l.Choose(t.Context(), "games", collection.ChoiceRequest{Version: l.get("games").Version, Changes: choices}, tapes, true)
+		l.must(err)
+		var all []string
+		for _, s := range c.Shares {
+			all = append(all, fmt.Sprintf("V%d %s %d+%d of %d", s.Volume, s.Tape, s.Used/gb, s.Added/gb, s.Capacity/gb))
+		}
+		needed := func(n *int64) string {
+			if n == nil {
+				return "?"
+			}
+			return fmt.Sprint(*n)
+		}
+		return strings.Join(all, ", ") + " needs " + needed(c.TapesNeeded) + " after " + needed(c.TapesWere)
+	}
+	want := func(when, got, want string) {
+		t.Helper()
+		if got != want {
+			t.Errorf("%s: %s, want %s", when, got, want)
+		}
+	}
+	want("new volumes", shares(lto5), "V1  0+1417 of 1425, V2  0+1417 of 1425, V3  0+164 of 1425 needs 3 after 3")
+	want("less", shares(lto5, l.later("g/b")), "V1  0+1400 of 1425 needs 1 after 3")
+	want("nothing", shares(lto5, l.later("")), " needs 0 after 3")
+	want("no drive", shares(collection.Tapes{}), " needs ? after ?")
+	l.addTape("games", 5, 600)
+	tape := l.get("games").Volumes[0].Copies[0].Tape
+	want("an open volume", shares(lto5, l.later("g/b")), "V1 "+tape+" 825+600 of 1425, V2  0+800 of 1425 needs 1 after 2")
+	want("only the open volume", shares(lto5, l.later(""), l.now("g/a")), "V1 "+tape+" 825+500 of 1425 needs 0 after 2")
 }

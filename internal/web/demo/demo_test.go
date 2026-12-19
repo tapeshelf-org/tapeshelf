@@ -135,7 +135,7 @@ func TestEveryLinkStaysInItsScenario(t *testing.T) {
 					continue
 				}
 				buttons++
-				if strings.Contains(m[1], routes.CollectionPreview()) { // it only computes something
+				if strings.Contains(m[1], routes.CollectionPreview()) || strings.HasSuffix(m[1], "/items") { // it only computes something
 					if rec := ask(h, "POST", m[1], "HX-Request", "true"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="`+m[3]+`"`) {
 						t.Errorf("%s: %s answers %d %s, want %s", url, m[1], rec.Code, rec.Body, m[3])
 					}

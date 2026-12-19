@@ -10,7 +10,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -33,31 +35,59 @@ type ItemChoice struct {
 	To    string // ItemsNow or ItemsLater
 }
 
+// ChoiceRequest is what somebody chooses, based on a version of the collection.
+type ChoiceRequest struct {
+	Version int64
+	Changes []ItemChoice // one after the other
+	// NewItems is the new ArchiveSettings.NewItems, or "" if it stays.
+	NewItems string
+}
+
 // Choice is the result of a choice that is stored, or that could be.
 type Choice struct {
 	Version int64 // of the collection
 	// Now is what waits, and Later what does not, of everything that no tape has.
 	Now, Later catalog.ItemAmount
 	WasNow     int64 // bytes of Now before
+	// Changed is how many items were later and go on tape now, or the other way round.
+	Changed int64
 	// TapesNeeded is how many new tapes one copy of Now takes by its size, besides the open
 	// volumes. It does not matter whether enough waits to begin a volume. It is nil if no
-	// drive writes a new tape.
-	TapesNeeded *int64
+	// drive writes a new tape. TapesWere is the same before.
+	TapesNeeded, TapesWere *int64
+	// Shares is where Now goes by its size: what fits on the open volumes, then new ones.
+	// There are at most maxShares.
+	Shares []Share
 	// Jobs are those in the queue that follow the choice, and RemovedJobs those that have
 	// nothing left to write.
 	Jobs, RemovedJobs []int64
 }
 
+// Share is the part of a choice that goes on one volume.
+type Share struct {
+	Volume int    // its number
+	Tape   string // "" for a new one
+	// Capacity is that of the tape. Used is what the volume has already, and Added what the
+	// choice adds.
+	Capacity, Used, Added int64
+}
+
+// maxShares is more than somebody reads, and less than a mistake with the sizes gives.
+const maxShares = 100
+
 // Choose keeps items of a collection for later, or lets them go on tape, in the order of
-// choices. version is the one of the collection that the user has seen, and every choice
-// that changes something raises it. So two open pages do not overwrite each other. A scan
-// does not raise it: a new item is no conflict, and a choice for a folder is also for those
-// that are there since the page was loaded.
+// the changes. The version is the one that the user has seen, and every choice that changes
+// something raises it. So two open pages do not overwrite each other. A scan does not raise
+// it: a new item is no conflict, and a choice for a folder is also for those that are there
+// since the page was loaded.
 //
 // With dryRun, nothing is stored, and the result is the same except for the version. Nobody
-// who writes waits for that.
-func (c *Collections) Choose(ctx context.Context, id string, version int64, choices []ItemChoice, tapes Tapes, dryRun bool) (*Choice, error) {
-	wanted, err := c.toCatalog(choices)
+// who writes waits for that. Without changes it says how it is.
+func (c *Collections) Choose(ctx context.Context, id string, request ChoiceRequest, tapes Tapes, dryRun bool) (*Choice, error) {
+	if len(request.Changes) == 0 && request.NewItems == "" && !dryRun {
+		return nil, fault.Invalid("changes", "must have an entry.")
+	}
+	wanted, err := c.toCatalog(request.Changes)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +101,7 @@ func (c *Collections) Choose(ctx context.Context, id string, version int64, choi
 		if Kind(row.Kind) == Snapshot {
 			return fault.New(fault.BadRequest, "%s is a collection of snapshots. A snapshot has everything, so there is nothing to choose.", row.Name)
 		}
-		if err := fault.CheckVersion(row.Version, version); err != nil {
+		if err := fault.CheckVersion(row.Version, request.Version); err != nil {
 			return err
 		}
 		for i, choice := range wanted {
@@ -83,31 +113,42 @@ func (c *Collections) Choose(ctx context.Context, id string, version int64, choi
 		if err != nil {
 			return err
 		}
-		after := catalog.Chosen{}
-		if dryRun {
-			after, err = s.tx.IfChosen(row.ID, wanted)
-		} else if changed, err = s.tx.Choose(row.ID, wanted); err == nil {
-			after, err = s.tx.Chosen(row.ID)
-		}
+		after, err := s.tx.IfChosen(row.ID, wanted)
 		if err != nil {
 			return err
 		}
+		settings, err := withNewItems(row, request.NewItems)
+		if err != nil {
+			return err
+		}
+		if !dryRun {
+			if changed, err = s.tx.Choose(row.ID, wanted); err != nil {
+				return err
+			}
+			changed = changed || row.Settings != settings
+			if after.Chosen, err = s.tx.Chosen(row.ID); err != nil {
+				return err
+			}
+		}
 		if changed {
 			row.Version++
+			row.Settings = settings
 			if err := s.tx.Set(row); err != nil {
 				return err
 			}
 		}
-		result = Choice{Version: row.Version, Now: after.Waiting, Later: after.Later, WasNow: before.Waiting.Bytes}
+		result = Choice{
+			Version: row.Version, Now: after.Waiting, Later: after.Later,
+			WasNow: before.Waiting.Bytes, Changed: after.Changed,
+		}
 		in, _, err := s.planInput(row, tapes)
 		if err != nil {
 			return err
 		}
-		if in.Capacity > 0 {
-			for _, v := range in.Open {
-				after.Waiting.Bytes -= v.Free
-			}
-			result.TapesNeeded = new(in.TapesFor(max(after.Waiting.Bytes, 0)))
+		result.Shares, result.TapesNeeded = ShareOut(in, after.Waiting.Bytes)
+		_, result.TapesWere = ShareOut(in, before.Waiting.Bytes)
+		for i, share := range result.Shares {
+			result.Shares[i].Tape = s.tapeOf(row, share.Volume)
 		}
 		jobs, err := job.OfCollection(ctx, q, row.Slug)
 		result.Jobs, result.RemovedJobs = followChoice(jobs, result.Now.Items)
@@ -125,6 +166,55 @@ func (c *Collections) Choose(ctx context.Context, id string, version int64, choi
 		c.publish(id)
 	}
 	return &result, nil
+}
+
+// withNewItems returns the settings of a collection with another choice for new items, or as
+// they are if that is "".
+func withNewItems(row catalog.Collection, newItems string) (string, error) {
+	if newItems == "" {
+		return row.Settings, nil
+	}
+	settings, err := decode(Kind(row.Kind), row.Settings)
+	if err != nil {
+		return "", err
+	}
+	err = settings.apply(Kind(row.Kind), Changes{Archive: &ArchiveChanges{NewItems: &newItems}})
+	return settings.encode(), err
+}
+
+// ShareOut says by the size alone on which volumes a content goes, and how many new tapes it
+// takes. That is nil if no drive writes a new tape. It does not know the tapes.
+func ShareOut(in plan.Input, bytes int64) (shares []Share, tapes *int64) {
+	add := func(s Share, room int64) {
+		s.Added = min(bytes, room)
+		bytes -= s.Added
+		shares = append(shares, s)
+	}
+	for _, v := range in.Open {
+		if bytes > 0 && v.Free > 0 {
+			add(Share{Volume: v.Number, Capacity: v.Capacity, Used: v.Capacity - v.Free}, v.Free)
+		}
+	}
+	if in.Capacity == 0 {
+		return shares, nil
+	}
+	tapes = new(in.TapesFor(bytes))
+	for number := 1; bytes > 0 && in.Room() > 0 && len(shares) < maxShares; number++ {
+		if !slices.Contains(in.Taken, number) {
+			add(Share{Volume: number, Capacity: in.Capacity}, in.Room())
+		}
+	}
+	return shares, tapes
+}
+
+// tapeOf returns the tape of a volume that is open, or "".
+func (s *state) tapeOf(row catalog.Collection, number int) string {
+	for _, v := range s.volumes {
+		if v.Collection == row.Slug && v.Number == number && v.State == library.VolumeOpen {
+			return v.Copies[0].Tape
+		}
+	}
+	return ""
 }
 
 // followChoice says what a choice does to the unfinished jobs of a collection. One that
@@ -148,8 +238,8 @@ func followChoice(jobs []job.Unfinished, left int64) (follow, remove []int64) {
 
 // toCatalog checks the entries of a choice.
 func (c *Collections) toCatalog(choices []ItemChoice) ([]catalog.Choice, error) {
-	if len(choices) == 0 || len(choices) > maxChoices {
-		return nil, fault.Invalid("changes", fmt.Sprintf("must have 1 to %d entries.", maxChoices))
+	if len(choices) > maxChoices {
+		return nil, fault.Invalid("changes", fmt.Sprintf("must have at most %d entries.", maxChoices))
 	}
 	wanted := make([]catalog.Choice, len(choices))
 	for i, choice := range choices {
@@ -205,6 +295,9 @@ type ItemFilter struct {
 	Show   catalog.Show // "" for catalog.ShowOpen
 	// Names shows only items, also those further down, whose own name contains it.
 	Names string
+	// If has changes that nobody has saved yet. Every entry is as it would be with them, but
+	// the list has the same ones, so nothing goes out of sight while somebody chooses.
+	If []ItemChoice
 }
 
 // ItemEntry is a folder that has items inside, or an item. One of them is nil.
@@ -212,6 +305,11 @@ type ItemEntry struct {
 	Path   string // absolute
 	Folder *catalog.Folder
 	Item   *Item
+	// Changed says about an item that ItemFilter.If changes it.
+	Changed bool
+	// Tape is the one on which a job writes the item just now, or "". That job has made its
+	// list, so no choice changes it.
+	Tape string
 }
 
 // Items lists the items of a collection in one folder: first the folders that have items
@@ -229,6 +327,10 @@ func (c *Collections) Items(ctx context.Context, id string, filter ItemFilter, p
 			return result, err
 		}
 	}
+	changes, err := c.toCatalog(filter.If)
+	if err != nil {
+		return result, err
+	}
 	err = c.viewFiles(ctx, func(v files) error {
 		row, err := v.collection(id)
 		if err != nil {
@@ -238,8 +340,10 @@ func (c *Collections) Items(ctx context.Context, id string, filter ItemFilter, p
 			return fault.New(fault.NotFound, "%s is no folder of %s.", filter.Folder, row.Name)
 		}
 		if folder == "" && filter.Names == "" {
-			result, err = v.topFolders(row.ID, page)
-			return err
+			if result, err = v.topFolders(row.ID, page); err != nil {
+				return err
+			}
+			return v.ifChosen(row.ID, changes, result.Items)
 		}
 		found, err := v.tx.ItemsIn(row.ID, folder, filter.Show, filter.Names, page)
 		if err != nil {
@@ -263,9 +367,50 @@ func (c *Collections) Items(ctx context.Context, id string, filter ItemFilter, p
 			}
 			result.Items[i], items = ItemEntry{Path: items[0].Path, Item: &items[0]}, items[1:]
 		}
-		return nil
+		return v.ifChosen(row.ID, changes, result.Items)
 	})
 	return result, err
+}
+
+// ifChosen shows entries as they would be with some choices.
+func (s *state) ifChosen(collection int64, choices []catalog.Choice, entries []ItemEntry) error {
+	if len(choices) == 0 {
+		return nil
+	}
+	var folders []string
+	for i, e := range entries {
+		if e.Folder != nil {
+			folders = append(folders, e.Folder.Path)
+			continue
+		}
+		later := e.Item.Later
+		for _, c := range choices {
+			if c.Covers(e.Item.ID, e.Item.Item.Path) { // as the catalog has it
+				later = c.Later
+			}
+		}
+		if item := *e.Item; item.Open() && item.Later != later {
+			item.Later = later
+			item.WaitingFiles, item.LaterFiles = item.LaterFiles, item.WaitingFiles
+			item.WaitingBytes, item.LaterBytes = item.LaterBytes, item.WaitingBytes
+			entries[i].Item, entries[i].Changed = &item, true
+		}
+	}
+	after, err := s.tx.IfChosen(collection, choices, folders...)
+	if err != nil {
+		return err
+	}
+	for i, e := range entries {
+		if e.Folder == nil {
+			continue
+		}
+		folder, chosen := *e.Folder, after.Folders[0]
+		after.Folders = after.Folders[1:]
+		folder.WaitingItems, folder.WaitingBytes = chosen.Waiting.Items, chosen.Waiting.Bytes
+		folder.LaterItems, folder.LaterBytes = chosen.Later.Items, chosen.Later.Bytes
+		entries[i].Folder = &folder
+	}
+	return nil
 }
 
 // topFolders lists the folders of a collection, all of them whatever they have.

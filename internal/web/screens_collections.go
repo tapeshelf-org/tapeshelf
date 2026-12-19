@@ -8,12 +8,14 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/itemchoice"
 )
 
 // The real application can do everything on these pages, so they need no placeholder.
 var (
 	_ collections.SettingsApp = (*app.App)(nil)
 	_ collections.ChangesApp  = (*app.App)(nil)
+	_ itemchoice.App          = (*app.App)(nil)
 )
 
 func collectionScreens(s *site) {
@@ -45,7 +47,13 @@ func collectionScreens(s *site) {
 	s.mux.HandleFunc("POST /collections/{id}/folders", access.Manage, addFolder)
 	s.mux.HandleFunc("POST /collections/preview", access.Read, preview)
 
-	s.mux.HandleFunc("GET /collections/{id}/items", access.Read, s.soon.Section(layout.Collections, copy.CollectionChoose))
+	if a, ok := appFor[itemchoice.App](s); ok {
+		h := itemchoice.New(s.render, s.live, a, s.now)
+		s.mux.HandleFunc("GET /collections/{id}/items", access.Read, h.Page)
+		s.mux.HandleFunc("POST /collections/{id}/items", access.Read, h.Choose)
+		s.mux.HandleFunc("POST /collections/{id}/choice", access.Manage, h.Save)
+	}
+
 	s.mux.Later("POST /collections/{id}/archive", access.Queue)
 
 	if a, ok := appFor[collections.ChangesApp](s); ok {

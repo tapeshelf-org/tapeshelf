@@ -113,11 +113,10 @@ func (a *App) CollectionItems(ctx context.Context, id string, filter collection.
 	return a.collections.Items(ctx, id, filter, page)
 }
 
-// ChooseItems keeps items for later, or lets them go on tape. version is the one of the
-// collection that the user has seen. A job in the queue that has nothing left to write
-// leaves it.
-func (a *App) ChooseItems(ctx context.Context, id string, version int64, choices []collection.ItemChoice) (*collection.Choice, error) {
-	choice, err := a.collections.Choose(ctx, id, version, choices, tapesFor(a.drives.List()), false)
+// ChooseItems keeps items for later, or lets them go on tape. A job in the queue that has
+// nothing left to write leaves it.
+func (a *App) ChooseItems(ctx context.Context, id string, request collection.ChoiceRequest) (*collection.Choice, error) {
+	choice, err := a.collections.Choose(ctx, id, request, tapesFor(a.drives.List()), false)
 	if err != nil {
 		return nil, err
 	}
@@ -138,8 +137,8 @@ func (a *App) ChooseItems(ctx context.Context, id string, version int64, choices
 }
 
 // PlanChoice says what ChooseItems would give, and changes nothing.
-func (a *App) PlanChoice(ctx context.Context, id string, version int64, choices []collection.ItemChoice) (*collection.Choice, error) {
-	return a.collections.Choose(ctx, id, version, choices, tapesFor(a.drives.List()), true)
+func (a *App) PlanChoice(ctx context.Context, id string, request collection.ChoiceRequest) (*collection.Choice, error) {
+	return a.collections.Choose(ctx, id, request, tapesFor(a.drives.List()), true)
 }
 
 // leaveQueue removes a job that has not begun, and gives back the tape number that it has

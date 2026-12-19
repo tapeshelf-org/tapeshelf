@@ -56,7 +56,10 @@ var Screens = []Screen{
 	{URL: in(fixture.Migration, routes.MigrationPlan()), Mockup: "34-MigratePlan"},
 	{URL: in(fixture.Migration, routes.MigrationVerify("ps5")), Mockup: "35-MigrateVerify"},
 
-	{URL: in(fixture.Everyday, routes.CollectionItems("family-archive")), Mockup: "36-ChooseItems"},
+	{URL: in(fixture.Everyday, routes.CollectionItemsWith("family-archive", routes.ItemsView{
+		Folder:  "/storage/movies/family",
+		Changes: `[{"path":"/storage/projects/old-2015","choice":"later"},{"item":1,"path":"/storage/movies/family/2026","choice":"later"}]`,
+	})), Mockup: "36-ChooseItems"},
 }
 
 func in(s fixture.Scenario, page string) string { return demo.URL(s, page) }

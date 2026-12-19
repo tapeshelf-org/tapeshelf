@@ -43,6 +43,7 @@ type CardVM struct {
 	MoreFolders           string   // "+ 2 more folders", or ""
 	Amounts, Settings     string
 	FilesURL, SettingsURL string
+	ItemsURL              string   // where the user chooses items, or "" without a choice
 	Problems              []string // of the folders, from the last scan
 
 	State   string
@@ -80,6 +81,9 @@ func newCard(c collection.Collection, all []collection.Collection, jobs []job.Jo
 		Amounts: amounts(c), Settings: settings(c),
 		FilesURL: routes.CollectionFiles(c.ID), SettingsURL: routes.CollectionSettings(c.ID),
 		VolumesLabel: copy.CollectionVolumes(c.Name),
+	}
+	if c.Settings.Archive != nil {
+		card.ItemsURL = routes.CollectionItems(c.ID)
 	}
 	for _, f := range c.Folders {
 		card.Folders = append(card.Folders, f.Path)

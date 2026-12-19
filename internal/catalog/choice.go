@@ -49,6 +49,23 @@ type Choice struct {
 	Names string
 }
 
+// Covers says whether a choice is for an item, without the changes of any other one.
+func (c Choice) Covers(item int64, path string) bool {
+	if c.Item != 0 {
+		return c.Item == item
+	}
+	_, name := split(path)
+	return (c.Folder == "" || path == c.Folder || strings.HasPrefix(path, c.Folder+"/")) &&
+		strings.Contains(strings.ToLower(name), strings.ToLower(c.Names))
+}
+
+// Outcome is what becomes of a collection with some choices.
+type Outcome struct {
+	Chosen
+	Changed int64    // items that were later and go on tape, or the other way round
+	Folders []Chosen // of the folders that somebody asked for, in their order
+}
+
 // resolved is a Choice with the numbers of what it is for: a directory, or some items.
 type resolved struct {
 	later bool
@@ -67,6 +84,7 @@ func (t Tx) resolve(collection int64, choices []Choice) ([]resolved, error) {
 		}
 	}
 	var all []resolved
+	var gone []int64
 	for _, c := range choices {
 		one := resolved{later: c.Later}
 		if c.Item != 0 {
@@ -75,9 +93,8 @@ func (t Tx) resolve(collection int64, choices []Choice) ([]resolved, error) {
 				return nil, err
 			}
 			if err != nil || row.CollectionID != collection || row.State == stateGone {
-				gone := fault.New(fault.Conflict, "An item of this choice is not there any more, so nothing was changed. Load the list again.")
-				gone.Details = map[string]any{"item": c.Item}
-				return nil, gone
+				gone = append(gone, c.Item)
+				continue
 			}
 			one.items = []store.NamedItem{{ID: row.ID, State: row.State, Dir: row.DirID, Bytes: row.UnsavedBytes}}
 		} else {
@@ -102,6 +119,11 @@ func (t Tx) resolve(collection int64, choices []Choice) ([]resolved, error) {
 			continue
 		}
 		all = append(all, one)
+	}
+	if len(gone) > 0 {
+		f := fault.New(fault.Conflict, "An item of this choice is not there any more, so nothing was changed. Load the list again.")
+		f.Details = map[string]any{"items": distinct(gone)}
+		return nil, f
 	}
 	return all, nil
 }
@@ -159,18 +181,22 @@ func chosenOf(dir gen.Dir) Chosen {
 // IfChosen returns what Chosen would be after Choose, and changes nothing. So it needs no
 // write transaction, and nobody waits for it.
 //
-// A folder has its totals, so this reads a few rows for each choice, not all items. The
+// A folder has its totals, so this reads a few rows for each choice and folder, not all items. The
 // last choice for a folder or an item decides, and what lies in another folder of the
 // choices counts there. Files that are in no item yet count with their folder. There are
 // none, except in an old catalog before Arrange has gone through it.
-func (t Tx) IfChosen(collection int64, choices []Choice) (Chosen, error) {
+//
+// folders are those for which the result has the same. One that the catalog does not know
+// has nothing.
+func (t Tx) IfChosen(collection int64, choices []Choice, folders ...string) (Outcome, error) {
+	result := Outcome{Folders: make([]Chosen, len(folders))}
 	all, err := t.resolve(collection, choices)
 	if err != nil {
-		return Chosen{}, err
+		return Outcome{}, err
 	}
 	root, err := t.q.GetRootDir(t.ctx, collection)
 	if err != nil {
-		return Chosen{}, err
+		return Outcome{}, err
 	}
 	dirs, items := map[int64]int{root.ID: -1}, map[int64]int{} // the last choice for each, by its place in all
 	named := map[int64]store.NamedItem{}
@@ -185,17 +211,32 @@ func (t Tx) IfChosen(collection int64, choices []Choice) (Chosen, error) {
 			start = append(start, i.Dir)
 		}
 	}
+	asked := map[int64][]int{} // the places in folders
+	for at, path := range folders {
+		dir, err := findDir(t.ctx, t.q, collection, path)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return Outcome{}, err
+		}
+		if _, ok := dirs[dir.ID]; !ok {
+			dirs[dir.ID] = -1
+			start = append(start, dir.ID)
+		}
+		asked[dir.ID] = append(asked[dir.ID], at)
+	}
 	above := map[int64]int64{}
 	for part := range slices.Chunk(distinct(start), atOnce) {
 		rows, err := t.q.ListDirParents(t.ctx, part)
 		if err != nil {
-			return Chosen{}, err
+			return Outcome{}, err
 		}
 		for _, r := range rows {
 			above[r.ID] = r.ParentID
 		}
 	}
-	// region returns the nearest folder of the choices that contains a directory.
+	// region returns the nearest folder, of the choices or asked for, that contains a directory.
 	region := func(dir int64) int64 {
 		for dir != root.ID {
 			if _, ok := dirs[dir]; ok {
@@ -205,25 +246,34 @@ func (t Tx) IfChosen(collection int64, choices []Choice) (Chosen, error) {
 		}
 		return dir
 	}
-	last := func(dir int64) int {
-		at := -1
+	// around calls visit for that folder and for those that contain it, up to the root.
+	around := func(dir int64, visit func(int64)) {
 		for dir = region(dir); ; dir = region(above[dir]) {
-			if at = max(at, dirs[dir]); dir == root.ID {
-				return at
+			if visit(dir); dir == root.ID {
+				return
 			}
 		}
 	}
 
-	var result Chosen
-	add := func(at int, amount Chosen) {
+	// add counts what is in a directory, after the last choice for it.
+	add := func(dir int64, at int, amount Chosen) {
+		around(dir, func(d int64) { at = max(at, dirs[d]) })
 		if at >= 0 {
 			sum := ItemAmount{amount.Waiting.Items + amount.Later.Items, amount.Waiting.Bytes + amount.Later.Bytes}
-			if amount = (Chosen{Waiting: sum}); all[at].later {
+			if all[at].later {
+				result.Changed += amount.Waiting.Items
 				amount = Chosen{Later: sum}
+			} else {
+				result.Changed += amount.Later.Items
+				amount = Chosen{Waiting: sum}
 			}
 		}
-		result.Waiting.add(amount.Waiting, 1)
-		result.Later.add(amount.Later, 1)
+		result.Chosen.add(amount)
+		around(dir, func(d int64) {
+			for _, at := range asked[d] {
+				result.Folders[at].add(amount)
+			}
+		})
 	}
 	rest := map[int64]Chosen{} // of each folder, without what is in another one or named
 	take := func(dir int64, amount Chosen) {
@@ -235,22 +285,21 @@ func (t Tx) IfChosen(collection int64, choices []Choice) (Chosen, error) {
 	for dir := range dirs {
 		row, err := t.q.GetDir(t.ctx, dir)
 		if err != nil {
-			return Chosen{}, err
+			return Outcome{}, err
 		}
 		amount := chosenOf(row)
-		if around, err := t.q.ListItemsAround(t.ctx, value(row.ParentID)); err != nil {
-			return Chosen{}, err
-		} else if len(around) > 0 {
+		if items, err := t.q.ListItemsAround(t.ctx, value(row.ParentID)); err != nil {
+			return Outcome{}, err
+		} else if len(items) > 0 {
 			// Files of that item count with it, and not with a folder inside it.
 			sum, err := t.q.SumItemsBelow(t.ctx, dir)
 			if err != nil {
-				return Chosen{}, err
+				return Outcome{}, err
 			}
 			amount.Waiting.Bytes, amount.Later.Bytes = sum.WaitingBytes, sum.LaterBytes
 		}
 		r := rest[dir]
-		r.Waiting.add(amount.Waiting, 1)
-		r.Later.add(amount.Later, 1)
+		r.add(amount)
 		rest[dir] = r
 		if dir != root.ID {
 			take(region(above[dir]), amount)
@@ -265,12 +314,17 @@ func (t Tx) IfChosen(collection int64, choices []Choice) (Chosen, error) {
 			amount.Later = one
 		}
 		take(region(i.Dir), amount)
-		add(max(at, last(i.Dir)), amount)
+		add(i.Dir, at, amount)
 	}
 	for dir, amount := range rest {
-		add(last(dir), amount)
+		add(dir, -1, amount)
 	}
 	return result, nil
+}
+
+func (c *Chosen) add(other Chosen) {
+	c.Waiting.add(other.Waiting, 1)
+	c.Later.add(other.Later, 1)
 }
 
 func (a *ItemAmount) add(b ItemAmount, sign int64) {
