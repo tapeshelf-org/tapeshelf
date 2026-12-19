@@ -1,7 +1,264 @@
 package copy
 
-// The pages about files.
+// The pages about files: by collection, by tape, and Find and restore.
 const (
-	FilesOnTape = "Files on a tape"
-	Restore     = "Find and restore"
+	FilesBrowse       = "Browse by" // read out by screen readers
+	FilesByCollection = "By collection"
+	FilesByTape       = "By tape"
+	FilesSearch       = "Search"
+
+	FilesIntro       = "Everything the catalog knows: every file ever archived, where it is on tape, and whether it is still on the NAS. No tape needed to browse."
+	FilesOnTape      = "Files on a tape"
+	FilesOnTapeIntro = "Everything on one tape, read from the catalog. The tape can stay on the shelf."
+	Restore          = "Find and restore"
+	RestoreIntro     = "Search every file that was ever written to tape. The catalog answers instantly; a tape is needed only for the restore itself."
+
+	FilesCollection   = "Collection"
+	FilesTape         = "Tape"
+	FilesShow         = "Show"
+	FilesNoCollection = "There is no collection yet, so the catalog has no files."
+	FilesNoTape       = "No tape has been written yet, so there is nothing to look at. The files that wait are under By collection."
+	FilesCreate       = "Go to Collections"
 )
+
+// The folders and the list of a collection.
+const (
+	FilesFolders    = "Folders"
+	FilesAllFolders = "All folders"
+	FilesList       = "Files in this folder"
+	FilesOther      = "More folders are in the list."
+	FilesNotesMore  = "decides which of them go on tape."
+
+	FilesStatus       = "Which files"
+	FilesStatusAll    = "All files"
+	FilesStatusOnTape = "Only on tape"
+	FilesStatusWaits  = "Not on tape yet"
+	FilesStatusLater  = "Later"
+	FilesStatusGone   = "Deleted from NAS"
+
+	FilesColumnName   = "Name"
+	FilesColumnSize   = "Size"
+	FilesColumnOnTape = "On tape"
+	FilesColumnStatus = "Status"
+
+	FilesNext    = "Show next 50"
+	FilesFirst   = "Back to the beginning"
+	FilesGoOn    = "Go on looking"
+	FilesLegend  = "“On tape” lists every tape that holds the file, copies included; “only copy” means it is gone from the NAS and no other tape has it."
+	FilesEmpty   = "This folder has no files."
+	FilesNoMatch = "Nothing in this folder matches the filter."
+	FilesLooking = "The catalog is large, and only a part of it has been looked through. Nothing matched there so far."
+	FilesPartly  = "The catalog is large, and only a part of it has been looked through."
+
+	FilesQueued     = "queued"
+	FilesWaits      = "not on tape yet"
+	FilesLater      = "later"
+	FilesOnNAS      = "on NAS"
+	FilesOnlyCopy   = "only copy"
+	FilesGone       = "deleted from NAS"
+	FilesMoved      = "moved on the NAS"
+	FilesLeft       = "not in the collection any more"
+	FilesLost       = "lost: on no tape that can be read"
+	FilesNone       = "none"
+	FilesInPack     = "in a pack"
+	FilesLostTape   = "lost"
+	FilesUnreadable = "cannot be used"
+)
+
+func FilesNotes(levels string) string {
+	return "Items are " + levels + " deep, and each is kept whole on one tape."
+}
+func FilesOnlyThese(size string) string {
+	return "A restore reads only these " + size + " of the pack."
+}
+func FilesIn(name string) string        { return "Search in " + name }
+func FilesShown(n string) string        { return n + " shown · sorted by name" }
+func FilesOpenHere(name string) string  { return "Show the files of " + name + " here" }
+func FilesCloseHere(name string) string { return "Hide the files of " + name }
+func FilesNew(n string) string          { return n + " new" }
+func FilesDeleted(files string) string  { return files + " deleted from NAS" }
+func FilesOn(tapes string) string       { return "on " + tapes }
+func FilesOnTapes(n, tapes string) string {
+	return n + " on " + tapes
+}
+
+// The details of a file.
+const (
+	FilesDetails     = "Details of the file"
+	FilesChoose      = "Choose a file to see where it is."
+	FilesItem        = "Item"
+	FilesModified    = "Modified"
+	FilesHash        = "sha256"
+	FilesNotRead     = "not read yet"
+	FilesWhere       = "On tape"
+	FilesNowhere     = "No tape has this version."
+	FilesNASLabel    = "On the NAS"
+	FilesSame        = "still there"
+	FilesNASGone     = "not there any more"
+	FilesCopies      = "Copies"
+	FilesVersions    = "Versions"
+	FilesCurrent     = "current"
+	FilesRestore     = "Restore"
+	FilesRestoreOld  = "Restore this version"
+	FilesCannot      = "It cannot be restored, because no tape that can be read has it."
+	FilesCannotYet   = "There is nothing to restore yet: it is only on the NAS."
+	FilesOnlyEarlier = "The last version is on no tape that can be read. An earlier one is, see Versions."
+)
+
+func FilesMovedTo(path string) string        { return "moved to " + path }
+func FilesVersion(n string) string           { return "Version " + n }
+func FilesVersionOf(n, all string) string    { return "version " + n + " of " + all }
+func FilesBlock(block string) string         { return "block " + block }
+func FilesInPackAt(offset string) string     { return "in a pack, at byte " + offset }
+func FilesPart(size string) string           { return "a part of it, " + size }
+func FilesWritten(date string) string        { return "written " + date }
+func FilesWrittenBy(date, job string) string { return "written " + date + " by job #" + job }
+func FilesChecked(date string) string        { return "checked " + date }
+func FilesShowOn(tape string) string         { return "Show on " + tape }
+
+func FilesCopiesOf(have, wanted string, enough bool) string {
+	if enough {
+		return have + ", as the collection asks"
+	}
+	return have + " of " + wanted
+}
+
+// What a tape has.
+const (
+	TapeFilesOn       = "On this tape"
+	TapeFilesOrder    = "Order"
+	TapeFilesByFolder = "By folder"
+	TapeFilesWritten  = "In the order written"
+	TapeFilesPath     = "Path"
+	TapeFilesWhere    = "Where on tape"
+	TapeFilesOwn      = "/_tapeshelf/"
+	TapeFilesOwnNote  = "tapeshelf's own files: README, manifest, catalog copy"
+	TapeFilesEmpty    = "This tape has no files in this folder."
+	TapeFilesFoot     = "Every tape holds one collection, shown on the right, plus tapeshelf's own folder."
+	TapeFilesAll      = "All of the tape"
+	TapeFilesUsed     = "Used"
+	TapeFilesFull     = "full, closed"
+	TapeFilesOpen     = "open"
+	TapeFilesDate     = "Written"
+	TapeFilesCopies   = "Copies"
+	TapeFilesChecked  = "Checked"
+	TapeFilesNever    = "not since it was written"
+	TapeFilesRestore  = "Restore from this tape"
+	TapeFilesCheck    = "Check now"
+	TapeFilesSame     = "Same list without tapeshelf"
+	TapeFilesSameFile = "/_tapeshelf/manifest.csv.zst"
+	TapeFilesSameText = "has one line per file with path, size, date, sha256, item, block or pack and offset."
+	TapeFilesLost     = "This tape is lost. The list says what was on it. Nothing can be restored from it."
+	TapeFilesOut      = "This tape does not count any more. The list says what was written to it. Nothing is restored from it."
+	TapeFilesShown    = "shown in the order written"
+	TapeFilesSnapshot = "The list has every file once. A snapshot tape can have earlier versions of it too."
+)
+
+func TapeFilesAt(place string) string { return "at " + place }
+func TapeFilesOnWay(to string) string { return "on the way to " + to }
+func TapeFilesUnknown(id string) string {
+	return "There is no tape " + id + "."
+}
+func TapeFilesOlder(n string) string           { return "version " + n + ", not the last one" }
+func TapeFilesSince(first, last string) string { return first + " – " + last }
+func TapeFilesWanted(n string) string          { return "none, the collection keeps " + n }
+
+// Find and restore.
+const (
+	RestoreForm        = "Find files and restore them"
+	RestoreFind        = "Name, folder or part of a path"
+	RestoreAll         = "All collections"
+	RestoreInclude     = "Include"
+	RestoreGoneToo     = "Also files deleted from the NAS"
+	RestoreNASOnly     = "Only files still on the NAS"
+	RestoreResults     = "Results"
+	RestoreBrowsing    = "Files"
+	RestoreNoTape      = "searched the catalog, no tape needed"
+	RestoreHow         = "Type a part of a name, or choose a collection to go through its folders. What you tick stays selected while you look for more."
+	RestoreNothing     = "No file matches. Every word must be somewhere in the path; capital letters and accents do not matter."
+	RestoreNothingGone = "Files that are deleted from the NAS are left out."
+	RestoreLooking     = "Still looking. Nothing found so far."
+	RestoreStop        = "Stop"
+	RestoreStopped     = "Nothing found so far, but not everything has been searched."
+	RestoreColumnPick  = "Select"
+	RestoreColumnPath  = "Path"
+	RestoreSelectShown = "Select all shown"
+	RestoreOpen        = "Open"
+	RestoreUp          = "Up"
+	RestoreEverywhere  = "Look everywhere"
+	RestoreClear       = "Select nothing"
+
+	RestoreSame         = "still on the NAS"
+	RestoreOnlyTape     = "deleted from the NAS"
+	RestoreNotYet       = "not on tape yet, so there is nothing to restore"
+	RestoreKeptForLater = "kept for later, so no tape has it"
+	RestoreLostTapes    = "cannot be restored: no tape that can be read has it"
+
+	RestoreAlso        = "Also selected"
+	RestoreGiveUp      = "Cannot be restored"
+	RestorePanel       = "What to restore"
+	RestoreNone        = "Nothing selected"
+	RestoreTick        = "Tick files or folders to restore them."
+	RestoreTo          = "Where to"
+	RestoreOwnNote     = "Nothing on the NAS is touched. You move the files yourself."
+	RestoreOriginal    = "Back where they were"
+	RestoreConflict    = "A file that's already there is kept; the restored one gets .restored added."
+	RestoreOther       = "Another folder in /storage"
+	RestoreOtherPath   = "The folder, such as /storage/from-tape"
+	RestoreTape        = "Tape needed"
+	RestoreTapes       = "Tapes needed"
+	RestoreEstimate    = "The size is an estimate, because the catalog keeps only totals for folders with deleted or older files."
+	RestoreButton      = "Restore · add to queue"
+	RestoreNotPossible = "This version of tapeshelf cannot start a restore yet. Until then, every tape can be read without it: its README in /_tapeshelf/ says how."
+	RestoreSnapshots   = "Snapshot collections"
+	RestoreSnapshotHow = "To get a folder back as it was on a date, open the collection and pick the snapshot."
+	RestoreAsOfNote    = "Files that the snapshot does not have are left out, and others come back in their version of that day. So the size can be another one."
+)
+
+// RestoreFound counts the results of a page. later says that others came before it.
+func RestoreFound(n string, later, goesOn bool) string {
+	text := n + " results"
+	if n == "1" {
+		text = "1 result"
+	}
+	switch {
+	case later:
+		return text + " on this page"
+	case goesOn:
+		return text + " so far"
+	}
+	return text
+}
+func RestoreIn(path string) string     { return "in " + path }
+func RestoreOnTape(tape string) string { return "on " + tape }
+func RestorePacked(size string) string {
+	return "inside a pack: only these " + size + " are read, not the whole pack"
+}
+func RestoreMoved(to string) string { return "moved on the NAS to " + to }
+func RestoreWholeItem(files string) string {
+	return "the whole item these files belong to, " + files
+}
+func RestoreEarlier(n, date string) string {
+	return "only version " + n + " of " + date + " is on a tape, not the last one"
+}
+func RestoreVersion(n string) string   { return "version " + n }
+func RestoreWithin(path string) string { return "already in " + path }
+func RestoreSelect(path string) string { return "Select " + path }
+func RestoreWhat(files string) string  { return "Restore " + files }
+func RestoreAbout(size string) string  { return "about " + size }
+func RestoreSelected(files, size string) string {
+	return "Selected: " + files + ", " + size
+}
+func RestoreUnknown(n string, one bool) string {
+	if one {
+		return "1 of the selected entries is not in the catalog any more."
+	}
+	return n + " of the selected entries are not in the catalog any more."
+}
+func RestoreTooMany(max string) string {
+	return "At most " + max + " files and folders can be selected one by one. Select a whole folder instead, or restore in two steps. Nothing is restored as it is."
+}
+func RestoreWhen(tapes, takes string) string {
+	return "It goes into the queue. When it's its turn you get a notification to insert " + tapes + "; finding and reading the files takes " + takes + "."
+}
+func RestoreAsOf(date string) string { return "As it was on " + date }

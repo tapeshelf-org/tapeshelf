@@ -80,7 +80,8 @@ func (a *App) Changes(context.Context) (*collection.NASChanges, error) {
 
 func amount(c contents) catalog.Amount { return catalog.Amount{Files: c.files, Bytes: c.bytes} }
 
-// changedRun are files of the same size in one folder, which differ in their number.
+// changedRun are files in one folder, which have the same size and differ in their number,
+// except for photos.
 type changedRun struct {
 	collection, folder string
 	name               string // with a verb for the number, if there are several
@@ -89,12 +90,15 @@ type changedRun struct {
 
 	kind     catalog.ChangeKind
 	version  int64  // 0 for 1
+	in       found  // the folder with these photos, for their names
+	bytes    int64  // of all photos
 	movedTo  string // a folder
 	tape     string // where it is, if it is on one
 	versions []int64
 }
 
-// newFolders are where the new files of each collection are. Their names are made up.
+// newFolders are where the new files of each collection are. Their names are made up. Those
+// of the photos are the ones on the page Photos.
 var newFolders = map[string]struct {
 	folders []string
 	name    string
@@ -105,11 +109,8 @@ var newFolders = map[string]struct {
 	}},
 	ps4: {folders: []string{"/storage/games/ps4"}, name: "Title %03d.pkg"},
 	retro: {folders: []string{
-		"/storage/games/retro/dreamcast/homebrew", "/storage/games/retro/psx/translations", "/storage/games/retro/saturn/demos", "/storage/games/retro/snes/romhacks",
+		"/storage/games/retro/n64/homebrew", "/storage/games/retro/n64/romhacks", "/storage/games/retro/psx/homebrew", "/storage/games/retro/psx/translations",
 	}, name: "file-%06d.bin"},
-	photos: {folders: []string{"/storage/photos/2026/09", "/storage/photos/2026/10", "/storage/photos/2026/11"}, name: "DSC_%05d.NEF", samples: []changedRun{
-		{folder: "/storage/photos/2026/11", name: "DSC_4021.NEF", files: 1, size: 48e6},
-	}},
 	family: {folders: []string{"/storage/home/scans", "/storage/movies/family", "/storage/projects/old-2015"}, name: "family-%05d.tif"},
 	docs: {folders: []string{"/storage/docs/2026", "/storage/projects/mesa-ps4", "/storage/projects/tapeshelf"}, name: "draft-%04d.odt", samples: []changedRun{
 		{folder: "/storage/docs/2026", name: "umowa-najmu.pdf", files: 1, size: 21e5},
@@ -118,7 +119,8 @@ var newFolders = map[string]struct {
 }
 
 // changed returns all changes in the order of the list.
-func (h *household) changed() []changedRun {
+func (a *App) changed() ([]changedRun, error) {
+	h := a.home
 	var all, moved, deleted []changedRun
 	for _, c := range h.collections {
 		names := newFolders[c.ID]
@@ -130,7 +132,13 @@ func (h *household) changed() []changedRun {
 				left.files, left.bytes = left.files-s.files, left.bytes-s.size
 			}
 		}
-		if left.files > 0 {
+		if c.Kind == collection.Photos {
+			fresh, err := a.newPhotos(c.ID)
+			if err != nil {
+				return nil, err
+			}
+			all = append(all, fresh...)
+		} else if left.files > 0 {
 			size := left.bytes / left.files
 			for i, folder := range names.folders {
 				first, end := left.files*int64(i)/int64(len(names.folders)), left.files*int64(i+1)/int64(len(names.folders))
@@ -154,7 +162,27 @@ func (h *household) changed() []changedRun {
 			deleted = append(deleted, iso, rest)
 		}
 	}
-	return slices.Concat(all, moved, deleted)
+	return slices.Concat(all, moved, deleted), nil
+}
+
+// newPhotos returns the photos that wait, first those that a mockup shows.
+func (a *App) newPhotos(id string) (first []changedRun, err error) {
+	runs, err := a.photoRuns(id)
+	var rest []changedRun
+	for _, r := range slices.Backward(runs) {
+		if r.Tape != "" {
+			continue
+		}
+		for _, f := range r.folders {
+			one := changedRun{collection: id, folder: f.path, in: f, kind: catalog.NewOrChanged, files: f.node.waiting.files, bytes: f.node.waiting.bytes}
+			for _, l := range f.node.files {
+				first = append(first, changedRun{collection: id, folder: f.path, name: l.name, files: 1, bytes: l.waiting.bytes, kind: catalog.NewOrChanged})
+				one.files, one.bytes = one.files-1, one.bytes-l.waiting.bytes
+			}
+			rest = append(rest, one)
+		}
+	}
+	return append(first, rest...), err
 }
 
 func within(folder, filter string) bool {
@@ -174,19 +202,71 @@ func (a *App) ChangedFiles(_ context.Context, filter collection.ChangeFilter, pa
 		return paging.Page[collection.ChangedFile]{}, err
 	}
 	var files []collection.ChangedFile
+	runs, err := a.changed()
+	if err != nil {
+		return paging.Page[collection.ChangedFile]{}, err
+	}
 	n := int64(0) // how many files came before a run
-	for _, run := range a.home.changed() {
+	for _, run := range runs {
 		if filter.Kind != "" && run.kind != filter.Kind || filter.Collection != "" && run.collection != filter.Collection || !within(run.folder, filter.Folder) {
 			continue
 		}
+		var photos []string
+		if run.in.node != nil && after.N-n < run.files && len(files) <= page.Limit {
+			photos = run.photos()
+		}
 		for i := max(after.N-n, 0); i < run.files && len(files) <= page.Limit; i++ {
+			if photos != nil {
+				run.name = photos[i]
+			}
 			f := a.home.changedFile(run, i)
 			f.ID = n + i + 1
 			files = append(files, f)
 		}
 		n += run.files
 	}
-	return paging.Cut(files, page.Limit, func(f collection.ChangedFile) any { return afterChange{f.ID} }), nil
+	result := paging.Cut(files, page.Limit, func(f collection.ChangedFile) any { return afterChange{f.ID} })
+	return result, a.number(result.Items)
+}
+
+// photos returns the names of the photos in the folder that have no run of their own.
+func (r changedRun) photos() (names []string) {
+	for _, f := range r.in.list() {
+		if !slices.ContainsFunc(r.in.node.files, func(l leaf) bool { return l.name == f.leaf.name }) {
+			names = append(names, f.leaf.name)
+		}
+	}
+	return names
+}
+
+// number replaces the places in the list by the numbers that the files have in their
+// folders, and the sizes and dates by those there. New files of the other collections keep
+// the place: no link leads to them.
+func (a *App) number(files []collection.ChangedFile) error {
+	there := map[string]found{}
+	read := ""
+	for i, f := range files {
+		if f.Kind == catalog.NewOrChanged && a.home.collection(f.Collection).Kind != collection.Photos {
+			continue
+		}
+		if folder := path.Dir(f.Path); folder != read {
+			at, err := a.folderAt(f.Collection, folder)
+			if err != nil {
+				return err
+			}
+			for _, one := range at.list() {
+				if one.leaf != nil {
+					there[one.path] = one
+				}
+			}
+			read = folder
+		}
+		if one, ok := there[f.Path]; ok {
+			file := a.file(one)
+			files[i].ID, files[i].Version = file.ID, file.Version
+		}
+	}
+	return nil
 }
 
 func (h *household) changedFile(run changedRun, i int64) collection.ChangedFile {
@@ -215,7 +295,8 @@ func (h *household) changedFile(run changedRun, i int64) collection.ChangedFile 
 
 // ChangedFolders says where the new and changed files are.
 func (a *App) ChangedFolders(_ context.Context, filter collection.ChangeFilter) (result collection.ChangedFolders, _ error) {
-	for _, run := range a.home.changed() {
+	runs, err := a.changed()
+	for _, run := range runs {
 		if run.kind != catalog.NewOrChanged || filter.Collection != "" && run.collection != filter.Collection {
 			continue
 		}
@@ -238,10 +319,10 @@ func (a *App) ChangedFolders(_ context.Context, filter collection.ChangeFilter) 
 			i = len(result.Folders)
 			result.Folders = append(result.Folders, collection.ChangedFolder{Path: folder, Collection: run.collection})
 		}
-		result.Folders[i].Add(catalog.Amount{Files: run.files, Bytes: run.files * run.size})
+		result.Folders[i].Add(catalog.Amount{Files: run.files, Bytes: run.files*run.size + run.bytes})
 	}
 	slices.SortStableFunc(result.Folders, func(a, b collection.ChangedFolder) int { return cmp.Compare(b.Bytes, a.Bytes) })
-	return result, nil
+	return result, err
 }
 
 // ItemChoices returns the choice of each collection that has one.

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -288,6 +289,36 @@ func (c *Collections) Files(ctx context.Context, id string, filter FolderFilter,
 	return result, err
 }
 
+// Folder returns a folder of a collection with the totals of everything in it, "" for the
+// storage folder.
+func (c *Collections) Folder(ctx context.Context, id, folder string) (entry FolderEntry, err error) {
+	folder, err = c.relative(folder)
+	if err != nil {
+		return entry, err
+	}
+	err = c.viewFiles(ctx, func(v files) error {
+		row, err := v.collection(id)
+		if err != nil {
+			return err
+		}
+		entry, err = v.folder(row, folder)
+		return err
+	})
+	return entry, err
+}
+
+func (v files) folder(row catalog.Collection, folder string) (FolderEntry, error) {
+	listed, err := v.tx.ListedFolder(row.ID, folder)
+	if err != nil {
+		return FolderEntry{}, err
+	}
+	writers, err := v.writers([]int64{listed.Item})
+	if err != nil {
+		return FolderEntry{}, err
+	}
+	return FolderEntry{listed, strings.TrimSuffix(v.absolute(folder), "/"), v.onTapes(listed.Tapes), writers.of(listed.Item, row.Slug)}, nil
+}
+
 // TapeFiles returns a page of what was written to a tape: what is directly in a folder,
 // as Files does, or with inOrder every file in the folder and below it, in the order in
 // which it lies on the tape.
@@ -429,6 +460,11 @@ type Search struct {
 	Collection string // "" for all
 	// Gone is true to find also files that are not at their path on the NAS any more.
 	Gone bool
+	// Folder is an absolute path. Only files in it are found, "" for all.
+	Folder string
+	// Tape is the number of a tape. Only files are found that were written to it, "" for
+	// all. The pages can then be short, because the index does not know the tapes.
+	Tape string
 }
 
 // Search returns a page of the files whose paths have all words of the text, the one that
@@ -440,6 +476,19 @@ func (c *Collections) Search(ctx context.Context, search Search, page paging.Req
 	for i, word := range words {
 		if rest, ok := strings.CutPrefix(word, c.folders.Root); ok && (rest == "" || rest[0] == '/') {
 			words[i] = cmp.Or(rest, "/")
+		}
+	}
+	folder, err := c.relative(search.Folder)
+	if err != nil {
+		return result, err
+	}
+	if folder != "" && len(words) > 0 {
+		// The index finds the files in the folder faster with the end of its path. How much
+		// of it fits does not matter, because the whole path is compared below.
+		letters := []rune(folder + "/")
+		room := catalog.MaxSearch - utf8.RuneCountInString(strings.Join(words, " ")) - 1
+		if room >= len(letters) || room > 20 {
+			words = append(words, string(letters[max(0, len(letters)-room):]))
 		}
 	}
 	err = c.viewFiles(ctx, func(v files) error {
@@ -456,8 +505,20 @@ func (c *Collections) Search(ctx context.Context, search Search, page paging.Req
 			return err
 		}
 		result.Next = found.Next
-		result.Items, err = v.all(found.Items)
+		all, err := v.all(found.Items)
+		for _, f := range all {
+			if (folder == "" || strings.HasPrefix(f.File.Path, folder+"/")) && (search.Tape == "" || f.onTape(search.Tape)) {
+				result.Items = append(result.Items, f)
+			}
+		}
 		return err
 	})
 	return result, err
+}
+
+// onTape says whether a version of the file was written to a tape.
+func (f File) onTape(tape string) bool {
+	return slices.ContainsFunc(f.Versions, func(v FileVersion) bool {
+		return slices.ContainsFunc(v.Locations, func(l Location) bool { return l.Tape.ID == tape })
+	})
 }

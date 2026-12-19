@@ -1,0 +1,366 @@
+package files
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Folders is the tree.
+templ Folders(vm FoldersVM) {
+	<nav id={ vm.ID } aria-label={ copy.FilesFolders }>
+		@ui.Box(ui.BoxProps{}) {
+			if vm.AllURL != "" {
+				<a
+					class="small"
+					href={ vm.AllURL }
+					if vm.All {
+						aria-current="true"
+					}
+				>{ copy.FilesAllFolders }</a>
+			}
+			<ul class="files-folders">
+				for _, f := range vm.Top {
+					@folder(f)
+				}
+			</ul>
+			if vm.More != "" {
+				<p class="hint">{ vm.More }</p>
+			}
+		}
+	</nav>
+}
+
+templ folder(f FolderVM) {
+	<li>
+		<a
+			class="files-folder"
+			href={ f.URL }
+			if f.Current {
+				aria-current="true"
+			}
+		>
+			<code>{ f.Name }</code>
+			if f.Count != "" {
+				<span class="caption nowrap">{ f.Count }</span>
+			}
+			if f.Note != "" {
+				<span class={ "files-folder-note", "text-" + string(f.NoteTone) }>{ f.Note }</span>
+			}
+		</a>
+		if len(f.Inside) > 0 {
+			<ul class="files-folders files-inside">
+				for _, one := range f.Inside {
+					@folder(one)
+				}
+			</ul>
+		}
+	</li>
+}
+
+// List is what is in a folder. Its forms load a page, so what they find is in the address.
+templ List(vm ListVM) {
+	<section id={ vm.ID } aria-label={ copy.FilesList }>
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				<div class="files-head">
+					@trail(vm.Crumbs, vm.Name)
+					<span class="caption grow">{ vm.Summary }</span>
+					@search(vm.Search)
+					<form class="files-filter" action={ vm.URL }>
+						<input type="hidden" name="folder" value={ vm.Folder }/>
+						<select class="control-36" name="status" aria-label={ copy.FilesStatus } autocomplete="off">
+							@options(vm.Status)
+						</select>
+						@ui.Btn(ui.BtnProps{Label: copy.FilesShow, Submit: true})
+					</form>
+				</div>
+				@messages(vm.Wrong, vm.Empty)
+			}
+			if len(vm.Rows) > 0 {
+				@ui.Table(ui.TableProps{Label: copy.FilesList}) {
+					<thead>
+						<tr>
+							<th scope="col">{ copy.FilesColumnName }</th>
+							<th scope="col" class="num">{ copy.FilesColumnSize }</th>
+							<th scope="col">{ copy.FilesColumnOnTape }</th>
+							<th scope="col">{ copy.FilesColumnStatus }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range vm.Rows {
+							@fileRow(row)
+						}
+					</tbody>
+				}
+			}
+			@ui.BoxPart() {
+				@more(vm.Shown, vm.Partly, vm.FirstURL, vm.NextURL, vm.NextLabel)
+				<p class="hint">{ copy.FilesLegend }</p>
+			}
+		}
+	</section>
+}
+
+// trail shows where a folder is.
+templ trail(above []ui.Link, name string) {
+	<h2 class="files-path">
+		for _, one := range above {
+			<a href={ one.Href }>{ one.Label }</a> /
+		}
+		<span>{ name }</span>
+	</h2>
+}
+
+// search leads to Find and restore, which looks only here.
+templ search(vm SearchVM) {
+	<form class="files-filter" role="search" action={ templ.SafeURL(routes.Restore()) }>
+		if vm.Collection != "" {
+			<input type="hidden" name="collection" value={ vm.Collection }/>
+		}
+		if vm.Folder != "" {
+			<input type="hidden" name="path" value={ vm.Folder }/>
+		}
+		if vm.TapeOnly != "" {
+			<input type="hidden" name="tape" value={ vm.TapeOnly }/>
+		}
+		<input class="control-36" type="search" name="q" required aria-label={ vm.Label } placeholder={ vm.Label } spellcheck="false"/>
+		@ui.Btn(ui.BtnProps{Label: copy.FilesSearch, Submit: true})
+	</form>
+}
+
+templ messages(wrong, empty string) {
+	if wrong != "" {
+		<p class="text-bad" role="alert">{ wrong }</p>
+	}
+	if empty != "" {
+		<p>{ empty }</p>
+	}
+}
+
+// more is the end of a list: how much there is, and the other pages.
+templ more(shown, partly, first, next, nextLabel string) {
+	if partly != "" {
+		<p>{ partly }</p>
+	}
+	if shown != "" || first != "" || next != "" {
+		<div class="row">
+			if shown != "" {
+				<span class="caption">{ shown }</span>
+			}
+			if first != "" {
+				@ui.Btn(ui.BtnProps{Label: copy.FilesFirst, Href: first})
+			}
+			if next != "" {
+				@ui.Btn(ui.BtnProps{Label: nextLabel, Href: next})
+			}
+		</div>
+	}
+}
+
+templ fileRow(row RowVM) {
+	<tr
+		id={ row.ID }
+		if row.Current {
+			aria-current="true"
+		}
+	>
+		<td class="files-name">
+			<div class={ templ.KV("files-inside", row.Inside) }>
+				if row.OpenURL != "" {
+					<a class="files-open" href={ row.OpenURL } aria-label={ row.OpenLabel }>
+						if row.Opened {
+							▾
+						} else {
+							▸
+						}
+					</a>
+				}
+				<a href={ row.URL }><code>{ row.Name }</code></a>
+			</div>
+		</td>
+		<td class="num">{ row.Size }</td>
+		<td class="files-tapes">
+			for _, tape := range row.Tapes {
+				<code>{ tape }</code>
+			}
+			<span class="caption">{ row.OnTape }</span>
+		</td>
+		<td>
+			@ui.Pill(row.Status, row.Tone)
+		</td>
+	</tr>
+}
+
+// One is the details of a file.
+templ One(vm OneVM) {
+	<section id={ vm.ID } aria-label={ copy.FilesDetails }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+			if vm.Name == "" {
+				<p class="muted">{ vm.Hint }</p>
+			} else {
+				<h2 class="files-title">{ vm.Name }</h2>
+				@facts(vm.Facts)
+				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+					<b>{ copy.FilesWhere }</b>
+					for _, w := range vm.Where {
+						<div class="small">
+							<a href={ w.URL }><code>{ w.Tape }</code></a>
+							if w.Out != "" {
+								<b class="text-bad">{ w.Out }</b>
+							}
+							<span class="muted">{ w.Text }</span>
+							if w.Hint != "" {
+								<div class="hint">{ w.Hint }</div>
+							}
+						</div>
+					}
+					if vm.Nowhere != "" {
+						<p class="small">{ vm.Nowhere }</p>
+					}
+				}
+				@ui.KV() {
+					@ui.KVRow(copy.FilesNASLabel) {
+						<span class={ "text-" + string(vm.NASTone) }>{ vm.OnNAS }</span>
+					}
+					@ui.KVRow(copy.FilesCopies) {
+						{ vm.InCopies }
+					}
+				}
+				if len(vm.Versions) > 0 {
+					<h3 class="small">{ copy.FilesVersions }</h3>
+					@ui.Rows() {
+						for _, v := range vm.Versions {
+							<li class="small">
+								<div class="grow">
+									<b>{ v.Name }</b> { v.Text }
+									<div class="caption">{ v.Where }</div>
+								</div>
+								if v.RestoreURL != "" {
+									<a href={ v.RestoreURL }>{ copy.FilesRestore }<span class="visually-hidden">{ ", " + v.Name }</span></a>
+								}
+							</li>
+						}
+					}
+				}
+				if vm.Why != "" {
+					<p class="small text-warn">{ vm.Why }</p>
+				}
+				if vm.RestoreURL != "" || len(vm.ShowOn) > 0 {
+					<div class="row">
+						if vm.RestoreURL != "" {
+							@ui.Btn(ui.BtnProps{Label: copy.FilesRestore, Href: vm.RestoreURL, Kind: ui.BtnPrimary})
+						}
+						for _, l := range vm.ShowOn {
+							@ui.Btn(ui.BtnProps{Label: l.Label, Href: l.Href})
+						}
+					</div>
+				}
+			}
+		}
+	</section>
+}
+
+templ facts(all []FactVM) {
+	@ui.KV() {
+		for _, f := range all {
+			@ui.KVRow(f.Label) {
+				switch  {
+					case f.Href != "":
+						<a href={ f.Href }>{ f.Text }</a>
+					case f.Code:
+						<code class="files-hash">{ f.Text }</code>
+					default:
+						{ f.Text }
+				}
+			}
+		}
+	}
+}
+
+// TapeList is what was written to a tape.
+templ TapeList(vm TapeListVM) {
+	<section id={ vm.ID } aria-label={ copy.TapeFilesOn }>
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				<div class="files-head">
+					@ui.H2(copy.TapeFilesOn, vm.Count)
+					<span class="grow"></span>
+					@search(vm.Search)
+					<form class="files-filter" action={ vm.URL }>
+						<input type="hidden" name="folder" value={ vm.Folder }/>
+						<select class="control-36" name="order" aria-label={ copy.TapeFilesOrder } autocomplete="off">
+							@options(vm.Orders)
+						</select>
+						@ui.Btn(ui.BtnProps{Label: copy.FilesShow, Submit: true})
+					</form>
+				</div>
+				<p class="files-path">
+					for _, one := range vm.Crumbs {
+						<a href={ one.Href }>{ one.Label }</a> /
+					}
+					<span>{ vm.Name }</span>
+				</p>
+				@messages(vm.Wrong, vm.Empty)
+			}
+			if len(vm.Rows) > 0 || vm.Own {
+				@ui.Table(ui.TableProps{Label: copy.TapeFilesOn}) {
+					<thead>
+						<tr>
+							<th scope="col">{ copy.TapeFilesPath }</th>
+							<th scope="col" class="num">{ copy.FilesColumnSize }</th>
+							<th scope="col">{ copy.TapeFilesWhere }</th>
+						</tr>
+					</thead>
+					<tbody>
+						if vm.Own {
+							<tr id="files-own">
+								<td class="files-name">
+									<code>{ copy.TapeFilesOwn }</code>
+									<div class="hint">{ copy.TapeFilesOwnNote }</div>
+								</td>
+								<td></td>
+								<td></td>
+							</tr>
+						}
+						for _, row := range vm.Rows {
+							<tr id={ row.ID }>
+								<td class="files-name">
+									<a href={ row.URL }><code>{ row.Name }</code></a>
+									if row.Note != "" {
+										<div class="hint">{ row.Note }</div>
+									}
+								</td>
+								<td class="num">{ row.Size }</td>
+								<td class="small muted">{ row.Where }</td>
+							</tr>
+						}
+					</tbody>
+				}
+			}
+			@ui.BoxPart() {
+				@more("", vm.Partly, vm.FirstURL, vm.NextURL, vm.NextLabel)
+				<p class="hint">{ copy.TapeFilesFoot } { vm.Note }</p>
+			}
+		}
+	</section>
+}
+
+// TapePanel is the tape itself.
+templ TapePanel(vm TapePanelVM) {
+	<section id={ vm.ID } aria-label={ vm.Tape }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+			@ui.H2(vm.Tape, vm.Where)
+			if vm.Out != "" {
+				<p class="text-bad">{ vm.Out }</p>
+			}
+			@facts(vm.Facts)
+			if vm.RestoreURL != "" {
+				<div class="row">
+					@ui.Btn(ui.BtnProps{Label: copy.TapeFilesRestore, Href: vm.RestoreURL, Kind: ui.BtnPrimary})
+					@ui.ActionBtn(vm.Check)
+				</div>
+			}
+		}
+	</section>
+}

@@ -1,0 +1,1205 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Files · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=files-folders-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4,files-list-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4Jm9wZW49RmluYWwrRmFudGFzeStWSUkrJTI4VVNBJTI5JmZpbGU9MzE5NjI1NQ,files-one-3196255,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files" aria-current="page">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Files</h1>
+          <p>Everything the catalog knows: every file ever archived, where it is on tape, and whether it is still on the NAS. No tape needed to browse.&#32;</p>
+        </div>
+      </header>
+      <div class="files-bar">
+        <nav class="tabs" aria-label="Browse by">
+          <a class="tab" href="/files" aria-current="page">By collection</a>
+          <a class="tab" href="/files/tape">By tape</a>
+          <a class="tab" href="/restore">Search</a>
+        </nav>
+        <form class="files-pick" action="/files">
+          <label class="field field--inline">
+            Collection&#32;
+            <select class="control-36" name="collection" autocomplete="off">
+              <option value="ps5">PS5</option>
+              <option value="ps4">PS4</option>
+              <option value="retro-games" selected>Retro Games</option>
+              <option value="photos">Photos</option>
+              <option value="family-archive">Family archive</option>
+              <option value="projects-docs">Projects &amp; docs</option>
+            </select>
+          </label>
+          <button class="btn" type="submit">Show</button>
+        </form>
+      </div>
+      <div class="files files--chosen">
+        <div class="files-tree">
+          <nav id="files-folders-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4" aria-label="Folders">
+            <div class="box">
+              &#32;
+              <ul class="files-folders">
+                <li>
+                  <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro">
+                    <code>retro/</code>&#32;
+                    <span class="caption nowrap">2,046 items</span>&#32;
+                    <span class="files-folder-note text-info">1,832 on T007 · 214 new</span>
+                  </a>&#32;
+                  <ul class="files-folders files-inside">
+                    <li>
+                      <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fgba">
+                        <code>gba/</code>&#32;
+                        <span class="caption nowrap">428 items</span>&#32;
+                        <span class="files-folder-note text-muted">428 on T007</span>
+                      </a>&#32;
+                    </li>
+                    <li>
+                      <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fn64">
+                        <code>n64/</code>&#32;
+                        <span class="caption nowrap">214 items</span>&#32;
+                        <span class="files-folder-note text-info">120 on T007 · 94 new</span>
+                      </a>&#32;
+                    </li>
+                    <li>
+                      <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fnes">
+                        <code>nes/</code>&#32;
+                        <span class="caption nowrap">312 items</span>&#32;
+                        <span class="files-folder-note text-muted">312 on T007</span>
+                      </a>&#32;
+                    </li>
+                    <li>
+                      <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx" aria-current="true">
+                        <code>psx/</code>&#32;
+                        <span class="caption nowrap">604 items</span>&#32;
+                        <span class="files-folder-note text-info">484 on T007 · 120 new</span>
+                      </a>&#32;
+                    </li>
+                    <li>
+                      <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fsnes">
+                        <code>snes/</code>&#32;
+                        <span class="caption nowrap">488 items</span>&#32;
+                        <span class="files-folder-note text-muted">488 on T007</span>
+                      </a>&#32;
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </nav>
+          <div id="files-folders-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4-error" class="error action-error" role="alert"></div>
+          <p class="hint">
+            Items are 2 levels deep, and each is kept whole on one tape.&#32;
+            <a href="/collections/retro-games/items">Choose items</a>
+            &#32;decides which of them go on tape.
+          </p>
+        </div>
+        <div class="files-all">
+          <section id="files-list-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4Jm9wZW49RmluYWwrRmFudGFzeStWSUkrJTI4VVNBJTI5JmZpbGU9MzE5NjI1NQ" aria-label="Files in this folder">
+            <div class="box box--flush">
+              <div class="box-part">
+                <div class="files-head">
+                  <h2 class="files-path">
+                    <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro">retro</a>
+                    &#32;/&#32;
+                    <span>psx</span>
+                  </h2>
+                  <span class="caption grow">604 items · 980 GB</span>
+                  <form class="files-filter" role="search" action="/restore">
+                    <input type="hidden" name="collection" value="retro-games">
+                    &#32;
+                    <input type="hidden" name="path" value="/storage/games/retro/psx">
+                    &#32;
+                    <input class="control-36" type="search" name="q" required aria-label="Search in psx" placeholder="Search in psx" spellcheck="false">
+                    <button class="btn" type="submit">Search</button>
+                  </form>
+                  <form class="files-filter" action="/collections/retro-games/files">
+                    <input type="hidden" name="folder" value="/storage/games/retro/psx">
+                    &#32;
+                    <select class="control-36" name="status" aria-label="Which files" autocomplete="off">
+                      <option value="" selected>All files</option>
+                      <option value="only_on_tape">Only on tape</option>
+                      <option value="not_on_tape">Not on tape yet</option>
+                      <option value="later">Later</option>
+                      <option value="deleted">Deleted from NAS</option>
+                    </select>
+                    <button class="btn" type="submit">Show</button>
+                  </form>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="table" aria-label="Files in this folder">
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col" class="num">Size</th>
+                      <th scope="col">On tape</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>&#32;
+                  <tbody>
+                    <tr id="files-folder-3196249">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Ape+Escape+%28USA%29&amp;file=3196255" aria-label="Show the files of Ape Escape (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FApe+Escape+%28USA%29">
+                            <code>Ape Escape (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">640 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3196251">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Castlevania+-+Symphony+of+the+Night+%28USA%29&amp;file=3196255" aria-label="Show the files of Castlevania - Symphony of the Night (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FCastlevania+-+Symphony+of+the+Night+%28USA%29">
+                            <code>Castlevania - Symphony of the Night (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">690 MB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption"></span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3196253">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;file=3196255" aria-label="Hide the files of Final Fantasy VII (USA)">▾</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FFinal+Fantasy+VII+%28USA%29">
+                            <code>Final Fantasy VII (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">2.2 GB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption"></span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-3196254">
+                      <td class="files-name">
+                        <div class="files-inside">
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Final+Fantasy+VII+%28USA%29&amp;file=3196254">
+                            <code>Final Fantasy VII (USA) (Disc 1).bin</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">747 MB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption"></span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-3196255" aria-current="true">
+                      <td class="files-name">
+                        <div class="files-inside">
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Final+Fantasy+VII+%28USA%29&amp;file=3196255">
+                            <code>Final Fantasy VII (USA) (Disc 1).cue</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">1.2 KB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption">in a pack</span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-3196256">
+                      <td class="files-name">
+                        <div class="files-inside">
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Final+Fantasy+VII+%28USA%29&amp;file=3196256">
+                            <code>Final Fantasy VII (USA) (Disc 2).bin</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">739 MB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption"></span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-3196257">
+                      <td class="files-name">
+                        <div class="files-inside">
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Final+Fantasy+VII+%28USA%29&amp;file=3196257">
+                            <code>Final Fantasy VII (USA) (Disc 2).cue</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">1.2 KB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption">in a pack</span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-3196258">
+                      <td class="files-name">
+                        <div class="files-inside">
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Final+Fantasy+VII+%28USA%29&amp;file=3196258">
+                            <code>Final Fantasy VII (USA) (Disc 3).bin</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">701 MB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption"></span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-3196259">
+                      <td class="files-name">
+                        <div class="files-inside">
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Final+Fantasy+VII+%28USA%29&amp;file=3196259">
+                            <code>Final Fantasy VII (USA) (Disc 3).cue</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">1.2 KB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption">in a pack</span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-3196260">
+                      <td class="files-name">
+                        <div class="files-inside">
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Final+Fantasy+VII+%28USA%29&amp;file=3196260">
+                            <code>Final Fantasy VII (USA).m3u</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">102 B</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption">in a pack</span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3196260">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Metal+Gear+Solid+%28USA%29&amp;file=3196255" aria-label="Show the files of Metal Gear Solid (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FMetal+Gear+Solid+%28USA%29">
+                            <code>Metal Gear Solid (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">1.4 GB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption"></span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3196262">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Tomba%21+%28USA%29&amp;file=3196255" aria-label="Show the files of Tomba! (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29">
+                            <code>Tomba! (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">520 MB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption">only copy</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--bad">deleted from NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3196266">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Vagrant+Story+%28USA%29&amp;file=3196255" aria-label="Show the files of Vagrant Story (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FVagrant+Story+%28USA%29">
+                            <code>Vagrant Story (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">690 MB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption"></span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3196267">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+001+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 001 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+001+%28USA%29">
+                            <code>Working title 001 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3196412">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+002+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 002 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+002+%28USA%29">
+                            <code>Working title 002 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3196557">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+003+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 003 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+003+%28USA%29">
+                            <code>Working title 003 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3196702">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+004+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 004 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+004+%28USA%29">
+                            <code>Working title 004 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3196848">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+005+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 005 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+005+%28USA%29">
+                            <code>Working title 005 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3196993">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+006+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 006 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+006+%28USA%29">
+                            <code>Working title 006 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3197138">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+007+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 007 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+007+%28USA%29">
+                            <code>Working title 007 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3197283">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+008+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 008 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+008+%28USA%29">
+                            <code>Working title 008 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3197429">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+009+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 009 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+009+%28USA%29">
+                            <code>Working title 009 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3197574">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+010+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 010 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+010+%28USA%29">
+                            <code>Working title 010 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3197719">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+011+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 011 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+011+%28USA%29">
+                            <code>Working title 011 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3197865">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+012+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 012 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+012+%28USA%29">
+                            <code>Working title 012 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3198010">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+013+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 013 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+013+%28USA%29">
+                            <code>Working title 013 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3198155">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+014+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 014 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+014+%28USA%29">
+                            <code>Working title 014 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3198300">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+015+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 015 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+015+%28USA%29">
+                            <code>Working title 015 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3198446">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+016+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 016 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+016+%28USA%29">
+                            <code>Working title 016 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3198591">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+017+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 017 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+017+%28USA%29">
+                            <code>Working title 017 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3198736">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+018+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 018 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+018+%28USA%29">
+                            <code>Working title 018 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3198882">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+019+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 019 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+019+%28USA%29">
+                            <code>Working title 019 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3199027">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+020+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 020 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+020+%28USA%29">
+                            <code>Working title 020 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3199172">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+021+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 021 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+021+%28USA%29">
+                            <code>Working title 021 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3199317">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+022+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 022 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+022+%28USA%29">
+                            <code>Working title 022 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3199463">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+023+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 023 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+023+%28USA%29">
+                            <code>Working title 023 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3199608">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+024+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 024 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+024+%28USA%29">
+                            <code>Working title 024 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3199753">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+025+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 025 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+025+%28USA%29">
+                            <code>Working title 025 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3199899">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+026+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 026 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+026+%28USA%29">
+                            <code>Working title 026 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3200044">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+027+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 027 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+027+%28USA%29">
+                            <code>Working title 027 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3200189">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+028+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 028 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+028+%28USA%29">
+                            <code>Working title 028 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3200334">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+029+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 029 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+029+%28USA%29">
+                            <code>Working title 029 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3200480">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+030+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 030 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+030+%28USA%29">
+                            <code>Working title 030 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3200625">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+031+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 031 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+031+%28USA%29">
+                            <code>Working title 031 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3200770">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+032+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 032 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+032+%28USA%29">
+                            <code>Working title 032 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3200916">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+033+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 033 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+033+%28USA%29">
+                            <code>Working title 033 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3201061">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+034+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 034 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+034+%28USA%29">
+                            <code>Working title 034 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3201206">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+035+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 035 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+035+%28USA%29">
+                            <code>Working title 035 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3201351">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+036+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 036 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+036+%28USA%29">
+                            <code>Working title 036 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3201497">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+037+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 037 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+037+%28USA%29">
+                            <code>Working title 037 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3201642">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+038+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 038 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+038+%28USA%29">
+                            <code>Working title 038 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3201787">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+039+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 039 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+039+%28USA%29">
+                            <code>Working title 039 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3201933">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+040+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 040 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+040+%28USA%29">
+                            <code>Working title 040 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3202078">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+041+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 041 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+041+%28USA%29">
+                            <code>Working title 041 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3202223">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+042+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 042 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+042+%28USA%29">
+                            <code>Working title 042 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3202368">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+043+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 043 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+043+%28USA%29">
+                            <code>Working title 043 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                    <tr id="files-folder-3202514">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Working+title+044+%28USA%29&amp;file=3196255" aria-label="Show the files of Working title 044 (USA) here">▸</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FWorking+title+044+%28USA%29">
+                            <code>Working title 044 (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">678 MB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>&#32;
+              <div class="box-part">
+                <div class="row">
+                  <span class="caption">50 shown · sorted by name</span>&#32;
+                  <a class="btn" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;cursor=eyJlbnRyeSI6NTB9">Show next 50</a>
+                </div>
+                <p class="hint">“On tape” lists every tape that holds the file, copies included; “only copy” means it is gone from the NAS and no other tape has it.</p>
+              </div>
+            </div>
+          </section>
+          <div id="files-list-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4Jm9wZW49RmluYWwrRmFudGFzeStWSUkrJTI4VVNBJTI5JmZpbGU9MzE5NjI1NQ-error" class="error action-error" role="alert"></div>
+        </div>
+        <aside class="files-one" aria-label="Details of the file">
+          <a class="files-back" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;open=Final+Fantasy+VII+%28USA%29">← Files in this folder</a>
+          <section id="files-one-3196255" aria-label="Details of the file">
+            <div class="box box--raised">
+              <h2 class="files-title">Final Fantasy VII (USA) (Disc 1).cue</h2>
+              <dl class="kv">
+                <dt>Item</dt>
+                <dd>
+                  <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FFinal+Fantasy+VII+%28USA%29">Final Fantasy VII (USA)/</a>
+                </dd>
+                <dt>Size</dt>
+                <dd>1.2 KB</dd>
+                <dt>Modified</dt>
+                <dd>Aug 14, 2018, 21:40</dd>
+                <dt>sha256</dt>
+                <dd>
+                  <code class="files-hash">b0190507ef7f7c55f7ebed38194ccd7b52502c09649c9321f78d22d91f95a4ae</code>
+                </dd>
+              </dl>
+              <div class="box box--inset">
+                <b>On tape</b>&#32;
+                <div class="small">
+                  <a href="/tapes?tape=T007">
+                    <code>T007</code>
+                  </a>&#32;
+                  <span class="muted">Retro Games Vol. 1 · block 785,296 · in a pack, at byte 18,432 · written Mar 3 by job #31 · checked Dec 12</span>&#32;
+                  <div class="hint">A restore reads only these 1.2 KB of the pack.</div>
+                </div>&#32;
+              </div>
+              <dl class="kv">
+                <dt>On the NAS</dt>
+                <dd>
+                  <span class="text-">still there</span>
+                </dd>
+                <dt>Copies</dt>
+                <dd>1, as the collection asks</dd>
+              </dl>&#32;
+              <div class="row">
+                <a class="btn btn--primary" href="/restore?file=3196255">Restore</a>
+                <a class="btn" href="/tapes/T007/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FFinal+Fantasy+VII+%28USA%29">Show on T007</a>
+              </div>
+            </div>
+          </section>
+          <div id="files-one-3196255-error" class="error action-error" role="alert"></div>
+        </aside>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

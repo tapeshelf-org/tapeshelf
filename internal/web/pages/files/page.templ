@@ -1,0 +1,97 @@
+package files
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page is the page By collection.
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Title: copy.Files, Sub: copy.FilesIntro})
+		@bar(routes.Files(), vm.Pick)
+		if vm.List == nil {
+			@ui.Box(ui.BoxProps{}) {
+				<p>{ copy.FilesNoCollection }</p>
+				<div>
+					@ui.Btn(ui.BtnProps{Label: copy.FilesCreate, Href: routes.Collections()})
+				</div>
+			}
+		} else {
+			<div class={ "files", templ.KV("files--chosen", vm.Chosen) }>
+				<div class="files-tree">
+					@vm.Folders
+					if vm.Note.Text != "" {
+						<p class="hint">
+							{ vm.Note.Text }
+							if vm.Note.ChooseURL != "" {
+								<a href={ vm.Note.ChooseURL }>{ copy.CollectionChoose }</a> { copy.FilesNotesMore }
+							}
+						</p>
+					}
+				</div>
+				<div class="files-all">
+					@vm.List
+				</div>
+				<aside class="files-one" aria-label={ copy.FilesDetails }>
+					if vm.Chosen {
+						<a class="files-back" href={ vm.BackURL }>← { copy.FilesList }</a>
+					}
+					@vm.One
+				</aside>
+			</div>
+		}
+	}
+}
+
+// TapePage is the page By tape.
+templ TapePage(vm TapePageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Title: copy.Files, Sub: copy.FilesOnTapeIntro})
+		@bar(routes.FilesOnTape(), vm.Pick)
+		if vm.List == nil {
+			@ui.Box(ui.BoxProps{}) {
+				<p>{ copy.FilesNoTape }</p>
+			}
+		} else {
+			@ui.Two(ui.RatioSide) {
+				<div>
+					@vm.List
+				</div>
+				<aside>
+					@vm.Panel
+					@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+						@ui.H2(copy.TapeFilesSame, "")
+						<p class="small"><code>{ copy.TapeFilesSameFile }</code> { copy.TapeFilesSameText }</p>
+					}
+				</aside>
+			}
+		}
+	}
+}
+
+// bar has the tabs and what the page is about. The form loads the page again.
+templ bar(current string, pick PickVM) {
+	<div class="files-bar">
+		@layout.FileTabs(current)
+		if len(pick.Options) > 0 {
+			<form class="files-pick" action={ pick.URL }>
+				<label class="field field--inline">
+					{ pick.Label }
+					<select class="control-36" name={ pick.Name } autocomplete="off">
+						@options(pick.Options)
+					</select>
+				</label>
+				@ui.Btn(ui.BtnProps{Label: copy.FilesShow, Submit: true})
+			</form>
+		}
+	</div>
+}
+
+templ options(all []OptionVM) {
+	for _, o := range all {
+		<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+	}
+}

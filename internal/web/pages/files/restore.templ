@@ -1,0 +1,281 @@
+package files
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// RestorePage is the page Find and restore.
+templ RestorePage(vm RestorePageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Title: copy.Files, Sub: copy.RestoreIntro})
+		@layout.FileTabs(routes.Restore())
+		@ui.ActionError("restore-form", "")
+		@vm.Form
+	}
+}
+
+// RestoreForm asks for itself after every change, with everything in it in the address. A
+// request stops the one before it, so an old answer never replaces a newer one. Typing
+// replaces the address, so that the button Back does not go through the letters.
+templ RestoreForm(vm RestoreVM) {
+	<form
+		id="restore-form"
+		class="stack"
+		aria-label={ copy.RestoreForm }
+		autocomplete="off"
+		action={ templ.SafeURL(routes.Restore()) }
+		hx-get={ routes.Restore() }
+		hx-trigger="submit, change, input changed delay:400ms from:#restore-q"
+		hx-target="#restore-form"
+		hx-swap="outerMorph"
+		hx-sync="replace"
+		hx-replace-url="true"
+	>
+		@ui.Box(ui.BoxProps{}) {
+			<div class="restore-search" role="search">
+				<label class="field grow">
+					{ copy.RestoreFind }
+					<input id="restore-q" type="search" name="q" value={ vm.Text } spellcheck="false" maxlength="200"/>
+				</label>
+				@ui.Field(copy.FilesCollection, "") {
+					<select name="collection">
+						@options(vm.Collections)
+					</select>
+				}
+				@ui.Field(copy.RestoreInclude, "") {
+					<select name="include">
+						@options(vm.Include)
+					</select>
+				}
+				@ui.Btn(ui.BtnProps{Label: copy.FilesSearch, Kind: ui.BtnSolid, Size: ui.Size40, Submit: true})
+			</div>
+			for _, f := range vm.Hidden {
+				<input type="hidden" name={ f.Value } value={ f.Label }/>
+			}
+		}
+		@ui.Two(ui.RatioSide) {
+			<div>
+				@results(vm)
+			</div>
+			<aside>
+				@panel(vm)
+				if len(vm.Snapshots) > 0 {
+					@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+						@ui.H2(copy.RestoreSnapshots, "")
+						<p class="small">
+							{ copy.RestoreSnapshotHow }
+							for _, l := range vm.Snapshots {
+								<a href={ l.Href }>{ l.Label }</a>
+							}
+						</p>
+					}
+				}
+			</aside>
+		}
+	</form>
+}
+
+templ results(vm RestoreVM) {
+	<section aria-label={ copy.RestoreResults }>
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				if vm.Title != "" {
+					@ui.H2(vm.Title, vm.Sub) {
+						if vm.CanPick {
+							@ui.Btn(ui.BtnProps{Label: copy.RestoreSelectShown, Size: ui.Size32, Submit: true, Name: "all", Value: "1"})
+						}
+					}
+				}
+				if vm.Tape != "" {
+					<div class="row small">
+						<span>{ copy.RestoreOnTape(vm.Tape) }</span>
+						@ui.Btn(ui.BtnProps{Label: copy.RestoreEverywhere, Size: ui.Size32, Submit: true, Name: "anywhere", Value: "1"})
+					</div>
+				}
+				if vm.Name != "" {
+					<div class="row small restore-path">
+						for _, one := range vm.Crumbs {
+							@ui.Btn(ui.BtnProps{Label: one.Label, Size: ui.Size32, Submit: true, Name: "open", Value: one.Value})
+							/
+						}
+						<b>{ vm.Name }</b>
+					</div>
+				}
+				if vm.Wrong != "" {
+					<p class="text-bad" role="alert">{ vm.Wrong }</p>
+				}
+				if vm.Empty != "" {
+					<p role="status">{ vm.Empty } { vm.More }</p>
+				}
+				if vm.Looking != nil {
+					@looking(*vm.Looking)
+				}
+			}
+			if len(vm.Hits) > 0 {
+				@ui.Table(ui.TableProps{Label: copy.RestoreResults}) {
+					<thead>
+						<tr>
+							<th scope="col"><span class="visually-hidden">{ copy.RestoreColumnPick }</span></th>
+							<th scope="col">{ copy.RestoreColumnPath }</th>
+							<th scope="col">{ copy.FilesCollection }</th>
+							<th scope="col" class="num">{ copy.FilesColumnSize }</th>
+							<th scope="col">{ copy.FilesColumnOnTape }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, one := range vm.Hits {
+							@hitRow(one)
+						}
+					</tbody>
+				}
+			}
+			if vm.Partly != "" || vm.First || vm.Next != "" && vm.Looking == nil {
+				@ui.BoxPart() {
+					if vm.Partly != "" {
+						<p>{ vm.Partly }</p>
+					}
+					<div class="row">
+						if vm.First {
+							@ui.Btn(ui.BtnProps{Label: copy.FilesFirst, Submit: true, Name: "first", Value: "1"})
+						}
+						if vm.Next != "" && vm.Looking == nil {
+							if vm.Partly != "" || len(vm.Hits) == 0 {
+								@ui.Btn(ui.BtnProps{Label: copy.FilesGoOn, Submit: true, Name: "next", Value: vm.Next})
+							} else {
+								@ui.Btn(ui.BtnProps{Label: copy.FilesNext, Submit: true, Name: "next", Value: vm.Next})
+							}
+						}
+					</div>
+				}
+			}
+		}
+	</section>
+}
+
+// looking goes on with a search as soon as it is there. Any change of the form stops it.
+templ looking(vm LookingVM) {
+	<div id={ vm.ID } class="row" aria-busy="true" hx-get={ vm.URL } hx-trigger="load" hx-target="#restore-form" hx-swap="outerMorph" hx-sync="#restore-form:replace">
+		@ui.Btn(ui.BtnProps{Label: copy.RestoreStop, Submit: true, Name: "stop", Value: "1"})
+	</div>
+}
+
+templ hitRow(one HitVM) {
+	<tr id={ one.ID }>
+		<td class="restore-pick">
+			if one.Value != "" {
+				<input
+					id={ one.ID + "-pick" }
+					type="checkbox"
+					name={ one.Name }
+					value={ one.Value }
+					checked?={ one.Checked }
+					aria-label={ copy.RestoreSelect(one.Path) }
+				/>
+			}
+		</td>
+		<th scope="row" class="restore-what">
+			if one.Open != "" {
+				<button type="submit" class="restore-open" name="open" value={ one.Open } aria-label={ copy.RestoreOpen + " " + one.Path }><code>{ one.Path }</code></button>
+			} else {
+				<label for={ one.ID + "-pick" }><code>{ one.Path }</code></label>
+			}
+			if one.Note != "" {
+				<div class="hint">{ one.Note }</div>
+			}
+		</th>
+		<td class="small">{ one.Collection }</td>
+		<td class="num">{ one.Size }</td>
+		<td class="small nowrap">
+			<code>{ one.Tapes }</code>
+			if one.Volume != "" {
+				<span class="muted">· { one.Volume }</span>
+			}
+		</td>
+	</tr>
+}
+
+// panel is what is selected, where it goes and what that takes.
+templ panel(vm RestoreVM) {
+	<section aria-label={ copy.RestorePanel }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxStrong}) {
+			<p class="visually-hidden" role="status">{ vm.Summary }</p>
+			@ui.H2(vm.Heading, vm.Size)
+			if vm.TooMany != "" {
+				<p class="text-bad" role="alert">{ vm.TooMany }</p>
+			}
+			if vm.AsOf != "" {
+				<p><b>{ vm.AsOf }</b></p>
+			}
+			for _, note := range vm.Notes {
+				<p class="hint">{ note }</p>
+			}
+			if len(vm.Also) > 0 {
+				<h3 class="small">{ copy.RestoreAlso }</h3>
+				<ul class="restore-also">
+					for _, one := range vm.Also {
+						<li id={ one.ID }>
+							<label class="choice">
+								<input type="checkbox" name={ one.Name } value={ one.Value } checked aria-label={ copy.RestoreSelect(one.Path) }/>
+								<span class="choice-text">
+									<code>{ one.Path }</code>
+									<span class="hint">
+										{ one.Size }
+										if one.Note != "" {
+											· { one.Note }
+										}
+									</span>
+								</span>
+							</label>
+						</li>
+					}
+				</ul>
+			}
+			if len(vm.Tapes) == 0 && vm.TooMany == "" && len(vm.Also) == 0 {
+				<p class="small">{ copy.RestoreTick }</p>
+			}
+			if vm.CanRestore {
+				@destination(vm)
+			}
+			if len(vm.Tapes) > 0 {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+					<b>{ vm.TapeTitle }</b>
+					for _, t := range vm.Tapes {
+						<div class="small"><code>{ t.Tape }</code> · { t.Text } · <span class="nowrap">{ t.Size }</span></div>
+					}
+					if vm.When != "" {
+						<p class="hint">{ vm.When }</p>
+					}
+				}
+			}
+			if !vm.CanRestore {
+				<p class="small">{ copy.RestoreNotPossible }</p>
+			}
+			if vm.Ready || len(vm.Also) > 0 || len(vm.Tapes) > 0 {
+				<div class="row">
+					if vm.Ready {
+						@ui.ActionBtn(vm.Queue)
+					}
+					@ui.Btn(ui.BtnProps{Label: copy.RestoreClear, Submit: true, Name: "clear", Value: "1"})
+				</div>
+			}
+		}
+	</section>
+}
+
+templ destination(vm RestoreVM) {
+	<fieldset class="stack">
+		<legend class="visually-hidden">{ copy.RestoreTo }</legend>
+		for _, choice := range vm.To {
+			@ui.Choice(choice)
+		}
+		if vm.OtherTo {
+			<label class="field">
+				{ copy.RestoreOtherPath }
+				<input id="restore-other" class="mono" name="other" value={ vm.Other } spellcheck="false"/>
+			</label>
+		}
+	</fieldset>
+}

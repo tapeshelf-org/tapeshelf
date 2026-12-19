@@ -188,6 +188,26 @@ func TestChangedRow(t *testing.T) {
 	}
 }
 
+func TestRestoreOfDeletedFiles(t *testing.T) {
+	saved, older := changedFile(catalog.Gone, "/s/a/x", 1, collection.Saved, 1), changedFile(catalog.Gone, "/s/a/y", 4, collection.OlderVersion, 1, 2, 3)
+	saved.ID, older.ID = 7, 8
+	older.OnTapes[2].Tape.Condition = library.Lost
+	for _, tt := range []struct {
+		files  []collection.ChangedFile
+		goesOn bool
+		want   string
+	}{
+		{[]collection.ChangedFile{saved}, false, "&file=7"},
+		{[]collection.ChangedFile{saved, older}, false, "&file=7&file=8%3A2"},
+		{[]collection.ChangedFile{saved, older}, true, ""},
+		{slices.Repeat([]collection.ChangedFile{saved}, routes.MaxSelected+1), false, ""},
+	} {
+		if got, want := newChangedRow(tt.files, tt.goesOn, routes.ChangesView{}, "").RestoreURL, "/restore?collection=x&path=%2Fs%2Fa"+tt.want; got != want {
+			t.Errorf("%d files lead to %s, want %s", len(tt.files), got, want)
+		}
+	}
+}
+
 // Files of one folder share a line if there are many. Those of the folder that is open do
 // not, or nobody could see them.
 func TestChangedRows(t *testing.T) {

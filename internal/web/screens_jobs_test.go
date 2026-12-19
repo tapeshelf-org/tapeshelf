@@ -5,6 +5,7 @@ import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 var jobsBuilders = map[string]builder{
 	"Jobs":       {"GET", routes.Jobs(), "GET /jobs"},
 	"JobHistory": {"GET", routes.JobHistory(""), "GET /jobs/history"},
+	"QueueJob":   {"POST", routes.QueueJob(), "POST /jobs"},
 	"Job":        {"DELETE", routes.Job(57), "DELETE /jobs/{id}"},
 	"JobPause":   {"POST", routes.JobPause(57), "POST /jobs/{id}/pause"},
 	"JobResume":  {"POST", routes.JobResume(57), "POST /jobs/{id}/resume"},

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Files · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files" aria-current="page">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Files</h1>
+          <p>Everything the catalog knows: every file ever archived, where it is on tape, and whether it is still on the NAS. No tape needed to browse.&#32;</p>
+        </div>
+      </header>
+      <div class="files-bar">
+        <nav class="tabs" aria-label="Browse by">
+          <a class="tab" href="/files" aria-current="page">By collection</a>
+          <a class="tab" href="/files/tape">By tape</a>
+          <a class="tab" href="/restore">Search</a>
+        </nav>
+      </div>
+      <div class="box">
+        <p>There is no collection yet, so the catalog has no files.</p>
+        <div>
+          <a class="btn" href="/collections">Go to Collections</a>
+        </div>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

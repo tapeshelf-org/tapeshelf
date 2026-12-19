@@ -88,7 +88,7 @@ const (
 	SnapshotsAsOf       = "Restore as of"
 	SnapshotsWhat       = "What"
 	SnapshotsTo         = "To"
-	SnapshotsToDefault  = "/staging/restore/"
+	SnapshotsToDefault  = "/storage/restore/"
 	SnapshotsRestoreHow = "Files are picked from the full copy and the later changes as needed, all from one tape. " +
 		"Folders come back exactly as they were on that day, without files deleted before it."
 )

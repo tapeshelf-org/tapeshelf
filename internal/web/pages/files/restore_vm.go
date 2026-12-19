@@ -1,0 +1,463 @@
+package files
+
+import (
+	"fmt"
+	"hash/fnv"
+	"net/url"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+type RestorePageVM struct {
+	Shell layout.ShellVM
+	Form  templ.Component
+}
+
+// RestoreVM is the form.
+type RestoreVM struct {
+	Text        string
+	Collections []OptionVM
+	Include     []OptionVM
+	Hidden      []OptionVM // fields that nobody sees
+	Wrong       string
+
+	Title   string // of the list; "" if there is none
+	Sub     string
+	Crumbs  []OptionVM // the folders above: where a button leads, and its text
+	Name    string
+	Tape    string // only files on it
+	Hits    []HitVM
+	CanPick bool // something in the list
+	Empty   string
+	More    string // why to leave something out of an empty list
+	Looking *LookingVM
+	Partly  string
+	First   bool
+	Next    string // the cursor
+
+	Also      []HitVM // selected, and not in the list
+	Summary   string  // read out by screen readers
+	Heading   string
+	Size      string
+	About     bool
+	Notes     []string
+	TooMany   string
+	AsOf      string
+	Tapes     []NeededVM
+	TapeTitle string
+
+	CanRestore bool // the application can
+	Ready      bool // and something is selected
+	To         []ui.ChoiceProps
+	OtherTo    bool
+	Other      string
+	When       string
+	Queue      ui.Action
+	Snapshots  []ui.Link
+}
+
+// LookingVM is an answer without a hit from a search that has not come to its end.
+type LookingVM struct {
+	ID  string
+	URL string
+}
+
+// HitVM is a line with a checkbox.
+type HitVM struct {
+	ID          string
+	Name, Value string // of the checkbox; Value is "" if nothing can be restored
+	Checked     bool
+	Path        string
+	Open        string // the folder that a button opens
+	Note        string
+	Collection  string
+	Size        string
+	Tapes       string
+	Volume      string
+}
+
+type NeededVM struct{ Tape, Text, Size string }
+
+func newRestore(d restoreData, now time.Time) RestoreVM {
+	ask := d.ask
+	vm := RestoreVM{
+		Text: ask.Text, Wrong: d.wrong, Tape: ask.Tape, CanRestore: d.canRestore,
+		Collections: []OptionVM{{"", copy.RestoreAll, ask.Collection == ""}},
+		Include:     []OptionVM{{"", copy.RestoreGoneToo, ask.Include == ""}, {"nas", copy.RestoreNASOnly, ask.Include != ""}},
+	}
+	names := map[string]string{}
+	for _, c := range d.collections {
+		names[c.ID] = c.Name
+		vm.Collections = append(vm.Collections, OptionVM{c.ID, c.Name, c.ID == ask.Collection})
+		if c.Kind == collection.Snapshot {
+			vm.Snapshots = append(vm.Snapshots, ui.Link{Label: c.Name, Href: routes.Snapshots(c.ID)})
+		}
+	}
+	for _, f := range []OptionVM{
+		{Value: fieldWas, Label: ask.Collection}, {Value: fieldOf, Label: ask.listKey()}, {Value: fieldCursor, Label: ask.cursor},
+		{Value: "path", Label: ask.Path}, {Value: "tape", Label: ask.Tape}, {Value: "as_of", Label: ask.AsOf},
+	} {
+		// The server has to know that the form was sent once, so the first one is always there.
+		if f.Label != "" || f.Value == fieldWas {
+			vm.Hidden = append(vm.Hidden, f)
+		}
+	}
+	listOfHits(&vm, d, names, now)
+	selection(&vm, d, names, now)
+	return vm
+}
+
+// listOfHits fills in the list.
+func listOfHits(vm *RestoreVM, d restoreData, names map[string]string, now time.Time) {
+	ask := d.ask
+	if !d.searches && !d.browses {
+		vm.Empty = copy.RestoreHow
+		return
+	}
+	vm.Title = copy.RestoreBrowsing
+	if d.searches {
+		vm.Title, vm.Sub = copy.RestoreResults, copy.RestoreNoTape
+	}
+	if c, ok := find(d.collections, ask.Collection); ok && (d.browses || ask.Path != "") {
+		folder := cleaned(ask.Path)
+		above, name := crumbs(c, folder, func(folder string) string { return folder })
+		vm.Name = name
+		for _, one := range above {
+			vm.Crumbs = append(vm.Crumbs, OptionVM{Value: one.Href, Label: one.Label})
+		}
+	} else if ask.Path != "" {
+		vm.Name = shown(ask.Path)
+		vm.Crumbs = []OptionVM{{Value: "/", Label: copy.FilesAllFolders}}
+	}
+	if d.wrong != "" {
+		return
+	}
+	files := 0
+	for _, one := range d.hits {
+		hit := newHit(one, d, names, now)
+		vm.Hits = append(vm.Hits, hit)
+		vm.CanPick = vm.CanPick || hit.Value != ""
+		if one.item == nil {
+			files++
+		}
+	}
+	vm.First = ask.cursor != ""
+	if d.searches && files > 0 {
+		vm.Title = copy.RestoreFound(format.Count(files), vm.First, d.next != "")
+	}
+	vm.Next = d.next
+	switch {
+	case files > 0 && d.next != "" && files < atOnce:
+		vm.Partly = copy.FilesPartly
+	case files > 0:
+	case d.next == "" && !d.searches:
+		vm.Empty = copy.FilesEmpty
+	case d.next == "":
+		vm.Empty = copy.RestoreNothing
+		if ask.Include != "" {
+			vm.More = copy.RestoreNothingGone
+		}
+	case ask.stop || ask.round >= maxRounds:
+		vm.Empty = copy.RestoreStopped
+	default:
+		// Nothing is in the list that could be lost, so the page goes on by itself.
+		vm.Empty = copy.RestoreLooking
+		round := strconv.Itoa(ask.round + 1)
+		vm.Looking = &LookingVM{ID: "restore-looking-" + round, URL: ask.address(url.Values{fieldWas: {ask.Collection}, fieldOf: {ask.listKey()}, fieldNext: {d.next}, fieldRound: {round}})}
+	}
+}
+
+// address returns the page as it is, with more fields.
+func (r request) address(more url.Values) string {
+	address := routes.RestoreWith(r.RestoreView)
+	sep := "&"
+	if !strings.Contains(address, "?") {
+		sep = "?"
+	}
+	if r.other != "" {
+		more.Set(fieldOther, r.other)
+	}
+	return address + sep + more.Encode()
+}
+
+// newHit is a line of the list.
+func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitVM {
+	var vm HitVM
+	vm.Name, vm.Value = valueOf(one, d.ask.Collection, d.home())
+	vm.Checked = vm.Value != "" && slices.Contains(d.ask.values(vm.Name), vm.Value)
+	whole := d.searches // the path, and not only the name
+	switch {
+	case one.file != nil:
+		f := *one.file
+		vm.ID = "file-" + number(f.ID)
+		vm.Path, vm.Size, vm.Collection = shown(f.Path), format.Bytes(f.Size), names[f.Collection]
+		if !whole {
+			vm.Path = baseName(f.Path)
+		}
+		version := f.Version.N
+		if vm.Value != "" {
+			if v := fileOf(vm.Value).Version; v != 0 {
+				version = v
+			}
+		}
+		vm.Note = fileNote(f, version, vm.Value != "", now)
+		for _, v := range f.Versions {
+			if v.N == version {
+				vm.Size = format.Bytes(v.Size)
+			}
+		}
+		if entry, ok := f.Select(version, d.home()); ok {
+			vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
+		}
+	case one.item != nil:
+		i := *one.item
+		entry := i.Select(d.home())
+		vm.ID = "item-" + number(i.ID)
+		vm.Path, vm.Size, vm.Collection = shown(i.Path)+"/", sizeOf(entry.Bytes, entry.About), names[i.Collection]
+		vm.Note = copy.RestoreWholeItem(countFiles(entry.Files))
+		if vm.Value == "" {
+			vm.Size, vm.Note = format.Bytes(i.Bytes), cannot(i.Totals)
+		}
+		vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
+	case one.folder != nil:
+		f := *one.folder
+		entry := f.Select(d.ask.Collection, d.home())
+		vm.ID, vm.Open = "folder-"+number(f.ID), f.Path
+		vm.Path, vm.Size, vm.Collection = shown(f.Name)+"/", sizeOf(entry.Bytes, entry.About), names[d.ask.Collection]
+		vm.Note = countFiles(entry.Files)
+		if f.WaitingFiles+f.LaterFiles > 0 {
+			vm.Note = join(vm.Note, copy.FilesNew(format.Count(f.WaitingFiles+f.LaterFiles)))
+		}
+		if vm.Value == "" {
+			vm.Size, vm.Note = format.Bytes(f.Bytes), cannot(f.Totals)
+		}
+		vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
+	}
+	return vm
+}
+
+func (r request) values(name string) []string {
+	switch name {
+	case "file":
+		return r.Files
+	case "item":
+		return r.Items
+	}
+	return r.Folders
+}
+
+func sizeOf(bytes int64, about bool) string {
+	if about {
+		return copy.RestoreAbout(format.Bytes(bytes))
+	}
+	return format.Bytes(bytes)
+}
+
+// cannot says why nothing of a folder can be restored.
+func cannot(t catalog.Totals) string {
+	switch {
+	case t.WaitingFiles > 0:
+		return copy.RestoreNotYet
+	case t.LaterFiles > 0:
+		return copy.RestoreKeptForLater
+	}
+	return copy.RestoreLostTapes
+}
+
+// fileNote says what is special about a file, of which version is selected.
+func fileNote(f collection.File, version int64, restorable bool, now time.Time) string {
+	if !restorable {
+		switch f.TapeStatus {
+		case catalog.Waiting, catalog.Queued:
+			return copy.RestoreNotYet
+		case catalog.Later:
+			return copy.RestoreKeptForLater
+		}
+		return copy.RestoreLostTapes
+	}
+	nas := copy.RestoreSame
+	switch f.NAS {
+	case catalog.Moved:
+		nas = copy.RestoreMoved(shown(f.MovedTo))
+	case catalog.Deleted:
+		nas = copy.RestoreOnlyTape
+	case catalog.Left:
+		nas = copy.FilesLeft
+	}
+	for _, v := range f.Versions {
+		if v.N != version {
+			continue
+		}
+		if v.N != f.N {
+			return join(nas, copy.RestoreEarlier(number(v.N), format.Date(v.ModTime, now)))
+		}
+		if slices.ContainsFunc(v.Locations, func(l collection.Location) bool { return l.Readable && l.Pack != 0 }) {
+			return join(nas, copy.RestorePacked(format.Bytes(v.Size)))
+		}
+	}
+	return nas
+}
+
+// tapesOf returns the numbers of tapes, and the volume if it is only one.
+func tapesOf(all []collection.OnTapes) (tapes, volume string) {
+	var numbers []string
+	for _, on := range all {
+		numbers = append(numbers, on.Tape.ID)
+	}
+	if len(all) == 1 {
+		volume = copy.TapesVolume(strconv.Itoa(all[0].Tape.Volume))
+	}
+	return strings.Join(numbers, ", "), volume
+}
+
+// selection fills in what the list does not show, and the panel.
+func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.Time) {
+	ask := d.ask
+	vm.Heading, vm.Summary = copy.RestoreNone, copy.RestoreNone
+	inList := func(name, value string) bool {
+		return slices.ContainsFunc(vm.Hits, func(h HitVM) bool { return h.Name == name && h.Value == value })
+	}
+	if d.tooMany {
+		vm.TooMany = copy.RestoreTooMany(strconv.Itoa(routes.MaxSelected))
+		vm.Heading = countEntries(ask.selected())
+		vm.Summary = vm.Heading
+	}
+	// What the catalog does not know stays out, so that the next change drops it.
+	entries := map[string]collection.SelectedEntry{}
+	for _, e := range d.selected.Entries {
+		for _, value := range valuesOf(e) {
+			entries[value] = e
+		}
+	}
+	for _, list := range []struct {
+		name   string
+		values []string
+	}{{"file", ask.Files}, {"item", ask.Items}, {"folder", ask.Folders}} {
+		for _, value := range list.values {
+			e, known := entries[list.name+"="+value]
+			if inList(list.name, value) || !known && !d.tooMany {
+				continue
+			}
+			also := HitVM{ID: "also-" + list.name + "-" + hashOf(value), Name: list.name, Value: value, Checked: true, Path: value}
+			if known {
+				also.Path = shown(e.Path)
+				if e.File == nil {
+					also.Path += "/"
+				}
+				also.Size, also.Note = sizeOf(e.Bytes, e.About), ""
+				if e.Files == 0 {
+					also.Note = copy.RestoreLostTapes
+					if e.File != nil {
+						also.Note = fileNote(*e.File, e.Version, false, now)
+					}
+				} else if e.File != nil && e.Version != e.File.N {
+					also.Note = copy.RestoreVersion(number(e.Version))
+				}
+				if e.Within != "" {
+					also.Note = copy.RestoreWithin(shown(e.Within))
+				}
+			}
+			vm.Also = append(vm.Also, also)
+		}
+	}
+	if d.tooMany {
+		return
+	}
+	s := d.selected
+	if s.Unknown > 0 {
+		vm.Notes = append(vm.Notes, copy.RestoreUnknown(format.Count(s.Unknown), s.Unknown == 1))
+	}
+	if s.Files > 0 {
+		files := countFiles(s.Files)
+		vm.Heading, vm.Size = copy.RestoreWhat(files), sizeOf(s.Bytes, s.About)
+		vm.Summary = copy.RestoreSelected(files, vm.Size)
+		if s.About {
+			vm.Notes = append(vm.Notes, copy.RestoreEstimate)
+		}
+	}
+	if at, err := time.Parse(time.RFC3339, ask.AsOf); err == nil {
+		vm.AsOf = copy.RestoreAsOf(at.In(now.Location()).Format("Jan 2, 2006"))
+		vm.Notes = append(vm.Notes, copy.RestoreAsOfNote)
+	}
+	var tapes []string
+	for _, on := range s.Tapes {
+		tapes = append(tapes, on.Tape.ID)
+		vm.Tapes = append(vm.Tapes, NeededVM{Tape: on.Tape.ID, Text: join(on.Tape.Name, where(on.Tape, d.places, d.trips)), Size: format.Bytes(on.Bytes)})
+	}
+	vm.TapeTitle = copy.RestoreTape
+	if len(tapes) > 1 {
+		vm.TapeTitle = copy.RestoreTapes
+	}
+	if !d.canRestore {
+		return
+	}
+	vm.Ready = s.Files > 0
+	newDestination(vm, d)
+	if vm.Ready {
+		vm.When = copy.RestoreWhen(and(tapes), format.About(d.plan.Takes))
+		vm.Queue = ui.Action{Label: copy.RestoreButton, URL: routes.QueueJob(), Target: "#" + restoreID, Kind: ui.BtnPrimary, Size: ui.Size44}
+	}
+}
+
+func newDestination(vm *RestoreVM, d restoreData) {
+	to := strings.TrimSuffix(d.ask.To, "/")
+	own, original := d.plan.Own, d.plan.Original
+	vm.Other = d.ask.other
+	switch to {
+	// The folder for restored files is the parent of the own one, with one for each day.
+	case "", own, path.Dir(own):
+		to = own
+	case original, otherFolder:
+	default: // a link from somewhere else
+		vm.Other, to = d.ask.To, otherFolder
+	}
+	vm.To = []ui.ChoiceProps{
+		{Radio: true, Card: true, Name: "to", Value: own, Title: own + "/", Note: copy.RestoreOwnNote, Checked: to == own},
+		{Radio: true, Card: true, Name: "to", Value: original, Title: copy.RestoreOriginal, Note: copy.RestoreConflict, Checked: to == original},
+		{Radio: true, Card: true, Name: "to", Value: otherFolder, Title: copy.RestoreOther, Note: copy.RestoreConflict, Checked: to == otherFolder},
+	}
+	vm.OtherTo = to == otherFolder
+}
+
+// valuesOf are the fields that select an entry. The current version of a file has two.
+func valuesOf(e collection.SelectedEntry) []string {
+	switch {
+	case e.File != nil:
+		all := []string{"file=" + number(e.File.ID) + ":" + number(e.Version)}
+		if e.Version == e.File.N {
+			all = append(all, "file="+number(e.File.ID))
+		}
+		return all
+	case e.Item != nil:
+		return []string{"item=" + number(e.Item.ID)}
+	}
+	return []string{"folder=" + selectFolder(e.Collection, e.Path)}
+}
+
+func countEntries(n int) string { return format.CountOf(n, "entry", "entries") }
+
+func and(all []string) string {
+	if len(all) < 2 {
+		return strings.Join(all, "")
+	}
+	return strings.Join(all[:len(all)-1], ", ") + " and " + all[len(all)-1]
+}
+
+func hashOf(value string) string {
+	h := fnv.New64a()
+	fmt.Fprint(h, value)
+	return strconv.FormatUint(h.Sum64(), 36)
+}

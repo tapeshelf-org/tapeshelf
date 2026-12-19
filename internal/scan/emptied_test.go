@@ -351,7 +351,10 @@ func TestAShareThatIsNotThereIsNeverEmptied(t *testing.T) {
 		}, "/storage/a/share changed"},
 		"the files come back meanwhile": {func(r *rig) {
 			r.remove("a/share/y")
-			r.nas.onList = r.once("free", func() { r.write("a/share/y=two") })
+			r.nas.onList = r.once("free", func() {
+				time.Sleep(time.Millisecond) // the share is scanned at the same time, and has to look empty first
+				r.write("a/share/y=two")
+			})
 		}, "/storage/a/share changed"},
 		"a part of it may not be read": {func(r *rig) {
 			r.remove("a/share/y")

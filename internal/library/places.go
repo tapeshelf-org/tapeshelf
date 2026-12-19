@@ -274,6 +274,12 @@ func few(names []string) string {
 
 func number(row *gen.Tape) string { return id(row.Prefix, row.Number, row.Digits) }
 
+// Home returns the id of the place with the drives.
+func Home(ctx context.Context, q *gen.Queries) (string, error) {
+	places, err := q.ListPlaces(ctx)
+	return (&Tx{places: places}).home(), err
+}
+
 // CopyPlaces returns where copy 2 and 3 of each collection belong, by the number of
 // the collection in the catalog. An empty entry is a copy without such a place, and
 // missing ones at the end have none either.

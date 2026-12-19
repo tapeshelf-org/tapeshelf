@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Files · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=files-folders-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4,files-list-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4JnN0YXR1cz1kZWxldGVkJm9wZW49VG9tYmElMjErJTI4VVNBJTI5JmZpbGU9MzE5NjI2Mw,files-one-3196263,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files" aria-current="page">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Files</h1>
+          <p>Everything the catalog knows: every file ever archived, where it is on tape, and whether it is still on the NAS. No tape needed to browse.&#32;</p>
+        </div>
+      </header>
+      <div class="files-bar">
+        <nav class="tabs" aria-label="Browse by">
+          <a class="tab" href="/files" aria-current="page">By collection</a>
+          <a class="tab" href="/files/tape">By tape</a>
+          <a class="tab" href="/restore">Search</a>
+        </nav>
+        <form class="files-pick" action="/files">
+          <label class="field field--inline">
+            Collection&#32;
+            <select class="control-36" name="collection" autocomplete="off">
+              <option value="ps5">PS5</option>
+              <option value="ps4">PS4</option>
+              <option value="retro-games" selected>Retro Games</option>
+              <option value="photos">Photos</option>
+              <option value="family-archive">Family archive</option>
+              <option value="projects-docs">Projects &amp; docs</option>
+            </select>
+          </label>
+          <button class="btn" type="submit">Show</button>
+        </form>
+      </div>
+      <div class="files files--chosen">
+        <div class="files-tree">
+          <nav id="files-folders-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4" aria-label="Folders">
+            <div class="box">
+              &#32;
+              <ul class="files-folders">
+                <li>
+                  <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro">
+                    <code>retro/</code>&#32;
+                    <span class="caption nowrap">2,046 items</span>&#32;
+                    <span class="files-folder-note text-info">1,832 on T007 · 214 new</span>
+                  </a>&#32;
+                  <ul class="files-folders files-inside">
+                    <li>
+                      <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fgba">
+                        <code>gba/</code>&#32;
+                        <span class="caption nowrap">428 items</span>&#32;
+                        <span class="files-folder-note text-muted">428 on T007</span>
+                      </a>&#32;
+                    </li>
+                    <li>
+                      <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fn64">
+                        <code>n64/</code>&#32;
+                        <span class="caption nowrap">214 items</span>&#32;
+                        <span class="files-folder-note text-info">120 on T007 · 94 new</span>
+                      </a>&#32;
+                    </li>
+                    <li>
+                      <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fnes">
+                        <code>nes/</code>&#32;
+                        <span class="caption nowrap">312 items</span>&#32;
+                        <span class="files-folder-note text-muted">312 on T007</span>
+                      </a>&#32;
+                    </li>
+                    <li>
+                      <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx" aria-current="true">
+                        <code>psx/</code>&#32;
+                        <span class="caption nowrap">604 items</span>&#32;
+                        <span class="files-folder-note text-info">484 on T007 · 120 new</span>
+                      </a>&#32;
+                    </li>
+                    <li>
+                      <a class="files-folder" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fsnes">
+                        <code>snes/</code>&#32;
+                        <span class="caption nowrap">488 items</span>&#32;
+                        <span class="files-folder-note text-muted">488 on T007</span>
+                      </a>&#32;
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </nav>
+          <div id="files-folders-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4-error" class="error action-error" role="alert"></div>
+          <p class="hint">
+            Items are 2 levels deep, and each is kept whole on one tape.&#32;
+            <a href="/collections/retro-games/items">Choose items</a>
+            &#32;decides which of them go on tape.
+          </p>
+        </div>
+        <div class="files-all">
+          <section id="files-list-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4JnN0YXR1cz1kZWxldGVkJm9wZW49VG9tYmElMjErJTI4VVNBJTI5JmZpbGU9MzE5NjI2Mw" aria-label="Files in this folder">
+            <div class="box box--flush">
+              <div class="box-part">
+                <div class="files-head">
+                  <h2 class="files-path">
+                    <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro&amp;status=deleted">retro</a>
+                    &#32;/&#32;
+                    <span>psx</span>
+                  </h2>
+                  <span class="caption grow">604 items · 980 GB</span>
+                  <form class="files-filter" role="search" action="/restore">
+                    <input type="hidden" name="collection" value="retro-games">
+                    &#32;
+                    <input type="hidden" name="path" value="/storage/games/retro/psx">
+                    &#32;
+                    <input class="control-36" type="search" name="q" required aria-label="Search in psx" placeholder="Search in psx" spellcheck="false">
+                    <button class="btn" type="submit">Search</button>
+                  </form>
+                  <form class="files-filter" action="/collections/retro-games/files">
+                    <input type="hidden" name="folder" value="/storage/games/retro/psx">
+                    &#32;
+                    <select class="control-36" name="status" aria-label="Which files" autocomplete="off">
+                      <option value="">All files</option>
+                      <option value="only_on_tape">Only on tape</option>
+                      <option value="not_on_tape">Not on tape yet</option>
+                      <option value="later">Later</option>
+                      <option value="deleted" selected>Deleted from NAS</option>
+                    </select>
+                    <button class="btn" type="submit">Show</button>
+                  </form>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="table" aria-label="Files in this folder">
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col" class="num">Size</th>
+                      <th scope="col">On tape</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>&#32;
+                  <tbody>
+                    <tr id="files-folder-3196262">
+                      <td class="files-name">
+                        <div class="">
+                          <a class="files-open" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;status=deleted&amp;file=3196263" aria-label="Hide the files of Tomba! (USA)">▾</a>&#32;
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29&amp;status=deleted">
+                            <code>Tomba! (USA)/</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">520 MB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption">only copy</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--bad">deleted from NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-3196263" aria-current="true">
+                      <td class="files-name">
+                        <div class="files-inside">
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;status=deleted&amp;open=Tomba%21+%28USA%29&amp;file=3196263">
+                            <code>Tomba! (USA) (Track 1).bin</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">310 MB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption">only copy</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--bad">deleted from NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-3196264">
+                      <td class="files-name">
+                        <div class="files-inside">
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;status=deleted&amp;open=Tomba%21+%28USA%29&amp;file=3196264">
+                            <code>Tomba! (USA) (Track 2).bin</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">205 MB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption">only copy</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--bad">deleted from NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-3196265">
+                      <td class="files-name">
+                        <div class="files-inside">
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;status=deleted&amp;open=Tomba%21+%28USA%29&amp;file=3196265">
+                            <code>Tomba! (USA) (Track 3).bin</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">5.0 MB</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption">only copy</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--bad">deleted from NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-3196266">
+                      <td class="files-name">
+                        <div class="files-inside">
+                          <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;status=deleted&amp;open=Tomba%21+%28USA%29&amp;file=3196266">
+                            <code>Tomba! (USA).cue</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">240 B</td>
+                      <td class="files-tapes">
+                        <code>T007</code>&#32;
+                        <span class="caption">only copy · in a pack</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--bad">deleted from NAS</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>&#32;
+              <div class="box-part">
+                <div class="row">
+                  <span class="caption">1 shown · sorted by name</span>&#32;
+                </div>
+                <p class="hint">“On tape” lists every tape that holds the file, copies included; “only copy” means it is gone from the NAS and no other tape has it.</p>
+              </div>
+            </div>
+          </section>
+          <div id="files-list-_cmV0cm8tZ2FtZXM_Zm9sZGVyPSUyRnN0b3JhZ2UlMkZnYW1lcyUyRnJldHJvJTJGcHN4JnN0YXR1cz1kZWxldGVkJm9wZW49VG9tYmElMjErJTI4VVNBJTI5JmZpbGU9MzE5NjI2Mw-error" class="error action-error" role="alert"></div>
+        </div>
+        <aside class="files-one" aria-label="Details of the file">
+          <a class="files-back" href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx&amp;status=deleted&amp;open=Tomba%21+%28USA%29">← Files in this folder</a>
+          <section id="files-one-3196263" aria-label="Details of the file">
+            <div class="box box--raised">
+              <h2 class="files-title">Tomba! (USA) (Track 1).bin</h2>
+              <dl class="kv">
+                <dt>Item</dt>
+                <dd>
+                  <a href="/collections/retro-games/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29">Tomba! (USA)/</a>
+                </dd>
+                <dt>Size</dt>
+                <dd>310 MB</dd>
+                <dt>Modified</dt>
+                <dd>Oct 15, 2018, 21:40</dd>
+                <dt>sha256</dt>
+                <dd>
+                  <code class="files-hash">a032c957b21dfc726e27cede59919daf323b42ce5487e6c1fa09f4bd21d6b45b</code>
+                </dd>
+              </dl>
+              <div class="box box--inset">
+                <b>On tape</b>&#32;
+                <div class="small">
+                  <a href="/tapes?tape=T007">
+                    <code>T007</code>
+                  </a>&#32;
+                  <span class="muted">Retro Games Vol. 1 · block 785,449 · written Mar 3 by job #31 · checked Dec 12</span>&#32;
+                </div>&#32;
+              </div>
+              <dl class="kv">
+                <dt>On the NAS</dt>
+                <dd>
+                  <span class="text-warn">not there any more</span>
+                </dd>
+                <dt>Copies</dt>
+                <dd>1, as the collection asks</dd>
+              </dl>&#32;
+              <div class="row">
+                <a class="btn btn--primary" href="/restore?file=3196263">Restore</a>
+                <a class="btn" href="/tapes/T007/files?folder=%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29">Show on T007</a>
+              </div>
+            </div>
+          </section>
+          <div id="files-one-3196263-error" class="error action-error" role="alert"></div>
+        </aside>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

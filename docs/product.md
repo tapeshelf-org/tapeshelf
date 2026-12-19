@@ -332,6 +332,19 @@ The page "Problems" (`/problems`) has what waits for a decision and is more than
 - Files that are not on the NAS any more are found only if the user asks for them, as the page Restore does.
 - The order is that in which tapeshelf found the files on the NAS, so files of one folder mostly follow each other. There is no ranking.
 
+### Finding and restoring files
+
+The pages "By collection" and "By tape" show the catalog, and "Find and restore" selects what comes back. Search, filter, folder and page are in the address, so a link, a reload and the button Back keep them.
+
+- A large catalog is read in parts. While there is more to read, a page never says that nothing was found: it goes on by itself for some time, with a button to stop it, and then asks.
+- **What can be selected:** files, an older version of a file, whole items and whole folders. The selection stays while the user searches, opens folders and turns pages. It is in the address, too, so it has at most 100 entries; a folder counts as one.
+- What overlaps is restored once. An older version of a file is something of its own.
+- A file can be restored if a tape that counts has the version, with every part of it. One on no tape yet, or only on tapes that are lost, damaged, destroyed, replaced or retired, cannot be selected, and the page says why.
+- Of several copies, the tape at home is read. If none is at home, it is the one with the lowest number.
+- **Where it goes:** into a folder of its own, `/storage/restore/<date>`, with the paths below the storage folder; to the places where the files were; or into another folder. It never overwrites: a file that comes to a place where one is already gets another name.
+- The catalog keeps only totals for folders. So the size of a folder with deleted files or old versions is an estimate, and the page says "about".
+- A name that is not valid UTF-8 is shown with `�` for each wrong byte. The file is found by its number and is restored with the right name.
+
 ### Backups of the catalog
 
 - **When:** every day at 04:00, in the time zone of the variable `TZ`, after every tape that was finished, and with "Back up now". The time is not a setting. If tapeshelf was off at 04:00, it makes one backup five minutes after it starts. After a failure it tries again every hour.

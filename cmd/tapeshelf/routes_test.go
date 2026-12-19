@@ -64,8 +64,6 @@ var accepted = exceptions{
 	// One group for each area, so that tasks for different screens do not meet.
 	onlyAPI: map[string]string{
 		"POST /api/v1/labels/sheet": "it changes nothing, and the page Print labels shows its answer for the choice in its address",
-
-		"POST /api/v1/jobs": "the Restore screen is not built yet",
 	},
 	withoutApp: map[string]string{
 		"GET /healthz":             "it says only that the server answers",

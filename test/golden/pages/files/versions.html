@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Files · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=files-folders-_cHJvamVjdHMtZG9jcz9mb2xkZXI9JTJGc3RvcmFnZSUyRnByb2plY3RzJTJGbWVzYS1wczQlMkZidWlsZA,files-list-_cHJvamVjdHMtZG9jcz9mb2xkZXI9JTJGc3RvcmFnZSUyRnByb2plY3RzJTJGbWVzYS1wczQlMkZidWlsZCZmaWxlPTYwMTYxNzg,files-one-6016178,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files" aria-current="page">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Files</h1>
+          <p>Everything the catalog knows: every file ever archived, where it is on tape, and whether it is still on the NAS. No tape needed to browse.&#32;</p>
+        </div>
+      </header>
+      <div class="files-bar">
+        <nav class="tabs" aria-label="Browse by">
+          <a class="tab" href="/files" aria-current="page">By collection</a>
+          <a class="tab" href="/files/tape">By tape</a>
+          <a class="tab" href="/restore">Search</a>
+        </nav>
+        <form class="files-pick" action="/files">
+          <label class="field field--inline">
+            Collection&#32;
+            <select class="control-36" name="collection" autocomplete="off">
+              <option value="ps5">PS5</option>
+              <option value="ps4">PS4</option>
+              <option value="retro-games">Retro Games</option>
+              <option value="photos">Photos</option>
+              <option value="family-archive">Family archive</option>
+              <option value="projects-docs" selected>Projects &amp; docs</option>
+            </select>
+          </label>
+          <button class="btn" type="submit">Show</button>
+        </form>
+      </div>
+      <div class="files files--chosen">
+        <div class="files-tree">
+          <nav id="files-folders-_cHJvamVjdHMtZG9jcz9mb2xkZXI9JTJGc3RvcmFnZSUyRnByb2plY3RzJTJGbWVzYS1wczQlMkZidWlsZA" aria-label="Folders">
+            <div class="box">
+              <a class="small" href="/collections/projects-docs/files?folder=%2F">All folders</a>&#32;
+              <ul class="files-folders">
+                <li>
+                  <a class="files-folder" href="/collections/projects-docs/files?folder=%2Fstorage%2Fprojects">
+                    <code>projects/</code>&#32;
+                    <span class="caption nowrap">19,945 files</span>&#32;
+                    <span class="files-folder-note text-info">19,381 on T009 · 564 new</span>
+                  </a>&#32;
+                  <ul class="files-folders files-inside">
+                    <li>
+                      <a class="files-folder" href="/collections/projects-docs/files?folder=%2Fstorage%2Fprojects%2Fmesa-ps4">
+                        <code>mesa-ps4/</code>&#32;
+                      </a>&#32;
+                    </li>
+                    <li>
+                      <a class="files-folder" href="/collections/projects-docs/files?folder=%2Fstorage%2Fprojects%2Fmesa-ps4%2Fbuild" aria-current="true">
+                        <code>build/</code>&#32;
+                        <span class="caption nowrap">2 files</span>&#32;
+                        <span class="files-folder-note text-info">1 on T009 · 1 new</span>
+                      </a>&#32;
+                    </li>
+                  </ul>
+                </li>
+                <li>
+                  <a class="files-folder" href="/collections/projects-docs/files?folder=%2Fstorage%2Fdocs">
+                    <code>docs/</code>&#32;
+                    <span class="caption nowrap">2,295 files</span>&#32;
+                    <span class="files-folder-note text-info">2,013 on T009 · 282 new</span>
+                  </a>&#32;
+                </li>
+              </ul>
+            </div>
+          </nav>
+          <div id="files-folders-_cHJvamVjdHMtZG9jcz9mb2xkZXI9JTJGc3RvcmFnZSUyRnByb2plY3RzJTJGbWVzYS1wczQlMkZidWlsZA-error" class="error action-error" role="alert"></div>
+        </div>
+        <div class="files-all">
+          <section id="files-list-_cHJvamVjdHMtZG9jcz9mb2xkZXI9JTJGc3RvcmFnZSUyRnByb2plY3RzJTJGbWVzYS1wczQlMkZidWlsZCZmaWxlPTYwMTYxNzg" aria-label="Files in this folder">
+            <div class="box box--flush">
+              <div class="box-part">
+                <div class="files-head">
+                  <h2 class="files-path">
+                    <a href="/collections/projects-docs/files?folder=%2F">All folders</a>
+                    &#32;/&#32;
+                    <a href="/collections/projects-docs/files?folder=%2Fstorage%2Fprojects">projects</a>
+                    &#32;/&#32;
+                    <a href="/collections/projects-docs/files?folder=%2Fstorage%2Fprojects%2Fmesa-ps4">mesa-ps4</a>
+                    &#32;/&#32;
+                    <span>build</span>
+                  </h2>
+                  <span class="caption grow">2 files · 1.2 GB</span>
+                  <form class="files-filter" role="search" action="/restore">
+                    <input type="hidden" name="collection" value="projects-docs">
+                    &#32;
+                    <input type="hidden" name="path" value="/storage/projects/mesa-ps4/build">
+                    &#32;
+                    <input class="control-36" type="search" name="q" required aria-label="Search in build" placeholder="Search in build" spellcheck="false">
+                    <button class="btn" type="submit">Search</button>
+                  </form>
+                  <form class="files-filter" action="/collections/projects-docs/files">
+                    <input type="hidden" name="folder" value="/storage/projects/mesa-ps4/build">
+                    &#32;
+                    <select class="control-36" name="status" aria-label="Which files" autocomplete="off">
+                      <option value="" selected>All files</option>
+                      <option value="only_on_tape">Only on tape</option>
+                      <option value="not_on_tape">Not on tape yet</option>
+                      <option value="later">Later</option>
+                      <option value="deleted">Deleted from NAS</option>
+                    </select>
+                    <button class="btn" type="submit">Show</button>
+                  </form>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="table" aria-label="Files in this folder">
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col" class="num">Size</th>
+                      <th scope="col">On tape</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>&#32;
+                  <tbody>
+                    <tr id="files-row-6016177">
+                      <td class="files-name">
+                        <div class="">
+                          <a href="/collections/projects-docs/files?folder=%2Fstorage%2Fprojects%2Fmesa-ps4%2Fbuild&amp;file=6016177">
+                            <code>config.log</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">310 KB</td>
+                      <td class="files-tapes">
+                        <code>T009</code>&#32;
+                        <span class="caption">in a pack</span>
+                      </td>
+                      <td>
+                        <span class="pill">on NAS</span>
+                      </td>
+                    </tr>
+                    <tr id="files-row-6016178" aria-current="true">
+                      <td class="files-name">
+                        <div class="">
+                          <a href="/collections/projects-docs/files?folder=%2Fstorage%2Fprojects%2Fmesa-ps4%2Fbuild&amp;file=6016178">
+                            <code>radv.tar</code>
+                          </a>
+                        </div>
+                      </td>
+                      <td class="num">1.2 GB</td>
+                      <td class="files-tapes">
+                        <span class="caption">none</span>
+                      </td>
+                      <td>
+                        <span class="pill pill--warn">not on tape yet</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>&#32;
+              <div class="box-part">
+                <div class="row">
+                  <span class="caption">2 shown · sorted by name</span>&#32;
+                </div>
+                <p class="hint">“On tape” lists every tape that holds the file, copies included; “only copy” means it is gone from the NAS and no other tape has it.</p>
+              </div>
+            </div>
+          </section>
+          <div id="files-list-_cHJvamVjdHMtZG9jcz9mb2xkZXI9JTJGc3RvcmFnZSUyRnByb2plY3RzJTJGbWVzYS1wczQlMkZidWlsZCZmaWxlPTYwMTYxNzg-error" class="error action-error" role="alert"></div>
+        </div>
+        <aside class="files-one" aria-label="Details of the file">
+          <a class="files-back" href="/collections/projects-docs/files?folder=%2Fstorage%2Fprojects%2Fmesa-ps4%2Fbuild">← Files in this folder</a>
+          <section id="files-one-6016178" aria-label="Details of the file">
+            <div class="box box--raised">
+              <h2 class="files-title">radv.tar</h2>
+              <dl class="kv">
+                <dt>Size</dt>
+                <dd>1.2 GB</dd>
+                <dt>Modified</dt>
+                <dd>Dec 9, 23:15</dd>
+                <dt>sha256</dt>
+                <dd>
+                  <code class="files-hash">278cee22316ef66dcc6798d39fbd84eed2d382bc7839906da952bb1e7e1edf14</code>
+                </dd>
+              </dl>
+              <div class="box box--inset">
+                <b>On tape</b>&#32;
+                <p class="small">No tape has this version.</p>
+              </div>
+              <dl class="kv">
+                <dt>On the NAS</dt>
+                <dd>
+                  <span class="text-">still there</span>
+                </dd>
+                <dt>Copies</dt>
+                <dd>0 of 1</dd>
+              </dl>
+              <h3 class="small">Versions</h3>
+              <ul class="rows">
+                <li class="small">
+                  <div class="grow">
+                    <b>Version 3, current</b>
+                    &#32;1.2 GB · Dec 9
+                    <div class="caption">No tape has this version.</div>
+                  </div>
+                </li>
+                <li class="small">
+                  <div class="grow">
+                    <b>Version 2</b>
+                    &#32;1.2 GB · Sep 9
+                    <div class="caption">on T009</div>
+                  </div>
+                  <a href="/restore?file=6016178%3A2">
+                    Restore
+                    <span class="visually-hidden">, Version 2</span>
+                  </a>
+                </li>
+                <li class="small">
+                  <div class="grow">
+                    <b>Version 1</b>
+                    &#32;1.2 GB · Jun 9
+                    <div class="caption">on T009</div>
+                  </div>
+                  <a href="/restore?file=6016178%3A1">
+                    Restore
+                    <span class="visually-hidden">, Version 1</span>
+                  </a>
+                </li>
+              </ul>&#32;
+              <p class="small text-warn">The last version is on no tape that can be read. An earlier one is, see Versions.</p>&#32;
+            </div>
+          </section>
+          <div id="files-one-6016178-error" class="error action-error" role="alert"></div>
+        </aside>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

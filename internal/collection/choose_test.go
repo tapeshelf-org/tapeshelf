@@ -503,6 +503,9 @@ func TestQueuedItems(t *testing.T) {
 			if item.Status() != e.Folder.Status() {
 				one += fmt.Sprintf(" but as an item %s", item.Status())
 			}
+			if folder, err := l.Folder(ctx, "games", e.Folder.Path); err != nil || folder.Status() != e.Folder.Status() {
+				one += fmt.Sprintf(" but alone %s, %v", folder.Status(), err)
+			}
 			if w := item.Writer; w != nil {
 				one += fmt.Sprintf(" by job %d to %s, begun %t", w.Job, w.Tape, w.Begun)
 			}

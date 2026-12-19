@@ -1,0 +1,17 @@
+package layout
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// FileTabs is on each of the three pages about files. current is the address to which its
+// tab leads.
+templ FileTabs(current string) {
+	@ui.Tabs(copy.FilesBrowse, []ui.Tab{
+		{Link: ui.Link{Label: copy.FilesByCollection, Href: routes.Files()}, Current: current == routes.Files()},
+		{Link: ui.Link{Label: copy.FilesByTape, Href: routes.FilesOnTape()}, Current: current == routes.FilesOnTape()},
+		{Link: ui.Link{Label: copy.FilesSearch, Href: routes.Restore()}, Current: current == routes.Restore()},
+	})
+}

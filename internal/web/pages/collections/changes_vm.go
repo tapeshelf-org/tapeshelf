@@ -395,13 +395,36 @@ func together(a, b collection.ChangedFile) bool {
 	return a.Kind == b.Kind && a.Collection == b.Collection && path.Dir(a.Path) == path.Dir(b.Path) && path.Dir(a.MovedTo) == path.Dir(b.MovedTo)
 }
 
+// restoreURL leads to the folder of the files, with all of them selected. If that are too
+// many, or more of them are on the next page, the user has to select what to restore.
+func restoreURL(files []collection.ChangedFile, goesOn bool) string {
+	v := routes.RestoreView{Collection: files[0].Collection, Path: path.Dir(files[0].Path)}
+	if goesOn || len(files) > routes.MaxSelected {
+		return routes.RestoreWith(v)
+	}
+	for _, f := range files {
+		one := strconv.FormatInt(f.ID, 10)
+		if f.TapeState == collection.OlderVersion {
+			// The page offers the last version, which no tape has.
+			for _, on := range slices.Backward(f.OnTapes) {
+				if on.Tape.Condition == library.OK {
+					one += ":" + strconv.FormatInt(on.Version, 10)
+					break
+				}
+			}
+		}
+		v.Files = append(v.Files, one)
+	}
+	return routes.RestoreWith(v)
+}
+
 // newChangedRow makes a line of files from one folder. waits says when those that no tape
 // has are written.
 func newChangedRow(files []collection.ChangedFile, goesOn bool, v routes.ChangesView, waits string) ChangedRowVM {
 	first := files[0]
 	row := ChangedRowVM{Path: first.Path, Change: changeOf(first), Size: format.Bytes(first.Size), OnTape: onTape(first, waits)}
 	if first.Kind == catalog.Gone && restorable(files) {
-		row.RestoreURL = routes.Restore()
+		row.RestoreURL = restoreURL(files, goesOn)
 	}
 	if len(files) == 1 {
 		return row

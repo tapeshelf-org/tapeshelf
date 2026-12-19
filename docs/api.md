@@ -795,9 +795,11 @@ A request with a token is always let in, so a script can change everything. If n
 `POST /api/v1/jobs` with an `Idempotency-Key` header:
 
 ```json
-{"kind": "restore", "files": [88213, 88214, 88219], "items": [], "as_of": null,
- "to": "/storage/restore/2026-12-19", "on_conflict": "rename"}
+{"kind": "restore", "files": [{"id": 88213}, {"id": 88214}, {"id": 88219, "version": 2}], "items": [], "folders": [],
+ "as_of": null, "to": "/storage/restore/2026-12-19", "on_conflict": "rename"}
 ```
+
+Without `version`, it is the last one. A folder is `{"collection": "retro-games", "path": "/storage/games/retro/psx"}`. Files come back below `to` with their paths in the storage folder.
 
 Response `202`:
 

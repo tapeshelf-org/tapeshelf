@@ -155,6 +155,11 @@ func (a *App) Files(ctx context.Context, id string, filter collection.FolderFilt
 	return a.collections.Files(ctx, id, filter, page)
 }
 
+// Folder returns a folder of a collection with the totals of everything in it.
+func (a *App) Folder(ctx context.Context, id, folder string) (collection.FolderEntry, error) {
+	return a.collections.Folder(ctx, id, folder)
+}
+
 // TapeFiles returns a page of what was written to a tape: what is directly in a folder, or
 // everything below it in the order of its place on the tape.
 func (a *App) TapeFiles(ctx context.Context, id, folder string, inOrder bool, page paging.Request) (paging.Page[collection.OnTapeEntry], error) {
@@ -174,4 +179,9 @@ func (a *App) Item(ctx context.Context, id int64) (collection.Item, error) {
 // Search returns a page of the files whose paths have all words of a text.
 func (a *App) Search(ctx context.Context, search collection.Search, page paging.Request) (paging.Page[collection.File], error) {
 	return a.collections.Search(ctx, search, page)
+}
+
+// Selected says what the tapes have of a selection, and which of them a restore needs.
+func (a *App) Selected(ctx context.Context, selection collection.Selection) (collection.Selected, error) {
+	return a.collections.Selected(ctx, selection)
 }

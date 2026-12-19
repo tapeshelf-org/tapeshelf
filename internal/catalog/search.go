@@ -93,15 +93,16 @@ type words struct {
 	blocks string
 }
 
-const maxSearch = 200 // letters
+// MaxSearch is how many letters a search can have.
+const MaxSearch = 200
 
 // everywhere has letters that almost every block has. The index would have to read a
 // large part of itself to say so.
 const everywhere = "abcdefghilmnoprstuvwy0123456789"
 
 func parse(text string, collection int64) (words, error) {
-	if utf8.RuneCountInString(text) > maxSearch {
-		return words{}, fault.Invalid("q", "must have at most "+strconv.Itoa(maxSearch)+" letters.")
+	if utf8.RuneCountInString(text) > MaxSearch {
+		return words{}, fault.Invalid("q", "must have at most "+strconv.Itoa(MaxSearch)+" letters.")
 	}
 	w := words{list: strings.Fields(fold(text))}
 	if len(w.list) == 0 {

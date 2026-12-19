@@ -29,11 +29,11 @@ var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.Jobs()), Mockup: "13-JobsSimple"},
 	{URL: in(fixture.Everyday, routes.Changes()), Mockup: "14-Changes"},
 
-	{URL: in(fixture.Everyday, routes.CollectionFiles("retro-games")), Mockup: "15-CollectionFiles"},
+	{URL: in(fixture.Everyday, routes.CollectionFilesWith("retro-games", routes.FilesView{Folder: "/storage/games/retro/psx", Open: "Final Fantasy VII (USA)", File: 3_196_255})), Mockup: "15-CollectionFiles"},
 	{URL: in(fixture.Everyday, routes.TapeFiles("T007")), Mockup: "16-TapeFiles"},
 	{URL: in(fixture.Everyday, routes.Photos("photos")), Mockup: "17-PhotosBrowse"},
 	{URL: in(fixture.FreshInstall, routes.Photos("photos"))}, // nothing is on tape
-	{URL: in(fixture.Everyday, routes.Restore()), Mockup: "18-Restore"},
+	{URL: in(fixture.Everyday, routes.RestoreWith(routes.RestoreView{Text: "DSC_0144", Files: []string{"4020208", "4020209"}})), Mockup: "18-Restore"},
 	{URL: in(fixture.Everyday, routes.Snapshots("projects-docs")), Mockup: "19-Snapshots"},
 	{URL: in(fixture.Everyday, routes.TapeCopy("T006")), Mockup: "20-CopyTape"},
 	{URL: in(fixture.Everyday, routes.Trips()), Mockup: "21-Transfers"},

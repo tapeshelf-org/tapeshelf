@@ -20,8 +20,8 @@ import (
 )
 
 // This file has the items of the collections, for the page Choose items. Only the folder
-// of the mockup has items with facts of their own. The others are made up, so that they
-// add up to what the household says about each collection.
+// of the mockup and the folders with photos have items with facts of their own. The others
+// are made up, so that they add up to what the household says about each collection.
 
 // year is a folder of films of the family: its size in GB and its last change.
 type year struct {
@@ -73,14 +73,11 @@ var shelf = map[string]struct {
 		folders: []string{"SNES", "Mega Drive", "PlayStation", "Dreamcast", "Amiga", "Nintendo 64", "GameCube", "Saturn"},
 		name:    func(n int) string { return fmt.Sprintf("disc-%04d", n+1) },
 	},
-	photos: {
-		folders: []string{"2026", "2025", "2024", "2023", "2022", "2021", "2020", "2019", "2018", "2017", "2016", "2015", "2014", "2013", "2012", "2011", "2010"},
-		name:    func(n int) string { return fmt.Sprintf("event-%03d", n+1) },
-	},
 }
 
 // items returns everything in a collection that has a choice, the newest change first.
-func (h *household) items(id string) []entry {
+func (a *App) items(id string) []entry {
+	h := a.home
 	c := h.collection(id)
 	var all []entry
 	add := func(path string, single bool, bytes, files int64, changed time.Time) {
@@ -88,7 +85,17 @@ func (h *household) items(id string) []entry {
 			ID: int64(len(all)) + 1, Path: path, Single: single, ChangedAt: changed, Totals: catalog.Totals{Bytes: bytes, Files: files},
 		}})
 	}
-	if id == family {
+	switch id {
+	case photos:
+		runs, _ := a.photoRuns(id) // what waits is first
+		for _, r := range runs {
+			for _, f := range r.folders {
+				one := entry{Item: catalog.Item{ID: f.item, Path: f.path, ChangedAt: f.node.newest()}}
+				one.Totals, _ = f.node.totals()
+				all = append(all, one)
+			}
+		}
+	case family:
 		for _, y := range films() {
 			add("/storage/movies/family/"+y.name, false, y.size*gb, 1, y.changed)
 		}
@@ -98,7 +105,7 @@ func (h *household) items(id string) []entry {
 		for i, size := range split(84*gb, 40) {
 			add(fmt.Sprintf("/storage/projects/old-2015/project-%02d", i+1), false, size, 1, at(2015, time.December, 20, 12, 0).AddDate(0, 0, -8*i))
 		}
-	} else {
+	default:
 		s := c.Statistics
 		open := c.waiting.plus(c.later)
 		made := shelf[id]
@@ -212,7 +219,7 @@ func (a *App) CollectionItems(_ context.Context, id string, filter collection.It
 	if err != nil {
 		return none, err
 	}
-	saved := a.home.items(id)
+	saved := a.items(id)
 	all, changed, err := choose(saved, filter.If)
 	if err != nil {
 		return none, err
@@ -324,7 +331,7 @@ func (a *App) PlanChoice(_ context.Context, id string, request collection.Choice
 	if err := fault.CheckVersion(c.Version, request.Version); err != nil {
 		return nil, err
 	}
-	all, changed, err := choose(a.home.items(id), request.Changes)
+	all, changed, err := choose(a.items(id), request.Changes)
 	if err != nil {
 		return nil, err
 	}

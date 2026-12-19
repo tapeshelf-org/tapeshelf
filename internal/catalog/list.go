@@ -111,6 +111,22 @@ func (t Tx) List(collection int64, folder string, listing Listing, page paging.R
 	return l.result.End(), nil
 }
 
+// ListedFolder returns a folder of a collection as the list of the folder above it shows it,
+// "" for the storage directory.
+func (t Tx) ListedFolder(collection int64, path string) (ListedFolder, error) {
+	dir, err := findDir(t.ctx, t.q, collection, path)
+	if err != nil {
+		return ListedFolder{}, unlessMissing(err, "There is no such folder in the catalog.")
+	}
+	l := lister{Tx: t}
+	listed, err := l.complete([]gen.Dir{dir})
+	if err != nil {
+		return ListedFolder{}, err
+	}
+	listed[0].Path = path
+	return listed[0], nil
+}
+
 // folders adds the folders. It returns false if it had to stop before the last one.
 func (l *lister) folders(at *afterListed, limit int) (bool, error) {
 	for !at.Files {

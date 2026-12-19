@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,6 +72,9 @@ func TestPhotos(t *testing.T) {
 	p.waitUntil("December 2021 has the focus", `focused() === "December 2021 1" && !document.activeElement.ariaBusy`)
 	p.press(" ")
 	p.waitUntil("three are selected", `count() === "3 selected"`)
+	chosen := value[[]string](p, `[...document.querySelectorAll("#photos-grid [role=option][aria-selected=true]")].map((one) => {
+		const title = one.closest(".photogrid-month").querySelector("h2").textContent;
+		return {"January 2022": "2022/01/", "December 2021": "2021/12/"}[title] + one.title.match(/^\S+\.[A-Z0-9]+/)[0] })`)
 	if got := value[string](p, `document.querySelector("[data-photogrid-facts]").innerText.replace(/\s+/g, " ")`); !strings.Contains(got, "T003 · Photos Vol. 1 · at Home · 1 file T005 · Photos Vol. 2 · at Home · 2 files") || !strings.Contains(got, "2021/12/, 2022/01/") {
 		t.Errorf("the selection is %s", got)
 	}
@@ -112,6 +116,16 @@ func TestPhotos(t *testing.T) {
 	p.waitUntil("the page Restore is there", `location.pathname.endsWith("/restore")`)
 	if q := value[string](p, `location.search`); !strings.HasPrefix(q, "?collection=photos&file=") || strings.Count(q, "&file=") != 3 {
 		t.Errorf("the page Restore gets %s", q)
+	}
+	p.waitUntil("three files are selected", panelSays("Restore 3 files"))
+	selected := value[[]string](p, `[...document.querySelectorAll("#restore-form .restore-also li")].filter((one) => one.querySelector("input:checked")).map((one) => one.querySelector("code").textContent.replace("/storage/photos/", ""))`)
+	slices.Sort(chosen)
+	slices.Sort(selected)
+	if len(chosen) != 3 || !slices.Equal(selected, chosen) {
+		t.Errorf("the page Restore has %s, and %s were selected", selected, chosen)
+	}
+	if got := value[string](p, `document.querySelector("#restore-form aside").innerText`); !strings.Contains(got, "T003") || !strings.Contains(got, "T005") {
+		t.Errorf("the page Restore says %s", got)
 	}
 }
 

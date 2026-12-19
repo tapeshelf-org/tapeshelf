@@ -40,7 +40,7 @@ func TestSnapshots(t *testing.T) {
 	p.press(kb.Enter)
 	p.do("wait for the page Restore", chromedp.WaitNotPresent(chromedp.CSS("#snapshots-restore")))
 	got := value[string](p, `decodeURIComponent(location.pathname + location.search)`)
-	if want := "/demo/everyday/restore?collection=projects-docs&as_of=2026-03-31T01:00:00Z&path=/storage/docs/contracts/&to=/staging/restore/"; !strings.HasPrefix(got, want) {
+	if want := "/demo/everyday/restore?collection=projects-docs&as_of=2026-03-31T01:00:00Z&path=/storage/docs/contracts/&to=/storage/restore/"; !strings.HasPrefix(got, want) {
 		t.Errorf("the form leads to %s, want %s", got, want)
 	}
 }

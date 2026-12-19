@@ -31,6 +31,10 @@ func JobInsertTape(id int64) string { return Job(id) + "/insert-tape" }
 // Problems are the jobs that have stopped with a question.
 func Problems() string { return "/problems" }
 
+// QueueJob adds a job of any kind. Only a restore is added like this; the buttons that
+// belong to one collection, tape or drive have addresses of their own.
+func QueueJob() string { return Jobs() }
+
 // ProblemResolve is what the buttons of a problem do. The form has the action.
 func ProblemResolve(id int64) string {
 	return Problems() + "/" + strconv.FormatInt(id, 10) + "/resolve"

@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"errors"
 	"image/jpeg"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 )
@@ -34,8 +37,7 @@ func TestPhotoMonths(t *testing.T) {
 				t.Errorf("%s: %+v is empty", s, m)
 			}
 		}
-		// Changes divides the bytes among the files and leaves out what is over.
-		if files[""] != c.waiting.files || c.waiting.bytes-size[""] >= c.waiting.files {
+		if files[""] != c.waiting.files || size[""] != c.waiting.bytes {
 			t.Errorf("%s: %d files, %d bytes wait, want %+v", s, files[""], size[""], c.waiting)
 		}
 		onTape := int64(0)
@@ -118,16 +120,120 @@ func TestPhotos(t *testing.T) {
 			}
 		}
 	}
-	a := Open(Everyday)
-	gone := 0
-	page, _ := a.Photos(t.Context(), "photos", app.PhotoFilter{Month: "2016-07"}, paging.Request{Limit: 5000})
-	for _, p := range page.Items {
-		if p.NAS == catalog.Deleted {
-			gone++
+}
+
+// A photo is the same file on every page: on Photos, in its folder, by its number, in the
+// search and in the list of changes.
+func TestPhotosAreFiles(t *testing.T) {
+	for _, s := range Scenarios {
+		a := Open(s)
+		there, states, newest := map[string]collection.File{}, map[catalog.NASStatus]int64{}, time.Time{}
+		for next := ""; ; {
+			page, err := a.Photos(t.Context(), "photos", app.PhotoFilter{}, paging.Request{Limit: 5000, Cursor: next})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range page.Items {
+				if newest.IsZero() {
+					newest = *p.TakenAt
+				}
+				if p.TakenAt.After(Now) || !p.TakenAt.Equal(p.ModTime) {
+					t.Errorf("%s: %s was taken on %s, and has the date %s", s, p.Path, p.TakenAt, p.ModTime)
+				}
+				if _, ok := there[p.Path]; ok {
+					t.Errorf("%s: %s is there twice", s, p.Path)
+				}
+				there[p.Path] = p.File
+				states[p.NAS]++
+			}
+			if next = page.Next; next == "" {
+				break
+			}
 		}
-	}
-	if c := a.home.collection("photos"); int64(gone) != c.gone {
-		t.Errorf("%d photos are only on tape, want %d", gone, c.gone)
+		c := a.home.collection("photos")
+		if states[catalog.Moved] != c.moved.files || states[catalog.Deleted] != c.gone-c.moved.files || int64(len(there)) != c.Statistics.Files+c.gone {
+			t.Errorf("%s: the photos are %v, the collection says %+v", s, states, c.Statistics)
+		}
+		if want := map[bool]string{true: "2026-09", false: "2026-11"}[s == FreshInstall]; newest.Format("2006-01") != want {
+			t.Errorf("%s: the newest photo is from %s", s, newest)
+		}
+		same := func(where string, f collection.File) {
+			t.Helper()
+			if want := there[f.Path]; !reflect.DeepEqual(f, want) {
+				t.Errorf("%s, %s: %s is %+v, and on Photos %+v", s, where, f.Path, f, want)
+			}
+		}
+
+		folders := []string{"2018/12", "2019/07", "2019/08", "2019/08-trip", "2023/04"}
+		if s != FreshInstall {
+			folders = append(folders, "2026/10", "2026/11", "2026/11-trip")
+		}
+		for _, folder := range folders {
+			page, err := a.Files(t.Context(), "photos", collection.FolderFilter{Folder: "/storage/photos/" + folder}, paging.Request{Limit: 5000})
+			if err != nil || len(page.Items) == 0 {
+				t.Fatalf("%s, %s: %v", s, folder, err)
+			}
+			for _, one := range page.Items {
+				same(folder, *one.File)
+			}
+			one := page.Items[len(page.Items)/2].File
+			file, err := a.File(t.Context(), one.ID)
+			if err != nil {
+				t.Error(err)
+			}
+			same("by its number", file)
+			selected, err := a.Selected(t.Context(), collection.Selection{Files: []collection.SelectedFile{{ID: one.ID}}})
+			if onTape := one.TapeStatus != catalog.Waiting && one.TapeStatus != catalog.Queued; err != nil || len(selected.Entries) != 1 || onTape && selected.Files != 1 || selected.Entries[0].Path != one.Path {
+				t.Errorf("%s: %+v are selected of %s, %v", s, selected, one.Path, err)
+			}
+		}
+		search, err := a.Search(t.Context(), collection.Search{Text: "DSC_0144", Collection: "photos", Gone: true}, paging.Request{Limit: 50})
+		if err != nil || len(search.Items) != 3 {
+			t.Errorf("%s: %+v, %v", s, search, err)
+		}
+		for _, f := range search.Items {
+			same("the search", f)
+		}
+
+		items, err := a.CollectionItems(t.Context(), "photos", collection.ItemFilter{Folder: "/storage/photos/2019", Show: catalog.ShowAll}, paging.Request{Limit: 50})
+		if err != nil || len(items.Items) != 14 {
+			t.Errorf("%s: 2019 has %d items, %v", s, len(items.Items), err)
+		}
+		for _, one := range items.Items {
+			item, err := a.Item(t.Context(), one.Item.ID)
+			newest := time.Time{}
+			for path, f := range there {
+				if strings.HasPrefix(path, one.Path+"/") && f.ModTime.After(newest) {
+					newest = f.ModTime
+				}
+			}
+			if err != nil || item.Path != one.Path || item.Totals != one.Item.Totals || !newest.Equal(one.Item.ChangedAt) {
+				t.Errorf("%s: %s is %+v, and in Files %+v, %v", s, one.Path, one.Item, item, err)
+			}
+		}
+
+		changed := int64(0)
+		for next := ""; ; {
+			page, err := a.ChangedFiles(t.Context(), collection.ChangeFilter{Collection: "photos"}, paging.Request{Limit: 150, Cursor: next})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range page.Items {
+				changed++
+				if want := there[f.Path]; f.ID != want.ID || !reflect.DeepEqual(f.Version, want.Version) || f.MovedTo != want.MovedTo || (f.Kind == catalog.NewOrChanged) != (len(want.Versions[0].Locations) == 0) {
+					t.Errorf("%s, changes: %s is %+v, and on Photos %+v", s, f.Path, f, want)
+				}
+			}
+			if next = page.Next; next == "" {
+				break
+			}
+			if s == FreshInstall && changed > 1000 {
+				break // the first day has tens of thousands of them, and each page looks for its place again
+			}
+		}
+		if want := c.waiting.files + c.moved.files; s != FreshInstall && changed != want {
+			t.Errorf("%s: %d photos have changed, want %d", s, changed, want)
+		}
 	}
 }
 

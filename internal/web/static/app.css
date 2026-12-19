@@ -2118,6 +2118,173 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 }
 
 /* Files and restore. */
+.files-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-12) var(--space-20);
+}
+.files-pick, .files-filter {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-8);
+	min-width: 0;
+}
+.files-pick select { max-width: min(280px, 100%); }
+.files-filter input { width: 190px; }
+.files-filter select { max-width: 170px; }
+.files code { font-size: var(--text-12); }
+.files {
+	display: grid;
+	grid-template-columns: minmax(210px, 250px) minmax(0, 1fr) minmax(260px, 300px);
+	align-items: start;
+	gap: var(--space-20);
+}
+.files > * {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-12);
+	min-width: 0;
+}
+/* The details of a file in a long list stay in sight. */
+.files-one {
+	position: sticky;
+	top: var(--space-16);
+	max-height: calc(100vh - 2 * var(--space-16));
+	overflow-y: auto;
+}
+.files-back { display: none; }
+.files-folders {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.files-folders.files-inside { padding-left: var(--space-14); }
+.files-folder {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0 var(--space-8);
+	padding: var(--space-6) var(--space-8);
+	border-radius: var(--radius-8);
+	color: var(--text);
+	text-decoration: none;
+}
+.files-folder:hover { background: var(--raised); }
+.files-folder[aria-current] { background: var(--info-panel); }
+.files-folder code { overflow-wrap: anywhere; }
+.files-folder-note {
+	flex-basis: 100%;
+	font-size: var(--text-12);
+}
+.files-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-8) var(--space-12);
+}
+.files-path {
+	min-width: 0;
+	color: var(--text-muted);
+	font-family: var(--font-mono);
+	font-size: var(--text-13);
+	font-weight: 400;
+	overflow-wrap: anywhere;
+}
+.files-path span { color: var(--text); }
+.files-name { min-width: 220px; }
+.files-name code, .restore-what code { overflow-wrap: anywhere; }
+.files-name > div:not(.hint) {
+	display: flex;
+	align-items: baseline;
+}
+.files-name .files-inside { padding-left: var(--space-24); }
+.files-open {
+	flex: none;
+	width: 24px;
+	color: var(--text-muted);
+	text-align: center;
+	text-decoration: none;
+}
+.files-tapes { min-width: 100px; }
+.files-tapes code {
+	padding: var(--space-2) var(--space-6);
+	border-radius: var(--radius-6);
+	background: var(--raised);
+	white-space: nowrap;
+}
+.files-tapes .caption { display: block; }
+.files-title {
+	font-family: var(--font-mono);
+	font-size: var(--text-14);
+	overflow-wrap: anywhere;
+}
+.files-hash {
+	font-size: var(--text-12);
+	overflow-wrap: anywhere;
+}
+@media (max-width: 1280px) {
+	.files { grid-template-columns: minmax(200px, 230px) minmax(0, 1fr); }
+	.files-one {
+		position: static;
+		grid-column: 1 / -1;
+		grid-row: 1;
+		max-height: none;
+	}
+	.files:not(.files--chosen) .files-one { display: none; }
+}
+/* There is no room for both, so the file stands in place of the list. */
+@media (max-width: 900px) {
+	.files { grid-template-columns: minmax(0, 1fr); }
+	.files--chosen :is(.files-tree, .files-all) { display: none; }
+	.files-back { display: block; }
+}
+.restore-search {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--space-12);
+}
+.restore-search .grow { flex: 1 1 260px; }
+.restore-search select { max-width: 100%; }
+.restore-pick {
+	width: 44px;
+	text-align: center;
+}
+.restore-pick input {
+	width: 18px;
+	height: 18px;
+}
+.restore-what { min-width: 240px; }
+.restore-what code {
+	font-size: var(--text-12);
+	font-weight: 400;
+}
+.restore-what .hint { font-weight: 400; }
+.restore-open {
+	padding: var(--space-4) 0;
+	border: 0;
+	background: none;
+	color: var(--info);
+	text-align: left;
+	cursor: pointer;
+}
+.restore-also {
+	display: grid;
+	gap: var(--space-8);
+	max-height: 320px;
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+}
+.restore-also code {
+	font-size: var(--text-12);
+	overflow-wrap: anywhere;
+}
 
 /* Photos. photogrid.js places the months and their pictures, and its sizes fit to these:
    GAP, HEAD and NOTE. Everything that begins with .photogrid is also for the page on a

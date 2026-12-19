@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Find and restore · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files" aria-current="page">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Files</h1>
+          <p>Search every file that was ever written to tape. The catalog answers instantly; a tape is needed only for the restore itself.&#32;</p>
+        </div>
+      </header>
+      <nav class="tabs" aria-label="Browse by">
+        <a class="tab" href="/files">By collection</a>
+        <a class="tab" href="/files/tape">By tape</a>
+        <a class="tab" href="/restore" aria-current="page">Search</a>
+      </nav>
+      <div id="restore-form-error" class="error action-error" role="alert"></div>
+      <form id="restore-form" class="stack" aria-label="Find files and restore them" autocomplete="off" action="/restore" hx-get="/restore" hx-trigger="submit, change, input changed delay:400ms from:#restore-q" hx-target="#restore-form" hx-swap="outerMorph" hx-sync="replace" hx-replace-url="true">
+        <div class="box">
+          <div class="restore-search" role="search">
+            <label class="field grow">
+              Name, folder or part of a path&#32;
+              <input id="restore-q" type="search" name="q" value="DSC_0144" spellcheck="false" maxlength="200">
+            </label>
+            <label class="field">
+              Collection
+              <select name="collection">
+                <option value="" selected>All collections</option>
+                <option value="ps5">PS5</option>
+                <option value="ps4">PS4</option>
+                <option value="retro-games">Retro Games</option>
+                <option value="photos">Photos</option>
+                <option value="family-archive">Family archive</option>
+                <option value="projects-docs">Projects &amp; docs</option>
+              </select>
+            </label>
+            <label class="field">
+              Include
+              <select name="include">
+                <option value="" selected>Also files deleted from the NAS</option>
+                <option value="nas">Only files still on the NAS</option>
+              </select>
+            </label>
+            <button class="btn btn--solid btn--40" type="submit">Search</button>
+          </div>
+          <input type="hidden" name="was" value="">
+          <input type="hidden" name="of" value="1xo6udx">
+        </div>
+        <div class="two two--side">
+          <div>
+            <section aria-label="Results">
+              <div class="box box--flush">
+                <div class="box-part">
+                  <div class="heading">
+                    <div class="heading-text">
+                      <h2>3 results</h2>
+                      <span class="caption">searched the catalog, no tape needed</span>
+                    </div>
+                    <button class="btn btn--32" type="submit" name="all" value="1">Select all shown</button>
+                  </div>&#32;
+                </div>
+                <div class="table-scroll">
+                  <table class="table" aria-label="Results">
+                    <thead>
+                      <tr>
+                        <th scope="col">
+                          <span class="visually-hidden">Select</span>
+                        </th>
+                        <th scope="col">Path</th>
+                        <th scope="col">Collection</th>
+                        <th scope="col" class="num">Size</th>
+                        <th scope="col">On tape</th>
+                      </tr>
+                    </thead>&#32;
+                    <tbody>
+                      <tr id="file-4019349">
+                        <td class="restore-pick">
+                          <input id="file-4019349-pick" type="checkbox" name="file" value="4019349" aria-label="Select /storage/photos/2018/12/DSC_0144.NEF">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-4019349-pick">
+                            <code>/storage/photos/2018/12/DSC_0144.NEF</code>
+                          </label>&#32;
+                          <div class="hint">deleted from the NAS</div>
+                        </th>
+                        <td class="small">Photos</td>
+                        <td class="num">44 MB</td>
+                        <td class="small nowrap">
+                          <code>T003</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-4020208">
+                        <td class="restore-pick">
+                          <input id="file-4020208-pick" type="checkbox" name="file" value="4020208" checked aria-label="Select /storage/photos/2019/07/DSC_0144.NEF">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-4020208-pick">
+                            <code>/storage/photos/2019/07/DSC_0144.NEF</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Photos</td>
+                        <td class="num">46 MB</td>
+                        <td class="small nowrap">
+                          <code>T003</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-4020209">
+                        <td class="restore-pick">
+                          <input id="file-4020209-pick" type="checkbox" name="file" value="4020209" checked aria-label="Select /storage/photos/2019/07/DSC_0144.xmp">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-4020209-pick">
+                            <code>/storage/photos/2019/07/DSC_0144.xmp</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS · inside a pack: only these 12 KB are read, not the whole pack</div>
+                        </th>
+                        <td class="small">Photos</td>
+                        <td class="num">12 KB</td>
+                        <td class="small nowrap">
+                          <code>T003</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="item-1004019348">
+                        <td class="restore-pick">
+                          <input id="item-1004019348-pick" type="checkbox" name="item" value="1004019348" aria-label="Select /storage/photos/2018/12/">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="item-1004019348-pick">
+                            <code>/storage/photos/2018/12/</code>
+                          </label>&#32;
+                          <div class="hint">the whole item these files belong to, 352 files</div>
+                        </th>
+                        <td class="small">Photos</td>
+                        <td class="num">about 6.0 GB</td>
+                        <td class="small nowrap">
+                          <code>T003</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="item-1004020207">
+                        <td class="restore-pick">
+                          <input id="item-1004020207-pick" type="checkbox" name="item" value="1004020207" aria-label="Select /storage/photos/2019/07/">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="item-1004020207-pick">
+                            <code>/storage/photos/2019/07/</code>
+                          </label>&#32;
+                          <div class="hint">the whole item these files belong to, 212 files</div>
+                        </th>
+                        <td class="small">Photos</td>
+                        <td class="num">3.1 GB</td>
+                        <td class="small nowrap">
+                          <code>T003</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>&#32;
+              </div>
+            </section>
+          </div>
+          <aside>
+            <section aria-label="What to restore">
+              <div class="box box--strong">
+                <p class="visually-hidden" role="status">Selected: 2 files, 46 MB</p>
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Restore 2 files</h2>
+                    <span class="caption">46 MB</span>
+                  </div>
+                </div>&#32;
+                <fieldset class="stack">
+                  <legend class="visually-hidden">Where to</legend>&#32;
+                  <label class="choice choice--card">
+                    <input type="radio" name="to" value="/storage/restore/2026-12-18" checked>
+                    &#32;
+                    <span class="choice-text">
+                      <span class="choice-title">/storage/restore/2026-12-18/</span>&#32;
+                      <span class="choice-note">Nothing on the NAS is touched. You move the files yourself.</span>
+                    </span>
+                  </label>
+                  <label class="choice choice--card">
+                    <input type="radio" name="to" value="/storage">
+                    &#32;
+                    <span class="choice-text">
+                      <span class="choice-title">Back where they were</span>&#32;
+                      <span class="choice-note">A file that&#39;s already there is kept; the restored one gets .restored added.</span>
+                    </span>
+                  </label>
+                  <label class="choice choice--card">
+                    <input type="radio" name="to" value="other">
+                    &#32;
+                    <span class="choice-text">
+                      <span class="choice-title">Another folder in /storage</span>&#32;
+                      <span class="choice-note">A file that&#39;s already there is kept; the restored one gets .restored added.</span>
+                    </span>
+                  </label>
+                </fieldset>&#32;
+                <div class="box box--inset">
+                  <b>Tape needed</b>&#32;
+                  <div class="small">
+                    <code>T003</code>
+                    &#32;· Photos Vol. 1 · at Home ·&#32;
+                    <span class="nowrap">46 MB</span>
+                  </div>&#32;
+                  <p class="hint">It goes into the queue. When it&#39;s its turn you get a notification to insert T003; finding and reading the files takes about 2 min.</p>
+                </div>&#32;
+                <div class="row">
+                  <button type="button" id="restore-form:post:/jobs" class="btn btn--primary btn--44" hx-action="/jobs" hx-method="post" hx-target="#restore-form" hx-swap="outerMorph" hx-sync="drop">Restore · add to queue</button>
+                  <button class="btn" type="submit" name="clear" value="1">Select nothing</button>
+                </div>
+              </div>
+            </section>
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Snapshot collections</h2>
+                </div>
+              </div>
+              <p class="small">
+                To get a folder back as it was on a date, open the collection and pick the snapshot.&#32;
+                <a href="/collections/projects-docs/snapshots">Projects &amp; docs</a>
+              </p>
+            </div>
+          </aside>
+        </div>
+      </form>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

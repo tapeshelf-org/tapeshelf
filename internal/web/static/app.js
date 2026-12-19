@@ -66,12 +66,23 @@ document.addEventListener("htmx:before:request", (e) => {
 	// has read the fields before that. So the second one would send the version from
 	// before the first one, and the server would refuse it. Read them again.
 	const form = ctx.request.form;
+	// A form that asks for itself. The answer knows every change until now.
+	if (ctx.sourceElement.matches("form[hx-get]")) {
+		for (const control of ctx.sourceElement.elements) touched.delete(control);
+	}
 	if (form?.isConnected && ctx.request.body && ctx.sourceElement.getAttribute("hx-sync")?.includes("queue")) {
 		const fields = new FormData(form);
 		for (const name in ctx.vals ?? {}) fields.set(name, ctx.vals[name]);
 		ctx.request.body = new URLSearchParams(fields);
 		for (const control of form.elements) touched.delete(control);
 	}
+});
+
+// The button Back on a page that has changed its own address. htmx would put the page that
+// was there into this one, whose event stream is for other fragments. So load it.
+document.addEventListener("htmx:before:history:restore", (e) => {
+	e.preventDefault();
+	location.reload();
 });
 
 // The browser ignores the attributes "checked" and "selected" as soon as somebody has

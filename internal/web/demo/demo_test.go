@@ -58,18 +58,38 @@ var (
 	button = regexp.MustCompile(`hx-action="([^"]+)" hx-method="(\w+)" hx-target="#([\w-]+)"`)
 )
 
+var (
+	// ofFiles is a page about files, and oneOf what differs between addresses of one kind:
+	// the collection or the tape, and the values.
+	ofFiles = regexp.MustCompile(`/(files|files/tape|restore)\?`)
+	oneOf   = regexp.MustCompile(`=[^&]*|/[^/]+/files\?`)
+)
+
+// mostAlike is how many pages about files of one kind the next test opens. It opens the
+// first page of every collection and every tape in any case.
+const mostAlike = 4
+
 // TestEveryLinkStaysInItsScenario opens every page that has a fixed address, and
 // everything to which the pages lead. It also presses every button.
 func TestEveryLinkStaysInItsScenario(t *testing.T) {
 	h := server()
 	for _, s := range fixture.Scenarios {
-		seen := map[string]bool{}
+		seen, alike := map[string]bool{}, map[string]int{}
 		var pages []string
 		visit := func(url string) {
-			if !seen[url] {
-				seen[url] = true
-				pages = append(pages, url)
+			if seen[url] {
+				return
 			}
+			seen[url] = true
+			// A collection has thousands of folders and files with a page each, and all of
+			// these pages are alike. Some of each kind stand for the others.
+			if ofFiles.MatchString(url) {
+				kind := oneOf.ReplaceAllString(url, "=")
+				if alike[kind]++; alike[kind] > mostAlike {
+					return
+				}
+			}
+			pages = append(pages, url)
 		}
 		web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: fixture.Open(s)}).Walk(func(pattern string, _ access.Scope, _ ...any) {
 			if path, isPage := strings.CutPrefix(pattern, "GET "); isPage && !strings.Contains(path, "{") {

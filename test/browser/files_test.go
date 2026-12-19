@@ -1,0 +1,231 @@
+package browser
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+)
+
+// slowFiles is the sample data with a search that a test can stop.
+type slowFiles struct {
+	*fixture.App
+	mu      sync.Mutex
+	endless bool // a search finds nothing, but goes on
+
+	hold string        // a part of the address of requests that get no answer
+	held chan struct{} // one for each of them that the browser gave up
+}
+
+func (a *slowFiles) Search(ctx context.Context, s collection.Search, page paging.Request) (paging.Page[collection.File], error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.endless {
+		return paging.Page[collection.File]{Next: "more"}, nil
+	}
+	if page.Cursor == "more" {
+		page.Cursor = ""
+	}
+	return a.App.Search(ctx, s, page)
+}
+
+func (a *slowFiles) set(endless bool, hold string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.endless, a.hold = endless, hold
+}
+
+// filesSite serves the pages with slowFiles.
+func filesSite(t *testing.T) (string, *slowFiles) {
+	log := slog.New(slog.NewTextHandler(t.Output(), nil))
+	a := &slowFiles{App: fixture.Open(fixture.Everyday), held: make(chan struct{}, 10)}
+	pages := behindGate(t, web.DemoRoutes(log, web.Demo{App: a, Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused()}))
+	return serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		hold := a.hold != "" && strings.Contains(r.URL.RawQuery, a.hold)
+		a.mu.Unlock()
+		if hold {
+			<-r.Context().Done()
+			a.held <- struct{}{}
+			return
+		}
+		pages.ServeHTTP(w, r)
+	})), a
+}
+
+const restoreHeading = `document.querySelector("#restore-form aside h2").textContent`
+
+func panelSays(heading string) string { return restoreHeading + ` === "` + heading + `"` }
+
+// results waits for the title of the list.
+func (p *page) results(title string) {
+	p.t.Helper()
+	p.waitUntil("the list says "+title, `document.querySelector("#restore-form section h2").textContent === "`+title+`"`)
+}
+
+// search writes into the field at once, as from the clipboard.
+func (p *page) search(text string) {
+	p.t.Helper()
+	p.run(`(() => { const q = document.querySelector("#restore-q"); q.value = "` + text + `"; q.dispatchEvent(new Event("input", {bubbles: true})); })()`)
+}
+
+func pick(file string) string { return `input[name="file"][value="` + file + `"]` }
+
+// TestSelectForRestore: what is selected adds up on the server, and stays selected while
+// the user looks for more.
+func TestSelectForRestore(t *testing.T) {
+	t.Parallel()
+	const first, second = "4020208", "4020209"
+	server, _ := filesSite(t)
+	p := open(t, server+routes.Restore())
+	p.expect("/jobs: status 409")
+	p.waitUntil("nothing is selected", panelSays(copy.RestoreNone))
+
+	// Typing searches by itself. The letters are not in the history, and the field keeps
+	// the focus and what was typed.
+	before := value[int](p, `history.length`)
+	p.click("#restore-q")
+	p.press("_0144")
+	p.results("3 results")
+	if got := value[string](p, `location.search.includes("q=_0144") + " " + (history.length - `+strconv.Itoa(before)+`) + " " + document.activeElement.id + " " + document.activeElement.value`); got != "true 0 restore-q _0144" {
+		t.Errorf("after typing, there is %s", got)
+	}
+
+	p.click(pick(first))
+	p.waitUntil("the summary has one file", panelSays("Restore 1 file"))
+	// The same with the keyboard: the next checkbox is one step away.
+	if got := value[string](p, `document.activeElement.value`); got != first {
+		t.Fatalf("after the click, %q has the focus", got)
+	}
+	p.press(kb.Tab)
+	p.press(" ")
+	p.waitUntil("the summary has two files", panelSays("Restore 2 files"))
+	if got := value[string](p, `document.querySelector("#restore-form aside [role=status]").textContent + " " + document.activeElement.value`); !strings.Contains(got, "2 files") || !strings.HasSuffix(got, " "+second) {
+		t.Errorf("a screen reader hears %q", got)
+	}
+
+	// Another search does not show the files, so they are in the panel.
+	p.search("vagrant")
+	p.results("1 result")
+	p.waitUntil("both are still selected", panelSays("Restore 2 files")+` && document.querySelectorAll(".restore-also li").length === 2`)
+	p.click(`.restore-also ` + pick(second))
+	p.waitUntil("one is left", panelSays("Restore 1 file")+` && document.querySelectorAll(".restore-also li").length === 1`)
+	p.click(`button[name="all"]`)
+	p.waitUntil("all that is shown is selected", `document.querySelectorAll(".restore-pick input:checked").length === 2`)
+	// What the user took away comes back with "select all", although the browser remembers
+	// that the user has changed it.
+	p.click(`.restore-pick input`)
+	p.waitUntil("one of them is not selected", `document.querySelectorAll(".restore-pick input:checked").length === 1 && !document.querySelector("#restore-form.htmx-request")`)
+	p.click(`button[name="all"]`)
+	p.waitUntil("it is selected again", `document.querySelectorAll(".restore-pick input:checked").length === 2`)
+
+	// The address has everything.
+	address := value[string](p, `location.href`)
+	again := open(t, address)
+	again.waitUntil("the link has the same", `document.querySelectorAll(".restore-pick input:checked").length === 2 && document.querySelector("#restore-q").value === "vagrant" && document.querySelectorAll('.restore-also `+pick(first)+`:checked').length === 1`)
+
+	p.click(`button[hx-action]`)
+	p.waitUntil("the error is there", `document.querySelector(".action-error").textContent.trim() !== ""`)
+
+	p.click(`button[name="clear"]`)
+	p.waitUntil("nothing is selected any more", panelSays(copy.RestoreNone)+` && document.querySelectorAll("#restore-form input:checked:not([type=radio])").length === 0`)
+}
+
+// TestRestoreFromFolders goes through folders and pages with a file selected.
+func TestRestoreFromFolders(t *testing.T) {
+	t.Parallel()
+	const psx = "/storage/games/retro/psx"
+	const firstRow = `document.querySelector(".restore-what code").textContent`
+	server, _ := filesSite(t)
+	p := open(t, server+routes.RestoreWith(routes.RestoreView{Collection: "retro-games", Path: psx, Files: []string{"4020208"}}))
+	start := value[string](p, firstRow)
+
+	p.click(`button[name="open"][value="` + psx + `/Final Fantasy VII (USA)"]`)
+	p.waitUntil("the folder is open", `document.querySelectorAll(".restore-what").length === 7 && location.search.includes("Final")`)
+	p.click(`.restore-pick input[name="file"]`)
+	p.waitUntil("a file of it is selected", panelSays("Restore 2 files")+` && location.search.split("file=").length === 3`)
+	back(p)
+	p.waitUntil("Back leads to the folder around it", firstRow+` === "`+start+`" && `+panelSays("Restore 1 file"))
+
+	p.click(`button[name="next"]`)
+	p.waitUntil("the next page is there", firstRow+` !== "`+start+`" && `+panelSays("Restore 1 file")+` && location.search.includes("next=")`)
+	back(p)
+	p.waitUntil("Back leads to the first page", firstRow+` === "`+start+`" && `+panelSays("Restore 1 file"))
+}
+
+func back(p *page) {
+	p.t.Helper()
+	if err := p.tab.Back(); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// TestLateAnswers: an answer for an earlier word never replaces that for a later one, and
+// a search that finds nothing for a long time can be stopped.
+func TestLateAnswers(t *testing.T) {
+	t.Parallel()
+	server, a := filesSite(t)
+	given := func(what string) {
+		t.Helper()
+		select {
+		case <-a.held:
+		case <-t.Context().Done():
+			t.Fatal(what)
+		}
+	}
+	p := open(t, server+routes.Restore())
+	a.set(false, "q=cast&")
+	p.search("cast")
+	p.waitUntil("the search has begun", `document.querySelector("#restore-form.htmx-request")`)
+	p.search("vagrant")
+	p.results("1 result")
+	given("the browser still waits for the first answer")
+	if got := value[string](p, `document.querySelector("#restore-q").value + " " + location.search.includes("q=vagrant")`); got != "vagrant true" {
+		t.Errorf("after the second answer, the page has %s", got)
+	}
+
+	// The first answer goes on looking, and that request gets no answer. Nobody sees
+	// "nothing found", and Stop stops it.
+	a.set(true, "round=")
+	p.search("tomba")
+	p.do("wait for the search to go on", chromedp.WaitVisible(chromedp.CSS(`button[name="stop"]`)))
+	p.click(`button[name="stop"]`)
+	given("the browser still waits after Stop")
+	p.waitUntil("the search has stopped", `!document.querySelector('button[name="stop"]') && document.querySelector("#restore-form").textContent.includes("`+copy.RestoreStopped+`")`)
+
+	a.set(false, "")
+	p.click(`button[name="next"]`)
+	p.results("4 results on this page")
+}
+
+func TestFilesOnAPhone(t *testing.T) {
+	t.Parallel()
+	server, _ := filesSite(t)
+	var p *page
+	for _, path := range []string{
+		routes.CollectionFilesWith("retro-games", routes.FilesView{Folder: "/storage/games/retro/psx", Open: "Final Fantasy VII (USA)", File: 3_196_255}),
+		routes.TapeFiles("T007"),
+		routes.RestoreWith(routes.RestoreView{Text: "dsc_0144", Files: []string{"4020208"}}),
+	} {
+		p = openSized(t, server+path, 390, 844)
+		if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
+			t.Errorf("%s is %d px wide", path, wide)
+		}
+	}
+	p.click(pick("4020209"))
+	p.waitUntil("the summary has two files", panelSays("Restore 2 files"))
+}
