@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -201,6 +202,29 @@ func TestCheckNoticesEveryChange(t *testing.T) {
 				t.Error("the change was not noticed")
 			}
 		})
+	}
+}
+
+// What another program reads is the open file, and a change is noticed without a Read.
+func TestAFileForAnotherProgram(t *testing.T) {
+	root := tree(t, "a/x")
+	f, place := realFolders(t, root)
+	o, err := f.OpenFile(t.Context(), place, "a/x")
+	must(t, err)
+	defer o.Close()
+	content, err := os.ReadFile(o.Path())
+	must(t, err)
+	must(t, os.WriteFile(o.Path()+"2", []byte("another file"), 0o644))
+	must(t, o.Unchanged(t.Context()))
+	must(t, os.Rename(o.Path()+"2", o.Path()))
+	handle, err := o.Handle()
+	must(t, err)
+	defer handle.Close()
+	if got, err := io.ReadAll(handle); err != nil || !bytes.Equal(got, content) {
+		t.Errorf("the handle has %q, want %q, %v", got, content, err)
+	}
+	if err := o.Unchanged(t.Context()); !errors.Is(err, ErrChanged) {
+		t.Errorf("another file took its place, and Unchanged = %v", err)
 	}
 }
 

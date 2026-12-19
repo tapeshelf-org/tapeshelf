@@ -6,6 +6,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 )
 
@@ -24,16 +25,15 @@ type CatalogStatus struct {
 	catalog.Overview
 	File   string // where the catalog is
 	Backup backup.Status
-	// Previews has the collections with previews. It is nil as long as there are no
-	// previews in tapeshelf.
-	Previews []PreviewUsage
+	// Previews has the collections with previews. It is nil if this instance makes none.
+	Previews []preview.Usage
+	// PreviewProgress is how far the previews are, or nil like Previews.
+	PreviewProgress *preview.Status
 }
 
-// PreviewUsage is how much the previews of a collection take in the data directory.
-type PreviewUsage struct {
-	Collection string // id
-	Bytes      int64
-}
+// UsePreviews sets who makes the previews. Call it before anything else. Without it,
+// there are none.
+func (a *App) UsePreviews(p *preview.Service) { a.previews = p }
 
 // Catalog returns the size of the catalog and the state of its backups. It takes two
 // seconds at most, also when the backup folder does not answer.
@@ -43,7 +43,14 @@ func (a *App) Catalog(ctx context.Context) (CatalogStatus, error) {
 		return CatalogStatus{}, err
 	}
 	backups, err := a.catalog.backups.Status(ctx)
-	return CatalogStatus{Overview: overview, File: filepath.Join(a.catalog.backups.DataDir, store.FileName), Backup: backups}, err
+	status := CatalogStatus{Overview: overview, File: filepath.Join(a.catalog.backups.DataDir, store.FileName), Backup: backups}
+	if err != nil || a.previews == nil {
+		return status, err
+	}
+	progress := a.previews.Status()
+	status.PreviewProgress = &progress
+	status.Previews, err = a.previews.Usage(ctx)
+	return status, err
 }
 
 // BackUpCatalog starts a backup of the catalog and does not wait for it. The status

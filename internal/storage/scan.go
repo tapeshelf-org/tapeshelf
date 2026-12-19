@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -331,13 +332,18 @@ func (o *OpenedFile) Read(ctx context.Context, p []byte) (int, error) {
 // again, which shows that the file was replaced and makes NFS ask the server. The
 // pipeline does the same for files that go to a tape.
 func (o *OpenedFile) Check(ctx context.Context) error {
+	if !o.stuck && o.read != o.Size {
+		return ErrChanged
+	}
+	return o.Unchanged(ctx)
+}
+
+// Unchanged is Check for a file that another program has read, with Handle or Path.
+func (o *OpenedFile) Unchanged(ctx context.Context) error {
 	if o.stuck {
 		return errNoAnswer
 	}
 	fd, root, file, size, modified := o.fd, o.root, o.path, o.Size, o.ModTime
-	if o.read != size {
-		return ErrChanged
-	}
 	same := func(info *unix.Stat_t) bool { return info.Size == size && modTime(info).Equal(modified) }
 	_, err := guarded(ctx, &o.folders.guard, o.key, scanLimit, func(context.Context) (struct{}, error) {
 		var info unix.Stat_t
@@ -359,6 +365,21 @@ func (o *OpenedFile) Check(ctx context.Context) error {
 	})
 	o.stuck = err != nil && (errors.Is(err, errNoAnswer) || ctx.Err() != nil)
 	return err
+}
+
+// Path returns the absolute path of the file, for a program that cannot use Handle.
+func (o *OpenedFile) Path() string { return path.Join(o.root, o.path) }
+
+// Handle returns another handle of the open file for a program that tapeshelf starts.
+// Both have the same position, so do not use Read as well. Only that program may read
+// from it, because a share that is gone would hold up tapeshelf for ever. Close it
+// before the file.
+func (o *OpenedFile) Handle() (*os.File, error) {
+	fd, err := unix.FcntlInt(uintptr(o.fd), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), o.path), nil
 }
 
 // Close closes the file. It never waits.

@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/lab"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -79,6 +80,10 @@ func run(environ []string, logOutput io.Writer) error {
 	if err != nil {
 		return errors.Join(err, ln.Close())
 	}
+	previews, err := openPreviews(ctx, log, cfg.DataDir.Value)
+	if err != nil {
+		return errors.Join(err, st.Close(), ln.Close())
+	}
 	err = serveThenClose(func() error {
 		// The programs do not change while the process runs, so it looks once.
 		installed, err := ltfsVersion(ctx)
@@ -105,9 +110,10 @@ func run(environ []string, logOutput io.Writer) error {
 		}
 		return server.Run(ctx, server.Options{
 			Log: log, Config: cfg, Store: st, Listener: ln, Drives: source, Simulator: sim,
+			Previews: &server.Previews{Store: previews, Check: preview.Tools{}.Check, New: preview.Tools{}.New},
 			Versions: app.Versions{Tapeshelf: buildVersion(), LTFS: installed},
 		})
-	}, st)
+	}, previews, st)
 	if err != nil {
 		return err
 	}
@@ -115,13 +121,25 @@ func run(environ []string, logOutput io.Writer) error {
 	return nil
 }
 
-// serveThenClose closes st when serve has returned, also after an error such as
+// openPreviews opens the database with the previews. One that is damaged is replaced,
+// because everything in it can be made again.
+func openPreviews(ctx context.Context, log *slog.Logger, dir string) (*store.Previews, error) {
+	previews, damaged, err := store.OpenPreviews(ctx, dir)
+	if damaged != nil && err == nil {
+		log.Warn("the previews were deleted, and will be made again", "reason", damaged)
+	}
+	return previews, err
+}
+
+// serveThenClose closes the databases when serve has returned, also after an error such as
 // requests that did not finish in time. What such a request still writes is
 // either committed as a whole or not at all.
-func serveThenClose(serve func() error, st io.Closer) error {
+func serveThenClose(serve func() error, databases ...io.Closer) error {
 	err := serve()
-	if closeErr := st.Close(); closeErr != nil {
-		err = errors.Join(err, fmt.Errorf("close the catalog: %w", closeErr))
+	for _, db := range databases {
+		if closeErr := db.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("close the database: %w", closeErr))
+		}
 	}
 	return err
 }

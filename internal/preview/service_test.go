@@ -1,0 +1,742 @@
+package preview_test
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen/previews"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+)
+
+// rig has a storage folder, a collection "photos" with the folder of that name, and a
+// Service with makers that run no program. Other goroutines may use it, so its fields
+// are behind mu.
+type rig struct {
+	*preview.Service
+	*storage.Folders
+	t           *testing.T
+	root, data  string
+	bus         *events.Bus
+	store       *store.Store
+	previews    *store.Previews
+	catalog     *catalog.Catalog
+	collections *collection.Collections
+	seen        map[string]map[string]bool // what scan has recorded, by collection
+	end         func()
+
+	mu     sync.Mutex
+	job    int64
+	noisy  bool // the scanner reads
+	broken error
+	makers int
+	made   []string // name, wanted
+	onMake func(ctx context.Context, name string) (reason string, err error)
+	places []storage.Place // besides the storage folder
+	faults map[string]error
+	opened map[string]bool // the paths
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	r := &rig{t: t, root: t.TempDir(), data: t.TempDir(), bus: events.New(), store: storetest.New(t), seen: map[string]map[string]bool{}, faults: map[string]error{}, opened: map[string]bool{}}
+	r.Folders = storage.New(storage.Config{Root: r.root, Log: slog.New(slog.DiscardHandler), Bus: r.bus})
+	r.catalog = catalog.New(r.store)
+	r.collections = collection.New(r.store, r.bus, r.Folders)
+	r.open()
+	r.create("photos", collection.Photos)
+	return r
+}
+
+// open opens the previews and makes a Service, as a new process does.
+func (r *rig) open() {
+	r.t.Helper()
+	p, replaced, err := store.OpenPreviews(r.t.Context(), r.data)
+	must(r.t, cmp.Or(err, replaced))
+	r.t.Cleanup(func() { p.Close() })
+	r.previews = p
+	r.Service = preview.NewService(preview.Config{
+		Log: slog.New(slog.DiscardHandler), Bus: r.bus, Store: r.store, Catalog: r.catalog, Previews: p, Files: r, Workers: 2,
+		Check: func(context.Context) error { return locked(r, func() error { return r.broken }) },
+		NewMaker: func() preview.Maker {
+			locked(r, func() int { r.makers++; return 0 })
+			return fake{r}
+		},
+		Busy:  func(context.Context) (int64, error) { return locked(r, func() int64 { return r.job }), nil },
+		Quiet: func() bool { return locked(r, func() bool { return !r.noisy }) },
+	})
+}
+
+func locked[T any](r *rig, f func() T) T {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return f()
+}
+
+func (r *rig) set(f func()) { locked(r, func() bool { f(); return true }) }
+
+func (r *rig) Places(ctx context.Context) ([]storage.Place, error) {
+	places, err := r.Folders.Places(ctx)
+	if err != nil {
+		return nil, err
+	}
+	places = places[:1]
+	for _, p := range locked(r, func() []storage.Place { return r.places }) {
+		at := places[0]
+		at.ID, at.Path, at.Kind = p.ID, p.Path, p.Kind
+		places = append(places, at)
+	}
+	return places, nil
+}
+
+func (r *rig) OpenFile(ctx context.Context, at storage.Place, file string) (*storage.OpenedFile, error) {
+	if err := locked(r, func() error { r.opened[file] = true; return r.faults[file] }); err != nil {
+		return nil, err
+	}
+	return r.Folders.OpenFile(ctx, at, file)
+}
+
+func (r *rig) Measuring() bool { return false }
+
+// fake makes a "preview" that says what it is.
+type fake struct{ r *rig }
+
+func (f fake) Close() { f.r.set(func() { f.r.makers-- }) }
+
+func (f fake) Make(ctx context.Context, file preview.File, w preview.Want) (preview.Result, error) {
+	r := f.r
+	name := filepath.Base(file.Path)
+	wanted := fmt.Sprint(w.Px)
+	if w.Details {
+		wanted += " details"
+	}
+	if w.GPS {
+		wanted += " gps"
+	}
+	hook := locked(r, func() func(context.Context, string) (string, error) {
+		r.made = append(r.made, name+" "+wanted)
+		return r.onMake
+	})
+	var result preview.Result
+	if hook != nil {
+		reason, err := hook(ctx, name)
+		if err != nil {
+			return result, err
+		}
+		result.Failure = reason
+	}
+	if w.Details {
+		result.Details = &catalog.PhotoDetails{Version: preview.Version, Taken: time.Unix(1, 0), TakenFrom: catalog.TakenFromFile, WithGPS: w.GPS}
+		if w.GPS {
+			result.Details.Position = &catalog.Position{Latitude: 1, Longitude: 2}
+		}
+	}
+	if w.Px > 0 && result.Failure == "" {
+		result.JPEG = fmt.Appendf(nil, "%d of %s", w.Px, name)
+	}
+	return result, nil
+}
+
+func (r *rig) create(name string, kind collection.Kind) {
+	r.t.Helper()
+	must(r.t, os.MkdirAll(filepath.Join(r.root, name), 0o755))
+	_, err := r.collections.Create(r.t.Context(), collection.Changes{Name: &name, Kind: &kind}, []collection.NewFolder{{Path: filepath.Join(r.root, name), IncludeSubfolders: true}})
+	must(r.t, err)
+}
+
+func (r *rig) change(slug string, c collection.Changes) {
+	r.t.Helper()
+	for _, now := range r.all() {
+		if now.Slug == slug {
+			_, err := r.collections.Update(r.t.Context(), slug, now.Version, c)
+			must(r.t, err)
+		}
+	}
+}
+
+func (r *rig) photos(slug string, c collection.PhotoChanges) {
+	r.t.Helper()
+	r.change(slug, collection.Changes{Photos: &c})
+}
+
+func (r *rig) all() (all []catalog.Collection) {
+	r.t.Helper()
+	must(r.t, r.store.ReadTx(r.t.Context(), func(q *gen.Queries) (err error) {
+		all, err = catalog.In(r.t.Context(), q).Collections()
+		return err
+	}))
+	return all
+}
+
+func (r *rig) number(slug string) int64 {
+	r.t.Helper()
+	var id int64
+	for _, c := range r.all() {
+		if c.Slug == slug {
+			id = c.ID
+		}
+	}
+	return id
+}
+
+// write makes files with their text as the content, such as "photos/a.jpg=one".
+func (r *rig) write(files ...string) {
+	r.t.Helper()
+	for _, f := range files {
+		path, text, _ := strings.Cut(f, "=")
+		full := filepath.Join(r.root, path)
+		must(r.t, os.MkdirAll(filepath.Dir(full), 0o755))
+		must(r.t, os.WriteFile(full, []byte(text), 0o644))
+		must(r.t, os.Chtimes(full, catalogtest.Now, catalogtest.Now))
+	}
+}
+
+// scan records what is in the folders of the collections, as the scanner does.
+func (r *rig) scan() {
+	r.t.Helper()
+	ctx := r.t.Context()
+	number, err := r.catalog.StartScan(ctx, time.Now())
+	must(r.t, err)
+	for _, c := range r.all() {
+		batch := catalog.Batch{Scan: number, Collection: c.ID}
+		now := map[string]bool{}
+		must(r.t, filepath.WalkDir(filepath.Join(r.root, c.Slug), func(full string, e os.DirEntry, err error) error {
+			if err != nil || e.IsDir() {
+				return err
+			}
+			content, err := os.ReadFile(full)
+			must(r.t, err)
+			info, err := e.Info()
+			must(r.t, err)
+			path, _ := filepath.Rel(r.root, full)
+			hash := catalog.SHA256(sha256.Sum256(content))
+			batch.Found = append(batch.Found, catalog.Found{Path: path, Item: path, Size: info.Size(), ModTime: info.ModTime(), SHA256: &hash})
+			now[path] = true
+			return nil
+		}))
+		for path := range r.seen[c.Slug] {
+			if !now[path] {
+				batch.Gone = append(batch.Gone, r.file(c.ID, path).ID)
+			}
+		}
+		r.seen[c.Slug] = now
+		_, err := r.catalog.RecordScan(ctx, batch)
+		must(r.t, err)
+		sources, err := r.catalog.Sources(ctx, c.ID)
+		must(r.t, err)
+		must(r.t, r.catalog.FinishScan(ctx, number, time.Now(), []int64{sources[0].ID}))
+	}
+	r.bus.Publish(events.ScanDone{})
+}
+
+func (r *rig) file(collection int64, path string) catalog.Known {
+	r.t.Helper()
+	folder, err := r.catalog.FindFolder(r.t.Context(), collection, filepath.Dir(path))
+	must(r.t, err)
+	files, err := r.catalog.KnownFiles(r.t.Context(), folder.ID, "", 10000)
+	must(r.t, err)
+	for _, f := range files {
+		if f.Path == filepath.Base(path) {
+			return f
+		}
+	}
+	r.t.Fatalf("there is no file %s", path)
+	return catalog.Known{}
+}
+
+// run starts Run, which ends with the test or with stop.
+func (r *rig) run() {
+	ctx, cancel := context.WithCancel(r.t.Context())
+	done := make(chan struct{})
+	s := r.Service
+	go func() { s.Run(ctx); close(done) }()
+	r.end = sync.OnceFunc(func() { cancel(); <-done; r.previews.Close() }) // a new process can open them
+	r.t.Cleanup(r.end)
+	settle()
+}
+
+// pass lets fake time pass. It is for the bubbles of this file only.
+func pass(d time.Duration) {
+	synctest.Wait()
+	time.Sleep(d)
+	synctest.Wait()
+}
+
+// settle waits until everything that needs no more than a moment is done.
+func settle() { pass(10 * time.Millisecond) }
+
+// later lets time pass, for what waits for a job.
+func later() { pass(10 * time.Second) }
+
+// want compares what is stored for the files of a collection, such as "a.jpg: 256 of
+// a.jpg, details".
+func (r *rig) want(when, slug string, want ...string) {
+	r.t.Helper()
+	ctx := r.t.Context()
+	id := r.number(slug)
+	var got []string
+	for path := range r.seen[slug] {
+		f := r.file(id, path)
+		contents, err := r.catalog.PhotoContents(ctx, []int64{f.Content})
+		must(r.t, err)
+		details, err := r.catalog.PhotoDetails(ctx, []int64{f.Content})
+		must(r.t, err)
+		hash := contents[f.Content].SHA256
+		rows, err := r.previews.Read().ListPreviews(ctx, previews.ListPreviewsParams{CollectionID: id, Hashes: [][]byte{hash[:]}})
+		must(r.t, err)
+		s := "nothing"
+		for _, row := range rows {
+			if picture, err := r.previews.Read().GetPreviewImage(ctx, previews.GetPreviewImageParams{Sha256: hash[:], CollectionID: id}); err == nil {
+				s = string(picture)
+			}
+			if row.Failure != nil {
+				s += ", " + *row.Failure
+			}
+		}
+		if d, ok := details[f.Content]; ok {
+			s += ", details"
+			if d.WithGPS {
+				s += fmt.Sprint(" ", *d.Position)
+			}
+		}
+		got = append(got, f.Path+": "+s)
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		r.t.Errorf("%s:\n%q, want\n%q", when, got, want)
+	}
+}
+
+// wantMade compares what the makers had to do since the last call.
+func (r *rig) wantMade(when string, want ...string) {
+	r.t.Helper()
+	got := locked(r, func() []string { made := r.made; r.made = nil; return made })
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		r.t.Errorf("%s: made %q, want %q", when, got, want)
+	}
+}
+
+func (r *rig) wantUsage(when string, want ...preview.Usage) {
+	r.t.Helper()
+	if got, err := r.Usage(r.t.Context()); err != nil || !slices.Equal(got, want) {
+		r.t.Errorf("%s: the previews take %v, want %v, %v", when, got, want, err)
+	}
+}
+
+func bubble(t *testing.T, f func(*rig)) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) { f(newRig(t)) })
+}
+
+func TestOnlyPhotosGetPreviews(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.create("games", collection.Archive)
+		r.create("docs", collection.Snapshot)
+		r.write("photos/a.jpg=1", "photos/b.NEF=2", "photos/2024/c.mp4=3", "photos/notes.txt=4", "games/cover.jpg=5", "docs/scan.jpg=6")
+		r.scan()
+		r.run()
+		r.want("photos", "photos", "a.jpg: 256 of a.jpg, details", "b.NEF: 256 of b.NEF, details", "c.mp4: 256 of c.mp4, details", "notes.txt: nothing")
+		r.want("games", "games", "cover.jpg: nothing")
+		r.want("docs", "docs", "scan.jpg: nothing")
+		if s := r.Status(); s.State != preview.Idle || s.Files != 3 || s.Done != 3 {
+			t.Errorf("the status is %+v", s)
+		}
+		r.wantUsage("three previews", preview.Usage{Collection: "photos", Bytes: int64(len("256 of a.jpg") * 3)})
+		r.wantMade("at first", "a.jpg 256 details", "b.NEF 256 details", "c.mp4 256 details")
+		r.scan()
+		settle()
+		r.wantMade("nothing changed")
+		if n := locked(r, func() int { return r.makers }); n != 0 {
+			t.Errorf("%d makers are left", n)
+		}
+	})
+}
+
+// The content counts, not the path.
+func TestNothingIsMadeTwice(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.create("family", collection.Photos)
+		r.write("photos/a.jpg=1", "photos/copy of a.jpg=1", "photos/b.jpg=2")
+		r.scan()
+		r.run()
+		if s := r.Status(); s.Files != 3 && s.Files != 2 || s.Done != s.Files {
+			t.Errorf("the status is %+v", s)
+		}
+		locked(r, func() int { r.made = nil; return 0 })
+		must(t, os.Rename(filepath.Join(r.root, "photos/b.jpg"), filepath.Join(r.root, "photos/moved.jpg")))
+		r.write("family/b.jpg=2")
+		r.scan()
+		settle()
+		// Only its details are read for the other collection, which may know less.
+		r.wantMade("after a move", "b.jpg 0 details")
+		r.want("the same picture", "family", "b.jpg: 256 of b.jpg, details")
+		r.want("moved", "photos", "a.jpg: 256 of a.jpg, details", "copy of a.jpg: 256 of a.jpg, details", "moved.jpg: 256 of b.jpg, details")
+
+		r.write("photos/a.jpg=another")
+		r.scan()
+		settle()
+		r.wantMade("after a change", "a.jpg 256 details")
+	})
+}
+
+func TestSettingsChange(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.write("photos/a.jpg=1", "photos/gone.jpg=2")
+		r.scan()
+		r.run()
+		r.made = nil
+		r.photos("photos", collection.PhotoChanges{SaveGPS: new(true)})
+		settle()
+		r.wantMade("with GPS", "a.jpg 0 details gps", "gone.jpg 0 details gps")
+		r.want("with GPS", "photos", "a.jpg: 256 of a.jpg, details {1 2}", "gone.jpg: 256 of gone.jpg, details {1 2}")
+
+		r.photos("photos", collection.PhotoChanges{SaveGPS: new(false)})
+		// At once, not when somebody gets round to it.
+		r.want("without GPS", "photos", "a.jpg: 256 of a.jpg, details", "gone.jpg: 256 of gone.jpg, details")
+		settle()
+		r.wantMade("without GPS")
+
+		// What is gone from the NAS keeps its old preview.
+		must(t, os.Remove(filepath.Join(r.root, "photos/gone.jpg")))
+		r.photos("photos", collection.PhotoChanges{PreviewPx: new(400)})
+		settle()
+		r.wantMade("larger", "a.jpg 400")
+		r.want("larger", "photos", "a.jpg: 400 of a.jpg, details", "gone.jpg: 256 of gone.jpg, details")
+		r.change("photos", collection.Changes{Name: new("Other name")})
+		settle()
+		r.wantMade("another name")
+
+		// No previews of other kinds.
+		r.change("photos", collection.Changes{Kind: new(collection.Archive)})
+		settle()
+		r.want("an archive", "photos", "a.jpg: nothing", "gone.jpg: nothing")
+		r.wantUsage("an archive")
+	})
+}
+
+func TestAFailureIsNotedOnce(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.onMake = func(_ context.Context, name string) (string, error) {
+			if strings.HasPrefix(name, "bad") {
+				return "it crashed", nil
+			}
+			return "", nil
+		}
+		r.write("photos/a.jpg=1", "photos/bad.jpg=2")
+		r.scan()
+		r.run()
+		r.want("at first", "photos", "a.jpg: 256 of a.jpg, details", "bad.jpg: nothing, it crashed, details")
+		r.made = nil
+		r.scan()
+		settle()
+		r.wantMade("the next scan")
+		if s := r.Status(); s.Done != 2 {
+			t.Errorf("the status is %+v", s)
+		}
+		r.write("photos/bad.jpg=repaired")
+		r.scan()
+		settle()
+		r.wantMade("another content", "bad.jpg 256 details")
+
+		// A picture from before is better than none.
+		r.set(func() { r.onMake = func(context.Context, string) (string, error) { return "no memory", nil } })
+		r.photos("photos", collection.PhotoChanges{PreviewPx: new(96)})
+		settle()
+		r.want("a smaller one fails", "photos", "a.jpg: 256 of a.jpg, no memory, details", "bad.jpg: nothing, no memory, details")
+	})
+}
+
+// What an older version has made is made again, but stays until then.
+func TestAnotherVersion(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.write("photos/a.jpg=1", "photos/b.jpg=2", "photos/c.jpg=3")
+		r.scan()
+		r.run()
+		r.end()
+		id, ctx := r.number("photos"), r.t.Context()
+		r.open()
+		hash := func(text string) []byte { h := sha256.Sum256([]byte(text)); return h[:] }
+		must(t, r.previews.WriteTx(ctx, func(q *previews.Queries) error {
+			image, err := q.AddPreviewImage(ctx, []byte("old"))
+			must(t, err)
+			must(t, q.SetPreview(ctx, previews.SetPreviewParams{Sha256: hash("1"), CollectionID: id, Px: 256, Version: preview.Version - 1, ImageID: &image, Bytes: 3}))
+			return q.SetPreviewFailure(ctx, previews.SetPreviewFailureParams{Sha256: hash("2"), CollectionID: id, Px: 256, Version: preview.Version - 1, Failure: new("old")})
+		}))
+		must(t, r.store.WriteTx(ctx, func(q *gen.Queries) error {
+			return catalog.In(ctx, q).SetPhotoDetails(id, r.file(id, "photos/c.jpg").Content, catalog.PhotoDetails{Version: preview.Version - 1, Taken: time.Unix(1, 0)})
+		}))
+		r.want("before", "photos", "a.jpg: old, details", "b.jpg: 256 of b.jpg, old, details", "c.jpg: 256 of c.jpg, details")
+		r.made = nil
+		r.run()
+		r.wantMade("another version", "a.jpg 256", "b.jpg 256", "c.jpg 0 details")
+		r.want("after", "photos", "a.jpg: 256 of a.jpg, details", "b.jpg: 256 of b.jpg, details", "c.jpg: 256 of c.jpg, details")
+	})
+}
+
+// What can pass is not noted: the next scan tries again.
+func TestTroubleThatPasses(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.write("photos/share/1.jpg=1", "photos/share/2.jpg=2", "photos/share/3.jpg=3", "photos/cloud/4.jpg=4", "photos/5.jpg=5", "photos/6.jpg=6")
+		r.places = []storage.Place{{ID: -1, Path: "photos/cloud", Kind: storage.Cloud}, {ID: -2, Path: "photos/share", Kind: storage.Network}}
+		r.onMake = func(_ context.Context, name string) (string, error) {
+			switch name {
+			case "6.jpg":
+				r.write("photos/6.jpg=x")
+				must(t, os.Chtimes(filepath.Join(r.root, "photos/6.jpg"), time.Now(), time.Now()))
+			case "1.jpg", "2.jpg", "3.jpg":
+				// The share goes away in the middle, and the program sees a broken file.
+				r.set(func() {
+					for _, n := range []string{"1", "2", "3"} {
+						r.faults["photos/share/"+n+".jpg"] = unix.EHOSTDOWN
+					}
+				})
+				return "it is broken", nil
+			}
+			return "", nil
+		}
+		r.scan()
+		r.run()
+		nothing := []string{"1.jpg: nothing", "2.jpg: nothing", "3.jpg: nothing", "4.jpg: nothing", "5.jpg: 256 of 5.jpg, details", "6.jpg: nothing"}
+		r.want("the share is gone", "photos", nothing...)
+		// Each worker can wait for the share once.
+		if r.opened["photos/share/1.jpg"] && r.opened["photos/share/2.jpg"] && r.opened["photos/share/3.jpg"] {
+			t.Error("the share was asked again")
+		}
+		if s := r.Status(); s.State != preview.Idle || s.Done != 1 || s.Files != 5 {
+			t.Errorf("the status is %+v", s)
+		}
+		r.set(func() { clear(r.faults); r.onMake, r.made = nil, nil })
+		r.scan()
+		settle()
+		r.wantMade("the share is back", "1.jpg 256 details", "2.jpg 256 details", "3.jpg 256 details", "6.jpg 256 details")
+	})
+}
+
+// A job gets the disk at once, and the rest is made after it.
+func TestAJobComesFirst(t *testing.T) {
+	bubble(t, func(r *rig) {
+		hold := true
+		r.onMake = func(ctx context.Context, name string) (string, error) {
+			if name == "b.jpg" && locked(r, func() bool { return hold }) {
+				<-ctx.Done()
+				return "", ctx.Err()
+			}
+			return "", nil
+		}
+		r.write("photos/a.jpg=1", "photos/b.jpg=2", "photos/c.jpg=3")
+		sub := r.bus.Subscribe()
+		defer sub.Close()
+		r.scan()
+		r.set(func() { r.noisy = true })
+		r.run()
+		later()
+		if len(r.made) != 0 {
+			t.Error("it did not wait for the scanner")
+		}
+		r.set(func() { r.noisy = false })
+		later()
+		if s := r.Status(); s.State != preview.Making || s.Files != 3 || s.Done != 2 || s.WaitsForJob != 0 {
+			t.Errorf("at work: %+v", s)
+		}
+		r.set(func() { r.job, hold = 57, false })
+		later()
+		if s := r.Status(); s.State != preview.Making || s.Done != 2 || s.WaitsForJob != 57 {
+			t.Errorf("during a job: %+v", s)
+		}
+		if n := locked(r, func() int { return r.makers }); n != 0 {
+			t.Errorf("%d makers run during a job", n)
+		}
+		r.want("during a job", "photos", "a.jpg: 256 of a.jpg, details", "b.jpg: nothing", "c.jpg: 256 of c.jpg, details")
+		time.Sleep(time.Hour)
+		r.made = nil
+		r.set(func() { r.job = 0 })
+		later()
+		r.wantMade("after the job", "b.jpg 256 details")
+		if s := r.Status(); s.State != preview.Idle || s.Done != 3 || s.WaitsForJob != 0 {
+			t.Errorf("at the end: %+v", s)
+		}
+		n := 0
+		for len(sub.C) > 0 {
+			if (<-sub.C).Event == (events.PreviewsProgress{}) {
+				n++
+			}
+		}
+		if n < 4 || n > 12 {
+			t.Errorf("%d events for an hour with hardly any progress", n)
+		}
+	})
+}
+
+func TestProgressIsPublishedOnceASecond(t *testing.T) {
+	bubble(t, func(r *rig) {
+		for i := range 300 {
+			r.write(fmt.Sprintf("photos/%03d.jpg=%d", i, i))
+		}
+		r.onMake = func(context.Context, string) (string, error) { time.Sleep(50 * time.Millisecond); return "", nil }
+		r.scan()
+		sub := r.bus.Subscribe()
+		defer sub.Close()
+		began := time.Now()
+		r.run()
+		for r.Status().State == preview.Making {
+			time.Sleep(time.Second)
+		}
+		n := 0
+		for len(sub.C) > 0 {
+			if (<-sub.C).Event == (events.PreviewsProgress{}) {
+				n++
+			}
+		}
+		if seconds := int(time.Since(began).Seconds()); n < 5 || n > seconds+3 {
+			t.Errorf("%d events in %d s", n, seconds)
+		}
+		if s := r.Status(); s.Done != 300 {
+			t.Errorf("the status is %+v", s)
+		}
+	})
+}
+
+// A restart goes on where it stopped.
+func TestARestart(t *testing.T) {
+	bubble(t, func(r *rig) {
+		for i := range 20 {
+			r.write(fmt.Sprintf("photos/%02d.jpg=%d", i, i))
+		}
+		r.onMake = func(ctx context.Context, name string) (string, error) {
+			if name >= "10" {
+				<-ctx.Done()
+				return "", ctx.Err()
+			}
+			return "", nil
+		}
+		r.scan()
+		r.run()
+		r.end()
+		r.onMake, r.made = nil, nil
+		r.open()
+		r.run()
+		var want []string
+		for i := range 10 {
+			want = append(want, fmt.Sprintf("%d.jpg 256 details", i+10))
+		}
+		r.wantMade("after a restart", want...)
+	})
+}
+
+// Everything comes back by itself when somebody deletes the file.
+func TestThePreviewsAreDeleted(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.write("photos/a.jpg=1", "photos/b.jpg=2")
+		r.scan()
+		r.run()
+		r.end()
+		r.made = nil
+		for _, name := range []string{"", "-wal", "-shm"} {
+			if err := os.Remove(filepath.Join(r.data, store.PreviewsFileName+name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatal(err)
+			}
+		}
+		r.open()
+		r.run()
+		r.wantMade("without the file", "a.jpg 256", "b.jpg 256")
+		r.want("without the file", "photos", "a.jpg: 256 of a.jpg, details", "b.jpg: 256 of b.jpg, details")
+	})
+}
+
+func TestTheProgramsDoNotWork(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.write("photos/a.jpg=1")
+		r.broken = errors.New("vipsthumbnail does not work")
+		r.scan()
+		r.run()
+		r.want("broken programs", "photos", "a.jpg: nothing")
+		if s := r.Status(); s.State != preview.Idle || s.Done != 0 {
+			t.Errorf("the status is %+v", s)
+		}
+		r.set(func() { r.broken = nil })
+		time.Sleep(time.Hour)
+		settle()
+		r.want("an hour later", "photos", "a.jpg: 256 of a.jpg, details")
+	})
+}
+
+// The position must not get in when somebody switches it off while the photo is read.
+func TestGPSIsSwitchedOffMeanwhile(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.write("photos/a.jpg=1")
+		r.photos("photos", collection.PhotoChanges{SaveGPS: new(true)})
+		r.scan()
+		changed := false
+		r.onMake = func(context.Context, string) (string, error) {
+			if !changed {
+				changed = true
+				r.photos("photos", collection.PhotoChanges{SaveGPS: new(false)})
+			}
+			return "", nil
+		}
+		r.run()
+		r.want("switched off", "photos", "a.jpg: 256 of a.jpg, details")
+	})
+}
+
+// A content that the catalog forgets loses its preview.
+func TestWhatNobodyHasAnyMore(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.write("photos/a.jpg=1")
+		r.scan()
+		r.run()
+		must(t, r.collections.Delete(r.t.Context(), "photos"))
+		settle()
+		if rows, err := r.previews.Read().SumPreviews(r.t.Context()); err != nil || len(rows) != 0 {
+			t.Errorf("a deleted collection has %v, %v", rows, err)
+		}
+	})
+}
+
+// Every worker has a maker of its own, and no more run at once than allowed.
+func TestWorkers(t *testing.T) {
+	bubble(t, func(r *rig) {
+		for i := range 20 {
+			r.write(fmt.Sprintf("photos/%02d.jpg=%d", i, i))
+		}
+		most := 0
+		r.onMake = func(context.Context, string) (string, error) {
+			r.set(func() { most = max(most, r.makers) })
+			time.Sleep(time.Second)
+			return "", nil
+		}
+		r.scan()
+		began := time.Now()
+		r.run()
+		for r.Status().State == preview.Making {
+			time.Sleep(100 * time.Millisecond)
+		}
+		if took := time.Since(began).Round(time.Second); most != 2 || took != 10*time.Second {
+			t.Errorf("%d makers took %s", most, took)
+		}
+	})
+}

@@ -385,3 +385,28 @@ func TestACloudMount(t *testing.T) {
 		r.wantChanges(r.scan(), catalog.Changes{New: 1, Moved: 1})
 	})
 }
+
+// Who makes the previews must not read while the scanner does.
+func TestQuiet(t *testing.T) {
+	test(t, func(r *rig) {
+		if !r.Quiet() {
+			t.Error("not quiet without anything to do")
+		}
+		r.write("a/x=one")
+		during := true
+		r.nas.onOpen = func(string) { during = r.Quiet() }
+		r.job = 57
+		r.scan()
+		if r.Quiet() {
+			t.Error("quiet although a file still has to be read after the job")
+		}
+		r.mu.Lock()
+		r.job = 0
+		r.mu.Unlock()
+		time.Sleep(waitFor)
+		settle()
+		if during || !r.Quiet() {
+			t.Errorf("quiet while it read: %v, and afterwards: %v", during, r.Quiet())
+		}
+	})
+}

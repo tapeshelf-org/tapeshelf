@@ -115,7 +115,7 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 	case events.ScanProgress, events.ScanDone:
 		s, err := a.app.Scan(ctx)
 		return toScanStatus(s), err
-	case events.CatalogBackedUp:
+	case events.CatalogBackedUp, events.PreviewsProgress:
 		s, err := a.app.Catalog(ctx)
 		return toCatalogStatus(s), err
 	}

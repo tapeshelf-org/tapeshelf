@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	previewing "github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
@@ -192,7 +193,7 @@ func TestNewPage(t *testing.T) {
 	}
 
 	d.months = append(d.months, app.PhotoMonth{Month: "2012-02", Tape: "T002", Files: 9, Previews: app.PreviewOnTape}, app.PhotoMonth{Month: "2012-01", Tape: "T002", Files: 3, Previews: app.PreviewOnTape}, app.PhotoMonth{Tape: "T002", Files: 1})
-	d.catalog.Previews = []app.PreviewUsage{{Collection: "trips", Bytes: 2e6}}
+	d.catalog.Previews = []previewing.Usage{{Collection: "trips", Bytes: 2e6}}
 	d.collection.Folders = append(d.collection.Folders, collection.Folder{Path: "/storage/more"})
 	vm = newPage(d, url.Values{"tape": {"none"}}, golden.Now)
 	if !strings.Contains(vm.Intro, "2012–2026 · 13 more only on tape") {

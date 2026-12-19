@@ -27,6 +27,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
@@ -48,8 +49,18 @@ type Options struct {
 	Versions app.Versions
 	// Drives finds the tape drives. nil means that there are none.
 	Drives drives.Source
+	// Previews makes the previews of photos. nil means that there are none.
+	Previews *Previews
 	// Simulator adds the pages for developers. nil leaves them out.
 	Simulator *simulator.Simulator
+}
+
+// Previews is what the previews need besides the rest of the application.
+type Previews struct {
+	Store *store.Previews // stays open when Run returns
+	// Check and New are those of preview.Tools, which run programs.
+	Check func(context.Context) error
+	New   func() preview.Maker
 }
 
 // Run serves until ctx ends, and returns when everything that it has started has
@@ -127,6 +138,14 @@ func Run(ctx context.Context, o Options) error {
 		<-checked // a scan would make the mounts look slower than they are
 		scanner.Run(ctx)
 	})()
+	if o.Previews != nil {
+		pictures := preview.NewService(preview.Config{
+			Log: log, Bus: bus, Store: st, Catalog: files, Previews: o.Previews.Store, Files: folders, Check: o.Previews.Check, NewMaker: o.Previews.New,
+			Workers: cfg.PreviewWorkers.Value, Busy: a.JobWithFiles, Quiet: scanner.Quiet,
+		})
+		a.UsePreviews(pictures)
+		defer runUntilReturn(ctx, pictures.Run)()
+	}
 	defer runUntilReturn(ctx, func(ctx context.Context) {
 		// In the background, because a share that does not answer takes a moment.
 		if err := a.FirstStorageCheck(ctx); err != nil && ctx.Err() == nil {

@@ -42,6 +42,9 @@ var notOnTapes = []string{
 	// A command can have a password in it. And a recovery must not run a command because a
 	// tape says so.
 	"UPDATE collections SET settings = json_remove(settings, '$.snapshot.pre_command') WHERE json_type(settings, '$.snapshot.pre_command') IS NOT NULL",
+	// Where photos were taken says where somebody lives, also on a tape with games. The
+	// photos themselves still say it, and after a recovery it is read from them again.
+	"UPDATE photo_details SET latitude = NULL, longitude = NULL, with_gps = 0 WHERE with_gps = 1",
 }
 
 // CopyForTape is CopyTo without what must not leave the house; see notOnTapes.

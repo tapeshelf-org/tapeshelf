@@ -281,6 +281,9 @@ func (c *Collections) change(ctx context.Context, id string, copyPlaces *[]strin
 					return err
 				}
 			}
+			if err := s.forgetPhotos(before, after); err != nil {
+				return err
+			}
 		}
 		result, err = s.view(after)
 		return err

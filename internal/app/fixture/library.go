@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -94,7 +95,7 @@ func (a *App) Catalog(context.Context) (app.CatalogStatus, error) {
 	}
 	for _, c := range a.home.collections {
 		if c.Kind == collection.Photos {
-			one := app.PreviewUsage{Collection: c.ID}
+			one := preview.Usage{Collection: c.ID}
 			if a.scenario != FreshInstall {
 				one.Bytes = 160_000_000
 			}

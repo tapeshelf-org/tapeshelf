@@ -19,6 +19,8 @@ func (c *Config) processFields() []field {
 		text("", "TAPESHELF_DATA_DIR", &c.DataDir, "/data", absolutePath),
 		text("", "TAPESHELF_STORAGE_DIR", &c.StorageDir, "/storage", absolutePath),
 		text("", "TAPESHELF_STAGING_DIR", &c.StagingDir, "/staging", absolutePath),
+		// Provisional until the measurements on the NAS; see the issue tapeshelf-2el.2.
+		number("", "TAPESHELF_PREVIEW_WORKERS", &c.PreviewWorkers, 2, 1, 16),
 		text("", "TAPESHELF_DRIVE_DEVICE", &c.DriveDevice, "", optional(driveDevice)),
 		toggle("", "TAPESHELF_DEV", &c.Dev, false),
 		toggle("", "TAPESHELF_DEMO", &c.Demo, false),

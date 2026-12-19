@@ -21,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
@@ -241,7 +242,7 @@ func TestPreviewsOfCollections(t *testing.T) {
 	}
 	games := collection.Collection{ID: "games"}
 	for name, tt := range map[string]struct {
-		used        []app.PreviewUsage
+		used        []preview.Usage
 		collections []collection.Collection
 		rows        []PreviewVM
 		total       string
@@ -250,7 +251,7 @@ func TestPreviewsOfCollections(t *testing.T) {
 		"nothing":     {nil, nil, nil, "", ""},
 		"no photos":   {nil, []collection.Collection{games}, nil, "", "The other collection"},
 		"not yet":     {nil, []collection.Collection{photos("a", "none")}, []PreviewVM{{"A", "/collections/a/photos", "256 px", "none, read from tape", "none yet"}}, "", ""},
-		"two of four": {[]app.PreviewUsage{{Collection: "a", Bytes: 2_000_000}, {Collection: "b", Bytes: 3_000_000}}, []collection.Collection{photos("a", "5y"), games, photos("b", "1y"), games}, []PreviewVM{{"A", "/collections/a/photos", "256 px", "last 5 years", "2.0 MB"}, {"B", "/collections/b/photos", "256 px", "last year", "3.0 MB"}}, "5.0 MB", "Other 2 collections"},
+		"two of four": {[]preview.Usage{{Collection: "a", Bytes: 2_000_000}, {Collection: "b", Bytes: 3_000_000}}, []collection.Collection{photos("a", "5y"), games, photos("b", "1y"), games}, []PreviewVM{{"A", "/collections/a/photos", "256 px", "last 5 years", "2.0 MB"}, {"B", "/collections/b/photos", "256 px", "last year", "3.0 MB"}}, "5.0 MB", "Other 2 collections"},
 	} {
 		status := app.CatalogStatus{Overview: catalog.Overview{}, File: "/data/catalog.db", Previews: tt.used}
 		vm := newCatalog(config.Settings{}, entry{}, status, tt.collections, golden.Now)

@@ -94,6 +94,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `blank_tapes.changed` | `{count}`, as in `GET /inventory/blank-tapes` (somebody has counted them, or one was formatted) |
 | `collection.updated` | `Collection`, as in `GET /collections` |
 | `scan.progress`, `scan.done` | `ScanStatus` |
+| `previews.progress` | `CatalogStatus`, when the work on the previews begins and ends, and at most once a second in between |
 | `problem.opened`, `problem.resolved` | `Problem` |
 | `trip.updated` | `Trip` (somebody has changed or packed it, or a tape on it has arrived; not for a proposal, which changes with its tapes) |
 | `catalog.backed_up` | `CatalogStatus` (a backup has ended, also one that failed) |
@@ -342,7 +343,8 @@ type CatalogStatus struct {
     SizeBytes int64 // of the database
     Collections, Items, Files, GoneFiles int // files on the NAS; files deleted from it or moved
     Backup   CatalogBackup
-    Previews []PreviewUsage // {collection, size_bytes}; null if it is not known, as in this version
+    Previews []PreviewUsage // {collection, size_bytes}; null if this instance makes none, as the demo
+    PreviewProgress *PreviewProgress // {state "idle|making", files, done, waits_for_job}; null like previews
 }
 type CatalogBackup struct {
     Dir string; Keep int     // from the settings

@@ -28,9 +28,10 @@ func TestProcessSettings(t *testing.T) {
 		listen, data, storage, staging Setting[string]
 		dev, demo                      Setting[bool]
 		devDrive, hosts, drive         Setting[string]
+		previews                       Setting[int]
 	}
 	get := func(c *Config) values {
-		return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev, c.Demo, c.DevDriveDir, c.Hosts, c.DriveDevice}
+		return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev, c.Demo, c.DevDriveDir, c.Hosts, c.DriveDevice, c.PreviewWorkers}
 	}
 
 	want := values{
@@ -43,6 +44,7 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"/data/dev-drive", FromDefault, "TAPESHELF_DEV_DRIVE_DIR"},
 		Setting[string]{"", FromDefault, "TAPESHELF_HOSTS"},
 		Setting[string]{"", FromDefault, "TAPESHELF_DRIVE_DEVICE"},
+		Setting[int]{2, FromDefault, "TAPESHELF_PREVIEW_WORKERS"},
 	}
 	if got := get(mustParse(t, "PATH=/bin", "TAPESHELF_LISTEN=", "TAPESHELF_DEV= ")); got != want {
 		t.Errorf("defaults = %+v\nwant %+v", got, want)
@@ -58,10 +60,11 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"/srv/data/dev-drive", FromDefault, "TAPESHELF_DEV_DRIVE_DIR"},
 		Setting[string]{"nas.example.org,tapes", FromEnv, "TAPESHELF_HOSTS"},
 		Setting[string]{"/dev/sg1", FromEnv, "TAPESHELF_DRIVE_DEVICE"},
+		Setting[int]{4, FromEnv, "TAPESHELF_PREVIEW_WORKERS"},
 	}
 	got := get(mustParse(t, "TAPESHELF_LISTEN=127.0.0.1:9000", "TAPESHELF_DATA_DIR=/srv/data/",
 		"TAPESHELF_STORAGE_DIR=/mnt/nas", "TAPESHELF_STAGING_DIR=/srv/staging", "TAPESHELF_DEV=1",
-		"TAPESHELF_DEMO=1", "TAPESHELF_HOSTS=NAS.example.org, tapes", "TAPESHELF_DRIVE_DEVICE=/dev/sg1"))
+		"TAPESHELF_DEMO=1", "TAPESHELF_HOSTS=NAS.example.org, tapes", "TAPESHELF_DRIVE_DEVICE=/dev/sg1", "TAPESHELF_PREVIEW_WORKERS=4"))
 	if got != want {
 		t.Errorf("from the environment = %+v\nwant %+v", got, want)
 	}
@@ -341,6 +344,7 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_STORAGE_DIR", "hunter2"},
 		{"TAPESHELF_STAGING_DIR", "hunter2"},
 		{"TAPESHELF_DRIVE_DEVICE", "hunter2"},
+		{"TAPESHELF_PREVIEW_WORKERS", "0"},
 		{"TAPESHELF_DRIVE_DEVICE", "auto,hunter2"},
 		{"TAPESHELF_DEV", "hunter2"},
 		{"TAPESHELF_DEMO", "hunter2"},

@@ -37,6 +37,8 @@ var inCopies = map[string]string{
 	"search": searchIndex, "search_data": searchIndex, "search_idx": searchIndex, "search_docsize": searchIndex, "search_config": searchIndex,
 	"search_progress": searchIndex,
 
+	"photo_details": "reading them again takes hours, and is impossible for photos that are only on tape",
+
 	"places": "they say where the tapes are, which matters most when the catalog of a burned house is recovered",
 	"trips":  "a tape on the way is neither here nor there", "trip_tapes": "a tape on the way is neither here nor there",
 	"copy_places": "they belong to the collections",
@@ -138,15 +140,17 @@ func TestCopyForTape(t *testing.T) {
 		"INSERT INTO tokens VALUES ('tok_1', 'SECRET-TOKEN', 'admin', CAST('HASH' AS BLOB), 1, 1)",
 		`INSERT INTO collections (slug, name, kind, label_name, created_at, settings)
 			VALUES ('docs', 'Docs', 'snapshot', 'Docs', 1, '{"snapshot":{"every_months":3,"pre_command":"dump --password=SECRET-COMMAND"}}')`,
+		"INSERT INTO photo_details (content_id, version, taken, taken_from, latitude, longitude, with_gps) SELECT min(id), 1, 1, 0, 50.5, 19.5, 1 FROM contents",
 	} {
 		if _, err := s.writer.ExecContext(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for name, test := range map[string]struct {
-		copy    func(context.Context, string) error
-		secrets int
-	}{"backup": {s.CopyTo, 3}, "tape": {s.CopyForTape, 0}} {
+		copy     func(context.Context, string) error
+		secrets  int
+		position string
+	}{"backup": {s.CopyTo, 3, "50.5"}, "tape": {s.CopyForTape, 0, "none"}} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, FileName)
 		if err := test.copy(t.Context(), path); err != nil {
@@ -165,6 +169,7 @@ func TestCopyForTape(t *testing.T) {
 			"SELECT value FROM settings WHERE key = 'numbering.digits'":                   "4",
 			"SELECT settings ->> '$.snapshot.every_months' FROM collections WHERE id = 2": "3",
 			"SELECT settings FROM collections WHERE id = 1":                               "{}",
+			"SELECT ifnull(latitude, 'none') FROM photo_details":                          test.position,
 		} {
 			if got := query[string](t, copied.readers, q); got != want {
 				t.Errorf("%s: %s = %q, want %q", name, q, got, want)

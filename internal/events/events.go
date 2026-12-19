@@ -31,12 +31,15 @@ type (
 	// CollectionUpdated carries the slug of the collection.
 	CollectionUpdated struct{ Collection string }
 	// ScanProgress is published through a Progress, at most once a second.
-	ScanProgress    struct{}
-	ScanDone        struct{}
-	ProblemOpened   struct{ Problem int64 }
-	ProblemResolved struct{ Problem int64 }
-	TripUpdated     struct{ Trip int64 }
-	CatalogBackedUp struct{}
+	ScanProgress struct{}
+	ScanDone     struct{}
+	// PreviewsProgress says how far the previews are, when the work on them begins and
+	// ends, and through a Progress in between.
+	PreviewsProgress struct{}
+	ProblemOpened    struct{ Problem int64 }
+	ProblemResolved  struct{ Problem int64 }
+	TripUpdated      struct{ Trip int64 }
+	CatalogBackedUp  struct{}
 	// SetupUpdated means that something changed that the setup shows: a check of the
 	// storage, the order of the first archive, or the list of what is left to do.
 	SetupUpdated struct{}
@@ -53,6 +56,7 @@ func (BlankTapesChanged) Name() string  { return "blank_tapes.changed" }
 func (CollectionUpdated) Name() string  { return "collection.updated" }
 func (ScanProgress) Name() string       { return "scan.progress" }
 func (ScanDone) Name() string           { return "scan.done" }
+func (PreviewsProgress) Name() string   { return "previews.progress" }
 func (ProblemOpened) Name() string      { return "problem.opened" }
 func (ProblemResolved) Name() string    { return "problem.resolved" }
 func (TripUpdated) Name() string        { return "trip.updated" }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 )
 
 // CatalogStatus is the catalog as a whole in JSON.
@@ -16,8 +17,17 @@ type CatalogStatus struct {
 	Files       int64         `json:"files"`
 	GoneFiles   int64         `json:"gone_files"`
 	Backup      CatalogBackup `json:"backup"`
-	// Previews is null as long as there are no previews in tapeshelf.
-	Previews []PreviewUsage `json:"previews"`
+	// Previews and PreviewProgress are null if this instance makes no previews.
+	Previews        []PreviewUsage   `json:"previews"`
+	PreviewProgress *PreviewProgress `json:"preview_progress"`
+}
+
+// PreviewProgress is how far the previews of all collections are.
+type PreviewProgress struct {
+	State       preview.State `json:"state"`
+	Files       int64         `json:"files"`
+	Done        int64         `json:"done"`
+	WaitsForJob *int64        `json:"waits_for_job"`
 }
 
 // CatalogBackup says how the backups of the catalog are.
@@ -59,7 +69,13 @@ func toCatalogStatus(s app.CatalogStatus) CatalogStatus {
 		status.Backup.Files = each(b.Files, func(f backup.File) BackupFile { return BackupFile{f.Name, f.Size, f.MadeAt.UTC()} })
 	}
 	if s.Previews != nil {
-		status.Previews = each(s.Previews, func(p app.PreviewUsage) PreviewUsage { return PreviewUsage{p.Collection, p.Bytes} })
+		status.Previews = each(s.Previews, func(p preview.Usage) PreviewUsage { return PreviewUsage{p.Collection, p.Bytes} })
+	}
+	if p := s.PreviewProgress; p != nil {
+		status.PreviewProgress = &PreviewProgress{State: p.State, Files: p.Files, Done: p.Done}
+		if p.WaitsForJob != 0 {
+			status.PreviewProgress.WaitsForJob = &p.WaitsForJob
+		}
 	}
 	return status
 }

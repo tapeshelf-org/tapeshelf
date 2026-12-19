@@ -2,6 +2,8 @@
 
 Four runs with the real tape drive answer the questions on which the design depends (risks 1 to 4 in `docs/implementation-plan.md`). The commands are in `tapeshelf lab`. This page says what to prepare, what to type and what to send back. `tapeshelf lab <command> --help` says more about each command.
 
+One more command, `lab previews`, needs no drive; see "Previews, without the drive".
+
 The commands are a tool for these runs only. When the results are in, `internal/lab` and this page can be deleted.
 
 ## What you need
@@ -131,6 +133,22 @@ The same steps each time:
 Cut C writes for about 3 hours and then asks for the cut. Start it in the evening, cut the power before you go to bed, and let `verify` run during the night.
 
 Every line of the log is on the disk of the NAS before the step that it describes begins. So after a cut the log can say more than the tape has, but never less. The order of the lines comes from their numbers, not from the clock, which may be wrong after a restart.
+
+## Previews, without the drive
+
+This is risk 6 in `docs/implementation-plan.md` and the issue 2el.2. It needs the NAS, a folder with about 1,000 RAW files and 100 videos, and no drive. The folder is only read. Run it while nothing else uses the disk:
+
+```bash
+lab previews --source /storage/photos --sizes 256 --workers 1,2,4
+lab previews --source /storage/photos --sizes 96,400 --workers 2
+```
+
+| Question | Number |
+| --- | --- |
+| How long does the library take? | `files_per_second` of each `type`, and `found` |
+| What is the best number for `TAPESHELF_PREVIEW_WORKERS`? | the same type with another `workers`; stop where it hardly gets faster |
+| How much memory does it take? | `largest_program_bytes`, times the number of workers |
+| How large are the previews? | `preview_bytes`, for the estimates in `internal/collection` |
 
 ## Send back
 

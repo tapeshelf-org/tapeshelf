@@ -117,6 +117,7 @@ type Scanner struct {
 	next     *Options // a scan that follows the one that runs
 	stopped  error    // why the scan that runs has to end
 	stop     context.CancelCauseFunc
+	quiet    bool // every file that can be read has been read since the last scan
 	progress *events.Progress
 }
 
@@ -246,6 +247,14 @@ func (s *Scanner) Start(ctx context.Context, o Options) (Status, error) {
 	return s.Status(ctx)
 }
 
+// Quiet says whether the scanner needs no disk: no scan runs, and the files that nobody
+// has read yet are read, as far as possible. Who makes the previews waits for it.
+func (s *Scanner) Quiet() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.quiet
+}
+
 // Cancel ends the scan that runs, which can take a moment. What it has recorded
 // stays. It does nothing if none runs.
 func (s *Scanner) Cancel(ctx context.Context) (Status, error) {
@@ -290,7 +299,7 @@ func (s *Scanner) begin(o Options) {
 		State: Walking, StartedAt: &now, Unread: s.status.Unread,
 		Report: Report{Expected: expected, Problems: []Problem{}},
 	}
-	s.options, s.last, s.stopped = o, now, nil
+	s.options, s.last, s.stopped, s.quiet = o, now, nil, false
 	s.Bus.Publish(events.ScanProgress{})
 	s.progress = events.NewProgress(s.Bus, events.ScanProgress{})
 }
@@ -337,6 +346,9 @@ func (s *Scanner) Run(ctx context.Context) {
 			if err := s.readRest(between); err != nil && between.Err() == nil {
 				s.Log.ErrorContext(ctx, "cannot read the files that are new", "err", err)
 			}
+			s.mu.Lock()
+			s.quiet = between.Err() == nil && s.status.State == Idle
+			s.mu.Unlock()
 		}()
 		more := schedule.Wait(ctx, s.wake, func(now time.Time) time.Time { return s.due(ctx, now) })
 		stop()

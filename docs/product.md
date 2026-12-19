@@ -362,7 +362,34 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - How long previews stay in tapeshelf is set per collection: all, last 10/5/1 years, or none. Older previews are read back from tape on demand (about 10 s). The years are whole ones: in 2026, the last 10 years begin with January 2016. A preview stays until a tape has it.
 - Previews are stored in a separate `/data/previews.db` and on each tape; they can be deleted from tapeshelf without touching tapes.
 - RAW files (e.g. NEF): use the embedded JPEG. Videos: one frame.
-- Saving GPS location is off by default.
+- Saving GPS location is off by default. When it is switched off later, the positions that are stored are deleted at once.
+
+**When previews are made.** After each scan, in the background, for the photos and videos of Photos collections whose checksum is known. Nothing is made for other kinds. A collection that becomes another kind loses its previews and details.
+
+- A job that uses files of the NAS, the scanner and the measurement of a folder come first. The previews stop within about two seconds, also in the middle of a file, and go on when the disk is free. After a restart they go on where they were.
+- `TAPESHELF_PREVIEW_WORKERS` says how many are made at the same time. The programs run with the lowest priority.
+- The type of a file comes from its name. Photos: JPEG, PNG, GIF, WebP, TIFF, HEIC and AVIF. RAW: the formats of the usual cameras, such as NEF, CR2, CR3, ARW, DNG, RAF and ORF. Videos: MP4, MOV, M4V, 3GP, AVI, MKV, WebM, MTS, MPEG and WMV. Files that begin with `._` are none, because a Mac leaves them next to the real ones.
+- Files on a cloud mount get no previews, because reading them takes long and can cost money.
+- A file that cannot be read costs only its own preview. The reason is noted, and the file is not tried again until it changes, the size of the previews changes, or a new version of tapeshelf makes previews in another way. A share that does not answer is not the fault of the file: the next scan tries again.
+- The same photo twice in a collection is read once. If another Photos collection has it with the same size of previews, its preview is copied.
+- **Another size** makes all previews again, as after a scan. The old one of each photo stays until the new one is there. Photos that are gone from the NAS keep the old size.
+- `previews.db` can be deleted while tapeshelf is stopped. Everything is made again from the files on the NAS. A damaged one is replaced by itself. It is in no backup of the catalog.
+
+**The date of a photo** decides its month. tapeshelf takes the first of these that can be true:
+
+| Photo | Video |
+| --- | --- |
+| when it was taken (`DateTimeOriginal`) | the date with a time zone that phones write (`CreationDate`) |
+| when it was digitised (`CreateDate`) | when it was taken (`DateTimeOriginal`) |
+| the date in IPTC or XMP (`DateCreated`) | when it was recorded (`CreateDate`), which videos have in UTC |
+| the modification time of the file | the modification time of the file |
+
+- The date is what a clock on the wall showed where the photo was taken. So a photo from New Year's Eve in New York is in December, wherever the NAS is. The time zone is kept beside it if the file has one, and nothing is converted.
+- Only times in UTC, and modification times, are converted to the time zone of the container. Set it with `TZ`. Some cameras write the local time into a video and call it UTC; nobody can tell, so such a video can be some hours off.
+- These dates cannot be true: zeros and other days that do not exist, a date more than a day in the future, one before 1826, and the first second of 1904, 1970, 1980 or 2000, where a clock begins that was never set.
+- A date from the modification time is marked as such, because copying a file can change it.
+
+Photos collections also keep the camera and the length of videos. Positions are not even read unless saving them is allowed.
 
 ## Labels
 
@@ -425,6 +452,7 @@ All environment variables:
 | `TAPESHELF_DATA_DIR` | `/data` | the catalog and the previews; the directory must exist |
 | `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
 | `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |
+| `TAPESHELF_PREVIEW_WORKERS` | `2` | how many previews are made at the same time, 1 to 16; see "Photos and previews". The default is provisional too |
 | `TAPESHELF_LISTEN` | `:8420` | address of the web server |
 | `TAPESHELF_BASE_URL` | none | address under which you open tapeshelf, for the QR codes on labels, e.g. `https://tapes.example.org`; see "Labels" |
 | `TAPESHELF_HOSTS` | none | names under which tapeshelf is opened without sign-in, separated by commas, e.g. `nas.example.org`. IP addresses, names without a dot and private endings such as `.lan` and `.local` always work |

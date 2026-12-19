@@ -1,6 +1,7 @@
 // Package lab has the commands `tapeshelf lab`. They measure on a real tape
 // drive what docs/implementation-plan.md lists as risks 1 to 4, before the
-// application is built on top of it. docs/hardware-runs.md says which question
+// application is built on top of it, and without a drive how fast previews are made
+// (risk 6). docs/hardware-runs.md says which question
 // each number answers.
 //
 // This is a tool for a few evenings, and the whole package goes when the results
@@ -83,6 +84,7 @@ func commands() []command {
 		{"powercut write", "write until you cut the power, and log every step", powercutWriteHelp, (*lab).powercutWrite},
 		{"powercut verify", "find out what survived the power cut", powercutVerifyHelp, (*lab).powercutVerify},
 		{"sgio", "read the state of the drive while LTFS writes", sgioHelp, (*lab).sgio},
+		{"previews", "measure how fast previews of photos are made; needs no drive", previewsHelp, (*lab).previews},
 	}
 }
 

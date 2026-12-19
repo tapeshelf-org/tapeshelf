@@ -271,6 +271,19 @@ type PastVersion struct {
 	ContentID int64
 }
 
+type PhotoDetail struct {
+	ContentID  int64
+	Version    int64
+	Taken      int64
+	TakenFrom  int64
+	UtcOffset  *int64
+	Camera     string
+	DurationMs *int64
+	Latitude   *float64
+	Longitude  *float64
+	WithGps    int64
+}
+
 type Place struct {
 	ID         int64
 	Slug       string

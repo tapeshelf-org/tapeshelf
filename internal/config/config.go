@@ -28,6 +28,8 @@ type Config struct {
 	StorageDir Setting[string]
 	// StagingDir has room for data on its way to a tape.
 	StagingDir Setting[string]
+	// PreviewWorkers is how many previews are made at the same time.
+	PreviewWorkers Setting[int]
 	// DriveDevice is the SCSI generic device of the tape drive, AnyDrive, or empty,
 	// which means that no real drive is touched. It is not used with Dev or Demo.
 	DriveDevice Setting[string]

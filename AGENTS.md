@@ -28,7 +28,7 @@ The package map, conventions, forbidden list and anti-patterns are only in this 
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check, and `zstd` and `sqlite3`, because a test follows the README of a tape. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check, and `zstd` and `sqlite3`, because a test follows the README of a tape. The tests of the previews need `exiftool`, `vipsthumbnail` and `ffmpeg`: `brew install exiftool vips ffmpeg` on macOS, `apt install libimage-exiftool-perl libvips-tools ffmpeg` on Debian. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
@@ -185,6 +185,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/collection/archiving` | the job kind `write`, which puts what waits on a tape. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
+| `internal/preview` | previews and details of the photos and videos in Photos collections, through `exiftool`, `vipsthumbnail` and `ffmpeg`; `previewtest/` makes small photos for tests, and programs that misbehave. See "Previews" |
 | `internal/setup` | what the setup and the first day have to remember: the list of what is left to do, and whether a test message got through |
 | `internal/slug` | makes the ids of collections and places from their names |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
@@ -221,7 +222,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | Path | Will contain |
 | --- | --- |
 | `internal/catalog` | also rebuild |
-| `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/notify` | also quiet hours and the weekly summary |
 | `test/` | `vm/` (mhvtl) |
 
@@ -237,7 +237,7 @@ web, api  →  app  →  domains  →  settings  →  store
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
 - `pipeline` is a domain that may import only `tape` and `config`, because it must not know about jobs or the catalog.
 - `app/fixture` may be imported only by `web/demo`, by tools and by tests, so sample data never gets into the real application. Only `server`, tools and tests import `web/demo`.
-- `lab` is outside too. It uses `tape` and its subpackages, and only `cmd/tapeshelf` imports it.
+- `lab` is outside too. It uses `tape` and its subpackages and `preview`, and only `cmd/tapeshelf` imports it.
 - Only `store` touches SQL. Rows from `store/gen` stay in `store`, `settings` and the domains.
 - `server` wires everything together, so it may import every package except `lab` and `store/gen`. Only `cmd/tapeshelf` and the packages under `test/` import it.
 - `cmd/tapeshelf` may import any package. Nothing imports it.
@@ -553,6 +553,11 @@ The catalog is the SQLite file `catalog.db` in the data directory. `store.Open` 
 
 The reasons for the connection settings are in `openPool` in `internal/store/store.go`.
 
+**`previews.db` is a second database.** `store.OpenPreviews` opens it, and `*store.Previews` has `Read` and `WriteTx` like the store. It is in `internal/store` too, and not in `internal/preview`, so that "only `store` touches SQL" has no exception, and both share the code for connections, migrations and damaged files. Its migrations are in `internal/store/previews/migrations`, its queries in `internal/store/previews/queries`, and the generated code in `store/gen/previews`; the rules below are the same.
+
+- It has nothing that cannot be made or loaded again. So it is in no backup, a commit is not synced to disk, and a damaged file is replaced.
+- It knows a photo by its SHA-256 and the id of the collection, and the catalog does not know it at all. No transaction covers both. What the catalog does not have any more is deleted from it after the next scan.
+
 ### Add a migration
 
 1. Create the file with the current UTC time in its name. Take the time from the command; do not make one up.
@@ -604,6 +609,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `files` | a path, with its current version |
 | `past_versions` | an earlier version that a tape has |
 | `contents` | a SHA-256 in a collection |
+| `photo_details` | the date, camera, length and position of a photo or video |
 | `packs`, `pack_members` | a tar file, and a content in it with its offset |
 | `tape_files` | what lies in one place on a tape: a pack, a content, or a part of one |
 | `dir_tapes` | how much of a directory is on a tape |
@@ -621,6 +627,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 - **Totals are stored and cannot drift.** Triggers write every difference to `total_changes`, and `store.WriteTx` adds it to all directories above before it commits. Never write to a total yourself.
 - **What waits is defined once: the generated column `items.state`.** 0 waits for a tape, 1 is kept for later, 2 is completely on tape, 3 has no file on the NAS. The counters (`waiting_*` and `later_*` of items and directories), the plan, the lists and the changes all follow from it, and `TestEverythingAgreesOnWhatWaits` compares them. "Unsaved" is something else: what no tape has, whatever was chosen. For one file, `catalog.Facts.TapeStatus` is the only place that says `waiting` or `later`.
 - **Only `catalog.Tx.Choose` changes the choice of items that exist.** It takes a whole folder in a few statements, because a trigger would have to add up the totals for each item. `catalog.Tx.IfChosen` says what it would give in a transaction that only reads. Measured with `make test-scale`: 3 to 5 seconds for a million items, in which nobody else can write, and a few milliseconds to foretell it and to read a page of `catalog.Tx.ItemsIn`. A filter by name goes through all items below, about a second for a million.
+- **Photo details belong to a content**, in `photo_details`. Only Photos collections have them: `collection.change` deletes them when the kind changes, and the positions when `save_gps` is switched off. `Store.CopyTo` leaves positions out of the copy for a tape.
 - **Not every file has a "last seen".** A scan without changes writes nothing for a file. Whoever is present was seen at `Source.ScannedAt` or later.
 
 ### Tape registry
@@ -773,6 +780,19 @@ err = folder.Check(ctx)
 - **A folder without any file** is judged in `internal/scan/emptied.go`, and only there. `catalog.Unsaved` says what no tape has, also of items that are kept for later, because they would be lost as well.
 - **The disk belongs to jobs.** The scanner asks `App.JobWithFiles` every two seconds, so a job need not tell it anything.
 - **Never record what a long walk has found without `Batch.Belongs`.** The user can change the folders of a collection meanwhile. It also gives new files their items.
+
+### Previews
+
+`server.Run` creates one `preview.Service`. `preview.Tools` runs the programs for one file, and the service decides for which. `docs/product.md`, "Photos and previews", has the rules.
+
+- **The files are of unknown origin.** `start` in `internal/preview/run.go` is the only place that starts a program: with a timeout, a process group that is killed as a whole, a limit for the output, and an environment of its own. On Linux, `prlimit` also limits the memory to 2 GiB and forbids writing files, and the programs have the lowest priority for processor and disk.
+- **A program gets the opened file, never a name that it could interpret.** `vipsthumbnail` reads standard input and `ffmpeg` a file descriptor, with a list of allowed formats, so that a playlist cannot name another file. Only `exiftool` gets a path, always an absolute one.
+- **`exiftool` stays open.** In a container with one processor, a file takes 3 ms that way, and 73 ms with a process of its own; `vipsthumbnail` takes 67 ms and `ffmpeg` 88 ms. After any trouble, and after 1,000 files, there is a new process. A file that ends the process is tried once more in a fresh one, so it costs only itself.
+- **Use only options that Debian 13 has.** Homebrew has newer versions. `--output-profile` of vips is an example that fails there.
+- **The disk belongs to others.** The service asks `App.JobWithFiles`, `Scanner.Quiet` and `Folders.Measuring` every two seconds, like the scanner.
+- **If previews or details are made in another way, raise `preview.Version`.** Then everything is made again.
+- `GET /api/v1/catalog` has the progress, and `events.PreviewsProgress` says when it changes. `test/e2e` and demo mode run without this service: `Options.Previews` is nil.
+- Tests call `previewtest.Need(t)` before they use the real programs, so a missing one fails with a sentence that says how to install it. `previewtest.Script` writes a program that crashes, hangs or prints garbage.
 
 ### Lists and search
 
