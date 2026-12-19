@@ -350,6 +350,9 @@ func (p *Page) Setup(title string, step layout.SetupStep) layout.SetupVM {
 	return layout.SetupVM{Title: title, Step: step, Stream: layout.Stream{URL: routes.Events(p.shown...), After: p.after}}
 }
 
+// Recovery is Setup for the recovery of the catalog, which has the same frame and no steps.
+func (p *Page) Recovery(title string) layout.SetupVM { return p.Setup(title, 0) }
+
 // Fail answers with a page that says why there is no other one: nothing has the
 // address, or app returned an error for something that the page cannot do without. Call
 // it in place of Shell. The menu is there, but no stream, because nothing on this

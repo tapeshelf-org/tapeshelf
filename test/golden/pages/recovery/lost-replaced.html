@@ -1,0 +1,93 @@
+<section id="recovery-lost-T001" class="stack recovery-lost" aria-label="Mark a tape as lost or damaged">
+  <div class="box box--info">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>T001 was replaced</h2>
+        <p>T012 has everything that was on it.</p>
+      </div>
+      <div class="row">
+        <a class="btn" href="/tapes?tape=T012">See the new tape</a>
+      </div>
+    </div>
+  </div>
+  <div class="box box--ok">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>Without T001, you still have everything that is on it: 12,903 files.</h2>
+        <p>On your NAS: 12,894 files. Only on another tape: 9 files.</p>
+      </div>
+    </div>
+  </div>
+  <div class="two two--32">
+    <div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Do you know more about T001?</h2>
+            <span class="caption">PS5 Vol. 1 · 1.46 TB · last seen at Home</span>
+          </div>
+        </div>&#32;
+        <fieldset class="recovery-reasons">
+          <legend class="visually-hidden">Do you know more about T001?</legend>&#32;
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="destroyed" checked>
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Destroyed or thrown away</span>&#32;
+              <span class="choice-note">It will never come back. It stays in the catalog as history.</span>
+            </span>
+          </label>
+        </fieldset>
+      </div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Where its 12,903 files still are</h2>
+          </div>
+        </div>
+        <ul class="rows">
+          <li>
+            <div class="grow">
+              <b>Your NAS</b>
+              <p>With the same content as on T001, as of the scan on Dec 18, 21:21.</p>
+            </div>
+            <b class="recovery-amount text-ok">12,894 files</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>T101, copy 2 at Family house</b>
+              <p>The NAS does not have them any more. All of this tape was read back on Oct 11.</p>
+            </div>
+            <b class="recovery-amount text-ok">9 files</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Nowhere else</b>
+              <p>Every file also exists somewhere else.</p>
+            </div>
+            <b class="recovery-amount muted">none</b>
+          </li>
+        </ul>
+      </div>
+    </div>
+    <aside>
+      <div class="recovery-do recovery-for-destroyed">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T001 as destroyed. It does not count as a copy any more, and restores do not ask for it.</li>
+            <li>Keep T001 and its files in the catalog as history. The number is never used again.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T001:post:/tapes/T001/lost:destroyed-alone" class="btn btn--primary btn--44" hx-action="/tapes/T001/lost" hx-method="post" hx-target="#recovery-lost-T001" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;}" hx-confirm="Mark T001 as destroyed? Nothing can undo this.">Mark as destroyed</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this.</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>

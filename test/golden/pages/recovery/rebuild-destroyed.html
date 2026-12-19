@@ -1,0 +1,72 @@
+<section id="recovery-rebuild-T005" class="stack" aria-label="Rebuild a damaged tape">
+  <div class="box box--info">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>T005 is marked as destroyed</h2>
+        <p>It stays in the catalog as history. Nothing can bring it back.</p>
+      </div>
+      <div class="row">
+        <a class="btn" href="/tapes/T005/lost">What happened to it</a>
+      </div>
+    </div>
+  </div>
+  <div class="two">
+    <div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Where the 24,310 files come from</h2>
+            <span class="caption">closest first</span>
+          </div>
+        </div>
+        <ul class="rows">
+          <li>
+            <span class="recovery-number">1</span>
+            <div class="grow">
+              <b>Your NAS</b>
+              <p>With the same content as on T005, as of the last scan.</p>
+            </div>
+            <b class="recovery-amount text-ok">24,201 files</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Gone</b>
+              <p>No tape and no folder has them any more. They stay in the catalog as lost.</p>
+              <a class="small" href="/tapes/T005/lost/files">See the 109 files</a>
+            </div>
+            <b class="recovery-amount text-bad">109 files · 3.1 GB</b>
+          </li>
+        </ul>&#32;
+        <div class="heading">
+          <div class="heading-text">
+            <h2>New tape</h2>
+          </div>
+        </div>
+        <dl class="kv">
+          <dt>Label</dt>
+          <dd>Photos Vol. 2</dd>
+          <dt>New number</dt>
+          <dd>
+            <code>T012</code>
+            , the next free one · replaces T005
+          </dd>&#32;
+          <dt>T005</dt>
+          <dd>stays in the catalog as history</dd>
+        </dl>
+        <div class="row">
+          <button type="button" id="recovery-rebuild-T005:post:/tapes/T005/rebuild:false" class="btn btn--primary btn--44" hx-action="/tapes/T005/rebuild" hx-method="post" hx-target="#recovery-rebuild-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;wait_for_copy&#34;:&#34;false&#34;}">Rebuild now</button>
+        </div>
+      </div>
+    </div>
+    <aside>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Afterwards</h2>
+          </div>
+        </div>
+        <p>The new tape gets its own /_tapeshelf/ folder and a fresh copy of the catalog. The volume keeps its name, Photos Vol. 2, and only the number of its tape changes.</p>
+      </div>
+    </aside>
+  </div>
+</section>

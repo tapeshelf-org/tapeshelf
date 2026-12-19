@@ -656,13 +656,18 @@ func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 // newGone has the same words as the page behind the code on the case.
 func newGone(t library.Tape) NoticeVM {
 	n := NoticeVM{Kind: ui.BoxInfo, Title: copy.TapeGoneTitle}
+	rebuild := ui.Link{Label: copy.LostRebuild, Href: routes.TapeRebuild(t.ID)}
 	switch t.Condition {
 	case library.Lost:
 		n.Kind, n.Text = ui.BoxWarn, copy.CaseLost
+		n.Links = []ui.Link{{Label: copy.TapeMarkFound, Href: routes.TapeLost(t.ID)}, rebuild}
 	case library.Damaged:
-		n.Kind, n.Text = ui.BoxWarn, copy.CaseDamaged
+		n.Kind, n.Text, n.Links = ui.BoxWarn, copy.CaseDamaged, []ui.Link{rebuild}
 	case library.Destroyed:
 		n.Text = copy.CaseDestroyed
+		if t.ReplacedBy == "" {
+			n.Links = []ui.Link{rebuild}
+		}
 	case library.Replaced:
 		n.Text = copy.CaseReplaced(t.ReplacedBy)
 		if t.ReplacedBy != "" {

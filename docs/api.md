@@ -533,8 +533,8 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | POST `/tapes/{id}/check` | read-back check | → Job | Q | Check now |
 | POST `/tapes/{id}/copy` | one extra copy | `{place}` → Job | Q | Copy just this tape |
 | GET `/tapes/{id}/recovery-plan` | where each file still exists | → `RecoveryPlan` | R | TapeLost, Rebuild |
-| POST `/tapes/{id}/lost` | mark lost, damaged or destroyed | `{reason, rebuild: bool}` → `{tape, job?}` | M | Mark lost and rebuild, Only mark as lost |
-| POST `/tapes/{id}/found` | undo "lost" | none | M | TapeLost |
+| POST `/tapes/{id}/lost` | mark lost, damaged or destroyed | `{reason?: lost\|damaged\|destroyed}` → `Tape` | M | Mark lost and rebuild, Only mark as lost |
+| POST `/tapes/{id}/found` | undo "lost" | none → `Tape` | M | TapeLost · I found T005 |
 | POST `/tapes/{id}/rebuild` | rebuild the volume | `{wait_for_copy: bool}` → Job | Q | Rebuild now, Wait for T101; Problems · Rebuild the tape |
 | POST `/tapes/{id}/retire` | after migration; `later` marks the tape the next time it is in the drive | `{disposition: keep\|later\|discard}` | M | MigrateVerify · Mark later |
 
@@ -542,6 +542,8 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 - **`state`** is explained in `docs/product.md`, "States of a tape". `check_due` hides whether the tape is open or full.
 - **`place`** is the id of a place. Only a tape that does not exist any more can have none, so `""` is refused. A change of the place means that the tape is there now, as with `/tapes/{id}/arrive`; "Places and trips" has the rules. To send the place that the tape has already changes nothing.
 - **`trip`** is the trip on which the tape is on the way, or `null`. `place` is where it was last seen until somebody confirms its arrival.
+- **`recovery-plan`** works for every tape, also for one that counts: then it says what would be lost with it. Each file on the tape is in exactly one of `on_nas`, `on_tapes` and `nowhere`. It looks at every file, so ask for it once and not in a loop.
+- **`lost`** only records what happened, and never queues a job. "Mark lost and rebuild" records it and opens the plan, from which `/tapes/{id}/rebuild` starts the job. It is refused while a job needs the tape. "Damaged" is undone by a check without errors, not by `found`.
 - **`written_at`** is the last time, and `null` while the tape has no files. `last_check_at` is `null` until the whole tape was read back once more after it was written. `next_check_at` is `null` for a tape that does not count any more.
 
 ### Places and trips
@@ -676,6 +678,8 @@ A question about the tape in the drive (`erase`) belongs to exactly that cartrid
 | POST `/recovery/read-tape` | read the catalog from the inserted tape | → Job (`catalog_rebuild`) | A | I inserted T008 |
 | POST `/recovery/skip-tape` | carry on without a tape | `{tape}` | A | Skip, T008 is not here |
 | POST `/recovery/start-fresh` | abandon recovery | `{confirm: "FRESH"}` | A | Start fresh instead |
+
+`/recovery` does not exist yet. `app.CatalogRecovery` has what the page shows, and the sample data fills it in: the newest copy of the catalog that was read, the tapes that it knows and whether each may be newer, and what is in the drive. `read-tape` reads whatever tape is in the drive, also if the page asks for another one.
 
 `POST /catalog/backup` answers at once, with `running` true. There is no Job, because a job belongs to a drive. `catalog.backed_up` is sent when a backup has ended, **also when it has failed**: then `failed_at` and `problem` say so, and `last_at` stays. Without the event stream, ask for `GET /catalog` until `running` is false. A request during a backup adds one more after it, because the running one may lack the last changes. A backup folder that does not work is never an error of these two requests.
 

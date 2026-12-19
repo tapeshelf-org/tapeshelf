@@ -1,0 +1,217 @@
+package recovery
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Catalog is the whole page. Everything on it that changes is a fragment.
+templ Catalog(vm CatalogVM) {
+	@layout.LiveRecoveryShell(vm.Shell) {
+		<div class="stack stack--tight recovery-intro">
+			<h1>{ copy.Recovery }</h1>
+			<p class="soft">{ copy.RecoverySub }</p>
+		</div>
+		if vm.Example {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+				<p>{ copy.RecoveryExample }</p>
+			}
+		}
+		if vm.Steps == nil {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxOk}) {
+				@ui.H2(copy.RecoveryNothing, "")
+				<p>{ copy.RecoveryNotNeededNote }</p>
+				<div class="row">
+					@ui.Btn(ui.BtnProps{Label: copy.RecoveryToOverview, Href: routes.Overview(), Kind: ui.BtnPrimary})
+					@ui.Btn(ui.BtnProps{Label: copy.RecoveryToBackups, Href: routes.SettingsCatalog()})
+				</div>
+			}
+		} else {
+			@ui.Two(ui.Ratio32) {
+				<div>
+					@vm.Steps
+					@vm.Tapes
+				</div>
+				<aside>
+					@vm.Drive
+					@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+						@ui.H2(copy.RecoveryLost, "")
+						<p>{ copy.RecoveryLostNote }</p>
+					}
+					@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+						@ui.H2(copy.RecoveryWithout, "")
+						<p>{ copy.RecoveryWithoutNote }</p>
+						@ui.Code(copy.RecoveryWithoutCode)
+					}
+				</aside>
+			}
+			@vm.Finish
+		}
+	}
+}
+
+// Steps is what was done and what comes next.
+templ Steps(vm StepsVM) {
+	<section id={ vm.ID } aria-label={ copy.RecoverySteps }>
+		@ui.Box(ui.BoxProps{}) {
+			@ui.StepList(false) {
+				for _, s := range vm.Steps {
+					@ui.Step(s.StepProps) {
+						for _, text := range s.Texts {
+							<p>{ text }</p>
+						}
+						if len(s.Links) > 0 {
+							<div class="row">
+								for _, l := range s.Links {
+									<a class="small" href={ l.Href }>{ l.Label }</a>
+								}
+							</div>
+						}
+						if len(s.Actions) > 0 {
+							<div class="row recovery-buttons">
+								for _, a := range s.Actions {
+									@ui.ActionBtn(a)
+								}
+							</div>
+						}
+					}
+				}
+			}
+		}
+	</section>
+}
+
+// Tapes is the list of tapes in the newest catalog that was read.
+templ Tapes(vm TapesVM) {
+	<section id={ vm.ID } aria-label={ copy.RecoveryTapes }>
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				@ui.H2(copy.RecoveryTapes, vm.Sub)
+				if len(vm.Rows) == 0 {
+					<p>{ copy.RecoveryNoTapes }</p>
+				}
+			}
+			if len(vm.Rows) > 0 {
+				@ui.Table(ui.TableProps{Label: copy.RecoveryTapes}) {
+					<thead>
+						<tr>
+							<th scope="col">{ copy.RecoveryColTape }</th>
+							<th scope="col">{ copy.RecoveryColVolume }</th>
+							<th scope="col">{ copy.RecoveryColWritten }</th>
+							<th scope="col">{ copy.RecoveryColStatus }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, t := range vm.Rows {
+							<tr
+								if t.Current {
+									aria-current="true"
+								}
+							>
+								<th scope="row"><code>{ t.Number }</code></th>
+								<td>{ t.Volume }</td>
+								<td class="soft">{ t.Written }</td>
+								<td>
+									@ui.Pill(t.Pill, t.Tone)
+								</td>
+							</tr>
+						}
+					</tbody>
+				}
+			}
+			if vm.Since != "" {
+				@ui.BoxPart() {
+					<p>{ vm.Since }</p>
+				}
+			}
+		}
+	</section>
+}
+
+// Drive is what is in the drive, and whether it helps.
+templ Drive(vm DriveVM) {
+	<section id={ vm.ID } aria-label={ copy.RecoveryInDrive }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+			@ui.H2(copy.RecoveryInDrive, "") {
+				if vm.Pill != "" {
+					@ui.Pill(vm.Pill, vm.Tone)
+				}
+			}
+			<b class="recovery-tape">{ vm.Name }</b>
+			if vm.Text != "" {
+				<p>{ vm.Text }</p>
+			}
+			if vm.Link.Href != "" {
+				<a class="small" href={ vm.Link.Href }>{ vm.Link.Label }</a>
+			}
+			if len(vm.Facts) > 0 {
+				@ui.KV() {
+					for _, f := range vm.Facts {
+						@ui.KVRow(f.Label) {
+							if f.Mono {
+								<code>{ f.Text }</code>
+							} else {
+								{ f.Text }
+							}
+						}
+					}
+				}
+			}
+			if vm.Note != "" {
+				<p class="hint">{ vm.Note }</p>
+			}
+		}
+	</section>
+}
+
+// Finish is the end of the page: give up the recovery, or leave it when it is done.
+templ Finish(vm FinishVM) {
+	<section id={ vm.ID } aria-label={ copy.RecoveryFinish }>
+		@ui.Footer() {
+			if ui.May(ctx, "POST", vm.FreshURL) {
+				<details class="recovery-fresh">
+					<summary class="btn btn--44">{ copy.RecoveryFresh }</summary>
+					@fresh(vm)
+				</details>
+			} else {
+				<span></span>
+			}
+			if vm.Left != "" {
+				@ui.Btn(ui.BtnProps{Label: vm.Left, Kind: ui.BtnPrimary, Size: ui.Size48, Disabled: true})
+			} else {
+				@ui.Btn(ui.BtnProps{Label: copy.RecoveryFinish, Href: routes.Overview(), Kind: ui.BtnPrimary, Size: ui.Size48})
+			}
+		}
+	</section>
+}
+
+// fresh begins with an empty catalog. It asks for a word, because the numbers of the new
+// tapes would be those of the old ones again. What is typed stays when the fragment changes.
+templ fresh(vm FinishVM) {
+	<form
+		class="stack stack--tight"
+		id={ vm.InputID + "-form" }
+		hx-post={ vm.FreshURL }
+		hx-target={ vm.Target }
+		hx-swap="outerMorph"
+		hx-sync="drop"
+		hx-morph-skip
+	>
+		<p class="small">{ copy.RecoveryFreshNote }</p>
+		@ui.Field(copy.RecoveryFreshLabel, copy.RecoveryFreshHint) {
+			<input
+				id={ vm.InputID }
+				class="mono"
+				name="confirm"
+				required
+				pattern={ copy.RecoveryFreshWord }
+				autocomplete="off"
+				autocapitalize="characters"
+				spellcheck="false"
+			/>
+		}
+		@ui.Btn(ui.BtnProps{Label: copy.RecoveryFreshButton, Submit: true})
+	</form>
+}

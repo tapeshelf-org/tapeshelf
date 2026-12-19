@@ -1,8 +1,545 @@
 package copy
 
-// The pages about losses.
+import "strings"
+
+// The pages about losses. Somebody who reads them is worried, so they say what is safe
+// before anything else, and nothing that tapeshelf cannot know.
 const (
 	TapeLost    = "Mark a tape as lost or damaged"
 	TapeRebuild = "Rebuild a damaged tape"
 	Recovery    = "Rebuild your catalog from tapes"
 )
+
+// Where the files of a tape still are.
+const (
+	RecoveryNAS       = "Your NAS"
+	RecoveryOtherTape = "Another tape"
+	RecoveryNowhere   = "Nowhere else"
+	RecoveryNone      = "none"
+	// RecoveryNoneNeeded is about a copy while the NAS has every file too.
+	RecoveryNoneNeeded    = "not needed"
+	RecoveryStayInCatalog = "They stay in the catalog, so you know what they are."
+	RecoveryNotOnNAS      = "Nothing on the NAS has the same content now."
+
+	RecoveryEverythingElsewhere = "Every file also exists somewhere else."
+	RecoveryNoFiles             = "No files are on it yet."
+	RecoverySeeJob              = "See the job"
+	RecoveryShowTape            = "Show the tape"
+)
+
+// RecoveryOnNAS says what the NAS has. scanned is empty if no scan has ended.
+func RecoveryOnNAS(tape, scanned string) string {
+	if scanned == "" {
+		return "With the same content as on " + tape + ", as of the last scan."
+	}
+	return "With the same content as on " + tape + ", as of the scan on " + scanned + "."
+}
+
+// RecoveryCopyAt names a tape, such as "T101, copy 2 at Family house". copy is empty if the
+// tape is of another volume, and place if nobody knows where it is.
+func RecoveryCopyAt(tape, copy, place string) string {
+	if copy != "" {
+		tape += ", " + copy
+	}
+	if place != "" {
+		tape += " at " + place
+	}
+	return tape
+}
+
+// RecoveryOnCopy says what a copy has that the NAS does not. read is when the whole tape
+// was read back, or empty.
+func RecoveryOnCopy(read string) string {
+	text := "The NAS does not have them any more."
+	if read != "" {
+		text += " All of this tape was read back on " + read + "."
+	}
+	return text
+}
+
+// RecoveryNotNeeded is about a copy whose files are all on the NAS too.
+func RecoveryNotNeeded(copies string) string {
+	return copies + ". The NAS has every file too, so nothing is only there."
+}
+
+// RecoveryCopyLacks is about a copy without the files that the NAS does not have.
+func RecoveryCopyLacks(copies string) string {
+	return copies + ". It does not have the files that are missing on the NAS."
+}
+
+// RecoveryNoOtherTape says why there is no copy. keeps is "1 copy".
+func RecoveryNoOtherTape(collection, keeps, tape string, one bool) string {
+	if one {
+		return collection + " keeps " + keeps + ", so " + tape + " has no copy 2."
+	}
+	return "No complete copy of this volume exists. " + collection + " keeps " + keeps + "."
+}
+
+// RecoveryOnlyThere is about the files that nothing else has. folder is where most of them
+// are.
+func RecoveryOnlyThere(folder string, several bool) string {
+	where := "in " + folder
+	if several {
+		where = "mostly in " + folder
+	}
+	return "Deleted or changed on the NAS after they were archived, " + where + ". They stay in the catalog, so you know what they are."
+}
+
+// RecoverySeeFiles is the link to the list. files is "109 files".
+func RecoverySeeFiles(files string) string { return "See the " + files }
+
+// Mark a tape as lost.
+const (
+	LostSub         = "See what is still safe without the tape, then say what happened to it."
+	LostWhatTitle   = "What tapeshelf will do"
+	LostLost        = "Lost"
+	LostDamaged     = "Damaged"
+	LostDestroyed   = "Destroyed or thrown away"
+	LostLostNote    = "You can't find it. If it turns up, mark it as found and nothing has changed."
+	LostDamagedNote = "Dropped, wet, a cracked case or read errors. Keep it: some of it may still read."
+	LostDestroyNote = "It will never come back. It stays in the catalog as history."
+	LostOnly        = "Nothing is written or deleted by this."
+	LostWaitsAgain  = "Files that are on the NAS and on no other tape wait for a tape again."
+	LostAgain       = "So it doesn't happen again"
+	LostRebuild     = "Rebuild it"
+	LostSeeNew      = "See the new tape"
+)
+
+func LostWhat(tape string) string     { return "What happened to " + tape + "?" }
+func LostWhatElse(tape string) string { return "Do you know more about " + tape + "?" }
+
+// LostLastSeen is "last seen at Home".
+func LostLastSeen(place string) string { return "last seen at " + place }
+
+func LostWhere(files string) string { return "Where its " + files + " still are" }
+
+// LostAllSafe, LostSomeSafe and LostNoneSafe are the first thing on the page.
+func LostAllSafe(files, tape string) string {
+	return "Without " + tape + ", you still have everything that is on it: " + files + "."
+}
+
+func LostSomeSafe(nowhere, files, tape string, one bool) string {
+	exist := " exist"
+	if one {
+		exist = " exists"
+	}
+	return nowhere + " of the " + files + " on " + tape + exist + " nowhere else."
+}
+
+func LostNoneSafe(files, tape string) string {
+	return "Nothing else has what is on " + tape + ": " + files + "."
+}
+
+// LostSafeOn lists where the others are. nas and tapes are "24,201 files" or empty.
+func LostSafeOn(nas, tapes string) string {
+	switch {
+	case nas != "" && tapes != "":
+		return "On your NAS: " + nas + ". Only on another tape: " + tapes + "."
+	case nas != "":
+		return "On your NAS: " + nas + "."
+	}
+	return "On another tape: " + tapes + "."
+}
+
+// The steps of each reason.
+func LostStepMark(tape, reason string) string {
+	return "Mark " + tape + " as " + reason + ". It does not count as a copy any more, and restores do not ask for it."
+}
+
+func LostStepKeepLost(tape string) string {
+	return "Keep " + tape + " and its files in the catalog. If it turns up, mark it as found, and it is what it was."
+}
+
+func LostStepKeepDamaged(tape string) string {
+	return "Keep its files in the catalog. Do not throw " + tape + " away yet: what still reads can go on the new tape."
+}
+
+func LostStepKeepDestroyed(tape string) string {
+	return "Keep " + tape + " and its files in the catalog as history. The number is never used again."
+}
+
+// LostStepRebuild is what comes after "and rebuild". times is empty if nobody can say.
+func LostStepRebuild(volume, number, times string) string {
+	text := "Show you the plan for a new " + volume + " on " + number + ", the next free number"
+	if times != "" {
+		text += ": " + times
+	}
+	return text + ". The name stays the same, so labels and notes keep making sense."
+}
+
+// RecoveryTimes is "about 4 h, then about 3 h to read it back".
+func RecoveryTimes(write, check string) string {
+	return write + ", then " + check + " to read it back"
+}
+
+// The buttons of each reason, such as "Mark lost and rebuild" and "Only mark as lost".
+func LostAndRebuild(reason string) string { return "Mark " + reason + " and rebuild" }
+func LostOnlyMark(reason string) string   { return "Only mark as " + reason }
+func LostMark(reason string) string       { return "Mark as " + reason }
+
+func LostConfirmDestroyed(tape string) string {
+	return "Mark " + tape + " as destroyed? Nothing can undo this."
+}
+
+func LostConfirmDamaged(tape string) string {
+	return "Mark " + tape + " as damaged? It counts again only after a check has read all of it without an error."
+}
+
+func LostFound(tape string) string { return "I found " + tape }
+
+// What is so already.
+func LostIsLost(tape string) string { return tape + " is marked as lost" }
+
+const LostIsLostNote = "It does not count as a copy. Nothing was deleted from the catalog: if the tape turns up, mark it as found, and it is what it was."
+
+func LostIsThere(tape string) string { return tape + " is in the drive now, so you have found it." }
+
+func LostTooLate(successor string) string {
+	return successor + " has taken its place, so it cannot count again. If you find it, it is a spare."
+}
+
+func LostIsDamaged(tape string) string { return tape + " is marked as damaged" }
+
+const LostIsDamagedNote = "It does not count as a copy. Keep it until the volume is rebuilt, because some of it may still read. It counts again if a check reads all of it without an error."
+
+func LostIsDestroyed(tape string) string { return tape + " is marked as destroyed" }
+
+const LostIsDestroyedNote = "It stays in the catalog as history. Nothing can bring it back."
+
+func LostIsReplaced(tape string) string { return tape + " was replaced" }
+
+func LostIsReplacedNote(by string) string {
+	if by == "" {
+		return "Another tape has everything that was on it."
+	}
+	return by + " has everything that was on it."
+}
+
+func LostIsRetired(tape string) string { return tape + " was retired" }
+
+const LostIsRetiredNote = "Nobody needs it any more, and its cartridge can be used again."
+
+// LostBeingReplaced is about the tape that is made in its place.
+func LostBeingReplaced(successor string) string {
+	return successor + " is being made in its place. Until that is complete, this one can still come back."
+}
+
+func LostInUse(tape, job string) string {
+	return tape + " is needed by job #" + job + ". Wait until the job is done, or cancel it first."
+}
+
+func LostInDrive(tape string) string {
+	return tape + " is in the drive, so it is neither lost nor destroyed. Eject it first if you want to throw it away."
+}
+
+// LostKeepTwo and LostKeepTwoNote suggest a second copy. tapes is "2 more tapes".
+func LostKeepTwo(collection string) string { return "Keep 2 copies of " + collection }
+
+func LostKeepTwoNote(collection, tapes string) string {
+	return "With 2 copies, a lost tape costs a trip, not files. " + collection + " would need " + tapes + " for copy 2."
+}
+
+// Rebuild a tape.
+const (
+	RebuildSub          = "When a tape fails a check or is marked lost, tapeshelf puts the volume back together from every place where the files still exist."
+	RebuildLostTape     = "Rebuild a lost tape"
+	RebuildAboutLoss    = "What happened to it"
+	RebuildNotNeeded    = "There is nothing to rebuild"
+	RebuildQueued       = "In the queue"
+	RebuildClosest      = "closest first"
+	RebuildNotRead      = "not read yet"
+	RebuildNowhere      = "Gone"
+	RebuildNewTape      = "New tape"
+	RebuildLabel        = "Label"
+	RebuildNumber       = "New number"
+	RebuildTime         = "Time"
+	RebuildBlank        = "Blank tape"
+	RebuildNow          = "Rebuild now"
+	RebuildMarkLost     = "Mark it as lost or damaged"
+	RebuildToTrips      = "Plan the trip"
+	RebuildClean        = "Why not clean the drive first?"
+	RebuildCleanFirst   = "Is it the tape or the drive?"
+	RebuildCleanHint    = "A dirty drive gives the same errors. Clean it and try again before you give up on the tape. If other tapes read without errors in the same drive, the tape is the problem."
+	RebuildAfter        = "Afterwards"
+	RebuildNothing      = "Nothing is left to rebuild it from"
+	RebuildNeedsNoBlank = "You have one on the shelf that no other job needs."
+)
+
+// RebuildNotYet is for an installation that can mark tapes and not yet write them again.
+func RebuildNotYet(tape string) string {
+	return "This version of tapeshelf shows the plan and cannot write the new tape yet. Keep " + tape + ", and do not erase it."
+}
+
+// RebuildNotYetGone is the same for a tape that is not there.
+const RebuildNotYetGone = "This version of tapeshelf shows the plan and cannot write the new tape yet. The files on the NAS wait for a tape in the usual way."
+
+func RebuildFailed(tape, volume string) string { return tape + " · " + volume + " failed its check" }
+
+// RebuildErrors says how bad it is. unreadable is "2,140 of 12,903 files".
+func RebuildErrors(percent, unreadable string) string {
+	return "Read errors from " + percent + "% onwards: " + unreadable + " can't be read."
+}
+
+// RebuildUnreadable is "2,140 of 12,903 files".
+func RebuildUnreadable(bad, files string) string { return bad + " of " + files }
+
+func RebuildHasSuccessor(tape string) string { return tape + " is in its place" }
+
+const (
+	RebuildHasSuccessorNote = "It is for the same volume, so nothing else has to be rebuilt."
+	RebuildReplacedNote     = "It has everything that was on this tape, so nothing has to be rebuilt."
+	RebuildNotNeededNote    = "Nobody needs the files on this tape, because another one has them."
+)
+
+// RebuildCopyIs says where the copy is.
+func RebuildCopyIs(copy, tape, place string) string {
+	return strings.ToUpper(copy[:1]) + copy[1:] + " of this volume, " + tape + ", is at " + place + "."
+}
+
+func RebuildCopyAway(copy string) string { return copy + " is away" }
+
+func RebuildWhere(files string) string { return "Where the " + files + " come from" }
+
+func RebuildStillReads(tape string) string { return tape + ", the parts that still read" }
+
+const RebuildStillReadsNote = "Read again now, and every file is checked against its sha256."
+
+// RebuildUnknownReads is about a tape that nobody has read since it was damaged. only is
+// "109 files", or empty.
+func RebuildUnknownReads(tape, only string) string {
+	text := "The job asks you to insert it once more, and takes what it can read."
+	if only != "" {
+		text += " Nothing else has " + only + " of it, so keep " + tape + " safe until then."
+	}
+	return text
+}
+
+// RebuildOnlyLost is about files that only a lost tape has.
+func RebuildOnlyLost(tape string) string {
+	return "Only " + tape + " has this part. It stays in the catalog, and it is there again if the tape turns up."
+}
+
+func RebuildGone(several bool) string {
+	if several {
+		return "No tape and no folder has them any more. They stay in the catalog as lost."
+	}
+	return "No tape and no folder has it any more. It stays in the catalog as lost."
+}
+
+// RebuildWithout says what the new tape has before the copy comes. files is "12,894 files"
+// and missing "9 files". files is empty if nobody knows how many.
+func RebuildWithout(files, missing, tape string) string {
+	if files == "" {
+		files = "what still reads and what the NAS has"
+	}
+	return "Without " + tape + ", the new tape gets " + files + ". The other " + missing + " can follow the next time " + tape +
+		" is in the drive. Until then, nothing else has them."
+}
+
+func RebuildAsks(tape string) string {
+	return "The job asks for " + tape + " when it needs it. It is where the drive is."
+}
+
+// RebuildNumberNote follows the new number.
+func RebuildNumberNote(tape string) string { return ", the next free one · replaces " + tape }
+
+// RebuildShelf says whether there is a tape for it. blank is "3 blank tapes".
+func RebuildShelf(blank, planned string) string {
+	return blank + " on the shelf, and the jobs in the queue need " + planned + ": buy one more"
+}
+
+// What happens to the old tape.
+func RebuildOldDamaged(number string) string {
+	return "keep it until " + number + " was read back. Only then it is marked as replaced"
+}
+
+func RebuildOldLost(number string) string {
+	return "stays marked as lost. If you find it before " + number + " is complete, it counts again"
+}
+
+const RebuildOldDestroyed = "stays in the catalog as history"
+
+func RebuildWait(tape string) string { return "Wait for " + tape }
+
+// RebuildCleaned says what was tried. others means that other tapes read well.
+func RebuildCleaned(day string, others bool) string {
+	text := "tapeshelf tried again after a cleaning on " + day + " with the same result"
+	if others {
+		return text + ", and other tapes read without errors in the same drive. The tape is the problem."
+	}
+	return text + "."
+}
+
+func RebuildAfterNote(volume string) string {
+	return "The new tape gets its own /_tapeshelf/ folder and a fresh copy of the catalog. The volume keeps its name, " + volume + ", and only the number of its tape changes."
+}
+
+// RebuildKeepOld is the most important sentence on the page for a tape that is there.
+func RebuildKeepOld(tape string) string {
+	return "Do not erase " + tape + " or throw it away before the new tape was read back. Then put a REPLACED sticker on it."
+}
+
+func RebuildFine(tape string) string { return tape + " is fine" }
+
+const RebuildFineNote = "tapeshelf knows of nothing that is wrong with this tape, so there is nothing to rebuild. If it is gone or does not read, say so first."
+
+func RebuildUnderWay(job string) string { return "Job #" + job + " rebuilds this volume" }
+
+const RebuildUnderWayNote = "Nothing changes for the old tape until the new one is complete and was read back."
+
+func RebuildNothingNote(tape string) string {
+	return "No other tape and no folder on the NAS has any of the files on " + tape + ". They stay in the catalog, and they are there again if the tape turns up."
+}
+
+// Recovery of the catalog.
+const (
+	RecoverySub     = "Every tape carries a copy of the whole catalog from the day on which it was written, so one tape gets you almost everything, and the newest one gets you all of it. You can stop at any time and go on another day, with the tapes in any order."
+	RecoveryExample = "This is an example. Nothing has happened to the catalog of this household."
+
+	RecoveryNothing       = "There is nothing to recover"
+	RecoveryNotNeededNote = "tapeshelf has its catalog. You need this page only when the data folder is lost: start tapeshelf with an empty one and insert any of your tapes."
+	RecoveryToOverview    = "Go to Overview"
+	RecoveryToBackups     = "Backups of the catalog"
+
+	RecoverySteps       = "What happens"
+	RecoveryStepRead    = "Read the catalog from a tape"
+	RecoveryStepNewer   = "Read tapes written after that copy"
+	RecoveryStepMatch   = "Match the catalog with your folders"
+	RecoveryStepCheck   = "Check the settings"
+	RecoveryReadAny     = "Insert any tape that tapeshelf has written. The one that was written last has the newest catalog, but every other one works too."
+	RecoveryReadReady   = "The tape in the drive has one. Reading it takes a few seconds and changes nothing on the tape."
+	RecoveryReadButton  = "Read this tape"
+	RecoveryReading     = "Reading the tape in the drive. This takes a few seconds."
+	RecoveryNewerTodo   = "tapeshelf compares the tapes and takes the newest copy, whatever the order in which you insert them."
+	RecoveryNewerAll    = "Every tape that could have more was read."
+	RecoveryMatchNote   = "Files that are still on your NAS are matched by size and date, so tapeshelf knows what is already archived. Only what differs is read."
+	RecoveryMatching    = "Comparing the files on your NAS with the catalog. This works in the background."
+	RecoveryCheckNote   = "Collections, their folders and the names on the labels come back from the catalog."
+	RecoveryCheckAgain  = "Three things are on no tape, so set them again: the addresses for notifications, the commands before a snapshot, and the API tokens."
+	RecoveryCheckDrive  = "Drives"
+	RecoveryCheckNotify = "Notifications"
+	RecoveryCheckTokens = "Access"
+
+	RecoveryTapes        = "Tapes in the catalog"
+	RecoveryNoTapes      = "The list appears when the first catalog was read."
+	RecoveryColTape      = "Tape"
+	RecoveryColVolume    = "Volume"
+	RecoveryColWritten   = "Last written"
+	RecoveryColStatus    = "Status"
+	RecoveryOrLater      = "or later"
+	RecoveryKnown        = "In catalog"
+	RecoverySource       = "Catalog read from here"
+	RecoveryOlder        = "Read · an older catalog"
+	RecoveryWanted       = "May be newer · insert to read"
+	RecoverySkipped      = "Skipped · may be newer"
+	RecoveryDamagedTape  = "Damaged · may be newer"
+	RecoveryTapesMissing = "A tape that was begun after this copy is not in the list. If you have one, insert it too."
+
+	RecoveryInDrive     = "In the drive"
+	RecoveryEmpty       = "The drive is empty"
+	RecoveryEmptyNote   = "Insert a tape. tapeshelf sees by itself what it is."
+	RecoveryNoDrive     = "No drive was found"
+	RecoveryNoDriveNote = "tapeshelf needs one to read a tape. Connect it and switch it on, and it appears here."
+	RecoverySeeDrive    = "See the drive"
+	RecoveryOurs        = "tapeshelf tape"
+	RecoveryForeign     = "not a tapeshelf tape"
+	RecoveryOther       = "another tapeshelf"
+	RecoveryBad         = "damaged"
+	RecoveryNewerFormat = "newer version"
+	RecoveryBlank       = "blank"
+	RecoveryUnnamed     = "A tape without a name"
+	RecoveryBlankTape   = "A blank tape"
+	RecoveryBarcode     = "Barcode"
+	RecoveryFound       = "Found"
+	RecoveryChip        = "The name and the date come from the chip in the cartridge, so tapeshelf knows which tape it is as soon as it is loaded."
+
+	RecoveryForeignNote = "It has no folder /_tapeshelf/, so another program has written it. Nothing on it was changed. Insert another tape."
+	RecoveryOtherNote   = "It was written by another tapeshelf, whose tapes can have the same numbers as yours. Nothing was read from it into this catalog. Insert one of your own tapes."
+	RecoveryFormatNote  = "It was written by a newer version of tapeshelf than this one. Update tapeshelf, then go on here."
+	RecoveryBlankNote   = "There is nothing on it. Insert another tape."
+
+	RecoveryLost        = "Newest tape lost?"
+	RecoveryLostNote    = "Any tape works. Its catalog is just older: tapeshelf then asks for the tapes that were written after it and reads only their lists of files. If a tape has no copy of the catalog that can be read, its own list does, in about a minute."
+	RecoveryWithout     = "Without tapeshelf"
+	RecoveryWithoutNote = "Mount the tape with LTFS on any computer and open /_tapeshelf/README.txt. The list of files is a CSV file that zstd has compressed, and small files are in ordinary tar files."
+	RecoveryWithoutCode = "ltfs -o devname=/dev/nst0 /mnt\nzstdcat /mnt/_tapeshelf/manifest.csv.zst \\\n  | grep \"2019/07\""
+	RecoveryFresh       = "Start fresh instead"
+	RecoveryFreshNote   = "A new catalog knows none of your tapes. Nothing on them changes, but every file waits for a tape again, and the numbers begin again, so two tapes can have the same one. Do this only if no tape can be read."
+	RecoveryFreshLabel  = "Type FRESH to confirm"
+	RecoveryFreshWord   = "FRESH"
+	RecoveryFreshHint   = "in capital letters"
+	RecoveryFreshButton = "Start with an empty catalog"
+	RecoveryFinish      = "Finish"
+)
+
+// RecoveryReadFrom is what was read first. at is "Dec 12", and took "6 s".
+func RecoveryReadFrom(tape, at, contents, took string) string {
+	return "From " + tape + ": the catalog of " + at + " with " + contents + ". Reading it took " + took + "."
+}
+
+// RecoveryContents is "11 tapes, 509,871 files and 6 collections".
+func RecoveryContents(tapes, files, collections string) string {
+	return tapes + ", " + files + " and " + collections
+}
+
+// RecoveryMayBeNewer asks for a tape. then is "T009" or empty.
+func RecoveryMayBeNewer(tape, then string) string {
+	text := "The catalog says that " + tape + " was not full yet, so it may have newer files. Insert it: reading its copy of the catalog takes a few seconds. You can also skip it and add it later."
+	if then != "" {
+		text += " After that, " + then + " may have more too."
+	}
+	return text
+}
+
+// RecoveryIsAway follows RecoveryMayBeNewer for a tape that is not where the drive is.
+func RecoveryIsAway(place string) string { return "It was last seen at " + place + "." }
+
+// RecoveryWentOn lists the tapes that nobody has read. since is the day of the catalog.
+func RecoveryWentOn(tapes, since string, several bool) string {
+	them := "it"
+	if several {
+		them = "them"
+	}
+	return "You go on without " + tapes + ", so the catalog does not have what was written to " + them + " after " + since +
+		". Insert " + them + " on any day, and the catalog gets the rest."
+}
+
+func RecoveryInsertedTape(tape string) string { return "I inserted " + tape }
+
+// RecoveryAnother is about a tape in the drive that is not the one that the page asks for.
+func RecoveryAnother(tape string) string {
+	return tape + " is in the drive and was not read yet. That works too, because the order does not matter."
+}
+
+func RecoverySkip(tape string) string { return "Skip, " + tape + " is not here" }
+
+// RecoveryTapesSub is "11 tapes · 2 may be newer than the copy that was read".
+func RecoveryTapesSub(tapes, newer string) string {
+	if newer == "" {
+		return tapes
+	}
+	return tapes + " · " + newer + " may be newer than the copy that was read"
+}
+
+func RecoveryCopyOf(copy, volume string) string { return copy + " of " + volume }
+func RecoveryAtPlace(place string) string       { return "At " + place + " · not needed" }
+func RecoveryWantedAt(place string) string      { return "May be newer · at " + place }
+func RecoveryFolderHas(files, bytes string) string {
+	return "/_tapeshelf/ · " + files + " · " + bytes
+}
+func RecoveryMatched(files, bytes string) string {
+	return "On your NAS and in the catalog: " + files + ", " + bytes + "."
+}
+func RecoveryStepsLeft(steps string) string { return "Finish: " + steps + " left" }
+func RecoveryOlderCopy(tape, newest string) string {
+	return "Its catalog is older than the one from " + newest + ", so " + newest + " counts. Nothing that only " + tape + " knows is lost."
+}
+
+// RecoveryDamagedNote is about the folder of tapeshelf on a tape, not about the files.
+func RecoveryDamagedNote(read bool) string {
+	text := "Its folder /_tapeshelf/ cannot be read, so there is no catalog on it. That says nothing about your files on the tape. Clean the drive and try again, or insert another tape."
+	if read {
+		text += " What was read from other tapes stays."
+	}
+	return text
+}

@@ -1,0 +1,219 @@
+package recovery
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page is a page about one tape.
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(vm.Header)
+		@vm.Content
+		@ui.ActionError(vm.ID, "")
+	}
+}
+
+// Lost is everything about the loss of a tape. What somebody has chosen stays when the
+// fragment comes again.
+templ Lost(vm LostVM) {
+	<section id={ vm.ID } class="stack recovery-lost" aria-label={ copy.TapeLost }>
+		if vm.Now != nil {
+			@notice(*vm.Now)
+		}
+		@notice(vm.Safe)
+		@ui.Two(ui.Ratio32) {
+			<div>
+				if ui.May(ctx, "POST", vm.Ask.MarkURL) {
+					@ask(vm.Ask)
+				}
+				if len(vm.Sources) > 0 {
+					@ui.Box(ui.BoxProps{}) {
+						@ui.H2(vm.Where, "")
+						@sources(vm.Sources)
+					}
+				}
+			</div>
+			<aside>
+				if ui.May(ctx, "POST", vm.Ask.MarkURL) {
+					for _, r := range vm.Ask.Reasons {
+						@do(r.Do)
+					}
+				}
+				if vm.KeepTwo.Title != "" {
+					@notice(vm.KeepTwo)
+				}
+			</aside>
+		}
+	</section>
+}
+
+templ notice(vm NoticeVM) {
+	@ui.Box(ui.BoxProps{Kind: vm.Kind}) {
+		<div class="recovery-notice">
+			<div class="grow">
+				if vm.Title != "" {
+					<h2>{ vm.Title }</h2>
+				}
+				if vm.Text != "" {
+					<p>{ vm.Text }</p>
+				}
+			</div>
+			if vm.Pill != "" {
+				@ui.Pill(vm.Pill, vm.Tone)
+			}
+			if len(vm.Actions) + len(vm.Links) > 0 {
+				<div class="row">
+					for _, a := range vm.Actions {
+						@ui.ActionBtn(a)
+					}
+					for _, l := range vm.Links {
+						@ui.Btn(ui.BtnProps{Label: l.Label, Href: l.Href})
+					}
+				</div>
+			}
+		</div>
+	}
+}
+
+templ ask(vm AskVM) {
+	if vm.Blocked != "" || len(vm.Reasons) > 0 {
+		@ui.Box(ui.BoxProps{}) {
+			@ui.H2(vm.Title, vm.Sub)
+			if vm.Blocked != "" {
+				<p>{ vm.Blocked } <a href={ vm.Link.Href }>{ vm.Link.Label }</a></p>
+			}
+			if vm.Hint != "" {
+				<p>{ vm.Hint }</p>
+			}
+			if len(vm.Reasons) > 0 {
+				<fieldset class="recovery-reasons">
+					<legend class="visually-hidden">{ vm.Title }</legend>
+					for _, r := range vm.Reasons {
+						@ui.Choice(r.ChoiceProps)
+					}
+				</fieldset>
+			}
+		}
+	}
+}
+
+// do is what happens for one reason. The button with the plan for a new tape is there
+// only for somebody who can start it there.
+templ do(vm DoVM) {
+	<div class={ "recovery-do", vm.Class }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxStrong}) {
+			@ui.H2(copy.LostWhatTitle, "")
+			<ol class="list">
+				for _, s := range vm.Steps {
+					<li>{ s }</li>
+				}
+				if vm.RebuildURL != "" && ui.May(ctx, "POST", vm.RebuildURL) {
+					<li>{ vm.RebuildStep }</li>
+				}
+			</ol>
+			<div class="row">
+				if vm.RebuildURL != "" && ui.May(ctx, "POST", vm.RebuildURL) {
+					@ui.ActionBtn(vm.Rebuild)
+					@ui.ActionBtn(vm.Mark)
+				} else {
+					@ui.ActionBtn(vm.MarkAlone)
+				}
+			</div>
+			<p class="caption">{ vm.Note }</p>
+		}
+	</div>
+}
+
+templ sources(all []SourceVM) {
+	@ui.Rows() {
+		for _, s := range all {
+			<li>
+				if s.Number != "" {
+					<span class="recovery-number">{ s.Number }</span>
+				}
+				<div class="grow">
+					<b>{ s.Title }</b>
+					<p>{ s.Note }</p>
+					if s.Link.Href != "" {
+						<a class="small" href={ s.Link.Href }>{ s.Link.Label }</a>
+					}
+				</div>
+				<b class={ "recovery-amount", templ.KV("text-ok", s.Tone == ui.Ok), templ.KV("text-warn", s.Tone == ui.Warn), templ.KV("text-bad", s.Tone == ui.Bad), templ.KV("muted", s.Tone == ui.Muted) }>{ s.Amount }</b>
+			</li>
+		}
+	}
+}
+
+// Rebuild is the plan for a new tape, or why there is none.
+templ Rebuild(vm RebuildVM) {
+	<section id={ vm.ID } class="stack" aria-label={ copy.TapeRebuild }>
+		if vm.Now != nil {
+			@notice(*vm.Now)
+		}
+		if vm.Stop != nil {
+			@notice(*vm.Stop)
+		} else {
+			@ui.Two(ui.Ratio31) {
+				<div>
+					@ui.Box(ui.BoxProps{}) {
+						@ui.H2(vm.Where, copy.RebuildClosest)
+						@sources(vm.Sources)
+						if vm.Away.Text != "" {
+							@ui.Box(ui.BoxProps{Kind: vm.Away.Kind}) {
+								<p>{ vm.Away.Text }</p>
+							}
+						}
+						@newTapeFacts(vm.New)
+						if ui.May(ctx, "POST", vm.RebuildURL) {
+							<div class="row">
+								for _, a := range vm.Actions {
+									@ui.ActionBtn(a)
+								}
+								if vm.Trips.Href != "" {
+									<a class="small" href={ vm.Trips.Href }>{ vm.Trips.Label }</a>
+								}
+							</div>
+						} else if ui.May(ctx, "POST", vm.MarkURL) {
+							<p>{ vm.NotYet }</p>
+						}
+					}
+				</div>
+				<aside>
+					for _, a := range vm.Aside {
+						@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+							@ui.H2(a.Title, "")
+							<p>{ a.Text }</p>
+						}
+					}
+				</aside>
+			}
+		}
+	</section>
+}
+
+templ newTapeFacts(vm NewTapeVM) {
+	@ui.H2(copy.RebuildNewTape, "")
+	@ui.KV() {
+		@ui.KVRow(copy.RebuildLabel) {
+			{ vm.Label }
+		}
+		@ui.KVRow(copy.RebuildNumber) {
+			<code>{ vm.Number }</code>{ vm.NumberNote }
+		}
+		if vm.Time != "" {
+			@ui.KVRow(copy.RebuildTime) {
+				{ vm.Time }
+			}
+		}
+		if vm.Blank != "" {
+			@ui.KVRow(copy.RebuildBlank) {
+				{ vm.Blank }
+			}
+		}
+		@ui.KVRow(vm.Old) {
+			{ vm.OldNote }
+		}
+	}
+}

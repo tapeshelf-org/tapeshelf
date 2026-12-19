@@ -1,0 +1,89 @@
+package api
+
+import (
+	"cmp"
+	"net/http"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+)
+
+// RecoveryPlan says in JSON where the files of a tape still exist.
+type RecoveryPlan struct {
+	Tape      Tape           `json:"tape"`
+	InDrive   bool           `json:"in_drive"`
+	Job       *int64         `json:"job"`
+	ScannedAt *time.Time     `json:"scanned_at"`
+	Files     catalog.Amount `json:"files"`
+	OnNAS     catalog.Amount `json:"on_nas"`
+	OnTapes   catalog.Amount `json:"on_tapes"`
+	Nowhere   catalog.Amount `json:"nowhere"`
+	// Others are the tapes of OnTapes, and Folders those of Nowhere.
+	Others      []OtherTape      `json:"other_tapes"`
+	Folders     []RecoveryFolder `json:"nowhere_folders"`
+	MoreFolders int              `json:"more_folders"`
+	Successor   string           `json:"successor"`
+	NextTape    string           `json:"next_tape"`
+}
+
+// OtherTape is a tape that has files which the NAS does not have, in JSON.
+type OtherTape struct {
+	Tape  string `json:"tape"`
+	Place string `json:"place"`
+	catalog.Amount
+}
+
+// RecoveryFolder is a folder with files that exist nowhere else, in JSON.
+type RecoveryFolder struct {
+	Path string `json:"path"`
+	catalog.Amount
+}
+
+// maxRecoveryFolders keeps the answer small. The page has a list of all files.
+const maxRecoveryFolders = 100
+
+func toRecoveryPlan(p app.RecoveryPlan) RecoveryPlan {
+	shown := p.Folders[:min(len(p.Folders), maxRecoveryFolders)]
+	result := RecoveryPlan{
+		Tape: toTape(p.Tape), InDrive: p.InDrive, ScannedAt: utc(p.ScannedAt), Files: p.Files, OnNAS: p.OnNAS, OnTapes: p.OnTapes, Nowhere: p.Nowhere,
+		Others:  each(p.Others, func(o library.OtherTape) OtherTape { return OtherTape{o.Tape.ID, o.Tape.Place, o.Amount} }),
+		Folders: each(shown, func(f catalog.ElsewhereFolder) RecoveryFolder { return RecoveryFolder(f) }), MoreFolders: len(p.Folders) - len(shown),
+		Successor: p.Successor, NextTape: p.Next,
+	}
+	if p.Job != 0 {
+		result.Job = &p.Job
+	}
+	return result
+}
+
+func (a *API) recoveryPlan(r *http.Request) (*response, error) {
+	p, err := a.app.RecoveryPlan(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	return ok(toRecoveryPlan(p))
+}
+
+func (a *API) markTape(r *http.Request) (*response, error) {
+	var body struct {
+		Reason library.Condition `json:"reason"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	t, err := a.app.MarkTape(r.Context(), r.PathValue("id"), cmp.Or(body.Reason, library.Lost))
+	if err != nil {
+		return nil, err
+	}
+	return ok(toTape(t))
+}
+
+func (a *API) findTape(r *http.Request) (*response, error) {
+	t, err := a.app.FindTape(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	return ok(toTape(t))
+}

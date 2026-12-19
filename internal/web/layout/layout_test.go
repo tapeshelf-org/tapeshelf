@@ -15,14 +15,15 @@ func TestMain(m *testing.M) { golden.Main(m) }
 func TestShells(t *testing.T) {
 	page := templ.Raw("<h1>Page</h1>")
 	for name, shell := range map[string]templ.Component{
-		"shell":       Shell(ShellVM{Title: "Overview", Section: Overview, JobBadge: JobBadge("1")}),
-		"shell-live":  Shell(ShellVM{Title: "Jobs", Section: Jobs, JobBadge: JobBadge("1"), Stream: Stream{URL: "/events?show=shell-job-badge,jobs-queue", After: 42}}),
-		"shell-quiet": Shell(ShellVM{Title: "Jobs", Section: Jobs, JobBadge: JobBadge("")}),
-		"setup-first": SetupShell("Setup", StepDrive),
-		"setup-third": SetupShell("Setup", StepData),
-		"setup-live":  LiveSetupShell(SetupVM{Title: "Setup", Step: StepStorage, Stream: Stream{URL: "/events?show=setup-mounts", After: 42}}),
-		"recovery":    RecoveryShell("Recovery"),
-		"escaping":    Shell(ShellVM{Title: `</title><script>alert("1")</script>`, JobBadge: JobBadge("")}),
+		"shell":         Shell(ShellVM{Title: "Overview", Section: Overview, JobBadge: JobBadge("1")}),
+		"shell-live":    Shell(ShellVM{Title: "Jobs", Section: Jobs, JobBadge: JobBadge("1"), Stream: Stream{URL: "/events?show=shell-job-badge,jobs-queue", After: 42}}),
+		"shell-quiet":   Shell(ShellVM{Title: "Jobs", Section: Jobs, JobBadge: JobBadge("")}),
+		"setup-first":   SetupShell("Setup", StepDrive),
+		"setup-third":   SetupShell("Setup", StepData),
+		"setup-live":    LiveSetupShell(SetupVM{Title: "Setup", Step: StepStorage, Stream: Stream{URL: "/events?show=setup-mounts", After: 42}}),
+		"recovery":      RecoveryShell("Recovery"),
+		"recovery-live": LiveRecoveryShell(SetupVM{Title: "Recovery", Stream: Stream{URL: "/events?show=recovery-steps", After: 42}}),
+		"escaping":      Shell(ShellVM{Title: `</title><script>alert("1")</script>`, JobBadge: JobBadge("")}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			golden.Check(t, name, withChildren(shell, page))

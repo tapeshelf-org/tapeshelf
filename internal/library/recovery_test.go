@@ -1,0 +1,164 @@
+package library_test
+
+import (
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+)
+
+func (s *shelf) mark(id string, is library.Condition) {
+	s.Helper()
+	marked, err := s.Mark(s.Context(), id, is)
+	s.must(err)
+	if marked.Condition != is || marked.ID != id {
+		s.Errorf("%s was marked as %s, but is %+v", id, is, marked)
+	}
+}
+
+// refusesMark wants a tape to stay as it is.
+func (s *shelf) refusesMark(id string, is library.Condition, code fault.Code, message string) {
+	s.Helper()
+	before, _ := s.Tape(s.Context(), id)
+	_, err := s.Mark(s.Context(), id, is)
+	wantFault(s.T, err, code, message)
+	if after, _ := s.Tape(s.Context(), id); !reflect.DeepEqual(after, before) {
+		s.Errorf("a refused mark changed %s", id)
+	}
+}
+
+// recovery describes what is left of a tape, such as "3 files: 1 NAS, 1 tapes (T101:1), 1
+// nowhere (games:1); next T002, can lost damaged".
+func (s *shelf) recovery(id string) string {
+	s.Helper()
+	r, err := s.Recovery(s.Context(), id)
+	s.must(err)
+	var others, folders, can []string
+	for _, o := range r.Others {
+		others = append(others, fmt.Sprintf("%s:%d", o.Tape.ID, o.Files))
+	}
+	for _, f := range r.Folders {
+		folders = append(folders, fmt.Sprintf("%s:%d", f.Path, f.Files))
+	}
+	for _, c := range r.Can {
+		can = append(can, string(c))
+	}
+	text := fmt.Sprintf("%d files: %d NAS, %d tapes (%s), %d nowhere (%s); next %s", r.Files.Files, r.OnNAS.Files, r.OnTapes.Files,
+		strings.Join(others, " "), r.Nowhere.Files, strings.Join(folders, " "), r.Next)
+	if r.Successor != "" {
+		text += ", successor " + r.Successor
+	}
+	return text + ", can " + strings.Join(can, " ")
+}
+
+func TestMark(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.write(ps5(0, 1))
+	_, promised := s.reserve(ps5(0, 1))
+	s.refusesMark("T099", library.Lost, fault.NotFound, "There is no tape T099")
+	s.refusesMark(promised, library.Lost, fault.NotFound, promised)
+	s.refusesMark("T001", library.Retired, fault.BadRequest, "must be lost, damaged or destroyed")
+	s.refusesMark("T001", library.OK, fault.Conflict, "T001 still counts, so it cannot be marked as found")
+
+	// What is in the drive is there, but it can be damaged.
+	in := []string{s.tape("T001").UUID}
+	s.WatchDrives(func() []string { return in })
+	s.refusesMark("T001", library.Lost, fault.Conflict, "T001 is in the drive, so it is not lost")
+	s.refusesMark("T001", library.Destroyed, fault.Conflict, "T001 is in the drive, so it is not destroyed")
+	in = nil
+
+	s.mark("T001", library.Lost)
+	s.refusesMark("T001", library.Lost, fault.Conflict, "T001 is lost, so it cannot be marked as lost")
+	s.mark("T001", library.OK)
+	in = []string{s.tape("T001").UUID}
+	s.mark("T001", library.Damaged)
+	s.refusesMark("T001", library.OK, fault.Conflict, "T001 is damaged, so it cannot be marked as found")
+	in = nil
+	s.mark("T001", library.Destroyed)
+	s.refusesMark("T001", library.OK, fault.Conflict, "T001 is destroyed")
+}
+
+// A job that needs a tape would fail or wait for ever.
+func TestMarkWhileAJobNeedsTheTape(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.write(ps5(0, 1))
+	s.write(ps5(0, 1))
+	s.mark("T001", library.Lost)
+	s.job("queued", "T001", "T002")
+	s.mark("T001", library.OK)
+	for _, is := range []library.Condition{library.Lost, library.Damaged, library.Destroyed} {
+		s.refusesMark("T002", is, fault.Conflict, "T002 is needed by job #1")
+	}
+	if r, err := s.Recovery(t.Context(), "T002"); err != nil || r.Job != 1 {
+		t.Errorf("job %d needs T002, %v, want 1", r.Job, err)
+	}
+}
+
+func TestRecovery(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.write(ps5(0, 1))
+	s.onTape("T001", "games/a")
+	s.want("at first", s.recovery("T001"), "1 files: 1 NAS, 0 tapes (), 0 nowhere (); next T002, can lost damaged destroyed")
+
+	ctx := t.Context()
+	scan, err := s.catalog.StartScan(ctx, s.tape("T001").FormattedAt)
+	s.must(err)
+	_, err = s.catalog.RecordScan(ctx, catalog.Batch{Scan: scan, Collection: s.ps5, Gone: []int64{1}})
+	s.must(err)
+	s.mark("T001", library.Lost)
+	s.want("lost and deleted", s.recovery("T001"), "1 files: 0 NAS, 0 tapes (), 1 nowhere (games:1); next T002, can ok damaged destroyed")
+	files, err := s.NowhereElse(ctx, "T001")
+	if err != nil || len(files) != 1 || files[0] != (catalog.NowhereElse{Path: "games/a", Size: 5}) {
+		t.Errorf("only T001 has %+v, %v", files, err)
+	}
+
+	// A tape in its place is the only thing that a found tape cannot come back from, as soon
+	// as it is complete.
+	job, _ := s.reserve(ps5(1, 1))
+	s.formatted(job, s.begin(job, "C2").Barcode)
+	s.entry(s.tape("T002").Row, catalog.Written{CopyOf: 1})
+	s.want("while T002 is made", s.recovery("T001"), "1 files: 0 NAS, 1 tapes (T002:1), 0 nowhere (); next T003, successor T002, can ok damaged destroyed")
+	s.do(func(t *library.Tx) error { return t.Complete("T002") })
+	s.want("after that", s.recovery("T001"), "1 files: 0 NAS, 1 tapes (T002:1), 0 nowhere (); next T003, successor T002, can destroyed")
+
+	for _, id := range []string{"T003", "T099"} {
+		_, err := s.Recovery(ctx, id)
+		wantFault(t, err, fault.NotFound, id)
+		_, err = s.NowhereElse(ctx, id)
+		wantFault(t, err, fault.NotFound, id)
+	}
+}
+
+// Only a complete copy protects something.
+func TestCopiesOfALostTape(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.write(ps5(0, 1))
+	s.do(func(tx *library.Tx) error { return errors.Join(tx.Written("T001", empty), tx.Fill("T001")) })
+	s.write(ps5(1, 2))
+	s.write(ps5(0, 1))
+	copies := func() (all []string) {
+		r, err := s.Recovery(t.Context(), "T001")
+		s.must(err)
+		for _, c := range r.Copies {
+			all = append(all, c.ID)
+		}
+		return all
+	}
+	if got := copies(); got != nil {
+		t.Errorf("the copies are %v before T101 is complete", got)
+	}
+	s.do(func(tx *library.Tx) error { return errors.Join(tx.Written("T101", empty), tx.Fill("T101")) })
+	if got := copies(); !slices.Equal(got, []string{"T101"}) {
+		t.Errorf("the copies are %v, want T101", got)
+	}
+}

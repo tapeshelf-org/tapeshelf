@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Rebuild your catalog from tapes · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>
+  <body class="setup" hx-sse:connect="/events?show=recovery-steps,recovery-tapes,recovery-drive,recovery-finish" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="setup-header">
+        <div class="brand">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+            <circle cx="9" cy="14" r="3"></circle>&#32;
+            <circle cx="19" cy="14" r="3"></circle>&#32;
+            <path d="M9 17h10"></path>
+          </svg>&#32;
+          <span class="brand-name">tapeshelf</span>&#32;
+          <span class="muted">· recovery</span>
+        </div>
+      </header>
+      <div class="stack stack--tight recovery-intro">
+        <h1>Rebuild your catalog from tapes</h1>
+        <p class="soft">Every tape carries a copy of the whole catalog from the day on which it was written, so one tape gets you almost everything, and the newest one gets you all of it. You can stop at any time and go on another day, with the tapes in any order.</p>
+      </div>
+      <div class="box box--info">
+        <p>This is an example. Nothing has happened to the catalog of this household.</p>
+      </div>&#32;
+      <div class="two two--32">
+        <div>
+          <section id="recovery-steps" aria-label="What happens">
+            <div class="box">
+              <ol class="steps">
+                <li class="step step--done">
+                  <span class="step-marker step-marker--number">✓</span>
+                  <div class="step-text">
+                    <b>Read the catalog from a tape</b>
+                    <p>From T007 · Retro Games Vol. 1: the catalog of Dec 12 with 11 tapes, 509,871 files and 6 collections. Reading it took 6 s.</p>&#32;
+                  </div>
+                </li>
+                <li class="step step--current" aria-current="step">
+                  <span class="step-marker step-marker--number">2</span>
+                  <div class="step-text">
+                    <b>Read tapes written after that copy</b>
+                    <p>The catalog says that T008 · PS5 Vol. 3 was not full yet, so it may have newer files. Insert it: reading its copy of the catalog takes a few seconds. You can also skip it and add it later. After that, T009 may have more too.</p>&#32;
+                    <div class="row recovery-buttons">
+                      <button type="button" id="recovery-steps:post:/recovery/read-tape:T008" class="btn btn--primary btn--44" hx-action="/recovery/read-tape" hx-method="post" hx-target="#recovery-steps" hx-swap="outerMorph" hx-sync="drop">I inserted T008</button>
+                      <button type="button" id="recovery-steps:post:/recovery/skip-tape:T008" class="btn btn--44" hx-action="/recovery/skip-tape" hx-method="post" hx-target="#recovery-steps" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;tape&#34;:&#34;T008&#34;}">Skip, T008 is not here</button>
+                    </div>
+                  </div>
+                </li>
+                <li class="step step--todo">
+                  <span class="step-marker step-marker--number">3</span>
+                  <div class="step-text">
+                    <b>Match the catalog with your folders</b>
+                    <p>Files that are still on your NAS are matched by size and date, so tapeshelf knows what is already archived. Only what differs is read.</p>&#32;
+                  </div>
+                </li>
+                <li class="step step--todo">
+                  <span class="step-marker step-marker--number">4</span>
+                  <div class="step-text">
+                    <b>Check the settings</b>
+                    <p>Collections, their folders and the names on the labels come back from the catalog.</p>
+                    <p>Three things are on no tape, so set them again: the addresses for notifications, the commands before a snapshot, and the API tokens.</p>&#32;
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </section>
+          <div id="recovery-steps-error" class="error action-error" role="alert"></div>
+          <section id="recovery-tapes" aria-label="Tapes in the catalog">
+            <div class="box box--flush">
+              <div class="box-part">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Tapes in the catalog</h2>
+                    <span class="caption">11 tapes · 2 may be newer than the copy that was read</span>
+                  </div>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="table" aria-label="Tapes in the catalog">
+                  <thead>
+                    <tr>
+                      <th scope="col">Tape</th>
+                      <th scope="col">Volume</th>
+                      <th scope="col">Last written</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>&#32;
+                  <tbody>
+                    <tr>
+                      <th scope="row">
+                        <code>T001</code>
+                      </th>
+                      <td>PS5 Vol. 1</td>
+                      <td class="soft">Dec 9, 2025</td>
+                      <td>
+                        <span class="pill pill--ok">In catalog</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        <code>T002</code>
+                      </th>
+                      <td>PS4 Vol. 1</td>
+                      <td class="soft">Dec 10, 2025</td>
+                      <td>
+                        <span class="pill pill--ok">In catalog</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        <code>T003</code>
+                      </th>
+                      <td>Photos Vol. 1</td>
+                      <td class="soft">Jan 14</td>
+                      <td>
+                        <span class="pill pill--ok">In catalog</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        <code>T004</code>
+                      </th>
+                      <td>PS4 Vol. 2</td>
+                      <td class="soft">Oct 10</td>
+                      <td>
+                        <span class="pill pill--ok">In catalog</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        <code>T005</code>
+                      </th>
+                      <td>Photos Vol. 2</td>
+                      <td class="soft">Oct 20</td>
+                      <td>
+                        <span class="pill pill--ok">In catalog</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        <code>T006</code>
+                      </th>
+                      <td>PS5 Vol. 2</td>
+                      <td class="soft">Jul 14</td>
+                      <td>
+                        <span class="pill pill--ok">In catalog</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        <code>T007</code>
+                      </th>
+                      <td>Retro Games Vol. 1</td>
+                      <td class="soft">Dec 12</td>
+                      <td>
+                        <span class="pill pill--info">Catalog read from here</span>
+                      </td>
+                    </tr>
+                    <tr aria-current="true">
+                      <th scope="row">
+                        <code>T008</code>
+                      </th>
+                      <td>PS5 Vol. 3</td>
+                      <td class="soft">Dec 12 or later</td>
+                      <td>
+                        <span class="pill pill--warn">May be newer · insert to read</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        <code>T009</code>
+                      </th>
+                      <td>Projects &amp; docs Vol. 1</td>
+                      <td class="soft">Sep 30 or later</td>
+                      <td>
+                        <span class="pill pill--warn">May be newer · insert to read</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        <code>T101</code>
+                      </th>
+                      <td>copy 2 of PS5 Vol. 1</td>
+                      <td class="soft">Oct 11</td>
+                      <td>
+                        <span class="pill pill--ok">At Family house · not needed</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        <code>T102</code>
+                      </th>
+                      <td>copy 2 of PS4 Vol. 1</td>
+                      <td class="soft">Oct 11</td>
+                      <td>
+                        <span class="pill pill--ok">At Family house · not needed</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>&#32;
+              <div class="box-part">
+                <p>A tape that was begun after this copy is not in the list. If you have one, insert it too.</p>
+              </div>
+            </div>
+          </section>
+          <div id="recovery-tapes-error" class="error action-error" role="alert"></div>
+        </div>
+        <aside>
+          <section id="recovery-drive" aria-label="In the drive">
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>In the drive</h2>
+                </div>
+                <span class="pill pill--ok">tapeshelf tape</span>
+              </div>
+              <b class="recovery-tape">T007 · Retro Games Vol. 1</b>&#32;
+              <dl class="kv">
+                <dt>Barcode</dt>
+                <dd>
+                  <code>T00007L5</code>
+                </dd>
+                <dt>Last written</dt>
+                <dd>Dec 12</dd>
+                <dt>Found</dt>
+                <dd>
+                  <code>/_tapeshelf/ · 3 files · 51 MB</code>
+                </dd>
+              </dl>&#32;
+              <p class="hint">The name and the date come from the chip in the cartridge, so tapeshelf knows which tape it is as soon as it is loaded.</p>
+            </div>
+          </section>
+          <div id="recovery-drive-error" class="error action-error" role="alert"></div>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Newest tape lost?</h2>
+              </div>
+            </div>
+            <p>Any tape works. Its catalog is just older: tapeshelf then asks for the tapes that were written after it and reads only their lists of files. If a tape has no copy of the catalog that can be read, its own list does, in about a minute.</p>
+          </div>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Without tapeshelf</h2>
+              </div>
+            </div>
+            <p>Mount the tape with LTFS on any computer and open /_tapeshelf/README.txt. The list of files is a CSV file that zstd has compressed, and small files are in ordinary tar files.</p>
+            <pre class="code">ltfs -o devname=/dev/nst0 /mnt
+zstdcat /mnt/_tapeshelf/manifest.csv.zst \
+  | grep &#34;2019/07&#34;</pre>
+          </div>
+        </aside>
+      </div>
+      <section id="recovery-finish" aria-label="Finish">
+        <footer class="footer">
+          <details class="recovery-fresh">
+            <summary class="btn btn--44">Start fresh instead</summary>
+            <form class="stack stack--tight" id="recovery-finish-word-form" hx-post="/recovery/start-fresh" hx-target="#recovery-finish" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+              <p class="small">A new catalog knows none of your tapes. Nothing on them changes, but every file waits for a tape again, and the numbers begin again, so two tapes can have the same one. Do this only if no tape can be read.</p>
+              <label class="field">
+                Type FRESH to confirm
+                <input id="recovery-finish-word" class="mono" name="confirm" required pattern="FRESH" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                <span class="hint">in capital letters</span>
+              </label>
+              <button class="btn" type="submit">Start with an empty catalog</button>
+            </form>
+          </details>&#32;
+          <button class="btn btn--primary btn--48" type="button" disabled>Finish: 3 steps left</button>
+        </footer>
+      </section>
+      <div id="recovery-finish-error" class="error action-error" role="alert"></div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

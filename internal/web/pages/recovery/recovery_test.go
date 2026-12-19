@@ -1,0 +1,408 @@
+package recovery
+
+import (
+	"bufio"
+	"context"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
+)
+
+func TestMain(m *testing.M) { golden.Main(m) }
+
+// fake is the sample data with a library in which tapes can be marked.
+type fake struct {
+	*fixture.App
+	did  []string
+	fail error
+}
+
+func (f *fake) MarkTape(_ context.Context, id string, reason library.Condition) (library.Tape, error) {
+	f.did = append(f.did, "mark "+id+" "+string(reason))
+	return library.Tape{}, f.fail
+}
+
+func (f *fake) FindTape(_ context.Context, id string) (library.Tape, error) {
+	f.did = append(f.did, "find "+id)
+	return library.Tape{}, f.fail
+}
+
+func now() time.Time { return golden.Now }
+
+func handler(a *fake) *Handler {
+	rd := render.New(slog.New(slog.DiscardHandler))
+	return New(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, now)
+}
+
+func catalogHandler(s fixture.Scenario) *CatalogHandler {
+	rd, a := render.New(slog.New(slog.DiscardHandler)), fixture.Open(s)
+	return NewCatalog(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, now)
+}
+
+func send(h http.HandlerFunc, method, url, id, form string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, url, strings.NewReader(form))
+	if form != "" {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	r.SetPathValue("id", id)
+	rec := httptest.NewRecorder()
+	accesstest.As(accesstest.Owner, h).ServeHTTP(rec, r)
+	return rec
+}
+
+// dropStream removes the id of the last event, which is different every time.
+var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
+
+func checkPage(t *testing.T, name string, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%s: status %d", name, rec.Code)
+	}
+	body := rec.Body.String()
+	golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(body, "")))
+	return body
+}
+
+func TestPages(t *testing.T) {
+	h := handler(&fake{App: fixture.Open(fixture.Everyday)})
+	all := checkPage(t, "page-lost", send(h.LostPage, "GET", routes.TapeLost("T005"), "T005", ""))
+	all += checkPage(t, "page-rebuild", send(h.RebuildPage, "GET", routes.TapeRebuild("T001"), "T001", ""))
+	for _, s := range fixture.Scenarios {
+		all += checkPage(t, "page-catalog-"+string(s), send(catalogHandler(s).Page, "GET", routes.Recovery(), "", ""))
+	}
+	for _, page := range []http.HandlerFunc{h.LostPage, h.RebuildPage, h.Files} {
+		// T010 has only a number: a job is going to write it.
+		for _, id := range []string{"T999", "T010", "<b>"} {
+			if rec := send(page, "GET", "/", id, ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "There is no tape") || !strings.Contains(rec.Body.String(), `<nav class="sidebar"`) {
+				t.Errorf("%s: %d %s", id, rec.Code, rec.Body)
+			}
+		}
+	}
+
+	// A misspelt class does nothing in a browser.
+	css, err := os.ReadFile("../../static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(all, -1) {
+		for class := range strings.FieldsSeq(m[1]) {
+			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
+				t.Errorf("app.css has no rule for .%s", class)
+			}
+		}
+	}
+}
+
+func TestList(t *testing.T) {
+	h := handler(&fake{App: fixture.Open(fixture.Everyday)})
+	rec := send(h.Files, "GET", routes.TapeLostFiles("T005"), "T005", "")
+	lines := strings.Split(strings.TrimSuffix(rec.Body.String(), "\n"), "\n")
+	if rec.Code != 200 || len(lines) != 109 || lines[0] != "28400000\t/storage/photos/2023/04/DSC_0001.NEF" || rec.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+		t.Errorf("%d with %d lines, the first is %q", rec.Code, len(lines), lines[0])
+	}
+}
+
+func TestActions(t *testing.T) {
+	tests := []struct {
+		name, url, form string
+		do              func(*Handler) http.HandlerFunc
+		fail            error
+		did             string
+		code            int
+		redirect, has   string
+	}{
+		{"lost", routes.TapeLost("T005"), "reason=lost", func(h *Handler) http.HandlerFunc { return h.Mark }, nil, "mark T005 lost", 200, "", `id="recovery-lost-T005"`},
+		{"and rebuild", routes.TapeLostAndRebuild("T005"), "reason=damaged", func(h *Handler) http.HandlerFunc { return h.Mark }, nil, "mark T005 damaged", 200, "/tapes/T005/rebuild", ""},
+		{
+			"refused", routes.TapeLostAndRebuild("T005"), "reason=lost", func(h *Handler) http.HandlerFunc { return h.Mark },
+			fault.New(fault.Conflict, "T005 is needed by job #58."), "mark T005 lost", 409, "", "T005 is needed by job #58.",
+		},
+		{"found", routes.TapeFound("T005"), "", func(h *Handler) http.HandlerFunc { return h.Find }, nil, "find T005", 200, "", `id="recovery-lost-T005"`},
+		{"not found", routes.TapeFound("T005"), "", func(h *Handler) http.HandlerFunc { return h.Find }, fault.New(fault.Conflict, "T005 still counts."), "find T005", 409, "", "T005 still counts."},
+	}
+	for _, tt := range tests {
+		a := &fake{App: fixture.Open(fixture.Everyday), fail: tt.fail}
+		rec := send(tt.do(handler(a)), "POST", tt.url, "T005", tt.form)
+		if rec.Code != tt.code || !slices.Equal(a.did, []string{tt.did}) || rec.Header().Get("HX-Redirect") != tt.redirect || !strings.Contains(rec.Body.String(), tt.has) {
+			t.Errorf("%s: %d to %q after %v: %.300s", tt.name, rec.Code, rec.Header().Get("HX-Redirect"), a.did, rec.Body)
+		}
+	}
+}
+
+// of returns the data of a tape, with changes.
+func of(t *testing.T, s fixture.Scenario, id string, change ...func(*app.RecoveryPlan)) data {
+	t.Helper()
+	d, err := handler(&fake{App: fixture.Open(s)}).load(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range change {
+		c(&d.plan)
+	}
+	return d
+}
+
+func is(c library.Condition) func(*app.RecoveryPlan) {
+	return func(p *app.RecoveryPlan) {
+		p.Tape.Condition, p.Tape.State, p.Can, p.Damage = c, library.State(c), library.CanMark(c), nil
+	}
+}
+
+func inPlace(p *app.RecoveryPlan)    { p.Successor = "T012" }
+func inDrive(p *app.RecoveryPlan)    { p.InDrive = true }
+func needsJob(p *app.RecoveryPlan)   { p.Job = 58 }
+func rebuilds(p *app.RecoveryPlan)   { p.Rebuild = &job.Job{ID: 62, State: job.Queued, Position: 4} }
+func noEstimate(p *app.RecoveryPlan) { p.Write, p.Check, p.Blank, p.ScannedAt = 0, 0, nil, nil }
+
+func onlyThere(p *app.RecoveryPlan) {
+	p.OnNAS, p.OnTapes, p.Nowhere, p.Others, p.Copies = catalog.Amount{}, catalog.Amount{}, p.Files, nil, nil
+}
+
+// replaced is a tape whose place another one has taken.
+func replaced(p *app.RecoveryPlan) {
+	if p.Tape.Condition == library.Replaced {
+		p.Tape.ReplacedBy = "T012"
+	}
+	p.Successor, p.Can = "T012", slices.DeleteFunc(p.Can, func(c library.Condition) bool { return c == library.OK })
+}
+
+func nobodyKnows(p *app.RecoveryPlan) { p.Damage = nil; p.Tape.Condition = library.Damaged }
+
+func TestLost(t *testing.T) {
+	tests := []struct {
+		name   string
+		d      data
+		safe   string // the first sentence
+		now    string
+		reason string // the choices
+		button string // in the box about now
+	}{
+		{"photos", of(t, fixture.Everyday, "T005"), "109 of the 24,310 files on T005 exist nowhere else.", "", "lost damaged destroyed", ""},
+		{"with a copy", of(t, fixture.Everyday, "T001"), "Without T001, you still have everything that is on it: 12,903 files.", "", "lost damaged destroyed", ""},
+		{"the copy", of(t, fixture.Everyday, "T102"), "Without T102, you still have everything that is on it: 178 files.", "", "lost damaged destroyed", ""},
+		{"snapshots", of(t, fixture.Migration, "T009"), "3,156 of the 24,550 files on T009 exist nowhere else.", "", "lost damaged destroyed", ""},
+		{"in use", of(t, fixture.Everyday, "T008"), "Without T008, you still have everything that is on it: 2,218 files.", "", "", ""},
+		{"first tape", of(t, fixture.FreshInstall, "T001"), "No files are on it yet.", "", "", ""},
+		{"in the drive", of(t, fixture.Everyday, "T005", inDrive), "109 of the 24,310 files on T005 exist nowhere else.", "", "damaged", ""},
+		{"lost", of(t, fixture.Everyday, "T005", is(library.Lost)), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as lost", "damaged destroyed", "I found T005"},
+		{"lost in the drive", of(t, fixture.Everyday, "T005", is(library.Lost), inDrive), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as lost", "damaged", "I found T005"},
+		{"lost for a job", of(t, fixture.Everyday, "T005", is(library.Lost), needsJob), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as lost", "", "I found T005"},
+		{"being replaced", of(t, fixture.Everyday, "T005", is(library.Lost), inPlace), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as lost", "damaged destroyed", "I found T005"},
+		{"too late", of(t, fixture.Everyday, "T005", is(library.Lost), replaced), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as lost", "damaged destroyed", ""},
+		{"damaged", of(t, fixture.Everyday, "T005", is(library.Damaged)), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as damaged", "destroyed", ""},
+		{"destroyed", of(t, fixture.Everyday, "T005", is(library.Destroyed)), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as destroyed", "", ""},
+		{"replaced", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was replaced", "destroyed", ""},
+		{"retired", of(t, fixture.Everyday, "T001", is(library.Retired)), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was retired", "destroyed", ""},
+		{"the only one", of(t, fixture.Everyday, "T005", onlyThere, noEstimate), "Nothing else has what is on T005: 24,310 files.", "", "lost damaged destroyed", ""},
+	}
+	for _, tt := range tests {
+		vm := newLost(tt.d, golden.Now)
+		golden.Check(t, "lost-"+strings.ReplaceAll(tt.name, " ", "-"), Lost(vm))
+		var is, reasons, button string
+		if vm.Now != nil {
+			if is = vm.Now.Title; len(vm.Now.Actions) > 0 {
+				button = vm.Now.Actions[0].Label
+			}
+		}
+		checked := 0
+		for _, r := range vm.Ask.Reasons {
+			reasons = strings.TrimSpace(reasons + " " + r.Value)
+			if r.Checked {
+				checked++
+			}
+			if r.Do.Mark.Value != r.Value || (r.Value != "lost") != (r.Do.Mark.Confirm != "") || r.Do.Rebuild.Label != "" && r.Do.Rebuild.Confirm != r.Do.Mark.Confirm {
+				t.Errorf("%s: for %s, the buttons are %+v", tt.name, r.Value, r.Do)
+			}
+		}
+		if vm.Safe.Title != tt.safe || is != tt.now || reasons != tt.reason || button != tt.button || checked != min(1, len(vm.Ask.Reasons)) {
+			t.Errorf("%s: %q, %q, [%s], %q, %d are checked", tt.name, vm.Safe.Title, is, reasons, button, checked)
+		}
+	}
+
+	// T001 has failed its check, so that is what happened.
+	if vm := newLost(of(t, fixture.Everyday, "T001"), golden.Now); !vm.Ask.Reasons[1].Checked {
+		t.Errorf("after a failed check, the reasons are %+v", vm.Ask.Reasons)
+	}
+	// Nobody is asked to write what is nowhere, or what is being written already.
+	for name, change := range map[string]func(*app.RecoveryPlan){"only there": onlyThere, "in its place": inPlace, "under way": rebuilds} {
+		if do := newLost(of(t, fixture.Everyday, "T005", change), golden.Now).Ask.Reasons[0].Do; do.RebuildURL != "" {
+			t.Errorf("%s: the page offers %q", name, do.Rebuild.Label)
+		}
+	}
+}
+
+// sum adds up what a list of sources says, as far as it is a number.
+func sum(t *testing.T, all []SourceVM) (total int) {
+	t.Helper()
+	for _, s := range all {
+		digits := strings.ReplaceAll(strings.Split(s.Amount, " ")[0], ",", "")
+		n := 0
+		for _, c := range digits {
+			if c < '0' || c > '9' {
+				n = 0
+				break
+			}
+			n = 10*n + int(c-'0')
+		}
+		total += n
+	}
+	return total
+}
+
+func TestRebuild(t *testing.T) {
+	tests := []struct {
+		name    string
+		d       data
+		stop    string
+		sources string // with their numbers
+		total   int    // in the list
+		actions int
+	}{
+		{"mockup", of(t, fixture.Everyday, "T001"), "", "1 T001, the parts that still read|2 Your NAS|3 T101, copy 2 at Family house", 12_903, 2},
+		{"lost", of(t, fixture.Everyday, "T005", is(library.Lost)), "", "1 Your NAS| Nowhere else", 24_310, 1},
+		{"lost with a copy", of(t, fixture.Everyday, "T001", is(library.Lost)), "", "1 Your NAS|2 T101, copy 2 at Family house", 12_903, 2},
+		{"the copy is lost", of(t, fixture.Everyday, "T101", is(library.Lost)), "", "1 Your NAS|2 T001, copy 1 at Home", 12_903, 1},
+		{"damaged and not read", of(t, fixture.Everyday, "T005", is(library.Damaged)), "", "1 T005, the parts that still read|2 Your NAS", 24_201, 1},
+		{"damaged with a copy", of(t, fixture.Everyday, "T001", nobodyKnows), "", "1 T001, the parts that still read|2 Your NAS|3 T101, copy 2 at Family house", 12_903, 2},
+		{"destroyed", of(t, fixture.Migration, "T005", is(library.Destroyed), noEstimate), "", "1 Your NAS| Gone", 24_310, 1},
+		{"nothing left", of(t, fixture.Everyday, "T005", is(library.Lost), onlyThere), "Nothing is left to rebuild it from", "", 0, 0},
+		{"only what it reads", of(t, fixture.Everyday, "T005", is(library.Damaged), onlyThere), "", "1 T005, the parts that still read", 0, 1},
+		{"fine", of(t, fixture.Everyday, "T006"), "T006 is fine", "", 0, 0},
+		{"replaced", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced), "T012 is in its place", "", 0, 0},
+		{"retired", of(t, fixture.Everyday, "T001", is(library.Retired)), "There is nothing to rebuild", "", 0, 0},
+		{"under way", of(t, fixture.Everyday, "T005", is(library.Lost), rebuilds), "Job #62 rebuilds this volume", "", 0, 0},
+		{"waits", of(t, fixture.Everyday, "T005", is(library.Lost), rebuilds, func(p *app.RecoveryPlan) { p.Rebuild.State = job.Waiting }), "Job #62 rebuilds this volume", "", 0, 0},
+		{"first tape", of(t, fixture.FreshInstall, "T001", is(library.Damaged)), "There is nothing to rebuild", "", 0, 0},
+	}
+	for _, tt := range tests {
+		vm := newRebuild(tt.d, golden.Now)
+		golden.Check(t, "rebuild-"+strings.ReplaceAll(tt.name, " ", "-"), Rebuild(vm))
+		stop := ""
+		if vm.Stop != nil {
+			stop = vm.Stop.Title
+		}
+		var sources []string
+		for _, s := range vm.Sources {
+			sources = append(sources, s.Number+" "+s.Title)
+		}
+		if got := strings.Join(sources, "|"); stop != tt.stop || got != tt.sources || sum(t, vm.Sources) != tt.total || len(vm.Actions) != tt.actions {
+			t.Errorf("%s: %q, %q with %d files, %d buttons", tt.name, stop, got, sum(t, vm.Sources), len(vm.Actions))
+		}
+		// As long as somebody has the old tape, the page says to keep it.
+		if hasTape(tt.d) && vm.Stop == nil && !strings.Contains(vm.New.OldNote, "keep it until") {
+			t.Errorf("%s: the old tape is: %s", tt.name, vm.New.OldNote)
+		}
+	}
+	if vm := newRebuild(of(t, fixture.Everyday, "T001"), golden.Now); !strings.Contains(vm.Away.Text, "the new tape gets 12,894 files. The other 9 files can follow the next time T101") {
+		t.Errorf("without the copy: %s", vm.Away.Text)
+	}
+}
+
+// Somebody who may only read sees what is safe, and no question.
+func TestWhoMayNot(t *testing.T) {
+	d := of(t, fixture.Everyday, "T005")
+	may := func(allowed ...string) context.Context {
+		return ui.WithMay(t.Context(), func(_, target string) bool {
+			u, err := url.Parse(target)
+			return err == nil && slices.Contains(allowed, u.Path)
+		})
+	}
+	html := func(ctx context.Context, c templ.Component) string {
+		var b strings.Builder
+		if err := c.Render(ctx, &b); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	reader := html(may(), Lost(newLost(d, golden.Now)))
+	if strings.Contains(reader, "<input") || strings.Contains(reader, "<button") || !strings.Contains(reader, "109 of the 24,310 files") {
+		t.Error("a reader is asked what happened")
+	}
+	// The application can mark tapes before it can rebuild one.
+	marks := html(may(routes.TapeLost("T005")), Lost(newLost(d, golden.Now)))
+	if strings.Contains(marks, "and rebuild") || strings.Contains(marks, "Only mark") || !strings.Contains(marks, "Mark as lost") || strings.Contains(marks, "Show you the plan") {
+		t.Error("the page offers to rebuild, which nobody can do")
+	}
+	plan := newRebuild(of(t, fixture.Everyday, "T001"), golden.Now)
+	if page := html(may(routes.TapeLost("T001")), Rebuild(plan)); !strings.Contains(page, "cannot write the new tape yet") || strings.Contains(page, "<button") {
+		t.Error("the plan does not say that nobody can start it")
+	}
+	if page := html(may(), Rebuild(plan)); strings.Contains(page, "cannot write the new tape yet") || strings.Contains(page, "<button") {
+		t.Error("a reader is told that the version cannot rebuild a tape")
+	}
+}
+
+// Every event that can change what a page says brings it again.
+func TestEvents(t *testing.T) {
+	lost, rebuild := sse.ID(lostID, "T005"), sse.ID(rebuildID, "T005")
+	wizard := []string{stepsID, tapesID, driveID, finishID}
+	rd, a, bus := render.New(slog.New(slog.DiscardHandler)), fixture.Open(fixture.Everyday), events.New()
+	live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
+	New(rd, live, &fake{App: a}, now)
+	NewCatalog(rd, live, a, now)
+	server := httptest.NewServer(accesstest.As(accesstest.Owner, http.HandlerFunc(live.Events)))
+	defer server.Close()
+	for _, tt := range []struct {
+		event events.Event
+		want  []string
+	}{
+		{events.TapeUpdated{Tape: "T101"}, append([]string{lost, rebuild}, wizard...)}, // another tape can have the files
+		{events.DriveUpdated{Drive: "HU1"}, append([]string{lost, rebuild}, wizard...)},
+		{events.JobUpdated{Job: 57}, wizard},
+		{events.ScanDone{}, []string{lost, rebuild}},
+		{events.QueueChanged{}, []string{lost, rebuild}},
+		{events.CollectionUpdated{}, []string{lost, rebuild}},
+		{events.PlacesChanged{}, []string{lost, rebuild}},
+	} {
+		r, err := http.NewRequestWithContext(t.Context(), "GET", server.URL+routes.Events(append([]string{lost, rebuild}, wizard...)...), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Last-Event-ID", strconv.FormatUint(bus.LastID(), 10))
+		bus.Publish(tt.event)
+		res, err := server.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var message strings.Builder
+		lines := bufio.NewScanner(res.Body)
+		lines.Buffer(nil, 1<<20)
+		for lines.Scan() {
+			if lines.Text() == "" && strings.Contains(message.String(), "<hx-partial") {
+				break
+			}
+			message.WriteString(lines.Text())
+		}
+		res.Body.Close()
+		for _, id := range append([]string{lost, rebuild}, wizard...) {
+			if got, want := strings.Contains(message.String(), `hx-target="#`+id+`"`), slices.Contains(tt.want, id); got != want {
+				t.Errorf("%T brings %s: %t, want %t", tt.event, id, got, want)
+			}
+		}
+	}
+}

@@ -135,6 +135,7 @@ const (
 	TapeBrowse      = "Browse files"
 	TapeCheckNow    = "Check now"
 	TapePrintLabel  = "Print label"
+	TapeMarkFound   = "Mark it as found"
 	TapeMarkLost    = "Mark as lost or damaged…"
 	TapeCopyThis    = "Copy just this tape"
 	TapeCopyDetails = "See the copy"

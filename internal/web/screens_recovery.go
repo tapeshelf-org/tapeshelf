@@ -2,14 +2,32 @@ package web
 
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/recovery"
 )
 
+// The real application can do everything on the pages about one tape, except to rebuild it.
+var _ recovery.App = (*app.App)(nil)
+
 func recoveryScreens(s *site) {
-	s.mux.HandleFunc("GET /tapes/{id}/lost", access.Read, s.soon.Section(layout.Tapes, copy.TapeLost))
+	if a, ok := appFor[recovery.App](s); ok {
+		h := recovery.New(s.render, s.live, a, s.now)
+		s.mux.HandleFunc("GET /tapes/{id}/lost", access.Read, h.LostPage)
+		s.mux.HandleFunc("GET /tapes/{id}/lost/files", access.Read, h.Files)
+		s.mux.HandleFunc("POST /tapes/{id}/lost", access.Manage, h.Mark)
+		s.mux.HandleFunc("POST /tapes/{id}/found", access.Manage, h.Find)
+		s.mux.HandleFunc("GET /tapes/{id}/rebuild", access.Read, h.RebuildPage)
+	}
+	s.mux.Later("POST /tapes/{id}/rebuild", access.Queue)
 
-	s.mux.HandleFunc("GET /tapes/{id}/rebuild", access.Read, s.soon.Section(layout.Tapes, copy.TapeRebuild))
-
-	s.mux.HandleFunc("GET /recovery", access.Read, s.soon.Recovery(copy.Recovery))
+	if a, ok := appFor[recovery.CatalogApp](s); ok {
+		h := recovery.NewCatalog(s.render, s.live, a, s.now)
+		s.mux.HandleFunc("GET /recovery", access.Read, h.Page)
+	} else {
+		s.mux.HandleFunc("GET /recovery", access.Read, s.soon.Recovery(copy.Recovery))
+	}
+	s.mux.Later("POST /recovery/read-tape", access.Admin)
+	s.mux.Later("POST /recovery/skip-tape", access.Admin)
+	s.mux.Later("POST /recovery/start-fresh", access.Admin)
 }

@@ -85,6 +85,7 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		w.app.UseCollections(collections)
 		w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))
 		w.app.UseLibrary(w.library)
+		w.app.UseStorage(folders, nil)
 		w.app.UseLabels(printing.New(w.store, w.bus, w.library, current))
 		w.api = New(slog.New(slog.NewTextHandler(w.log, nil)), w.app, w.bus)
 		time.Sleep(6 * time.Second)

@@ -32,8 +32,8 @@ type ShellVM struct {
 	Stream   Stream
 }
 
-// SetupVM is what LiveSetupShell shows around a step of the setup. sse.Page.Setup
-// returns it.
+// SetupVM is what LiveSetupShell shows around a step of the setup, and LiveRecoveryShell
+// around the recovery, which has no steps. sse.Page.Setup and sse.Page.Recovery return it.
 type SetupVM struct {
 	Title  string
 	Step   SetupStep

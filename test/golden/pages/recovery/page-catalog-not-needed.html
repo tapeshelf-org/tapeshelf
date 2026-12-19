@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Rebuild your catalog from tapes · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>
+  <body class="setup" hx-sse:connect="/events?show=" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="setup-header">
+        <div class="brand">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+            <circle cx="9" cy="14" r="3"></circle>&#32;
+            <circle cx="19" cy="14" r="3"></circle>&#32;
+            <path d="M9 17h10"></path>
+          </svg>&#32;
+          <span class="brand-name">tapeshelf</span>&#32;
+          <span class="muted">· recovery</span>
+        </div>
+      </header>
+      <div class="stack stack--tight recovery-intro">
+        <h1>Rebuild your catalog from tapes</h1>
+        <p class="soft">Every tape carries a copy of the whole catalog from the day on which it was written, so one tape gets you almost everything, and the newest one gets you all of it. You can stop at any time and go on another day, with the tapes in any order.</p>
+      </div>&#32;
+      <div class="box box--ok">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>There is nothing to recover</h2>
+          </div>
+        </div>
+        <p>tapeshelf has its catalog. You need this page only when the data folder is lost: start tapeshelf with an empty one and insert any of your tapes.</p>
+        <div class="row">
+          <a class="btn btn--primary" href="/">Go to Overview</a>
+          <a class="btn" href="/settings/catalog">Backups of the catalog</a>
+        </div>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

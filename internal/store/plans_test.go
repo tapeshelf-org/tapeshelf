@@ -96,6 +96,10 @@ var large = map[string]bool{
 // the foreign keys. An index for that would cost space for every file.
 var rare = map[string]bool{"DeleteCollection": true}
 
+// sorts has queries that may sort. SumElsewhere adds up the files of one tape, into as many
+// rows as there are folders with files that exist nowhere else.
+var sorts = map[string]bool{"SumElsewhere": true}
+
 // These are the stand-ins for the benchmark with five million files.
 func TestCatalogQueryPlans(t *testing.T) {
 	const byID = "USING INTEGER PRIMARY KEY (rowid=?)"
@@ -214,9 +218,12 @@ func TestCatalogQueryPlans(t *testing.T) {
 	want["ListFilesNowWithContents"] = []string{"files_by_content (content_id=?)"}
 	want["ListFilesOnceWithContents"] = []string{"past_versions_by_content (content_id=?)"}
 	want["ListItemsByID"] = []string{byID}
+	// Both look for every file of one tape, on the NAS and on the other tapes.
+	elsewhere := []string{"tape_files_by_position (tape_id=?)", "files_by_content (content_id=?)", "tape_files_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)", "pack_members_by_content (content_id=?)"}
+	want["SumElsewhere"], want["ListNowhereElse"] = elsewhere, elsewhere
 	s := mustOpen(t, t.TempDir(), nil)
 	queries := generated(t, "catalog")
-	for _, file := range []string{"changes", "manifest", "files", "search"} {
+	for _, file := range []string{"changes", "manifest", "files", "search", "recovery"} {
 		maps.Copy(queries, generated(t, file))
 	}
 	for name, query := range queries {
@@ -240,7 +247,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		if step := scan(steps); step != "" && !rare[name] {
 			t.Errorf("%s: %s", name, step)
 		}
-		if slices.ContainsFunc(steps, func(step string) bool { return strings.Contains(step, "TEMP B-TREE") }) {
+		if slices.ContainsFunc(steps, func(step string) bool { return strings.Contains(step, "TEMP B-TREE") }) && !sorts[name] {
 			t.Errorf("%s sorts:\n%s", name, strings.Join(steps, "\n"))
 		}
 	}

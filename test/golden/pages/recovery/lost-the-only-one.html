@@ -1,0 +1,143 @@
+<section id="recovery-lost-T005" class="stack recovery-lost" aria-label="Mark a tape as lost or damaged">
+  <div class="box box--bad">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>Nothing else has what is on T005: 24,310 files.</h2>
+      </div>
+    </div>
+  </div>
+  <div class="two two--32">
+    <div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>What happened to T005?</h2>
+            <span class="caption">Photos Vol. 2 · 1.48 TB · last seen at Home</span>
+          </div>
+        </div>&#32;
+        <fieldset class="recovery-reasons">
+          <legend class="visually-hidden">What happened to T005?</legend>&#32;
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="lost" checked>
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Lost</span>&#32;
+              <span class="choice-note">You can&#39;t find it. If it turns up, mark it as found and nothing has changed.</span>
+            </span>
+          </label>
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="damaged">
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Damaged</span>&#32;
+              <span class="choice-note">Dropped, wet, a cracked case or read errors. Keep it: some of it may still read.</span>
+            </span>
+          </label>
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="destroyed">
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Destroyed or thrown away</span>&#32;
+              <span class="choice-note">It will never come back. It stays in the catalog as history.</span>
+            </span>
+          </label>
+        </fieldset>
+      </div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Where its 24,310 files still are</h2>
+          </div>
+        </div>
+        <ul class="rows">
+          <li>
+            <div class="grow">
+              <b>Your NAS</b>
+              <p>Nothing on the NAS has the same content now.</p>
+            </div>
+            <b class="recovery-amount muted">none</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Another tape</b>
+              <p>Photos keeps 1 copy, so T005 has no copy 2.</p>
+            </div>
+            <b class="recovery-amount muted">none</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Nowhere else</b>
+              <p>Deleted or changed on the NAS after they were archived, mostly in /storage/photos/2023/04. They stay in the catalog, so you know what they are.</p>
+              <a class="small" href="/tapes/T005/lost/files">See the 24,310 files</a>
+            </div>
+            <b class="recovery-amount text-bad">24,310 files · 1.48 TB</b>
+          </li>
+        </ul>
+      </div>
+    </div>
+    <aside>
+      <div class="recovery-do recovery-for-lost">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T005 as lost. It does not count as a copy any more, and restores do not ask for it.</li>
+            <li>Keep T005 and its files in the catalog. If it turns up, mark it as found, and it is what it was.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost:lost-alone" class="btn btn--primary btn--44" hx-action="/tapes/T005/lost" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;lost&#34;}">Mark as lost</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this.</p>
+        </div>
+      </div>
+      <div class="recovery-do recovery-for-damaged">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T005 as damaged. It does not count as a copy any more, and restores do not ask for it.</li>
+            <li>Keep its files in the catalog. Do not throw T005 away yet: what still reads can go on the new tape.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost:damaged-alone" class="btn btn--primary btn--44" hx-action="/tapes/T005/lost" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;}" hx-confirm="Mark T005 as damaged? It counts again only after a check has read all of it without an error.">Mark as damaged</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this.</p>
+        </div>
+      </div>
+      <div class="recovery-do recovery-for-destroyed">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T005 as destroyed. It does not count as a copy any more, and restores do not ask for it.</li>
+            <li>Keep T005 and its files in the catalog as history. The number is never used again.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost:destroyed-alone" class="btn btn--primary btn--44" hx-action="/tapes/T005/lost" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;}" hx-confirm="Mark T005 as destroyed? Nothing can undo this.">Mark as destroyed</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this.</p>
+        </div>
+      </div>
+      <div class="box box--raised">
+        <div class="recovery-notice">
+          <div class="grow">
+            <h2>So it doesn&#39;t happen again</h2>
+            <p>With 2 copies, a lost tape costs a trip, not files. Photos would need 2 more tapes for copy 2.</p>
+          </div>
+          <div class="row">
+            <a class="btn" href="/collections/photos/settings">Keep 2 copies of Photos</a>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>

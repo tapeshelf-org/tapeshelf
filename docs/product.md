@@ -204,6 +204,7 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - Every tape is checked (read back) once a year by default. The year begins with the last check of the whole tape, or with its format.
 - A tape can be marked lost, damaged (tapeshelf reads what it still can) or destroyed. tapeshelf then shows where every file still exists (NAS, other copy, nowhere) and can rebuild the volume onto a new tape with the same name.
 - The list of tapes keeps its filter and the chosen tape in its address (`/tapes?place=home&tape=T007`), so they survive a reload and "back", and a link leads somebody else to the same view. `/tapes/T007` is a page of its own: the one behind the code on the case.
+- See "Lost and damaged tapes" for what happens then.
 - A page about a copy says that the original is only read, which blank tape the copy needs, and where the copy goes. tapeshelf never chooses a tape that has data for a copy.
 - Blank tapes are counted by hand ("Blank tapes on the shelf"); the plan says how many to buy.
 
@@ -234,6 +235,15 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - A tape that is made in place of another one counts only when it is complete. Until then the old tape keeps its place, and can be found again.
 - A volume is open while its first copy that counts is open.
 - tapeshelf recognises a tape by the unique id of its LTFS volume, not by its label. A cartridge that was formatted again is another tape.
+
+### Lost and damaged tapes
+
+- **The page first says what is safe without the tape**, with numbers, and then what is not. Each file is in one of three groups: the NAS has the same content, as of the last scan and at whatever path; or another tape that counts has it; or nothing else has it. The page names the folders of the third group and has a list of its files.
+- **To mark a tape deletes nothing.** The tape does not count as a copy any more, and restores do not ask for it. Its files stay in the catalog. Those that are on the NAS and on no other tape wait for a tape again.
+- "Lost" can be undone, as long as no other tape is complete in its place. "Damaged" is undone only by a check that reads the whole tape without an error, and "destroyed" by nothing, so both ask first.
+- A tape that a job needs cannot be marked. A tape in the drive is neither lost nor destroyed.
+- **Rebuilding is a step of its own.** "Mark lost and rebuild" marks the tape and shows the plan; nothing is written before "Rebuild now". The files come from the closest place: what the old tape can still read, then the NAS, then another tape. If that one is away, the new tape can be written without its files and get them later, or the job waits for it.
+- **The old tape is kept until the new one was read back.** No page suggests to erase it or to throw it away before.
 
 ### What is on every tape
 
@@ -287,6 +297,15 @@ The page "Problems" (`/problems`) has what waits for a decision and is more than
 - Per file: path, item, size and mtime, sha256, tape location, versions, seen on the NAS, last check; optional owner and permissions, MIME type from contents, extended attributes; photo and video details (date taken, camera, length, GPS optional) only in Photos collections.
 - The catalog is backed up nightly to the NAS (keep last 30) and copied to every tape. See "Backups of the catalog". If `/data` is lost, the newest catalog is rebuilt from any tape plus the tapes written after it (Recovery screen).
 - Change detection by size and mtime, then sha256. Moved or renamed files with the same content are recorded in the catalog only, not written again.
+
+### Rebuilding the catalog from tapes
+
+- The page is for a data folder that is empty or lost. Any tape will do as the first one, and the others may come in any order and on another day.
+- **The newest copy of the catalog counts.** If two tapes say different things, the one that was written last is right. An older copy never replaces a newer one.
+- A tape that was open in the copy that was read may have newer files, so the page asks for it, the one that was written last first. It can be skipped, or be damaged. Then the page says which tapes are missing and since when, and they can be added later.
+- A tape of another tapeshelf can have the same number as one of this library. It is recognised by its id, and nothing is read from it.
+- Reading never changes a tape. To start with an empty catalog instead, somebody has to type FRESH, because the numbers of the tapes begin again.
+- Three things are on no tape and must be set again: the addresses for notifications, the commands before a snapshot, and the API tokens.
 
 ### Looking at the catalog
 

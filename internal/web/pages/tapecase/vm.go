@@ -21,6 +21,9 @@ type PageVM struct {
 	// Notice is about a tape that does not count any more. Tone is its box.
 	Notice string
 	Tone   ui.BoxKind
+	// FoundURL is the action that marks a lost tape as found, and LostURL the page with its
+	// button. Both are empty for every other tape.
+	FoundURL, LostURL string
 
 	Where, WhereNote     string
 	Belongs, BelongsNote string // empty if nobody has an opinion
@@ -55,6 +58,9 @@ func newPage(c library.Case, problem string, now time.Time) PageVM {
 		vm.Name = copy.CaseCopyOf(t.Name, strconv.Itoa(t.Copy), c.Original)
 	}
 	vm.Notice, vm.Tone = notice(t)
+	if t.Condition == library.Lost {
+		vm.FoundURL, vm.LostURL = routes.TapeFound(c.Number), routes.TapeLost(c.Number)
+	}
 	name := func(id string) string {
 		for _, p := range c.Places {
 			if p.ID == id {

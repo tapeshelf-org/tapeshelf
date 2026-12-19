@@ -1,0 +1,40 @@
+<section id="recovery-steps" aria-label="What happens">
+  <div class="box">
+    <ol class="steps">
+      <li class="step step--done">
+        <span class="step-marker step-marker--number">✓</span>
+        <div class="step-text">
+          <b>Read the catalog from a tape</b>
+          <p>From T007 · Retro Games Vol. 1: the catalog of Dec 12 with 11 tapes, 509,871 files and 6 collections. Reading it took 6 s.</p>&#32;
+        </div>
+      </li>
+      <li class="step step--current" aria-current="step">
+        <span class="step-marker step-marker--number">2</span>
+        <div class="step-text">
+          <b>Read tapes written after that copy</b>
+          <p>The catalog says that T009 · Projects &amp; docs Vol. 1 was not full yet, so it may have newer files. Insert it: reading its copy of the catalog takes a few seconds. You can also skip it and add it later.</p>
+          <p>You go on without T008, so the catalog does not have what was written to it after Dec 12. Insert it on any day, and the catalog gets the rest.</p>&#32;
+          <div class="row recovery-buttons">
+            <button type="button" id="recovery-steps:post:/recovery/read-tape:T009" class="btn btn--primary btn--44" hx-action="/recovery/read-tape" hx-method="post" hx-target="#recovery-steps" hx-swap="outerMorph" hx-sync="drop">I inserted T009</button>
+            <button type="button" id="recovery-steps:post:/recovery/skip-tape:T009" class="btn btn--44" hx-action="/recovery/skip-tape" hx-method="post" hx-target="#recovery-steps" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;tape&#34;:&#34;T009&#34;}">Skip, T009 is not here</button>
+          </div>
+        </div>
+      </li>
+      <li class="step step--todo">
+        <span class="step-marker step-marker--number">3</span>
+        <div class="step-text">
+          <b>Match the catalog with your folders</b>
+          <p>Files that are still on your NAS are matched by size and date, so tapeshelf knows what is already archived. Only what differs is read.</p>&#32;
+        </div>
+      </li>
+      <li class="step step--todo">
+        <span class="step-marker step-marker--number">4</span>
+        <div class="step-text">
+          <b>Check the settings</b>
+          <p>Collections, their folders and the names on the labels come back from the catalog.</p>
+          <p>Three things are on no tape, so set them again: the addresses for notifications, the commands before a snapshot, and the API tokens.</p>&#32;
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>

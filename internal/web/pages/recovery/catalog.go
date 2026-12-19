@@ -1,0 +1,405 @@
+package recovery
+
+import (
+	"cmp"
+	"context"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// CatalogApp is what the page "Rebuild your catalog from tapes" needs. fixture.App has it,
+// and app.App will have it. Its buttons are actions that the application cannot do yet.
+type CatalogApp interface {
+	CatalogRecovery(ctx context.Context) (app.CatalogRecovery, error)
+	Places(ctx context.Context) ([]library.Place, error)
+}
+
+const (
+	stepsID  = "recovery-steps"
+	tapesID  = "recovery-tapes"
+	driveID  = "recovery-drive"
+	finishID = "recovery-finish"
+)
+
+// CatalogHandler shows how far the catalog is that comes back from the tapes.
+type CatalogHandler struct {
+	render render.Renderer
+	live   *sse.Live
+	app    CatalogApp
+	now    func() time.Time
+}
+
+// NewCatalog registers the fragments of the page. now is time.Now, except in tests.
+func NewCatalog(rd render.Renderer, live *sse.Live, a CatalogApp, now func() time.Time) *CatalogHandler {
+	h := &CatalogHandler{render: rd, live: live, app: a, now: now}
+	for id, show := range map[string]func(progress, time.Time) templ.Component{
+		stepsID:  func(p progress, now time.Time) templ.Component { return Steps(newSteps(p, now)) },
+		tapesID:  func(p progress, now time.Time) templ.Component { return Tapes(newTapes(p, now)) },
+		driveID:  func(p progress, now time.Time) templ.Component { return Drive(newDrive(p, now)) },
+		finishID: func(p progress, _ time.Time) templ.Component { return Finish(newFinish(p)) },
+	} {
+		live.Add(id, access.Read, func(ctx context.Context) (templ.Component, error) {
+			p, err := h.load(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return show(p, h.now()), nil
+		}, events.DriveUpdated{}, events.JobUpdated{}, events.TapeUpdated{}, events.SetupUpdated{})
+	}
+	return h
+}
+
+func (h *CatalogHandler) load(ctx context.Context) (p progress, err error) {
+	if p.CatalogRecovery, err = h.app.CatalogRecovery(ctx); err != nil {
+		return p, err
+	}
+	p.places, err = h.app.Places(ctx)
+	return p, err
+}
+
+func (h *CatalogHandler) Page(w http.ResponseWriter, r *http.Request) {
+	live := h.live.Page(r)
+	p, err := h.load(r.Context())
+	if err != nil {
+		live.Fail(w, layout.Settings, err)
+		return
+	}
+	vm := CatalogVM{Example: p.Example}
+	if p.Needed {
+		vm.Steps, vm.Tapes, vm.Drive, vm.Finish = live.Fragment(stepsID), live.Fragment(tapesID), live.Fragment(driveID), live.Fragment(finishID)
+	}
+	vm.Shell = live.Recovery(copy.Recovery)
+	h.render.OK(w, r, Catalog(vm))
+}
+
+// CatalogVM has the fragments, or none of them if there is a catalog.
+type CatalogVM struct {
+	Shell                       layout.SetupVM
+	Example                     bool
+	Steps, Tapes, Drive, Finish templ.Component
+}
+
+// StepsVM is what happens one after the other. The buttons belong to the current step.
+type StepsVM struct {
+	ID    string
+	Steps []StepVM
+}
+
+type StepVM struct {
+	ui.StepProps
+	Texts   []string
+	Links   []ui.Link
+	Actions []ui.Action
+}
+
+// TapesVM lists what the newest catalog knows.
+type TapesVM struct {
+	ID, Sub string
+	Rows    []TapeVM
+	Since   string // what to do with a tape that is not in the list
+}
+
+type TapeVM struct {
+	Number, Volume, Written string
+	Pill                    string
+	Tone                    ui.Tone
+	Current                 bool // the page asks for it
+}
+
+// DriveVM is the tape in the drive.
+type DriveVM struct {
+	ID, Pill, Name string
+	Tone           ui.Tone
+	Facts          []FactVM
+	Text           string
+	Note           string // where the facts come from
+	Link           ui.Link
+}
+
+type FactVM struct {
+	Label, Text string
+	Mono        bool
+}
+
+// FinishVM is the end of the page. Left says how many steps are missing, or is empty.
+type FinishVM struct {
+	ID, Left, FreshURL, Target, InputID string
+}
+
+// progress is how far the recovery is.
+type progress struct {
+	app.CatalogRecovery
+	places []library.Place
+}
+
+// place returns where a tape was seen, and whether the drive is there. A place that nobody
+// knows counts as here.
+func (p progress) place(id string) (name string, here bool) {
+	for _, one := range p.places {
+		if one.ID == id {
+			return one.Name, one.HasDrive
+		}
+	}
+	return id, true
+}
+
+// with returns the tapes in a state. The one that was written last comes first.
+func (p progress) with(state app.RecoveredState) []app.RecoveredTape {
+	var all []app.RecoveredTape
+	for _, t := range p.Tapes {
+		if t.State == state {
+			all = append(all, t)
+		}
+	}
+	slices.SortStableFunc(all, func(a, b app.RecoveredTape) int { return at(b).Compare(at(a)) })
+	return all
+}
+
+func at(t app.RecoveredTape) time.Time {
+	if t.WrittenAt == nil {
+		return t.FormattedAt
+	}
+	return *t.WrittenAt
+}
+
+// done returns how many of the four steps are over. The last one is for the user, who
+// ends it with the button Finish.
+func (p progress) done() int {
+	switch {
+	case p.Read == nil:
+		return 0
+	case len(p.with(app.RecoveredWanted)) > 0:
+		return 1
+	case p.Match != app.MatchDone:
+		return 2
+	}
+	return 3
+}
+
+func named(t app.RecoveredTape) string { return t.ID + " · " + t.Name }
+
+func numbers(tapes []app.RecoveredTape) string {
+	all := make([]string, len(tapes))
+	for i, t := range tapes {
+		all[i] = t.ID
+	}
+	return strings.Join(all, ", ")
+}
+
+func newSteps(p progress, now time.Time) StepsVM {
+	done := p.done()
+	vm := StepsVM{ID: stepsID, Steps: []StepVM{newReadStep(p, now), newNewerStep(p, now), {Texts: []string{copy.RecoveryMatchNote}}, newCheckStep(done == 3)}}
+	if p.Match == app.MatchRunning {
+		vm.Steps[2].Texts = []string{copy.RecoveryMatching}
+	}
+	if p.Match == app.MatchDone {
+		vm.Steps[2].Texts = []string{copy.RecoveryMatched(files(p.Matched.Files), format.Bytes(p.Matched.Bytes))}
+	}
+	for i, title := range []string{copy.RecoveryStepRead, copy.RecoveryStepNewer, copy.RecoveryStepMatch, copy.RecoveryStepCheck} {
+		s := &vm.Steps[i]
+		s.Title, s.Number, s.State = title, strconv.Itoa(i+1), ui.StepTodo
+		switch {
+		case i < done:
+			s.State = ui.StepDone
+		case i == done:
+			s.State = ui.StepCurrent
+		}
+		if i != done {
+			s.Actions = nil
+		}
+	}
+	return vm
+}
+
+func read(label, tape string) ui.Action {
+	return ui.Action{Label: label, URL: routes.RecoveryReadTape(), Target: "#" + stepsID, Kind: ui.BtnPrimary, Size: ui.Size44, Key: cmp.Or(tape, "any")}
+}
+
+// readable says whether the tape in the drive is worth a try.
+func (p progress) readable() bool {
+	return p.Found != nil && (p.Found.Kind == app.FoundUnread || p.Found.Kind == app.FoundDamaged)
+}
+
+func newReadStep(p progress, now time.Time) StepVM {
+	s := StepVM{}
+	switch {
+	case p.Read != nil:
+		s.Texts = []string{copy.RecoveryReadFrom(p.Read.Tape+" · "+p.Read.Name, format.Date(p.Read.At, now), copy.RecoveryContents(
+			format.CountOf(p.Read.Tapes, "tape", "tapes"), files(p.Read.Files), format.CountOf(p.Read.Collections, "collection", "collections"),
+		), format.Duration(p.Read.Took))}
+	case p.Job != nil:
+		s.Texts = []string{copy.RecoveryReading}
+	case p.readable():
+		s.Texts, s.Actions = []string{copy.RecoveryReadReady}, []ui.Action{read(copy.RecoveryReadButton, "")}
+	default:
+		s.Texts = []string{copy.RecoveryReadAny}
+	}
+	return s
+}
+
+func newNewerStep(p progress, now time.Time) StepVM {
+	s := StepVM{}
+	if p.Read == nil {
+		s.Texts = []string{copy.RecoveryNewerTodo}
+		return s
+	}
+	missing := append(p.with(app.RecoveredSkipped), p.with(app.RecoveredDamaged)...)
+	wanted := p.with(app.RecoveredWanted)
+	if len(wanted) == 0 {
+		s.Texts = []string{copy.RecoveryNewerAll}
+		if len(missing) > 0 {
+			s.Texts = []string{copy.RecoveryWentOn(numbers(missing), format.Date(p.Read.At, now), len(missing) > 1)}
+		}
+		return s
+	}
+	first := wanted[0]
+	text := copy.RecoveryMayBeNewer(named(first), numbers(wanted[1:]))
+	if name, here := p.place(first.Place); !here {
+		text += " " + copy.RecoveryIsAway(name)
+	}
+	s.Texts = []string{text}
+	if len(missing) > 0 {
+		s.Texts = append(s.Texts, copy.RecoveryWentOn(numbers(missing), format.Date(p.Read.At, now), len(missing) > 1))
+	}
+	if p.Job != nil {
+		s.Texts = append(s.Texts, copy.RecoveryReading)
+		return s
+	}
+	insert := read(copy.RecoveryInsertedTape(first.ID), first.ID)
+	if p.readable() && p.Found.Tape != first.ID {
+		// The order does not matter, so the tape that is there is as good.
+		s.Texts = append(s.Texts, copy.RecoveryAnother(cmp.Or(p.Found.Tape, copy.RecoveryUnnamed)))
+		insert.Label = copy.RecoveryReadButton
+	}
+	s.Actions = []ui.Action{
+		insert,
+		{Label: copy.RecoverySkip(first.ID), URL: routes.RecoverySkipTape(), Name: "tape", Value: first.ID, Target: "#" + stepsID, Size: ui.Size44},
+	}
+	return s
+}
+
+func newCheckStep(current bool) StepVM {
+	s := StepVM{Texts: []string{copy.RecoveryCheckNote, copy.RecoveryCheckAgain}}
+	if current {
+		s.Links = []ui.Link{
+			{Label: copy.RecoveryCheckDrive, Href: routes.SettingsDrives()}, {Label: copy.RecoveryCheckNotify, Href: routes.SettingsNotify()},
+			{Label: copy.RecoveryCheckTokens, Href: routes.SettingsAccess()},
+		}
+	}
+	return s
+}
+
+func newTapes(p progress, now time.Time) TapesVM {
+	vm := TapesVM{ID: tapesID}
+	if p.Read == nil {
+		return vm
+	}
+	wanted := p.with(app.RecoveredWanted)
+	newer := len(wanted) + len(p.with(app.RecoveredSkipped)) + len(p.with(app.RecoveredDamaged))
+	vm.Since = copy.RecoveryTapesMissing
+	vm.Sub = copy.RecoveryTapesSub(format.CountOf(len(p.Tapes), "tape", "tapes"), count(newer))
+	for _, t := range p.Tapes {
+		row := TapeVM{Number: t.ID, Volume: t.Name, Written: format.Date(at(t), now), Current: len(wanted) > 0 && t.ID == wanted[0].ID}
+		if t.Copy > 1 {
+			row.Volume = copy.RecoveryCopyOf(copy.TapesCopyNumber(strconv.Itoa(t.Copy)), t.Name)
+		}
+		place, here := p.place(t.Place)
+		row.Pill, row.Tone = copy.RecoveryKnown, ui.Ok
+		switch t.State {
+		case app.RecoveredSource:
+			row.Pill, row.Tone = copy.RecoverySource, ui.Info
+		case app.RecoveredOlder:
+			row.Pill, row.Tone = copy.RecoveryOlder, ui.Ok
+		case app.RecoveredWanted:
+			row.Pill, row.Tone, row.Written = copy.RecoveryWanted, ui.Warn, row.Written+" "+copy.RecoveryOrLater
+			if !here {
+				row.Pill = copy.RecoveryWantedAt(place)
+			}
+		case app.RecoveredSkipped:
+			row.Pill, row.Tone, row.Written = copy.RecoverySkipped, ui.Muted, row.Written+" "+copy.RecoveryOrLater
+		case app.RecoveredDamaged:
+			row.Pill, row.Tone, row.Written = copy.RecoveryDamagedTape, ui.Bad, row.Written+" "+copy.RecoveryOrLater
+		default:
+			if !here {
+				row.Pill = copy.RecoveryAtPlace(place)
+			}
+		}
+		vm.Rows = append(vm.Rows, row)
+	}
+	return vm
+}
+
+func count(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return format.Count(n)
+}
+
+func newDrive(p progress, now time.Time) DriveVM {
+	vm := DriveVM{ID: driveID}
+	f := p.Found
+	switch {
+	case len(p.Drives) == 0:
+		vm.Name, vm.Text, vm.Link = copy.RecoveryNoDrive, copy.RecoveryNoDriveNote, ui.Link{Label: copy.RecoverySeeDrive, Href: routes.Setup()}
+		return vm
+	case f == nil:
+		vm.Name, vm.Text = copy.RecoveryEmpty, copy.RecoveryEmptyNote
+		return vm
+	}
+	vm.Name, vm.Pill, vm.Tone = cmp.Or(join(f.Tape, f.Name), copy.RecoveryUnnamed), copy.RecoveryOurs, ui.Ok
+	switch f.Kind {
+	case app.FoundForeign:
+		vm.Pill, vm.Tone, vm.Text = copy.RecoveryForeign, ui.Warn, copy.RecoveryForeignNote
+	case app.FoundOther:
+		vm.Pill, vm.Tone, vm.Text = copy.RecoveryOther, ui.Warn, copy.RecoveryOtherNote
+	case app.FoundDamaged:
+		vm.Pill, vm.Tone, vm.Text = copy.RecoveryBad, ui.Bad, copy.RecoveryDamagedNote(p.Read != nil)
+	case app.FoundNewer:
+		vm.Pill, vm.Tone, vm.Text = copy.RecoveryNewerFormat, ui.Warn, copy.RecoveryFormatNote
+	case app.FoundBlank:
+		vm.Name, vm.Pill, vm.Tone, vm.Text = copy.RecoveryBlankTape, copy.RecoveryBlank, ui.Muted, copy.RecoveryBlankNote
+	}
+	if f.Copy != nil && p.Read != nil && f.Copy.Tape != p.Read.Tape {
+		vm.Text = copy.RecoveryOlderCopy(f.Copy.Tape, p.Read.Tape)
+	}
+	fact := func(label, text string, mono bool) {
+		if text != "" {
+			vm.Facts = append(vm.Facts, FactVM{label, text, mono})
+		}
+	}
+	fact(copy.RecoveryBarcode, f.Barcode, true)
+	if f.WrittenAt != nil {
+		fact(copy.RecoveryColWritten, format.Date(*f.WrittenAt, now), false)
+		vm.Note = copy.RecoveryChip
+	}
+	if f.Files > 0 {
+		fact(copy.RecoveryFound, copy.RecoveryFolderHas(files(int64(f.Files)), format.Bytes(f.Bytes)), true)
+	}
+	return vm
+}
+
+func newFinish(p progress) FinishVM {
+	vm := FinishVM{ID: finishID, FreshURL: routes.RecoveryStartFresh(), Target: "#" + finishID, InputID: finishID + "-word"}
+	if left := 4 - p.done(); left > 1 {
+		vm.Left = copy.RecoveryStepsLeft(format.CountOf(left, "step", "steps"))
+	}
+	return vm
+}

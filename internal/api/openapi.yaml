@@ -627,6 +627,72 @@ paths:
               schema: { $ref: "#/components/schemas/Tape" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/tapes/{id}/recovery-plan:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: T005 }
+    get:
+      operationId: getRecoveryPlan
+      security: [{ token: [read] }]
+      summary: Where the files of a tape still exist.
+      description: |
+        For every tape, also one that still counts: then it says what would be lost with it.
+        Each file on the tape is in `on_nas`, `on_tapes` or `nowhere`. It looks at every
+        file, so it can take seconds for a tape with a million of them.
+      responses:
+        "200":
+          description: The plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryPlan" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/tapes/{id}/lost:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: T005 }
+    post:
+      operationId: markTapeLost
+      security: [{ token: [manage] }]
+      summary: Marks a tape as lost, damaged or destroyed.
+      description: |
+        The tape does not count as a copy any more. It stays in the catalog with all its
+        files, and files of the NAS that were only on this tape wait for a tape again. A lost
+        tape can be found, and a destroyed one never comes back. Refused while a job needs
+        the tape, and for a lost or destroyed tape that is in the drive.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, enum: [lost, damaged, destroyed], default: lost }
+      responses:
+        "200":
+          description: The tape.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tape" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/tapes/{id}/found:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: T005 }
+    post:
+      operationId: markTapeFound
+      security: [{ token: [manage] }]
+      summary: Marks a lost tape as found.
+      description: It counts again and is what it was before. Refused if another tape has taken its place.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: The tape.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tape" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/places:
     get:
       operationId: listPlaces
@@ -2920,6 +2986,43 @@ components:
         label_printed: { type: boolean, description: "A cartridge label with this number was printed, also before there was the tape." }
         replaced_by: { type: string, description: The number of the tape that has its files now. Empty if there is none. }
         note: { type: string }
+
+    RecoveryPlan:
+      type: object
+      required: [tape, in_drive, job, scanned_at, files, on_nas, on_tapes, nowhere, other_tapes, nowhere_folders, more_folders, successor, next_tape]
+      properties:
+        tape: { $ref: "#/components/schemas/Tape" }
+        in_drive: { type: boolean }
+        job: { type: [integer, "null"], format: int64, description: The unfinished job that needs the tape. }
+        scanned_at: { type: [string, "null"], format: date-time, description: "When the last scan of the NAS ended: `on_nas` is as of then. Null while one runs and before the first." }
+        files: { $ref: "#/components/schemas/Amount", description: "On the tape. Each version of a file counts, and so does each part of a file that is larger than a tape." }
+        on_nas: { $ref: "#/components/schemas/Amount", description: "The NAS has the same content, at whatever path." }
+        on_tapes: { $ref: "#/components/schemas/Amount", description: "The NAS does not have them, and another tape that counts does." }
+        nowhere: { $ref: "#/components/schemas/Amount", description: Nothing else has them. }
+        other_tapes:
+          type: array
+          description: The tapes behind `on_tapes`.
+          items:
+            type: object
+            required: [tape, place, files, bytes]
+            properties:
+              tape: { type: string, examples: [T101] }
+              place: { type: string, examples: [family-house] }
+              files: { type: integer, format: int64 }
+              bytes: { type: integer, format: int64 }
+        nowhere_folders:
+          type: array
+          description: The folders of the files in `nowhere`, the one with the most files first. At most 100.
+          items:
+            type: object
+            required: [path, files, bytes]
+            properties:
+              path: { type: string, examples: [/storage/photos/2023/04] }
+              files: { type: integer, format: int64 }
+              bytes: { type: integer, format: int64 }
+        more_folders: { type: integer, description: How many folders are not in the list. }
+        successor: { type: string, description: "The tape that has taken its place, or is being made for it. Empty if there is none." }
+        next_tape: { type: string, description: "The number that a new tape in its place would get now.", examples: [T012] }
 
     Place:
       type: object

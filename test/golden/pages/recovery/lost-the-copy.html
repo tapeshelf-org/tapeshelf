@@ -1,0 +1,138 @@
+<section id="recovery-lost-T102" class="stack recovery-lost" aria-label="Mark a tape as lost or damaged">
+  <div class="box box--ok">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>Without T102, you still have everything that is on it: 178 files.</h2>
+        <p>On your NAS: 178 files.</p>
+      </div>
+    </div>
+  </div>
+  <div class="two two--32">
+    <div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>What happened to T102?</h2>
+            <span class="caption">PS4 Vol. 1 · 1.45 TB · last seen at Family house</span>
+          </div>
+        </div>&#32;
+        <fieldset class="recovery-reasons">
+          <legend class="visually-hidden">What happened to T102?</legend>&#32;
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="lost" checked>
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Lost</span>&#32;
+              <span class="choice-note">You can&#39;t find it. If it turns up, mark it as found and nothing has changed.</span>
+            </span>
+          </label>
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="damaged">
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Damaged</span>&#32;
+              <span class="choice-note">Dropped, wet, a cracked case or read errors. Keep it: some of it may still read.</span>
+            </span>
+          </label>
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="destroyed">
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Destroyed or thrown away</span>&#32;
+              <span class="choice-note">It will never come back. It stays in the catalog as history.</span>
+            </span>
+          </label>
+        </fieldset>
+      </div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Where its 178 files still are</h2>
+          </div>
+        </div>
+        <ul class="rows">
+          <li>
+            <div class="grow">
+              <b>Your NAS</b>
+              <p>With the same content as on T102, as of the scan on Dec 18, 21:21.</p>
+            </div>
+            <b class="recovery-amount text-ok">178 files</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Another tape</b>
+              <p>T002, copy 1 at Home. The NAS has every file too, so nothing is only there.</p>
+            </div>
+            <b class="recovery-amount muted">not needed</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Nowhere else</b>
+              <p>Every file also exists somewhere else.</p>
+            </div>
+            <b class="recovery-amount muted">none</b>
+          </li>
+        </ul>
+      </div>
+    </div>
+    <aside>
+      <div class="recovery-do recovery-for-lost">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T102 as lost. It does not count as a copy any more, and restores do not ask for it.</li>
+            <li>Keep T102 and its files in the catalog. If it turns up, mark it as found, and it is what it was.</li>
+            <li>Show you the plan for a new PS4 Vol. 1 on T012, the next free number: about 4 h, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T102:post:/tapes/T102/lost?rebuild:lost" class="btn btn--primary btn--44" hx-action="/tapes/T102/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T102" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;lost&#34;}">Mark lost and rebuild</button>
+            <button type="button" id="recovery-lost-T102:post:/tapes/T102/lost:lost" class="btn btn--44" hx-action="/tapes/T102/lost" hx-method="post" hx-target="#recovery-lost-T102" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;lost&#34;}">Only mark as lost</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this.</p>
+        </div>
+      </div>
+      <div class="recovery-do recovery-for-damaged">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T102 as damaged. It does not count as a copy any more, and restores do not ask for it.</li>
+            <li>Keep its files in the catalog. Do not throw T102 away yet: what still reads can go on the new tape.</li>
+            <li>Show you the plan for a new PS4 Vol. 1 on T012, the next free number: about 4 h, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T102:post:/tapes/T102/lost?rebuild:damaged" class="btn btn--primary btn--44" hx-action="/tapes/T102/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T102" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;}" hx-confirm="Mark T102 as damaged? It counts again only after a check has read all of it without an error.">Mark damaged and rebuild</button>
+            <button type="button" id="recovery-lost-T102:post:/tapes/T102/lost:damaged" class="btn btn--44" hx-action="/tapes/T102/lost" hx-method="post" hx-target="#recovery-lost-T102" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;}" hx-confirm="Mark T102 as damaged? It counts again only after a check has read all of it without an error.">Only mark as damaged</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this.</p>
+        </div>
+      </div>
+      <div class="recovery-do recovery-for-destroyed">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T102 as destroyed. It does not count as a copy any more, and restores do not ask for it.</li>
+            <li>Keep T102 and its files in the catalog as history. The number is never used again.</li>
+            <li>Show you the plan for a new PS4 Vol. 1 on T012, the next free number: about 4 h, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T102:post:/tapes/T102/lost?rebuild:destroyed" class="btn btn--primary btn--44" hx-action="/tapes/T102/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T102" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;}" hx-confirm="Mark T102 as destroyed? Nothing can undo this.">Mark destroyed and rebuild</button>
+            <button type="button" id="recovery-lost-T102:post:/tapes/T102/lost:destroyed" class="btn btn--44" hx-action="/tapes/T102/lost" hx-method="post" hx-target="#recovery-lost-T102" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;}" hx-confirm="Mark T102 as destroyed? Nothing can undo this.">Only mark as destroyed</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this.</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>

@@ -1,0 +1,76 @@
+<section id="recovery-rebuild-T005" class="stack" aria-label="Rebuild a damaged tape">
+  <div class="box box--warn">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>T005 is marked as lost</h2>
+        <p>It does not count as a copy. Nothing was deleted from the catalog: if the tape turns up, mark it as found, and it is what it was.</p>
+      </div>
+      <div class="row">
+        <a class="btn" href="/tapes/T005/lost">What happened to it</a>
+      </div>
+    </div>
+  </div>
+  <div class="two">
+    <div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Where the 24,310 files come from</h2>
+            <span class="caption">closest first</span>
+          </div>
+        </div>
+        <ul class="rows">
+          <li>
+            <span class="recovery-number">1</span>
+            <div class="grow">
+              <b>Your NAS</b>
+              <p>With the same content as on T005, as of the scan on Dec 18, 21:21.</p>
+            </div>
+            <b class="recovery-amount text-ok">24,201 files</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Nowhere else</b>
+              <p>Only T005 has this part. It stays in the catalog, and it is there again if the tape turns up.</p>
+              <a class="small" href="/tapes/T005/lost/files">See the 109 files</a>
+            </div>
+            <b class="recovery-amount text-bad">109 files · 3.1 GB</b>
+          </li>
+        </ul>&#32;
+        <div class="heading">
+          <div class="heading-text">
+            <h2>New tape</h2>
+          </div>
+        </div>
+        <dl class="kv">
+          <dt>Label</dt>
+          <dd>Photos Vol. 2</dd>
+          <dt>New number</dt>
+          <dd>
+            <code>T012</code>
+            , the next free one · replaces T005
+          </dd>
+          <dt>Time</dt>
+          <dd>about 4 h, then about 3 h to read it back</dd>&#32;
+          <dt>Blank tape</dt>
+          <dd>3 blank tapes on the shelf, and the jobs in the queue need 3: buy one more</dd>&#32;
+          <dt>T005</dt>
+          <dd>stays marked as lost. If you find it before T012 is complete, it counts again</dd>
+        </dl>
+        <div class="row">
+          <button type="button" id="recovery-rebuild-T005:post:/tapes/T005/rebuild:false" class="btn btn--primary btn--44" hx-action="/tapes/T005/rebuild" hx-method="post" hx-target="#recovery-rebuild-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;wait_for_copy&#34;:&#34;false&#34;}">Rebuild now</button>
+        </div>
+      </div>
+    </div>
+    <aside>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Afterwards</h2>
+          </div>
+        </div>
+        <p>The new tape gets its own /_tapeshelf/ folder and a fresh copy of the catalog. The volume keeps its name, Photos Vol. 2, and only the number of its tape changes.</p>
+      </div>
+    </aside>
+  </div>
+</section>
