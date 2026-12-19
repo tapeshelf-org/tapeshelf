@@ -28,15 +28,16 @@ The package map, conventions, forbidden list and anti-patterns are only in this 
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
 make run     # build, then serve on http://localhost:8420
-make test    # go test ./...
+make test    # go test -race ./...
 make lint    # gofmt and go vet
 make gen     # regenerate generated code (there is none yet)
-make ci      # gen check + lint + test; must pass before a task is done
+make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
+make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
 docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
 ```
@@ -44,7 +45,68 @@ docker compose -f compose.dev.yml up   # the same server in a container, without
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
-- The full test suite must never take more than 15 minutes.
+- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit.
+
+## Test budget
+
+The full test suite never takes more than 15 minutes, for the life of the project. `make ci` runs the gating suite through `tools/testbudget`, which times every tier and every Go package and prints both tables on each run. The same numbers go to `test/budget-report.json` (git-ignored).
+
+All limits are in `test/budget.yml`. `make ci` fails when one is exceeded, even if every test passed:
+
+| Limit | Value | What happens |
+| --- | --- | --- |
+| whole suite, budget | 12 minutes | fails; the message names the slowest packages |
+| whole suite, ceiling | 15 minutes | all processes are killed and the run fails |
+| one Go package | 90 seconds | fails; a hung test is stopped and prints its goroutines |
+| browser tier | 2 minutes | the tier is killed and fails |
+
+Rules:
+
+- Raising a limit in `test/budget.yml` is the owner's decision, never a side effect of another change. If your change does not fit, make it faster or ask.
+- A test that needs more than a few seconds uses the fake clock or smaller data. It does not sleep: the `time.Sleep` calls with constant arguments in one test file may add up to 100 ms.
+- A check that cannot fit moves to an extended tier and leaves a fast stand-in in the gating suite. Example: the 5-million-row catalog run is in `scale`, and the gating suite asserts that the queries use their indexes.
+- A test file uses no build tags except those of the tiers in `test/budget.yml` and the platform ones (`linux`, `darwin`, `unix`, `amd64`, `arm64`). Another tag would mean that no tier runs the file.
+- `t.Skip` is not a way around a missing tool. Fail with a message that names the tool.
+
+`tools/testbudget/testfiles_test.go` checks the sleep and build tag rules.
+
+### Gating tiers
+
+`make ci` runs them in this order and goes on after a failure, so one run shows every problem.
+
+| Tier | Runs |
+| --- | --- |
+| `gen` | `make gen-check` |
+| `lint` | `make lint` |
+| `unit` | unit and golden tests: every Go package that no other tier names |
+| `e2e` | `test/e2e`: whole jobs on the fake drive |
+| `browser` | `test/browser`: behaviour that needs a real browser |
+
+Gating tests run with the race detector, because workers, the scheduler, the scanner and SSE share state, and no assertion finds a data race reliably. It makes tests several times slower and adds one second to every package; the budget counts that. `make test` uses it too, so a failure in `make ci` can be repeated there. Extended tiers run without it, because some of them measure speed.
+
+`make ci` does not use the Go test cache, because a cached result hides the real duration. `make test` does.
+
+### Extended tiers
+
+They are outside the gating suite on purpose. Each has its own build tag and its own time limit, at which it is killed. The report goes to `test/extended-report.json`.
+
+| Target | Build tag | Limit | What belongs there |
+| --- | --- | --- | --- |
+| `make test-scale` | `scale` | 30 minutes | the 5-million-row catalog and other checks of volume and speed |
+| `make test-image` | `image` | 20 minutes | building the container image and a smoke test of it |
+| `make test-vtl` | `vtl` | 2 hours | SCSI and LTFS on the mhvtl virtual tape library in a VM, nightly |
+| `make test-hw` | `hw` | 12 hours | the real drive: the manual checklist before a release |
+| `make test-extended` | | | all of the above except `hw`, which needs hardware |
+
+A tier without tests prints "no checks yet" and does not claim to have passed.
+
+### Adding to a tier
+
+- **A unit or golden test** needs nothing: the `unit` tier finds it.
+- **A lint rule** goes into `make lint`.
+- **The first test of an empty tier:** put it in the tier's directory, or start the file with the tier's tag, such as `//go:build scale`. Then remove `no_checks_yet` from that tier in `test/budget.yml`; the run fails until you do. Without that line, the run also fails if the tier ever loses its tests.
+- **A tagged tier** runs the whole package that contains a tagged test, so give slow tests a package of their own. Write them as `Test` functions: benchmarks do not run.
+- **A new tier** is an entry in `test/budget.yml`, where the comments explain the fields, and a row in the tables above. An extended tier also needs a `test-<name>` target in the `Makefile`.
 
 ## Package map
 
@@ -55,6 +117,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `cmd/tapeshelf` | `main.go`: wiring only (config, listener, server, signals) |
 | `internal/config` | settings from `TAPESHELF_*` environment variables |
 | `internal/web` | `routes.go` with every route, `server.go` with start and graceful shutdown, handlers |
+| `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
 
 These are planned. Create a package when the task that needs it arrives, with this name and purpose. `docs/implementation-plan.md`, "Repository layout", has the full tree.
 
@@ -74,8 +137,8 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/app` | use cases: the only thing `web` and `api` call |
 | `internal/api` | `/api/v1` handlers, token authentication, `openapi.yaml` |
 | `internal/web/...` | `ui/`, `layout/`, `format/`, `copy/`, `sse/`, `pages/<area>/`, `devcatalogue/`, `static/` |
-| `test/` | `golden/` (rendered HTML), `e2e/` (whole jobs on the fake drive), `vm/` (mhvtl) |
-| `tools/` | development tools such as custom lint rules |
+| `test/` | `golden/` (rendered HTML), `e2e/` (whole jobs on the fake drive), `browser/` (browser tests), `vm/` (mhvtl) |
+| `tools/lint` | custom lint rules |
 
 ### Import directions
 

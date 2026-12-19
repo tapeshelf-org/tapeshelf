@@ -128,15 +128,16 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
 make run     # build, then serve on http://localhost:8420
-make test    # go test ./...
+make test    # go test -race ./...
 make lint    # gofmt and go vet
 make gen     # regenerate generated code (there is none yet)
-make ci      # gen check + lint + test; must pass before a task is done
+make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
+make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
 docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
 ```
@@ -144,7 +145,7 @@ docker compose -f compose.dev.yml up   # the same server in a container, without
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
-- The full test suite must never take more than 15 minutes.
+- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit.
 
 ## Architecture Overview
 

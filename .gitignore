@@ -8,3 +8,7 @@
 
 # Build output
 /bin/
+
+# Written by `make ci` and the extended tiers
+/test/budget-report.json
+/test/extended-report.json

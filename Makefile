@@ -1,8 +1,12 @@
 .PHONY: gen gen-check lint test build run ci
+.PHONY: test-extended test-scale test-image test-vtl test-hw
 
-# The targets of `ci` run one after another even with -j, because gen-check
-# may rewrite files that lint and test read.
-.NOTPARALLEL:
+# Runs tiers within the limits in test/budget.yml. The clock starts before the
+# tool is compiled, so that counts too. `exec` lets the tool receive the signals
+# that make passes on. The tool needs no version, so a git problem must not stop
+# its build.
+testbudget = @started=$$(date +%s); go build -buildvcs=false -o bin/testbudget ./tools/testbudget && \
+	exec ./bin/testbudget -started $$started
 
 build:
 	CGO_ENABLED=0 go build -o bin/tapeshelf ./cmd/tapeshelf
@@ -42,7 +46,28 @@ lint:
 	fi
 	go vet ./...
 
+# The same tests as in the gating suite, but with the test cache.
 test:
-	go test ./...
+	go test -race ./...
 
-ci: gen-check lint test
+# The gating suite: the tiers under `gating` in test/budget.yml, one after
+# another. They include gen-check and lint.
+ci:
+	$(testbudget) gating
+
+# Checks that do not fit into the gating suite. "Test budget" in AGENTS.md says
+# what belongs in each.
+test-extended:
+	$(testbudget) extended
+
+test-scale:
+	$(testbudget) extended scale
+
+test-image:
+	$(testbudget) extended image
+
+test-vtl:
+	$(testbudget) extended vtl
+
+test-hw:
+	$(testbudget) extended hw

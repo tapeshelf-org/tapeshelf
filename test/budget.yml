@@ -1,0 +1,69 @@
+# Limits and tiers of the test suite, read by tools/testbudget.
+#
+# The full suite (`make ci`) must never take more than 15 minutes. Raising a
+# limit in this file is the owner's decision, never a side effect of another
+# change. "Test budget" in AGENTS.md says what to do with a check that does not
+# fit.
+
+# `make ci` fails when it takes longer than this, even if every check passed.
+budget: 12m
+# `make ci` is killed and fails at this point. The tool refuses more than 15m.
+ceiling: 15m
+# One Go package in a gating tier may run for this long.
+package: 90s
+
+# A tier has exactly one of these:
+#   command   a program to run; it passes when the program exits with 0
+#   packages  Go package patterns; a package that several tiers match runs only
+#             in the one with the closest pattern
+#   tag       a build tag; the tier runs the packages whose tests need it
+# and may have:
+#   limit          the tier is killed and fails after this time
+#   no_checks_yet  the tier has no tests so far. The run fails when this is
+#                  missing from an empty tier or left on one that has tests.
+
+# `make ci` runs these in this order.
+gating:
+  - name: gen
+    command: [make, gen-check]
+  - name: lint
+    command: [make, lint]
+  # Unit and golden tests.
+  - name: unit
+    packages: [./...]
+  # Whole jobs on the fake drive.
+  - name: e2e
+    packages: [./test/e2e/...]
+    no_checks_yet: true
+  # Behaviour that needs a real browser.
+  - name: browser
+    packages: [./test/browser/...]
+    limit: 2m
+    no_checks_yet: true
+
+# These are outside the gating suite on purpose, one `make test-<name>` each.
+# `make test-extended` runs the ones without needs_hardware. Each needs a tag
+# and a limit; `package` and `budget` do not apply to them.
+extended:
+  # The 5-million-row catalog and other volume benchmarks.
+  - name: scale
+    tag: scale
+    limit: 30m
+    no_checks_yet: true
+  # Container image build and smoke test.
+  - name: image
+    tag: image
+    limit: 20m
+    no_checks_yet: true
+  # The mhvtl virtual tape library in a VM.
+  - name: vtl
+    tag: vtl
+    limit: 2h
+    no_checks_yet: true
+  # The real drive, before a release. Writing and reading back one full LTO-5
+  # tape takes about seven hours.
+  - name: hw
+    tag: hw
+    limit: 12h
+    needs_hardware: true
+    no_checks_yet: true
