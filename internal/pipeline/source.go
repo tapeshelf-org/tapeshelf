@@ -164,9 +164,10 @@ func deviceOf(info fs.FileInfo) uint64 {
 	return 0
 }
 
-// sourceError sorts the errors of a Source.
-func sourceError(err error) error {
-	for _, known := range []error{ErrChanged, ErrNotRegular, fs.ErrNotExist, fs.ErrPermission} {
+// SourceError sorts the errors of a Source as Result.Err has them: those that concern
+// the file stay as they are, and every other one is an ErrUnreachable.
+func SourceError(err error) error {
+	for _, known := range []error{ErrUnreachable, ErrChanged, ErrNotRegular, fs.ErrNotExist, fs.ErrPermission} {
 		if errors.Is(err, known) {
 			return err
 		}

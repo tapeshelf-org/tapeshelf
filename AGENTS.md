@@ -165,6 +165,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/label/printing` | which labels are printed, on which place of the sheets, and what was printed; the layouts of the sheets. The preview and the PDF come from its function `plan` |
 | `internal/storage` | what is mounted under the storage folder, how fast it reads, the advice about it, and the folder tree. Its package comment says how it deals with a share that does not answer and with symbolic links |
 | `internal/notify` | sends a message through ntfy, by email or to a service of shoutrrr; `explain.go` has a sentence for each kind of failure; `notifytest/` records messages in tests. See "Notifications" |
+| `internal/pack` | tar files with many small files: how they are written, how one file is read back by its offset, their names. Its package comment has the format and the commands to unpack one by hand. See "Packs" |
 | `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
@@ -225,7 +226,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 web, api  →  app  →  domains  →  settings  →  store
 ```
 
-- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `library`, `scan`, `plan`, `job`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `storage` and `token`.
+- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `library`, `scan`, `plan`, `job`, `pack`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `storage` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
 - `access`, `eventstream`, `fault`, `paging`, `requestid` and `schedule` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
@@ -334,7 +335,7 @@ stats, err := p.Write(ctx, volume, files, o, func(r pipeline.Result) error {
 })
 ```
 
-- `files` is an `iter.Seq[pipeline.File]`. It is read ahead on another goroutine, so it must not depend on results. `pipeline.Disk` is a file under `/storage` or a part of one; a pack implements `pipeline.Source`.
+- `files` is an `iter.Seq[pipeline.File]`. It is read ahead on another goroutine, so it must not depend on results. `pipeline.Disk` is a file under `/storage` or a part of one, and `pack.Pack` is a pack; see "Packs".
 - A file is on the volume only if it has a `Result` without an error, never in part. Its name is free otherwise, so pass it to `Write` again.
 - `Write` also ends with `pipeline.ErrStopped`, with the error of the context, or with a `*pipeline.TapeError`, in which `errors.Is` finds `tape.ErrNoSpace` or `tape.ErrDriveGone`.
 - `Verify` compares files with `r.Expected()`. Call `Sync` and `Unmount` and mount the volume again before it. Otherwise the content can come from a buffer instead of the tape.
@@ -477,7 +478,7 @@ A job that writes a collection ends with `s.checkTapes()`.
 | `s.restart()` | stops the application as `docker stop` does, and starts it again |
 | `s.cutPower()` | cuts the power of the server and of all drives now, and starts everything again |
 | `s.drive.PowerOffAtSync(2, fake.AfterIndex)`, then `s.awaitPowerCut()` | the same at a moment inside a write or a sync. All faults of `internal/tape/fake` are there |
-| `s.checkTapes()` | compares the tapes with the catalog, file by file. Its comment says what it finds |
+| `s.checkTapes()` | compares the tapes with the catalog, file by file, also in packs. Its comment says what it finds |
 
 - After a power cut, the next process has the transactions that were committed and the files of the last sync. Nothing that the old process does after that moment counts.
 - `play` runs the scenario in parallel with the others, so do not call `t.Parallel`. Use the `t` that the function gets, not the one outside.
@@ -634,10 +635,38 @@ The settings of a kind are one JSON value in `collections.settings`, because onl
 - **The catalog is current after a scan.** `RecordScan` asks `collection.Owns` for the item of a file that is new or comes back. Everything else is `Collections.Arrange`: it goes through a collection after a marker, the depth or a folder has changed, and writes only the files that change their item. `collections.items_behind` is above 0 until that is done. Triggers count the markers; code that changes something else on which items depend calls `catalog.Tx.ItemsChanged`.
 - **A job that writes a collection** calls `ArrangeFor(ctx, slug, run.ID)` before it makes its list of items, and stops if the answer is `false`: another job of the collection is writing. From then on no file changes its item until the job ends.
 - **`items.written`** counts the entries in `tape_files` with something of the item. Above 0, its files stay in it. Triggers keep it.
-- **Split gets only what waits.** It returns the packs and the files that are written under their own paths. Every path in the second list is one that a tape can hold (`tape.ValidatePath`). One that a tape cannot hold is always in a pack, even if it is larger than a pack. A job must report such a file if it is larger than a tape, because a pack is not split.
-- **The name of a pack** needs a folder that a tape can hold too: take the nearest one above.
+- **Split gets only what waits.** It returns the packs and the files that are written under their own paths. Every path in the second list is one that a tape can hold (`tape.ValidatePath`). One that a tape cannot hold (`pack.Storable`) is always in a pack, even if it is larger than a pack. A job must report such a file if it is larger than a tape, because a pack is not split.
 - **Tapes needed** in the preview goes by size, in `App.PreviewCollection`. The planner of volumes takes that place.
 - Measured on an Apple M-series computer with 415,000 files (`make test-scale`): a preview takes 0.5 s, `Arrange` 0.4 s when no file moves and 4 s when every file does. Another writer waited for 84 ms at most.
+
+### Packs
+
+`internal/pack` makes the packs of `ItemRules.Split` and reads them. Its package comment has the format, which must never change for tapes that exist.
+
+```go
+names := pack.NamesAfter(onTape) // from volume.List, once for each mounted volume
+
+p, err := pack.New(members) // in the order of Split; Source is a pipeline.Disk
+file := pipeline.File{Name: names.Next(item.Path), Source: p}
+
+// in the function that pipeline.Write calls, where r.File.Source is the pack:
+for i, m := range p.Results(r) {
+	switch { // m belongs to members[i]
+	case errors.Is(m.Err, pipeline.ErrUnreachable): // this file, or the whole share if r.Err has it too
+	case m.Err != nil: // changed, gone or not allowed
+		// Try again at the end: give Split the file with m.Source.Size, if that is known.
+	default: // a catalog.PackMember with m.Offset, m.Size, m.SHA256 and m.Source.ModTime
+	}
+}
+```
+
+- **Only the members without an error are in the pack**, and it is a correct tar file without the others. If nothing is left, there is no pack: then `r.Err` is set, and every member has an error.
+- **`Size()` is exact before anything is read**, and so is `pack.EntrySize` for a single file. A pack whose members have changed has the same size, with more zeros at its end.
+- **An offset is always that of the first byte of the content**, in the catalog, in the manifest and here. The headers are in front of it.
+- **To compare packs after writing,** `pipeline.Verify` takes them like any file, with the hash of the whole pack. Only for one that is wrong, call `pack.Read` with `nil` in place of a writer. It reads the pack once and says which files in it are bad.
+- **To restore,** use `pack.ReadOne`, which reads only the headers and the bytes of one file, or `pack.Read` for several files of a pack in one pass. Write to a temporary file: the content counts only when the function has returned without an error.
+- **Give the name under which the file was written** (`TapeEntry.File.Path`), not that of a moved file or a duplicate. The header is compared with it. The time is not compared, because the catalog can have a newer one for the same content.
+- Measured with files of 20 kB whose source needs 1 ms for each of 7 steps: 133 files a second one after the other, and 974 with the 8 that a pack reads at the same time. From an SSD: 22,500 and 45,200.
 
 ### Scans
 

@@ -53,6 +53,7 @@ var groups = map[string]string{
 	"internal/label":            "domain",
 	"internal/library":          "domain",
 	"internal/notify":           "domain",
+	"internal/pack":             "domain",
 	"internal/pipeline":         "domain",
 	"internal/plan":             "domain",
 	"internal/preview":          "domain",

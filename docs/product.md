@@ -86,7 +86,10 @@ A collection is a set of folders under `/storage` that share their own tapes and
 - Only files that still wait are grouped, so a pack on a tape never changes. The packs follow the order of the folders, and the same files always give the same packs.
 - A pack has at most 20,000 files.
 - A file that is an item of its own is not packed, however small it is, because it would be alone in its pack. For a folder with thousands of small loose files, put a `.tapeshelf-item` into it.
-- A name that a tape cannot hold, for example one with a line break, with invalid UTF-8 or longer than 255 bytes, is no reason to leave a file out: the file goes into a pack, whatever its size is and also when packs are off. If the folder of the item has such a name, the pack goes into the nearest folder above that a tape can hold.
+- A name that a tape cannot hold, for example one with a line break, with invalid UTF-8 or longer than 255 bytes, is no reason to leave a file out: the file goes into a pack, whatever its size is and also when packs are off. If the folder of the item has such a name, the pack goes into the nearest folder above that a tape can hold. Such a file of 16 MiB or more is alone in its pack.
+- A pack is a plain tar file, and its files have their whole path below the storage folder. `tar -xf` unpacks it without tapeshelf.
+- Packs are called `pack-0001.tar`, `pack-0002.tar` and so on, counted over the whole volume. A file or folder of the user with such a name goes into a pack itself, so one is never in the way of the other.
+- A file that changes while it is read, is gone or cannot be read is left out of its pack, without a trace. The other files of the pack are archived. The same goes for a file that has grown since the last scan. It is written again at the end, in another pack.
 
 **The preview of settings** comes from the last scan and changes nothing. For a folder that is in no collection yet, only the number and the size of its files are known, for the first three levels of the storage folder. Then the numbers are estimates, and nobody knows about markers. The number of tapes goes by size alone.
 

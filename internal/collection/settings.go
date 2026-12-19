@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 )
 
 // Kind says how a collection is archived.
@@ -88,7 +89,7 @@ const (
 	mib = 1 << 20
 	gb  = 1_000_000_000
 
-	maxPackBelow = 16 * mib
+	maxPackBelow = pack.LargeFrom // larger files cannot share a pack
 	minPackMax   = 256 * mib
 	maxPackMax   = 4096 * mib
 	maxThreshold = 100_000 * gb // more than any tape has

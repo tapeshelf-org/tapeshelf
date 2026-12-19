@@ -2,11 +2,9 @@ package pipeline
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"iter"
-	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -111,9 +109,7 @@ func (r *tapeReader) file(e Expected) error {
 
 // failed ends the file, or everything if the volume cannot be used any more.
 func (r *tapeReader) failed(i *item, err error) error {
-	final := []error{tape.ErrDriveGone, tape.ErrNoTape, tape.ErrUnmounted, tape.ErrBusy}
-	isFinal := func(f error) bool { return errors.Is(err, f) }
-	if r.ctx.Err() == nil && !slices.ContainsFunc(final, isFinal) {
+	if r.ctx.Err() == nil && !tape.IsFinal(err) {
 		r.fail(i, err)
 		return nil
 	}

@@ -1,11 +1,10 @@
 package e2e
 
 import (
-	"archive/tar"
-	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -13,7 +12,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
@@ -111,22 +112,27 @@ func (a *archive) part(path string, from, to int64) {
 // path begins with "+".
 func (a *archive) pack(name string, paths ...string) {
 	a.s.t.Helper()
-	var buffer bytes.Buffer
-	var members []catalog.PackMember
-	w := tar.NewWriter(&buffer)
+	var all []pack.Member
 	for _, path := range paths {
-		path, hidden := strings.CutPrefix(path, "+")
-		meta, content := a.content(path)
-		a.s.must(w.WriteHeader(&tar.Header{Name: path, Size: meta.Size, Mode: 0o644, ModTime: meta.ModTime}))
-		if !hidden {
-			members = append(members, catalog.PackMember{WrittenContent: meta, Offset: int64(buffer.Len())})
-		}
-		_, err := w.Write(content)
-		a.s.must(err)
-		a.s.must(w.Flush())
+		path = strings.TrimPrefix(path, "+")
+		meta, _ := a.content(path)
+		all = append(all, pack.Member{Name: path, Size: meta.Size, Source: pipeline.Disk{Path: a.s.nas.path(path)}})
 	}
-	a.s.must(w.Close())
-	a.put(name, buffer.Bytes())
+	p, err := pack.New(all)
+	a.s.must(err)
+	source, err := p.Open()
+	a.s.must(err)
+	content, err := io.ReadAll(source)
+	a.s.must(errors.Join(err, source.Check(), source.Close()))
+	var members []catalog.PackMember
+	for i, r := range p.Results(pipeline.Result{}) {
+		a.s.must(r.Err)
+		if meta, _ := a.content(r.Name); !strings.HasPrefix(paths[i], "+") {
+			meta.SHA256 = r.SHA256
+			members = append(members, catalog.PackMember{WrittenContent: meta, Offset: r.Offset})
+		}
+	}
+	a.put(name, content)
 	a.names = append(a.names, name)
 	var item int64
 	a.s.must(a.s.process.store.ReadTx(a.s.t.Context(), func(q *gen.Queries) error {
@@ -136,7 +142,7 @@ func (a *archive) pack(name string, paths ...string) {
 		}
 		return err
 	}))
-	a.entries = append(a.entries, catalog.Written{Size: int64(buffer.Len()), Pack: &catalog.WrittenPack{Item: item, Members: members}})
+	a.entries = append(a.entries, catalog.Written{Size: int64(len(content)), Pack: &catalog.WrittenPack{Item: item, Members: members}})
 }
 
 // remove takes a file from the tape again. The catalog gets it all the same.

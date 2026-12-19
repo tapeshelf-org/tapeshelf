@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 )
 
 // This file has the rules for items and packs as pure functions. arrange.go applies
@@ -51,18 +51,9 @@ func enter[F any](above *level[F], folder F, marked bool, items int) level[F] {
 	return l
 }
 
-const (
-	// maxMembers limits the files in a pack, because a pack is recorded in one
-	// transaction. It takes about a second for that many.
-	maxMembers = 20_000
-
-	tarBlock = 512
-	// tarHeaders is what a file takes in a pack besides its content: its header, and a
-	// second one with a block for what does not fit into the first, such as a long name
-	// and the exact time.
-	tarHeaders = 3 * tarBlock
-	tarEnd     = 2 * tarBlock
-)
+// maxMembers limits the files in a pack, because a pack is recorded in one transaction.
+// It takes about a second for that many.
+const maxMembers = 20_000
 
 // ItemFile is a file of an item that has to be written.
 type ItemFile struct {
@@ -78,17 +69,20 @@ type ItemFile struct {
 // The files of a pack follow each other in the order of folders, as a disk reads them
 // fastest. The result does not depend on the order of the argument.
 //
-// A file whose path cannot be on a volume goes into a pack whatever its size is, also
-// when packs are off, because a tar file can have any name. Otherwise a file that is the
-// item itself is not packed: it would be alone in its pack.
+// A file whose path cannot be on a volume (pack.Storable) goes into a pack whatever its
+// size is, also when packs are off, because a tar file can have any name. From
+// pack.LargeFrom on it is alone in its pack. Otherwise a file that is the item itself is
+// not packed: it would be alone there.
+//
+// The sizes are exactly those of pack.New, as long as the files do not change.
 func (r ItemRules) Split(item string, files []ItemFile) (packs [][]ItemFile, single []ItemFile) {
 	p := packer{max: r.PackMax}
 	for _, f := range slices.SortedFunc(slices.Values(files), func(a, b ItemFile) int { return inFolders(a.Path, b.Path) }) {
-		if !r.packs(f.Path == item, tape.ValidatePath(f.Path) == nil, f.Size) {
+		if !r.packs(f.Path == item, f.Path, f.Size) {
 			single = append(single, f)
 			continue
 		}
-		if p.add(f.Size) {
+		if p.add(f.Path, f.Size) {
 			packs = append(packs, nil)
 		}
 		packs[len(packs)-1] = append(packs[len(packs)-1], f)
@@ -96,10 +90,9 @@ func (r ItemRules) Split(item string, files []ItemFile) (packs [][]ItemFile, sin
 	return packs, single
 }
 
-// packs says whether a file goes into a pack. alone says that it is an item of its own,
-// and storable that its path can be on a volume.
-func (r ItemRules) packs(alone, storable bool, size int64) bool {
-	return !storable || !alone && size < r.PackBelow
+// packs says whether a file goes into a pack. alone says that it is an item of its own.
+func (r ItemRules) packs(alone bool, path string, size int64) bool {
+	return !alone && size < r.PackBelow || !pack.Storable(path)
 }
 
 // packer fills one pack after the other with the files of an item, in the order in which
@@ -108,18 +101,20 @@ type packer struct {
 	max   int64
 	bytes int64 // of the tar file that is open
 	files int
+	full  bool
 	count int64 // of packs
 }
 
 // add puts a file into a pack and says whether it is the first one there. Only a file
 // that is larger than a pack by itself makes a pack larger than max.
-func (p *packer) add(size int64) (first bool) {
-	size = tarHeaders + (size+tarBlock-1)/tarBlock*tarBlock
-	if first = p.count == 0 || p.files == maxMembers || p.bytes+size > p.max; first {
-		p.count, p.files, p.bytes = p.count+1, 0, tarEnd
+func (p *packer) add(path string, size int64) (first bool) {
+	room, large := pack.EntrySize(path, size), size >= pack.LargeFrom
+	if first = p.count == 0 || p.full || large || p.files == maxMembers || p.bytes+room > p.max; first {
+		p.count, p.files, p.bytes = p.count+1, 0, pack.EndSize
 	}
 	p.files++
-	p.bytes += size
+	p.bytes += room
+	p.full = large
 	return first
 }
 

@@ -3,6 +3,7 @@ package e2e
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -28,7 +30,7 @@ const ownFolder = "_tapeshelf/"
 // the last sync, with their damage, and needs no drive.
 //
 //   - Every file that the catalog has on a tape is there, at that place and with the
-//     right SHA-256. That includes files in packs, files that nobody has read back
+//     right SHA-256. That includes files in packs, also their names there, files that nobody has read back
 //     yet, and those of which each tape has a part.
 //   - Nothing else is on the tape or in a pack, except /_tapeshelf/.
 //
@@ -129,7 +131,7 @@ func (c *comparison) compare(known library.Tape, t *fake.Tape) {
 		case err != nil:
 			c.add("%s cannot be read: %v", what, err)
 		case first.Location.Pack != 0:
-			c.comparePack(what, content, written)
+			c.comparePack(what, files[i].Path, content, written)
 		default:
 			c.compareFile(what, files[i].Path, content, first)
 		}
@@ -228,56 +230,50 @@ func (c *comparison) join(prefer int64, v catalog.Version) ([]byte, error) {
 	return whole, nil
 }
 
-func (c *comparison) comparePack(what string, content []byte, members []catalog.TapeEntry) {
-	inPack, err := readPack(content)
-	if err != nil {
-		c.add("%s cannot be read: %v", what, err)
-		return
-	}
+// comparePack reads the files that the catalog has in a pack as the restore does, and
+// then looks with another program whether there are more.
+func (c *comparison) comparePack(what, name string, content []byte, members []catalog.TapeEntry) {
+	var entries []pack.Entry
 	for _, e := range members {
-		member, ok := inPack[e.Location.Offset]
-		if !ok {
-			c.add("%s has no file at the offset %d, where the catalog has %q", what, e.Location.Offset, e.File.Path)
+		v := versionOf(e)
+		if v.SHA256 == nil {
+			c.add("%s: %q has no SHA-256 in the catalog", what, e.File.Path)
 			continue
 		}
-		delete(inPack, e.Location.Offset)
-		if problem := differs(member.content, versionOf(e)); problem != "" {
-			c.add("%s: %q %s", what, e.File.Path, problem)
+		entries = append(entries, pack.Entry{Name: e.File.Path, Offset: e.Location.Offset, Size: v.Size, SHA256: *v.SHA256})
+	}
+	known := map[int64]bool{}
+	c.s.must(pack.Read(c.s.t.Context(), onePack(content), name, entries, nil, func(e pack.Entry, err error) error {
+		known[e.Offset] = true
+		if err != nil {
+			c.add("%s: %v", what, err)
 		}
-	}
-	for offset, member := range inPack {
-		c.add("%s has the file %q at the offset %d, which the catalog does not know", what, member.name, offset)
-	}
-}
+		return nil
+	}))
 
-type packed struct {
-	name    string
-	content []byte
-}
-
-// readPack returns the files in a pack by the offset of their first byte. It is the
-// only place here that knows what a pack looks like. So far it knows that it is a
-// plain tar file: the task of the packs, tapeshelf-89u.3, replaces this with its own
-// reader, and then compares the names too.
-func readPack(content []byte) (map[int64]packed, error) {
 	source := bytes.NewReader(content)
-	members := map[int64]packed{}
 	for r := tar.NewReader(source); ; {
 		header, err := r.Next()
 		if errors.Is(err, io.EOF) {
-			return members, nil
+			return
 		}
 		if err != nil {
-			return nil, err
+			c.add("%s is not a tar file: %v", what, err)
+			return
 		}
-		offset, err := source.Seek(0, io.SeekCurrent)
-		if err != nil {
-			return nil, err
+		if offset := int64(len(content) - source.Len()); !known[offset] {
+			c.add("%s has the file %q at the offset %d, which the catalog does not know", what, header.Name, offset)
 		}
-		file, err := io.ReadAll(r)
-		if err != nil {
-			return nil, err
-		}
-		members[offset] = packed{header.Name, file}
 	}
+}
+
+// onePack is a volume with a single file.
+type onePack []byte
+
+func (p onePack) Stat(name string) (tape.File, error) {
+	return tape.File{Path: name, Size: int64(len(p))}, nil
+}
+
+func (p onePack) Open(_ context.Context, _ string, offset, length int64) (io.ReadCloser, error) {
+	return io.NopCloser(bytes.NewReader(p[offset : offset+length])), nil
 }

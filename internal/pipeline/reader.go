@@ -117,7 +117,7 @@ func (r *reader) once(i *item, slow bool) (err error) {
 		return gone
 	}
 	if err != nil {
-		return r.refuse(i, sourceError(err))
+		return r.refuse(i, SourceError(err))
 	}
 	f.p.rates.add(i.info.Device, 0, took)
 
@@ -209,12 +209,12 @@ func (r *reader) fill(i *item, c Content, p []byte) (int, error) {
 		case err == io.EOF:
 			return n, fmt.Errorf("%s: %w: it became shorter", i.Name, ErrChanged)
 		case err != nil:
-			return n, sourceError(err)
+			return n, SourceError(err)
 		case m > 0:
 			nothing = 0
 		default:
 			if nothing++; nothing > 100 {
-				return n, sourceError(io.ErrNoProgress)
+				return n, SourceError(io.ErrNoProgress)
 			}
 		}
 	}
@@ -228,7 +228,7 @@ func (r *reader) check(c Content) error {
 		return gone
 	}
 	if err != nil {
-		return sourceError(err)
+		return SourceError(err)
 	}
 	return nil
 }

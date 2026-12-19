@@ -10,6 +10,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 )
 
 // itemOf goes from the folder of a collection to a file, as the scan and the arranger do.
@@ -98,6 +99,8 @@ func TestSplit(t *testing.T) {
 		{"a file is the item", rules, "i/a", map[string]int64{"i/a": 1}, nil, "a"},
 		{"packs are off", ItemRules{PackMax: mega}, "i", map[string]int64{"i/a": 0, "i/b": 1}, nil, "a b"},
 		{"a name that LTFS does not take", rules, "i", map[string]int64{bad: 9 * mega, "i/b": 2 * mega}, []string{strings.Repeat("x", 256)}, "b"},
+		{"a user's file with the name of a pack", rules, "i", map[string]int64{"i/pack-0007.tar": 2 * mega, "i/pack-7.tar": 2 * mega}, []string{"pack-0007.tar"}, "pack-7.tar"},
+		{"a large one is alone", ItemRules{PackBelow: mega, PackMax: 64 * mega}, "i", map[string]int64{"i/a": 1, "i/b\n": 16 * mega, "i/c": 1, "i/d\n": 16*mega - 1}, []string{"a", "b\n", "c d\n"}, ""},
 		{"the same with packs off", ItemRules{PackMax: mega}, bad, map[string]int64{bad: 1}, []string{strings.Repeat("x", 256)}, ""},
 	} {
 		var files []ItemFile
@@ -127,6 +130,7 @@ func TestSplitProperties(t *testing.T) {
 			for range r.IntN(3) {
 				path += fmt.Sprint("/", r.IntN(4))
 			}
+			path += strings.Repeat("/long", r.IntN(2)*r.IntN(300))
 			files = append(files, ItemFile{ID: int64(i), Path: fmt.Sprintf("%s/f%d", path, i), Size: r.Int64N(25_000)})
 		}
 		packs, single := rules.Split("i", files)
@@ -144,17 +148,21 @@ func TestSplitProperties(t *testing.T) {
 func checkSplit(t *testing.T, rules ItemRules, files []ItemFile, packs [][]ItemFile, single []ItemFile) {
 	t.Helper()
 	seen := map[int64]int{}
-	for _, pack := range packs {
-		size := int64(tarEnd)
-		for _, f := range pack {
+	for _, files := range packs {
+		var members []pack.Member
+		for _, f := range files {
 			seen[f.ID]++
-			size += tarHeaders + (f.Size+511)/512*512
+			members = append(members, pack.Member{Name: f.Path, Size: f.Size})
 			if f.Size >= rules.PackBelow {
 				t.Fatalf("%+v is packed, and the limit is %d", f, rules.PackBelow)
 			}
 		}
-		if len(pack) == 0 || len(pack) > maxMembers || size > rules.PackMax {
-			t.Fatalf("a pack has %d files and %d bytes, and the limit is %d", len(pack), size, rules.PackMax)
+		made, err := pack.New(members)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(files) > maxMembers || made.Size() > rules.PackMax {
+			t.Fatalf("a pack has %d files and %d bytes, and the limit is %d", len(files), made.Size(), rules.PackMax)
 		}
 	}
 	for _, f := range single {
@@ -202,7 +210,7 @@ func TestTallyCountsWhatSplitMakes(t *testing.T) {
 		slices.SortFunc(files, func(a, b ItemFile) int { return strings.Compare(a.Path, b.Path) })
 		for _, f := range files {
 			_, name, _ := strings.Cut(f.Path, "/")
-			tally.add(int64(item+1), true, catalog.PreviewFile{Name: name, Size: f.Size})
+			tally.add(int64(item+1), fmt.Sprint(item), catalog.PreviewFile{Name: name, Size: f.Size})
 		}
 		made, _ := rules.Split(fmt.Sprint(item), files)
 		packs += len(made)
@@ -231,7 +239,8 @@ func TestTheNumbersOfTheMockup(t *testing.T) {
 		if items[item] == 0 {
 			items[item] = int64(len(items) + 1)
 		}
-		tally.add(items[item], true, catalog.PreviewFile{Name: f.Path[strings.LastIndexByte(f.Path, '/')+1:], Size: f.Size})
+		folder := parent(f.Path)
+		tally.add(items[item], folder, catalog.PreviewFile{Name: strings.TrimPrefix(f.Path, folder+"/"), Size: f.Size})
 	}
 	got := []int64{tally.items, tally.largest, int64(len(markers)), tally.packed, tally.packs}
 	want := []int64{catalogtest.RetroItems, catalogtest.RetroLargest, catalogtest.RetroMarked, catalogtest.RetroSmallFiles, catalogtest.RetroPacks}

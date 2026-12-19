@@ -106,6 +106,7 @@ internal/
   scan/                        # walking the NAS, change detection, hashing
   plan/                        # bin-packing into volumes, thresholds (pure functions)
   job/                         # queue, state machine, per-drive worker, resume
+  pack/                        # tar files with many small files: writing them, reading one file
   pipeline/                    # NAS -> buffer -> tape with sha256, staging, read-back
   tape/
     drive.go                   # Drive and Volume interfaces

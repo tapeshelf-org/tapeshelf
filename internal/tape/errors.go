@@ -34,3 +34,14 @@ var (
 	ErrUnmounted   = errors.New("the volume is not mounted any more")
 	ErrInvalidPath = errors.New("invalid path on tape")
 )
+
+// IsFinal reports whether an error of reading concerns the whole volume. After any other
+// one, such as ErrMedia, other files may still be readable.
+func IsFinal(err error) bool {
+	for _, final := range []error{ErrDriveGone, ErrNoTape, ErrUnmounted, ErrBusy} {
+		if errors.Is(err, final) {
+			return true
+		}
+	}
+	return false
+}

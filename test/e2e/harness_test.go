@@ -202,8 +202,8 @@ func TestCheckTapes(t *testing.T) {
 		},
 		"other contents in a pack": {
 			make:  func(a *archive) { a.pack("p.tar", one, two) },
-			after: func(a *archive) { a.s.must(a.tape.Corrupt("p.tar", 520)) },
-			want:  []string{`^T001: the pack with .*: ".*screenshot-01.png" has other contents`},
+			after: func(a *archive) { a.s.must(a.tape.Corrupt("p.tar", 1540)) },
+			want:  []string{`^T001: the pack with .*: .*screenshot-01.png at 1536 in p.tar: .* the content is different`},
 		},
 		"unreadable": {
 			make:  func(a *archive) { a.file(disc) },
@@ -220,7 +220,15 @@ func TestCheckTapes(t *testing.T) {
 		},
 		"a wrong offset in a pack": {
 			make: func(a *archive) { a.pack("p.tar", one, two); a.entries[0].Pack.Members[1].Offset += 512 },
-			want: []string{`has no file at the offset 2048, where the catalog has ".*screenshot-02.png"`, `has the file ".*screenshot-02.png" at the offset 1536, which`},
+			want: []string{`.*screenshot-02.png at 4096 in p.tar: .* not what was written`, `has the file ".*screenshot-02.png" at the offset 3584, which`},
+		},
+		"another name in a pack": {
+			make: func(a *archive) {
+				a.pack("p.tar", one, two)
+				m := a.entries[0].Pack.Members
+				m[0].File, m[1].File = m[1].File, m[0].File
+			},
+			want: []string{`screenshot-02.png at 1536 in p.tar: .* there is ".*screenshot-01.png"`, `screenshot-01.png at 3584 in p.tar`},
 		},
 		"an unknown file": {
 			make: func(a *archive) { a.file(one); a.put("games/extra.bin", []byte("what?")) },

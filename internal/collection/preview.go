@@ -8,8 +8,8 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
 // PreviewRequest are settings that are not stored. A nil field is as the collection has
@@ -219,12 +219,11 @@ func (p *previewer) files(ctx context.Context, tree int64, source catalog.Source
 			if f.level.item != nil {
 				item = *f.level.item
 			}
-			storable := tape.ValidatePath(f.path) == nil
 			for _, file := range files {
 				if tree != p.mine {
 					file.Waiting, file.Keeps = true, nil // the tapes are those of the other collection
 				}
-				p.tally.add(item, storable, file)
+				p.tally.add(item, f.path, file)
 			}
 		}
 		if len(files) < pageSize {
@@ -277,8 +276,7 @@ func newTally(rules ItemRules) *tally { return &tally{rules: rules, folders: map
 
 // add counts a file. item is the folder to whose item the file belongs if no tape has its
 // item, or 0 if it is one of its own. The files must come in the order of folders.
-// storable says whether the path of its folder can be on a volume.
-func (t *tally) add(item int64, storable bool, f catalog.PreviewFile) {
+func (t *tally) add(item int64, folder string, f catalog.PreviewFile) {
 	if f.Keeps != nil {
 		if item = f.Keeps.Folder; f.Keeps.Name != "" {
 			item = 0
@@ -289,14 +287,15 @@ func (t *tally) add(item int64, storable bool, f catalog.PreviewFile) {
 	if f.Waiting {
 		t.waiting += f.Size
 	}
-	pack := t.rules.packs(item == 0, storable && tape.ValidatePath(f.Name) == nil, f.Size)
-	if pack {
+	path := join(folder, f.Name)
+	packed := t.rules.packs(item == 0, path, f.Size)
+	if packed {
 		t.packed++
 	}
 	if item == 0 {
 		t.items++
 		t.largest = max(t.largest, f.Size)
-		if pack {
+		if packed {
 			t.packs++
 		}
 		return
@@ -309,7 +308,7 @@ func (t *tally) add(item int64, storable bool, f catalog.PreviewFile) {
 	}
 	in.bytes += f.Size
 	t.largest = max(t.largest, in.bytes)
-	if pack && in.packs.add(f.Size) {
+	if packed && in.packs.add(path, f.Size) {
 		t.packs++
 	}
 }
@@ -382,7 +381,8 @@ func (t *tally) addTotals(source catalog.Source, then Layout, stats []catalog.Fo
 		t.largest = max(t.largest, sum.all.Bytes)
 		t.packed += sum.small.Files
 		if sum.small.Files > 0 {
-			size := sum.small.Bytes + sum.small.Files*(tarHeaders+tarBlock/2)
+			// On average, half a block of zeros follows a file.
+			size := sum.small.Bytes + sum.small.Files*(pack.EntrySize("", 0)+256)
 			t.packs += max((size+t.rules.PackMax-1)/t.rules.PackMax, (sum.small.Files+maxMembers-1)/maxMembers)
 		}
 	}
