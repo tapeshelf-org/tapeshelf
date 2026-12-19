@@ -459,6 +459,21 @@ func testAbort(t *testing.T, b Bench) {
 	v = mount(t, b.Drive, tape.ReadOnly)
 	check(t, v, map[string][]byte{"before": content(1, 1000), "file": content(3, 500)})
 	unmount(t, v)
+
+	// The tape can be used again also when nothing but the aborted file was written.
+	v = mount(t, b.Drive, tape.ReadWrite)
+	if w, err = v.Create(t.Context(), "last", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(content(4, 500)); err != nil {
+		t.Fatal(err)
+	}
+	w.Abort()
+	unmount(t, v)
+	v = mount(t, b.Drive, tape.ReadWrite)
+	write(t, v, "last", content(5, 500))
+	check(t, v, map[string][]byte{"before": content(1, 1000), "file": content(3, 500), "last": content(5, 500)})
+	unmount(t, v)
 }
 
 func testCancel(t *testing.T, b Bench) {

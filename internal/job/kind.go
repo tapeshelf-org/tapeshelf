@@ -77,6 +77,12 @@ type Description struct {
 	Drive string
 	Steps []string // at least one
 	Total Amount   // zero when it is not known yet
+	// Refuse is optional. It decides whether the job may be added next to the
+	// unfinished ones, which it gets in their order, and returns a *fault.Error if
+	// not. The engine calls it in the transaction that adds the job, so two
+	// requests at the same time cannot both pass. It must be quick and must not
+	// call the engine.
+	Refuse func(unfinished []Job) error
 }
 
 // Access is what a job does with its tapes. If it does several things, the last

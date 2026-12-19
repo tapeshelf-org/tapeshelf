@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 )
 
 // Drives returns all drives that were ever connected, the oldest first. There may
@@ -19,4 +21,11 @@ func (a *App) Drive(serial string) (drives.Drive, error) { return a.drives.Get(s
 // nothing.
 func (a *App) EjectDrive(ctx context.Context, serial string) error {
 	return a.drives.Eject(ctx, serial)
+}
+
+// TestDrive adds a job that writes test data to a blank tape, reads it back and
+// erases the tape. It is refused with drive_busy while a job holds the drive, also
+// one that waits or is paused, and while there is another test of the drive.
+func (a *App) TestDrive(ctx context.Context, serial string) (*job.Job, error) {
+	return a.QueueJob(ctx, selftest.Spec(serial))
 }

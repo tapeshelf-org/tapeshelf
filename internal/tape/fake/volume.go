@@ -453,6 +453,10 @@ func (w *writer) finish() {
 		w.err = err
 	}
 	w.v.block += blocks(w.e.Size)
+	if w.err != nil {
+		// The next index must know that this space is used.
+		w.v.changed = true
+	}
 	w.v.inUse = false
 }
 

@@ -76,6 +76,7 @@ type JobStep struct {
 	Detail     string
 	StartedAt  *int64
 	FinishedAt *int64
+	Rate       int64
 }
 
 type SchemaMigration struct {

@@ -274,7 +274,7 @@ func (q *Queries) ListJobLog(ctx context.Context, job int64) ([]ListJobLogRow, e
 }
 
 const listJobSteps = `-- name: ListJobSteps :many
-SELECT job, n, name, state, detail, started_at, finished_at FROM job_steps WHERE job IN (/*SLICE:jobs*/?) ORDER BY job, n
+SELECT job, n, name, state, detail, started_at, finished_at, rate FROM job_steps WHERE job IN (/*SLICE:jobs*/?) ORDER BY job, n
 `
 
 func (q *Queries) ListJobSteps(ctx context.Context, jobs []int64) ([]JobStep, error) {
@@ -304,6 +304,7 @@ func (q *Queries) ListJobSteps(ctx context.Context, jobs []int64) ([]JobStep, er
 			&i.Detail,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.Rate,
 		); err != nil {
 			return nil, err
 		}
@@ -476,18 +477,24 @@ func (q *Queries) SetJobProgress(ctx context.Context, arg SetJobProgressParams) 
 	return err
 }
 
-const setJobStepDetail = `-- name: SetJobStepDetail :exec
-UPDATE job_steps SET detail = ? WHERE job = ? AND n = ?
+const setJobStepProgress = `-- name: SetJobStepProgress :exec
+UPDATE job_steps SET detail = ?, rate = ? WHERE job = ? AND n = ?
 `
 
-type SetJobStepDetailParams struct {
+type SetJobStepProgressParams struct {
 	Detail string
+	Rate   int64
 	Job    int64
 	N      int64
 }
 
-func (q *Queries) SetJobStepDetail(ctx context.Context, arg SetJobStepDetailParams) error {
-	_, err := q.db.ExecContext(ctx, setJobStepDetail, arg.Detail, arg.Job, arg.N)
+func (q *Queries) SetJobStepProgress(ctx context.Context, arg SetJobStepProgressParams) error {
+	_, err := q.db.ExecContext(ctx, setJobStepProgress,
+		arg.Detail,
+		arg.Rate,
+		arg.Job,
+		arg.N,
+	)
 	return err
 }
 

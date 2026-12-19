@@ -26,6 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 )
 
@@ -115,6 +116,7 @@ func run(environ []string, logOutput io.Writer) error {
 		}
 		defer runUntilReturn(ctx, registry.Run)()
 		jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
+		jobs.Register(selftest.Name, selftest.New(registry))
 		if err := jobs.Start(ctx); err != nil {
 			return fail(err)
 		}

@@ -64,6 +64,7 @@ type Run struct {
 	mu          sync.Mutex
 	step        gen.JobStep
 	detail      string
+	rate        int64
 	done, total Amount
 	samples     []sample
 	// pausing follows the state in the database. asked remembers for one call that
@@ -82,7 +83,7 @@ const rateSamples = 30
 
 func (e *Engine) newRun(ctx context.Context, j *gen.Job, step *gen.JobStep, drive tape.Drive) *Run {
 	return &Run{
-		Record: recordOf(j), engine: e, ctx: context.WithoutCancel(ctx), drive: drive, step: *step, detail: step.Detail,
+		Record: recordOf(j), engine: e, ctx: context.WithoutCancel(ctx), drive: drive, step: *step, detail: step.Detail, rate: step.Rate,
 		done: Amount{j.DoneBytes, j.DoneFiles}, total: Amount{j.TotalBytes, j.TotalFiles},
 		wake: make(chan struct{}, 1), progress: events.NewProgress(e.bus, events.JobProgress{Job: j.ID}),
 	}
@@ -189,12 +190,21 @@ func (r *Run) Detail(text string) {
 	r.progress.Report()
 }
 
+// Measured sets the rate of the current step in bytes per second, once it is
+// known. See Step.Rate.
+func (r *Run) Measured(rate int64) {
+	r.mu.Lock()
+	r.rate = rate
+	r.mu.Unlock()
+	r.progress.Report()
+}
+
 // describe adds to a job what the database does not know yet.
 func (r *Run) describe(j *Job) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if i := int(r.step.N) - 1; i < len(j.Steps) && j.Steps[i].State == StepRunning {
-		j.Steps[i].Detail = r.detail
+		j.Steps[i].Detail, j.Steps[i].Rate = r.detail, r.rate
 	}
 	if r.done == (Amount{}) && r.total == (Amount{}) {
 		j.Progress = nil
@@ -223,7 +233,7 @@ func (r *Run) storeProgress(ctx context.Context, q *gen.Queries) error {
 		DoneBytes: r.done.Bytes, DoneFiles: r.done.Files, TotalBytes: r.total.Bytes, TotalFiles: r.total.Files, ID: r.ID,
 	})
 	if err == nil {
-		err = q.SetJobStepDetail(ctx, gen.SetJobStepDetailParams{Detail: r.detail, Job: r.ID, N: r.step.N})
+		err = q.SetJobStepProgress(ctx, gen.SetJobStepProgressParams{Detail: r.detail, Rate: r.rate, Job: r.ID, N: r.step.N})
 	}
 	if err != nil {
 		return fmt.Errorf("store the progress of job %d: %w", r.ID, err)

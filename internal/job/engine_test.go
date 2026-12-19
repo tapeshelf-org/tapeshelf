@@ -3,6 +3,7 @@ package job_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -1399,4 +1400,95 @@ func TestManyActionsAtOnce(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A kind decides in the transaction that adds a job whether it may be added, so
+// of many requests at the same time only one passes.
+func TestAKindRefusesAJob(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		var seen atomic.Int64
+		r := start(t, storetest.New(t), map[string]job.Kind{
+			"test": &jobtest.Kind{OnStep: func(ctx context.Context, _ *job.Run) (job.Outcome, error) {
+				return job.End(), sleep(ctx, time.Hour)
+			}},
+			"single": &jobtest.Kind{OnDescribe: func(json.RawMessage) (job.Description, error) {
+				return job.Description{
+					Title: "Single", Access: job.ReadTape, Drive: "HU1", Steps: []string{job.StepWrite},
+					Refuse: func(unfinished []job.Job) error {
+						seen.Add(1)
+						for _, j := range unfinished {
+							if j.Kind == "single" && j.OnlyDrive == "HU1" && len(j.Steps) == 1 {
+								return fault.New(fault.Conflict, "Job %d is there already.", j.ID)
+							}
+						}
+						return nil
+					},
+				}, nil
+			}},
+		}, drive)
+		running := r.queue("test")
+		r.wantState(running, job.Running)
+
+		added := make(chan error, 10)
+		for range cap(added) {
+			go func() {
+				_, err := r.Queue(t.Context(), job.Spec{Kind: "single"})
+				added <- err
+			}()
+		}
+		passed := 0
+		for range cap(added) {
+			err := <-added
+			if f, ok := errors.AsType[*fault.Error](err); err != nil && (!ok || f.Message != "Job 2 is there already.") {
+				t.Errorf("Queue = %v", err)
+			}
+			if err == nil {
+				passed++
+			}
+		}
+		if passed != 1 || seen.Load() != int64(cap(added)) {
+			t.Errorf("%d of %d jobs were added, and Refuse was called %d times", passed, cap(added), seen.Load())
+		}
+		// A finished job does not count.
+		r.must(r.Cancel, 2)
+		if _, err := r.Queue(t.Context(), job.Spec{Kind: "single"}); err != nil {
+			t.Errorf("after the first one was cancelled: %v", err)
+		}
+	})
+}
+
+// The rate that a step has measured is there at once and stays in the history.
+func TestTheRateOfAStep(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		st := storetest.New(t)
+		r := start(t, st, one(&jobtest.Kind{
+			Steps: []string{job.StepWrite, job.StepVerify, job.StepFinalize},
+			OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+				switch run.Step() {
+				case job.StepWrite:
+					run.Measured(140e6)
+					return job.End(), sleep(ctx, time.Minute)
+				case job.StepVerify:
+					run.Measured(150e6)
+				}
+				return job.End(), nil
+			},
+		}), drive)
+		id := r.queue("test")
+		rates := func(want ...int64) {
+			t.Helper()
+			jobtest.Settle()
+			var got []int64
+			for _, s := range r.get(id).Steps {
+				got = append(got, s.Rate)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("the steps have the rates %v, want %v", got, want)
+			}
+		}
+		rates(140e6, 0, 0)
+		time.Sleep(2 * time.Minute)
+		r.wantState(id, job.Done)
+		rates(140e6, 150e6, 0)
+	})
 }

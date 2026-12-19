@@ -48,8 +48,10 @@ type Job struct {
 	StartedAt   *time.Time
 	FinishedAt  *time.Time
 
-	// These two are not in the API.
+	// These three are not in the API.
 
+	// OnlyDrive is the serial number of the only drive that may run the job, or "".
+	OnlyDrive string
 	// HoldsDrive means that no other job can use the drive. A job that waits or is
 	// paused without it was skipped.
 	HoldsDrive bool
@@ -64,7 +66,12 @@ type Step struct {
 	State StepState
 	// Detail is a short text about the progress, such as "item 2 of 5". For a step
 	// that has failed or met a problem, it is the message for the user.
-	Detail     string
+	Detail string
+	// Rate is how fast the step has moved its data, in bytes per second, and 0 if
+	// it has not measured that. It is an average over the transfer of the data
+	// alone: without formatting, mounting, positioning and Volume.Sync. Unlike
+	// Progress.Rate it stays in the history.
+	Rate       int64
 	StartedAt  *time.Time
 	FinishedAt *time.Time
 }
@@ -227,7 +234,7 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, rows []*gen.Job, po
 	steps := map[int64][]Step{}
 	for _, s := range stepRows {
 		steps[s.Job] = append(steps[s.Job], Step{
-			Name: s.Name, State: StepState(s.State), Detail: s.Detail,
+			Name: s.Name, State: StepState(s.State), Detail: s.Detail, Rate: s.Rate,
 			StartedAt: timeOf(s.StartedAt), FinishedAt: timeOf(s.FinishedAt),
 		})
 	}
@@ -240,7 +247,7 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, rows []*gen.Job, po
 			AddedBy: r.AddedBy, Automatic: r.Automatic == 1, Steps: steps[r.ID], Problem: r.Problem,
 			CreatedAt: time.Unix(r.CreatedAt, 0), ScheduledAt: timeOf(r.ScheduledAt),
 			StartedAt: timeOf(r.StartedAt), FinishedAt: timeOf(r.FinishedAt),
-			HoldsDrive: r.HoldsDrive == 1, Cancelling: r.Cancelling == 1,
+			OnlyDrive: r.OnlyDrive, HoldsDrive: r.HoldsDrive == 1, Cancelling: r.Cancelling == 1,
 		}
 		mustDecode(r.Tapes, &j.Tapes)
 		done, total := Amount{r.DoneBytes, r.DoneFiles}, Amount{r.TotalBytes, r.TotalFiles}

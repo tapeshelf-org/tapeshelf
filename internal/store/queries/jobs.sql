@@ -50,8 +50,8 @@ SELECT * FROM job_steps WHERE job IN (sqlc.slice(jobs)) ORDER BY job, n;
 -- name: UpdateJobStep :exec
 UPDATE job_steps SET state = ?, detail = ?, started_at = ?, finished_at = ? WHERE job = ? AND n = ?;
 
--- name: SetJobStepDetail :exec
-UPDATE job_steps SET detail = ? WHERE job = ? AND n = ?;
+-- name: SetJobStepProgress :exec
+UPDATE job_steps SET detail = ?, rate = ? WHERE job = ? AND n = ?;
 
 -- name: DeleteJobStepsAfter :exec
 DELETE FROM job_steps WHERE job = ? AND n > ?;

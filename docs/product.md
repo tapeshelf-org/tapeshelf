@@ -161,13 +161,20 @@ device_cgroup_rules:
 
 ## Setup and first day
 
-1. Drive found and tested.
+1. Drive found and tested. The test is optional: it writes 2 GB to a blank tape, reads them back, shows how fast both were, and erases the tape. See "Drive test".
 2. Storage: `/storage` (NAS shares, local or network mounts) and `/data` (catalog) mounted.
 3. Your data: tapeshelf scans `/storage` and suggests collections; the user adds, edits or leaves folders out.
 4. Plan: the order of writing (drag or arrows; the top collection goes on tape 1), "Later" per collection, blank tapes needed, reminders.
 5. First tape: insert a blank tape → it becomes T001. "Start writing tape 1" or "Skip, I'll insert it later".
 
 Both buttons end setup and open Overview in its first-day state: a "Setup is done" card with a short checklist (notifications tested, print labels, buy tapes), the plan shown as dashed volumes, and the drive card writing T001 (or, if skipped, saying "Insert a blank tape to start").
+
+### Drive test
+
+- It uses only a tape that is certainly blank. Any other one is ejected unchanged, with the reason, and the test waits for the next.
+- At the end it erases only the volume that it has made itself, and only if nothing else was added to it. If somebody has used the tape for something else during a pause or a restart, the test ends and leaves the tape alone.
+- If it fails, is cancelled, or is interrupted while it formats or erases, the tape is not blank. tapeshelf never erases such a tape by itself, also not in the next test. The user is told, and makes it blank like any tape with data: insert it when a job asks for a blank tape, and type ERASE.
+- One test per drive at a time, and only while no job holds the drive.
 
 ## Drive changes and migration
 

@@ -407,7 +407,7 @@ func (r *Run) begin(step *gen.JobStep) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if step.N != r.step.N {
-		r.detail = step.Detail
+		r.detail, r.rate = step.Detail, step.Rate
 	}
 	r.step = *step
 	r.pausing, r.asked = false, false

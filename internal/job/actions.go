@@ -115,6 +115,15 @@ func (e *Engine) Queue(ctx context.Context, spec Spec) (*Job, error) {
 
 	var id int64
 	err = e.change(ctx, func(c *change) error {
+		if d.Refuse != nil {
+			unfinished, err := e.toJobs(ctx, c.q, c.jobs, positions(c.jobs))
+			if err != nil {
+				return err
+			}
+			if err := d.Refuse(unfinished); err != nil {
+				return err
+			}
+		}
 		params := gen.AddJobParams{
 			Kind: spec.Kind, Title: d.Title, Collection: d.Collection, Tapes: encode(append([]string{}, d.Tapes...)),
 			Params: string(spec.Params), AddedBy: spec.AddedBy, State: string(Queued), Rank: c.end(), Access: string(d.Access), OnlyDrive: d.Drive,

@@ -160,6 +160,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
+| `internal/tape/selftest` | the job kind `drive_test`; its package comment says when it may erase a tape |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
@@ -318,13 +319,18 @@ A button or an endpoint that starts long work has a method of `app` that calls `
 
 ### Add a kind of job
 
-A kind is a type with the five methods of `job.Kind`, in the package of its domain. `main.go` registers it under its name in the API: `jobs.Register("drive_test", …)`. `volumes` in `internal/job/volumes_test.go` is a small complete example, with several tapes, a pause and a power cut.
+A kind is a type with the five methods of `job.Kind`, in the package of its domain, or in one below it if it needs several files. There are two examples: `volumes` in `internal/job/volumes_test.go` is small, with several tapes, a pause and a power cut. `internal/tape/selftest` is a real one, and shows how to treat a tape that somebody may have changed.
+
+1. Write the kind and its tests.
+2. Register it in `main.go`, before `jobs.Start`, under its name in the API: `jobs.Register(selftest.Name, selftest.New(registry))`.
+3. Add a method to `app` for its button, such as `TestDrive`, which calls `QueueJob`.
+4. Describe its parameters in `docs/api.md`.
 
 | Method | What it does |
 | --- | --- |
-| `Describe` | checks the parameters and returns title, steps, tapes, size and `Access`. Nothing is changed yet |
+| `Describe` | checks the parameters and returns title, steps, tapes, size and `Access`. Nothing is changed yet. A job that no drive would ever get, for example because its only drive is new, must be refused here, or it stays in the queue for good |
 | `Step` | does the work of `run.Step()` and returns how it ended |
-| `Resume` | corrects the checkpoint when the last call could not finish: the process ended, or the drive was gone |
+| `Resume` | corrects the checkpoint when the last call could not finish: the process ended, or the drive was gone. If every step finds out by itself what is on the tape and can be repeated, `return job.Continue(), nil` is enough |
 | `Look` | says whether what a waiting job needs is there. Quick, and without any change. It gets the last answer of the drive, not the drive |
 | `Cleanup` | frees staging space and the like after the job has ended, in whatever way |
 
@@ -335,6 +341,8 @@ A kind is a type with the five methods of `job.Kind`, in the package of its doma
 | `job.Pause()` | the answer to `run.PauseRequested()`, which a step asks after every file |
 | `job.Stop(message, problem)` | the user must decide. The drive is free meanwhile |
 | an error | the job has failed for good. The user sees the message of a `*fault.Error`, and only the log sees any other error |
+
+A job that must not be added next to another one, such as a second test of a drive, sets `Description.Refuse`. The engine calls it with all unfinished jobs in the transaction that adds the new one. A check anywhere else lets two requests at the same time pass.
 
 `Access` decides with the role of a drive which jobs the drive gets. A drive without a role, that is a new one, gets none.
 
@@ -355,7 +363,7 @@ func (k *Write) write(ctx context.Context, run *job.Run) (out job.Outcome, err e
 		return job.Outcome{}, err
 	}
 	// Is the right tape in the drive? Look may have said so, but check again.
-	// If not: return job.WaitFor(job.Wait{Reason: job.ReasonTape, Tape: "T008"}), nil
+	// If not: return job.WaitFor(job.Wait{Reason: job.ReasonTape, Tape: "T008"}), run.Drive().Eject()
 	v, err := run.Drive().Mount(ctx, tape.ReadWrite)
 	if err != nil {
 		return job.Outcome{}, err
@@ -368,10 +376,14 @@ func (k *Write) write(ctx context.Context, run *job.Run) (out job.Outcome, err e
 Rules:
 
 - A call leaves nothing in memory and nothing mounted. The next one may come days later, in another process and with another tape in the drive.
+- `Status` has no tape while the drive still loads one, as after a restart or a power cut. Call `Load` if the state is `StateMoving`, or the step ejects the right tape. Do not call it without a tape: it pulls the one in again that was just ejected.
+- A person can put any tape into the drive while a job waits, is paused or the server is stopped, and can have used the right one for something else. Compare the cartridge and the UUID of the volume, not the number or the name. Before `Erase`, do it in the same call, and look for files that do not belong there. If you cannot tell whose data it is, leave the tape alone.
 - Save before a change that cannot be recognised afterwards, such as the cartridge number before `Format`, and save the result after `Sync`. A crash can come between any two lines: then `Resume` is called with the last checkpoint and finds out what is on the tape.
 - When the context ends, return soon with the tape in a safe state and the error of the context. It does not matter whether the user has cancelled the job or the server stops. `run.Save` still works then. The server waits 5 seconds and leaves the rest to `Resume`.
+- After a cancel nothing of the kind runs any more except `Cleanup`, which can say nothing to the user. So tell them in advance what stays behind: with `run.Log` before the change, and with `run.Detail` before a step returns the error of the context. The detail of a step that waits says what to insert and why.
 - A job that was cancelled gets no `Resume`. So the tape can be ahead of the catalog, and the next job for that tape must compare them.
 - `tape.ErrDriveGone` is not a failure. Return it like any error; the job waits for the drive, and then `Resume` is called.
+- `run.Measured` sets the rate of a step for the history: the bytes divided by the time of the transfer alone. The comment of `job.Step` says what does not count.
 - `run.Progress` and `run.Detail` cost nothing and may be called for every file. `run.Log` and `run.SetTapes` are transactions, and so is `run.Save`.
 - Keep the checkpoint small. A list of files belongs into a table.
 - A goroutine that a kind starts must not panic. The engine can only catch a panic in the methods themselves.
@@ -379,6 +391,8 @@ Rules:
 ### Test a kind
 
 Run the engine on the fake clock with `storetest.New(t)`, a fake drive in a `jobtest.Drives`, and `events.New()`. `jobtest.Drives` answers at once; `internal/job/registry_test.go` shows how to use the real registry instead. Wait with `jobtest.Settle()` and not with `synctest.Wait()`, which can return while SQLite sleeps for a moment between two tries. `storetest.AfterCrash(t, st)` returns the database as the next process would find it; start a second engine on it. `drive.OnPowerOff` is the place to call it for a power cut in the middle of a sync.
+
+A kind that formats or erases also needs a wrapper around the fake drive that checks every `Format` and `Erase`, and tests with a foreign tape and with interruptions at every moment. `internal/tape/selftest/rig_test.go` has both.
 
 ## Database
 

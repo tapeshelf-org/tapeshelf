@@ -178,7 +178,7 @@ type Job struct {
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
     Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, snoozed_until}
     Position int; AddedBy string; Automatic bool
-    Steps    []JobStep // {name: plan|format|read|write|verify|finalize, state: pending|running|done|cancelled|failed, started_at, finished_at, detail}
+    Steps    []JobStep // {name: plan|format|read|write|verify|finalize, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, rate_bytes_per_second}
     Progress *Progress // {done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total}
     Problem *int; CreatedAt time.Time; StartedAt, FinishedAt, ScheduledAt *time.Time
 }
@@ -354,6 +354,7 @@ How the queue works:
 - `move` changes the order of the queue. Moving the first job up or the last one down does nothing. Scheduled jobs join the end of the queue at their time, and `run-now` puts them to the front.
 - `snooze` changes only `wait.snoozed_until`, which becomes `null` again at that time. `seconds` is 1 to 604800.
 - A step that has failed or has met a problem has the message in `detail`.
+- `rate_bytes_per_second` of a step is how fast it has moved its data, and stays in the history; `0` means that it has not measured anything. It is the average over the transfer alone, without formatting, mounting, positioning and the final sync. Because of that, the last part of a write may still be in the buffer of the drive (256 MB to 1 GB), and a short write looks a little faster than the tape is. The field of the same name in `progress` is the current rate of the last 30 seconds.
 - `GET /jobs` lists first the unfinished jobs, then the history, the newest first.
 
 ### Drives and migration
@@ -370,6 +371,14 @@ How the queue works:
 | POST `/migration/apply` | apply per-collection choices | same body | A | DriveChange · Apply plan |
 | POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q | MigratePlan · Start with PS5 |
 | POST `/jobs/{id}/replace` | swap verified new tapes into the library | → `[]Tape` | A | MigrateVerify · Replace in library |
+
+How a drive test works (`POST /drives/{id}/test`, the same as `POST /jobs` with `kind: "drive_test"` and `drive`, the serial number):
+
+- Steps: `format` waits for a blank tape and formats it, `write` writes 2 GB that cannot be compressed, `verify` mounts the tape again and compares the sha256, `finalize` erases the tape. The measured rates are in `rate_bytes_per_second` of `write` and `verify`. On a simulated tape, the data is a 500th of the capacity.
+- It is refused with `drive_busy` while a job holds the drive, also one that waits or is paused, or while another test of the drive is not done; `details.job` names it. Jobs in the queue do not matter. A drive that is gone answers `no_drive`, and a new or a `read_only` one `conflict`.
+- A tape that is not certainly blank, is write-protected or cannot be written by the drive is ejected unchanged. The job goes on waiting with `blank_tape`, and `wrong_tape` has the name of that tape.
+- If the tape of the test was taken out in the meantime, the job waits with the reason `tape`. This tape has no number, so `wait.tape` is empty, and `detail` of the step has the number of the cartridge.
+- A test that fails or is cancelled leaves the tape with the test data on it, so it is not blank, and no later test erases it. `detail` and the log say so.
 
 ### Problems
 
