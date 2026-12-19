@@ -280,6 +280,36 @@ gating:
 	)
 }
 
+func TestARaceIsFound(t *testing.T) {
+	dir := module(t, "budget: 5m\nceiling: 5m\npackage: 2m\n"+unitTier, map[string]string{"racy/p_test.go": `package p
+
+import "testing"
+
+func TestRacy(t *testing.T) {
+	n, done := 0, make(chan bool)
+	go func() { n++; done <- true }()
+	n++
+	<-done
+}
+`})
+	code, out := runTool(t, dir, "gating")
+	if code == 0 {
+		t.Error("the run passed")
+	}
+	wantOutput(t, out, "WARNING: DATA RACE", "racy failed")
+}
+
+// TestMakeTestHasTheSameFlags is for "a failure in make ci can be repeated with make test".
+func TestMakeTestHasTheSameFlags(t *testing.T) {
+	makefile, err := os.ReadFile("../../Makefile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "\ngo test " + raceFlags[0] + " '" + raceFlags[1] + "' ./...\n"; !strings.Contains(strings.ReplaceAll(string(makefile), "\t", ""), want) {
+		t.Errorf("the target test of the Makefile does not run %s", want)
+	}
+}
+
 func TestRunIsKilledAtTheCeiling(t *testing.T) {
 	t.Parallel()
 	dir := module(t, `

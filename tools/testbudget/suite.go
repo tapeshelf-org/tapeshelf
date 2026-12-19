@@ -105,6 +105,11 @@ func (s *suite) runTier(parent context.Context, t tier, gating bool) tierResult 
 	return r
 }
 
+// raceFlags turn the race detector on for everything except the engine of SQLite, where it
+// would take most of the time of the suite. "Gating tiers" in AGENTS.md has the reasons,
+// and why this must not be all of modernc.org. `make test` has the same flags.
+var raceFlags = []string{"-race", "-gcflags=modernc.org/sqlite/lib=-race=false"}
+
 func (s *suite) runGoTier(ctx context.Context, t tier, gating bool, r *tierResult) {
 	packages, err := s.tierPackages(ctx, t)
 	switch {
@@ -128,7 +133,7 @@ func (s *suite) runGoTier(ctx context.Context, t tier, gating bool, r *tierResul
 	// duration. -timeout makes a hung test print its goroutines and fail.
 	argv := []string{"go", "test", "-json", "-count=1", "-tags=" + t.Tag}
 	if gating {
-		argv = append(argv, "-race", "-timeout="+s.cfg.Package.String())
+		argv = append(append(argv, raceFlags...), "-timeout="+s.cfg.Package.String())
 	} else {
 		argv = append(argv, "-timeout="+t.Limit.String())
 	}

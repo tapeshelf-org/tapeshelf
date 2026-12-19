@@ -133,7 +133,7 @@ You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the r
 ```bash
 make build   # compile to bin/tapeshelf
 make run     # build, then serve on http://localhost:8420
-make test    # go test -race ./...
+make test    # all tests, with the race detector and the test cache
 make lint    # formatting, go vet, staticcheck and the rules of this project
 make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden

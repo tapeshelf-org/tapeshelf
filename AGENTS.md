@@ -33,7 +33,7 @@ You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the r
 ```bash
 make build   # compile to bin/tapeshelf
 make run     # build, then serve on http://localhost:8420
-make test    # go test -race ./...
+make test    # all tests, with the race detector and the test cache
 make lint    # formatting, go vet, staticcheck and the rules of this project
 make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden
@@ -113,6 +113,10 @@ func TestRetriesEvery15Minutes(t *testing.T) {
 | `browser` | `test/browser`: behaviour that needs a real browser; see "Browser tests" |
 
 Gating tests run with the race detector, because workers, the scheduler, the scanner and SSE share state, and no assertion finds a data race reliably. It makes tests several times slower and adds one second to every package; the budget counts that. `make test` uses it too, so a failure in `make ci` can be repeated there. Extended tiers run without it, because some of them measure speed.
+
+The engine of SQLite, the package `modernc.org/sqlite/lib`, is compiled without the race detector (`raceFlags` in `tools/testbudget/suite.go`). It is C that was translated to Go, and checking each of its memory accesses took most of the time: `internal/store` needs 22 seconds instead of 73, `internal/catalog` 32 instead of 72. What is lost is a race between our code and the inside of the engine, for example a byte slice that is changed while a query still reads it. All other code is checked as before. `go test -race` without this flag works too and takes longer.
+
+Never extend this to other packages. One that contains generic code of the standard library, such as `modernc.org/libc` or `modernc.org/sqlite`, brings its own copy of it without the detector, and the linker can use that copy for the whole program. Then the detector reports races that do not exist (30 of 30 runs of `test/e2e` with `modernc.org/...`, 0 of 45 with the engine alone) and can miss real ones.
 
 `make ci` does not use the Go test cache, because a cached result hides the real duration. `make test` does.
 
@@ -443,7 +447,7 @@ Rules:
 
 Run the engine on the fake clock with `storetest.New(t)`, a fake drive in a `jobtest.Drives`, and `events.New()`. `jobtest.Drives` answers at once; `internal/job/registry_test.go` shows how to use the real registry instead. Wait with `jobtest.Settle()` and not with `synctest.Wait()`, which can return while SQLite sleeps for a moment between two tries. `storetest.AfterCrash(t, st)` returns the database as the next process would find it; start a second engine on it. `drive.OnPowerOff` is the place to call it for a power cut in the middle of a sync.
 
-SQLite is about 20 times slower under the race detector: a query takes a millisecond, and opening a store takes 50 to 100. So do not ask for the state of a job every second, but wait for `events.JobUpdated`, and give a simulated drive a `Speed` of 10 or more if the test does not measure time. Otherwise the engine also looks at its queue hundreds of times. `follow` and `with` in `internal/tape/selftest/rig_test.go` show both.
+SQLite is slower under the race detector, even without it in the engine: a query takes about 0.2 milliseconds, and opening a store about 30. So do not ask for the state of a job every second, but wait for `events.JobUpdated`, and give a simulated drive a `Speed` of 10 or more if the test does not measure time. Otherwise the engine also looks at its queue hundreds of times. `follow` and `with` in `internal/tape/selftest/rig_test.go` show both.
 
 Interrupt a job twice for every operation of the drive: in the middle of it, and between its end and the `run.Save` after it. `jobtest.Watch(drive)` is a drive for the registry that knows both moments:
 

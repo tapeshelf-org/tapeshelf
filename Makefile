@@ -84,9 +84,10 @@ lint-tools:
 lint-rules:
 	$(lint) rules
 
-# The same tests as in the gating suite, but with the test cache.
+# The same tests as in the gating suite, but with the test cache. The flags are those
+# of raceFlags in tools/testbudget/suite.go.
 test:
-	go test -race ./...
+	go test -race '-gcflags=modernc.org/sqlite/lib=-race=false' ./...
 
 # The gating suite: the tiers under `gating` in test/budget.yml, one after
 # another. They include gen-check and lint.
