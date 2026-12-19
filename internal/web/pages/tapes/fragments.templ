@@ -1,0 +1,224 @@
+package tapes
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Summary is the line under the title.
+templ Summary(vm SummaryVM) {
+	<p id="tapes-summary">{ vm.Text }</p>
+}
+
+// Blank is the number of blank tapes, which only the user knows.
+templ Blank(vm BlankVM) {
+	<div id="tapes-blank" class="tapes-blank" role="group" aria-label={ copy.TapesBlank }>
+		<span class="caption">{ copy.TapesBlank }</span>
+		@ui.ActionBtn(vm.Fewer)
+		<output class="tapes-count">{ vm.Count }</output>
+		@ui.ActionBtn(vm.More)
+	</div>
+}
+
+// List has a row for each tape that the filter leaves.
+templ List(vm ListVM) {
+	<section id={ vm.ID } class={ templ.KV("tapes-long", vm.Long) } aria-label={ copy.TapesAll }>
+		if vm.Filtered != "" {
+			<p class="tapes-found" role="status">{ vm.Filtered } · <a href={ vm.AllURL }>{ copy.TapesFilterAll }</a></p>
+		}
+		if len(vm.Rows) == 0 {
+			@ui.Box(ui.BoxProps{}) {
+				@ui.H2(vm.Empty.Title, "")
+				if vm.Empty.Text != "" {
+					<p class="soft">{ vm.Empty.Text }</p>
+				}
+				if vm.Empty.Link.Href != "" {
+					<p><a href={ vm.Empty.Link.Href }>{ vm.Empty.Link.Label }</a></p>
+				}
+			}
+		} else {
+			@ui.Box(ui.BoxProps{Flush: true}) {
+				@ui.Table(ui.TableProps{Label: copy.TapesAll}) {
+					<thead>
+						<tr>
+							<th scope="col">{ copy.TapesColumnTape }</th>
+							<th scope="col">{ copy.TapesColumnVolume }</th>
+							<th scope="col">{ copy.TapesColumnUsed }</th>
+							<th scope="col">{ copy.TapesColumnCopies }</th>
+							<th scope="col">{ copy.TapesColumnWhere }</th>
+							<th scope="col">{ copy.TapesColumnWritten }</th>
+							<th scope="col">{ copy.TapesColumnStatus }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range vm.Rows {
+							@listRow(row)
+						}
+					</tbody>
+				}
+			}
+		}
+	</section>
+}
+
+// listRow opens the details with a click anywhere, except on the link in it.
+templ listRow(row RowVM) {
+	<tr
+		id={ row.ID }
+		class="tapes-row"
+		if row.Current {
+			aria-current="true"
+		}
+	>
+		<th scope="row"><a class="tapes-open" href={ row.URL }>{ row.Tape }</a></th>
+		<td>
+			<div class="tapes-name">
+				if row.NameURL != "" {
+					<a href={ row.NameURL }><b>{ row.Name }</b> { row.Volume }</a>
+				} else {
+					<b>{ row.Name }</b> { row.Volume }
+				}
+			</div>
+			<div class="tapes-about">
+				if row.Copy != "" {
+					@ui.Pill(row.Copy, ui.Info)
+				} else {
+					@ui.PillSmall(row.Kind, row.KindTone)
+				}
+				if row.About != "" {
+					<span class="hint">{ row.About }</span>
+				}
+			</div>
+		</td>
+		<td class="nowrap"><code>{ row.Used }</code></td>
+		<td>
+			@ui.Pill(row.Copies.Text, row.Copies.Tone)
+		</td>
+		<td>{ row.Where }</td>
+		<td class="nowrap">{ row.Written }</td>
+		<td>
+			@ui.Pill(row.Status.Text, row.Status.Tone)
+		</td>
+	</tr>
+}
+
+// Panel is everything about one tape.
+templ Panel(vm PanelVM) {
+	<section id={ vm.ID } aria-label={ copy.TapeDetails }>
+		if vm.Hint != "" {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxDashed}) {
+				{ vm.Hint }
+			}
+		} else {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxStrong}) {
+				@panelHead(vm)
+				for _, n := range vm.Notices {
+					@notice(n)
+				}
+				@ui.KV() {
+					for _, f := range vm.Facts {
+						@ui.KVRow(f.Label) {
+							@fact(f)
+						}
+					}
+				}
+				@files(vm.Files)
+				<div class="row">
+					@ui.Btn(ui.BtnProps{Label: copy.TapeBrowse, Href: vm.BrowseURL, Size: ui.Size44})
+					if vm.Check.Label != "" {
+						@ui.ActionBtn(vm.Check)
+					}
+					if vm.LabelURL != "" {
+						@ui.Btn(ui.BtnProps{Label: copy.TapePrintLabel, Href: vm.LabelURL, Size: ui.Size44})
+					}
+				</div>
+				if vm.LostURL != "" {
+					<a class="small" href={ vm.LostURL }>{ copy.TapeMarkLost }</a>
+				}
+			}
+		}
+	</section>
+}
+
+templ panelHead(vm PanelVM) {
+	<div>
+		<div class="tapes-head">
+			<h2><b>{ vm.Name }</b> { vm.Volume }</h2>
+			<code>{ vm.Tape }</code>
+		</div>
+		<p class="caption" role="status">{ vm.Status }</p>
+		for _, l := range vm.CopyOf {
+			<p class="small"><a href={ l.Href }>{ l.Label }</a></p>
+		}
+	</div>
+}
+
+templ notice(n NoticeVM) {
+	@ui.Box(ui.BoxProps{Kind: n.Kind}) {
+		<h3>{ n.Title }</h3>
+		<p class="small">{ n.Text }</p>
+		if len(n.Links) > 0 {
+			<div class="row">
+				for _, l := range n.Links {
+					@ui.Btn(ui.BtnProps{Label: l.Label, Href: l.Href, Kind: ui.BtnSolid})
+				}
+			</div>
+		}
+	}
+}
+
+templ fact(f FactVM) {
+	if f.Link.Href != "" {
+		<a href={ f.Link.Href }>{ f.Link.Label }</a>
+	} else if f.Code != "" {
+		<code>{ f.Code }</code>
+	}
+	if f.Text != "" {
+		if f.Link.Href != "" || f.Code != "" {
+			·
+		}
+		{ f.Text }
+	}
+}
+
+// files is what the tape says about itself to somebody who does not have tapeshelf.
+templ files(vm FilesVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+		<div class="tapes-head">
+			<h3>{ copy.TapeReadable }</h3>
+			<code>{ copy.TapeReadableFolder }</code>
+		</div>
+		if len(vm.Files) == 0 {
+			<p class="hint">{ copy.TapeReadableNothing }</p>
+		} else {
+			<ul class="tapes-files">
+				for _, f := range vm.Files {
+					<li><code>{ f.Name }</code> { f.Text }</li>
+				}
+			</ul>
+			<p class="hint">{ copy.TapeReadableNote } <span class="soft">{ vm.Name }</span>.</p>
+		}
+	}
+}
+
+// Edit is the form for what only the user knows about a tape.
+templ Edit(vm EditVM) {
+	<form id={ vm.ID } class="tapes-form" aria-label={ copy.TapeEdit } hx-patch={ vm.URL } hx-target={ "#" + vm.ID } hx-swap="outerMorph" hx-sync="drop">
+		<input type="hidden" name="version" value={ vm.Version }/>
+		if vm.PlaceNote != "" {
+			<p class="hint">{ vm.PlaceNote }</p>
+		} else {
+			@ui.Field(copy.TapeEditPlace, "") {
+				<select name="place">
+					@options(vm.Places)
+				</select>
+			}
+		}
+		@ui.Field(copy.TapeEditNote, copy.TapeEditNoteHint) {
+			<textarea name="note" rows="3" maxlength="2000">{ vm.Note }</textarea>
+		}
+		<div>
+			@ui.Btn(ui.BtnProps{Label: copy.TapeEditSave, Submit: true})
+		</div>
+	</form>
+}

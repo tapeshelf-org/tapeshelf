@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tapes · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=tapes-summary,tapes-blank,tapes-list-_dGFwZT1UMDA3,tapes-panel-T007,tapes-edit-T007,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes" aria-current="page">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Tapes</h1>
+          <p id="tapes-summary">11 tapes · LTO-5 · 9 volumes and 2 copies. Blank tapes get their number when they are first written.</p>
+          <div id="tapes-summary-error" class="error action-error" role="alert"></div>
+        </div>
+        <div id="tapes-blank" class="tapes-blank" role="group" aria-label="Blank tapes on the shelf">
+          <span class="caption">Blank tapes on the shelf</span>
+          <button type="button" id="tapes-blank:put:/inventory/blank-tapes:fewer" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;count&#34;:&#34;2&#34;}" aria-label="One fewer">−</button>
+          <output class="tapes-count">3</output>
+          <button type="button" id="tapes-blank:put:/inventory/blank-tapes:more" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;count&#34;:&#34;4&#34;}" aria-label="One more">+</button>
+        </div>
+        <div id="tapes-blank-error" class="error action-error" role="alert"></div>
+      </header>
+      <div class="tapes-bar">
+        <nav class="tabs" aria-label="Tapes and labels">
+          <a class="tab" href="/tapes" aria-current="page">All tapes</a>
+          <a class="tab" href="/trips">Places &amp; trips</a>
+          <a class="tab" href="/labels">Print labels</a>
+        </nav>
+        <form class="tapes-filter" role="search" aria-label="Filter the tapes" action="/tapes">
+          <input type="hidden" name="tape" value="T007">
+          &#32;
+          <input class="control-36" type="search" name="q" value="" aria-label="Find a tape" placeholder="Number, volume or note">
+          &#32;
+          <select class="control-36" name="collection" aria-label="Collection">
+            <option value="" selected>All collections</option>
+            <option value="ps5">PS5</option>
+            <option value="ps4">PS4</option>
+            <option value="retro-games">Retro Games</option>
+            <option value="photos">Photos</option>
+            <option value="projects-docs">Projects &amp; docs</option>
+          </select>
+          <select class="control-36" name="place" aria-label="Place">
+            <option value="" selected>All places</option>
+            <option value="home">Home</option>
+            <option value="family-house">Family house</option>
+          </select>
+          <select class="control-36" name="state" aria-label="Status">
+            <option value="" selected>Any status</option>
+            <option value="open">Open</option>
+            <option value="full">Full</option>
+            <option value="check_due">Check due</option>
+          </select>
+          <button class="btn" type="submit">Show</button>
+        </form>
+      </div>
+      <div class="tapes tapes--chosen">
+        <div class="two two--side">
+          <div class="tapes-all">
+            <section id="tapes-list-_dGFwZT1UMDA3" class="" aria-label="All tapes">
+              <div class="box box--flush">
+                <div class="table-scroll">
+                  <table class="table" aria-label="All tapes">
+                    <thead>
+                      <tr>
+                        <th scope="col">Tape</th>
+                        <th scope="col">Volume</th>
+                        <th scope="col">Used</th>
+                        <th scope="col">Copies</th>
+                        <th scope="col">Where</th>
+                        <th scope="col">Written</th>
+                        <th scope="col">Status</th>
+                      </tr>
+                    </thead>&#32;
+                    <tbody>
+                      <tr id="tapes-list-row-T001" class="tapes-row">
+                        <th scope="row">
+                          <a class="tapes-open" href="/tapes?tape=T001">T001</a>
+                        </th>
+                        <td>
+                          <div class="tapes-name">
+                            <b>PS5</b>
+                            &#32;Vol. 1
+                          </div>
+                          <div class="tapes-about">
+                            <span class="pill pill--small pill--ok">Archive</span>
+                            <span class="hint">2021–2025</span>
+                          </div>
+                        </td>
+                        <td class="nowrap">
+                          <code>1.46 TB</code>
+                        </td>
+                        <td>
+                          <span class="pill pill--ok">2/2</span>
+                        </td>
+                        <td>Home</td>
+                        <td class="nowrap">Dec 2025</td>
+                        <td>
+                          <span class="pill pill--warn">Check due</span>
+                        </td>
+                      </tr>
+                      <tr id="tapes-list-row-T002" class="tapes-row">
+                        <th scope="row">
+                          <a class="tapes-open" href="/tapes?tape=T002">T002</a>
+                        </th>
+                        <td>
+                          <div class="tapes-name">
+                            <b>PS4</b>
+                            &#32;Vol. 1
+                          </div>
+                          <div class="tapes-about">
+                            <span class="pill pill--small pill--ok">Archive</span>
+                            <span class="hint">2014–2018</span>
+                          </div>
+                        </td>
+                        <td class="nowrap">
+                          <code>1.45 TB</code>
+                        </td>
+                        <td>
+                          <span class="pill pill--ok">2/2</span>
+                        </td>
+                        <td>Home</td>
+                        <td class="nowrap">Dec 2025</td>
+                        <td>
+                          <span class="pill">Full</span>
+                        </td>
+                      </tr>
+                      <tr id="tapes-list-row-T003" class="tapes-row">
+                        <th scope="row">
+                          <a class="tapes-open" href="/tapes?tape=T003">T003</a>
+                        </th>
+                        <td>
+                          <div class="tapes-name">
+                            <a href="/collections/photos/photos">
+                              <b>Photos</b>
+                              &#32;Vol. 1
+                            </a>
+                          </div>
+                          <div class="tapes-about">
+                            <span class="pill pill--small pill--violet">Photos</span>
+                            <span class="hint">2010–2021</span>
+                          </div>
+                        </td>
+                        <td class="nowrap">
+                          <code>1.47 TB</code>
+                        </td>
+                        <td>
+                          <span class="pill">1/1</span>
+                        </td>
+                        <td>Home</td>
+                        <td class="nowrap">Jan 14</td>
+                        <td>
+                          <span class="pill">Full</span>
+                        </td>
+                      </tr>
+                      <tr id="tapes-list-row-T004" class="tapes-row">
+                        <th scope="row">
+                          <a class="tapes-open" href="/tapes?tape=T004">T004</a>
+                        </th>
+                        <td>
+                          <div class="tapes-name">
+                            <b>PS4</b>
+                            &#32;Vol. 2
+                          </div>
+                          <div class="tapes-about">
+                            <span class="pill pill--small pill--ok">Archive</span>
+                            <span class="hint">2019–Oct 2026</span>
+                          </div>
+                        </td>
+                        <td class="nowrap">
+                          <code>1.45 TB</code>
+                        </td>
+                        <td>
+                          <span class="pill pill--bad">1/2 · no tape</span>
+                        </td>
+                        <td>Home</td>
+                        <td class="nowrap">Oct 10</td>
+                        <td>
+                          <span class="pill">Full</span>
+                        </td>
+                      </tr>
+                      <tr id="tapes-list-row-T005" class="tapes-row">
+                        <th scope="row">
+                          <a class="tapes-open" href="/tapes?tape=T005">T005</a>
+                        </th>
+                        <td>
+                          <div class="tapes-name">
+                            <a href="/collections/photos/photos">
+                              <b>Photos</b>
+                              &#32;Vol. 2
+                            </a>
+                          </div>
+                          <div class="tapes-about">
+                            <span class="pill pill--small pill--violet">Photos</span>
+                            <span class="hint">2022–Sep 2026</span>
+                          </div>
+                        </td>
+                        <td class="nowrap">
+                          <code>1.48 TB</code>
+                        </td>
+                        <td>
+                          <span class="pill">1/1</span>
+                        </td>
+                        <td>Home</td>
+                        <td class="nowrap">Oct 20</td>
+                        <td>
+                          <span class="pill">Full</span>
+                        </td>
+                      </tr>
+                      <tr id="tapes-list-row-T006" class="tapes-row">
+                        <th scope="row">
+                          <a class="tapes-open" href="/tapes?tape=T006">T006</a>
+                        </th>
+                        <td>
+                          <div class="tapes-name">
+                            <b>PS5</b>
+                            &#32;Vol. 2
+                          </div>
+                          <div class="tapes-about">
+                            <span class="pill pill--small pill--ok">Archive</span>
+                            <span class="hint">2025–Jul 2026</span>
+                          </div>
+                        </td>
+                        <td class="nowrap">
+                          <code>1.49 TB</code>
+                        </td>
+                        <td>
+                          <span class="pill pill--warn">1/2 · queued</span>
+                        </td>
+                        <td>Home</td>
+                        <td class="nowrap">Jul 14</td>
+                        <td>
+                          <span class="pill">Full</span>
+                        </td>
+                      </tr>
+                      <tr id="tapes-list-row-T007" class="tapes-row" aria-current="true">
+                        <th scope="row">
+                          <a class="tapes-open" href="/tapes?tape=T007">T007</a>
+                        </th>
+                        <td>
+                          <div class="tapes-name">
+                            <b>Retro Games</b>
+                            &#32;Vol. 1
+                          </div>
+                          <div class="tapes-about">
+                            <span class="pill pill--small pill--ok">Archive</span>
+                            <span class="hint">1,832 items, packed</span>
+                          </div>
+                        </td>
+                        <td class="nowrap">
+                          <code>1.47 TB</code>
+                        </td>
+                        <td>
+                          <span class="pill">1/1</span>
+                        </td>
+                        <td>Home</td>
+                        <td class="nowrap">Dec 12</td>
+                        <td>
+                          <span class="pill">Full</span>
+                        </td>
+                      </tr>
+                      <tr id="tapes-list-row-T008" class="tapes-row">
+                        <th scope="row">
+                          <a class="tapes-open" href="/tapes?tape=T008">T008</a>
+                        </th>
+                        <td>
+                          <div class="tapes-name">
+                            <b>PS5</b>
+                            &#32;Vol. 3
+                          </div>
+                          <div class="tapes-about">
+                            <span class="pill pill--small pill--ok">Archive</span>
+                            <span class="hint">Jul–Dec 2026</span>
+                          </div>
+                        </td>
+                        <td class="nowrap">
+                          <code>1.15 TB</code>
+                        </td>
+                        <td>
+                          <span class="pill">1/2 · when full</span>
+                        </td>
+                        <td>in the drive</td>
+                        <td class="nowrap">Today</td>
+                        <td>
+                          <span class="pill pill--info">Open</span>
+                        </td>
+                      </tr>
+                      <tr id="tapes-list-row-T009" class="tapes-row">
+                        <th scope="row">
+                          <a class="tapes-open" href="/tapes?tape=T009">T009</a>
+                        </th>
+                        <td>
+                          <div class="tapes-name">
+                            <a href="/collections/projects-docs/snapshots">
+                              <b>Projects &amp; docs</b>
+                              &#32;Vol. 1
+                            </a>
+                          </div>
+                          <div class="tapes-about">
+                            <span class="pill pill--small pill--warn">Snapshot</span>
+                            <span class="hint">3 snapshots</span>
+                          </div>
+                        </td>
+                        <td class="nowrap">
+                          <code>381 GB</code>
+                        </td>
+                        <td>
+                          <span class="pill">1/1</span>
+                        </td>
+                        <td>Home</td>
+                        <td class="nowrap">Sep 30</td>
+                        <td>
+                          <span class="pill pill--info">Open</span>
+                        </td>
+                      </tr>
+                      <tr id="tapes-list-row-T101" class="tapes-row">
+                        <th scope="row">
+                          <a class="tapes-open" href="/tapes?tape=T101">T101</a>
+                        </th>
+                        <td>
+                          <div class="tapes-name">
+                            <b>PS5</b>
+                            &#32;Vol. 1
+                          </div>
+                          <div class="tapes-about">
+                            <span class="pill pill--info">copy 2</span>
+                            <span class="hint">of T001</span>
+                          </div>
+                        </td>
+                        <td class="nowrap">
+                          <code>1.46 TB</code>
+                        </td>
+                        <td>
+                          <span class="pill pill--ok">2/2</span>
+                        </td>
+                        <td>Family house</td>
+                        <td class="nowrap">Oct 11</td>
+                        <td>
+                          <span class="pill">Full</span>
+                        </td>
+                      </tr>
+                      <tr id="tapes-list-row-T102" class="tapes-row">
+                        <th scope="row">
+                          <a class="tapes-open" href="/tapes?tape=T102">T102</a>
+                        </th>
+                        <td>
+                          <div class="tapes-name">
+                            <b>PS4</b>
+                            &#32;Vol. 1
+                          </div>
+                          <div class="tapes-about">
+                            <span class="pill pill--info">copy 2</span>
+                            <span class="hint">of T002</span>
+                          </div>
+                        </td>
+                        <td class="nowrap">
+                          <code>1.45 TB</code>
+                        </td>
+                        <td>
+                          <span class="pill pill--ok">2/2</span>
+                        </td>
+                        <td>Family house</td>
+                        <td class="nowrap">Oct 11</td>
+                        <td>
+                          <span class="pill">Full</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+            <div id="tapes-list-_dGFwZT1UMDA3-error" class="error action-error" role="alert"></div>
+          </div>
+          <aside class="tapes-one" aria-label="Details of the tape">
+            <a class="tapes-back" href="/tapes">← All tapes</a>
+            <section id="tapes-panel-T007" aria-label="Details of the tape">
+              <div class="box box--strong">
+                <div>
+                  <div class="tapes-head">
+                    <h2>
+                      <b>Retro Games</b>
+                      &#32;Vol. 1
+                    </h2>
+                    <code>T007</code>
+                  </div>
+                  <p class="caption" role="status">Full · 1.47 TB · 1,832 items · Home</p>
+                </div>
+                <div class="box box--raised">
+                  <h3>One copy, as the collection asks</h3>
+                  <p class="small">Retro Games is set to keep 1 copy. With 2, this full volume would be copied to a new tape for Family house.</p>
+                  <div class="row">
+                    <a class="btn btn--solid" href="/collections/retro-games/settings">Keep 2 copies of Retro Games</a>
+                    <a class="btn btn--solid" href="/tapes/T007/copy">Copy just this tape</a>
+                  </div>
+                </div>&#32;
+                <dl class="kv">
+                  <dt>Collection</dt>
+                  <dd>
+                    <a href="/collections/retro-games/settings">Retro Games</a>
+                    &#32;· Vol. 2 queued as T011
+                  </dd>
+                  <dt>Last check</dt>
+                  <dd>&#32;Dec 12 · written and read back, 1,832 of 1,832 items OK</dd>
+                  <dt>Barcode</dt>
+                  <dd>
+                    <code>T00007L5</code>
+                    &#32;· 9 loads
+                  </dd>
+                </dl>
+                <div class="box box--inset">
+                  <div class="tapes-head">
+                    <h3>Readable without tapeshelf</h3>
+                    <code>/_tapeshelf/</code>
+                  </div>
+                  <ul class="tapes-files">
+                    <li>
+                      <code>README.txt</code>
+                      &#32;what this is, how to get files back
+                    </li>
+                    <li>
+                      <code>manifest.csv.zst</code>
+                      &#32;371,540 files in 1,832 items and 1,384 packs, with sha256
+                    </li>
+                    <li>
+                      <code>catalog.db.zst</code>
+                      &#32;all 11 tapes, as of Dec 12
+                    </li>
+                  </ul>
+                  <p class="hint">
+                    Kept in the tape&#39;s small index area, so it reads in seconds. The cartridge chip also says&#32;
+                    <span class="soft">Retro Games Vol. 1</span>
+                    .
+                  </p>
+                </div>
+                <div class="row">
+                  <a class="btn btn--44" href="/tapes/T007/files">Browse files</a>
+                  <button type="button" id="tapes-panel-T007:post:/tapes/T007/check" class="btn btn--44" hx-action="/tapes/T007/check" hx-method="post" hx-target="#tapes-panel-T007" hx-swap="outerMorph" hx-sync="drop" aria-label="Check now, T007">Check now</button>
+                  <a class="btn btn--44" href="/labels?select=tapes&amp;tapes=T007">Print label</a>
+                </div>
+                <a class="small" href="/tapes/T007/lost">Mark as lost or damaged…</a>
+              </div>
+            </section>
+            <div id="tapes-panel-T007-error" class="error action-error" role="alert"></div>
+            <details class="tapes-edit">
+              <summary>Change the place or the note</summary>
+              <form id="tapes-edit-T007" class="tapes-form" aria-label="Change the place or the note" hx-patch="/tapes/T007" hx-target="#tapes-edit-T007" hx-swap="outerMorph" hx-sync="drop">
+                <input type="hidden" name="version" value="1">
+                &#32;
+                <label class="field">
+                  It is at
+                  <select name="place">
+                    <option value="home" selected>Home</option>
+                    <option value="family-house">Family house</option>
+                  </select>
+                </label>
+                <label class="field">
+                  Note
+                  <textarea name="note" rows="3" maxlength="2000"></textarea>
+                  <span class="hint">For example what is special about this cartridge.</span>
+                </label>
+                <div>
+                  <button class="btn" type="submit">Save</button>
+                </div>
+              </form>
+              <div id="tapes-edit-T007-error" class="error action-error" role="alert"></div>
+            </details>
+          </aside>
+        </div>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

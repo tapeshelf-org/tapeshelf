@@ -191,7 +191,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant, and a demo of live updates; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the shells: the sidebar, the wizard for setup and recovery, and `LightShell` without scripts for a phone |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `settings` with the frame and the tabs that all of its pages share, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, and `tapecase` for the code on the case of a tape |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `tapes`, `tapecopy` for a copy of one tape, `settings` with the frame and the tabs that all of its pages share, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, and `tapecase` for the code on the case of a tape |
 | `internal/web/render` | writes pages, fragments and the messages of errors as responses |
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
@@ -218,7 +218,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/notify` | also quiet hours and the weekly summary |
-| `internal/web/...` | the areas `collections`, `tapes`, `files`, `photos`, `labels`, `setup` and `recovery` in `pages/` |
+| `internal/web/...` | the areas `collections`, `files`, `photos`, `labels`, `setup` and `recovery` in `pages/` |
 | `test/` | `vm/` (mhvtl) |
 
 ### Import directions
@@ -974,7 +974,7 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | `Field`, `FieldInline` | a label above a control; a control in the middle of a sentence |
 | `Choice` | a checkbox or a radio button with a text; `Card` puts a frame around it |
 | `Btn` | a link that looks like a button, or a submit button, with `Name` and `Value` if a form has several. Kinds: `BtnOutline`, `BtnPrimary`, `BtnSolid`, `BtnDashed`, `BtnBare`. `Size32` to `Size48` are heights in pixels |
-| `ActionBtn` | a button that does something on the server, with the variants of `Btn`. `Confirm` asks first; `Name` and `Value` are sent along; `Method` is `POST` if it is empty; `Of` is what it acts on, for screen readers. It is not there for somebody who may not use it |
+| `ActionBtn` | a button that does something on the server, with the variants of `Btn`. `Confirm` asks first; `Name` and `Value` are sent along, and `Key` names the button if `Value` is another one after each press; `Method` is `POST` if it is empty; `Of` is what it acts on, for screen readers. It is not there for somebody who may not use it |
 | `ActionError` | the error of an action, next to its fragment. `live.Fragment` and `LazySection` put it on the page; never write it into a template |
 | `LazySection` | stands in for a fragment that takes long to produce. It tries again every 5 seconds until the server answers |
 | `SortableList`, `SortableItem` | `Rows` in an order that the user can change. Every item needs an id that moves with it, and buttons to move it without a mouse |
@@ -1089,7 +1089,8 @@ func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 - A fragment that takes long to load is `ui.LazySection(live.Lazy("changes-list"))` in the page. The browser asks for it afterwards, and the stream then keeps it current.
 - A fragment that cannot be loaded is a message in its place, and the rest of the page works. The next update replaces it.
 - `live.Add` panics for a name that exists or has another form, `live.Fragment` for one that nobody has registered or that comes after `Shell`. A root element without the id is an error. So a test that opens the page finds these mistakes.
-- A fragment cannot have a parameter, such as the id of a collection. The query of the stream is the place for it when the first page needs it.
+- **A fragment for one tape or one collection** is registered with `live.AddFor("tapes-panel", …)`. Its function gets the argument: `func(ctx, tape string)`. `sse.ID("tapes-panel", "T007")` is the name `tapes-panel-T007`, which is the `id` of the element and goes to `live.Fragment`, `live.Answer` and `Action.Target`. The argument is in the name, so the stream and `GET /frag/<name>` know it too. It comes from the browser: answer with a `fault.NotFound` or with an empty list for one that does not exist. The choices of a list, such as its filter, are an argument as well: `internal/web/pages/tapes` passes the query of the page. The stream makes such a fragment for each page, so its function must be quick.
+- An action answers with the fragment that the button names in `Target`, if there is one. So the page about a copy has the button "Remove" of the page Jobs, and gets its own fragment back.
 
 `internal/web/devcatalogue/demo.go` has fragments that you can try at `/dev/ui`. The number next to Jobs in the sidebar is in `internal/web/sse/sse.go`. Test what a fragment shows with a table test of the function that builds its view model; `sse_test.go` tests the rest for all fragments.
 
@@ -1150,6 +1151,8 @@ All of them give the same status and message as the API; see "Errors". Where a m
 | `About`, for an estimate | `about 9 h`, `about 35 min` |
 | `Date` | `Dec 12`, `Dec 9, 2025` |
 | `DateTime` | `Dec 18, 21:05`, for a text that may stand on the page for hours |
+| `Day` | `Today`, `Dec 12`, `Dec 2025`, for a column in which the month is enough after a year |
+| `Period` | `2021–2025`, `2022–Sep 2026`, `Jul–Dec 2026`: when the files of a tape were made |
 | `RelDate` | `3 min ago`, `today 21:05`, `41 days ago`, `in 12 days` |
 
 `Date`, `DateTime` and `RelDate` take the current time as the argument `now` and show every time in the zone of `now`. A handler that needs it has a field `now func() time.Time`, which `web.Routes` sets to `time.Now`, so the zone is that of the server (`TZ` in a container). Tests use `golden.Now`.

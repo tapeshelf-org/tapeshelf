@@ -1,0 +1,65 @@
+<section id="tapes-panel-T101" aria-label="Details of the tape">
+  <div class="box box--strong">
+    <div>
+      <div class="tapes-head">
+        <h2>
+          <b>PS5</b>
+          &#32;Vol. 1
+        </h2>
+        <code>T101</code>
+      </div>
+      <p class="caption" role="status">Full · 1.46 TB · 96 items · Family house</p>
+      <p class="small">
+        <a href="/tapes?tape=T001">copy 2 of T001</a>
+      </p>
+    </div>
+    <div class="box box--raised">
+      <h3>2 copies, as the collection asks</h3>
+      <p class="small">T001 at Home, T101 at Family house.</p>
+    </div>&#32;
+    <dl class="kv">
+      <dt>Collection</dt>
+      <dd>
+        <a href="/collections/ps5/settings">PS5</a>&#32;
+      </dd>
+      <dt>Last check</dt>
+      <dd>&#32;Oct 11 · written and read back, 96 of 96 items OK</dd>
+      <dt>Barcode</dt>
+      <dd>
+        <code>T00101L5</code>
+        &#32;· 2 loads
+      </dd>
+    </dl>
+    <div class="box box--inset">
+      <div class="tapes-head">
+        <h3>Readable without tapeshelf</h3>
+        <code>/_tapeshelf/</code>
+      </div>
+      <ul class="tapes-files">
+        <li>
+          <code>README.txt</code>
+          &#32;what this is, how to get files back
+        </li>
+        <li>
+          <code>manifest.csv.zst</code>
+          &#32;12,903 files in 96 items, with sha256
+        </li>
+        <li>
+          <code>catalog.db.zst</code>
+          &#32;all 11 tapes, as of Oct 11
+        </li>
+      </ul>
+      <p class="hint">
+        Kept in the tape&#39;s small index area, so it reads in seconds. The cartridge chip also says&#32;
+        <span class="soft">PS5 Vol. 1</span>
+        .
+      </p>
+    </div>
+    <div class="row">
+      <a class="btn btn--44" href="/tapes/T101/files">Browse files</a>
+      <button type="button" id="tapes-panel-T101:post:/tapes/T101/check" class="btn btn--44" hx-action="/tapes/T101/check" hx-method="post" hx-target="#tapes-panel-T101" hx-swap="outerMorph" hx-sync="drop" aria-label="Check now, T101">Check now</button>
+      <a class="btn btn--44" href="/labels?select=tapes&amp;tapes=T101">Print label</a>
+    </div>
+    <a class="small" href="/tapes/T101/lost">Mark as lost or damaged…</a>
+  </div>
+</section>

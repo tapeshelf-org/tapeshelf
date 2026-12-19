@@ -19,6 +19,7 @@ type Action struct {
 	Method   string // such as "DELETE"; empty for POST
 	Name     string // of a value to send along, as in "to=up"; empty for none
 	Value    string
+	Key      string // in place of Value in the id, if the value is another one after each press
 	Target   string // the fragment, such as "#jobs-running-card"
 	Confirm  string // a question to answer first; empty for none
 	Glyph    string
@@ -47,8 +48,8 @@ func (a Action) name() string {
 // next key press would start the other action.
 func (a Action) id() string {
 	id := strings.TrimPrefix(a.Target, "#") + ":" + a.method() + ":" + a.URL
-	if a.Value != "" {
-		id += ":" + a.Value
+	if key := cmp.Or(a.Key, a.Value); key != "" {
+		id += ":" + key
 	}
 	return id
 }

@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp"
 
@@ -127,6 +129,22 @@ func TestLostConnection(t *testing.T) {
 	if before == "" || after <= before {
 		t.Errorf("the streams continued after %q and then after %q", before, after)
 	}
+}
+
+// TestSlowScript has a server that sends app.js late. htmx must not start before it, or
+// the page misses that the stream has begun.
+func TestSlowScript(t *testing.T) {
+	t.Parallel()
+	app := application(t)
+	url := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/app.js") {
+			time.Sleep(100 * time.Millisecond)
+		}
+		app.ServeHTTP(w, r)
+	}))
+	p := openDemo(t, url)
+	act(t, url, step)
+	p.waitUntil("the update is there", shows(card, "step 1"))
 }
 
 // TestFirstConnectionFails has a server that refuses the first stream. htmx does

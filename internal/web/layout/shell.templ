@@ -133,7 +133,9 @@ templ brand(suffix string) {
 
 templ scripts() {
 	<meta name="htmx-config" content={ htmxConfig }/>
-	<script src={ routes.Static("htmax.min.js") } defer></script>
+	// htmx is the last one. It starts as soon as it is loaded, and app.js must hear
+	// everything from the beginning.
 	<script src={ routes.Static("sortable.min.js") } defer></script>
 	<script src={ routes.Static("app.js") } defer></script>
+	<script src={ routes.Static("htmax.min.js") } defer></script>
 }

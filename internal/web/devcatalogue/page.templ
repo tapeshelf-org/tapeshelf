@@ -606,6 +606,7 @@ templ actions() {
 			@ui.ActionBtn(ui.Action{Label: "Refresh", URL: routes.DevUIAction("58", "refresh"), Target: "#" + jobID, Icon: ui.IconRefresh, Size: ui.Size32})
 			@ui.ActionBtn(ui.Action{Label: "Disabled", URL: routes.DevUIAction("59", "refresh"), Target: "#" + jobID, Disabled: true})
 			@ui.ActionBtn(ui.Action{Label: "Busy", URL: routes.DevUIAction("60", "refresh"), Target: "#" + jobID, Busy: true})
+			@ui.ActionBtn(ui.Action{Label: "One more", Glyph: "+", URL: routes.DevUIAction("64", "refresh"), Name: "count", Value: "4", Key: "more", Target: "#" + jobID})
 			<span class="caption">Glyph, Of, Confirm, Method, Name and Value are in the demo below.</span>
 		</div>
 	}

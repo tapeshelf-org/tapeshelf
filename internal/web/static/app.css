@@ -1227,6 +1227,157 @@ details > .collection-fields { margin-top: var(--space-12); }
 
 /* Tapes. */
 
+.tapes-blank {
+	display: flex;
+	align-items: center;
+	gap: var(--space-10);
+	padding: var(--space-6) var(--space-6) var(--space-6) var(--space-14);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-10);
+	background: var(--panel);
+}
+.tapes-count {
+	min-width: 24px;
+	padding-right: var(--space-8); /* for somebody without the buttons */
+	font-size: var(--text-16);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+.btn + .tapes-count { padding-right: 0; }
+.tapes-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-12) var(--space-20);
+}
+.tapes-filter {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-8);
+	min-width: 0;
+}
+.tapes-filter input { width: 200px; }
+.tapes-filter select { max-width: 150px; }
+.tapes-found {
+	margin-bottom: var(--space-12);
+	color: var(--text-muted);
+	font-size: var(--text-13);
+}
+.tapes .tapes-one { flex-basis: 300px; }
+.tapes code { font-size: var(--text-12); }
+/* A click anywhere in a row opens its tape. */
+.tapes-row { position: relative; }
+.tapes-row:hover > * { background: var(--raised); }
+.tapes-open {
+	color: var(--text-body);
+	font-family: var(--font-mono);
+}
+.tapes-open::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+.tapes-name {
+	white-space: nowrap;
+	color: var(--text-body);
+}
+.tapes-name b { color: var(--text); }
+.tapes-name a {
+	position: relative; /* above the link of the row */
+	z-index: 1;
+	color: inherit;
+}
+.tapes-about {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-6);
+	margin-top: var(--space-2);
+}
+/* The details of a tape in a long list stay in sight, and so does its row. */
+.tapes-row { scroll-margin-top: 40vh; }
+.tapes-all:has(.tapes-long) + .tapes-one {
+	position: sticky;
+	top: var(--space-16);
+	max-height: calc(100vh - 2 * var(--space-16));
+	overflow-y: auto;
+}
+.tapes-back { display: none; }
+.tapes-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-4) var(--space-10);
+}
+.tapes-head h2 {
+	font-size: var(--text-20);
+	font-weight: 400;
+}
+.tapes-head h2 b { font-weight: 600; }
+.tapes-head code { color: var(--text-muted); }
+.tapes-files {
+	display: grid;
+	gap: var(--space-6);
+	padding: 0;
+	color: var(--text-body);
+	font-size: var(--text-12);
+	list-style: none;
+}
+.tapes-files li {
+	position: relative;
+	padding-left: var(--space-20);
+}
+.tapes-files li::before {
+	content: "✓";
+	position: absolute;
+	left: 0;
+	color: var(--ok);
+	font-weight: 700;
+}
+.tapes-files code { color: var(--text); }
+.tapes-edit summary {
+	color: var(--info);
+	font-size: var(--text-13);
+	cursor: pointer;
+}
+.tapes-form {
+	display: grid;
+	gap: var(--space-12);
+	margin-top: var(--space-12);
+}
+/* There is no room for both, so the tape stands in place of the list. */
+@media (max-width: 900px) {
+	.tapes--chosen .tapes-all, .tapes:not(.tapes--chosen) .tapes-one { display: none; }
+	.tapes .tapes-one {
+		position: static;
+		max-height: none;
+	}
+	.tapes-bar:has(+ .tapes--chosen) .tapes-filter { display: none; }
+	.tapes-back { display: block; }
+}
+
+/* A copy of a tape. */
+.copy-job {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-12);
+}
+.copy-job .grow { flex-basis: 320px; }
+.copy-way {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-20);
+}
+.copy-way > .box { flex: 1 1 240px; }
+.copy-way > .caption { flex: 1 1 220px; }
+.copy-tape { font-size: var(--text-14); }
+.copy-tape b { font-size: var(--text-20); }
+
 /* The page behind the code on a case, for one hand: the buttons are as wide as the
    screen, and every text is large enough to read at arm's length. */
 .tape-case {

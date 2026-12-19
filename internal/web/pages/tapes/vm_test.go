@@ -1,0 +1,386 @@
+package tapes
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
+)
+
+var now = fixture.Now
+
+// everyday is the sample data, which a test changes.
+func everyday(t *testing.T) data {
+	t.Helper()
+	d, err := (&Handler{app: fixture.Open(fixture.Everyday)}).load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func (d data) change(id string, f func(*library.Tape)) {
+	for i := range d.tapes {
+		if d.tapes[i].ID == id {
+			f(&d.tapes[i])
+		}
+	}
+}
+
+// gone marks a tape as one that does not count any more.
+func gone(d data, id string, c library.Condition) {
+	d.change(id, func(t *library.Tape) { t.Condition, t.State, t.NextCheckAt = c, library.State(c), nil })
+}
+
+// leave puts a tape on a trip.
+func leave(d *data, id string) {
+	d.trips = append(d.trips, library.Trip{ID: 9, From: "home", To: "family-house", Date: time.Date(2026, 12, 17, 0, 0, 0, 0, now.Location()), State: library.TripPacked})
+	d.change(id, func(t *library.Tape) { t.Trip = 9 })
+}
+
+// mixed has a tape in every state.
+func mixed(t *testing.T) data {
+	d := everyday(t)
+	gone(d, "T002", library.Lost)
+	gone(d, "T003", library.Damaged)
+	gone(d, "T004", library.Destroyed)
+	gone(d, "T005", library.Replaced)
+	d.change("T005", func(t *library.Tape) { t.ReplacedBy = "T007" })
+	d.change("T007", func(t *library.Tape) { t.Replaces = "T005" })
+	gone(d, "T101", library.Retired)
+	leave(&d, "T006")
+	d.change("T001", func(t *library.Tape) { t.Note = "The case is cracked.\nHandle with care." })
+	return d
+}
+
+func row(t *testing.T, vm ListVM, id string) RowVM {
+	t.Helper()
+	i := slices.IndexFunc(vm.Rows, func(r RowVM) bool { return r.Tape == id })
+	if i < 0 {
+		t.Fatalf("the list does not have %s", id)
+	}
+	return vm.Rows[i]
+}
+
+// The columns of the mockup. What differs on purpose is in the comment.
+func TestRows(t *testing.T) {
+	vm := newList(everyday(t), routes.TapesView{Tape: "T007"}, now)
+	for _, want := range []string{
+		"T001|PS5|Vol. 1|Archive|2021–2025|1.46 TB|2/2 ok|Home|Dec 2025|Check due warn",
+		"T002|PS4|Vol. 1|Archive|2014–2018|1.45 TB|2/2 ok|Home|Dec 2025|Full muted",
+		"T003|Photos|Vol. 1|Photos|2010–2021|1.47 TB|1/1 muted|Home|Jan 14|Full muted",
+		"T004|PS4|Vol. 2|Archive|2019–Oct 2026|1.45 TB|1/2 · no tape bad|Home|Oct 10|Full muted", // 2019–2026 there, but 2022–Sep 2026 for T005
+		"T005|Photos|Vol. 2|Photos|2022–Sep 2026|1.48 TB|1/1 muted|Home|Oct 20|Full muted",
+		"T006|PS5|Vol. 2|Archive|2025–Jul 2026|1.49 TB|1/2 · queued warn|Home|Jul 14|Full muted",
+		"T007|Retro Games|Vol. 1|Archive|1,832 items, packed|1.47 TB|1/1 muted|Home|Dec 12|Full muted",
+		"T008|PS5|Vol. 3|Archive|Jul–Dec 2026|1.15 TB|1/2 · when full muted|in the drive|Today|Open info",
+		"T009|Projects & docs|Vol. 1|Snapshot|3 snapshots|381 GB|1/1 muted|Home|Sep 30|Open info", // 0.38 TB there
+		"T101|PS5|Vol. 1|copy 2|of T001|1.46 TB|2/2 ok|Family house|Oct 11|Full muted",
+		"T102|PS4|Vol. 1|copy 2|of T002|1.45 TB|2/2 ok|Family house|Oct 11|Full muted",
+	} {
+		r := row(t, vm, want[:4])
+		kind := r.Kind
+		if r.Copy != "" {
+			kind = r.Copy
+		}
+		got := strings.Join([]string{r.Tape, r.Name, r.Volume, kind, r.About, r.Used, r.Copies.Text + " " + string(r.Copies.Tone), r.Where, r.Written, r.Status.Text + " " + string(r.Status.Tone)}, "|")
+		if got != want {
+			t.Errorf("got  %s\nwant %s", got, want)
+		}
+		if r.Current != (r.Tape == "T007") {
+			t.Errorf("%s is the current row: %t", r.Tape, r.Current)
+		}
+	}
+	if len(vm.Rows) != 11 || vm.Long || vm.Filtered != "" {
+		t.Errorf("the list has %d rows, long %t, %q", len(vm.Rows), vm.Long, vm.Filtered)
+	}
+}
+
+func TestRowsInOtherStates(t *testing.T) {
+	vm := newList(mixed(t), routes.TapesView{}, now)
+	for _, want := range []string{
+		"T002|–|last at Home|Lost bad", "T003|–|Home|Damaged bad", "T004|–|–|Destroyed muted", "T005|–|Home|Replaced muted",
+		"T006|1/2 · queued|on the way to Family house|Full muted", "T101|–|Family house|Retired muted",
+	} {
+		r := row(t, vm, want[:4])
+		if got := strings.Join([]string{r.Tape, r.Copies.Text, r.Where, r.Status.Text + " " + string(r.Status.Tone)}, "|"); got != want {
+			t.Errorf("got %s, want %s", got, want)
+		}
+	}
+	golden.Check(t, "list-states", List(vm))
+
+	// A tape that was formatted and not written yet, and one whose collection is gone.
+	d := everyday(t)
+	d.change("T009", func(t *library.Tape) { t.WrittenAt = nil })
+	d.change("T003", func(t *library.Tape) { t.Collection = "gone" })
+	vm = newList(d, routes.TapesView{}, now)
+	if got := row(t, vm, "T009").Written; got != "–" {
+		t.Errorf("a tape without files was written %s", got)
+	}
+	if got := row(t, vm, "T003"); got.Copies.Text != "–" || got.Name != "Photos" {
+		t.Errorf("a tape without a collection is %+v", got)
+	}
+	if got := newPanel(d, "T003", now); len(got.Notices) != 0 {
+		t.Errorf("the details of a tape without a collection are %+v", got)
+	}
+	d.change("T007", func(t *library.Tape) { t.Volume = 12 }) // newer than what the collection says
+	if got, row := newPanel(d, "T007", now), row(t, newList(d, routes.TapesView{}, now), "T007"); len(got.Notices) != 0 || row.Copies.Text != "–" {
+		t.Errorf("an unknown volume: %+v, %+v", got.Notices, row)
+	}
+}
+
+func TestMissingCopies(t *testing.T) {
+	d := everyday(t)
+	d.blank = 4 // one more than the queue needs
+	if got := row(t, newList(d, routes.TapesView{}, now), "T004").Copies; got != (PillVM{"1/2 · not queued", ui.Bad}) {
+		t.Errorf("with a blank tape: %+v", got)
+	}
+	for i := range d.collections {
+		if d.collections[i].ID == "projects-docs" {
+			d.collections[i].Copies = 2
+			d.collections[i].Volumes[0].Copies = append(d.collections[i].Volumes[0].Copies, library.Copy{Number: 2, State: library.CopyPlanned})
+		}
+	}
+	if got := row(t, newList(d, routes.TapesView{}, now), "T009").Copies; got != (PillVM{"1/2", ui.Warn}) {
+		t.Errorf("a snapshot collection: %+v", got)
+	}
+	if got := newPanel(d, "T009", now).Notices[0]; got.Title != "Copy 2 has not begun" || len(got.Links) != 0 {
+		t.Errorf("a snapshot collection: %+v", got)
+	}
+}
+
+func TestFilter(t *testing.T) {
+	d := mixed(t)
+	for _, tt := range []struct {
+		view routes.TapesView
+		want string
+	}{
+		{routes.TapesView{}, "T001 T002 T003 T004 T005 T006 T007 T008 T009 T101 T102"},
+		{routes.TapesView{Text: "t00001L5"}, "T001"},
+		{routes.TapesView{Text: " ps5  VOL. 1 "}, "T001 T101"},
+		{routes.TapesView{Text: "cracked"}, "T001"},
+		{routes.TapesView{Text: "nothing"}, ""},
+		{routes.TapesView{Collection: "ps4"}, "T002 T004 T102"},
+		{routes.TapesView{Collection: "ps4", Place: "family-house"}, "T102"},
+		{routes.TapesView{Place: onTheWay}, "T006"},
+		{routes.TapesView{Place: "home", Collection: "ps5"}, "T001 T008"}, // T006 has left, and the place of T101 is another
+		{routes.TapesView{Place: "home", Collection: "ps4"}, "T002"},      // T004 is nowhere
+		{routes.TapesView{State: "lost"}, "T002"},
+		{routes.TapesView{State: "check_due"}, "T001"},
+		{routes.TapesView{State: "no such state"}, ""},
+	} {
+		vm := newList(d, tt.view, now)
+		var got []string
+		for _, r := range vm.Rows {
+			got = append(got, r.Tape)
+		}
+		if strings.Join(got, " ") != tt.want {
+			t.Errorf("%+v finds %v, want %s", tt.view, got, tt.want)
+		}
+		if (vm.Filtered != "") != (tt.view != routes.TapesView{}) || (vm.Empty.Title != "") != (tt.want == "") {
+			t.Errorf("%+v: %q, and %+v", tt.view, vm.Filtered, vm.Empty)
+		}
+	}
+	// A link keeps the filter, and "Show all tapes" the tape.
+	vm := newList(d, routes.TapesView{Tape: "T002", Collection: "ps4"}, now)
+	if r := row(t, vm, "T102"); r.URL != "/tapes?collection=ps4&tape=T102" || vm.AllURL != "/tapes?tape=T002" || vm.Filtered != "3 of 11 tapes" {
+		t.Errorf("the row leads to %s, and the list to %s: %s", r.URL, vm.AllURL, vm.Filtered)
+	}
+
+	form := newFilter(d, routes.TapesView{Tape: "T007", Place: "home", State: "open"})
+	if form.Tape != "T007" || len(form.Selects) != 3 {
+		t.Fatalf("the form is %+v", form)
+	}
+	labels := func(s SelectVM) (all, chosen []string) {
+		for _, o := range s.Options {
+			all = append(all, o.Label)
+			if o.Selected {
+				chosen = append(chosen, o.Label)
+			}
+		}
+		return all, chosen
+	}
+	for i, want := range []string{
+		"[All collections PS5 PS4 Retro Games Photos Projects & docs] [All collections]", // nothing of Family archive is on tape
+		"[All places Home Family house On the way] [Home]",
+		"[Any status Open Full Check due Lost Damaged Destroyed Replaced Retired] [Open]",
+	} {
+		if all, chosen := labels(form.Selects[i]); fmt.Sprint(all, " ", chosen) != want {
+			t.Errorf("%s offers %v %v, want %s", form.Selects[i].Name, all, chosen, want)
+		}
+	}
+	if form := newFilter(data{blank: 3}, routes.TapesView{}); len(form.Selects) != 0 {
+		t.Errorf("without tapes, there is a filter: %+v", form)
+	}
+	// What was chosen stays in the form, also when no tape is like that any more.
+	if _, chosen := labels(newFilter(everyday(t), routes.TapesView{State: "lost"}).Selects[2]); !slices.Equal(chosen, []string{"Lost"}) {
+		t.Errorf("the chosen state is %v", chosen)
+	}
+}
+
+func TestWithoutTapes(t *testing.T) {
+	golden.Check(t, "list-empty", List(newList(data{}, routes.TapesView{}, now)))
+	golden.Check(t, "list-only-blank", List(newList(data{blank: 5}, routes.TapesView{}, now)))
+	golden.Check(t, "list-none-found", List(newList(everyday(t), routes.TapesView{Tape: "T007", Text: "x"}, now)))
+	if got := newSummary(data{}).Text; got != "No tapes yet. Blank tapes get their number when they are first written." {
+		t.Errorf("the summary is %q", got)
+	}
+}
+
+// many is a library with 200 tapes.
+func many(t *testing.T) data {
+	d := everyday(t)
+	first := d.tapes[0]
+	d.tapes = nil
+	for n := range 200 {
+		one := first
+		one.ID, one.Volume, one.Name = fmt.Sprintf("T%03d", n+1), n+1, fmt.Sprintf("PS5 Vol. %d", n+1)
+		d.tapes = append(d.tapes, one)
+	}
+	return d
+}
+
+func TestALongList(t *testing.T) {
+	vm := newList(many(t), routes.TapesView{Tape: "T150"}, now)
+	if r := row(t, vm, "T151"); !vm.Long || r.ID != "tapes-list-row-T151" || r.URL != "/tapes?tape=T151#tapes-list-row-T151" {
+		t.Errorf("long %t, the row is %+v", vm.Long, r)
+	}
+	if got := newSummary(many(t)).Text; !strings.HasPrefix(got, "200 tapes · LTO-5 · 200 volumes. ") {
+		t.Errorf("the summary is %q", got)
+	}
+}
+
+func TestSummary(t *testing.T) {
+	const note = " Blank tapes get their number when they are first written."
+	if got := newSummary(everyday(t)).Text; got != "11 tapes · LTO-5 · 9 volumes and 2 copies."+note {
+		t.Errorf("got %q", got)
+	}
+	d := mixed(t)
+	d.change("T009", func(t *library.Tape) { t.Generation = 7 })
+	if got := newSummary(d).Text; got != "6 tapes · LTO-5 and LTO-7 · 5 volumes and 1 copy · 5 not in use any more."+note {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestBlank(t *testing.T) {
+	vm := newBlank(3)
+	if vm.Count != "3" || vm.Fewer.Value != "2" || vm.More.Value != "4" || vm.Fewer.Disabled || vm.More.Method != "PUT" {
+		t.Errorf("%+v", vm)
+	}
+	if vm := newBlank(0); !vm.Fewer.Disabled || vm.Fewer.Value != "0" || vm.More.Disabled {
+		t.Errorf("without tapes: %+v", vm)
+	}
+	golden.Check(t, "blank", Blank(newBlank(0)))
+}
+
+func TestPanel(t *testing.T) {
+	for _, tt := range []struct {
+		id, golden string
+		data       func(*testing.T) data
+		want       []string // titles of the notices
+	}{
+		{"T007", "", everyday, []string{"One copy, as the collection asks"}},
+		{"T001", "", everyday, []string{"2 copies, as the collection asks"}},
+		{"T101", "panel-copy", everyday, []string{"2 copies, as the collection asks"}},
+		{"T004", "panel-no-copy", everyday, []string{"Copy 2 is missing"}},
+		{"T006", "panel-queued", everyday, []string{"Copy 2 is in the queue"}},
+		{"T008", "panel-in-drive", everyday, []string{"In the drive now", "Copy 2 comes when this volume is full"}},
+		{"T009", "", everyday, []string{"One copy, as the collection asks"}},
+		{"T001", "panel-check-due", mixed, nil},
+		{"T002", "panel-lost", mixed, []string{"Does not count any more"}},
+		{"T003", "", mixed, []string{"Does not count any more"}},
+		{"T004", "panel-destroyed", mixed, []string{"Does not count any more"}},
+		{"T005", "panel-replaced", mixed, []string{"Does not count any more"}},
+		{"T006", "panel-on-the-way", mixed, []string{"On the way from Home to Family house", "Copy 2 is in the queue"}},
+		{"T101", "", mixed, []string{"Does not count any more"}},
+	} {
+		vm := newPanel(tt.data(t), tt.id, now)
+		var titles []string
+		for _, n := range vm.Notices {
+			titles = append(titles, n.Title)
+			if n.Text == "" {
+				t.Errorf("%s: %q has no text", tt.id, n.Title)
+			}
+		}
+		if tt.want != nil && !slices.Equal(titles, tt.want) {
+			t.Errorf("%s says %q, want %q", tt.id, titles, tt.want)
+		}
+		if counts := titles[0] != "Does not count any more"; counts != (vm.Check.Label != "") || counts != (vm.LostURL != "") || counts != (vm.LabelURL != "") {
+			t.Errorf("%s has the buttons %+v, %q, %q", tt.id, vm.Check, vm.LostURL, vm.LabelURL)
+		}
+		if tt.golden != "" {
+			golden.Check(t, tt.golden, Panel(vm))
+		}
+	}
+	golden.Check(t, "panel-none", Panel(newPanel(everyday(t), "", now)))
+	golden.Check(t, "panel-unknown", Panel(newPanel(everyday(t), "<T999>", now)))
+}
+
+// Only for a copy that can be made now is there a link to the page that makes it.
+func TestWhereACopyIsOffered(t *testing.T) {
+	d := everyday(t)
+	for id, want := range map[string]bool{"T001": false, "T004": true, "T006": true, "T007": true, "T008": false, "T009": false} {
+		offered := false
+		for _, n := range newPanel(d, id, now).Notices {
+			offered = offered || slices.ContainsFunc(n.Links, func(l ui.Link) bool { return l.Href == routes.TapeCopy(id) })
+		}
+		if offered != want {
+			t.Errorf("%s leads to the page about its copy: %t, want %t", id, offered, want)
+		}
+	}
+	// More copies than the collection wants.
+	for i := range d.collections {
+		d.collections[i].Copies = 1
+	}
+	if got := newPanel(d, "T001", now).Notices[0].Title; got != "2 copies, more than the collection asks for" {
+		t.Errorf("T001 says %q", got)
+	}
+}
+
+func TestFacts(t *testing.T) {
+	d := everyday(t)
+	text := func(id string) string {
+		var all []string
+		for _, f := range newPanel(d, id, now).Facts {
+			all = append(all, strings.Join(strings.Fields(f.Label+": "+f.Link.Label+f.Code+" "+f.Text), " "))
+		}
+		return strings.Join(all, "\n")
+	}
+	for id, want := range map[string]string{
+		"T007": "Collection: Retro Games Vol. 2 queued as T011\nLast check: Dec 12 · written and read back, 1,832 of 1,832 items OK\nBarcode: T00007L5 9 loads",
+		"T002": "Collection: PS4\nLast check: Nov 20 · read back, 172 of 172 items OK\nBarcode: T00002L5 6 loads",
+		"T001": "Collection: PS5\nLast check: Dec 9, 2025 · written and read back, 96 of 96 items OK. The next one has been due since Dec 9.\nBarcode: T00001L5 7 loads",
+		"T009": "Collection: Projects & docs\nLast check: not read back yet\nBarcode: T00009L5 4 loads",
+	} {
+		if got := text(id); got != want {
+			t.Errorf("%s:\n%s\nwant\n%s", id, got, want)
+		}
+	}
+	d.contents = map[string]app.TapeContents{} // a tape that a job has only formatted
+	if vm := newPanel(d, "T008", now); len(vm.Files.Files) != 0 || vm.Status != "Open · 1.15 TB · in the drive" || vm.Facts[2].Text != "" || newPanel(d, "T003", now).Facts[1].Text != "Jan 14 · written and read back" {
+		t.Errorf("without contents: %+v", vm)
+	}
+}
+
+func TestEdit(t *testing.T) {
+	d := mixed(t)
+	for id, want := range map[string]string{"T001": "", "T006": "", "T002": "Nobody knows", "T004": "nowhere", "T008": "in the drive"} {
+		one, _ := d.tape(id)
+		vm := newEdit(d, one)
+		if (len(vm.Places) == 2) != (want == "") || !strings.Contains(vm.PlaceNote, want) || vm.Version != "1" {
+			t.Errorf("%s: %+v", id, vm)
+		}
+	}
+	one, _ := d.tape("T001")
+	golden.Check(t, "edit", Edit(newEdit(d, one)))
+	one, _ = d.tape("T008")
+	golden.Check(t, "edit-in-drive", Edit(newEdit(d, one)))
+}

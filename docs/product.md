@@ -197,6 +197,8 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - States: open, full, check due, lost, damaged, destroyed, replaced, retired. See "States of a tape".
 - Every tape is checked (read back) once a year by default. The year begins with the last check of the whole tape, or with its format.
 - A tape can be marked lost, damaged (tapeshelf reads what it still can) or destroyed. tapeshelf then shows where every file still exists (NAS, other copy, nowhere) and can rebuild the volume onto a new tape with the same name.
+- The list of tapes keeps its filter and the chosen tape in its address (`/tapes?place=home&tape=T007`), so they survive a reload and "back", and a link leads somebody else to the same view. `/tapes/T007` is a page of its own: the one behind the code on the case.
+- A page about a copy says that the original is only read, which blank tape the copy needs, and where the copy goes. tapeshelf never chooses a tape that has data for a copy.
 - Blank tapes are counted by hand ("Blank tapes on the shelf"); the plan says how many to buy.
 
 ### Tape numbers

@@ -3179,6 +3179,10 @@ func actions() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
+			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "One more", Glyph: "+", URL: routes.DevUIAction("64", "refresh"), Name: "count", Value: "4", Key: "more", Target: "#" + jobID}).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "<span class=\"caption\">Glyph, Of, Confirm, Method, Name and Value are in the demo below.</span></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

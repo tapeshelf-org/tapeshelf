@@ -78,8 +78,6 @@ var accepted = exceptions{
 		"DELETE /api/v1/collections/{id}/folders/{fid}": noCollections,
 		"POST /api/v1/collections/{id}/stop":            noCollections,
 
-		"PATCH /api/v1/tapes/{id}": "the Tapes screen is not built yet",
-
 		"POST /api/v1/places":            noTrips,
 		"PATCH /api/v1/places/{id}":      noTrips,
 		"DELETE /api/v1/places/{id}":     noTrips,

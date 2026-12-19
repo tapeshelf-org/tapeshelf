@@ -1,0 +1,307 @@
+package tapecopy
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// PageVM has the fragments, which load themselves.
+type PageVM struct {
+	Shell           layout.ShellVM
+	Head, Job, Plan templ.Component
+}
+
+type HeadVM struct {
+	ID string
+	ui.HeaderProps
+}
+
+// JobVM is the box about the job that makes the copy, or the one that asks for it. It is
+// hidden for a tape that cannot be copied.
+type JobVM struct {
+	ID      string
+	Hidden  bool
+	Kind    ui.BoxKind
+	Pill    string
+	Tone    ui.Tone
+	Text    string
+	Link    ui.Link
+	Actions []ui.Action
+}
+
+// PlanVM is what happens. If Block has a title, nothing does, and only that is there.
+type PlanVM struct {
+	ID        string
+	Block     BlockVM
+	From, To  TapeVM
+	PlaceNote string
+	PlaceURL  string // where the place can be changed
+	Steps     StepsVM
+	Blank     BlankVM
+	Staging   StagingVM
+	Why       string
+}
+
+type BlockVM struct {
+	Title, Text string
+	Links       []ui.Link
+}
+
+type TapeVM struct {
+	Label, Name, Copy string
+	New               string // in front of Number
+	Number, Where     string
+	Away              bool // it has to be brought first
+}
+
+type StepsVM struct {
+	Title, Note string
+	Steps       []StepVM
+}
+
+type StepVM struct {
+	ui.StepProps
+	Text  string
+	Parts []PartVM // in place of Text, for a step with links
+}
+
+// PartVM is a sentence that ends with a link.
+type PartVM struct {
+	Text string
+	Link ui.Link
+}
+
+type BlankVM struct {
+	Shelf, Buy, Safe string
+}
+
+type StagingVM struct {
+	Dir   string // empty if the folder is not needed
+	Pct   int
+	Room  string
+	Short string
+	Note  string
+}
+
+// data is what the fragments need.
+type data struct {
+	plan       app.TapeCopyPlan
+	collection collection.Collection
+	places     []library.Place
+}
+
+func (d data) place(id string) library.Place {
+	if i := slices.IndexFunc(d.places, func(p library.Place) bool { return p.ID == id }); i >= 0 {
+		return d.places[i]
+	}
+	return library.Place{ID: id, Name: id}
+}
+
+// volume is "Vol. 2".
+func (d data) volume() string { return copy.TapesVolume(strconv.Itoa(d.plan.From.Volume)) }
+
+func countCopies(n int) string { return format.CountOf(n, "copy", "copies") }
+func countBlank(n int) string  { return format.CountOf(n, "blank tape", "blank tapes") }
+
+func join(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
+}
+
+func newHead(d data) HeadVM {
+	t, items, state := d.plan.From, "", copy.CopyNeverChanges
+	if d.plan.Items > 0 {
+		items = format.CountOf(d.plan.Items, "item", "items")
+	}
+	switch {
+	case t.Condition != library.OK:
+		state = ""
+	case !t.Full:
+		state = copy.CopyStillOpen
+	}
+	return HeadVM{sse.ID(headID, t.ID), ui.HeaderProps{
+		Back:  ui.Link{Label: copy.Tapes, Href: routes.TapesWith(routes.TapesView{Tape: t.ID})},
+		Title: copy.CopyTitle(t.Name), Sub: join(t.ID, format.Bytes(t.Usage.Used()), items, state),
+	}}
+}
+
+func newJob(d data) JobVM {
+	p, t := d.plan, d.plan.From
+	vm := JobVM{ID: sse.ID(jobID, t.ID), Kind: ui.BoxInfo, Tone: ui.Info}
+	if p.Block != "" {
+		vm.Hidden = true
+		return vm
+	}
+	target, keeps := "#"+vm.ID, countCopies(p.Keeps)
+
+	if p.Job == nil {
+		vm.Kind, vm.Tone, vm.Pill = ui.BoxRaised, ui.Muted, copy.CopyOneMore(keeps)
+		vm.Text = copy.CopyOneMoreNote(d.collection.Name, keeps, d.volume())
+		if p.Wanted {
+			vm.Kind, vm.Tone, vm.Pill = ui.BoxWarn, ui.Warn, copy.CopyMissing(strconv.Itoa(p.Copy))
+			vm.Text = copy.CopyMissingNote(d.collection.Name, keeps, d.volume())
+		}
+		if p.Blank <= p.BlankPlanned {
+			vm.Text += " " + copy.CopyWaitsForBlank
+		}
+		add := func(place string, kind ui.BtnKind) {
+			vm.Actions = append(vm.Actions, ui.Action{
+				Label: copy.CopyMake(d.place(place).Name), URL: routes.TapeCopy(t.ID), Name: "place", Value: place, Target: target, Kind: kind, Size: ui.Size40,
+			})
+		}
+		add(p.Place, ui.BtnPrimary)
+		for _, other := range d.places {
+			if !p.PlaceIsSet && other.ID != p.Place {
+				add(other.ID, ui.BtnOutline)
+			}
+		}
+		return vm
+	}
+
+	j := *p.Job
+	if j.State != job.Queued && j.State != job.Scheduled {
+		vm.Pill, vm.Tone = jobs.StateOf(j)
+		vm.Text, vm.Link = copy.CopyUnderWay(strconv.FormatInt(j.ID, 10)), ui.Link{Label: copy.CopySeeJob, Href: routes.Jobs()}
+		return vm
+	}
+	vm.Pill = copy.CopyQueued(format.Ordinal(j.Position))
+	why := copy.CopyAddedBy(j.AddedBy)
+	if j.Automatic || j.AddedBy == "" {
+		why = copy.CopyByItself(d.collection.Name, keeps, d.volume())
+	}
+	in := ""
+	if p.In > 0 {
+		in = format.About(p.In)
+	}
+	vm.Text = strings.Join([]string{why, copy.CopyStarts(p.After, in), copy.CopyNotice(t.ID)}, " ")
+	vm.Actions = []ui.Action{
+		{Label: copy.CopyToFront, Of: j.Title, URL: routes.JobMove(j.ID), Name: "to", Value: string(job.ToFront), Target: target, Size: ui.Size40, Disabled: j.Position <= 1},
+		{Label: copy.CopyRemove, Of: j.Title, URL: routes.Job(j.ID), Method: "DELETE", Target: target, Size: ui.Size40},
+	}
+	return vm
+}
+
+func newPlan(d data, now time.Time) PlanVM {
+	p, t := d.plan, d.plan.From
+	vm := PlanVM{ID: sse.ID(planID, t.ID), Block: newBlock(d)}
+	if p.Block != "" {
+		return vm
+	}
+	from, to := d.place(t.Place), d.place(p.Place)
+	vm.From = TapeVM{Label: copy.CopyFrom, Name: t.Name, Number: t.ID, Where: copy.CopyStaysAt(from.Name)}
+	if t.Copy > 1 {
+		vm.From.Copy = copy.TapesCopyNumber(strconv.Itoa(t.Copy))
+	}
+	if !from.HasDrive {
+		vm.From.Where, vm.From.Away = copy.CopyIsAway(from.Name), true
+	}
+	number := strconv.Itoa(p.Copy)
+	vm.To = TapeVM{Label: copy.CopyTo, Name: t.Name, Copy: copy.TapesCopyNumber(number), New: copy.CopyNewTape, Number: p.To, Where: copy.CopyGoesTo(to.Name)}
+	vm.PlaceNote, vm.PlaceURL = copy.CopyPlaceIsOpen(d.collection.Name), routes.CollectionSettings(d.collection.ID)
+	switch {
+	case p.PlaceIsSet:
+		vm.PlaceNote = copy.CopyPlaceIsSet(d.collection.Name, number, to.Name)
+	case p.Job != nil:
+		vm.PlaceNote = ""
+	default:
+		vm.To.Where = copy.CopyGoesWhere
+	}
+
+	vm.Steps, vm.Staging = newSteps(d, now), newStaging(p)
+	vm.Blank = BlankVM{Safe: copy.CopyBlankSafe(t.ID)}
+	shelf := copy.CopyBlankShelf
+	needed := p.BlankPlanned + 1
+	if p.Job != nil {
+		shelf, needed = copy.CopyBlankShelfWithThis, p.BlankPlanned
+	}
+	if p.Blank < needed {
+		vm.Blank.Buy = copy.CopyBlankBuy
+	}
+	vm.Blank.Shelf = shelf(countBlank(p.Blank), format.Count(p.BlankPlanned))
+	vm.Why = copy.CopyWhyNote(t.Name)
+	return vm
+}
+
+func newBlock(d data) BlockVM {
+	t := d.plan.From
+	tapeLink := ui.Link{Label: copy.CopyShowTape, Href: routes.TapesWith(routes.TapesView{Tape: t.ID})}
+	settings := ui.Link{Label: copy.CopySettings, Href: routes.CollectionSettings(d.collection.ID)}
+	switch d.plan.Block {
+	case "":
+		return BlockVM{}
+	case app.CopyWhenFull:
+		keeps := ""
+		if d.plan.Keeps > 1 {
+			keeps = countCopies(d.plan.Keeps)
+		}
+		return BlockVM{copy.CopyOpenTitle(t.Name), copy.CopyOpenNote(keeps), []ui.Link{tapeLink, settings}}
+	case app.CopyOwnChain:
+		return BlockVM{copy.CopyChainTitle(d.collection.Name), copy.CopyChainNote, []ui.Link{settings, tapeLink}}
+	case app.CopyEnough:
+		return BlockVM{copy.CopyEnoughTitle(t.Name, countCopies(d.plan.Has)), copy.CopyEnoughNote, []ui.Link{tapeLink}}
+	}
+	return BlockVM{copy.CopyGoneTitle(t.ID), copy.CopyGoneNote, []ui.Link{tapeLink, {Label: copy.CopyRebuild, Href: routes.TapeRebuild(t.ID)}}}
+}
+
+// swap is how long it takes to change the tapes, once somebody is there.
+const swap = time.Minute
+
+func newSteps(d data, now time.Time) StepsVM {
+	p, from := d.plan, d.plan.From.ID
+	vm := StepsVM{Title: copy.CopySteps(p.Direct), Note: copy.CopyTakes(format.About(p.Read + p.Write + p.Check + swap))}
+	add := func(title, text, aside string) {
+		vm.Steps = append(vm.Steps, StepVM{StepProps: ui.StepProps{Title: title, Number: strconv.Itoa(len(vm.Steps) + 1), Aside: aside}, Text: text})
+	}
+	check := copy.CopyStepCheckNote
+	if p.Direct {
+		add(copy.CopyStepInsert(from), copy.CopyStepInsertNote, copy.CopyMinute)
+	} else {
+		room := copy.CopyStagingRoom(format.Bytes(p.Staging.Needed), format.Bytes(p.Staging.Free))
+		add(copy.CopyStepRead(from, p.Staging.Dir), copy.CopyStepReadNote(room), format.About(p.Read))
+		add(copy.CopyStepSwap, copy.CopyStepSwapNote(from), copy.CopyMinute)
+		check = copy.CopyStepCheckStaged(p.Staging.Dir)
+	}
+	add(copy.CopyStepWrite, copy.CopyStepWriteNote(p.To, from), format.About(p.Write))
+	add(copy.CopyStepCheck, check, format.About(p.Check))
+	add(copy.CopyStepLabel(p.To), "", "")
+	label := &vm.Steps[len(vm.Steps)-1]
+	label.Parts = []PartVM{{copy.CopyLabelFrom, ui.Link{Label: copy.Labels, Href: routes.Labels()}}}
+	trips := ui.Link{Label: copy.Trips, Href: routes.Trips()}
+	switch to := d.place(p.Place); {
+	case p.Trip != nil:
+		label.Parts = append(label.Parts, PartVM{copy.CopyJoins(format.Date(*p.Trip, now)), trips})
+	case !to.HasDrive && (p.PlaceIsSet || p.Job != nil):
+		label.Parts = append(label.Parts, PartVM{copy.CopyTakeAlong(to.Name), trips})
+	}
+	return vm
+}
+
+func newStaging(p app.TapeCopyPlan) StagingVM {
+	if p.Direct {
+		return StagingVM{Note: copy.CopyStagingDirect}
+	}
+	needed, free := p.Staging.Needed, p.Staging.Free
+	vm := StagingVM{
+		Dir: p.Staging.Dir, Pct: format.Percent(needed, free), Note: copy.CopyStagingSecond,
+		Room: copy.CopyStagingNeeds(format.Bytes(needed), format.Bytes(free)),
+	}
+	if needed > free {
+		vm.Pct, vm.Short = 100, copy.CopyStagingShort(format.Bytes(needed-free))
+	}
+	return vm
+}

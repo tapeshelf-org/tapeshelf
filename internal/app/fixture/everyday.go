@@ -59,6 +59,7 @@ func everyday() *household {
 		"T002": {items: 172, files: 178}, "T004": {items: 168, files: 174},
 		"T003": {items: 157, files: 23_692}, "T005": {items: 57, files: 24_310},
 		"T007": {items: 1832, files: 371_540},
+		"T009": {files: 24_550}, // a full copy with 21,647, and 2,903 that were changed or new in two snapshots
 	}
 
 	h.drives = []drives.Drive{lto5Drive(1320, 3412)}

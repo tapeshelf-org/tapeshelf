@@ -8,9 +8,9 @@
     <link rel="stylesheet" href="/static/VERSION/tokens.css">
     <link rel="stylesheet" href="/static/VERSION/app.css">
     <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
-    <script src="/static/VERSION/htmax.min.js" defer></script>
     <script src="/static/VERSION/sortable.min.js" defer></script>
     <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
   <body class="shell" hx-sse:connect="/events?show=dev-job,shell-job-badge" hx-config="{&#34;headers&#34;: {&#34;Last-Event-ID&#34;: &#34;1&#34;}}" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
@@ -1268,6 +1268,7 @@
           </button>
           <button type="button" id="dev-job:post:/dev/ui/59/refresh" class="btn" hx-action="/dev/ui/59/refresh" hx-method="post" hx-target="#dev-job" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Disabled</button>
           <button type="button" id="dev-job:post:/dev/ui/60/refresh" class="btn" hx-action="/dev/ui/60/refresh" hx-method="post" hx-target="#dev-job" hx-swap="outerMorph" hx-sync="drop" aria-busy="true" aria-disabled="true">Busy</button>
+          <button type="button" id="dev-job:post:/dev/ui/64/refresh:more" class="btn btn--glyph" hx-action="/dev/ui/64/refresh" hx-method="post" hx-target="#dev-job" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;count&#34;:&#34;4&#34;}" aria-label="One more">+</button>
           <span class="caption">Glyph, Of, Confirm, Method, Name and Value are in the demo below.</span>
         </div>
       </section>

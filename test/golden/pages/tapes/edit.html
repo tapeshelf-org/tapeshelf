@@ -1,0 +1,20 @@
+<form id="tapes-edit-T001" class="tapes-form" aria-label="Change the place or the note" hx-patch="/tapes/T001" hx-target="#tapes-edit-T001" hx-swap="outerMorph" hx-sync="drop">
+  <input type="hidden" name="version" value="1">
+  &#32;
+  <label class="field">
+    It is at
+    <select name="place">
+      <option value="home" selected>Home</option>
+      <option value="family-house">Family house</option>
+    </select>
+  </label>
+  <label class="field">
+    Note
+    <textarea name="note" rows="3" maxlength="2000">The case is cracked.
+Handle with care.</textarea>
+    <span class="hint">For example what is special about this cartridge.</span>
+  </label>
+  <div>
+    <button class="btn" type="submit">Save</button>
+  </div>
+</form>

@@ -48,6 +48,9 @@ func openDemo(t *testing.T, server string) *page {
 	p := open(t, server+routes.DevUI())
 	p.waitUntil("the stream is open", `document.body._htmx?.sse?.status === 200`)
 	p.waitUntil("the lazy section is loaded", shows("#dev-lazy", "48,210 files"))
+	// The first action empties the sample of an error above the demo. The demo would move
+	// up, perhaps between finding a button and the click.
+	p.run(`document.querySelector("#dev-sample-error").replaceChildren()`)
 	return p
 }
 
@@ -369,10 +372,14 @@ func TestDoubleClick(t *testing.T) {
 		if n := len(app.all("POST " + resume)); n != 0 {
 			t.Error("the second click has resumed the job")
 		}
-		// Keys do not have this problem: each press is meant.
+		// Keys do not have this problem: each press is meant. But the stream can be faster
+		// than the answer, and until that is there, the button ignores the next key.
+		p.run(`window.answers = 0; document.addEventListener("htmx:finally:request", (e) => {
+			if (e.detail.ctx.request.action.endsWith("/step")) answers++;
+		})`)
 		p.do("focus the button", chromedp.Focus(chromedp.CSS(button(step))))
 		p.press(kb.Enter)
-		p.waitUntil("step 1", shows(card, "step 1"))
+		p.waitUntil("step 1 and the answer", shows(card, "step 1")+" && window.answers === 1")
 		p.press(kb.Enter)
 		p.waitUntil("step 2", shows(card, "step 2"))
 	})

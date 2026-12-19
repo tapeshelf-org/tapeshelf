@@ -9,6 +9,7 @@ package sse
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -35,16 +36,24 @@ import (
 // loadTimeout is for a fragment in the stream, which several pages wait for.
 const loadTimeout = 10 * time.Second
 
+// maxShown is far more than any page has. Arguments can be made up, and every event
+// loads all fragments of a stream again.
+const maxShown = 50
+
 // Load returns a fragment as it is now. It is the same for everybody who may see it,
 // so ctx has no caller. Only buttons that the caller may not use are left out, which
 // ui.ActionBtn does by itself.
 type Load func(ctx context.Context) (templ.Component, error)
 
+// LoadFor is Load for a fragment that exists once for each argument.
+type LoadFor func(ctx context.Context, arg string) (templ.Component, error)
+
 type fragment struct {
-	id    string
-	scope access.Scope
-	load  Load
-	on    map[string]bool // names of events
+	id      string
+	scope   access.Scope
+	load    Load
+	loadFor LoadFor         // in place of load, for one that was registered with AddFor
+	on      map[string]bool // names of events
 
 	// The newest rendering for the stream, for each scope of callers. The lock is held
 	// while one is made, so that the other pages wait for it and do not make their own.
@@ -98,22 +107,89 @@ var validID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)+$`)
 //
 // It panics if the id is taken or has another form.
 func (l *Live) Add(id string, scope access.Scope, load Load, on ...events.Event) {
+	l.add(&fragment{id: id, scope: scope, load: load}, on)
+}
+
+// AddFor registers a fragment that exists once for each argument, such as the number of
+// a tape. ID makes the name of one of them, which is what every other function here
+// takes. The argument comes from the browser, so load must get along with anything, as
+// with a number in a URL.
+//
+// Pages with the same argument do not share their rendering in the stream, because
+// nobody knows how many arguments there are. So load must be quick.
+func (l *Live) AddFor(name string, scope access.Scope, load LoadFor, on ...events.Event) {
+	l.add(&fragment{id: name, scope: scope, loadFor: load}, on)
+}
+
+// plain are the arguments that can be a part of an id as they are.
+var plain = regexp.MustCompile(`^[A-Za-z0-9]+$`)
+
+// ID returns the id of the fragment that AddFor has registered as name, for one
+// argument: "tapes-panel-T007". An argument with other characters than letters and digits
+// is encoded, and the underscore in front of it says so. Without an argument, it is name.
+func ID(name, arg string) string {
+	switch {
+	case arg == "":
+		return name
+	case plain.MatchString(arg):
+		return name + "-" + arg
+	}
+	return name + "-_" + base64.RawURLEncoding.EncodeToString([]byte(arg))
+}
+
+// argument is the opposite of ID. It is false for what ID does not return, so that a
+// fragment has one name only.
+func argument(name, id string) (string, bool) {
+	arg := strings.TrimPrefix(strings.TrimPrefix(id, name), "-")
+	if encoded, ok := strings.CutPrefix(arg, "_"); ok {
+		decoded, err := base64.RawURLEncoding.DecodeString(encoded)
+		if err != nil {
+			return "", false
+		}
+		arg = string(decoded)
+	}
+	return arg, ID(name, arg) == id
+}
+
+func (l *Live) add(f *fragment, on []events.Event) {
+	id := f.id
 	if !validID.MatchString(id) {
 		panic(fmt.Sprintf("sse: %q is not the name of a fragment, such as jobs-queue", id))
 	}
 	if l.fragments[id] != nil {
 		panic(fmt.Sprintf("sse: there are two fragments with the name %q", id))
 	}
-	f := &fragment{id: id, scope: scope, load: load, on: map[string]bool{}, newest: map[access.Scope]rendering{}}
+	f.on, f.newest = map[string]bool{}, map[access.Scope]rendering{}
 	for _, e := range on {
 		f.on[e.Name()] = true
 	}
 	l.fragments[id] = f
 }
 
+// find returns the fragment with an id, or nil. If several names of AddFor are the
+// beginning of the id, the longest one counts.
+func (l *Live) find(id string) *fragment {
+	if f := l.fragments[id]; f != nil && f.load != nil {
+		return f
+	}
+	for name := id; name != ""; name = name[:max(strings.LastIndexByte(name, '-'), 0)] {
+		f := l.fragments[name]
+		if f == nil || f.loadFor == nil {
+			continue
+		}
+		arg, ok := argument(name, id)
+		if !ok {
+			return nil
+		}
+		load := func(ctx context.Context) (templ.Component, error) { return f.loadFor(ctx, arg) }
+		return &fragment{id: id, scope: f.scope, load: load, on: f.on, newest: map[access.Scope]rendering{}}
+	}
+	return nil
+}
+
 // mustFind is for a name in the code. A wrong one fails every test of the page.
 func (l *Live) mustFind(id string) *fragment {
-	f := l.fragments[id]
+	f := l.find(id)
 	if f == nil {
 		panic(fmt.Sprintf("sse: no fragment has the name %q. Register it with Add", id))
 	}
@@ -123,8 +199,14 @@ func (l *Live) mustFind(id string) *fragment {
 // Answer answers an action. err is what app has returned for it. Without an error,
 // the answer is the fragment that the action has changed. With one, it is the
 // message, which appears next to that fragment and stays until the next action.
+//
+// id is the fragment on the page that the action belongs to. Another page can have the
+// same button with a fragment of its own as ui.Action.Target, and gets that one.
 func (l *Live) Answer(w http.ResponseWriter, r *http.Request, id string, err error) {
 	f := l.mustFind(id)
+	if target := l.target(r); target != nil {
+		f = target
+	}
 	if err != nil {
 		l.render.FailAction(w, r, f.id, err)
 		return
@@ -132,10 +214,19 @@ func (l *Live) Answer(w http.ResponseWriter, r *http.Request, id string, err err
 	l.answer(w, r, f)
 }
 
+// target returns the fragment that the answer to a request of htmx is going to replace,
+// or nil. The header has the name of the element in front of it: "section#jobs-queue".
+func (l *Live) target(r *http.Request) *fragment {
+	if _, id, ok := strings.Cut(r.Header.Get("HX-Target"), "#"); ok {
+		return l.find(id)
+	}
+	return nil
+}
+
 // ServeFragment answers GET /frag/{name}.
 func (l *Live) ServeFragment(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("name")
-	f := l.fragments[id]
+	f := l.find(id)
 	if f == nil {
 		l.render.FailLoad(w, r, id, fault.New(fault.NotFound, "There is no fragment %q.", id))
 		return
@@ -253,10 +344,15 @@ func (p *Page) Fail(w http.ResponseWriter, section layout.Section, err error) {
 func (l *Live) Events(w http.ResponseWriter, r *http.Request) {
 	var shown []*fragment
 	for id := range strings.SplitSeq(r.URL.Query().Get("show"), ",") {
-		// A page from before an upgrade may have fragments that are gone.
-		if f := l.fragments[id]; f != nil && access.Check(r.Context(), f.scope) == nil && !slices.Contains(shown, f) {
-			shown = append(shown, f)
+		if len(shown) == maxShown {
+			break
 		}
+		// A page from before an upgrade may have fragments that are gone.
+		f := l.find(id)
+		if f == nil || access.Check(r.Context(), f.scope) != nil || slices.ContainsFunc(shown, func(s *fragment) bool { return s.id == f.id }) {
+			continue
+		}
+		shown = append(shown, f)
 	}
 	sent := map[*fragment]uint64{} // which state of each this page has
 	l.streams.Serve(w, r, func(waiting []events.Message) []eventstream.Message {

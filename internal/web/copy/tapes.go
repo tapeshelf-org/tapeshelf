@@ -1,7 +1,273 @@
 package copy
 
-// The pages about tapes.
+// TapeCopy is the title of the page about a copy, before anybody knows of which tape.
 const TapeCopy = "Copy a tape"
+
+// The tabs of the pages Tapes, Places & trips and Print labels.
+const (
+	TapesGroup = "Tapes and labels" // read out by screen readers
+	TapesAll   = "All tapes"
+)
+
+// The line under the title of Tapes.
+const (
+	TapesNone       = "No tapes yet"
+	TapesNumberNote = "Blank tapes get their number when they are first written."
+)
+
+// TapesVolumes has the number of tapes with a first copy and of those with another one.
+func TapesVolumes(volumes, copies string) string {
+	if copies == "" {
+		return volumes
+	}
+	return volumes + " and " + copies
+}
+
+// TapesNotCounted has the number of tapes that are lost, replaced and so on.
+func TapesNotCounted(tapes string) string { return tapes + " not in use any more" }
+
+// The blank tapes on the shelf.
+const (
+	TapesBlank     = "Blank tapes on the shelf"
+	TapesBlankMore = "One more"
+	TapesBlankLess = "One fewer"
+)
+
+// The filter of the list.
+const (
+	TapesFilter         = "Filter the tapes" // read out by screen readers
+	TapesFind           = "Find a tape"
+	TapesFindSample     = "Number, volume or note"
+	TapesAnyCollection  = "All collections"
+	TapesAnyPlace       = "All places"
+	TapesAnyState       = "Any status"
+	TapesOnTheWay       = "On the way"
+	TapesFilterShow     = "Show"
+	TapesFilterAll      = "Show all tapes"
+	TapesFilterNone     = "No tape is like that."
+	TapesFilterOnePlace = "Place"
+	TapesFilterOneState = "Status"
+)
+
+// TapesFiltered has how many tapes the filter leaves, and how many there are.
+func TapesFiltered(shown, all string) string { return shown + " of " + all }
+
+// The list without any tape.
+const (
+	TapesEmpty      = "Nothing is on tape yet"
+	TapesEmptyQueue = "See the queue"
+	TapesEmptyNext  = "The first job that writes gives a blank tape its number, and then the tape is here."
+)
+
+func TapesEmptyBlank(tapes string) string { return "You have " + tapes + " on the shelf." }
+
+const TapesEmptyNoBlank = "You have no blank tapes on the shelf either."
+
+// The columns of the list.
+const (
+	TapesColumnTape    = "Tape"
+	TapesColumnVolume  = "Volume"
+	TapesColumnUsed    = "Used"
+	TapesColumnCopies  = "Copies"
+	TapesColumnWhere   = "Where"
+	TapesColumnWritten = "Written"
+	TapesColumnStatus  = "Status"
+)
+
+// TapesVolume is the second part of the name of a volume.
+func TapesVolume(number string) string   { return "Vol. " + number }
+func TapesPacked(items string) string    { return items + ", packed" }
+func TapesCopyNumber(copy string) string { return "copy " + copy }
+func TapesCopyOf(original string) string { return "of " + original }
+func TapesReplaces(tape string) string   { return "takes the place of " + tape }
+
+// TapesCopies is how many of the copies there are. note says what is missing, or is "".
+func TapesCopies(have, wanted, note string) string {
+	text := have + "/" + wanted
+	if note != "" {
+		text += " · " + note
+	}
+	return text
+}
+
+// What becomes of a copy that is missing.
+const (
+	TapesCopyQueued   = "queued"
+	TapesCopyWhenFull = "when full"
+	TapesCopyNoTape   = "no tape"
+	TapesCopyNoJob    = "not queued"
+	TapesNothing      = "–"
+)
+
+// Where a tape is.
+const TapesInDrive = "in the drive"
+
+func TapesOnTheWayTo(place string) string { return "on the way to " + place }
+func TapesLastAt(place string) string     { return "last at " + place }
+
+// The states of a tape.
+const (
+	TapesOpen      = "Open"
+	TapesFull      = "Full"
+	TapesCheckDue  = "Check due"
+	TapesLost      = "Lost"
+	TapesDamaged   = "Damaged"
+	TapesDestroyed = "Destroyed"
+	TapesReplaced  = "Replaced"
+	TapesRetired   = "Retired"
+)
+
+// The details of one tape.
+const (
+	TapeDetails     = "Details of the tape" // read out by screen readers
+	TapeChoose      = "Choose a tape to see its copies, where it is and what is on it."
+	TapeBackToList  = "All tapes"
+	TapeNowInDrive  = "In the drive now"
+	TapeSeeJob      = "See the job"
+	TapeSayArrived  = "Say where it is"
+	TapeSeeNew      = "Show the new tape"
+	TapeGoneTitle   = "Does not count any more"
+	TapeCollection  = "Collection"
+	TapeLastCheck   = "Last check"
+	TapeNeverRead   = "not read back yet"
+	TapeBarcode     = "Barcode"
+	TapeNote        = "Note"
+	TapeBrowse      = "Browse files"
+	TapeCheckNow    = "Check now"
+	TapePrintLabel  = "Print label"
+	TapeMarkLost    = "Mark as lost or damaged…"
+	TapeCopyThis    = "Copy just this tape"
+	TapeCopyDetails = "See the copy"
+	TapeCopyMake    = "Make the copy"
+)
+
+func TapeUnknown(tape string) string { return "tapeshelf knows no tape " + tape + "." }
+
+// TapeInDriveWorks is for a job that uses the tape.
+func TapeInDriveWorks(job string) string { return "Job #" + job + " uses it, so leave it there." }
+
+const TapeInDriveIdle = "No job uses it. You can eject it on the page " + Overview + "."
+
+func TapeOnTheWay(from, to string) string { return "On the way from " + from + " to " + to }
+
+func TapeOnTheWayNote(since, to string) string {
+	return "It left on " + since + ". Until somebody confirms that it is at " + to + ", it counts in both places."
+}
+
+// The copies of the volume on a tape. copies is "2 copies".
+
+const TapeOneCopy = "One copy, as the collection asks"
+
+func TapeCopiesComplete(copies string) string { return copies + ", as the collection asks" }
+
+func TapeCopiesMore(copies string) string { return copies + ", more than the collection asks for" }
+
+func TapeCopyAt(tape, place string) string { return tape + " at " + place }
+
+func TapeOneCopyNote(collection, place string) string {
+	return collection + " is set to keep 1 copy. With 2, this full volume would be copied to a new tape for " + place + "."
+}
+
+func TapeOneCopyOpen(collection string) string {
+	return collection + " is set to keep 1 copy. With 2, this volume would be copied to a new tape when it is full."
+}
+
+func TapeOneCopyChain(collection string) string {
+	return collection + " is set to keep 1 copy. With 2, every snapshot would also be written to a second tape, which lives in another place."
+}
+
+// TapeAnotherPlace stands for a place when there is only the one with the drive.
+const TapeAnotherPlace = "another place"
+
+func TapeKeepTwo(collection string) string { return "Keep 2 copies of " + collection }
+
+func TapeCopyMissing(copy string) string { return "Copy " + copy + " is missing" }
+
+func TapeCopyMissingNote(collection, copies string, noBlank bool) string {
+	text := collection + " keeps " + copies + ", and no job makes this one."
+	if noBlank {
+		text += " The jobs in the queue need all blank tapes, so buy one more."
+	}
+	return text
+}
+
+func TapeCopyWaits(copy string) string { return "Copy " + copy + " is in the queue" }
+
+func TapeCopyWaitsNote(from, to, place string) string {
+	return "A blank tape becomes " + to + ", with everything that is on " + from + ". It goes to " + place + "."
+}
+
+func TapeCopyLater(copy string) string { return "Copy " + copy + " comes when this volume is full" }
+
+func TapeCopyLaterNote(collection, copies string) string {
+	return collection + " keeps " + copies + ". A tape is copied as a whole, when nothing is added to it any more."
+}
+
+func TapeCopyChain(copy string) string { return "Copy " + copy + " has not begun" }
+
+func TapeCopyChainNote(collection, copies string) string {
+	return collection + " keeps " + copies + ". The second one is a chain of its own, which is written from the NAS."
+}
+
+// TapeNext is the volume after the one on the tape.
+func TapeNext(volume, tape string) string { return volume + " queued as " + tape }
+
+// TapeChecked has when the whole tape was read back, and what. What is wrong with a tape
+// is in its state, so this line is only about tapes without a problem. items is empty if
+// nobody has counted them.
+func TapeChecked(day, items string, withWrite bool) string {
+	text := day + " · read back"
+	if withWrite {
+		text = day + " · written and read back"
+	}
+	if items != "" {
+		text += ", " + items + " OK"
+	}
+	return text
+}
+
+func TapeItemsOfItems(count, items string) string { return count + " of " + items }
+
+func TapeCheckDue(since string) string { return "The next one has been due since " + since + "." }
+
+// What is on the tape for a time without tapeshelf. The names are those of the files in
+// /_tapeshelf/; see docs/product.md, "What is on every tape".
+const (
+	TapeReadable        = "Readable without tapeshelf"
+	TapeReadableFolder  = "/_tapeshelf/"
+	TapeReadme          = "README.txt"
+	TapeReadmeNote      = "what this is, how to get files back"
+	TapeManifest        = "manifest.csv.zst"
+	TapeCatalog         = "catalog.db.zst"
+	TapeReadableNote    = "Kept in the tape's small index area, so it reads in seconds. The cartridge chip also says"
+	TapeReadableNothing = "The first job that writes to this tape puts a description, a list of the files and a copy of the catalog into this folder."
+)
+
+// TapeManifestNote has the files, and the items and packs if there are any.
+func TapeManifestNote(files, items, packs string) string {
+	text := files
+	switch {
+	case items != "" && packs != "":
+		text += " in " + items + " and " + packs
+	case items != "":
+		text += " in " + items
+	}
+	return text + ", with sha256"
+}
+
+func TapeCatalogNote(tapes, day string) string { return tapes + ", as of " + day }
+
+// The form for the place and the note of a tape.
+const (
+	TapeEdit          = "Change the place or the note"
+	TapeEditPlace     = "It is at"
+	TapeEditNote      = "Note"
+	TapeEditNoteHint  = "For example what is special about this cartridge."
+	TapeEditSave      = "Save"
+	TapeEditInDrive   = "It is in the drive, so its place is known."
+	TapeEditGone      = "Nobody knows where this tape is."
+	TapeEditDestroyed = "This tape is nowhere any more."
+)
 
 // The page that the code on a case opens.
 const (
@@ -89,4 +355,210 @@ func CaseUnused(tape string) string {
 
 func CaseUnknown(tape string) string {
 	return "tapeshelf does not know the number " + tape + ". The label may come from another tapeshelf, or from a catalog that was lost since. If there is a tape in the case, insert it into the drive: tapeshelf then says what it is."
+}
+
+// The page about a copy of one tape.
+
+func CopyTitle(volume string) string { return "Copy " + volume + " to a new tape" }
+
+const (
+	CopyNeverChanges = "a full volume, so it never changes"
+	CopyStillOpen    = "still open"
+)
+
+// The job that makes the copy, or the question whether to make one.
+
+func CopyQueued(place string) string   { return "Queued · " + place }
+func CopyMissing(copy string) string   { return "Copy " + copy + " is missing" }
+func CopyOneMore(copies string) string { return "One more than " + copies }
+
+func CopyByItself(collection, copies, volume string) string {
+	return "Added by itself because " + collection + " keeps " + copies + " and " + volume + " is full."
+}
+
+func CopyAddedBy(user string) string { return "Added by " + user + "." }
+
+// CopyStarts says when the job begins. after is the volume before it and in an
+// estimate; each can be "".
+func CopyStarts(after, in string) string {
+	switch {
+	case after != "" && in != "":
+		return "Starts after " + after + ", " + in + " from now."
+	case in != "":
+		return "Starts " + in + " from now."
+	}
+	return "It is the next one, and starts when a drive is free."
+}
+
+func CopyNotice(tape string) string { return "You'll get a notification to insert " + tape + "." }
+
+func CopyUnderWay(job string) string { return "Job #" + job + " makes this copy." }
+
+const CopySeeJob = "See it in " + Jobs
+
+const (
+	CopyToFront = "Move to the front"
+	CopyRemove  = "Remove"
+)
+
+func CopyMissingNote(collection, copies, volume string) string {
+	return collection + " keeps " + copies + ", and no job makes this one of " + volume + "."
+}
+
+func CopyOneMoreNote(collection, copies, volume string) string {
+	return collection + " keeps " + copies + ", and " + volume + " has that. You can still make one more, only of this tape."
+}
+
+const CopyWaitsForBlank = "The jobs in the queue need all blank tapes on the shelf. This one then waits until you have another."
+
+func CopyMake(place string) string { return "Make a copy for " + place }
+
+// Why a tape cannot be copied.
+
+func CopyOpenTitle(volume string) string { return volume + " is not full yet" }
+func CopyOpenNote(copies string) string {
+	text := "More files go on this tape, and a copy would soon lack them. A tape is copied as a whole when it is full."
+	if copies != "" {
+		text += " That happens by itself, because the collection keeps " + copies + "."
+	}
+	return text
+}
+
+func CopyChainTitle(collection string) string { return collection + " has a chain of snapshots" }
+
+const CopyChainNote = "Snapshot collections are different: they keep their second copy as a separate chain written from the NAS. Set the collection to 2 copies to get one."
+
+func CopyGoneTitle(tape string) string { return tape + " does not count any more" }
+
+const CopyGoneNote = "It is lost, damaged, destroyed, replaced or retired, so nothing is copied from it. Copy another tape with the same volume, or rebuild this one."
+
+func CopyEnoughTitle(volume, copies string) string { return volume + " has " + copies }
+
+const CopyEnoughNote = "A volume cannot have more."
+
+const (
+	CopyShowTape = "Show the tape"
+	CopyRebuild  = "Rebuild it"
+	CopySettings = "Settings of the collection"
+)
+
+// From which tape to which one.
+const (
+	CopyFrom   = "Original"
+	CopyTo     = "Copy"
+	CopyChange = "Change"
+)
+
+func CopyStaysAt(place string) string { return "stays at " + place }
+
+func CopyIsAway(place string) string { return "is at " + place + ", so bring it to the drive first" }
+
+func CopyGoesTo(place string) string { return "goes to " + place }
+
+const (
+	CopyGoesWhere = "goes where you choose"
+	CopyNewTape   = "new tape"
+)
+
+func CopyPlaceIsSet(collection, copy, place string) string {
+	return "Where it lives comes from the " + collection + " settings: copy " + copy + " at " + place + "."
+}
+
+func CopyPlaceIsOpen(collection string) string {
+	return "The " + collection + " settings have no place for this copy. Choose it with the button."
+}
+
+// The steps.
+
+func CopySteps(direct bool) string {
+	if direct {
+		return "Steps · two drives"
+	}
+	return "Steps · one drive"
+}
+
+func CopyTakes(time string) string { return time + ", mostly unattended" }
+
+func CopyStepRead(tape, folder string) string { return "Insert " + tape + ", it's read into " + folder }
+
+func CopyStepReadNote(room string) string {
+	return "Every file is checked against the catalog while it's read. " + room + "."
+}
+
+const CopyStepSwap = "Swap tapes"
+
+func CopyStepSwapNote(tape string) string {
+	return tape + " comes out, you insert a blank tape. You get a notification."
+}
+
+func CopyStepInsert(tape string) string { return "Insert " + tape + " and a blank tape" }
+
+const CopyStepInsertNote = "Each goes into a drive of its own. Both stay there until the copy is done."
+
+const (
+	CopyMinute    = "1 min"
+	CopyStepWrite = "Write the copy"
+	CopyStepCheck = "Check the copy"
+)
+
+func CopyStepWriteNote(to, from string) string {
+	return "The blank tape becomes " + to + ". Items and packs are written exactly as on " + from + "."
+}
+
+const CopyStepCheckNote = "Read back and compare every file."
+
+func CopyStepCheckStaged(folder string) string {
+	return "Read back and compare every file, then " + folder + " is emptied."
+}
+
+func CopyStepLabel(tape string) string { return "Stick on label " + tape }
+
+// The last step has links: these texts stand in front of them.
+const CopyLabelFrom = "From your next label print in"
+
+func CopyJoins(day string) string { return "It joins the " + day + " trip in" }
+
+func CopyTakeAlong(place string) string { return "Take it to " + place + " with a trip in" }
+
+// The blank tape. docs/product.md, "Writing and verifying", has the rules.
+const CopyBlank = "One blank tape"
+
+func CopyBlankShelf(blank, planned string) string {
+	return blank + " on the shelf, and the jobs in the queue need " + planned + "."
+}
+
+func CopyBlankShelfWithThis(blank, planned string) string {
+	return blank + " on the shelf, and the jobs in the queue need " + planned + ", with this one."
+}
+
+const CopyBlankBuy = "Buy one more before this copy."
+
+func CopyBlankSafe(tape string) string {
+	return tape + " is only read, and nothing on it changes. The copy never goes on a tape from your catalog: tapeshelf ejects it and asks for a blank one again. A tape with data of another program is only erased if you type ERASE."
+}
+
+// The staging folder.
+const (
+	CopyStaging       = "Staging folder"
+	CopyStagingSecond = "With a second drive, tapes are copied directly and no staging space is needed."
+	CopyStagingDirect = "With two drives, the tape is copied directly. Nothing goes through this folder."
+	CopyStagingUsed   = "How much of the free space the copy needs" // read out by screen readers
+)
+
+func CopyStagingRoom(needed, free string) string { return needed + " of " + free + " free" }
+
+func CopyStagingNeeds(needed, free string) string { return needed + " needed of " + free + " free" }
+
+func CopyStagingShort(missing string) string {
+	return "This is " + missing + " too little. The job cannot begin before there is more room."
+}
+
+// Why.
+const (
+	CopyWhy      = "Why copy the tape?"
+	CopyWhyChain = "Snapshot collections are different: they keep their second copy as a separate chain written from the NAS."
+)
+
+func CopyWhyNote(volume string) string {
+	return volume + " is full, so it never changes again. A copy of the tape is exactly what writing the files again would give, and it works even for items no longer on your NAS."
 }

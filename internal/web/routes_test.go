@@ -294,6 +294,21 @@ func TestSamplePages(t *testing.T) {
 	}
 }
 
+// examples are pages about something that the sample data has. The URLs in builders are
+// for things with odd names, which do not exist.
+var examples = []string{
+	routes.TapesWith(routes.TapesView{Tape: "T007", Place: "home"}), routes.TapeCopy("T004"), routes.TapeCopy("T006"), routes.TapeCopy("T007"),
+}
+
+// pages returns builders with the examples.
+func pages() map[string]builder {
+	all := maps.Clone(builders)
+	for _, url := range examples {
+		all["the example "+url] = builder{method: http.MethodGet, url: url}
+	}
+	return all
+}
+
 var streamURL = regexp.MustCompile(`hx-sse:connect="([^"]*)"`)
 
 // TestPagesStayCurrent opens every page with the menu. Each has one event stream,
@@ -306,11 +321,14 @@ func TestPagesStayCurrent(t *testing.T) {
 
 func testPagesStayCurrent(t *testing.T, mux *Mux) {
 	found := 0
-	for name, b := range builders {
+	for name, b := range pages() {
 		if _, pattern := mux.Handler(httptest.NewRequest(b.method, b.url, nil)); b.method != http.MethodGet || pattern == "" {
 			continue
 		}
 		rec := ask(mux, b.method, b.url)
+		if rec.Code == http.StatusNotFound {
+			continue // nothing on the page for an error changes
+		}
 		page := rec.Body.String()
 		if !strings.Contains(page, `<nav class="sidebar"`) {
 			continue
@@ -367,7 +385,7 @@ func TestButtonsThatAreAllowed(t *testing.T) {
 	}
 	real := Routes(log, withTapes(t, app.New(log, st, registry, engine, app.Versions{}), st, bus), bus, &simulator.Simulator{})
 	for mode, mux := range map[string]*Mux{"development": real, "demo": demoRoutes()} {
-		for _, b := range builders {
+		for _, b := range pages() {
 			if b.method != http.MethodGet || b.url == routes.DevDrive() { // the simulator is empty
 				continue
 			}

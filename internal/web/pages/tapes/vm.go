@@ -1,0 +1,779 @@
+package tapes
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// PageVM has the fragments, which load themselves.
+type PageVM struct {
+	Shell                       layout.ShellVM
+	Summary, Blank, List, Panel templ.Component
+	// Edit is the form below the details, with its address. Both are empty without a tape.
+	Edit    templ.Component
+	EditURL string
+	Tabs    []ui.Tab
+	Filter  FilterVM
+	// Chosen means that the page is about one tape. In a narrow window, it then stands
+	// in place of the list, and BackURL leads there.
+	Chosen  bool
+	BackURL string
+}
+
+// SummaryVM is the line under the title.
+type SummaryVM struct{ Text string }
+
+// BlankVM is the number of blank tapes, with a button on each side.
+type BlankVM struct {
+	Count       string
+	Fewer, More ui.Action
+}
+
+// FilterVM is the form above the list. It is not a fragment, because nothing may change
+// what the user is typing. Without any tape it is empty.
+type FilterVM struct {
+	Tape, Text string
+	Selects    []SelectVM
+}
+
+type SelectVM struct {
+	Name, Label string
+	Options     []OptionVM
+}
+
+type OptionVM struct {
+	Value, Label string
+	Selected     bool
+}
+
+// ListVM has either the rows, or the text about why there are none.
+type ListVM struct {
+	ID       string
+	Rows     []RowVM
+	Long     bool   // the details stay in sight while the list scrolls
+	Filtered string // "3 of 11 tapes", with a filter
+	AllURL   string
+	Empty    EmptyVM
+}
+
+type EmptyVM struct {
+	Title, Text string
+	Link        ui.Link
+}
+
+type RowVM struct {
+	ID, Tape, URL string
+	Current       bool
+	Name, Volume  string // "PS5" and "Vol. 1"
+	NameURL       string // where its files are; empty if they have no page of their own
+	Kind          string
+	KindTone      ui.Tone
+	Copy, About   string // "copy 2", and what stands next to it or to the kind
+	Used          string
+	Copies        PillVM
+	Where         string
+	Written       string
+	Status        PillVM
+}
+
+type PillVM struct {
+	Text string
+	Tone ui.Tone
+}
+
+// PanelVM is everything about one tape. Hint is there instead without one.
+type PanelVM struct {
+	ID, Hint     string
+	Tape         string
+	Name, Volume string
+	Status       string // "Full · 1.47 TB · 1,832 items · Home"
+	CopyOf       []ui.Link
+	Notices      []NoticeVM
+	Facts        []FactVM
+	Files        FilesVM
+	BrowseURL    string
+	// These are empty for a tape that does not count any more.
+	Check             ui.Action
+	LabelURL, LostURL string
+}
+
+// NoticeVM is a box about what somebody should know or do.
+type NoticeVM struct {
+	Kind        ui.BoxKind
+	Title, Text string
+	Links       []ui.Link
+}
+
+// FactVM is a line about the tape.
+type FactVM struct {
+	Label string
+	Link  ui.Link // at the beginning of Text; empty for none
+	Code  string  // at the beginning of Text
+	Text  string
+}
+
+// FilesVM is the folder with which a tape explains itself.
+type FilesVM struct {
+	Files []FileVM // empty before the first job has written
+	Name  string   // in the chip of the cartridge
+}
+
+type FileVM struct{ Name, Text string }
+
+// EditVM is the form for the place and the note.
+type EditVM struct {
+	ID, URL, Version string
+	Places           []OptionVM
+	PlaceNote        string // why there are no Places
+	Note             string
+}
+
+// data is all that the fragments need. At most some hundred tapes are in it.
+type data struct {
+	tapes       []library.Tape
+	collections []collection.Collection
+	places      []library.Place
+	trips       []library.Trip
+	drives      []drives.Drive
+	contents    map[string]app.TapeContents
+	blank       int
+}
+
+func (d data) tape(id string) (library.Tape, bool) {
+	i := slices.IndexFunc(d.tapes, func(t library.Tape) bool { return t.ID == id })
+	if i < 0 {
+		return library.Tape{}, false
+	}
+	return d.tapes[i], true
+}
+
+// collection returns an empty one for a tape whose collection is gone.
+func (d data) collection(id string) collection.Collection {
+	for _, c := range d.collections {
+		if c.ID == id {
+			return c
+		}
+	}
+	return collection.Collection{ID: id, Name: id, LabelName: id}
+}
+
+func (d data) place(id string) string {
+	for _, p := range d.places {
+		if p.ID == id {
+			return p.Name
+		}
+	}
+	return id
+}
+
+// away is the place where copies go if the collection has none for them.
+func (d data) away() string {
+	for _, p := range d.places {
+		if !p.HasDrive {
+			return p.Name
+		}
+	}
+	return copy.TapeAnotherPlace
+}
+
+// drive returns the drive with a tape, or nil.
+func (d data) drive(tape string) *drives.Drive {
+	for i := range d.drives {
+		if d.drives[i].Loaded != nil && d.drives[i].Loaded.Tape == tape {
+			return &d.drives[i]
+		}
+	}
+	return nil
+}
+
+// trip returns the trip on which a tape is, or nil.
+func (d data) trip(t library.Tape) *library.Trip {
+	for i := range d.trips {
+		if t.Trip != 0 && d.trips[i].ID == t.Trip {
+			return &d.trips[i]
+		}
+	}
+	return nil
+}
+
+func counts(t library.Tape) bool { return t.Condition == library.OK }
+
+// original returns the number of the tape with the first copy, or "".
+func (d data) original(t library.Tape) string {
+	for _, v := range d.collection(t.Collection).Volumes {
+		if v.Number != t.Volume {
+			continue
+		}
+		for _, c := range v.Copies {
+			if c.Number == 1 && c.Tape != t.ID {
+				return c.Tape
+			}
+		}
+	}
+	return ""
+}
+
+// missing is what becomes of a copy that a collection wants and does not have.
+type missing string
+
+const (
+	nothing   missing = ""
+	queued    missing = "queued"     // a job is going to write it
+	whenFull  missing = "when full"  // the volume is still open
+	ownChain  missing = "own chain"  // of a snapshot collection
+	noJob     missing = "no job"     // somebody has to ask for it
+	noneBlank missing = "none blank" // and there is no tape for it
+)
+
+// copies says how many copies of a volume there are.
+type copies struct {
+	have, wanted int
+	made         []library.Copy
+	missing      missing
+	next         library.Copy // the one that is missing
+}
+
+// unknown is true if the collection does not know the volume of the tape, for example
+// because it was loaded a moment earlier. Then there is nothing to say about copies.
+func (c copies) unknown() bool { return c.have == 0 && c.missing == nothing }
+
+func (d data) copies(t library.Tape) copies {
+	c := d.collection(t.Collection)
+	result := copies{wanted: c.Copies}
+	for _, v := range c.Volumes {
+		if v.Number != t.Volume || v.State == library.VolumeReplaced {
+			continue
+		}
+		for _, one := range v.Copies {
+			switch {
+			case one.State == library.CopyWritten:
+				result.have++
+				result.made = append(result.made, one)
+			case result.missing != nothing || one.Number > c.Copies && one.State != library.CopyQueued:
+			case one.State == library.CopyQueued:
+				result.missing, result.next = queued, one
+			case c.Kind == collection.Snapshot:
+				result.missing, result.next = ownChain, one
+			case v.State == library.VolumeOpen:
+				result.missing, result.next = whenFull, one
+			case d.spareBlank() <= 0:
+				result.missing, result.next = noneBlank, one
+			default:
+				result.missing, result.next = noJob, one
+			}
+		}
+	}
+	return result
+}
+
+// spareBlank is how many blank tapes the jobs in the queue leave.
+func (d data) spareBlank() int {
+	spare := d.blank
+	for _, c := range d.collections {
+		for _, v := range c.Volumes {
+			for _, one := range v.Copies {
+				if one.State == library.CopyQueued {
+					spare--
+				}
+			}
+		}
+	}
+	return spare
+}
+
+func join(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
+}
+
+func countTapes(n int) string   { return format.CountOf(n, "tape", "tapes") }
+func countBlank(n int) string   { return format.CountOf(n, "blank tape", "blank tapes") }
+func countCopies(n int) string  { return format.CountOf(n, "copy", "copies") }
+func countItems(n int64) string { return format.CountOf(n, "item", "items") }
+func number(n int64) string     { return strconv.FormatInt(n, 10) }
+func volumeName(n int) string   { return copy.TapesVolume(strconv.Itoa(n)) }
+
+func (d data) where(t library.Tape) string {
+	switch trip := d.trip(t); {
+	case t.Condition == library.Destroyed:
+		return copy.TapesNothing
+	case t.Condition == library.Lost:
+		return copy.TapesLastAt(d.place(t.Place))
+	case d.drive(t.ID) != nil:
+		return copy.TapesInDrive
+	case trip != nil:
+		return copy.TapesOnTheWayTo(d.place(trip.To))
+	}
+	return d.place(t.Place)
+}
+
+func status(t library.Tape) PillVM {
+	switch t.State {
+	case library.StateOpen:
+		return PillVM{copy.TapesOpen, ui.Info}
+	case library.StateCheckDue:
+		return PillVM{copy.TapesCheckDue, ui.Warn}
+	case library.State(library.Lost):
+		return PillVM{copy.TapesLost, ui.Bad}
+	case library.State(library.Damaged):
+		return PillVM{copy.TapesDamaged, ui.Bad}
+	case library.State(library.Destroyed):
+		return PillVM{copy.TapesDestroyed, ui.Muted}
+	case library.State(library.Replaced):
+		return PillVM{copy.TapesReplaced, ui.Muted}
+	case library.State(library.Retired):
+		return PillVM{copy.TapesRetired, ui.Muted}
+	}
+	return PillVM{copy.TapesFull, ui.Muted}
+}
+
+// splitName returns the name of the collection on the tape and the volume. The tape
+// keeps its name when the collection gets another one.
+func splitName(t library.Tape) (name, volume string) {
+	volume = volumeName(t.Volume)
+	return strings.TrimSuffix(t.Name, " "+volume), volume
+}
+
+// The line under the title, and the blank tapes.
+
+func newSummary(d data) SummaryVM {
+	var generations []tape.Generation
+	first, others, gone := 0, 0, 0
+	for _, t := range d.tapes {
+		switch {
+		case !counts(t):
+			gone++
+			continue
+		case t.Copy > 1:
+			others++
+		default:
+			first++
+		}
+		if !slices.Contains(generations, t.Generation) {
+			generations = append(generations, t.Generation)
+		}
+	}
+	if len(d.tapes) == 0 {
+		return SummaryVM{copy.TapesNone + ". " + copy.TapesNumberNote}
+	}
+	slices.Sort(generations)
+	var names []string
+	for _, g := range generations {
+		names = append(names, format.Generation(g))
+	}
+	parts := []string{countTapes(first + others), strings.Join(names, " and ")}
+	if first+others > 0 {
+		made := ""
+		if others > 0 {
+			made = countCopies(others)
+		}
+		parts = append(parts, copy.TapesVolumes(format.CountOf(first, "volume", "volumes"), made))
+	}
+	if gone > 0 {
+		parts = append(parts, copy.TapesNotCounted(format.Count(gone)))
+	}
+	return SummaryVM{join(parts...) + ". " + copy.TapesNumberNote}
+}
+
+func newBlank(count int) BlankVM {
+	button := func(label, glyph, key string, to int) ui.Action {
+		return ui.Action{
+			Label: label, Glyph: glyph, URL: routes.BlankTapes(), Method: "PUT",
+			Name: "count", Value: strconv.Itoa(max(to, 0)), Key: key, Target: "#" + blankID, Size: ui.Size36, Disabled: to < 0,
+		}
+	}
+	return BlankVM{
+		Count: format.Count(count),
+		Fewer: button(copy.TapesBlankLess, "−", "fewer", count-1),
+		More:  button(copy.TapesBlankMore, "+", "more", count+1),
+	}
+}
+
+// The filter.
+
+// onTheWay is in the address in place of a place. No place can have this id.
+const onTheWay = ".on-the-way"
+
+func matches(d data, t library.Tape, v routes.TapesView) bool {
+	if v.Collection != "" && t.Collection != v.Collection || v.State != "" && string(t.State) != v.State {
+		return false
+	}
+	switch moving := d.trip(t) != nil; {
+	case v.Place == "":
+	case v.Place == onTheWay:
+		if !moving {
+			return false
+		}
+	case moving || t.Place != v.Place || t.Condition == library.Destroyed:
+		return false
+	}
+	about := strings.ToLower(strings.Join([]string{t.ID, t.Barcode, t.Name, d.collection(t.Collection).Name, t.Note}, "\n"))
+	for word := range strings.FieldsSeq(strings.ToLower(v.Text)) {
+		if !strings.Contains(about, word) {
+			return false
+		}
+	}
+	return true
+}
+
+// filtered reports whether a view leaves something out.
+func filtered(v routes.TapesView) bool { return v != routes.TapesView{Tape: v.Tape} }
+
+// states are in the order in which the filter has them.
+var states = []library.State{
+	library.StateOpen, library.StateFull, library.StateCheckDue, library.State(library.Lost), library.State(library.Damaged),
+	library.State(library.Destroyed), library.State(library.Replaced), library.State(library.Retired),
+}
+
+// newFilter offers only what some tape has, and what is chosen now.
+func newFilter(d data, v routes.TapesView) FilterVM {
+	if len(d.tapes) == 0 {
+		return FilterVM{}
+	}
+	choice := func(name, label, any, chosen string) *SelectVM {
+		return &SelectVM{Name: name, Label: label, Options: []OptionVM{{Label: any, Selected: chosen == ""}}}
+	}
+	add := func(s *SelectVM, value, label, chosen string, offered bool) {
+		if offered || value == chosen {
+			s.Options = append(s.Options, OptionVM{Value: value, Label: label, Selected: value == chosen})
+		}
+	}
+	some := func(has func(library.Tape) bool) bool { return slices.ContainsFunc(d.tapes, has) }
+
+	collections := choice("collection", copy.TapeCollection, copy.TapesAnyCollection, v.Collection)
+	for _, c := range d.collections {
+		add(collections, c.ID, c.Name, v.Collection, some(func(t library.Tape) bool { return t.Collection == c.ID }))
+	}
+	places := choice("place", copy.TapesFilterOnePlace, copy.TapesAnyPlace, v.Place)
+	for _, p := range d.places {
+		add(places, p.ID, p.Name, v.Place, some(func(t library.Tape) bool { return t.Place == p.ID }))
+	}
+	add(places, onTheWay, copy.TapesOnTheWay, v.Place, some(func(t library.Tape) bool { return d.trip(t) != nil }))
+	tapeStates := choice("state", copy.TapesFilterOneState, copy.TapesAnyState, v.State)
+	for _, s := range states {
+		add(tapeStates, string(s), status(library.Tape{State: s}).Text, v.State, some(func(t library.Tape) bool { return t.State == s }))
+	}
+	return FilterVM{Tape: v.Tape, Text: v.Text, Selects: []SelectVM{*collections, *places, *tapeStates}}
+}
+
+// The list.
+
+// manyRows is how many rows fit into a window together with the top of the page. With
+// more of them, the list scrolls and the details do not.
+const manyRows = 12
+
+func newList(d data, v routes.TapesView, now time.Time) ListVM {
+	vm := ListVM{ID: listOf(v), AllURL: routes.TapesWith(routes.TapesView{Tape: v.Tape})}
+	if len(d.tapes) == 0 {
+		vm.Empty = EmptyVM{Title: copy.TapesEmpty, Text: copy.TapesEmptyNoBlank, Link: ui.Link{Label: copy.TapesEmptyQueue, Href: routes.Jobs()}}
+		if d.blank > 0 {
+			vm.Empty.Text = copy.TapesEmptyBlank(countBlank(d.blank)) + " " + copy.TapesEmptyNext
+		}
+		return vm
+	}
+	for _, t := range d.tapes {
+		if matches(d, t, v) {
+			vm.Rows = append(vm.Rows, newRow(d, t, v, now))
+		}
+	}
+	if filtered(v) {
+		vm.Filtered = copy.TapesFiltered(format.Count(len(vm.Rows)), countTapes(len(d.tapes)))
+	}
+	if len(vm.Rows) == 0 {
+		vm.Empty = EmptyVM{Title: copy.TapesFilterNone}
+	}
+	if vm.Long = len(vm.Rows) > manyRows; vm.Long {
+		// The row is in sight again after the click.
+		for i := range vm.Rows {
+			vm.Rows[i].URL += "#" + vm.Rows[i].ID
+		}
+	}
+	return vm
+}
+
+func rowID(tape string) string { return listID + "-row-" + tape }
+
+func newRow(d data, t library.Tape, v routes.TapesView, now time.Time) RowVM {
+	current := t.ID == v.Tape
+	v.Tape = t.ID
+	row := RowVM{
+		ID: rowID(t.ID), Tape: t.ID, URL: routes.TapesWith(v), Current: current,
+		Used: format.Bytes(t.Usage.Used()), Copies: PillVM{copy.TapesNothing, ui.Muted},
+		Where: d.where(t), Written: copy.TapesNothing, Status: status(t),
+	}
+	row.Name, row.Volume = splitName(t)
+	if t.WrittenAt != nil {
+		row.Written = format.Day(*t.WrittenAt, now)
+	}
+	if counts(t) {
+		row.Copies = newCopies(d.copies(t))
+	}
+	c, contents := d.collection(t.Collection), d.contents[t.ID]
+	switch c.Kind {
+	case collection.Photos:
+		row.Kind, row.KindTone, row.NameURL = copy.OverviewPhotos, ui.Violet, routes.Photos(c.ID)
+	case collection.Snapshot:
+		row.Kind, row.KindTone, row.NameURL = copy.OverviewSnapshot, ui.Warn, routes.Snapshots(c.ID)
+	default: // collection.Archive
+		row.Kind, row.KindTone = copy.OverviewArchive, ui.Ok
+	}
+	if t.Copy > 1 {
+		row.Copy = copy.TapesCopyNumber(strconv.Itoa(t.Copy))
+		if original := d.original(t); original != "" {
+			row.About = copy.TapesCopyOf(original)
+		}
+		return row
+	}
+	switch {
+	case contents.Snapshots > 0:
+		row.About = format.CountOf(contents.Snapshots, "snapshot", "snapshots")
+	case 2*contents.Packed >= contents.Files && contents.Packed > 0:
+		// Many small files, such as ROMs. Their dates say nothing to anybody.
+		row.About = copy.TapesPacked(countItems(contents.Items))
+	case contents.Oldest != nil && contents.Newest != nil:
+		row.About = format.Period(*contents.Oldest, *contents.Newest, now)
+	}
+	return row
+}
+
+func newCopies(c copies) PillVM {
+	tone, note := ui.Muted, ""
+	switch c.missing {
+	case nothing:
+		if c.have > 1 {
+			tone = ui.Ok
+		}
+	case queued:
+		tone, note = ui.Warn, copy.TapesCopyQueued
+	case whenFull:
+		note = copy.TapesCopyWhenFull
+	case ownChain:
+		tone = ui.Warn
+	case noJob:
+		tone, note = ui.Bad, copy.TapesCopyNoJob
+	case noneBlank:
+		tone, note = ui.Bad, copy.TapesCopyNoTape
+	}
+	if c.unknown() {
+		return PillVM{copy.TapesNothing, ui.Muted}
+	}
+	return PillVM{copy.TapesCopies(strconv.Itoa(c.have), strconv.Itoa(max(c.wanted, c.have)), note), tone}
+}
+
+// The details.
+
+func newPanel(d data, id string, now time.Time) PanelVM {
+	vm := PanelVM{ID: sse.ID(panelID, id), Tape: id}
+	t, ok := d.tape(id)
+	if !ok {
+		vm.Tape, vm.Hint = "", copy.TapeChoose
+		if id != "" {
+			vm.Hint = copy.TapeUnknown(id)
+		}
+		return vm
+	}
+	contents := d.contents[id]
+	vm.Name, vm.Volume = splitName(t)
+	items := ""
+	if contents.Items > 0 {
+		items = countItems(contents.Items)
+	}
+	vm.Status = join(status(t).Text, format.Bytes(t.Usage.Used()), items, d.where(t))
+	if original := d.original(t); t.Copy > 1 && original != "" {
+		vm.CopyOf = append(vm.CopyOf, ui.Link{Label: copy.TapesCopyNumber(strconv.Itoa(t.Copy)) + " " + copy.TapesCopyOf(original), Href: show(original)})
+	}
+	if t.Replaces != "" {
+		vm.CopyOf = append(vm.CopyOf, ui.Link{Label: copy.TapesReplaces(t.Replaces), Href: show(t.Replaces)})
+	}
+
+	vm.Notices = newNotices(d, t, now)
+	vm.Facts = newFacts(d, t, now)
+	vm.Files = FilesVM{Name: t.Name}
+	if contents.CatalogAt != nil {
+		packs := ""
+		if contents.Packs > 0 {
+			packs = format.CountOf(contents.Packs, "pack", "packs")
+		}
+		tapes := countTapes(contents.CatalogTapes)
+		if contents.CatalogTapes > 1 {
+			tapes = "all " + tapes
+		}
+		vm.Files.Files = []FileVM{
+			{copy.TapeReadme, copy.TapeReadmeNote},
+			{copy.TapeManifest, copy.TapeManifestNote(format.CountOf(contents.Files, "file", "files"), items, packs)},
+			{copy.TapeCatalog, copy.TapeCatalogNote(tapes, format.Date(*contents.CatalogAt, now))},
+		}
+	}
+
+	vm.BrowseURL = routes.TapeFiles(id)
+	if counts(t) {
+		vm.Check = ui.Action{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + vm.ID, Size: ui.Size44}
+		vm.LabelURL, vm.LostURL = routes.TapeLabels(id), routes.TapeLost(id)
+	}
+	return vm
+}
+
+func show(tape string) string { return routes.TapesWith(routes.TapesView{Tape: tape}) }
+
+// newNotices says where the tape is if that matters now, and how its copies are.
+func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
+	if !counts(t) {
+		return []NoticeVM{newGone(t)}
+	}
+	if drive := d.drive(t.ID); drive != nil {
+		n := NoticeVM{Kind: ui.BoxInfo, Title: copy.TapeNowInDrive, Text: copy.TapeInDriveIdle}
+		if drive.Job != 0 {
+			n.Text, n.Links = copy.TapeInDriveWorks(number(drive.Job)), []ui.Link{{Label: copy.TapeSeeJob, Href: routes.Jobs()}}
+		}
+		all = append(all, n)
+	} else if trip := d.trip(t); trip != nil {
+		all = append(all, NoticeVM{
+			Kind: ui.BoxWarn, Title: copy.TapeOnTheWay(d.place(trip.From), d.place(trip.To)),
+			Text:  copy.TapeOnTheWayNote(format.Date(trip.Date, now), d.place(trip.To)),
+			Links: []ui.Link{{Label: copy.TapeSayArrived, Href: routes.Tape(t.ID)}},
+		})
+	}
+	if !d.copies(t).unknown() {
+		all = append(all, newCopiesNotice(d, t))
+	}
+	return all
+}
+
+// newGone has the same words as the page behind the code on the case.
+func newGone(t library.Tape) NoticeVM {
+	n := NoticeVM{Kind: ui.BoxInfo, Title: copy.TapeGoneTitle}
+	switch t.Condition {
+	case library.Lost:
+		n.Kind, n.Text = ui.BoxWarn, copy.CaseLost
+	case library.Damaged:
+		n.Kind, n.Text = ui.BoxWarn, copy.CaseDamaged
+	case library.Destroyed:
+		n.Text = copy.CaseDestroyed
+	case library.Replaced:
+		n.Text = copy.CaseReplaced(t.ReplacedBy)
+		if t.ReplacedBy != "" {
+			n.Links = []ui.Link{{Label: copy.TapeSeeNew, Href: show(t.ReplacedBy)}}
+		}
+	default: // library.Retired
+		n.Text = copy.CaseRetired
+	}
+	return n
+}
+
+func newCopiesNotice(d data, t library.Tape) NoticeVM {
+	c, has := d.collection(t.Collection), d.copies(t)
+	keeps, next := countCopies(has.wanted), strconv.Itoa(has.next.Number)
+	n := NoticeVM{Kind: ui.BoxRaised}
+	copyOf := func(label string) { n.Links = []ui.Link{{Label: label, Href: routes.TapeCopy(t.ID)}} }
+	switch has.missing {
+	case queued:
+		n.Title = copy.TapeCopyWaits(next)
+		place := d.away()
+		if i := has.next.Number - 2; i >= 0 && i < len(c.CopyPlaces) {
+			place = d.place(c.CopyPlaces[i])
+		}
+		n.Text = copy.TapeCopyWaitsNote(t.ID, has.next.Tape, place)
+		copyOf(copy.TapeCopyDetails)
+	case whenFull:
+		n.Title, n.Text = copy.TapeCopyLater(next), copy.TapeCopyLaterNote(c.Name, keeps)
+	case ownChain:
+		n.Title, n.Text = copy.TapeCopyChain(next), copy.TapeCopyChainNote(c.Name, keeps)
+	case noJob, noneBlank:
+		n.Kind, n.Title, n.Text = ui.BoxWarn, copy.TapeCopyMissing(next), copy.TapeCopyMissingNote(c.Name, keeps, has.missing == noneBlank)
+		copyOf(copy.TapeCopyMake)
+	default:
+		switch {
+		case has.have > max(has.wanted, 1):
+			n.Title = copy.TapeCopiesMore(countCopies(has.have))
+		case has.have > 1:
+			n.Title = copy.TapeCopiesComplete(countCopies(has.have))
+		default:
+			n.Title = copy.TapeOneCopy
+		}
+		if has.have > 1 {
+			var all []string
+			for _, one := range has.made {
+				all = append(all, copy.TapeCopyAt(one.Tape, d.place(one.Place)))
+			}
+			n.Text = strings.Join(all, ", ") + "."
+			return n
+		}
+		n.Links = []ui.Link{{Label: copy.TapeKeepTwo(c.Name), Href: routes.CollectionSettings(c.ID)}}
+		switch {
+		case c.Kind == collection.Snapshot:
+			n.Text = copy.TapeOneCopyChain(c.Name)
+		case !t.Full:
+			n.Text = copy.TapeOneCopyOpen(c.Name)
+		default:
+			n.Text = copy.TapeOneCopyNote(c.Name, d.away())
+			n.Links = append(n.Links, ui.Link{Label: copy.TapeCopyThis, Href: routes.TapeCopy(t.ID)})
+		}
+	}
+	return n
+}
+
+func newFacts(d data, t library.Tape, now time.Time) []FactVM {
+	c, contents := d.collection(t.Collection), d.contents[t.ID]
+	in := FactVM{Label: copy.TapeCollection, Link: ui.Link{Label: c.Name, Href: routes.CollectionSettings(c.ID)}}
+	for _, v := range c.Volumes {
+		if v.Number == t.Volume+1 && len(v.Copies) > 0 && v.Copies[0].State == library.CopyQueued {
+			in.Text = copy.TapeNext(volumeName(v.Number), v.Copies[0].Tape)
+		}
+	}
+	check := FactVM{Label: copy.TapeLastCheck, Text: copy.TapeNeverRead}
+	if t.CheckedAt != nil {
+		items := ""
+		if n := contents.Items; n > 0 {
+			items = copy.TapeItemsOfItems(format.Count(n), countItems(n))
+		} else if n := contents.Files; n > 0 {
+			items = copy.TapeItemsOfItems(format.Count(n), format.CountOf(n, "file", "files"))
+		}
+		check.Text = copy.TapeChecked(format.Date(*t.CheckedAt, now), items, t.WrittenAt != nil && t.CheckedAt.Equal(*t.WrittenAt))
+	}
+	if t.State == library.StateCheckDue && t.NextCheckAt != nil {
+		check.Text += ". " + copy.TapeCheckDue(format.Date(*t.NextCheckAt, now))
+	}
+	code := FactVM{Label: copy.TapeBarcode, Code: t.Barcode}
+	if contents.Loads > 0 {
+		code.Text = format.CountOf(contents.Loads, "load", "loads")
+	}
+	facts := []FactVM{in, check, code}
+	if t.Note != "" {
+		facts = append(facts, FactVM{Label: copy.TapeNote, Text: t.Note})
+	}
+	return facts
+}
+
+// The form.
+
+func newEdit(d data, t library.Tape) EditVM {
+	vm := EditVM{ID: sse.ID(editID, t.ID), URL: routes.Tape(t.ID), Version: number(t.Version), Note: t.Note}
+	switch {
+	case t.Condition == library.Lost:
+		vm.PlaceNote = copy.TapeEditGone
+	case t.Condition == library.Destroyed:
+		vm.PlaceNote = copy.TapeEditDestroyed
+	case d.drive(t.ID) != nil:
+		vm.PlaceNote = copy.TapeEditInDrive
+	default:
+		for _, p := range d.places {
+			vm.Places = append(vm.Places, OptionVM{Value: p.ID, Label: p.Name, Selected: p.ID == t.Place})
+		}
+	}
+	return vm
+}

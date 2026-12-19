@@ -16,6 +16,12 @@ var tapesBuilders = map[string]builder{
 
 	"TapeArrive": {"POST", routes.TapeArrive("a b/c"), "POST /tapes/{id}/arrive"},
 
+	"TapesWith": {"GET", routes.TapesWith(routes.TapesView{Tape: "a b/c", Text: "x & y", Collection: "é", Place: "#", State: "="}), "GET /tapes"},
+
+	"TapeLabels": {"GET", routes.TapeLabels("a b/c"), "GET /labels"},
+
+	"BlankTapes": {"PUT", routes.BlankTapes(), "PUT /inventory/blank-tapes"},
+
 	"TapeCopy": {"GET", routes.TapeCopy("a b/c"), "GET /tapes/{id}/copy"},
 
 	"TapeCheck": {"POST", routes.TapeCheck("a b/c"), "POST /tapes/{id}/check"},

@@ -1,0 +1,155 @@
+package tapecopy
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page is the whole page. Everything on it that changes is a fragment.
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@vm.Head
+		@vm.Job
+		@vm.Plan
+	}
+}
+
+// Head is the top of the page. A tape can become full while somebody looks at it.
+templ Head(vm HeadVM) {
+	<div id={ vm.ID }>
+		@ui.Header(vm.HeaderProps)
+	</div>
+}
+
+// Job says which job makes the copy, or asks whether one should.
+templ Job(vm JobVM) {
+	<section id={ vm.ID } aria-label={ copy.CopyTo } hidden?={ vm.Hidden }>
+		if !vm.Hidden {
+			@ui.Box(ui.BoxProps{Kind: vm.Kind}) {
+				<div class="copy-job">
+					@ui.Pill(vm.Pill, vm.Tone)
+					<p class="grow" role="status">
+						{ vm.Text }
+						if vm.Link.Href != "" {
+							<a href={ vm.Link.Href }>{ vm.Link.Label }</a>
+						}
+					</p>
+					<div class="row">
+						for _, a := range vm.Actions {
+							@ui.ActionBtn(a)
+						}
+					</div>
+				</div>
+			}
+		}
+	</section>
+}
+
+// Plan is what happens, or why nothing can.
+templ Plan(vm PlanVM) {
+	<div id={ vm.ID } class="stack">
+		if vm.Block.Title != "" {
+			@ui.Box(ui.BoxProps{}) {
+				@ui.H2(vm.Block.Title, "")
+				<p class="soft">{ vm.Block.Text }</p>
+				<div class="row">
+					for _, l := range vm.Block.Links {
+						@ui.Btn(ui.BtnProps{Label: l.Label, Href: l.Href})
+					}
+				</div>
+			}
+		} else {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				<div class="copy-way">
+					@tape(vm.From, ui.BoxInset)
+					<svg class="icon muted" width="40" height="24" viewBox="0 0 40 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+						<path d="M2 12h34M28 4l8 8-8 8"></path>
+					</svg>
+					@tape(vm.To, ui.BoxDashed)
+					if vm.PlaceNote != "" {
+						<p class="caption">{ vm.PlaceNote } <a href={ vm.PlaceURL }>{ copy.CopyChange }</a></p>
+					}
+				</div>
+			}
+			@ui.Two(ui.Ratio31) {
+				<div>
+					@steps(vm.Steps)
+				</div>
+				<aside>
+					@blank(vm.Blank)
+					@staging(vm.Staging)
+					@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+						@ui.H2(copy.CopyWhy, "")
+						<p class="small">{ vm.Why }</p>
+						<p class="caption">{ copy.CopyWhyChain }</p>
+					}
+				</aside>
+			}
+		}
+	</div>
+}
+
+templ tape(vm TapeVM, kind ui.BoxKind) {
+	@ui.Box(ui.BoxProps{Kind: kind}) {
+		<div>
+			<div class="hint">{ vm.Label }</div>
+			<p class="copy-tape">
+				<b>{ vm.Name }</b>
+				if vm.Copy != "" {
+					<span class="muted">{ vm.Copy }</span>
+				}
+			</p>
+			<p class={ "small", templ.KV("text-warn", vm.Away) }>
+				if vm.New != "" {
+					{ vm.New }
+				}
+				<code>{ vm.Number }</code> · { vm.Where }
+			</p>
+		</div>
+	}
+}
+
+templ steps(vm StepsVM) {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(vm.Title, vm.Note)
+		@ui.StepList(true) {
+			for _, s := range vm.Steps {
+				@ui.Step(s.StepProps) {
+					if len(s.Parts) == 0 {
+						{ s.Text }
+					}
+					for _, p := range s.Parts {
+						<span>{ p.Text } <a href={ p.Link.Href }>{ p.Link.Label }</a>. </span>
+					}
+				}
+			}
+		}
+	}
+}
+
+templ blank(vm BlankVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.CopyBlank, "")
+		<p class="small">{ vm.Shelf }</p>
+		if vm.Buy != "" {
+			<p class="small text-warn">{ vm.Buy }</p>
+		}
+		<p class="small">{ vm.Safe }</p>
+	}
+}
+
+templ staging(vm StagingVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.CopyStaging, "")
+		if vm.Dir != "" {
+			<code>{ vm.Dir }</code>
+			@ui.Bar(vm.Pct, copy.CopyStagingUsed, ui.FillGrey)
+			<p class="hint">{ vm.Room }</p>
+			if vm.Short != "" {
+				<p class="small text-warn">{ vm.Short }</p>
+			}
+		}
+		<p class="small">{ vm.Note }</p>
+	}
+}

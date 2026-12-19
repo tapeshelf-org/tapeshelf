@@ -381,3 +381,103 @@ func TestMistakes(t *testing.T) {
 		}
 	})
 }
+
+func TestID(t *testing.T) {
+	for arg, want := range map[string]string{
+		"": "tapes-one", "T007": "tapes-one-T007", "a b/c": "tapes-one-_YSBiL2M", "_": "tapes-one-_Xw", "T-1": "tapes-one-_VC0x",
+	} {
+		id := ID("tapes-one", arg)
+		if id != want {
+			t.Errorf("%q becomes %s, want %s", arg, id, want)
+		}
+		if got, ok := argument("tapes-one", id); got != arg || !ok {
+			t.Errorf("%s is for %q, %t, want %q", id, got, ok, arg)
+		}
+	}
+	for _, id := range []string{"tapes-one-", "tapes-one-T-1", "tapes-one-_VDAwNw", "tapes-one-_%", "tapes-one--T007"} {
+		if arg, ok := argument("tapes-one", id); ok {
+			t.Errorf("%s is for %q, but no fragment has this name", id, arg)
+		}
+	}
+}
+
+// TestArguments uses a fragment with an argument in the four ways.
+func TestArguments(t *testing.T) {
+	s := newSite(t)
+	show := func(name string) LoadFor {
+		return func(_ context.Context, arg string) (templ.Component, error) {
+			return templ.Raw(fmt.Sprintf(`<p id="%s">%s has %s</p>`, ID(name, arg), name, arg)), nil
+		}
+	}
+	s.AddFor("tapes-one", access.Read, show("tapes-one"), events.TapeUpdated{})
+	s.AddFor("tapes-one-more", access.Read, show("tapes-one-more"), events.TapeUpdated{})
+	const t7, all, more = `<p id="tapes-one-T007">tapes-one has T007</p>`, `<p id="tapes-one">tapes-one has </p>`, `<p id="tapes-one-more-T007">tapes-one-more has T007</p>`
+
+	ask(reader, func(_ http.ResponseWriter, r *http.Request) {
+		page := s.Page(r)
+		if got, want := text(t, page.Fragment("tapes-one-T007")), t7+`<div id="tapes-one-T007-error" class="error action-error" role="alert"></div>`; got != want {
+			t.Errorf("the page has %s, want %s", got, want)
+		}
+		if got, want := page.Shell("Tapes", layout.Tapes).Stream.URL, "/events?show=tapes-one-T007,shell-job-badge"; got != want {
+			t.Errorf("the stream is %s, want %s", got, want)
+		}
+	})
+	for id, want := range map[string]string{"tapes-one-T007": t7, "tapes-one": all, "tapes-one-more-T007": more} {
+		if got := s.get(reader, id); got.Code != 200 || got.Body.String() != want {
+			t.Errorf("GET %s answers with %d %s, want %s", id, got.Code, got.Body, want)
+		}
+	}
+	for _, id := range []string{"tapes-one-_VDAwNw", "tapes", "", "tapes-list-T007"} {
+		if got := s.get(reader, id); got.Code != 404 {
+			t.Errorf("GET %s answers with %d %s", id, got.Code, got.Body)
+		}
+	}
+	stream := s.stream(reader, "tapes-one-T007", "tapes-one-T007", "tapes-one")
+	s.bus.Publish(events.TapeUpdated{Tape: "T007"})
+	if got, want := s.next(stream), message(s.bus.LastID(), partialOf("tapes-one-T007", t7), partialOf("tapes-one", all)); got != want {
+		t.Errorf("the stream has\n%s, want\n%s", got, want)
+	}
+}
+
+// Nobody can make a stream load any number of fragments.
+func TestTooManyArguments(t *testing.T) {
+	s := newSite(t)
+	s.AddFor("tapes-one", access.Read, func(_ context.Context, arg string) (templ.Component, error) {
+		return templ.Raw(`<p id="` + ID("tapes-one", arg) + `"></p>`), nil
+	}, events.TapeUpdated{})
+	var ids []string
+	for n := range 3 * maxShown {
+		ids = append(ids, ID("tapes-one", fmt.Sprint(n)))
+	}
+	stream := s.stream(reader, ids...)
+	s.bus.Publish(events.TapeUpdated{Tape: "T007"})
+	if n := strings.Count(s.next(stream), "<hx-partial"); n != maxShown {
+		t.Errorf("the stream has %d fragments, want %d", n, maxShown)
+	}
+}
+
+// An action answers with the fragment that the page with the button replaces.
+func TestAnswerForAnotherPage(t *testing.T) {
+	s := newSite(t)
+	for _, tt := range []struct {
+		caller access.Caller
+		target string
+		err    error
+		status int
+		want   string
+	}{
+		{accesstest.Owner, "p#tapes-secret", nil, 200, `<p id="tapes-secret">`},
+		{accesstest.Owner, "p#tapes-secret", fault.New(fault.Conflict, "No."), 409, `hx-target="#tapes-secret-error"`},
+		{accesstest.Owner, "p#tapes-unknown", nil, 200, `<p id="tapes-list">`},
+		{accesstest.Owner, "main", nil, 200, `<p id="tapes-list">`},
+		{reader, "p#tapes-secret", nil, 403, `id="tapes-secret"`},
+	} {
+		got := ask(tt.caller, func(w http.ResponseWriter, r *http.Request) {
+			r.Header.Set("HX-Target", tt.target)
+			s.Answer(w, r, "tapes-list", tt.err)
+		})
+		if body := got.Body.String(); got.Code != tt.status || !strings.Contains(body, tt.want) || tt.caller == reader && strings.Contains(body, "ts_1") {
+			t.Errorf("for %s: %d %s, want %d with %s", tt.target, got.Code, body, tt.status, tt.want)
+		}
+	}
+}

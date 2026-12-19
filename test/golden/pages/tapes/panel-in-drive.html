@@ -1,0 +1,69 @@
+<section id="tapes-panel-T008" aria-label="Details of the tape">
+  <div class="box box--strong">
+    <div>
+      <div class="tapes-head">
+        <h2>
+          <b>PS5</b>
+          &#32;Vol. 3
+        </h2>
+        <code>T008</code>
+      </div>
+      <p class="caption" role="status">Open · 1.15 TB · 34 items · in the drive</p>
+    </div>
+    <div class="box box--info">
+      <h3>In the drive now</h3>
+      <p class="small">Job #57 uses it, so leave it there.</p>
+      <div class="row">
+        <a class="btn btn--solid" href="/jobs">See the job</a>
+      </div>
+    </div>
+    <div class="box box--raised">
+      <h3>Copy 2 comes when this volume is full</h3>
+      <p class="small">PS5 keeps 2 copies. A tape is copied as a whole, when nothing is added to it any more.</p>
+    </div>&#32;
+    <dl class="kv">
+      <dt>Collection</dt>
+      <dd>
+        <a href="/collections/ps5/settings">PS5</a>&#32;
+      </dd>
+      <dt>Last check</dt>
+      <dd>&#32;not read back yet</dd>
+      <dt>Barcode</dt>
+      <dd>
+        <code>T00008L5</code>
+        &#32;· 14 loads
+      </dd>
+    </dl>
+    <div class="box box--inset">
+      <div class="tapes-head">
+        <h3>Readable without tapeshelf</h3>
+        <code>/_tapeshelf/</code>
+      </div>
+      <ul class="tapes-files">
+        <li>
+          <code>README.txt</code>
+          &#32;what this is, how to get files back
+        </li>
+        <li>
+          <code>manifest.csv.zst</code>
+          &#32;2,218 files in 34 items, with sha256
+        </li>
+        <li>
+          <code>catalog.db.zst</code>
+          &#32;all 11 tapes, as of Dec 18
+        </li>
+      </ul>
+      <p class="hint">
+        Kept in the tape&#39;s small index area, so it reads in seconds. The cartridge chip also says&#32;
+        <span class="soft">PS5 Vol. 3</span>
+        .
+      </p>
+    </div>
+    <div class="row">
+      <a class="btn btn--44" href="/tapes/T008/files">Browse files</a>
+      <button type="button" id="tapes-panel-T008:post:/tapes/T008/check" class="btn btn--44" hx-action="/tapes/T008/check" hx-method="post" hx-target="#tapes-panel-T008" hx-swap="outerMorph" hx-sync="drop" aria-label="Check now, T008">Check now</button>
+      <a class="btn btn--44" href="/labels?select=tapes&amp;tapes=T008">Print label</a>
+    </div>
+    <a class="small" href="/tapes/T008/lost">Mark as lost or damaged…</a>
+  </div>
+</section>
