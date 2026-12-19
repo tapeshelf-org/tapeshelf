@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Setup: drive</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 36px 24px 56px; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 1080px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<div style="display: flex; align-items: center; gap: 10px; flex: 1 1 200px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px">tapeshelf</span><span style="color: #9AA3AF">· setup</span>
+</div>
+<ol aria-label="Setup steps" style="margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px">
+<li aria-current="step" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; background: #3A2A14; color: #FFE6C2; font-size: 13px; font-weight: 600">1 · Drive</li>
+<li style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid #2E3542; color: #8D96A3; font-size: 13px">2 · Storage</li>
+<li style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid #2E3542; color: #8D96A3; font-size: 13px">3 · Your data</li>
+<li style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid #2E3542; color: #8D96A3; font-size: 13px">4 · Plan</li>
+<li style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid #2E3542; color: #8D96A3; font-size: 13px">5 · First tape</li>
+</ol>
+</div>
+<div>
+<h1 style="margin: 0; font-size: 32px; font-weight: 600; letter-spacing: -0.01em">Let's check your tape drive</h1>
+<p style="margin: 6px 0 0; color: #AEB6C2; font-size: 15px">tapeshelf found one drive. Nothing below writes to it until you say so.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 12px; border: 1px solid #262C36; background: #13161C">
+<span style="flex: none; width: 28px; height: 28px; border-radius: 14px; background: #14301F; color: #7FE0AE; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7l3 3 5-6"/></svg></span>
+<div style="flex: 1"><div style="font-weight: 600">HP Ultrium 3000 · LTO-5</div><div style="color: #9AA3AF; font-size: 13px">External SAS drive on <span style="font-family: 'JetBrains Mono', monospace">/dev/nst0</span> through an LSI 9207-8e card · firmware Z51U</div></div>
+</div>
+<div style="display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 12px; border: 1px solid #262C36; background: #13161C">
+<span style="flex: none; width: 28px; height: 28px; border-radius: 14px; background: #14301F; color: #7FE0AE; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7l3 3 5-6"/></svg></span>
+<div style="flex: 1"><div style="font-weight: 600">LTFS is installed</div><div style="color: #9AA3AF; font-size: 13px">ltfs 2.4.5. Tapes are formatted so any computer with an LTO-5 or newer drive can open them like a USB disk, without tapeshelf.</div></div>
+</div>
+<div style="display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 12px; border: 1px solid #262C36; background: #13161C">
+<span style="flex: none; width: 28px; height: 28px; border-radius: 14px; background: #14301F; color: #7FE0AE; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7l3 3 5-6"/></svg></span>
+<div style="flex: 1"><div style="font-weight: 600">Drive looks healthy</div><div style="color: #9AA3AF; font-size: 13px">1,284 head hours, no errors in the drive's own log. Used drives often have many more hours; this one is fine.</div></div>
+</div>
+<div style="display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 12px; border: 1px solid #39414E; background: #13161C">
+<span style="flex: none; width: 28px; height: 28px; border-radius: 14px; background: #172638; color: #9CC3FF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px">i</span>
+<div style="flex: 1"><div style="font-weight: 600">Keep a cleaning tape nearby</div><div style="color: #9AA3AF; font-size: 13px">The drive tells you when it needs cleaning. Don't clean it more often than that: it wears the head.</div></div>
+</div>
+<a href="RebuildCatalog.html" style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 18px; border-radius: 12px; border: 1px solid #22324D; background: #121B28; color: #E7EAEE">
+<div style="flex: 1 1 300px"><div style="font-weight: 600">Already have tapes from tapeshelf?</div><div style="color: #AEB6C2; font-size: 13px">If you lost the catalog, rebuild it from the tapes instead of starting over. Each tape carries a copy.</div></div>
+<span style="color: #9CC3FF; font-weight: 600">Rebuild catalog →</span>
+</a>
+<div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 18px; border-radius: 12px; border: 1px dashed #4A5566">
+<div style="flex: 1 1 300px"><div style="font-weight: 600">Optional: test write</div><div style="color: #9AA3AF; font-size: 13px">Insert a blank tape. tapeshelf writes 2 GB, reads it back, then erases it. About 5 minutes.</div></div>
+<button type="button" style="height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; background: #1C212A; color: #E7EAEE; font: inherit; font-weight: 500">Run test</button>
+</div>
+</section>
+<aside style="flex: 1 1 320px; box-sizing: border-box; padding: 20px; border-radius: 12px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">What this drive can do</h2>
+<dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; font-size: 13px">
+<dt style="color: #9AA3AF">Writes</dt><dd style="margin: 0">LTO-5 tapes · 1.5 TB each</dd>
+<dt style="color: #9AA3AF">Reads</dt><dd style="margin: 0">LTO-3, LTO-4, LTO-5</dd>
+<dt style="color: #9AA3AF">Speed</dt><dd style="margin: 0">up to 140 MB/s · about 3 h per full tape</dd>
+</dl>
+<p style="margin: 0; color: #AEB6C2; font-size: 13px">Buy LTO-5 tapes labelled 1.5 TB. The "3 TB" on the box assumes compression; files that are already compressed don’t shrink.</p>
+<p style="margin: 0; color: #8D96A3; font-size: 13px">Store tapes standing up, in their cases, somewhere cool and dry.</p>
+</aside>
+</div>
+<div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 8px; border-top: 1px solid #262C36">
+<a href="SetupStorage.html" style="display: inline-flex; align-items: center; height: 48px; padding: 0 24px; border-radius: 8px; background: #F5A54A; color: #1A1205; font-weight: 600; font-size: 15px">Next: storage</a>
+</div>
+
+</div>
+</div>
+</body>
+</html>

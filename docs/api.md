@@ -1,0 +1,424 @@
+# tapeshelf API v1
+
+API v1 covers every button in the 35 mockups. HTML action routes are the same paths without the `/api/v1` prefix and call the same `app` method. The one URL already shown in a mockup (`POST /api/v1/collections/ps5/archive` on Settings › Access & API) is kept.
+
+## Conventions
+
+| Topic | Decision |
+| --- | --- |
+| Base path | `/api/v1`; HTML actions = the same paths without the prefix |
+| UI auth | `Remote-User` header, accepted only from `TAPESHELF_TRUSTED_PROXY`; grants all scopes |
+| Script auth | `Authorization: Bearer ts_…`; tokens skip the proxy and carry scopes |
+| Scopes | `read` (all GETs and the event stream) ⊂ `queue` (jobs, eject, answering problems) ⊂ `manage` (collections, tapes, places, trips, labels, plan) ⊂ `admin` (settings, tokens, catalog recovery, setup, drive roles, migration replace) |
+| JSON naming | `snake_case`; unknown request fields → 400 |
+| Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings (formatting belongs to `web/format`) |
+| Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end; only file, photo, search and job-history lists paginate |
+| Errors | `{"error": {"code", "message", "details", "request_id"}}` with stable machine codes |
+| Idempotency | `Idempotency-Key` header on any POST; the first response is replayed for 24 h |
+| Long actions | `202` with a `Job`; `?dry_run=true` returns the plan (tapes needed, sizes, estimates) without queueing |
+| Concurrency | editable resources carry `version`; PATCH with a stale `version` → `409 conflict` |
+
+### IDs
+
+| Resource | ID | Example |
+| --- | --- | --- |
+| Tape | its number, assigned at first write, never reused | `T007` |
+| Collection | slug fixed at creation; the display name may change | `retro-games` |
+| Volume | collection + number | `/collections/ps5/volumes/3` |
+| Job, trip, problem, item, file | integer | `57` |
+| Drive | serial number | `HU10427XJK` |
+| Place | slug | `family-house` |
+| Token | short random string | `tok_8fk2` |
+
+**Creating jobs.** `POST /jobs` with a `kind` is the single primitive. Buttons tied to one resource use fixed shortcuts (`POST /collections/{id}/archive`, `POST /tapes/{id}/check`, …); a shortcut is `POST /jobs` with `kind` and target filled in, and both call `app.QueueJob(spec)`. Restore spans tapes and collections, so it exists only on `POST /jobs`.
+
+### Event stream
+
+`GET /api/v1/events` (SSE, scope `read`, supports `Last-Event-ID`). Each event's `data` is the full current resource, so clients never patch. (The web UI has its own HTML stream at `GET /events`; see the implementation plan.)
+
+| Event | Data |
+| --- | --- |
+| `job.updated` | `Job` (state or step change) |
+| `job.progress` | `Job` (at most once a second while running) |
+| `queue.changed` | ordered list of job IDs |
+| `drive.updated` | `Drive` (tape in or out, TapeAlert, new drive found) |
+| `tape.updated` | `Tape` |
+| `collection.updated` | `Collection` |
+| `scan.progress`, `scan.done` | `ScanStatus` |
+| `problem.opened`, `problem.resolved` | `Problem` |
+| `trip.updated` | `Trip` |
+| `catalog.backed_up` | `CatalogStatus` |
+| `setup.updated` | `SetupState` |
+
+## Resource model
+
+Go structs; JSON field names are `snake_case`. Secrets (SMTP password, ntfy token) are never returned and can only be set through `…_FILE` variables.
+
+```go
+type Collection struct {
+    ID, Name   string
+    Kind       string     // "archive" | "snapshot" | "photos"
+    State      string     // "active" | "later" | "stopped"
+    Version    int
+    Folders    []Folder   // {id, path, size_bytes, mount_kind}
+    Copies     int        // 1..3
+    CopyPlaces []string   // place IDs for copy 2, 3
+    LabelName  string
+    Archive  *ArchiveSettings  // archive and photos
+    Snapshot *SnapshotSettings // snapshot only
+    Photos   *PhotoSettings    // photos only
+    Stats    CollectionStats   // on_tape_bytes, waiting_bytes, items, files, volumes
+}
+type ArchiveSettings struct {
+    ItemDepth          int   // 1..3; .tapeshelf-item markers always win
+    PackBelowBytes     int64 // 0 = off
+    PackMaxBytes       int64
+    StartVolumeAtBytes int64 // 0 = any amount
+    KeepOpenAboveBytes int64
+    FillGaps           bool
+}
+type SnapshotSettings struct {
+    EveryMonths int    // 1 | 3 | 6
+    Mode        string // "incremental" | "full"
+    PreCommand  string
+    NextAt      time.Time
+}
+type PhotoSettings struct {
+    PreviewPx int    // 96 | 160 | 256 | 400
+    KeepLocal string // "all" | "10y" | "5y" | "1y" | "none"
+    SaveGPS   bool
+}
+
+type Volume struct {
+    Collection string; Number int
+    State      string // "planned" | "open" | "closed" | "replaced"
+    UsedBytes, CapacityBytes int64
+    Copies     []Copy
+}
+type Copy struct { Number int; Tape string; Place string; State string } // planned|queued|written|lost
+type Tape struct {
+    ID, Barcode, Generation string // "T007", "T00007L5", "lto5"
+    Collection string; Volume, CopyNumber int
+    State string // open|full|check_due|lost|damaged|destroyed|replaced|retired
+    Place string
+    UsedBytes, CapacityBytes int64
+    WrittenAt, LastCheckAt, NextCheckAt *time.Time
+    LabelPrinted bool; ReplacedBy string; Note string
+}
+type Place struct { ID, Name string; HasDrive bool; DistanceKm *int; Tapes int }
+type Trip struct {
+    ID int; From, To string; Date string // date only
+    State string // "planned" | "packed" | "arrived"
+    Tapes []TripTape // {tape, ready, arrived_at}
+}
+
+type Item struct { ID int; Collection, Path string; SizeBytes int64; Files int; Volume *int; Status string }
+type File struct {
+    ID int; Collection string; ItemID int; Path string
+    SizeBytes int64; ModifiedAt time.Time; SHA256 string
+    NASStatus  string // "present" | "deleted" | "moved"
+    TapeStatus string // "on_tape" | "queued" | "waiting" | "only_copy" | "lost"
+    Versions []FileVersion
+    Meta *FileMeta // owner, mode, mime, xattrs, taken_at, camera, duration_seconds, gps
+}
+type FileVersion struct { N int; WrittenAt time.Time; Job int; SHA256 string; SizeBytes int64; Locations []Location }
+type Location struct { Tape string; Pack string; Offset int64; Partition string; StartBlock int64 }
+type Snapshot struct { ID int; Collection string; Tape string; TakenAt time.Time; Kind string; SizeBytes int64; Files int }
+type Preview struct { FileID int; Px int; URL string; Available string } // "local" | "on_tape"
+
+type Job struct {
+    ID int; Kind string // write|snapshot|copy|check|restore|rebuild|migrate|load_previews|catalog_rebuild|drive_test|clean
+    Title string; Collection string; Tapes []string; Drive string
+    State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
+    Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, snoozed_until}
+    Position int; AddedBy string; Automatic bool
+    Steps    []JobStep // {name: plan|format|write|verify|finalize, state, started_at, finished_at, detail}
+    Progress *Progress // {done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total}
+    Problem *int; CreatedAt time.Time; StartedAt, FinishedAt, ScheduledAt *time.Time
+}
+type Drive struct {
+    ID, Vendor, Model, Generation, Device, Firmware string
+    Role   string // "all" | "new_volumes" | "read_only"
+    State  string // "new" | "idle" | "busy" | "needs_cleaning" | "gone"
+    Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign}
+    Job *int; TapeAlerts []string
+    PowerOnHours, Loads int; LastCleanedAt *time.Time
+}
+type Problem struct {
+    ID int; Kind string // power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty
+    Job *int; Tape string; Message string
+    Actions []string // the verbs accepted by /problems/{id}/resolve
+    OpenedAt time.Time; ResolvedAt *time.Time
+}
+
+type Setting[T any] struct { Value T; Source string; EnvVar string } // source: "env" | "ui" | "default"
+type Settings struct {
+    Access    struct{ TrustedProxy, UserHeader Setting[string]; ProxyOnly Setting[bool] }
+    Notify    NotificationSettings
+    Numbering struct{ Prefix Setting[string]; Digits Setting[int]; CopyScheme Setting[string] } // "plus_100" | "next_free"
+    Catalog   struct{ BackupDir Setting[string]; BackupKeep Setting[int]; KeepOwner, KeepMime, KeepXattrs Setting[bool] }
+    Checks    struct{ EveryMonths Setting[int] }
+}
+type NotificationSettings struct {
+    NtfyURL, SMTPURL, MailTo Setting[string]; ExtraURLs Setting[[]string]
+    QuietFrom, QuietTo Setting[string] // "23:00"
+    Rules []NotifyRule                 // {event, phone, email, min_job_seconds}
+    WeeklySummary Setting[bool]
+}
+type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastUsedAt *time.Time; Secret string } // secret only on create
+
+type LabelLayout struct {
+    Kind string; WidthMM, HeightMM float64; Columns, Rows int
+    TopMM, LeftMM, GapXMM, GapYMM, ShiftXMM, ShiftYMM float64; Barcode bool; NextFree int
+}
+type LabelSheet struct { Layout LabelLayout; Cells []LabelCell } // {index, state: used|now|free, tape, lines}
+type Plan struct { Order []PlanRow; Later []string; TapesNeeded, BlankTapes int; TotalBytes int64; WriteSeconds int }
+type PlanRow struct { Collection string; SizeBytes int64; FirstTape, LastTape int }
+```
+
+## Endpoints
+
+Scope: R = read, Q = queue, M = manage, A = admin. "→ Job" means `202` with a `Job`. The last column names the mockup button that calls it.
+
+### Setup
+
+| Method and path | Purpose | Body → response | Scope | Screen · button |
+| --- | --- | --- | --- | --- |
+| GET `/setup` | wizard state | → `SetupState{step, done, checklist}` | R | all Setup screens |
+| POST `/drives/{id}/test` | drive self-test | → Job | A | SetupDrive · Run test |
+| GET `/storage/mounts` | mounts, kind, speed | → `[]Mount` | R | SetupStorage |
+| POST `/storage/mounts/check` | re-probe mounts | → `[]Mount` | A | SetupStorage · Check again |
+| GET `/storage/tree?path=` | browse `/storage` | → `[]TreeNode` | R | SetupAddFolder |
+| GET `/scan`, POST `/scan` | scan status; start a scan | → `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
+| GET `/setup/suggestions` | suggested collections | → `[]Suggestion` | R | SetupSources |
+| POST `/setup/suggestions/{id}/accept`, DELETE same | accept, or undo | → `Collection` | A | SetupSources · Add, Undo |
+| PUT `/storage/exclusions` | folders left out on purpose | `{paths}` | M | SetupSources, Collections · Leave out |
+| GET `/plan` | first-archive plan | → `Plan` | R | SetupPlan, FirstDay |
+| PUT `/plan` | order and "Later" | `{order: [ids], later: [ids]}` → `Plan` | M | SetupPlan · drag, ↑ ↓, Later; FirstDay · Change the order |
+| POST `/plan/reset` | back to the suggested order | → `Plan` | M | SetupPlan · Reset to our order |
+| POST `/setup/complete` | end setup | `{start_first_tape: bool}` → `{job?}` | A | SetupFirstTape · Start writing tape 1, Skip |
+| POST `/setup/checklist/hide` | hide the first-day card | none | M | FirstDay · Hide this |
+
+### Overview and changes
+
+| Method and path | Purpose | Response | Scope | Screen |
+| --- | --- | --- | --- | --- |
+| GET `/overview` | tiles, per-collection rows, advice | `Overview` | R | Home, HomeDrive, FirstDay |
+| GET `/changes` | new, moved, deleted, unassigned since the last scan | `Changes` | R | Changes |
+| GET `/exposure` | bytes with every copy in one place | `Exposure` | R | Home, Transfers |
+
+### Collections
+
+| Method and path | Purpose | Body → response | Scope | Screen · button |
+| --- | --- | --- | --- | --- |
+| GET `/collections` | list | → `[]Collection` | R | Collections, Home |
+| POST `/collections` | create | `Collection` without ID | M | NewCollection · Create; SetupSources · + New collection |
+| GET `/collections/{id}` | one, with volumes | → `Collection` | R | CollectionEdit, Snapshots |
+| PATCH `/collections/{id}` | settings, copies, places, label name | partial + `version` | M | CollectionEdit · Save; TapeLost, Tapes · Keep 2 copies |
+| POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | settings → `PlanPreview` | R | CollectionEdit, SetupSources · Refresh |
+| POST `/collections/{id}/folders`, DELETE `…/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` | M | + Add folder, × |
+| POST `/collections/{id}/stop` | stop archiving; tapes remain | none | M | CollectionEdit · Stop archiving |
+| DELETE `/collections/{id}` | only when nothing is on tape | none | M | SetupSources · ⋯ |
+| POST `/collections/{id}/archive` | queue what is waiting | `{force: bool}` → Job | Q | Home, Collections · Start now anyway, Add to queue |
+| POST `/collections/{id}/snapshot` | snapshot now | → Job | Q | Home · Snapshot now; Snapshots · Take a snapshot now |
+| GET `/collections/{id}/volumes` | volumes and copies | → `[]Volume` | R | Collections, Home |
+| GET `/collections/{id}/snapshots` | snapshot chain | → `[]Snapshot` | R | Snapshots |
+
+### Items, files, search
+
+| Method and path | Purpose | Response | Scope | Screen |
+| --- | --- | --- | --- | --- |
+| GET `/collections/{id}/tree?path=` | folder nodes with counts | `[]TreeNode` | R | CollectionFiles |
+| GET `/collections/{id}/files?path=&status=&cursor=` | files and items in a folder | page of `File` | R | CollectionFiles · filters, Show next 50 |
+| GET `/tapes/{id}/files?path=&order=folder\|written&cursor=` | contents of one tape | page of `File` | R | TapeFiles |
+| GET `/files/{id}`, GET `/items/{id}` | versions and locations | `File`, `Item` | R | row detail |
+| GET `/search?q=&collection=&include_deleted=&cursor=` | catalog search | page of `File` | R | Restore · Search; Home · Find |
+
+### Photos and previews
+
+| Method and path | Purpose | Body → response | Scope | Screen · button |
+| --- | --- | --- | --- | --- |
+| GET `/collections/{id}/photos/months` | month buckets with counts and tape | → `[]MonthBucket` | R | PhotosBrowse · Jump to |
+| GET `/collections/{id}/photos?month=&tape=&q=&cursor=` | photos in a bucket | → page of `File` + `Preview` | R | PhotosBrowse · Show all |
+| GET `/previews/{file_id}?px=` | the image itself | → `image/jpeg` | R | grid |
+| POST `/collections/{id}/previews/load` | read older previews from tape | `{tape}` → Job | Q | Load from T003 |
+| DELETE `/collections/{id}/previews` | drop local previews | none | M | Delete this collection's previews |
+
+Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `photos` block).
+
+### Tapes
+
+| Method and path | Purpose | Body → response | Scope | Screen · button |
+| --- | --- | --- | --- | --- |
+| GET `/tapes`, GET `/tapes/{id}` | list, one | → `Tape` | R | TapesSimple |
+| PATCH `/tapes/{id}` | note, place | partial | M | TapesSimple, CopyTape · Change |
+| GET, PUT `/inventory/blank-tapes` | blank tapes on the shelf | `{count}` | M | TapesSimple · − +; Jobs · Change the count |
+| POST `/tapes/{id}/check` | read-back check | → Job | Q | Check now |
+| POST `/tapes/{id}/copy` | one extra copy | `{place}` → Job | Q | Copy just this tape |
+| GET `/tapes/{id}/recovery-plan` | where each file still exists | → `RecoveryPlan` | R | TapeLost, Rebuild |
+| POST `/tapes/{id}/lost` | mark lost, damaged or destroyed | `{reason, rebuild: bool}` → `{tape, job?}` | M | Mark lost and rebuild, Only mark as lost |
+| POST `/tapes/{id}/found` | undo "lost" | none | M | TapeLost |
+| POST `/tapes/{id}/rebuild` | rebuild the volume | `{wait_for_copy: bool}` → Job | Q | Rebuild now, Wait for T101; Problems · Rebuild the tape |
+| POST `/tapes/{id}/retire` | after migration | `{disposition: keep\|later\|discard}` | M | MigrateVerify · Mark later |
+
+### Places and trips
+
+| Method and path | Purpose | Body | Scope | Screen · button |
+| --- | --- | --- | --- | --- |
+| GET, POST `/places`; PATCH, DELETE `/places/{id}` | places (names only) | `{name, distance_km}` | R / M | Transfers · Add; SetupSources · + Add a place |
+| GET `/trips`, GET `/trips/next` | history, next trip | → `Trip` | R | Transfers |
+| PATCH `/trips/{id}` | from, to, date, tapes | partial | M | From, To, When |
+| POST `/trips/{id}/pack` | tapes left the house | none | M | Mark as packed |
+| POST `/trips/{id}/arrive` | confirm all, or some | `{tapes?}` | M | Confirm arrival |
+| POST `/tapes/{id}/arrive` | target of the case QR code | none | M | phone scan |
+
+### Labels
+
+| Method and path | Purpose | Body → response | Scope | Screen · button |
+| --- | --- | --- | --- | --- |
+| GET, PUT `/labels/layouts/{kind}` | sheet geometry; `cartridge` or `case` | `LabelLayout` | R / M | LabelsCol · size, margins, gaps, shift |
+| POST `/labels/sheet` | what would be printed where | `LabelRequest` → `[]LabelSheet` | R | live preview |
+| POST `/labels/pdf` | the PDF; marks tapes printed and advances "start at" | `LabelRequest` → `application/pdf` | M | PDF for 4 pairs, Print label(s) |
+| POST `/labels/test-print` | alignment sheet, records nothing | `{kind}` → PDF | R | Test print |
+
+`LabelRequest` = `{select: "unprinted" | "all" | "tapes" | "next_blank", tapes?, count?, kinds: ["cartridge","case"], start_at?}`.
+
+### Jobs and queue
+
+| Method and path | Purpose | Body → response | Scope | Screen · button |
+| --- | --- | --- | --- | --- |
+| GET `/jobs?state=&cursor=` | running, queue, history | → page of `Job` | R | JobsSimple |
+| GET `/jobs/{id}`, GET `/jobs/{id}/log` | detail, log lines | → `Job` | R | Details, Open job |
+| POST `/jobs` | create any job | `{kind, …}` → Job | Q | Restore · add to queue; Snapshots · Restore |
+| POST `/jobs/{id}/pause`, `/resume` | pause after the current file | → Job | Q | Pause after this file |
+| POST `/jobs/{id}/cancel` | cancel a running job | → Job | Q | Cancel job |
+| DELETE `/jobs/{id}` | remove a queued job | none | Q | Remove |
+| POST `/jobs/{id}/move` | reorder | `{to: "front" \| "up" \| "down"}` | Q | ↑ ↓, Move to the front |
+| POST `/jobs/{id}/run-now` | start a scheduled job early | → Job | Q | Run now |
+| POST `/jobs/{id}/skip` | leave it waiting, run the next | → Job | Q | InsertTape · Skip, run the next job |
+| POST `/jobs/{id}/snooze` | delay the reminder | `{seconds}` | Q | Remind me in 1 h |
+
+### Drives and migration
+
+| Method and path | Purpose | Body → response | Scope | Screen · button |
+| --- | --- | --- | --- | --- |
+| GET `/drives`, GET `/drives/{id}` | drives with health | → `Drive` | R | Drives, SetupDrive |
+| PATCH `/drives/{id}` | role | `{role}` | A | Drives · Role |
+| POST `/drives/{id}/eject` | eject | none | Q | InsertTape · Eject now |
+| POST `/drives/{id}/clean` | wait for a cleaning cartridge | → Job | Q | Problems · Clean the drive first |
+| POST `/drives/{id}/adopt` | accept a new drive | `{mode: "add" \| "replace"}` | A | HomeDrive · It replaces the old drive |
+| POST `/drives/{id}/dismiss` | hide the banner | none | A | HomeDrive · Later |
+| POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R | DriveChange, HomeDrive · See what changes |
+| POST `/migration/apply` | apply per-collection choices | same body | A | DriveChange · Apply plan |
+| POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q | MigratePlan · Start with PS5 |
+| POST `/jobs/{id}/replace` | swap verified new tapes into the library | → `[]Tape` | A | MigrateVerify · Replace in library |
+
+### Problems
+
+| Method and path | Purpose | Body | Scope | Screen · button |
+| --- | --- | --- | --- | --- |
+| GET `/problems?open=true`, GET `/problems/{id}` | list, one | → `Problem` | R | Problems |
+| POST `/problems/{id}/resolve` | answer it | `{action}`, one of the problem's `actions`: `continue`, `retry`, `finish_without`, `use_blank_tape`, `check_again`, `later` | Q | Continue, Try now, Finish without them, Insert a blank tape, Check again, Later |
+
+Erasing a tape that holds foreign data has no endpoint of its own: the job stops with a `decision` wait, and `POST /problems/{id}/resolve` requires `{action: "erase", confirm: "ERASE"}`.
+
+### Catalog and recovery
+
+| Method and path | Purpose | Body → response | Scope | Screen · button |
+| --- | --- | --- | --- | --- |
+| GET `/catalog` | size, counts, backups, preview usage | → `CatalogStatus` | R | SettingsCatalog |
+| POST `/catalog/backup` | back up now | → `CatalogStatus` | A | SettingsCatalog |
+| GET `/recovery` | state when `/data` is empty | → `RecoveryState{tapes_seen, tapes_missing}` | R | RebuildCatalog |
+| POST `/recovery/read-tape` | read the catalog from the inserted tape | → Job (`catalog_rebuild`) | A | I inserted T008 |
+| POST `/recovery/skip-tape` | carry on without a tape | `{tape}` | A | Skip, T008 is not here |
+| POST `/recovery/start-fresh` | abandon recovery | `{confirm: "FRESH"}` | A | Start fresh instead |
+
+### Settings, tokens, meta
+
+| Method and path | Purpose | Body → response | Scope | Screen · button |
+| --- | --- | --- | --- | --- |
+| GET `/settings` | everything, with `source` per field | → `Settings` | R | all Settings screens |
+| PATCH `/settings` | change UI-owned fields; an env-owned field → `409 locked_by_env` | partial | A | SettingsNotify, SettingsCatalog · Prefix, Digits, Copies, keep |
+| POST `/settings/notifications/test` | send a test | `{channel: "ntfy" \| "email" \| "extra"}` → `{ok, detail}` | A | Send a test (also SetupPlan) |
+| GET `/tokens` | list, no secrets | → `[]Token` | A | SettingsAccess |
+| POST `/tokens` | create; secret shown once | `{name, scopes}` → `Token` | A | New token |
+| DELETE `/tokens/{id}` | revoke | none | A | Revoke |
+| GET `/me` | caller and scopes | → `{user, via, scopes}` | R | SettingsAccess |
+| GET `/events` | SSE stream | | R | everywhere |
+| GET `/healthz` | liveness, no auth | `{ok}` | none | Docker healthcheck |
+| GET `/version`, GET `/openapi.yaml` | build, LTFS version, spec | | R | SetupDrive |
+
+## Worked examples
+
+`GET /api/v1/collections/retro-games`:
+
+```json
+{
+  "id": "retro-games", "name": "Retro Games", "kind": "archive", "state": "active", "version": 7,
+  "folders": [{"id": 4, "path": "/storage/games/retro", "size_bytes": 2100000000000, "mount_kind": "network"}],
+  "copies": 1, "copy_places": [], "label_name": "Retro Games",
+  "archive": {"item_depth": 2, "pack_below_bytes": 1048576, "pack_max_bytes": 1073741824,
+              "start_volume_at_bytes": 200000000000, "keep_open_above_bytes": 50000000000, "fill_gaps": true},
+  "stats": {"on_tape_bytes": 1470000000000, "waiting_bytes": 630000000000, "items": 2046, "files": 412906, "volumes": 1},
+  "volumes": [
+    {"collection": "retro-games", "number": 1, "state": "closed", "used_bytes": 1470000000000,
+     "copies": [{"number": 1, "tape": "T007", "place": "home", "state": "written"}]},
+    {"collection": "retro-games", "number": 2, "state": "planned", "used_bytes": 0,
+     "copies": [{"number": 1, "tape": "T011", "place": "home", "state": "queued"}]}
+  ]
+}
+```
+
+`POST /api/v1/jobs` with an `Idempotency-Key` header:
+
+```json
+{"kind": "restore", "files": [88213, 88214, 88219], "items": [], "as_of": null,
+ "to": "/storage/restore/2026-12-19", "on_conflict": "rename"}
+```
+
+Response `202`:
+
+```json
+{"id": 62, "kind": "restore", "title": "Restore 3 files", "state": "queued", "position": 4,
+ "tapes": ["T003"], "added_by": "mikolaj", "automatic": false,
+ "steps": [{"name": "plan", "state": "done"}, {"name": "read", "state": "pending"}, {"name": "verify", "state": "pending"}],
+ "progress": {"done_bytes": 0, "total_bytes": 144703488},
+ "created_at": "2026-12-19T08:14:02Z"}
+```
+
+SSE event:
+
+```
+id: 48211
+event: job.progress
+data: {"id":57,"kind":"write","state":"running","collection":"ps5","tapes":["T008"],"drive":"HU10427XJK",
+data:  "steps":[{"name":"plan","state":"done"},{"name":"write","state":"running","detail":"item 2 of 2"},
+data:           {"name":"verify","state":"pending"},{"name":"finalize","state":"pending"}],
+data:  "progress":{"done_bytes":64424509440,"total_bytes":103079215104,"rate_bytes_per_second":113246208,"eta_seconds":341}}
+```
+
+Error `409`:
+
+```json
+{"error": {"code": "locked_by_env",
+           "message": "notify.ntfy_url is set by TAPESHELF_NTFY_URL and cannot be changed here.",
+           "details": {"field": "notify.ntfy_url", "env_var": "TAPESHELF_NTFY_URL"},
+           "request_id": "req_01JF3K"}}
+```
+
+Error codes to start with: `bad_request`, `unauthorized`, `forbidden_scope`, `not_found`, `conflict`, `locked_by_env`, `kind_immutable`, `wrong_tape`, `tape_not_blank`, `drive_busy`, `no_drive`, `source_unreachable`, `setup_incomplete`, `confirm_required`, `internal`.
+
+## Versioning and v1 boundaries
+
+- Within v1, changes are additive only: new endpoints, optional fields, enum values, event types. Clients ignore unknown fields and events.
+- Removing or renaming a field, changing a unit or an ID format requires `/api/v2`; both run side by side for at least one release.
+- `openapi.yaml` is hand-written and is the contract. A CI test checks that every route in `routes.go` is in the spec and that every HTML POST has an API twin.
+- The on-tape format (`/_tapeshelf/` manifest and catalog copy) has its own `format_version`, independent of the API.
+
+Not in v1: users and roles, tape encryption, tape libraries and changers, several libraries in one instance, uploading data through the API, webhook subscriptions, bulk-edit endpoints and GraphQL, addresses or coordinates for places.
+
+## Open decisions
+
+- Restore goes only through `POST /jobs`, while single-resource buttons get shortcuts. This slightly bends the "every POST is `/<area>/<id>/<verb>`" rule; both call one `app.QueueJob`.
+- Scope names (`read`, `queue`, `manage`, `admin`) are a proposal; the mockup shows only "queue jobs, read status" and "read status", which map to the first two.
+- `GET /previews/{file_id}` returns an image, the only non-JSON GET besides the PDFs.

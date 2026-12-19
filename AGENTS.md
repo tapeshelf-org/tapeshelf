@@ -1,6 +1,78 @@
 # Agent Instructions
 
-This project uses **bd** (beads) for issue tracking. Run `bd prime` for full workflow context.
+# tapeshelf
+
+Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
+
+**Status:** UI design is finished (35 mockups), the stack and API are decided, no application code exists yet. Next: more design iterations, then the prototype described under "First two weeks".
+
+The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
+
+## Read first
+
+1. `docs/product.md` — what the product does and every decision made so far. Wins over the mockups when they disagree.
+2. `design/README.md` — index of the 35 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
+3. `docs/implementation-plan.md` — stack, architecture, repo layout, template conventions, guardrails, risks.
+4. `docs/api.md` — `/api/v1`: conventions, resource structs, every endpoint mapped to its button.
+
+## Decisions that are settled
+
+- One instance = one household. No users; sign-in via a reverse proxy (`Remote-User` from `TAPESHELF_TRUSTED_PROXY`); API tokens with scopes for scripts. A second library = a second instance with another tape-number prefix.
+- Collection kinds: Archive, Snapshot, Photos. One collection per tape. Items never split across tapes (only a single file bigger than a tape is split). Small files packed into tars.
+- Every tape is LTFS and self-describing (`/_tapeshelf/`: README, manifest, catalog copy, previews for Photos).
+- Config from docker-compose env vars wins over the UI and shows locked. Secrets only via `*_FILE`.
+- No encryption and no tape libraries in v1.
+- Stack: Go, stdlib `net/http`, templ + htmx 4 (with `hx-sse`) + SSE, SQLite via modernc + sqlc, LTFS and media tools as subprocesses, `SG_IO` for MAM/TapeAlert, gopdf for labels, shoutrrr for notifications, Debian-slim container.
+
+## Conventions (become AGENTS.md once code exists)
+
+- Packages by domain; dependency direction `web`/`api` → `app` → domains → `store`. Only `store` touches SQL.
+- Templates get view models only (strings, ints, bools, URLs). No SQL, no `app` calls, no formatting in templates; formatting lives in `web/format`, wording in `web/copy`.
+- One fragment name in four places: element id, `<hx-partial>` target, templ component, `GET /<area>/frag/<name>`.
+- Actions are `POST /<area>/<id>/<verb>` with an API twin under `/api/v1`; both call one `app` method.
+- htmx 4, not 2: attributes inherit only with `:inherited`; one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>`; 4xx/5xx responses are swapped, so errors are fragments. `sse-swap`, `sse-connect`, `hx-disable` (now `hx-ignore`) and old camelCase event names are htmx 2 — don't use them.
+- CSS: `tokens.css` + one hand-written `app.css`, no Tailwind, no inline `style=` in templates.
+- No `utils` package, no generic table component, no new dependency or UI primitive as a side effect of another change.
+
+## Working on the design
+
+- Mockups are standalone HTML with inline styles in `design/screens/`. Edit them directly; the sidebar and `<style>` block are repeated in every file. After a change, regenerate the matching PNG in `design/screenshots/` if you have a headless browser.
+- Keep sample data consistent across screens. Canonical "everyday" state, Dec 18, 2026: one LTO-5 drive (HP Ultrium 3000) writing job #57 to T008.
+
+  | Tape | Contents |
+  | --- | --- |
+  | T001 | PS5 Vol. 1, Dec 2025, copy 2 is T101 at Family house |
+  | T002 | PS4 Vol. 1, copy 2 is T102 at Family house |
+  | T003 | Photos Vol. 1 (2010–2021) |
+  | T004 | PS4 Vol. 2, copy 2 missing (needs a blank tape) |
+  | T005 | Photos Vol. 2 (2022–Sep 2026) |
+  | T006 | PS5 Vol. 2, copy 2 → T106 queued |
+  | T007 | Retro Games Vol. 1 (2,046 items, 1,832 on T007) |
+  | T008 | PS5 Vol. 3, open, in the drive |
+  | T009 | Projects & docs snapshot chain |
+
+  Queue: Family archive Vol. 1 → T010, Retro Games Vol. 2 → T011, copy T006 → T106 (about 9 h), snapshot Dec 30. 3 blank tapes, 11.8 TB on tape, 1.3 TB waiting. Migration examples use LTO-7 tapes T012–T015.
+- The setup screens are a separate scenario (a fresh install): Projects & docs becomes T001.
+
+## Open points
+
+- `<hx-partial>`: confirm it accepts `hx-swap="outerHTML"` (fallback: `hx-swap-oob` on the fragment root).
+- Library versions/licences marked *to verify* in the plan: templ, sqlc, SortableJS, boombuler/barcode, exiftool/libvips/ffmpeg packaging.
+- API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
+- Whether reference LTFS works on mhvtl for CI.
+
+## First two weeks (when implementation starts)
+
+Prototype against the real drive first; only item 1 can change the architecture.
+
+1. Write throughput through the LTFS FUSE mount with a slow source (buffer sizes, repositioning). Fallback: raw `/dev/nst` without LTFS.
+2. What survives a power cut at an LTFS index sync; how long `ltfsck` takes on a full tape.
+3. `SG_IO` MAM and TapeAlert reads while LTFS holds the drive.
+4. LTFS built in the container on current Debian with the HP LTO-5.
+5. Catalog with 5 M synthetic rows: folder listing, sha256 lookup, export.
+6. Previews: 1,000 NEF and 100 videos on the NAS CPU.
+7. The Jobs screen end to end (templ + htmx 4 + SSE) to fix conventions before porting the other 34.
+
 
 > **Architecture in one line:** Issues live in a local Dolt database
 > (`.beads/dolt/`); cross-machine sync uses `bd dolt push/pull` (a

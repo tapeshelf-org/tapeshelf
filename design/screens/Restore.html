@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Find and restore</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+.nav a{color:#AEB6C2}.nav a:hover{color:#E7EAEE;background:#1C212A}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th,.t td{border-bottom:1px solid #262C36;padding:12px 14px;text-align:left;vertical-align:middle}
+.t thead th{white-space:nowrap;font-size:12px;font-weight:500;color:#9AA3AF;text-transform:uppercase;letter-spacing:.04em;background:#161A21}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<nav class="nav" aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 24px 16px; border-right: 1px solid #262C36; background: #12151B; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 12px 20px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px; color: #E7EAEE">tapeshelf</span>
+</div>
+<a href="Home.html" style="padding: 10px 12px; border-radius: 8px">Overview</a>
+<a href="Collections.html" style="padding: 10px 12px; border-radius: 8px">Collections</a>
+<a href="TapesSimple.html" style="padding: 10px 12px; border-radius: 8px">Tapes</a>
+<a href="CollectionFiles.html" aria-current="page" style="padding: 10px 12px; border-radius: 8px; background: #1C212A; color: #E7EAEE; font-weight: 500">Files</a>
+<a href="JobsSimple.html" style="padding: 10px 12px; border-radius: 8px">Jobs <span style="margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #3A2A14; color: #F5C27F; font-size: 12px">1</span></a>
+<a href="Drives.html" style="padding: 10px 12px; border-radius: 8px">Settings</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+<div style="flex: 1 1 420px; min-width: 0"><h1 style="margin: 0 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Files</h1><p style="margin: 4px 0 0; color: #9AA3AF; max-width: 820px">Search every file that was ever written to tape. The catalog answers instantly; a tape is needed only for the restore itself.</p></div>
+
+</header><div role="tablist" aria-label="Browse by" style="display: flex; flex-wrap: wrap; gap: 6px"><a role="tab" href="CollectionFiles.html" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #262C36; color: #AEB6C2">By collection</a><a role="tab" href="TapeFiles.html" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #262C36; color: #AEB6C2">By tape</a><span role="tab" aria-selected="true" style="padding: 8px 14px; border-radius: 8px; background: #1C212A; border: 1px solid #39414E; font-weight: 600">Search</span></div><section style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+<label style="flex: 1 1 360px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">Name, folder or part of a path<input type="search" value="DSC_0144" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; border: 1px solid #2E3542; background: #13161C; color: #E7EAEE; font: inherit"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">Collection<select style="width: 180px"><option>All collections</option><option>Photos</option><option>PS5</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">Include<select style="width: 220px"><option selected>Also files deleted from the NAS</option><option>Only files still on the NAS</option></select></label>
+<a href="#" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 8px; background: #F5A54A; color: #1A1205; font-weight: 600; font-size: 14px; white-space: nowrap">Search</a></section><div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start"><div style="flex: 3 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 16px"><section aria-label="Results" style="border-radius: 14px; border: 1px solid #262C36; background: #13161C; overflow-x: auto">
+<div style="padding: 14px 16px"><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">4 results</h2><span style="color: #9AA3AF; font-size: 13px">searched the catalog, no tape needed · photo previews come from tapeshelf</span></div></div>
+<table class="t"><thead><tr><th scope="col"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Select</span></th><th scope="col">Path</th><th scope="col">Collection</th><th scope="col">Size</th><th scope="col">On tape</th></tr></thead><tbody>
+<tr><td style="width: 28px"><input type="checkbox" checked aria-label="Select /storage/photos/2019/07/DSC_0144.NEF"></td>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500"><div style="display: flex; gap: 10px; align-items: flex-start"><span role="img" aria-label="preview" style="flex: none; width: 44px; height: 44px; border-radius: 4px; background: linear-gradient(135deg, hsl(30 45% 45%), hsl(200 35% 25%))"></span><div>/storage/photos/2019/07/DSC_0144.NEF<div style="font-family: Inter, sans-serif; color: #9AA3AF; font-size: 12px; margin-top: 2px">still on the NAS, same content</div></div></div></th>
+<td style="white-space: nowrap">Photos</td><td style="white-space: nowrap; color: #AEB6C2">46 MB</td><td style="white-space: nowrap; color: #AEB6C2"><span style="font-family: 'JetBrains Mono', monospace">T003</span> · Vol. 1</td></tr>
+<tr><td style="width: 28px"><input type="checkbox" checked aria-label="Select /storage/photos/2019/07/DSC_0144.xmp"></td>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500"><div style="display: flex; gap: 10px; align-items: flex-start"><div>/storage/photos/2019/07/DSC_0144.xmp<div style="font-family: Inter, sans-serif; color: #9AA3AF; font-size: 12px; margin-top: 2px">inside a pack: only these 12 KB are read, not the whole pack</div></div></div></th>
+<td style="white-space: nowrap">Photos</td><td style="white-space: nowrap; color: #AEB6C2">12 KB</td><td style="white-space: nowrap; color: #AEB6C2"><span style="font-family: 'JetBrains Mono', monospace">T003</span> · Vol. 1</td></tr>
+<tr><td style="width: 28px"><input type="checkbox" aria-label="Select /storage/photos/2018/12/DSC_0144.NEF"></td>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500"><div style="display: flex; gap: 10px; align-items: flex-start"><span role="img" aria-label="preview" style="flex: none; width: 44px; height: 44px; border-radius: 4px; background: linear-gradient(135deg, hsl(30 45% 45%), hsl(200 35% 25%))"></span><div>/storage/photos/2018/12/DSC_0144.NEF<div style="font-family: Inter, sans-serif; color: #9AA3AF; font-size: 12px; margin-top: 2px">deleted from the NAS in March 2026</div></div></div></th>
+<td style="white-space: nowrap">Photos</td><td style="white-space: nowrap; color: #AEB6C2">44 MB</td><td style="white-space: nowrap; color: #AEB6C2"><span style="font-family: 'JetBrains Mono', monospace">T003</span> · Vol. 1</td></tr>
+<tr><td style="width: 28px"><input type="checkbox" aria-label="Select /storage/photos/2019/07/"></td>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500"><div style="display: flex; gap: 10px; align-items: flex-start"><div>/storage/photos/2019/07/<div style="font-family: Inter, sans-serif; color: #9AA3AF; font-size: 12px; margin-top: 2px">the whole item these files belong to, 212 files</div></div></div></th>
+<td style="white-space: nowrap">Photos</td><td style="white-space: nowrap; color: #AEB6C2">3.1 GB</td><td style="white-space: nowrap; color: #AEB6C2"><span style="font-family: 'JetBrains Mono', monospace">T003</span> · Vol. 1</td></tr>
+</tbody></table></section></div><aside style="flex: 2 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 14px"><section style="padding: 18px 20px; border-radius: 14px; border: 1px solid #39414E; background: #161A21; display: flex; flex-direction: column; gap: 12px; "><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Restore 2 files</h2><span style="color: #9AA3AF; font-size: 13px">46 MB</span></div>
+<div role="radiogroup" aria-label="Where to" style="display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+<label style="display: flex; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 2px solid #F5A54A; background: #1C1710"><input type="radio" name="to" checked style="margin-top: 3px; accent-color: #F5A54A"><span><b>/staging/restore/</b><br><span style="color: #AEB6C2">Nothing on the NAS is touched. You move the files yourself.</span></span></label>
+<label style="display: flex; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218"><input type="radio" name="to" style="margin-top: 3px"><span><b>Back where they were</b><br><span style="color: #AEB6C2">A file that's already there is kept; the restored one gets <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">.restored</span> added.</span></span></label>
+<label style="display: flex; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218"><input type="radio" name="to" style="margin-top: 3px"><span><b>Another folder in /storage</b></span></label>
+</div>
+<div style="padding: 12px 14px; border-radius: 10px; background: #0F1218; border: 1px solid #222832; display: flex; flex-direction: column; gap: 4px; font-size: 13px">
+<b>Tape needed</b><span style="color: #AEB6C2"><span style="font-family: 'JetBrains Mono', monospace">T003</span> · Photos Vol. 1 · at Home</span><span style="color: #9AA3AF">It goes into the queue. When it's its turn you get a notification to insert T003; finding and reading the files takes about 2 min.</span></div>
+<a href="JobsSimple.html" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 8px; background: #F5A54A; color: #1A1205; font-weight: 600; font-size: 14px; white-space: nowrap">Restore · add to queue</a></section><section style="padding: 18px 20px; border-radius: 14px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 12px; "><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Snapshot collections</h2></div><p style="margin: 0; color: #AEB6C2; font-size: 13px">To get a folder back as it was on a date, open the collection and pick the snapshot. <a href="Snapshots.html">Projects &amp; docs</a></p></section></aside></div>
+</main>
+</div>
+</body>
+</html>

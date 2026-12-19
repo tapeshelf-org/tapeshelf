@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Move collections</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+.nav a{color:#AEB6C2}.nav a:hover{color:#E7EAEE;background:#1C212A}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th,.t td{border-bottom:1px solid #262C36;padding:12px 14px;text-align:left;vertical-align:middle}
+.t thead th{white-space:nowrap;font-size:12px;font-weight:500;color:#9AA3AF;text-transform:uppercase;letter-spacing:.04em;background:#161A21}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<nav class="nav" aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 24px 16px; border-right: 1px solid #262C36; background: #12151B; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 12px 20px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px; color: #E7EAEE">tapeshelf</span>
+</div>
+<a href="Home.html" style="padding: 10px 12px; border-radius: 8px">Overview</a>
+<a href="Collections.html" style="padding: 10px 12px; border-radius: 8px">Collections</a>
+<a href="TapesSimple.html" style="padding: 10px 12px; border-radius: 8px">Tapes</a>
+<a href="CollectionFiles.html" style="padding: 10px 12px; border-radius: 8px">Files</a>
+<a href="JobsSimple.html" style="padding: 10px 12px; border-radius: 8px">Jobs <span style="margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #3A2A14; color: #F5C27F; font-size: 12px">1</span></a>
+<a href="Drives.html" aria-current="page" style="padding: 10px 12px; border-radius: 8px; background: #1C212A; color: #E7EAEE; font-weight: 500">Settings</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+<div style="flex: 1 1 480px"><a href="DriveChange.html" style="font-size: 13px">← Moving to LTO-7</a>
+<h1 style="margin: 6px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Move collections to LTO-7</h1>
+<p style="margin: 4px 0 0; color: #9AA3AF; max-width: 760px">tapeshelf designs the new tapes from everything already on the old ones, copies them, checks every file and only then swaps them in the library. Old tapes stay untouched until you decide what to do with them.</p></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><span style="padding: 4px 10px; border-radius: 14px; font-size: 12px; white-space: nowrap; background: #14301F; color: #7FE0AE; border: 1px solid #1F4A31">✓ Choose</span><span style="padding: 4px 10px; border-radius: 14px; font-size: 12px; white-space: nowrap; background: #3A2A14; color: #FFE6C2; border: 1px solid #8A6430; font-weight: 600">2 · New tapes</span><span style="padding: 4px 10px; border-radius: 14px; font-size: 12px; white-space: nowrap; color: #8D96A3; border: 1px solid #2E3542">3 · Copy</span><span style="padding: 4px 10px; border-radius: 14px; font-size: 12px; white-space: nowrap; color: #8D96A3; border: 1px solid #2E3542">4 · Verify</span><span style="padding: 4px 10px; border-radius: 14px; font-size: 12px; white-space: nowrap; color: #8D96A3; border: 1px solid #2E3542">5 · Replace</span></div>
+</header>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<section aria-label="Collections to move" style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">1 · Collections</h2>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218; ">
+<input type="checkbox" checked style="margin-top: 3px">
+<span style="min-width: 0"><span style="font-weight: 600">PS5</span><br><span style="color: #AEB6C2; font-size: 13px">3 LTO-5 tapes → 1 LTO-7 · 4.2 TB</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218; ">
+<input type="checkbox" checked style="margin-top: 3px">
+<span style="min-width: 0"><span style="font-weight: 600">PS4</span><br><span style="color: #AEB6C2; font-size: 13px">2 LTO-5 tapes → 1 LTO-7 · 2.9 TB</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218; ">
+<input type="checkbox" checked style="margin-top: 3px">
+<span style="min-width: 0"><span style="font-weight: 600">Retro Games</span><br><span style="color: #AEB6C2; font-size: 13px">1 LTO-5 tape + waiting → 1 LTO-7 · 2.1 TB</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218; ">
+<input type="checkbox" checked style="margin-top: 3px">
+<span style="min-width: 0"><span style="font-weight: 600">Photos</span><br><span style="color: #AEB6C2; font-size: 13px">2 LTO-5 tapes → 1 LTO-7 · 3.0 TB</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218; ">
+<input type="checkbox" style="margin-top: 3px">
+<span style="min-width: 0"><span style="font-weight: 600">Projects &amp; docs</span><br><span style="color: #AEB6C2; font-size: 13px">Snapshot chain on T009 · 0.38 TB</span><br><span style="color: #9AA3AF; font-size: 12px">Usually left as history: the next snapshot starts a fresh chain on LTO-7 anyway.</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid #262C36; background: transparent; opacity: .7">
+<input type="checkbox" disabled style="margin-top: 3px">
+<span style="min-width: 0"><span style="font-weight: 600">Family archive</span><br><span style="color: #AEB6C2; font-size: 13px">Nothing on tape yet, Vol. 1 goes straight to LTO-7</span></span></label>
+<div style="margin-top: 6px; padding: 12px 14px; border-radius: 10px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 8px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">Copy from<select><option selected>Old tapes, drive to drive</option><option>One old tape at a time through /staging (one drive)</option></select></label>
+<p style="margin: 0; color: #9AA3AF; font-size: 12px">The old tapes are the source, not the NAS: they hold every version and every deleted file. If an old tape can't read a file, tapeshelf takes it from the NAS, but only when its sha256 matches the catalog.</p>
+</div>
+</section>
+<section aria-label="New tapes" style="flex: 3 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">2 · New tapes, as designed</h2><span style="color: #9AA3AF; font-size: 13px">8 LTO-5 tapes → 4 LTO-7 · 12.2 TB · each collection still on its own tape</span></div>
+<article style="padding: 14px 16px; border-radius: 12px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px">
+<span style="font-weight: 600; font-size: 15px">PS5 Vol. 1–3</span><span style="padding: 1px 7px; border-radius: 6px; background: #1B2740; color: #9CC3FF; font-size: 11px; font-weight: 600">LTO-7</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9AA3AF">T00012L7</span>
+<span style="flex: 1"></span><span style="color: #AEB6C2; font-size: 13px">4.20 of 6 TB · 1.8 TB free for new items</span>
+</div>
+<div style="display: flex; height: 24px; border-radius: 6px; overflow: hidden; background: #0F1218; border: 1px solid #2E3542"><div title="Vol. 1 · T001 · 1.46 TB" style="width: 24.33%; min-width: 4px; background: #8FA3BF; border-right: 2px solid #0F1218; display: flex; align-items: center; overflow: hidden"><span style="padding: 0 6px; font-size: 11px; color: #0F1218; font-weight: 700; white-space: nowrap">Vol. 1 · T001</span></div><div title="Vol. 2 · T006 · 1.49 TB" style="width: 24.83%; min-width: 4px; background: #A9B9D0; border-right: 2px solid #0F1218; display: flex; align-items: center; overflow: hidden"><span style="padding: 0 6px; font-size: 11px; color: #0F1218; font-weight: 700; white-space: nowrap">Vol. 2 · T006</span></div><div title="Vol. 3 · T008 · 1.15 TB" style="width: 19.17%; min-width: 4px; background: #C3CFE0; border-right: 2px solid #0F1218; display: flex; align-items: center; overflow: hidden"><span style="padding: 0 6px; font-size: 11px; color: #0F1218; font-weight: 700; white-space: nowrap">Vol. 3 · T008</span></div><div title="new · 0.1 TB" style="width: 1.67%; min-width: 4px; background: #F5A54A; border-right: 2px solid #0F1218; display: flex; align-items: center; overflow: hidden"><span style="padding: 0 6px; font-size: 11px; color: #0F1218; font-weight: 700; white-space: nowrap"></span></div></div>
+<div style="color: #9AA3AF; font-size: 12px">Replaces T001, T006, T008 (LTO-5 Vol. 1–3)</div>
+<ul style="margin: 0; padding-left: 18px; color: #AEB6C2; font-size: 13px; display: flex; flex-direction: column; gap: 2px"><li>Items stay in the order they were archived, so Vol. 1–3 read like before</li><li>96 GB of new items come along now, no separate job</li><li>3 items you deleted from the NAS are still kept, as on the old tapes</li><li>Duplicates are skipped only inside PS5, so restoring from it never needs another tape</li></ul>
+</article>
+<article style="padding: 14px 16px; border-radius: 12px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px">
+<span style="font-weight: 600; font-size: 15px">PS4 Vol. 1–2</span><span style="padding: 1px 7px; border-radius: 6px; background: #1B2740; color: #9CC3FF; font-size: 11px; font-weight: 600">LTO-7</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9AA3AF">T00013L7</span>
+<span style="flex: 1"></span><span style="color: #AEB6C2; font-size: 13px">2.90 of 6 TB · 3.1 TB free for new items</span>
+</div>
+<div style="display: flex; height: 24px; border-radius: 6px; overflow: hidden; background: #0F1218; border: 1px solid #2E3542"><div title="Vol. 1 · T002 · 1.45 TB" style="width: 24.17%; min-width: 4px; background: #8FA3BF; border-right: 2px solid #0F1218; display: flex; align-items: center; overflow: hidden"><span style="padding: 0 6px; font-size: 11px; color: #0F1218; font-weight: 700; white-space: nowrap">Vol. 1 · T002</span></div><div title="Vol. 2 · T004 · 1.45 TB" style="width: 24.17%; min-width: 4px; background: #A9B9D0; border-right: 2px solid #0F1218; display: flex; align-items: center; overflow: hidden"><span style="padding: 0 6px; font-size: 11px; color: #0F1218; font-weight: 700; white-space: nowrap">Vol. 2 · T004</span></div></div>
+<div style="color: #9AA3AF; font-size: 12px">Replaces T002, T004 (LTO-5 Vol. 1–2)</div>
+<ul style="margin: 0; padding-left: 18px; color: #AEB6C2; font-size: 13px; display: flex; flex-direction: column; gap: 2px"><li>Up to date, nothing new to add</li></ul>
+</article>
+<article style="padding: 14px 16px; border-radius: 12px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px">
+<span style="font-weight: 600; font-size: 15px">Retro Games Vol. 1</span><span style="padding: 1px 7px; border-radius: 6px; background: #1B2740; color: #9CC3FF; font-size: 11px; font-weight: 600">LTO-7</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9AA3AF">T00014L7</span>
+<span style="flex: 1"></span><span style="color: #AEB6C2; font-size: 13px">2.10 of 6 TB · 3.9 TB free for new items</span>
+</div>
+<div style="display: flex; height: 24px; border-radius: 6px; overflow: hidden; background: #0F1218; border: 1px solid #2E3542"><div title="Vol. 1 · T007 · 1.47 TB" style="width: 24.50%; min-width: 4px; background: #8FA3BF; border-right: 2px solid #0F1218; display: flex; align-items: center; overflow: hidden"><span style="padding: 0 6px; font-size: 11px; color: #0F1218; font-weight: 700; white-space: nowrap">Vol. 1 · T007</span></div><div title="waiting · 0.63 TB" style="width: 10.50%; min-width: 4px; background: #F5A54A; border-right: 2px solid #0F1218; display: flex; align-items: center; overflow: hidden"><span style="padding: 0 6px; font-size: 11px; color: #0F1218; font-weight: 700; white-space: nowrap">0.63 TB new</span></div></div>
+<div style="color: #9AA3AF; font-size: 12px">Replaces T007 (LTO-5 Vol. 1)</div>
+<ul style="margin: 0; padding-left: 18px; color: #AEB6C2; font-size: 13px; display: flex; flex-direction: column; gap: 2px"><li>The 0.63 TB waiting for Vol. 2 goes here instead, no Vol. 2 needed</li></ul>
+</article>
+<article style="padding: 14px 16px; border-radius: 12px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px">
+<span style="font-weight: 600; font-size: 15px">Photos Vol. 1–2</span><span style="padding: 1px 7px; border-radius: 6px; background: #1B2740; color: #9CC3FF; font-size: 11px; font-weight: 600">LTO-7</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9AA3AF">T00015L7</span>
+<span style="flex: 1"></span><span style="color: #AEB6C2; font-size: 13px">3.02 of 6 TB · 3.0 TB free for new items</span>
+</div>
+<div style="display: flex; height: 24px; border-radius: 6px; overflow: hidden; background: #0F1218; border: 1px solid #2E3542"><div title="Vol. 1 · T003 · 1.47 TB" style="width: 24.50%; min-width: 4px; background: #8FA3BF; border-right: 2px solid #0F1218; display: flex; align-items: center; overflow: hidden"><span style="padding: 0 6px; font-size: 11px; color: #0F1218; font-weight: 700; white-space: nowrap">Vol. 1 · T003</span></div><div title="Vol. 2 · T005 · 1.48 TB" style="width: 24.67%; min-width: 4px; background: #A9B9D0; border-right: 2px solid #0F1218; display: flex; align-items: center; overflow: hidden"><span style="padding: 0 6px; font-size: 11px; color: #0F1218; font-weight: 700; white-space: nowrap">Vol. 2 · T005</span></div><div title="new · 0.07 TB" style="width: 1.17%; min-width: 4px; background: #F5A54A; border-right: 2px solid #0F1218; display: flex; align-items: center; overflow: hidden"><span style="padding: 0 6px; font-size: 11px; color: #0F1218; font-weight: 700; white-space: nowrap"></span></div></div>
+<div style="color: #9AA3AF; font-size: 12px">Replaces T003, T005 (LTO-5 Vol. 1–2)</div>
+<ul style="margin: 0; padding-left: 18px; color: #AEB6C2; font-size: 13px; display: flex; flex-direction: column; gap: 2px"><li>Folders stay in their order; 74 GB of new files added at the end</li></ul>
+</article>
+<div style="display: flex; flex-wrap: wrap; gap: 14px; color: #9AA3AF; font-size: 12px">
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #8FA3BF"></span>from old tapes, in the same order</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #F5A54A"></span>waiting files, added in the same pass</span>
+</div>
+<div style="padding: 12px 14px; border-radius: 10px; border: 1px solid #262C36; background: #161A21; color: #AEB6C2; font-size: 13px">Each new tape becomes the open volume of its collection, so new items keep going there until 6 TB is full. A merged tape is named after the volumes it holds, like <b style="color: #E7EAEE">PS5 Vol. 1–3</b>, so old notes still make sense. The next new volume is Vol. 4.</div>
+</section>
+</div>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-top: 8px; border-top: 1px solid #262C36">
+<a href="DriveChange.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; white-space: nowrap">Back</a>
+<span style="flex: 1 1 300px; text-align: right; color: #9AA3AF; font-size: 13px">Needs 4 blank LTO-7 tapes · about 24 h of copying, limited by the LTO-5 drive reading at 140 MB/s · you can stop after any tape</span>
+<a href="MigrateVerify.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 8px; background: #F5A54A; color: #1A1205; font-weight: 600; white-space: nowrap">Start with PS5</a>
+</div>
+
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recovery: catalog</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 36px 24px 56px; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 1080px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<div style="display: flex; align-items: center; gap: 10px; flex: 1 1 200px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px">tapeshelf</span><span style="color: #9AA3AF">· recovery</span>
+</div>
+<ol aria-label="Setup steps" style="margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px">
+
+</ol>
+</div>
+<div>
+<h1 style="margin: 0; font-size: 32px; font-weight: 600; letter-spacing: -0.01em">Rebuild your catalog from tapes</h1>
+<p style="margin: 6px 0 0; color: #AEB6C2; font-size: 15px; max-width: 780px">There is no catalog in <span style="font-family: 'JetBrains Mono', monospace">/data</span>, but the tape in the drive was written by tapeshelf. Every tape carries a copy of the whole catalog from the day it was written, so one tape gets you almost everything and the newest one gets you all of it.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section style="flex: 3 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<div style="padding: 20px; border-radius: 12px; border: 1px solid #262C36; background: #13161C">
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 18px">
+<li style="display: flex; gap: 14px; align-items: flex-start"><span style="flex: none; width: 28px; height: 28px; border-radius: 14px; background: #14301F; color: #7FE0AE; display: flex; align-items: center; justify-content: center; font-weight: 700">✓</span><div style="flex: 1; min-width: 0"><div style="font-weight: 600">Read the catalog from this tape</div><div style="color: #AEB6C2; font-size: 13px; margin-top: 2px">From <b>T007 · Retro Games Vol. 1</b>, the tape you inserted: catalog of Dec 12: 11 tapes, 509,871 files, 6 collections. Took 6 s, no rewinding.</div></div></li>
+<li style="display: flex; gap: 14px; align-items: flex-start"><span style="flex: none; width: 28px; height: 28px; border-radius: 14px; background: #F5A54A; color: #1A1205; display: flex; align-items: center; justify-content: center; font-weight: 700">2</span><div style="flex: 1; min-width: 0"><div style="font-weight: 600">Read tapes written after that copy</div><div style="color: #AEB6C2; font-size: 13px; margin-top: 2px">The catalog says <b>T008 · PS5 Vol. 3</b> was still being filled, so it may hold newer items. Insert it to read its catalog copy, a few seconds. You can also skip it and add it later.</div></div></li>
+<li style="display: flex; gap: 14px; align-items: flex-start"><span style="flex: none; width: 28px; height: 28px; border-radius: 14px; border: 1px solid #39414E; color: #8D96A3; display: flex; align-items: center; justify-content: center; font-weight: 600">3</span><div style="flex: 1; min-width: 0"><div style="font-weight: 600; color: #8D96A3">Match the catalog with /storage</div><div style="color: #AEB6C2; font-size: 13px; margin-top: 2px">Files still on your NAS are matched by size and date, so tapeshelf knows what is already archived. sha256 is read only where something differs.</div></div></li>
+<li style="display: flex; gap: 14px; align-items: flex-start"><span style="flex: none; width: 28px; height: 28px; border-radius: 14px; border: 1px solid #39414E; color: #8D96A3; display: flex; align-items: center; justify-content: center; font-weight: 600">4</span><div style="flex: 1; min-width: 0"><div style="font-weight: 600; color: #8D96A3">Check settings</div><div style="color: #AEB6C2; font-size: 13px; margin-top: 2px">Collections, their folders and label names come back from the catalog. On the last page you confirm the drive and set notifications again; everything else is already there.</div></div></li>
+</ol>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 0 42px">
+<button type="button" style="height: 44px; padding: 0 18px; border-radius: 8px; border: 0; background: #F5A54A; color: #1A1205; font: inherit; font-weight: 600; cursor: pointer">I inserted T008</button>
+<button type="button" style="height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #39414E; background: transparent; color: #E7EAEE; font: inherit; font-weight: 500; cursor: pointer">Skip, T008 is not here</button>
+</div>
+</div>
+<section aria-label="Tapes in the catalog" style="border-radius: 12px; border: 1px solid #262C36; background: #13161C; overflow-x: auto">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; padding: 14px 16px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Tapes in the catalog</h2><span style="color: #9AA3AF; font-size: 13px">11 tapes · 1 may be newer than the copy we read</span></div>
+<table style="width: 100%; min-width: 0; border-collapse: collapse">
+<thead><tr style="text-align: left; color: #9AA3AF; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap"><th scope="col" style="padding: 8px 12px; font-weight: 500">Tape</th><th scope="col" style="padding: 8px 12px; font-weight: 500">Volume</th><th scope="col" style="padding: 8px 12px; font-weight: 500">Last written</th><th scope="col" style="padding: 8px 12px; font-weight: 500">Status</th></tr></thead>
+<tbody>
+<tr><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; font-family: 'JetBrains Mono', monospace; font-weight: 600; white-space: nowrap">T001</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; white-space: nowrap">PS5 Vol. 1</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; color: #AEB6C2; white-space: nowrap">Dec 9, 2025</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">In catalog</span></td></tr>
+<tr><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; font-family: 'JetBrains Mono', monospace; font-weight: 600; white-space: nowrap">T002</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; white-space: nowrap">PS4 Vol. 1</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; color: #AEB6C2; white-space: nowrap">Dec 10, 2025</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">In catalog</span></td></tr>
+<tr><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; font-family: 'JetBrains Mono', monospace; font-weight: 600; white-space: nowrap">T003</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; white-space: nowrap">Photos Vol. 1</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; color: #AEB6C2; white-space: nowrap">Jan 14, 2026</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">In catalog</span></td></tr>
+<tr><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; font-family: 'JetBrains Mono', monospace; font-weight: 600; white-space: nowrap">T004</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; white-space: nowrap">PS4 Vol. 2</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; color: #AEB6C2; white-space: nowrap">Oct 10, 2026</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">In catalog</span></td></tr>
+<tr><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; font-family: 'JetBrains Mono', monospace; font-weight: 600; white-space: nowrap">T005</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; white-space: nowrap">Photos Vol. 2</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; color: #AEB6C2; white-space: nowrap">Oct 20, 2026</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">In catalog</span></td></tr>
+<tr><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; font-family: 'JetBrains Mono', monospace; font-weight: 600; white-space: nowrap">T006</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; white-space: nowrap">PS5 Vol. 2</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; color: #AEB6C2; white-space: nowrap">Jul 14, 2026</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">In catalog</span></td></tr>
+<tr><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; font-family: 'JetBrains Mono', monospace; font-weight: 600; white-space: nowrap">T007</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; white-space: nowrap">Retro Games Vol. 1</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; color: #AEB6C2; white-space: nowrap">Dec 12, 2026</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px; font-weight: 600">Catalog read from here</span></td></tr>
+<tr style="background: #1A1710"><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; font-family: 'JetBrains Mono', monospace; font-weight: 600; white-space: nowrap">T008</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; white-space: nowrap">PS5 Vol. 3</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; color: #AEB6C2; white-space: nowrap">Dec 18, 2026</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #3A2A14; color: #FFE6C2; font-size: 12px; font-weight: 600">Newer · insert to read</span></td></tr>
+<tr><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; font-family: 'JetBrains Mono', monospace; font-weight: 600; white-space: nowrap">T009</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; white-space: nowrap">Projects &amp; docs Vol. 1</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; color: #AEB6C2; white-space: nowrap">Sep 30, 2026</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">In catalog</span></td></tr>
+<tr><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; font-family: 'JetBrains Mono', monospace; font-weight: 600; white-space: nowrap">T101, T102</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; white-space: nowrap">copies of PS5 and PS4 Vol. 1</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle; color: #AEB6C2; white-space: nowrap">Oct 11, 2026</td><td style="padding: 10px 12px; border-top: 1px solid #222832; font-size: 13px; vertical-align: middle"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">At Family house · not needed</span></td></tr>
+</tbody></table>
+</section>
+</section>
+<aside style="flex: 2 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="padding: 18px; border-radius: 12px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 style="margin: 0; font-size: 16px; font-weight: 600; flex: 1">In the drive</h2><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">tapeshelf tape</span></div>
+<div style="font-size: 20px; font-weight: 600">Retro Games Vol. 1</div>
+<dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px">
+<dt style="color: #9AA3AF">Barcode</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px">T00007L5</dd>
+<dt style="color: #9AA3AF">Last written</dt><dd style="margin: 0">Dec 12, 2026</dd>
+<dt style="color: #9AA3AF">Found</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px">/_tapeshelf/ · 3 files · 51 MB</dd>
+</dl>
+<div style="color: #9AA3AF; font-size: 12px">Name and date come from the chip in the cartridge, so tapeshelf knows which tape it is as soon as it's loaded.</div>
+</div>
+<div style="padding: 18px; border-radius: 12px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Newest tape lost?</h2>
+<p style="margin: 0; color: #AEB6C2; font-size: 13px">Any tape works. Its catalog is just older: tapeshelf then asks for the tapes written after it and reads only their file lists. With no catalog copy at all, each tape's own list takes about a minute.</p>
+</div>
+<div style="padding: 18px; border-radius: 12px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Without tapeshelf</h2>
+<p style="margin: 0; color: #AEB6C2; font-size: 13px">Mount the tape with LTFS on any computer and open <span style="font-family: 'JetBrains Mono', monospace">/_tapeshelf/README.txt</span>. The file list is a zstd-compressed CSV and small files are in ordinary tar packs.</p>
+<pre style="margin: 0; padding: 10px 12px; border-radius: 8px; background: #0B0D11; border: 1px solid #222832; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.55; color: #C9CFD8; white-space: pre; overflow-x: auto">ltfs -o devname=/dev/nst0 /mnt/tape
+zstdcat /mnt/tape/_tapeshelf/manifest.csv.zst \
+  | grep "2019/07"</pre>
+</div>
+</aside>
+</div>
+<div style="display: flex; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid #262C36">
+<a href="SetupDrive.html" style="display: inline-flex; align-items: center; height: 48px; padding: 0 20px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500">Start fresh instead</a>
+<span style="display: inline-flex; align-items: center; height: 48px; padding: 0 24px; border-radius: 8px; background: #2A2F38; color: #8D96A3; font-weight: 600; font-size: 15px">Finish: 3 steps left</span>
+</div>
+
+</div>
+</div>
+</body>
+</html>

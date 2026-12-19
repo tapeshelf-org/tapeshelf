@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Copy a tape</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+.nav a{color:#AEB6C2}.nav a:hover{color:#E7EAEE;background:#1C212A}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th,.t td{border-bottom:1px solid #262C36;padding:12px 14px;text-align:left;vertical-align:middle}
+.t thead th{white-space:nowrap;font-size:12px;font-weight:500;color:#9AA3AF;text-transform:uppercase;letter-spacing:.04em;background:#161A21}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<nav class="nav" aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 24px 16px; border-right: 1px solid #262C36; background: #12151B; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 12px 20px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px; color: #E7EAEE">tapeshelf</span>
+</div>
+<a href="Home.html" style="padding: 10px 12px; border-radius: 8px">Overview</a>
+<a href="Collections.html" style="padding: 10px 12px; border-radius: 8px">Collections</a>
+<a href="TapesSimple.html" aria-current="page" style="padding: 10px 12px; border-radius: 8px; background: #1C212A; color: #E7EAEE; font-weight: 500">Tapes</a>
+<a href="CollectionFiles.html" style="padding: 10px 12px; border-radius: 8px">Files</a>
+<a href="JobsSimple.html" style="padding: 10px 12px; border-radius: 8px">Jobs <span style="margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #3A2A14; color: #F5C27F; font-size: 12px">1</span></a>
+<a href="Drives.html" style="padding: 10px 12px; border-radius: 8px">Settings</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+<div style="flex: 1 1 420px; min-width: 0"><a href="TapesSimple.html" style="font-size: 13px">← Tapes</a><h1 style="margin: 6px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Copy PS5 Vol. 2 to a new tape</h1><p style="margin: 4px 0 0; color: #9AA3AF; max-width: 820px">T006 · 1.49 TB · 82 items · a full volume, so it never changes</p></div>
+
+</header><section style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 12px; border: 1px solid #2B4A7A; background: #111B2B">
+<span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px; font-weight: 600">Queued · 3rd</span><span style="flex: 1 1 360px; color: #C9D8EE; font-size: 13px">Added by itself because PS5 keeps 2 copies and Vol. 2 is full. Starts after Retro Games Vol. 2, about 5 h from now. You'll get a notification to insert T006.</span>
+<a href="JobsSimple.html" style="display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 13px; white-space: nowrap">Move to the front</a><a href="#" style="display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 13px; white-space: nowrap">Remove</a></section><section style="display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 22px 24px; border-radius: 14px; border: 1px solid #262C36; background: #161A21">
+<div style="flex: 1 1 200px; padding: 16px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218"><div style="color: #9AA3AF; font-size: 12px">Original</div><div style="font-size: 20px; font-weight: 600">PS5 Vol. 2</div><div style="color: #AEB6C2; font-size: 13px"><span style="font-family: 'JetBrains Mono', monospace">T006</span> · stays at Home</div></div>
+<svg width="40" height="24" viewBox="0 0 40 24" fill="none" stroke="#8D96A3" stroke-width="2" aria-hidden="true"><path d="M2 12h34M28 4l8 8-8 8"/></svg>
+<div style="flex: 1 1 200px; padding: 16px; border-radius: 10px; border: 1px dashed #4A5566; background: #0F1218"><div style="color: #9AA3AF; font-size: 12px">Copy</div><div style="font-size: 20px; font-weight: 600">PS5 Vol. 2 <span style="font-size: 14px; color: #9AA3AF; font-weight: 500">copy 2</span></div><div style="color: #AEB6C2; font-size: 13px">new tape <span style="font-family: 'JetBrains Mono', monospace">T106</span> · goes to Family house</div></div>
+<div style="flex: 1 1 220px; color: #9AA3AF; font-size: 13px">Where it lives comes from the PS5 settings: copy 2 at Family house. <a href="CollectionEdit.html">Change</a></div>
+</section><div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start"><div style="flex: 3 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 16px"><section style="box-sizing: border-box; padding: 20px; border-radius: 12px; border: 1px solid #262C36; background: #13161C">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Steps · one drive</h2><span style="color: #9AA3AF; font-size: 13px">about 9 h, mostly unattended</span></div>
+<ol style="margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column">
+<li style="display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid #262C36">
+<span style="flex: none; width: 26px; height: 26px; border-radius: 13px; border: 2px solid #39414E; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #AEB6C2">1</span>
+<div style="flex: 1; min-width: 0"><div style="font-weight: 600">Insert T006, it's read into /staging</div><div style="color: #9AA3AF; font-size: 13px">Every file is checked against the catalog while it's read. 1.49 TB of 1.8 TB free.</div></div><span style="color: #9AA3AF; font-size: 13px; white-space: nowrap">about 3 h</span></li>
+<li style="display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid #262C36">
+<span style="flex: none; width: 26px; height: 26px; border-radius: 13px; border: 2px solid #39414E; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #AEB6C2">2</span>
+<div style="flex: 1; min-width: 0"><div style="font-weight: 600">Swap tapes</div><div style="color: #9AA3AF; font-size: 13px">T006 comes out, you insert a blank tape. You get a notification.</div></div><span style="color: #9AA3AF; font-size: 13px; white-space: nowrap">1 min</span></li>
+<li style="display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid #262C36">
+<span style="flex: none; width: 26px; height: 26px; border-radius: 13px; border: 2px solid #39414E; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #AEB6C2">3</span>
+<div style="flex: 1; min-width: 0"><div style="font-weight: 600">Write the copy</div><div style="color: #9AA3AF; font-size: 13px">The blank tape becomes T106. Items and packs are written exactly as on T006.</div></div><span style="color: #9AA3AF; font-size: 13px; white-space: nowrap">about 3 h</span></li>
+<li style="display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid #262C36">
+<span style="flex: none; width: 26px; height: 26px; border-radius: 13px; border: 2px solid #39414E; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #AEB6C2">4</span>
+<div style="flex: 1; min-width: 0"><div style="font-weight: 600">Check the copy</div><div style="color: #9AA3AF; font-size: 13px">Read back and compare every file, then /staging is emptied.</div></div><span style="color: #9AA3AF; font-size: 13px; white-space: nowrap">about 3 h</span></li>
+<li style="display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid #262C36">
+<span style="flex: none; width: 26px; height: 26px; border-radius: 13px; border: 2px solid #39414E; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #AEB6C2">5</span>
+<div style="flex: 1; min-width: 0"><div style="font-weight: 600">Stick on label T106</div><div style="color: #9AA3AF; font-size: 13px">From your next label print in <a href="LabelsCol.html">Print labels</a>. It joins the Dec 24 trip in <a href="Transfers.html">Places &amp; trips</a>.</div></div><span style="color: #9AA3AF; font-size: 13px; white-space: nowrap"></span></li>
+</ol></section></div><aside style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 14px"><section style="padding: 18px 20px; border-radius: 14px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 12px; "><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Staging folder</h2></div><div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #C9CFD8">/staging</div><div style="height: 6px; border-radius: 3px; background: #262C36"><div style="width: 83%; height: 6px; border-radius: 3px; background: #8FA3BF"></div></div><div style="color: #9AA3AF; font-size: 12px">1.49 TB needed of 1.8 TB free</div><p style="margin: 0; color: #AEB6C2; font-size: 13px">With a second drive, tapes are copied directly and no staging space is needed.</p></section><section style="padding: 18px 20px; border-radius: 14px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 12px; "><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Why copy the tape?</h2></div><p style="margin: 0; color: #AEB6C2; font-size: 13px">PS5 Vol. 2 is full, so it never changes again. A copy of the tape is exactly what writing the files again would give, and it works even for items no longer on your NAS.</p><p style="margin: 0; color: #8D96A3; font-size: 13px">Snapshot collections are different: they keep their second copy as a separate chain written from the NAS.</p></section></aside></div>
+</main>
+</div>
+</body>
+</html>

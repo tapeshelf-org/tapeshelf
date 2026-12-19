@@ -1,0 +1,313 @@
+# tapeshelf — implementation plan
+
+One Go binary, SQLite, server-rendered HTML (templ + htmx 4 + SSE), with the reference LTFS tools and media tools run as subprocesses, in a Debian-slim container. The choice optimises for two things only: long-term maintainability by one person, and implementation speed with AI coding agents. The API is specified separately in [api.md](api.md); what the product does is in [product.md](product.md).
+
+Library facts were checked on the web on 2026-12-18. Items marked *to verify* were not confirmed.
+
+## Stack
+
+| Area | Choice | Licence, status |
+| --- | --- | --- |
+| Language | Go 1.26+ | BSD-3 |
+| HTTP | stdlib `net/http` (`ServeMux`), no framework | — |
+| UI | [templ](https://github.com/a-h/templ), htmx 4.0 with the `hx-sse` extension (one vendored `htmax.min.js`), SortableJS for drag reorder | templ MIT, version *to verify*; SortableJS *to verify* |
+| Database | SQLite in WAL mode via [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) (pure Go, no cgo) | BSD-3, v1.60.1 or newer |
+| Data access | [sqlc](https://github.com/sqlc-dev/sqlc) typed queries, plain SQL migrations | MIT, version *to verify* |
+| Jobs | own `jobs` and `job_steps` tables, one worker per drive | no library |
+| LTFS | [LinearTapeFileSystem/ltfs](https://github.com/LinearTapeFileSystem/ltfs/releases): `mkltfs`, FUSE mount, `ltfsck` as subprocesses | BSD-3, v2.4.9.0 |
+| MAM, TapeAlert, serials | native `SG_IO` ioctls via `golang.org/x/sys/unix` (READ ATTRIBUTE, LOG SENSE 0x2E, INQUIRY) | about 300 lines of own code |
+| Previews | `exiftool` (embedded JPEG from RAW, EXIF), `vipsthumbnail`, `ffmpeg` for video frames, all subprocesses | licences *to verify* |
+| Label PDF | [signintech/gopdf](https://github.com/signintech/gopdf), bars and QR modules drawn as vector rectangles; QR matrix from boombuler/barcode | gopdf MIT; boombuler *to verify* |
+| Notifications | [nicholas-fedor/shoutrrr](https://github.com/nicholas-fedor/shoutrrr) as a library | MIT |
+| Container | multi-stage build: LTFS compiled from source, runtime `debian:stable-slim` | needs `/dev/fuse`, `SYS_ADMIN`, device cgroup rules |
+
+Reasons for the less obvious choices:
+
+- **Subprocesses over cgo.** A RAW or video decoder that crashes on a malformed file costs one preview, not a six-hour job. ARM cross-builds stay trivial.
+- **RAW previews** extract the JPEG the file already contains. On a modest NAS CPU that is far cheaper than demosaicing; libvips RAW decoding is the fallback.
+- **Previews in a second SQLite file.** The catalog stays small and is cheap to copy to tape (`VACUUM INTO`, then zstd).
+- **gopdf, not go-pdf/fpdf**, because fpdf was archived in 2025.
+- **htmx 4.0.** Built-in morph swaps (no lost focus or scroll in tables and the photo grid), `fetch()` instead of XHR, explicit attribute inheritance (`:inherited`), `<hx-partial>` for multi-target updates, SSE via the `hx-sse` extension over `fetch` + `ReadableStream`. Watch out: on npm 4.0 is tagged `next` until early 2027, and coding agents know 2.x better. So AGENTS.md carries an htmx 4 cheat sheet, and CI runs `npx htmx.org@4 upgrade-check` on the templates to catch 2.x syntax (npm in CI only, never in the build).
+- **One label layout function** produces both the on-screen SVG preview and the PDF, so they cannot drift.
+
+## Alternatives considered
+
+Go with an SPA came closest; it lost on maintenance, not capability.
+
+| Stack | Where it wins | Why it loses |
+| --- | --- | --- |
+| Go + React/Svelte SPA | photo grid with 48k items, API "for free" | a second toolchain and an npm tree that won't build untouched in 5–10 years; the mockups are plain HTML, so porting to templ is mechanical |
+| Rust (axum + rusqlite) | Proxmox Backup Server already has tape code (SG, MAM, TapeAlert) | slower to implement: compile times, async plumbing for subprocess orchestration, no shoutrrr equivalent; only three SCSI commands are needed |
+| Python (FastAPI) | fastest to a demo; Apprise, ReportLab, pyvips | interpreter and dependency drift in the image, weaker compile-time checks on agent-written code, harder to keep a 300 MB/s hash-and-copy pipeline steady |
+| TypeScript full-stack | one language | ioctls, FUSE supervision and multi-hour streaming are its weakest areas |
+
+The SSR weak spot, the photo grid, is one vanilla-JS component fed by JSON. The same component is needed anyway for `index.html` on every Photos tape.
+
+Prior art: [yatm](https://github.com/samuelncui/yatm) (BSD-2) is a Go tape manager that writes through an LTFS mount and reads cartridge memory itself. Its front end (React + gRPC) is not worth copying.
+
+## Architecture
+
+One Go process: the HTTP server, the scheduler, the scanner pool and one worker per drive are goroutines. Web and API call the same `app` layer.
+
+```
+            Browser (via reverse proxy, Remote-User)      Scripts / Home Assistant (API token)
+                          │                                            │
+  ┌───────────────────────┼──────── tapeshelf container · one Go process ───────────────┐
+  │                 web (templ + htmx, SSE)                       api (/api/v1)          │
+  │                          └──────────────► app (use cases) ◄───────┘                  │──► /data
+  │                                  │             │             │                       │    catalog.db
+  │                               scan           job          preview                    │    previews.db
+  │                          scanner pool   worker per drive  exiftool, vips, ffmpeg     │
+  └──────────────────────────────────┼─────────────┼─────────────────────────────────────┘
+                                     ▼             ▼
+                              NAS /storage     LTO drives (LTFS FUSE, SG_IO)
+```
+
+**Write pipeline.** Reader (NAS, sha256 on the fly) → bounded RAM buffer of 1–4 GB → writer doing 1 MB writes into the LTFS mount. A file starts only when the buffer is primed, so slow network shares cannot stop the tape.
+
+**Surviving restarts.** Each job is a persisted state machine:
+
+1. `plan`
+2. `wait_tape`
+3. `write`
+4. `verify`
+5. `catalog`
+6. `done`
+
+Every step and every written file is committed to SQLite only after an LTFS index sync. On start-up, jobs in `running` are reconciled: read the tape's index, compare with the catalog, resume from the last synced file.
+
+**Waiting for a human.** `wait_tape` is just a state. The worker polls the drive, reads the MAM and the LTFS volume UUID, and either proceeds or raises "wrong tape".
+
+**Live progress.** An in-process event bus feeds one SSE endpoint; htmx swaps fragments. The JSON API reads the same service layer and the same events.
+
+**Config.** Environment variables are parsed once into a struct where every field carries its source (env or UI); the source drives the lock icons.
+
+## Repository layout
+
+The core is organised by domain, not by layer: with `models/`, `services/`, `repositories/` every change touches three directories. The dependency direction is enforced: `web` and `api` → `app` → domains → `store`.
+
+```
+cmd/tapeshelf/main.go          # wiring only: config, db, drives, server
+internal/
+  config/                      # env parsing; every field carries Source (env|ui)
+  store/                       # the only package that touches SQL
+    migrations/0001_init.sql
+    queries/*.sql              # sqlc input, one file per domain
+    gen/                       # sqlc output, never edited
+  catalog/                     # files, versions, items, search, export/rebuild
+  collection/                  # Archive / Snapshot / Photos rules, item depth
+  scan/                        # walking the NAS, change detection, hashing
+  plan/                        # bin-packing into volumes, thresholds (pure functions)
+  job/                         # queue, state machine, per-drive worker, resume
+  tape/
+    drive.go                   # Drive and Volume interfaces
+    ltfs/                      # mkltfs / ltfs / ltfsck subprocess wrappers
+    scsi/                      # SG_IO: MAM, TapeAlert, INQUIRY
+    fake/                      # directory-backed drive for tests
+  preview/                     # exiftool / vipsthumbnail / ffmpeg, previews DB
+  label/                       # sheet layout -> SVG and PDF from one function
+  notify/                      # shoutrrr, quiet hours, weekly summary
+  events/                      # in-process bus (job progress, tape inserted)
+  app/                         # use cases: the ONLY thing web and api call
+  web/
+    server.go  routes.go       # every route in one file
+    ui/                        # primitives: pill, btn, box, tile, bar, tabs…
+    layout/                    # shell.templ (sidebar), setup_shell.templ (wizard)
+    format/                    # Bytes, Duration, RelDate, Count; pure and tested
+    copy/                      # all user-facing wording
+    sse/                       # events -> rendered fragments -> stream
+    pages/
+      home/ jobs/ collections/ tapes/ files/
+      photos/ labels/ settings/ setup/ recovery/
+        # each: handler.go vm.go page.templ fragments.templ handler_test.go
+    devcatalogue/              # /dev/ui, only when TAPESHELF_DEV=1
+    static/                    # tokens.css app.css htmax.min.js sortable.js photogrid.js
+  api/                         # /api/v1 handlers, token auth, openapi.yaml
+test/
+  golden/                      # rendered HTML snapshots
+  e2e/                         # whole jobs on tape/fake
+  vm/                          # mhvtl VM provisioning + nightly script
+design/                        # the 35 mockups, frozen as reference
+tools/lint/                    # custom lint rules
+AGENTS.md
+```
+
+Ten `pages/` packages cover the 35 screens; a screen is a file, not a package. `recovery/` covers rebuild, lost tape, migration and restore.
+
+## Templates and UI
+
+Templates have four layers, each importing only the one below. A template receives a ready view model and neither computes nor formats. The snippets are written from memory of templ and htmx 4 syntax and were not compiled.
+
+1. **Shell** (`layout`): sidebar, job badge, the single SSE connection.
+2. **Page** (`pages/x/page.templ`): one per screen, composes sections.
+3. **Sections and fragments** (`pages/x/fragments.templ`): the units htmx replaces.
+4. **Primitives** (`ui`): no domain knowledge, no htmx. The set matches the mockups: `Pill`, `Btn`, `Header`, `Box`, `H2`, `Tile`/`Tiles`, `Bar`, `Two`, `KV`, `Tabs`.
+
+A primitive. `<progress>` instead of a sized `div` means the bar needs no inline `style`:
+
+```go
+package ui
+
+type Tone string
+const ( Muted Tone = "muted"; Ok Tone = "ok"; Warn Tone = "warn"; Bad Tone = "bad" )
+
+templ Pill(text string, tone Tone) {
+	<span class={ "pill", "pill--" + string(tone) }>{ text }</span>
+}
+
+templ Bar(pct int, label string) {
+	<progress class="bar" max="100" value={ strconv.Itoa(pct) } aria-label={ label }></progress>
+}
+```
+
+A page composed from primitives:
+
+```go
+package jobs
+
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Title: copy.JobsTitle, Sub: copy.JobsIntro})
+		@RunningCard(vm.Running)
+		@Queue(vm.Queue)
+	}
+}
+```
+
+A fragment updated by buttons and over SSE:
+
+```go
+templ RunningCard(vm RunningVM) {
+	<section id="jobs-running-card">
+		@ui.Box() {
+			@ui.H2(vm.Title, vm.Sub)
+			@ui.Bar(vm.Pct, vm.Title)
+			<p class="muted">{ vm.Progress }</p>
+			@ui.ActionBtn(ui.Action{Label: copy.PauseAfterFile, Post: vm.PauseURL, Target: "#jobs-running-card"})
+		}
+	</section>
+}
+
+// sse/: the same component wrapped in <hx-partial>, sent as an unnamed message
+templ Partial(target string, c templ.Component) {
+	<hx-partial hx-target={ target } hx-swap="outerHTML">
+		@c
+	</hx-partial>
+}
+```
+
+The handler builds the view model and renders. Formatting ("1.46 TB", "about 9 h", dates) happens while building, never in the template:
+
+```go
+func (h *Handler) runningCard(w http.ResponseWriter, r *http.Request) {
+	st, err := h.app.RunningJob(r.Context())
+	if err != nil { h.fail(w, r, err); return }
+	h.render(w, r, RunningCard(toRunningVM(st)))
+}
+
+func toRunningVM(s app.JobStatus) RunningVM {
+	return RunningVM{
+		Title:    copy.JobTitle(s),
+		Pct:      s.Percent(),
+		Progress: format.Bytes(s.Done) + " of " + format.Bytes(s.Total) +
+			" · " + format.Rate(s.Rate) + " · " + format.About(s.ETA),
+		PauseURL: routes.JobPause(s.ID),
+	}
+}
+```
+
+The shell opens one connection: `<body hx-sse:connect="/events" hx-swap="none">`. The `sse/` package listens to events, calls the same `toRunningVM` and `RunningCard`, and sends the result inside `<hx-partial hx-target="#jobs-running-card">`. First page load, button response and live stream share one render path. To verify in the prototype: the htmx 4 docs only show `hx-target` on `<hx-partial>`, so `hx-swap` support must be confirmed (fallback: `hx-swap-oob` on the fragment root).
+
+## Rules that keep it tidy
+
+Every rule here can be checked automatically or by grep; together they keep 35 screens consistent for years.
+
+- **Three kinds of struct, never mixed.** `store/gen` rows stay in `store` and the domain packages. `app` returns domain structs. Templates receive only view models: strings, ints, bools and URLs.
+- **Templates only lay out.** No SQL, no `app` calls, no arithmetic beyond `if` and `range`, no `format.*`. Missing a value → add a field to the view model.
+- **One name in four places.** `jobs-running-card` is the element id, the `<hx-partial>` target in the SSE stream, the templ component `jobs.RunningCard`, and the endpoint `GET /jobs/frag/running-card`.
+- **Routes.** Pages: `GET /jobs`. Fragments: `GET /<area>/frag/<name>`. Actions: `POST /<area>/<id>/<verb>`, returning the fragment they changed. API twin: `POST /api/v1/<area>/<id>/<verb>`. The UI HTML stream is `GET /events`; the JSON stream for scripts is `GET /api/v1/events`. All in `routes.go`, with typed URL builders so templates never concatenate paths.
+- **`hx-*` attributes** appear only in `ui` helpers (`ActionBtn`, `LazySection`, `SortableList`) and on fragment roots. In htmx 4 nothing is inherited without `:inherited`; only the shell uses inheritance, pages never do.
+- **Errors are fragments too.** htmx 4 swaps 4xx and 5xx responses, so an action handler returns a fragment with the message in the same place, never a bare error page.
+- **One SSE connection, in the shell.** Unnamed messages carry `<hx-partial>`; named events (`event:`) are only for `hx-trigger="… from:body"` and small scripts.
+- **CSS: tokens plus one hand-written file, no Tailwind.** Tailwind would bring back npm, and utility strings are exactly the per-screen drift to avoid. The dozen colours from the mockups become custom properties in `tokens.css` (`--bg`, `--panel`, `--line`, `--accent`, `--archive`, `--snapshot`, `--photos`); `app.css` has one block per primitive plus a few layout classes (`.row`, `.stack`, `.two`). Target: a few hundred lines, zero `style=`.
+- **HTML and JSON share `app`.** Every button calls one `app` method, and the API handler calls the same one. A test walks `routes.go` and fails if an action has no API twin.
+- **Wording lives in `web/copy`.** Constants and small functions (`copy.JobTitle`, `copy.TapeNeeded`) used by pages, notifications and the README written to tape. A later translation is then one package.
+- **Minimal client state.** Selection, drag order and the photo grid are three small JS files; everything else is a server round trip.
+
+## Guardrails for AI agents
+
+Agents produce consistent code when they have one example to copy and a CI that rejects deviations.
+
+**AGENTS.md** (see the starter in `CLAUDE.md`) contains:
+
+1. The package map and allowed import directions.
+2. The "add a screen" recipe: view model → templ → handler → route → golden test.
+3. The primitive list, and the rule that a new primitive is its own change with a catalogue entry.
+4. The naming conventions above and a short htmx 4 cheat sheet (`:inherited`, `hx-sse:connect`, `<hx-partial>`, new event names), because agents default to 2.x syntax.
+5. Commands: `make gen` (templ and sqlc), `make test`, `make lint`.
+6. The forbidden list (below).
+
+**Component catalogue `/dev/ui`** renders every primitive in every variant and every fragment with fixture view models. It is the agents' visual reference and the first page to look at in review.
+
+**Golden tests.** Each page and fragment renders from a fixture view model and is compared with `test/golden/*.html`. `make golden-update` regenerates them, so every UI change shows up as an HTML diff. View-model builders get table tests; that is where "about 9 h" and "1.46 TB" are pinned.
+
+**Lint in CI** fails the build when:
+
+- `templ fmt` or `gofmt` produce a diff, or `go vet` / `staticcheck` fail;
+- generated code is stale (`make gen` leaves changes);
+- a `.templ` contains `style=`;
+- `hx-` appears outside `ui/` and fragment roots;
+- a hex colour appears outside `tokens.css`;
+- `store/gen` is imported under `web/`;
+- `format` is imported from a `.templ`;
+- two fragments share a name;
+- `htmx.org@4 upgrade-check` finds htmx 2 syntax.
+
+The direction `web → app → domains → store` is enforced by depguard or a similar import rule.
+
+### Porting the 35 mockups
+
+1. The shell, all primitives and `/dev/ui`, compared with the mockups until they match.
+2. One screen by hand, end to end: Jobs, because it has SSE and actions. AGENTS.md points to it as the pattern.
+3. Then one screen per agent task. Input: the mockup file and the recipe. Output: view model, templ, handler with fixture data, golden file. Done only when a screenshot matches the mockup and lint passes.
+4. A first pass on fixtures only, so all 35 screens are clickable before the backend exists. Then fixtures give way to `app` calls, area by area.
+5. If a mockup needs something no primitive offers, stop and extend the set deliberately instead of adding local markup.
+
+## Testing without a drive
+
+About 90% of the logic is tested in plain `go test` on a fake drive; a real drive is needed only for a manual pre-release checklist.
+
+1. **`Drive` and `Volume` interfaces with a directory-backed implementation** (`tape/fake`). Covers planning, packing, catalog, jobs and UI; runs in any CI.
+2. **[mhvtl](https://github.com/markh794/mhvtl) in a throwaway VM** for the SCSI layer. It needs a kernel module, so it won't run in hosted CI containers; use a self-hosted runner. It has no tags, so pin a commit. [CERN CTA](https://eoscta.docs.cern.ch/v5/dev/setup/mhvtl) uses it this way.
+3. **A nightly job in that VM:** `mkltfs`, write, `kill -9` mid-write, resume, verify.
+4. **The real drive** only for the manual pre-release checklist.
+
+It is not confirmed that reference LTFS formats and mounts cleanly on mhvtl. The fallback is [QuadStor VTL](https://sites.google.com/view/quadstor3/installing-linear-tape-file-system-ltfs-on-linux), which documents LTFS use.
+
+## Risks and the first two weeks
+
+The first four risks need the real HP Ultrium 3000 and come first; only the first can change the architecture.
+
+1. **Write throughput through FUSE.** Measure MB/s and repositioning with a slow source and different buffer sizes. If LTFS can't keep the drive streaming, the fallback is writing straight to `/dev/nst` and giving up LTFS.
+2. **Resume after power loss.** What LTFS guarantees at a sync point, how to force a sync from outside, and how long `ltfsck` takes on a full tape.
+3. **SG_IO while LTFS holds the drive.** Whether MAM and TapeAlert reads work alongside the mount, and whether reading TapeAlert clears flags LTFS needs.
+4. **LTFS in the container.** Source build on current Debian, FUSE permissions, HP LTO-5 with its actual firmware.
+5. **Catalog scale.** 5 million synthetic rows; time folder listing, "where is this sha256", and export to tape.
+6. **Preview throughput.** 1,000 NEF files and 100 videos on the target CPU.
+7. **One screen end to end** (Jobs with live progress) to fix the templ, htmx and SSE conventions before agents produce the other 34, including `hx-sse:connect` with `<hx-partial>`.
+
+## Anti-patterns
+
+This list goes straight into AGENTS.md.
+
+- A `utils` or `helpers` package; it becomes the junk drawer.
+- sqlc rows or domain structs passed straight into templates.
+- Formatting in templates, or a second formatter in JS.
+- A generic "render any table" component driven by reflection or config; write the three or four real tables.
+- Fragments that swap large page regions "to be safe"; swap the smallest named unit.
+- Out-of-band swaps scattered through handlers; if several places must change, emit an event and let SSE do it.
+- A second SSE connection per widget; keep the one in the shell.
+- Business rules in handlers (thresholds, "can this tape be closed"); they belong in `plan`, `collection` or `job`.
+- API handlers that compute things themselves instead of calling `app`.
+- Agents adding dependencies or primitives as a side effect of porting a screen.
+- Editing generated code, or committing without re-running `make gen`.

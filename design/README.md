@@ -1,0 +1,69 @@
+# Design mockups
+
+35 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
+
+The screens are plain HTML with inline styles, exported from the design canvas. Each file repeats the sidebar and the shared `<style>` block, so a change to the sidebar has to be made in every file. When the app is built, these files are the reference for the templ components, not code to reuse.
+
+All data shown is sample data: an install that has run for a year, on Dec 18, 2026 (except the setup row, which is a fresh install). PS5 and PS4 keep 2 copies only to show the feature; see `docs/product.md`.
+
+## Setup: a fresh install (separate scenario)
+
+Starting or skipping the first tape both end setup on Overview; if skipped, the drive card says "Insert a blank tape to start".
+
+| # | File | Screen | Shows |
+| --- | --- | --- | --- |
+| 1 | `SetupDrive.html` | Setup: drive | drive found, self-test, LTFS version |
+| 2 | `SetupStorage.html` | Setup: storage | `/storage` and `/data` mounts, compose snippet with env vars |
+| 3 | `SetupSources.html` | Setup: your data | scan of `/storage`, suggested collections, folders left out |
+| 4 | `SetupAddFolder.html` | Setup: add folder | folder browser dialog, which collection a folder joins |
+| 5 | `SetupPlan.html` | Setup: plan | order of writing (drag, arrows, "Later"), tapes needed, reminders |
+| 6 | `SetupFirstTape.html` | Setup: first tape | blank tape found → T001, steps, Start or Skip |
+| 7 | `FirstDay.html` | Overview · after setup | "Setup is done" checklist, plan as dashed volumes, tape 1 writing |
+
+## Everyday (one year in)
+
+| # | File | Screen | Shows |
+| --- | --- | --- | --- |
+| 8 | `Home.html` | Overview | tiles, one row per collection with its volumes, drive, next up |
+| 9 | `Collections.html` | Collections | every collection, volumes and copies, folders not in a collection |
+| 10 | `CollectionEdit.html` | Collection settings | items depth, packs, fill thresholds, copies, previews, label name |
+| 11 | `NewCollection.html` | New collection | kind (Archive / Snapshot / Photos), folders, preview size |
+| 12 | `TapesSimple.html` | Tapes | all tapes, copies, place, status; side panel for one tape |
+| 13 | `JobsSimple.html` | Jobs | running job with steps, queue with reorder, not queued yet, done |
+| 14 | `Changes.html` | What changed | new / moved / deleted since the last scan, per collection |
+
+## Browse files, photos, restore, copies and places
+
+| # | File | Screen | Shows |
+| --- | --- | --- | --- |
+| 15 | `CollectionFiles.html` | Files by collection | folder tree, which tape each file is on, file metadata |
+| 16 | `TapeFiles.html` | Files by tape | everything on one tape, where on the tape |
+| 17 | `PhotosBrowse.html` | Photos | month grid of previews, selection across tapes, preview settings |
+| 18 | `Restore.html` | Find and restore | catalog search, restore destination, tape needed |
+| 19 | `Snapshots.html` | Projects & docs | snapshot chain on one tape, restore as of a date |
+| 20 | `CopyTape.html` | Copy a tape | tape-to-tape copy steps |
+| 21 | `Transfers.html` | Places & trips | next trip, packed / arrived, places, history |
+| 22 | `LabelsCol.html` | Print labels | A4 sheet layout, label sizes, what to buy, printer offset |
+
+## When something goes wrong
+
+| # | File | Screen | Shows |
+| --- | --- | --- | --- |
+| 23 | `InsertTape.html` | Jobs · insert a tape | waiting for a blank tape, wrong tape inserted, what each kind of tape does |
+| 24 | `Problems.html` | Jobs · problems | power cut, unreachable folder, write error, failed yearly check |
+| 25 | `TapeLost.html` | Mark a tape lost | lost / damaged / destroyed, where the files still are |
+| 26 | `Rebuild.html` | Rebuild a damaged tape | sources for every file, new tape |
+| 27 | `RebuildCatalog.html` | Recovery: catalog | rebuilding `/data` from the tapes |
+
+## Settings, and a new drive
+
+| # | File | Screen | Shows |
+| --- | --- | --- | --- |
+| 28 | `Drives.html` | Settings · drives | drive health, roles, generation compatibility, compose rules |
+| 29 | `SettingsNotify.html` | Settings · notifications | ntfy / email / env-locked values, what to send, quiet hours |
+| 30 | `SettingsAccess.html` | Settings · access & API | sign-in via proxy, API tokens |
+| 31 | `SettingsCatalog.html` | Settings · catalog | per-file metadata, tape numbers, catalog backup, previews |
+| 32 | `HomeDrive.html` | Overview · new drive | banner when a second drive appears |
+| 33 | `DriveChange.html` | Moving to LTO-7 | what changes per collection, keep both or replace |
+| 34 | `MigratePlan.html` | Move collections | copying collections onto new-generation tapes |
+| 35 | `MigrateVerify.html` | Verify and replace | verification, replacing tapes, marking old ones |

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Setup: add folder</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 36px 24px 56px; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 1080px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<div style="display: flex; align-items: center; gap: 10px; flex: 1 1 200px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px">tapeshelf</span><span style="color: #9AA3AF">· setup</span>
+</div>
+<ol aria-label="Setup steps" style="margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px">
+<li style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; background: #14301F; color: #7FE0AE; font-size: 13px">✓ Drive</li>
+<li style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; background: #14301F; color: #7FE0AE; font-size: 13px">✓ Storage</li>
+<li aria-current="step" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; background: #3A2A14; color: #FFE6C2; font-size: 13px; font-weight: 600">3 · Your data</li>
+<li style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid #2E3542; color: #8D96A3; font-size: 13px">4 · Plan</li>
+<li style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid #2E3542; color: #8D96A3; font-size: 13px">5 · First tape</li>
+</ol>
+</div>
+<div style="position: relative; border-radius: 16px; background: #0B0D11; padding: 40px 24px; display: flex; justify-content: center">
+<div role="dialog" aria-labelledby="addTitle" style="width: 100%; max-width: 1000px; box-sizing: border-box; border-radius: 14px; border: 1px solid #2E3542; background: #13161C; box-shadow: 0 20px 60px rgba(0,0,0,.5); display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid #262C36">
+<h1 id="addTitle" style="margin: 0; font-size: 20px; font-weight: 600; flex: 1">Add folders to Family archive</h1>
+<a href="SetupSources.html" aria-label="Close" style="display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; color: #AEB6C2; font-size: 20px">×</a>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 22px; border-bottom: 1px solid #262C36">
+<span style="color: #9AA3AF; font-size: 13px">Browse</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px"><a href="#">storage</a> / <a href="#">home</a> / <a href="#">mikolaj</a></span>
+<span style="flex: 1 1 40px"></span>
+<input type="text" aria-label="Or paste a path" placeholder="or paste a path: /storage/…" style="width: 300px; max-width: 100%; height: 36px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; font-family: 'JetBrains Mono', monospace; font-size: 13px">
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch">
+<div style="flex: 1 1 460px; min-width: 0; padding: 12px; border-right: 1px solid #262C36">
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px">
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 10px; border-radius: 6px;  color: #E7EAEE">
+<span style="width: 12px; color: #8D96A3; font-size: 11px">▾</span><input type="checkbox" aria-label="home/">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap">home/</span>
+<span style="flex: 1; min-width: 8px"></span>
+<span style="color: #9AA3AF; font-size: 12px; white-space: nowrap; width: 64px; text-align: right">1.4 TB</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 30px; border-radius: 6px;  color: #E7EAEE">
+<span style="width: 12px; color: #8D96A3; font-size: 11px">▾</span><input type="checkbox" aria-label="mikolaj/">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap">mikolaj/</span>
+<span style="flex: 1; min-width: 8px"></span>
+<span style="color: #9AA3AF; font-size: 12px; white-space: nowrap; width: 64px; text-align: right">1.1 TB</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 50px; border-radius: 6px;  color: #E7EAEE">
+<span style="width: 12px; color: #8D96A3; font-size: 11px">▸</span><input type="checkbox" aria-label="Downloads/">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap">Downloads/</span>
+<span style="flex: 1; min-width: 8px"></span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #AEB6C2; white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 2px; background: #5A4120"></span>no collection</span>
+<span style="color: #9AA3AF; font-size: 12px; white-space: nowrap; width: 64px; text-align: right">620 GB</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 50px; border-radius: 6px; background: #22324D; color: #E7EAEE">
+<span style="width: 12px; color: #8D96A3; font-size: 11px">▸</span><input type="checkbox" checked aria-label="recordings/">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap">recordings/</span>
+<span style="flex: 1; min-width: 8px"></span>
+<span style="color: #9AA3AF; font-size: 12px; white-space: nowrap; width: 64px; text-align: right">38 GB</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 30px; border-radius: 6px;  color: #8D96A3">
+<span style="width: 12px; color: #8D96A3; font-size: 11px">▸</span><input type="checkbox" checked disabled aria-label="scans/">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap">scans/</span>
+<span style="flex: 1; min-width: 8px"></span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #AEB6C2; white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 2px; background: #4CC38A"></span>Family archive</span>
+<span style="color: #9AA3AF; font-size: 12px; white-space: nowrap; width: 64px; text-align: right">210 GB</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 30px; border-radius: 6px;  color: #E7EAEE">
+<span style="width: 12px; color: #8D96A3; font-size: 11px">▸</span><input type="checkbox" aria-label="shared/">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap">shared/</span>
+<span style="flex: 1; min-width: 8px"></span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #AEB6C2; white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 2px; background: #5A4120"></span>no collection</span>
+<span style="color: #9AA3AF; font-size: 12px; white-space: nowrap; width: 64px; text-align: right">300 GB</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 10px; border-radius: 6px;  color: #8D96A3">
+<span style="width: 12px; color: #8D96A3; font-size: 11px">▸</span><input type="checkbox" checked disabled aria-label="games/">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap">games/</span>
+<span style="flex: 1; min-width: 8px"></span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #AEB6C2; white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 2px; background: #4CC38A"></span>PS5, PS4, Retro Games</span>
+<span style="color: #9AA3AF; font-size: 12px; white-space: nowrap; width: 64px; text-align: right">9.1 TB</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 10px; border-radius: 6px;  color: #8D96A3">
+<span style="width: 12px; color: #8D96A3; font-size: 11px">▸</span><input type="checkbox" checked disabled aria-label="photos/">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap">photos/</span>
+<span style="flex: 1; min-width: 8px"></span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #AEB6C2; white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 2px; background: #4CC38A"></span>Photos</span>
+<span style="color: #9AA3AF; font-size: 12px; white-space: nowrap; width: 64px; text-align: right">3.0 TB</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 10px; border-radius: 6px;  color: #8D96A3">
+<span style="width: 12px; color: #8D96A3; font-size: 11px">▸</span><input type="checkbox" checked disabled aria-label="projects/">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap">projects/</span>
+<span style="flex: 1; min-width: 8px"></span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #AEB6C2; white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 2px; background: #F5A54A"></span>Projects &amp; docs</span>
+<span style="color: #9AA3AF; font-size: 12px; white-space: nowrap; width: 64px; text-align: right">430 GB</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 10px; border-radius: 6px;  color: #E7EAEE">
+<span style="width: 12px; color: #8D96A3; font-size: 11px">▸</span><input type="checkbox" aria-label="movies/">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap">movies/</span>
+<span style="flex: 1; min-width: 8px"></span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #AEB6C2; white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 2px; background: #8D96A3"></span>left out, 1 in Family archive</span>
+<span style="color: #9AA3AF; font-size: 12px; white-space: nowrap; width: 64px; text-align: right">6.3 TB</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 10px; border-radius: 6px;  color: #E7EAEE">
+<span style="width: 12px; color: #8D96A3; font-size: 11px">▸</span><input type="checkbox" aria-label="cloud/">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap">cloud/</span>
+<span style="flex: 1; min-width: 8px"></span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #AEB6C2; white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 2px; background: #3A414C"></span>not scanned</span>
+<span style="color: #9AA3AF; font-size: 12px; white-space: nowrap; width: 64px; text-align: right">310 GB</span></li>
+</ul>
+<p style="margin: 10px 10px 0; color: #9AA3AF; font-size: 12px">Ticked and greyed: already in a collection. Pick a subfolder of one to move it to another collection.</p>
+</div>
+<div style="flex: 1 1 340px; min-width: 0; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px">
+<div>
+<div style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 15px">/storage/home/mikolaj/recordings</div>
+<div style="color: #9AA3AF; font-size: 13px; margin-top: 2px">38 GB · 412 files · 6 subfolders · last change Jan 2025</div>
+</div>
+<div>
+<div style="display: flex; height: 8px; border-radius: 4px; overflow: hidden"><span style="width: 88%; background: #7CC4E8"></span><span style="width: 8%; background: #4B6C82"></span><span style="width: 4%; background: #39414E"></span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; color: #AEB6C2; font-size: 12px"><span>.wav 88%</span><span>.flac 8%</span><span>other 4%</span></div>
+</div>
+<div style="padding: 10px 12px; border-radius: 10px; background: #161E2A; border: 1px solid #22324D; color: #C9DDFF; font-size: 13px">Nothing has changed here for almost 2 years and no new files arrive, so it fits an <b>Archive</b> collection like Family archive.</div>
+<div role="radiogroup" aria-label="Collection" style="display: flex; flex-direction: column; gap: 6px">
+<span style="color: #9AA3AF; font-size: 12px">Add to</span>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 2px solid #4CC38A; background: #13201A; cursor: pointer">
+<input type="radio" name="col" checked style="margin: 3px 0 0; accent-color: #4CC38A">
+<span><span style="font-weight: 600">Family archive</span> <span style="padding: 1px 6px; border-radius: 8px; background: #1B2740; color: #9CC3FF; font-size: 11px; font-weight: 500">our guess</span><br><span style="color: #AEB6C2; font-size: 13px">Archive · 0.47 TB, 1 tape</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218; cursor: pointer">
+<input type="radio" name="col" style="margin: 3px 0 0; accent-color: #F5A54A">
+<span><span style="font-weight: 600">Projects &amp; docs</span><br><span style="color: #AEB6C2; font-size: 13px">Snapshot · frozen every 3 months</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218; cursor: pointer">
+<input type="radio" name="col" style="margin: 3px 0 0; accent-color: #39414E">
+<span><span style="font-weight: 600">New collection…</span><br><span style="color: #AEB6C2; font-size: 13px">Archive or Snapshot, with its own tapes</span></span></label>
+</div>
+<label style="display: flex; gap: 10px; align-items: center; font-size: 13px; color: #AEB6C2"><input type="checkbox" checked>Include all 6 subfolders</label>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 22px; border-top: 1px solid #262C36">
+<span style="color: #9AA3AF; font-size: 13px; flex: 1 1 260px">Adds 38 GB to Family archive Vol. 1. It fits, no new tape needed.</span>
+<a href="SetupSources.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500">Cancel</a>
+<a href="SetupSources.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 8px; background: #F5A54A; color: #1A1205; font-weight: 600">Add to Family archive</a>
+</div>
+</div>
+</div>
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overview · new drive</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+.nav a{color:#AEB6C2}.nav a:hover{color:#E7EAEE;background:#1C212A}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th,.t td{border-bottom:1px solid #262C36;padding:12px 14px;text-align:left;vertical-align:middle}
+.t thead th{white-space:nowrap;font-size:12px;font-weight:500;color:#9AA3AF;text-transform:uppercase;letter-spacing:.04em;background:#161A21}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<nav class="nav" aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 24px 16px; border-right: 1px solid #262C36; background: #12151B; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 12px 20px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px; color: #E7EAEE">tapeshelf</span>
+</div>
+<a href="Home.html" aria-current="page" style="padding: 10px 12px; border-radius: 8px; background: #1C212A; color: #E7EAEE; font-weight: 500">Overview</a>
+<a href="Collections.html" style="padding: 10px 12px; border-radius: 8px">Collections</a>
+<a href="TapesSimple.html" style="padding: 10px 12px; border-radius: 8px">Tapes</a>
+<a href="CollectionFiles.html" style="padding: 10px 12px; border-radius: 8px">Files</a>
+<a href="JobsSimple.html" style="padding: 10px 12px; border-radius: 8px">Jobs <span style="margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #3A2A14; color: #F5C27F; font-size: 12px">1</span></a>
+<a href="Drives.html" style="padding: 10px 12px; border-radius: 8px">Settings</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+<div style="flex: 1 1 300px">
+<h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Overview</h1>
+<p style="margin: 4px 0 0; color: #9AA3AF">11 tapes · 6 collections · catalog synced 3 min ago · <a href="Changes.html">What changed</a></p>
+</div>
+<form role="search" action="Restore.html" style="flex: 0 1 380px; min-width: 240px; display: flex; gap: 8px"><input type="search" aria-label="Find a file on your tapes" placeholder="Find a file to restore…" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 8px; border: 1px solid #2E3542; background: #13161C; color: #E7EAEE; font: inherit"><a href="Restore.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500">Find</a></form>
+</header>
+<section aria-label="New drive found" style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 18px 20px; border-radius: 12px; border: 1px solid #2B4A7A; background: #111B2B">
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true" style="flex: none"><rect x="3" y="9" width="30" height="18" rx="3" stroke="#9CC3FF" stroke-width="2"/><rect x="8" y="15" width="14" height="4" rx="1" fill="#9CC3FF"/><circle cx="27" cy="17" r="1.6" fill="#7FE0AE"/></svg>
+<div style="flex: 1 1 420px; min-width: 0">
+<div style="font-weight: 600; font-size: 16px">New drive found: HP StoreEver LTO-7 Ultrium 15000</div>
+<div style="color: #AEB6C2; font-size: 13px; margin-top: 2px">Serial <span style="font-family: 'JetBrains Mono', monospace">CZ17HK2041</span> · connected next to your LTO-5 drive. It reads all your LTO-5 tapes but can't add to them, so a few collections will change how they grow.</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><a href="DriveChange.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 8px; background: #F5A54A; color: #1A1205; font-weight: 600; font-size: 14px; white-space: nowrap">See what changes</a><a href="DriveChange.html#replace" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px; white-space: nowrap">It replaces the old drive</a><a href="#" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px; white-space: nowrap">Later</a></div>
+</section>
+<section aria-label="Summary" style="display: flex; flex-wrap: wrap; gap: 14px">
+<div style="flex: 1 1 200px; padding: 16px 18px; border-radius: 12px; background: #161A21; border: 1px solid #262C36">
+<div style="color: #9AA3AF; font-size: 13px">On tape</div><div style="margin-top: 4px; font-size: 26px; font-weight: 600">11.8 TB</div><div style="color: #9AA3AF; font-size: 12px">9 volumes, plus 2 copies at Family house</div>
+</div>
+<div style="flex: 1 1 200px; padding: 16px 18px; border-radius: 12px; background: #1C1710; border: 1px solid #5A4120">
+<div style="color: #F5C27F; font-size: 13px">Waiting to be written</div><div style="margin-top: 4px; font-size: 26px; font-weight: 600">1.3 TB</div><div style="color: #C9A77A; font-size: 12px">in 5 collections · 2 new volumes queued</div>
+</div>
+<div style="flex: 1 1 200px; padding: 16px 18px; border-radius: 12px; background: #161A21; border: 1px solid #262C36">
+<div style="color: #9AA3AF; font-size: 13px">Only one copy</div><div style="margin-top: 4px; font-size: 26px; font-weight: 600">7 of 9 volumes</div><div style="color: #9AA3AF; font-size: 12px">3 of them belong to collections that keep 2 copies</div>
+</div>
+<div style="flex: 1 1 200px; padding: 16px 18px; border-radius: 12px; background: #161A21; border: 1px solid #262C36">
+<div style="color: #9AA3AF; font-size: 13px">Blank tapes</div><div style="margin-top: 4px; font-size: 26px; font-weight: 600">3</div><div style="color: #9AA3AF; font-size: 12px">all 3 planned · buy 1 more for PS4's copy</div>
+</div>
+</section>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<section aria-label="Collections" style="flex: 999 1 760px; min-width: 0; border-radius: 12px; border: 1px solid #262C36; background: #13161C">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 18px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Collections</h2>
+<span style="flex: 1 1 200px; color: #9AA3AF; font-size: 13px">Each row is one collection and its tapes, newest volume on the right</span>
+<a href="Collections.html" style="font-size: 13px">Manage collections</a>
+</div>
+<ul style="margin: 0; padding: 0; list-style: none">
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 14px 18px; border-top: 1px solid #222832">
+<div style="flex: 0 0 160px; display: flex; gap: 10px">
+<span style="flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: #4CC38A"></span>
+<div style="min-width: 0"><a href="Collections.html" style="display: block; color: #E7EAEE; font-weight: 600; font-size: 15px">PS5</a><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px"><span style="padding: 1px 7px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 11px; font-weight: 600">Archive</span><span style="color: #9AA3AF; font-size: 12px">3 volumes · 4.2 TB · keeps 2 copies</span></div></div>
+</div>
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px"><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: baseline; gap: 4px"><span style="font-weight: 600; font-size: 12px">Vol. 1</span><span style="flex: 1"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9AA3AF">T001</span></div>
+<div style="height: 4px; border-radius: 2px; background: #262C36"><div style="width: 97%; height: 4px; border-radius: 2px; background: #8FA3BF"></div></div>
+<div style="display: flex; align-items: center; gap: 4px"><span style="color: #9AA3AF; font-size: 10px; white-space: nowrap">1.46 TB · full</span><span style="flex: 1"></span><span title="2 of 2 copies" style="padding: 0 5px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 10px; font-weight: 600">2/2</span></div>
+</div><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: baseline; gap: 4px"><span style="font-weight: 600; font-size: 12px">Vol. 2</span><span style="flex: 1"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9AA3AF">T006</span></div>
+<div style="height: 4px; border-radius: 2px; background: #262C36"><div style="width: 99%; height: 4px; border-radius: 2px; background: #8FA3BF"></div></div>
+<div style="display: flex; align-items: center; gap: 4px"><span style="color: #9AA3AF; font-size: 10px; white-space: nowrap">1.49 TB · full</span><span style="flex: 1"></span><span title="1 of 2 copies" style="padding: 0 5px; border-radius: 6px; background: #3A1A1A; color: #FFB3B3; font-size: 10px; font-weight: 600">1/2</span></div>
+</div><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px solid #8A6430; background: #1C1710; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: baseline; gap: 4px"><span style="font-weight: 600; font-size: 12px">Vol. 3</span><span style="flex: 1"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9AA3AF">T008</span></div>
+<div style="height: 4px; border-radius: 2px; background: #262C36"><div style="width: 77%; height: 4px; border-radius: 2px; background: #F5A54A"></div></div>
+<div style="display: flex; align-items: center; gap: 4px"><span style="color: #9AA3AF; font-size: 10px; white-space: nowrap">1.15 TB · <span style="color: #9CC3FF; font-weight: 600">in drive</span></span><span style="flex: 1"></span><span title="copy 2 when full" style="padding: 0 5px; border-radius: 6px; background: #1C212A; color: #AEB6C2; font-size: 10px; font-weight: 600">1/2</span></div>
+</div></div>
+<div style="flex: 0 1 200px; min-width: 170px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div><div style="font-weight: 600; color: #9CC3FF">Writing now · 62%</div>
+<div style="color: #9AA3AF; font-size: 12px">2 new items → Vol. 3 · 6 min, then read-back · Vol. 2 copy queued</div></div>
+<a href="JobsSimple.html" style="display: inline-flex; justify-content: center; align-items: center; height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 13px; white-space: nowrap">Open job</a>
+</div>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 14px 18px; border-top: 1px solid #222832">
+<div style="flex: 0 0 160px; display: flex; gap: 10px">
+<span style="flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: #4CC38A"></span>
+<div style="min-width: 0"><a href="Collections.html" style="display: block; color: #E7EAEE; font-weight: 600; font-size: 15px">PS4</a><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px"><span style="padding: 1px 7px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 11px; font-weight: 600">Archive</span><span style="color: #9AA3AF; font-size: 12px">2 volumes · 2.9 TB · keeps 2 copies</span></div></div>
+</div>
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px"><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: baseline; gap: 4px"><span style="font-weight: 600; font-size: 12px">Vol. 1</span><span style="flex: 1"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9AA3AF">T002</span></div>
+<div style="height: 4px; border-radius: 2px; background: #262C36"><div style="width: 97%; height: 4px; border-radius: 2px; background: #8FA3BF"></div></div>
+<div style="display: flex; align-items: center; gap: 4px"><span style="color: #9AA3AF; font-size: 10px; white-space: nowrap">1.45 TB · full</span><span style="flex: 1"></span><span title="2 of 2 copies" style="padding: 0 5px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 10px; font-weight: 600">2/2</span></div>
+</div><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: baseline; gap: 4px"><span style="font-weight: 600; font-size: 12px">Vol. 2</span><span style="flex: 1"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9AA3AF">T004</span></div>
+<div style="height: 4px; border-radius: 2px; background: #262C36"><div style="width: 97%; height: 4px; border-radius: 2px; background: #8FA3BF"></div></div>
+<div style="display: flex; align-items: center; gap: 4px"><span style="color: #9AA3AF; font-size: 10px; white-space: nowrap">1.45 TB · full</span><span style="flex: 1"></span><span title="1 of 2 copies" style="padding: 0 5px; border-radius: 6px; background: #3A1A1A; color: #FFB3B3; font-size: 10px; font-weight: 600">1/2</span></div>
+</div></div>
+<div style="flex: 0 1 200px; min-width: 170px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div><div style="font-weight: 600; color: #7FE0AE">Nothing to add</div>
+<div style="color: #9AA3AF; font-size: 12px">Vol. 2 copy waits for a blank tape</div></div>
+
+</div>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 14px 18px; border-top: 1px solid #222832">
+<div style="flex: 0 0 160px; display: flex; gap: 10px">
+<span style="flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: #4CC38A"></span>
+<div style="min-width: 0"><a href="Collections.html" style="display: block; color: #E7EAEE; font-weight: 600; font-size: 15px">Retro Games</a><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px"><span style="padding: 1px 7px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 11px; font-weight: 600">Archive</span><span style="color: #9AA3AF; font-size: 12px">1 volume · 2.1 TB</span></div></div>
+</div>
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px"><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: baseline; gap: 4px"><span style="font-weight: 600; font-size: 12px">Vol. 1</span><span style="flex: 1"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9AA3AF">T007</span></div>
+<div style="height: 4px; border-radius: 2px; background: #262C36"><div style="width: 98%; height: 4px; border-radius: 2px; background: #8FA3BF"></div></div>
+<div style="display: flex; align-items: center; gap: 4px"><span style="color: #9AA3AF; font-size: 10px; white-space: nowrap">1.47 TB · full</span><span style="flex: 1"></span><span title="1 of 1 copies" style="padding: 0 5px; border-radius: 6px; background: #1C212A; color: #AEB6C2; font-size: 10px; font-weight: 600">1/1</span></div>
+</div><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px dashed #39414E; color: #8D96A3; font-size: 11px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 12px; color: #AEB6C2">Vol. 2</span><span>queued · T011</span></div></div>
+<div style="flex: 0 1 200px; min-width: 170px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div><div style="font-weight: 600; color: #FFE6C2">0.63 TB to add</div>
+<div style="color: #9AA3AF; font-size: 12px">over the 200 GB threshold, so queued</div></div>
+<span style="padding: 2px 10px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px; font-weight: 600">Queued · 2nd</span>
+</div>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 14px 18px; border-top: 1px solid #222832">
+<div style="flex: 0 0 160px; display: flex; gap: 10px">
+<span style="flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: #A37BF2"></span>
+<div style="min-width: 0"><a href="PhotosBrowse.html" style="display: block; color: #E7EAEE; font-weight: 600; font-size: 15px">Photos</a><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px"><span style="padding: 1px 7px; border-radius: 6px; background: #2A1F3D; color: #D2B8FF; font-size: 11px; font-weight: 600">Photos</span><span style="color: #9AA3AF; font-size: 12px">2 volumes · 3.0 TB</span></div></div>
+</div>
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px"><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: baseline; gap: 4px"><span style="font-weight: 600; font-size: 12px">Vol. 1</span><span style="flex: 1"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9AA3AF">T003</span></div>
+<div style="height: 4px; border-radius: 2px; background: #262C36"><div style="width: 98%; height: 4px; border-radius: 2px; background: #8FA3BF"></div></div>
+<div style="display: flex; align-items: center; gap: 4px"><span style="color: #9AA3AF; font-size: 10px; white-space: nowrap">1.47 TB · full</span><span style="flex: 1"></span><span title="1 of 1 copies" style="padding: 0 5px; border-radius: 6px; background: #1C212A; color: #AEB6C2; font-size: 10px; font-weight: 600">1/1</span></div>
+</div><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: baseline; gap: 4px"><span style="font-weight: 600; font-size: 12px">Vol. 2</span><span style="flex: 1"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9AA3AF">T005</span></div>
+<div style="height: 4px; border-radius: 2px; background: #262C36"><div style="width: 99%; height: 4px; border-radius: 2px; background: #8FA3BF"></div></div>
+<div style="display: flex; align-items: center; gap: 4px"><span style="color: #9AA3AF; font-size: 10px; white-space: nowrap">1.48 TB · full</span><span style="flex: 1"></span><span title="1 of 1 copies" style="padding: 0 5px; border-radius: 6px; background: #1C212A; color: #AEB6C2; font-size: 10px; font-weight: 600">1/1</span></div>
+</div><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px dashed #39414E; color: #8D96A3; font-size: 11px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 12px; color: #AEB6C2">Vol. 3</span><span>starts at 200 GB</span></div></div>
+<div style="flex: 0 1 200px; min-width: 170px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div><div style="font-weight: 600; color: #E7EAEE">74 GB to add</div>
+<div style="color: #9AA3AF; font-size: 12px">waits for 200 GB · 126 GB to go</div></div>
+<a href="JobsSimple.html" style="display: inline-flex; justify-content: center; align-items: center; height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 13px; white-space: nowrap">Start now anyway</a>
+</div>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 14px 18px; border-top: 1px solid #222832">
+<div style="flex: 0 0 160px; display: flex; gap: 10px">
+<span style="flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: #4CC38A"></span>
+<div style="min-width: 0"><a href="Collections.html" style="display: block; color: #E7EAEE; font-weight: 600; font-size: 15px">Family archive</a><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px"><span style="padding: 1px 7px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 11px; font-weight: 600">Archive</span><span style="color: #9AA3AF; font-size: 12px">new · 0.47 TB</span></div></div>
+</div>
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px"><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px dashed #39414E; color: #8D96A3; font-size: 11px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 12px; color: #AEB6C2">Vol. 1</span><span>queued · T010</span></div></div>
+<div style="flex: 0 1 200px; min-width: 170px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div><div style="font-weight: 600; color: #FFB08A">0.47 TB to add</div>
+<div style="color: #9AA3AF; font-size: 12px">starts when PS5 is done</div></div>
+<span style="padding: 2px 10px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px; font-weight: 600">Queued · next</span>
+</div>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 14px 18px; border-top: 1px solid #222832">
+<div style="flex: 0 0 160px; display: flex; gap: 10px">
+<span style="flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: #F5A54A"></span>
+<div style="min-width: 0"><a href="Snapshots.html" style="display: block; color: #E7EAEE; font-weight: 600; font-size: 15px">Projects &amp; docs</a><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px"><span style="padding: 1px 7px; border-radius: 6px; background: #3A2A14; color: #FFE6C2; font-size: 11px; font-weight: 600">Snapshot</span><span style="color: #9AA3AF; font-size: 12px">every 3 months · 0.32 TB</span></div></div>
+</div>
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px"><div style="width: 112px; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: baseline; gap: 4px"><span style="font-weight: 600; font-size: 12px">Vol. 1</span><span style="flex: 1"></span><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9AA3AF">T009</span></div>
+<div style="height: 4px; border-radius: 2px; background: #262C36"><div style="width: 25%; height: 4px; border-radius: 2px; background: #F5A54A"></div></div>
+<div style="display: flex; align-items: center; gap: 4px"><span style="color: #9AA3AF; font-size: 10px; white-space: nowrap">0.38 TB · 3 snaps</span><span style="flex: 1"></span><span title="1 of 1 copies" style="padding: 0 5px; border-radius: 6px; background: #1C212A; color: #AEB6C2; font-size: 10px; font-weight: 600">1/1</span></div>
+</div></div>
+<div style="flex: 0 1 200px; min-width: 170px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div><div style="font-weight: 600; color: #E7EAEE">~31 GB changed</div>
+<div style="color: #9AA3AF; font-size: 12px">next snapshot Dec 30, in 12 days</div></div>
+<a href="Snapshots.html" style="display: inline-flex; justify-content: center; align-items: center; height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 13px; white-space: nowrap">Snapshot now</a>
+</div>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 18px; border-top: 1px solid #222832; background: #17130D; border-radius: 0 0 12px 12px">
+<span style="flex: 1 1 300px; color: #C9A77A; font-size: 13px"><b style="color: #FFE6C2">4 folders in /storage aren't in any collection</b> · Downloads, recordings, home/shared, cloud · 1.3 TB</span>
+<a href="Collections.html#unassigned" style="font-size: 13px; font-weight: 600">Decide</a>
+</li>
+</ul>
+</section>
+<aside style="flex: 1 1 240px; display: flex; flex-direction: column; gap: 14px">
+<section style="padding: 18px 20px; border-radius: 12px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Drives</h2><a href="Drives.html" style="font-size: 13px">Manage</a></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 600; flex: 1">LTO-5 · Ultrium 3000</span><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px; font-weight: 600">Writing</span></div><div style="color: #9AA3AF; font-size: 13px">PS5 Vol. 3 <span style="font-family: 'JetBrains Mono', monospace">T008</span> · job #57, 62%</div></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 600; flex: 1">LTO-7 · Ultrium 15000</span><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px; font-weight: 600">New</span></div><div style="color: #9AA3AF; font-size: 13px">Empty · not set up yet</div></div>
+</section>
+<section style="padding: 18px 20px; border-radius: 12px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Next up</h2>
+<ol style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: #AEB6C2">
+<li><b style="color: #E7EAEE">In about 15 min: insert a blank tape</b> · it becomes T010, Family archive Vol. 1. You'll get a notification.</li>
+<li><b style="color: #E7EAEE">About 2 h later: another blank tape</b> · T011, Retro Games Vol. 2</li>
+<li><b style="color: #E7EAEE">Then T006 and a blank tape</b> · copy 2 of PS5 Vol. 2, ready for the Dec 24 trip</li>
+<li><b style="color: #E7EAEE">Buy a blank tape</b> · PS4 Vol. 2 still needs its copy 2</li>
+<li><b style="color: #E7EAEE">Check PS5 Vol. 1</b> · last read back Dec 2025 · <a href="JobsSimple.html">Add to queue</a></li>
+</ol>
+</section>
+<p style="margin: 0; padding: 14px 16px; border-radius: 12px; border: 1px dashed #39414E; color: #9AA3AF; font-size: 12px">Tape is your long-term layer. Files you change every day also need a daily backup on a disk or in the cloud: tape is too slow for that.</p>
+</aside>
+</div>
+
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moving to LTO-7</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+.nav a{color:#AEB6C2}.nav a:hover{color:#E7EAEE;background:#1C212A}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th,.t td{border-bottom:1px solid #262C36;padding:12px 14px;text-align:left;vertical-align:middle}
+.t thead th{white-space:nowrap;font-size:12px;font-weight:500;color:#9AA3AF;text-transform:uppercase;letter-spacing:.04em;background:#161A21}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<nav class="nav" aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 24px 16px; border-right: 1px solid #262C36; background: #12151B; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 12px 20px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px; color: #E7EAEE">tapeshelf</span>
+</div>
+<a href="Home.html" style="padding: 10px 12px; border-radius: 8px">Overview</a>
+<a href="Collections.html" style="padding: 10px 12px; border-radius: 8px">Collections</a>
+<a href="TapesSimple.html" style="padding: 10px 12px; border-radius: 8px">Tapes</a>
+<a href="CollectionFiles.html" style="padding: 10px 12px; border-radius: 8px">Files</a>
+<a href="JobsSimple.html" style="padding: 10px 12px; border-radius: 8px">Jobs <span style="margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #3A2A14; color: #F5C27F; font-size: 12px">1</span></a>
+<a href="Drives.html" aria-current="page" style="padding: 10px 12px; border-radius: 8px; background: #1C212A; color: #E7EAEE; font-weight: 500">Settings</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+<div style="flex: 1 1 500px"><a href="Drives.html" style="font-size: 13px">← Drives</a><h1 style="margin: 6px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Moving to LTO-7</h1>
+<p style="margin: 4px 0 0; color: #9AA3AF; max-width: 760px">HP StoreEver LTO-7 Ultrium 15000 was found next to your LTO-5 drive. Here is what changes for each collection. Nothing happens until you apply the plan, and you can open this page before buying a drive to see the same plan.</p></div>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">New drive<select><option>LTO-6 · 2.5 TB</option><option selected>LTO-7 · 6 TB (found)</option><option>LTO-8 · 12 TB</option></select></label>
+</header>
+<section id="replace" aria-label="Keep or replace" style="padding: 16px 18px; border-radius: 14px; border: 1px solid #262C36; background: #161A21; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+<div role="radiogroup" aria-label="The LTO-5 drive" style="flex: 1 1 340px; display: flex; flex-direction: column; gap: 8px">
+<label style="display: flex; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 2px solid #F5A54A; background: #1C1710"><input type="radio" name="keep" checked style="margin-top: 3px; accent-color: #F5A54A"><span><b>Keep both drives</b><br><span style="color: #AEB6C2; font-size: 13px">The LTO-5 drive finishes open LTO-5 tapes and makes copies between the two.</span></span></label>
+<label style="display: flex; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218"><input type="radio" name="keep" style="margin-top: 3px"><span><b>The LTO-7 drive replaces it</b><br><span style="color: #AEB6C2; font-size: 13px">Choose this before you unplug the old drive.</span></span></label>
+</div>
+<div style="flex: 2 1 460px; min-width: 0; padding: 12px 14px; border-radius: 10px; background: #0F1218; border: 1px solid #222832; font-size: 13px; color: #AEB6C2; display: flex; flex-direction: column; gap: 6px">
+<b style="color: #E7EAEE">If the LTO-7 drive replaces it</b>
+<span>· Every LTO-5 tape becomes read only, including the open ones. PS5 Vol. 3 (T008) closes with 0.25 TB unused, and Vol. 4 starts on LTO-7.</span>
+<span>· The Projects &amp; docs chain on T009 ends. The next snapshot starts a new chain on LTO-7 with a full copy.</span>
+<span>· Your 3 blank LTO-5 tapes can't be written any more. Keep them for a second LTO-5 drive, or give them away.</span>
+<span>· Restores and checks keep working: the LTO-7 drive reads all of your tapes.</span>
+</div>
+</section>
+<section aria-label="What changes" style="display: flex; flex-wrap: wrap; gap: 14px">
+<div style="flex: 1 1 220px; padding: 16px 18px; border-radius: 12px; background: #161A21; border: 1px solid #262C36"><div style="color: #9AA3AF; font-size: 13px">Per tape</div><div style="font-size: 24px; font-weight: 600; margin-top: 4px">6 TB <span style="color: #9AA3AF; font-size: 15px; font-weight: 400">was 1.5 TB</span></div><div style="color: #9AA3AF; font-size: 12px">new labels end in L7, e.g. T00012L7</div></div>
+<div style="flex: 1 1 220px; padding: 16px 18px; border-radius: 12px; background: #161A21; border: 1px solid #262C36"><div style="color: #9AA3AF; font-size: 13px">Your 11 LTO-5 tapes</div><div style="font-size: 24px; font-weight: 600; margin-top: 4px">Readable <span style="color: #9AA3AF; font-size: 15px; font-weight: 400">not writable</span></div><div style="color: #9AA3AF; font-size: 12px">on LTO-7; the LTO-5 drive can still add to them</div></div>
+<div style="flex: 1 1 220px; padding: 16px 18px; border-radius: 12px; background: #1C1710; border: 1px solid #5A4120"><div style="color: #F5C27F; font-size: 13px">Speed</div><div style="font-size: 24px; font-weight: 600; margin-top: 4px">300 MB/s</div><div style="color: #C9A77A; font-size: 12px">your network gives about 108 MB/s. LTO-7 can only slow to about a third of its top speed, so network data goes through /staging first.</div></div>
+<div style="flex: 1 1 220px; padding: 16px 18px; border-radius: 12px; background: #161A21; border: 1px solid #262C36"><div style="color: #9AA3AF; font-size: 13px">Blank tapes</div><div style="font-size: 24px; font-weight: 600; margin-top: 4px">Buy 2 × LTO-7</div><div style="color: #9AA3AF; font-size: 12px">for new volumes · 4 more if you merge the old tapes. Retro Vol. 2 and Family Vol. 1 move to LTO-7, which frees 2 of your 3 blank LTO-5 tapes for copies.</div></div>
+</section>
+<section aria-label="Plan per collection" style="border-radius: 14px; border: 1px solid #262C36; background: #13161C; overflow-x: auto">
+<div style="padding: 14px 16px 4px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Plan per collection</h2></div>
+<table style="width: 100%; min-width: 900px; border-collapse: collapse">
+<thead><tr style="color: #9AA3AF; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; text-align: left"><th scope="col" style="padding: 8px 12px; font-weight: 500">Collection</th><th scope="col" style="padding: 8px 12px; font-weight: 500">Now</th><th scope="col" style="padding: 8px 12px; font-weight: 500">With LTO-7</th><th scope="col" style="padding: 8px 12px; font-weight: 500">Your choice</th></tr></thead>
+<tbody>
+<tr>
+<th scope="row" style="padding: 12px; text-align: left; vertical-align: top; white-space: nowrap; border-top: 1px solid #222832"><span style="display: inline-block; width: 4px; height: 14px; margin-right: 8px; border-radius: 2px; background: #4CC38A; vertical-align: -2px"></span>PS5</th>
+<td style="padding: 12px; vertical-align: top; color: #AEB6C2; font-size: 13px; border-top: 1px solid #222832">Vol. 3 filling on LTO-5, 0.25 TB free</td>
+<td style="padding: 12px; vertical-align: top; font-size: 13px; border-top: 1px solid #222832">Vol. 3 can only be finished in the LTO-5 drive</td>
+<td style="padding: 12px; vertical-align: top; border-top: 1px solid #222832; min-width: 340px"><select aria-label="Plan for PS5" style="width: 100%"><option selected>Finish Vol. 3 on LTO-5, then Vol. 4 on LTO-7</option><option>Close Vol. 3 now, Vol. 4 on LTO-7</option></select><div style="color: #9AA3AF; font-size: 12px; margin-top: 4px">Possible because you keep both drives</div></td>
+</tr>
+<tr>
+<th scope="row" style="padding: 12px; text-align: left; vertical-align: top; white-space: nowrap; border-top: 1px solid #222832"><span style="display: inline-block; width: 4px; height: 14px; margin-right: 8px; border-radius: 2px; background: #4CC38A; vertical-align: -2px"></span>PS4</th>
+<td style="padding: 12px; vertical-align: top; color: #AEB6C2; font-size: 13px; border-top: 1px solid #222832">2 full volumes</td>
+<td style="padding: 12px; vertical-align: top; font-size: 13px; border-top: 1px solid #222832">Next volume goes to LTO-7</td>
+<td style="padding: 12px; vertical-align: top; border-top: 1px solid #222832; min-width: 340px"><span style="color: #7FE0AE; font-size: 13px">No decision needed</span><div style="color: #9AA3AF; font-size: 12px; margin-top: 4px"></div></td>
+</tr>
+<tr>
+<th scope="row" style="padding: 12px; text-align: left; vertical-align: top; white-space: nowrap; border-top: 1px solid #222832"><span style="display: inline-block; width: 4px; height: 14px; margin-right: 8px; border-radius: 2px; background: #4CC38A; vertical-align: -2px"></span>Retro Games</th>
+<td style="padding: 12px; vertical-align: top; color: #AEB6C2; font-size: 13px; border-top: 1px solid #222832">Vol. 1 full, 0.63 TB waiting</td>
+<td style="padding: 12px; vertical-align: top; font-size: 13px; border-top: 1px solid #222832">Vol. 2 starts on LTO-7, room for 6 TB</td>
+<td style="padding: 12px; vertical-align: top; border-top: 1px solid #222832; min-width: 340px"><span style="color: #7FE0AE; font-size: 13px">No decision needed</span><div style="color: #9AA3AF; font-size: 12px; margin-top: 4px"></div></td>
+</tr>
+<tr>
+<th scope="row" style="padding: 12px; text-align: left; vertical-align: top; white-space: nowrap; border-top: 1px solid #222832"><span style="display: inline-block; width: 4px; height: 14px; margin-right: 8px; border-radius: 2px; background: #4CC38A; vertical-align: -2px"></span>Photos</th>
+<td style="padding: 12px; vertical-align: top; color: #AEB6C2; font-size: 13px; border-top: 1px solid #222832">2 full volumes, 74 GB waiting</td>
+<td style="padding: 12px; vertical-align: top; font-size: 13px; border-top: 1px solid #222832">Vol. 3 on LTO-7 lasts years</td>
+<td style="padding: 12px; vertical-align: top; border-top: 1px solid #222832; min-width: 340px"><select aria-label="Plan for Photos" style="width: 100%"><option selected>Start Vol. 3 on LTO-7 at 200 GB</option><option>Start Vol. 3 on LTO-7 now</option></select><div style="color: #9AA3AF; font-size: 12px; margin-top: 4px"></div></td>
+</tr>
+<tr>
+<th scope="row" style="padding: 12px; text-align: left; vertical-align: top; white-space: nowrap; border-top: 1px solid #222832"><span style="display: inline-block; width: 4px; height: 14px; margin-right: 8px; border-radius: 2px; background: #4CC38A; vertical-align: -2px"></span>Family archive</th>
+<td style="padding: 12px; vertical-align: top; color: #AEB6C2; font-size: 13px; border-top: 1px solid #222832">nothing on tape yet</td>
+<td style="padding: 12px; vertical-align: top; font-size: 13px; border-top: 1px solid #222832">Vol. 1 straight on LTO-7</td>
+<td style="padding: 12px; vertical-align: top; border-top: 1px solid #222832; min-width: 340px"><span style="color: #7FE0AE; font-size: 13px">No decision needed</span><div style="color: #9AA3AF; font-size: 12px; margin-top: 4px"></div></td>
+</tr>
+<tr>
+<th scope="row" style="padding: 12px; text-align: left; vertical-align: top; white-space: nowrap; border-top: 1px solid #222832"><span style="display: inline-block; width: 4px; height: 14px; margin-right: 8px; border-radius: 2px; background: #F5A54A; vertical-align: -2px"></span>Projects &amp; docs</th>
+<td style="padding: 12px; vertical-align: top; color: #AEB6C2; font-size: 13px; border-top: 1px solid #222832">chain on LTO-5 T009, 1.1 TB free</td>
+<td style="padding: 12px; vertical-align: top; font-size: 13px; border-top: 1px solid #222832">A chain can't continue on LTO-7. A new one starts with a full copy</td>
+<td style="padding: 12px; vertical-align: top; border-top: 1px solid #222832; min-width: 340px"><select aria-label="Plan for Projects &amp; docs" style="width: 100%"><option selected>New chain on LTO-7 from Dec 30</option><option>Keep adding to T009 on LTO-5</option></select><div style="color: #9AA3AF; font-size: 12px; margin-top: 4px">T009 stays as history, readable on both drives</div></td>
+</tr>
+</tbody></table>
+</section>
+<section aria-label="Old tapes" style="padding: 18px 20px; border-radius: 14px; border: 1px solid #262C36; background: #161A21; display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+<div style="flex: 1 1 360px; min-width: 0">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Your 11 LTO-5 tapes</h2>
+<p style="margin: 6px 0 0; color: #AEB6C2; font-size: 13px">They stay readable on LTO-7. Moving them is optional today, but required before LTO-8: that generation can't read LTO-5 at all.</p>
+</div>
+<div role="radiogroup" aria-label="Old tapes" style="flex: 2 1 480px; display: flex; flex-direction: column; gap: 8px">
+<label style="display: flex; gap: 10px; padding: 12px 14px; border-radius: 10px; border: 2px solid #F5A54A; background: #1C1710"><input type="radio" name="old" checked style="margin-top: 3px; accent-color: #F5A54A"><span><b>Keep them, remind me later</b><br><span style="color: #AEB6C2; font-size: 13px">A yearly check makes sure they still read. tapeshelf reminds you before you'd buy an LTO-8.</span></span></label>
+<label style="display: flex; gap: 10px; padding: 12px 14px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218"><input type="radio" name="old" style="margin-top: 3px"><span><b>Merge onto LTO-7 now</b><br><span style="color: #AEB6C2; font-size: 13px">PS5 Vol. 1–3, PS4 Vol. 1–2, Retro Games Vol. 1 and Photos Vol. 1–2 → 4 LTO-7 tapes. Direct copy between the drives, about a day; every file is checked before the old tapes are replaced. Old volume numbers stay on the labels.</span></span></label>
+<label style="display: flex; gap: 10px; padding: 12px 14px; border-radius: 10px; border: 1px solid #2E3542; background: #0F1218"><input type="radio" name="old" style="margin-top: 3px"><span><b>Merge, then keep the LTO-5 tapes as a second copy</b><br><span style="color: #AEB6C2; font-size: 13px">Every collection gets 2 copies without buying more LTO-5 tapes. Take one set to another place.</span></span></label>
+</div>
+</section>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding-top: 6px; border-top: 1px solid #262C36">
+<a href="Drives.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px; white-space: nowrap">Keep writing to LTO-5 only</a>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><span style="color: #9AA3AF; font-size: 13px">Needs 2 blank LTO-7 tapes now</span><a href="MigratePlan.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 8px; background: #F5A54A; color: #1A1205; font-weight: 600; font-size: 14px; white-space: nowrap">Apply plan</a></div>
+</div>
+
+</main>
+</div>
+</body>
+</html>

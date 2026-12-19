@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings · notifications</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+.nav a{color:#AEB6C2}.nav a:hover{color:#E7EAEE;background:#1C212A}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th,.t td{border-bottom:1px solid #262C36;padding:12px 14px;text-align:left;vertical-align:middle}
+.t thead th{white-space:nowrap;font-size:12px;font-weight:500;color:#9AA3AF;text-transform:uppercase;letter-spacing:.04em;background:#161A21}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<nav class="nav" aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 24px 16px; border-right: 1px solid #262C36; background: #12151B; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 12px 20px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px; color: #E7EAEE">tapeshelf</span>
+</div>
+<a href="Home.html" style="padding: 10px 12px; border-radius: 8px">Overview</a>
+<a href="Collections.html" style="padding: 10px 12px; border-radius: 8px">Collections</a>
+<a href="TapesSimple.html" style="padding: 10px 12px; border-radius: 8px">Tapes</a>
+<a href="CollectionFiles.html" style="padding: 10px 12px; border-radius: 8px">Files</a>
+<a href="JobsSimple.html" style="padding: 10px 12px; border-radius: 8px">Jobs <span style="margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #3A2A14; color: #F5C27F; font-size: 12px">1</span></a>
+<a href="Drives.html" aria-current="page" style="padding: 10px 12px; border-radius: 8px; background: #1C212A; color: #E7EAEE; font-weight: 500">Settings</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+<div style="flex: 1 1 420px; min-width: 0"><h1 style="margin: 0 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Settings</h1><p style="margin: 4px 0 0; color: #9AA3AF; max-width: 820px">How tapeshelf reaches you when a tape needs changing or something goes wrong.</p></div>
+
+</header><div role="tablist" aria-label="Settings" style="display: flex; flex-wrap: wrap; gap: 6px"><a role="tab" href="Drives.html" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #262C36; color: #AEB6C2">Drives</a><span role="tab" aria-selected="true" style="padding: 8px 14px; border-radius: 8px; background: #1C212A; border: 1px solid #39414E; font-weight: 600">Notifications</span><a role="tab" href="SettingsAccess.html" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #262C36; color: #AEB6C2">Access &amp; API</a><a role="tab" href="SettingsCatalog.html" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #262C36; color: #AEB6C2">Catalog &amp; previews</a></div><div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start"><div style="flex: 3 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 16px"><section style="padding: 18px 20px; border-radius: 14px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 12px; "><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Where to send them</h2></div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end"><label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">Phone<div style="width: 120px; max-width: 100%; height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; border: 1px dashed #39414E; background: #161A21; color: #AEB6C2; font-family: 'JetBrains Mono', monospace; font-size: 12px; display: flex; align-items: center">ntfy</div></label><label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">Topic URL<div style="width: 340px; max-width: 100%; height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; border: 1px dashed #39414E; background: #161A21; color: #AEB6C2; font-family: 'JetBrains Mono', monospace; font-size: 12px; display: flex; align-items: center">https://ntfy.sh/ts-7f3a</div></label><a href="#" style="display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 13px; white-space: nowrap">Send a test</a><span style="color: #7FE0AE; font-size: 13px; padding-bottom: 8px">✓ arrived 21:02</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><span style="padding: 2px 8px; border-radius: 6px; background: #1C212A; color: #AEB6C2; font-size: 11px; white-space: nowrap">🔒 set in compose.yml</span><span style="color: #9AA3AF; font-size: 12px">from <span style="font-family: 'JetBrains Mono', monospace">TAPESHELF_NTFY_URL</span>. Remove it from compose.yml to change it here.</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end"><label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">Email to<input type="text" value="you@example.org" placeholder="" style="width: 260px; max-width: 100%; height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; font-family: 'JetBrains Mono', monospace; font-size: 12px"></label><label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">SMTP server<input type="text" value="smtp.example.org:465" placeholder="" style="width: 220px; max-width: 100%; height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; font-family: 'JetBrains Mono', monospace; font-size: 12px"></label><label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">User<input type="text" value="tapeshelf@…" placeholder="" style="width: 160px; max-width: 100%; height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; font-family: 'JetBrains Mono', monospace; font-size: 12px"></label><a href="#" style="display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 13px; white-space: nowrap">Send a test</a></div>
+<p style="margin: 0; color: #9AA3AF; font-size: 12px">Email isn't set in compose.yml, so it's set here. The SMTP password is never stored in the catalog: give it as <span style="font-family: 'JetBrains Mono', monospace">TAPESHELF_SMTP_PASSWORD_FILE</span>, a Docker secret.</p>
+<details open style="font-size: 13px; color: #AEB6C2"><summary style="cursor: pointer">All notification variables</summary>
+<pre style="margin: 8px 0 0; padding: 12px; border-radius: 8px; background: #0B0D11; border: 1px solid #222832; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.6; color: #C9CFD8; white-space: pre; overflow-x: auto">environment:
+  TAPESHELF_NTFY_URL: https://ntfy.sh/ts-7f3a
+  TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy    # self-hosted ntfy with auth
+  TAPESHELF_SMTP_URL: smtps://me@smtp.example.org:465
+  TAPESHELF_SMTP_PASSWORD_FILE: /run/secrets/smtp
+  TAPESHELF_MAIL_TO: you@example.org
+  TAPESHELF_NOTIFY_URLS: "pushover://…, gotify://…"  # any other service</pre>
+<p style="margin: 8px 0 0; color: #9AA3AF; font-size: 12px">A variable always wins over this page and shows a lock here. Every secret can also be given as <span style="font-family: 'JetBrains Mono', monospace">…_FILE</span>.</p></details></section></div><aside style="flex: 2 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 14px"><section aria-label="What to send" style="border-radius: 14px; border: 1px solid #262C36; background: #13161C; overflow-x: auto">
+<div style="padding: 14px 16px"><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">What to send</h2></div></div>
+<table class="t"><thead><tr><th scope="col">When</th><th scope="col" style="text-align: center; width: 90px">Phone</th><th scope="col" style="text-align: center; width: 90px">Email</th></tr></thead><tbody>
+<tr><th scope="row" style="font-weight: 600">A tape needs changing<div style="color: #9AA3AF; font-size: 12px; font-weight: 400">which tape to insert, and what the job is</div></th><td style="text-align: center"><input type="checkbox" checked></td><td style="text-align: center"><input type="checkbox"></td></tr>
+<tr><th scope="row" style="font-weight: 600">A problem<div style="color: #9AA3AF; font-size: 12px; font-weight: 400">stopped job, unreachable folder, write or check error · repeated every morning</div></th><td style="text-align: center"><input type="checkbox" checked></td><td style="text-align: center"><input type="checkbox" checked></td></tr>
+<tr><th scope="row" style="font-weight: 600">A job finished<div style="color: #9AA3AF; font-size: 12px; font-weight: 400">only if it ran longer than 10 min</div></th><td style="text-align: center"><input type="checkbox" checked></td><td style="text-align: center"><input type="checkbox"></td></tr>
+<tr><th scope="row" style="font-weight: 600">A check or copy is due<div style="color: #9AA3AF; font-size: 12px; font-weight: 400"></div></th><td style="text-align: center"><input type="checkbox"></td><td style="text-align: center"><input type="checkbox" checked></td></tr>
+<tr><th scope="row" style="font-weight: 600">Weekly summary<div style="color: #9AA3AF; font-size: 12px; font-weight: 400">what was written, what's waiting, blank tapes left</div></th><td style="text-align: center"><input type="checkbox"></td><td style="text-align: center"><input type="checkbox" checked></td></tr>
+</tbody></table>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid #262C36; font-size: 13px; color: #AEB6C2">Quiet hours<select style="width: 110px; height: 36px"><option selected>23:00</option></select>to<select style="width: 110px; height: 36px"><option selected>07:00</option></select><span style="color: #9AA3AF">Tape changes wait for the morning; problems are sent anyway.</span></div>
+</section></aside></div>
+</main>
+</div>
+</body>
+</html>

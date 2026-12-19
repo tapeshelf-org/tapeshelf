@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tapes</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+.nav a{color:#AEB6C2}.nav a:hover{color:#E7EAEE;background:#1C212A}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th,.t td{border-bottom:1px solid #262C36;padding:12px 14px;text-align:left;vertical-align:middle}
+.t thead th{white-space:nowrap;font-size:12px;font-weight:500;color:#9AA3AF;text-transform:uppercase;letter-spacing:.04em;background:#161A21}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<nav class="nav" aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 24px 16px; border-right: 1px solid #262C36; background: #12151B; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 12px 20px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px; color: #E7EAEE">tapeshelf</span>
+</div>
+<a href="Home.html" style="padding: 10px 12px; border-radius: 8px">Overview</a>
+<a href="Collections.html" style="padding: 10px 12px; border-radius: 8px">Collections</a>
+<a href="TapesSimple.html" aria-current="page" style="padding: 10px 12px; border-radius: 8px; background: #1C212A; color: #E7EAEE; font-weight: 500">Tapes</a>
+<a href="CollectionFiles.html" style="padding: 10px 12px; border-radius: 8px">Files</a>
+<a href="JobsSimple.html" style="padding: 10px 12px; border-radius: 8px">Jobs <span style="margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #3A2A14; color: #F5C27F; font-size: 12px">1</span></a>
+<a href="Drives.html" style="padding: 10px 12px; border-radius: 8px">Settings</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+<div style="flex: 1 1 420px; min-width: 0"><h1 style="margin: 0 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Tapes</h1><p style="margin: 4px 0 0; color: #9AA3AF; max-width: 820px">11 tapes · LTO-5 · 9 volumes and 2 copies. Blank tapes get their number when they are first written.</p></div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 10px; border: 1px solid #262C36; background: #161A21"><span style="color: #AEB6C2; font-size: 13px">Blank tapes on the shelf</span>
+<a href="#" aria-label="One less" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE">−</a><span style="min-width: 18px; text-align: center; font-weight: 600; font-size: 16px">3</span><a href="#" aria-label="One more" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE">+</a></div>
+</header><div role="tablist" aria-label="Tapes" style="display: flex; flex-wrap: wrap; gap: 6px"><span role="tab" aria-selected="true" style="padding: 8px 14px; border-radius: 8px; background: #1C212A; border: 1px solid #39414E; font-weight: 600">All tapes</span><a role="tab" href="Transfers.html" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #262C36; color: #AEB6C2">Places &amp; trips</a><a role="tab" href="LabelsCol.html" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #262C36; color: #AEB6C2">Print labels</a></div><div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start"><section style="flex: 999 1 600px; min-width: 0; border-radius: 12px; border: 1px solid #262C36; background: #13161C; overflow-x: auto">
+<table class="t" style="min-width: 640px">
+<thead><tr><th scope="col">Tape</th><th scope="col" style="min-width: 190px">Volume</th><th scope="col">Used</th><th scope="col">Copies</th><th scope="col">Where</th><th scope="col">Written</th><th scope="col">Status</th></tr></thead>
+<tbody><tr>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #AEB6C2">T001</th>
+<td style=""><div style="font-weight: 600; white-space: nowrap">PS5 <span style="color: #C9CFD8; font-weight: 500">Vol. 1</span></div><div style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="padding: 1px 7px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 11px">Archive</span><span style="color: #9AA3AF; font-size: 12px">2021–2025</span></div></td>
+<td style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #AEB6C2; white-space: nowrap">1.46 TB</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">2/2</span></td>
+<td style="color: #C9CFD8">Home</td>
+<td style="color: #AEB6C2; white-space: nowrap">Dec 2025</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #3A2A14; color: #FFE6C2; font-size: 12px; font-weight: 600">Check due</span></td>
+</tr>
+<tr>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #AEB6C2">T002</th>
+<td style=""><div style="font-weight: 600; white-space: nowrap">PS4 <span style="color: #C9CFD8; font-weight: 500">Vol. 1</span></div><div style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="padding: 1px 7px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 11px">Archive</span><span style="color: #9AA3AF; font-size: 12px">2014–2018</span></div></td>
+<td style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #AEB6C2; white-space: nowrap">1.45 TB</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">2/2</span></td>
+<td style="color: #C9CFD8">Home</td>
+<td style="color: #AEB6C2; white-space: nowrap">Dec 2025</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">Full</span></td>
+</tr>
+<tr>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #AEB6C2">T003</th>
+<td style=""><div style="font-weight: 600; white-space: nowrap"><a href="PhotosBrowse.html" style="color: inherit">Photos <span style="color: #C9CFD8; font-weight: 500">Vol. 1</span></a></div><div style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="padding: 1px 7px; border-radius: 6px; background: #2A1F3D; color: #D2B8FF; font-size: 11px">Photos</span><span style="color: #9AA3AF; font-size: 12px">2010–2021</span></div></td>
+<td style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #AEB6C2; white-space: nowrap">1.47 TB</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">1/1</span></td>
+<td style="color: #C9CFD8">Home</td>
+<td style="color: #AEB6C2; white-space: nowrap">Jan 14</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">Full</span></td>
+</tr>
+<tr>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #AEB6C2">T004</th>
+<td style=""><div style="font-weight: 600; white-space: nowrap">PS4 <span style="color: #C9CFD8; font-weight: 500">Vol. 2</span></div><div style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="padding: 1px 7px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 11px">Archive</span><span style="color: #9AA3AF; font-size: 12px">2019–2026</span></div></td>
+<td style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #AEB6C2; white-space: nowrap">1.45 TB</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #3A1A1A; color: #FFB3B3; font-size: 12px; font-weight: 600">1/2 · no tape</span></td>
+<td style="color: #C9CFD8">Home</td>
+<td style="color: #AEB6C2; white-space: nowrap">Oct 10</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">Full</span></td>
+</tr>
+<tr>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #AEB6C2">T005</th>
+<td style=""><div style="font-weight: 600; white-space: nowrap"><a href="PhotosBrowse.html" style="color: inherit">Photos <span style="color: #C9CFD8; font-weight: 500">Vol. 2</span></a></div><div style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="padding: 1px 7px; border-radius: 6px; background: #2A1F3D; color: #D2B8FF; font-size: 11px">Photos</span><span style="color: #9AA3AF; font-size: 12px">2022–Sep 2026</span></div></td>
+<td style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #AEB6C2; white-space: nowrap">1.48 TB</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">1/1</span></td>
+<td style="color: #C9CFD8">Home</td>
+<td style="color: #AEB6C2; white-space: nowrap">Oct 20</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">Full</span></td>
+</tr>
+<tr>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #AEB6C2">T006</th>
+<td style=""><div style="font-weight: 600; white-space: nowrap">PS5 <span style="color: #C9CFD8; font-weight: 500">Vol. 2</span></div><div style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="padding: 1px 7px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 11px">Archive</span><span style="color: #9AA3AF; font-size: 12px">2025–Jul 2026</span></div></td>
+<td style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #AEB6C2; white-space: nowrap">1.49 TB</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #3A2A14; color: #FFE6C2; font-size: 12px; font-weight: 600">1/2 · queued</span></td>
+<td style="color: #C9CFD8">Home</td>
+<td style="color: #AEB6C2; white-space: nowrap">Jul 14</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">Full</span></td>
+</tr>
+<tr>
+<th scope="row" style="background: #18202D; font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #AEB6C2">T007</th>
+<td style="background: #18202D; "><div style="font-weight: 600; white-space: nowrap">Retro Games <span style="color: #C9CFD8; font-weight: 500">Vol. 1</span></div><div style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="padding: 1px 7px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 11px">Archive</span><span style="color: #9AA3AF; font-size: 12px">1,832 items, packed</span></div></td>
+<td style="background: #18202D; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #AEB6C2; white-space: nowrap">1.47 TB</td>
+<td style="background: #18202D; "><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">1/1</span></td>
+<td style="background: #18202D; color: #C9CFD8">Home</td>
+<td style="background: #18202D; color: #AEB6C2; white-space: nowrap">Dec 12</td>
+<td style="background: #18202D; "><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">Full</span></td>
+</tr>
+<tr>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #AEB6C2">T008</th>
+<td style=""><div style="font-weight: 600; white-space: nowrap">PS5 <span style="color: #C9CFD8; font-weight: 500">Vol. 3</span></div><div style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="padding: 1px 7px; border-radius: 6px; background: #14301F; color: #7FE0AE; font-size: 11px">Archive</span><span style="color: #9AA3AF; font-size: 12px">Jul–Dec 2026</span></div></td>
+<td style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #AEB6C2; white-space: nowrap">1.15 TB</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">1/2 · when full</span></td>
+<td style="color: #C9CFD8">in the drive</td>
+<td style="color: #AEB6C2; white-space: nowrap">Today</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px; font-weight: 600">Open</span></td>
+</tr>
+<tr>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #AEB6C2">T009</th>
+<td style=""><div style="font-weight: 600; white-space: nowrap"><a href="Snapshots.html" style="color: inherit">Projects &amp; docs <span style="color: #C9CFD8; font-weight: 500">Vol. 1</span></a></div><div style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="padding: 1px 7px; border-radius: 6px; background: #3A2A14; color: #F5C27F; font-size: 11px">Snapshot</span><span style="color: #9AA3AF; font-size: 12px">3 snapshots</span></div></td>
+<td style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #AEB6C2; white-space: nowrap">0.38 TB</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">1/1</span></td>
+<td style="color: #C9CFD8">Home</td>
+<td style="color: #AEB6C2; white-space: nowrap">Sep 30</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px; font-weight: 600">Open</span></td>
+</tr>
+<tr>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #AEB6C2">T101</th>
+<td style=""><div style="font-weight: 600; white-space: nowrap">PS5 <span style="color: #C9CFD8; font-weight: 500">Vol. 1</span></div><div style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px; font-weight: 600">copy 2</span><span style="color: #9AA3AF; font-size: 12px">of T001</span></div></td>
+<td style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #AEB6C2; white-space: nowrap">1.46 TB</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">2/2</span></td>
+<td style="color: #C9CFD8">Family house</td>
+<td style="color: #AEB6C2; white-space: nowrap">Oct 11</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">Full</span></td>
+</tr>
+<tr>
+<th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #AEB6C2">T102</th>
+<td style=""><div style="font-weight: 600; white-space: nowrap">PS4 <span style="color: #C9CFD8; font-weight: 500">Vol. 1</span></div><div style="margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px; font-weight: 600">copy 2</span><span style="color: #9AA3AF; font-size: 12px">of T002</span></div></td>
+<td style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #AEB6C2; white-space: nowrap">1.45 TB</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #14301F; color: #7FE0AE; font-size: 12px; font-weight: 600">2/2</span></td>
+<td style="color: #C9CFD8">Family house</td>
+<td style="color: #AEB6C2; white-space: nowrap">Oct 11</td>
+<td style=""><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #1C212A; color: #AEB6C2; font-size: 12px; font-weight: 600">Full</span></td>
+</tr></tbody></table></section><aside aria-label="Retro Games Volume 1" style="flex: 1 1 300px; box-sizing: border-box; padding: 20px; border-radius: 12px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 16px">
+<div><div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px"><h2 style="margin: 0; font-size: 22px; font-weight: 600">Retro Games <span style="color: #C9CFD8; font-weight: 500">Vol. 1</span></h2><span style="font-family: 'JetBrains Mono', monospace; color: #9AA3AF; font-size: 13px">T007</span></div>
+<div style="margin-top: 4px; color: #9AA3AF; font-size: 13px">Full · 1.47 TB · 1,832 items · Home</div></div>
+<div style="padding: 14px 16px; border-radius: 12px; background: #161A21; border: 1px solid #262C36; display: flex; flex-direction: column; gap: 8px">
+<div style="font-weight: 600">One copy, as the collection asks</div>
+<p style="margin: 0; color: #AEB6C2; font-size: 13px">Retro Games is set to keep 1 copy. With 2, this full volume would be copied to a new tape for Family house.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><a href="CollectionEdit.html" style="display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 13px; white-space: nowrap">Keep 2 copies of Retro Games</a><a href="CopyTape.html" style="display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 13px; white-space: nowrap">Copy just this tape</a></div>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px"><dt style="color: #9AA3AF">Collection</dt><dd style="margin: 0"><a href="Collections.html">Retro Games</a> · Vol. 2 queued as T011</dd><dt style="color: #9AA3AF">Last check</dt><dd style="margin: 0">Dec 12 · written and read back, 1,832 of 1,832 items OK</dd><dt style="color: #9AA3AF">Barcode</dt><dd style="margin: 0"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">T00007L5</span> · 9 loads</dd></dl>
+<section aria-label="What this tape knows about itself" style="padding: 14px; border-radius: 10px; background: #0F1218; border: 1px solid #222832; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; gap: 8px"><span style="font-weight: 600; font-size: 13px; flex: 1">Readable without tapeshelf</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9AA3AF">/_tapeshelf/</span></div>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: #AEB6C2">
+<li style="display: flex; gap: 8px"><span style="color: #7FE0AE; font-weight: 700">✓</span><span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #E7EAEE">README.txt</span> what this is, how to get files back</span></li>
+<li style="display: flex; gap: 8px"><span style="color: #7FE0AE; font-weight: 700">✓</span><span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #E7EAEE">manifest.csv.zst</span> 371,540 files in 1,832 items and 1,384 packs, with sha256</span></li>
+<li style="display: flex; gap: 8px"><span style="color: #7FE0AE; font-weight: 700">✓</span><span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #E7EAEE">catalog.db.zst</span> all 11 tapes, as of Dec 12</span></li>
+</ul>
+<div style="color: #9AA3AF; font-size: 12px">Kept in the tape's small index area, so it reads in seconds. The cartridge chip also says <span style="color: #E7EAEE">Retro Games Vol. 1</span>.</div>
+</section>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><a href="TapeFiles.html" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px; white-space: nowrap">Browse files</a><a href="#" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px; white-space: nowrap">Check now</a><a href="LabelsCol.html" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px; white-space: nowrap">Print label</a><a href="TapeLost.html" style="font-size: 13px; align-self: center">Mark as lost or damaged…</a></div>
+</aside></div>
+</main>
+</div>
+</body>
+</html>
