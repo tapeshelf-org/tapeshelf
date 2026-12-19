@@ -204,6 +204,7 @@ type Settings struct {
     Numbering struct{ Prefix Setting[string]; Digits Setting[int]; CopyScheme Setting[string] } // "plus_100" | "next_free"
     Catalog   struct{ BackupDir Setting[string]; BackupKeep Setting[int]; KeepOwner, KeepMime, KeepXattrs Setting[bool] }
     Checks    struct{ EveryMonths Setting[int] }
+    Writing   struct{ BufferMB, StageBelowMBps Setting[int] } // buffer_mb, stage_below_mb_s
 }
 type NotificationSettings struct {
     NtfyURL, SMTPURL, MailTo Setting[string]; ExtraURLs Setting[[]string]

@@ -7,6 +7,7 @@ internal/billing/billing.go:1 not in the package map
 internal/config/config.go:3 config imports no other package
 internal/events/events.go:3 events never imports
 internal/paging/paging.go:3 imports nothing from the chain
+internal/pipeline/pipeline.go:4 may use only internal/config and internal/tape
 internal/settings/settings.go:3 only to the right
 internal/store/store_linux.go:4 nothing imports cmd
 internal/store/store_linux.go:5 only to the right

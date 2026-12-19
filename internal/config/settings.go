@@ -33,6 +33,7 @@ type Settings struct {
 	Numbering NumberingSettings    `json:"numbering"`
 	Catalog   CatalogSettings      `json:"catalog"`
 	Checks    CheckSettings        `json:"checks"`
+	Writing   WritingSettings      `json:"writing"`
 }
 
 // AccessSettings control sign-in through a reverse proxy.
@@ -148,6 +149,16 @@ type CatalogSettings struct {
 // CheckSettings control the regular reading of tapes.
 type CheckSettings struct {
 	EveryMonths Setting[int] `json:"every_months"`
+}
+
+// WritingSettings control how data gets from the NAS to a tape.
+type WritingSettings struct {
+	// BufferMB is how much memory a drive may use for data that waits for the tape,
+	// in millions of bytes.
+	BufferMB Setting[int] `json:"buffer_mb"`
+	// StageBelowMBps is the speed, in millions of bytes per second, below which a
+	// source is copied to the staging folder first. 0 means never.
+	StageBelowMBps Setting[int] `json:"stage_below_mb_s"`
 }
 
 // LockedError means that a setting cannot be changed in the user interface,

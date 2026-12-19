@@ -1,0 +1,178 @@
+package pipeline
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"iter"
+	"slices"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// Expected is what a file on the tape must contain: a file, a part of one, or a
+// pack.
+type Expected struct {
+	Name   string
+	Size   int64
+	SHA256 [32]byte
+}
+
+// Verified is what came of comparing one file.
+type Verified struct {
+	Expected
+	// Err is nil if the file is the expected one. It is ErrMismatch if the content
+	// differs, tape.ErrMedia if the tape cannot be read there, and fs.ErrNotExist if
+	// the volume does not have the file. The other files may be fine.
+	Err error
+}
+
+// verifyBuffer is enough to read while the last blocks are hashed. Reading has no
+// slow source, so more would not help.
+const verifyBuffer = 64e6
+
+// Verify reads files from the volume and compares them. It calls done once for
+// each of them, in their order, which should be that of Volume.List, because every
+// other one makes the tape travel. An error of done ends Verify, which returns it.
+//
+// The volume is read ahead meanwhile, also while done runs, so done must not use
+// it. No file is open any more when Verify returns.
+//
+// To count as a proof, what is compared must come from the tape and not from a
+// buffer on the way to it. So unmount the volume after writing and mount it again
+// before this. That is the duty of the caller.
+//
+// Of the options, Buffer, Block, Stop and Progress apply. An error of the drive or
+// of the whole volume ends Verify with a *TapeError.
+func (p *Pipeline) Verify(ctx context.Context, v tape.Volume, files iter.Seq[Expected], o Options, done func(Verified) error) (Stats, error) {
+	f, err := p.begin(ctx, o)
+	if err != nil {
+		return Stats{}, err
+	}
+	defer p.end(f)
+	f.max = min(f.max, max(int(verifyBuffer/int64(f.o.Block)), 2))
+
+	reading, cancel := context.WithCancel(ctx)
+	c := &comparer{f: f, ctx: ctx, done: done}
+	f.start(ctx, func() { (&tapeReader{reader{f: f}, reading, v}).run(files) })
+	defer f.stop(0) // the volume is free again only when the reader has closed it
+	defer cancel()
+	err = c.run()
+	return f.stats(), err
+}
+
+// tapeReader takes the place of reader.
+type tapeReader struct {
+	reader
+	ctx    context.Context
+	volume tape.Volume
+}
+
+func (r *tapeReader) run(files iter.Seq[Expected]) {
+	defer func() { r.f.release(r.block) }()
+	for e := range files {
+		if err := r.file(e); err != nil {
+			return
+		}
+	}
+}
+
+func (r *tapeReader) file(e Expected) error {
+	if err := r.need(); err != nil {
+		return err
+	}
+	i := &item{File: File{Name: e.Name}, info: Info{Size: e.Size}, want: &e.SHA256, wrong: ErrMismatch}
+	in, err := r.volume.Open(r.ctx, e.Name, 0, tape.ToEnd)
+	if err != nil {
+		return r.failed(i, err)
+	}
+	defer in.Close()
+	var size int64
+	for first := true; ; first = false {
+		if err := r.need(); err != nil {
+			return err
+		}
+		n, err := io.ReadFull(in, r.block)
+		size += int64(n)
+		last := err == io.EOF || err == io.ErrUnexpectedEOF
+		if err != nil && !last {
+			return r.failed(i, err)
+		}
+		if last && size < e.Size || size > e.Size {
+			r.fail(i, fmt.Errorf("%s: %w: it does not have %d bytes", e.Name, ErrMismatch, e.Size))
+			return nil
+		}
+		if !r.push(piece{item: i, data: r.block[:n], first: first, last: last}) || last {
+			return nil
+		}
+	}
+}
+
+// failed ends the file, or everything if the volume cannot be used any more.
+func (r *tapeReader) failed(i *item, err error) error {
+	final := []error{tape.ErrDriveGone, tape.ErrNoTape, tape.ErrUnmounted, tape.ErrBusy}
+	isFinal := func(f error) bool { return errors.Is(err, f) }
+	if r.ctx.Err() == nil && !slices.ContainsFunc(final, isFinal) {
+		r.fail(i, err)
+		return nil
+	}
+	r.f.give(&TapeError{Name: i.Name, Err: err})
+	return errGone
+}
+
+// comparer is the consumer of Verify.
+type comparer struct {
+	f     *flow
+	ctx   context.Context
+	done  func(Verified) error
+	files int
+	bytes int64 // of the complete files
+	read  int64 // of the next one
+}
+
+func (c *comparer) run() error {
+	for {
+		if err := c.ctx.Err(); err != nil {
+			return err
+		}
+		if c.read == 0 && c.f.o.Stop != nil && c.f.o.Stop() {
+			return ErrStopped
+		}
+		p, ok, err := c.f.tryNext(false)
+		if err == io.EOF {
+			return c.f.end()
+		}
+		if !ok {
+			c.f.wait(c.ctx, false)
+			continue
+		}
+		c.read += int64(len(p.data))
+		if p.last || p.failed {
+			err = c.finish(p)
+		}
+		c.progress(p.Name)
+		c.f.release(p.block)
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func (c *comparer) finish(p piece) error {
+	result := Verified{Expected: Expected{p.Name, p.info.Size, *p.want}}
+	if p.failed {
+		result.Err = p.item.err
+	} else {
+		c.bytes += c.read
+		c.files++
+	}
+	c.read = 0
+	return c.done(result)
+}
+
+func (c *comparer) progress(name string) {
+	if c.f.o.Progress != nil {
+		c.f.o.Progress(Progress{Phase: Reading, File: name, Files: c.files, Bytes: c.bytes + c.read})
+	}
+}

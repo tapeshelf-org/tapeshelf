@@ -158,6 +158,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
 | `internal/eventstream` | what `/events` and `/api/v1/events` share: continuing after `Last-Event-ID`, heartbeats, the check of access, slow clients, the end of the server |
 | `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind and a list of drives for tests |
+| `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
@@ -210,10 +211,11 @@ These are planned. Create a package when the task that needs it arrives, with th
 web, api  →  app  →  domains  →  settings  →  store
 ```
 
-- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `tape`, `preview`, `label`, `notify`, `idempotency` and `token`.
+- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
 - `access`, `eventstream`, `fault`, `paging` and `requestid` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
+- `pipeline` is a domain that may import only `tape` and `config`, because it must not know about jobs or the catalog.
 - `lab` is outside too. It uses `tape` and its subpackages, and only `cmd/tapeshelf` imports it.
 - Only `store` touches SQL. Rows from `store/gen` stay in `store`, `settings` and the domains.
 - `cmd/tapeshelf` wires everything together, so it may import any package. Nothing imports it.
@@ -292,6 +294,33 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - There may be no drive at all. That is a normal state.
 
 `TAPESHELF_DEV=1` connects one simulated LTO-5 drive, 60 times as fast as a real one. `/dev/drive` creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
+
+### Write files to a tape
+
+Every file that goes to a tape goes through `internal/pipeline`, and so does reading it back. Its package comment has the table of what each failure leaves on the volume. A kind of job keeps one `pipeline.New()` for each drive as long as the process runs, because it remembers the speed of the shares and which read hangs.
+
+```go
+o := pipeline.Configured(current.Writing, cfg.StagingDir.Value) // current is from settings.Get
+o.Stop = run.PauseRequested
+o.Progress = func(p pipeline.Progress) { run.Progress(job.Amount{Bytes: before + p.Bytes, Files: int64(p.Files)}, total) }
+
+stats, err := p.Write(ctx, volume, files, o, func(r pipeline.Result) error {
+	switch { // no file is open now, so volume.Sync() is allowed
+	case errors.Is(r.Err, pipeline.ErrUnreachable):
+		return r.Err // ends Write; wait for the NAS
+	case r.Err != nil:
+		again = append(again, r.File) // changed or missing: try once more at the end
+	default:
+		written = append(written, r) // into the catalog, but only after volume.Sync()
+	}
+	return nil
+})
+```
+
+- `files` is an `iter.Seq[pipeline.File]`. It is read ahead on another goroutine, so it must not depend on results. `pipeline.Disk` is a file under `/storage` or a part of one; a pack implements `pipeline.Source`.
+- A file is on the volume only if it has a `Result` without an error, never in part. Its name is free otherwise, so pass it to `Write` again.
+- `Write` also ends with `pipeline.ErrStopped`, with the error of the context, or with a `*pipeline.TapeError`, in which `errors.Is` finds `tape.ErrNoSpace` or `tape.ErrDriveGone`.
+- `Verify` compares files with `r.Expected()`. Call `Sync` and `Unmount` and mount the volume again before it. Otherwise the content can come from a buffer instead of the tape.
 
 ## Events
 

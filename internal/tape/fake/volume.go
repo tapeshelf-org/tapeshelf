@@ -433,7 +433,6 @@ func (w *writer) Close() error {
 		}
 	}
 	w.v.add(w.e)
-	w.v.changed = true
 	return w.err
 }
 
@@ -446,9 +445,11 @@ func (w *writer) Abort() {
 	}
 }
 
-// finish releases the volume. The data stays in data/ until the next sync.
+// finish releases the volume. The data stays in data/ until the next sync, which
+// is needed even if the file was dropped: the index says where the tape ends.
 func (w *writer) finish() {
 	w.done = true
+	w.v.changed = true
 	if err := w.f.Close(); err != nil && w.err == nil {
 		w.err = err
 	}

@@ -723,6 +723,25 @@ func TestTapeEndsEarly(t *testing.T) {
 	})
 }
 
+// An application that stopped in the middle of a file must be able to go on.
+func TestAbortedFileAsTheOnlyChange(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
+		_, v := insertVolume(t, s, d)
+		w, err := v.Create(t.Context(), "a", time.Time{})
+		must(t, err)
+		_, err = w.Write(make([]byte, 5000))
+		must(t, err)
+		w.Abort()
+		must(t, v.Unmount())
+		v = mount(t, d, tape.ReadWrite)
+		if u, err := v.Usage(); err != nil || u.Used() < 5000 {
+			t.Errorf("Usage = %+v, %v, but the space of an aborted file is not free again", u, err)
+		}
+		must(t, writeFile(t.Context(), v, "a", []byte("again")))
+		must(t, v.Unmount())
+	})
+}
+
 // Two drives of different generations work at the same time.
 func TestTwoDrives(t *testing.T) {
 	bubble(t, func(t *testing.T, s *Shelf, lto5 *Drive) {

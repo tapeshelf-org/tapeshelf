@@ -72,6 +72,8 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 ## Writing and verifying
 
 - One job runs per drive at a time. When the next job needs another tape, the job waits and the user gets a notification naming the tape.
+- A file whose size or date changes while it is written is not kept on the tape. It is written again at the end.
+- A source that is too slow for the tape is copied to `/staging` first, and then written in one go. If that folder is missing, full or on the same disk, the file is written directly, and the tape stops more often.
 - The number next to Jobs in the sidebar counts the jobs that have begun and not ended, also while one waits for a tape or is paused. Jobs that are only in the queue do not count.
 - Every write is read back and compared with sha256 before the files count as archived.
 - A power cut loses at most the minutes since the last LTFS index sync; the job resumes from the last synced file.
@@ -133,6 +135,8 @@ All environment variables:
 | `TAPESHELF_KEEP_MIME` | `true` | keep the type from contents in the catalog |
 | `TAPESHELF_KEEP_XATTRS` | `false` | keep extended attributes in the catalog |
 | `TAPESHELF_CHECK_EVERY_MONTHS` | `12` | how often every tape is read back, up to 120 months |
+| `TAPESHELF_BUFFER_MB` | `2000` | memory for data that waits for a tape, in MB for each drive, 64 to 64000. It is taken only while tapeshelf writes. With less free memory, half of what is free is used. The default is provisional until measurements with a real drive |
+| `TAPESHELF_STAGE_BELOW_MB_S` | `47` | sources that read more slowly than this, in MB/s, are copied to the staging folder before they are written; `0` switches that off. The default is provisional too |
 | `TAPESHELF_DATA_DIR` | `/data` | the catalog and the previews; the directory must exist |
 | `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
 | `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |

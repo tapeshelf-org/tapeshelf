@@ -47,6 +47,7 @@ var groups = map[string]string{
 	"internal/job":              "domain",
 	"internal/label":            "domain",
 	"internal/notify":           "domain",
+	"internal/pipeline":         "domain",
 	"internal/plan":             "domain",
 	"internal/preview":          "domain",
 	"internal/scan":             "domain",
@@ -76,6 +77,12 @@ var mayImport = map[string][]string{
 	"events":   {"domain", "settings", "store", "config", "shared"},
 	"shared":   {"config", "events"},
 	"config":   {},
+}
+
+// narrow lists the packages that may import less than their group: only these, and
+// packages below themselves.
+var narrow = map[string][]string{
+	"internal/pipeline": {"internal/config", "internal/tape"},
 }
 
 // testsMayImport lists what the tests of a group may import in addition. Tests
@@ -174,6 +181,12 @@ func checkDomainCalls(t *tree, report reporter) {
 // one in to, or returns "". test is true for an import in a test file.
 func importProblem(from, to string, test bool) string {
 	a, b := groupOf(from), groupOf(to)
+	for dir, allowed := range narrow {
+		if under(from, dir) && !test && !under(to, dir) && !slices.Contains(allowed, to) {
+			return fmt.Sprintf("%s must not import %s: it may use only %s. Take what it needs as an argument, and leave the rest to the caller.",
+				from, to, strings.Join(allowed, " and "))
+		}
+	}
 	switch {
 	case a == b, b == "": // a package without a group is reported once, where it is
 		return ""

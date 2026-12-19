@@ -93,6 +93,8 @@ var settingCases = []struct {
 	{"catalog.keep_mime", "TAPESHELF_KEEP_MIME", `true`, "false", `false`, `false`},
 	{"catalog.keep_xattrs", "TAPESHELF_KEEP_XATTRS", `false`, "1", `true`, `true`},
 	{"checks.every_months", "TAPESHELF_CHECK_EVERY_MONTHS", `12`, "6", `6`, `24`},
+	{"writing.buffer_mb", "TAPESHELF_BUFFER_MB", `2000`, "1000", `1000`, `4000`},
+	{"writing.stage_below_mb_s", "TAPESHELF_STAGE_BELOW_MB_S", `47`, "0", `0`, `100`},
 }
 
 // flatten returns the JSON form of each Setting by its path in s, such as
@@ -365,6 +367,9 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_KEEP_MIME", "hunter2"},
 		{"TAPESHELF_KEEP_XATTRS", "hunter2"},
 		{"TAPESHELF_CHECK_EVERY_MONTHS", "0"},
+		{"TAPESHELF_BUFFER_MB", "2GB"},
+		{"TAPESHELF_BUFFER_MB", "63"},
+		{"TAPESHELF_STAGE_BELOW_MB_S", "-1"},
 		{"TAPESHELF_HUNTER", "hunter2"},
 	}
 	untested := Variables()

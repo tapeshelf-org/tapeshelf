@@ -65,6 +65,11 @@ func (c *Config) settingsFields() []field {
 		toggle("catalog.keep_xattrs", "TAPESHELF_KEEP_XATTRS", &s.Catalog.KeepXattrs, false),
 
 		number("checks.every_months", "TAPESHELF_CHECK_EVERY_MONTHS", &s.Checks.EveryMonths, 12, 1, 120),
+
+		// Both defaults are provisional until the hardware runs; see the issue
+		// tapeshelf-ebk.9. 47 MB/s is the lowest speed of an LTO-5 drive.
+		number("writing.buffer_mb", "TAPESHELF_BUFFER_MB", &s.Writing.BufferMB, 2000, 64, 64000),
+		number("writing.stage_below_mb_s", "TAPESHELF_STAGE_BELOW_MB_S", &s.Writing.StageBelowMBps, 47, 0, 1000),
 	}
 }
 

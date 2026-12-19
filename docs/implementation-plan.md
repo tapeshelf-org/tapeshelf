@@ -65,7 +65,7 @@ One Go process: the HTTP server, the scheduler, the scanner pool and one worker 
                               NAS /storage     LTO drives (LTFS FUSE, SG_IO)
 ```
 
-**Write pipeline.** Reader (NAS, sha256 on the fly) → bounded RAM buffer of 1–4 GB → writer doing 1 MB writes into the LTFS mount. A file starts only when the buffer is primed, so slow network shares cannot stop the tape.
+**Write pipeline.** Reader (NAS, sha256 on the fly) → bounded RAM buffer of 1–4 GB → writer doing 1 MB writes into the LTFS mount. The tape starts only when the buffer is primed, so slow network shares cannot stop it. The buffer is filled again before the next write only if the tape had no data for more than a second; whether every file needs a full buffer is decided by the hardware runs. Sources below about 47 MB/s are collected in `/staging` first and written in one go. The package `internal/pipeline` does this, and its comment says what each failure leaves on the tape.
 
 **Surviving restarts.** Each job is a persisted state machine:
 
@@ -102,6 +102,7 @@ internal/
   scan/                        # walking the NAS, change detection, hashing
   plan/                        # bin-packing into volumes, thresholds (pure functions)
   job/                         # queue, state machine, per-drive worker, resume
+  pipeline/                    # NAS -> buffer -> tape with sha256, staging, read-back
   tape/
     drive.go                   # Drive and Volume interfaces
     drives/                    # registry: known drives, their state, who uses one
