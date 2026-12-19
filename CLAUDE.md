@@ -4,11 +4,13 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (35 mockups), the stack and API are decided, no application code exists yet. Next: more design iterations, then the prototype described under "First two weeks".
+**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable skeleton with `/healthz` and a placeholder page. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
 ## Read first
+
+Before you write code, read `AGENTS.md`: package map, import directions, conventions, forbidden list and anti-patterns.
 
 1. `docs/product.md` — what the product does and every decision made so far. Wins over the mockups when they disagree.
 2. `design/README.md` — index of the 35 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
@@ -24,15 +26,9 @@ The owner writes to you in Polish; answer in Polish. Everything in the repo (cod
 - No encryption and no tape libraries in v1.
 - Stack: Go, stdlib `net/http`, templ + htmx 4 (with `hx-sse`) + SSE, SQLite via modernc + sqlc, LTFS and media tools as subprocesses, `SG_IO` for MAM/TapeAlert, gopdf for labels, shoutrrr for notifications, Debian-slim container.
 
-## Conventions (become AGENTS.md once code exists)
+## Conventions
 
-- Packages by domain; dependency direction `web`/`api` → `app` → domains → `store`. Only `store` touches SQL.
-- Templates get view models only (strings, ints, bools, URLs). No SQL, no `app` calls, no formatting in templates; formatting lives in `web/format`, wording in `web/copy`.
-- One fragment name in four places: element id, `<hx-partial>` target, templ component, `GET /<area>/frag/<name>`.
-- Actions are `POST /<area>/<id>/<verb>` with an API twin under `/api/v1`; both call one `app` method.
-- htmx 4, not 2: attributes inherit only with `:inherited`; one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>`; 4xx/5xx responses are swapped, so errors are fragments. `sse-swap`, `sse-connect`, `hx-disable` (now `hx-ignore`) and old camelCase event names are htmx 2 — don't use them.
-- CSS: `tokens.css` + one hand-written `app.css`, no Tailwind, no inline `style=` in templates.
-- No `utils` package, no generic table component, no new dependency or UI primitive as a side effect of another change.
+They live in `AGENTS.md`, sections "Package map" to "Anti-patterns". `AGENTS.md` is not loaded automatically; open it. Sections that appear in both files are copies, so change both.
 
 ## Working on the design
 
@@ -132,18 +128,24 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-_Add your build and test commands here_
+You need Go 1.26 or newer, `make` and `git`. Docker is needed only for the container.
 
 ```bash
-# Example:
-# npm install
-# npm test
+make build   # compile to bin/tapeshelf
+make run     # build, then serve on http://localhost:8420
+make test    # go test ./...
+make lint    # gofmt and go vet
+make gen     # regenerate generated code (there is none yet)
+make ci      # gen check + lint + test; must pass before a task is done
+
+docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
 ```
+
+- `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
+- `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
+- New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
+- The full test suite must never take more than 15 minutes.
 
 ## Architecture Overview
 
-_Add a brief overview of your project architecture_
-
-## Conventions & Patterns
-
-_Add your project-specific conventions here_
+One Go process holds the HTTP server, the scheduler, the scanner pool and one worker per drive. The web UI and the API call the same `app` layer. Only the HTTP server exists today. Details: `docs/implementation-plan.md`, "Architecture".

@@ -238,7 +238,7 @@ Every rule here can be checked automatically or by grep; together they keep 35 s
 
 Agents produce consistent code when they have one example to copy and a CI that rejects deviations.
 
-**AGENTS.md** (see the starter in `CLAUDE.md`) contains:
+**AGENTS.md** contains:
 
 1. The package map and allowed import directions.
 2. The "add a screen" recipe: view model → templ → handler → route → golden test.

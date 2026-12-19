@@ -1,0 +1,7 @@
+# Only what the build needs. Add new source directories here.
+*
+!Makefile
+!go.mod
+!go.sum
+!cmd
+!internal

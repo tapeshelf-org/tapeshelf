@@ -2,11 +2,18 @@
 
 A self-hosted manager for a home LTO tape archive. One Docker container on your NAS decides what goes on which tape, writes and verifies LTFS tapes, keeps a catalog of every file ever archived, tracks where each copy physically is, and restores files.
 
-This repository currently holds the design and the plan; no application code yet.
+The design and the plan are finished. The application is at its start: it runs, answers `/healthz` and shows a placeholder page.
+
+```bash
+make run                               # needs Go 1.26+; serves http://localhost:8420
+docker compose -f compose.dev.yml up   # the same in a container, without LTFS
+```
 
 | Path | What |
 | --- | --- |
-| `CLAUDE.md` | context and conventions for Claude Code |
+| `CLAUDE.md` | context for Claude Code |
+| `AGENTS.md` | package map, commands, conventions and forbidden list for coding agents |
+| `cmd/`, `internal/` | the application |
 | `docs/product.md` | product spec and decisions |
 | `docs/implementation-plan.md` | stack, architecture, repo layout, conventions, risks |
 | `docs/api.md` | `/api/v1` specification |

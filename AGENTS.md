@@ -4,7 +4,7 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (35 mockups), the stack and API are decided, no application code exists yet. Next: more design iterations, then the prototype described under "First two weeks".
+**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable skeleton with `/healthz` and a placeholder page. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
@@ -15,6 +15,8 @@ The owner writes to you in Polish; answer in Polish. Everything in the repo (cod
 3. `docs/implementation-plan.md` — stack, architecture, repo layout, template conventions, guardrails, risks.
 4. `docs/api.md` — `/api/v1`: conventions, resource structs, every endpoint mapped to its button.
 
+The package map, conventions, forbidden list and anti-patterns are only in this file. Sections that also appear in `CLAUDE.md` are copies, so change both.
+
 ## Decisions that are settled
 
 - One instance = one household. No users; sign-in via a reverse proxy (`Remote-User` from `TAPESHELF_TRUSTED_PROXY`); API tokens with scopes for scripts. A second library = a second instance with another tape-number prefix.
@@ -24,15 +26,103 @@ The owner writes to you in Polish; answer in Polish. Everything in the repo (cod
 - No encryption and no tape libraries in v1.
 - Stack: Go, stdlib `net/http`, templ + htmx 4 (with `hx-sse`) + SSE, SQLite via modernc + sqlc, LTFS and media tools as subprocesses, `SG_IO` for MAM/TapeAlert, gopdf for labels, shoutrrr for notifications, Debian-slim container.
 
-## Conventions (become AGENTS.md once code exists)
+## Build & Test
 
-- Packages by domain; dependency direction `web`/`api` → `app` → domains → `store`. Only `store` touches SQL.
+You need Go 1.26 or newer, `make` and `git`. Docker is needed only for the container.
+
+```bash
+make build   # compile to bin/tapeshelf
+make run     # build, then serve on http://localhost:8420
+make test    # go test ./...
+make lint    # gofmt and go vet
+make gen     # regenerate generated code (there is none yet)
+make ci      # gen check + lint + test; must pass before a task is done
+
+docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
+```
+
+- `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
+- `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
+- New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
+- The full test suite must never take more than 15 minutes.
+
+## Package map
+
+Packages are organised by domain, not by layer. These exist today:
+
+| Path | Contains |
+| --- | --- |
+| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, server, signals) |
+| `internal/config` | settings from `TAPESHELF_*` environment variables |
+| `internal/web` | `routes.go` with every route, `server.go` with start and graceful shutdown, handlers |
+
+These are planned. Create a package when the task that needs it arrives, with this name and purpose. `docs/implementation-plan.md`, "Repository layout", has the full tree.
+
+| Path | Will contain |
+| --- | --- |
+| `internal/store` | the only package that touches SQL: migrations, sqlc queries, generated code in `gen/` |
+| `internal/catalog` | files, versions, items, search, export and rebuild |
+| `internal/collection` | Archive, Snapshot and Photos rules, item depth |
+| `internal/scan` | walking the NAS, change detection, hashing |
+| `internal/plan` | packing items into volumes, thresholds (pure functions) |
+| `internal/job` | queue, state machine, one worker per drive, resume |
+| `internal/tape` | `Drive` and `Volume` interfaces; `ltfs/`, `scsi/` and the `fake/` drive |
+| `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
+| `internal/label` | one layout function that produces SVG and PDF |
+| `internal/notify` | notifications, quiet hours, weekly summary |
+| `internal/events` | in-process event bus |
+| `internal/app` | use cases: the only thing `web` and `api` call |
+| `internal/api` | `/api/v1` handlers, token authentication, `openapi.yaml` |
+| `internal/web/...` | `ui/`, `layout/`, `format/`, `copy/`, `sse/`, `pages/<area>/`, `devcatalogue/`, `static/` |
+| `test/` | `golden/` (rendered HTML), `e2e/` (whole jobs on the fake drive), `vm/` (mhvtl) |
+| `tools/` | development tools such as custom lint rules |
+
+### Import directions
+
+```
+web, api  →  app  →  domains  →  store
+```
+
+- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `tape`, `preview`, `label` and `notify`.
+- `web` and `api` call only `app`, and do not import each other.
+- `config` and `events` are outside this chain. They never import `web`, `api` or `app`.
+- Only `store` touches SQL. Rows from `store/gen` stay in `store` and the domains.
+- `cmd/tapeshelf` wires everything together, so it may import any package. Nothing imports it.
+
+## Conventions
+
+`make lint` checks only gofmt and `go vet` so far. Follow the rest by hand until the custom lint rules exist. The rules about templates, fragments and CSS apply from the first templ file on.
+
 - Templates get view models only (strings, ints, bools, URLs). No SQL, no `app` calls, no formatting in templates; formatting lives in `web/format`, wording in `web/copy`.
 - One fragment name in four places: element id, `<hx-partial>` target, templ component, `GET /<area>/frag/<name>`.
 - Actions are `POST /<area>/<id>/<verb>` with an API twin under `/api/v1`; both call one `app` method.
-- htmx 4, not 2: attributes inherit only with `:inherited`; one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>`; 4xx/5xx responses are swapped, so errors are fragments. `sse-swap`, `sse-connect`, `hx-disable` (now `hx-ignore`) and old camelCase event names are htmx 2 — don't use them.
-- CSS: `tokens.css` + one hand-written `app.css`, no Tailwind, no inline `style=` in templates.
-- No `utils` package, no generic table component, no new dependency or UI primitive as a side effect of another change.
+- Every web route is registered in `internal/web/routes.go`.
+- htmx 4, not 2: attributes inherit only with `:inherited`; one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>`; 4xx/5xx responses are swapped, so errors are fragments.
+- CSS: `tokens.css` + one hand-written `app.css`.
+
+## Forbidden
+
+- A package named `utils` or `helpers`.
+- A new dependency or UI primitive as a side effect of another change.
+- SQL outside `internal/store`.
+- `style=` in templates, a hex colour outside `tokens.css`, Tailwind.
+- htmx 2 syntax: `sse-swap`, `sse-connect`, `hx-disable` (now `hx-ignore`), camelCase event names.
+- `hx-*` attributes outside the `web/ui` helpers, fragment roots and the shell.
+- Importing `store/gen` under `web`, or `web/format` from a `.templ` file.
+- Two fragments with the same name.
+- npm in the build (it may be used in CI checks only).
+- Editing generated code by hand, or committing it stale.
+
+## Anti-patterns
+
+- sqlc rows or domain structs passed straight into templates.
+- Formatting in templates, or a second formatter in JS.
+- A generic "render any table" component driven by reflection or config; write the three or four real tables.
+- Fragments that swap large page regions "to be safe"; swap the smallest named unit.
+- Out-of-band swaps scattered through handlers; if several places must change, emit an event and let SSE do it.
+- A second SSE connection per widget; keep the one in the shell.
+- Business rules in handlers (thresholds, "can this tape be closed"); they belong in `plan`, `collection` or `job`.
+- API handlers that compute things themselves instead of calling `app`.
 
 ## Working on the design
 

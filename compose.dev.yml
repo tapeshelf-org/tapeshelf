@@ -1,0 +1,12 @@
+# Runs tapeshelf in a container without LTFS:
+#   docker compose -f compose.dev.yml up
+# HOST_PORT selects another port on the host.
+services:
+  tapeshelf:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    # Rebuild on every `up`, so the container never runs old code.
+    pull_policy: build
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8420}:8420"

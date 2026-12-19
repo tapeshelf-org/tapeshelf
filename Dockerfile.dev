@@ -1,0 +1,12 @@
+# Development image: the tapeshelf binary only, without LTFS or the media tools.
+FROM golang:1.26-trixie AS build
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    make build
+
+FROM debian:stable-slim
+COPY --from=build /src/bin/tapeshelf /usr/local/bin/tapeshelf
+EXPOSE 8420
+CMD ["tapeshelf"]
