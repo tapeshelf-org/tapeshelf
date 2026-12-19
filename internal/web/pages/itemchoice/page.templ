@@ -189,8 +189,13 @@ templ items(vm FormVM) {
 			}
 		}
 		@ui.BoxPart() {
-			for _, text := range vm.List.Empty {
-				<p>{ text }</p>
+			if vm.List.First != nil {
+				@ui.ActionError(vm.List.FirstID, "")
+				@vm.List.First
+			} else {
+				for _, text := range vm.List.Empty {
+					<p>{ text }</p>
+				}
 			}
 			if len(vm.List.Rows) > 0 {
 				<div class="row choose-foot">
@@ -289,6 +294,38 @@ templ summary(vm SummaryVM) {
 			<p class="text-warn">{ vm.Unsaved }</p>
 		}
 	}
+}
+
+// First stands in for the items until the first scan of the collection has ended.
+templ First(vm FirstVM) {
+	<section id={ vm.ID } class="stack stack--tight" aria-label={ copy.ChooseFirst }>
+		if vm.Done {
+			@again(vm.URL)
+		} else {
+			<p role="status">{ vm.Text }</p>
+			if vm.Found != "" {
+				<p class="caption">{ vm.Found }</p>
+			}
+			if vm.Scan != nil {
+				<div class="row">
+					@ui.ActionBtn(*vm.Scan)
+				</div>
+			}
+		}
+	</section>
+}
+
+// again gets the form once more, with what is changed in it.
+templ again(url string) {
+	<p
+		id="collections-choose-again"
+		hx-post={ url }
+		hx-trigger="load"
+		hx-include="#collections-choose"
+		hx-target="#collections-choose"
+		hx-swap="outerMorph"
+		hx-sync="#collections-choose:queue all"
+	>{ copy.ChooseFirstDone }</p>
 }
 
 // Now says what a scan or a job does to the collection while the page is open.

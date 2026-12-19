@@ -97,7 +97,6 @@ func ChangesCopyMissing(volumes string) string  { return volumes + " not copied"
 func ChangesCopyLost(volumes string) string     { return volumes + " lost its copy" }
 func ChangesCopyQueued(volumes string) string   { return volumes + " copy queued" }
 func ChangesCopyWhenFull(volumes string) string { return volumes + " when full" }
-func ChangesLaterItems(items string) string     { return items + " for later" }
 
 // The list of files.
 const (

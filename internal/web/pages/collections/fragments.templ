@@ -59,6 +59,9 @@ templ card(c CardVM) {
 						if c.Note != "" {
 							<div class="caption">{ c.Note }</div>
 						}
+						if c.Later != "" {
+							<div class="caption"><a href={ c.ItemsURL } aria-label={ copy.CollectionOf(c.Later, c.Name) }>{ c.Later }</a> · { c.LaterAmount }</div>
+						}
 					</div>
 					if c.Pill != "" {
 						@ui.Pill(c.Pill, ui.Info)
@@ -208,6 +211,7 @@ templ NewForm(vm NewVM) {
 							<span class="for-snapshot">{ copy.CollectionNewTapesNoteSnapshot }</span>
 							{ copy.CollectionNewTapesChange }
 						</p>
+						@chooseFirst(vm.Fields.ChooseFirst)
 						<details open?={ vm.TapesOpen }>
 							<summary class="small">{ copy.CollectionNewTapesShow }</summary>
 							<div class="collection-fields">
@@ -317,7 +321,7 @@ templ whatHappensNext() {
 	<ol class="list">
 		<li>{ copy.CollectionNextScan }</li>
 		<li class="for-photos">{ copy.CollectionNextPreviews }</li>
-		<li class="for-archive">{ copy.CollectionNextVolume }</li>
+		<li class="for-archive">{ copy.CollectionNextVolume } { copy.CollectionNextTicked }</li>
 		<li class="for-photos">{ copy.CollectionNextZip }</li>
 		<li class="for-snapshot">{ copy.CollectionNextSnapshot }</li>
 		<li class="for-snapshot">{ copy.CollectionNextChanges }</li>

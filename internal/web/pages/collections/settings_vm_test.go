@@ -98,7 +98,11 @@ func TestItemsForLater(t *testing.T) {
 		"later: 1 kept for later, 38 GB":                                 {NewLater: true, Later: 1, LaterBytes: 38e9},
 		"later: 2 that wait are ticked, 1 kept for later, 38 GB":         {NewLater: true, Waiting: 2, Later: 1, LaterBytes: 38e9},
 	} {
-		vm := settingsOf(t, "ps4", choice, nil)
+		vm := settingsOf(t, "ps4", choice, func(c *collection.Collection) {
+			if c.Settings.Archive.NewItems = collection.ItemsNow; choice != nil && choice.NewLater {
+				c.Settings.Archive.NewItems = collection.ItemsLater
+			}
+		})
 		got := ""
 		if vm.NewItems != nil {
 			got = vm.NewItems.Value + ": " + vm.ItemsNote

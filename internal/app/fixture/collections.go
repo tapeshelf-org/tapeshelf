@@ -150,7 +150,10 @@ func (a *App) PreviewCollection(_ context.Context, request collection.PreviewReq
 		}
 		p.Folders = append(p.Folders, collection.PreviewFolder{Path: f.Path, Known: collection.KnowsTotals, ScannedAt: a.home.scan.StartedAt})
 	}
-	*p.TapesNeeded = (bytes + lto5 - 1) / lto5
+	if a := request.Archive; a != nil && a.NewItems != nil && *a.NewItems == collection.ItemsLater {
+		p.Waiting, p.Later = new(int64), &bytes
+	}
+	*p.TapesNeeded = (*p.Waiting + lto5 - 1) / lto5
 	return p, nil
 }
 

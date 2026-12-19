@@ -383,6 +383,17 @@
                 <span class="for-snapshot">Default: 1 copy.</span>
                 &#32;Change them here, or later on the settings page of the collection.
               </p>
+              <div class="for-archive">
+                <input type="hidden" name="archive.new_items" value="now">
+                <label class="choice">
+                  <input type="checkbox" name="archive.new_items" value="later">
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title">Let me choose the items first</span>&#32;
+                    <span class="choice-note">Everything starts as “later”, and nothing is queued until you tick it</span>
+                  </span>
+                </label>
+              </div>
               <details>
                 <summary class="small">Show these settings</summary>
                 <div class="collection-fields">
@@ -478,7 +489,7 @@
               <ol class="list">
                 <li>The next scan looks at every file. Nothing on the NAS is ever changed.</li>
                 <li class="for-photos">Previews are made from the NAS right away, so the grid works before anything is on tape.</li>
-                <li class="for-archive">The first volume is queued when enough is waiting, or when you start it.</li>
+                <li class="for-archive">The first volume is queued when enough is waiting, or when you start it. If you choose the items first, that counts only what you have ticked.</li>
                 <li class="for-photos">Each tape gets its own previews.zip and index.html.</li>
                 <li class="for-snapshot">The first snapshot is a full copy on a tape of its own.</li>
                 <li class="for-snapshot">Later ones add only what changed, until the tape is full.</li>

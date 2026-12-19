@@ -44,6 +44,7 @@ type CardVM struct {
 	Amounts, Settings     string
 	FilesURL, SettingsURL string
 	ItemsURL              string   // where the user chooses items, or "" without a choice
+	Later, LaterAmount    string   // what is kept for later, or ""
 	Problems              []string // of the folders, from the last scan
 
 	State   string
@@ -61,11 +62,11 @@ type CardVM struct {
 
 // newList gets all jobs that have not ended, in the order of the queue, and what the last
 // scan could not judge.
-func newList(all []collection.Collection, jobs []job.Job, problems []scan.Problem, now time.Time) ListVM {
+func newList(all []collection.Collection, choices map[string]app.ItemChoice, jobs []job.Job, problems []scan.Problem, now time.Time) ListVM {
 	var vm ListVM
 	var states []string
 	for _, c := range all {
-		card := newCard(c, all, jobs, problems, now)
+		card := newCard(c, all, choices[c.ID], jobs, problems, now)
 		vm.Cards = append(vm.Cards, card)
 		if j := jobOf(c.ID, jobs); j != nil && begun(*j) {
 			states = append(states, copy.CollectionStatus(card.Name, card.State))
@@ -75,7 +76,7 @@ func newList(all []collection.Collection, jobs []job.Job, problems []scan.Proble
 	return vm
 }
 
-func newCard(c collection.Collection, all []collection.Collection, jobs []job.Job, problems []scan.Problem, now time.Time) CardVM {
+func newCard(c collection.Collection, all []collection.Collection, choice app.ItemChoice, jobs []job.Job, problems []scan.Problem, now time.Time) CardVM {
 	card := CardVM{
 		ID: listID + "-" + c.ID, Name: c.Name, Kind: copy.CollectionKind(string(c.Kind)), KindTone: kindTone(c.Kind),
 		Amounts: amounts(c), Settings: settings(c),
@@ -97,8 +98,18 @@ func newCard(c collection.Collection, all []collection.Collection, jobs []job.Jo
 		card.Folders, card.MoreFolders = card.Folders[:1], copy.CollectionMoreFolders(format.Count(n-1))
 	}
 	card.state(c, all, jobs, now)
+	if choice.Later > 0 {
+		card.Later, card.LaterAmount = laterItems(choice.Later), format.Bytes(choice.LaterBytes)
+		if choice.Since != nil {
+			card.LaterAmount = copy.CollectionNewSince(card.LaterAmount, format.Date(*choice.Since, now))
+		}
+	}
 	card.volumes(c, jobs)
 	return card
+}
+
+func laterItems(n int64) string {
+	return copy.CollectionForLater(format.CountOf(n, copy.CollectionItem, copy.CollectionItems))
 }
 
 func amounts(c collection.Collection) string {
@@ -125,6 +136,9 @@ func settings(c collection.Collection) string {
 	var parts []string
 	if a := c.Settings.Archive; a != nil {
 		parts = append(parts, copy.CollectionDepth(format.Count(a.ItemDepth), a.ItemDepth == 1))
+		if a.NewItems == collection.ItemsLater {
+			parts = append(parts, copy.CollectionNewWait)
+		}
 		if a.PackBelow == 0 {
 			parts = append(parts, copy.CollectionUnpacked)
 		}
@@ -171,6 +185,9 @@ func (card *CardVM) state(c collection.Collection, all []collection.Collection, 
 	}
 	waiting := c.Statistics.WaitingBytes
 	card.State, card.Tone = copy.CollectionNothingNew, ui.Ok
+	if c.Statistics.LaterItems > 0 {
+		card.State = copy.CollectionNothingWaits // something is new, but nobody has ticked it
+	}
 	if waiting > 0 {
 		card.State, card.Tone = copy.CollectionWaiting(format.Bytes(waiting)), ui.Muted
 		if c.Kind == collection.Snapshot {
@@ -396,6 +413,8 @@ func nextVolume(c collection.Collection) (ui.VolumeProps, bool) {
 		next.Note = copy.CollectionVolumeAfter(copy.CollectionVolumeName(strconv.Itoa(open.Number)))
 	case c.State == collection.Later:
 		next.Note = copy.CollectionVolumeAfterOther
+	case c.Statistics.WaitingBytes == 0 && a.NewItems == collection.ItemsLater:
+		next.Note = copy.CollectionVolumeNextTick
 	case c.Statistics.WaitingBytes < a.StartVolumeAt:
 		next.Note = copy.CollectionVolumeAt(format.Bytes(a.StartVolumeAt))
 	case c.Statistics.WaitingBytes > 0:
@@ -623,7 +642,12 @@ func newPreview(p *app.CollectionPreview, kind collection.Kind) PreviewVM {
 	if p.Files != nil && p.Bytes != nil {
 		files := format.CountOf(*p.Files, copy.CollectionFile, copy.CollectionFileMany)
 		add(copy.CollectionPreviewFiles, copy.CollectionPreviewAmount(files, format.Bytes(*p.Bytes)))
-		if p.Waiting != nil && *p.Waiting != *p.Bytes {
+		switch {
+		case p.Waiting == nil:
+		case p.Later != nil && *p.Later > 0:
+			add(copy.ChooseNow, format.Bytes(*p.Waiting))
+			add(copy.ChooseLater, format.Bytes(*p.Later))
+		case *p.Waiting != *p.Bytes:
 			add(copy.CollectionPreviewWaiting, format.Bytes(*p.Waiting))
 		}
 	}

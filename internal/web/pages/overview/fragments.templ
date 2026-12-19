@@ -108,7 +108,14 @@ templ collectionRow(row RowVM) {
 	<div class="overview-state stack stack--tight">
 		<div>
 			<b class={ toneClass(row.Tone) }>{ row.State }</b>
-			if row.Note != "" {
+			if row.Later.Href != "" {
+				<div class="hint">
+					if row.Note != "" {
+						{ row.Note } ·
+					}
+					<a href={ row.Later.Href } aria-label={ copy.CollectionOf(row.Later.Label, row.Name) }>{ row.Later.Label }</a>
+				</div>
+			} else if row.Note != "" {
 				<div class="hint">{ row.Note }</div>
 			}
 		</div>

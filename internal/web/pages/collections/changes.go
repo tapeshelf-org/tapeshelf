@@ -30,6 +30,7 @@ type ChangesApp interface {
 	ChangedFolders(ctx context.Context, filter collection.ChangeFilter) (collection.ChangedFolders, error)
 	ChangedFiles(ctx context.Context, filter collection.ChangeFilter, page paging.Request) (paging.Page[collection.ChangedFile], error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
+	ItemChoices(ctx context.Context) (map[string]app.ItemChoice, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 }
 
@@ -90,7 +91,7 @@ func (h *ChangesHandler) numbers(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	choices, err := choicesOf(ctx, h.app)
+	choices, err := h.app.ItemChoices(ctx)
 	if err != nil {
 		return nil, err
 	}

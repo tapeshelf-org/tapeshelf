@@ -164,6 +164,46 @@ func (s *state) since(row catalog.Collection, tapes []library.Tape) (scan int64,
 	return scan, at, err
 }
 
+// LaterSince says for each collection since when there is something that it keeps for
+// later, if all of that is new: no scan had found it when the first tape of the collection
+// was formatted. The others are not in the answer, and neither are those that keep too many
+// files to tell quickly.
+func (c *Collections) LaterSince(ctx context.Context) (map[string]time.Time, error) {
+	since := map[string]time.Time{}
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		tx := catalog.In(ctx, q)
+		rows, err := tx.Collections()
+		if err != nil {
+			return err
+		}
+		tapes, err := library.Tapes(ctx, q)
+		if err != nil {
+			return err
+		}
+		first := map[string]time.Time{}
+		for _, t := range tapes {
+			if at, ok := first[t.Collection]; !t.FormattedAt.IsZero() && (!ok || t.FormattedAt.Before(at)) {
+				first[t.Collection] = t.FormattedAt
+			}
+		}
+		for _, row := range rows {
+			tape, ok := first[row.Slug]
+			if !ok || row.Statistics.LaterItems == 0 {
+				continue
+			}
+			at, err := tx.LaterSince(row.ID)
+			if err != nil {
+				return err
+			}
+			if at != nil && at.After(tape) {
+				since[row.Slug] = *at
+			}
+		}
+		return nil
+	})
+	return since, err
+}
+
 // scannedAt returns the oldest time at which a folder of a collection was seen, or
 // nil if there is no folder or one was never seen.
 func (s *state) scannedAt(collection int64) (oldest *time.Time) {

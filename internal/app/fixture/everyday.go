@@ -24,6 +24,7 @@ func everyday() *household {
 	// PS4 is archived by hand: what is new waits until somebody ticks it.
 	h.collection(ps4).Settings.Archive.NewItems = collection.ItemsLater
 	h.collection(ps4).later = contents{38 * gb, 1, 1}
+	h.collection(ps4).laterSince = new(at(2026, time.December, 2, 2, 0))
 	h.collection(retro).waiting = contents{630 * gb, 214, 41_589}
 	h.collection(retro).gone = 4
 	h.collection(photos).waiting = contents{74 * gb, 3, 318}

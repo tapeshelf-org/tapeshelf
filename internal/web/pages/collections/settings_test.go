@@ -351,7 +351,7 @@ func TestSettingsWithTheRealApplication(t *testing.T) {
 		return c
 	}
 	page := settingsPage(t, s, "games")
-	if strings.Contains(page, "Choose items") || !strings.Contains(page, "Delete Games") {
+	if !strings.Contains(page, "no item waits now") || !strings.Contains(page, `href="/collections/games/items"`) || !strings.Contains(page, "Delete Games") {
 		t.Errorf("the page is\n%s", page)
 	}
 
@@ -387,8 +387,14 @@ func TestSettingsWithTheRealApplication(t *testing.T) {
 		t.Errorf("after both: %+v", c)
 	}
 
+	later := fieldsOf(t, settingsPage(t, s, "games"), id)
+	later.Set(fieldNew, "later")
+	if rec := save(h, "games", later); rec.Code != 200 || get().Settings.Archive.NewItems != collection.ItemsLater || !strings.Contains(rec.Body.String(), `value="later" selected`) {
+		t.Errorf("new items: %d %s", rec.Code, rec.Body)
+	}
+
 	// Errors of the domain.
-	for field, value := range map[string]string{fieldName: " ", fieldDepth: "99", fieldCopyPlaces: "nowhere", fieldLabelName: strings.Repeat("x", 300)} {
+	for field, value := range map[string]string{fieldNew: "never", fieldName: " ", fieldDepth: "99", fieldCopyPlaces: "nowhere", fieldLabelName: strings.Repeat("x", 300)} {
 		form := fieldsOf(t, settingsPage(t, s, "games"), id)
 		form.Set(field, value)
 		if field == fieldCopyPlaces {

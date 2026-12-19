@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+	"time"
+
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
@@ -47,4 +50,44 @@ type ItemChoice struct {
 	NewLater bool
 	// Waiting are the items that go on tape, and Later those that are kept for later.
 	Waiting, Later, LaterBytes int64
+	// Since is when the first of those for later was found, if all of them are new: they
+	// came after the first tape of the collection. It is nil if not, or if there are too
+	// many to tell quickly.
+	Since *time.Time
+}
+
+// ItemChoices returns the choice of each collection that has one, by its id. A snapshot
+// has everything, so there is nothing to choose.
+func (a *App) ItemChoices(ctx context.Context) (map[string]ItemChoice, error) {
+	all, err := a.collections.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	since, err := a.collections.LaterSince(ctx)
+	if err != nil {
+		return nil, err
+	}
+	choices := map[string]ItemChoice{}
+	for _, c := range all {
+		if choice, ok := ItemChoiceOf(c); ok {
+			if at, ok := since[c.ID]; ok {
+				choice.Since = &at
+			}
+			choices[c.ID] = choice
+		}
+	}
+	return choices, nil
+}
+
+// ItemChoiceOf returns the choice of a collection without Since, from the totals that it
+// has anyway. It returns false for one that has no choice.
+func ItemChoiceOf(c collection.Collection) (ItemChoice, bool) {
+	if c.Settings.Archive == nil {
+		return ItemChoice{}, false
+	}
+	s := c.Statistics
+	return ItemChoice{
+		NewLater: c.Settings.Archive.NewItems == collection.ItemsLater,
+		Waiting:  s.WaitingItems, Later: s.LaterItems, LaterBytes: s.LaterBytes,
+	}, true
 }

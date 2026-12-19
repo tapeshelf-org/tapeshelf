@@ -110,8 +110,12 @@ func (h *household) items(id string) []entry {
 		sizes := append(split(open.bytes, open.items), split(s.Bytes-open.bytes, s.Items-open.items)...)
 		// Each item has a file at least.
 		files := append(split(open.files-open.items, open.items), split(s.Files-open.files-s.Items+open.items, s.Items-open.items)...)
+		newest := on(19, 0)
+		if c.laterSince != nil { // nothing is newer than what waits there for a decision
+			newest = c.laterSince.Add(-7 * time.Hour)
+		}
 		for i, size := range sizes {
-			add(place(i), made.single, size, files[i]+1, on(19, 0).AddDate(0, 0, -2*i))
+			add(place(i), made.single, size, files[i]+1, newest.AddDate(0, 0, -2*i))
 		}
 	}
 

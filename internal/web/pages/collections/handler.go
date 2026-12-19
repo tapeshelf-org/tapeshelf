@@ -29,6 +29,7 @@ import (
 // App is what the two pages need. app.App has everything except UnassignedFolders.
 type App interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
+	ItemChoices(ctx context.Context) (map[string]app.ItemChoice, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Scan(ctx context.Context) (scan.Status, error)
 	UnassignedFolders(ctx context.Context) ([]app.UnassignedFolder, error)
@@ -106,7 +107,11 @@ func (h *Handler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return List(newList(all, jobs.Items, last.Problems, h.now())), nil
+	choices, err := h.app.ItemChoices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return List(newList(all, choices, jobs.Items, last.Problems, h.now())), nil
 }
 
 func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
@@ -230,17 +235,22 @@ func previewRequest(v url.Values) collection.PreviewRequest {
 	return collection.PreviewRequest{Kind: &kind, Folders: &folders, Archive: changes(v, kind).Archive}
 }
 
-// Create adds the collection and leads to the list. The setup has a small form of its own,
+// Create adds the collection and leads to the list, or to the choice of its items if
+// somebody wants to begin with that. The setup has a small form of its own,
 // and stays where it is.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	set, folders := newCollection(fields(r))
-	_, err := h.app.CreateCollection(r.Context(), set, folders)
+	c, err := h.app.CreateCollection(r.Context(), set, folders)
 	if h.live.OnAnotherPage(r, newID) {
 		h.live.Answer(w, r, newID, err)
 		return
 	}
 	if err == nil {
-		w.Header().Set("HX-Redirect", routes.Collections())
+		next := routes.Collections()
+		if choice, ok := app.ItemChoiceOf(*c); ok && choice.NewLater {
+			next = routes.CollectionItems(c.ID)
+		}
+		w.Header().Set("HX-Redirect", next)
 		return
 	}
 	h.answerForm(w, r, nil, err)

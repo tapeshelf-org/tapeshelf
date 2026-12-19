@@ -187,7 +187,6 @@ func TestEmptyList(t *testing.T) {
 	}{
 		{"a name", data{state: state{Names: "x"}}, []string{"Nothing here has “x” in its name."}},
 		{"no folder", data{}, []string{copy.ChooseNoFolders}},
-		{"before the first scan", data{collection: collection.Collection{Folders: folder}}, []string{copy.ChooseNothingFound}},
 		{"nothing waits", data{state: state{Show: catalog.ShowOpen}, collection: collection.Collection{Folders: folder, Statistics: catalog.Statistics{ItemCounts: catalog.ItemCounts{Items: 3}}}},
 			[]string{"Everything in this collection is on tape.", "New items appear here after the next scan."}},
 		{"nothing waits here", data{state: state{Show: catalog.ShowOpen}, collection: collection.Collection{Folders: folder, Statistics: catalog.Statistics{ItemCounts: catalog.ItemCounts{Items: 3, LaterItems: 1}}}}, []string{copy.ChooseFolderOnTape}},

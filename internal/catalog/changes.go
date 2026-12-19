@@ -46,6 +46,37 @@ func (t Tx) LastScanBefore(at time.Time) (int64, error) {
 	return id, ignoreMissing(err)
 }
 
+// maxDatedFiles is how many files LaterSince looks at. If each is in a folder of its own,
+// that takes about 30 ms, and the page Collections asks again whenever a job has news.
+const maxDatedFiles = 200
+
+// LaterSince returns when the scan began that found the first of the files that a
+// collection keeps for later, as they are now. It returns nil if there are none, or more
+// than maxDatedFiles: nothing stored has the answer, and this must be quick.
+func (t Tx) LaterSince(collection int64) (*time.Time, error) {
+	root, err := t.q.GetRootDir(t.ctx, collection)
+	if err != nil || root.LaterFiles == 0 || root.LaterFiles > maxDatedFiles {
+		return nil, err
+	}
+	// The number of files is known, so the walk ends with the last one.
+	rows, err := walkFrom(t.ctx, t.q, root.ID, afterPath{Dir: root.ID}, gen.ListFilesParams{Later: 1}, int(root.LaterFiles))
+	if err != nil {
+		return nil, err
+	}
+	var scans []int64
+	for _, r := range rows {
+		scans = append(scans, r.File.ScanID)
+	}
+	found, err := t.q.ListScansByID(t.ctx, distinct(scans))
+	var first *time.Time
+	for _, s := range found {
+		if at := time.Unix(s.StartedAt, 0); first == nil || at.Before(*first) {
+			first = &at
+		}
+	}
+	return first, err
+}
+
 // GoneTotals count the files of a collection that are not where they were.
 type GoneTotals struct {
 	Moved, Deleted Amount

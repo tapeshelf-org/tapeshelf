@@ -35,6 +35,7 @@ const (
 	fieldStart   = "archive.start_volume_at_bytes"
 	fieldOpen    = "archive.keep_open_above_bytes"
 	fieldFill    = "archive.fill_gaps"
+	fieldNew     = "archive.new_items"
 	fieldEvery   = "snapshot.every_months"
 	fieldMode    = "snapshot.mode"
 	fieldCommand = "snapshot.pre_command"
@@ -50,6 +51,7 @@ type FieldsVM struct {
 	Colours                        []ColourVM
 	Depth, Pack, PackMax, Start    FieldVM // Archive and Photos
 	KeepOpen, Fill                 FieldVM
+	ChooseFirst                    FieldVM // the same; New items as a checkbox
 	Every, Mode, Command           FieldVM // Snapshot
 	PreviewSize, KeepPreviews, GPS FieldVM // Photos
 	ColourName, ColourError        string
@@ -104,7 +106,7 @@ func problemOf(err error, folders []string) (problem, bool) {
 	case field == "path" || field == "folders":
 		return problem{fieldFolder, strings.Replace(f.Message, field+" ", copy.CollectionNewFolderWord+" ", 1)}, true
 	case slices.Contains([]string{
-		fieldName, fieldColour, fieldCopies, fieldDepth, fieldPack, fieldPackMax, fieldStart, fieldOpen, fieldFill,
+		fieldName, fieldColour, fieldCopies, fieldDepth, fieldPack, fieldPackMax, fieldStart, fieldOpen, fieldFill, fieldNew,
 		fieldEvery, fieldMode, fieldCommand, fieldPreview, fieldKeep, fieldGPS, fieldLabelName, fieldCopyPlaces,
 	}, field):
 		return problem{field, f.Message}, true
@@ -136,6 +138,7 @@ func valuesOf(s collection.Settings) url.Values {
 		number(fieldStart, a.StartVolumeAt)
 		number(fieldOpen, a.KeepOpenAbove)
 		v.Set(fieldFill, strconv.FormatBool(a.FillGaps))
+		v.Set(fieldNew, a.NewItems)
 	}
 	if n := s.Snapshot; n != nil {
 		number(fieldEvery, int64(n.EveryMonths))
@@ -228,6 +231,7 @@ func archiveChanges(v url.Values) *collection.ArchiveChanges {
 	return &collection.ArchiveChanges{
 		ItemDepth: number[int](v, fieldDepth), PackBelow: number[int64](v, fieldPack), PackMax: number[int64](v, fieldPackMax),
 		StartVolumeAt: number[int64](v, fieldStart), KeepOpenAbove: number[int64](v, fieldOpen), FillGaps: truth(v, fieldFill),
+		NewItems: text[string](v, fieldNew),
 	}
 }
 
@@ -314,6 +318,8 @@ func newFields(idPrefix string, v url.Values, used map[string][]string, wrong pr
 
 		ColourName: fieldColour, ColourError: wrong.in(fieldColour, copy.CollectionFieldColour),
 	}
+	vm.ChooseFirst = field(fieldNew, copy.CollectionNewChoose, copy.CollectionNewChooseNote)
+	vm.ChooseFirst.Checked = vm.ChooseFirst.Value == collection.ItemsLater
 	chosen, _ := last(v, fieldColour)
 	vm.Colours = []ColourVM{{Label: copy.CollectionFieldColourAuto, Note: copy.CollectionFieldColourNote, Checked: chosen == ""}}
 	for _, c := range app.LabelColours() {

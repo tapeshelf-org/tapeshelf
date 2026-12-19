@@ -123,7 +123,14 @@ func (a *recorder) SetExclusions(_ context.Context, paths []string) ([]string, e
 
 func (a *recorder) CreateCollection(_ context.Context, set collection.Changes, folders []collection.NewFolder) (*collection.Collection, error) {
 	a.did, a.set = append(a.did, fmt.Sprint("create ", *set.Name, " ", *set.Kind, folders)), set
-	return nil, a.err
+	if a.err != nil {
+		return nil, a.err
+	}
+	c := collection.Collection{ID: "work", Kind: *set.Kind}
+	if set.Archive != nil {
+		c.Settings.Archive = &collection.ArchiveSettings{NewItems: *set.Archive.NewItems}
+	}
+	return &c, nil
 }
 
 // pages is an App with what the fragment in the sidebar needs.
@@ -262,6 +269,46 @@ func TestCreate(t *testing.T) {
 	}
 	if s := a.set; s.Archive != nil || s.Photos != nil || *s.Snapshot.PreCommand != "forgejo dump" || *s.Colour != "red" || *s.Copies != 1 {
 		t.Errorf("the settings are %+v", s)
+	}
+}
+
+// Who wants to choose first gets to the choice. A snapshot has none, also if the box was
+// ticked before the kind was changed.
+func TestCreateAndChoose(t *testing.T) {
+	for _, tt := range []struct {
+		kind  string
+		ticks []string
+		want  string
+	}{
+		{"archive", []string{"now"}, "/collections"},
+		{"archive", []string{"now", "later"}, "/collections/work/items"},
+		{"photos", []string{"now", "later"}, "/collections/work/items"},
+		{"snapshot", []string{"now", "later"}, "/collections"},
+	} {
+		a, v := newRecorder(), typed()
+		v.Set(fieldKind, tt.kind)
+		v[fieldNew] = tt.ticks
+		rec := ask(handler(a).Create, "POST", "/collections", "/collections", v)
+		if got := rec.Header().Get("HX-Redirect"); got != tt.want {
+			t.Errorf("%s with %q leads to %q, want %q: %d %s", tt.kind, tt.ticks, got, tt.want, rec.Code, rec.Body)
+		}
+		if s := a.set; s.Archive != nil && *s.Archive.NewItems != tt.ticks[len(tt.ticks)-1] {
+			t.Errorf("%s with %q gives new items %q", tt.kind, tt.ticks, *s.Archive.NewItems)
+		}
+	}
+
+	a, v := newRecorder(), typed()
+	v.Set(fieldKind, "archive")
+	v[fieldNew] = []string{"now", "later"}
+	a.err = fault.Invalid("name", "must be one line.")
+	if body := ask(handler(a).Create, "POST", "/collections", "/collections", v).Body.String(); !strings.Contains(body, `name="archive.new_items" value="later" checked`) {
+		t.Errorf("after an error, the tick is gone from\n%s", body)
+	}
+	v = typed()
+	v.Set(fieldKind, "archive")
+	v[fieldNew] = []string{"now", "later"}
+	if body := ask(handler(newRecorder()).Preview, "POST", "/collections/preview", "/collections/preview", v).Body.String(); !strings.Contains(body, `<dt>Goes on tape</dt><dd>0 B</dd><dt>Later</dt><dd>300 GB</dd>`) {
+		t.Errorf("the preview counts what nobody has ticked:\n%s", body)
 	}
 }
 

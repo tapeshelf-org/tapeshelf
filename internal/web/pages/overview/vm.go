@@ -66,6 +66,7 @@ type RowVM struct {
 	VolumesLabel  string
 	Volumes       []ui.VolumeProps
 	StateVM
+	Later ui.Link // to the choice, if items are kept for later
 }
 
 // StateVM is what a collection is doing or waits for. At most one of Pill, Link and
@@ -288,6 +289,10 @@ func newRow(c collection.Collection, all []collection.Collection, list []job.Job
 		}
 	default: // collection.Archive
 		row.Kind, row.KindTone, row.Stripe, row.URL = copy.OverviewArchive, ui.Ok, ui.FillGreen, routes.Collections()
+	}
+
+	if choice, ok := app.ItemChoiceOf(c); ok && choice.Later > 0 {
+		row.Later = ui.Link{Label: copy.CollectionForLater(format.CountOf(choice.Later, copy.CollectionItem, copy.CollectionItems)), Href: routes.CollectionItems(c.ID)}
 	}
 
 	written := 0

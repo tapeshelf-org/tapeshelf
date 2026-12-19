@@ -104,9 +104,6 @@ func (r *rig) status() Status {
 func (r *rig) byHand() Status {
 	r.t.Helper()
 	r.Start()
-	if !r.status().Running {
-		r.t.Error("nothing runs after Start")
-	}
 	settle()
 	return r.status()
 }
@@ -843,8 +840,15 @@ func TestAsking(t *testing.T) {
 		defer func() { r.stop() }()
 		for range 5 {
 			r.Start()
+			// Only a backup that is held, as here, is certainly still there for this look.
+			if !r.status().Running {
+				t.Error("nothing runs after Start")
+			}
 		}
 		time.Sleep(30 * time.Second)
+		if !r.status().Running {
+			t.Error("nothing runs in the middle of a backup")
+		}
 		set(t, st, map[string]string{"tape": "finished"})
 		for range 5 {
 			r.StartAfterTape()

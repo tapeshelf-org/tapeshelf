@@ -69,6 +69,8 @@ type collected struct {
 	collection.Collection
 	waiting contents // what no tape has, also while a job writes it
 	later   contents // what no tape has because the user keeps it for later
+	// laterSince is when a scan found the first of later.
+	laterSince *time.Time
 	// gone are the files that a tape has and the NAS does not have any more.
 	gone int64
 	// moved and deleted are those of them that a scan found since the last tape was written.

@@ -260,3 +260,55 @@ func TestCollectionPagesOnAPhone(t *testing.T) {
 		}
 	}
 }
+
+// TestFollowWhatIsForLater goes from the line on Collections to the choice of these items.
+func TestFollowWhatIsForLater(t *testing.T) {
+	t.Parallel()
+	p := open(t, serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))+demo.URL(fixture.Everyday, routes.Collections()))
+	const link = `#collections-list-ps4 .collection-state a`
+	if got := value[string](p, `document.querySelector("`+link+`").textContent`); got != "1 item for later" {
+		t.Errorf("the link says %q", got)
+	}
+	p.do("focus the link", chromedp.Focus(chromedp.CSS(link)))
+	p.press("\r")
+	p.waitUntil("the choice has the item", `location.pathname === "`+demo.URL(fixture.Everyday, routes.CollectionItems("ps4"))+`" && document.querySelectorAll(".choose tbody tr").length === 1 && !document.querySelector(".choose tbody input").checked`)
+}
+
+// TestChooseFirst creates a collection whose items wait, and stays on the page of the choice
+// until the first scan has found them.
+func TestChooseFirst(t *testing.T) {
+	t.Parallel()
+	n := newNAS(t)
+	for _, f := range []string{"a/1", "a/2", "b/1"} {
+		name := filepath.Join(n.root, "work", f)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o755), os.WriteFile(name, []byte(f), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := open(t, serve(t, behindGate(t, web.DemoRoutes(n.log, web.Demo{App: withUnassigned{n.app}, Now: time.Now})))+routes.CollectionNew()+"?folder="+n.root+"/work")
+	p.click(`#collections-new input[type="checkbox"][name="archive.new_items"]`)
+	p.click(`#collections-new-name`)
+	p.press("Work\r")
+	const noScan = `document.querySelector("#collections-choose-first-work")?.textContent.includes("No scan has found anything")`
+	p.waitUntil("the choice says that no scan was there", `location.pathname === "`+routes.CollectionItems("work")+`" && `+noScan)
+
+	// The page New collection is not in the real routes yet, and the others get no events.
+	p = open(t, serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))+routes.CollectionItems("work"))
+	p.waitUntil("the same page is there", noScan)
+
+	// What somebody has set before the scan is not lost.
+	p.run(`{ const select = document.querySelector('[name="new_items"]'); select.value = "now"; select.dispatchEvent(new Event("change", { bubbles: true })); }`)
+	p.waitUntil("the change is not saved yet", `document.querySelector(".choose-side").textContent.includes("not saved yet")`)
+	p.click("#collections-choose-first-work button")
+	p.waitUntil("the items are there, and nothing is ticked", `document.querySelectorAll(".choose tbody tr").length === 2 && !document.querySelector(".choose tbody input:checked") && !document.querySelector("#collections-choose-first-work")`)
+	if got := value[string](p, `document.querySelector('[name="new_items"]').value`); got != "now" {
+		t.Errorf("new items are %q after the scan", got)
+	}
+	if c, err := n.app.Collection(t.Context(), "work"); err != nil || c.Statistics.LaterItems != 2 || c.Statistics.WaitingItems != 0 {
+		t.Errorf("the collection has %+v, %v", c.Statistics, err)
+	}
+	choices, err := n.app.ItemChoices(t.Context())
+	if want := (app.ItemChoice{NewLater: true, Later: 2, LaterBytes: 9}); err != nil || choices["work"] != want {
+		t.Errorf("the choice is %+v, %v, want %+v", choices, err, want)
+	}
+}

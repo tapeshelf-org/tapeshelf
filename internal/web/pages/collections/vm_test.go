@@ -64,7 +64,8 @@ func TestStates(t *testing.T) {
 		{"stopped by an error", "ps5", nil, in(job.Stopped, "write"), "Job stopped|bad|PS5: 2 new items → Vol. 3||Open job"},
 		{"only a copy in the queue", "ps5", func(c *collection.Collection) { c.Statistics.WaitingBytes = 0 }, func(jobs []job.Job) []job.Job { return jobs[1:] },
 			"Nothing new|ok|Copy 2 of PS5 Vol. 2 → new tape T106|Queued · 3rd|"},
-		{"nothing new", "ps4", nil, nil, "Nothing new|ok|||"},
+		{"nothing new", "ps4", func(c *collection.Collection) { c.Statistics.LaterItems = 0 }, nil, "Nothing new|ok|||"},
+		{"nothing is ticked", "ps4", nil, nil, "Nothing waiting|ok|||"},
 		{"queued by itself", "retro-games", nil, nil, "630 GB waiting|warn|more than 200 GB, so it's queued|Queued · 2nd|"},
 		{"next", "family-archive", nil, nil, "474 GB waiting|warn|starts when PS5 is done|Queued · next|"},
 		{"next, and nothing runs", "family-archive", nil, func(jobs []job.Job) []job.Job { return jobs[1:] }, "474 GB waiting|warn||Queued · next|"},
@@ -89,7 +90,7 @@ func TestStates(t *testing.T) {
 		if tt.jobs != nil {
 			jobs = tt.jobs(jobs)
 		}
-		card := newCard(c, all, jobs, nil, golden.Now)
+		card := newCard(c, all, app.ItemChoice{}, jobs, nil, golden.Now)
 		var buttons []string
 		for _, l := range card.Links {
 			buttons = append(buttons, l.Label)
@@ -121,16 +122,49 @@ func TestSettingsLine(t *testing.T) {
 	}
 	for _, tt := range tests {
 		c, _ := sample(t, tt.collection, tt.change)
-		card := newCard(c, nil, nil, nil, golden.Now)
+		card := newCard(c, nil, app.ItemChoice{}, nil, nil, golden.Now)
 		if card.Amounts != tt.amounts || card.Settings != tt.settings {
 			t.Errorf("%s: %q, %q\nwant %q, %q", tt.collection, card.Amounts, card.Settings, tt.amounts, tt.settings)
 		}
 	}
 }
 
+// What is kept for later has a line of its own, whatever else the card says.
+func TestCardWithLaterItems(t *testing.T) {
+	since := golden.Now.AddDate(0, 0, -16)
+	for _, tt := range []struct {
+		name, collection string
+		choice           app.ItemChoice
+		newItems         string
+		waiting          int64
+		want             string // the line, the settings, and the volume that comes next
+	}{
+		{"nothing is kept", "ps4", app.ItemChoice{}, "now", 0, "||items 1 level deep · keeps 2 copies|starts at 50 GB waiting"},
+		{"one item", "ps4", app.ItemChoice{Later: 1, LaterBytes: 38e9}, "now", 0, "1 item for later|38 GB|items 1 level deep · keeps 2 copies|starts at 50 GB waiting"},
+		{"new ones wait for a tick", "ps4", app.ItemChoice{Later: 1200, LaterBytes: 5e12, Since: &since}, "later", 0,
+			"1,200 items for later|5.00 TB, new since Dec 2|items 1 level deep · new items wait until you tick them · keeps 2 copies|starts with the next item you tick"},
+		{"nothing to tick yet", "ps4", app.ItemChoice{}, "later", 0, "||items 1 level deep · new items wait until you tick them · keeps 2 copies|starts with the next item you tick"},
+		{"others are ticked", "ps4", app.ItemChoice{Later: 2, LaterBytes: 3e9}, "later", 5e9,
+			"2 items for later|3.0 GB|items 1 level deep · new items wait until you tick them · keeps 2 copies|starts at 50 GB waiting"},
+	} {
+		c, _ := sample(t, tt.collection, func(c *collection.Collection) {
+			c.Settings.Archive.NewItems, c.Statistics.WaitingBytes = tt.newItems, tt.waiting
+			c.Settings.Archive.StartVolumeAt = 50e9
+		})
+		card := newCard(c, nil, tt.choice, nil, nil, golden.Now)
+		next := card.Volumes[len(card.Volumes)-1].Note
+		if got := strings.Join([]string{card.Later, card.LaterAmount, card.Settings, next}, "|"); got != tt.want {
+			t.Errorf("%s:\n got %s\nwant %s", tt.name, got, tt.want)
+		}
+		if card.ItemsURL != "/collections/ps4/items" {
+			t.Errorf("%s: the choice is at %q", tt.name, card.ItemsURL)
+		}
+	}
+}
+
 func TestProblemsOfFolders(t *testing.T) {
 	c, _ := sample(t, "family-archive", nil)
-	card := newCard(c, nil, nil, []scan.Problem{
+	card := newCard(c, nil, app.ItemChoice{}, nil, []scan.Problem{
 		{Path: "/storage/home/scans", Message: "the folder"}, {Path: "/storage/movies/family/2012", Message: "inside"},
 		{Path: "/storage/home/scans2", Message: "another"}, {Path: "/storage/games", Message: "not here"},
 	}, golden.Now)
@@ -228,7 +262,7 @@ func many(c *collection.Collection) {
 
 func TestManyVolumes(t *testing.T) {
 	c, _ := sample(t, "ps4", many)
-	card := newCard(c, nil, nil, nil, golden.Now)
+	card := newCard(c, nil, app.ItemChoice{}, nil, nil, golden.Now)
 	var shown []string
 	for _, v := range card.Volumes {
 		shown = append(shown, strings.TrimPrefix(v.Title, "Vol. "))
@@ -244,8 +278,8 @@ func TestGoldenList(t *testing.T) {
 		many(c)
 	})
 	for name, vm := range map[string]ListVM{
-		"list-empty": newList(nil, nil, nil, golden.Now),
-		"list-long": newList([]collection.Collection{longName}, jobs, []scan.Problem{{
+		"list-empty": newList(nil, nil, nil, nil, golden.Now),
+		"list-long": newList([]collection.Collection{longName}, nil, jobs, []scan.Problem{{
 			Path: "/storage/games/ps5", Message: "/storage/games/ps5 does not answer. Check the server or the disk from which it comes.",
 		}}, golden.Now),
 	} {
@@ -282,8 +316,8 @@ func TestUndecided(t *testing.T) {
 func TestFieldsKeepTheSettings(t *testing.T) {
 	for _, s := range []collection.Settings{
 		app.DefaultSettings(collection.Archive), app.DefaultSettings(collection.Snapshot), app.DefaultSettings(collection.Photos),
-		{Archive: &collection.ArchiveSettings{ItemDepth: 7, PackBelow: 5000, PackMax: 300 << 20, StartVolumeAt: 75e9, KeepOpenAbove: 1e9}},
-		{Archive: &collection.ArchiveSettings{ItemDepth: 2, FillGaps: true}, Photos: &collection.PhotoSettings{PreviewPx: 96, KeepLocal: "none", SaveGPS: true}},
+		{Archive: &collection.ArchiveSettings{ItemDepth: 7, PackBelow: 5000, PackMax: 300 << 20, StartVolumeAt: 75e9, KeepOpenAbove: 1e9, NewItems: "later"}},
+		{Archive: &collection.ArchiveSettings{ItemDepth: 2, FillGaps: true, NewItems: "now"}, Photos: &collection.PhotoSettings{PreviewPx: 96, KeepLocal: "none", SaveGPS: true}},
 		{Snapshot: &collection.SnapshotSettings{EveryMonths: 6, Mode: "full", PreCommand: "pg_dump -f dump.sql"}},
 	} {
 		kind := collection.Archive
@@ -296,11 +330,7 @@ func TestFieldsKeepTheSettings(t *testing.T) {
 		set := changes(v, kind)
 		got := collection.Settings{}
 		if a := set.Archive; a != nil {
-			got.Archive = &collection.ArchiveSettings{ItemDepth: *a.ItemDepth, PackBelow: *a.PackBelow, PackMax: *a.PackMax, StartVolumeAt: *a.StartVolumeAt, KeepOpenAbove: *a.KeepOpenAbove, FillGaps: *a.FillGaps, NewItems: s.Archive.NewItems}
-			// The form does not have this one yet, so it must not say anything about it.
-			if a.NewItems != nil {
-				t.Errorf("the form sets new items to %s", *a.NewItems)
-			}
+			got.Archive = &collection.ArchiveSettings{ItemDepth: *a.ItemDepth, PackBelow: *a.PackBelow, PackMax: *a.PackMax, StartVolumeAt: *a.StartVolumeAt, KeepOpenAbove: *a.KeepOpenAbove, FillGaps: *a.FillGaps, NewItems: *a.NewItems}
 		}
 		if n := set.Snapshot; n != nil {
 			got.Snapshot = &collection.SnapshotSettings{EveryMonths: *n.EveryMonths, Mode: *n.Mode, PreCommand: *n.PreCommand}

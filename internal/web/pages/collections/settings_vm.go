@@ -27,7 +27,6 @@ import (
 const (
 	fieldLabelName  = "label_name"
 	fieldCopyPlaces = "copy_places" // once for copy 2, and once for copy 3
-	fieldNewItems   = "archive.new_items"
 
 	fieldCollection = "collection" // in the address of Preview, for one that exists
 	fieldVersion    = "version"
@@ -134,7 +133,7 @@ type SettingsVM struct {
 
 	Counts    ui.LazyProps
 	Waiting   string
-	NewItems  *FieldVM // nil if nobody knows about the choice
+	NewItems  *FieldVM // nil for a collection of snapshots
 	ItemsNote string
 	ChooseURL string
 
@@ -166,11 +165,8 @@ func valuesOfCollection(k known) url.Values {
 	v.Set(fieldColour, string(c.Colour))
 	v.Set(fieldCopies, strconv.Itoa(c.Copies))
 	v[fieldCopyPlaces] = c.CopyPlaces
-	if k.choice != nil {
-		v.Set(fieldNewItems, "now")
-		if k.choice.NewLater {
-			v.Set(fieldNewItems, "later")
-		}
+	if k.choice == nil {
+		v.Del(fieldNew) // a default, which the page does not show
 	}
 	return v
 }
@@ -192,7 +188,7 @@ func settingFields() []ui.Link {
 		{Href: fieldDepth, Label: copy.CollectionSettingsItems},
 		{Href: fieldPack, Label: copy.CollectionFieldPack},
 		{Href: fieldPackMax, Label: copy.CollectionFieldPackMax},
-		{Href: fieldNewItems, Label: copy.CollectionSettingsNewItems},
+		{Href: fieldNew, Label: copy.CollectionSettingsNewItems},
 		{Href: fieldStart, Label: copy.CollectionFieldStart},
 		{Href: fieldOpen, Label: copy.CollectionFieldKeepOpen},
 		{Href: fieldFill, Label: copy.CollectionFieldFill},
@@ -281,7 +277,7 @@ func newSettings(k known, typed url.Values, wrong problem) SettingsVM {
 		Value: valueOf(v, fieldLabelName), Error: wrong.in(fieldLabelName, copy.CollectionSettingsLabelName),
 	}
 	vm.kind(c, kindOf(v))
-	vm.choice(k, v)
+	vm.choice(k, v, wrong)
 	vm.copies(k, v, wrong)
 	vm.next(c)
 	if wrong.field != "" {
@@ -323,12 +319,12 @@ func (vm *SettingsVM) kind(c collection.Collection, chosen collection.Kind) {
 }
 
 // choice fills in what the page says about items that are kept for later.
-func (vm *SettingsVM) choice(k known, v url.Values) {
+func (vm *SettingsVM) choice(k known, v url.Values, wrong problem) {
 	if k.choice == nil {
 		return
 	}
-	f := FieldVM{ID: vm.ID + "-new-items", Name: fieldNewItems, Label: copy.CollectionSettingsNewItems, Value: valueOf(v, fieldNewItems)}
-	for _, o := range []OptionVM{{Value: "now", Label: copy.CollectionSettingsNewNow}, {Value: "later", Label: copy.CollectionSettingsNewLater}} {
+	f := FieldVM{ID: vm.ID + "-new-items", Name: fieldNew, Label: copy.CollectionSettingsNewItems, Value: valueOf(v, fieldNew), Error: wrong.in(fieldNew, copy.CollectionSettingsNewItems)}
+	for _, o := range []OptionVM{{Value: collection.ItemsNow, Label: copy.CollectionSettingsNewNow}, {Value: collection.ItemsLater, Label: copy.CollectionSettingsNewLater}} {
 		o.Selected = o.Value == f.Value
 		f.Options = append(f.Options, o)
 	}
@@ -444,6 +440,9 @@ func (vm *SettingsVM) next(c collection.Collection) {
 func (vm *SettingsVM) linkTo(wrong problem) *ui.Link {
 	link := ui.Link{Label: wrong.message, Href: "#" + vm.ID}
 	f := &vm.Fields
+	if vm.NewItems != nil && wrong.field == fieldNew {
+		return &ui.Link{Label: vm.NewItems.Error, Href: "#" + vm.NewItems.ID}
+	}
 	for _, field := range append([]FieldVM{
 		f.Name, f.Copies, f.Depth, f.Pack, f.PackMax, f.Start, f.KeepOpen, f.Fill, f.Every, f.Mode, f.Command, f.PreviewSize, f.KeepPreviews, f.GPS,
 		vm.LabelName,

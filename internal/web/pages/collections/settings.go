@@ -39,21 +39,6 @@ type SettingsApp interface {
 	RemoveFolder(ctx context.Context, id string, folder int64) error
 }
 
-// itemChoices is what the two pages say about items that are kept for later. Only the
-// sample data has it. Without it they say nothing about the choice; tapeshelf-kys.17
-// brings the real data.
-type itemChoices interface {
-	ItemChoices(ctx context.Context) (map[string]app.ItemChoice, error)
-}
-
-// choicesOf returns nil if a does not know about the choice.
-func choicesOf(ctx context.Context, a any) (map[string]app.ItemChoice, error) {
-	if c, ok := a.(itemChoices); ok {
-		return c.ItemChoices(ctx)
-	}
-	return nil, nil
-}
-
 // The fragments of the page. The argument of each is the id of the collection. The folders
 // are outside of the form, because they change at once and others may change them too,
 // while nothing touches what somebody types into the form.
@@ -128,7 +113,7 @@ type known struct {
 	collection collection.Collection
 	all        []collection.Collection
 	places     []library.Place
-	choice     *app.ItemChoice // nil if nobody can tell
+	choice     *app.ItemChoice // nil for a collection of snapshots
 }
 
 func (h *SettingsHandler) load(ctx context.Context, id string) (k known, err error) {
@@ -143,11 +128,10 @@ func (h *SettingsHandler) load(ctx context.Context, id string) (k known, err err
 	if k.places, err = h.app.Places(ctx); err != nil {
 		return k, err
 	}
-	choices, err := choicesOf(ctx, h.app)
-	if choice, ok := choices[id]; ok {
+	if choice, ok := app.ItemChoiceOf(*c); ok {
 		k.choice = &choice
 	}
-	return k, err
+	return k, nil
 }
 
 func (h *SettingsHandler) form(ctx context.Context, id string) (templ.Component, error) {

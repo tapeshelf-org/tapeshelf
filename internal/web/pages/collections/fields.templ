@@ -66,6 +66,15 @@ templ commandField(f FieldVM) {
 	</div>
 }
 
+// chooseFirst is the setting New items as a checkbox. Without a tick it sends "now".
+templ chooseFirst(f FieldVM) {
+	<div class="for-archive">
+		<input type="hidden" name={ f.Name } value="now"/>
+		@ui.Choice(ui.ChoiceProps{Name: f.Name, Value: "later", Title: f.Label, Note: f.Hint, Checked: f.Checked})
+		@fieldError(f)
+	</div>
+}
+
 // checkField sends "false" without a tick, because a browser would send nothing.
 templ checkField(f FieldVM) {
 	<div>

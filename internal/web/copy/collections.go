@@ -27,6 +27,7 @@ const (
 	CollectionFile      = "file"
 	CollectionFileMany  = "files"
 	CollectionUnpacked  = "small files not packed"
+	CollectionNewWait   = "new items wait until you tick them"
 	CollectionOnlyDiffs = "only changes"
 	CollectionFullEach  = "a full copy each time"
 )
@@ -93,6 +94,7 @@ const (
 	CollectionJobPaused     = "Job paused"
 	CollectionJobStopped    = "Job stopped"
 	CollectionNothingNew    = "Nothing new"
+	CollectionNothingWaits  = "Nothing waiting"
 	CollectionUnscanned     = "Not scanned yet"
 	CollectionUnscannedNote = "the next scan counts its files"
 	CollectionStopped       = "Stopped"
@@ -101,6 +103,10 @@ const (
 	CollectionLaterNote     = "starts when the other collections are done"
 	CollectionEnough        = "enough for a new volume"
 )
+
+// CollectionForLater is a link to the choice of the items.
+func CollectionForLater(items string) string      { return items + " for later" }
+func CollectionNewSince(size, date string) string { return size + ", new since " + date }
 
 func CollectionWaiting(size string) string    { return size + " waiting" }
 func CollectionChanged(size string) string    { return size + " changed" }
@@ -130,6 +136,7 @@ const (
 	CollectionVolumeQueued     = "queued"
 	CollectionVolumeEnough     = "enough is waiting"
 	CollectionVolumeNextItem   = "starts with the next new item"
+	CollectionVolumeNextTick   = "starts with the next item you tick"
 	CollectionVolumeAfterOther = "starts when the other collections are done"
 )
 
@@ -183,6 +190,9 @@ const (
 	CollectionVolumesItemMarker = ".tapeshelf-item"
 	CollectionVolumesItemEnd    = ". An item is never split between tapes."
 
+	CollectionVolumesChoose     = "Choosing."
+	CollectionVolumesChooseText = " Everything in an Archive or Photos collection goes on tape, unless you keep items for later with “" + CollectionChoose + "”. They stay in the collection, and no tape is planned for them."
+
 	CollectionVolumesFill     = "Filling a tape."
 	CollectionVolumesFillText = " If the next item doesn't fit, smaller items of the same collection fill the gap first. A volume stays open while it has more free space than the collection sets. Then it's closed for good and can be copied."
 
@@ -207,6 +217,9 @@ const (
 	CollectionNewTapesNote         = "Defaults: 1 copy, new volume at 50 GB waiting, items 1 level deep."
 	CollectionNewTapesNoteSnapshot = "Default: 1 copy."
 	CollectionNewTapesChange       = "Change them here, or later on the settings page of the collection."
+
+	CollectionNewChoose     = "Let me choose the items first"
+	CollectionNewChooseNote = "Everything starts as “later”, and nothing is queued until you tick it"
 
 	CollectionNewTapesShow = "Show these settings"
 
@@ -346,6 +359,7 @@ const (
 	CollectionNextPreviews = "Previews are made from the NAS right away, so the grid works before anything is on tape."
 	CollectionNextScan     = "The next scan looks at every file. Nothing on the NAS is ever changed."
 	CollectionNextVolume   = "The first volume is queued when enough is waiting, or when you start it."
+	CollectionNextTicked   = "If you choose the items first, that counts only what you have ticked."
 	CollectionNextZip      = "Each tape gets its own previews.zip and index.html."
 	CollectionNextSnapshot = "The first snapshot is a full copy on a tape of its own."
 	CollectionNextChanges  = "Later ones add only what changed, until the tape is full."

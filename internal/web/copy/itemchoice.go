@@ -85,6 +85,9 @@ const (
 	ChooseNoneLater        = "Nothing in this folder was kept for later when you opened the page or saved it last."
 	ChooseNoneOnTape       = "Nothing in this folder is completely on tape yet."
 	ChooseNothingFound     = "No scan has found anything in this collection yet."
+	ChooseFirst            = "The first scan"
+	ChooseFirstScan        = "A scan is looking into this collection for the first time. Its items appear here when the scan is done."
+	ChooseFirstDone        = "The scan is done. The items are being loaded."
 	ChooseNoFolders        = "This collection has no folder yet."
 	ChooseEmpty            = "There are no items in this folder."
 )

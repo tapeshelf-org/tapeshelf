@@ -52,6 +52,9 @@ const (
 	formID = "collections-choose"
 	// nowID says what a scan or a job does right now. It is a live fragment inside the form.
 	nowID = "collections-choose-now"
+	// firstID follows the first scan of the collection, and gets the form again when that has
+	// ended. It is a live fragment inside the form too, which is there only until then.
+	firstID = "collections-choose-first"
 )
 
 type Handler struct {
@@ -65,6 +68,7 @@ type Handler struct {
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	live.AddFor(nowID, access.Read, h.busy, events.ScanProgress{}, events.ScanDone{}, events.JobUpdated{}, events.QueueChanged{})
+	live.AddFor(firstID, access.Read, h.first, events.ScanProgress{}, events.ScanDone{}, events.CollectionUpdated{})
 	return h
 }
 
@@ -78,6 +82,18 @@ func (h *Handler) busy(ctx context.Context, id string) (templ.Component, error) 
 		return nil, err
 	}
 	return Now(newNow(id, last, jobs)), nil
+}
+
+func (h *Handler) first(ctx context.Context, id string) (templ.Component, error) {
+	c, err := h.app.Collection(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	last, err := h.app.Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return First(newFirst(*c, last)), nil
 }
 
 // Page shows the collection with nothing changed, unless the address has changes.
@@ -94,6 +110,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	live.Inside(sse.ID(nowID, id))
+	live.Inside(sse.ID(firstID, id))
 	h.render.OK(w, r, Page(PageVM{
 		Name: d.collection.Name, Save: saveButton(id), Form: form,
 		Shell: live.Shell(copy.ChooseTitle(d.collection.Name), layout.Collections),
@@ -153,7 +170,19 @@ func (h *Handler) answer(w http.ResponseWriter, r *http.Request, st state, faile
 // form renders what was loaded.
 func (h *Handler) form(ctx context.Context, d data) (templ.Component, error) {
 	now, err := h.busy(ctx, d.collection.ID)
-	return Form(newForm(d, now, h.now())), err
+	if err != nil {
+		return nil, err
+	}
+	vm := newForm(d, now, h.now())
+	last, err := h.app.Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if isFirstScan(d.collection, last) {
+		vm.List.First = First(newFirst(d.collection, last))
+		vm.List.FirstID = sse.ID(firstID, d.collection.ID)
+	}
+	return Form(vm), nil
 }
 
 // state is what the form sends.

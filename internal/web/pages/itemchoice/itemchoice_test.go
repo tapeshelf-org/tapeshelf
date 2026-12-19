@@ -31,6 +31,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
 
@@ -514,4 +515,74 @@ func TestNow(t *testing.T) {
 	a := everyday()
 	a.scanning = true
 	open(t, a, "family-archive").wantText(copy.ChooseScanning)
+}
+
+// TestFirst follows a collection from its beginning to its first items.
+func TestFirst(t *testing.T) {
+	a := everyday()
+	size := (*int64)(nil)
+	a.change = func(c *collection.Collection) {
+		c.Statistics = catalog.Statistics{}
+		c.Folders = []collection.Folder{{ID: 1, Path: "/storage/movies/family", Size: size}}
+	}
+	first := func() string {
+		t.Helper()
+		v := open(t, a, "family-archive")
+		c, err := v.h.first(t.Context(), "family-archive")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		if err := c.Render(ui.WithMay(t.Context(), func(string, string) bool { return true }), &b); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.String(), "collections-choose-again") && !strings.Contains(v.body, b.String()) {
+			t.Errorf("the page does not have the fragment:\n%s", b.String())
+		}
+		return b.String()
+	}
+	films, running := collection.Collection{ID: "films", Folders: []collection.Folder{{}}}, scan.Status{State: scan.Walking}
+	running.Found = catalog.Amount{Files: 1, Bytes: 5e9}
+	golden.Check(t, "first-none", First(newFirst(films, scan.Status{State: scan.Idle})))
+	golden.Check(t, "first-scan", First(newFirst(films, running)))
+	golden.Check(t, "first-done", First(FirstVM{ID: "collections-choose-first-films", URL: "/collections/films/items", Done: true}))
+	for _, step := range []struct {
+		name   string
+		change func()
+		has    string
+		hasNot string
+	}{
+		{"no scan yet", func() {}, copy.ChooseNothingFound, "collections-choose-again"},
+		{"no scan yet, and a button", func() {}, copy.DataScanNow, copy.ChooseFirstScan},
+		{"a scan runs", func() { a.scanning = true }, copy.ChooseFirstScan, copy.DataScanNow},
+		{"a scan has found the first items", func() { a.change = withItems(a.change, 5) }, copy.ChooseFirstScan, "collections-choose-again"},
+		{"it has seen everything", func() { size = new(int64(100)) }, "collections-choose-again", copy.ChooseFirstScan},
+		{"nothing runs any more", func() { a.scanning = false }, "collections-choose-again", copy.DataScanNow},
+	} {
+		step.change()
+		if got := first(); !strings.Contains(got, step.has) || strings.Contains(got, step.hasNot) {
+			t.Errorf("%s: want %q and no %q in\n%s", step.name, step.has, step.hasNot, got)
+		}
+	}
+}
+
+// A collection whose folders are all there and empty can be scanned again, and one without a
+// folder has nothing to scan.
+func TestNothingToChoose(t *testing.T) {
+	a := everyday()
+	a.change = func(c *collection.Collection) {
+		c.Statistics = catalog.Statistics{}
+		c.Folders = []collection.Folder{{ID: 1, Path: "/storage/movies/family", Size: new(int64(0))}}
+	}
+	open(t, a, "family-archive").wantText(copy.DataScanNow)
+	if isFirstScan(collection.Collection{}, scan.Status{State: scan.Reading}) {
+		t.Error("a scan is said to look into a collection without a folder")
+	}
+}
+
+func withItems(change func(*collection.Collection), n int64) func(*collection.Collection) {
+	return func(c *collection.Collection) {
+		change(c)
+		c.Statistics.Items, c.Statistics.LaterItems = n, n
+	}
 }

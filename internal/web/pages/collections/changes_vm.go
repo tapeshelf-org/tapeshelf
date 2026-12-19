@@ -168,7 +168,7 @@ func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, job
 		row.Waits, row.WaitsTone = copy.ChangesWaits(format.Bytes(c.NewOrChanged.Bytes), waitsFor(col, jobs, now)), ui.Warn
 	}
 	if choice.Later > 0 {
-		row.Later = copy.ChangesLaterItems(format.CountOf(choice.Later, copy.CollectionItem, copy.CollectionItems))
+		row.Later = laterItems(choice.Later)
 		row.LaterURL, row.LaterSize = routes.CollectionItems(col.ID), format.Bytes(choice.LaterBytes)
 	}
 	row.Copy, row.CopyTone = secondCopies(col)

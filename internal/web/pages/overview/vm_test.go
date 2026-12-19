@@ -219,6 +219,27 @@ func TestStateOfACollection(t *testing.T) {
 	}
 }
 
+// The link comes from the totals of the collection, and beside whatever else the line says.
+func TestLaterItemsInARow(t *testing.T) {
+	for _, tt := range []struct {
+		collection string
+		later      int64
+		want       string
+	}{
+		{"ps4", 0, "Vol. 2 still needs copy 2|"},
+		{"ps4", 1, "Vol. 2 still needs copy 2|1 item for later /collections/ps4/items"},
+		{"photos", 1200, "waits for 200 GB · 126 GB to go|1,200 items for later /collections/photos/items"},
+		{"projects-docs", 0, "no snapshot is scheduled|"},
+	} {
+		c := sampleCollection(t, tt.collection)
+		c.Statistics.LaterItems = tt.later
+		row := newRow(c, nil, nil, nil, golden.Now)
+		if got := strings.TrimSuffix(row.Note+"|"+row.Later.Label+" "+row.Later.Href, " "); got != tt.want {
+			t.Errorf("%s with %d: %q, want %q", tt.collection, tt.later, got, tt.want)
+		}
+	}
+}
+
 func TestVolumes(t *testing.T) {
 	written, queued := library.Copy{Number: 1, State: library.CopyWritten, Tape: "T001"}, library.Copy{Number: 2, State: library.CopyQueued, Tape: "T101"}
 	missing, lost := library.Copy{Number: 2, State: library.CopyPlanned}, library.Copy{Number: 1, State: library.CopyLost, Tape: "T001"}

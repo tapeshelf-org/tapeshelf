@@ -244,19 +244,14 @@ func (a *App) ChangedFolders(_ context.Context, filter collection.ChangeFilter) 
 	return result, nil
 }
 
-// ItemChoices is the sample of the mockups, until the collections themselves know which
-// items are kept for later: PS4 has one, and its new items wait until somebody ticks them.
+// ItemChoices returns the choice of each collection that has one.
 func (a *App) ItemChoices(context.Context) (map[string]app.ItemChoice, error) {
 	all := map[string]app.ItemChoice{}
 	for _, c := range a.home.collections {
-		if c.Kind == collection.Snapshot {
-			continue
+		if choice, ok := app.ItemChoiceOf(c.Collection); ok {
+			choice.Since = c.laterSince
+			all[c.ID] = choice
 		}
-		choice := app.ItemChoice{Waiting: c.waiting.items}
-		if c.ID == ps4 && a.home.since(ps4) != nil {
-			choice.NewLater, choice.Later, choice.LaterBytes = true, 1, 38*gb
-		}
-		all[c.ID] = choice
 	}
 	return all, nil
 }

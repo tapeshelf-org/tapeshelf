@@ -78,8 +78,10 @@ type ListVM struct {
 	Shows          []OptionVM
 	All, None      *ui.Action
 	Rows           []RowVM
-	Empty          []string // in place of rows
-	Place          string   // which of them the page has
+	Empty          []string        // in place of rows
+	First          templ.Component // in place of Empty, or above the rows; nil after the first scan
+	FirstID        string
+	Place          string // which of them the page has
 	Newer, Older   *ui.Action
 	Status         string // read out when another folder or page is shown
 }
@@ -310,8 +312,6 @@ func whyEmpty(d data) []string {
 		return []string{copy.ChooseNoneNamed(d.Names)}
 	case len(d.collection.Folders) == 0:
 		return []string{copy.ChooseNoFolders}
-	case s.Items == 0:
-		return []string{copy.ChooseNothingFound}
 	case d.Show == catalog.ShowOpen && s.WaitingItems+s.LaterItems == 0:
 		return []string{copy.ChooseEverythingOnTape, copy.ChooseNewAppear}
 	case d.Show == catalog.ShowOpen:
@@ -536,6 +536,41 @@ func (d data) queue(vm *SummaryVM) {
 type NowVM struct {
 	ID    string
 	Lines []string
+}
+
+// FirstVM says how far the first scan of the collection is.
+type FirstVM struct {
+	ID, URL string
+	Done    bool // there is something to choose, so the form has to come again
+	Text    string
+	Found   string
+	Scan    *ui.Action
+}
+
+// isFirstScan says that nobody knows yet what is in the collection. A folder that no scan
+// has seen can stay like that, as one that is switched off, so it counts only while a scan
+// runs.
+func isFirstScan(c collection.Collection, last scan.Status) bool {
+	if len(c.Folders) == 0 {
+		return false
+	}
+	unseen := slices.ContainsFunc(c.Folders, func(f collection.Folder) bool { return f.Size == nil })
+	return c.Statistics.Items == 0 || unseen && last.State != scan.Idle
+}
+
+func newFirst(c collection.Collection, last scan.Status) FirstVM {
+	vm := FirstVM{ID: sse.ID(firstID, c.ID), URL: routes.CollectionItems(c.ID)}
+	switch {
+	case !isFirstScan(c, last):
+		vm.Done = true
+	case last.State != scan.Idle:
+		vm.Text = copy.ChooseFirstScan
+		vm.Found = copy.DataScanFound(format.CountOf(last.Found.Files, copy.CollectionFile, copy.CollectionFileMany), format.Bytes(last.Found.Bytes))
+	default:
+		vm.Text = copy.ChooseNothingFound
+		vm.Scan = &ui.Action{Label: copy.DataScanNow, URL: routes.Scan(), Target: "#" + vm.ID}
+	}
+	return vm
 }
 
 func newNow(id string, last scan.Status, jobs []job.Job) NowVM {
