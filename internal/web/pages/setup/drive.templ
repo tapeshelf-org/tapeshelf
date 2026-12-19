@@ -113,7 +113,8 @@ templ noDrive() {
 			</li>
 			<li>
 				{ copy.SetupDriveCompose }
-				@settings.Copyable(copy.SettingsHotplugCompose)
+				@settings.Copyable(copy.DrivesCompose)
+				<p class="small">{ copy.DriveUntried }</p>
 				{ copy.SetupDriveRestart } <code>{ copy.SetupDriveHostUp }</code>.
 			</li>
 		</ol>

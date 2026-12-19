@@ -44,7 +44,7 @@ ls /dev/sg* /dev/nst*           # both must show something
 make image                      # builds the container with LTFS
 ```
 
-Set the folders in `compose.yml`, as for a normal installation. Only `/data` and one folder with files matter here.
+Set the folders in `compose.yml`, as in steps 3 and 4 of [install.md](install.md). Only `/data` and one folder with files matter here.
 
 Start long commands inside `tmux` or `screen`, so that they go on when your connection ends.
 

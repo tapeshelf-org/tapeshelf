@@ -5,7 +5,7 @@
         <h2>No tape drive found</h2>
       </div>
     </div>
-    <p class="small">It appears here by itself, within a few seconds after tapeshelf can see it. If it does not:</p>
+    <p class="small">With TAPESHELF_DRIVE_DEVICE: auto in compose.yml, it appears here by itself, within a few seconds after tapeshelf can see it. If it does not:</p>
     <ol class="setup-help">
       <li>Switch the drive on and check its cable, best before the computer starts.</li>
       <li>
@@ -16,19 +16,22 @@
         .
       </li>
       <li>
-        Pass the tape devices into the container. compose.yml needs these lines:
+        Pass the tape devices into the container, and let tapeshelf look for drives. compose.yml needs these lines:
         <div class="settings-copy">
           <pre class="code">    volumes:
       - /dev:/dev
     device_cgroup_rules:
       - &#34;c 9:* rmw&#34;     # st / nst tape devices
-      - &#34;c 21:* rmw&#34;    # sg, for LTFS and drive logs</pre>
+      - &#34;c 21:* rmw&#34;    # sg, for LTFS and drive logs
+    environment:
+      TAPESHELF_DRIVE_DEVICE: auto</pre>
           <div class="row">
             <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
             <span class="hint" role="status"></span>
           </div>
         </div>
-        &#32;After a change of compose.yml, start the container again with&#32;
+        <p class="small">tapeshelf has never used a real tape drive. Until somebody has tried that, use only tapes that may be lost.</p>
+        After a change of compose.yml, start the container again with&#32;
         <code>docker compose up -d</code>
         .
       </li>

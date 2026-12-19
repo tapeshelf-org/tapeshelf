@@ -71,7 +71,7 @@
               <div class="row row--end">
                 <label class="field">
                   Trusted proxy
-                  <input id="settings-signin-trusted-proxy" class="mono settings-server" inputmode="text" value="172.20.0.0/16" placeholder="172.20.0.5" autocomplete="off" autocapitalize="none" spellcheck="false" readonly>
+                  <input id="settings-signin-trusted-proxy" class="mono settings-server" inputmode="text" value="172.20.0.5" placeholder="172.20.0.5" autocomplete="off" autocapitalize="none" spellcheck="false" readonly>
                 </label>
                 <label class="field">
                   Header with the user
@@ -149,7 +149,7 @@
               </div>
             </div>
             <p class="hint">Put the secret into the variable TOKEN first. This needs a token that can queue jobs.</p>
-            <p class="hint">The proxy has to let /api/v1 through without its own sign-in. If it does not, use the address of the NAS itself.</p>
+            <p class="hint">The proxy has to let requests with a token through without its own sign-in; docs/install.md shows how. If it does not, use the address of the NAS itself.</p>
             <p class="hint">
               Everything that the API can do is described at&#32;
               <code>/api/v1/openapi.yaml</code>

@@ -9,7 +9,7 @@ API v1 covers every button in the 36 mockups. HTML action routes are the same pa
 | Base path | `/api/v1`; HTML actions = the same methods and paths without the prefix. Only `/healthz` is outside, at the root, for Docker |
 | UI auth | `Remote-User` header, accepted only from `TAPESHELF_TRUSTED_PROXY`; grants all scopes. See "Access" |
 | Script auth | `Authorization: Bearer ts_…`; tokens skip the proxy and carry scopes |
-| Scopes | `read` (the event stream and all GETs without another scope below) ⊂ `queue` (jobs, eject, answering problems) ⊂ `manage` (collections, tapes, places, trips, labels, plan) ⊂ `admin` (settings, tokens, catalog recovery, setup, drive roles, migration replace) |
+| Scopes | `read` (the event stream and all GETs without another scope below) ⊂ `queue` (jobs, eject, answering problems) ⊂ `manage` (collections, tapes, places, trips, labels, plan; it may set `pre_command` of a snapshot collection, so it can run commands in the container) ⊂ `admin` (settings, tokens, catalog recovery, setup, drive roles, migration replace) |
 | JSON naming | `snake_case`; unknown request fields → 400. A missing body is the same as `{}` |
 | Responses | every field is always there (the examples below leave some out): `null` where the struct has a pointer without a value, `""` and `[]` for an empty string or list. 201 for something new, 204 where the tables say "none" |
 | Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings (formatting belongs to `web/format`) |

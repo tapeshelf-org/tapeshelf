@@ -146,36 +146,8 @@ const (
 	// The path of the storage folder is between the two.
 	SetupMissingHow    = "Mount it under"
 	SetupMissingHowEnd = "in your compose.yml and start the container again. Network shares are mounted on the host first (fstab or autofs), then passed in like any folder."
-	SetupMissingWhole  = "This is a whole compose.yml. Change the paths on the left. If you have one already, take only the lines under volumes that you need."
+	SetupMissingWhole  = "This is a whole compose.yml. Change the paths on the left. If you have one already, take only the lines under volumes that you need. docs/install.md explains all of it."
 	// An option of a mount is between the two.
 	SetupMissingLater    = "Mounts added on the host while tapeshelf runs show up only after a restart, unless you pass in the folder that they are in, and its line ends with"
 	SetupMissingLaterOpt = ":ro,rslave"
 )
-
-// SetupCompose is an example that works as it is. A test compares it with compose.yml.
-const SetupCompose = `services:
-  tapeshelf:
-    image: tapeshelf/tapeshelf
-    restart: unless-stopped
-    ports:
-      - "8420:8420"
-    stop_grace_period: 10m  # for the index of a tape
-    cap_drop: [ALL]
-    cap_add: [SYS_ADMIN, DAC_OVERRIDE, CHOWN, FOWNER]
-    security_opt:
-      - apparmor:unconfined  # to mount tapes
-    devices:
-      - /dev/fuse
-    device_cgroup_rules:
-      - "c 9:* rmw"   # tape drives
-      - "c 21:* rmw"  # sg, drive logs
-    volumes:
-      - /dev:/dev
-      - /srv/tapeshelf/data:/data
-      - /srv/tapeshelf/staging:/staging
-      - /mnt/nas/photos:/storage/photos:ro
-      - /mnt/nas/projects:/storage/projects:ro
-      # add more under /storage/…
-    environment:
-      TZ: Europe/Warsaw  # your time zone
-      # more: Settings › Notifications`

@@ -420,50 +420,11 @@ Photos collections also keep the camera and the length of videos. Positions are 
 - Settings › Notifications stores only what was changed there, so other defaults can still change with a new version. A test goes to the saved addresses. Its result is shown on the page and not stored.
 - Ticking the weekly summary switches it on again if it was switched off through the API. If `TAPESHELF_WEEKLY_SUMMARY` switched it off, its boxes are locked.
 
-All environment variables:
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `TAPESHELF_NTFY_URL` | none | ntfy topic, e.g. `https://ntfy.sh/ts-7f3a`; without a user, a password or parameters |
-| `TAPESHELF_NTFY_TOKEN_FILE` | none | file with the access token of an ntfy server that needs one |
-| `TAPESHELF_SMTP_URL` | none | mail server, e.g. `smtps://me@smtp.example.org:465`; without a password |
-| `TAPESHELF_SMTP_PASSWORD_FILE` | none | file with the SMTP password |
-| `TAPESHELF_MAIL_TO` | none | one email address |
-| `TAPESHELF_NOTIFY_URLS` | none | extra shoutrrr URLs, separated by commas |
-| `TAPESHELF_NOTIFY_URLS_FILE` | none | file with the extra shoutrrr URLs, for those that contain a token; not together with `TAPESHELF_NOTIFY_URLS` |
-| `TAPESHELF_QUIET_FROM`, `TAPESHELF_QUIET_TO` | `23:00`, `07:00` | quiet hours |
-| `TAPESHELF_WEEKLY_SUMMARY` | `true` | send the weekly summary |
-| `TAPESHELF_TRUSTED_PROXY` | none | address or network of the reverse proxy, e.g. `172.20.0.0/16`. Everything that connects from there may name any user; see below |
-| `TAPESHELF_USER_HEADER` | `Remote-User` | header in which the proxy names the user |
-| `TAPESHELF_PROXY_ONLY` | `true` | refuse requests that bypass the proxy and have no token. The default has no effect without a trusted proxy; setting it to `true` without one stops start-up |
-| `TAPESHELF_TAPE_PREFIX` | `T` | start of tape numbers: 1 or 2 capital letters |
-| `TAPESHELF_TAPE_DIGITS` | `3` | digits in tape numbers: 3 or 4 |
-| `TAPESHELF_COPY_SCHEME` | `plus_100` | numbers of copies: `plus_100` or `next_free` |
-| `TAPESHELF_BACKUP_DIR` | `/storage/backup/tapeshelf` | folder for the nightly catalog backup, which must exist and be writable; the default is inside `TAPESHELF_STORAGE_DIR` |
-| `TAPESHELF_BACKUP_KEEP` | `30` | how many catalog backups to keep, up to 365 |
-| `TAPESHELF_KEEP_OWNER` | `true` | keep owner and permissions in the catalog |
-| `TAPESHELF_KEEP_MIME` | `true` | keep the type from contents in the catalog |
-| `TAPESHELF_KEEP_XATTRS` | `false` | keep extended attributes in the catalog |
-| `TAPESHELF_CHECK_EVERY_MONTHS` | `12` | how often every tape is read back, up to 120 months |
-| `TAPESHELF_SCAN_AT` | `03:00` | when the storage folder is scanned every day, in the time zone of the variable `TZ`; `off` means only with "Scan now". The catalog is backed up at 04:00, so choose another time |
-| `TAPESHELF_BUFFER_MB` | `2000` | memory for data that waits for a tape, in MB for each drive, 64 to 64000. It is taken only while tapeshelf writes. With less free memory, half of what is free is used. The default is provisional until measurements with a real drive |
-| `TAPESHELF_STAGE_BELOW_MB_S` | `47` | sources that read more slowly than this, in MB/s, are copied to the staging folder before they are written; `0` switches that off. The default is provisional too |
-| `TAPESHELF_SYNC_EVERY_GB` | `10` | after how much the tape gets an index with what was written, in GB, up to 1000. A power cut costs at most that much. A whole tape always gets between 20 and 100 of them, so on LTO-5 it is never less than 14 GB |
-| `TAPESHELF_DATA_DIR` | `/data` | the catalog and the previews; the directory must exist |
-| `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
-| `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |
-| `TAPESHELF_PREVIEW_WORKERS` | `2` | how many previews are made at the same time, 1 to 16; see "Photos and previews". The default is provisional too |
-| `TAPESHELF_LISTEN` | `:8420` | address of the web server |
-| `TAPESHELF_BASE_URL` | none | address under which you open tapeshelf, for the QR codes on labels, e.g. `https://tapes.example.org`; see "Labels" |
-| `TAPESHELF_HOSTS` | none | names under which tapeshelf is opened without sign-in, separated by commas, e.g. `nas.example.org`. IP addresses, names without a dot and private endings such as `.lan` and `.local` always work |
-| `TAPESHELF_DRIVE_DEVICE` | none | `auto` for every tape drive of the computer, see "Tape drives" below, or one drive, as a SCSI generic device such as `/dev/sg1` or a link to it. Without it, no real drive is touched. Not used together with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. Until the runs with a real drive are done, use it only with tapes that may be lost |
-| `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
-| `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |
-| `TAPESHELF_DEMO` | `false` | serves sample data in place of everything that is real; see "Demo mode" |
+`docs/install.md`, "All variables", lists every environment variable with its default.
 
 - An empty variable counts as unset.
 - An unknown `TAPESHELF_*` variable or a malformed value stops start-up. The message lists every problem and never shows a value.
-- `TAPESHELF_DATA_DIR` and the ones after it belong to the process and are not in Settings, except for `TAPESHELF_BASE_URL`. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
+- The folders, `TAPESHELF_LISTEN`, `TAPESHELF_HOSTS`, `TAPESHELF_DRIVE_DEVICE`, `TAPESHELF_DEV…` and `TAPESHELF_DEMO` belong to the process and are not in Settings. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
 - shoutrrr URLs usually contain a token, so all of them are treated as secrets: they are never stored in the catalog, and the UI and the API show only the service, such as `gotify://…`.
 
 **How messages are sent**
@@ -475,17 +436,18 @@ All environment variables:
 - Redirects are not followed, so that a token does not get to another server. Set the final address.
 - For a server with a certificate of your own authority, put the certificate of the authority into a directory as a PEM file, mount the directory into the container, and name it in the variable `SSL_CERT_DIR`. The public authorities still work. Parameters of shoutrrr URLs that turn off the check of certificates have no effect for services that use HTTP.
 
-The network in `TAPESHELF_TRUSTED_PROXY` must not contain anybody but the proxy. In Docker, name the address of its container, or do not publish port 8420: Docker can pass on connections to a published port from its own gateway address, such as `172.20.0.1`, which is in the same network as the proxy. Everybody who reaches the port could then name any user.
+The address in `TAPESHELF_TRUSTED_PROXY` must be that of the proxy alone. In Docker, name the address of its container and never the whole network: Docker passes on some connections to a published port from its own gateway address, such as `172.20.0.1`, which is in the same network as the proxy. Everybody who reaches the port that way could then name any user.
 
-**Reverse proxy.** Open pages get their updates through one long response, `/events`, and scripts through `/api/v1/events`. The proxy must pass them on at once:
+**Reverse proxy.** `docs/install.md`, "Sign-in through a reverse proxy", has the examples for nginx and Traefik, which were tried with the real programs. Open pages get their updates through one long response, `/events`, and scripts through `/api/v1/events`. The proxy must pass them on at once:
 
-- It must not collect the response (buffering). tapeshelf asks for that with the header `X-Accel-Buffering: no`, which nginx follows unless `proxy_ignore_headers` names it. For another proxy that buffers, turn it off for these two paths.
-- It must not compress responses of the type `text/event-stream`. With the `compress` middleware of Traefik, add this type to `excludedContentTypes`. In nginx, do not add it to `gzip_types`.
-- It must not close a connection that has been quiet for less than 60 seconds. tapeshelf sends something every 25 seconds. In nginx that is `proxy_read_timeout`.
+- It must not collect the response (buffering). tapeshelf asks for that with the header `X-Accel-Buffering: no`, which nginx follows unless `proxy_ignore_headers` names it. Without it, nginx holds back even the first byte. So does the middleware `buffering` of Traefik.
+- It must not close a connection that has been quiet for less than 60 seconds. tapeshelf sends something every 25 seconds. In nginx that is `proxy_read_timeout`; the default is enough.
+- It may compress the response. nginx and Traefik pass on each message at once also then.
+- It should speak HTTP/2 with the browser. Over HTTP/1.1, a browser has six connections for one name, and every visible window keeps one of them. The next windows do not load.
 
 If something in between holds the updates back, the page says after a minute that it may be out of date.
 
-When the sign-in at the proxy has expired, the page says the same, keeps its content, and continues after the next sign-in in any tab. The proxy itself may let an open stream go on after the sign-in has expired; tapeshelf cannot see that.
+When the sign-in at the proxy has expired, an open stream goes on, because nginx and Traefik check the sign-in only when it begins, and tapeshelf cannot see that. As soon as the stream ends, the page says the same as above, keeps its content, and continues after the next sign-in in any tab.
 
 ### Tape drives
 
@@ -500,19 +462,11 @@ With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks every five seconds which tap
 
 What keeps tapeshelf from using a drive is in the log once, with what to do, and not again until it changes.
 
-Docker device access without a restart for new drives:
+Docker gives the container access to new drives without a restart through the volume `/dev:/dev` and the rules `c 9:* rmw` and `c 21:* rmw` under `device_cgroup_rules`. `docs/install.md`, step 7, has the lines, and the pages Drive and Settings › Drives show the same ones.
 
-```yaml
-volumes:
-  - /dev:/dev
-device_cgroup_rules:
-  - "c 9:* rmw"    # st / nst tape devices
-  - "c 21:* rmw"   # sg, for LTFS and drive logs
-```
+`/dev` is a volume on purpose. Under `devices:` it would give the container access to every disk of the host, and only to devices that exist when it starts.
 
-`/dev` is a volume on purpose. Under `devices:` it would give the container access to every disk of the host, and only to devices that exist when it starts. `compose.yml` is the complete example.
-
-- The second rule is for all SCSI generic devices, and disks have one, too. Docker cannot tell them apart, so it is tapeshelf that leaves them alone.
+- The second rule is for all SCSI generic devices, and disks have one, too. Docker cannot tell them apart, so it is only tapeshelf that leaves them alone.
 - With one line such as `/dev/sg1:/dev/sg1` under `devices:`, the container has this one device. A drive that gets another name is lost until the container starts again, and Docker does not start it while the device is missing.
 - The host needs the kernel module `sg` (`modprobe sg`). The container sees `/sys` of the host without a setting.
 - If the host itself does not notice a drive that was switched on later, let it look: `echo "- - -" > /sys/class/scsi_host/host0/scan`, with the number of the controller.

@@ -17,12 +17,12 @@ func SetupDriveSeveral(n string) string {
 const (
 	SetupDriveChecks  = "What tapeshelf has found" // read out by screen readers
 	SetupDriveNone    = "No tape drive found"
-	SetupDriveNoneNow = "It appears here by itself, within a few seconds after tapeshelf can see it. If it does not:"
+	SetupDriveNoneNow = "With TAPESHELF_DRIVE_DEVICE: auto in compose.yml, it appears here by itself, within a few seconds after tapeshelf can see it. If it does not:"
 	SetupDrivePower   = "Switch the drive on and check its cable, best before the computer starts."
 	// SetupDriveHost is followed by three commands or paths; see drive.templ.
 	SetupDriveHost    = "Look on the host whether there are devices such as"
 	SetupDriveModule  = "If not, load the kernel module with"
-	SetupDriveCompose = "Pass the tape devices into the container. compose.yml needs these lines:"
+	SetupDriveCompose = "Pass the tape devices into the container, and let tapeshelf look for drives. compose.yml needs these lines:"
 	SetupDriveRestart = "After a change of compose.yml, start the container again with"
 
 	SetupDriveHostPath   = "/dev/sg0"

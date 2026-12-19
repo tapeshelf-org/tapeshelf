@@ -372,11 +372,12 @@
               <code>/storage</code>
               &#32;in your compose.yml and start the container again. Network shares are mounted on the host first (fstab or autofs), then passed in like any folder.
             </p>
-            <p class="small">This is a whole compose.yml. Change the paths on the left. If you have one already, take only the lines under volumes that you need.</p>
+            <p class="small">This is a whole compose.yml. Change the paths on the left. If you have one already, take only the lines under volumes that you need. docs/install.md explains all of it.</p>
             <div class="settings-copy">
               <pre class="code">services:
   tapeshelf:
     image: tapeshelf/tapeshelf
+    pull_policy: never  # you build the image yourself
     restart: unless-stopped
     ports:
       - &#34;8420:8420&#34;
@@ -398,8 +399,8 @@
       - /mnt/nas/projects:/storage/projects:ro
       # add more under /storage/…
     environment:
-      TZ: Europe/Warsaw  # your time zone
-      # more: Settings › Notifications</pre>
+      TZ: Europe/Berlin  # your time zone
+      # TAPESHELF_DRIVE_DEVICE: auto  # finds the tape drive</pre>
               <div class="row">
                 <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
                 <span class="hint" role="status"></span>

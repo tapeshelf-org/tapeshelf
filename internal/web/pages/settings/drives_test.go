@@ -4,15 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/a-h/templ"
-	"go.yaml.in/yaml/v4"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
@@ -225,38 +222,12 @@ func TestDeviceInTheExample(t *testing.T) {
 		list []drives.Drive
 		want string
 	}{
-		{nil, "/dev/nst0"}, {[]drives.Drive{simulated}, "/dev/nst0"}, {[]drives.Drive{simulated, drive(t, 7, nil)}, "/dev/nst1"},
-		{[]drives.Drive{drive(t, 7, in(drives.StateGone))}, "/dev/nst0"},
+		{nil, copy.SettingsHotplugDevice}, {[]drives.Drive{simulated}, copy.SettingsHotplugDevice}, {[]drives.Drive{simulated, drive(t, 7, nil)}, "/dev/nst1"},
+		{[]drives.Drive{drive(t, 7, in(drives.StateGone))}, copy.SettingsHotplugDevice},
 	} {
 		if got := deviceOf(tt.list); got != tt.want {
 			t.Errorf("got %s, want %s", got, tt.want)
 		}
-	}
-}
-
-// TestComposeSnippet checks that what the page shows works as a part of compose.yml: the
-// example in the repository has the same lines.
-func TestComposeSnippet(t *testing.T) {
-	type service struct {
-		Volumes           []string `yaml:"volumes"`
-		DeviceCgroupRules []string `yaml:"device_cgroup_rules"`
-	}
-	var shown service
-	if err := yaml.Unmarshal([]byte(copy.SettingsHotplugCompose), &shown); err != nil {
-		t.Fatal(err)
-	}
-	file, err := os.ReadFile("../../../../compose.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var example struct{ Services map[string]service }
-	if err := yaml.Unmarshal(file, &example); err != nil {
-		t.Fatal(err)
-	}
-	real := example.Services["tapeshelf"]
-	if !reflect.DeepEqual(shown.Volumes, []string{"/dev:/dev"}) || !slices.Contains(real.Volumes, "/dev:/dev") || len(real.DeviceCgroupRules) == 0 ||
-		!slices.Equal(shown.DeviceCgroupRules, real.DeviceCgroupRules) {
-		t.Errorf("the page shows %+v, and compose.yml has %+v", shown, real)
 	}
 }
 

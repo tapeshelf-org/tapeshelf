@@ -199,6 +199,15 @@ Nobody gets an image from us today: there is no registry, and whoever runs `make
 - **tapeshelf itself.** It runs `ffmpeg`, `vipsthumbnail`, `exiftool` and LTFS as separate programs and links none of them, so the GPL-2 of some of them does not conflict with our licence. tapeshelf has the AGPL-3.0, and the licences of everything in the binary allow that. An image must come with our source as well, or with a link to exactly the version in it.
 - **Patents.** Debian's `ffmpeg` can decode and encode H.264 and H.265, which are covered by patents in some countries. A licence for the program says nothing about them. We did not look into this.
 
+The steps, when the owner decides to publish:
+
+1. Close the gaps above.
+2. Choose the registry and the name, and put it into `image:` in `compose.yml` and in `internal/web/copy/compose.go`. Take out `pull_policy: never`; it is there only because the name does not belong to us.
+3. Commit, and tag the commit with the version. The working tree must be clean, because the version in the image comes from git.
+4. `make test-image`, then `make image IMAGE=<registry>/<name>:<version>`, then `docker push <registry>/<name>:<version>`. Push a version and never only `latest`, so that people can go back.
+5. Publish the source of exactly this commit, and what the licences ask for, at the same time.
+6. In `docs/install.md`, replace step 2, and in "Upgrade, and go back" the commands that build and tag.
+
 ## compress
 
 - The standard library of Go 1.26 has no zstd. This package is written in Go, so the binary still needs no cgo. The alternatives are bindings to the C library, or the program `zstd`, which would be one more thing in the image.

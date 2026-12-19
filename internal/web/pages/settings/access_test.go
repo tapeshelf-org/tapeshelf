@@ -47,7 +47,7 @@ func TestTokensAreForAdministrators(t *testing.T) {
 				t.Errorf("%s: the page has %s", scope, wrong)
 			}
 		}
-		if !strings.Contains(body, copy.SettingsTokensAdmin) || !strings.Contains(body, "172.20.0.0/16") || !strings.Contains(body, copy.SettingsReadOnly) {
+		if !strings.Contains(body, copy.SettingsTokensAdmin) || !strings.Contains(body, "172.20.0.5") || !strings.Contains(body, copy.SettingsReadOnly) {
 			t.Errorf("%s: the page is %s", scope, body)
 		}
 		if scope == access.Read {

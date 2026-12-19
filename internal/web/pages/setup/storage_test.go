@@ -2,13 +2,9 @@ package setup
 
 import (
 	"context"
-	"os"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
-
-	"go.yaml.in/yaml/v4"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
@@ -159,32 +155,5 @@ func TestCheckAgain(t *testing.T) {
 	a.err = fault.New(fault.Conflict, "Job 57 is using the drive and your files now.")
 	if rec := ask(h.Check, "POST", "/storage/mounts/check"); rec.Code != 409 || !strings.Contains(rec.Body.String(), "Job 57 is using") {
 		t.Errorf("%d %s", rec.Code, rec.Body)
-	}
-}
-
-// The example works as it is, so it needs everything that compose.yml has, except the
-// folder of the backup, which must exist before.
-func TestComposeExample(t *testing.T) {
-	file, err := os.ReadFile("../../../../compose.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	parse := func(text []byte) map[string]any {
-		var content struct{ Services map[string]map[string]any }
-		if err := yaml.Unmarshal(text, &content); err != nil {
-			t.Fatal(err)
-		}
-		return content.Services["tapeshelf"]
-	}
-	shown, real := parse([]byte(copy.SetupCompose)), parse(file)
-	var volumes []any
-	for _, v := range real["volumes"].([]any) {
-		if !strings.Contains(v.(string), "backup") {
-			volumes = append(volumes, v)
-		}
-	}
-	real["volumes"] = volumes
-	if !reflect.DeepEqual(shown, real) {
-		t.Errorf("the page shows\n%v\nand compose.yml has\n%v", shown, real)
 	}
 }

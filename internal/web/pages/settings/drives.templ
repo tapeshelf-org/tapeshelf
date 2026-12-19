@@ -16,7 +16,8 @@ templ DrivesPage(vm DrivesPageVM) {
 				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 					@ui.H2(copy.SettingsHotplug, "")
 					<p class="small">{ copy.SettingsHotplugWith }<code>{ vm.Device }</code>{ copy.SettingsHotplugLine }</p>
-					@Copyable(copy.SettingsHotplugCompose)
+					@Copyable(copy.DrivesCompose)
+					<p class="small">{ copy.DriveUntried }</p>
 					<p class="hint">{ copy.SettingsHotplugSerial }</p>
 				}
 			</div>

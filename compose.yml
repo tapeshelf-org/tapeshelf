@@ -1,13 +1,14 @@
-# An example for a NAS with an LTO drive. Change the paths on the left of each
-# volume, then run `docker compose up -d` and open http://<nas>:8420.
-# "Runtime requirements" in README.md says what the host needs.
+# An example for a NAS with an LTO drive. docs/install.md goes through it step by
+# step, and the user interface shows parts of it. internal/web/copy/compose.go has
+# the same lines, and a test compares the three.
 services:
   tapeshelf:
-    # Not published yet: `make image` builds it.
+    # Not published: you build it yourself. Without "never", Docker would look for
+    # this name on the internet, where somebody else could have taken it.
     image: tapeshelf/tapeshelf
+    pull_policy: never
     restart: unless-stopped
-    # Remove this if a reverse proxy in the same Docker network handles sign-in.
-    # Otherwise requests could bypass it and look as if they came from it.
+    # Delete this when a reverse proxy in the same Docker network handles sign-in.
     ports:
       - "8420:8420"
 
@@ -27,7 +28,8 @@ services:
 
     # /dev is a volume, not a device, so that a new drive appears without a
     # restart. The rules let the container open tape drives and SCSI generic
-    # devices only. Disks have one of those, too; tapeshelf does not open it.
+    # devices only. Disks have one of those, too, and only tapeshelf itself leaves it
+    # alone; see "What the container may do" in docs/install.md.
     devices:
       - /dev/fuse
     device_cgroup_rules:
@@ -47,20 +49,20 @@ services:
       - /mnt/nas/backup/tapeshelf:/storage/backup/tapeshelf
 
     # All of these are optional. A value set here is locked in the user interface.
-    # docs/product.md, "Notifications", explains them.
+    # docs/install.md, "All variables", explains them.
     environment:
-      TZ: Europe/Warsaw   # for quiet hours and the nightly backup
-      # TAPESHELF_DRIVE_DEVICE: auto   # find the tape drives; see docs/product.md first
-      # TAPESHELF_TRUSTED_PROXY: 172.20.0.0/16
+      TZ: Europe/Berlin   # for quiet hours, the nightly scan and the nightly backup
+      # TAPESHELF_DRIVE_DEVICE: auto   # finds the tape drives; see docs/install.md first
+      # TAPESHELF_TRUSTED_PROXY: 172.20.0.5   # the proxy, and nothing else
       # TAPESHELF_USER_HEADER: Remote-User
       # TAPESHELF_PROXY_ONLY: "true"
       # TAPESHELF_HOSTS: nas.example.org   # only without a reverse proxy
       # TAPESHELF_BASE_URL: https://tapes.example.org   # for the QR codes on labels
-      # TAPESHELF_NTFY_URL: https://ntfy.sh/ts-7f3a
+      # TAPESHELF_NTFY_URL: https://ntfy.sh/my-topic
       # TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy_token
       # TAPESHELF_SMTP_URL: smtps://me@smtp.example.org:465
       # TAPESHELF_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
-      # TAPESHELF_MAIL_TO: me@example.org
+      # TAPESHELF_MAIL_TO: you@example.org
       # TAPESHELF_NOTIFY_URLS_FILE: /run/secrets/notify_urls
       # TAPESHELF_QUIET_FROM: "23:00"
       # TAPESHELF_QUIET_TO: "07:00"
@@ -74,6 +76,11 @@ services:
       # TAPESHELF_KEEP_MIME: "true"
       # TAPESHELF_KEEP_XATTRS: "false"
       # TAPESHELF_CHECK_EVERY_MONTHS: "12"
+      # TAPESHELF_SCAN_AT: "03:00"
+      # TAPESHELF_BUFFER_MB: "2000"
+      # TAPESHELF_STAGE_BELOW_MB_S: "47"
+      # TAPESHELF_SYNC_EVERY_GB: "10"
+      # TAPESHELF_PREVIEW_WORKERS: "2"
 
     # secrets: [ntfy_token, smtp_password, notify_urls]
 

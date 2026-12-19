@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v4"
 )
 
 // mustParse returns the configuration from valid variables, without looking for
@@ -535,34 +537,107 @@ func TestServiceURLs(t *testing.T) {
 	}
 }
 
-// The variables in the specification, the mockups and compose.yml are the ones
-// that the code knows. The specification lists all of them.
+// docs/install.md has the list of all variables, and every one of them is there once.
+// compose.yml has those that somebody may want to set in the container. Nothing else in
+// the documents and the mockups names a variable that does not exist.
 func TestVariablesMatchTheDocuments(t *testing.T) {
-	pattern := regexp.MustCompile(`TAPESHELF_[A-Z0-9_]+`)
-	read := func(path string) []string {
-		content, err := os.ReadFile(path)
+	root := filepath.Join("..", "..")
+	read := func(path ...string) string {
+		content, err := os.ReadFile(filepath.Join(append([]string{root}, path...)...))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return pattern.FindAllString(string(content), -1)
+		return string(content)
 	}
-	spec := filepath.Join("..", "..", "docs", "product.md")
-	documented := read(spec)
-	for _, name := range Variables() {
-		if !slices.Contains(documented, name) {
-			t.Errorf("docs/product.md does not list %s", name)
+	names := func(pattern, text string) (all []string) {
+		for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(text, -1) {
+			all = append(all, m[1])
+		}
+		slices.Sort(all)
+		return all
+	}
+	known := slices.Sorted(slices.Values(Variables()))
+
+	install := read("docs", "install.md")
+	if listed := names("(?m)^\\| `(TAPESHELF_[A-Z0-9_]+)` \\|", install); !slices.Equal(listed, known) {
+		t.Errorf("the table of docs/install.md lists\n%v\nand tapeshelf knows\n%v", listed, known)
+	}
+	// These two are for other programs: the zone of all times, and certificates.
+	for _, name := range []string{"TZ", "SSL_CERT_DIR"} {
+		if !strings.Contains(install, "\n| `"+name+"` |") {
+			t.Errorf("the table of docs/install.md does not list %s", name)
 		}
 	}
-	files, err := filepath.Glob(filepath.Join("..", "..", "design", "screens", "*.html"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no mockups found: %v", err)
+
+	notForCompose := map[string]string{
+		"TAPESHELF_LISTEN":      "the left side of ports is the one to change",
+		"TAPESHELF_DATA_DIR":    "the left side of the volume is the one to change",
+		"TAPESHELF_STORAGE_DIR": "the same",
+		"TAPESHELF_STAGING_DIR": "the same",
+		"TAPESHELF_NOTIFY_URLS": "TAPESHELF_NOTIFY_URLS_FILE is there, because the URLs have tokens in them",
+		"TAPESHELF_DEV":         "for developers", "TAPESHELF_DEV_DRIVE_DIR": "for developers",
+		"TAPESHELF_DEMO": "nobody installs the sample data",
 	}
-	files = append(files, spec, filepath.Join("..", "..", "compose.yml"))
-	for _, file := range files {
-		for _, name := range read(file) {
-			if !slices.Contains(Variables(), name) {
-				t.Errorf("%s names %s, which is not declared", filepath.Base(file), name)
+	compose := read("compose.yml")
+	var want []string
+	for _, name := range known {
+		if notForCompose[name] == "" {
+			want = append(want, name)
+		}
+	}
+	if shown := names("(?m)^ +(?:# )?(TAPESHELF_[A-Z0-9_]+): ", compose); !slices.Equal(shown, want) {
+		t.Errorf("compose.yml has\n%v\nand should have\n%v", shown, want)
+	}
+
+	files := map[string]string{"compose.yml": compose, "docs/install.md": install, "README.md": read("README.md")}
+	for _, pattern := range []string{"design/screens/*.html", "docs/*.md"} {
+		paths, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(pattern)))
+		if err != nil || len(paths) == 0 {
+			t.Fatalf("no files %s: %v", pattern, err)
+		}
+		for _, path := range paths {
+			name, err := filepath.Rel(root, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files[name] = read(name)
+		}
+	}
+	for file, text := range files {
+		for _, name := range names("(TAPESHELF_[A-Z0-9_]*[A-Z0-9])", text) {
+			// A document may speak of TAPESHELF_DEV… or of the variables TAPESHELF_*.
+			if !slices.Contains(known, name) {
+				t.Errorf("%s names %s, which does not exist", file, name)
 			}
 		}
+	}
+}
+
+// Whoever takes the # away from a line of compose.yml gets a value that works.
+func TestComposeValues(t *testing.T) {
+	content, err := os.ReadFile(filepath.Join("..", "..", "compose.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, m := range regexp.MustCompile(`(?m)^ +# (TAPESHELF_[A-Z0-9_]+: .*)$`).FindAllStringSubmatch(string(content), -1) {
+		lines = append(lines, m[1])
+	}
+	var values map[string]string
+	if err := yaml.Unmarshal([]byte(strings.Join(lines, "\n")), &values); err != nil || len(values) < 20 {
+		t.Fatalf("%d variables, %v", len(values), err)
+	}
+	environ := []string{"TAPESHELF_DATA_DIR=" + t.TempDir()}
+	for name, value := range values {
+		if strings.HasSuffix(name, "_FILE") {
+			if !strings.HasPrefix(value, "/run/secrets/") {
+				t.Errorf("%s is %s, which is no Docker secret", name, value)
+			}
+			value = secretFileWith(t, "gotify://host/token")
+		}
+		environ = append(environ, name+"="+value)
+	}
+	if _, err := Load(environ); err != nil {
+		t.Error(err)
 	}
 }

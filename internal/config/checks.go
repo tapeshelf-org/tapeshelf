@@ -96,7 +96,7 @@ func addressOrNetwork(s string) (string, error) {
 	if _, err := netip.ParsePrefix(s); err == nil {
 		return s, nil
 	}
-	return "", errors.New("must be one IP address or network, such as 172.20.0.0/16")
+	return "", errors.New("must be one IP address or network, such as 172.20.0.5")
 }
 
 var httpToken = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")

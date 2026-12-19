@@ -101,7 +101,8 @@ func TestSelectForRestore(t *testing.T) {
 	p.click("#restore-q")
 	p.press("_0144")
 	p.results("3 results")
-	if got := value[string](p, `location.search.includes("q=_0144") + " " + (history.length - `+strconv.Itoa(before)+`) + " " + document.activeElement.id + " " + document.activeElement.value`); got != "true 0 restore-q _0144" {
+	p.waitUntil("the address has the text", `location.search.includes("q=_0144")`) // it changes after the list
+	if got := value[string](p, `(history.length - `+strconv.Itoa(before)+`) + " " + document.activeElement.id + " " + document.activeElement.value`); got != "0 restore-q _0144" {
 		t.Errorf("after typing, there is %s", got)
 	}
 

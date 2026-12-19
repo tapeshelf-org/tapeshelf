@@ -1,0 +1,686 @@
+# Install tapeshelf
+
+This page is for somebody who has a NAS with Docker and an LTO drive, and has never seen this project. Do the steps in their order. Each one says what you should see afterwards.
+
+> **tapeshelf has never used a real tape drive.** Everything about tapes was tried with simulated drives, and with LTFS that writes to a folder in place of a tape. Until the runs in [hardware-runs.md](hardware-runs.md) are done:
+>
+> - put only tapes into the drive that may be lost,
+> - do not delete anything because tapeshelf has it on a tape.
+>
+> Some parts are not built yet. [README.md](../README.md#what-works-today) says which. "What was tried" at the end of this page says the same about the steps here.
+
+| Section | |
+| --- | --- |
+| [What you need](#what-you-need) | |
+| [Install](#install) | eight steps; the last three can wait |
+| [Sign-in through a reverse proxy](#sign-in-through-a-reverse-proxy) | Until you do this, everybody in your network can do everything. |
+| [Tokens for scripts](#tokens-for-scripts) | what each scope allows |
+| [What the container may do](#what-the-container-may-do) | |
+| [All variables](#all-variables) | |
+| [Where your data is](#where-your-data-is) | |
+| [Restore the catalog from a backup](#restore-the-catalog-from-a-backup) | |
+| [Upgrade, and go back](#upgrade-and-go-back) | |
+| [Stop tapeshelf](#stop-tapeshelf) | |
+| [If something does not work](#if-something-does-not-work) | |
+
+## What you need
+
+- **A NAS or another computer with Linux** and an x86-64 processor, on which you may run commands as root.
+- **Docker** with Compose 2 or newer, and with Buildx, which builds the image. Both come with the packages of Docker.
+- **A tape drive** of LTO-5 to LTO-9, from HP, HPE, IBM or Quantum, on SAS or Fibre Channel. You can install tapeshelf without it and connect it later.
+- **Memory:** 4 GB that are free. tapeshelf takes up to 2 GB of them for each drive, and only while it writes a tape. `TAPESHELF_BUFFER_MB` changes that.
+- **A local disk** for the catalog. A network share does not work, because SQLite cannot lock files there. The catalog takes about 300 bytes for each of your files.
+- **Room for one whole tape on a disk**, 1.5 TB for LTO-5, if you want to copy tapes with only one drive. A small folder is enough for the beginning.
+- **About 5 GB** for Docker to build the image. The image itself takes 1.1 GB.
+
+## Install
+
+If Docker answers `permission denied`, put `sudo` in front of every `docker`.
+
+### 1. Look at the NAS
+
+Open a shell on the NAS:
+
+```bash
+uname -m
+docker compose version
+docker buildx version
+ls -l /dev/fuse
+```
+
+You should see `x86_64`, two version numbers, and one line for `/dev/fuse`. If `/dev/fuse` is missing, run `sudo modprobe fuse`.
+
+With a tape drive, also load the module through which LTFS reaches it. Switch the drive on first:
+
+```bash
+sudo modprobe sg
+grep -lx 1 /sys/class/scsi_generic/*/device/type
+```
+
+The second command prints a line for each tape drive, such as `/sys/class/scsi_generic/sg3/device/type`. If it prints nothing or `No such file or directory`, the NAS does not see the drive: check the power and the cable. Disks also have an `sg` device, and the command leaves them out.
+
+To load the module also after the next start of the NAS:
+
+```bash
+echo sg | sudo tee /etc/modules-load.d/tapeshelf.conf
+```
+
+### 2. Build the image
+
+There is no finished image to download, so you build it from the source. It needs the internet: it gets Debian, Go and the source of LTFS. The first time takes some minutes, because it compiles LTFS: four on a fast computer, and more on a small NAS.
+
+Get the source, and go into its folder, the one with the file `Dockerfile`. Then:
+
+```bash
+docker build --platform linux/amd64 --tag tapeshelf/tapeshelf \
+  --build-arg VERSION="$(git describe --always)" .
+docker run --rm --pull never tapeshelf/tapeshelf tapeshelf version
+```
+
+The last command should print two lines, such as:
+
+```
+tapeshelf 4cd5d38
+LTFS 2.4.9.0
+```
+
+If the NAS is too slow for this or has no room, build the image on another computer with the first command, also on one with an ARM processor, and send it over:
+
+```bash
+docker save tapeshelf/tapeshelf | ssh nas docker load
+```
+
+It ends with `Loaded image: tapeshelf/tapeshelf:latest`.
+
+### 3. Make the folders
+
+```bash
+sudo mkdir -p /srv/tapeshelf/data /srv/tapeshelf/staging
+cd /srv/tapeshelf
+```
+
+| Folder | For |
+| --- | --- |
+| `data` | the catalog. On a local disk of the NAS, best on an SSD |
+| `staging` | room to copy tapes, and for files from slow sources |
+
+They can be anywhere else. Then use your paths in the next step too. All commands from here on are for the folder `/srv/tapeshelf`.
+
+### 4. Write compose.yml
+
+Create the file `/srv/tapeshelf/compose.yml` with this content. The page Storage of the setup shows the same example.
+
+```yaml
+services:
+  tapeshelf:
+    image: tapeshelf/tapeshelf
+    pull_policy: never  # you build the image yourself
+    restart: unless-stopped
+    ports:
+      - "8420:8420"
+    stop_grace_period: 10m  # for the index of a tape
+    cap_drop: [ALL]
+    cap_add: [SYS_ADMIN, DAC_OVERRIDE, CHOWN, FOWNER]
+    security_opt:
+      - apparmor:unconfined  # to mount tapes
+    devices:
+      - /dev/fuse
+    device_cgroup_rules:
+      - "c 9:* rmw"   # tape drives
+      - "c 21:* rmw"  # sg, drive logs
+    volumes:
+      - /dev:/dev
+      - /srv/tapeshelf/data:/data
+      - /srv/tapeshelf/staging:/staging
+      - /mnt/nas/photos:/storage/photos:ro
+      - /mnt/nas/projects:/storage/projects:ro
+      # add more under /storage/…
+    environment:
+      TZ: Europe/Berlin  # your time zone
+      # TAPESHELF_DRIVE_DEVICE: auto  # finds the tape drive
+```
+
+Change these lines:
+
+- **`/mnt/nas/photos` and `/mnt/nas/projects`** are examples of folders with files that you want to archive. Put your own on the left. Choose a name for each on the right, under `/storage`. Keep `:ro`, so that tapeshelf cannot change your files.
+- **`TZ`** is your time zone, for the quiet hours, the nightly scan and the nightly backup. Without it, all times are UTC.
+- **`8420:8420`**: if the port is in use already, change the first number.
+
+A folder of a network share must be mounted on the NAS first. If it is not, Docker makes an empty folder in its place.
+
+`pull_policy: never` keeps Docker from looking for the image on the internet, where somebody else could have put one with this name. The file `compose.yml` in the source is the same example with every variable in it, as comments.
+
+Check the file:
+
+```bash
+docker compose config --quiet
+```
+
+It should print nothing. Otherwise it names the line that is wrong.
+
+### 5. Start it
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+After some seconds, `docker compose ps` should say `Up … (healthy)`. Look at the log, too:
+
+```bash
+docker compose logs
+```
+
+```
+level=INFO msg=versions tapeshelf=4cd5d38 ltfs=2.4.9.0
+level=WARN msg="there is no sign-in: everybody who can reach this address can do everything, also erase tapes" help="set TAPESHELF_TRUSTED_PROXY to the address of a reverse proxy that handles sign-in"
+level=INFO msg=listening addr=[::]:8420
+level=INFO msg="the scan has ended" result=complete files=1204 …
+```
+
+The warning is right: do not open the port to the internet. "Sign-in through a reverse proxy" below changes that.
+
+Now open `http://<address of the NAS>:8420/setup` in a browser. You should see "Let's check your tape drive", and "No tape drive found", because nothing looks for one yet. Press "Next: storage". The page lists each folder that you have put under `/storage`, with `read-only` beside it. If one is missing, go back to step 4, and run `docker compose up -d` again after the change.
+
+### 6. Let it back up the catalog
+
+The catalog knows what is on which tape. tapeshelf copies it every night at 04:00, in the time zone of `TZ`, to a folder that should be on another disk than `data`. Make the folder yourself: tapeshelf never does, because it would write to the wrong disk when a share is not mounted.
+
+```bash
+sudo mkdir -p /mnt/nas/backup/tapeshelf
+```
+
+Add it to the `volumes` in `compose.yml`, without `:ro`:
+
+```yaml
+      - /mnt/nas/backup/tapeshelf:/storage/backup/tapeshelf
+```
+
+Then run `docker compose up -d`, open Settings › Catalog & previews and press "Back up now". After a moment, "Last backup" has the time, and the folder has a file:
+
+```bash
+sudo ls -l /mnt/nas/backup/tapeshelf
+```
+
+```
+-rw------- 1 root root 14839 … tapeshelf-catalog-3f9a1c02-20261219T030000Z.db.zst
+```
+
+### 7. Connect the tape drive
+
+**This step was never tried with a real drive.** Only put in a tape that may be lost.
+
+tapeshelf does not touch any drive before you allow it with `TAPESHELF_DRIVE_DEVICE`. With `auto` it finds every tape drive of the NAS by itself, also one that you switch on later. These lines are needed for it. All but the last are in the example of step 4 already. The pages Drive, in the setup, and Settings › Drives show the same lines.
+
+```yaml
+    volumes:
+      - /dev:/dev
+    device_cgroup_rules:
+      - "c 9:* rmw"     # st / nst tape devices
+      - "c 21:* rmw"    # sg, for LTFS and drive logs
+    environment:
+      TAPESHELF_DRIVE_DEVICE: auto
+```
+
+Run `docker compose up -d`, and look at the page Drive of the setup again. The drive should appear within some seconds, with its serial number. The log says why if one is left out. Without any drive, it has this line:
+
+```
+level=WARN msg="there is no tape drive; looking for one from time to time" reason="…"
+```
+
+`/dev/sg3` in place of `auto` uses only this one drive. It is lost when the drive gets another name.
+
+### 8. Notifications, if you want them
+
+You can set up ntfy and email in Settings › Notifications. Passwords and tokens cannot be typed in there: tapeshelf reads them from files. These are all variables about notifications. Take the lines that you need, and leave out the others.
+
+```yaml
+    environment:
+      TAPESHELF_NTFY_URL: https://ntfy.sh/my-topic
+      TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy_token    # self-hosted ntfy with auth
+      TAPESHELF_SMTP_URL: smtps://me@smtp.example.org:465
+      TAPESHELF_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      TAPESHELF_MAIL_TO: you@example.org
+      TAPESHELF_NOTIFY_URLS_FILE: /run/secrets/notify_urls  # gotify:// and others
+      TAPESHELF_QUIET_FROM: "23:00"
+      TAPESHELF_QUIET_TO: "07:00"
+      TAPESHELF_WEEKLY_SUMMARY: "true"
+```
+
+A variable that ends in `_FILE` names a file in the container. Docker puts it there as a secret. For the password of your mail server, for example:
+
+```bash
+sudo mkdir -p secrets
+sudo sh -c 'umask 077; cat > secrets/smtp_password'   # type it, then Enter and Ctrl+D
+```
+
+In `compose.yml`, add `secrets` to the service, on the same level as `environment`, and once more at the end of the file, without any indentation:
+
+```yaml
+services:
+  tapeshelf:
+    secrets: [smtp_password]
+
+secrets:
+  smtp_password:
+    file: ./secrets/smtp_password
+```
+
+Run `docker compose up -d`, and press "Send a test" in Settings › Notifications. The result is shown beside it. Today only this test is sent; tapeshelf does not send messages by itself yet.
+
+## Sign-in through a reverse proxy
+
+tapeshelf has no users and passwords. Without a reverse proxy, everybody who can reach the port can do everything, also erase tapes. A proxy asks for a password, and tells tapeshelf in a header who has signed in.
+
+You need a reverse proxy with HTTPS, such as nginx or Traefik, and a program for the sign-in, such as [Authelia](https://www.authelia.com), [Authentik](https://goauthentik.io) or [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/). Their own pages say how to install them. The examples here are for nginx or Traefik with Authelia, which answers at `auth.example.org`. tapeshelf gets the name `tapes.example.org`.
+
+Authelia calls the header with the name `Remote-User`. If your program uses another one, put that into `TAPESHELF_USER_HEADER` and into the configuration of the proxy.
+
+### 1. Give the proxy a fixed address
+
+tapeshelf believes every name that comes from the address in `TAPESHELF_TRUSTED_PROXY`. So this must be the address of the proxy alone, and it must not change. In the `compose.yml` of the proxy:
+
+```yaml
+services:
+  nginx:   # or traefik
+    networks:
+      proxy:
+        ipv4_address: 172.20.0.5
+
+networks:
+  proxy:
+    name: proxy
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24
+          ip_range: 172.20.0.128/25   # the others get an address from here
+```
+
+- Put the sign-in program into the same network, with `networks: [proxy]`.
+- Without `ip_range`, another container can get the address of the proxy while the proxy is off. tapeshelf would then believe that container.
+- If Docker says that the network overlaps with another one, choose other numbers, such as `10.83.0.0/24`.
+- **Never name the whole network**, such as `172.20.0.0/24`. Docker passes on some connections to a published port from an address of its own in this network. We have tried it: from the NAS itself, `curl -H 'Remote-User: anybody'` was signed in as anybody.
+
+### 2. Put tapeshelf into the network
+
+In the `compose.yml` of tapeshelf:
+
+- Add this to the service. The page Settings › Access & API shows the same lines.
+
+```yaml
+    environment:
+      TAPESHELF_TRUSTED_PROXY: 172.20.0.5    # the proxy, and nothing else
+      TAPESHELF_USER_HEADER: Remote-User
+      TAPESHELF_PROXY_ONLY: "true"
+```
+
+- Add `networks: [proxy]` to the service, and this at the end of the file:
+
+```yaml
+networks:
+  proxy:
+    external: true
+```
+
+- Delete `ports` with its line. Scripts can use the proxy too. If you keep it, a request past the proxy needs an API token, because `TAPESHELF_PROXY_ONLY` is `true`.
+
+### 3. Set up the proxy
+
+**nginx**, 1.25.1 or newer:
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name tapes.example.org;
+    ssl_certificate     /certs/tapes.crt;
+    ssl_certificate_key /certs/tapes.key;
+
+    # With the name server of Docker and these variables, nginx also starts while one of
+    # the two is off, and finds it again when it has a new address.
+    resolver 127.0.0.11 valid=10s;
+    set $tapeshelf http://tapeshelf:8420;
+    set $signin    http://authelia:9091/api/authz/auth-request;
+
+    location / {
+        auth_request      /_signin;
+        auth_request_set  $user $upstream_http_remote_user;
+        auth_request_set  $signin_page $upstream_http_location;
+        error_page 401 =302 $signin_page;
+
+        proxy_pass         $tapeshelf;
+        proxy_http_version 1.1;
+        proxy_set_header   Host $http_host;
+        proxy_set_header   Remote-User $user;   # also replaces one that a visitor sends
+    }
+
+    location = /_signin {
+        internal;
+        # A request with an API token needs no sign-in: tapeshelf checks the token.
+        if ($http_authorization ~ "^Bearer ts_") { return 204; }
+
+        proxy_pass              $signin;
+        proxy_pass_request_body off;
+        proxy_set_header        Content-Length "";
+        proxy_set_header        X-Original-Method $request_method;
+        proxy_set_header        X-Original-URL https://$http_host$request_uri;
+    }
+}
+```
+
+**Traefik** 3, as a file for its file provider. `https` is the name of the entry point:
+
+```yaml
+http:
+  routers:
+    tapeshelf:
+      rule: Host(`tapes.example.org`)
+      entryPoints: [https]
+      middlewares: [signin]
+      service: tapeshelf
+      tls: {}
+    # A request with an API token needs no sign-in: tapeshelf checks the token.
+    tapeshelf-token:
+      rule: Host(`tapes.example.org`) && HeaderRegexp(`Authorization`, `^Bearer ts_`)
+      entryPoints: [https]
+      middlewares: [no-user]
+      service: tapeshelf
+      tls: {}
+  middlewares:
+    signin:
+      forwardAuth:
+        address: http://authelia:9091/api/authz/forward-auth
+        authResponseHeaders: [Remote-User]   # also replaces one that a visitor sends
+    no-user:
+      headers:
+        customRequestHeaders:
+          Remote-User: ""
+  services:
+    tapeshelf:
+      loadBalancer:
+        servers:
+          - url: http://tapeshelf:8420
+```
+
+### 4. Check it
+
+Start the proxy first, then tapeshelf. Open `https://tapes.example.org/settings/access`. You should come to the sign-in page, and after the sign-in the page should say "You're signed in as" with your name.
+
+Then see that nobody can choose a name. From another computer:
+
+```bash
+curl -i -H 'Remote-User: mallory' https://tapes.example.org/api/v1/me
+```
+
+You should get `302` and the address of the sign-in page. If you see `"user":"mallory"`, stop the proxy: it passes on what visitors send.
+
+### A proxy that is not in the same Docker network
+
+| The proxy runs | `ports` of tapeshelf | `TAPESHELF_TRUSTED_PROXY` |
+| --- | --- | --- |
+| on another computer | `"8420:8420"` | the address of that computer |
+| on the NAS, without a Docker network | `"127.0.0.1:8420:8420"`, so that only the NAS itself can connect | the gateway of the network of tapeshelf |
+
+For the second row, the gateway must not change, so give tapeshelf a network with fixed numbers. Every program on the NAS can then choose a name, because it connects from the same address as the proxy.
+
+```yaml
+services:
+  tapeshelf:
+    networks: [own]
+
+networks:
+  own:
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24
+          gateway: 172.20.0.1
+```
+
+If you are not sure about the address, try one. When tapeshelf refuses the proxy, the log says from where it came: `172.20.0.1 is not the trusted proxy`.
+
+### What every proxy has to do
+
+Open pages get their updates through one long answer, `/events`, and scripts through `/api/v1/events`.
+
+- **Pass it on at once.** A proxy that collects an answer first holds it back for ever. tapeshelf asks for this with the header `X-Accel-Buffering: no`, which nginx follows, unless `proxy_ignore_headers` names it. In Traefik, do not use the middleware `buffering`.
+- **Leave it open for at least 60 seconds without data.** tapeshelf sends something every 25 seconds. In nginx this is `proxy_read_timeout`, and its default is enough. Traefik needs nothing.
+- **Use HTTP/2 to the browser**, as in the examples. With HTTP/1.1, a browser opens only six connections to one name, and each visible window with tapeshelf keeps one. More windows than that do not load.
+- **Pass on the header `Host`.** Otherwise the buttons can be refused, because a click seems to come from another website.
+
+Compression does no harm: nginx with `gzip` and Traefik with `compress` pass on each update at once.
+
+**When the sign-in expires**, a page that is open goes on getting updates, because the proxy checks the sign-in only when the stream begins. With the next button, the page notices it: the button does nothing, and the page says that it may be out of date. The same happens when the stream ends, for example after a restart of tapeshelf or when you come back to a hidden tab. The page keeps its content, and goes on by itself when you have signed in again in any tab.
+
+### If you have locked yourself out
+
+Variables win over everything that was set in the user interface. Set `TAPESHELF_PROXY_ONLY: "false"` in `compose.yml`, keep `ports`, run `docker compose up -d`, and open tapeshelf at the address of the NAS. Put it back to `"true"` when the proxy works.
+
+## Tokens for scripts
+
+A script uses the API with a token. Create one in Settings › Access & API. tapeshelf shows the secret once. Send it with every request:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://nas:8420/api/v1/me
+```
+
+You should see the name of the token and its scopes. [api.md](api.md) describes the API.
+
+Each scope includes those above it. Give a script the smallest one that is enough.
+
+| Scope | What a program with this token can do |
+| --- | --- |
+| `read` | see everything except the tokens: also the names of all your files, and the address of your ntfy topic. Whoever knows it can read and send messages there, unless the server asks for a token |
+| `queue` | also start scans and jobs, eject tapes and answer problems |
+| `manage` | also change collections, places, trips, labels and the plan, and **run commands in the container**; see below |
+| `admin` | everything: also change the settings and the sign-in, create tokens, recover the catalog and test a drive |
+
+**`manage` can run commands.** A snapshot collection can have a command that runs before each snapshot, its `pre_command`, for example to dump a database. Whoever may change collections may set it. The command runs as root in the container, with everything that the next section lists. So give `manage` only to programs that you would also let run commands on the NAS. tapeshelf makes no snapshots yet, so today it stores the command and does not run it.
+
+A token works without the sign-in of the proxy, from everywhere. Revoke it in the same place.
+
+## What the container may do
+
+The container runs as root, with fewer rights than root on the NAS. Still, treat it as a part of the NAS: whoever can run commands in it can do much harm.
+
+| It may | Why |
+| --- | --- |
+| mount file systems (`SYS_ADMIN`, and no AppArmor profile) | a tape is mounted with LTFS |
+| read every file in the folders that you give it, whoever owns it (`DAC_OVERRIDE`) | to archive them. `:ro` keeps tapeshelf from changing them, but not somebody who runs commands in the container, because mounting is allowed |
+| open all tape drives and **all SCSI generic devices**, `/dev/sg*` | LTFS reaches the drive through such a device. Every SATA, SAS and USB disk of the NAS has one too, and through it a program can read and write the whole disk |
+
+Docker cannot tell the `sg` device of a drive from that of a disk: the rule `c 21:* rmw` is for all of them. **It is only tapeshelf itself that leaves the disks alone.** It opens a device only if the kernel says at that moment that it is a tape drive. The rules do keep the container from the disks under their normal names, such as `/dev/sda`.
+
+To close this gap, give the container one drive instead of all: delete `/dev:/dev` and both lines under `device_cgroup_rules`, add `/dev/sg3:/dev/sg3` under `devices`, and set `TAPESHELF_DRIVE_DEVICE: /dev/sg3`. Then you have to change the file whenever the drive gets another name, which can happen at every start of the NAS. Check it each time: the name can belong to a disk then. Docker does not start the container while the device is missing.
+
+## All variables
+
+None of them is needed. Put them under `environment` in `compose.yml`, and run `docker compose up -d`. A value from here wins over the one in the user interface, which shows it as locked.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TZ` | UTC | your time zone, such as `Europe/Berlin`: for the nightly scan and backup, the quiet hours and all times that tapeshelf shows |
+| `TAPESHELF_NTFY_URL` | none | ntfy topic, e.g. `https://ntfy.sh/ts-7f3a`; without a user, a password or parameters |
+| `TAPESHELF_NTFY_TOKEN_FILE` | none | file with the access token of an ntfy server that needs one |
+| `TAPESHELF_SMTP_URL` | none | mail server, e.g. `smtps://me@smtp.example.org:465`; without a password |
+| `TAPESHELF_SMTP_PASSWORD_FILE` | none | file with the SMTP password |
+| `TAPESHELF_MAIL_TO` | none | one email address |
+| `TAPESHELF_NOTIFY_URLS` | none | extra shoutrrr URLs, separated by commas |
+| `TAPESHELF_NOTIFY_URLS_FILE` | none | file with the extra shoutrrr URLs, for those that contain a token; not together with `TAPESHELF_NOTIFY_URLS` |
+| `TAPESHELF_QUIET_FROM` | `23:00` | when the quiet hours begin. Tape changes wait for their end, and problems are sent anyway |
+| `TAPESHELF_QUIET_TO` | `07:00` | when they end. The same time twice means no quiet hours |
+| `TAPESHELF_WEEKLY_SUMMARY` | `true` | send the weekly summary |
+| `TAPESHELF_TRUSTED_PROXY` | none | address of the reverse proxy, e.g. `172.20.0.5`, or a network in which nobody else is. Everything that connects from there may name any user; see "Sign-in through a reverse proxy" |
+| `TAPESHELF_USER_HEADER` | `Remote-User` | header in which the proxy names the user |
+| `TAPESHELF_PROXY_ONLY` | `true` | refuse requests that bypass the proxy and have no token. The default has no effect without a trusted proxy; setting it to `true` without one stops start-up |
+| `TAPESHELF_TAPE_PREFIX` | `T` | start of tape numbers: 1 or 2 capital letters |
+| `TAPESHELF_TAPE_DIGITS` | `3` | digits in tape numbers: 3 or 4 |
+| `TAPESHELF_COPY_SCHEME` | `plus_100` | numbers of copies: `plus_100` or `next_free` |
+| `TAPESHELF_BACKUP_DIR` | `/storage/backup/tapeshelf` | folder for the nightly catalog backup, which must exist and be writable; the default is inside `TAPESHELF_STORAGE_DIR` |
+| `TAPESHELF_BACKUP_KEEP` | `30` | how many catalog backups to keep, up to 365 |
+| `TAPESHELF_KEEP_OWNER` | `true` | keep owner and permissions in the catalog |
+| `TAPESHELF_KEEP_MIME` | `true` | keep the type from contents in the catalog |
+| `TAPESHELF_KEEP_XATTRS` | `false` | keep extended attributes in the catalog |
+| `TAPESHELF_CHECK_EVERY_MONTHS` | `12` | how often every tape is read back, up to 120 months |
+| `TAPESHELF_SCAN_AT` | `03:00` | when the storage folder is scanned every day, in the time zone of the variable `TZ`; `off` means only with "Scan now". The catalog is backed up at 04:00, so choose another time |
+| `TAPESHELF_BUFFER_MB` | `2000` | memory for data that waits for a tape, in MB for each drive, 64 to 64000. It is taken only while tapeshelf writes. With less free memory, half of what is free is used |
+| `TAPESHELF_STAGE_BELOW_MB_S` | `47` | sources that read more slowly than this, in MB/s, are copied to the staging folder before they are written; `0` switches that off |
+| `TAPESHELF_SYNC_EVERY_GB` | `10` | after how much the tape gets an index with what was written, in GB, up to 1000. A power cut costs at most that much. A whole tape always gets between 20 and 100 of them, so on LTO-5 it is never less than 14 GB |
+| `TAPESHELF_DATA_DIR` | `/data` | the catalog and the previews; the directory must exist |
+| `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
+| `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |
+| `TAPESHELF_PREVIEW_WORKERS` | `2` | how many previews of photos are made at the same time, 1 to 16; see "Photos and previews" in [product.md](product.md). The default is provisional until measurements on a NAS |
+| `TAPESHELF_LISTEN` | `:8420` | address of the web server |
+| `TAPESHELF_BASE_URL` | none | address under which you open tapeshelf, for the QR codes on labels, e.g. `https://tapes.example.org` |
+| `TAPESHELF_HOSTS` | none | names under which tapeshelf is opened without sign-in, separated by commas, e.g. `nas.example.org`. IP addresses, names without a dot and private endings such as `.lan` and `.local` always work |
+| `TAPESHELF_DRIVE_DEVICE` | none | `auto` for every tape drive of the computer, or one drive, as a SCSI generic device such as `/dev/sg1` or a link to it; see step 7. Without it, no real drive is touched. Not used together with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. Until the runs with a real drive are done, use it only with tapes that may be lost |
+| `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
+| `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |
+| `TAPESHELF_DEMO` | `false` | serves sample data in place of everything that is real; see "Demo mode" in [product.md](product.md) |
+| `SSL_CERT_DIR` | none | folder in the container with the certificate of your own authority, as a PEM file, if your mail or ntfy server has one. The public authorities still work |
+
+- An empty variable counts as unset. Write numbers, times and `true` in quotation marks, such as `"30"`.
+- tapeshelf does not start with a `TAPESHELF_*` variable that it does not know, or with a wrong value. The log lists every problem, and never shows a value.
+- Leave `TAPESHELF_DATA_DIR`, `TAPESHELF_STORAGE_DIR`, `TAPESHELF_STAGING_DIR` and `TAPESHELF_LISTEN` alone in the container. Change the left side of `volumes` and `ports` instead.
+
+## Where your data is
+
+| What | Where | If it is lost |
+| --- | --- | --- |
+| the catalog, with the settings, the collections and the history | `catalog.db` in `/srv/tapeshelf/data`. While tapeshelf runs, `catalog.db-wal` and `catalog.db-shm` belong to it | restore a backup, see below |
+| what a drive needs while it is in use | the folder `ltfs` there | nothing |
+| the backups of the catalog | the folder of step 6, 30 files | the next night makes a new one |
+| copies of tapes that are under way | `/srv/tapeshelf/staging` | the copy has to begin again |
+| `compose.yml` and `secrets` | `/srv/tapeshelf` | write them again, so keep a copy |
+| your files | where they were. tapeshelf reads them only | |
+
+Never copy `catalog.db` while tapeshelf runs: the copy can be damaged. Use the backups, or stop tapeshelf first.
+
+## Restore the catalog from a backup
+
+You need this when the disk with `data` is broken, when tapeshelf says that the database is damaged, or to move to another NAS. On a new NAS, do steps 1 to 4 and step 6 first, without starting tapeshelf.
+
+**What you lose:** everything since the backup. tapeshelf makes one every night, and one after each tape that it has finished. If a tape was written later, the catalog does not know it, and would give its number to the next tape. Do not write any tape then before that is repaired; nothing can read a tape back into the catalog yet.
+
+1. Choose the backup. The time in its name is in UTC. The part before it, such as `3f9a1c02`, is the number of the installation. If there are several, some backups are from another tapeshelf, or from one that was started with an empty `data`.
+
+   ```bash
+   sudo ls /mnt/nas/backup/tapeshelf
+   ```
+
+2. Stop tapeshelf, and move the old catalog away. All three files have to go: with an old `catalog.db-wal` beside it, the restored catalog would be damaged.
+
+   ```bash
+   cd /srv/tapeshelf
+   docker compose down
+   sudo mkdir data/old
+   sudo sh -c 'mv data/catalog.db* data/old/'
+   ```
+
+   If there is no old catalog, the last command says so. That is fine.
+
+3. Unpack the backup. `zstd` is a package of every Linux. If your NAS does not have it, unpack the file on another computer, and copy the result to the NAS.
+
+   ```bash
+   sudo zstd -d /mnt/nas/backup/tapeshelf/tapeshelf-catalog-3f9a1c02-20261219T030000Z.db.zst \
+     -o data/catalog.db
+   ```
+
+   It says how many bytes it has written.
+
+4. Start tapeshelf, and look at the log:
+
+   ```bash
+   docker compose up -d
+   docker compose logs
+   ```
+
+   It should say `listening`, and Collections should show your collections.
+
+5. Create new API tokens. They are not in a backup, so that one that you have revoked does not come back.
+
+6. When everything is right, delete the old files: `sudo rm -r data/old`.
+
+## Upgrade, and go back
+
+A new version changes the database when it starts for the first time. It does all of it or nothing, so a start that is interrupted does no harm. An older version does not open the database afterwards. So make a copy first:
+
+```bash
+cd /srv/tapeshelf
+docker compose down
+sudo cp data/catalog.db data/catalog-before.db
+docker tag tapeshelf/tapeshelf tapeshelf/tapeshelf:before
+```
+
+`docker compose down` must not leave a `data/catalog.db-wal` behind. If it does, tapeshelf was killed: start it once more, and stop it again.
+
+Build the image from the new source as in step 2, then:
+
+```bash
+docker compose up -d
+docker compose logs
+```
+
+The log should have the new version and `listening`. If tapeshelf does not start, the log says why, and the database is as it was.
+
+**To go back**, take the old image and the copy:
+
+```bash
+docker compose down
+docker tag tapeshelf/tapeshelf:before tapeshelf/tapeshelf
+sudo rm -f data/catalog.db data/catalog.db-wal data/catalog.db-shm
+sudo cp data/catalog-before.db data/catalog.db
+docker compose up -d
+```
+
+What has happened since the upgrade is lost, as with a backup. If you only take the old image, tapeshelf does not start, and says `the database was written by a newer version of tapeshelf`.
+
+Delete the copy and the old image when you are content with the new version:
+
+```bash
+sudo rm data/catalog-before.db
+docker image rm tapeshelf/tapeshelf:before
+```
+
+## Stop tapeshelf
+
+```bash
+docker compose down
+```
+
+This keeps all data. When a tape is in use, it can take minutes, because LTFS still writes the index to the tape. `stop_grace_period` gives it 10 minutes. Do not use `docker kill`, and do not switch off the NAS before it has ended.
+
+**If it hangs because a network share is gone:** a program that is waiting for a share cannot be stopped by anybody, until the share answers again. Bring the server of the share back. If that is not possible, let the NAS give up the share with `sudo umount -f -l /mnt/nas/photos`, and stop tapeshelf again.
+
+A share that was mounted on the NAS after tapeshelf had started is not in the container. Run `docker compose restart`. To do without it, give the container the folder above the shares, such as `/mnt/nas:/storage:ro,rslave`.
+
+To remove everything, run `docker compose down`, then `docker image rm tapeshelf/tapeshelf`, and delete `/srv/tapeshelf`. Tapes stay readable without tapeshelf: [tape-format.md](tape-format.md) says how.
+
+## If something does not work
+
+| What you see | What to do |
+| --- | --- |
+| `No such image: tapeshelf/tapeshelf:latest` | The image is not built yet, or has another name. Do step 2. |
+| the container starts again and again | `docker compose logs --tail 20` says why. Most often it is a wrong variable. |
+| `TAPESHELF_… is not a variable that tapeshelf knows` | It is misspelt, or from another version. "All variables" has the right names. |
+| `the data directory must be on a local disk` | `data` is on a network share. Move it. |
+| `address already in use` or `port is already allocated` | Another program has the port. Change the first number of `8420:8420`. |
+| `tapeshelf does not know the name "nas.example.org"` | Without sign-in, tapeshelf opens only under its IP address and under names that no website can have. Add the name to `TAPESHELF_HOSTS`. |
+| `Sign in through the reverse proxy, or send an API token` | You are past the proxy, or the proxy has another address than `TAPESHELF_TRUSTED_PROXY`. The log has the address. |
+| `The reverse proxy did not say who is signed in` | The proxy does not send `Remote-User`, or sends another header. `TAPESHELF_USER_HEADER` names it. |
+| the page says that it may be out of date, and a reload does not help | The proxy holds back `/events`. See "What every proxy has to do". |
+| no drive is found | Is `TAPESHELF_DRIVE_DEVICE: auto` there? The log then says what is wrong with each drive. Does step 1 show the drive on the NAS? |
+| `add "c 21:* rmw" to device_cgroup_rules` | The container may not open the drive. Compare your file with step 7. |
+
+## What was tried
+
+On 2026-12-19, the commands of this page were run in their order on a fresh Linux system with Docker 29, with empty folders. The catalog was destroyed and restored, and tapeshelf was upgraded and put back. The rules for the proxies were checked with curl and with Chrome. Not tried:
+
+| What | Why |
+| --- | --- |
+| everything with a tape drive: step 7, and the commands with `sg` in step 1 | no drive. It was only tried that the container starts with these lines, and says that there is no drive |
+| an x86-64 processor | the image for x86-64 ran on an ARM computer, which translates it |
+| the product of a NAS maker, such as the Linux of Synology, QNAP or TrueNAS | we had none |
+| network shares, also one whose server is gone | we had only local folders. What is said about a share that hangs comes from how Linux works |
+| sending the image with `ssh` | it was passed on without `ssh`, from one Docker to another |
+| step 8 with a real mail server | it was only tried that tapeshelf reads the password and looks for the server |
+| Authentik and oauth2-proxy | only Authelia 4.39 was tried, with nginx 1.29, Traefik 3.8 and a certificate of our own |

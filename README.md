@@ -2,17 +2,32 @@
 
 A self-hosted manager for a home LTO tape archive. One Docker container on your NAS decides what goes on which tape, writes and verifies LTFS tapes, keeps a catalog of every file ever archived, tracks where each copy physically is, and restores files.
 
-The design and the plan are finished. The application is at its start: it runs, answers `/healthz` and shows the sidebar and the setup wizard around empty pages.
+The design and the plan are finished, and the application is being built. It cannot archive anything yet, and it has never used a real tape drive.
+
+**[Install tapeshelf](docs/install.md)** on a NAS, step by step.
+
+To look at it, or to work on it:
 
 ```bash
 make run                               # needs Go 1.26+; serves http://localhost:8420
 docker compose -f compose.dev.yml up   # the same in a container, without LTFS
 make image                             # the production image, with LTFS and the media tools
+TAPESHELF_DEMO=1 make run              # every finished page with sample data
 ```
+
+## What works today
+
+As of 2026-12-19:
+
+| | |
+| --- | --- |
+| works | the container, the setup up to the plan, the nightly scan and what it finds, collections, the plan for the first tapes, previews of photos, looking through the files in the catalog, the nightly backup of the catalog, settings, the sign-in through a reverse proxy, tokens and the API for all this |
+| works with a simulated drive, and was never tried with a real one | finding a drive, its state and its health, and the test that writes 2 GB to a blank tape |
+| is not built yet | starting to write a collection to tapes (the part that writes and reads back exists, but nothing starts it yet), second copies, yearly checks, restoring files, snapshots, the page with photos, and reading the catalog back from tapes. Notifications: only the test message is sent. The pages Overview, Tapes, First tape and Settings › Drives are empty, except in demo mode |
 
 ## Runtime requirements
 
-`compose.yml` is an example of how to run the production image on a NAS. It contains everything below that Docker can set.
+`compose.yml` is an example of how to run the production image on a NAS. It contains everything below that Docker can set. [docs/install.md](docs/install.md) has the steps.
 
 | The host needs | Why |
 | --- | --- |
@@ -24,10 +39,10 @@ make image                             # the production image, with LTFS and the
 | --- | --- |
 | `/dev/fuse` and the capability `SYS_ADMIN` | mounting a tape |
 | `apparmor:unconfined` | Docker's AppArmor profile forbids mounts, also with `SYS_ADMIN`. The option does nothing on a host without AppArmor. |
-| `/dev` as a volume, with the rules `c 9:* rmw` and `c 21:* rmw` | tape drives, also one that is connected later. The rules keep the disks of the host out of reach. |
+| `/dev` as a volume, with the rules `c 9:* rmw` and `c 21:* rmw` | tape drives, also one that is connected later. The rules keep the container from the disks of the host under their normal names, but not from their `/dev/sg*`; see "What the container may do" in `docs/install.md` |
 | root as the user, with `DAC_OVERRIDE`, `CHOWN` and `FOWNER` | Docker gives capabilities only to root. The files to archive have any owner, and restored files get theirs back. |
 | a `stop_grace_period` of minutes | LTFS writes its index to the tape when it stops; being killed at that moment costs a long check of the tape |
-| `/data`, `/staging` and folders under `/storage` | see `docs/product.md` |
+| `/data`, `/staging` and folders under `/storage` | see `docs/install.md` |
 
 The image contains LTFS 2.4.9.0, built from its source without changes, and the packages `ffmpeg`, `libimage-exiftool-perl` and `libvips-tools` from Debian. The licence texts are in `/usr/local/share/doc/ltfs` and `/usr/share/doc/<package>/copyright` in the image. `tapeshelf version` prints the versions. `docs/dependencies.md` lists everything that tapeshelf uses from others.
 
@@ -38,6 +53,7 @@ The image contains LTFS 2.4.9.0, built from its source without changes, and the 
 | `CLAUDE.md` | context for Claude Code |
 | `AGENTS.md` | package map, commands, conventions and forbidden list for coding agents |
 | `cmd/`, `internal/` | the application |
+| `docs/install.md` | how to install, protect, back up and upgrade it; all variables |
 | `docs/product.md` | product spec and decisions |
 | `docs/implementation-plan.md` | stack, architecture, repo layout, conventions, risks |
 | `docs/api.md` | `/api/v1` specification |

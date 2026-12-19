@@ -189,19 +189,22 @@
             <p class="small">
               With a single&#32;
               <code>/dev/nst0</code>
-              &#32;line in compose.yml the container sees only that drive. Pass on all tape devices instead, and tapeshelf notices a new or swapped drive by itself.
+              &#32;line in compose.yml the container sees only that drive. Pass on all tape devices instead and set TAPESHELF_DRIVE_DEVICE to auto. Then tapeshelf notices a new or swapped drive by itself.
             </p>
             <div class="settings-copy">
               <pre class="code">    volumes:
       - /dev:/dev
     device_cgroup_rules:
       - &#34;c 9:* rmw&#34;     # st / nst tape devices
-      - &#34;c 21:* rmw&#34;    # sg, for LTFS and drive logs</pre>
+      - &#34;c 21:* rmw&#34;    # sg, for LTFS and drive logs
+    environment:
+      TAPESHELF_DRIVE_DEVICE: auto</pre>
               <div class="row">
                 <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
                 <span class="hint" role="status"></span>
               </div>
             </div>
+            <p class="small">tapeshelf has never used a real tape drive. Until somebody has tried that, use only tapes that may be lost.</p>
             <p class="hint">Drives are matched by serial number, so it does not matter when a drive gets another device name after a reboot.</p>
           </div>
         </div>

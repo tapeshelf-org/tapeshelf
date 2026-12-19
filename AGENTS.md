@@ -46,7 +46,7 @@ make image                             # the production image, with LTFS; compos
 ```
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
-- `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. That turns on the component catalogue at http://localhost:8420/dev/ui and the simulated drive at http://localhost:8420/dev/drive. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
+- `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. That turns on the component catalogue at http://localhost:8420/dev/ui and the simulated drive at http://localhost:8420/dev/drive. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/install.md`, "All variables", lists all variables.
 - `TAPESHELF_DEMO=1 make run` serves the screens with the sample data of the mockups and touches nothing real. `docs/product.md`, "Demo mode", describes the three scenarios.
 - `make run` has no sign-in and warns about it. To try tokens, create one: `curl -d '{"name":"test","scopes":["read"]}' localhost:8420/api/v1/tokens`, then send `-H "Authorization: Bearer ts_…"`.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
@@ -262,7 +262,7 @@ A setting gets its value from the environment, else from the user interface, els
 
 1. Add a `config.Setting[T]` with a JSON name to its group in `internal/config/settings.go`.
 2. Declare it in `settingsFields` in `internal/config/fields.go`: name, variable, default and check in one line. Use `processFields` and a field of `Config` for something that the UI must not change, and `devFields` if only tools for developers need it.
-3. Add a line to `settingCases` and a malformed value in `internal/config/config_test.go`, and the variable to the table in `docs/product.md`. Tests fail when one of these is missing.
+3. Add a line to `settingCases` and a malformed value in `internal/config/config_test.go`, and the variable to the table in `docs/install.md` and, as a comment, to `compose.yml`. Tests fail when one of these is missing.
 4. Add it to the schemas `Settings` and `SettingsChange` in `internal/api/openapi.yaml`, with the limits of its check, to `TestGetSettings` in `internal/api`, and to the struct in `docs/api.md`. The handlers need no change. Tests fail without the schemas.
 
 Rules:
@@ -1146,7 +1146,7 @@ An update from the server, in the event stream. Only `internal/web/sse` writes t
 - **A page whose form is its address**, as Find and restore: `<form hx-get hx-trigger="submit, change, input changed delay:400ms from:#…" hx-sync="replace" hx-replace-url="true">`. A new request gives up the one before it, so answers never come in the wrong order, and typing leaves nothing in the history. For a step that the button Back should undo, the handler answers with `HX-Push-Url: true`. After Back, `app.js` loads the page again instead of the copy that htmx would put in.
 - `app.js` has our own JavaScript, and `photogrid.js` the grid of photos. `app.js` is small on purpose; there is no build step.
 - Never name a field `form`, `action`, `method` or like another property of a form. It hides the property, htmx then does not find the form, and the button does nothing.
-- `settings.Copyable` shows an example for compose.yml with a button that copies it. It works without HTTPS too, where browsers have no `navigator.clipboard`.
+- `settings.Copyable` shows an example for compose.yml with a button that copies it. All of these examples are in `internal/web/copy/compose.go`, and `docs/install.md` and `compose.yml` have the same lines; `TestComposeExamples` compares them. The part of `compose.yml` in an example is valid by itself, which `make test-image` checks with Docker. It works without HTTPS too, where browsers have no `navigator.clipboard`.
 
 Habits of htmx 2 that are wrong now:
 
@@ -1230,7 +1230,7 @@ A page has one stream. `<body>` opens it, with the fragments of the page in its 
 4. Every other message has the `id:` of the last event in it and no `event:`. Its data are `<hx-partial>`, rendered from the state **now**.
 5. The stream ends when the subscriber falls behind, when the client takes nothing for 4 seconds while the connection is full, and when the server stops. The context of the server tells it the last, so the order in which things stop does not matter.
 6. Every 25 seconds it sends `event: heartbeat` again and calls `app.StillAllowed`; see "Access". It is an event and not a comment, because htmx and `EventSource` hide comments from the page. Both events have the data `{}`, because `EventSource` also hides an event without data.
-7. The headers ask a proxy not to keep the answer (`no-store`), not to compress it (`no-transform`) and not to collect it (`X-Accel-Buffering: no`). `docs/product.md`, "Reverse proxy", says what the owner must do.
+7. The headers ask a proxy not to keep the answer (`no-store`), not to compress it (`no-transform`) and not to collect it (`X-Accel-Buffering: no`). `docs/install.md`, "Sign-in through a reverse proxy", says what the owner must do.
 
 htmx connects again after about 0.5, 1, 2, 4 and 8 seconds and then every 10, each up to 30% more or less, and starts from the beginning after a success. A hidden tab closes its stream, and catches up when it is visible again. If the very first connection fails, htmx gives up; `hx-trigger="load, every 5s"` on `<body>` is for that. `app.js` adds what htmx does not know:
 

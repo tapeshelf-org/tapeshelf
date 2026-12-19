@@ -40,7 +40,7 @@ func SettingsFieldName(label string) string { return "“" + label + "”" }
 // Drives.
 const (
 	SettingsDrivesNone    = "No drive is connected"
-	SettingsDrivesHow     = "Connect a drive, or switch it on. It appears here within a few seconds. If it does not, tapeshelf may not see the tape devices: the box below has what compose.yml needs."
+	SettingsDrivesHow     = "Connect a drive, or switch it on. With TAPESHELF_DRIVE_DEVICE: auto in compose.yml, it appears here within a few seconds. If it does not, tapeshelf may not see the tape devices: the box below has what compose.yml needs."
 	SettingsDrivesStaging = "copies of tapes go through the staging folder"
 	SettingsDrivesDirect  = "tape copies go straight from one to the other, no staging folder needed"
 	SettingsDrivesNewOne  = "a new drive waits for your decision"
@@ -161,20 +161,17 @@ func SettingsTapesLimit(drive, tapes, last string) string {
 	return "An " + drive + " drive does not read " + tapes + " tapes. Before you ever move past " + last + ", they need to be copied."
 }
 
-// New drives without a restart. SettingsHotplugCompose is the part of compose.yml in
-// docs/product.md, "Notifications"; a test compares it with compose.yml.
+// New drives without a restart.
 const (
 	SettingsHotplug       = "New drives without a restart"
 	SettingsHotplugWith   = "With a single "
-	SettingsHotplugLine   = " line in compose.yml the container sees only that drive. Pass on all tape devices instead, and tapeshelf notices a new or swapped drive by itself."
-	SettingsHotplugDevice = "/dev/nst0" // for a drive that has no device now
+	SettingsHotplugLine   = " line in compose.yml the container sees only that drive. Pass on all tape devices instead and set TAPESHELF_DRIVE_DEVICE to auto. Then tapeshelf notices a new or swapped drive by itself."
+	SettingsHotplugDevice = "/dev/sg1" // for a drive that has no device now
 	SettingsHotplugSerial = "Drives are matched by serial number, so it does not matter when a drive gets another device name after a reboot."
 
-	SettingsHotplugCompose = `    volumes:
-      - /dev:/dev
-    device_cgroup_rules:
-      - "c 9:* rmw"     # st / nst tape devices
-      - "c 21:* rmw"    # sg, for LTFS and drive logs`
+	// DriveUntried goes wherever a page says how to connect a real drive. Delete it after
+	// the runs of docs/hardware-runs.md.
+	DriveUntried = "tapeshelf has never used a real tape drive. Until somebody has tried that, use only tapes that may be lost."
 )
 
 // Notifications.
@@ -206,7 +203,7 @@ const (
 	SettingsNotifyTestNote = "A test goes to what is saved, so save a change first."
 
 	SettingsNotifyVariables    = "All notification variables"
-	SettingsNotifyVariablesWin = "A variable always wins over this page and shows a lock here. Tokens and passwords are only ever given as files, such as Docker secrets."
+	SettingsNotifyVariablesWin = "A variable always wins over this page and shows a lock here. Tokens and passwords are only ever given as files, such as Docker secrets; docs/install.md shows how."
 
 	SettingsNotifyWhat      = "What to send"
 	SettingsNotifyWhen      = "When"
@@ -219,19 +216,6 @@ const (
 	SettingsNotifyQuietMorning = "Tape changes wait for the morning; problems are sent anyway."
 	SettingsNotifyQuietNone    = "The same time twice means no quiet hours."
 )
-
-// SettingsNotifyCompose are all variables about notifications, with made-up values. A test
-// compares the names with those that the application knows.
-const SettingsNotifyCompose = `environment:
-  TAPESHELF_NTFY_URL: https://ntfy.sh/my-topic
-  TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy_token    # self-hosted ntfy with auth
-  TAPESHELF_SMTP_URL: smtps://me@smtp.example.org:465
-  TAPESHELF_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
-  TAPESHELF_MAIL_TO: you@example.org
-  TAPESHELF_NOTIFY_URLS_FILE: /run/secrets/notify_urls  # gotify:// and others
-  TAPESHELF_QUIET_FROM: "23:00"
-  TAPESHELF_QUIET_TO: "07:00"
-  TAPESHELF_WEEKLY_SUMMARY: "true"`
 
 // SettingsNotifyResult is what became of a test.
 func SettingsNotifyResult(ok bool, at, detail string) string {
@@ -309,7 +293,7 @@ const (
 	SettingsProxyTokens     = "API tokens skip the proxy, for scripts on your network."
 
 	SettingsSignInHow    = "How to turn the sign-in on"
-	SettingsSignInStep1  = "Set up the proxy so that it lets only those through who have signed in, and puts their name into the header."
+	SettingsSignInStep1  = "Set up the proxy so that it lets only those through who have signed in, and puts their name into the header. docs/install.md has examples for nginx and Traefik."
 	SettingsSignInStep2  = "Enter the address of the proxy here, take the tick out, and save."
 	SettingsSignInStep3  = "Open tapeshelf through the proxy. This page then says as whom you are signed in."
 	SettingsSignInStep4  = "Set the tick there, and save. From now on there is no way past the proxy, except with an API token."
@@ -322,13 +306,6 @@ const (
 	SettingsSecondLibraryGive  = ". Give it a different tape number prefix in "
 	SettingsSecondLibraryShare = ", so tapes from the two libraries never share a number."
 )
-
-// SettingsAccessCompose are the variables about the sign-in, with a made-up address. A test
-// compares the names with those that the application knows.
-const SettingsAccessCompose = `environment:
-  TAPESHELF_TRUSTED_PROXY: 172.20.0.5    # the proxy, and nothing else
-  TAPESHELF_USER_HEADER: Remote-User
-  TAPESHELF_PROXY_ONLY: "true"`
 
 // SettingsByTokenMay ends SettingsByToken. can is a SettingsTokenCan.
 func SettingsByTokenMay(can string) string { return ". It can: " + can + "." }
@@ -357,7 +334,7 @@ const (
 	SettingsTokenRevoke    = "Revoke"
 	SettingsTokenExample   = "For example, look for new files now:"
 	SettingsTokenVariable  = "Put the secret into the variable TOKEN first. This needs a token that can queue jobs."
-	SettingsTokenProxy     = "The proxy has to let /api/v1 through without its own sign-in. If it does not, use the address of the NAS itself."
+	SettingsTokenProxy     = "The proxy has to let requests with a token through without its own sign-in; docs/install.md shows how. If it does not, use the address of the NAS itself."
 	SettingsTokenNoAddress = "Put the address of your NAS in place of " + SettingsAddressSample + "."
 	SettingsTokenAll       = "Everything that the API can do is described at "
 	SettingsTokenSpec      = "/api/v1/openapi.yaml"
@@ -408,7 +385,7 @@ func SettingsTokenScope(scope string) (name, note string) {
 	case "queue":
 		return "Queue jobs", "Also starts scans and jobs, ejects tapes and answers problems."
 	case "manage":
-		return "Manage collections and tapes", "Also changes collections, places, trips and labels."
+		return "Manage collections and tapes", "Also changes collections, places, trips and labels. A collection can have a command that runs before each snapshot, so this token can run programs in the container."
 	case "admin":
 		return "Everything", "Also changes the settings, creates tokens and recovers the catalog."
 	}

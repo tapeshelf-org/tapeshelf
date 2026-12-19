@@ -98,22 +98,22 @@
                 <summary class="small">All notification variables</summary>
                 <div class="settings-variables">
                   <div class="settings-copy">
-                    <pre class="code">environment:
-  TAPESHELF_NTFY_URL: https://ntfy.sh/my-topic
-  TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy_token    # self-hosted ntfy with auth
-  TAPESHELF_SMTP_URL: smtps://me@smtp.example.org:465
-  TAPESHELF_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
-  TAPESHELF_MAIL_TO: you@example.org
-  TAPESHELF_NOTIFY_URLS_FILE: /run/secrets/notify_urls  # gotify:// and others
-  TAPESHELF_QUIET_FROM: &#34;23:00&#34;
-  TAPESHELF_QUIET_TO: &#34;07:00&#34;
-  TAPESHELF_WEEKLY_SUMMARY: &#34;true&#34;</pre>
+                    <pre class="code">    environment:
+      TAPESHELF_NTFY_URL: https://ntfy.sh/my-topic
+      TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy_token    # self-hosted ntfy with auth
+      TAPESHELF_SMTP_URL: smtps://me@smtp.example.org:465
+      TAPESHELF_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      TAPESHELF_MAIL_TO: you@example.org
+      TAPESHELF_NOTIFY_URLS_FILE: /run/secrets/notify_urls  # gotify:// and others
+      TAPESHELF_QUIET_FROM: &#34;23:00&#34;
+      TAPESHELF_QUIET_TO: &#34;07:00&#34;
+      TAPESHELF_WEEKLY_SUMMARY: &#34;true&#34;</pre>
                     <div class="row">
                       <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
                       <span class="hint" role="status"></span>
                     </div>
                   </div>
-                  <p class="hint">A variable always wins over this page and shows a lock here. Tokens and passwords are only ever given as files, such as Docker secrets.</p>
+                  <p class="hint">A variable always wins over this page and shows a lock here. Tokens and passwords are only ever given as files, such as Docker secrets; docs/install.md shows how.</p>
                 </div>
               </details>
             </div>
