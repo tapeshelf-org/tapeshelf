@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/netip"
 	"slices"
 )
 
@@ -41,8 +42,45 @@ type AccessSettings struct {
 	TrustedProxy Setting[string] `json:"trusted_proxy"`
 	UserHeader   Setting[string] `json:"user_header"`
 	// ProxyOnly refuses requests that neither come from TrustedProxy nor have a
-	// token. It has no meaning while TrustedProxy is empty.
+	// token. The default has no meaning while TrustedProxy is empty, and WithUI
+	// refuses true from any other source then.
 	ProxyOnly Setting[bool] `json:"proxy_only"`
+}
+
+// TrustedNetwork is TrustedProxy as a network, in which one address is a network
+// too. It is the zero Prefix, which contains nothing, when there is no proxy. An
+// IPv4 network in IPv6 form becomes a plain one.
+func (a AccessSettings) TrustedNetwork() netip.Prefix {
+	if address, err := netip.ParseAddr(a.TrustedProxy.Value); err == nil {
+		address = address.Unmap().WithZone("")
+		return netip.PrefixFrom(address, address.BitLen())
+	}
+	network, err := netip.ParsePrefix(a.TrustedProxy.Value)
+	if err != nil {
+		return netip.Prefix{}
+	}
+	const mapped = 96 // bits in front of the IPv4 address
+	if network.Addr().Is4In6() && network.Bits() >= mapped {
+		return netip.PrefixFrom(network.Addr().Unmap(), network.Bits()-mapped)
+	}
+	return network
+}
+
+// check refuses settings with which the owner would believe to be protected, or
+// would be locked out. The single values are valid.
+func (a AccessSettings) check() error {
+	network := a.TrustedNetwork()
+	if network.IsValid() && network.Bits() == 0 {
+		return &InvalidError{"access.trusted_proxy", "must not contain every address, because then everybody could name any user. " +
+			"Set " + a.TrustedProxy.EnvVar + " to the address of the reverse proxy."}
+	}
+	// The default has no meaning without a proxy. A value that somebody has set
+	// must not be ignored.
+	if !network.IsValid() && a.ProxyOnly.Value && a.ProxyOnly.Source != FromDefault {
+		return &InvalidError{"access.proxy_only", "must not be true without a trusted proxy, because then nobody could sign in. " +
+			"Set " + a.TrustedProxy.EnvVar + " too, or remove " + a.ProxyOnly.EnvVar + "."}
+	}
+	return nil
 }
 
 // NotificationSettings say where messages go and when. The credentials are in
@@ -170,7 +208,8 @@ func (c *Config) changeable(name string) (field, error) {
 }
 
 // WithUI returns the settings with the values that CheckUI returned earlier.
-// The environment wins over them. Names that are not settings are ignored.
+// The environment wins over them. Names that are not settings are ignored. It
+// returns an *InvalidError when values do not go together.
 func (c *Config) WithUI(stored map[string]string) (Settings, error) {
 	merged := *c
 	// The caller may change the result, so it must not share memory with c.
@@ -195,6 +234,9 @@ func (c *Config) WithUI(stored map[string]string) (Settings, error) {
 	}
 	if len(problems) > 0 {
 		return Settings{}, errors.Join(problems...)
+	}
+	if err := merged.settings.Access.check(); err != nil {
+		return Settings{}, err
 	}
 	return merged.settings, nil
 }

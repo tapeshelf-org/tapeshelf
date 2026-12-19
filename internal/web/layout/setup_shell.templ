@@ -19,6 +19,13 @@ templ RecoveryShell(title string) {
 	}
 }
 
+// PlainShell is the same frame for a page that belongs to no part of tapeshelf.
+templ PlainShell(title string) {
+	@wizard(title, "", nil) {
+		{ children... }
+	}
+}
+
 templ wizard(title, suffix string, steps []ui.TrailStep) {
 	@document(title) {
 		<body class="setup">

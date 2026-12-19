@@ -47,6 +47,7 @@ make image                             # the production image, with LTFS; compos
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
 - `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. That turns on the component catalogue at http://localhost:8420/dev/ui and the simulated drive at http://localhost:8420/dev/drive. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
+- `make run` has no sign-in and warns about it. To try tokens, create one: `curl -d '{"name":"test","scopes":["read"]}' localhost:8420/api/v1/tokens`, then send `-H "Authorization: Bearer ts_…"`.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - The browser tests start a browser of their own without a window; they never touch one that is open. `CHROME_PATH` names the program if it is not found or if you want another one. Without a browser, `make ci` fails.
@@ -142,10 +143,12 @@ Packages are organised by domain, not by layer. These exist today:
 
 | Path | Contains |
 | --- | --- |
-| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, app, server, signals); the subcommands `version` and `healthcheck`; `routes_test.go` compares the user interface with the API |
+| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, app, server, signals); the subcommands `version` and `healthcheck`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
 | `internal/app` | use cases: the only thing `web` and `api` call. `errors.go` says what the user may know about an error |
 | `internal/app/simulator` | the simulated drive and its tapes for `/dev/drive`: what a person does with the hardware, and the faults |
 | `internal/api` | `/api/v1`: `routes.go` with every endpoint, handlers by area, `openapi.yaml`; `api.go` has what all endpoints share |
+| `internal/access` | who may do what: `gate.go` finds out who sends a request, `access.go` has the scopes and the `Caller`; `accesstest/` lets tests do without a gate. See "Access" |
+| `internal/token` | the API tokens: creating, checking and revoking them |
 | `internal/fault` | the error type for everything that the user can act on, with the codes of the API |
 | `internal/paging` | cursors and pages for long lists |
 | `internal/idempotency` | the answers to requests with an `Idempotency-Key` |
@@ -165,7 +168,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the two shells: the sidebar, and the wizard for setup and recovery |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. So far `placeholder`, and `devdrive` for `/dev/drive` |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. So far `placeholder`, `refused` for a request without access, and `devdrive` for `/dev/drive` |
 | `internal/web/render` | writes pages, fragments and error fragments as responses |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
 | `internal/web/static` | `tokens.css`, `app.css`, the fonts and the icon, embedded in the binary |
@@ -203,9 +206,9 @@ These are planned. Create a package when the task that needs it arrives, with th
 web, api  →  app  →  domains  →  settings  →  store
 ```
 
-- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `tape`, `preview`, `label`, `notify` and `idempotency`.
+- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `tape`, `preview`, `label`, `notify`, `idempotency` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
-- `fault`, `paging` and `requestid` import nothing from the chain, so any package may use them.
+- `access`, `fault`, `paging` and `requestid` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
 - Only `store` touches SQL. Rows from `store/gen` stay in `store`, `settings` and the domains.
 - `cmd/tapeshelf` wires everything together, so it may import any package. Nothing imports it.
@@ -236,6 +239,7 @@ Rules:
 
 - The name is the path in the JSON form and the key in the `settings` table. Do not rename it; the stored values would be lost.
 - A check must accept everything that an earlier version accepted. A stored value that fails its check stops start-up.
+- Settings that only make sense together are compared in `Config.WithUI`, as `AccessSettings.check` does. The start and `settings.Update` then refuse a wrong combination.
 - The error of a check says what is expected and never quotes the value or the error of a parser: the value may be a secret in the wrong place.
 - A secret comes from a `*_FILE` variable (`secretFile`) and goes into `Config.Secrets` as a `config.Secret`, which refuses to be printed or serialised. Never put a revealed secret into a log, an error or the database.
 
@@ -420,7 +424,7 @@ err := s.store.WriteTx(ctx, func(q *gen.Queries) error {
    }
    ```
 
-4. **The route,** a line in `internal/api/routes.go`: `{on: "PATCH /api/v1/collections/{id}", do: a.changeCollection}`.
+4. **The route,** a line in `internal/api/routes.go` with the scope from the tables in `docs/api.md`: `{on: "PATCH /api/v1/collections/{id}", scope: access.Manage, do: a.changeCollection}`. `openapi.yaml` has it as `security: [{ token: [manage] }]`. Tests compare all three.
 5. **Tests** with `newClient(t, …)`: the successful answer, and the errors that this endpoint has of its own. Each call also compares the request and the answer with the contract.
 
 A handler has no other logic than this. It calls exactly one method of `app`, and a test fails otherwise.
@@ -443,17 +447,28 @@ A handler has no other logic than this. It calls exactly one method of `app`, an
 | an error | `return nil, err`, whatever it is |
 
 - Convert every time with `.UTC()`.
-- The route of an action with a dry run has a second handler: `{on: …, do: a.archive, dryRun: a.planArchive}`. Without one, `?dry_run=true` is refused.
-- Nothing is needed for `Idempotency-Key`, request ids, the log and the size limit. `api.go` does it for all.
+- The route of an action with a dry run has a second handler: `{on: …, scope: …, do: a.archive, dryRun: a.planArchive}`. Without one, `?dry_run=true` is refused.
+- Nothing is needed for the check of the scope, `Idempotency-Key`, request ids, the log and the size limit. `api.go` does it for all.
 
 ### Buttons and endpoints
 
-Every action of the user interface, which is a route with any method except GET, has a twin in the API with the same method and path, and both call the same method of `app`. `cmd/tapeshelf/routes_test.go` checks it. The exceptions are in the variable `accepted` there, each with its reason:
+Every action of the user interface, which is a route with any method except GET, has a twin in the API with the same method, path and scope, and both call the same method of `app`. `cmd/tapeshelf/routes_test.go` checks it. The exceptions are in the variable `accepted` there, each with its reason:
 
 - `onlyHTML`: a button that scripts do not need.
 - `onlyAPI`: an endpoint without a button, also when its screen is not built yet. The test asks you to remove the line when the button arrives.
 
 A handler of an action must be a method of a type, and call `app` through a field with that name, because the test reads the source.
+
+### Access
+
+`docs/api.md`, "Access", says who may do what, and why. A change of the rules needs a change of that table and of `cmd/tapeshelf/access_test.go`, which tries every combination. How it works:
+
+- `access.Gate` looks at every request first. It puts the caller, or the reason why there is none, into the context, and removes the header `Authorization` and the one with the user. Nothing else may read these headers.
+- Every route declares a scope next to its pattern, in `internal/api/routes.go` and `internal/web/routes.go`. It is checked before the handler runs. A route without a scope refuses everybody, and `TestRoutes` fails. `access.None` opens a route to everybody and needs a reason in `accepted` in `cmd/tapeshelf/routes_test.go`.
+- A GET request must never change anything, because the check for requests from other websites lets it pass.
+- `caller, err := access.From(ctx)` returns who sent the request. `caller.Name` is for people, such as in `added_by`; `caller.Key()` is unique. Work that nobody asked for has no caller.
+- A response that stays open, such as an event stream, is checked only when it starts. It must call `app.StillAllowed(ctx)` with every heartbeat and end when that returns an error.
+- `newClient(t, …)` sends requests as the owner; set `c.caller` for another one. Other tests wrap a handler with `accesstest.As(accesstest.Owner, h)`.
 
 ## User interface
 
@@ -470,7 +485,7 @@ Pages are rendered on the server with [templ](https://templ.guide). `make gen` t
 1. In `internal/web/pages/<area>`, add the view model to `vm.go`. It has only strings, ints, bools, URLs and the types of `ui` such as `ui.Tone`, and one field `Shell layout.ShellVM`. The function that builds it calls `format` and `routes`.
 2. Write the template in `page.templ`. Put the page inside `@layout.Shell(vm.Shell) { … }`; a wizard uses `@layout.SetupShell(title, step)` or `@layout.RecoveryShell(title)`. Compose it from the primitives below, and take every word from `web/copy`.
 3. Write the handler in `handler.go`: a method of `Handler` that ends with one call of the renderer (see below).
-4. Register the route in `internal/web/routes.go`, in place of the placeholder. If the URL is new, add a builder to `internal/web/routes/routes.go` and a line to `builders` in `internal/web/routes_test.go`; a test fails without it.
+4. Register the route in `internal/web/routes.go`, in place of the placeholder, with the scope `access.Read`. If the URL is new, add a builder to `internal/web/routes/routes.go` and a line to `builders` in `internal/web/routes_test.go`; a test fails without it.
 5. Add a golden test (see below), and table tests for the function that builds the view model.
 6. Run `make gen` and `make golden-update`. Add a line for the page to `Screens` in `test/browser/screenshots/screens.go`, run `make screenshots`, and compare the page with its mockup in `test/screenshots/index.html`. Both have the same width: 1440 px, or 1280 px for setup and recovery.
 

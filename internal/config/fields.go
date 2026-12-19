@@ -15,6 +15,7 @@ import (
 func (c *Config) processFields() []field {
 	return []field{
 		text("", "TAPESHELF_LISTEN", &c.Listen, ":8420", listenAddress),
+		text("", "TAPESHELF_HOSTS", &c.Hosts, "", optional(hostNames)),
 		text("", "TAPESHELF_DATA_DIR", &c.DataDir, "/data", absolutePath),
 		text("", "TAPESHELF_STORAGE_DIR", &c.StorageDir, "/storage", absolutePath),
 		text("", "TAPESHELF_STAGING_DIR", &c.StagingDir, "/staging", absolutePath),

@@ -2,8 +2,8 @@
 // is the contract, and "Add an endpoint" in AGENTS.md is the recipe.
 //
 // A handler reads the request, calls one method of app and converts the result.
-// Everything that all endpoints have in common happens in this file: errors,
-// request ids, Idempotency-Key and ?dry_run=true.
+// Everything that all endpoints have in common happens in this file: scopes,
+// errors, request ids, Idempotency-Key and ?dry_run=true.
 package api
 
 import (
@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"runtime/debug"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
@@ -41,7 +42,9 @@ type handler func(*http.Request) (*response, error)
 // route is an endpoint. Its entry in openapi.yaml has the same method and path.
 type route struct {
 	on string // the pattern for http.ServeMux
-	do handler
+	// scope is what the caller needs. A route without one refuses every request.
+	scope access.Scope
+	do    handler
 	// dryRun answers instead of do when the request has ?dry_run=true. It changes
 	// nothing. Without it, such a request is refused.
 	dryRun handler
@@ -64,14 +67,15 @@ func (a *API) register(routes []route) {
 	}
 }
 
-// Walk calls visit for every route with its pattern and its handlers. The first
-// one is for the request itself. Tests use it to check rules for all routes.
-func (a *API) Walk(visit func(pattern string, handlers ...any)) {
+// Walk calls visit for every route with its pattern, its scope and its handlers.
+// The first one is for the request itself. Tests use it to check rules for all
+// routes.
+func (a *API) Walk(visit func(pattern string, scope access.Scope, handlers ...any)) {
 	for _, rt := range a.routes {
 		if rt.dryRun == nil {
-			visit(rt.on, rt.do)
+			visit(rt.on, rt.scope, rt.do)
 		} else {
-			visit(rt.on, rt.do, rt.dryRun)
+			visit(rt.on, rt.scope, rt.do, rt.dryRun)
 		}
 	}
 }
@@ -82,7 +86,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.mux.ServeHTTP(w, r)
 		return
 	}
-	// No route matches. net/http knows whether another method would, and would
+	// No route matches. Only somebody who has signed in may know that.
+	if err := access.Check(r.Context(), access.Read); err != nil {
+		write(w, a.fail(r, err))
+		return
+	}
+	// net/http knows whether another method would, and would
 	// answer in plain text.
 	plain := discard{header: http.Header{}}
 	h.ServeHTTP(&plain, r)
@@ -106,6 +115,10 @@ func (d *discard) WriteHeader(status int)      { d.status = status }
 func (d *discard) Write(p []byte) (int, error) { return len(p), nil }
 
 func (a *API) answer(w http.ResponseWriter, r *http.Request, rt route) *response {
+	// Before anything that could say whether the resource exists.
+	if err := access.Check(r.Context(), rt.scope); err != nil {
+		return a.fail(r, err)
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
 		return a.fail(r, fault.New(fault.BadRequest, "The body of the request is larger than %d bytes.", maxBody))
@@ -156,10 +169,14 @@ func (a *API) once(r *http.Request, do handler, keys []string, body []byte) *res
 	if len(keys) > 1 || key == "" || len(key) > 255 {
 		return a.fail(r, fault.Invalid("Idempotency-Key", "must be one value with 1 to 255 characters."))
 	}
+	caller, err := access.From(r.Context())
+	if err != nil {
+		return a.fail(r, err)
+	}
 	request := fmt.Appendf(nil, "%s %s\n%s", r.Method, r.URL.RequestURI(), body)
 	fingerprint := sha256.Sum256(request)
 	req := idempotency.Request{
-		Caller:      "", // there is only one caller until requests are authenticated
+		Caller:      caller.Key(),
 		Key:         key,
 		Fingerprint: fingerprint[:],
 	}

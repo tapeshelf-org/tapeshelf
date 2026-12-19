@@ -28,6 +28,9 @@ type Config struct {
 	StorageDir Setting[string]
 	// StagingDir has room for data on its way to a tape.
 	StagingDir Setting[string]
+	// Hosts are names, separated by commas, under which an instance without sign-in
+	// may be opened. The package access says why it must know them.
+	Hosts Setting[string]
 	// Dev turns on the pages and tools for developers.
 	Dev Setting[bool]
 	// DevDriveDir holds the simulated drive and its tapes. It is used only with Dev.

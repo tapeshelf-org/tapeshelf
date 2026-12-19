@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 )
@@ -51,6 +52,7 @@ paths:
   /api/v1/shelves/{id}/move:
     post:
       operationId: moveShelf
+      security: [{ token: [manage] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -65,26 +67,30 @@ paths:
 		old, new string // a change of entry
 		want     string
 	}{
-		{name: "no mistake", route: route{on: on, do: nothing}},
-		{name: "route is not documented", route: route{on: "POST /api/v1/shelves/{id}/paint", do: nothing},
+		{name: "no mistake", route: route{on: on, scope: access.Manage, do: nothing}},
+		{name: "route is not documented", route: route{on: "POST /api/v1/shelves/{id}/paint", scope: access.Manage, do: nothing},
 			want: "POST /api/v1/shelves/{id}/paint is not in the OpenAPI document"},
-		{name: "documented, but no route", route: route{on: "GET /api/v1/shelves/{id}/move", do: nothing},
+		{name: "documented, but no route", route: route{on: "GET /api/v1/shelves/{id}/move", scope: access.Manage, do: nothing},
 			want: on + " is in the OpenAPI document, but is not a route"},
-		{name: "path parameter", route: route{on: on, do: nothing}, old: "name: id", new: "name: shelf", want: "path parameters"},
-		{name: "no Idempotency-Key", route: route{on: on, do: nothing},
+		{name: "path parameter", route: route{on: on, scope: access.Manage, do: nothing}, old: "name: id", new: "name: shelf", want: "path parameters"},
+		{name: "no Idempotency-Key", route: route{on: on, scope: access.Manage, do: nothing},
 			old: `        - { $ref: "#/components/parameters/IdempotencyKey" }` + "\n", want: "IdempotencyKey"},
-		{name: "dry run is not documented", route: route{on: on, do: nothing, dryRun: nothing}, want: "DryRun"},
-		{name: "documented dry run does not exist", route: route{on: on, do: nothing},
+		{name: "dry run is not documented", route: route{on: on, scope: access.Manage, do: nothing, dryRun: nothing}, want: "DryRun"},
+		{name: "documented dry run does not exist", route: route{on: on, scope: access.Manage, do: nothing},
 			old: "      responses:", new: `        - { $ref: "#/components/parameters/DryRun" }` + "\n      responses:", want: "DryRun"},
-		{name: "limit without cursor", route: route{on: on, do: nothing},
+		{name: "limit without cursor", route: route{on: on, scope: access.Manage, do: nothing},
 			old: "      responses:", new: `        - { $ref: "#/components/parameters/Limit" }` + "\n      responses:", want: "Limit and Cursor"},
-		{name: "no error response", route: route{on: on, do: nothing},
+		{name: "no error response", route: route{on: on, scope: access.Manage, do: nothing},
 			old: `        default: { $ref: "#/components/responses/Error" }` + "\n", want: "default response"},
-		{name: "operationId is taken", route: route{on: on, do: nothing}, old: "moveShelf", new: "version", want: "operationId"},
-		{name: "reference to nothing", route: route{on: on, do: nothing}, old: "schema: { type: integer }",
+		{name: "another scope than documented", route: route{on: on, scope: access.Queue, do: nothing}, want: `needs the scope "queue", but "manage" in the document`},
+		{name: "no scope", route: route{on: on, do: nothing}, want: `needs the scope ""`},
+		{name: "scope is not documented", route: route{on: on, scope: access.Manage, do: nothing},
+			old: "      security: [{ token: [manage] }]\n", want: `but "none" in the document`},
+		{name: "operationId is taken", route: route{on: on, scope: access.Manage, do: nothing}, old: "moveShelf", new: "version", want: "operationId"},
+		{name: "reference to nothing", route: route{on: on, scope: access.Manage, do: nothing}, old: "schema: { type: integer }",
 			new: `schema: { $ref: "#/components/schemas/Nothing" }`, want: "does not exist"},
-		{name: "invalid schema", route: route{on: on, do: nothing}, old: "type: integer", new: "type: whole", want: "/type"},
-		{name: "not in snake_case", route: route{on: on, do: nothing}, old: "schema: { type: integer }",
+		{name: "invalid schema", route: route{on: on, scope: access.Manage, do: nothing}, old: "type: integer", new: "type: whole", want: "/type"},
+		{name: "not in snake_case", route: route{on: on, scope: access.Manage, do: nothing}, old: "schema: { type: integer }",
 			new: `schema: { type: object, properties: { sizeBytes: {} } }`, want: "sizeBytes is not in snake_case"},
 	}
 	for _, tt := range tests {
@@ -147,7 +153,7 @@ func TestAnswersThatDoNotMatchAreFound(t *testing.T) {
 	}
 	for name, tt := range tests {
 		c, _ := newExample(t)
-		c.api.register([]route{{on: "PATCH /api/v1/shelves/{id}", do: tt.do}})
+		c.api.register([]route{{on: "PATCH /api/v1/shelves/{id}", scope: access.Manage, do: tt.do}})
 		_, err := c.send("PATCH", shelvesURL+"/1", tt.body)
 		if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
 			t.Errorf("%s: %v, want an error about %q", name, err, tt.want)

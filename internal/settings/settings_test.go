@@ -146,6 +146,34 @@ func TestUpdateReportsEveryProblemAndStoresNothing(t *testing.T) {
 	}
 }
 
+// Each value is valid alone, but together they would stop the next start.
+func TestUpdateRefusesValuesThatDoNotGoTogether(t *testing.T) {
+	st := storetest.New(t)
+	s := open(t, st)
+	update := func(changes Changes) bool {
+		err := s.Update(t.Context(), changes)
+		if _, ok := errors.AsType[*config.InvalidError](err); err != nil && !ok {
+			t.Errorf("Update(%v) = %v, want an InvalidError", changes, err)
+		}
+		return err == nil
+	}
+	if update(Changes{"access.proxy_only": true, "numbering.digits": 4}) {
+		t.Error("proxy_only can be true without a proxy")
+	}
+	if got := rows(t, st); len(got) != 0 {
+		t.Errorf("the refused change is in the database: %v", got)
+	}
+	if !update(Changes{"access.proxy_only": true, "access.trusted_proxy": "172.20.0.5"}) {
+		t.Error("proxy_only cannot be true with a proxy")
+	}
+	if update(Changes{"access.trusted_proxy": nil}) {
+		t.Error("the proxy can be removed while proxy_only is true")
+	}
+	if !update(Changes{"access.trusted_proxy": nil, "access.proxy_only": nil}) {
+		t.Error("both cannot be reset")
+	}
+}
+
 func TestSecretsCannotBeStoredOrReturned(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "secret")
 	if err := os.WriteFile(file, []byte("hunter2\n"), 0o600); err != nil {

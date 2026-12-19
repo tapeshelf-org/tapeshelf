@@ -7,9 +7,9 @@ API v1 covers every button in the 35 mockups. HTML action routes are the same pa
 | Topic | Decision |
 | --- | --- |
 | Base path | `/api/v1`; HTML actions = the same methods and paths without the prefix. Only `/healthz` is outside, at the root, for Docker |
-| UI auth | `Remote-User` header, accepted only from `TAPESHELF_TRUSTED_PROXY`; grants all scopes |
+| UI auth | `Remote-User` header, accepted only from `TAPESHELF_TRUSTED_PROXY`; grants all scopes. See "Access" |
 | Script auth | `Authorization: Bearer ts_…`; tokens skip the proxy and carry scopes |
-| Scopes | `read` (all GETs and the event stream) ⊂ `queue` (jobs, eject, answering problems) ⊂ `manage` (collections, tapes, places, trips, labels, plan) ⊂ `admin` (settings, tokens, catalog recovery, setup, drive roles, migration replace) |
+| Scopes | `read` (the event stream and all GETs without another scope below) ⊂ `queue` (jobs, eject, answering problems) ⊂ `manage` (collections, tapes, places, trips, labels, plan) ⊂ `admin` (settings, tokens, catalog recovery, setup, drive roles, migration replace) |
 | JSON naming | `snake_case`; unknown request fields → 400. A missing body is the same as `{}` |
 | Responses | every field is always there (the examples below leave some out): `null` where the struct has a pointer without a value, `""` and `[]` for an empty string or list. 201 for something new, 204 where the tables say "none" |
 | Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings (formatting belongs to `web/format`) |
@@ -33,6 +33,35 @@ A client that did not get the answer to a POST sends it again with the same `Ide
 
 A key is 1 to 255 characters long and belongs to the caller. An action with a key goes on when the client disconnects. A dry run does not use up the key.
 
+### Access
+
+There are no accounts. Every request is judged when it arrives, by the first row that fits. A page, a button and the API get the same decision; only the form of a refusal differs. "The proxy" is an address in `TAPESHELF_TRUSTED_PROXY`, and only the address of the connection counts, never `X-Forwarded-For`.
+
+| # | Request | Result |
+| --- | --- | --- |
+| 1 | `/healthz` or `/static/…`, whoever sends it | answered |
+| 2 | with a valid token, from anywhere | the scopes of the token, also if the proxy names a user as well |
+| 3 | with a token that is wrong or revoked, or with `Authorization` twice, from anywhere | `unauthorized`, also if the proxy names a user as well |
+| 4 | from the proxy, with one user in the header | that user, with all scopes, but see "Other websites" |
+| 5 | from the proxy, with no user, an empty one or the header twice | `unauthorized`, also with `TAPESHELF_PROXY_ONLY=false`: the proxy has let somebody through who did not sign in |
+| 6 | from elsewhere, while `TAPESHELF_PROXY_ONLY` is true and there is a proxy | `unauthorized`; a user header is ignored |
+| 7 | from elsewhere, with `TAPESHELF_PROXY_ONLY=false` | open: nobody's name, with all scopes, but see "Other websites"; a user header is ignored |
+| 8 | from anywhere, while no proxy is set, as on a fresh install | the same as 7 |
+
+`TAPESHELF_PROXY_ONLY=true` without a proxy does not start: nobody could sign in, and ignoring it would leave an instance open that its owner believes to be closed. The same goes for a proxy network that contains every address. In the rows 7 and 8, the API is as open as the buttons, because closing it would protect nothing. The server log has a warning at every start.
+
+The answer is `401 unauthorized` if the row says so, and `403 forbidden_scope` if the scope of a token is too small, with the needed one in `details.scope`. Both come before anything else is looked at, so they do not say whether something exists. The API answers in JSON, a button with a fragment and a page with a page. The log says why a request got 401.
+
+**Other websites.** A page on the internet can make the browser of the owner send requests to tapeshelf. The sign-in of the proxy would be added to them, and an open instance needs none. So in the rows 4, 7 and 8:
+
+- A request that changes something is `unauthorized` if the browser says that it comes from another website (`Sec-Fetch-Site`, or else `Origin` compared with `Host`). Scripts do not send these headers and are not affected. If tapeshelf is opened through the proxy with `http://`, the proxy has to pass on the header `Host`.
+- In the rows 7 and 8, every request must also use a name in `Host` that no website can have: an IP address, a name without a dot, a name that ends in `.local`, `.lan`, `.home`, `.home.arpa`, `.internal` or another private ending, or one from `TAPESHELF_HOSTS`. Otherwise a website could give its own name the address of tapeshelf and then read and do everything (DNS rebinding).
+- No website may show tapeshelf in a frame.
+
+**Tokens.** The secret is shown once, when the token is created. A scope includes the smaller ones, so `["queue"]` becomes `["read", "queue"]`. Names are unique. `last_used_at` is up to a minute old. A revoked token stops working with the next request, and an open event stream ends with its next heartbeat.
+
+**Who did it.** `added_by` of a job is the user or the name of the token. It is empty for an open instance, and for a job that tapeshelf added by itself, which has `automatic`.
+
 ### IDs
 
 | Resource | ID | Example |
@@ -43,7 +72,7 @@ A key is 1 to 255 characters long and belongs to the caller. An action with a ke
 | Job, trip, problem, item, file | integer | `57` |
 | Drive | serial number | `HU10427XJK` |
 | Place | slug | `family-house` |
-| Token | short random string | `tok_8fk2` |
+| Token | short random string | `tok_8fk2m7zp` |
 
 **Creating jobs.** `POST /jobs` with a `kind` is the single primitive. Buttons tied to one resource use fixed shortcuts (`POST /collections/{id}/archive`, `POST /tapes/{id}/check`, …); a shortcut is `POST /jobs` with `kind` and target filled in, and both call `app.QueueJob(spec)`. Restore spans tapes and collections, so it exists only on `POST /jobs`.
 
@@ -196,7 +225,7 @@ type PlanRow struct { Collection string; SizeBytes int64; FirstTape, LastTape in
 
 ## Endpoints
 
-Scope: R = read, Q = queue, M = manage, A = admin. "→ Job" means `202` with a `Job`. The last column names the mockup button that calls it.
+Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET and the second for the rest. A test compares these tables with the routes, so write every path with its method. "→ Job" means `202` with a `Job`. The last column names the mockup button that calls it.
 
 ### Setup
 
@@ -209,7 +238,7 @@ Scope: R = read, Q = queue, M = manage, A = admin. "→ Job" means `202` with a 
 | GET `/storage/tree?path=` | browse `/storage` | → `[]TreeNode` | R | SetupAddFolder |
 | GET `/scan`, POST `/scan` | scan status; start a scan | → `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
 | GET `/setup/suggestions` | suggested collections | → `[]Suggestion` | R | SetupSources |
-| POST `/setup/suggestions/{id}/accept`, DELETE same | accept, or undo | → `Collection` | A | SetupSources · Add, Undo |
+| POST, DELETE `/setup/suggestions/{id}/accept` | accept, or undo | → `Collection` | A | SetupSources · Add, Undo |
 | PUT `/storage/exclusions` | folders left out on purpose | `{paths}` | M | SetupSources, Collections · Leave out |
 | GET `/plan` | first-archive plan | → `Plan` | R | SetupPlan, FirstDay |
 | PUT `/plan` | order and "Later" | `{order: [ids], later: [ids]}` → `Plan` | M | SetupPlan · drag, ↑ ↓, Later; FirstDay · Change the order |
@@ -234,7 +263,7 @@ Scope: R = read, Q = queue, M = manage, A = admin. "→ Job" means `202` with a 
 | GET `/collections/{id}` | one, with volumes | → `Collection` | R | CollectionEdit, Snapshots |
 | PATCH `/collections/{id}` | settings, copies, places, label name | partial + `version` | M | CollectionEdit · Save; TapeLost, Tapes · Keep 2 copies |
 | POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | settings → `PlanPreview` | R | CollectionEdit, SetupSources · Refresh |
-| POST `/collections/{id}/folders`, DELETE `…/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` | M | + Add folder, × |
+| POST `/collections/{id}/folders`, DELETE `/collections/{id}/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` | M | + Add folder, × |
 | POST `/collections/{id}/stop` | stop archiving; tapes remain | none | M | CollectionEdit · Stop archiving |
 | DELETE `/collections/{id}` | only when nothing is on tape | none | M | SetupSources · ⋯ |
 | POST `/collections/{id}/archive` | queue what is waiting | `{force: bool}` → Job | Q | Home, Collections · Start now anyway, Add to queue |
@@ -308,7 +337,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | GET `/jobs?state=&cursor=` | running, queue, history | → page of `Job` | R | JobsSimple |
 | GET `/jobs/{id}`, GET `/jobs/{id}/log` | detail, log lines | → `Job` | R | Details, Open job |
 | POST `/jobs` | create any job | `{kind, …}` → Job | Q | Restore · add to queue; Snapshots · Restore |
-| POST `/jobs/{id}/pause`, `/resume` | pause after the current file | → Job | Q | Pause after this file |
+| POST `/jobs/{id}/pause`, POST `/jobs/{id}/resume` | pause after the current file | → Job | Q | Pause after this file |
 | POST `/jobs/{id}/cancel` | cancel a running job | → Job | Q | Cancel job |
 | DELETE `/jobs/{id}` | remove a queued job | none | Q | Remove |
 | POST `/jobs/{id}/move` | reorder | `{to: "front" \| "up" \| "down"}` | Q | ↑ ↓, Move to the front |
@@ -361,7 +390,7 @@ Erasing a tape that holds foreign data has no endpoint of its own: the job stops
 | GET `/tokens` | list, no secrets | → `[]Token` | A | SettingsAccess |
 | POST `/tokens` | create; secret shown once | `{name, scopes}` → `Token` | A | New token |
 | DELETE `/tokens/{id}` | revoke | none | A | Revoke |
-| GET `/me` | caller and scopes | → `{user, via, scopes}` | R | SettingsAccess |
+| GET `/me` | caller and scopes; `via` is `proxy`, `token` or `open`, and `user` is the name of the token or empty for `open` | → `{user, via, scopes}` | R | SettingsAccess |
 | GET `/events` | SSE stream | | R | everywhere |
 | GET `/healthz` | liveness, no auth, not under `/api/v1` | `{ok}` | none | Docker healthcheck |
 | GET `/version` | the build of tapeshelf and the LTFS version, `null` when LTFS is not installed or does not answer | → `{version, ltfs_version}` | R | SetupDrive |

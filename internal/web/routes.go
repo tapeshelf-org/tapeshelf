@@ -3,6 +3,7 @@ package web
 import (
 	"log/slog"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
@@ -21,30 +22,32 @@ import (
 // routes for developers do not exist.
 func Routes(log *slog.Logger, a *app.App, sim *simulator.Simulator) *Mux {
 	rd := render.New(log)
-	mux := newMux()
+	mux := newMux(rd)
 
-	mux.HandleFunc("GET /static/{version}/{path...}", static.Serve)
+	// Open, because the page that refuses a request needs them too. They are the
+	// same in every installation.
+	mux.HandleFunc("GET /static/{version}/{path...}", access.None, static.Serve)
 
 	soon := placeholder.New(rd)
-	mux.HandleFunc("GET /{$}", soon.Section(layout.Overview, copy.Overview))
-	mux.HandleFunc("GET /collections", soon.Section(layout.Collections, copy.Collections))
-	mux.HandleFunc("GET /tapes", soon.Section(layout.Tapes, copy.Tapes))
-	mux.HandleFunc("GET /files", soon.Section(layout.Files, copy.Files))
-	mux.HandleFunc("GET /jobs", soon.Section(layout.Jobs, copy.Jobs))
-	mux.HandleFunc("GET /settings", soon.Section(layout.Settings, copy.Settings))
-	mux.HandleFunc("GET /setup", soon.Setup)
+	mux.HandleFunc("GET /{$}", access.Read, soon.Section(layout.Overview, copy.Overview))
+	mux.HandleFunc("GET /collections", access.Read, soon.Section(layout.Collections, copy.Collections))
+	mux.HandleFunc("GET /tapes", access.Read, soon.Section(layout.Tapes, copy.Tapes))
+	mux.HandleFunc("GET /files", access.Read, soon.Section(layout.Files, copy.Files))
+	mux.HandleFunc("GET /jobs", access.Read, soon.Section(layout.Jobs, copy.Jobs))
+	mux.HandleFunc("GET /settings", access.Read, soon.Section(layout.Settings, copy.Settings))
+	mux.HandleFunc("GET /setup", access.Read, soon.Setup)
 
 	if sim != nil {
-		mux.HandleFunc("GET /dev/ui", devcatalogue.New(rd).Page)
+		mux.HandleFunc("GET /dev/ui", access.Read, devcatalogue.New(rd).Page)
 
 		drive := devdrive.New(rd, a, sim)
-		mux.HandleFunc("GET /dev/drive", drive.Page)
-		mux.HandleFunc("POST /dev/drive/tapes", drive.AddTape)
-		mux.HandleFunc("POST /dev/drive/insert", drive.Insert)
-		mux.HandleFunc("POST /dev/drive/take-out", drive.TakeOut)
-		mux.HandleFunc("POST /dev/drive/eject", drive.Eject)
-		mux.HandleFunc("POST /dev/drive/fail-drive", drive.FailDrive)
-		mux.HandleFunc("POST /dev/drive/fail-tape", drive.FailTape)
+		mux.HandleFunc("GET /dev/drive", access.Read, drive.Page)
+		mux.HandleFunc("POST /dev/drive/tapes", access.Admin, drive.AddTape)
+		mux.HandleFunc("POST /dev/drive/insert", access.Admin, drive.Insert)
+		mux.HandleFunc("POST /dev/drive/take-out", access.Admin, drive.TakeOut)
+		mux.HandleFunc("POST /dev/drive/eject", access.Admin, drive.Eject)
+		mux.HandleFunc("POST /dev/drive/fail-drive", access.Admin, drive.FailDrive)
+		mux.HandleFunc("POST /dev/drive/fail-tape", access.Admin, drive.FailTape)
 	}
 	return mux
 }

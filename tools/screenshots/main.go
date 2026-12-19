@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
@@ -26,7 +27,7 @@ func main() {
 func run() (err error) {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	// The screens need neither the application nor the simulated drive yet.
-	server := httptest.NewServer(web.Routes(log, nil, &simulator.Simulator{}))
+	server := httptest.NewServer(accesstest.As(accesstest.Owner, web.Routes(log, nil, &simulator.Simulator{})))
 	defer server.Close()
 	browser, err := chromium.Start()
 	if err != nil {

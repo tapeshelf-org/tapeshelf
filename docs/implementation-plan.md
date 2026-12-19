@@ -135,7 +135,9 @@ internal/
         # each: handler.go vm.go page.templ fragments.templ handler_test.go
     devcatalogue/              # /dev/ui, only when TAPESHELF_DEV=1
     static/                    # tokens.css app.css fonts/ htmax.min.js sortable.js photogrid.js
-  api/                         # /api/v1 handlers, token auth, openapi.yaml
+  api/                         # /api/v1 handlers, openapi.yaml
+  access/                      # who may do what: proxy header, tokens, scopes
+  token/                       # the API tokens
 test/
   golden/                      # rendered HTML snapshots and their harness
   e2e/                         # whole jobs on tape/fake

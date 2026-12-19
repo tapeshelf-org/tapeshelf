@@ -17,11 +17,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 )
 
@@ -36,6 +35,8 @@ type exceptions struct {
 	onlyAPI map[string]string
 	// withoutApp has endpoints of the API that do not call app.
 	withoutApp map[string]string
+	// open has routes that answer everybody, without any check of access.
+	open map[string]string
 }
 
 const simulated = "a person does this with a real drive, so it exists only with TAPESHELF_DEV=1"
@@ -49,15 +50,22 @@ var accepted = exceptions{
 		"POST /dev/drive/fail-tape":  simulated,
 		"POST /dev/drive/eject":      "the endpoint for every drive is POST /api/v1/drives/{id}/eject",
 	},
-	onlyAPI: map[string]string{},
+	onlyAPI: map[string]string{
+		"POST /api/v1/tokens":        "the Settings › Access screen is not built yet",
+		"DELETE /api/v1/tokens/{id}": "the Settings › Access screen is not built yet",
+	},
 	withoutApp: map[string]string{
 		"GET /healthz":             "it says only that the server answers",
 		"GET /api/v1/openapi.yaml": "the document is a part of the API itself",
 	},
+	open: map[string]string{
+		"GET /healthz":                    "Docker asks without a token, and the answer says nothing about the installation",
+		"GET /static/{version}/{path...}": "the page that refuses a request needs them, and they are the same in every installation",
+	},
 }
 
 // walk is the method Walk of web.Mux and api.API.
-type walk func(visit func(pattern string, handlers ...any))
+type walk func(visit func(pattern string, scope access.Scope, handlers ...any))
 
 func TestRoutes(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
@@ -67,8 +75,8 @@ func TestRoutes(t *testing.T) {
 }
 
 // routeProblems checks that the user interface and the API do the same: every
-// action of one is in the other, and both call the same method of app. An action
-// is a route with any method except GET.
+// action of one is in the other, both call the same method of app, and both need
+// the same scope. An action is a route with any method except GET.
 func routeProblems(ui, api walk, except exceptions) []string {
 	var problems []string
 	report := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
@@ -78,10 +86,23 @@ func routeProblems(ui, api walk, except exceptions) []string {
 		return list[pattern] != ""
 	}
 
+	checkScope := func(pattern string, scope access.Scope) {
+		switch {
+		case slices.Contains(access.Scopes, scope):
+		case scope != access.None:
+			report("%s has the scope %q, which does not exist, so it refuses everybody", pattern, scope)
+		case !excuse(except.open, pattern):
+			report("%s is open to everybody. Give it a scope", pattern)
+		}
+	}
+
 	endpoints := map[string]string{} // what each one calls, by the pattern of its HTML twin
-	api(func(pattern string, handlers ...any) {
+	scopes := map[string]access.Scope{}
+	api(func(pattern string, scope access.Scope, handlers ...any) {
+		checkScope(pattern, scope)
 		endpoint := strings.Replace(pattern, " /api/v1/", " /", 1)
 		endpoints[endpoint] = ""
+		scopes[endpoint] = scope
 		for i, handler := range handlers {
 			calls, err := appCalls(handler)
 			if err != nil {
@@ -95,7 +116,8 @@ func routeProblems(ui, api walk, except exceptions) []string {
 	})
 
 	actions := map[string]bool{}
-	ui(func(pattern string, handlers ...any) {
+	ui(func(pattern string, scope access.Scope, handlers ...any) {
+		checkScope(pattern, scope)
 		method, path, hasMethod := strings.Cut(pattern, " ")
 		if !hasMethod {
 			report("%s has no method, so it would accept every one", pattern)
@@ -112,6 +134,9 @@ func routeProblems(ui, api walk, except exceptions) []string {
 			}
 			return
 		}
+		if scope != scopes[pattern] {
+			report("%s needs the scope %q, but its twin in the API needs %q", pattern, scope, scopes[pattern])
+		}
 		calls, err := appCalls(handlers[0])
 		if err != nil {
 			report("%s: %v", pattern, err)
@@ -119,14 +144,14 @@ func routeProblems(ui, api walk, except exceptions) []string {
 			report("%s calls the methods %q of app, but its twin in the API calls %q", pattern, calls, inAPI)
 		}
 	})
-	api(func(pattern string, _ ...any) {
+	api(func(pattern string, _ access.Scope, _ ...any) {
 		method, path, _ := strings.Cut(pattern, " /api/v1/")
 		if method != http.MethodGet && strings.Contains(pattern, "/api/v1/") && !actions[method+" /"+path] && !excuse(except.onlyAPI, pattern) {
 			report("%s has no button: there is no route %s /%s. Add it to web, or a reason to onlyAPI", pattern, method, path)
 		}
 	})
 
-	for _, list := range []map[string]string{except.onlyHTML, except.onlyAPI, except.withoutApp} {
+	for _, list := range []map[string]string{except.onlyHTML, except.onlyAPI, except.withoutApp, except.open} {
 		for pattern := range list {
 			if !needed[pattern] {
 				report("%s is not an exception any more. Remove it from the list", pattern)
@@ -219,20 +244,24 @@ func (h *imaginary) nothing()                                 {}
 
 type imaginaryRoute struct {
 	pattern  string
+	scope    access.Scope
 	handlers []any
 }
 
 func walkOver(routes ...imaginaryRoute) walk {
-	return func(visit func(string, ...any)) {
+	return func(visit func(string, access.Scope, ...any)) {
 		for _, r := range routes {
-			visit(r.pattern, r.handlers...)
+			visit(r.pattern, r.scope, r.handlers...)
 		}
 	}
 }
 
 func TestDeliberateViolationsAreFound(t *testing.T) {
 	h := &imaginary{}
-	on := func(pattern string, handlers ...any) imaginaryRoute { return imaginaryRoute{pattern, handlers} }
+	with := func(scope access.Scope, pattern string, handlers ...any) imaginaryRoute {
+		return imaginaryRoute{pattern, scope, handlers}
+	}
+	on := func(pattern string, handlers ...any) imaginaryRoute { return with(access.Queue, pattern, handlers...) }
 	const button, endpoint = "POST /jobs/{id}/pause", "POST /api/v1/jobs/{id}/pause"
 	reason := func(pattern string) map[string]string { return map[string]string{pattern: "a reason"} }
 	tests := []struct {
@@ -267,6 +296,14 @@ func TestDeliberateViolationsAreFound(t *testing.T) {
 		{name: "the same with a reason", ui: walkOver(), api: walkOver(on("GET /healthz", h.nothing)),
 			except: exceptions{withoutApp: reason("GET /healthz")}},
 		{name: "button for every method", ui: walkOver(on("/jobs/{id}/pause", h.pause)), api: walkOver(), want: "no method"},
+		{name: "button without a scope", ui: walkOver(with("", "GET /jobs", h.nothing)), api: walkOver(), want: "refuses everybody"},
+		{name: "endpoint without a scope", ui: walkOver(), api: walkOver(with("", "GET /api/v1/jobs", h.resume)), want: "refuses everybody"},
+		{name: "scope that does not exist", ui: walkOver(), api: walkOver(with("root", "GET /api/v1/jobs", h.resume)), want: "refuses everybody"},
+		{name: "open page", ui: walkOver(with(access.None, "GET /jobs", h.nothing)), api: walkOver(), want: "open to everybody"},
+		{name: "the same with a reason", ui: walkOver(with(access.None, "GET /jobs", h.nothing)), api: walkOver(),
+			except: exceptions{open: reason("GET /jobs")}},
+		{name: "twins with different scopes", ui: walkOver(with(access.Read, button, h.pause)), api: walkOver(on(endpoint, h.pauseInAPI)),
+			want: `its twin in the API needs "queue"`},
 		{name: "handler without a name", ui: walkOver(), api: walkOver(on("GET /api/v1/jobs", func() {})), want: "must be a method"},
 	}
 	for _, tt := range tests {
@@ -278,8 +315,7 @@ func TestDeliberateViolationsAreFound(t *testing.T) {
 }
 
 func TestHandler(t *testing.T) {
-	log := slog.New(slog.DiscardHandler)
-	h := handler(web.Routes(log, nil, nil), api.New(log, app.New(log, storetest.New(t), nil, app.Versions{Tapeshelf: "1.2.3"})))
+	h := newInstance(t).handler
 	for _, tt := range []struct {
 		path        string
 		status      int
@@ -294,7 +330,7 @@ func TestHandler(t *testing.T) {
 		{"/api/v1", 404, "application/json"},
 	} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://nas.lan:8420"+tt.path, nil))
 		if got := rec.Header().Get("Content-Type"); rec.Code != tt.status || got != tt.contentType {
 			t.Errorf("GET %s = %d %s, want %d %s", tt.path, rec.Code, got, tt.status, tt.contentType)
 		}

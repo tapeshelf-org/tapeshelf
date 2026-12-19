@@ -76,6 +76,9 @@ func write(w http.ResponseWriter, res *response) {
 	if res.Replayed {
 		w.Header().Set("Idempotency-Replayed", "true")
 	}
+	if res.Status == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+	}
 	w.WriteHeader(res.Status)
 	w.Write(res.Body) // fails only when the client is gone
 }

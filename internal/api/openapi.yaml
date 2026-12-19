@@ -15,6 +15,7 @@ info:
     you do not know.
 servers:
   - url: /
+# Every operation says which scope it needs.
 security: []
 
 paths:
@@ -34,9 +35,98 @@ paths:
                   ok: { const: true }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/tokens:
+    get:
+      operationId: listTokens
+      security: [{ token: [admin] }]
+      summary: All API tokens, without their secrets.
+      responses:
+        "200":
+          description: The tokens, the oldest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Token" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createToken
+      security: [{ token: [admin] }]
+      summary: Creates an API token and shows its secret, which cannot be read again.
+      description: |
+        The answer is not kept for an Idempotency-Key. If it got lost, revoke the
+        token and create another one.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scopes]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100, description: No two tokens have the same., examples: [nas-cron] }
+                scopes:
+                  type: array
+                  minItems: 1
+                  description: Each scope includes the smaller ones, so the largest is enough.
+                  items: { $ref: "#/components/schemas/Scope" }
+      responses:
+        "201":
+          description: The new token.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, scopes, created_at, last_used_at, secret]
+                properties:
+                  id: { type: string, examples: [tok_8fk2m7zp] }
+                  name: { type: string }
+                  scopes: { type: array, items: { $ref: "#/components/schemas/Scope" } }
+                  created_at: { type: string, format: date-time }
+                  last_used_at: { type: "null" }
+                  secret: { type: string, pattern: "^ts_[A-Z2-7]{26}$" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/tokens/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: revokeToken
+      security: [{ token: [admin] }]
+      summary: Revokes a token, which stops working at once.
+      responses:
+        "204":
+          description: The token is gone.
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/me:
+    get:
+      operationId: me
+      security: [{ token: [read] }]
+      summary: Who sends this request, and what they may do.
+      responses:
+        "200":
+          description: The caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, via, scopes]
+                properties:
+                  user: { type: string, description: "The user, the name of the token, or empty for open." }
+                  via:
+                    type: string
+                    enum: [proxy, token, open]
+                    description: |
+                      How the caller was recognised. `open` means that this instance has no
+                      sign-in, or not for requests that bypass its proxy.
+                  scopes: { type: array, items: { $ref: "#/components/schemas/Scope" } }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/version:
     get:
       operationId: version
+      security: [{ token: [read] }]
       summary: The installed versions.
       responses:
         "200":
@@ -49,6 +139,7 @@ paths:
   /api/v1/openapi.yaml:
     get:
       operationId: openAPI
+      security: [{ token: [read] }]
       summary: This document.
       responses:
         "200":
@@ -58,6 +149,17 @@ paths:
         default: { $ref: "#/components/responses/Error" }
 
 components:
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+      description: |
+        An API token. The list of an operation has the scope that it needs: read,
+        queue, manage or admin, where each one includes the ones before it.
+
+        A request needs no token if it comes through the trusted reverse proxy,
+        which names the user, or if the instance has no sign-in.
+
   parameters:
     # Every POST has this one.
     IdempotencyKey:
@@ -134,12 +236,29 @@ components:
               type: object
               description: |
                 Depends on the code. `field` names the field or parameter that is
-                wrong, and `version` is the current version after a conflict.
+                wrong, `version` is the current version after a conflict, and
+                `scope` is the one that the token lacks.
               additionalProperties: true
             request_id:
               type: string
               description: The server log has more under this id.
               examples: [req_4KXQ2M7ZPA]
+
+    Scope:
+      type: string
+      enum: [read, queue, manage, admin]
+    Token:
+      type: object
+      required: [id, name, scopes, created_at, last_used_at]
+      properties:
+        id: { type: string, examples: [tok_8fk2m7zp] }
+        name: { type: string }
+        scopes: { type: array, items: { $ref: "#/components/schemas/Scope" } }
+        created_at: { type: string, format: date-time }
+        last_used_at:
+          type: [string, "null"]
+          format: date-time
+          description: Up to a minute old. null before the first use.
 
     Version:
       type: object

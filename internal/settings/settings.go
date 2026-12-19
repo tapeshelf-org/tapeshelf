@@ -35,7 +35,11 @@ func Open(ctx context.Context, cfg *config.Config, st *store.Store) (*Service, e
 // Get returns the settings in effect now. Call it when a value is needed and do
 // not keep the result, because the user can change settings at any time.
 func (s *Service) Get(ctx context.Context) (config.Settings, error) {
-	rows, err := s.store.Read().ListSettings(ctx)
+	return s.read(ctx, s.store.Read())
+}
+
+func (s *Service) read(ctx context.Context, q *gen.Queries) (config.Settings, error) {
+	rows, err := q.ListSettings(ctx)
 	if err != nil {
 		return config.Settings{}, fmt.Errorf("read settings: %w", err)
 	}
@@ -53,7 +57,8 @@ type Changes map[string]any
 
 // Update stores the changes, either all or none. The error joins a
 // *config.LockedError for every setting that an environment variable sets and a
-// *config.InvalidError for every value that is not acceptable.
+// *config.InvalidError for every value that is not acceptable, or has one for
+// values that do not go together.
 func (s *Service) Update(ctx context.Context, changes Changes) error {
 	names := slices.Sorted(maps.Keys(changes))
 	store := map[string]string{} // without the ones to reset
@@ -89,7 +94,10 @@ func (s *Service) Update(ctx context.Context, changes Changes) error {
 				return err
 			}
 		}
-		return nil
+		// Values that are valid alone can still not go together. Such settings would
+		// stop the next start.
+		_, err := s.read(ctx, q)
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("store settings: %w", err)

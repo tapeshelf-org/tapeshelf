@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -126,7 +128,7 @@ func TestInternalErrorsAreOnlyInTheLog(t *testing.T) {
 
 func TestHandlerWithoutAnAnswer(t *testing.T) {
 	c, _ := newExample(t)
-	c.api.register([]route{{on: "GET /api/v1/shelves", do: func(*http.Request) (*response, error) { return nil, nil }}})
+	c.api.register([]route{{on: "GET /api/v1/shelves", scope: access.Read, do: func(*http.Request) (*response, error) { return nil, nil }}})
 	c.wantError(500, "internal", "GET", shelvesURL, "")
 }
 
@@ -135,7 +137,7 @@ func TestNothingIsLoggedWhenTheClientIsGone(t *testing.T) {
 	sh.sort = func(ctx context.Context) error { return ctx.Err() }
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	c.api.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, "POST", shelvesURL+"/1/sort", nil))
+	accesstest.As(c.caller, c.api).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, "POST", shelvesURL+"/1/sort", nil))
 	if c.log.Len() != 0 {
 		t.Errorf("logged %s", c.log)
 	}

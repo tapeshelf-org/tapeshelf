@@ -23,6 +23,8 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"go.yaml.in/yaml/v4"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -69,6 +71,8 @@ type client struct {
 	spec *contract
 	// log is what the API wrote to the log.
 	log *strings.Builder
+	// caller sends the requests. It is accesstest.Owner at first.
+	caller access.Caller
 }
 
 // newClient returns a client for the whole API with an empty catalog.
@@ -79,7 +83,7 @@ func newClient(t *testing.T, versions app.Versions) *client {
 	}
 	log := &strings.Builder{}
 	logger := slog.New(slog.NewTextHandler(log, nil))
-	return &client{t, New(logger, app.New(logger, storetest.New(t), nil, versions)), spec, log}
+	return &client{t, New(logger, app.New(logger, storetest.New(t), nil, versions)), spec, log, accesstest.Owner}
 }
 
 // call sends a request. body may be empty, and headers are names and values.
@@ -99,7 +103,7 @@ func (c *client) send(method, url, body string, headers ...string) (*httptest.Re
 		r.Header.Add(headers[i], headers[i+1])
 	}
 	rec := httptest.NewRecorder()
-	requestid.Middleware(c.api).ServeHTTP(rec, r)
+	requestid.Middleware(accesstest.As(c.caller, c.api)).ServeHTTP(rec, r)
 	_, pattern := c.api.mux.Handler(r)
 	return rec, c.spec.check(pattern, r, body, rec)
 }
@@ -276,6 +280,27 @@ func (c *contract) operation(pattern string) node {
 	return c.at(node{c.doc, "#"}, "paths", path, strings.ToLower(method))
 }
 
+// scope returns what an operation requires: [{token: [queue]}] is access.Queue.
+// Without any entry, the operation is open.
+func (c *contract) scope(operation node) access.Scope {
+	security := operation.child("security").value
+	if security == nil {
+		return access.None
+	}
+	var scopes [][]access.Scope
+	content, _ := json.Marshal(security)
+	var entries []map[string][]access.Scope
+	if json.Unmarshal(content, &entries) == nil {
+		for _, entry := range entries {
+			scopes = append(scopes, entry["token"])
+		}
+	}
+	if len(scopes) != 1 || len(scopes[0]) != 1 {
+		return access.Scope("not one scope of token: " + string(content))
+	}
+	return scopes[0][0]
+}
+
 // parameters returns the parameters of a route as "path id" or "query limit".
 func (c *contract) parameters(pattern string) []string {
 	_, path, _ := strings.Cut(pattern, " ")
@@ -432,6 +457,9 @@ func (c *contract) problems(a *API) []string {
 		}
 
 		operation := c.operation(rt.on)
+		if documented := c.scope(operation); documented != rt.scope {
+			report("%s needs the scope %q, but %q in the document", rt.on, rt.scope, documented)
+		}
 		if fallback, _ := c.at(operation, "responses").child("default").value.(map[string]any); fallback["$ref"] != "#/components/responses/Error" {
 			report("%s: the default response is not Error", rt.on)
 		}

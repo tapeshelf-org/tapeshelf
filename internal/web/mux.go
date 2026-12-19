@@ -1,32 +1,83 @@
 package web
 
-import "net/http"
+import (
+	"net/http"
+	"strings"
 
-// Mux is an http.ServeMux that remembers its routes.
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/refused"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+)
+
+// Mux is an http.ServeMux that checks the scope of every route and remembers its
+// routes.
 type Mux struct {
-	*http.ServeMux
-	patterns []string
-	handlers []http.HandlerFunc
+	mux    *http.ServeMux
+	render render.Renderer
+	routes []route
 }
 
-func newMux() *Mux { return &Mux{ServeMux: http.NewServeMux()} }
+type route struct {
+	pattern string
+	scope   access.Scope
+	handler http.HandlerFunc
+}
 
-// HandleFunc registers a handler for a pattern, as in http.ServeMux.
-func (m *Mux) HandleFunc(pattern string, handler http.HandlerFunc) {
-	m.ServeMux.HandleFunc(pattern, handler)
-	m.patterns = append(m.patterns, pattern)
-	m.handlers = append(m.handlers, handler)
+func newMux(rd render.Renderer) *Mux { return &Mux{mux: http.NewServeMux(), render: rd} }
+
+// HandleFunc registers a handler for a pattern, as in http.ServeMux. scope is what
+// the caller needs: access.Read for a page, and for an action the scope of its
+// twin in the API.
+func (m *Mux) HandleFunc(pattern string, scope access.Scope, handler http.HandlerFunc) {
+	m.routes = append(m.routes, route{pattern, scope, handler})
+	m.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		if err := access.Check(r.Context(), scope); err != nil {
+			m.refuse(w, r, err)
+			return
+		}
+		handler(w, r)
+	})
 }
 
 // Handle is HandleFunc for other handlers.
-func (m *Mux) Handle(pattern string, handler http.Handler) {
-	m.HandleFunc(pattern, handler.ServeHTTP)
+func (m *Mux) Handle(pattern string, scope access.Scope, handler http.Handler) {
+	m.HandleFunc(pattern, scope, handler.ServeHTTP)
 }
 
-// Walk calls visit for every route with its pattern and its handler. Tests use
-// it to check rules for all routes.
-func (m *Mux) Walk(visit func(pattern string, handlers ...any)) {
-	for i, pattern := range m.patterns {
-		visit(pattern, m.handlers[i])
+// Handler returns the handler for a request and its pattern, as in http.ServeMux.
+func (m *Mux) Handler(r *http.Request) (http.Handler, string) { return m.mux.Handler(r) }
+
+func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if _, pattern := m.mux.Handler(r); pattern == "" {
+		// Only somebody who has signed in may know that there is no such page.
+		if err := access.Check(r.Context(), access.Read); err != nil {
+			m.refuse(w, r, err)
+			return
+		}
+	}
+	m.mux.ServeHTTP(w, r)
+}
+
+// refuse answers a request of htmx with a fragment in the place that it wants to
+// change, and every other one with a page.
+func (m *Mux) refuse(w http.ResponseWriter, r *http.Request, err error) {
+	if app.Explain(err).Code.Status() == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+	}
+	if r.Header.Get("HX-Request") != "" {
+		// Such as "div#jobs-running-card".
+		_, target, _ := strings.Cut(r.Header.Get("HX-Target"), "#")
+		m.render.Fail(w, r, target, err)
+		return
+	}
+	m.render.FailPage(w, r, err, refused.Page)
+}
+
+// Walk calls visit for every route with its pattern, its scope and its handler.
+// Tests use it to check rules for all routes.
+func (m *Mux) Walk(visit func(pattern string, scope access.Scope, handlers ...any)) {
+	for _, rt := range m.routes {
+		visit(rt.pattern, rt.scope, rt.handler)
 	}
 }

@@ -7,6 +7,7 @@ tapeshelf is a self-hosted manager for a home LTO tape archive. It runs as one D
 - One household per instance. There are no user accounts, roles or passwords.
 - Sign-in is handled by an external reverse proxy (Authelia, Authentik, oauth2-proxy) that passes `Remote-User`. tapeshelf only trusts that header from `TAPESHELF_TRUSTED_PROXY`.
 - Scripts and home automation use API tokens with scopes.
+- Without `TAPESHELF_TRUSTED_PROXY`, as on a fresh install, there is no sign-in: everybody who can reach the address can do everything. The server log warns about it at every start, and Settings › Access says so. Websites that the owner visits are still kept out. `docs/api.md`, "Access", has the table of all decisions.
 - Someone who wants two separate libraries runs two instances at different addresses, each with its own tape-number prefix so their tapes never share a number.
 - The tool is generic. It never assumes what the files are (games, photos, documents); the sample data in the mockups is only sample data.
 
@@ -119,9 +120,9 @@ All environment variables:
 | `TAPESHELF_NOTIFY_URLS_FILE` | none | file with the extra shoutrrr URLs, for those that contain a token; not together with `TAPESHELF_NOTIFY_URLS` |
 | `TAPESHELF_QUIET_FROM`, `TAPESHELF_QUIET_TO` | `23:00`, `07:00` | quiet hours |
 | `TAPESHELF_WEEKLY_SUMMARY` | `true` | send the weekly summary |
-| `TAPESHELF_TRUSTED_PROXY` | none | address or network of the reverse proxy, e.g. `172.20.0.0/16` |
+| `TAPESHELF_TRUSTED_PROXY` | none | address or network of the reverse proxy, e.g. `172.20.0.0/16`. Everything that connects from there may name any user; see below |
 | `TAPESHELF_USER_HEADER` | `Remote-User` | header in which the proxy names the user |
-| `TAPESHELF_PROXY_ONLY` | `true` | refuse requests that bypass the proxy and have no token; has no meaning without a trusted proxy |
+| `TAPESHELF_PROXY_ONLY` | `true` | refuse requests that bypass the proxy and have no token. The default has no effect without a trusted proxy; setting it to `true` without one stops start-up |
 | `TAPESHELF_TAPE_PREFIX` | `T` | start of tape numbers: 1 or 2 capital letters |
 | `TAPESHELF_TAPE_DIGITS` | `3` | digits in tape numbers: 3 or 4 |
 | `TAPESHELF_COPY_SCHEME` | `plus_100` | numbers of copies: `plus_100` or `next_free` |
@@ -135,13 +136,16 @@ All environment variables:
 | `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
 | `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |
 | `TAPESHELF_LISTEN` | `:8420` | address of the web server |
+| `TAPESHELF_HOSTS` | none | names under which tapeshelf is opened without sign-in, separated by commas, e.g. `nas.example.org`. IP addresses, names without a dot and private endings such as `.lan` and `.local` always work |
 | `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
 | `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |
 
 - An empty variable counts as unset.
 - An unknown `TAPESHELF_*` variable or a malformed value stops start-up. The message lists every problem and never shows a value.
-- The last six belong to the process and are not in Settings. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
+- The last seven belong to the process and are not in Settings. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
 - shoutrrr URLs usually contain a token, so all of them are treated as secrets: they are never stored in the catalog, and the UI and the API show only the service, such as `gotify://…`.
+
+The network in `TAPESHELF_TRUSTED_PROXY` must not contain anybody but the proxy. In Docker, name the address of its container, or do not publish port 8420: Docker can pass on connections to a published port from its own gateway address, such as `172.20.0.1`, which is in the same network as the proxy. Everybody who reaches the port could then name any user.
 
 Docker device access without a restart for new drives:
 

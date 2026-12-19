@@ -1,0 +1,121 @@
+// Package access decides who may do what. It is the only door to a program that
+// can erase tapes.
+//
+// A Gate looks at every request first. It finds out who sent it and puts the
+// Caller, or the reason why there is none, into the context. It never answers
+// itself: every route declares a Scope, and web and api call Check with it before
+// their handler runs. So each of them answers in its own form, and a route that
+// is open, such as /healthz, stays open.
+//
+// "Access" in docs/api.md has the table of all decisions. The test of the whole
+// application in cmd/tapeshelf/access_test.go covers every row of it.
+package access
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+)
+
+// Scope is what a token may do, or what a route requires. Each one includes the
+// ones before it.
+type Scope string
+
+const (
+	Read   Scope = "read"   // everything that changes nothing, except the list of tokens
+	Queue  Scope = "queue"  // jobs, eject, answering problems
+	Manage Scope = "manage" // collections, tapes, places, trips, labels, the plan
+	Admin  Scope = "admin"  // settings, tokens, recovery, setup, drive roles
+
+	// None is for a route that is open to everybody. No caller has it.
+	None Scope = "none"
+)
+
+// Scopes are all that a caller can have, the smallest first.
+var Scopes = []Scope{Read, Queue, Manage, Admin}
+
+// Includes says whether someone with the scope s may do what needs the other one.
+// It is false for a scope that does not exist, such as an empty one.
+func (s Scope) Includes(other Scope) bool {
+	needed := slices.Index(Scopes, other)
+	return needed >= 0 && slices.Index(Scopes, s) >= needed
+}
+
+// List returns s and every scope that it includes, the smallest first.
+func (s Scope) List() []Scope { return slices.Clone(Scopes[:slices.Index(Scopes, s)+1]) }
+
+// Via says how a caller was recognised.
+type Via string
+
+const (
+	ViaProxy Via = "proxy" // the reverse proxy named the user
+	ViaToken Via = "token"
+	// ViaOpen is for everybody who can reach an instance without sign-in.
+	ViaOpen Via = "open"
+)
+
+// Caller is who sent a request.
+type Caller struct {
+	// Name is for people, such as in the history of jobs: the user, or the name of
+	// the token. It is empty with ViaOpen.
+	Name  string
+	Via   Via
+	Scope Scope
+	// Token is the id of the token, and empty without one.
+	Token string
+}
+
+// Key identifies the caller among all others. Names do not: a token can have the
+// name of a user.
+func (c Caller) Key() string {
+	if c.Via == ViaToken {
+		return string(c.Via) + ":" + c.Token
+	}
+	return string(c.Via) + ":" + c.Name
+}
+
+type contextKey struct{}
+
+type result struct {
+	caller Caller
+	err    error
+}
+
+// With returns a context for requests of caller.
+func With(ctx context.Context, caller Caller) context.Context {
+	return context.WithValue(ctx, contextKey{}, result{caller: caller})
+}
+
+// From returns who sent the request to which ctx belongs. The error says why that
+// is not known; the Caller is then empty. Work that nobody asked for, such as a
+// scheduled job, has no caller either.
+func From(ctx context.Context) (Caller, error) {
+	r, ok := ctx.Value(contextKey{}).(result)
+	if !ok {
+		return Caller{}, fault.New(fault.Unauthorized, "Nobody has checked who sent this request.")
+	}
+	return r.caller, r.err
+}
+
+// Check returns an error when the caller of ctx may not use a route with the given
+// scope. It refuses everybody if the route declares none.
+func Check(ctx context.Context, needed Scope) error {
+	if needed == None {
+		return nil
+	}
+	caller, err := From(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(Scopes, needed) {
+		return fmt.Errorf("the route declares the scope %q, which does not exist", needed)
+	}
+	if !caller.Scope.Includes(needed) {
+		f := fault.New(fault.ForbiddenScope, "This needs an API token with the scope %s.", needed)
+		f.Details = map[string]any{"scope": needed}
+		return f
+	}
+	return nil
+}

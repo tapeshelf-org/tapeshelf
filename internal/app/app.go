@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
 )
 
 // App is the application without any interface to it. It is safe for concurrent
@@ -22,12 +23,13 @@ type App struct {
 	versions Versions
 	keys     *idempotency.Keys
 	drives   *drives.Registry
+	tokens   *token.Tokens
 }
 
 // New returns the application on top of st. A test that uses no drive may pass nil
 // for the registry.
 func New(log *slog.Logger, st *store.Store, registry *drives.Registry, versions Versions) *App {
-	return &App{versions: versions, keys: idempotency.New(log, st), drives: registry}
+	return &App{versions: versions, keys: idempotency.New(log, st), drives: registry, tokens: token.New(log, st)}
 }
 
 // Versions are the versions of the installed programs.

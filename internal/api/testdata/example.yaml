@@ -4,6 +4,7 @@ paths:
   /api/v1/shelves:
     get:
       operationId: listShelves
+      security: [{ token: [read] }]
       summary: All shelves.
       parameters:
         - { $ref: "#/components/parameters/Limit" }
@@ -22,6 +23,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
     post:
       operationId: createShelf
+      security: [{ token: [manage] }]
       summary: Adds a shelf.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -48,6 +50,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: integer } }
     patch:
       operationId: changeShelf
+      security: [{ token: [manage] }]
       summary: Changes a shelf.
       requestBody:
         required: true
@@ -69,6 +72,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
     delete:
       operationId: deleteShelf
+      security: [{ token: [manage] }]
       summary: Removes a shelf.
       responses:
         "204":
@@ -78,6 +82,7 @@ paths:
   /api/v1/shelves/{id}/sort:
     post:
       operationId: sortShelf
+      security: [{ token: [queue] }]
       summary: Sorts the tapes on a shelf.
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
@@ -103,6 +108,7 @@ paths:
   /api/v1/shelves/{id}/key:
     post:
       operationId: createShelfKey
+      security: [{ token: [admin] }]
       summary: Makes a key for the shelf.
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }

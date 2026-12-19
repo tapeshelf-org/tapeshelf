@@ -40,3 +40,12 @@ type Setting struct {
 	Key   string
 	Value string
 }
+
+type Token struct {
+	ID         string
+	Name       string
+	Scope      string
+	Hash       []byte
+	CreatedAt  int64
+	LastUsedAt *int64
+}

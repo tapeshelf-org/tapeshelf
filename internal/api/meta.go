@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"net/http"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 )
 
@@ -12,6 +13,21 @@ func (a *API) healthz(*http.Request) (*response, error) {
 	return ok(struct {
 		OK bool `json:"ok"`
 	}{true})
+}
+
+// Me is the caller in JSON.
+type Me struct {
+	User   string         `json:"user"`
+	Via    access.Via     `json:"via"`
+	Scopes []access.Scope `json:"scopes"`
+}
+
+func (a *API) me(r *http.Request) (*response, error) {
+	caller, err := a.app.Me(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	return ok(Me{User: caller.Name, Via: caller.Via, Scopes: caller.Scope.List()})
 }
 
 // Version is the installed versions in JSON.

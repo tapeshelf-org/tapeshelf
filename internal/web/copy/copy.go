@@ -25,6 +25,9 @@ const (
 	Settings    = "Settings"
 )
 
+// NoAccess is the title of the page for a request that is refused.
+const NoAccess = "No access"
+
 // The steps of setup.
 const (
 	StepDrive     = "Drive"

@@ -27,10 +27,10 @@ func TestProcessSettings(t *testing.T) {
 	type values struct {
 		listen, data, storage, staging Setting[string]
 		dev                            Setting[bool]
-		devDrive                       Setting[string]
+		devDrive, hosts                Setting[string]
 	}
 	get := func(c *Config) values {
-		return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev, c.DevDriveDir}
+		return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev, c.DevDriveDir, c.Hosts}
 	}
 
 	want := values{
@@ -40,6 +40,7 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"/staging", FromDefault, "TAPESHELF_STAGING_DIR"},
 		Setting[bool]{false, FromDefault, "TAPESHELF_DEV"},
 		Setting[string]{"/data/dev-drive", FromDefault, "TAPESHELF_DEV_DRIVE_DIR"},
+		Setting[string]{"", FromDefault, "TAPESHELF_HOSTS"},
 	}
 	if got := get(mustParse(t, "PATH=/bin", "TAPESHELF_LISTEN=", "TAPESHELF_DEV= ")); got != want {
 		t.Errorf("defaults = %+v\nwant %+v", got, want)
@@ -52,9 +53,11 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"/srv/staging", FromEnv, "TAPESHELF_STAGING_DIR"},
 		Setting[bool]{true, FromEnv, "TAPESHELF_DEV"},
 		Setting[string]{"/srv/data/dev-drive", FromDefault, "TAPESHELF_DEV_DRIVE_DIR"},
+		Setting[string]{"nas.example.org,tapes", FromEnv, "TAPESHELF_HOSTS"},
 	}
 	got := get(mustParse(t, "TAPESHELF_LISTEN=127.0.0.1:9000", "TAPESHELF_DATA_DIR=/srv/data/",
-		"TAPESHELF_STORAGE_DIR=/mnt/nas", "TAPESHELF_STAGING_DIR=/srv/staging", "TAPESHELF_DEV=1"))
+		"TAPESHELF_STORAGE_DIR=/mnt/nas", "TAPESHELF_STAGING_DIR=/srv/staging", "TAPESHELF_DEV=1",
+		"TAPESHELF_HOSTS=NAS.example.org, tapes"))
 	if got != want {
 		t.Errorf("from the environment = %+v\nwant %+v", got, want)
 	}
@@ -121,6 +124,10 @@ func TestPrecedenceOfEverySetting(t *testing.T) {
 	for _, tt := range settingCases {
 		t.Run(tt.name, func(t *testing.T) {
 			unset, set := mustParse(t), mustParse(t, tt.envVar+"="+tt.env)
+			if tt.name == "access.proxy_only" {
+				const proxy = "TAPESHELF_TRUSTED_PROXY=172.20.0.5" // must be there if this is set
+				unset, set = mustParse(t, proxy), mustParse(t, proxy, tt.envVar+"="+tt.env)
+			}
 			get := func(c *Config, stored map[string]string) string {
 				t.Helper()
 				s, err := c.WithUI(stored)
@@ -224,6 +231,39 @@ func TestDefaultsAreValid(t *testing.T) {
 	}
 }
 
+// Settings with which the owner would believe to be protected, or would be locked
+// out.
+func TestAccessSettingsMustGoTogether(t *testing.T) {
+	for _, tt := range []struct {
+		environ []string
+		stored  map[string]string
+		field   string // of the error
+	}{
+		{},
+		{environ: []string{"TAPESHELF_PROXY_ONLY=false"}},
+		{environ: []string{"TAPESHELF_TRUSTED_PROXY=172.20.0.5", "TAPESHELF_PROXY_ONLY=true"}},
+		{environ: []string{"TAPESHELF_PROXY_ONLY=true"}, stored: map[string]string{"access.trusted_proxy": `"172.20.0.5"`}},
+		{environ: []string{"TAPESHELF_TRUSTED_PROXY=172.20.0.5"}, stored: map[string]string{"access.proxy_only": `true`}},
+		{environ: []string{"TAPESHELF_PROXY_ONLY=true"}, field: "access.proxy_only"},
+		{stored: map[string]string{"access.proxy_only": `true`}, field: "access.proxy_only"},
+		{environ: []string{"TAPESHELF_PROXY_ONLY=true"}, stored: map[string]string{"access.trusted_proxy": `""`}, field: "access.proxy_only"},
+		{environ: []string{"TAPESHELF_TRUSTED_PROXY=0.0.0.0/0"}, field: "access.trusted_proxy"},
+		{environ: []string{"TAPESHELF_TRUSTED_PROXY=::/0"}, field: "access.trusted_proxy"},
+		{environ: []string{"TAPESHELF_TRUSTED_PROXY=::ffff:0.0.0.0/96"}, field: "access.trusted_proxy"},
+	} {
+		_, err := mustParse(t, tt.environ...).WithUI(tt.stored)
+		if tt.field == "" {
+			if err != nil {
+				t.Errorf("%v and %v: %v", tt.environ, tt.stored, err)
+			}
+			continue
+		}
+		if invalid, ok := errors.AsType[*InvalidError](err); !ok || invalid.Field != tt.field || !strings.Contains(err.Error(), "TAPESHELF_TRUSTED_PROXY") {
+			t.Errorf("%v and %v: %v, want an InvalidError for %s that names TAPESHELF_TRUSTED_PROXY", tt.environ, tt.stored, err, tt.field)
+		}
+	}
+}
+
 func TestBackupDirFollowsTheStorageDir(t *testing.T) {
 	c := mustParse(t, "TAPESHELF_STORAGE_DIR=/mnt/nas")
 	want := Setting[string]{"/mnt/nas/backup/tapeshelf", FromDefault, "TAPESHELF_BACKUP_DIR"}
@@ -275,6 +315,10 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_LISTEN", "hunter2"},
 		{"TAPESHELF_LISTEN", "hunter2:http"},
 		{"TAPESHELF_LISTEN", "hunter2:99999"},
+		{"TAPESHELF_HOSTS", "http://hunter2"},
+		{"TAPESHELF_HOSTS", "nas,hunter2:8420"},
+		{"TAPESHELF_HOSTS", "nas,,hunter2"},
+		{"TAPESHELF_HOSTS", "*.hunter2"},
 		{"TAPESHELF_DATA_DIR", "./hunter2"},
 		{"TAPESHELF_STORAGE_DIR", "hunter2"},
 		{"TAPESHELF_STAGING_DIR", "hunter2"},

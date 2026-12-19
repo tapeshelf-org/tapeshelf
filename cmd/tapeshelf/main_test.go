@@ -29,12 +29,17 @@ func environment(addr, dir string) []string {
 	return []string{"TAPESHELF_LISTEN=" + addr, "TAPESHELF_DATA_DIR=" + dir}
 }
 
-// logWatcher sends the address from the "listening" log line to addr.
-type logWatcher struct{ addr chan string }
+// logWatcher sends the address from the "listening" log line to addr, and keeps
+// the log.
+type logWatcher struct {
+	addr chan string
+	text strings.Builder
+}
 
 var listeningLine = regexp.MustCompile(`msg=listening addr=(\S+)`)
 
-func (w logWatcher) Write(line []byte) (int, error) {
+func (w *logWatcher) Write(line []byte) (int, error) {
+	w.text.Write(line)
 	if m := listeningLine.FindSubmatch(line); m != nil {
 		w.addr <- string(m[1])
 	}
@@ -45,7 +50,12 @@ func (w logWatcher) Write(line []byte) (int, error) {
 // it with a signal.
 func runUntilSIGTERM(t *testing.T, environ []string, use func(addr string)) {
 	t.Helper()
-	log := logWatcher{addr: make(chan string, 1)}
+	log := &logWatcher{addr: make(chan string, 1)}
+	runWithLog(t, environ, log, use)
+}
+
+func runWithLog(t *testing.T, environ []string, log *logWatcher, use func(addr string)) {
+	t.Helper()
 	result := make(chan error, 1)
 	go func() { result <- run(environ, log) }()
 
@@ -231,6 +241,31 @@ func TestRunRefusesAnInvalidStoredSetting(t *testing.T) {
 	err = run(environment("127.0.0.1:0", dir), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "TAPESHELF_TAPE_DIGITS") {
 		t.Errorf("run = %v, want an error that names TAPESHELF_TAPE_DIGITS", err)
+	}
+}
+
+// Ignoring it would leave an instance open that its owner believes to be closed.
+func TestRunRefusesProxyOnlyWithoutAProxy(t *testing.T) {
+	environ := append(environment("127.0.0.1:0", t.TempDir()), "TAPESHELF_PROXY_ONLY=true")
+	err := run(environ, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "TAPESHELF_PROXY_ONLY") || !strings.Contains(err.Error(), "TAPESHELF_TRUSTED_PROXY") {
+		t.Errorf("run = %v, want an error that names both variables", err)
+	}
+}
+
+func TestRunWarnsWithoutSignIn(t *testing.T) {
+	for proxy, want := range map[string]string{"": "there is no sign-in", "172.20.0.5": "sign-in through the reverse proxy"} {
+		log := &logWatcher{addr: make(chan string, 1)}
+		environ := append(environment("127.0.0.1:0", t.TempDir()), "TAPESHELF_TRUSTED_PROXY="+proxy)
+		runWithLog(t, environ, log, func(addr string) {
+			// The check of the settings is connected to the server.
+			if got, open := status(t, "http://"+addr+"/"), proxy == ""; (got == http.StatusOK) != open {
+				t.Errorf("with the proxy %q: GET / = %d", proxy, got)
+			}
+		})
+		if !strings.Contains(log.text.String(), want) {
+			t.Errorf("with the proxy %q, the log has no %q: %s", proxy, want, &log.text)
+		}
 	}
 }
 

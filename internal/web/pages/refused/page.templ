@@ -1,0 +1,18 @@
+// Package refused is the page for somebody who may not see another one. It shows
+// nothing about the installation.
+package refused
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+)
+
+// Page says why a request was refused.
+templ Page(message string) {
+	@layout.PlainShell(copy.NoAccess) {
+		<header>
+			<h1>{ copy.NoAccess }</h1>
+			<p class="muted">{ message }</p>
+		</header>
+	}
+}

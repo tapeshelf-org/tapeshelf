@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -27,7 +28,7 @@ func request(method, path string) *httptest.ResponseRecorder {
 
 func ask(h http.Handler, method, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	accesstest.As(accesstest.Owner, h).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return rec
 }
 

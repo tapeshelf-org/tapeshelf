@@ -6,6 +6,8 @@ services:
     # Not published yet: `make image` builds it.
     image: tapeshelf/tapeshelf
     restart: unless-stopped
+    # Remove this if a reverse proxy in the same Docker network handles sign-in.
+    # Otherwise requests could bypass it and look as if they came from it.
     ports:
       - "8420:8420"
 
@@ -49,6 +51,7 @@ services:
       # TAPESHELF_TRUSTED_PROXY: 172.20.0.0/16
       # TAPESHELF_USER_HEADER: Remote-User
       # TAPESHELF_PROXY_ONLY: "true"
+      # TAPESHELF_HOSTS: nas.example.org   # only without a reverse proxy
       # TAPESHELF_NTFY_URL: https://ntfy.sh/ts-7f3a
       # TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy_token
       # TAPESHELF_SMTP_URL: smtps://me@smtp.example.org:465

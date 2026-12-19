@@ -42,6 +42,20 @@ func listenAddress(s string) (string, error) {
 	return s, nil
 }
 
+var hostName = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*$`)
+
+// hostNames accepts names separated by commas, without a scheme or a port.
+func hostNames(s string) (string, error) {
+	names := strings.Split(strings.ToLower(s), ",")
+	for i, name := range names {
+		names[i] = strings.TrimSpace(name)
+		if !hostName.MatchString(names[i]) {
+			return "", errors.New("must be host names separated by commas, such as nas.example.org, without http:// and without a port")
+		}
+	}
+	return strings.Join(names, ","), nil
+}
+
 func absolutePath(s string) (string, error) {
 	if !filepath.IsAbs(s) || strings.ContainsRune(s, 0) {
 		return "", errors.New("must be an absolute path")

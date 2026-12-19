@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
@@ -74,11 +75,15 @@ func run(environ []string, logOutput io.Writer) error {
 	err = serveThenClose(func() error {
 		// Start-up fails before ln has an owner.
 		fail := func(err error) error { return errors.Join(err, ln.Close()) }
-		// Nothing reads settings yet. This stops start-up when a stored one is
-		// not valid.
-		if _, err := settings.Open(ctx, cfg, st); err != nil {
+		current, err := settings.Open(ctx, cfg, st)
+		if err != nil {
 			return fail(err)
 		}
+		atStart, err := current.Get(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		access.Announce(log, atStart.Access)
 		// The programs do not change while the process runs, so it looks once.
 		installed, err := ltfsVersion(ctx)
 		if err != nil {
@@ -105,7 +110,8 @@ func run(environ []string, logOutput io.Writer) error {
 
 		log.Info("listening", "addr", ln.Addr().String())
 		a := app.New(log, st, registry, app.Versions{Tapeshelf: buildVersion(), LTFS: installed})
-		return web.Serve(ctx, ln, handler(web.Routes(log, a, sim), api.New(log, a)))
+		gate := access.NewGate(current.Get, a.CallerWithToken, cfg.Hosts.Value)
+		return web.Serve(ctx, ln, handler(gate, web.Routes(log, a, sim), api.New(log, a)))
 	}, st)
 	if err != nil {
 		return err
@@ -129,13 +135,13 @@ func runUntilReturn(ctx context.Context, run func(context.Context)) (stop func()
 	}
 }
 
-// handler combines the user interface and the API into one handler.
-func handler(ui *web.Mux, api *api.API) http.Handler {
+// handler combines the user interface and the API into one handler, behind gate.
+func handler(gate *access.Gate, ui *web.Mux, api *api.API) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", ui)
 	mux.Handle("/api/", api)
 	mux.Handle("/healthz", api)
-	return requestid.Middleware(mux)
+	return requestid.Middleware(gate.Middleware(mux))
 }
 
 // serveThenClose closes st when serve has returned, also after an error such as

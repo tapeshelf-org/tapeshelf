@@ -1,0 +1,309 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+)
+
+// instance is everything that run starts, except for the network.
+type instance struct {
+	t       *testing.T
+	app     *app.App
+	handler http.Handler
+	log     strings.Builder
+}
+
+// newInstance returns one with an empty catalog and the simulated drive, whose page
+// has the only buttons so far.
+func newInstance(t *testing.T, environ ...string) *instance {
+	t.Helper()
+	i := &instance{t: t}
+	must := func(err error) {
+		if err != nil {
+			t.Helper()
+			t.Fatal(err)
+		}
+	}
+	log, st := slog.New(slog.NewTextHandler(&i.log, nil)), storetest.New(t)
+	cfg, err := config.Load(append(environ, "TAPESHELF_DATA_DIR="+t.TempDir()))
+	must(err)
+	current, err := settings.Open(t.Context(), cfg, st)
+	must(err)
+	sim, err := simulator.Open(cfg.DevDriveDir.Value)
+	must(err)
+	registry, err := drives.Open(t.Context(), log, st, events.New(), sim.Find)
+	must(err)
+	i.app = app.New(log, st, registry, app.Versions{Tapeshelf: "1.2.3"})
+	gate := access.NewGate(current.Get, i.app.CallerWithToken, cfg.Hosts.Value)
+	i.handler = handler(gate, web.Routes(log, i.app, sim), api.New(log, i.app))
+	return i
+}
+
+func (i *instance) token(name string, scope access.Scope) (id, secret string) {
+	i.t.Helper()
+	token, created, err := i.app.CreateToken(i.t.Context(), name, []string{string(scope)})
+	if err != nil {
+		i.t.Fatal(err)
+	}
+	return token.ID, created.Reveal()
+}
+
+// ask sends a request from an address. headers are names and values.
+func (i *instance) ask(from, method, path, body string, headers ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, "http://nas.lan:8420"+path, strings.NewReader(body))
+	r.RemoteAddr = from + ":4000"
+	for j := 0; j < len(headers); j += 2 {
+		if headers[j] == "Host" {
+			r.Host = headers[j+1]
+		} else {
+			r.Header.Add(headers[j], headers[j+1])
+		}
+	}
+	rec := httptest.NewRecorder()
+	i.handler.ServeHTTP(rec, r)
+	return rec
+}
+
+const proxyAddress, otherAddress = "172.20.0.5", "192.168.1.9"
+
+// TestDecisions sends every combination of address, settings, user header and token,
+// and compares the answers with the row of the table in docs/api.md, "Access", that
+// fits first.
+func TestDecisions(t *testing.T) {
+	document, err := os.ReadFile("../../docs/api.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, _ := strings.Cut(string(document), "\n### Access\n")
+	section, _, _ = strings.Cut(section, "\n### ")
+	documented := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^\| (\d+) \|`).FindAllStringSubmatch(section, -1) {
+		documented[m[1]] = true
+	}
+	tested := map[string]bool{}
+
+	type settings struct {
+		name          string
+		proxy, closed bool
+		environ       []string
+	}
+	for _, s := range []settings{
+		{name: "fresh install"},
+		{name: "proxy only", proxy: true, closed: true, environ: []string{"TAPESHELF_TRUSTED_PROXY=172.20.0.0/16"}},
+		{name: "not proxy only", proxy: true, environ: []string{"TAPESHELF_TRUSTED_PROXY=172.20.0.0/16", "TAPESHELF_PROXY_ONLY=false"}},
+	} {
+		i := newInstance(t, s.environ...)
+		_, reader := i.token("reader", access.Read)
+		_, admin := i.token("admin", access.Admin)
+		id, revoked := i.token("revoked", access.Admin)
+		if err := i.app.RevokeToken(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+		users := map[string][]string{
+			"absent": nil, "present": {"Remote-User", "mikolaj"}, "empty": {"Remote-User", ""},
+			"twice": {"Remote-User", "mikolaj", "Remote-User", "mallory"},
+		}
+		tokens := map[string][]string{
+			"absent": nil, "reader": {"Authorization", "Bearer " + reader}, "admin": {"Authorization", "Bearer " + admin},
+			"wrong": {"Authorization", "Bearer ts_WRONG"}, "revoked": {"Authorization", "Bearer " + revoked},
+			"twice": {"Authorization", "Bearer " + admin, "Authorization", "Bearer " + reader},
+		}
+		for _, from := range []string{proxyAddress, otherAddress} {
+			for user, userHeader := range users {
+				for token, tokenHeader := range tokens {
+					var row string
+					want := access.Caller{}
+					switch {
+					case token == "reader":
+						row, want = "2", access.Caller{Name: "reader", Via: access.ViaToken, Scope: access.Read}
+					case token == "admin":
+						row, want = "2", access.Caller{Name: "admin", Via: access.ViaToken, Scope: access.Admin}
+					case token != "absent":
+						row = "3"
+					case s.proxy && from == proxyAddress && user == "present":
+						row, want = "4", access.Caller{Name: "mikolaj", Via: access.ViaProxy, Scope: access.Admin}
+					case s.proxy && from == proxyAddress:
+						row = "5"
+					case s.proxy && s.closed:
+						row = "6"
+					case s.proxy:
+						row, want = "7", access.Caller{Via: access.ViaOpen, Scope: access.Admin}
+					default:
+						row, want = "8", access.Caller{Via: access.ViaOpen, Scope: access.Admin}
+					}
+					tested[row] = true
+					name := fmt.Sprintf("row %s: %s, from %s, user %s, token %s", row, s.name, from, user, token)
+					i.check(name, want, from, slices.Concat(userHeader, tokenHeader))
+				}
+			}
+		}
+		for _, secret := range []string{reader, admin, revoked} {
+			if strings.Contains(i.log.String(), secret[len(access.TokenPrefix):]) {
+				t.Errorf("%s: the log has a token", s.name)
+			}
+		}
+		if strings.Contains(i.log.String(), "mallory") {
+			t.Errorf("%s: the log has a user that nobody has confirmed", s.name)
+		}
+	}
+	tested["1"] = true // by check
+	if len(documented) != len(tested) {
+		t.Errorf("docs/api.md has the rows %v, but this test covers %v", documented, tested)
+	}
+	for row := range tested {
+		if !documented[row] {
+			t.Errorf("docs/api.md has no row %s", row)
+		}
+	}
+}
+
+// check sends a request of every kind, and compares the answers with what want may
+// do. An empty one may do nothing.
+func (i *instance) check(name string, want access.Caller, from string, headers []string) {
+	i.t.Helper()
+	expect := func(needed access.Scope, allowed int) int {
+		switch {
+		case want.Via == "":
+			return http.StatusUnauthorized
+		case !want.Scope.Includes(needed):
+			return http.StatusForbidden
+		}
+		return allowed
+	}
+	const html, inJSON = "text/html; charset=utf-8", "application/json"
+	for _, tt := range []struct {
+		what, method, path string
+		status             int
+		contentType        string
+	}{
+		{"page", "GET", "/", expect(access.Read, 200), html},
+		{"unknown page", "GET", "/no-such-page", expect(access.Read, 404), ""},
+		// An incomplete request, so 400 shows that the handler ran.
+		{"button", "POST", "/dev/drive/fail-drive", expect(access.Admin, 400), html},
+		{"API", "GET", "/api/v1/version", expect(access.Read, 200), inJSON},
+		{"action of the API", "POST", "/api/v1/tokens", expect(access.Admin, 400), inJSON},
+		{"healthz", "GET", "/healthz", 200, inJSON},
+		{"style sheet", "GET", "/static/x/app.css", 200, ""},
+	} {
+		rec := i.ask(from, tt.method, tt.path, "", headers...)
+		if rec.Code != tt.status {
+			i.t.Errorf("%s: %s = %d, want %d: %s", name, tt.what, rec.Code, tt.status, rec.Body)
+		}
+		if got := rec.Header().Get("Content-Type"); tt.contentType != "" && got != tt.contentType {
+			i.t.Errorf("%s: %s has the type %q, want %q", name, tt.what, got, tt.contentType)
+		}
+	}
+	if want.Via == "" {
+		return
+	}
+	var me api.Me
+	if err := json.Unmarshal(i.ask(from, "GET", "/api/v1/me", "", headers...).Body.Bytes(), &me); err != nil ||
+		me.User != want.Name || me.Via != want.Via || !slices.Equal(me.Scopes, want.Scope.List()) {
+		i.t.Errorf("%s: the caller is %+v, %v, want %+v", name, me, err, want)
+	}
+}
+
+// A website that the owner visits makes the browser send these, through the proxy
+// with the sign-in of the owner, or to an open instance.
+func TestOtherWebsitesCanDoNothing(t *testing.T) {
+	proxied, open := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress), newInstance(t)
+	for name, send := range map[string]func(method, path string, headers ...string) *httptest.ResponseRecorder{
+		"proxy": func(method, path string, headers ...string) *httptest.ResponseRecorder {
+			return proxied.ask(proxyAddress, method, path, "", append(headers, "Remote-User", "mikolaj")...)
+		},
+		"open": func(method, path string, headers ...string) *httptest.ResponseRecorder {
+			return open.ask(otherAddress, method, path, "", headers...)
+		},
+	} {
+		for _, path := range []string{"/dev/drive/fail-drive", "/api/v1/tokens"} {
+			for _, headers := range [][]string{
+				{"Origin", "https://evil.com", "Sec-Fetch-Site", "cross-site"},
+				{"Origin", "http://evil.com"},
+				{"Origin", "null"},
+			} {
+				if got := send("POST", path, headers...).Code; got != http.StatusUnauthorized {
+					t.Errorf("%s: POST %s with %v = %d, want 401", name, path, headers, got)
+				}
+			}
+			// The same request from tapeshelf itself, and from a script.
+			for _, headers := range [][]string{{"Origin", "http://nas.lan:8420"}, {"Origin", "https://tapes.example.org", "Sec-Fetch-Site", "same-origin"}, nil} {
+				if got := send("POST", path, headers...).Code; got != http.StatusBadRequest {
+					t.Errorf("%s: POST %s with %v = %d, want 400 from the handler", name, path, headers, got)
+				}
+			}
+		}
+	}
+
+	// DNS rebinding: for the browser, the page of evil.com is on the same website.
+	for _, path := range []string{"/", "/api/v1/version"} {
+		rec := open.ask(otherAddress, "GET", path, "", "Host", "evil.com:8420", "Sec-Fetch-Site", "same-origin")
+		if rec.Code != http.StatusUnauthorized || strings.Contains(rec.Body.String(), "1.2.3") {
+			t.Errorf("GET %s at evil.com = %d %s, want 401", path, rec.Code, rec.Body)
+		}
+	}
+	if got := open.ask(otherAddress, "POST", "/api/v1/tokens", "", "Host", "evil.com:8420", "Origin", "http://evil.com:8420").Code; got != http.StatusUnauthorized {
+		t.Errorf("POST at evil.com = %d, want 401", got)
+	}
+}
+
+func TestLifeOfATokenThroughTheAPI(t *testing.T) {
+	i := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress)
+	asOwner := func(method, path, body string) *httptest.ResponseRecorder {
+		return i.ask(proxyAddress, method, path, body, "Remote-User", "mikolaj", "Idempotency-Key", "k")
+	}
+	var token api.NewToken
+	if err := json.Unmarshal(asOwner("POST", "/api/v1/tokens", `{"name":"nas-cron","scopes":["queue"]}`).Body.Bytes(), &token); err != nil {
+		t.Fatal(err)
+	}
+	use := func() int {
+		return i.ask(otherAddress, "GET", "/api/v1/me", "", "Authorization", "Bearer "+token.Secret).Code
+	}
+	if got := use(); got != http.StatusOK {
+		t.Errorf("with the new token: %d, want 200", got)
+	}
+
+	list := asOwner("GET", "/api/v1/tokens", "").Body.String()
+	if !strings.Contains(list, token.ID) || strings.Contains(list, "ts_") || strings.Contains(list, `"last_used_at":null`) {
+		t.Errorf("the list is %s, want the token without its secret and with the time of its use", list)
+	}
+
+	// A stream that the token has opened before.
+	stream := access.With(t.Context(), access.Caller{Via: access.ViaToken, Token: token.ID, Scope: access.Queue})
+	if err := i.app.StillAllowed(stream); err != nil {
+		t.Errorf("StillAllowed = %v", err)
+	}
+	if got := asOwner("DELETE", "/api/v1/tokens/"+token.ID, "").Code; got != http.StatusNoContent {
+		t.Errorf("revoke: %d, want 204", got)
+	}
+	if got := use(); got != http.StatusUnauthorized {
+		t.Errorf("with the revoked token: %d, want 401", got)
+	}
+	if err := i.app.StillAllowed(stream); err == nil {
+		t.Error("a stream goes on after its token was revoked")
+	}
+	if err := i.app.StillAllowed(access.With(t.Context(), access.Caller{Via: access.ViaProxy, Name: "mikolaj"})); err != nil {
+		t.Errorf("a stream through the proxy ends: %v", err)
+	}
+	if err := i.app.StillAllowed(t.Context()); err == nil {
+		t.Error("a stream without a caller goes on")
+	}
+}

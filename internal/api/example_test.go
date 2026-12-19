@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -271,12 +273,12 @@ func (a shelfAPI) createShelfKey(r *http.Request) (*response, error) {
 
 func (a shelfAPI) table() []route {
 	return []route{
-		{on: "GET /api/v1/shelves", do: a.listShelves},
-		{on: "POST /api/v1/shelves", do: a.createShelf},
-		{on: "PATCH /api/v1/shelves/{id}", do: a.changeShelf},
-		{on: "DELETE /api/v1/shelves/{id}", do: a.deleteShelf},
-		{on: "POST /api/v1/shelves/{id}/sort", do: a.sortShelf, dryRun: a.planSort},
-		{on: "POST /api/v1/shelves/{id}/key", do: a.createShelfKey},
+		{on: "GET /api/v1/shelves", scope: access.Read, do: a.listShelves},
+		{on: "POST /api/v1/shelves", scope: access.Manage, do: a.createShelf},
+		{on: "PATCH /api/v1/shelves/{id}", scope: access.Manage, do: a.changeShelf},
+		{on: "DELETE /api/v1/shelves/{id}", scope: access.Manage, do: a.deleteShelf},
+		{on: "POST /api/v1/shelves/{id}/sort", scope: access.Queue, do: a.sortShelf, dryRun: a.planSort},
+		{on: "POST /api/v1/shelves/{id}/key", scope: access.Admin, do: a.createShelfKey},
 	}
 }
 
@@ -308,5 +310,5 @@ func newExample(t *testing.T) (*client, *shelves) {
 	sh := &shelves{store: st, sort: func(context.Context) error { return nil }}
 	a := &API{log: logger, app: app.New(logger, st, nil, app.Versions{})}
 	a.register(append(a.table(), shelfAPI{sh}.table()...))
-	return &client{t, a, spec, log}, sh
+	return &client{t, a, spec, log, accesstest.Owner}, sh
 }
