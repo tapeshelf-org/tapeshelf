@@ -10,3 +10,12 @@ services:
     pull_policy: build
     ports:
       - "127.0.0.1:${HOST_PORT:-8420}:8420"
+    environment:
+      TAPESHELF_DEV: "1"
+    volumes:
+      - data:/data
+
+# The catalog survives `down`. `docker compose -f compose.dev.yml down -v`
+# deletes it.
+volumes:
+  data:

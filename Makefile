@@ -11,7 +11,14 @@ testbudget = @started=$$(date +%s); go build -buildvcs=false -o bin/testbudget .
 build:
 	CGO_ENABLED=0 go build -o bin/tapeshelf ./cmd/tapeshelf
 
+# Development data stays in .dev, which git ignores. Variables that are already
+# set win.
+run: export TAPESHELF_DEV ?= 1
+run: export TAPESHELF_DATA_DIR ?= $(CURDIR)/.dev/data
+run: export TAPESHELF_STORAGE_DIR ?= $(CURDIR)/.dev/storage
+run: export TAPESHELF_STAGING_DIR ?= $(CURDIR)/.dev/staging
 run: build
+	@mkdir -p .dev/data .dev/storage .dev/staging
 	./bin/tapeshelf
 
 # Regenerates all generated code. Generators are registered as //go:generate

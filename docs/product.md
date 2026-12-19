@@ -106,18 +106,41 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - Configured by docker-compose environment variables; a value set by env wins and shows locked in the UI. Secrets only via `*_FILE`.
 - Events: tape needs changing, a problem (repeated every morning while open), job finished (only if it ran longer than N min), check or copy due, weekly summary. Quiet hours; tape changes wait for the morning, problems are sent anyway.
 
-Environment variables used by the mockups:
+All environment variables:
 
-```
-TAPESHELF_NTFY_URL            # e.g. https://ntfy.sh/ts-7f3a
-TAPESHELF_NTFY_TOKEN_FILE
-TAPESHELF_SMTP_URL            # smtps://me@smtp.example.org:465
-TAPESHELF_SMTP_PASSWORD_FILE
-TAPESHELF_MAIL_TO
-TAPESHELF_NOTIFY_URLS         # extra shoutrrr URLs
-TAPESHELF_TRUSTED_PROXY       # e.g. 172.20.0.0/16
-TAPESHELF_USER_HEADER         # default Remote-User
-```
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TAPESHELF_NTFY_URL` | none | ntfy topic, e.g. `https://ntfy.sh/ts-7f3a`; without a user, a password or parameters |
+| `TAPESHELF_NTFY_TOKEN_FILE` | none | file with the access token of an ntfy server that needs one |
+| `TAPESHELF_SMTP_URL` | none | mail server, e.g. `smtps://me@smtp.example.org:465`; without a password |
+| `TAPESHELF_SMTP_PASSWORD_FILE` | none | file with the SMTP password |
+| `TAPESHELF_MAIL_TO` | none | one email address |
+| `TAPESHELF_NOTIFY_URLS` | none | extra shoutrrr URLs, separated by commas |
+| `TAPESHELF_NOTIFY_URLS_FILE` | none | file with the extra shoutrrr URLs, for those that contain a token; not together with `TAPESHELF_NOTIFY_URLS` |
+| `TAPESHELF_QUIET_FROM`, `TAPESHELF_QUIET_TO` | `23:00`, `07:00` | quiet hours |
+| `TAPESHELF_WEEKLY_SUMMARY` | `true` | send the weekly summary |
+| `TAPESHELF_TRUSTED_PROXY` | none | address or network of the reverse proxy, e.g. `172.20.0.0/16` |
+| `TAPESHELF_USER_HEADER` | `Remote-User` | header in which the proxy names the user |
+| `TAPESHELF_PROXY_ONLY` | `true` | refuse requests that bypass the proxy and have no token; has no meaning without a trusted proxy |
+| `TAPESHELF_TAPE_PREFIX` | `T` | start of tape numbers: 1 or 2 capital letters |
+| `TAPESHELF_TAPE_DIGITS` | `3` | digits in tape numbers: 3 or 4 |
+| `TAPESHELF_COPY_SCHEME` | `plus_100` | numbers of copies: `plus_100` or `next_free` |
+| `TAPESHELF_BACKUP_DIR` | `/storage/backup/tapeshelf` | folder for the nightly catalog backup; the default is inside `TAPESHELF_STORAGE_DIR` |
+| `TAPESHELF_BACKUP_KEEP` | `30` | how many catalog backups to keep, up to 365 |
+| `TAPESHELF_KEEP_OWNER` | `true` | keep owner and permissions in the catalog |
+| `TAPESHELF_KEEP_MIME` | `true` | keep the type from contents in the catalog |
+| `TAPESHELF_KEEP_XATTRS` | `false` | keep extended attributes in the catalog |
+| `TAPESHELF_CHECK_EVERY_MONTHS` | `12` | how often every tape is read back, up to 120 months |
+| `TAPESHELF_DATA_DIR` | `/data` | the catalog and the previews; the directory must exist |
+| `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
+| `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |
+| `TAPESHELF_LISTEN` | `:8420` | address of the web server |
+| `TAPESHELF_DEV` | `false` | pages and tools for developers |
+
+- An empty variable counts as unset.
+- An unknown `TAPESHELF_*` variable or a malformed value stops start-up. The message lists every problem and never shows a value.
+- The last five belong to the process and are not in Settings. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
+- shoutrrr URLs usually contain a token, so all of them are treated as secrets: they are never stored in the catalog, and the UI and the API show only the service, such as `gotify://…`.
 
 Docker device access without a restart for new drives:
 

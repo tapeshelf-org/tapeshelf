@@ -2,12 +2,17 @@
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db
+*.db-wal
+*.db-shm
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
 
 # Build output
 /bin/
+
+# Data of `make run`
+/.dev/
 
 # Written by `make ci` and the extended tiers
 /test/budget-report.json

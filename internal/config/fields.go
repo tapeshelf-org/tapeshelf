@@ -1,0 +1,231 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// processFields declares the variables that the process needs before it can
+// open the catalog. They cannot be changed in the user interface.
+func (c *Config) processFields() []field {
+	return []field{
+		text("", "TAPESHELF_LISTEN", &c.Listen, ":8420", listenAddress),
+		text("", "TAPESHELF_DATA_DIR", &c.DataDir, "/data", absolutePath),
+		text("", "TAPESHELF_STORAGE_DIR", &c.StorageDir, "/storage", absolutePath),
+		text("", "TAPESHELF_STAGING_DIR", &c.StagingDir, "/staging", absolutePath),
+		toggle("", "TAPESHELF_DEV", &c.Dev, false),
+		secretFile("TAPESHELF_NTFY_TOKEN_FILE", &c.Secrets.NtfyToken),
+		secretFile("TAPESHELF_SMTP_PASSWORD_FILE", &c.Secrets.SMTPPassword),
+	}
+}
+
+// settingsFields declares the fields of Settings. A name is the path of the
+// field in the JSON form, and also its key in the settings table, so it must
+// not change. Load processFields first: a default here depends on them.
+func (c *Config) settingsFields() []field {
+	s := &c.settings
+	return []field{
+		text("access.trusted_proxy", "TAPESHELF_TRUSTED_PROXY", &s.Access.TrustedProxy, "", optional(addressOrNetwork)),
+		text("access.user_header", "TAPESHELF_USER_HEADER", &s.Access.UserHeader, "Remote-User", headerName),
+		toggle("access.proxy_only", "TAPESHELF_PROXY_ONLY", &s.Access.ProxyOnly, true),
+
+		text("notify.ntfy_url", "TAPESHELF_NTFY_URL", &s.Notify.NtfyURL, "", optional(ntfyURL)),
+		text("notify.smtp_url", "TAPESHELF_SMTP_URL", &s.Notify.SMTPURL, "", optional(smtpURL)),
+		text("notify.mail_to", "TAPESHELF_MAIL_TO", &s.Notify.MailTo, "", optional(mailAddress)),
+		secretURLs("notify.extra_urls", "TAPESHELF_NOTIFY_URLS", &s.Notify.ExtraURLs, &c.Secrets.NotifyURLs),
+		text("notify.quiet_from", "TAPESHELF_QUIET_FROM", &s.Notify.QuietFrom, "23:00", timeOfDay),
+		text("notify.quiet_to", "TAPESHELF_QUIET_TO", &s.Notify.QuietTo, "07:00", timeOfDay),
+		rules("notify.rules", &s.Notify.Rules, defaultRules),
+		toggle("notify.weekly_summary", "TAPESHELF_WEEKLY_SUMMARY", &s.Notify.WeeklySummary, true),
+
+		// A barcode has six characters for the prefix and the number, so the two
+		// limits together must not exceed six. "original + 100" needs three digits.
+		text("numbering.prefix", "TAPESHELF_TAPE_PREFIX", &s.Numbering.Prefix, "T", capitalLetters(1, 2)),
+		number("numbering.digits", "TAPESHELF_TAPE_DIGITS", &s.Numbering.Digits, 3, 3, 4),
+		text("numbering.copy_scheme", "TAPESHELF_COPY_SCHEME", &s.Numbering.CopyScheme, CopyPlus100, oneOf(CopyPlus100, CopyNextFree)),
+
+		text("catalog.backup_dir", "TAPESHELF_BACKUP_DIR", &s.Catalog.BackupDir, filepath.Join(c.StorageDir.Value, "backup", "tapeshelf"), absolutePath),
+		number("catalog.backup_keep", "TAPESHELF_BACKUP_KEEP", &s.Catalog.BackupKeep, 30, 1, 365),
+		toggle("catalog.keep_owner", "TAPESHELF_KEEP_OWNER", &s.Catalog.KeepOwner, true),
+		toggle("catalog.keep_mime", "TAPESHELF_KEEP_MIME", &s.Catalog.KeepMime, true),
+		toggle("catalog.keep_xattrs", "TAPESHELF_KEEP_XATTRS", &s.Catalog.KeepXattrs, false),
+
+		number("checks.every_months", "TAPESHELF_CHECK_EVERY_MONTHS", &s.Checks.EveryMonths, 12, 1, 120),
+	}
+}
+
+// defaultRules are the choices on the notifications mockup.
+var defaultRules = []NotifyRule{
+	{Event: EventTapeNeeded, Phone: true},
+	{Event: EventProblem, Phone: true, Email: true},
+	{Event: EventJobFinished, Phone: true, MinJobSeconds: 600},
+	{Event: EventCheckOrCopyDue, Email: true},
+	{Event: EventWeeklySummary, Email: true},
+}
+
+// field connects a declaration to the place in a Config where its value goes.
+type field struct {
+	name    string   // empty when the field is not part of Settings
+	envVars []string // empty when no variable sets it
+	// load sets the value from env, or else the default.
+	load func(env map[string]string) error
+	// setUI sets a value from JSON and returns the JSON to store. It is nil when
+	// the user interface must not set the field. Its error, like the errors of
+	// all checks, continues a sentence and never quotes the value.
+	setUI  func(value []byte) (string, error)
+	source func() Source
+	envVar func() string
+}
+
+func text(name, envVar string, target *Setting[string], def string, check func(string) (string, error)) field {
+	asIs := func(s string) (string, error) { return s, nil }
+	trimmed := func(s string) (string, error) { return check(strings.TrimSpace(s)) }
+	return define(name, envVar, target, def, errors.New("must be text"), asIs, trimmed)
+}
+
+func toggle(name, envVar string, target *Setting[bool], def bool) field {
+	either := func(b bool) (bool, error) { return b, nil }
+	return define(name, envVar, target, def, errors.New("must be true or false"), strconv.ParseBool, either)
+}
+
+func number(name, envVar string, target *Setting[int], def, low, high int) field {
+	wrong := fmt.Errorf("must be a whole number from %d to %d", low, high)
+	inRange := func(n int) (int, error) {
+		if n < low || n > high {
+			return 0, wrong
+		}
+		return n, nil
+	}
+	return define(name, envVar, target, def, wrong, strconv.Atoi, inRange)
+}
+
+// define declares a setting with one variable. wrongType is the error for a
+// value that is not a T. check returns the value in its normal form.
+func define[T any](name, envVar string, target *Setting[T], def T, wrongType error,
+	fromText func(string) (T, error), check func(T) (T, error)) field {
+	return field{
+		name:    name,
+		envVars: []string{envVar},
+		load: func(env map[string]string) error {
+			*target = Setting[T]{def, FromDefault, envVar}
+			if env[envVar] == "" {
+				return nil
+			}
+			value, err := fromText(env[envVar])
+			if err != nil {
+				return fmt.Errorf("%s %w", envVar, wrongType)
+			}
+			if value, err = check(value); err != nil {
+				return fmt.Errorf("%s %w", envVar, err)
+			}
+			*target = Setting[T]{value, FromEnv, envVar}
+			return nil
+		},
+		setUI: func(raw []byte) (string, error) {
+			// Through a pointer, because null would leave a T unchanged.
+			var value *T
+			if json.Unmarshal(raw, &value) != nil || value == nil {
+				return "", wrongType
+			}
+			checked, err := check(*value)
+			if err != nil {
+				return "", err
+			}
+			*target = Setting[T]{checked, FromUI, envVar}
+			stored, err := json.Marshal(checked)
+			return string(stored), err
+		},
+		source: func() Source { return target.Source },
+		envVar: func() string { return target.EnvVar },
+	}
+}
+
+// secretFile declares a variable that names a file with a secret.
+func secretFile(envVar string, target *Secret) field {
+	return field{
+		envVars: []string{envVar},
+		load: func(env map[string]string) error {
+			if env[envVar] == "" {
+				return nil
+			}
+			content, err := readSecretFile(env[envVar])
+			if err == nil {
+				content, err = singleLine(content)
+			}
+			if err != nil {
+				return fmt.Errorf("%s %w", envVar, err)
+			}
+			*target = NewSecret(content)
+			return nil
+		},
+	}
+}
+
+// secretURLs declares a list of shoutrrr URLs, given in envVar or in a file that
+// envVar + "_FILE" names. Most of them contain a token and nothing tells which
+// ones do not. So the full URLs are secrets, target gets only the services, and
+// the user interface cannot set them.
+func secretURLs(name, envVar string, target *Setting[[]string], secrets *[]Secret) field {
+	fileVar := envVar + "_FILE"
+	return field{
+		name:    name,
+		envVars: []string{envVar, fileVar},
+		load: func(env map[string]string) error {
+			// Not nil, so that the JSON form is a list and not null.
+			*target = Setting[[]string]{[]string{}, FromDefault, envVar}
+			used, list := envVar, env[envVar]
+			if env[fileVar] != "" {
+				if list != "" {
+					return fmt.Errorf("%s and %s are both set; remove one", envVar, fileVar)
+				}
+				used = fileVar
+				var err error
+				if list, err = readSecretFile(env[fileVar]); err != nil {
+					return fmt.Errorf("%s %w", fileVar, err)
+				}
+			}
+			if list == "" {
+				return nil
+			}
+			urls, services, err := serviceURLs(list)
+			if err != nil {
+				return fmt.Errorf("%s %w", used, err)
+			}
+			for _, u := range urls {
+				*secrets = append(*secrets, NewSecret(u))
+			}
+			*target = Setting[[]string]{services, FromEnv, used}
+			return nil
+		},
+		source: func() Source { return target.Source },
+		envVar: func() string { return target.EnvVar },
+	}
+}
+
+// rules declares the notification rules. They have no variable.
+func rules(name string, target *[]NotifyRule, def []NotifyRule) field {
+	return field{
+		name: name,
+		load: func(map[string]string) error {
+			*target = slices.Clone(def)
+			return nil
+		},
+		setUI: func(raw []byte) (string, error) {
+			checked, err := notifyRules(raw, def)
+			if err != nil {
+				return "", err
+			}
+			*target = checked
+			stored, err := json.Marshal(checked)
+			return string(stored), err
+		},
+		// Never from the environment, and the API reports no source for it.
+		source: func() Source { return FromUI },
+		envVar: func() string { return "" },
+	}
+}

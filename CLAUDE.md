@@ -143,6 +143,7 @@ docker compose -f compose.dev.yml up   # the same server in a container, without
 ```
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
+- `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
 - The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit.

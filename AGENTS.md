@@ -43,6 +43,7 @@ docker compose -f compose.dev.yml up   # the same server in a container, without
 ```
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
+- `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
 - The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit.
@@ -114,8 +115,9 @@ Packages are organised by domain, not by layer. These exist today:
 
 | Path | Contains |
 | --- | --- |
-| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, server, signals) |
-| `internal/config` | settings from `TAPESHELF_*` environment variables |
+| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, server, signals) |
+| `internal/config` | `fields.go` declares every `TAPESHELF_*` variable and setting; the `Settings` structs, the checks and the `Secret` type |
+| `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/web` | `routes.go` with every route, `server.go` with start and graceful shutdown, handlers |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
@@ -144,14 +146,40 @@ These are planned. Create a package when the task that needs it arrives, with th
 ### Import directions
 
 ```
-web, api  →  app  →  domains  →  store
+web, api  →  app  →  domains  →  settings  →  store
 ```
 
 - A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `tape`, `preview`, `label` and `notify`.
 - `web` and `api` call only `app`, and do not import each other.
-- `config` and `events` are outside this chain. They never import `web`, `api` or `app`.
-- Only `store` touches SQL. Rows from `store/gen` stay in `store` and the domains.
+- `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
+- Only `store` touches SQL. Rows from `store/gen` stay in `store`, `settings` and the domains.
 - `cmd/tapeshelf` wires everything together, so it may import any package. Nothing imports it.
+
+## Configuration
+
+A setting gets its value from the environment, else from the user interface, else from its default, and says which. `main.go` calls `config.Load` once. After that:
+
+| Call | Use |
+| --- | --- |
+| `settings.Get(ctx)` | the settings in effect, each a `config.Setting` with `Value`, `Source` and `EnvVar`. Call it when you need a value and do not keep the result, because the user can change settings. |
+| `settings.Update(ctx, settings.Changes{"numbering.digits": 4})` | stores changes from the UI or the API, all or none; `nil` returns a setting to its default. Errors: `*config.LockedError` and `*config.InvalidError`. |
+| `cfg.DataDir.Value`, `cfg.StorageDir.Value`, … | what cannot change while the process runs |
+| `cfg.Secrets.NtfyToken.Reveal()` | a secret, only where it is sent to its service |
+
+`settings` in the table is the `*settings.Service` from `main.go`. In tests, use `config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir(), …})` with `storetest.New(t)`.
+
+### Add a setting
+
+1. Add a `config.Setting[T]` with a JSON name to its group in `internal/config/settings.go`.
+2. Declare it in `settingsFields` in `internal/config/fields.go`: name, variable, default and check in one line. Use `processFields` and a field of `Config` for something that the UI must not change.
+3. Add a line to `settingCases` and a malformed value in `internal/config/config_test.go`, and the variable to the table in `docs/product.md`. Tests fail when one of these is missing.
+
+Rules:
+
+- The name is the path in the JSON form and the key in the `settings` table. Do not rename it; the stored values would be lost.
+- A check must accept everything that an earlier version accepted. A stored value that fails its check stops start-up.
+- The error of a check says what is expected and never quotes the value or the error of a parser: the value may be a secret in the wrong place.
+- A secret comes from a `*_FILE` variable (`secretFile`) and goes into `Config.Secrets` as a `config.Secret`, which refuses to be printed or serialised. Never put a revealed secret into a log, an error or the database.
 
 ## Database
 

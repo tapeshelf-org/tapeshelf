@@ -1,0 +1,208 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+)
+
+// Source says where the value of a setting comes from.
+type Source string
+
+const (
+	FromEnv     Source = "env"
+	FromUI      Source = "ui"
+	FromDefault Source = "default"
+)
+
+// Setting is a value with its source.
+type Setting[T any] struct {
+	Value  T      `json:"value"`
+	Source Source `json:"source"`
+	// EnvVar is the variable that sets the value, or that could set it.
+	EnvVar string `json:"env_var"`
+}
+
+// Settings is everything that the Settings screens show. docs/api.md describes
+// its JSON form. It never contains a secret.
+type Settings struct {
+	Access    AccessSettings       `json:"access"`
+	Notify    NotificationSettings `json:"notify"`
+	Numbering NumberingSettings    `json:"numbering"`
+	Catalog   CatalogSettings      `json:"catalog"`
+	Checks    CheckSettings        `json:"checks"`
+}
+
+// AccessSettings control sign-in through a reverse proxy.
+type AccessSettings struct {
+	// TrustedProxy is an IP address or a network in CIDR form. Only requests
+	// from there may name the user. It is empty when there is no proxy.
+	TrustedProxy Setting[string] `json:"trusted_proxy"`
+	UserHeader   Setting[string] `json:"user_header"`
+	// ProxyOnly refuses requests that neither come from TrustedProxy nor have a
+	// token. It has no meaning while TrustedProxy is empty.
+	ProxyOnly Setting[bool] `json:"proxy_only"`
+}
+
+// NotificationSettings say where messages go and when. The credentials are in
+// Secrets.
+type NotificationSettings struct {
+	NtfyURL Setting[string] `json:"ntfy_url"`
+	// SMTPURL may name a user but never holds a password.
+	SMTPURL Setting[string] `json:"smtp_url"`
+	MailTo  Setting[string] `json:"mail_to"`
+	// ExtraURLs shows only the service of each URL, such as "gotify://…",
+	// because the rest usually contains a token. Secrets has the full URLs.
+	ExtraURLs Setting[[]string] `json:"extra_urls"`
+	// QuietFrom and QuietTo are times of day such as "23:00".
+	QuietFrom Setting[string] `json:"quiet_from"`
+	QuietTo   Setting[string] `json:"quiet_to"`
+	// Rules has one entry for each NotifyEvent. It has no variable, so it can
+	// always be changed in the user interface.
+	Rules         []NotifyRule  `json:"rules"`
+	WeeklySummary Setting[bool] `json:"weekly_summary"`
+}
+
+// NotifyEvent is a kind of notification.
+type NotifyEvent string
+
+const (
+	EventTapeNeeded     NotifyEvent = "tape_needed"
+	EventProblem        NotifyEvent = "problem"
+	EventJobFinished    NotifyEvent = "job_finished"
+	EventCheckOrCopyDue NotifyEvent = "check_or_copy_due"
+	EventWeeklySummary  NotifyEvent = "weekly_summary"
+)
+
+// NotifyRule says which channels get an event.
+type NotifyRule struct {
+	Event NotifyEvent `json:"event"`
+	Phone bool        `json:"phone"`
+	Email bool        `json:"email"`
+	// MinJobSeconds is for EventJobFinished: shorter jobs are not reported.
+	MinJobSeconds int `json:"min_job_seconds"`
+}
+
+// NumberingSettings control the numbers of new tapes.
+type NumberingSettings struct {
+	Prefix     Setting[string] `json:"prefix"`
+	Digits     Setting[int]    `json:"digits"`
+	CopyScheme Setting[string] `json:"copy_scheme"`
+}
+
+// The values of NumberingSettings.CopyScheme.
+const (
+	CopyPlus100  = "plus_100"  // copy 2 of T006 is T106
+	CopyNextFree = "next_free" // copy 2 gets the next unused number
+)
+
+// CatalogSettings control the catalog backups and what the catalog keeps about
+// a file.
+type CatalogSettings struct {
+	BackupDir  Setting[string] `json:"backup_dir"`
+	BackupKeep Setting[int]    `json:"backup_keep"`
+	KeepOwner  Setting[bool]   `json:"keep_owner"`
+	KeepMime   Setting[bool]   `json:"keep_mime"`
+	KeepXattrs Setting[bool]   `json:"keep_xattrs"`
+}
+
+// CheckSettings control the regular reading of tapes.
+type CheckSettings struct {
+	EveryMonths Setting[int] `json:"every_months"`
+}
+
+// LockedError means that a setting cannot be changed in the user interface,
+// because an environment variable sets it.
+type LockedError struct {
+	Field  string // as in the API, such as "notify.ntfy_url"
+	EnvVar string
+}
+
+func (e *LockedError) Error() string {
+	return fmt.Sprintf("%s is set by %s and cannot be changed here.", e.Field, e.EnvVar)
+}
+
+// InvalidError means that a value from the user interface is not acceptable.
+type InvalidError struct {
+	Field  string
+	Reason string // continues a sentence that starts with the field
+}
+
+func (e *InvalidError) Error() string {
+	return e.Field + " " + e.Reason
+}
+
+// CheckUI checks a value in JSON that the user wants to give to a setting, and
+// returns the JSON to store. It returns a *LockedError or an *InvalidError, and
+// neither contains the value.
+func (c *Config) CheckUI(name string, value []byte) (string, error) {
+	scratch := *c
+	f, err := scratch.changeable(name)
+	if err != nil {
+		return "", err
+	}
+	stored, err := f.setUI(value)
+	if err != nil {
+		return "", &InvalidError{name, err.Error() + "."}
+	}
+	return stored, nil
+}
+
+// CheckReset checks whether the user may return a setting to its default. It
+// returns the same errors as CheckUI.
+func (c *Config) CheckReset(name string) error {
+	_, err := c.changeable(name)
+	return err
+}
+
+func (c *Config) changeable(name string) (field, error) {
+	f, found := find(c.settingsFields(), name)
+	switch {
+	case !found:
+		return field{}, &InvalidError{name, "is not a setting."}
+	case f.source() == FromEnv:
+		return field{}, &LockedError{name, f.envVar()}
+	case f.setUI == nil:
+		return field{}, &InvalidError{name, "can contain credentials, so it is never stored. Set " + f.envVar() + " instead."}
+	}
+	return f, nil
+}
+
+// WithUI returns the settings with the values that CheckUI returned earlier.
+// The environment wins over them. Names that are not settings are ignored.
+func (c *Config) WithUI(stored map[string]string) (Settings, error) {
+	merged := *c
+	// The caller may change the result, so it must not share memory with c.
+	notify := &merged.settings.Notify
+	notify.Rules = slices.Clone(notify.Rules)
+	notify.ExtraURLs.Value = slices.Clone(notify.ExtraURLs.Value)
+
+	fields := merged.settingsFields()
+	var problems []error
+	for _, name := range slices.Sorted(maps.Keys(stored)) {
+		f, found := find(fields, name)
+		if !found || f.setUI == nil || f.source() == FromEnv {
+			continue
+		}
+		if _, err := f.setUI([]byte(stored[name])); err != nil {
+			problem := fmt.Errorf("the stored value of %s is not valid: it %w", name, err)
+			if len(f.envVars) > 0 {
+				problem = fmt.Errorf("%w; set %s to replace it", problem, f.envVar())
+			}
+			problems = append(problems, problem)
+		}
+	}
+	if len(problems) > 0 {
+		return Settings{}, errors.Join(problems...)
+	}
+	return merged.settings, nil
+}
+
+func find(fields []field, name string) (field, bool) {
+	i := slices.IndexFunc(fields, func(f field) bool { return f.name == name })
+	if i < 0 {
+		return field{}, false
+	}
+	return fields[i], true
+}

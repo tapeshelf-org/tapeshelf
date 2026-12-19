@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,35 +13,65 @@ import (
 	"syscall"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 )
 
 func main() {
-	if err := run(os.Getenv, os.Stderr); err != nil {
+	if err := run(os.Environ(), os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "tapeshelf:", err)
 		os.Exit(1)
 	}
 }
 
-// run wires the application together and serves until SIGINT or SIGTERM.
-func run(getenv func(string) string, logOutput io.Writer) error {
+// run wires the application together and serves until SIGINT or SIGTERM. environ
+// has the form that os.Environ returns.
+func run(environ []string, logOutput io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	// After the first signal, a second one kills the process immediately.
 	context.AfterFunc(ctx, stop)
 
 	log := slog.New(slog.NewTextHandler(logOutput, nil))
-	cfg := config.FromEnv(getenv)
-
-	ln, err := net.Listen("tcp", cfg.Listen)
+	cfg, err := config.Load(environ)
 	if err != nil {
-		return fmt.Errorf("%s=%q: %w", config.ListenVar, cfg.Listen, err)
+		return err
 	}
-	log.Info("listening", "addr", ln.Addr().String())
 
-	if err := web.Serve(ctx, ln, web.Routes()); err != nil {
+	// Before the store, so that a second instance fails here and does not migrate
+	// the catalog of the first one.
+	ln, err := net.Listen("tcp", cfg.Listen.Value)
+	if err != nil {
+		return fmt.Errorf("%s: %w", cfg.Listen.EnvVar, err)
+	}
+	st, err := store.Open(ctx, cfg.DataDir.Value)
+	if err != nil {
+		return errors.Join(err, ln.Close())
+	}
+	err = serveThenClose(func() error {
+		// Nothing reads settings yet. This stops start-up when a stored one is
+		// not valid.
+		if _, err := settings.Open(ctx, cfg, st); err != nil {
+			return errors.Join(err, ln.Close())
+		}
+		log.Info("listening", "addr", ln.Addr().String())
+		return web.Serve(ctx, ln, web.Routes())
+	}, st)
+	if err != nil {
 		return err
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// serveThenClose closes st when serve has returned, also after an error such as
+// requests that did not finish in time. What such a request still writes is
+// either committed as a whole or not at all.
+func serveThenClose(serve func() error, st io.Closer) error {
+	err := serve()
+	if closeErr := st.Close(); closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("close the catalog: %w", closeErr))
+	}
+	return err
 }

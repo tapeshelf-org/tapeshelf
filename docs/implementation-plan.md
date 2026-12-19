@@ -80,7 +80,7 @@ Every step and every written file is committed to SQLite only after an LTFS inde
 
 **Live progress.** An in-process event bus feeds one SSE endpoint; htmx swaps fragments. The JSON API reads the same service layer and the same events.
 
-**Config.** Environment variables are parsed once into a struct where every field carries its source (env or UI); the source drives the lock icons.
+**Config.** `config` parses the environment variables once into a struct where every field carries its source (env, UI or default); the source drives the lock icons. `settings` adds the values changed in the UI, which are in the `settings` table.
 
 ## Repository layout
 
@@ -89,7 +89,8 @@ The core is organised by domain, not by layer: with `models/`, `services/`, `rep
 ```
 cmd/tapeshelf/main.go          # wiring only: config, db, drives, server
 internal/
-  config/                      # env parsing; every field carries Source (env|ui)
+  config/                      # env parsing; every field carries Source (env|ui|default)
+  settings/                    # merges env, UI-owned values and defaults
   store/                       # the only package that touches SQL
     migrations/*.sql           # named by UTC time, see AGENTS.md
     queries/*.sql              # sqlc input, one file per domain
