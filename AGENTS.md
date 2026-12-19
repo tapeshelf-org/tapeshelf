@@ -28,7 +28,7 @@ The package map, conventions, forbidden list and anti-patterns are only in this 
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check, and `zstd` and `sqlite3`, because a test follows the README of a tape. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
@@ -165,6 +165,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/label/printing` | which labels are printed, on which place of the sheets, and what was printed; the layouts of the sheets. The preview and the PDF come from its function `plan` |
 | `internal/storage` | what is mounted under the storage folder, how fast it reads, the advice about it, and the folder tree. Its package comment says how it deals with a share that does not answer and with symbolic links |
 | `internal/notify` | sends a message through ntfy, by email or to a service of shoutrrr; `explain.go` has a sentence for each kind of failure; `notifytest/` records messages in tests. See "Notifications" |
+| `internal/ontape` | the format of the tapes: the names of the files, and the folder `/_tapeshelf/` with README, manifest, catalog copy and `tape.json`, written and read. `docs/tape-format.md` is the specification. See "The description of a tape" |
 | `internal/pack` | tar files with many small files: how they are written, how one file is read back by its offset, their names. Its package comment has the format and the commands to unpack one by hand. See "Packs" |
 | `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
@@ -275,6 +276,7 @@ Code that uses a tape works with `tape.Drive` and `tape.Volume` only. Their comm
 - Nothing counts as written before `Volume.Sync` returned nil, even if `Write` and `Close` succeeded. After a failed `Sync` or a power cut, compare `List` with the catalog: the tape can be ahead of it.
 - `Unmount` after every successful `Mount`, also after an error. `Abort` a file that you do not `Close`.
 - Space is never regained. After `ErrNoSpace` not even `/_tapeshelf/` fits any more, so keep room for it.
+- Replace a file that must never be missing with `Rename`, as `internal/ontape` does, and never with `Remove` and `Create`.
 - `Erase` is the only call that destroys data.
 
 Tests and `TAPESHELF_DEV=1` use `internal/tape/fake`, which takes as long as a real drive: writing a tape of 1 MB takes three hours. Use it on the fake clock, or set `DriveOptions.Speed`.
@@ -653,7 +655,7 @@ The settings of a kind are one JSON value in `collections.settings`, because onl
 - **The catalog is current after a scan.** `RecordScan` asks `collection.Owns` for the item of a file that is new or comes back. Everything else is `Collections.Arrange`: it goes through a collection after a marker, the depth or a folder has changed, and writes only the files that change their item. `collections.items_behind` is above 0 until that is done. Triggers count the markers; code that changes something else on which items depend calls `catalog.Tx.ItemsChanged`.
 - **A job that writes a collection** calls `ArrangeFor(ctx, slug, run.ID)` before it makes its list of items, and stops if the answer is `false`: another job of the collection is writing. From then on no file changes its item until the job ends.
 - **`items.written`** counts the entries in `tape_files` with something of the item. Above 0, its files stay in it. Triggers keep it.
-- **Split gets only what waits.** It returns the packs and the files that are written under their own paths. Every path in the second list is one that a tape can hold (`tape.ValidatePath`). One that a tape cannot hold (`pack.Storable`) is always in a pack, even if it is larger than a pack. A job must report such a file if it is larger than a tape, because a pack is not split.
+- **Split gets only what waits.** It returns the packs and the files that are written under their own paths. Every path in the second list is one that a tape can hold (`tape.ValidatePath`). One that a tape cannot hold, or that could be mixed up with a pack or with `/_tapeshelf/` (`pack.Storable`), is always in a pack, even if it is larger than a pack. A job must report such a file if it is larger than a tape, because a pack is not split.
 - Measured on an Apple M-series computer with 415,000 files (`make test-scale`): a preview takes 0.5 s, `Arrange` 0.4 s when no file moves and 4 s when every file does. Another writer waited for 84 ms at most.
 
 ### Packs
@@ -661,10 +663,10 @@ The settings of a kind are one JSON value in `collections.settings`, because onl
 `internal/pack` makes the packs of `ItemRules.Split` and reads them. Its package comment has the format, which must never change for tapes that exist.
 
 ```go
-names := pack.NamesAfter(onTape) // from volume.List, once for each mounted volume
+names, err := ontape.NamesAfter(ctx, volume) // once for each mounted volume
 
 p, err := pack.New(members) // in the order of Split; Source is a pipeline.Disk
-file := pipeline.File{Name: names.Next(item.Path), Source: p}
+file := pipeline.File{Name: names.Pack(item.Path), Source: p}
 
 // in the function that pipeline.Write calls, where r.File.Source is the pack:
 for i, m := range p.Results(r) {
@@ -684,6 +686,31 @@ for i, m := range p.Results(r) {
 - **To restore,** use `pack.ReadOne`, which reads only the headers and the bytes of one file, or `pack.Read` for several files of a pack in one pass. Write to a temporary file: the content counts only when the function has returned without an error.
 - **Give the name under which the file was written** (`TapeEntry.File.Path`), not that of a moved file or a duplicate. The header is compared with it. The time is not compared, because the catalog can have a newer one for the same content.
 - Measured with files of 20 kB whose source needs 1 ms for each of 7 steps: 133 files a second one after the other, and 974 with the 8 that a pack reads at the same time. From an SSD: 22,500 and 45,200.
+
+### The description of a tape
+
+`internal/ontape` gives files their names on a tape and writes `/_tapeshelf/`. `docs/tape-format.md` is the specification, for decades: tapes that exist cannot be changed. Read its "Versions of the format" before you change what is written. A test compares its tables with the code.
+
+```go
+folder, err := ontape.Open(ctx, volume) // before anything is written; stop at ontape.ErrNewer, go on at ErrNone
+
+names.File(path)         // a whole file that Split gives under its own path
+names.Part(path, offset) // a part of a file that is larger than a tape
+names.Pack(item.Path)    // a pack
+
+// After the last Sync, RecordWritten and Verified:
+info, err := writer.Write(ctx, volume, tape, ontape.Collection{ID: c.ID, Name: c.Name, Kind: string(c.Kind)})
+// Unmount and mount again, so that the next call reads from the tape:
+folder, err = ontape.Open(ctx, volume)
+err = folder.Check(ctx)
+```
+
+- **`Write` takes everything from the catalog**, and the names from `volume.List` by their places. So call it only when the catalog has all files that were synced. It fails if the catalog has a file that is not on the tape. A file on the tape that the catalog does not know gets a line of the kind `unknown`.
+- **An interruption is harmless.** Until the new description is whole, the old one is valid, and the next `Write` puts everything in order. Write one right after the format, so that a tape never lies around without any.
+- **The README must be true.** `TestReadme` runs every command in it, so change both together. The commands work in any `sh`, with the tools of GNU and of macOS.
+- **A tape is foreign input.** Read it with `Folder`, which checks sizes, paths and hashes. `ErrDamaged` concerns the description only, not the files.
+- **A copy of a tape** has every file for which `ontape.Own` is false, under the same name, and its own description.
+- Measured on an Apple M-series computer: 60,000 lines a second, 75 bytes for each. That is slower than a tape, so `Write` collects the manifest in `TempDir` first.
 
 ### Planning volumes
 
@@ -723,9 +750,10 @@ After you add or change a query in `queries/catalog.sql` or `queries/changes.sql
 | Call | Use |
 | --- | --- |
 | `backups.StartAfterTape()` | at the end of every job that has finished a tape, after its last commit. It returns at once and never fails |
-| `backups.Export(ctx, w)` | writes the same compressed copy to `w`, for `/_tapeshelf/catalog.db.zst` |
+| `backups.Export(ctx, w)` | writes the same compressed copy to `w`, for `/_tapeshelf/catalog.db.zst`, without what `notOnTapes` in `internal/store/copy.go` removes |
 | `backup.Unpack(ctx, w, r)` | reads one back. Write it to `catalog.db` in an empty directory, and `store.Open` opens it and adds missing migrations |
 
+- Other people keep tapes. So before you store an address, a command or anything else that is nobody's business, decide whether it belongs into `notOnTapes`. A secret never goes into the database at all.
 - A copy has no API tokens and no answers to requests. It has the jobs as they were: the job that wrote the tape is still running in the copy on that tape.
 - For some minutes, a copy needs as much room in the data directory as the catalog. Writers do not wait for it, but the log grows meanwhile.
 - A rule that deletes a file in the backup folder needs a case in `TestDeletesOnlyItsOwn`.

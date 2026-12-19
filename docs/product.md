@@ -231,12 +231,18 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 
 `/_tapeshelf/` holds:
 
-- `README.txt` — what this is and how to get files back without tapeshelf;
+- `README.txt` — what this is and how to get files back without tapeshelf, with commands for this very tape;
 - `manifest.csv.zst` — one line per file: path, size, date, sha256, item, block or pack and offset;
-- `catalog.db.zst` — a copy of the whole catalog as of that write;
+- `catalog.db.zst` — a copy of the whole catalog as of that write, without what is nobody's business: API tokens, the addresses for notifications and the commands that run before a snapshot;
+- `tape.json` — which tape this is and the version of the format, for programs;
 - for Photos tapes: `previews.zip` and a standalone `index.html` (the same month grid, by file name).
 
-The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The on-tape format has its own `format_version`.
+The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The on-tape format has its own `format_version`, and `docs/tape-format.md` describes it. tapeshelf does not touch a tape that a newer version has written.
+
+- It is written right after the format and again at the end of every job that adds something. At every moment, the tape has a whole description, also after a power cut.
+- The files of the user are in their folders, as on the NAS. A later version of a file goes to `/_tapeshelf/versions/2/` and so on, because nothing is overwritten.
+- A folder `_tapeshelf` of the user at the top of the storage folder is archived too, in packs.
+- A file that has the same content as another one is not written, but it has its line in the manifest.
 
 ## Writing and verifying
 

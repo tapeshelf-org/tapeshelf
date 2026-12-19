@@ -18,7 +18,7 @@ Indirect modules have a row like the direct ones, because they are in the binary
 | github.com/eclipse/paho.golang | v0.23.0 | EDL-1.0, which is BSD-3-Clause, or EPL-2.0. We use it under the EDL | through shoutrrr, for `mqtt://` | 2026-12-19 |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause | through `modernc.org/libc` | 2026-12-19 |
 | github.com/gorilla/websocket | v1.5.3 | BSD-2-Clause | through paho.golang | 2026-12-19 |
-| github.com/klauspost/compress | v1.20.5 | BSD-3-Clause; the checksum in `zstd/internal/xxhash` is MIT. The Apache-2.0 parts are not compiled | only the package `zstd`: `internal/catalog/backup` compresses the copies of the catalog for the NAS and the tapes | 2026-12-19 |
+| github.com/klauspost/compress | v1.20.5 | BSD-3-Clause; the checksum in `zstd/internal/xxhash` is MIT. The Apache-2.0 parts are not compiled | only the package `zstd`: `internal/catalog/backup` compresses the copies of the catalog for the NAS and the tapes, and `internal/ontape` the manifest of a tape | 2026-12-19 |
 | github.com/mattn/go-colorable | v0.1.16 | MIT | through shoutrrr | 2026-12-19 |
 | github.com/mattn/go-isatty | v0.0.24 | MIT | through shoutrrr | 2026-12-19 |
 | github.com/nicholas-fedor/shoutrrr | v0.18.0 | MIT; `pkg/color` also has the copyright of Fatih Arslan (MIT) | `internal/notify` sends to ntfy and to the services in `TAPESHELF_NOTIFY_URLS` | 2026-12-19 |
@@ -103,7 +103,7 @@ Nothing here is in the image. The modules of `sqlc`, `templ` and `staticcheck` a
 | [OpenAPI schema](https://spec.openapis.org/oas/3.1/schema/2025-11-23) | 3.1, 2025-11-23 | Apache-2.0 | `internal/api/testdata/openapi-3.1-schema.json`, an exact copy, only in a test | 2026-12-19 |
 | [mhvtl](https://github.com/markh794/mhvtl) | 1.8-0, commit `469d79dc5b518d9eead9a18e6d3272b89350118e` | GPL-2 for the kernel module, GPL-2+ for the programs | not used yet: the virtual tape library for `make test-vtl`. Use this commit | 2026-12-19 |
 
-Not pinned, because the machine provides them: `npm`, Node.js and Python 3 for one check of `make lint`, Chrome or Chromium from version 132 on, Docker and git. The packages that compile LTFS come from Debian, as those in the image do.
+Not pinned, because the machine provides them: `npm`, Node.js and Python 3 for one check of `make lint`, `zstd` and `sqlite3` for the test that follows the README of a tape, Chrome or Chromium from version 132 on, Docker and git. The packages that compile LTFS come from Debian, as those in the image do.
 
 ### sqlc (`tools/sqlc/go.mod`)
 

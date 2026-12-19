@@ -16,7 +16,7 @@ import (
 // Only Sync decides that. Until it has returned nil, nothing written since the
 // Sync before it counts as written, even if every Write and Close succeeded:
 // the data may still be in a buffer, and the index on the tape does not know the
-// files. The same goes for Remove. So record a file as archived only after a
+// files. The same goes for Remove and Rename. So record a file as archived only after a
 // successful Sync.
 //
 // After a power cut, a lost tape or a failed Sync, the next ReadWrite mount shows
@@ -43,7 +43,7 @@ import (
 // # One file at a time
 //
 // A tape has one head. While a file is open for writing or reading, Create,
-// Open, Remove, Sync, SetLabel and Unmount fail with ErrBusy, as do two such
+// Open, Remove, Rename, Sync, SetLabel and Unmount fail with ErrBusy, as do two such
 // calls at once. Info, Usage, List and Stat work meanwhile, also from other
 // goroutines. After Unmount, every method except Info and Unmount fails with
 // ErrUnmounted.
@@ -95,6 +95,17 @@ type Volume interface {
 	// the tape, such as those of an item that did not fit, and for replacing a
 	// file.
 	Remove(path string) error
+
+	// Rename gives a file another name, and replaces the file that has it. That is one
+	// step: whatever moment a power cut leaves on the tape, the name belongs to the
+	// old file or to the new one, and both are complete. Remove and Create cannot
+	// promise that. So write a file that must never be missing under another name
+	// first.
+	//
+	// It fails with fs.ErrNotExist without the file, and as Create does for a new
+	// path that is not valid or that a folder has. Only the index changes, so the data
+	// stays where it is.
+	Rename(from, to string) error
 
 	// Sync writes all changes to the tape, with the index. See "What is on the
 	// tape" above. Without changes it does nothing.

@@ -1,0 +1,265 @@
+TAPE {{.Tape}} - {{.VolumeName}}
+
+This is an archive tape of the program tapeshelf. You do not need that program to
+read it. Everything here is in open formats: LTFS, tar, CSV, zstd and SQLite. This
+file says how to get the files back with tools that every Linux or Mac has or can
+install.
+
+  Tape          {{.Tape}}, barcode {{.Barcode}}, LTO-{{printf "%d" .Generation}}
+  Collection    {{.Collection.Name}}, volume {{.Volume}}, copy {{.Copy}}
+  Content       {{.Content.Files}} files, {{bytes .Content.Bytes}}
+  As of         {{.WrittenAt.Format "2006-01-02 15:04 MST"}}
+{{- if .Full}}
+  Complete      yes, nothing more was going to be added
+{{- else}}
+  Complete      no, there was room for more when this was written
+{{- end}}
+  Format        version {{.FormatVersion}}, written by {{.WrittenBy}}
+{{if .Items}}
+On it:
+{{range .Items}}
+  {{.}}
+{{- end}}
+{{- if .More}}
+  ... and more. The manifest has all of them; see step 2.
+{{- end}}
+{{else}}
+There are no files on it yet.
+{{end}}
+
+BEFORE YOU START
+
+Slide the write-protect switch of the cartridge to the closed lock. Then nothing can
+damage what is on the tape.
+
+You need a drive that reads LTO-{{printf "%d" .Generation}}: {{.Drives}}. And you need LTFS, a free
+program that shows a tape as a folder. The makers of the drives offer it, and its
+source is at https://github.com/LinearTapeFileSystem/ltfs. On Linux this shows the
+tape in the folder /mnt/tape (the name of the drive can be another one, "ltfs -o
+device_list" shows it):
+
+    ltfs -o devname=/dev/sg0 -o ro /mnt/tape
+
+And when you are done: umount /mnt/tape
+
+What you see there then:
+{{if .Content.Files}}
+  your files, in the folders that they had
+{{- if .Packed}}
+  pack-0001.tar and so on: tar files with many small files of the folder each
+{{- end}}
+{{- if .Versions}}
+  _tapeshelf/versions/2, 3 and so on: later versions of files that are there too
+{{- end}}
+{{end}}
+  _tapeshelf/README.txt         this file
+  _tapeshelf/manifest.csv.zst   the list of all files, with their checksums
+  _tapeshelf/catalog.db.zst     the list of all tapes of this archive
+  _tapeshelf/tape.json          what this tape is, for programs
+
+Copying folders by hand works too. But a tape is slow at jumping back and forth, so
+the steps below read it from its beginning to its end.
+
+The commands are for a terminal on Linux or macOS. They need zstd{{if .Content.Files}}, tar{{end}} and sqlite3;
+install these first if a command is not found. On Windows, 7-Zip opens the tar files,
+and a program for zstd is at https://github.com/facebook/zstd.
+
+
+1. PREPARE
+
+Start a plain shell, which reads the commands as they are meant:
+
+    sh
+
+Say where the tape is and where the files go. There has to be enough room.
+
+    TAPE=/mnt/tape
+    OUT=$HOME/{{.Folder}}
+    mkdir -p "$OUT/files"
+    cd "$OUT/files"
+
+
+2. THE LIST OF FILES
+
+    zstd -dc "$TAPE/_tapeshelf/manifest.csv.zst" > ../manifest.csv
+
+It is a table with one line for each file, in the order of the tape. A spreadsheet
+opens it, or you search in it:
+{{with or .Whole .Packed .Part}}
+    grep -F {{quote .Path}} ../manifest.csv
+{{else}}
+    grep -F 'part of a name' ../manifest.csv
+{{end}}
+The columns that you need:
+
+  kind     what the line is about, see below
+  file     the name on the tape, of the file itself or of the tar file
+  offset   at which byte of it the content begins
+  length   how many bytes of it are the content
+  size     how many bytes the whole file has
+  sha256   the checksum of the whole file
+  outdated 1 if the tape has a newer version of the file too
+  escaped  1 if the names on the line are written in another way; see step 7
+  path     the name that the file had on the disk
+
+And the kinds:
+
+  file     the file is on the tape as it is
+  pack     it is in a tar file
+  part     one part of a file that is larger than a tape
+  copy     it is not there itself, because another file has the same content
+  unknown  something that was not written by tapeshelf
+
+
+3. ONE FILE
+
+Take the line of the file from the list. From byte "offset" on, "length" bytes of
+"file" are the content, whatever kind it is.
+{{with .Whole}}
+A line of the kind "file" needs no more than a copy. An example from this tape:
+
+    mkdir -p ../one
+    cp -p "$TAPE"/{{quote .Name}} ../one/whole
+{{end}}
+{{- with .Packed}}
+A line of the kind "pack" needs dd, which wants the offset divided by 512. An example
+from this tape:
+
+    mkdir -p ../one
+    dd if="$TAPE"/{{quote .Name}} bs=512 skip={{blocks .Offset}} count={{blocks .Length}} 2>/dev/null | head -c {{.Length}} > ../one/packed
+{{- if not (pattern .Path)}}
+
+Or tar, which also restores the name and the date. But some versions of it find no
+name that has a ?, * or [ in it, or a letter with an accent.
+
+    tar -xf "$TAPE"/{{quote .Name}} -C ../one {{quote .Path}}
+{{- end}}
+{{end}}
+{{- with .Part}}
+A line of the kind "part" is a piece of a file. Copy all pieces, also from the other
+tapes (step 6 finds them), and put them together in the order of their names:
+
+    mkdir -p ../one
+    cp -p "$TAPE"/{{quote .Name}} ../one/
+    cat ../one/*.part-* > ../one/joined
+{{end}}
+
+4. EVERYTHING
+
+This goes through the tape once and writes all files into the folder that you are in,
+with their names and dates.{{if .Packed}} It opens the tar files on the way. If tar says something
+about an unknown keyword, that does no harm.{{end}}
+
+    last=
+    tail -n +2 ../manifest.csv | while IFS='"' read -r numbers file _ path _; do
+      case $numbers in copy,*|unknown,*|file,*,1,?,) continue ;; esac
+      case $numbers in *,1,) file=$(printf '%b.' "$file"); file=${file%.} ;; esac
+      if [ "$file" = "$last" ]; then continue; fi
+      last=$file
+      case $numbers in
+        pack,*) tar -xf "$TAPE/$file" ;;
+        *) to=./${file#_tapeshelf/versions/*/}
+           mkdir -p "${to%/*}"
+           cp -p "$TAPE/$file" "$to" ;;
+      esac
+    done
+{{if .Copies}}
+Some files have the same content as another one, which was written only once. These
+are the lines of the kind "copy". This makes them too:
+
+    grep '^copy,' ../manifest.csv | while IFS='"' read -r numbers file _ path _; do
+      case $numbers in *,1,?,) continue ;; esac
+      case $numbers in *,1,) file=$(printf '%b.' "$file"); file=${file%.}
+                             path=$(printf '%b.' "$path"); path=${path%.} ;; esac
+      offset=$(echo "$numbers" | cut -d, -f4)
+      length=$(echo "$numbers" | cut -d, -f5)
+      size=$(echo "$numbers" | cut -d, -f6)
+      part=$(echo "$numbers" | cut -d, -f7)
+      if [ "$length" != "$size" ]; then path=$path.part-$(printf %015d "$part"); fi
+      mkdir -p "$(dirname "./$path")"
+      if [ "$length" = 0 ]; then : > "./$path"; continue; fi
+      tail -c +$((offset + 1)) "$TAPE/$file" | head -c "$length" > "./$path"
+    done
+{{end}}
+{{- if .Part}}
+A file in parts is still in parts then. When you have all of them, also from the
+other tapes, put them together as in step 3.
+{{end}}
+
+5. CHECK
+
+This compares what you have now with the checksums of the day on which the files were
+archived. It prints only what is wrong. On a Mac without sha256sum, use
+"shasum -a 256" instead.
+
+    awk -F'"' '{ split($1, n, ","); if (n[1] != "unknown" && n[5] == n[6] && n[13] == "0" && n[14] == "0") print n[8] "  " $4 }' ../manifest.csv > ../SHA256SUMS
+    sha256sum -c ../SHA256SUMS | grep -v ': OK$'
+
+Get a file that is missing or wrong there once more, as in step 3. That can happen
+without any damage, if a file was changed and later changed back.
+{{- if .Outdated}}
+
+Some files are on this tape in more than one version. The steps above leave you with
+the newest one. The lines with a 1 in the column "outdated" are the older ones; step 3
+gets them.
+{{- end}}
+
+
+6. THE OTHER TAPES
+
+This tape has a copy of the whole catalog, as of {{.WrittenAt.Format "2006-01-02"}}. It is a database of
+SQLite.
+
+    zstd -dc "$TAPE/_tapeshelf/catalog.db.zst" > ../catalog.db
+
+All tapes, and where they were kept:
+
+    sqlite3 -header ../catalog.db "
+      SELECT printf('%s%0' || digits || 'd', prefix, tapes.number) AS tape,
+        label_name || ' Vol. ' || volumes.number AS name, copy, place, condition,
+        date(formatted_at, 'unixepoch') AS since
+      FROM tapes JOIN volumes ON volumes.id = volume_id
+      JOIN collections ON collections.id = collection_id
+      WHERE formatted_at IS NOT NULL ORDER BY prefix, tapes.number"
+
+On which tapes a file is, by its name without the folders. Put yours in the place of
+the one in the second line:
+
+    sqlite3 -header ../catalog.db "
+      WITH RECURSIVE name(is_) AS (VALUES ({{with or .Whole .Packed .Part}}{{sqlname .Path}}{{else}}'name.txt'{{end}})),
+      up(file, dir, path) AS (
+        SELECT files.id, dir_id, name FROM files, name WHERE name = is_
+        UNION ALL SELECT file, parent_id, name || '/' || path FROM up JOIN dirs ON dirs.id = dir
+        WHERE parent_id IS NOT NULL),
+      content(file, id) AS (
+        SELECT id, content_id FROM files UNION SELECT file_id, content_id FROM past_versions),
+      place(tape_id, content, part) AS (
+        SELECT tape_id, content_id, part_offset FROM tape_files WHERE content_id IS NOT NULL
+        UNION ALL SELECT tape_id, pack_members.content_id, 0 FROM pack_members
+        JOIN tape_files ON tape_files.pack_id = pack_members.pack_id)
+      SELECT DISTINCT path, printf('%s%0' || digits || 'd', prefix, number) AS tape, part
+      FROM up JOIN dirs ON dirs.id = dir AND parent_id IS NULL
+      JOIN content ON content.file = up.file JOIN place ON place.content = content.id
+      JOIN tapes ON tapes.id = tape_id ORDER BY path, tape, part"
+
+Every tape has a folder _tapeshelf like this one, so its manifest says the rest.
+
+
+7. GOOD TO KNOW
+
+- The dates in the list are in UTC. "written_at" and "verified_at" say when a file was
+  written to this tape and read back from it.
+- If a name has a line break, a quotation mark or other special bytes, its line has a 1
+  in the column "escaped". In all names of that line, \\ means \ and \0ooo means the
+  byte with the octal number ooo. printf %b writes such a name as it was. Step 4 does
+  that by itself, and step 5 leaves these files out.
+  {{- if .Escaped}} This tape has such names.{{end}}
+- A Mac writes letters like o with an accent in another way than Linux. If a name from
+  the list does not match there, it is the same file all the same.
+{{- if .Unknown}}
+- Something on this tape was not written by tapeshelf: the lines of the kind
+  "unknown". Nobody has recorded a checksum for it.
+{{- end}}
+- If this tape is damaged, another copy of it may exist. The first query of step 6
+  shows the tapes with the same name.
+- The format in full detail is in the file docs/tape-format.md of tapeshelf.

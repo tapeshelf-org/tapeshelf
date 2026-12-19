@@ -106,6 +106,7 @@ internal/
   scan/                        # walking the NAS, change detection, hashing
   plan/                        # bin-packing into volumes, thresholds (pure functions)
   job/                         # queue, state machine, per-drive worker, resume
+  ontape/                      # names of files on a tape, /_tapeshelf/: README, manifest, catalog copy
   pack/                        # tar files with many small files: writing them, reading one file
   pipeline/                    # NAS -> buffer -> tape with sha256, staging, read-back
   tape/

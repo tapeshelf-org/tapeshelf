@@ -33,6 +33,22 @@ var notInCopies = []string{
 	"tokens",
 }
 
+// notOnTapes has what is removed in addition from a copy for a tape, because other people
+// keep tapes at other places. A backup on the NAS has it. TestCopyForTape looks for it.
+var notOnTapes = []string{
+	// Whoever knows the topic of ntfy reads every message and can send some. The address
+	// for mail is nobody's business either.
+	"DELETE FROM settings WHERE key GLOB 'notify.*'",
+	// A command can have a password in it. And a recovery must not run a command because a
+	// tape says so.
+	"UPDATE collections SET settings = json_remove(settings, '$.snapshot.pre_command') WHERE json_type(settings, '$.snapshot.pre_command') IS NOT NULL",
+}
+
+// CopyForTape is CopyTo without what must not leave the house; see notOnTapes.
+func (s *Store) CopyForTape(ctx context.Context, path string) error {
+	return s.copyTo(ctx, path, notOnTapes)
+}
+
 // CopyTo writes a copy of the database to a new file at path, which only the owner
 // can read. The copy has everything that was committed when the call began, except
 // for what is in the tables of notInCopies. Writers go on meanwhile. The log grows
@@ -42,7 +58,9 @@ var notInCopies = []string{
 // complete in this one file, and store.Open accepts it under the name FileName. If
 // CopyTo fails, it leaves no file behind, and the error can be ErrDamaged or
 // ErrNoRoom.
-func (s *Store) CopyTo(ctx context.Context, path string) (err error) {
+func (s *Store) CopyTo(ctx context.Context, path string) error { return s.copyTo(ctx, path, nil) }
+
+func (s *Store) copyTo(ctx context.Context, path string, also []string) (err error) {
 	path, err = filepath.Abs(path)
 	if err != nil {
 		return err
@@ -67,7 +85,7 @@ func (s *Store) CopyTo(ctx context.Context, path string) (err error) {
 	if err := s.vacuumInto(ctx, path); err != nil {
 		return fmt.Errorf("copy the catalog: %w", reasonOf(err))
 	}
-	if err := strip(ctx, path); err != nil {
+	if err := strip(ctx, path, also); err != nil {
 		return fmt.Errorf("remove what does not belong into a copy of the catalog: %w", reasonOf(err))
 	}
 	return nil
@@ -99,8 +117,9 @@ func (s *Store) vacuumInto(ctx context.Context, path string) (err error) {
 	return err
 }
 
-// strip empties the tables of notInCopies in the copy at path.
-func strip(ctx context.Context, path string) (err error) {
+// strip empties the tables of notInCopies in the copy at path, and then carries out the
+// statements.
+func strip(ctx context.Context, path string, also []string) (err error) {
 	dsn := url.URL{Scheme: "file", Path: path, RawQuery: url.Values{
 		"mode": {"rw"},
 		// A copy that was not finished is thrown away, so nothing has to be safe.
@@ -117,6 +136,11 @@ func strip(ctx context.Context, path string) (err error) {
 	return inTx(ctx, db, func(tx *sql.Tx) error {
 		for _, table := range notInCopies {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+				return err
+			}
+		}
+		for _, statement := range also {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
 				return err
 			}
 		}

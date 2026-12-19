@@ -128,7 +128,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check, and `zstd` and `sqlite3`, because a test follows the README of a tape. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf

@@ -42,7 +42,7 @@ func (b *Backups) removeCopies() error {
 //
 // It is in the data directory, because that is the one place that is certainly there,
 // on a local disk, and large enough for a catalog.
-func (b *Backups) copyCatalog(ctx context.Context) (string, error) {
+func (b *Backups) copyCatalog(ctx context.Context, copyTo func(context.Context, string) error) (string, error) {
 	size, err := b.Store.Size(ctx)
 	if err != nil {
 		return "", err
@@ -55,20 +55,22 @@ func (b *Backups) copyCatalog(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("%w: %d bytes are free, %d are needed", errNoRoomForCopy, free, size+b.reserve)
 	}
 	path := filepath.Join(b.DataDir, "catalog-copy-"+rand.Text()+".tmp")
-	err = b.Store.CopyTo(ctx, path)
+	err = copyTo(ctx, path)
 	if errors.Is(err, store.ErrNoRoom) {
 		err = fmt.Errorf("%w: %w", errNoRoomForCopy, err)
 	}
 	return path, err
 }
 
-// Export writes a compressed copy of the catalog, as it is now, to w. It is what a
-// backup has in it, and Unpack reads it. Writers of the catalog go on meanwhile.
+// Export writes a compressed copy of the catalog, as it is now, to w, for a tape. It is
+// what a backup has in it, except for what must not leave the house: the addresses for
+// messages, and the commands that run before a snapshot. Unpack reads it. Writers of the
+// catalog go on meanwhile.
 //
 // For some minutes it needs as much room in the data directory as the catalog. The
 // first byte comes only when that copy is complete.
 func (b *Backups) Export(ctx context.Context, w io.Writer) error {
-	path, err := b.copyCatalog(ctx)
+	path, err := b.copyCatalog(ctx, b.Store.CopyForTape)
 	if err != nil {
 		return err
 	}

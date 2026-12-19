@@ -3,7 +3,6 @@ package e2e
 import (
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
@@ -102,7 +102,9 @@ func (a *archive) file(path string) {
 func (a *archive) part(path string, from, to int64) {
 	a.s.t.Helper()
 	meta, content := a.content(path)
-	name := fmt.Sprintf("%s.from-%d", path, from)
+	names, err := ontape.NamesAfter(a.s.t.Context(), a.volume)
+	a.s.must(err)
+	name := names.Part(path, from)
 	a.put(name, content[from:to])
 	a.names = append(a.names, name)
 	a.entries = append(a.entries, catalog.Written{Size: to - from, PartOffset: from, Content: &meta})

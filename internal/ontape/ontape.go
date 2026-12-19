@@ -1,0 +1,313 @@
+// Package ontape is the format of the tapes: the names that files get on a tape, and the
+// folder _tapeshelf in which every tape describes itself. docs/tape-format.md is the
+// specification. It is a promise: a tape must be readable in decades, also by somebody who
+// has only standard tools. So never change what it says about a version of the format.
+//
+//	tape.json         whose tape this is, the version of the format, and the other files
+//	README.txt        how to get the files back without tapeshelf, for this very tape
+//	manifest.csv.zst  a line for each file
+//	catalog.db.zst    the whole catalog, from backup.Export
+//
+// # Writing
+//
+// Writer.Write makes all four afresh from the catalog. Nothing is there twice and nothing
+// is missing at any moment: the new files are written under names that end in ".new", with
+// tape.json as the last one, and then they take the place of the old ones, again with
+// tape.json as the last one. So if the index of the tape is from a moment before the new
+// tape.json was complete, the old set is whole; and if it is from a later one, the new set
+// is, with some of its files still under their first names. Open finds the right one, and
+// the next Write finishes or removes what was left.
+//
+// # Reading
+//
+// A tape is foreign input, because anybody can have written it. Open and the methods of
+// Folder read no more than they have to, hold no more than one line in memory, refuse
+// paths that lead out of a folder, and compare everything with its hash.
+package ontape
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"strings"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// FormatVersion is the version that Write writes. It goes up only when a reader of the
+// older version would understand something wrong; docs/tape-format.md says what else can
+// be added without that.
+const FormatVersion = 1
+
+// format is in every tape.json, to tell it from that of another program.
+const format = "tapeshelf"
+
+// Folder names. A copy of a tape must not copy what Own says is of the tape itself.
+const (
+	folder = pack.OwnFolder + "/"
+
+	infoFile     = "tape.json"
+	readmeFile   = "README.txt"
+	manifestFile = "manifest.csv.zst"
+	catalogFile  = "catalog.db.zst"
+
+	// unfinished is the end of a name until the whole set is written.
+	unfinished = ".new"
+)
+
+var (
+	// ErrNone means that the tape has no description: tapeshelf has not written it, or was
+	// interrupted before it had described it for the first time.
+	ErrNone = errors.New("the tape does not describe itself")
+	// ErrNewer means that a newer version of tapeshelf has written the tape. The error is a
+	// *fault.Error for the user.
+	ErrNewer = errors.New("the format of the tape is newer")
+	// ErrDamaged means that something in the folder is not what was written there. The rest
+	// may be fine. It can be together with tape.ErrMedia.
+	ErrDamaged = errors.New("the description of the tape is damaged")
+)
+
+// Info is tape.json. A program that finds more fields than these ignores them.
+type Info struct {
+	Format        string    `json:"format"`
+	FormatVersion int       `json:"format_version"`
+	WrittenBy     string    `json:"written_by"` // name and version of the program
+	WrittenAt     time.Time `json:"written_at"`
+
+	Tape        string          `json:"tape"` // its number, such as "T007"
+	Barcode     string          `json:"barcode"`
+	Generation  tape.Generation `json:"generation"`
+	VolumeUUID  string          `json:"volume_uuid"` // of the LTFS volume
+	VolumeName  string          `json:"volume_name"`
+	FormattedAt time.Time       `json:"formatted_at"`
+	Collection  Collection      `json:"collection"`
+	Volume      int             `json:"volume"`
+	Copy        int             `json:"copy"`
+	Full        bool            `json:"full"` // nothing more was going to be added
+
+	Content       Content `json:"content"`
+	ManifestLines int64   `json:"manifest_lines"` // without the header
+	Files         []File  `json:"files"`          // of the folder, except for tape.json
+}
+
+// Collection is the collection on a tape.
+type Collection struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+}
+
+// Content is what is on the tape besides this folder.
+type Content struct {
+	Files int64 `json:"files"` // in packs or not; the parts of a file count as one each
+	Bytes int64 `json:"bytes"` // of these files
+}
+
+// File is a file in the folder.
+type File struct {
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	SHA256 Hash   `json:"sha256"`
+}
+
+// Hash is a SHA-256 that is written as 64 hexadecimal digits.
+type Hash [sha256.Size]byte
+
+func (h Hash) String() string { return hex.EncodeToString(h[:]) }
+
+// MarshalText implements encoding.TextMarshaler.
+func (h Hash) MarshalText() ([]byte, error) { return []byte(h.String()), nil }
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (h *Hash) UnmarshalText(text []byte) error {
+	if len(text) != hex.EncodedLen(len(h)) {
+		return fmt.Errorf("%d characters are not a SHA-256", len(text))
+	}
+	_, err := hex.Decode(h[:], text)
+	return err
+}
+
+// Folder is the description that a tape has of itself.
+type Folder struct {
+	Info
+	volume pack.Volume
+	name   string            // where tape.json is
+	names  map[string]string // where the others are, by their names in Info
+}
+
+// maxInfo is far more than a tape.json has.
+const maxInfo = 1 << 20
+
+// Open finds the description on a volume and reads tape.json. The error is ErrNone,
+// ErrNewer, ErrDamaged or one of the volume. Before something is added to a tape, call it
+// and stop at ErrNewer.
+func Open(ctx context.Context, v pack.Volume) (*Folder, error) {
+	// The newer one is complete as soon as it is there, because it is written last.
+	next, nextErr := open(ctx, v, infoFile+unfinished)
+	if next != nil && next.whole() || errors.Is(nextErr, ErrNewer) || final(ctx, nextErr) {
+		return next, nextErr
+	}
+	current, err := open(ctx, v, infoFile)
+	switch {
+	case current != nil || errors.Is(err, ErrNewer) || final(ctx, err):
+		return current, err
+	case next != nil:
+		return next, nil
+	case errors.Is(err, ErrNone):
+		return nil, nextErr // which is that too, unless the one that is there is damaged
+	}
+	return nil, err
+}
+
+func final(ctx context.Context, err error) bool { return tape.IsFinal(err) || ctx.Err() != nil }
+
+func open(ctx context.Context, v pack.Volume, name string) (*Folder, error) {
+	content, err := readAll(ctx, v, folder+name, maxInfo)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNone
+	}
+	if err != nil {
+		return nil, err
+	}
+	// The version first, because a newer one can have anything in the other fields.
+	var version struct {
+		Format        string `json:"format"`
+		FormatVersion int    `json:"format_version"`
+	}
+	if err := json.Unmarshal(content, &version); err != nil {
+		return nil, damaged(name, err)
+	}
+	if version.Format != format || version.FormatVersion < 1 {
+		return nil, damaged(name, errors.New("it is not from tapeshelf"))
+	}
+	if version.FormatVersion > FormatVersion {
+		newer := fault.New(fault.Conflict, "This tape was written by a newer version of tapeshelf: its format is version %d, and this tapeshelf knows versions up to %d. "+
+			"Update tapeshelf to use the tape. Nothing on it was changed.", version.FormatVersion, FormatVersion)
+		newer.Cause = ErrNewer
+		return nil, newer
+	}
+	f := &Folder{volume: v, name: name, names: map[string]string{}}
+	if err := json.Unmarshal(content, &f.Info); err != nil {
+		return nil, damaged(name, err)
+	}
+	for _, file := range f.Files {
+		if file.Size < 0 || strings.Contains(file.Name, "/") || tape.ValidatePath(file.Name) != nil {
+			return nil, damaged(name, fmt.Errorf("it lists the file %q with %d bytes", file.Name, file.Size))
+		}
+		// While tape.json has its first name, the others can have it too, and beside them
+		// are the old files.
+		names := []string{file.Name}
+		if name != infoFile {
+			names = []string{file.Name + unfinished, file.Name}
+		}
+		for _, at := range names {
+			if there, err := v.Stat(folder + at); err == nil && there.Size == file.Size {
+				f.names[file.Name] = at
+				break
+			}
+		}
+	}
+	return f, nil
+}
+
+// whole says whether every file is there. Whether it is right shows when it is read.
+func (f *Folder) whole() bool { return len(f.names) == len(f.Files) }
+
+func readAll(ctx context.Context, v pack.Volume, name string, limit int64) ([]byte, error) {
+	file, err := v.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if file.Size > limit {
+		return nil, damaged(name, fmt.Errorf("it has %d bytes", file.Size))
+	}
+	in, err := v.Open(ctx, name, 0, tape.ToEnd)
+	if err != nil {
+		return nil, unreadable(name, err)
+	}
+	defer in.Close()
+	content, err := io.ReadAll(io.LimitReader(in, limit))
+	return content, unreadable(name, err)
+}
+
+func damaged(name string, why error) error { return fmt.Errorf("%w: %s: %w", ErrDamaged, name, why) }
+
+// unreadable adds ErrDamaged to the errors that concern only this file.
+func unreadable(name string, err error) error {
+	if errors.Is(err, tape.ErrMedia) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return damaged(name, err)
+	}
+	return err
+}
+
+// file passes the content of a file on and compares it with its hash at the end, if use
+// has read it without an error. Until then, nothing that use got is certain.
+func (f *Folder) file(ctx context.Context, name string, use func(io.Reader) error) error {
+	at, ok := f.names[name]
+	if !ok {
+		return damaged(name, errors.New("it is missing or has another size"))
+	}
+	var want File
+	for _, file := range f.Files {
+		if file.Name == name {
+			want = file
+		}
+	}
+	in, err := f.volume.Open(ctx, folder+at, 0, want.Size)
+	if err != nil {
+		return unreadable(name, err)
+	}
+	defer in.Close()
+	sum := sha256.New()
+	all := &source{in: io.TeeReader(in, sum)}
+	useErr := use(all)
+	if all.err != nil {
+		return unreadable(name, all.err)
+	}
+	if useErr != nil {
+		return useErr
+	}
+	if _, err := io.Copy(io.Discard, all); err != nil {
+		return unreadable(name, err)
+	}
+	if Hash(sum.Sum(nil)) != want.SHA256 {
+		return damaged(name, errors.New("the content is different"))
+	}
+	return nil
+}
+
+// source remembers an error of the tape, which a decompressor could hide.
+type source struct {
+	in  io.Reader
+	err error
+}
+
+func (s *source) Read(p []byte) (int, error) {
+	n, err := s.in.Read(p)
+	if err != nil && err != io.EOF {
+		s.err = err
+	}
+	return n, err
+}
+
+// Check reads the whole folder and compares it with the hashes. To count as a proof, the
+// volume must have been unmounted after Write, as for pipeline.Verify.
+func (f *Folder) Check(ctx context.Context) error {
+	var all error
+	for _, file := range f.Files {
+		err := f.file(ctx, file.Name, func(io.Reader) error { return nil })
+		if final(ctx, err) {
+			return err
+		}
+		all = errors.Join(all, err)
+	}
+	return all
+}

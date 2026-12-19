@@ -223,7 +223,7 @@ func (b *Backups) try(ctx context.Context, now time.Time, before state, byHand b
 		return dir, File{}, err
 	}
 
-	path, err := b.copyCatalog(ctx)
+	path, err := b.copyCatalog(ctx, b.Store.CopyTo)
 	if err != nil {
 		return dir, File{}, fmt.Errorf("%w: %w", errCopy, err)
 	}

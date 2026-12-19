@@ -9,21 +9,18 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
-
-// ownFolder is what tapeshelf writes about itself. The catalog does not have it.
-const ownFolder = "_tapeshelf/"
 
 // checkTapes compares every tape that tapeshelf has made with the catalog, file by
 // file, and fails the test for each difference. It reads the tapes as they are after
@@ -137,7 +134,7 @@ func (c *comparison) compare(known library.Tape, t *fake.Tape) {
 		}
 	}
 	for _, f := range files {
-		if !seen[f.Path] && !strings.HasPrefix(f.Path, ownFolder) {
+		if !seen[f.Path] && !ontape.Own(f.Path) {
 			c.add("%s: the catalog does not know the file %q in block %d", known.ID, f.Path, f.Position.Block)
 		}
 	}
@@ -147,15 +144,10 @@ func (c *comparison) compare(known library.Tape, t *fake.Tape) {
 // has no place, only a name.
 func isAt(f tape.File, e catalog.TapeEntry) bool {
 	if e.Location.Partition == "" {
-		return f.Size == 0 && f.Path == nameOnTape(e)
+		return f.Size == 0 && ontape.Original(f.Path) == e.File.Path
 	}
 	return f.Position == tape.Position{Partition: e.Location.Partition, Block: e.Location.Block}
 }
-
-// nameOnTape is the name of a whole file that is not in a pack. The task of the
-// format on tape, tapeshelf-89u.4, decides it. Until then, it is the path below the
-// storage folder.
-func nameOnTape(e catalog.TapeEntry) string { return e.File.Path }
 
 func versionOf(e catalog.TapeEntry) catalog.Version {
 	for _, v := range e.File.Versions {
@@ -187,7 +179,7 @@ func (c *comparison) compareFile(what, name string, content []byte, e catalog.Ta
 			c.add("%s is a part of a file, %v", what, err)
 			return
 		}
-	} else if name != nameOnTape(e) {
+	} else if ontape.Original(name) != e.File.Path {
 		c.add("%s has the name %q on the tape", what, name)
 	}
 	if problem := differs(content, v); problem != "" {

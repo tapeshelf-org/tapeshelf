@@ -48,14 +48,19 @@ const (
 	// The interval is a guess. Whoever sets that of the write job must change it here.
 	indexEvery    = 10e9
 	maxIndexes    = 100
-	directoryBase = 64 << 10 // README.txt, the page of a photo tape, and an empty catalog
+	directoryBase = 64 << 10 // README.txt, tape.json and an empty catalog are 30 kB; the rest is for the page of a photo tape
 
 	// catalogRow is what a file takes in the compressed copy of the catalog. Measured:
 	// 43 MB for 300,000 files; see "Backups of the catalog" in docs/product.md.
 	catalogRow = 150
-	// manifestLine is what a file takes in manifest.csv.zst. 32 bytes of it are the hash,
-	// which cannot be compressed. A guess, until the manifest exists.
+	// manifestLine is what a file takes in manifest.csv.zst. Measured: 75 bytes for each of
+	// 100,000 files, of which 32 are the hash, which cannot be compressed. The rest is for
+	// longer names, and for the lines of files that have the same content as another one.
 	manifestLine = 100
+	// descriptions is how often a write leaves /_tapeshelf/ on the tape: a new tape gets it
+	// right after it was formatted and again with its files. And one that was interrupted
+	// takes its space too.
+	descriptions = 2
 )
 
 // endReserve is the space at the end of a tape that stays free.
@@ -64,7 +69,8 @@ func endReserve(capacity int64) int64 { return capacity / endReserveShare }
 // overhead is what a tape needs besides the files.
 type overhead struct {
 	// fixed is for a write, whatever it adds: /_tapeshelf/ is written again as a whole,
-	// with what it says about the files that the tape has already.
+	// with what it says about the files that the tape has already, and the old one stays
+	// on the tape until a format; see descriptions.
 	fixed             int64
 	perFile, perEntry int64 // see Item
 }
@@ -73,7 +79,7 @@ func newOverhead(capacity, files, catalogFiles, previewBytes int64) overhead {
 	perFile := manifestLine + previewBytes
 	indexes := min(max(capacity/indexEvery, 1), maxIndexes)
 	return overhead{
-		fixed:    directoryBase + catalogFiles*catalogRow + files*perFile,
+		fixed:    descriptions * (directoryBase + catalogFiles*catalogRow + files*perFile),
 		perFile:  perFile,
 		perEntry: indexEntry * (indexes + 1) / 2,
 	}

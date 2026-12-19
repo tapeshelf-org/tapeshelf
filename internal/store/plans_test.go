@@ -189,9 +189,13 @@ func TestCatalogQueryPlans(t *testing.T) {
 	want["ListGoneTotals"] = []string{"PRIMARY KEY (collection_id=? AND scan_id>?)"}
 	want["ListGoneFiles"] = []string{"files_gone (scan_id=? AND nas=? AND rowid>?)", "SEARCH d " + byID}
 	want["ListScansByID"] = []string{byID}
+	want["ListFilesNowWithContents"] = []string{"files_by_content (content_id=?)"}
+	want["ListFilesOnceWithContents"] = []string{"past_versions_by_content (content_id=?)"}
+	want["ListItemsByID"] = []string{byID}
 	s := mustOpen(t, t.TempDir(), nil)
 	queries := generated(t, "catalog")
 	maps.Copy(queries, generated(t, "changes"))
+	maps.Copy(queries, generated(t, "manifest"))
 	for name, query := range queries {
 		if strings.Contains(query, "\nINSERT ") {
 			// An insert looks for nothing, except the rows that its foreign keys and

@@ -287,49 +287,59 @@ func (c *Catalog) TapeEntries(ctx context.Context, tape int64, page paging.Reque
 		return paging.Page[TapeEntry]{}, err
 	}
 	var entries []TapeEntry
-	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		written, err := q.ListWritten(ctx, gen.ListWrittenParams{
-			Tape: tape, Partition: after.Partition, StartBlock: after.Block, ID: after.TapeFile, Offset: after.Offset,
-			Count: int64(page.Limit) + 1,
-		})
-		if err != nil {
-			return err
-		}
-		ids := make([]int64, len(written))
-		for i, w := range written {
-			ids[i] = value(w.TapeFile.FileID) + value(w.MemberFile) // one of them is 0
-		}
-		rows, err := q.ListFilesByID(ctx, ids)
-		if err != nil {
-			return err
-		}
-		files, err := load(ctx, q, toRows(rows, func(r gen.ListFilesByIDRow) row { return row(r) }))
-		if err != nil {
-			return err
-		}
-		byID := make(map[int64]File, len(files))
-		for _, f := range files {
-			byID[f.ID] = f
-		}
-		for i, w := range written {
-			l := toLocation(w.TapeFile, value(w.MemberOffset), ids[i])
-			e := TapeEntry{File: byID[ids[i]], Location: l}
-			for _, v := range e.File.Versions {
-				at := slices.IndexFunc(v.Locations, func(o Location) bool { return o.TapeFile == l.TapeFile && o.Offset == l.Offset })
-				if at >= 0 {
-					e.N, e.Location = v.N, v.Locations[at]
-				}
-			}
-			entries = append(entries, e)
-		}
-		return nil
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
+		entries, _, err = tapeEntries(ctx, q, tape, after, int64(page.Limit)+1)
+		return err
 	})
 	if err != nil {
 		return paging.Page[TapeEntry]{}, err
 	}
-	return paging.Cut(entries, page.Limit, func(e TapeEntry) any {
-		return afterBlock{e.Location.Partition, e.Location.Block, e.Location.TapeFile, e.Location.Offset}
-	}), nil
+	return paging.Cut(entries, page.Limit, func(e TapeEntry) any { return behind(e) }), nil
+}
+
+func behind(e TapeEntry) afterBlock {
+	return afterBlock{e.Location.Partition, e.Location.Block, e.Location.TapeFile, e.Location.Offset}
+}
+
+// tapeEntries returns the next entries of a tape, and for each the number of its content.
+func tapeEntries(ctx context.Context, q *gen.Queries, tape int64, after afterBlock, count int64) ([]TapeEntry, []int64, error) {
+	written, err := q.ListWritten(ctx, gen.ListWrittenParams{
+		Tape: tape, Partition: after.Partition, StartBlock: after.Block, ID: after.TapeFile, Offset: after.Offset, Count: count,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	ids, contents := make([]int64, len(written)), make([]int64, len(written))
+	for i, w := range written {
+		// Of each pair, one is 0.
+		ids[i] = value(w.TapeFile.FileID) + value(w.MemberFile)
+		contents[i] = value(w.TapeFile.ContentID) + value(w.MemberContent)
+	}
+	rows, err := q.ListFilesByID(ctx, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	files, err := load(ctx, q, toRows(rows, func(r gen.ListFilesByIDRow) row { return row(r) }))
+	if err != nil {
+		return nil, nil, err
+	}
+	byID := make(map[int64]File, len(files))
+	for _, f := range files {
+		byID[f.ID] = f
+	}
+	entries := make([]TapeEntry, len(written))
+	for i, w := range written {
+		l := toLocation(w.TapeFile, value(w.MemberOffset), ids[i])
+		e := TapeEntry{File: byID[ids[i]], Location: l}
+		for _, v := range e.File.Versions {
+			at := slices.IndexFunc(v.Locations, func(o Location) bool { return o.TapeFile == l.TapeFile && o.Offset == l.Offset })
+			if at >= 0 {
+				e.N, e.Location = v.N, v.Locations[at]
+			}
+		}
+		entries[i] = e
+	}
+	return entries, contents, nil
 }
 
 // File returns a file with all its versions.

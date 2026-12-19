@@ -217,10 +217,10 @@ func TestPlanCountsWhatTapeshelfWrites(t *testing.T) {
 		return p.Plan.Volumes[0].Size - p.Plan.Volumes[0].Bytes
 	}
 	const perItem = 100 + 1024*101/2
-	if got, want := size("games"), int64(64<<10+5*150+3*perItem); got != want {
+	if got, want := size("games"), int64(2*(64<<10+5*150)+3*perItem); got != want {
 		t.Errorf("3 games take %d bytes more, want %d", got, want)
 	}
-	if got, want := size("photos"), int64(64<<10+5*150+100+12_000+perItem+12_000); got != want {
+	if got, want := size("photos"), int64(2*(64<<10+5*150+100+12_000)+perItem+12_000); got != want {
 		t.Errorf("a photo on a tape with another one takes %d bytes more, want %d", got, want)
 	}
 }

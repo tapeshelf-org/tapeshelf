@@ -631,6 +631,7 @@ func TestNames(t *testing.T) {
 		{"Games/line\nbreak/in", "Games/pack-0415.tar"}, // a folder, or a file that is the item itself
 		{"\xff", "pack-0416.tar"},
 		{"Games/pack-0007.tar", "Games/pack-0417.tar"}, // that name belongs to the packs
+		{"_tapeshelf/mine", "pack-0418.tar"},           // and this folder to tapeshelf
 	} {
 		got := n.Next(test[0])
 		if err := tape.ValidatePath(got); got != test[1] || err != nil {
@@ -646,6 +647,7 @@ func TestNames(t *testing.T) {
 	for name, want := range map[string]bool{
 		"a/b": true, "a/pack-0001.tar": false, "pack-12345.tar/b": false, "pack-1.tar": true, "pack-0001.tar.gz": true,
 		"a\nb": false, "pack--001.tar": true, "pack-+001.tar": true, "pack-0001": true,
+		"_tapeshelf": false, "_tapeshelf/a/b": false, "_TapeShelf/a": false, "a/_tapeshelf/b": true, "_tapeshelf2/a": true,
 	} {
 		if Storable(name) != want {
 			t.Errorf("Storable(%q) is %t", name, !want)

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -114,6 +115,50 @@ func TestCopyTo(t *testing.T) {
 	}
 	if again, err := os.ReadFile(path); err != nil || len(again) == 0 {
 		t.Errorf("the existing file is gone: %v", err)
+	}
+}
+
+// What the user has typed for himself stays at home. A backup has it.
+func TestCopyForTape(t *testing.T) {
+	s := smallCatalog(t)
+	long := strings.Repeat("x", 10_000) // so that it has pages of its own
+	for _, q := range []string{
+		"INSERT INTO settings VALUES ('notify.ntfy_url', 'SECRET-TOPIC" + long + "'), ('notify.added_later', 'SECRET-ADDRESS'), ('numbering.digits', '4')",
+		"INSERT INTO tokens VALUES ('tok_1', 'SECRET-TOKEN', 'admin', CAST('HASH' AS BLOB), 1, 1)",
+		`INSERT INTO collections (slug, name, kind, label_name, created_at, settings)
+			VALUES ('docs', 'Docs', 'snapshot', 'Docs', 1, '{"snapshot":{"every_months":3,"pre_command":"dump --password=SECRET-COMMAND"}}')`,
+	} {
+		if _, err := s.writer.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, test := range map[string]struct {
+		copy    func(context.Context, string) error
+		secrets int
+	}{"backup": {s.CopyTo, 3}, "tape": {s.CopyForTape, 0}} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, FileName)
+		if err := test.copy(t.Context(), path); err != nil {
+			t.Fatal(err)
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Also in pages that are free.
+		if got := bytes.Count(content, []byte("SECRET-")); got != test.secrets {
+			t.Errorf("the copy for a %s has %d secrets, want %d", name, got, test.secrets)
+		}
+		copied := mustOpen(t, dir, nil)
+		for q, want := range map[string]string{
+			"SELECT value FROM settings WHERE key = 'numbering.digits'":                   "4",
+			"SELECT settings ->> '$.snapshot.every_months' FROM collections WHERE id = 2": "3",
+			"SELECT settings FROM collections WHERE id = 1":                               "{}",
+		} {
+			if got := query[string](t, copied.readers, q); got != want {
+				t.Errorf("%s: %s = %q, want %q", name, q, got, want)
+			}
+		}
 	}
 }
 

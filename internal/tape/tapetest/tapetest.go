@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -61,6 +62,7 @@ func Run(t *testing.T, newBench func(t *testing.T) Bench) {
 		{"abort", testAbort},
 		{"cancel", testCancel},
 		{"remove and replace", testRemoveAndReplace},
+		{"rename", testRename},
 		{"append after remount", testAppendAfterRemount},
 		{"read-only", testReadOnly},
 		{"unmounted volume", testUnmounted},
@@ -393,7 +395,7 @@ func testOneFileAtATime(t *testing.T, b Bench) {
 		}
 		for name, call := range map[string]func() error{
 			"Remove": func() error { return v.Remove("first") }, "Sync": v.Sync, "Unmount": v.Unmount,
-			"SetLabel": func() error { return v.SetLabel("x") },
+			"SetLabel": func() error { return v.SetLabel("x") }, "Rename": func() error { return v.Rename("first", "x") },
 		} {
 			if err := call(); !errors.Is(err, tape.ErrBusy) {
 				t.Fatalf("%s while %s: %v, want ErrBusy", name, what, err)
@@ -595,6 +597,66 @@ func testRemoveAndReplace(t *testing.T, b Bench) {
 	unmount(t, v)
 }
 
+func testRename(t *testing.T, b Bench) {
+	format(t, b.Drive)
+	v := mount(t, b.Drive, tape.ReadWrite)
+	want := map[string][]byte{"_tapeshelf/manifest": content(1, 20_000), "item/1": content(2, 1000), "item/empty": {}}
+	for _, path := range slices.Sorted(maps.Keys(want)) {
+		write(t, v, path, want[path])
+	}
+	sync(t, v)
+	before, err := v.Stat("item/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := content(3, 300)
+	write(t, v, "_tapeshelf/manifest.new", next)
+	for _, r := range [][2]string{
+		{"_tapeshelf/manifest.new", "_tapeshelf/manifest"}, // in place of the old one
+		{"item/1", "other/folder/2"}, {"item/empty", "empty"}, {"empty", "empty"},
+	} {
+		if err := v.Rename(r[0], r[1]); err != nil {
+			t.Fatalf("Rename(%q, %q): %v", r[0], r[1], err)
+		}
+	}
+	want = map[string][]byte{"_tapeshelf/manifest": next, "other/folder/2": want["item/1"], "empty": {}}
+	write(t, v, "item", content(4, 10)) // the folder is gone with its files
+	want["item"] = content(4, 10)
+	for _, r := range []struct {
+		from, to string
+		want     error
+	}{
+		{"missing", "new", fs.ErrNotExist},
+		{"item", "other", fs.ErrExist},                // a folder
+		{"item", "other/folder/2/below", fs.ErrExist}, // below a file
+		{"item", "item/below", fs.ErrExist},
+		{"other/folder/2", "other", fs.ErrExist},
+		{"item", "a\nb", tape.ErrInvalidPath},
+	} {
+		if err := v.Rename(r.from, r.to); !errors.Is(err, r.want) {
+			t.Errorf("Rename(%q, %q): %v, want %v", r.from, r.to, err, r.want)
+		}
+	}
+	check(t, v, want)
+	sync(t, v)
+	if after, err := v.Stat("other/folder/2"); err != nil || after.Position != before.Position || !after.ModTime.Equal(before.ModTime) {
+		t.Errorf("the file was %+v and is %+v, %v", before, after, err)
+	}
+	// Another name alone is a change too.
+	if err := v.Rename("empty", "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	want["renamed"] = want["empty"]
+	delete(want, "empty")
+	unmount(t, v)
+	v = mount(t, b.Drive, tape.ReadOnly)
+	check(t, v, want)
+	if err := v.Rename("item", "new"); !errors.Is(err, tape.ErrReadOnly) {
+		t.Errorf("Rename on a read-only volume: %v, want ErrReadOnly", err)
+	}
+	unmount(t, v)
+}
+
 func testAppendAfterRemount(t *testing.T, b Bench) {
 	format(t, b.Drive)
 	want := map[string][]byte{}
@@ -667,6 +729,7 @@ func testUnmounted(t *testing.T, b Bench) {
 		"Create":   func() error { _, err := v.Create(t.Context(), "new", time.Time{}); return err },
 		"Open":     func() error { _, err := v.Open(t.Context(), "file", 0, tape.ToEnd); return err },
 		"Remove":   func() error { return v.Remove("file") },
+		"Rename":   func() error { return v.Rename("file", "other") },
 		"Sync":     v.Sync,
 		"SetLabel": func() error { return v.SetLabel("x") },
 	} {

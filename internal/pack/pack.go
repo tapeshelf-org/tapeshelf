@@ -71,6 +71,10 @@ import (
 // LargeFrom is the size from which on a file must be alone in its pack.
 const LargeFrom = 16 << 20
 
+// OwnFolder is the folder at the top of every tape in which tapeshelf describes the tape.
+// What is in it is the matter of the package ontape.
+const OwnFolder = "_tapeshelf"
+
 // Entry is a file in a pack.
 type Entry struct {
 	Name   string // the path below the storage folder
@@ -81,9 +85,14 @@ type Entry struct {
 
 // Storable reports whether a file can be on a volume under its own path. A path that
 // LTFS does not take cannot, and neither can one with the name of a pack in it: a pack
-// may need that name later. Such a file always goes into a pack, so packs are never in
-// the way of a file of the user.
+// may need that name later. The same goes for a folder of the user with the name of
+// OwnFolder at the top, also in other letters, because Windows and macOS show it as the
+// same one. Such a file always goes into a pack, so nothing of tapeshelf is ever in the
+// way of a file of the user.
 func Storable(name string) bool {
+	if top, _, _ := strings.Cut(name, "/"); strings.EqualFold(top, OwnFolder) {
+		return false
+	}
 	for part := range strings.SplitSeq(name, "/") {
 		if _, ok := number(part); ok {
 			return false

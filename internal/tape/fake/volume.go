@@ -30,7 +30,7 @@ type volume struct {
 	next      int
 	synced    int // files with a lower number are in the index on the tape
 	changed   bool
-	removed   bool // a file was removed since the last sync
+	removed   bool // a file was removed or has another name since the last sync
 	unmounted bool
 
 	inUse   bool  // a file is open or a method runs
@@ -202,6 +202,34 @@ func (v *volume) Remove(name string) error {
 		return fmt.Errorf("%s: %w", name, fs.ErrNotExist)
 	}
 	v.drop(e)
+	v.changed, v.removed = true, true
+	return nil
+}
+
+func (v *volume) Rename(from, to string) error {
+	if err := tape.ValidatePath(to); err != nil {
+		return err
+	}
+	v.d.shelf.mu.Lock()
+	defer v.d.shelf.mu.Unlock()
+	if err := v.begin(true); err != nil {
+		return err
+	}
+	e, ok := v.files[from]
+	if !ok {
+		return fmt.Errorf("%s: %w", from, fs.ErrNotExist)
+	}
+	if from == to {
+		return nil
+	}
+	if replaced, ok := v.files[to]; ok {
+		v.drop(replaced)
+	} else if err := v.checkUnused(to); err != nil {
+		return err
+	}
+	v.drop(e)
+	e.Path = to
+	v.add(e)
 	v.changed, v.removed = true, true
 	return nil
 }
