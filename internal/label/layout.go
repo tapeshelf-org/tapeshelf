@@ -46,6 +46,9 @@ func (l Layout) sheet(first int, labels []Label) (Sheet, error) {
 				return Sheet{}, err
 			}
 			c.State, c.Tape, c.Lines = Now, label.Number, p.lines
+			if l.Kind == Case {
+				c.URL = label.URL
+			}
 			s.Shapes = append(s.Shapes, p.shapes...)
 		}
 		s.Cells = append(s.Cells, c)
@@ -119,8 +122,11 @@ func (l Label) generation() string {
 // copy repeats the number of the tape, so that nobody takes the one of the
 // original for it.
 func (l Label) copy() string {
-	if l.CopyOf == "" {
+	if l.CopyNumber < 2 {
 		return ""
+	}
+	if l.CopyOf == "" {
+		return fmt.Sprintf("%s · copy %d", l.Number, l.CopyNumber)
 	}
 	return fmt.Sprintf("%s · copy %d of %s", l.Number, l.CopyNumber, l.CopyOf)
 }

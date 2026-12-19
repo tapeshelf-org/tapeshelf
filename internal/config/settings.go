@@ -39,6 +39,7 @@ type Settings struct {
 	Checks    CheckSettings        `json:"checks"`
 	Scan      ScanSettings         `json:"scan"`
 	Writing   WritingSettings      `json:"writing"`
+	Web       WebSettings          `json:"web"`
 }
 
 // AccessSettings control sign-in through a reverse proxy.
@@ -175,6 +176,14 @@ type WritingSettings struct {
 	// StageBelowMBps is the speed, in millions of bytes per second, below which a
 	// source is copied to the staging folder first. 0 means never.
 	StageBelowMBps Setting[int] `json:"stage_below_mb_s"`
+}
+
+// WebSettings say how people open tapeshelf.
+type WebSettings struct {
+	// BaseURL is the address for links that leave tapeshelf, such as a QR code on a
+	// label, without a slash at the end: "https://tapes.example.org". If it is
+	// empty, access.Address may know one.
+	BaseURL Setting[string] `json:"base_url"`
 }
 
 // LockedError means that a setting cannot be changed in the user interface,

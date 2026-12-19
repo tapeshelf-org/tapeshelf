@@ -26,6 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/lab"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
@@ -152,6 +153,7 @@ func run(environ []string, logOutput io.Writer) error {
 		collections := collection.New(st, bus, folders)
 		a.UseCollections(collections)
 		a.UseLibrary(tapes)
+		a.UseLabels(printing.New(st, tapes, current))
 		scanner := scan.New(scan.Config{
 			Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Files: folders, Root: cfg.StorageDir.Value,
 			Nightly: scanTime(current), Busy: a.JobWithFiles,

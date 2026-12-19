@@ -350,3 +350,9 @@ ON CONFLICT (parent, name) DO UPDATE SET
 
 -- name: DeleteFolderStats :exec
 DELETE FROM folder_stats WHERE parent = ? AND name = ?;
+
+-- How many files are on each tape.
+-- name: CountFilesOnTapes :many
+SELECT t.tape_id, t.files FROM collections
+    CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
+    CROSS JOIN dir_tapes t ON t.dir_id = d.id;

@@ -160,6 +160,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/eventstream` | what `/events` and `/api/v1/events` share: continuing after `Last-Event-ID`, heartbeats, the check of access, slow clients, the end of the server |
 | `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind and a list of drives for tests |
 | `internal/label` | lays out labels for cartridges and cases on A4 sheets; one list of shapes becomes the SVG of the preview and the PDF. Its package comment says how, `code39.go` has the geometry of the barcode, `colour.go` the palette of the collections |
+| `internal/label/printing` | which labels are printed, on which place of the sheets, and what was printed; the layouts of the sheets. The preview and the PDF come from its function `plan` |
 | `internal/storage` | what is mounted under the storage folder, how fast it reads, the advice about it, and the folder tree. Its package comment says how it deals with a share that does not answer and with symbolic links |
 | `internal/notify` | sends a message through ntfy, by email or to a service of shoutrrr; `explain.go` has a sentence for each kind of failure; `notifytest/` records messages in tests. See "Notifications" |
 | `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
@@ -529,7 +530,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 
 ### Tape registry
 
-`internal/library` owns the tables `tapes` and `volumes`. Its package comment explains the model, and `docs/product.md`, "Tape numbers" and "States of a tape", has the rules. A job changes the registry in the same transaction as its checkpoint:
+`internal/library` owns the tables `tapes`, `volumes` and `printed_labels`. Its package comment explains the model, and `docs/product.md`, "Tape numbers" and "States of a tape", has the rules. A job changes the registry in the same transaction as its checkpoint:
 
 ```go
 var changed *library.Tx

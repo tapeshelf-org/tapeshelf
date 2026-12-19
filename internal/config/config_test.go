@@ -96,6 +96,7 @@ var settingCases = []struct {
 	{"scan.at", "TAPESHELF_SCAN_AT", `"03:00"`, "5:30", `"05:30"`, `"off"`},
 	{"writing.buffer_mb", "TAPESHELF_BUFFER_MB", `2000`, "1000", `1000`, `4000`},
 	{"writing.stage_below_mb_s", "TAPESHELF_STAGE_BELOW_MB_S", `47`, "0", `0`, `100`},
+	{"web.base_url", "TAPESHELF_BASE_URL", `""`, "https://Tapes.example.org/", `"https://tapes.example.org"`, `"http://192.168.1.5:8420"`},
 }
 
 // flatten returns the JSON form of each Setting by its path in s, such as
@@ -378,6 +379,14 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_BUFFER_MB", "2GB"},
 		{"TAPESHELF_BUFFER_MB", "63"},
 		{"TAPESHELF_STAGE_BELOW_MB_S", "-1"},
+		{"TAPESHELF_BASE_URL", "hunter2"},
+		{"TAPESHELF_BASE_URL", "ftp://hunter2"},
+		{"TAPESHELF_BASE_URL", "https://me:hunter2@nas"},
+		{"TAPESHELF_BASE_URL", "https://nas/hunter2"},
+		{"TAPESHELF_BASE_URL", "https://nas?hunter2"},
+		{"TAPESHELF_BASE_URL", "https://nas:hunter2"},
+		{"TAPESHELF_BASE_URL", "https://hunter2,nas"},
+		{"TAPESHELF_BASE_URL", "https://"},
 		{"TAPESHELF_HUNTER", "hunter2"},
 	}
 	untested := Variables()

@@ -32,5 +32,11 @@ UPDATE tapes SET job_id = NULL, volume_id = NULL, replaces = NULL WHERE job_id =
 -- Everything that can change in a tape once it is formatted.
 -- name: SetTape :exec
 UPDATE tapes SET copy = ?, replaces = ?, used_bytes = ?, capacity_bytes = ?, written_at = ?, checked_at = ?, full_at = ?,
-    condition = ?, replaced_by = ?, place = ?, note = ?, label_printed = ?, version = ?
+    condition = ?, replaced_by = ?, place = ?, note = ?, version = ?
 WHERE id = ?;
+
+-- name: ListPrintedLabels :many
+SELECT * FROM printed_labels;
+
+-- name: AddPrintedLabel :exec
+INSERT INTO printed_labels (number, kind) VALUES (?, ?) ON CONFLICT DO NOTHING;

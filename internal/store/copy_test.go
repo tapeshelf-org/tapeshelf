@@ -31,6 +31,9 @@ var inCopies = map[string]string{
 	"exclusions":    "a recovered catalog must not archive folders that the user has left out on purpose",
 	"total_changes": "it is always empty",
 
+	"label_layouts":  "the sheets that the user has measured, and how far the one in the drawer is used",
+	"printed_labels": "without them, a recovered instance would want to print the labels of all tapes again",
+
 	"scanned_mounts": "without them, the first scan after a recovery would take the empty folder of a share that is not mounted for its files",
 	"folder_stats":   "they belong to the scans, and are at most 20,000 rows",
 }

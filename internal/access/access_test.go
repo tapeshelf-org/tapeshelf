@@ -334,3 +334,44 @@ func TestAnnounce(t *testing.T) {
 		}
 	}
 }
+
+func TestAddress(t *testing.T) {
+	address := func(g *Gate, from, host string, headers ...string) string {
+		t.Helper()
+		r := request(from, headers...)
+		r.Host = host
+		_, after, _ := pass(g, r)
+		return Address(after.Context())
+	}
+	const peer = "192.168.1.9:1"
+	open := gate(t, "TAPESHELF_HOSTS=tapes.example.org")
+	for host, want := range map[string]string{
+		"nas:8420": "http://nas:8420", "NAS.lan": "http://nas.lan", "192.168.1.5:8420": "http://192.168.1.5:8420", "[fd00::5]:8420": "http://[fd00::5]:8420",
+		"tapes.example.org": "http://tapes.example.org",
+		// Somebody else could have these.
+		"evil.com": "", "evil.com:8420": "", "lan.evil.com": "", "93.184.216.34": "", "[2606:2800::1]": "", "evil.com%2f.lan": "", "evil,com": "",
+		// A phone cannot open these.
+		"localhost:8420": "", "x.localhost": "", "127.0.0.1:8420": "", "[::1]:8420": "", "0.0.0.0": "", "": "", "nas:x": "",
+	} {
+		if got := address(open, peer, host); got != want {
+			t.Errorf("without a token, the host %q gives %q, want %q", host, got, want)
+		}
+		if got := address(open, peer, host, "Authorization", "Bearer "+secret); got != want {
+			t.Errorf("with a token, the host %q gives %q, want %q", host, got, want)
+		}
+	}
+	// What the proxy sends may be a name that only it can use.
+	const proxy = "172.20.0.5:1"
+	proxied := gate(t, "TAPESHELF_TRUSTED_PROXY=172.20.0.5")
+	for _, headers := range [][]string{{"Remote-User", "mikolaj"}, {"Authorization", "Bearer " + secret}} {
+		if got := address(proxied, proxy, "tapeshelf:8420", headers...); got != "" {
+			t.Errorf("through the proxy with %s, the address is %q", headers[0], got)
+		}
+	}
+	if got := address(proxied, peer, "nas", "Remote-User", "mikolaj"); got != "" {
+		t.Errorf("a refused request gives %q", got)
+	}
+	if got := Address(With(t.Context(), Caller{Scope: Admin})); got != "" {
+		t.Errorf("without a gate, the address is %q", got)
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
@@ -37,6 +38,7 @@ type App struct {
 	catalog     catalogUse
 	settings    *settings.Service
 	library     *library.Library
+	labels      *printing.Printing
 	scanner     *scan.Scanner
 }
 

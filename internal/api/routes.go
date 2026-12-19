@@ -29,6 +29,12 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/tapes/{id}", scope: access.Read, do: a.getTape},
 		{on: "PATCH /api/v1/tapes/{id}", scope: access.Manage, do: a.updateTape},
 
+		{on: "GET /api/v1/labels/layouts/{kind}", scope: access.Read, do: a.getLabelLayout},
+		{on: "PUT /api/v1/labels/layouts/{kind}", scope: access.Manage, do: a.setLabelLayout},
+		{on: "POST /api/v1/labels/sheet", scope: access.Read, do: a.labelSheets},
+		{on: "POST /api/v1/labels/pdf", scope: access.Manage, do: a.labelPDF},
+		{on: "POST /api/v1/labels/test-print", scope: access.Read, do: a.labelTestPrint},
+
 		{on: "GET /api/v1/jobs", scope: access.Read, do: a.listJobs},
 		{on: "GET /api/v1/jobs/{id}", scope: access.Read, do: a.getJob},
 		{on: "GET /api/v1/jobs/{id}/log", scope: access.Read, do: a.getJobLog},

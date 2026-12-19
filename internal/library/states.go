@@ -257,19 +257,6 @@ func (t *Tx) Checked(id string) error {
 	return t.save(row)
 }
 
-// SetLabelPrinted records whether a tape has its label.
-func (t *Tx) SetLabelPrinted(id string, printed bool) error {
-	row, err := t.tape(id)
-	if err != nil {
-		return err
-	}
-	row.LabelPrinted = 0
-	if printed {
-		row.LabelPrinted = 1
-	}
-	return t.save(row)
-}
-
 func (t *Tx) state(row *gen.Tape) State {
 	switch next := t.nextCheck(row); {
 	case Condition(row.Condition) != OK:

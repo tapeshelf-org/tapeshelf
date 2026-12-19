@@ -10,6 +10,20 @@ import (
 	"strings"
 )
 
+const addPrintedLabel = `-- name: AddPrintedLabel :exec
+INSERT INTO printed_labels (number, kind) VALUES (?, ?) ON CONFLICT DO NOTHING
+`
+
+type AddPrintedLabelParams struct {
+	Number string
+	Kind   string
+}
+
+func (q *Queries) AddPrintedLabel(ctx context.Context, arg AddPrintedLabelParams) error {
+	_, err := q.db.ExecContext(ctx, addPrintedLabel, arg.Number, arg.Kind)
+	return err
+}
+
 const addVolume = `-- name: AddVolume :one
 INSERT INTO volumes (collection_id, number) VALUES (?, ?) RETURNING id, collection_id, number
 `
@@ -99,8 +113,35 @@ func (q *Queries) GiveUpBegunTapes(ctx context.Context, jobID *int64) error {
 	return err
 }
 
+const listPrintedLabels = `-- name: ListPrintedLabels :many
+SELECT number, kind FROM printed_labels
+`
+
+func (q *Queries) ListPrintedLabels(ctx context.Context) ([]PrintedLabel, error) {
+	rows, err := q.db.QueryContext(ctx, listPrintedLabels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PrintedLabel
+	for rows.Next() {
+		var i PrintedLabel
+		if err := rows.Scan(&i.Number, &i.Kind); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTapes = `-- name: ListTapes :many
-SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, label_printed, version FROM tapes ORDER BY prefix, number
+SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version FROM tapes ORDER BY prefix, number
 `
 
 // All tape numbers that are reserved or used, also those that never became a tape.
@@ -137,7 +178,6 @@ func (q *Queries) ListTapes(ctx context.Context) ([]Tape, error) {
 			&i.ReplacedBy,
 			&i.Place,
 			&i.Note,
-			&i.LabelPrinted,
 			&i.Version,
 		); err != nil {
 			return nil, err
@@ -154,7 +194,7 @@ func (q *Queries) ListTapes(ctx context.Context) ([]Tape, error) {
 }
 
 const listTapesByUUID = `-- name: ListTapesByUUID :many
-SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, label_printed, version FROM tapes WHERE volume_uuid IN (/*SLICE:uuids*/?)
+SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version FROM tapes WHERE volume_uuid IN (/*SLICE:uuids*/?)
 `
 
 func (q *Queries) ListTapesByUUID(ctx context.Context, uuids []*string) ([]Tape, error) {
@@ -200,7 +240,6 @@ func (q *Queries) ListTapesByUUID(ctx context.Context, uuids []*string) ([]Tape,
 			&i.ReplacedBy,
 			&i.Place,
 			&i.Note,
-			&i.LabelPrinted,
 			&i.Version,
 		); err != nil {
 			return nil, err
@@ -244,7 +283,7 @@ func (q *Queries) ListVolumes(ctx context.Context) ([]Volume, error) {
 }
 
 const reserveTape = `-- name: ReserveTape :one
-INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, label_printed, version
+INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version
 `
 
 type ReserveTapeParams struct {
@@ -292,7 +331,6 @@ func (q *Queries) ReserveTape(ctx context.Context, arg ReserveTapeParams) (Tape,
 		&i.ReplacedBy,
 		&i.Place,
 		&i.Note,
-		&i.LabelPrinted,
 		&i.Version,
 	)
 	return i, err
@@ -300,7 +338,7 @@ func (q *Queries) ReserveTape(ctx context.Context, arg ReserveTapeParams) (Tape,
 
 const setTape = `-- name: SetTape :exec
 UPDATE tapes SET copy = ?, replaces = ?, used_bytes = ?, capacity_bytes = ?, written_at = ?, checked_at = ?, full_at = ?,
-    condition = ?, replaced_by = ?, place = ?, note = ?, label_printed = ?, version = ?
+    condition = ?, replaced_by = ?, place = ?, note = ?, version = ?
 WHERE id = ?
 `
 
@@ -316,7 +354,6 @@ type SetTapeParams struct {
 	ReplacedBy    *int64
 	Place         string
 	Note          string
-	LabelPrinted  int64
 	Version       int64
 	ID            int64
 }
@@ -335,7 +372,6 @@ func (q *Queries) SetTape(ctx context.Context, arg SetTapeParams) error {
 		arg.ReplacedBy,
 		arg.Place,
 		arg.Note,
-		arg.LabelPrinted,
 		arg.Version,
 		arg.ID,
 	)

@@ -285,6 +285,137 @@ paths:
               schema: { $ref: "#/components/schemas/Tape" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/labels/layouts/{kind}:
+    parameters:
+      - { name: kind, in: path, required: true, description: What the labels are for., schema: { $ref: "#/components/schemas/LabelKind" } }
+    get:
+      operationId: getLabelLayout
+      security: [{ token: [read] }]
+      summary: The layout of the label sheets of one kind.
+      responses:
+        "200":
+          description: The layout. Until somebody changes it, that of the most common sheets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabelLayout" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: setLabelLayout
+      security: [{ token: [manage] }]
+      summary: Replaces the layout of the label sheets of one kind.
+      description: |
+        Send all fields. To begin at another label of the sheet, change `next_free`.
+        Each print changes it too, and with it `version`. So a change that is based on
+        the layout from before the print is refused with `conflict`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                [version, width_mm, height_mm, columns, rows, top_mm, left_mm, gap_x_mm, gap_y_mm, shift_x_mm, shift_y_mm,
+                 barcode, next_free]
+              properties:
+                kind: { $ref: "#/components/schemas/LabelKind", description: "The same as in the address, if it is there." }
+                width_mm: { type: number }
+                height_mm: { type: number }
+                columns: { type: integer, minimum: 1, maximum: 4 }
+                rows: { type: integer, minimum: 1, maximum: 24 }
+                top_mm: { type: number, minimum: 0 }
+                left_mm: { type: number, minimum: 0 }
+                gap_x_mm: { type: number, minimum: 0 }
+                gap_y_mm: { type: number, minimum: 0 }
+                shift_x_mm: { type: number, minimum: -10, maximum: 10 }
+                shift_y_mm: { type: number, minimum: -10, maximum: 10 }
+                barcode: { type: boolean }
+                next_free: { type: integer, minimum: 1 }
+                version: { type: integer, format: int64, description: The version that the change is based on. }
+      responses:
+        "200":
+          description: The layout, with a new version if something has changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabelLayout" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/labels/sheet:
+    post:
+      operationId: previewLabels
+      security: [{ token: [read] }]
+      summary: What `POST /labels/pdf` would print for the same request, and where.
+      description: Changes nothing. Only the sheets with a label in the state `now` are in the PDF.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LabelRequest" }
+      responses:
+        "200":
+          description: The sheets for cartridges, then those for cases, at least one of each kind that was asked for.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/LabelSheet" } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/labels/pdf:
+    post:
+      operationId: printLabels
+      security: [{ token: [manage] }]
+      summary: The PDF with the labels.
+      description: |
+        Print it at 100 %. Each page is an A4 sheet: first those for cartridges, then
+        those for cases.
+
+        The labels count as printed afterwards, and `next_free` of the layouts is
+        behind the last one. If there is nothing to print, the answer is `conflict`.
+
+        If the answer was lost, repeat the request with the same `Idempotency-Key`. You
+        get the same PDF, and no label is used twice. Without a key, or to print a sheet
+        again later, name the tapes with the selection `tapes`, and in `start_at` the
+        labels where it began.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LabelRequest" }
+      responses:
+        "200":
+          description: The document.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/labels/test-print:
+    post:
+      operationId: testPrintLabels
+      security: [{ token: [read] }]
+      summary: A PDF that shows whether the printer hits the labels.
+      description: |
+        Print it at 100 % on plain paper and hold it against a label sheet. It has the
+        outline of every label of the layout. Nothing is recorded.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind: { $ref: "#/components/schemas/LabelKind", description: "Without it, the PDF has a page for each kind." }
+      responses:
+        "200":
+          description: The document.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/jobs:
     get:
       operationId: listJobs
@@ -1280,7 +1411,7 @@ components:
 
     Settings:
       type: object
-      required: [version, access, notify, numbering, catalog, checks, scan, writing]
+      required: [version, access, notify, numbering, catalog, checks, scan, writing, web]
       properties:
         version: { type: integer, description: "Starts at 1 and changes with every PATCH that changes something." }
         access:
@@ -1355,6 +1486,11 @@ components:
           properties:
             buffer_mb: { $ref: "#/components/schemas/NumberSetting" }
             stage_below_mb_s: { $ref: "#/components/schemas/NumberSetting" }
+        web:
+          type: object
+          required: [base_url]
+          properties:
+            base_url: { $ref: "#/components/schemas/TextSetting" }
     SettingSource:
       type: string
       enum: [env, ui, default]
@@ -1453,6 +1589,14 @@ components:
           properties:
             buffer_mb: { type: [integer, "null"], minimum: 64, maximum: 64000 }
             stage_below_mb_s: { type: [integer, "null"], minimum: 0, maximum: 1000, description: 0 means never. }
+        web:
+          type: object
+          minProperties: 1
+          properties:
+            base_url:
+              type: [string, "null"]
+              examples: ["https://tapes.example.org"]
+              description: The address under which people open tapeshelf, for the QR codes on labels. Without a path.
 
     Mount:
       type: object
@@ -1707,9 +1851,76 @@ components:
         written_at: { type: [string, "null"], format: date-time, description: The last time. Null while the tape has no files. }
         last_check_at: { type: [string, "null"], format: date-time, description: When the whole tape was read back. Null before the first time. }
         next_check_at: { type: [string, "null"], format: date-time, description: Null for a tape that does not count any more. }
-        label_printed: { type: boolean }
+        label_printed: { type: boolean, description: "A cartridge label with this number was printed, also before there was the tape." }
         replaced_by: { type: string, description: The number of the tape that has its files now. Empty if there is none. }
         note: { type: string }
+
+    LabelKind:
+      type: string
+      enum: [cartridge, case]
+    LabelLayout:
+      type: object
+      required:
+        [kind, width_mm, height_mm, columns, rows, top_mm, left_mm, gap_x_mm, gap_y_mm, shift_x_mm, shift_y_mm, barcode,
+         next_free, version]
+      properties:
+        kind: { $ref: "#/components/schemas/LabelKind" }
+        width_mm: { type: number, description: Of one label., examples: [70] }
+        height_mm: { type: number, examples: [16.9] }
+        columns: { type: integer }
+        rows: { type: integer }
+        top_mm: { type: number, description: From the edge of the paper to the first label. }
+        left_mm: { type: number }
+        gap_x_mm: { type: number, description: Between two labels. }
+        gap_y_mm: { type: number }
+        shift_x_mm: { type: number, description: "Moves everything to the right, for a printer that does not hit the labels." }
+        shift_y_mm: { type: number, description: Moves everything down. }
+        barcode: { type: boolean, description: "A barcode for a tape library, only for cartridges." }
+        next_free: { type: integer, minimum: 1, description: "The first label of the sheet that is not used yet, row by row. Each print moves it." }
+        version: { type: integer, format: int64, description: Send it back with a PUT. A print changes it too. }
+    LabelSheet:
+      type: object
+      description: An A4 sheet.
+      required: [layout, cells]
+      properties:
+        layout:
+          $ref: "#/components/schemas/LabelLayout"
+          description: "`next_free` is the first label of this print, also if it comes from `start_at`. Only the first sheet of a kind begins there."
+        cells: { type: array, description: "All labels of the sheet, row by row.", items: { $ref: "#/components/schemas/LabelCell" } }
+    LabelCell:
+      type: object
+      required: [index, state, tape, lines, url]
+      properties:
+        index: { type: integer, minimum: 1 }
+        state: { type: string, enum: [used, now, free], description: "`now` will be printed." }
+        tape: { type: string, description: "The number of the tape for `now`, or empty." }
+        lines: { type: array, items: { type: string }, description: "The text as it is printed, with a name cut that is too long." }
+        url: { type: string, description: "The address in the QR code. Empty without one: on cartridges, and if tapeshelf does not know its own address." }
+    LabelRequest:
+      type: object
+      required: [select, kinds]
+      properties:
+        select:
+          type: string
+          enum: [unprinted, all, tapes, next_blank]
+          description: |
+            `unprinted` and `all` are tapes that count, so not those that are lost, damaged,
+            destroyed, replaced or retired. `unprinted` looks at each kind of label by
+            itself. `tapes` are the ones in `tapes`. `next_blank` are the numbers that the
+            next new tapes get; their labels have only the number.
+        tapes:
+          type: [array, "null"]
+          maxItems: 200
+          items: { type: string, examples: [T007] }
+          description: The tapes in the order of the labels, only for `tapes`. Any tape except a destroyed one.
+        count: { type: integer, minimum: 0, maximum: 200, description: "How many numbers, only for `next_blank`." }
+        kinds: { type: array, minItems: 1, maxItems: 2, items: { $ref: "#/components/schemas/LabelKind" }, description: Both for pairs. }
+        start_at:
+          type: [object, "null"]
+          description: The first free label on the sheet of a kind. Without it, `next_free` of the layout.
+          properties:
+            cartridge: { type: integer, minimum: 1 }
+            case: { type: integer, minimum: 1 }
 
     Drive:
       type: object

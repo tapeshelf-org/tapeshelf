@@ -71,6 +71,8 @@ type Layout struct {
 	// NextFree is the first label of the first sheet that is not used yet. Labels
 	// count from 1, row by row.
 	NextFree int
+	// Version counts the changes of a layout that is stored. It has no effect here.
+	Version int64
 }
 
 // Default returns the layout of the most common sheets: 70 × 16.9 mm, 51 per
@@ -171,7 +173,7 @@ type Label struct {
 	// CopyNumber is 2 for the second copy, whose original is CopyOf. An original
 	// has none of the two.
 	CopyNumber int
-	CopyOf     string // "T001"
+	CopyOf     string // "T001", or "" if there is no original any more
 	// Contents says in a few words what is on the tape. Only for cases.
 	Contents string
 	// URL is the address in the QR code. Only for cases; without it there is no
@@ -218,6 +220,7 @@ type Cell struct {
 	Box   Rect     // where the label is on the paper
 	Tape  string   // the number, if State is Now
 	Lines []string // the text as it is printed, if State is Now
+	URL   string   // the address in the QR code, if there is one
 }
 
 // Sheet is one sheet of paper.

@@ -178,6 +178,23 @@ type JobStep struct {
 	Rate       int64
 }
 
+type LabelLayout struct {
+	Kind     string
+	Width    float64
+	Height   float64
+	Columns  int64
+	Rows     int64
+	Top      float64
+	Left     float64
+	GapX     float64
+	GapY     float64
+	ShiftX   float64
+	ShiftY   float64
+	Barcode  int64
+	NextFree int64
+	Version  int64
+}
+
 type Pack struct {
 	ID     int64
 	ItemID int64
@@ -196,6 +213,11 @@ type PastVersion struct {
 	Size      int64
 	Mtime     int64
 	ContentID int64
+}
+
+type PrintedLabel struct {
+	Number string
+	Kind   string
 }
 
 type Scan struct {
@@ -245,7 +267,6 @@ type Tape struct {
 	ReplacedBy    *int64
 	Place         string
 	Note          string
-	LabelPrinted  int64
 	Version       int64
 }
 

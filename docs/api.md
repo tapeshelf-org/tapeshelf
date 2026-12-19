@@ -170,7 +170,7 @@ type Tape struct {
     Place string
     UsedBytes, CapacityBytes int64
     WrittenAt, LastCheckAt, NextCheckAt *time.Time
-    LabelPrinted bool; ReplacedBy string; Note string
+    LabelPrinted bool; ReplacedBy string; Note string // LabelPrinted: the one for the cartridge
 }
 type Place struct { ID, Name string; HasDrive bool; DistanceKm *int; Tapes int }
 type Trip struct {
@@ -274,6 +274,7 @@ type Settings struct {
     Checks    struct{ EveryMonths Setting[int] }
     Scan      struct{ At Setting[string] } // "03:00" | "off"
     Writing   struct{ BufferMB, StageBelowMBps Setting[int] } // buffer_mb, stage_below_mb_s
+    Web       struct{ BaseURL Setting[string] } // base_url, "https://tapes.example.org"
 }
 type NotificationSettings struct {
     NtfyURL, SMTPURL, MailTo Setting[string]; ExtraURLs Setting[[]string]
@@ -287,8 +288,9 @@ type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastU
 type LabelLayout struct {
     Kind string; WidthMM, HeightMM float64; Columns, Rows int
     TopMM, LeftMM, GapXMM, GapYMM, ShiftXMM, ShiftYMM float64; Barcode bool; NextFree int
+    Version int // a print changes it too, because it moves NextFree
 }
-type LabelSheet struct { Layout LabelLayout; Cells []LabelCell } // {index, state: used|now|free, tape, lines}
+type LabelSheet struct { Layout LabelLayout; Cells []LabelCell } // {index, state: used|now|free, tape, lines, url}
 type Plan struct { Order []PlanRow; Later []string; TapesNeeded, BlankTapes int; TotalBytes int64; WriteSeconds int }
 type PlanRow struct { Collection string; SizeBytes int64; FirstTape, LastTape int }
 ```
@@ -427,9 +429,16 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | GET, PUT `/labels/layouts/{kind}` | sheet geometry; `cartridge` or `case` | `LabelLayout` | R / M | LabelsCol · size, margins, gaps, shift |
 | POST `/labels/sheet` | what would be printed where | `LabelRequest` → `[]LabelSheet` | R | live preview |
 | POST `/labels/pdf` | the PDF; marks tapes printed and advances "start at" | `LabelRequest` → `application/pdf` | M | PDF for 4 pairs, Print label(s) |
-| POST `/labels/test-print` | alignment sheet, records nothing | `{kind}` → PDF | R | Test print |
+| POST `/labels/test-print` | alignment sheet, records nothing | `{kind?}` → PDF, without `kind` one page for each | R | Test print |
 
-`LabelRequest` = `{select: "unprinted" | "all" | "tapes" | "next_blank", tapes?, count?, kinds: ["cartridge","case"], start_at?}`.
+`LabelRequest` = `{select: "unprinted" | "all" | "tapes" | "next_blank", tapes?, count?, kinds: ["cartridge","case"], start_at?}`, such as `{"select": "unprinted", "kinds": ["cartridge", "case"], "start_at": {"cartridge": 5}}`. `docs/product.md`, "Labels", says which tapes these are and when a label counts as printed.
+
+- **The same request to `/labels/sheet` and `/labels/pdf`** gives the same labels in the same places, as long as nothing changes in between. The PDF has the sheets with a cell in the state `now`, those for cartridges first.
+- **`start_at`** is the first free label on the sheet of a kind, for this request. Without it, it is `next_free` of the layout. The PDF stores the label behind its last one as `next_free`.
+- **A lost answer of `/labels/pdf`:** repeat the request with the same `Idempotency-Key` within 24 hours. The PDF is small enough to be kept, and nothing is printed twice. Without a key, or if the server stopped in between, name the tapes (`"select": "tapes"`, or the same `next_blank` again) and where the print began (`start_at`). That gives the same PDF again and leaves everything as it was after the first one.
+- **PUT** needs all fields of the layout, and `version`. The version changes with every print, so nobody sets `next_free` back without having seen the print. Until the first change, the layout is that of the most common sheets, with the version 1.
+- **Refused** with `conflict`: nothing to print, a destroyed tape, and cartridge labels with a barcode for `next_blank`. At most 200 tapes in one request; more are `bad_request`.
+- **`url`** of a cell is the address in the QR code, or empty if there is none.
 
 ### Jobs and queue
 

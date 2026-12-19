@@ -1,6 +1,7 @@
 // Package library knows the tapes that tapeshelf has written: their numbers, the
 // volumes on them, which copy each one is, and what has happened to it. It owns
-// the tables tapes and volumes. What files are on a tape is in the catalog.
+// the tables tapes, volumes and printed_labels. What files are on a tape is in the
+// catalog.
 //
 // # Numbers
 //
@@ -26,6 +27,12 @@
 //
 // Only a tape with the condition OK counts. With every change of the condition,
 // the catalog learns in the same transaction whether the files on the tape count.
+//
+// # Labels
+//
+// A label that was printed belongs to its number. So a label that was printed in
+// advance counts as the one of the tape that gets the number later: somebody has
+// put it on the cartridge, although it names no collection.
 package library
 
 import (
@@ -40,6 +47,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -77,6 +85,7 @@ type Tape struct {
 	CheckedAt   *time.Time // when the whole tape was read back the last time
 	NextCheckAt *time.Time // nil for a tape that does not count
 
+	// LabelPrinted is about the label on the cartridge, not the one on the case.
 	LabelPrinted bool
 	// Replaces is the tape whose place this one takes when it is complete.
 	Replaces   string
@@ -215,7 +224,7 @@ func Volumes(ctx context.Context, q *gen.Queries) ([]Volume, error) {
 // tapes need labels too.
 func (l *Library) NextNumbers(ctx context.Context, n int) (ids []string, err error) {
 	err = l.read(ctx, func(t *Tx) error {
-		ids, err = t.next(n)
+		ids, err = t.NextNumbers(n)
 		return err
 	})
 	return ids, err
@@ -304,6 +313,7 @@ type Tx struct {
 	collections []collection
 	volumes     []gen.Volume
 	tapes       []*gen.Tape
+	printed     map[gen.PrintedLabel]bool
 
 	changedTapes, changedCollections []string
 }
@@ -318,8 +328,16 @@ func in(ctx context.Context, q *gen.Queries, current config.Settings) (*Tx, erro
 		return nil, err
 	}
 	rows, err := q.ListTapes(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for i := range rows {
 		t.tapes = append(t.tapes, &rows[i])
+	}
+	labels, err := q.ListPrintedLabels(ctx)
+	t.printed = map[gen.PrintedLabel]bool{}
+	for _, l := range labels {
+		t.printed[l] = true
 	}
 	return t, err
 }
@@ -378,7 +396,7 @@ func (t *Tx) save(row *gen.Tape) error {
 	return t.q.SetTape(t.ctx, gen.SetTapeParams{
 		ID: row.ID, Copy: row.Copy, Replaces: row.Replaces, UsedBytes: row.UsedBytes, CapacityBytes: row.CapacityBytes,
 		WrittenAt: row.WrittenAt, CheckedAt: row.CheckedAt, FullAt: row.FullAt, Condition: row.Condition, ReplacedBy: row.ReplacedBy,
-		Place: row.Place, Note: row.Note, LabelPrinted: row.LabelPrinted, Version: row.Version,
+		Place: row.Place, Note: row.Note, Version: row.Version,
 	})
 }
 
@@ -404,8 +422,9 @@ func (t *Tx) view(row *gen.Tape) Tape {
 		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Place: row.Place,
 		Usage:     tape.Usage{Capacity: row.CapacityBytes, Free: row.CapacityBytes - row.UsedBytes},
 		WrittenAt: moment(row.WrittenAt), CheckedAt: moment(row.CheckedAt), NextCheckAt: t.nextCheck(row),
-		LabelPrinted: row.LabelPrinted != 0, Note: row.Note, Version: row.Version,
+		Note: row.Note, Version: row.Version,
 	}
+	result.LabelPrinted = t.Printed(result.ID, label.Cartridge)
 	if row.Barcode != nil {
 		result.Barcode = *row.Barcode
 	}

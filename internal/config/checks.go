@@ -56,6 +56,19 @@ func hostNames(s string) (string, error) {
 	return strings.Join(names, ","), nil
 }
 
+// baseURL accepts the address of a web server without a path, because tapeshelf
+// uses paths that begin at the root. It removes a slash at the end.
+func baseURL(s string) (string, error) {
+	u, err := url.Parse(strings.TrimSuffix(strings.ToLower(s), "/"))
+	if err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.User == nil && u.Path == "" && !hasExtras(s) {
+		_, notAnAddress := netip.ParseAddr(u.Hostname())
+		if notAnAddress == nil || hostName.MatchString(u.Hostname()) {
+			return u.String(), nil
+		}
+	}
+	return "", errors.New("must be the address under which you open tapeshelf, such as https://tapes.example.org, without a path")
+}
+
 func absolutePath(s string) (string, error) {
 	if !filepath.IsAbs(s) || strings.ContainsRune(s, 0) {
 		return "", errors.New("must be an absolute path")

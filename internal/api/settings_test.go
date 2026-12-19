@@ -112,7 +112,8 @@ func TestGetSettings(t *testing.T) {
 		`"checks":{"every_months":{"value":12,"source":"default","env_var":"TAPESHELF_CHECK_EVERY_MONTHS"}},`+
 		`"scan":{"at":{"value":"03:00","source":"default","env_var":"TAPESHELF_SCAN_AT"}},`+
 		`"writing":{"buffer_mb":{"value":2000,"source":"default","env_var":"TAPESHELF_BUFFER_MB"},`+
-		`"stage_below_mb_s":{"value":47,"source":"default","env_var":"TAPESHELF_STAGE_BELOW_MB_S"}}}`,
+		`"stage_below_mb_s":{"value":47,"source":"default","env_var":"TAPESHELF_STAGE_BELOW_MB_S"}},`+
+		`"web":{"base_url":{"value":"","source":"default","env_var":"TAPESHELF_BASE_URL"}}}`,
 		"GET", settingsURL, "")
 }
 
@@ -130,6 +131,7 @@ func TestChangeSettings(t *testing.T) {
 		{"checks", "every_months", `6`, "TAPESHELF_CHECK_EVERY_MONTHS"},
 		{"scan", "at", `"off"`, "TAPESHELF_SCAN_AT"},
 		{"writing", "buffer_mb", `1000`, "TAPESHELF_BUFFER_MB"},
+		{"web", "base_url", `"https://tapes.example.org"`, "TAPESHELF_BASE_URL"},
 	} {
 		got, after := c.settings("PATCH", fmt.Sprintf(`{"version":%d,%q:{%q:%s}}`, version, tt.group, tt.field, tt.value))
 		if version++; got != version {
@@ -142,7 +144,7 @@ func TestChangeSettings(t *testing.T) {
 	}
 
 	// null returns to the default. The rules are replaced as a whole.
-	_, after := c.settings("PATCH", `{"version":8,"numbering":{"prefix":null},"notify":{"mail_to":"","rules":[{"event":"problem","phone":true}]}}`)
+	_, after := c.settings("PATCH", `{"version":9,"numbering":{"prefix":null},"notify":{"mail_to":"","rules":[{"event":"problem","phone":true}]}}`)
 	after.want(t, "numbering.prefix", `{"value":"T","source":"default","env_var":"TAPESHELF_TAPE_PREFIX"}`)
 	after.want(t, "notify.mail_to", `{"value":"","source":"ui","env_var":"TAPESHELF_MAIL_TO"}`)
 	if rules := string(after["notify"]["rules"]); !strings.Contains(rules, `{"event":"problem","phone":true,"email":false,"min_job_seconds":0}`) ||
@@ -151,8 +153,8 @@ func TestChangeSettings(t *testing.T) {
 	}
 
 	// Without any setting, nothing changes.
-	if version, _ := c.settings("PATCH", `{"version":9}`); version != 9 {
-		t.Errorf("a PATCH without settings gives the version %d, want 9", version)
+	if version, _ := c.settings("PATCH", `{"version":10}`); version != 10 {
+		t.Errorf("a PATCH without settings gives the version %d, want 10", version)
 	}
 
 	// A variable hides the value, and it is back when the variable is gone.

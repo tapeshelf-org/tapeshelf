@@ -50,13 +50,13 @@ func barcode(prefix string, number int64, g tape.Generation) (string, error) {
 	return id(prefix, number, int64(characters-len(prefix))) + fmt.Sprintf("L%d", int(g)), nil
 }
 
-// label is a number with everything that its text needs.
-type label struct {
+// tapeNumber is a number with everything that its text needs.
+type tapeNumber struct {
 	prefix         string
 	number, digits int64
 }
 
-func (l label) String() string { return id(l.prefix, l.number, l.digits) }
+func (l tapeNumber) String() string { return id(l.prefix, l.number, l.digits) }
 
 // taken returns the row that has the number, or nil.
 func (t *Tx) taken(prefix string, number int64) *gen.Tape {
@@ -70,20 +70,20 @@ func (t *Tx) taken(prefix string, number int64) *gen.Tape {
 
 // following returns the first number for a new tape from a number on that free
 // accepts.
-func (t *Tx) following(from int64, free func(*gen.Tape) bool) (label, error) {
+func (t *Tx) following(from int64, free func(*gen.Tape) bool) (tapeNumber, error) {
 	s := t.settings.Numbering
-	l := label{s.Prefix.Value, from, int64(s.Digits.Value)}
+	l := tapeNumber{s.Prefix.Value, from, int64(s.Digits.Value)}
 	for !forNew(l.number) || !free(t.taken(l.prefix, l.number)) {
 		l.number++
 	}
 	if len(l.String()) > characters {
-		return label{}, fault.New(fault.Conflict, "All numbers with the prefix %s are used. Choose another prefix in Settings.", l.prefix)
+		return tapeNumber{}, fault.New(fault.Conflict, "All numbers with the prefix %s are used. Choose another prefix in Settings.", l.prefix)
 	}
 	return l, nil
 }
 
 // choose returns the number for a new tape that will be a copy of a volume.
-func (t *Tx) choose(volume, copy int64) (label, error) {
+func (t *Tx) choose(volume, copy int64) (tapeNumber, error) {
 	if copy > 1 && t.settings.Numbering.CopyScheme.Value == config.CopyPlus100 {
 		original := t.current(volume, 1)
 		if original == nil {
@@ -91,7 +91,7 @@ func (t *Tx) choose(volume, copy int64) (label, error) {
 		}
 		// The copy looks like its original, also when the settings have changed since.
 		if original != nil && forNew(original.Number) {
-			l := label{original.Prefix, original.Number + block*(copy-1), original.Digits}
+			l := tapeNumber{original.Prefix, original.Number + block*(copy-1), original.Digits}
 			if t.taken(l.prefix, l.number) == nil && len(l.String()) <= characters {
 				return l, nil
 			}
@@ -100,8 +100,8 @@ func (t *Tx) choose(volume, copy int64) (label, error) {
 	return t.following(1, func(row *gen.Tape) bool { return row == nil })
 }
 
-// next returns the next n numbers for new tapes.
-func (t *Tx) next(n int) ([]string, error) {
+// NextNumbers is the method of Library in this transaction.
+func (t *Tx) NextNumbers(n int) ([]string, error) {
 	var ids []string
 	for from := int64(1); len(ids) < n; {
 		l, err := t.following(from, func(row *gen.Tape) bool { return row == nil || row.BegunAt == nil })
@@ -193,7 +193,7 @@ func (t *Tx) Reserve(job int64, target Target) (Tape, error) {
 	return t.reserve(job, l, v.ID, copy, replaces)
 }
 
-func (t *Tx) reserve(job int64, l label, volume, copy int64, replaces *int64) (Tape, error) {
+func (t *Tx) reserve(job int64, l tapeNumber, volume, copy int64, replaces *int64) (Tape, error) {
 	row, err := t.q.ReserveTape(t.ctx, gen.ReserveTapeParams{
 		Prefix: l.prefix, Number: l.number, Digits: l.digits, VolumeID: &volume, Copy: copy, JobID: &job, Replaces: replaces,
 	})

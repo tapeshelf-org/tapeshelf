@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -510,7 +511,7 @@ func TestAFoundTapeIsWhatItWas(t *testing.T) {
 	s.write(ps5(0, 1))
 	s.onTape("T001", "games/a")
 	s.do(func(t *library.Tx) error {
-		return errors.Join(t.Written("T001", tape.Usage{Capacity: 1000, Free: 100}), t.Fill("T001"), t.Checked("T001"), t.SetLabelPrinted("T001", true))
+		return errors.Join(t.Written("T001", tape.Usage{Capacity: 1000, Free: 100}), t.Fill("T001"), t.Checked("T001"), t.SetPrinted("T001", label.Cartridge))
 	})
 	before := s.tape("T001")
 	if before.State != library.StateFull || before.WrittenAt == nil || before.CheckedAt == nil || !before.LabelPrinted || before.Usage.Used() != 900 {

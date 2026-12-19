@@ -73,6 +73,8 @@ func (c *Config) settingsFields() []field {
 		// tapeshelf-ebk.9. 47 MB/s is the lowest speed of an LTO-5 drive.
 		number("writing.buffer_mb", "TAPESHELF_BUFFER_MB", &s.Writing.BufferMB, 2000, 64, 64000),
 		number("writing.stage_below_mb_s", "TAPESHELF_STAGE_BELOW_MB_S", &s.Writing.StageBelowMBps, 47, 0, 1000),
+
+		text("web.base_url", "TAPESHELF_BASE_URL", &s.Web.BaseURL, "", optional(baseURL)),
 	}
 }
 

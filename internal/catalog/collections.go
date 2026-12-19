@@ -162,6 +162,17 @@ func (t Tx) SetExclusions(paths []string) error {
 	return nil
 }
 
+// FilesOnTapes returns how many files are on each tape, by its number in the
+// catalog.
+func (t Tx) FilesOnTapes() (map[int64]int64, error) {
+	rows, err := t.q.CountFilesOnTapes(t.ctx)
+	files := map[int64]int64{}
+	for _, r := range rows {
+		files[r.TapeID] += r.Files
+	}
+	return files, err
+}
+
 // FolderTree returns a folder of a collection and all folders below it, of the
 // totals only Files. It is empty if the collection never had a file there.
 func (t Tx) FolderTree(collection int64, path string) ([]Folder, error) {

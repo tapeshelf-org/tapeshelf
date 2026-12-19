@@ -15,7 +15,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/netip"
+	"net/url"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -157,3 +161,36 @@ func Check(ctx context.Context, needed Scope) error {
 	}
 	return nil
 }
+
+// Address returns the address under which the caller of ctx has opened tapeshelf,
+// such as "http://nas:8420", for links that other devices follow. It is empty when
+// that is not certain. Everybody can write any name into the header Host, so this
+// accepts only names that no website can have, as Gate does without a sign-in.
+//
+// A proxy can send a name that works only between it and tapeshelf, and it does
+// not say whether it is opened with https, so there is no address behind one.
+func Address(ctx context.Context) string {
+	r, _ := ctx.Value(contextKey{}).(result)
+	if r.gate == nil || r.err != nil || r.gate.checkHost(r.request) != nil {
+		return ""
+	}
+	s, err := r.gate.settings(ctx)
+	if err != nil || s.Access.TrustedNetwork().Contains(peer(r.request)) {
+		return ""
+	}
+	u, err := url.Parse("http://" + strings.ToLower(r.request.Host))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	name := u.Hostname()
+	if address, err := netip.ParseAddr(name); err == nil {
+		if !address.IsPrivate() || address.Zone() != "" {
+			return "" // a computer on the internet, or only this one
+		}
+	} else if !hostName.MatchString(name) || name == "localhost" || strings.HasSuffix(name, ".localhost") {
+		return ""
+	}
+	return u.String()
+}
+
+var hostName = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*$`)

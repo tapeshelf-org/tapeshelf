@@ -93,7 +93,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 
 - **A job gets its number when it is queued.** So the queue can say "it becomes T010", and the next job gets T011. If the job is cancelled before it has touched a tape, the next new job gets T010.
 - **The number is used for ever right before the tape is formatted.** If the format fails, or the job is cancelled after it, no other tape gets the number. The same job may format the same cartridge again with it; for another cartridge it takes a new number.
-- "Next blank numbers" for labels are the numbers that the next new tapes get, with those of queued jobs. After a failed format or with another prefix, one label of a printed sheet can be left over.
+- "Next blank numbers" for labels are the numbers that the next new tapes get, with those of queued jobs. After a failed format or with another prefix or number of digits, a label of a printed sheet can be left over.
 - **Copies have their own blocks of numbers.** 001–100 are for new tapes, 101–200 and 201–300 for their copies 2 and 3, 301–400 for new tapes again, and so on: after T100 comes T301. So "original + 100" is always free, and a number above 100 tells at a glance that it is a copy. This is so with "next free" too, where a copy takes the next number for new tapes, because the setting can be changed at any time.
 - Whatever cannot be "original + 100" gets the next number for new tapes: the second T106 after the first one was lost, and a copy of a tape that took the place of another copy.
 - A copy has the prefix and the digits of its original, whatever the settings say now.
@@ -177,6 +177,12 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - Copies say so on both labels: "T101 · copy 2 of T001". This line and the number are never cut, only printed smaller.
 - A collection name that is too long becomes smaller, down to 75 %, and is then cut with "…". The fonts have Latin, Greek and Cyrillic letters. Any other character, such as a Chinese one or most emoji, is printed as "□"; the preview shows the same.
 - Nothing is printed within 4.3 mm of the edge of the paper, because most printers cannot. On labels that touch the edge, the content moves inward.
+- **Which tapes:** "Not printed yet" and "All" are tapes that count. A tape that is lost, damaged, destroyed, replaced or retired needs no label any more; a label for one can be printed by choosing the tape, except for a destroyed one, because its number must not get onto another cartridge. One print has labels for at most 200 tapes.
+- **What counts as printed:** a label counts as soon as its PDF was made, because tapeshelf does not see the printer. Labels for cartridges and for cases count by themselves, so "Not printed yet" offers the case label of a tape whose cartridge label was printed alone. "Label printed" of a tape is the label on the cartridge.
+- **Labels in advance** ("Next blank numbers") have only the number, and on the case also the QR code. They count as the labels of the tapes that get these numbers later, because they are on the cartridge and the case by then. To get labels with the collection, choose the tape. Asking again prints the same numbers again, until tapes have got them. They cannot have a barcode, because it contains the generation of the tape, which is not known before the tape is formatted; printing is refused then.
+- **The next free label** of a sheet is remembered for each kind, and every print moves it. It can be set by hand, for a new sheet or one that was used elsewhere. Two prints never get the same label of a sheet. If a PDF was lost, the same tapes can be printed again from the same label.
+- **What is on the tape** ("1,832 files · 2026") is on the case label only when the tape is full. On any other tape, it would soon be wrong.
+- **The QR code** has the address of the tape in tapeshelf, such as `https://tapes.example.org/tapes/T007`. It begins with `TAPESHELF_BASE_URL`. Without this setting, it is the address under which tapeshelf is open when the labels are printed, but only if nobody can forge it and a phone can use it: a private IP address, a name without a dot, one with a private ending or from `TAPESHELF_HOSTS`, not `localhost`, and not through a reverse proxy. Otherwise the labels have no QR code, because a wrong one would stay on the case for years. A change of the address makes the codes on old labels useless, so choose one that stays.
 - The test print has the outline of every label, marks with millimetres and a line of 100 mm to check the scale.
 
 ## Notifications
@@ -217,6 +223,7 @@ All environment variables:
 | `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
 | `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |
 | `TAPESHELF_LISTEN` | `:8420` | address of the web server |
+| `TAPESHELF_BASE_URL` | none | address under which you open tapeshelf, for the QR codes on labels, e.g. `https://tapes.example.org`; see "Labels" |
 | `TAPESHELF_HOSTS` | none | names under which tapeshelf is opened without sign-in, separated by commas, e.g. `nas.example.org`. IP addresses, names without a dot and private endings such as `.lan` and `.local` always work |
 | `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
 | `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |

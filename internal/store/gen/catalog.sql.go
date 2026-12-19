@@ -274,6 +274,41 @@ func (q *Queries) ContentIsRecorded(ctx context.Context, content *int64) (int64,
 	return recorded, err
 }
 
+const countFilesOnTapes = `-- name: CountFilesOnTapes :many
+SELECT t.tape_id, t.files FROM collections
+    CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
+    CROSS JOIN dir_tapes t ON t.dir_id = d.id
+`
+
+type CountFilesOnTapesRow struct {
+	TapeID int64
+	Files  int64
+}
+
+// How many files are on each tape.
+func (q *Queries) CountFilesOnTapes(ctx context.Context) ([]CountFilesOnTapesRow, error) {
+	rows, err := q.db.QueryContext(ctx, countFilesOnTapes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountFilesOnTapesRow
+	for rows.Next() {
+		var i CountFilesOnTapesRow
+		if err := rows.Scan(&i.TapeID, &i.Files); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countUnreadFiles = `-- name: CountUnreadFiles :one
 SELECT count(*) AS files, CAST(coalesce(sum(size), 0) AS INTEGER) AS bytes FROM files
 WHERE content_id IS NULL AND nas = 0 AND dir_id > 0

@@ -45,6 +45,8 @@ const demoOnly = "it belongs to the demo of the component catalogue"
 
 const noScans = "the Set up screen of the sources is not built yet"
 
+const noLabels = "the Print labels screen is not built yet"
+
 const noCollections = "the Collections screen is not built yet"
 
 var accepted = exceptions{
@@ -72,6 +74,10 @@ var accepted = exceptions{
 		"DELETE /api/v1/collections/{id}/folders/{fid}": noCollections,
 		"POST /api/v1/collections/{id}/stop":            noCollections,
 		"PATCH /api/v1/tapes/{id}":                      "the Tapes screen is not built yet",
+		"PUT /api/v1/labels/layouts/{kind}":             noLabels,
+		"POST /api/v1/labels/sheet":                     noLabels,
+		"POST /api/v1/labels/pdf":                       noLabels,
+		"POST /api/v1/labels/test-print":                noLabels,
 		"POST /api/v1/scan":                             noScans,
 		"POST /api/v1/scan/cancel":                      noScans,
 		"POST /api/v1/storage/mounts/check":             "the storage step of the setup is not built yet",

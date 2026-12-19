@@ -54,6 +54,7 @@ services:
       # TAPESHELF_USER_HEADER: Remote-User
       # TAPESHELF_PROXY_ONLY: "true"
       # TAPESHELF_HOSTS: nas.example.org   # only without a reverse proxy
+      # TAPESHELF_BASE_URL: https://tapes.example.org   # for the QR codes on labels
       # TAPESHELF_NTFY_URL: https://ntfy.sh/ts-7f3a
       # TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy_token
       # TAPESHELF_SMTP_URL: smtps://me@smtp.example.org:465
