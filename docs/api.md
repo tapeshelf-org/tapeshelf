@@ -534,7 +534,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | POST `/tapes/{id}/lost` | mark lost, damaged or destroyed | `{reason, rebuild: bool}` → `{tape, job?}` | M | Mark lost and rebuild, Only mark as lost |
 | POST `/tapes/{id}/found` | undo "lost" | none | M | TapeLost |
 | POST `/tapes/{id}/rebuild` | rebuild the volume | `{wait_for_copy: bool}` → Job | Q | Rebuild now, Wait for T101; Problems · Rebuild the tape |
-| POST `/tapes/{id}/retire` | after migration | `{disposition: keep\|later\|discard}` | M | MigrateVerify · Mark later |
+| POST `/tapes/{id}/retire` | after migration; `later` marks the tape the next time it is in the drive | `{disposition: keep\|later\|discard}` | M | MigrateVerify · Mark later |
 
 - **The list** has every tape that was ever formatted, by number. The number that a queued job has is not a tape yet; it is in the volumes of its collection.
 - **`state`** is explained in `docs/product.md`, "States of a tape". `check_due` hides whether the tape is open or full.
@@ -624,6 +624,12 @@ How the queue works:
 | POST `/migration/apply` | apply per-collection choices | same body | A | DriveChange · Apply plan |
 | POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q | MigratePlan · Start with PS5 |
 | POST `/jobs/{id}/replace` | swap verified new tapes into the library | → `[]Tape` | A | MigrateVerify · Replace in library |
+
+How a migration works:
+
+- A plan is a function of what the library has and what somebody has chosen. `generation`, `keep_both` and `choices` may be missing; the answer has the suggestion for each, also for a choice that is not possible. `POST /migration/plan` changes nothing. The pages in the browser have the choices in their address instead, so they need no such request.
+- `start` is for a collection whose old tapes are copied. It is `conflict` without a connected drive of the new generation, and while another collection is copied or checked. The old tapes are only read.
+- `replace` is `conflict` until the job is `done`, which means that every file on the new tapes was read back and has the `sha256` of the catalog. Until then, the old tapes are the ones that count.
 
 How drives work:
 

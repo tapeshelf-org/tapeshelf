@@ -1,0 +1,228 @@
+<form id="migration-tapes" action="/migration/collections" hx-get="/migration/collections" hx-include="this" hx-trigger="change, htmx:after:settle from:#migration-changed delay:50ms" hx-select="#migration-tapes" hx-select-oob="#migration-footer:outerMorph" hx-target="#migration-tapes" hx-swap="outerMorph" hx-sync="replace" hx-replace-url="true">
+  <input type="hidden" name="chosen" value="1">
+  <div class="migration-plan">
+    <div class="migration-column">
+      <fieldset class="migration-choices">
+        <legend>1 · Collections</legend>&#32;
+        <label class="choice choice--card">
+          <input type="checkbox" name="move" value="ps5" checked disabled>
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">PS5</span>&#32;
+            <span class="choice-note">3 LTO-5 tapes + waiting → 1 LTO-7 · 4.20 TB</span>
+            <span class="hint">Running</span>
+          </span>
+        </label>
+        <label class="choice choice--card">
+          <input type="checkbox" name="move" value="ps4" checked>
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">PS4</span>&#32;
+            <span class="choice-note">2 LTO-5 tapes → 1 LTO-7 · 2.90 TB</span>
+          </span>
+        </label>
+        <label class="choice choice--card">
+          <input type="checkbox" name="move" value="retro-games" checked>
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">Retro Games</span>&#32;
+            <span class="choice-note">1 LTO-5 tape + waiting → 1 LTO-7 · 2.10 TB</span>
+          </span>
+        </label>
+        <label class="choice choice--card">
+          <input type="checkbox" name="move" value="photos" checked>
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">Photos</span>&#32;
+            <span class="choice-note">2 LTO-5 tapes + waiting → 1 LTO-7 · 3.02 TB</span>
+          </span>
+        </label>
+        <label class="choice choice--card">
+          <input type="checkbox" name="move" value="family-archive" disabled>
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">Family archive</span>&#32;
+            <span class="choice-note">Nothing on tape yet, Vol. 1 goes straight to LTO-7</span>
+          </span>
+        </label>
+        <label class="choice choice--card">
+          <input type="checkbox" name="move" value="projects-docs">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">Projects &amp; docs</span>&#32;
+            <span class="choice-note">Snapshot chain on T009 · 381 GB</span>
+            <span class="hint">Usually left as history: the next snapshot starts a fresh chain on LTO-7 anyway.</span>
+          </span>
+        </label>
+      </fieldset>
+      <div class="box box--raised">
+        <label class="field">
+          Copy from
+          <select id="migration-from" class="migration-select" name="from">
+            <option id="migration-from-drives" value="drives" selected>Old tapes, drive to drive</option>
+            <option id="migration-from-staging" value="staging">One old tape at a time through /staging</option>
+          </select>
+        </label>&#32;
+        <p class="hint">The old tapes are the source, not the NAS: they hold every version and every deleted file. If an old tape can&#39;t read a file, tapeshelf takes it from the NAS, but only when its sha256 matches the catalog.</p>
+      </div>
+    </div>
+    <div class="migration-column">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>2 · New tapes, as designed</h2>
+          <span class="caption">8 LTO-5 tapes → 4 LTO-7 · 12.2 TB · each collection still on its own tape</span>
+        </div>
+      </div>
+      <div class="box">
+        <div class="migration-tape">
+          <h3>
+            <a href="/migration/collections/ps5">PS5 Vol. 1–3</a>
+          </h3>
+          <span class="pill pill--small pill--info">LTO-7</span>
+          <code>T00012L7</code>&#32;
+          <span class="pill pill--small pill--info">Running</span>
+          <span class="migration-used">4.20 of 6 TB · 1.80 TB free for new items</span>
+        </div>
+        <svg class="migration-bar" width="100%" height="26" role="img" aria-label="Vol. 1 · T001, 1.46 TB; Vol. 2 · T006, 1.49 TB; Vol. 3 · T008, 1.15 TB; 96 GB new">
+          <svg x="0.00%" width="24.33%" height="26">
+            <title>Vol. 1 · T001, 1.46 TB</title>
+            <rect class="migration-old-part" width="100%" height="100%"></rect>&#32;
+            <text x="8" y="17">Vol. 1 · T001</text>
+          </svg>
+          <svg x="24.33%" width="24.83%" height="26">
+            <title>Vol. 2 · T006, 1.49 TB</title>
+            <rect class="migration-other" width="100%" height="100%"></rect>&#32;
+            <text x="8" y="17">Vol. 2 · T006</text>
+          </svg>
+          <svg x="49.17%" width="19.17%" height="26">
+            <title>Vol. 3 · T008, 1.15 TB</title>
+            <rect class="migration-old-part" width="100%" height="100%"></rect>&#32;
+            <text x="8" y="17">Vol. 3 · T008</text>
+          </svg>
+          <svg x="68.33%" width="1.60%" height="26">
+            <title>96 GB new</title>
+            <rect class="migration-new" width="100%" height="100%"></rect>&#32;
+          </svg>
+        </svg>
+        <p class="hint">Replaces T001, T006 and T008 (LTO-5 Vol. 1–3) after every file is checked</p>
+        <ul class="list">
+          <li>Items stay in the order they were archived, so Vol. 1–3 read like before</li>
+          <li>96 GB of new items come along now, no separate job</li>
+          <li>9 files that you deleted from the NAS are still kept, as on the old tapes</li>
+          <li>Duplicates are skipped only inside PS5, so restoring from it never needs another tape</li>
+        </ul>
+      </div>
+      <div class="box">
+        <div class="migration-tape">
+          <h3>
+            <a href="/migration/collections/ps4">PS4 Vol. 1–2</a>
+          </h3>
+          <span class="pill pill--small pill--info">LTO-7</span>
+          <code>T00013L7</code>&#32;
+          <span class="migration-used">2.90 of 6 TB · 3.10 TB free for new items</span>
+        </div>
+        <svg class="migration-bar" width="100%" height="26" role="img" aria-label="Vol. 1 · T002, 1.45 TB; Vol. 2 · T004, 1.45 TB">
+          <svg x="0.00%" width="24.17%" height="26">
+            <title>Vol. 1 · T002, 1.45 TB</title>
+            <rect class="migration-old-part" width="100%" height="100%"></rect>&#32;
+            <text x="8" y="17">Vol. 1 · T002</text>
+          </svg>
+          <svg x="24.17%" width="24.17%" height="26">
+            <title>Vol. 2 · T004, 1.45 TB</title>
+            <rect class="migration-other" width="100%" height="100%"></rect>&#32;
+            <text x="8" y="17">Vol. 2 · T004</text>
+          </svg>
+        </svg>
+        <p class="hint">Replaces T002 and T004 (LTO-5 Vol. 1–2) after every file is checked</p>
+        <ul class="list">
+          <li>Items stay in the order they were archived, so Vol. 1–2 read like before</li>
+          <li>Nothing waits, so nothing new is added</li>
+          <li>Duplicates are skipped only inside PS4, so restoring from it never needs another tape</li>
+        </ul>
+      </div>
+      <div class="box">
+        <div class="migration-tape">
+          <h3>
+            <a href="/migration/collections/retro-games">Retro Games Vol. 1</a>
+          </h3>
+          <span class="pill pill--small pill--info">LTO-7</span>
+          <code>T00014L7</code>&#32;
+          <span class="migration-used">2.10 of 6 TB · 3.90 TB free for new items</span>
+        </div>
+        <svg class="migration-bar" width="100%" height="26" role="img" aria-label="Vol. 1 · T007, 1.47 TB; 630 GB new">
+          <svg x="0.00%" width="24.50%" height="26">
+            <title>Vol. 1 · T007, 1.47 TB</title>
+            <rect class="migration-old-part" width="100%" height="100%"></rect>&#32;
+            <text x="8" y="17">Vol. 1 · T007</text>
+          </svg>
+          <svg x="24.50%" width="10.50%" height="26">
+            <title>630 GB new</title>
+            <rect class="migration-new" width="100%" height="100%"></rect>&#32;
+            <text x="8" y="17">630 GB</text>
+          </svg>
+        </svg>
+        <p class="hint">Replaces T007 (LTO-5 Vol. 1) after every file is checked</p>
+        <ul class="list">
+          <li>The 630 GB waiting for Vol. 2 go here instead, no Vol. 2 needed</li>
+          <li>4 files that you deleted from the NAS are still kept, as on the old tapes</li>
+        </ul>
+      </div>
+      <div class="box">
+        <div class="migration-tape">
+          <h3>
+            <a href="/migration/collections/photos">Photos Vol. 1–2</a>
+          </h3>
+          <span class="pill pill--small pill--info">LTO-7</span>
+          <code>T00015L7</code>&#32;
+          <span class="migration-used">3.02 of 6 TB · 2.98 TB free for new items</span>
+        </div>
+        <svg class="migration-bar" width="100%" height="26" role="img" aria-label="Vol. 1 · T003, 1.47 TB; Vol. 2 · T005, 1.48 TB; 74 GB new">
+          <svg x="0.00%" width="24.50%" height="26">
+            <title>Vol. 1 · T003, 1.47 TB</title>
+            <rect class="migration-old-part" width="100%" height="100%"></rect>&#32;
+            <text x="8" y="17">Vol. 1 · T003</text>
+          </svg>
+          <svg x="24.50%" width="24.67%" height="26">
+            <title>Vol. 2 · T005, 1.48 TB</title>
+            <rect class="migration-other" width="100%" height="100%"></rect>&#32;
+            <text x="8" y="17">Vol. 2 · T005</text>
+          </svg>
+          <svg x="49.17%" width="1.23%" height="26">
+            <title>74 GB new</title>
+            <rect class="migration-new" width="100%" height="100%"></rect>&#32;
+          </svg>
+        </svg>
+        <p class="hint">Replaces T003 and T005 (LTO-5 Vol. 1–2) after every file is checked</p>
+        <ul class="list">
+          <li>Folders stay in their order</li>
+          <li>The 74 GB waiting for Vol. 3 go here instead, no Vol. 3 needed</li>
+          <li>109 files that you deleted from the NAS are still kept, as on the old tapes</li>
+        </ul>
+      </div>
+      <ul class="migration-legend">
+        <li>
+          <svg width="10" height="10" aria-hidden="true">
+            <rect class="migration-old-part" width="10" height="10" rx="2"></rect>
+          </svg>
+          &#32;from old tapes, in the same order
+        </li>
+        <li>
+          <svg width="10" height="10" aria-hidden="true">
+            <rect class="migration-new" width="10" height="10" rx="2"></rect>
+          </svg>
+          &#32;waiting files, added in the same pass
+        </li>
+      </ul>
+      <div class="box box--raised">
+        <p>Each new tape becomes the open volume of its collection, so new items keep going there until 6 TB is full. A merged tape is named after the volumes it holds, like PS5 Vol. 1–3, so old notes still make sense. The next new volume is Vol. 4.</p>
+      </div>
+    </div>
+  </div>
+</form>
+<div id="migration-footer">
+  <footer class="footer">
+    <a class="btn btn--40" href="/migration">Back</a>
+    <p class="grow caption" role="status">Needs 3 blank LTO-7 tapes · about 16 h of copying, limited by the LTO-5 drive reading at 140 MB/s · you can stop after any tape</p>
+    <a class="btn btn--40" href="/migration/collections/ps5">How far it is</a>&#32;
+  </footer>
+</div>

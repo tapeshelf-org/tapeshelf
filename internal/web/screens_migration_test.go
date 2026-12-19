@@ -1,11 +1,22 @@
 package web
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+import (
+	"net/url"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+)
 
 var migrationBuilders = map[string]builder{
-	"Migration": {"GET", routes.Migration(), "GET /migration"},
+	"Migration":       {"GET", routes.Migration(), "GET /migration"},
+	"MigrationChosen": {"GET", routes.MigrationChosen(url.Values{"choice-a b": {"c&d"}}), "GET /migration"},
+	"MigrationApply":  {"POST", routes.MigrationApply(), "POST /migration/apply"},
 
-	"MigrationPlan": {"GET", routes.MigrationPlan(), "GET /migration/collections"},
+	"MigrationPlan":       {"GET", routes.MigrationPlan(), "GET /migration/collections"},
+	"MigrationPlanChosen": {"GET", routes.MigrationPlanChosen(url.Values{"move": {"a b", "c&d"}}), "GET /migration/collections"},
+	"MigrationStart":      {"POST", routes.MigrationStart("a b/c"), "POST /migration/collections/{id}/start"},
 
 	"MigrationVerify": {"GET", routes.MigrationVerify("a b/c"), "GET /migration/collections/{id}"},
+	"JobReplace":      {"POST", routes.JobReplace(57), "POST /jobs/{id}/replace"},
+	"TapeRetire":      {"POST", routes.TapeRetire("a b/c"), "POST /tapes/{id}/retire"},
+	"TapeStickers":    {"GET", routes.TapeStickers("a b", "c&d"), "GET /labels"},
 }

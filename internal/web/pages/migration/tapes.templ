@@ -1,0 +1,142 @@
+package migration
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// TapesPage is the page with the new tapes as they would be.
+templ TapesPage(vm TapesPageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(vm.Header) {
+			if len(vm.Trail) > 0 {
+				@ui.StepTrail(copy.MigrationSteps, vm.Trail, true)
+			}
+		}
+		if len(vm.Form.Collections) > 0 {
+			@TapesForm(vm.Form)
+		}
+		@vm.Changed
+		@Footer(vm.Footer)
+	}
+}
+
+// TapesForm works like DriveForm.
+templ TapesForm(vm TapesFormVM) {
+	<form
+		id="migration-tapes"
+		action={ templ.SafeURL(routes.MigrationPlan()) }
+		hx-get={ routes.MigrationPlan() }
+		hx-include="this"
+		hx-trigger="change, htmx:after:settle from:#migration-changed delay:50ms"
+		hx-select="#migration-tapes"
+		hx-select-oob="#migration-footer:outerMorph"
+		hx-target="#migration-tapes"
+		hx-swap="outerMorph"
+		hx-sync="replace"
+		hx-replace-url="true"
+	>
+		@hidden(vm.Kept)
+		// Without a tick, the address would be that of the usual choice.
+		<input type="hidden" name={ fieldChosen } value="1"/>
+		<div class="migration-plan">
+			<div class="migration-column">
+				<fieldset class="migration-choices">
+					<legend>{ copy.MoveCollections }</legend>
+					for _, c := range vm.Collections {
+						@ui.Choice(c.ChoiceProps) {
+							if c.Hint != "" {
+								<span class="hint">{ c.Hint }</span>
+							}
+						}
+					}
+				</fieldset>
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.Field(copy.MoveFrom, "") {
+						@options("migration-from", fieldFrom, "", vm.From)
+					}
+					if vm.Room != "" {
+						<p class="text-warn">{ vm.Room }</p>
+					}
+					<p class="hint">{ vm.FromNote }</p>
+				}
+			</div>
+			<div class="migration-column">
+				@ui.H2(copy.MoveNewTapes, vm.Summary)
+				if vm.Problem != "" {
+					@ui.Box(ui.BoxProps{Kind: ui.BoxBad}) {
+						<p>{ vm.Problem }</p>
+					}
+				}
+				if vm.Empty.Title != "" {
+					@ui.Box(ui.BoxProps{Kind: ui.BoxDashed}) {
+						<p><b>{ vm.Empty.Title }</b></p>
+						<p>{ vm.Empty.Text }</p>
+					}
+				}
+				for _, t := range vm.Tapes {
+					@newTapeBox(t)
+				}
+				if len(vm.Tapes) > 0 {
+					<ul class="migration-legend">
+						<li>
+							@patch(PartOld)
+							{ copy.MoveOld }
+						</li>
+						<li>
+							@patch(PartNew)
+							{ copy.MoveAdded }
+						</li>
+					</ul>
+					@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+						<p>{ vm.Naming } { vm.Example }</p>
+					}
+				}
+			</div>
+		</div>
+	</form>
+}
+
+templ newTapeBox(vm TapeVM) {
+	@ui.Box(ui.BoxProps{}) {
+		<div class="migration-tape">
+			<h3><a href={ vm.URL }>{ vm.Name }</a></h3>
+			@ui.PillSmall(vm.Generation, ui.Info)
+			if vm.Code != "" {
+				<code>{ vm.Code }</code>
+			}
+			if vm.State != "" {
+				@ui.PillSmall(vm.State, vm.Tone)
+			}
+			<span class="migration-used">{ vm.Used }</span>
+		</div>
+		<svg class="migration-bar" width="100%" height="26" role="img" aria-label={ vm.PartsLabel }>
+			for _, p := range vm.Parts {
+				<svg x={ p.X } width={ p.Width } height="26">
+					<title>{ p.Titled }</title>
+					<rect class={ "migration-" + string(p.Kind) } width="100%" height="100%"></rect>
+					if p.Label != "" {
+						<text x="8" y="17">{ p.Label }</text>
+					}
+				</svg>
+			}
+		</svg>
+		<p class="hint">{ vm.Replaces }</p>
+		if len(vm.Notes) > 0 {
+			<ul class="list">
+				for _, text := range vm.Notes {
+					<li>{ text }</li>
+				}
+			</ul>
+		}
+	}
+}
+
+// patch is the colour of a part in the legend.
+templ patch(kind PartKind) {
+	<svg width="10" height="10" aria-hidden="true">
+		<rect class={ "migration-" + string(kind) } width="10" height="10" rx="2"></rect>
+	</svg>
+}

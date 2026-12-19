@@ -1,0 +1,493 @@
+package migration
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
+)
+
+func TestMain(m *testing.M) { golden.Main(m) }
+
+func handler(s fixture.Scenario) *Handler {
+	a, rd := fixture.Open(s), render.New(slog.New(slog.DiscardHandler))
+	return New(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, func() time.Time { return golden.Now })
+}
+
+// get asks for a page in the way of the router.
+func get(s fixture.Scenario, url string, caller access.Caller) *httptest.ResponseRecorder {
+	h, r := handler(s), httptest.NewRequest("GET", url, nil)
+	page := h.Drive
+	if id, ok := strings.CutPrefix(r.URL.Path, routes.MigrationPlan()); ok {
+		page = h.Tapes
+		if id != "" {
+			page = h.Move
+			r.SetPathValue("id", id[1:])
+		}
+	}
+	rec := httptest.NewRecorder()
+	may := func(method, _ string) bool { return method == "GET" || caller.Scope == access.Admin }
+	accesstest.As(caller, http.HandlerFunc(page)).ServeHTTP(rec, r.WithContext(ui.WithMay(r.Context(), may)))
+	return rec
+}
+
+// dropStream removes the id of the last event, which is different every time.
+var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
+
+func TestPages(t *testing.T) {
+	for name, tt := range map[string]struct {
+		scenario fixture.Scenario
+		url      string
+	}{
+		// The mockups.
+		"drive": {fixture.Migration, routes.Migration()},
+		"tapes": {fixture.Migration, routes.MigrationPlan()},
+		"move":  {fixture.Migration, routes.MigrationVerify("ps5")},
+
+		"drive-merge":       {fixture.Migration, routes.MigrationChosen(url.Values{"old": {"merge"}})},
+		"drive-unreadable":  {fixture.Everyday, routes.MigrationChosen(url.Values{"generation": {"8"}, "drives": {"replace"}})},
+		"drive-fresh":       {fixture.FreshInstall, routes.Migration()},
+		"tapes-none-chosen": {fixture.Migration, routes.MigrationPlanChosen(url.Values{"chosen": {"1"}, "from": {"staging"}})},
+		"tapes-unreadable":  {fixture.Everyday, routes.MigrationPlanChosen(url.Values{"generation": {"8"}, "drives": {"replace"}})},
+		"tapes-fresh":       {fixture.FreshInstall, routes.MigrationPlan()},
+		"move-next":         {fixture.Migration, routes.MigrationVerify("ps4")},
+	} {
+		rec := get(tt.scenario, tt.url, accesstest.Owner)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d", name, rec.Code)
+		}
+		golden.Check(t, "page-"+name, templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+	}
+	if rec := get(fixture.Migration, routes.MigrationVerify("nothing"), accesstest.Owner); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `<nav class="sidebar"`) {
+		t.Errorf("a collection that does not exist: %d %s", rec.Code, rec.Body)
+	}
+	golden.Check(t, "changed", Changed())
+}
+
+// actions finds a button that changes something.
+var actions = regexp.MustCompile(`hx-action="/`)
+
+// Somebody who may only look gets the pages without their buttons.
+func TestWithoutButtons(t *testing.T) {
+	for _, page := range []string{routes.Migration(), routes.MigrationPlan(), routes.MigrationVerify("ps5")} {
+		owner, reader := get(fixture.Migration, page, accesstest.Owner).Body.String(), get(fixture.Migration, page, access.Caller{Scope: access.Read}).Body.String()
+		if !actions.MatchString(owner) || actions.MatchString(reader) {
+			t.Errorf("%s: the owner has buttons: %t, a reader has some: %t", page, actions.MatchString(owner), actions.MatchString(reader))
+		}
+	}
+}
+
+func TestAddress(t *testing.T) {
+	for query, want := range map[string]app.MigrationRequest{
+		"": {},
+		"drives=replace&from=staging&generation=8&old=merge_and_keep": {Generation: 8, Replace: true, Staged: true, OldTapes: app.MergeAndKeep},
+		"choice-ps5=close_open&chosen=1&move=photos&move=ps5":         {Choices: map[string]app.MigrationChoice{"ps5": app.CloseOpen}, Move: []string{"photos", "ps5"}},
+		"chosen=1": {Move: []string{}},
+	} {
+		q, err := url.ParseQuery(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := readRequest(q)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, want %+v", query, got, want)
+		}
+		if back := address(got).Encode(); back != query {
+			t.Errorf("%s becomes %s", query, back)
+		}
+	}
+	// What the form sends for the suggestion, and what nobody knows.
+	for _, query := range []string{"generation=0&drives=keep&old=&from=drives&choice-ps5=", "generation=70&drives=x&old=burn&from=x", "generation=seven"} {
+		q, _ := url.ParseQuery(query)
+		if got := readRequest(q); !reflect.DeepEqual(got, app.MigrationRequest{}) {
+			t.Errorf("%s: %+v", query, got)
+		}
+	}
+}
+
+func of(t *testing.T, s fixture.Scenario, query string) data {
+	t.Helper()
+	d, err := handler(s).load(httptest.NewRequestWithContext(context.Background(), "GET", "/?"+query, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestRows(t *testing.T) {
+	type row struct{ now, with, choice, note string }
+	for query, want := range map[string]map[string]row{
+		"": {
+			"PS5":            {"Vol. 3 filling on LTO-5, 254 GB free", "Vol. 3 can only be finished in the LTO-5 drive", "Finish Vol. 3 on LTO-5, then Vol. 4 on LTO-7", "Possible because you keep both drives"},
+			"PS4":            {"2 full volumes", "Next volume goes to LTO-7", "No decision needed", ""},
+			"Retro Games":    {"Vol. 1 full, 630 GB waiting", "Vol. 2 starts on LTO-7, room for 6 TB", "No decision needed", ""},
+			"Photos":         {"2 full volumes, 74 GB waiting", "Vol. 3 starts on LTO-7, room for 6 TB", "Start Vol. 3 on LTO-7 at 200 GB", ""},
+			"Family archive": {"nothing on tape yet", "Vol. 1 straight on LTO-7", "No decision needed", ""},
+			"Projects & docs": {"chain on LTO-5 T009, 1.12 TB free", "A chain can't continue on LTO-7. A new one starts with a full copy", "New chain on LTO-7 from Dec 30",
+				"T009 stays as history, readable on both drives"},
+		},
+		"drives=replace": {
+			"PS5": {"Vol. 3 filling on LTO-5, 254 GB free", "Vol. 3 closes, and Vol. 4 starts on LTO-7", "No decision needed", ""},
+			"Projects & docs": {"chain on LTO-5 T009, 1.12 TB free", "A chain can't continue on LTO-7. A new one starts with a full copy", "No decision needed",
+				"T009 stays as history, readable in the LTO-7 drive"},
+		},
+		"generation=8&choice-projects-docs=keep_chain&choice-photos=start_now": {
+			"Photos":          {"2 full volumes, 74 GB waiting", "Vol. 3 starts on LTO-8, room for 12 TB", "Start Vol. 3 on LTO-8 now", ""},
+			"Projects & docs": {"chain on LTO-5 T009, 1.12 TB free", "A chain can't continue on LTO-8. A new one starts with a full copy", "Keep adding to T009 on LTO-5", "Possible because you keep both drives"},
+		},
+		"generation=8": {
+			"Projects & docs": {"chain on LTO-5 T009, 1.12 TB free", "A chain can't continue on LTO-8. A new one starts with a full copy", "New chain on LTO-8 from Dec 30", "T009 stays as history, readable in the LTO-5 drive"},
+		},
+		"generation=6&choice-ps5=close_open": {
+			"PS5": {"Vol. 3 filling on LTO-5, 254 GB free", "Vol. 3 can be finished in the new drive too", "Close Vol. 3 now, Vol. 4 on LTO-6", ""},
+		},
+		"old=merge": {
+			"PS5": {"Vol. 3 filling on LTO-5, 254 GB free", "Moves to T00012L7 as PS5 Vol. 1–3", "No decision needed", ""},
+		},
+	} {
+		found := 0
+		for _, r := range newDrive(of(t, fixture.Migration, query), golden.Now).Form.Rows {
+			got := row{r.Now, r.With, r.State, r.Note}
+			for _, o := range r.Options {
+				if o.Chosen {
+					got.choice = o.Label
+				}
+			}
+			if w, ok := want[r.Name]; ok {
+				found++
+				if got != w {
+					t.Errorf("%s: %s:\n%q\nwant\n%q", query, r.Name, got, w)
+				}
+			}
+		}
+		if found != len(want) {
+			t.Errorf("%s: found %d rows of %d", query, found, len(want))
+		}
+	}
+}
+
+func TestDriveFooter(t *testing.T) {
+	for _, tt := range []struct {
+		scenario    fixture.Scenario
+		query       string
+		text, apply string
+	}{
+		{fixture.Migration, "", "Needs 2 blank LTO-7 tapes now", "Apply plan"},
+		{fixture.Migration, "old=merge", "Needs 5 blank LTO-7 tapes now", "Apply plan"},
+		{fixture.Migration, "generation=8", "Needs 2 blank LTO-8 tapes now. There is nothing to apply before an LTO-8 drive is connected.", ""},
+		{fixture.Everyday, "", "Needs 2 blank LTO-7 tapes now. There is nothing to apply before an LTO-7 drive is connected.", ""},
+	} {
+		vm := newDrive(of(t, tt.scenario, tt.query), golden.Now)
+		if vm.Footer.Text != tt.text || vm.Footer.Do.Label != tt.apply || vm.Footer.Back != (ui.Link{Label: "Keep writing to LTO-5 only", Href: routes.SettingsDrives()}) {
+			t.Errorf("%s %s: %+v", tt.scenario, tt.query, vm.Footer)
+		}
+	}
+
+	d := of(t, fixture.Migration, "")
+	d.plan.AppliedAt = new(golden.Now.AddDate(0, 0, -3))
+	if vm := newDrive(d, golden.Now); vm.Footer.Do.Label != "Apply the changes" || vm.Form.Header.Sub != "You applied this plan on Dec 15. You can still change it." {
+		t.Errorf("an applied plan: %+v, %s", vm.Footer, vm.Form.Header.Sub)
+	}
+	d.plan.Generations = nil
+	vm := newDrive(d, golden.Now)
+	if vm.Form.Header.Title != "Nothing newer" || vm.Footer.Do.URL != "" || len(vm.Form.Rows) != 0 {
+		t.Errorf("without a newer generation: %+v", vm)
+	}
+	if vm := newTapes(d); vm.Header.Title != "Nothing newer" || vm.Footer.Do.URL != "" || len(vm.Form.Tapes) != 0 {
+		t.Errorf("without a newer generation: %+v", vm)
+	}
+	golden.Check(t, "drive-nothing-newer", DriveForm(vm.Form))
+}
+
+// A drive that cannot read the old tapes must not look like a good reason to give away
+// the one that can.
+func TestUnreadableOldTapes(t *testing.T) {
+	vm := newDrive(of(t, fixture.Everyday, "generation=8"), golden.Now)
+	if p := vm.Form.Drives.Points[0]; !p.Warn || !strings.Contains(p.Text, "Keep the old drive until everything on them is moved and checked.") {
+		t.Errorf("the first point is %+v", p)
+	}
+	for _, p := range vm.Form.Drives.Points {
+		if strings.Contains(p.Text, "keep working") {
+			t.Errorf("the page says %q", p.Text)
+		}
+	}
+	if tile := vm.Form.Tiles[1]; tile.Value != "Not readable" || !tile.Warn {
+		t.Errorf("the tile is %+v", tile)
+	}
+	vm = newDrive(of(t, fixture.Everyday, "generation=8&drives=replace"), golden.Now)
+	for i, c := range vm.Form.Old.Choices {
+		if c.Disabled != (i > 0) {
+			t.Errorf("%s can be chosen: %t", c.Title, !c.Disabled)
+		}
+	}
+	if strings.Contains(vm.Form.Old.Choices[0].Note, "check makes sure") {
+		t.Errorf("without a drive, something checks the tapes: %s", vm.Form.Old.Choices[0].Note)
+	}
+}
+
+func TestTapes(t *testing.T) {
+	vm := newTapes(of(t, fixture.Migration, ""))
+	if want := "8 LTO-5 tapes → 4 LTO-7 · 12.2 TB · each collection still on its own tape"; vm.Form.Summary != want {
+		t.Errorf("the summary is %q", vm.Form.Summary)
+	}
+	if want := "Needs 4 blank LTO-7 tapes · about 25 h of copying, limited by the LTO-5 drive reading at 140 MB/s · you can stop after any tape"; vm.Footer.Text != want || vm.Footer.Do.Label != "Start with PS5" {
+		t.Errorf("the footer is %+v", vm.Footer)
+	}
+	first := vm.Form.Tapes[0]
+	if first.Used != "4.20 of 6 TB · 1.80 TB free for new items" || first.PartsLabel != "Vol. 1 · T001, 1.46 TB; Vol. 2 · T006, 1.49 TB; Vol. 3 · T008, 1.15 TB; 96 GB new" ||
+		first.Parts[3].Label != "" || first.Parts[1].X != "24.33%" || first.Replaces != "Replaces T001, T006 and T008 (LTO-5 Vol. 1–3) after every file is checked" {
+		t.Errorf("the first tape is %+v", first)
+	}
+
+	for query, want := range map[string][]string{ // the button, the summary, and the collections with a tick
+		"chosen=1":                       {"", "", ""},
+		"chosen=1&move=photos&move=ps4":  {"Start with PS4", "4 LTO-5 tapes → 2 LTO-7 · 5.92 TB · each collection still on its own tape", "PS4 Photos"},
+		"chosen=1&move=projects-docs":    {"Start with Projects & docs", "1 LTO-5 tape → 1 LTO-7 · 381 GB · each collection still on its own tape", "Projects & docs"},
+		"drives=replace&chosen=1&move=x": {"", "", ""},
+		// There is no such drive.
+		"generation=6&chosen=1&move=ps4": {"", "2 LTO-5 tapes → 2 LTO-6 · 2.90 TB · each collection still on its own tape", "PS4"},
+	} {
+		vm := newTapes(of(t, fixture.Migration, query))
+		var ticks []string
+		for _, c := range vm.Form.Collections {
+			if c.Checked {
+				ticks = append(ticks, c.Title)
+			}
+		}
+		if got := []string{vm.Footer.Do.Label, vm.Form.Summary, strings.Join(ticks, " ")}; !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", query, got, want)
+		}
+	}
+
+	// The staging folder needs room for the largest old tape.
+	d := of(t, fixture.Migration, "from=staging")
+	if vm := newTapes(d); vm.Form.Room != "" || vm.Footer.Do.URL == "" || strings.Contains(vm.Footer.Text, "limited") {
+		t.Errorf("with room: %+v", vm.Footer)
+	}
+	d.plan.Staging.Free = 1_000e9
+	if vm := newTapes(d); vm.Form.Room != "/staging has 1.00 TB free, and the largest old tape needs 1.49 TB." || vm.Footer.Do.URL != "" {
+		t.Errorf("without room: %q, %+v", vm.Form.Room, vm.Footer)
+	}
+}
+
+// The choices of one page must survive the other one.
+func TestChoicesStay(t *testing.T) {
+	const query = "choice-ps5=close_open&chosen=1&drives=replace&generation=7&move=ps4&old=merge"
+	d := of(t, fixture.Migration, query)
+	drive, tapes := newDrive(d, golden.Now), newTapes(d)
+	if got := drive.Form.Old.TapesURL; got != routes.MigrationPlan()+"?"+query {
+		t.Errorf("the link to the tapes is %s", got)
+	}
+	if got := tapes.Header.Back.Href; got != routes.Migration()+"?"+query || tapes.Footer.Back.Href != got {
+		t.Errorf("the link back is %s", got)
+	}
+	if want := []HiddenVM{{"chosen", "1"}, {"move", "ps4"}}; !slices.Equal(drive.Form.Kept, want) {
+		t.Errorf("the first form keeps %v", drive.Form.Kept)
+	}
+	if want := []HiddenVM{{"choice-ps5", "close_open"}, {"drives", "replace"}, {"generation", "7"}, {"old", "merge"}}; !slices.Equal(tapes.Form.Kept, want) {
+		t.Errorf("the second form keeps %v", tapes.Form.Kept)
+	}
+}
+
+// moving returns the move of PS5 with another job.
+func moving(t *testing.T, change func(*app.MoveProgress)) app.MoveProgress {
+	t.Helper()
+	p, err := fixture.Open(fixture.Migration).MigrationMove(context.Background(), "ps5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Example = false
+	p.All = slices.Clone(p.All)
+	if change != nil {
+		change(&p)
+		p.All[0] = p.Move
+	}
+	return p
+}
+
+// working sets the job to a state in the middle of a step. Nothing is known about the check.
+func working(state job.State, step string, wait *job.Wait) func(*app.MoveProgress) {
+	return func(p *app.MoveProgress) {
+		p.OldTapes, p.FromNAS, p.Items, p.Files = nil, nil, 0, 0
+		j := *p.Job
+		j.State, j.Wait, j.FinishedAt, j.Steps = state, wait, nil, slices.Clone(j.Steps)
+		j.Progress = &job.Progress{Done: job.Amount{Bytes: 2_100e9}, Total: job.Amount{Bytes: 4_196e9}}
+		now := false
+		for i := range j.Steps {
+			switch {
+			case j.Steps[i].Name == step:
+				now = true
+				j.Steps[i].State, j.Steps[i].FinishedAt = job.StepRunning, nil
+			case now:
+				j.Steps[i] = job.Step{Name: j.Steps[i].Name, State: job.StepPending}
+			}
+		}
+		p.Job = &j
+	}
+}
+
+// A move takes weeks, so its page makes sense at any time. Only after the check may it
+// say that an old tape is not needed.
+func TestMove(t *testing.T) {
+	replaced := func(p *app.MoveProgress) {
+		day := golden.Now.AddDate(0, 0, -2)
+		p.ReplacedAt = &day
+		p.OldTapes = slices.Clone(p.OldTapes)
+		p.OldTapes[2].Drive, p.OldTapes[2].MarkedAt = "", &day
+		p.OldTapes[0].MarkedAt, p.OldTapes[0].ChipOnly = &day, true
+	}
+	for _, tt := range []struct {
+		name    string
+		change  func(*app.MoveProgress)
+		title   string
+		current string // the step in the trail
+		pill    string
+		text    string // of the state
+		states  string // of the four steps
+		rest    string // what the list of collections says about PS5
+	}{
+		{"checked", nil, "PS5 → LTO-7: checked, ready to replace", "5 · Replace", "", "", "done done done done", "checked · waiting for you"},
+		{"planned", func(p *app.MoveProgress) { p.Job, p.OldTapes, p.FromNAS = nil, nil, nil },
+			"PS5 → LTO-7: not started", "2 · New tapes", "not started", "Nothing has begun. The old tapes stay in the catalog until every file on the new one is checked and you press Replace.", "todo todo todo todo", "next: insert T001 + blank LTO-7"},
+		{"not-chosen", func(p *app.MoveProgress) { p.Job, p.OldTapes, p.FromNAS, p.Chosen = nil, nil, nil, false },
+			"PS5 → LTO-7: not started", "2 · New tapes", "not started", "PS5 is not chosen in the plan. Its old tapes stay in the catalog as they are.", "todo todo todo todo", "next: insert T001 + blank LTO-7"},
+		{"queued", func(p *app.MoveProgress) {
+			working(job.Queued, "", nil)(p)
+			for i := range p.Job.Steps {
+				p.Job.Steps[i] = job.Step{Name: p.Job.Steps[i].Name, State: job.StepPending}
+			}
+		}, "PS5 → LTO-7: copying", "3 · Copy", "in the queue", "", "todo todo todo todo", "in the queue"},
+		{"copying", working(job.Running, job.StepWrite, nil), "PS5 → LTO-7: copying", "3 · Copy", "Running", "", "current todo todo todo", "Running"},
+		{"waiting", working(job.Waiting, job.StepWrite, &job.Wait{Reason: job.ReasonTape, Tape: "T006"}),
+			"PS5 → LTO-7: copying", "3 · Copy", "Waiting for a tape", "Insert T006.", "current todo todo todo", "Waiting for a tape"},
+		{"waiting for a blank tape", working(job.Waiting, job.StepFormat, &job.Wait{Reason: job.ReasonBlankTape, Generation: 7}),
+			"PS5 → LTO-7: copying", "3 · Copy", "Waiting for a tape", "Insert a blank LTO-7 tape.", "todo todo todo todo", "Waiting for a tape"},
+		{"checking", working(job.Running, job.StepVerify, nil), "PS5 → LTO-7: checking", "4 · Verify", "Running", "", "done current todo todo", "Running"},
+		{"stopped", working(job.Stopped, job.StepVerify, nil), "PS5 → LTO-7: checking", "4 · Verify", "Stopped with a problem", "", "done current todo todo", "Stopped with a problem"},
+		{"failed", working(job.Failed, job.StepWrite, nil),
+			"PS5 → LTO-7: ended early", "2 · New tapes", "ended early", "The move ended early. Nothing has changed: the old tapes are in the catalog as before, and you can start again.", "todo todo todo todo", "next: insert T001 + blank LTO-7"},
+		{"replaced", replaced, "PS5 → LTO-7: moved", "", "", "", "done done done done", "replaced"},
+		{"replaced long ago", func(p *app.MoveProgress) { replaced(p); p.Job = nil }, "PS5 → LTO-7: moved", "", "", "", "done done done done", "replaced"},
+	} {
+		p := moving(t, tt.change)
+		d, _ := handler(fixture.Migration).app.Collections(t.Context())
+		vm := newMove(p, named(d), golden.Now)
+		current := ""
+		for _, s := range vm.Trail {
+			if s.State == ui.StepCurrent {
+				current = s.Label
+			}
+		}
+		var states []string
+		for _, s := range vm.Steps {
+			states = append(states, string(s.State))
+		}
+		if vm.Header.Title != tt.title || current != tt.current || vm.State.Pill != tt.pill || vm.State.Text != tt.text || strings.Join(states, " ") != tt.states || vm.Rest.Rows[0].State != tt.rest {
+			t.Errorf("%s: %q, %q, %q, %q, %q, %q", tt.name, vm.Header.Title, current, vm.State.Pill, vm.State.Text, states, vm.Rest.Rows[0].State)
+		}
+		if checked := p.Checked(); (vm.Library.Title != "") != checked || (vm.Marks.Title != "") != checked || (vm.Library.Replace.URL != "") != (checked && p.ReplacedAt == nil) {
+			t.Errorf("%s: the replacement is there: %+v", tt.name, vm.Library)
+		}
+
+		var body strings.Builder
+		if err := Move(vm).Render(access.With(t.Context(), accesstest.Owner), &body); err != nil {
+			t.Fatal(err)
+		}
+		if !p.Checked() {
+			for _, word := range []string{"not needed", "reuse", "RETIRED", "erase", "sticker", "/replace", "/retire"} {
+				if strings.Contains(body.String(), word) {
+					t.Errorf("%s: before the check, the page says %q", tt.name, word)
+				}
+			}
+		}
+		if !strings.Contains(tt.name, " ") {
+			golden.Check(t, "move-"+tt.name, Move(vm))
+		}
+	}
+
+	// Without a drive that writes old tapes, nobody is told to insert them.
+	d, _ := handler(fixture.Migration).app.Collections(t.Context())
+	vm := newMove(moving(t, func(p *app.MoveProgress) { p.Marker = 0 }), named(d), golden.Now)
+	for _, row := range vm.Marks.Rows {
+		if !strings.HasSuffix(row.Name, "only the sticker") || row.Later != nil || row.State != "" {
+			t.Errorf("only the sticker can say it, but: %+v", row)
+		}
+	}
+	golden.Check(t, "move-sticker-only", Move(vm))
+}
+
+// The plan says which collections are under way, and starts only one at a time.
+func TestTapesUnderWay(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		change      func(*app.MoveProgress)
+		state       string
+		start, next string
+	}{
+		{"copying", working(job.Running, job.StepWrite, nil), "Running", "", routes.MigrationVerify("ps5")},
+		{"checked", nil, "checked · waiting for you", "Start with PS4", ""},
+	} {
+		d := of(t, fixture.Migration, "")
+		d.plan.Moves = slices.Clone(d.plan.Moves)
+		d.plan.Moves[0] = moving(t, tt.change).Move
+		vm := newTapes(d)
+		if vm.Form.Tapes[0].State != tt.state || vm.Footer.Do.Label != tt.start || vm.Footer.Next.Href != tt.next || !vm.Form.Collections[0].Disabled || !vm.Form.Collections[0].Checked {
+			t.Errorf("%s: %+v, %+v, %+v", tt.name, vm.Form.Tapes[0], vm.Footer, vm.Form.Collections[0])
+		}
+		if !strings.HasPrefix(vm.Footer.Text, "Needs 3 blank LTO-7 tapes") {
+			t.Errorf("%s: %s", tt.name, vm.Footer.Text)
+		}
+		golden.Check(t, "tapes-"+tt.name, templ.Join(TapesForm(vm.Form), Footer(vm.Footer)))
+	}
+}
+
+func TestCapacity(t *testing.T) {
+	for g, want := range map[tape.Generation]string{5: "1.5 TB", 6: "2.5 TB", 7: "6 TB", 8: "12 TB", 9: "18 TB"} {
+		if got := capacity(g); got != want {
+			t.Errorf("LTO-%d has %q, want %q", g, got, want)
+		}
+	}
+}
+
+// A misspelt class does nothing in a browser.
+func TestClassesHaveStyles(t *testing.T) {
+	css, err := os.ReadFile("../../static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := ""
+	for _, page := range []string{routes.Migration(), routes.MigrationPlan(), routes.MigrationVerify("ps5"), routes.MigrationVerify("ps4")} {
+		body += get(fixture.Migration, page, accesstest.Owner).Body.String()
+	}
+	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+		for class := range strings.FieldsSeq(m[1]) {
+			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
+				t.Errorf("app.css has no rule for .%s", class)
+			}
+		}
+	}
+}

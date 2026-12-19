@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Moving to new tapes · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=migration-changed,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings" aria-current="page">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <form id="migration-drive" class="stack" action="/migration" hx-get="/migration" hx-include="this" hx-trigger="change, htmx:after:settle from:#migration-changed delay:50ms" hx-select="#migration-drive" hx-select-oob="#migration-footer:outerMorph" hx-target="#migration-drive" hx-swap="outerMorph" hx-sync="replace" hx-replace-url="true">
+        <header class="header">
+          <div class="header-text">
+            <a class="header-back" href="/settings/drives">← Drives</a>
+            <h1>Moving to LTO-7</h1>
+            <p>HP Ultrium 15000 was found next to your LTO-5 drive. Here is what changes for each collection. Nothing happens until you apply the plan, and you can open this page before buying a drive to see the same plan.&#32;</p>
+          </div>
+          <label class="field">
+            New drive
+            <select id="migration-generation" class="migration-select" name="generation">
+              <option id="migration-generation-6" value="6">LTO-6 · 2.5 TB</option>
+              <option id="migration-generation-7" value="7" selected>LTO-7 · 6 TB (found)</option>
+              <option id="migration-generation-8" value="8">LTO-8 · 12 TB</option>
+              <option id="migration-generation-9" value="9">LTO-9 · 18 TB</option>
+            </select>
+          </label>
+        </header>
+        <div class="box box--raised">
+          <div class="two two--equal">
+            <fieldset class="migration-choices">
+              <legend class="visually-hidden">Which drives you keep</legend>&#32;
+              <label class="choice choice--card">
+                <input type="radio" name="drives" value="keep" checked>
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Keep both drives</span>&#32;
+                  <span class="choice-note">The LTO-5 drive finishes open LTO-5 tapes and makes copies between the two.</span>
+                </span>
+              </label>
+              <label class="choice choice--card">
+                <input type="radio" name="drives" value="replace">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">The LTO-7 drive replaces it</span>&#32;
+                  <span class="choice-note">Choose this before you unplug the old drive.</span>
+                </span>
+              </label>
+            </fieldset>
+            <div>
+              <div class="box box--inset">
+                <h3>If the LTO-7 drive replaces it</h3>
+                <ul class="list">
+                  <li class="">Every LTO-5 tape becomes read only, including the open ones.</li>
+                  <li class="">PS5 Vol. 3 (T008) closes with 254 GB unused, and Vol. 4 starts on LTO-7.</li>
+                  <li class="">The Projects &amp; docs chain on T009 ends. The next snapshot starts a new chain on LTO-7 with a full copy.</li>
+                  <li class="">Your 3 blank LTO-5 tapes can&#39;t be written any more. Keep them for a second LTO-5 drive, or give them away.</li>
+                  <li class="">Restores and checks keep working: the LTO-7 drive reads all of your tapes.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <section class="tiles" aria-label="What a new tape is like">
+          <div class="tile">
+            <div class="caption">Per tape</div>
+            <div class="tile-value">
+              6 TB&#32;
+              <span class="migration-small">was 1.5 TB</span>
+            </div>
+            <div class="hint">new labels end in L7, e.g. T00012L7</div>
+          </div>
+          <div class="tile">
+            <div class="caption">Your 11 LTO-5 tapes</div>
+            <div class="tile-value">
+              Readable&#32;
+              <span class="migration-small">not writable</span>
+            </div>
+            <div class="hint">on LTO-7; the LTO-5 drive can still add to them</div>
+          </div>
+          <div class="tile tile--warn">
+            <div class="caption">Speed</div>
+            <div class="tile-value">300 MB/s&#32;</div>
+            <div class="hint">your network gives about 108 MB/s. LTO-7 can only slow to about a third of its top speed, so network data goes through /staging first.</div>
+          </div>
+          <div class="tile">
+            <div class="caption">Blank tapes</div>
+            <div class="tile-value">Buy 2 × LTO-7&#32;</div>
+            <div class="hint">for Retro Games Vol. 2 and Family archive Vol. 1 · 5 in all if you merge the old tapes. The jobs in the queue then don&#39;t need 2 of your 3 blank LTO-5 tapes.</div>
+          </div>
+        </section>
+        <div class="box box--flush">
+          <div class="box-part">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Plan per collection</h2>
+              </div>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="table" aria-label="Plan per collection">
+              <thead>
+                <tr>
+                  <th scope="col">Collection</th>
+                  <th scope="col">Now</th>
+                  <th scope="col">With LTO-7</th>
+                  <th scope="col">Your choice</th>
+                </tr>
+              </thead>&#32;
+              <tbody>
+                <tr>
+                  <th scope="row">
+                    <span class="migration-name">
+                      <span class="stripe fill--green" aria-hidden="true"></span>
+                      &#32;PS5
+                    </span>
+                  </th>
+                  <td class="muted">Vol. 3 filling on LTO-5, 254 GB free</td>
+                  <td>Vol. 3 can only be finished in the LTO-5 drive</td>
+                  <td>
+                    <select id="migration-choice-ps5" class="migration-select" name="choice-ps5" aria-label="Your choice: PS5">
+                      <option id="migration-choice-ps5-finish_open" value="finish_open" selected>Finish Vol. 3 on LTO-5, then Vol. 4 on LTO-7</option>
+                      <option id="migration-choice-ps5-close_open" value="close_open">Close Vol. 3 now, Vol. 4 on LTO-7</option>
+                    </select>
+                    <div class="hint">Possible because you keep both drives</div>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <span class="migration-name">
+                      <span class="stripe fill--green" aria-hidden="true"></span>
+                      &#32;PS4
+                    </span>
+                  </th>
+                  <td class="muted">2 full volumes</td>
+                  <td>Next volume goes to LTO-7</td>
+                  <td>
+                    <span class="text-ok">No decision needed</span>&#32;
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <span class="migration-name">
+                      <span class="stripe fill--green" aria-hidden="true"></span>
+                      &#32;Retro Games
+                    </span>
+                  </th>
+                  <td class="muted">Vol. 1 full, 630 GB waiting</td>
+                  <td>Vol. 2 starts on LTO-7, room for 6 TB</td>
+                  <td>
+                    <span class="text-ok">No decision needed</span>&#32;
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <span class="migration-name">
+                      <span class="stripe fill--violet" aria-hidden="true"></span>
+                      &#32;Photos
+                    </span>
+                  </th>
+                  <td class="muted">2 full volumes, 74 GB waiting</td>
+                  <td>Vol. 3 starts on LTO-7, room for 6 TB</td>
+                  <td>
+                    <select id="migration-choice-photos" class="migration-select" name="choice-photos" aria-label="Your choice: Photos">
+                      <option id="migration-choice-photos-start_at_amount" value="start_at_amount" selected>Start Vol. 3 on LTO-7 at 200 GB</option>
+                      <option id="migration-choice-photos-start_now" value="start_now">Start Vol. 3 on LTO-7 now</option>
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <span class="migration-name">
+                      <span class="stripe fill--green" aria-hidden="true"></span>
+                      &#32;Family archive
+                    </span>
+                  </th>
+                  <td class="muted">nothing on tape yet</td>
+                  <td>Vol. 1 straight on LTO-7</td>
+                  <td>
+                    <span class="text-ok">No decision needed</span>&#32;
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <span class="migration-name">
+                      <span class="stripe" aria-hidden="true"></span>
+                      &#32;Projects &amp; docs
+                    </span>
+                  </th>
+                  <td class="muted">chain on LTO-5 T009, 1.12 TB free</td>
+                  <td>A chain can&#39;t continue on LTO-7. A new one starts with a full copy</td>
+                  <td>
+                    <select id="migration-choice-projects-docs" class="migration-select" name="choice-projects-docs" aria-label="Your choice: Projects &amp; docs">
+                      <option id="migration-choice-projects-docs-new_chain" value="new_chain" selected>New chain on LTO-7 from Dec 30</option>
+                      <option id="migration-choice-projects-docs-keep_chain" value="keep_chain">Keep adding to T009 on LTO-5</option>
+                    </select>
+                    <div class="hint">T009 stays as history, readable on both drives</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="box box--raised">
+          <div class="two two--equal">
+            <div class="migration-old">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Your 11 LTO-5 tapes</h2>
+                </div>
+              </div>
+              <p>LTO-5 tapes stay readable on LTO-7. Moving them is optional today, but required before LTO-8: that generation can&#39;t read LTO-5 at all.</p>
+              <p>
+                <a href="/migration/collections">See the new tapes, as designed</a>
+                . Looking at them starts nothing.
+              </p>
+            </div>
+            <fieldset class="migration-choices">
+              <legend class="visually-hidden">Your 11 LTO-5 tapes</legend>&#32;
+              <label class="choice choice--card">
+                <input type="radio" name="old" value="" checked>
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Keep them, remind me later</span>&#32;
+                  <span class="choice-note">A yearly check makes sure they still read. tapeshelf reminds you before you&#39;d buy an LTO-8.</span>
+                </span>
+              </label>
+              <label class="choice choice--card">
+                <input type="radio" name="old" value="merge">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Merge onto LTO-7 now</span>&#32;
+                  <span class="choice-note">PS5 Vol. 1–3, PS4 Vol. 1–2, Retro Games Vol. 1 and Photos Vol. 1–2 → 4 LTO-7 tapes. Direct copy between the drives, about 25 h; every file is checked before the old tapes are replaced. Old volume numbers stay on the labels.</span>
+                </span>
+              </label>
+              <label class="choice choice--card">
+                <input type="radio" name="old" value="merge_and_keep">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Merge, then keep the LTO-5 tapes as a second copy</span>&#32;
+                  <span class="choice-note">Every collection gets 2 copies without buying more old tapes. Take one set to another place.</span>
+                </span>
+              </label>
+            </fieldset>
+          </div>
+        </div>
+      </form>
+      <div id="migration-changed" hidden></div>
+      <div id="migration-changed-error" class="error action-error" role="alert"></div>
+      <div id="migration-footer">
+        <footer class="footer">
+          <a class="btn btn--40" href="/settings/drives">Keep writing to LTO-5 only</a>
+          <p class="grow caption" role="status">Needs 2 blank LTO-7 tapes now</p>&#32;
+          <button type="button" id="migration-changed:post:/migration/apply" class="btn btn--primary btn--40" hx-action="/migration/apply" hx-method="post" hx-target="#migration-changed" hx-swap="outerMorph" hx-sync="#migration-changed:queue all" form="migration-drive">Apply plan</button>
+        </footer>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

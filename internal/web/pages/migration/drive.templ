@@ -1,0 +1,190 @@
+package migration
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Changed is empty. It only arrives when something has changed; see changedID.
+templ Changed() {
+	<div id="migration-changed" hidden></div>
+}
+
+// DrivePage is the page about the new drive.
+templ DrivePage(vm DrivePageVM) {
+	@layout.Shell(vm.Shell) {
+		@DriveForm(vm.Form)
+		@vm.Changed
+		@Footer(vm.Footer)
+	}
+}
+
+// DriveForm is everything that depends on the choices. Every answer loads the page again
+// and takes this form and the footer out of it. So does Changed when it arrives.
+templ DriveForm(vm DriveFormVM) {
+	<form
+		id="migration-drive"
+		class="stack"
+		action={ templ.SafeURL(routes.Migration()) }
+		hx-get={ routes.Migration() }
+		hx-include="this"
+		hx-trigger="change, htmx:after:settle from:#migration-changed delay:50ms"
+		hx-select="#migration-drive"
+		hx-select-oob="#migration-footer:outerMorph"
+		hx-target="#migration-drive"
+		hx-swap="outerMorph"
+		hx-sync="replace"
+		hx-replace-url="true"
+	>
+		@ui.Header(vm.Header) {
+			if len(vm.Generations) > 0 {
+				@ui.Field(copy.MigrationNewDrive, "") {
+					@options("migration-generation", fieldGeneration, "", vm.Generations)
+				}
+			}
+		}
+		@hidden(vm.Kept)
+		if len(vm.Drives.Choices) > 0 {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.Two(ui.RatioEqual) {
+					<fieldset class="migration-choices">
+						<legend class="visually-hidden">{ copy.MigrationWhichDrives }</legend>
+						for _, c := range vm.Drives.Choices {
+							@ui.Choice(c)
+						}
+					</fieldset>
+					<div>
+						@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+							<h3>{ vm.Drives.IfOne }</h3>
+							<ul class="list">
+								for _, p := range vm.Drives.Points {
+									<li class={ templ.KV("text-warn", p.Warn) }>{ p.Text }</li>
+								}
+							</ul>
+						}
+					</div>
+				}
+			}
+		}
+		if len(vm.Tiles) > 0 {
+			@ui.Tiles(copy.MigrationFacts) {
+				for _, t := range vm.Tiles {
+					@ui.Tile(ui.TileProps{Label: t.Label, Note: t.Note, Warn: t.Warn}) {
+						<div class="tile-value">
+							{ t.Value }
+							if t.Small != "" {
+								<span class="migration-small">{ t.Small }</span>
+							}
+						</div>
+					}
+				}
+			}
+		}
+		if len(vm.Rows) > 0 {
+			@ui.Box(ui.BoxProps{Flush: true}) {
+				@ui.BoxPart() {
+					@ui.H2(copy.MigrationTable, "")
+				}
+				@ui.Table(ui.TableProps{Label: copy.MigrationTable}) {
+					<thead>
+						<tr>
+							<th scope="col">{ copy.MigrationCollection }</th>
+							<th scope="col">{ copy.MigrationNow }</th>
+							<th scope="col">{ copy.MigrationWith(vm.To) }</th>
+							<th scope="col">{ copy.MigrationYourChoice }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range vm.Rows {
+							@driveRow(row)
+						}
+					</tbody>
+				}
+			}
+		}
+		if vm.Old.Title != "" {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.Two(ui.RatioEqual) {
+					<div class="migration-old">
+						@ui.H2(vm.Old.Title, "")
+						<p>{ vm.Old.Text }</p>
+						if vm.Old.TapesURL != "" {
+							<p><a href={ vm.Old.TapesURL }>{ copy.MigrationSeeTapes }</a>. { copy.MigrationSeeFirst }</p>
+						}
+					</div>
+					<fieldset class="migration-choices">
+						<legend class="visually-hidden">{ vm.Old.Title }</legend>
+						for _, c := range vm.Old.Choices {
+							@ui.Choice(c)
+						}
+					</fieldset>
+				}
+			}
+		}
+	</form>
+}
+
+templ driveRow(row RowVM) {
+	<tr>
+		<th scope="row">
+			<span class="migration-name">
+				@ui.Stripe(row.Stripe)
+				{ row.Name }
+			</span>
+		</th>
+		<td class="muted">{ row.Now }</td>
+		<td>{ row.With }</td>
+		<td>
+			if len(row.Options) > 0 {
+				@options("migration-"+row.Field, row.Field, row.Label, row.Options)
+			} else {
+				<span class="text-ok">{ row.State }</span>
+			}
+			if row.Note != "" {
+				<div class="hint">{ row.Note }</div>
+			}
+		</td>
+	</tr>
+}
+
+// options is a <select>. The label is for screen readers and may be empty if there is a
+// visible one.
+templ options(id, name, label string, all []OptionVM) {
+	<select
+		id={ id }
+		class="migration-select"
+		name={ name }
+		if label != "" {
+			aria-label={ label }
+		}
+	>
+		for _, o := range all {
+			<option id={ id + "-" + o.Value } value={ o.Value } selected?={ o.Chosen }>{ o.Label }</option>
+		}
+	</select>
+}
+
+templ hidden(all []HiddenVM) {
+	for _, h := range all {
+		<input type="hidden" name={ h.Name } value={ h.Value }/>
+	}
+}
+
+// Footer has the button that changes something. What it needs is read out after each
+// choice.
+templ Footer(vm FooterVM) {
+	<div id={ vm.ID }>
+		@ui.Footer() {
+			@ui.Btn(ui.BtnProps{Label: vm.Back.Label, Href: vm.Back.Href, Size: ui.Size40})
+			<p class="grow caption" role="status">{ vm.Text }</p>
+			if vm.Next.Href != "" {
+				@ui.Btn(ui.BtnProps{Label: vm.Next.Label, Href: vm.Next.Href, Size: ui.Size40})
+			}
+			if vm.Do.URL != "" {
+				@ui.ActionBtn(vm.Do)
+			}
+		}
+	</div>
+}

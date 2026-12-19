@@ -1,8 +1,661 @@
 package copy
 
-// The pages about a new generation of tapes.
+import "strings"
+
+// The pages about a new generation of tapes. A generation is such as "LTO-7", tapes are
+// such as "11 LTO-5 tapes".
 const (
 	Migration       = "Moving to new tapes"
 	MigrationPlan   = "Move collections"
 	MigrationVerify = "Verify and replace"
+
+	MigrationSteps = "Migration steps"
 )
+
+// MigrationTrail are the steps of the whole way.
+var MigrationTrail = []string{"Choose", "New tapes", "Copy", "Verify", "Replace"}
+
+// What changes with a new drive.
+const (
+	MigrationNoNewer     = "Nothing newer"
+	MigrationNoNewerNote = "Your tapes are of the newest generation that tapeshelf knows, so there is nothing to plan."
+	MigrationNewDrive    = "New drive"
+	MigrationBoth        = "Keep both drives"
+	MigrationOneNote     = "Choose this before you unplug the old drive."
+	MigrationWhichDrives = "Which drives you keep"
+	MigrationFacts       = "What a new tape is like"
+	MigrationPerTape     = "Per tape"
+	MigrationReadable    = "Readable"
+	MigrationNotWritable = "not writable"
+	MigrationWritable    = "and writable"
+	MigrationUnreadable  = "Not readable"
+	MigrationSpeed       = "Speed"
+	MigrationSpeedOpen   = "How fast your network is will be known after the first job."
+	MigrationBlank       = "Blank tapes"
+	MigrationBuyNothing  = "None now"
+	MigrationTable       = "Plan per collection"
+	MigrationCollection  = "Collection"
+	MigrationNow         = "Now"
+	MigrationYourChoice  = "Your choice"
+	MigrationNoDecision  = "No decision needed"
+	MigrationNothingYet  = "nothing on tape yet"
+	MigrationBothNeeded  = "Possible because you keep both drives"
+
+	MigrationKeep         = "Keep them, remind me later"
+	MigrationMergeKeep    = "Every collection gets 2 copies without buying more old tapes. Take one set to another place."
+	MigrationSeeTapes     = "See the new tapes, as designed"
+	MigrationSeeFirst     = "Looking at them starts nothing."
+	MigrationNeedsNothing = "Needs no new tape now"
+	MigrationApply        = "Apply plan"
+	MigrationApplyAgain   = "Apply the changes"
+	MigrationToDrives     = "Back to Drives"
+)
+
+func MigrationTitle(to string) string { return "Moving to " + to }
+
+func MigrationFound(model, old, to string, isNew bool) string {
+	is := " is connected"
+	if isNew {
+		is = " was found"
+	}
+	if old != "" {
+		is += " next to your " + old + " drive"
+	}
+	return model + is + ". Here is what changes for each collection. Nothing happens until you apply the plan, and you can open this page before buying a drive to see the same plan."
+}
+
+func MigrationWhatIf(to string) string {
+	return "What an " + to + " drive would change for each collection. You have none yet, so this page only shows the plan. It is the same one that you get when such a drive is connected."
+}
+
+func MigrationApplied(day string) string {
+	return "You applied this plan on " + day + ". You can still change it."
+}
+
+func MigrationOption(generation, size string, found bool) string {
+	s := generation + " · " + size
+	if found {
+		s += " (found)"
+	}
+	return s
+}
+
+func MigrationBothNote(old string) string {
+	return "The " + old + " drive finishes open " + old + " tapes and makes copies between the two."
+}
+
+func MigrationOne(to string) string    { return "The " + to + " drive replaces it" }
+func MigrationIfOne(to string) string  { return "If the " + to + " drive replaces it" }
+func MigrationWith(to string) string   { return "With " + to }
+func MigrationYours(old string) string { return "Your " + old }
+
+func MigrationReadOnly(old string) string {
+	return "Every " + old + " tape becomes read only, including the open ones."
+}
+
+func MigrationCloses(name, tape, free, next, to string) string {
+	return name + " (" + tape + ") closes with " + free + " unused, and " + next + " starts on " + to + "."
+}
+
+func MigrationChainEnds(name, tape, to string) string {
+	return "The " + name + " chain on " + tape + " ends. The next snapshot starts a new chain on " + to + " with a full copy."
+}
+
+// MigrationBlankOld has the blank tapes, such as "3 blank LTO-5 tapes".
+func MigrationBlankOld(tapes, old string) string {
+	return "Your " + tapes + " can't be written any more. Keep them for a second " + old + " drive, or give them away."
+}
+
+func MigrationKeepsReading(to string) string {
+	return "Restores and checks keep working: the " + to + " drive reads all of your tapes."
+}
+
+func MigrationStopsReading(to, old string) string {
+	return "The " + to + " drive can't read " + old + " tapes. Without an " + old + " drive, you can't restore from them, check them or move them. Keep the old drive until everything on them is moved and checked."
+}
+
+func MigrationKeepsWriting(to, old string) string {
+	return "The " + to + " drive also writes " + old + " tapes, so open volumes and chains go on, and blank " + old + " tapes can still be used."
+}
+
+func MigrationWas(size string) string { return "was " + size }
+
+func MigrationLabels(end, example string) string {
+	return "new labels end in " + end + ", e.g. " + example
+}
+
+func MigrationOldReadOnly(to, old string, both bool) string {
+	if both {
+		return "on " + to + "; the " + old + " drive can still add to them"
+	}
+	return "on " + to
+}
+
+func MigrationOldWritable(to string) string { return "on " + to + " too, so they can still be filled" }
+
+func MigrationOldUnreadable(to, old string, both bool) string {
+	if both {
+		return "on " + to + ", so everything on them needs the " + old + " drive"
+	}
+	return "on " + to + ", so you would need another " + old + " drive to restore from them"
+}
+
+func MigrationTooSlow(rate, to string) string {
+	return "your network gives about " + rate + ". " + to + " can only slow to about a third of its top speed, so network data goes through /staging first."
+}
+
+func MigrationFastEnough(rate string) string {
+	return "your network gives about " + rate + ". The drive can slow down that far, so network data goes straight to tape."
+}
+
+func MigrationBuy(count, to string) string { return "Buy " + count + " × " + to }
+
+// MigrationBuyNote has the volumes that begin on the new generation. ifMerged is how many
+// tapes a merge needs, or "".
+func MigrationBuyNote(volumes []string, ifMerged string) string {
+	var parts []string
+	if len(volumes) > 0 {
+		parts = append(parts, "for "+and(volumes))
+	}
+	if ifMerged != "" {
+		parts = append(parts, ifMerged+" in all if you merge the old tapes")
+	}
+	return strings.Join(parts, " · ")
+}
+
+// MigrationFrees has "2" and "3 blank LTO-5 tapes", or an empty string in place of the
+// first for all of them.
+func MigrationFrees(freed, blank string) string {
+	if freed == "" {
+		return "The jobs in the queue then don't need your " + blank + "."
+	}
+	return "The jobs in the queue then don't need " + freed + " of your " + blank + "."
+}
+
+// The table. A volume is such as "Vol. 3".
+
+func MigrationFilling(volume, old, free string) string {
+	return volume + " filling on " + old + ", " + free + " free"
+}
+
+func MigrationChainNow(old, tape, free string) string {
+	return "chain on " + old + " " + tape + ", " + free + " free"
+}
+
+func MigrationFull(volumes string, one bool) string {
+	if one {
+		return volumes + " full"
+	}
+	return volumes + " full volumes"
+}
+
+func MigrationWaiting(size string) string { return size + " waiting" }
+
+func MigrationOnlyOld(volume, old string) string {
+	return volume + " can only be finished in the " + old + " drive"
+}
+
+func MigrationEither(volume string) string { return volume + " can be finished in the new drive too" }
+
+func MigrationClosed(volume, next, to string) string {
+	return volume + " closes, and " + next + " starts on " + to
+}
+
+func MigrationNoChain(to string) string {
+	return "A chain can't continue on " + to + ". A new one starts with a full copy"
+}
+
+func MigrationChainGoesOn(to string) string { return "The chain can go on in the " + to + " drive" }
+func MigrationStarts(volume, to, size string) string {
+	return volume + " starts on " + to + ", room for " + size
+}
+func MigrationNext(to string) string { return "Next volume goes to " + to }
+func MigrationStraight(volume, to string) string {
+	return volume + " straight on " + to
+}
+func MigrationMerged(name, barcode string) string { return "Moves to " + barcode + " as " + name }
+
+func MigrationFinishOpen(volume, old, next, to string) string {
+	return "Finish " + volume + " on " + old + ", then " + next + " on " + to
+}
+func MigrationCloseOpen(volume, next, to string) string {
+	return "Close " + volume + " now, " + next + " on " + to
+}
+func MigrationStartAt(volume, to, size string) string {
+	return "Start " + volume + " on " + to + " at " + size
+}
+func MigrationStartNow(volume, to string) string { return "Start " + volume + " on " + to + " now" }
+
+// MigrationNewChain has the day of the next snapshot, or "".
+func MigrationNewChain(to, day string) string {
+	if day == "" {
+		return "New chain on " + to + " with the next snapshot"
+	}
+	return "New chain on " + to + " from " + day
+}
+
+func MigrationKeepChain(tape, old string) string { return "Keep adding to " + tape + " on " + old }
+
+func MigrationHistory(tape, old string, both bool) string {
+	if both {
+		return tape + " stays as history, readable on both drives"
+	}
+	return tape + " stays as history, readable in the " + old + " drive"
+}
+
+// The old tapes.
+
+// MigrationLater has the first generation that does not read the old tapes, or "".
+func MigrationLater(to, never, old string) string {
+	s := old + " tapes stay readable on " + to + "."
+	if never != "" {
+		s += " Moving them is optional today, but required before " + never + ": that generation can't read " + old + " at all."
+	}
+	return s
+}
+
+func MigrationNeedsOld(to, old string) string {
+	return to + " can't read " + old + " tapes, so they need an " + old + " drive until they are moved. They stay in the catalog until every file on the new tapes is checked."
+}
+
+// MigrationUnchecked is for old tapes that no drive would read.
+func MigrationUnchecked(old string) string {
+	return "Nobody can check them or restore from them as long as no " + old + " drive is connected."
+}
+
+func MigrationKeepNote(never string) string {
+	s := "A yearly check makes sure they still read."
+	if never != "" {
+		s += " tapeshelf reminds you before you'd buy an " + never + "."
+	}
+	return s
+}
+
+func MigrationMerge(to string) string { return "Merge onto " + to + " now" }
+
+// MigrationMergeNote has the volumes and how long it takes to copy them.
+func MigrationMergeNote(volumes []string, tapes, time string, direct bool) string {
+	way := "Direct copy between the drives, "
+	if !direct {
+		way = "One old tape at a time through /staging, "
+	}
+	return and(volumes) + " → " + tapes + ". " + way + time + "; every file is checked before the old tapes are replaced. Old volume numbers stay on the labels."
+}
+
+func MigrationCannotMerge(to string) string {
+	return "Not possible with the " + to + " drive alone, because it can't read the old tapes."
+}
+
+func MigrationNoGain(to string) string {
+	return "Not worth it: the full volumes would need as many " + to + " tapes as they have now."
+}
+
+const MigrationNothingToMerge = "There is nothing on your old tapes yet."
+
+func MigrationMergeAndKeep(old string) string {
+	return "Merge, then keep the " + old + " tapes as a second copy"
+}
+
+func MigrationOldOnly(old string) string { return "Keep writing to " + old + " only" }
+func MigrationNeeds(tapes string) string { return "Needs " + tapes + " now" }
+func MigrationNoDrive(to string) string {
+	return "There is nothing to apply before an " + to + " drive is connected."
+}
+
+// The new tapes.
+const (
+	MoveIntro       = "tapeshelf designs the new tapes from everything already on the old ones, copies them, checks every file and only then swaps them in the library. Old tapes stay untouched until you decide what to do with them."
+	MoveCollections = "1 · Collections"
+	MoveNewTapes    = "2 · New tapes, as designed"
+	MoveFrom        = "Copy from"
+	MoveDirect      = "Old tapes, drive to drive"
+	MoveStaged      = "One old tape at a time through /staging"
+	MoveFromNote    = "The old tapes are the source, not the NAS: they hold every version and every deleted file. If an old tape can't read a file, tapeshelf takes it from the NAS, but only when its sha256 matches the catalog."
+	MoveOld         = "from old tapes, in the same order"
+	MoveAdded       = "waiting files, added in the same pass"
+	MoveNone        = "No collection is chosen"
+	MoveNoneNote    = "Tick a collection on the left to see its new tape."
+	MoveNothing     = "There is nothing to move"
+	MoveNothingNote = "No collection has files on tapes of an older generation."
+	MoveBack        = "Back"
+	MoveAllBegun    = "Every chosen collection is under way or done."
+	MoveStop        = "you can stop after any tape"
+	MoveSee         = "How far it is"
+
+	MoveUpToDate    = "Nothing waits, so nothing new is added"
+	MoveFolderOrder = "Folders stay in their order"
+	MoveChain       = "All snapshots of the chain stay together"
+)
+
+func MoveTitle(to string) string { return "Move collections to " + to }
+
+// MoveSummary has tapes such as "3 LTO-5 tapes" and "1 LTO-7".
+func MoveSummary(old string, waiting bool, tapes, size string) string {
+	if waiting {
+		old += " + waiting"
+	}
+	return old + " → " + tapes + " · " + size
+}
+
+func MoveChainOn(tape, size string) string { return "Snapshot chain on " + tape + " · " + size }
+
+func MoveUsuallyLeft(to string) string {
+	return "Usually left as history: the next snapshot starts a fresh chain on " + to + " anyway."
+}
+
+func MoveStraight(to string) string { return "Nothing on tape yet, Vol. 1 goes straight to " + to }
+
+func MoveDesign(old, tapes, size string) string {
+	return old + " → " + tapes + " · " + size + " · each collection still on its own tape"
+}
+
+func MoveUsed(used, capacity, free string) string {
+	return used + " of " + capacity + " · " + free + " free for new items"
+}
+
+func MovePart(volume, tape string) string { return volume + " · " + tape }
+func MoveNew(size string) string          { return size + " new" }
+func MovePartOf(part, size string) string { return part + ", " + size }
+
+func MoveReplaces(tapes, old, volumes string) string {
+	return "Replaces " + tapes + " (" + old + " " + volumes + ") after every file is checked"
+}
+
+func MoveReplaced(tapes, old, volumes string) string {
+	return "Replaced " + tapes + " (" + old + " " + volumes + ")"
+}
+
+func MoveItemOrder(volumes string) string {
+	return "Items stay in the order they were archived, so " + volumes + " read like before"
+}
+
+func MoveComesAlong(size string) string {
+	return size + " of new items come along now, no separate job"
+}
+
+func MoveInstead(size, volume string) string {
+	return "The " + size + " waiting for " + volume + " go here instead, no " + volume + " needed"
+}
+
+// MoveKeptFiles has a number such as "9 files".
+func MoveKeptFiles(files string, one bool) string {
+	if one {
+		return files + " that you deleted from the NAS is still kept, as on the old tapes"
+	}
+	return files + " that you deleted from the NAS are still kept, as on the old tapes"
+}
+
+func MoveDuplicates(name string) string {
+	return "Duplicates are skipped only inside " + name + ", so restoring from it never needs another tape"
+}
+
+func MoveNaming(capacity string) string {
+	return "Each new tape becomes the open volume of its collection, so new items keep going there until " + capacity + " is full."
+}
+
+// MoveNamingExample is about the first collection with several old tapes.
+func MoveNamingExample(name, next string) string {
+	return "A merged tape is named after the volumes it holds, like " + name + ", so old notes still make sense. The next new volume is " + next + "."
+}
+
+// MoveNeeds has the new tapes, such as "4 blank LTO-7 tapes".
+func MoveNeeds(tapes, time, limit string) string {
+	s := "Needs " + tapes + " · " + time + " of copying"
+	if limit != "" {
+		s += ", " + limit
+	}
+	return s + " · " + MoveStop
+}
+
+func MoveLimit(old, rate string) string {
+	return "limited by the " + old + " drive reading at " + rate
+}
+
+func MoveStart(collection string) string { return "Start with " + collection }
+
+func MoveNoRoom(dir, free, needed string) string {
+	return dir + " has " + free + " free, and the largest old tape needs " + needed + "."
+}
+
+func MoveUnreadable(to, old string) string {
+	return "The " + to + " drive can't read " + old + " tapes, so nothing can be copied with it alone. Keep the " + old + " drive as well, or choose another generation."
+}
+
+func MoveNoDrive(to string) string {
+	return "This is only a design. Copying needs an " + to + " drive."
+}
+
+// One collection on its way.
+const (
+	MovedBack       = "Plan"
+	MovedWaitsForOK = "checked · waiting for you"
+	MovedReplaced   = "replaced"
+	MovedQueued     = "in the queue"
+	MovedEndedEarly = "ended early"
+
+	MoveCheckedFirst = "Nothing has begun. The old tapes stay in the catalog until every file on the new one is checked and you press Replace."
+	MovedNothing     = "Nothing to move"
+
+	MovedWrote       = "Wrote /_tapeshelf/ on the new tape"
+	MovedReadBack    = "Read back the whole new tape"
+	MovedCompared    = "Compared every file with the catalog"
+	MovedWriting     = "Write /_tapeshelf/ on the new tape"
+	MovedReading     = "Read back the whole new tape"
+	MovedComparing   = "Compare every file with the catalog"
+	MovedWhyRead     = "Every byte is read again, so that nobody has to trust the writing."
+	MovedWhyCompare  = "Only if the sha256 of each file matches what was archived, the new tape can replace the old ones."
+	MovedWhyWrite    = "With the catalog, the manifests of the old tapes and instructions, so the tape explains itself."
+	MovedSteps       = "How far it is"
+	MovedJobs        = "Pause or cancel it on the page Jobs"
+	MovedSafe        = "Until every file is checked and you press Replace, the old tapes stay in the catalog. They are only read, so you can stop at any time without losing anything."
+	MovedEnded       = "The move ended early. Nothing has changed: the old tapes are in the catalog as before, and you can start again."
+	MovedToPlan      = "See the plan"
+	MovedReplace     = "Replace in the library"
+	MovedInLibrary   = "Replaced in the library"
+	MovedReplaceNow  = "Replace in library"
+	MovedInCatalog   = "in catalog"
+	MovedFromPlan    = "from your drive plan: keep old tapes where a second copy is missing"
+	MovedChange      = "change"
+	MovedPrintLabel  = "Print new label"
+	MovedMark        = "Mark the old tapes"
+	MovedChip        = "Cartridge chip"
+	MovedOnTape      = "On the tape"
+	MovedNote        = "/_tapeshelf/REPLACED.txt"
+	MovedSticker     = "Sticker over the old label"
+	MovedMarkLater   = "Mark later"
+	MovedMarkNext    = "next"
+	MovedMarkWaiting = "waiting"
+	MovedMarkDone    = "marked"
+	MovedMarkNote    = "Only the small index area is written; the data stays exactly as it was. A write-protected tape gets only the chip name and the sticker. If you'd rather not insert them now, they're marked the next time they're in the drive, for example at the yearly check."
+	MovedStickerOnly = "No drive that you have can write to the old tapes, so only the sticker can say it. The data stays exactly as it was."
+	MovedOnNew       = "On the new tape"
+	MovedLabel       = "Label"
+	MovedBarcode     = "Barcode"
+	MovedUsed        = "Used"
+	MovedFolder      = "/_tapeshelf/"
+	MovedPause       = "you can stop between collections"
+	MovedProgress    = "Data moved and checked"
+)
+
+// MovedTitle has what is said about it, such as "not started".
+func MovedTitle(name, to, state string) string {
+	if state == "" {
+		return name + " → " + to
+	}
+	return name + " → " + to + ": " + state
+}
+
+const (
+	MovedNotStarted = "not started"
+	MovedCopying    = "copying"
+	MovedVerifying  = "checking"
+	MovedReady      = "checked, ready to replace"
+	MovedIsReplaced = "moved"
+)
+
+// MovedHolds has the new tapes, the name of the old volumes and what came along, or "".
+func MovedHolds(tapes, name, added string, one bool) string {
+	s := "The new tapes " + tapes + " hold"
+	if one {
+		s = "The new tape " + tapes + " holds"
+	}
+	s += " every file of " + name
+	if added != "" {
+		s += " plus " + added + " of new items"
+	}
+	return s + ". Nothing changes in the library until you press Replace."
+}
+
+func MovedSince(day, tapes string) string {
+	return "Since " + day + ", restores, checks and new items use " + tapes + "."
+}
+
+func MovedWill(old, tapes string) string {
+	return "Everything on " + old + " goes onto " + tapes + ". The old tapes are only read."
+}
+
+func MovedNothingNote(name string) string {
+	return name + " has no tape of an older generation, so there is nothing to copy or to replace."
+}
+
+func MovedNotInPlan(name string) string {
+	return name + " is not chosen in the plan. Its old tapes stay in the catalog as they are."
+}
+
+// MovedExample is for sample data from another moment than the rest.
+func MovedExample(name string) string {
+	return "An example from some weeks later: " + name + " was copied and checked, and waits for an answer. The other pages of this sample data show the day before anything began."
+}
+
+func MovedCopied(size, tapes string) string { return "Copied " + size + " from " + tapes }
+func MovedCopy(size, tapes string) string   { return "Copy " + size + " from " + tapes }
+
+func MovedOrder(tapes []string, added string) string {
+	s := strings.Join(tapes, " → ") + " read in order"
+	if added != "" {
+		s += ", " + added + " of new items added at the end"
+	}
+	return s
+}
+
+func MovedEveryByte(tapes, to string) string {
+	return "Every byte of " + tapes + " read again in the " + to + " drive · 0 errors"
+}
+
+func MovedMatches(files, items string) string {
+	s := files
+	if items != "" {
+		s += " · " + items
+	}
+	return s + " · sha256 of each one matches what was archived"
+}
+
+func MovedWroteWhat(old, name string) string {
+	return "New manifest, a catalog copy, the old manifests of " + old + " under history/, and the name " + name + " in the cartridge chip"
+}
+
+// MovedHard has files such as "2 files" and where they were, "T001 (PS5 Vol. 1)".
+func MovedHard(files, tape string) string {
+	return files + " could not be read from " + tape
+}
+
+const MovedHardNote = "They were taken from the NAS instead; their sha256 matches the catalog, so the copy is exact."
+
+func MovedPoints(name, tapes string) string {
+	return "The catalog points every " + name + " file to " + tapes + ", and new items go there too. Restores, checks and copies use it from then on."
+}
+
+func MovedOldTapes(tapes string) string { return "The " + tapes }
+
+// What becomes of an old tape. done is true after the replacement.
+
+func MovedBecomes(copy, volume string, done bool) string {
+	if done {
+		return "is copy " + copy + " of " + volume + " now"
+	}
+	return "becomes copy " + copy + " of " + volume + ", which has none now"
+}
+
+func MovedHasCopy(volume, tape string, done bool) string {
+	return notNeeded(done) + volume + " already has another copy, " + tape
+}
+
+func MovedEnough(name string, done bool) string {
+	return notNeeded(done) + name + " keeps one copy, and that is on the new tape"
+}
+
+func notNeeded(done bool) string {
+	if done {
+		return "is not needed any more: "
+	}
+	return "is not needed after that: "
+}
+
+func MovedAndHard(files string) string { return ", and " + files + " could not be read from it" }
+
+const MovedAfter = "A tape that is not needed stays as it is. You decide later whether to reuse it."
+
+func MovedMarkWhy(name string) string { return "so nobody mistakes them for the current " + name }
+
+func MovedCopyOf(copy, tapes string) string { return "copy " + copy + " of " + tapes }
+func MovedReplacedBy(tapes string) string   { return "replaced by " + tapes }
+
+// MovedTxt has the day of the replacement, or "", and what the tape is now, or "".
+func MovedTxt(tapes, day, now string) string {
+	s := "replaced by " + tapes
+	if day != "" {
+		s += " on " + day
+	}
+	if now != "" {
+		s += ", now " + now
+	}
+	return s
+}
+
+func MovedStickerCopy(copy, name, tapes string) string {
+	return "COPY " + copy + " · main tape is " + name + " (" + tapes + ")."
+}
+
+func MovedStickerRetired(tapes string, one bool) string {
+	if one {
+		return tapes + " gets RETIRED."
+	}
+	return tapes + " get RETIRED."
+}
+
+func MovedInDrive(old string, replaced bool) string {
+	if replaced {
+		return "in the " + old + " drive, marked as soon as it is free"
+	}
+	return "still in the " + old + " drive, marked right after Replace"
+}
+
+func MovedInsert(old string) string { return "insert it in the " + old + " drive" }
+
+const (
+	MovedChipOnly  = "write-protected: only the chip and the sticker"
+	MovedNeedsMark = "only the sticker"
+)
+
+func MovedPrint(stickers string) string { return "Print " + stickers }
+
+func MovedOf(n, all string) string { return "Migration · " + n + " of " + all }
+
+func MovedNext(tape, to string) string { return "next: insert " + tape + " + blank " + to }
+
+func MovedSoFar(amounts string) string { return amounts + " moved · " + MovedPause }
+
+func MovedWhat(old string) string {
+	return "new manifest · catalog copy · history/ of " + old
+}
+
+// And joins names: "PS5, PS4 and Photos".
+func And(names ...string) string { return and(names) }
+
+func and(names []string) string {
+	last := len(names) - 1
+	if last < 1 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:last], ", ") + " and " + names[last]
+}

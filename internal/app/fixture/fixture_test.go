@@ -252,22 +252,6 @@ func TestStatesOfTapes(t *testing.T) {
 	}
 }
 
-func TestMerges(t *testing.T) {
-	got := Open(Migration).Merges()
-	want := map[string][]string{"T012": {"T001", "T006", "T008"}, "T013": {"T002", "T004"}, "T014": {"T007"}, "T015": {"T003", "T005"}}
-	if len(got) != len(want) {
-		t.Fatalf("there are %d tapes, want %d", len(got), len(want))
-	}
-	for _, m := range got {
-		if !slices.Equal(m.From, want[m.Tape]) || m.FromTapes+m.New > m.Capacity {
-			t.Errorf("%s comes from %v with %d + %d bytes, want %v", m.Tape, m.From, m.FromTapes, m.New, want[m.Tape])
-		}
-	}
-	if len(Open(Everyday).Merges()) != 0 {
-		t.Error("there is a plan without a new drive")
-	}
-}
-
 // TestEveryMethodWorksInEveryScenario calls all methods of App, also those that are
 // added later. An action is a method whose name begins with a verb in actions. It must
 // return Refused, whatever it gets.

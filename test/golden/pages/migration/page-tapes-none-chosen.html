@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Move collections · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=migration-changed,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings" aria-current="page">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <a class="header-back" href="/migration?chosen=1&amp;from=staging">← Moving to LTO-7</a>
+          <h1>Move collections to LTO-7</h1>
+          <p>tapeshelf designs the new tapes from everything already on the old ones, copies them, checks every file and only then swaps them in the library. Old tapes stay untouched until you decide what to do with them.&#32;</p>
+        </div>
+        <ol class="trail trail--small" aria-label="Migration steps">
+          <li class="trail-step trail-step--done">✓ Choose</li>
+          <li class="trail-step trail-step--current" aria-current="step">2 · New tapes</li>
+          <li class="trail-step">3 · Copy</li>
+          <li class="trail-step">4 · Verify</li>
+          <li class="trail-step">5 · Replace</li>
+        </ol>
+      </header>
+      <form id="migration-tapes" action="/migration/collections" hx-get="/migration/collections" hx-include="this" hx-trigger="change, htmx:after:settle from:#migration-changed delay:50ms" hx-select="#migration-tapes" hx-select-oob="#migration-footer:outerMorph" hx-target="#migration-tapes" hx-swap="outerMorph" hx-sync="replace" hx-replace-url="true">
+        <input type="hidden" name="chosen" value="1">
+        <div class="migration-plan">
+          <div class="migration-column">
+            <fieldset class="migration-choices">
+              <legend>1 · Collections</legend>&#32;
+              <label class="choice choice--card">
+                <input type="checkbox" name="move" value="ps5">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">PS5</span>&#32;
+                  <span class="choice-note">3 LTO-5 tapes + waiting → 1 LTO-7 · 4.20 TB</span>
+                </span>
+              </label>
+              <label class="choice choice--card">
+                <input type="checkbox" name="move" value="ps4">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">PS4</span>&#32;
+                  <span class="choice-note">2 LTO-5 tapes → 1 LTO-7 · 2.90 TB</span>
+                </span>
+              </label>
+              <label class="choice choice--card">
+                <input type="checkbox" name="move" value="retro-games">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Retro Games</span>&#32;
+                  <span class="choice-note">1 LTO-5 tape + waiting → 1 LTO-7 · 2.10 TB</span>
+                </span>
+              </label>
+              <label class="choice choice--card">
+                <input type="checkbox" name="move" value="photos">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Photos</span>&#32;
+                  <span class="choice-note">2 LTO-5 tapes + waiting → 1 LTO-7 · 3.02 TB</span>
+                </span>
+              </label>
+              <label class="choice choice--card">
+                <input type="checkbox" name="move" value="family-archive" disabled>
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Family archive</span>&#32;
+                  <span class="choice-note">Nothing on tape yet, Vol. 1 goes straight to LTO-7</span>
+                </span>
+              </label>
+              <label class="choice choice--card">
+                <input type="checkbox" name="move" value="projects-docs">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Projects &amp; docs</span>&#32;
+                  <span class="choice-note">Snapshot chain on T009 · 381 GB</span>
+                  <span class="hint">Usually left as history: the next snapshot starts a fresh chain on LTO-7 anyway.</span>
+                </span>
+              </label>
+            </fieldset>
+            <div class="box box--raised">
+              <label class="field">
+                Copy from
+                <select id="migration-from" class="migration-select" name="from">
+                  <option id="migration-from-drives" value="drives">Old tapes, drive to drive</option>
+                  <option id="migration-from-staging" value="staging" selected>One old tape at a time through /staging</option>
+                </select>
+              </label>&#32;
+              <p class="hint">The old tapes are the source, not the NAS: they hold every version and every deleted file. If an old tape can&#39;t read a file, tapeshelf takes it from the NAS, but only when its sha256 matches the catalog.</p>
+            </div>
+          </div>
+          <div class="migration-column">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>2 · New tapes, as designed</h2>
+              </div>
+            </div>
+            <div class="box box--dashed">
+              <p>
+                <b>No collection is chosen</b>
+              </p>
+              <p>Tick a collection on the left to see its new tape.</p>
+            </div>
+          </div>
+        </div>
+      </form>&#32;
+      <div id="migration-changed" hidden></div>
+      <div id="migration-changed-error" class="error action-error" role="alert"></div>
+      <div id="migration-footer">
+        <footer class="footer">
+          <a class="btn btn--40" href="/migration?chosen=1&amp;from=staging">Back</a>
+          <p class="grow caption" role="status"></p>&#32;
+        </footer>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

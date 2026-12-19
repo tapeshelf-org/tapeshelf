@@ -1,0 +1,205 @@
+// Package migration is the way to a newer generation of tapes: what a new drive changes,
+// the new tapes as they would be, and how far the move of one collection is.
+//
+// What somebody chooses on the first two pages is in their address, so everybody can look
+// at a plan, also without such a drive. Only the buttons at the end of the pages change
+// something.
+package migration
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+)
+
+// App is what the pages need. fixture.App has it with the sample data, and app.App will
+// have it.
+type App interface {
+	Collections(ctx context.Context) ([]collection.Collection, error)
+	MigrationPlan(ctx context.Context, r app.MigrationRequest) (app.MigrationPlan, error)
+	MigrationMove(ctx context.Context, collection string) (app.MoveProgress, error)
+}
+
+// The fragments. changedID is an empty element for the first two pages. What they show
+// depends on their address, so the stream cannot send it; this element tells the form to
+// load the page again. moveID is everything about one collection, which is its argument.
+const (
+	changedID = "migration-changed"
+	moveID    = "migration-move"
+)
+
+type Handler struct {
+	render render.Renderer
+	live   *sse.Live
+	app    App
+	now    func() time.Time
+}
+
+// New registers the fragments of the pages. now is time.Now, except in tests.
+func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
+	h := &Handler{render: rd, live: live, app: a, now: now}
+	live.Add(changedID, access.Read, func(context.Context) (templ.Component, error) { return Changed(), nil },
+		events.DriveUpdated{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{})
+	live.AddFor(moveID, access.Read, h.loadMove,
+		events.JobUpdated{}, events.JobProgress{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.DriveUpdated{})
+	return h
+}
+
+// Drive is the page about the new drive.
+func (h *Handler) Drive(w http.ResponseWriter, r *http.Request) {
+	live := h.live.Page(r)
+	d, err := h.load(r)
+	if err != nil {
+		live.Fail(w, layout.Settings, err)
+		return
+	}
+	vm := newDrive(d, h.now())
+	vm.Changed = live.Fragment(changedID)
+	vm.Shell = live.Shell(copy.Migration, layout.Settings)
+	h.render.OK(w, r, DrivePage(vm))
+}
+
+// Tapes is the page with the new tapes as they are designed.
+func (h *Handler) Tapes(w http.ResponseWriter, r *http.Request) {
+	live := h.live.Page(r)
+	d, err := h.load(r)
+	if err != nil {
+		live.Fail(w, layout.Settings, err)
+		return
+	}
+	vm := newTapes(d)
+	vm.Changed = live.Fragment(changedID)
+	vm.Shell = live.Shell(copy.MigrationPlan, layout.Settings)
+	h.render.OK(w, r, TapesPage(vm))
+}
+
+// Move is the page about one collection.
+func (h *Handler) Move(w http.ResponseWriter, r *http.Request) {
+	live, id := h.live.Page(r), r.PathValue("id")
+	if _, err := h.app.MigrationMove(r.Context(), id); err != nil {
+		live.Fail(w, layout.Settings, err)
+		return
+	}
+	h.render.OK(w, r, MovePage(MovePageVM{
+		Move:  live.Fragment(sse.ID(moveID, id)),
+		Shell: live.Shell(copy.MigrationVerify, layout.Settings),
+	}))
+}
+
+func (h *Handler) loadMove(ctx context.Context, id string) (templ.Component, error) {
+	m, err := h.app.MigrationMove(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	all, err := h.app.Collections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return Move(newMove(m, named(all), h.now())), nil
+}
+
+// data is what the first two pages are made from.
+type data struct {
+	asked       app.MigrationRequest // what the address says
+	plan        app.MigrationPlan
+	collections map[string]collection.Collection
+}
+
+func (h *Handler) load(r *http.Request) (d data, err error) {
+	d.asked = readRequest(r.URL.Query())
+	if d.plan, err = h.app.MigrationPlan(r.Context(), d.asked); err != nil {
+		return d, err
+	}
+	all, err := h.app.Collections(r.Context())
+	d.collections = named(all)
+	return d, err
+}
+
+func named(all []collection.Collection) map[string]collection.Collection {
+	byID := map[string]collection.Collection{}
+	for _, c := range all {
+		byID[c.ID] = c
+	}
+	return byID
+}
+
+// The names of the fields in the forms, which are also in the address. The choice of a
+// collection is in a field of its own, such as "choice-ps5".
+const (
+	fieldGeneration = "generation"
+	fieldDrives     = "drives"
+	fieldOld        = "old"
+	fieldChoice     = "choice-"
+	fieldMove       = "move"
+	fieldChosen     = "chosen" // the collections were chosen, so none means none
+	fieldFrom       = "from"
+
+	replace = "replace"
+	staging = "staging"
+)
+
+// readRequest reads an address. Anything that it does not know stands for the suggestion.
+func readRequest(q url.Values) app.MigrationRequest {
+	r := app.MigrationRequest{Replace: q.Get(fieldDrives) == replace, Staged: q.Get(fieldFrom) == staging}
+	if n, err := strconv.Atoi(q.Get(fieldGeneration)); err == nil && slices.Contains(tape.Generations, tape.Generation(n)) {
+		r.Generation = tape.Generation(n)
+	}
+	if old := app.OldTapes(q.Get(fieldOld)); old == app.MergeTapes || old == app.MergeAndKeep {
+		r.OldTapes = old
+	}
+	for field := range q {
+		if id, ok := strings.CutPrefix(field, fieldChoice); ok && q.Get(field) != "" {
+			if r.Choices == nil {
+				r.Choices = map[string]app.MigrationChoice{}
+			}
+			r.Choices[id] = app.MigrationChoice(q.Get(field))
+		}
+	}
+	if q.Has(fieldMove) || q.Has(fieldChosen) {
+		r.Move = append([]string{}, q[fieldMove]...)
+	}
+	return r
+}
+
+// address is the opposite of readRequest. It has only what somebody has chosen.
+func address(r app.MigrationRequest) url.Values {
+	q := url.Values{}
+	if r.Generation != 0 {
+		q.Set(fieldGeneration, strconv.Itoa(int(r.Generation)))
+	}
+	if r.Replace {
+		q.Set(fieldDrives, replace)
+	}
+	if r.OldTapes != app.KeepOldTapes {
+		q.Set(fieldOld, string(r.OldTapes))
+	}
+	for id, choice := range r.Choices {
+		q.Set(fieldChoice+id, string(choice))
+	}
+	if r.Move != nil {
+		q.Set(fieldChosen, "1")
+		for _, id := range r.Move {
+			q.Add(fieldMove, id)
+		}
+	}
+	if r.Staged {
+		q.Set(fieldFrom, staging)
+	}
+	return q
+}

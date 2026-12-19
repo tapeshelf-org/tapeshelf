@@ -438,7 +438,7 @@ With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data,
 | --- | --- | --- |
 | Everyday | `/demo/everyday/` | a library after one year; job #57 writes to T008 |
 | Fresh install | `/demo/fresh-install/` | the setup is done, and job #1 writes the first tape; the pages of the setup show the same data |
-| Migration | `/demo/migration/` | Everyday with a second drive, LTO-7, and the plan to move the collections to T012 to T015 |
+| Migration | `/demo/migration/` | Everyday with a second drive, LTO-7, and the plan to move the collections to T012 to T015. Nothing has begun; only the pages about one collection are an example from some weeks later, and say so |
 
 - Every page says "Demo data" and has links to the other scenarios. The scenario is a part of the address, so every browser tab can show another one. An address without a scenario leads to Everyday.
 - Nothing real is touched. The catalog is not opened, no drive, file or share is looked at, and no notification is sent. The data directory must exist, but nothing is read from it or written to it.
@@ -557,6 +557,11 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 - A new drive is detected automatically. The user chooses "keep both drives" (old one finishes its volumes and makes copies) or "the new drive replaces it".
 - Per collection the plan says what changes (e.g. open LTO-5 volume finishes on LTO-5, next volume on LTO-7; snapshot chains start fresh on the new generation).
 - Optional migration copies whole collections onto new-generation tapes, verifies every file against the catalog, then replaces the old tapes in the library. Old tapes get "replaced" in the cartridge chip, a `REPLACED.txt`, and a sticker; they can become copy 2 or be retired.
+- The plan can be looked at for every generation that is newer than the oldest tape, also without such a drive. The suggestion is the generation of a connected newer drive, or else the newest that still reads the old tapes. The choices are in the address of the page. Without such a drive, nothing can be applied or started.
+- A drive that cannot read the old tapes, such as LTO-8 for LTO-5, can replace the old drive only after everything is moved. Until then the plan warns, and with that drive alone it offers no move.
+- Merging is offered only if it needs fewer tapes than the collections have now. A volume is never divided between two new tapes, and what waits goes on the last one. Snapshot collections are not a part of it unless somebody ticks them.
+- One collection is moved at a time, and nobody has to finish: between two collections everything is in order. The page about a collection shows its state at any time: not started, in the queue, copying, waiting for a tape, checking, checked, replaced, or ended early.
+- Before the check is over and Replace is pressed, the old tapes are the ones that count, and no page says that one of them is not needed. Afterwards, an old tape becomes copy 2 where the collection wants two copies and has one. Any other one is retired, stays as it is, and the user decides whether to reuse it.
 
 ## Deliberately not in v1
 

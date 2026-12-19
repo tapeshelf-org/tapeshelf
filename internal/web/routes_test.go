@@ -479,9 +479,9 @@ func TestPagesThatWait(t *testing.T) {
 		t.Errorf("the sample data lacks methods of %v", waiting)
 	}
 
-	// The plan for a new generation is only in the sample data so far.
+	// The move to a new generation is only in the sample data so far.
 	type later interface {
-		Merges() []fixture.Merge
+		MigrationMove(ctx context.Context, collection string) (app.MoveProgress, error)
 	}
 	for _, tt := range []struct {
 		app  App

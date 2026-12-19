@@ -1,0 +1,219 @@
+package migration
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// MovePage is the page about one collection. All of it is one fragment.
+templ MovePage(vm MovePageVM) {
+	@layout.Shell(vm.Shell) {
+		@vm.Move
+	}
+}
+
+// Move says how far a collection is, and what becomes of its old tapes.
+templ Move(vm MoveVM) {
+	<div id={ vm.ID } class="stack">
+		@ui.Header(vm.Header) {
+			if len(vm.Trail) > 0 {
+				@ui.StepTrail(copy.MigrationSteps, vm.Trail, true)
+			}
+		}
+		if vm.Example != "" {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxDashed}) {
+				<p>{ vm.Example }</p>
+			}
+		}
+		if vm.Block.Title != "" {
+			@ui.Box(ui.BoxProps{}) {
+				@ui.H2(vm.Block.Title, "")
+				<p>{ vm.Block.Text }</p>
+			}
+		} else {
+			@ui.Two(ui.Ratio31) {
+				<div>
+					@steps(vm)
+					if vm.Library.Title != "" {
+						@replacement(vm.Library)
+						@marks(vm.Marks)
+					}
+				</div>
+				<aside>
+					if vm.Rest.Title != "" {
+						@rest(vm.Rest)
+					}
+					for _, t := range vm.New {
+						@newTapeFacts(t)
+					}
+				</aside>
+			}
+		}
+	</div>
+}
+
+templ steps(vm MoveVM) {
+	if vm.State.Pill != "" {
+		@ui.Box(ui.BoxProps{Kind: vm.State.Kind}) {
+			<div class="row">
+				@ui.Pill(vm.State.Pill, vm.State.Tone)
+				<p class="grow" role="status">{ vm.State.Text }</p>
+				if vm.State.Link.Href != "" {
+					<a class="small" href={ vm.State.Link.Href }>{ vm.State.Link.Label }</a>
+				}
+			</div>
+			if vm.State.Safe != "" {
+				<p class="hint">{ vm.State.Safe }</p>
+			}
+		}
+	}
+	@ui.Box(ui.BoxProps{}) {
+		<h2 class="visually-hidden">{ copy.MovedSteps }</h2>
+		@ui.StepList(false) {
+			for _, s := range vm.Steps {
+				@ui.Step(s.StepProps) {
+					{ s.Text }
+					if s.Bar {
+						@ui.Bar(s.Pct, s.Title, s.Fill)
+					}
+				}
+			}
+		}
+		for _, h := range vm.Hard {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+				<p><b>{ h.Title }.</b> { h.Text }</p>
+			}
+		}
+	}
+}
+
+templ replacement(vm LibraryVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(vm.Title, "")
+		<ul class="migration-rows">
+			for _, row := range vm.Rows {
+				<li>
+					<code>{ row.Number }</code>
+					<span class="grow">{ row.Name }</span>
+					if vm.Done {
+						<s class="hint">{ copy.MovedInCatalog }</s>
+					} else {
+						<span class="hint">{ copy.MovedInCatalog }</span>
+					}
+					<span class="small text-ok">{ row.To }</span>
+				</li>
+			}
+		</ul>
+		<p>{ vm.Text }</p>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+			<p class="hint">
+				{ vm.FateTitle }
+				if vm.FateNote != "" {
+					· { vm.FateNote } ·
+					<a href={ vm.ChangeURL }>{ copy.MovedChange }</a>
+				}
+			</p>
+			for _, f := range vm.Fate {
+				<p><code>{ f.Number }</code> { f.Text }</p>
+			}
+			if vm.After != "" {
+				<p class="hint">{ vm.After }</p>
+			}
+		}
+		<div class="migration-buttons">
+			if vm.Label.Href != "" {
+				@ui.Btn(ui.BtnProps{Label: vm.Label.Label, Href: vm.Label.Href, Size: ui.Size40})
+			}
+			if vm.Replace.URL != "" {
+				@ui.ActionBtn(vm.Replace)
+			}
+		</div>
+	}
+}
+
+templ marks(vm MarksVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(vm.Title, vm.Why)
+		<div class="migration-marks">
+			if !vm.StickerOnly {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+					<h3 class="hint">{ copy.MovedChip }</h3>
+					<p>{ vm.Chip }<b class="text-warn">{ vm.ChipStrong }</b></p>
+				}
+				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+					<h3 class="hint">{ copy.MovedOnTape }</h3>
+					<p><code>{ copy.MovedNote }</code> { vm.Txt }</p>
+				}
+			}
+			@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+				<h3 class="hint">{ copy.MovedSticker }</h3>
+				<p>{ vm.Sticker }</p>
+			}
+		</div>
+		<ul class="migration-rows">
+			for _, row := range vm.Rows {
+				<li class={ templ.KV("migration-next", row.Next) }>
+					<code>{ row.Number }</code>
+					<span class="grow">{ row.Name }</span>
+					if row.State != "" {
+						<span class={ "small", "text-" + string(row.Tone) }>{ row.State }</span>
+					}
+					if row.Later != nil {
+						@ui.ActionBtn(*row.Later)
+					}
+				</li>
+			}
+		</ul>
+		<p class="hint">{ vm.Note }</p>
+		<div class="migration-buttons">
+			@ui.Btn(ui.BtnProps{Label: vm.Print.Label, Href: vm.Print.Href, Size: ui.Size40})
+		</div>
+	}
+}
+
+templ rest(vm RestVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(vm.Title, "")
+		<ul class="migration-rest">
+			for _, row := range vm.Rows {
+				<li>
+					if row.Current {
+						<b aria-current="page">{ row.Name }</b>
+					} else {
+						<a href={ row.URL }>{ row.Name }</a>
+					}
+					if row.Tone != "" {
+						<span class={ "small", "text-" + string(row.Tone) }>{ row.State }</span>
+					} else {
+						<span class="hint">{ row.State }</span>
+					}
+				</li>
+			}
+		</ul>
+		@ui.Bar(vm.Pct, copy.MovedProgress, ui.FillAccent)
+		<p class="hint">{ vm.SoFar }</p>
+	}
+}
+
+templ newTapeFacts(vm NewVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.MovedOnNew, "")
+		@ui.KV() {
+			@ui.KVRow(copy.MovedLabel) {
+				{ vm.Label }
+			}
+			if vm.Code != "" {
+				@ui.KVRow(copy.MovedBarcode) {
+					<code>{ vm.Code }</code>
+				}
+			}
+			@ui.KVRow(copy.MovedUsed) {
+				{ vm.Used }
+			}
+			@ui.KVRow(copy.MovedFolder) {
+				{ vm.Folder }
+			}
+		}
+	}
+}

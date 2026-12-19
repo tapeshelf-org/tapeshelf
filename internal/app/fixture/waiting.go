@@ -8,7 +8,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -40,7 +39,7 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (app.TapeRequest, error
 	}
 	want := r.Job.Tapes[0]
 	if r.Job.Position == 1 {
-		h.passOn(&r)
+		h.passOn(&r, a.scenario)
 	}
 	if r.Job.Drive != "" {
 		r.Drive = &h.drives[0]
@@ -58,7 +57,7 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (app.TapeRequest, error
 }
 
 // passOn ends the job that runs and gives its drive to the one that comes next.
-func (h *household) passOn(r *app.TapeRequest) {
+func (h *household) passOn(r *app.TapeRequest, in Scenario) {
 	before, since := h.jobs[0], on(21, 23)
 	before.State, before.HoldsDrive, before.Progress, before.FinishedAt = job.Done, false, nil, &since
 	before.Steps = slices.Clone(before.Steps)
@@ -76,22 +75,18 @@ func (h *household) passOn(r *app.TapeRequest) {
 	r.Notified = &app.Notified{At: on(21, 24), Message: notify.Message{
 		Title: "Insert a blank tape", Text: name + " is next. The drive at Home is free.",
 	}}
-	switch {
-	case len(h.merges) > 0: // Migration
+	switch in {
+	case Migration:
 		j.Wait.Reason, j.Wait.Problem, j.Wait.WrongTape = job.ReasonDecision, 6, "Old backups"
 		d.Loaded = &drives.Loaded{LTFS: true, Foreign: true, Cartridge: tape.Tape{
 			Cartridge: "HP-S2619057714", Generation: 5, Content: tape.ContentVolume,
 			Volume: tape.VolumeInfo{UUID: "0d1c0000-0000-4000-8000-000000000001", Name: "Old backups"},
 		}}
 		r.Found = &app.FoundOnTape{Files: 18_204, Bytes: 812 * gb, Folders: []string{"2016", "2017", "laptop"}}
-	case h.hasTape("T004"): // Everyday
+	case Everyday:
 		h.load("T004", 0)
 		d.State, j.Wait.WrongTape = drives.StateIdle, d.Loaded.Cartridge.Volume.Name
 	}
-}
-
-func (h *household) hasTape(id string) bool {
-	return slices.ContainsFunc(h.tapes, func(t library.Tape) bool { return t.ID == id })
 }
 
 // Problems returns the examples of the mockup. Right after the setup there is none.

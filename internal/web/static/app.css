@@ -2081,3 +2081,138 @@ details > .settings-token { margin-top: var(--space-12); }
 /* Lost tapes and recovery. */
 
 /* Migration. */
+.migration-choices, .migration-old {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+	min-width: 0;
+}
+.migration-choices legend {
+	margin-bottom: var(--space-8);
+	font-size: var(--text-16);
+	font-weight: 600;
+}
+.migration-choices .choice--card { align-items: center; }
+.migration-small {
+	color: var(--text-muted);
+	font-size: var(--text-15);
+	font-weight: 400;
+}
+.migration-name {
+	display: flex;
+	align-items: center;
+	gap: var(--space-8);
+}
+.box .migration-select { width: 100%; }
+.table .migration-select { min-width: 330px; }
+/* The collections stay narrow, because the new tapes need the width. */
+.migration-plan {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--space-20);
+}
+.migration-plan > :first-child { flex: 1 1 280px; }
+.migration-plan > :last-child { flex: 2.25 1 480px; }
+.migration-column {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-10);
+	min-width: 0;
+}
+.migration-tape {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4) var(--space-8);
+}
+.migration-tape a { color: inherit; }
+.migration-tape code {
+	color: var(--text-muted);
+	font-size: var(--text-12);
+}
+.migration-used {
+	margin-left: auto;
+	color: var(--text-body);
+	font-size: var(--text-13);
+}
+/* A new tape with a part for every old one. The line below it has the same numbers, so
+   they are left out where they do not fit. */
+.migration-tape + .migration-bar {
+	container-type: inline-size;
+	display: block;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-6);
+	background: var(--inset);
+}
+.migration-bar rect {
+	stroke: var(--inset);
+	stroke-width: 2px;
+}
+.migration-bar text {
+	fill: var(--on-accent);
+	font-size: var(--text-11);
+	font-weight: 600;
+}
+@container (max-width: 480px) {
+	.migration-bar text { display: none; }
+}
+.migration-old-part { fill: var(--full); }
+.migration-other { fill: var(--full-alt); }
+.migration-new { fill: var(--accent); }
+.migration-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-6) var(--space-16);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	color: var(--text-body);
+	font-size: var(--text-12);
+}
+.migration-legend svg { margin-right: var(--space-4); }
+.migration-rows, .migration-rest {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.migration-rows li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4) var(--space-10);
+	padding: var(--space-8) var(--space-12);
+	border: 1px solid var(--line-input);
+	border-radius: var(--radius-8);
+	background: var(--inset);
+	color: var(--text-body);
+	font-size: var(--text-13);
+}
+.migration-rows code, .migration-rows + p + .box code { font-weight: 600; }
+.migration-rows .migration-next {
+	border-color: var(--info-line);
+	background: var(--info-panel);
+}
+.migration-rest li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0 var(--space-12);
+	font-size: var(--text-14);
+}
+.migration-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-10);
+}
+.migration-marks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-10);
+}
+.migration-marks > .box { flex: 1 1 180px; }
