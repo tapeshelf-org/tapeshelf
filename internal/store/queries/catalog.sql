@@ -376,8 +376,16 @@ ORDER BY f.dir_id, f.id LIMIT @count;
 SELECT count(*) AS files, CAST(coalesce(sum(size), 0) AS INTEGER) AS bytes FROM files
 WHERE content_id IS NULL AND nas = 0 AND dir_id > 0;
 
+-- The same bytes are another content in another collection.
 -- name: ListFilesNowWithContent :many
-SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.content_id = ? ORDER BY f.id;
+SELECT sqlc.embed(f), d.collection_id FROM contents a CROSS JOIN contents c ON c.sha256 = a.sha256
+    CROSS JOIN files f ON f.content_id = c.id CROSS JOIN dirs d ON d.id = f.dir_id WHERE a.id = ?;
+
+-- Waiting is the same as in ListFiles.
+-- name: ListFilesWaiting :many
+SELECT f.id, f.dir_id, f.size, f.mtime, f.content_id,
+    CAST(NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0) AS INTEGER) AS waiting
+FROM files f WHERE f.id IN (sqlc.slice(ids)) AND f.nas = 0;
 
 -- name: ListLastScans :many
 SELECT * FROM scans ORDER BY id DESC LIMIT ?;

@@ -43,6 +43,8 @@ type nas struct {
 	// and onOpen when the file is open.
 	onList, onOpen func(path string)
 	measuring      bool
+	// hangs is a folder that does not answer before the caller gives up, or "".
+	hangs string
 }
 
 func (n *nas) Places(ctx context.Context) ([]storage.Place, error) {
@@ -69,10 +71,14 @@ func (n *nas) Places(ctx context.Context) ([]storage.Place, error) {
 func (n *nas) ReadFolder(ctx context.Context, at storage.Place, folder string) ([]storage.Entry, error) {
 	n.mu.Lock()
 	n.lists[folder]++
-	fault, hook := n.faults[folder], n.onList
+	fault, hook, hangs := n.faults[folder], n.onList, n.hangs != "" && n.hangs == folder
 	n.mu.Unlock()
 	if hook != nil {
 		hook(folder)
+	}
+	if hangs {
+		<-ctx.Done()
+		return nil, context.Cause(ctx)
 	}
 	if fault != nil {
 		return nil, fault

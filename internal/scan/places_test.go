@@ -167,8 +167,8 @@ func TestCollectionsInsideEachOther(t *testing.T) {
 		}
 		r.remove("a/b/c/z")
 		r.rename("a/b/y", "a/b/c/y") // to another collection
-		r.wantChanges(r.scan(), catalog.Changes{New: 1, Gone: 2})
-		r.want("a/x=present", "a/b/y=deleted")
+		r.wantChanges(r.scan(), catalog.Changes{New: 1, Moved: 1, Gone: 1})
+		r.want("a/x=present", "a/b/y=moved to a/b/c/y")
 
 		r.remove("a/b/c")
 		r.wantProblems(r.scan(), "/storage/a/b/c missing")

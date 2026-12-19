@@ -144,6 +144,10 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 	for _, e := range entries {
 		if e.Type == storage.Folder {
 			folders = append(folders, e.Name)
+		} else if below := join(path, e.Name); w.leads[path] && (w.leads[below] || w.isSource(below)) {
+			w.mu.Lock()
+			w.replaced[below] = true
+			w.mu.Unlock()
 		}
 	}
 	entries = nil
@@ -165,7 +169,7 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 	}
 	for _, folder := range inside {
 		if _, there := slices.BinarySearch(folders, folder.Name); !there && folder.Files > 0 {
-			if err := w.missingFolder(ctx, join(path, folder.Name), folder.ID, collection); err != nil {
+			if err := w.missingBelow(ctx, w.place, join(path, folder.Name), folder.ID, collection); err != nil {
 				return err
 			}
 		}
@@ -273,16 +277,26 @@ func (w *walker) file(ctx context.Context, region *region, known *catalog.Known,
 	return w.writer.found(ctx, region.source.Collection, catalog.Found{Path: path, Size: e.Size, ModTime: e.ModTime})
 }
 
-// missingFolder collects the files in a folder that does not exist any more.
-func (w *walker) missingFolder(ctx context.Context, path string, known, collection int64) error {
-	source, ok := w.layout.Owner(path)
-	if w.isPlace(path) || !ok || source.Collection != collection || source.Path == path {
+// missingBelow collects the files in a folder that does not exist any more, inside
+// the folder of a collection.
+func (r *run) missingBelow(ctx context.Context, p *place, path string, known, collection int64) error {
+	if r.isPlace(path) || r.isSource(path) {
 		return nil // judged on its own
 	}
-	region := w.regionOf(source, w.place)
+	return r.missingIn(ctx, p, path, known, collection)
+}
+
+// missingIn collects all files that the catalog has as present in a folder, as far as
+// they belong to the same region.
+func (r *run) missingIn(ctx context.Context, p *place, path string, known, collection int64) error {
+	source, ok := r.layout.Owner(path)
+	if known == 0 || !ok || source.Collection != collection {
+		return nil
+	}
+	region := r.regionOf(source, p)
 	after := ""
 	for {
-		files, err := w.Catalog.KnownFiles(ctx, known, after, pageSize)
+		files, err := r.Catalog.KnownFiles(ctx, known, after, pageSize)
 		if err != nil {
 			return err
 		}
@@ -296,13 +310,13 @@ func (w *walker) missingFolder(ctx context.Context, path string, known, collecti
 		}
 		after = files[len(files)-1].Path
 	}
-	inside, err := w.Catalog.KnownFolders(ctx, known)
+	inside, err := r.Catalog.KnownFolders(ctx, known)
 	if err != nil {
 		return err
 	}
 	for _, folder := range inside {
 		if folder.Files > 0 {
-			if err := w.missingFolder(ctx, join(path, folder.Name), folder.ID, collection); err != nil {
+			if err := r.missingBelow(ctx, p, join(path, folder.Name), folder.ID, collection); err != nil {
 				return err
 			}
 		}

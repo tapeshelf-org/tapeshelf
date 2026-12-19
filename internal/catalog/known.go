@@ -1,10 +1,12 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -24,6 +26,9 @@ type Known struct {
 	Content    int64 // 0 while nobody has read the file
 	// ChangedBy is the scan that found the file new, changed or back.
 	ChangedBy int64
+	// Waiting means that no readable tape has the content, as in Totals.WaitingFiles.
+	// Only the method Waiting says it.
+	Waiting bool
 
 	mtime int64
 }
@@ -91,6 +96,21 @@ func (c *Catalog) KnownByID(ctx context.Context, ids []int64) ([]Known, error) {
 	})
 }
 
+// Waiting returns those of some files that the catalog has as present, and says which
+// of them no readable tape has. They come without their paths, in the order of ids.
+func (c *Catalog) Waiting(ctx context.Context, ids []int64) ([]Known, error) {
+	rows, err := c.store.Read().ListFilesWaiting(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	files := make([]Known, len(rows))
+	for i, r := range rows {
+		files[i] = Known{ID: r.ID, Folder: r.DirID, Present: true, Size: r.Size, Content: value(r.ContentID), Waiting: r.Waiting != 0, mtime: r.Mtime}
+	}
+	slices.SortFunc(files, func(a, b Known) int { return cmp.Compare(a.ID, b.ID) })
+	return files, nil
+}
+
 // Unread returns files on the NAS that nobody has read, folder by folder. Continue
 // after the last one; the zero value is the beginning.
 func (c *Catalog) Unread(ctx context.Context, after Known, limit int) ([]Known, error) {
@@ -106,13 +126,15 @@ func (c *Catalog) CountUnread(ctx context.Context) (files, bytes int64, err erro
 	return r.Files, r.Bytes, err
 }
 
-// WithContent returns the files that have a content now or had it when they were
-// last seen, the oldest entry first.
+// WithContent returns the files of all collections that have the same content now or had
+// it when they were last seen, the oldest entry first.
 func (c *Catalog) WithContent(ctx context.Context, content int64) ([]Known, error) {
-	return c.known(ctx, func(q *gen.Queries) ([]row, error) {
-		rows, err := q.ListFilesNowWithContent(ctx, &content)
+	files, err := c.known(ctx, func(q *gen.Queries) ([]row, error) {
+		rows, err := q.ListFilesNowWithContent(ctx, content)
 		return toRows(rows, func(r gen.ListFilesNowWithContentRow) row { return row(r) }), err
 	})
+	slices.SortFunc(files, func(a, b Known) int { return cmp.Compare(a.ID, b.ID) })
+	return files, err
 }
 
 func (c *Catalog) known(ctx context.Context, list func(*gen.Queries) ([]row, error)) (files []Known, err error) {

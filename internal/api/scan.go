@@ -20,6 +20,7 @@ type ScanStatus struct {
 	Read          catalog.Amount `json:"read"`
 	WaitsForJob   *int64         `json:"waits_for_job"`
 	Changes       ScanChanges    `json:"changes"`
+	Emptied       []scan.Emptied `json:"emptied"`
 	Problems      []scan.Problem `json:"problems"`
 	MoreProblems  int            `json:"more_problems"`
 	Unread        catalog.Amount `json:"unread"`
@@ -38,6 +39,7 @@ type ScanChanges struct {
 func toScanStatus(s scan.Status) ScanStatus {
 	result := ScanStatus{
 		State: s.State, StartedAt: utc(s.StartedAt), FinishedAt: utc(s.FinishedAt), Found: s.Found, ToRead: s.ToRead, Read: s.Read,
+		Emptied:  each(s.Emptied, same[scan.Emptied]),
 		Problems: each(s.Problems, same[scan.Problem]), MoreProblems: s.MoreProblems, Unread: s.Unread, NextAt: utc(s.NextAt),
 		Changes: ScanChanges{
 			New: s.Changes.New, Changed: s.Changes.Changed, Returned: s.Changes.Returned, Moved: s.Changes.Moved, Deleted: s.Changes.Gone,
@@ -84,6 +86,21 @@ func (a *API) cancelScan(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	s, err := a.app.CancelScan(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	return accepted(toScanStatus(s))
+}
+
+func (a *API) confirmDeleted(r *http.Request) (*response, error) {
+	var body struct {
+		Path    string `json:"path"`
+		Version string `json:"version"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	s, err := a.app.ConfirmDeleted(r.Context(), body.Path, body.Version)
 	if err != nil {
 		return nil, err
 	}

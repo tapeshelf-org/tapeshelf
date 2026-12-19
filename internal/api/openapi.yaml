@@ -1088,13 +1088,46 @@ paths:
       security: [{ token: [queue] }]
       summary: Ends the scan that runs.
       description: |
-        It ends a moment later. What it has found stays in the catalog, and no file counts
-        as deleted. Without a scan, nothing happens.
+        It ends a moment later. What it has found stays in the catalog. No more files count
+        as deleted, and that happens only at the end of a scan. Without a scan, nothing
+        happens.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       responses:
         "202":
           description: The scan as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScanStatus" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/scan/confirm-deleted:
+    post:
+      operationId: confirmDeleted
+      security: [{ token: [manage] }]
+      summary: Says that the files of an empty folder were deleted on purpose.
+      description: |
+        For a problem of the last scan with a `deletion`. It begins a scan, which looks at
+        the folder once more and then marks the files as deleted. `scan.done` says when it
+        is done. If anything is not as in the `deletion`, nothing is marked: the answer is
+        `conflict`, or the new scan has the problem again, with the new numbers. The
+        answer is `conflict` as well while a scan runs, and `source_unreachable` if the
+        share does not answer now.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, version]
+              properties:
+                path: { type: string, description: The `path` of the problem., examples: [/storage/games] }
+                version: { type: string, description: The `version` of its `deletion`. }
+      responses:
+        "202":
+          description: The scan that has begun.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ScanStatus" }
@@ -2007,7 +2040,7 @@ components:
 
     ScanStatus:
       type: object
-      required: [state, result, started_at, finished_at, found, expected_files, to_read, read, waits_for_job, changes, problems, more_problems, unread, next_at]
+      required: [state, result, started_at, finished_at, found, expected_files, to_read, read, waits_for_job, changes, emptied, problems, more_problems, unread, next_at]
       properties:
         state:
           type: string
@@ -2043,18 +2076,45 @@ components:
             returned: { type: integer, description: Files that were gone and are back as they were. }
             moved: { type: integer, description: "Files that have another path now. They are also in `new` or `returned`, for that path." }
             deleted: { type: integer }
+        emptied:
+          type: array
+          description: |
+            Folders of which no file is left, and which are no problem: tapes have all of
+            it, or the user has confirmed it. Their files count as deleted since this scan
+            and are in `changes.deleted`.
+          items:
+            type: object
+            required: [path, files, bytes]
+            properties:
+              path: { type: string, examples: [/storage/games] }
+              files: { type: integer }
+              bytes: { type: integer }
         problems:
           type: array
           description: What could not be judged, at most 100. The files there stay in the catalog as they were.
           items:
             type: object
-            required: [path, reason, message]
+            required: [path, reason, message, deletion]
             properties:
               path: { type: string, examples: [/storage/games] }
               reason:
                 type: string
                 enum: [unreachable, forbidden, missing, not_mounted, other_mount, empty, changed]
               message: { type: string, description: A sentence that can be shown. }
+              deletion:
+                type: [object, "null"]
+                description: |
+                  Only if no file is left there, and at least one is on no tape. Either scan
+                  again, or `POST /scan/confirm-deleted` with the `version`, if the files were
+                  deleted on purpose. null for every other problem.
+                required: [files, bytes, not_on_tape, version]
+                properties:
+                  files: { type: integer, description: How many files would count as deleted. }
+                  bytes: { type: integer }
+                  not_on_tape:
+                    description: Those of them that no tape has, as they were at last.
+                    $ref: "#/components/schemas/Amount"
+                  version: { type: string, description: Stands for exactly these files and what is on tape of them. }
         more_problems: { type: integer, description: How many problems are not in the list. }
         unread:
           description: |

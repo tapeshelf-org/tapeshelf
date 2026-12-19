@@ -3,6 +3,7 @@ package scan
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,20 +46,34 @@ func (r *run) settle(ctx context.Context) error {
 		return err
 	}
 	var missing []int64
+	var emptied []*region
 	for _, region := range r.allRegions() {
 		missing = append(missing, region.missing...)
-		region.missing = nil
+		if region.emptied && len(region.missing) > 0 {
+			slices.Sort(region.missing)
+			emptied = append(emptied, region)
+		}
 	}
 	slices.Sort(missing)
-	m := matcher{run: r, missing: missing, writer: newWriter(r.Scanner, r.id), votes: map[[2]int64]int64{}, seen: map[int64]bool{}}
-	return m.match(ctx)
+	m := matcher{run: r, missing: missing, emptied: emptied, writer: newWriter(r.Scanner, r.id), votes: map[[2]int64]int64{}, seen: map[int64]bool{}}
+	if err := m.match(ctx); err != nil {
+		return err
+	}
+	// Only now it is known which files of the emptied folders are somewhere else.
+	for _, region := range emptied {
+		slices.Sort(region.held)
+		if err := r.decide(ctx, region, m.writer); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // lookAgain keeps only the files that are certainly not there. Reading can have taken
 // hours since the folders were listed, and a list of names is not exact while files
 // are renamed.
 func (r *run) lookAgain(ctx context.Context, region *region) error {
-	certain := region.missing[:0]
+	certain, back := region.missing[:0], false
 	for ids := range slices.Chunk(region.missing, pageSize) {
 		files, err := r.Catalog.KnownByID(ctx, ids)
 		if err != nil {
@@ -92,11 +107,22 @@ func (r *run) lookAgain(ctx context.Context, region *region) error {
 			for i, f := range folder {
 				if missing[i] {
 					certain = append(certain, f.ID)
+				} else {
+					back = true
 				}
 			}
 		}
 	}
 	region.missing = certain
+	if region.emptied && (back || region.broken) {
+		// It was not empty after all, so it looks as if a share has just come back.
+		region.missing = nil
+		if !region.broken {
+			region.broken = true
+			shown := r.absolute(region.at())
+			r.problems.add(true, shown, Changed, "The files in "+shown+" were gone and are coming back. The next scan looks again.")
+		}
+	}
 	return nil
 }
 
@@ -141,6 +167,7 @@ func (r *run) samePlaces(ctx context.Context) error {
 type matcher struct {
 	*run
 	missing []int64 // sorted
+	emptied []*region
 	writer  *writer
 	votes   map[[2]int64]int64 // by the old and the new folder
 	// seen are contents that several missing files have. They are judged together.
@@ -160,7 +187,7 @@ func (m *matcher) match(ctx context.Context) error {
 				continue // it was taken out of the collection meanwhile
 			}
 			if f.Content == 0 {
-				if err := m.writer.gone(ctx, f.Collection, f.ID); err != nil {
+				if err := m.gone(ctx, []catalog.Known{f}); err != nil {
 					return err
 				}
 				continue
@@ -173,7 +200,9 @@ func (m *matcher) match(ctx context.Context) error {
 				return err
 			}
 			if len(before) > 1 {
-				m.seen[f.Content] = true
+				for _, other := range before {
+					m.seen[other.Content] = true
+				}
 			}
 			switch {
 			case len(before) == 1 && len(after) == 1:
@@ -195,7 +224,7 @@ func (m *matcher) match(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		pairs, rest := pair(before, after, wentTo)
+		pairs, rest := pairAll(before, after, wentTo)
 		for _, p := range pairs {
 			if err := m.moved(ctx, p[0], p[1]); err != nil {
 				return err
@@ -209,8 +238,8 @@ func (m *matcher) match(ctx context.Context) error {
 }
 
 // paths returns the missing files with a content, and the files that have got it
-// since the folders of those were scanned completely. A duplicate that was there
-// before is not where a file was moved to.
+// since the folders of those were scanned completely, in all collections. A duplicate
+// that was there before is not where a file was moved to.
 func (m *matcher) paths(ctx context.Context, content int64) (before, after []catalog.Known, err error) {
 	files, err := m.Catalog.WithContent(ctx, content)
 	if err != nil {
@@ -236,11 +265,16 @@ func (m *matcher) paths(ctx context.Context, content int64) (before, after []cat
 }
 
 func (m *matcher) moved(ctx context.Context, from, to catalog.Known) error {
-	return m.writer.found(ctx, from.Collection, catalog.Found{Path: to.Path, Size: to.Size, ModTime: to.ModTime(), MovedFrom: from.ID})
+	return m.writer.found(ctx, to.Collection, catalog.Found{Path: to.Path, Size: to.Size, ModTime: to.ModTime(), MovedFrom: from.ID})
 }
 
+// gone records files as deleted, except those of which decide has to say it.
 func (m *matcher) gone(ctx context.Context, files []catalog.Known) error {
 	for _, f := range files {
+		if region := heldBy(m.emptied, f.ID); region != nil {
+			region.held = append(region.held, f.ID)
+			continue
+		}
 		if err := m.writer.gone(ctx, f.Collection, f.ID); err != nil {
 			return err
 		}
@@ -259,6 +293,30 @@ func winners(votes map[[2]int64]int64) map[int64]int64 {
 		}
 	}
 	return wentTo
+}
+
+// pairAll is pair for paths of several collections. A file goes to a new path in its
+// own collection first.
+func pairAll(before, after []catalog.Known, wentTo map[int64]int64) (pairs [][2]catalog.Known, rest []catalog.Known) {
+	collections := map[int64][2][]catalog.Known{}
+	for i, files := range [][]catalog.Known{before, after} {
+		for _, f := range files {
+			both := collections[f.Collection]
+			both[i] = append(both[i], f)
+			collections[f.Collection] = both
+		}
+	}
+	taken := map[int64]bool{}
+	for _, collection := range slices.Sorted(maps.Keys(collections)) {
+		both := collections[collection]
+		found, left := pair(both[0], both[1], wentTo)
+		pairs, rest = append(pairs, found...), append(rest, left...)
+		for _, p := range found {
+			taken[p[1].ID] = true
+		}
+	}
+	found, rest := pair(rest, slices.DeleteFunc(slices.Clone(after), func(f catalog.Known) bool { return taken[f.ID] }), wentTo)
+	return append(pairs, found...), rest
 }
 
 // pair decides which old path of a content became which new one, and returns the old

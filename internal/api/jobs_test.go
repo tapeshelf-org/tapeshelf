@@ -126,7 +126,8 @@ func TestJobActions(t *testing.T) {
 		w.wantError(404, "not_found", "GET", jobURL(scheduled.ID, ""), "")
 		w.want(204, "", "DELETE", jobURL(third, ""), "")
 
-		if j = w.job("POST", jobURL(first, "/resume"), ""); j.State != "queued" {
+		// The drive is free, so the job can have begun before the answer is put together.
+		if j = w.job("POST", jobURL(first, "/resume"), ""); j.State != "queued" && j.State != "running" {
 			t.Errorf("after resume, the job is %s", j.State)
 		}
 		w.job("POST", jobURL(first, "/cancel"), "")

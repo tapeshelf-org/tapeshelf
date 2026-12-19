@@ -114,6 +114,67 @@ func TestWithContent(t *testing.T) {
 	}
 }
 
+// The same bytes in two collections are two contents, but a file can move from one to
+// the other.
+func TestAMoveToAnotherCollection(t *testing.T) {
+	l := newLibrary(t)
+	l.record(found("a", "same", 0), found("b", "other", 0))
+	a, b := l.at("a"), l.at("b")
+	second := l.addCollection("second")
+	l.nextScan()
+	to := found("c", "same", 0)
+	record := func(from int64) (catalog.Changes, error) {
+		to.MovedFrom = from
+		return l.RecordScan(t.Context(), catalog.Batch{Scan: l.scan, Collection: second, Found: []catalog.Found{to}})
+	}
+	if _, err := record(b.ID); err == nil {
+		t.Error("a file moved to one with another content")
+	}
+	changes, err := record(a.ID)
+	if want := (catalog.Changes{New: 1, Moved: 1}); err != nil || changes != want {
+		t.Errorf("recorded %+v, %v, want %+v", changes, err, want)
+	}
+	known, err := l.KnownByID(t.Context(), []int64{a.ID})
+	l.must(err)
+	same, err := l.WithContent(t.Context(), known[0].Content)
+	if err != nil || len(same) != 2 || same[0].ID != a.ID || same[1].Collection != second || same[1].Content == same[0].Content {
+		t.Errorf("the files are %+v, %v", same, err)
+	}
+	if f := l.at("a"); f.NAS != catalog.Moved || f.MovedTo != same[1].ID {
+		t.Errorf("the file is %+v", f)
+	}
+}
+
+// It is the same condition as in the totals.
+func TestWaiting(t *testing.T) {
+	l := newLibrary(t)
+	l.record(found("saved", "one", 0), found("lost", "two two", 0), found("never", "three", 0), unread(found("unread", "four four", 0)), found("written", "five", 0), found("gone", "six", 0))
+	l.archive(1, "saved", "one")
+	l.archive(2, "lost", "two two")
+	l.setReadable(2, false)
+	l.write(1, "written", "five")
+	l.gone(l.at("gone").ID)
+	var ids []int64
+	for _, path := range []string{"written", "unread", "gone", "never", "lost", "saved"} {
+		ids = append(ids, l.at(path).ID)
+	}
+	files, err := l.Waiting(t.Context(), append(ids, 999))
+	l.must(err)
+	var waiting catalog.Amount
+	for i, f := range files {
+		if !f.Present || i > 0 && f.ID <= files[i-1].ID || f.Waiting == (f.ID == l.at("saved").ID) || (f.Content == 0) != (f.ID == l.at("unread").ID) {
+			t.Errorf("the file %d is %+v", i, f)
+		}
+		if f.Waiting {
+			waiting.Add(catalog.Amount{Files: 1, Bytes: f.Size})
+		}
+	}
+	s, err := l.Statistics(t.Context(), l.collection)
+	if err != nil || len(files) != 5 || waiting != (catalog.Amount{Files: s.WaitingFiles, Bytes: s.WaitingBytes}) {
+		t.Errorf("%d files, of which %+v wait, but the totals are %+v, %v", len(files), waiting, s, err)
+	}
+}
+
 // Belongs is asked in the transaction that records the batch.
 func TestWhatDoesNotBelongIsLeftOut(t *testing.T) {
 	l := newLibrary(t)

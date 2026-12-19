@@ -1461,7 +1461,8 @@ func (q *Queries) ListFilesByID(ctx context.Context, ids []int64) ([]ListFilesBy
 }
 
 const listFilesNowWithContent = `-- name: ListFilesNowWithContent :many
-SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.content_id = ? ORDER BY f.id
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM contents a CROSS JOIN contents c ON c.sha256 = a.sha256
+    CROSS JOIN files f ON f.content_id = c.id CROSS JOIN dirs d ON d.id = f.dir_id WHERE a.id = ?
 `
 
 type ListFilesNowWithContentRow struct {
@@ -1469,8 +1470,9 @@ type ListFilesNowWithContentRow struct {
 	CollectionID int64
 }
 
-func (q *Queries) ListFilesNowWithContent(ctx context.Context, contentID *int64) ([]ListFilesNowWithContentRow, error) {
-	rows, err := q.db.QueryContext(ctx, listFilesNowWithContent, contentID)
+// The same bytes are another content in another collection.
+func (q *Queries) ListFilesNowWithContent(ctx context.Context, id int64) ([]ListFilesNowWithContentRow, error) {
+	rows, err := q.db.QueryContext(ctx, listFilesNowWithContent, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1544,6 +1546,62 @@ func (q *Queries) ListFilesToPreview(ctx context.Context, arg ListFilesToPreview
 			&i.Waiting,
 			&i.ItemDir,
 			&i.ItemName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFilesWaiting = `-- name: ListFilesWaiting :many
+SELECT f.id, f.dir_id, f.size, f.mtime, f.content_id,
+    CAST(NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0) AS INTEGER) AS waiting
+FROM files f WHERE f.id IN (/*SLICE:ids*/?) AND f.nas = 0
+`
+
+type ListFilesWaitingRow struct {
+	ID        int64
+	DirID     int64
+	Size      int64
+	Mtime     int64
+	ContentID *int64
+	Waiting   int64
+}
+
+// Waiting is the same as in ListFiles.
+func (q *Queries) ListFilesWaiting(ctx context.Context, ids []int64) ([]ListFilesWaitingRow, error) {
+	query := listFilesWaiting
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFilesWaitingRow
+	for rows.Next() {
+		var i ListFilesWaitingRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DirID,
+			&i.Size,
+			&i.Mtime,
+			&i.ContentID,
+			&i.Waiting,
 		); err != nil {
 			return nil, err
 		}

@@ -24,11 +24,17 @@ type run struct {
 	places   []*place
 	problems problems
 	stats    *stats
+	// forget are the mounts that are gone although their files are still there.
+	forget  []string
+	emptied []Emptied
 
 	mu      sync.Mutex // for everything below, because there is a goroutine for each disk
 	regions map[regionKey]*region
 	// visited has the folders of collections that were read to the end.
 	visited map[string]bool
+	// replaced are the folders of collections, and those above them, that are a link or
+	// a file now.
+	replaced map[string]bool
 	// touched are files with the known size and another time.
 	touched []int64
 }
@@ -54,6 +60,21 @@ type region struct {
 	files   int64   // that are there now
 	missing []int64 // of those that the catalog has as present
 	broken  bool    // a part of it could not be read
+	// emptied is true if everything was read, the catalog has files there, and none of
+	// them is left. Nothing counts as deleted then before decide has looked at it.
+	emptied bool
+	// absent is true if the folder of the collection does not exist.
+	absent bool
+	// held are the missing files of an emptied region that were not moved.
+	held []int64
+}
+
+// at is the folder of which a region has the files.
+func (r *region) at() string {
+	if within(r.source.Path, r.place.Path) {
+		return r.place.Path
+	}
+	return r.source.Path
 }
 
 type regionKey struct {
@@ -64,24 +85,21 @@ type regionKey struct {
 func newRun(s *Scanner, id int64, started time.Time, o Options) *run {
 	return &run{
 		Scanner: s, id: id, started: started, options: o, leads: map[string]bool{}, regions: map[regionKey]*region{},
-		visited: map[string]bool{}, stats: newStats(started),
+		visited: map[string]bool{}, replaced: map[string]bool{}, stats: newStats(started),
 	}
 }
 
 // do carries out the scan. It says whether the folders of the collections have
 // changed meanwhile.
 func (r *run) do(ctx context.Context) (changed bool, err error) {
-	if r.layout, err = r.Layout(ctx); err != nil {
+	if err := r.prepare(ctx); err != nil {
 		return false, err
 	}
-	for _, source := range r.layout.Sources() {
-		for p := source.Path; p != ""; {
-			p = parent(p)
-			r.leads[p] = true
+	// Such a folder is now an ordinary part of the mount around it.
+	for _, path := range r.forget {
+		if err := r.Catalog.SetScannedMount(ctx, path, ""); err != nil {
+			return false, err
 		}
-	}
-	if err := r.findPlaces(ctx); err != nil {
-		return false, err
 	}
 	for r.Files.Measuring() {
 		select {
@@ -93,7 +111,9 @@ func (r *run) do(ctx context.Context) (changed bool, err error) {
 	if err := r.walkAll(ctx); err != nil {
 		return false, err
 	}
-	r.judgeSources()
+	if err := r.judgeSources(ctx); err != nil {
+		return false, err
+	}
 	if err := r.readNeeded(ctx); err != nil {
 		return false, err
 	}
@@ -114,6 +134,20 @@ func (r *run) do(ctx context.Context) (changed bool, err error) {
 		changed = changed || !r.layout.SameIn(source.Path, &now)
 	}
 	return changed, nil
+}
+
+// prepare finds out what there is to look at, and changes nothing.
+func (r *run) prepare(ctx context.Context) (err error) {
+	if r.layout, err = r.Layout(ctx); err != nil {
+		return err
+	}
+	for _, source := range r.layout.Sources() {
+		for p := source.Path; p != ""; {
+			p = parent(p)
+			r.leads[p] = true
+		}
+	}
+	return r.findPlaces(ctx)
 }
 
 // finish stores what the scan has found out besides the files. After an error or a
@@ -196,6 +230,11 @@ func (r *run) isPlace(folder string) bool {
 	return slices.ContainsFunc(r.places, func(p *place) bool { return p.Path == folder })
 }
 
+// isSource says whether a path is a folder of a collection itself.
+func (r *run) isSource(path string) bool {
+	return slices.ContainsFunc(r.layout.Sources(), func(s catalog.Source) bool { return s.Path == path })
+}
+
 // within says whether a path is a folder or inside it.
 func within(folder, p string) bool {
 	return folder == "" || p == folder || strings.HasPrefix(p, folder+"/")
@@ -233,7 +272,6 @@ func (r *run) findPlaces(ctx context.Context) error {
 	}
 	slices.SortFunc(r.places, func(a, b *place) int { return strings.Compare(a.Path, b.Path) })
 
-	var forget []string
 	for _, p := range r.places {
 		if before[p.Path] == p.Identity && !gone[p.Path] {
 			continue
@@ -244,7 +282,7 @@ func (r *run) findPlaces(ctx context.Context) error {
 		}
 		switch {
 		case ok && gone[p.Path]:
-			forget = append(forget, p.Path)
+			r.forget = append(r.forget, p.Path)
 		case ok:
 			p.remember = true
 		default:
@@ -263,13 +301,7 @@ func (r *run) findPlaces(ctx context.Context) error {
 			r.breakAll(p.Path)
 		}
 	}
-	// Such a folder is now an ordinary part of the mount around it.
-	for _, path := range forget {
-		if err := r.Catalog.SetScannedMount(ctx, path, ""); err != nil {
-			return err
-		}
-	}
-	r.places = slices.DeleteFunc(r.places, func(p *place) bool { return slices.Contains(forget, p.Path) })
+	r.places = slices.DeleteFunc(r.places, func(p *place) bool { return slices.Contains(r.forget, p.Path) })
 	return nil
 }
 
@@ -412,9 +444,9 @@ func find(entries []storage.Entry, name string) (storage.Entry, bool) {
 	return entries[i], true
 }
 
-// judgeSources finds the folders of collections that do not exist, and takes back
-// what is missing where nothing at all is left.
-func (r *run) judgeSources() {
+// judgeSources finds the folders of collections that do not exist, and the regions
+// of which nothing at all is left.
+func (r *run) judgeSources(ctx context.Context) error {
 	for _, source := range r.layout.Sources() {
 		path := source.Path
 		if r.visited[path] {
@@ -424,29 +456,51 @@ func (r *run) judgeSources() {
 		if region.broken {
 			continue // the reason is known
 		}
-		region.broken = true
-		r.problems.add(true, r.absolute(path), Missing, "There is no folder "+r.absolute(path)+" any more. Its files stay in the catalog as they were. "+
-			"If the folder was moved or deleted, remove it from its collection.")
-	}
-	for _, region := range r.allRegions() {
-		if region.place.dead {
-			region.missing = nil // what was listed before that may be wrong already
-		}
-		if region.files > 0 || len(region.missing) == 0 {
+		// Every folder above it that exists was read to the end, on the right mount.
+		if link := r.replacedAt(path); link != "" {
+			region.broken = true
+			r.problems.add(true, r.absolute(path), Missing, "There is no folder "+r.absolute(path)+" any more, because "+r.absolute(link)+" is a link or a file now, and links are not followed. "+
+				"Its files stay in the catalog as they were. Mount the folder to which the link points, or remove "+r.absolute(path)+" from its collection.")
 			continue
 		}
-		region.missing = nil
-		if region.broken {
-			continue // the files can be in the part that was not read, and that is reported
+		folder, err := r.Catalog.FindFolder(ctx, source.Collection, path)
+		if err != nil {
+			return err
 		}
-		region.broken = true
-		at := region.source.Path
-		if within(at, region.place.Path) {
-			at = region.place.Path
+		if folder.Files == 0 && source.Scan == 0 {
+			region.broken = true
+			r.problems.add(true, r.absolute(path), Missing, "There is no folder "+r.absolute(path)+", and no scan has ever seen it. If it was moved or deleted, remove it from its collection.")
+			continue
 		}
-		r.problems.add(true, r.absolute(at), Empty, r.absolute(at)+" has no files any more. This is what a share looks like that has lost its disk, so its files stay in the catalog as they were. "+
-			"If you have emptied it yourself, remove the folder from its collection.")
+		if err := r.missingIn(ctx, region.place, path, folder.ID, source.Collection); err != nil {
+			return err
+		}
+		region.absent = true
+		r.visited[path] = true // there is no more to see
 	}
+	for _, region := range r.allRegions() {
+		switch {
+		case region.place.dead:
+			region.missing = nil // what was listed before that may be wrong already
+		case region.files > 0 || len(region.missing) == 0:
+		case region.broken:
+			region.missing = nil // the files can be in the part that was not read, and that is reported
+		default:
+			region.emptied = true
+		}
+	}
+	return nil
+}
+
+// replacedAt returns the path of the link or file that is in the place of a folder or
+// of one above it, or "".
+func (r *run) replacedAt(path string) string {
+	for ; path != ""; path = parent(path) {
+		if r.replaced[path] {
+			return path
+		}
+	}
+	return ""
 }
 
 // explain puts into words why something cannot be read.
@@ -471,6 +525,10 @@ type problems struct {
 }
 
 func (p *problems) add(owned bool, shown string, reason Reason, message string) {
+	p.addProblem(owned, Problem{Path: shown, Reason: reason, Message: message})
+}
+
+func (p *problems) addProblem(owned bool, one Problem) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	list := &p.others
@@ -481,7 +539,7 @@ func (p *problems) add(owned bool, shown string, reason Reason, message string) 
 		p.more++
 		return
 	}
-	*list = append(*list, Problem{shown, reason, message})
+	*list = append(*list, one)
 }
 
 func (p *problems) list() ([]Problem, int) {

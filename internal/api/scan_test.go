@@ -57,7 +57,7 @@ func TestScan(t *testing.T) {
 	defer changes.Close()
 	c.want(200, `{"state":"idle","result":null,"started_at":null,"finished_at":null,"found":{"files":0,"bytes":0},"expected_files":null,`+
 		`"to_read":{"files":0,"bytes":0},"read":{"files":0,"bytes":0},"waits_for_job":null,`+
-		`"changes":{"new":0,"changed":0,"returned":0,"moved":0,"deleted":0},"problems":[],"more_problems":0,"unread":{"files":0,"bytes":0},"next_at":null}`,
+		`"changes":{"new":0,"changed":0,"returned":0,"moved":0,"deleted":0},"emptied":[],"problems":[],"more_problems":0,"unread":{"files":0,"bytes":0},"next_at":null}`,
 		"GET", scanURL, "")
 
 	c.call("POST", "/api/v1/collections", `{"name":"Games","kind":"archive"}`)
@@ -93,6 +93,62 @@ func TestScan(t *testing.T) {
 	c.caller = accesstest.Owner
 }
 
+// The folder is empty, and no tape has the file that was in it.
+func TestConfirmDeleted(t *testing.T) {
+	root := storageFolder(t)
+	c, bus := newStorageClient(t, root)
+	changes := bus.Subscribe()
+	defer changes.Close()
+	c.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Games","kind":"archive","folders":[{"path":%q}]}`, root+"/games"))
+	c.scanStatus(changes, "POST", scanURL, "", 202)
+	if err := os.Remove(root + "/games/doom.zip"); err != nil {
+		t.Fatal(err)
+	}
+	s := c.scanStatus(changes, "POST", scanURL, "", 202)
+	if len(s.Problems) != 1 || s.Problems[0].Deletion == nil {
+		t.Fatalf("the problems are %+v", s.Problems)
+	}
+	d := *s.Problems[0].Deletion
+	if one := (catalog.Amount{Files: 1, Bytes: 4}); d.Amount != one || d.NotOnTape != one || d.Version == "" {
+		t.Errorf("the question is about %+v", d)
+	}
+	const url = scanURL + "/confirm-deleted"
+	body := fmt.Sprintf(`{"path":%q,"version":%q}`, root+"/games", d.Version)
+
+	c.wantError(409, "conflict", "POST", url, fmt.Sprintf(`{"path":%q,"version":"9f3a"}`, root+"/games"))
+	c.wantError(409, "conflict", "POST", url, fmt.Sprintf(`{"path":%q,"version":%q}`, root+"/home", d.Version))
+	if details := c.wantError(400, "bad_request", "POST", url, fmt.Sprintf(`{"path":%q,"version":""}`, root+"/games")); details["field"] != "version" {
+		t.Errorf("the details are %v", details)
+	}
+	c.caller = withScope(access.Queue)
+	c.wantError(403, "forbidden_scope", "POST", url, body)
+	c.caller = accesstest.Owner
+
+	// A file is there again, and nobody has scanned since.
+	if err := os.WriteFile(root+"/games/doom.zip", []byte("doom"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c.wantError(409, "conflict", "POST", url, body)
+	if err := os.Remove(root + "/games/doom.zip"); err != nil {
+		t.Fatal(err)
+	}
+
+	c.caller = withScope(access.Manage)
+	s = c.scanStatus(changes, "POST", url, body, 202)
+	if *s.Result != scan.Complete || len(s.Problems) != 0 || s.Changes != (ScanChanges{Deleted: 1}) || len(s.Emptied) != 1 ||
+		s.Emptied[0] != (scan.Emptied{Path: root + "/games", Amount: d.Amount}) {
+		t.Errorf("the scan after that is %+v", s)
+	}
+	rec := c.call("GET", changesURL+"/files", "")
+	var page struct {
+		Items []ChangedFile `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || len(page.Items) != 1 || page.Items[0].Change != "deleted" || page.Items[0].TapeState != "never" {
+		t.Errorf("the changes are %s", rec.Body)
+	}
+	c.wantError(409, "conflict", "POST", url, body) // once is enough
+}
+
 // What an endpoint cannot show in a test with folders of this computer.
 func TestScanInJSON(t *testing.T) {
 	at := time.Date(2026, 12, 18, 3, 0, 0, 0, time.Local)
@@ -100,14 +156,19 @@ func TestScanInJSON(t *testing.T) {
 		State: scan.Reading, StartedAt: &at, WaitsForJob: 57, NextAt: &at, Unread: catalog.Amount{Files: 5, Bytes: 6},
 		Report: scan.Report{
 			Found: catalog.Amount{Files: 10, Bytes: 20}, Expected: 11, ToRead: catalog.Amount{Files: 3, Bytes: 4}, Read: catalog.Amount{Files: 1, Bytes: 2},
-			Changes:  catalog.Changes{New: 1, Changed: 2, Returned: 3, Moved: 4, Gone: 5, Unchanged: 6},
-			Problems: []scan.Problem{{Path: "/storage/games", Reason: scan.NotMounted, Message: "It is not there."}}, MoreProblems: 7,
+			Changes: catalog.Changes{New: 1, Changed: 2, Returned: 3, Moved: 4, Gone: 5, Unchanged: 6},
+			Emptied: []scan.Emptied{{Path: "/storage/films", Amount: catalog.Amount{Files: 8, Bytes: 9}}},
+			Problems: []scan.Problem{{Path: "/storage/games", Reason: scan.NotMounted, Message: "It is not there."}, {
+				Path: "/storage/retro", Reason: scan.Empty, Message: "It is empty.",
+				Deletion: &scan.Deletion{Amount: catalog.Amount{Files: 5, Bytes: 50}, NotOnTape: catalog.Amount{Files: 1, Bytes: 10}, Version: "9f3a"},
+			}}, MoreProblems: 7,
 		},
 	}))
 	want := fmt.Sprintf(`{"state":"reading","result":null,"started_at":%[1]q,"finished_at":null,"found":{"files":10,"bytes":20},"expected_files":11,`+
 		`"to_read":{"files":3,"bytes":4},"read":{"files":1,"bytes":2},"waits_for_job":57,`+
-		`"changes":{"new":1,"changed":2,"returned":3,"moved":4,"deleted":5},`+
-		`"problems":[{"path":"/storage/games","reason":"not_mounted","message":"It is not there."}],"more_problems":7,"unread":{"files":5,"bytes":6},"next_at":%[1]q}`,
+		`"changes":{"new":1,"changed":2,"returned":3,"moved":4,"deleted":5},"emptied":[{"path":"/storage/films","files":8,"bytes":9}],`+
+		`"problems":[{"path":"/storage/games","reason":"not_mounted","message":"It is not there.","deletion":null},`+
+		`{"path":"/storage/retro","reason":"empty","message":"It is empty.","deletion":{"files":5,"bytes":50,"not_on_tape":{"files":1,"bytes":10},"version":"9f3a"}}],"more_problems":7,"unread":{"files":5,"bytes":6},"next_at":%[1]q}`,
 		at.UTC().Format(time.RFC3339))
 	if err != nil || string(got) != want {
 		t.Errorf("got  %s, %v\nwant %s", got, err, want)

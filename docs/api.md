@@ -258,8 +258,10 @@ type ScanStatus struct {
     ExpectedFiles *int64         // what the scan before has found; null if nobody knows
     WaitsForJob   *int           // the job that has to end before the scan reads on
     Changes struct{ New, Changed, Returned, Moved, Deleted int }
-    Problems []ScanProblem; MoreProblems int // {path, reason, message}; at most 100
+    Emptied []struct{ Path string; Files int; Bytes int64 } // folders without a file, and nothing is wrong with that
+    Problems []ScanProblem; MoreProblems int // {path, reason, message, deletion}; at most 100
                                              // reason: unreachable|forbidden|missing|not_mounted|other_mount|empty|changed
+                                             // deletion: {files, bytes, not_on_tape: {files, bytes}, version} or null
     Unread Amount     // files in collections that nobody has read yet
     NextAt *time.Time // the next scan by itself; null if it is switched off
 }
@@ -362,6 +364,7 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | GET `/storage/tree?path=` | browse `/storage` | → `[]TreeNode` | R | SetupAddFolder |
 | GET `/scan`, POST `/scan` | scan status; start a scan | `{include_cloud}` → `202` `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
 | POST `/scan/cancel` | end the scan that runs | → `202` `ScanStatus` | Q | none yet |
+| POST `/scan/confirm-deleted` | the files of an empty folder were deleted on purpose | `{path, version}` → `202` `ScanStatus` | M | Problems · I deleted them |
 | GET `/setup/suggestions` | suggested collections | → `[]Suggestion` | R | SetupSources |
 | POST, DELETE `/setup/suggestions/{id}/accept` | accept, or undo | → `Collection` | A | SetupSources · Add, Undo |
 | GET, PUT `/storage/exclusions` | folders left out on purpose; PUT replaces the whole list | `{paths}` → `{paths}` | R / M | SetupSources, Collections · Leave out |
@@ -430,8 +433,11 @@ What `docs/product.md`, "Collections", does not say:
 
 - **`POST /scan`** during a scan starts nothing twice and returns the one that runs. If that one waits for a job (`waits_for_job`), the new one takes its place. With `include_cloud`, another scan follows one that runs without it. The answer to a wrong path, a share that is gone or a folder without permission is not an error of the request: `problems` has it.
 - **Progress.** `found` grows while the state is `walking`, and `expected_files` is what the scan before has found, so "about 80%" is possible from the second scan on. `to_read` is exact as soon as the state is `reading`.
+- **`emptied`** has the folders whose last files count as deleted since this scan, because tapes have all of them or because the user has confirmed it. The files are in `changes.deleted` too. The next scan does not repeat it.
+- **`deletion`** of a problem is there if no file is left in a folder and tapes do not have all of them, with the reason `empty`, or `missing` if the folder itself is gone. Nothing counts as deleted then. `POST /scan` looks again. `POST /scan/confirm-deleted` with the `path` of the problem and the `version` of its `deletion` says that the files were deleted on purpose. It begins a scan, which marks them if everything is still the same. Afterwards `GET /changes/files` has them with the `tape_state` `never` or `older_version`, or `lost`.
+- **A confirmation that comes too late** is refused with `409 conflict`, and no scan begins: there is a file again, something else is mounted, another tape has a file or one was lost, or the last scan has no such problem. While a scan runs, it is `409 conflict` as well, and `503 source_unreachable` if the share does not answer. If something changes after the answer, the scan marks nothing and has the problem again, with a new `version`. An answer is not kept: after a scan that was cancelled or interrupted, send it again.
 - **`changes.moved`** counts files with a new path. They are also in `new` or `returned`, because the new path is.
-- **`result`.** With `incomplete`, everything that could be judged is recorded, and the rest of the catalog stays as it was. After `cancelled`, no file counts as deleted. A scan that the server has interrupted is repeated when it starts again, but only once.
+- **`result`.** With `incomplete`, everything that could be judged is recorded, and the rest of the catalog stays as it was. After `cancelled`, no file counts as deleted, except those that were marked in the last moment before it. A scan that the server has interrupted is repeated when it starts again, but only once.
 
 ### Items, files, search
 

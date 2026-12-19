@@ -71,6 +71,7 @@ var accepted = exceptions{
 		"POST /api/v1/storage/mounts/check": "the storage step of the setup is not built yet",
 		"POST /api/v1/scan":                 noScans,
 		"POST /api/v1/scan/cancel":          noScans,
+		"POST /api/v1/scan/confirm-deleted": "the card on the page Problems is not built yet",
 
 		"PATCH /api/v1/collections/{id}":                noCollections,
 		"DELETE /api/v1/collections/{id}":               noCollections,

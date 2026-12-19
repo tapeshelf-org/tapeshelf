@@ -419,13 +419,24 @@ A scan compares the files in `/storage` with the catalog. It runs every night at
 
 - **What it looks at:** names, sizes and times. A file that has the known size and time is not opened. A file with the known size and another time is read, so that one that was only touched does not need a tape again.
 - **Moved files:** a new file that is as large as a missing one is read. If the contents are the same, the file was moved, and nothing of it is written again. If several files have the same content, the same name and the same renamed folder decide.
-- **Deleted files** stay in the catalog and are marked. A file counts as deleted only when its folder could be read, and never on a share that is not mounted, does not answer, has changed during the scan, or has become empty. Then the scan ends as "incomplete" and says where the problem is.
-- **A folder of a collection that is really empty** therefore stays a problem until the user removes it from its collection. Removing it marks nothing as deleted: what is on tape stays in the catalog as "left".
+- **Deleted files** stay in the catalog and are marked. A file counts as deleted only when its folder could be read, and never on a share that is not mounted, does not answer, or has changed during the scan. Then the scan ends as "incomplete" and says where the problem is.
+- **An emptied folder** is not a problem if everything in it is on tape. The owner archives the films of a year, deletes them from the NAS and begins a new year. If no file is left of what a folder of a collection has on a mount, the catalog decides:
+
+  | What tapes have | What happens |
+  | --- | --- |
+  | every file as it was at last, on a copy that counts and was read back | the files count as deleted, and the scan says how many there were and in which folder |
+  | not every file | a problem, and nothing counts as deleted. It says how many files and bytes are on no tape. The user scans again when the files are back, or confirms that they were deleted |
+
+  - The same goes for a folder of a collection that does not exist any more, if the folder above it could be read on the same mount as before. If a link is in its place, it stays a problem. So does a folder that was gone before any scan saw it.
+  - The folder stays in its collection, so new files in it are found. Removing it from the collection marks nothing as deleted: what is on tape stays in the catalog as "left".
+  - Files that were moved are found first, also in another folder or another collection. Only the others are counted. A duplicate that was there before is not a copy on a tape, so such a file is asked about.
+  - The confirmation is for exactly the files that the user has seen, and for what was on tape of them. If there is a file again, a tape was lost or the share is gone, it is refused. Otherwise it begins a scan, which looks once more and marks them.
+- **A share that has lost its disk looks like an emptied folder.** If everything is on tape, its files count as deleted until it is back, after a day or a month. Then they count as present again, and nothing is read or written twice. A snapshot that is taken in between does not have them, the ones before it still do, and the one after it has them again without writing them. tapeshelf never deletes a copy because a file is gone from the NAS.
 - **Another share at the same place** is accepted if at least half of the known files are there, for example when a server has a new name.
 - **New files are read in the background** after the scan, so that they can be recognised when they are moved. One file at a time is read from each disk or server, and none while a job uses files of the user.
 - **Cloud mounts** outside of the collections are not even listed, unless the user asks for it. Inside a collection, their files are listed but not read in the background, because that costs time and sometimes money.
 - **Folders in no collection:** only their totals are stored, down to three levels below `/storage`, by age, size and kind of file.
-- **What it cannot see:** a file that was changed without another size or time. A disk that is missing in a pool such as mergerfs looks like deleted files, if others of the same folder are still there; they count as back when the disk is back.
+- **What it cannot see:** a file that was changed without another size or time. A disk that is missing in a pool such as mergerfs looks like deleted files, if others of the same folder are still there; they count as back when the disk is back. The same goes for an empty share into which something writes a file before the next scan. Nobody is asked then, but "What changed" counts the files that no tape has on their own.
 
 ### What changed
 
@@ -452,12 +463,14 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 | moved before it was ever written | moved at the old path, new at the new one |
 | moved and changed between two scans | deleted at the old path, new at the new one. Nobody can know that it is the same |
 | moved twice | two moves, each with the path to which it went |
+| moved to a folder of another collection | moved in the old collection, new in the other one, because each has its own tapes |
 | deleted, then back with the same content | not at all, or new if no tape has it |
 | deleted, then back with another content | changed, or new if no tape had it |
 | in a folder that was taken out of its collection | not at all. It counts as "not in a collection", if the folder belongs to nobody else |
 
-- **Scans that did not see everything.** Files on a share that did not answer, or in a folder that is suddenly empty, are not deleted; they stay as they were, and the scan has a problem that says so. Each collection has the time at which all its folders were seen the last time. If it is older than the last scan, the page says so and leads to the problems. What a cancelled or interrupted scan has recorded counts.
+- **Scans that did not see everything.** Files on a share that did not answer, or in a folder that is suddenly empty although not all of it is on tape, are not deleted; they stay as they were, and the scan has a problem that says so. Each collection has the time at which all its folders were seen the last time. If it is older than the last scan, the page says so and leads to the problems. What a cancelled or interrupted scan has recorded counts.
 - **What is not known about folders in no collection:** which files are new there. The number for a cloud mount is missing until a scan has listed it, and for a share that did not answer it is an old one, with its date. Folders more than three levels below `/storage` count for the one above. If a part of such a folder is left out on purpose, its files are still in the number.
+- **After the user has confirmed** that the files of an empty folder were deleted, they are in the list like all others. Those that no tape has are "never written", or "an older version" if a tape has one before the last.
 - A collection that is stopped still has its line. Its files are in the sums, although nobody is going to write them.
 
 ### Drive test

@@ -25,10 +25,18 @@
 //   - where something else is mounted than when the files were last seen, unless it
 //     has at least half of them. A share that is not mounted leaves an ordinary
 //     folder behind, which can be empty or have files of its own;
-//   - if no file at all is left of what a folder of a collection has on a mount. That
-//     is what a share looks like whose server has lost its disk.
+//   - if no file at all is left of what a folder of a collection has on a mount, and a
+//     tape lacks one of them. That is what a share looks like whose server has lost its
+//     disk.
 //
-// In these cases the scan reports a Problem, and the files stay as they are.
+// In these cases the scan reports a Problem, and the files stay as they are. If nothing
+// is left and tapes have all of it, the user has emptied the folder after archiving it.
+// That is no problem, and if it was the disk after all, it does no harm: the files come
+// back as they were, and nothing is written twice. The same goes for a folder that does
+// not exist any more, if the one above it was read. If tapes lack something, the user
+// can still say that the files were deleted, see Scanner.ConfirmDeleted.
+//
+// What was moved is found first. So only files that are nowhere else are asked about.
 //
 // # What uses the disk
 //
@@ -46,7 +54,7 @@
 // # Memory
 //
 // Nothing is kept for a file that has not changed. A scan holds the entries of one
-// folder for each disk, about 80 bytes and the name for each, and 8 to 16 bytes for
+// folder for each disk, about 80 bytes and the name for each, and 8 to 24 bytes for
 // each file that is missing or that was only touched.
 package scan
 
@@ -116,6 +124,8 @@ type Scanner struct {
 type Options struct {
 	// IncludeCloud also lists the cloud mounts that are in no collection.
 	IncludeCloud bool
+
+	confirmed []string // the versions of a Deletion, see ConfirmDeleted
 }
 
 // State says what the scanner does.
@@ -170,6 +180,9 @@ type Report struct {
 	ToRead  catalog.Amount  `json:"to_read"`
 	Read    catalog.Amount  `json:"read"`
 	Changes catalog.Changes `json:"changes"`
+	// Emptied are the folders of which no file is left, and nothing is wrong with that.
+	// Their files are in Changes.Gone, in so far as this scan has found it out.
+	Emptied []Emptied `json:"emptied"`
 	// Problems are the first hundred, those of collections first.
 	Problems     []Problem `json:"problems"`
 	MoreProblems int       `json:"more_problems"`
@@ -181,6 +194,9 @@ type Problem struct {
 	Path    string `json:"path"` // absolute
 	Reason  Reason `json:"reason"`
 	Message string `json:"message"`
+	// Deletion is there if the user can say that the files were deleted on purpose. See
+	// ConfirmDeleted.
+	Deletion *Deletion `json:"deletion"`
 }
 
 // Reason says what is wrong.
@@ -189,10 +205,10 @@ type Reason string
 const (
 	Unreachable Reason = "unreachable" // it does not answer or cannot be read
 	Forbidden   Reason = "forbidden"
-	Missing     Reason = "missing"     // a folder of a collection does not exist
+	Missing     Reason = "missing"     // there is no folder of a collection
 	NotMounted  Reason = "not_mounted" // a share is not there
 	OtherMount  Reason = "other_mount"
-	Empty       Reason = "empty"
+	Empty       Reason = "empty"   // it has lost all files, and not all are on tape
 	Changed     Reason = "changed" // it changed during the scan
 )
 
@@ -221,7 +237,7 @@ func (s *Scanner) Start(ctx context.Context, o Options) (Status, error) {
 		s.begin(o)
 		s.notify()
 	case s.status.WaitsForJob != 0:
-		s.next = &Options{IncludeCloud: o.IncludeCloud || s.options.IncludeCloud}
+		s.next = &Options{IncludeCloud: o.IncludeCloud || s.options.IncludeCloud, confirmed: s.options.confirmed}
 		s.end(errSuperseded)
 	case o.IncludeCloud && !s.options.IncludeCloud:
 		s.next = &o
@@ -446,6 +462,7 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	report.Result = result
 	if r != nil {
 		report.Problems, report.MoreProblems = r.problems.list()
+		report.Emptied = r.emptied
 		if err := r.finish(ctx, finished, report); err != nil && ctx.Err() == nil {
 			s.Log.ErrorContext(ctx, "cannot record the end of the scan", "err", err)
 			report.Result = Failed
@@ -457,6 +474,9 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	}
 	for _, p := range report.Problems {
 		s.Log.WarnContext(ctx, "the scan has a problem", "path", p.Path, "reason", p.Reason)
+	}
+	for _, e := range report.Emptied {
+		s.Log.InfoContext(ctx, "no file is left in a folder, and they count as deleted", "path", e.Path, "files", e.Files)
 	}
 	s.Log.InfoContext(ctx, "the scan has ended", "result", report.Result, "files", report.Found.Files, "took", finished.Sub(started).Round(time.Millisecond),
 		"new", report.Changes.New, "changed", report.Changes.Changed, "moved", report.Changes.Moved, "gone", report.Changes.Gone, "read", report.Read.Files)

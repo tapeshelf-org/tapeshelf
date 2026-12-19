@@ -704,6 +704,7 @@ for i, m := range p.Results(r) {
 - **What changed** is `Collections.Changes` and `Collections.ChangedFiles`. `docs/product.md`, "What changed", says what counts: what no tape has, and what moved or went since a tape of the collection was written. Every file that is gone is in `files_gone`, an index by scan, and triggers keep `gone_totals`. So both the sums and the pages are quick, however many files there are. A job that writes files of the NAS must call `library.Tx.Written`, or the count begins too early.
 - **Folders outside of collections** have no files in the catalog. `catalog.FolderStats` has their totals by age, size and extension, down to the third level. Suggestions are made from that.
 - **The hash of a new file** can be missing for a while (`File.SHA256` is nil), and on a cloud mount for good. Whoever reads the file anyway records its hash: `RecordWritten` does.
+- **A folder without any file** is judged in `internal/scan/emptied.go`, and only there. `catalog.Waiting` says what no tape has; it is the same condition as in the totals.
 - **The disk belongs to jobs.** The scanner asks `App.JobWithFiles` every two seconds, so a job need not tell it anything.
 - **Never record what a long walk has found without `Batch.Belongs`.** The user can change the folders of a collection meanwhile. It also gives new files their items.
 

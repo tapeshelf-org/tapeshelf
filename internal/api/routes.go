@@ -11,6 +11,7 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/scan", scope: access.Read, do: a.getScan},
 		{on: "POST /api/v1/scan", scope: access.Queue, do: a.startScan},
 		{on: "POST /api/v1/scan/cancel", scope: access.Queue, do: a.cancelScan},
+		{on: "POST /api/v1/scan/confirm-deleted", scope: access.Manage, do: a.confirmDeleted},
 		{on: "GET /api/v1/storage/exclusions", scope: access.Read, do: a.getExclusions},
 		{on: "PUT /api/v1/storage/exclusions", scope: access.Manage, do: a.setExclusions},
 		{on: "POST /api/v1/drives/{id}/test", scope: access.Admin, do: a.testDrive},

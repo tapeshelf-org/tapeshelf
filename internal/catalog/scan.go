@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -21,7 +22,7 @@ type Found struct {
 	// folder above it. With "", the file gets one from Batch.Belongs if it needs one.
 	Item string
 	// MovedFrom is the File that was at another path until now, or 0. Both must
-	// have the same known hash.
+	// have the same known hash. It can be in another collection.
 	MovedFrom int64
 }
 
@@ -237,13 +238,20 @@ func sameVersion(a, b gen.File) bool {
 
 func (s *scanWriter) moved(from, to, content int64) error {
 	old, err := s.q.GetFile(s.ctx, from)
-	if s.batch.Belongs != nil && (errors.Is(err, sql.ErrNoRows) || err == nil && (old.File.Nas != 0 || value(old.File.ContentID) != content)) {
+	if s.batch.Belongs != nil && (errors.Is(err, sql.ErrNoRows) || err == nil && old.File.Nas != 0) {
 		return nil // the collection was changed meanwhile, or a job was faster
 	}
 	if err != nil {
 		return unlessMissing(err, errNoSuchFile.Message)
 	}
-	if from == to || content == 0 || value(old.File.ContentID) != content {
+	same, err := s.sameBytes(value(old.File.ContentID), content)
+	if err != nil {
+		return err
+	}
+	if !same && s.batch.Belongs != nil {
+		return nil // as above
+	}
+	if from == to || !same {
 		return fmt.Errorf("it was not moved from file %d: the hashes differ or are not known", from)
 	}
 	if old.File.Nas == 2 && value(old.File.MovedTo) == to {
@@ -252,6 +260,15 @@ func (s *scanWriter) moved(from, to, content int64) error {
 	old.File.Nas, old.File.MovedTo, old.File.ScanID = 2, &to, s.batch.Scan
 	s.changes.Moved++
 	return setFile(s.ctx, s.q, old.File)
+}
+
+// sameBytes compares two contents, which are never the same one in two collections.
+func (s *scanWriter) sameBytes(a, b int64) (bool, error) {
+	if a == b || a == 0 || b == 0 {
+		return a == b && a != 0, nil
+	}
+	rows, err := s.q.ListContents(s.ctx, []int64{a, b})
+	return err == nil && len(rows) == 2 && bytes.Equal(rows[0].Content.Sha256, rows[1].Content.Sha256), err
 }
 
 func (s *scanWriter) gone(id int64) error {
