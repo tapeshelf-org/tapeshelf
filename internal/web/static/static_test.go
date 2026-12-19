@@ -1,9 +1,13 @@
 package static
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path"
 	"regexp"
 	"strings"
@@ -28,6 +32,7 @@ func TestServe(t *testing.T) {
 		mime, cacheHeader string
 	}{
 		{Version, "app.css", http.StatusOK, "text/css; charset=utf-8", forever},
+		{Version, "app.js", http.StatusOK, "text/javascript; charset=utf-8", forever},
 		{Version, "favicon.svg", http.StatusOK, "image/svg+xml", forever},
 		{Version, "fonts/InterVariable.woff2", http.StatusOK, "font/woff2", forever},
 		{"older", "app.css", http.StatusOK, "text/css; charset=utf-8", "no-store"},
@@ -96,6 +101,41 @@ func TestStyleSheetReferences(t *testing.T) {
 		}
 		if strings.Contains(css, "@import") {
 			t.Errorf("%s uses @import; add a <link> to the shell", sheet)
+		}
+	}
+}
+
+// TestVendoredScripts checks without npm what the step "vendored scripts" of
+// `make lint` compares byte by byte.
+func TestVendoredScripts(t *testing.T) {
+	pinned, err := os.ReadFile("../../../tools/htmx/package.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var packages struct{ Dependencies map[string]string }
+	if err := json.Unmarshal(pinned, &packages); err != nil {
+		t.Fatal(err)
+	}
+	for script, version := range map[string]string{
+		"htmax.min.js":    `version="` + packages.Dependencies["htmx.org"] + `"`,
+		"sortable.min.js": `/*! Sortable ` + packages.Dependencies["sortablejs"] + ` `,
+	} {
+		if !strings.Contains(read(t, script), version) {
+			t.Errorf("%s does not contain %q, the version in tools/htmx/package.json", script, version)
+		}
+	}
+
+	list, err := os.ReadFile("../../../docs/dependencies.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scripts, err := fs.Glob(files, "*.min.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, script := range scripts {
+		if sum := sha256.Sum256([]byte(read(t, script))); !strings.Contains(string(list), hex.EncodeToString(sum[:])) {
+			t.Errorf("docs/dependencies.md does not have the SHA-256 of %s, which is %x", script, sum)
 		}
 	}
 }

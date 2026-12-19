@@ -1,10 +1,8 @@
-<form hx-post="/jobs/order" hx-target="#jobs-queue" hx-trigger="end" hx-swap="outerHTML">
-  <ol class="rows" aria-label="Queue" data-sortable>
-    <li>
-      <input type="hidden" name="item" value="57">
-      &#32;
-      <span class="sortable-handle" aria-hidden="true">⋮⋮</span>
-      PS5
-    </li>
-  </ol>
-</form>
+<ol class="rows" aria-label="Order" data-sortable hx-action="/plan" hx-method="put" hx-trigger="end" hx-target="#setup-plan" hx-swap="outerMorph">
+  <li id="setup-plan-57">
+    <input type="hidden" name="item" value="57">
+    &#32;
+    <span class="sortable-handle" aria-hidden="true">⋮⋮</span>
+    PS5
+  </li>
+</ol>

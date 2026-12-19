@@ -50,7 +50,7 @@ func run(ctx context.Context, root string, args []string, out io.Writer) int {
 		fmt.Fprint(out, usage)
 		flags.PrintDefaults()
 	}
-	requireNPM := flags.Bool("require-npm", false, "fail instead of skipping the htmx check when npm or Python is missing")
+	requireNPM := flags.Bool("require-npm", false, "fail instead of skipping the checks of htmx when npm or Python is missing")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -61,6 +61,7 @@ func run(ctx context.Context, root string, args []string, out io.Writer) int {
 		{"go vet", vet},
 		{"staticcheck", staticcheck},
 		{"htmx upgrade check", htmxCheck(*requireNPM)},
+		{"vendored scripts", vendoredCheck(*requireNPM)},
 	}
 	own := []step{{"rules", checkRules}}
 	switch strings.Join(flags.Args(), " ") {

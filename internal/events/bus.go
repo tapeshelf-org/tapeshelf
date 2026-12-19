@@ -73,6 +73,14 @@ func (b *Bus) Publish(e Event) {
 	}
 }
 
+// LastID returns the id of the newest event. A page reads it before it loads a
+// state, so that its stream can continue from there with SubscribeAfter.
+func (b *Bus) LastID() uint64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.last
+}
+
 // Subscribe returns a subscription to all events from now on. To show a state
 // and keep it current, subscribe first and load the state afterwards.
 func (b *Bus) Subscribe() *Subscription {

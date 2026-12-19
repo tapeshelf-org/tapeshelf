@@ -10,7 +10,7 @@ Library facts were checked on the web on 2026-12-18. Items marked *to verify* we
 | --- | --- | --- |
 | Language | Go 1.26+ | BSD-3 |
 | HTTP | stdlib `net/http` (`ServeMux`), no framework | — |
-| UI | [templ](https://github.com/a-h/templ), htmx 4.0 with the `hx-sse` extension (one vendored `htmax.min.js`), SortableJS for drag reorder | templ MIT, v0.3.1118, pinned in `tools/templ`; SortableJS *to verify* |
+| UI | [templ](https://github.com/a-h/templ), htmx 4.0 with the `hx-sse` extension (one vendored `htmax.min.js`), SortableJS for drag reorder | templ MIT, v0.3.1118, pinned in `tools/templ`; htmx 0BSD, 4.0.2; SortableJS MIT, 1.15.7; see [dependencies.md](dependencies.md) |
 | Database | SQLite in WAL mode via [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) (pure Go, no cgo) | BSD-3, v1.64.0 |
 | Data access | [sqlc](https://github.com/sqlc-dev/sqlc) typed queries, plain SQL migrations | MIT, v1.31.1, pinned in `tools/sqlc` |
 | Jobs | own `jobs` and `job_steps` tables, one worker per drive | no library |
@@ -135,7 +135,7 @@ internal/
       devdrive/                # /dev/drive, only when TAPESHELF_DEV=1
         # each: handler.go vm.go page.templ fragments.templ handler_test.go
     devcatalogue/              # /dev/ui, only when TAPESHELF_DEV=1
-    static/                    # tokens.css app.css fonts/ htmax.min.js sortable.js photogrid.js
+    static/                    # tokens.css app.css fonts/ app.js htmax.min.js sortable.min.js photogrid.js
   api/                         # /api/v1 handlers, openapi.yaml
   access/                      # who may do what: proxy header, tokens, scopes
   token/                       # the API tokens
@@ -154,7 +154,7 @@ Ten `pages/` packages cover the 35 screens; a screen is a file, not a package. `
 
 ## Templates and UI
 
-Templates have four layers, each importing only the one below. A template receives a ready view model and neither computes nor formats. The snippets are written from memory of templ and htmx 4 syntax and were not compiled.
+Templates have four layers, each importing only the one below. A template receives a ready view model and neither computes nor formats. The snippets show the idea and were not compiled; `/dev/ui` and "htmx" in `AGENTS.md` have what runs.
 
 1. **Shell** (`layout`): sidebar, job badge, the single SSE connection.
 2. **Page** (`pages/x/page.templ`): one per screen, composes sections.
@@ -201,14 +201,14 @@ templ RunningCard(vm RunningVM) {
 			@ui.H2(vm.Title, vm.Sub)
 			@ui.Bar(vm.Pct, vm.Title)
 			<p class="muted">{ vm.Progress }</p>
-			@ui.ActionBtn(ui.Action{Label: copy.PauseAfterFile, Post: vm.PauseURL, Target: "#jobs-running-card"})
+			@ui.ActionBtn(ui.Action{Label: copy.PauseAfterFile, URL: vm.PauseURL, Target: "#jobs-running-card"})
 		}
 	</section>
 }
 
 // sse/: the same component wrapped in <hx-partial>, sent as an unnamed message
 templ Partial(target string, c templ.Component) {
-	<hx-partial hx-target={ target } hx-swap="outerHTML">
+	<hx-partial hx-target={ target } hx-swap="outerMorph">
 		@c
 	</hx-partial>
 }
@@ -234,7 +234,9 @@ func toRunningVM(s app.JobStatus) RunningVM {
 }
 ```
 
-The shell opens one connection: `<body hx-sse:connect="/events" hx-swap="none">`. The `sse/` package listens to events, calls the same `toRunningVM` and `RunningCard`, and sends the result inside `<hx-partial hx-target="#jobs-running-card">`. First page load, button response and live stream share one render path. To verify in the prototype: the htmx 4 docs only show `hx-target` on `<hx-partial>`, so `hx-swap` support must be confirmed (fallback: `hx-swap-oob` on the fragment root).
+The shell opens one connection: `<body hx-sse:connect="/events" hx-swap="none">`. The `sse/` package listens to events, calls the same `toRunningVM` and `RunningCard`, and sends the result inside `<hx-partial hx-target="#jobs-running-card">`. First page load, button response and live stream share one render path. Verified with htmx 4.0.2 in a browser: `<hx-partial>` accepts `hx-swap`, also `outerHTML`. Fragments are swapped with `outerMorph` and not `outerHTML`, so that an update does not take away the focus, typed text or the scroll position.
+
+After a lost connection htmx connects again with `Last-Event-ID`, and the bus sends what the page has missed. If it cannot, as after a restart, the stream sends `event: stale`, and the page loads itself again and morphs into the answer. "The event stream" in `AGENTS.md` has the rules.
 
 ## Rules that keep it tidy
 
@@ -244,13 +246,13 @@ Every rule here can be checked automatically or by grep; together they keep 35 s
 - **Templates only lay out.** No SQL, no `app` calls, no arithmetic beyond `if` and `range`, no `format.*`. Missing a value → add a field to the view model.
 - **One name in four places.** `jobs-running-card` is the element id, the `<hx-partial>` target in the SSE stream, the templ component `jobs.RunningCard`, and the endpoint `GET /jobs/frag/running-card`.
 - **Routes.** Pages: `GET /jobs`. Fragments: `GET /<area>/frag/<name>`. Actions: `POST /<area>/<id>/<verb>`, returning the fragment they changed. API twin: `POST /api/v1/<area>/<id>/<verb>`. The UI HTML stream is `GET /events`; the JSON stream for scripts is `GET /api/v1/events`. All in `routes.go`, with typed URL builders so templates never concatenate paths.
-- **`hx-*` attributes** appear only in `ui` helpers (`ActionBtn`, `LazySection`, `SortableList`) and on fragment roots. In htmx 4 nothing is inherited without `:inherited`; only the shell uses inheritance, pages never do.
+- **`hx-*` attributes** appear only in `ui` helpers (`ActionBtn`, `LazySection`, `SortableList`) and on fragment roots. In htmx 4 nothing is inherited without `:inherited`, which we do not use.
 - **Errors are fragments too.** htmx 4 swaps 4xx and 5xx responses, so an action handler returns a fragment with the message in the same place, never a bare error page.
-- **One SSE connection, in the shell.** Unnamed messages carry `<hx-partial>`; named events (`event:`) are only for `hx-trigger="… from:body"` and small scripts.
+- **One SSE connection, in the shell.** Unnamed messages carry `<hx-partial>`; named events (`event:`) are only for `hx-trigger="… from:body"` and small scripts; the only one so far is `stale`.
 - **CSS: tokens plus one hand-written file, no Tailwind.** Tailwind would bring back npm, and utility strings are exactly the per-screen drift to avoid. The dozen colours from the mockups become custom properties in `tokens.css` (`--bg`, `--panel`, `--line`, `--accent`, `--archive`, `--snapshot`, `--photos`); `app.css` has one block per primitive plus a few layout classes (`.row`, `.stack`, `.two`). Target: a few hundred lines, zero `style=`.
 - **HTML and JSON share `app`.** Every button calls one `app` method, and the API handler calls the same one. A test walks `routes.go` and fails if an action has no API twin.
 - **Wording lives in `web/copy`.** Constants and small functions (`copy.JobTitle`, `copy.TapeNeeded`) used by pages, notifications and the README written to tape. A later translation is then one package.
-- **Minimal client state.** Selection, drag order and the photo grid are three small JS files; everything else is a server round trip.
+- **Minimal client state.** Our own JavaScript is in `app.js`, without a build step: the notice of a lost connection, double clicks, dragging, and later selection. Only the photo grid gets a file of its own. Everything else is a server round trip, and no attribute of htmx that needs `eval` is used.
 
 ## Guardrails for AI agents
 
@@ -261,7 +263,7 @@ Agents produce consistent code when they have one example to copy and a CI that 
 1. The package map and allowed import directions.
 2. The "add a screen" recipe: view model → templ → handler → route → golden test.
 3. The primitive list, and the rule that a new primitive is its own change with a catalogue entry.
-4. The naming conventions above and a short htmx 4 cheat sheet (`:inherited`, `hx-sse:connect`, `<hx-partial>`, new event names), because agents default to 2.x syntax.
+4. The naming conventions above and a short htmx 4 cheat sheet (`outerMorph`, `hx-sse:connect`, `<hx-partial>`, new event names), because agents default to 2.x syntax.
 5. Commands: `make gen` (templ and sqlc), `make test`, `make lint`.
 6. The forbidden list (below).
 
@@ -279,7 +281,8 @@ Agents produce consistent code when they have one example to copy and a CI that 
 - `store/gen` is imported under `web/`;
 - `format` is imported from a `.templ`;
 - two fragments share a name;
-- the `upgrade-check` of htmx 4 finds htmx 2 syntax.
+- the `upgrade-check` of htmx 4 finds htmx 2 syntax;
+- `htmax.min.js` or `sortable.min.js` differs from the pinned npm package.
 
 The direction `web → app → domains → store` is enforced by a rule in `tools/lint`. "Lint rules" in `AGENTS.md` lists all rules.
 

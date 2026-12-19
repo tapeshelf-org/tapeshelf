@@ -9,7 +9,6 @@ templ Shell(busy bool) {
 			sse-swap="jobs"
 			hx-trigger="htmx:afterSwap from:body"
 		></div>
-		<p hx-on:htmx:beforeRequest="start()" hx-on::afterRequest="stop()"></p>
 		{ children... }
 	</body>
 }

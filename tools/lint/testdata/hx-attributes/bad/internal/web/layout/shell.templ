@@ -1,0 +1,7 @@
+package layout
+
+templ Shell() {
+	<body hx-sse:connect="/events" hx-on:click="start()">
+		<div hx-get="/x" hx-trigger="load, click[ctrlKey]" hx-vals="js:{a: 1}"></div>
+	</body>
+}

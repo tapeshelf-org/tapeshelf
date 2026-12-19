@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -149,6 +148,17 @@ func isSSEConnection(key string) bool {
 	return strings.HasPrefix(strings.TrimPrefix(key, "data-"), "hx-sse:connect")
 }
 
+// triggerFilter finds the condition in hx-trigger="click[ctrlKey]".
+var triggerFilter = regexp.MustCompile(`(?:^|,)\s*[\w:.-]+\[`)
+
+// needsEval reports whether htmx runs an attribute as JavaScript.
+func needsEval(key, value string) bool {
+	key, value = strings.TrimPrefix(key, "data-"), strings.TrimSpace(value)
+	return strings.HasPrefix(key, "hx-on") ||
+		strings.HasPrefix(key, "hx-trigger") && triggerFilter.MatchString(value) ||
+		strings.HasPrefix(value, "js:") || strings.HasPrefix(value, "javascript:")
+}
+
 const (
 	hxHelpers = "internal/web/ui/hx.templ"
 	shell     = "internal/web/layout"
@@ -160,6 +170,10 @@ func checkHXAttributes(t *tree, report reporter) {
 			isFragment := e.root && slices.ContainsFunc(e.attributes, func(a attribute) bool { return a.key == "id" })
 			allowed := isFragment || e.tag == "hx-partial" || tmpl.path == hxHelpers || under(tmpl.path, shell)
 			for _, a := range e.attributes {
+				if isHX(a.key) && needsEval(a.key, a.value) {
+					report(tmpl.path, a.line, "%s makes htmx compile JavaScript from a string, which a content security policy forbids. "+
+						"Write an event listener in internal/web/static/app.js.", a.name)
+				}
 				switch {
 				case isSSEConnection(a.key) && !under(tmpl.path, shell):
 					report(tmpl.path, a.line, "a page has one SSE connection, which is in the shell (%s). "+
@@ -184,17 +198,15 @@ func checkHXAttributes(t *tree, report reporter) {
 	}
 }
 
-var (
-	// htmx 4 has names such as htmx:after:viewTransition, so only the first part
-	// tells the versions apart.
-	htmx2Event   = regexp.MustCompile(`htmx:[a-z]+[A-Z]\w*`)
-	htmx2OnEvent = regexp.MustCompile(`^(?:data-)?hx-on::[a-z]+[A-Z]\w*`)
-)
+// htmx 4 has names such as htmx:after:viewTransition, so only the first part
+// tells the versions apart.
+var htmx2Event = regexp.MustCompile(`htmx:[a-z]+[A-Z]\w*`)
 
 var htmx2Attributes = map[string]string{
 	"sse-swap":    "Updates arrive as <hx-partial> without it.",
 	"sse-connect": "The shell connects with hx-sse:connect.",
-	"hx-disable":  "Its new name is hx-ignore.",
+	"hx-disable": "There it turns htmx off, which is hx-ignore now. In htmx 4 it disables elements during a request, " +
+		"which takes the focus from the button; hx-sync=\"drop\" already ignores a second click.",
 }
 
 func checkHTMX2(t *tree, report reporter) {
@@ -208,9 +220,6 @@ func checkHTMX2(t *tree, report reporter) {
 					report(tmpl.path, a.line, "%s is htmx 2 syntax. %s", a.key, instead)
 				}
 				for _, name := range htmx2Event.FindAllString(a.value, -1) {
-					event(tmpl.path, a.line, name)
-				}
-				if name := cmp.Or(htmx2Event.FindString(a.name), htmx2OnEvent.FindString(a.name)); name != "" {
 					event(tmpl.path, a.line, name)
 				}
 			}

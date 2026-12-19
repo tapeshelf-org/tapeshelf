@@ -83,6 +83,9 @@ func TestReplay(t *testing.T) {
 	start := b.last // event n has the id start+n
 	publish(b, 1, published)
 
+	if got := b.LastID(); got != start+published {
+		t.Errorf("LastID = %d, want %d", got, start+published)
+	}
 	for _, tt := range []struct {
 		name     string
 		after    uint64

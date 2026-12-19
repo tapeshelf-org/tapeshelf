@@ -26,6 +26,14 @@ func Setup() string { return "/setup" }
 // DevUI is the component catalogue. The route exists only with TAPESHELF_DEV=1.
 func DevUI() string { return "/dev/ui" }
 
+// The demo on that page. DevUIAction is something that the entry id can do.
+
+func DevUIEvents() string                { return DevUI() + "/events" }
+func DevUIFragment(name string) string   { return DevUI() + "/frag/" + url.PathEscape(name) }
+func DevUIQueue() string                 { return DevUI() + "/queue" }
+func DevUIEntry(id string) string        { return DevUI() + "/" + url.PathEscape(id) }
+func DevUIAction(id, verb string) string { return DevUIEntry(id) + "/" + url.PathEscape(verb) }
+
 // DevDrive is the page with the simulated drive. The functions after it are its
 // actions. The routes exist only with TAPESHELF_DEV=1.
 func DevDrive() string          { return "/dev/drive" }

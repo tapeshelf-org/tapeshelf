@@ -271,6 +271,20 @@ a.small { color: var(--info); }
 	color: var(--bad-strong);
 }
 
+/* Over every page while the server does not answer. */
+.connection {
+	position: fixed;
+	inset: auto var(--space-16) var(--space-16);
+	z-index: 1;
+	width: fit-content;
+	margin: 0 auto;
+	padding: var(--space-12) var(--space-18);
+	border: 1px solid var(--warn-line-strong);
+	border-radius: var(--radius-10);
+	background: var(--warn-panel);
+	color: var(--warn-strong);
+}
+
 /* Primitives. One block for each in internal/web/ui, with the same name. */
 
 /* Solid colours of bars, dots and stripes. */
@@ -814,7 +828,9 @@ a.small { color: var(--info); }
 	font-size: var(--text-16);
 	letter-spacing: -2px;
 	cursor: grab;
+	touch-action: none; /* a finger drags and does not scroll */
 }
+.sortable-ghost { opacity: .4; } /* the place where the dragged entry will be */
 
 /* StepList. */
 .steps {

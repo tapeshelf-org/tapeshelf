@@ -7,8 +7,12 @@
     <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
     <link rel="stylesheet" href="/static/VERSION/tokens.css">
     <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
   </head>&#32;
-  <body class="shell">
+  <body class="shell" hx-sse:connect="/dev/ui/events" hx-config="{&#34;headers&#34;: {&#34;Last-Event-ID&#34;: &#34;1&#34;}}" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -29,7 +33,7 @@
       </a>
       <a class="sidebar-link" href="/settings">Settings&#32;</a>
     </nav>
-    <main class="shell-main stack">
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="header">
         <div class="header-text">
           <h1>Component catalogue</h1>
@@ -658,11 +662,11 @@
             </svg>
             <code class="chip-text">/storage/games/ps5</code>&#32;
             <span class="hint">4.1 TB</span>
-            <button type="button" class="btn btn--bare btn--glyph" hx-post="/dev/ui" hx-target="#folders" hx-swap="outerHTML" aria-label="Remove /storage/games/ps5">×</button>
+            <button type="button" id="devui-job:post:/dev/ui/61/refresh" class="btn btn--bare btn--glyph" hx-action="/dev/ui/61/refresh" hx-method="post" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop" aria-label="Remove /storage/games/ps5">×</button>
           </span>
           <span class="chip">
             <code class="chip-text">node_modules/</code>&#32;
-            <button type="button" class="btn btn--bare btn--glyph" hx-post="/dev/ui" hx-target="#folders" hx-swap="outerHTML" aria-label="Remove node_modules/">×</button>
+            <button type="button" id="devui-job:post:/dev/ui/62/refresh" class="btn btn--bare btn--glyph" hx-action="/dev/ui/62/refresh" hx-method="post" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop" aria-label="Remove node_modules/">×</button>
           </span>
           <span class="chip">
             <code class="chip-text">/storage/docs</code>&#32;
@@ -841,7 +845,7 @@
                     <div class="caption">read T001 back once a year · last read Dec 9, 2025 · about 3 h</div>
                   </div>
                   <span class="pill">due</span>
-                  <button type="button" class="btn" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML">Add to queue</button>
+                  <button type="button" id="devui-job:post:/dev/ui/63/refresh" class="btn" hx-action="/dev/ui/63/refresh" hx-method="post" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop">Add to queue</button>
                 </li>
                 <li>
                   <div class="grow">
@@ -1254,74 +1258,99 @@
           </div>
         </div>
         <div class="row">
-          <button type="button" class="btn" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML">Pause after this file</button>
-          <button type="button" class="btn" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML" hx-confirm="Cancel the job? What is already on tape stays there.">Cancel job</button>
-          <button type="button" class="btn btn--primary" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML">Restore</button>
-          <button type="button" class="btn btn--32" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML">
+          <button type="button" id="devui-job:post:/dev/ui/57/refresh" class="btn btn--primary" hx-action="/dev/ui/57/refresh" hx-method="post" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop">Restore</button>
+          <button type="button" id="devui-job:post:/dev/ui/58/refresh" class="btn btn--32" hx-action="/dev/ui/58/refresh" hx-method="post" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop">
             <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M12 7a5 5 0 1 1-1.5-3.6M12 1.5V4H9.5"></path>
             </svg>
             Refresh
           </button>
-          <button type="button" class="btn" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML" disabled>Disabled</button>
-          <button type="button" class="btn" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML" aria-busy="true" disabled>Busy</button>
+          <button type="button" id="devui-job:post:/dev/ui/59/refresh" class="btn" hx-action="/dev/ui/59/refresh" hx-method="post" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop" disabled>Disabled</button>
+          <button type="button" id="devui-job:post:/dev/ui/60/refresh" class="btn" hx-action="/dev/ui/60/refresh" hx-method="post" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop" aria-busy="true" disabled>Busy</button>
+          <span class="caption">Glyph, Confirm, Method, Name and Value are in the demo below.</span>
         </div>
       </section>
       <section class="stack">
         <div class="heading heading--large">
           <div class="heading-text">
-            <h2>LazySection</h2>
-            <span class="caption">stands in for a fragment that takes long to produce</span>
+            <h2>Live updates</h2>
+            <span class="caption">the helpers on a page that changes; open it in two tabs</span>
           </div>
         </div>
-        <section id="lazy-sample" class="lazy" aria-busy="true" hx-get="/dev/ui/frag/lazy-sample" hx-trigger="load" hx-swap="outerHTML">Counting the files…</section>
-      </section>
-      <section class="stack">
-        <div class="heading heading--large">
-          <div class="heading-text">
-            <h2>SortableList and SortableItem</h2>
-            <span class="caption">rows in an order that the user can change</span>
-          </div>
-        </div>
-        <div class="box box--flush">
-          <div class="box-part">
+        <section id="devui-job">
+          <div class="box">
             <div class="heading">
               <div class="heading-text">
-                <h2>Queue</h2>
-                <span class="caption">drag a row or use the arrows</span>
+                <h2>#57 · PS5 Vol. 3</h2>
+                <span class="caption">step 0</span>
               </div>
             </div>
+            <progress class="bar" max="100" value="0" aria-label="PS5 Vol. 3"></progress>
+            <form id="devui-rename" class="row row--end" hx-post="/dev/ui/57/rename" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop">
+              <label class="field">
+                Name
+                <input type="text" name="name" value="PS5 Vol. 3" required>
+              </label>
+              <button class="btn" type="submit">Rename</button>
+            </form>
+            <div class="row">
+              <button type="button" id="devui-job:post:/dev/ui/57/step" class="btn" hx-action="/dev/ui/57/step" hx-method="post" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop">Next step</button>
+              <button type="button" id="devui-job:post:/dev/ui/57/pause" class="btn" hx-action="/dev/ui/57/pause" hx-method="post" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop">Pause</button>
+              <button type="button" id="devui-job:post:/dev/ui/57/finish" class="btn" hx-action="/dev/ui/57/finish" hx-method="post" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Finish the job? The next one starts.">Finish</button>
+              <button type="button" id="devui-job:post:/dev/ui/57/fail" class="btn" hx-action="/dev/ui/57/fail" hx-method="post" hx-target="#devui-job" hx-swap="outerMorph" hx-sync="drop">Answer with an error</button>
+            </div>
           </div>
-          <form hx-post="/dev/ui" hx-target="#queue" hx-trigger="end" hx-swap="outerHTML">
-            <ol class="rows" aria-label="Queue" data-sortable>
-              <li>
+        </section>
+        <section id="devui-queue">
+          <div class="box box--flush">
+            <div class="box-part">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Queue</h2>
+                  <span class="caption">drag a row or use the arrows</span>
+                </div>
+              </div>
+            </div>
+            <ol class="rows" aria-label="Queue" data-sortable hx-action="/dev/ui/queue" hx-method="put" hx-trigger="end" hx-target="#devui-queue" hx-swap="outerMorph">
+              <li id="devui-queue-58">
                 <input type="hidden" name="item" value="58">
                 &#32;
                 <span class="sortable-handle" aria-hidden="true">⋮⋮</span>
                 <div class="grow">
-                  <b>1 · Family archive · Vol. 1 → new tape T010</b>
+                  <b>Family archive Vol. 1</b>
                 </div>
-                <span class="pill pill--warn">blank tape</span>
-                <button type="button" class="btn btn--32 btn--glyph" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML" aria-label="Move up" disabled>↑</button>
-                <button type="button" class="btn btn--32 btn--glyph" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML" aria-label="Move down">↓</button>
-                <button type="button" class="btn" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML">Remove</button>
+                <button type="button" id="devui-queue:post:/dev/ui/58/move:up" class="btn btn--32 btn--glyph" hx-action="/dev/ui/58/move" hx-method="post" hx-target="#devui-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up" disabled>↑</button>
+                <button type="button" id="devui-queue:post:/dev/ui/58/move:down" class="btn btn--32 btn--glyph" hx-action="/dev/ui/58/move" hx-method="post" hx-target="#devui-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down">↓</button>
+                <button type="button" id="devui-queue:delete:/dev/ui/58" class="btn" hx-action="/dev/ui/58" hx-method="delete" hx-target="#devui-queue" hx-swap="outerMorph" hx-sync="drop">Remove</button>
               </li>
-              <li>
+              <li id="devui-queue-59">
                 <input type="hidden" name="item" value="59">
                 &#32;
                 <span class="sortable-handle" aria-hidden="true">⋮⋮</span>
                 <div class="grow">
-                  <b>2 · Retro Games · Vol. 2 → new tape T011</b>
+                  <b>Retro Games Vol. 2</b>
                 </div>
-                <span class="pill pill--warn">blank tape</span>
-                <button type="button" class="btn btn--32 btn--glyph" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML" aria-label="Move up">↑</button>
-                <button type="button" class="btn btn--32 btn--glyph" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML" aria-label="Move down" disabled>↓</button>
-                <button type="button" class="btn" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML">Remove</button>
+                <button type="button" id="devui-queue:post:/dev/ui/59/move:up" class="btn btn--32 btn--glyph" hx-action="/dev/ui/59/move" hx-method="post" hx-target="#devui-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up">↑</button>
+                <button type="button" id="devui-queue:post:/dev/ui/59/move:down" class="btn btn--32 btn--glyph" hx-action="/dev/ui/59/move" hx-method="post" hx-target="#devui-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down">↓</button>
+                <button type="button" id="devui-queue:delete:/dev/ui/59" class="btn" hx-action="/dev/ui/59" hx-method="delete" hx-target="#devui-queue" hx-swap="outerMorph" hx-sync="drop">Remove</button>
+              </li>
+              <li id="devui-queue-60">
+                <input type="hidden" name="item" value="60">
+                &#32;
+                <span class="sortable-handle" aria-hidden="true">⋮⋮</span>
+                <div class="grow">
+                  <b>Copy of T006</b>
+                </div>
+                <button type="button" id="devui-queue:post:/dev/ui/60/move:up" class="btn btn--32 btn--glyph" hx-action="/dev/ui/60/move" hx-method="post" hx-target="#devui-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up">↑</button>
+                <button type="button" id="devui-queue:post:/dev/ui/60/move:down" class="btn btn--32 btn--glyph" hx-action="/dev/ui/60/move" hx-method="post" hx-target="#devui-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down" disabled>↓</button>
+                <button type="button" id="devui-queue:delete:/dev/ui/60" class="btn" hx-action="/dev/ui/60" hx-method="delete" hx-target="#devui-queue" hx-swap="outerMorph" hx-sync="drop">Remove</button>
               </li>
             </ol>
-          </form>
-        </div>
+          </div>
+        </section>
+        <section id="devui-lazy" class="lazy" aria-busy="true" hx-get="/dev/ui/frag/devui-lazy" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the files…</section>
       </section>
     </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself.</p>
   </body>
 </html>

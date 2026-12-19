@@ -38,6 +38,7 @@ templ wizard(title, suffix string, steps []ui.TrailStep) {
 				</header>
 				{ children... }
 			</main>
+			@connectionNotice()
 		</body>
 	}
 }

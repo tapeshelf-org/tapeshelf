@@ -1,0 +1,89 @@
+package devcatalogue
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+templ demoSection(vm DemoVM) {
+	@entry("Live updates", "the helpers on a page that changes; open it in two tabs") {
+		@demoCard(vm)
+		@demoQueue(vm)
+		@ui.LazySection(ui.LazyProps{ID: lazyID, URL: routes.DevUIFragment(lazyID)}) {
+			Counting the files…
+		}
+	}
+}
+
+// partial is a fragment in the event stream.
+templ partial(id string, fragment templ.Component) {
+	<hx-partial hx-target={ "#" + id } hx-swap="outerMorph">
+		@fragment
+	</hx-partial>
+}
+
+templ demoCard(vm DemoVM) {
+	<section id="devui-job">
+		@ui.Box(ui.BoxProps{}) {
+			@ui.H2("#57 · "+vm.Name, "step "+vm.Step)
+			@ui.Bar(vm.Pct, vm.Name, ui.FillAccent)
+			@demoRename(vm.Name)
+			<div class="row">
+				@ui.ActionBtn(ui.Action{Label: "Next step", URL: routes.DevUIAction("57", "step"), Target: "#" + cardID})
+				if vm.Paused {
+					@ui.ActionBtn(ui.Action{Label: "Resume", URL: routes.DevUIAction("57", "resume"), Target: "#" + cardID})
+				} else {
+					@ui.ActionBtn(ui.Action{Label: "Pause", URL: routes.DevUIAction("57", "pause"), Target: "#" + cardID})
+				}
+				@ui.ActionBtn(ui.Action{Label: "Finish", URL: routes.DevUIAction("57", "finish"), Target: "#" + cardID, Confirm: "Finish the job? The next one starts."})
+				@ui.ActionBtn(ui.Action{Label: "Answer with an error", URL: routes.DevUIAction("57", "fail"), Target: "#" + cardID})
+			</div>
+		}
+	</section>
+}
+
+// demoRename is a form. Its values go with the request, and the answer is the
+// card, whose name changes too.
+templ demoRename(name string) {
+	<form
+		id="devui-rename"
+		class="row row--end"
+		hx-post={ routes.DevUIAction("57", "rename") }
+		hx-target={ "#" + cardID }
+		hx-swap="outerMorph"
+		hx-sync="drop"
+	>
+		@ui.Field("Name", "") {
+			<input type="text" name="name" value={ name } required/>
+		}
+		@ui.Btn(ui.BtnProps{Label: "Rename", Submit: true})
+	</form>
+}
+
+templ demoQueue(vm DemoVM) {
+	<section id="devui-queue">
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				@ui.H2("Queue", "drag a row or use the arrows")
+			}
+			@ui.SortableList(ui.SortableProps{Label: "Queue", URL: routes.DevUIQueue(), Method: "PUT", Target: "#" + queueID}) {
+				for _, e := range vm.Queue {
+					@ui.SortableItem(queueID+"-"+e.ID, e.ID) {
+						<div class="grow"><b>{ e.Title }</b></div>
+						@ui.ActionBtn(ui.Action{Label: "Move up", Glyph: "↑", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "up", Target: "#" + queueID, Size: ui.Size32, Disabled: e.First})
+						@ui.ActionBtn(ui.Action{Label: "Move down", Glyph: "↓", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "down", Target: "#" + queueID, Size: ui.Size32, Disabled: e.Last})
+						@ui.ActionBtn(ui.Action{Label: "Remove", URL: routes.DevUIEntry(e.ID), Method: "DELETE", Target: "#" + queueID})
+					}
+				}
+			}
+		}
+	</section>
+}
+
+templ demoLazy() {
+	<section id="devui-lazy">
+		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+			<p>48,210 files</p>
+		}
+	</section>
+}

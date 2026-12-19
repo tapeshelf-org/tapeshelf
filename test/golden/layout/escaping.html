@@ -7,6 +7,10 @@
     <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
     <link rel="stylesheet" href="/static/VERSION/tokens.css">
     <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
   </head>&#32;
   <body class="shell">
     <nav class="sidebar" aria-label="Main">
@@ -29,8 +33,9 @@
       </a>
       <a class="sidebar-link" href="/settings">Settings&#32;</a>
     </nav>
-    <main class="shell-main stack">
+    <main id="shell-main" class="shell-main stack">
       <h1>Page</h1>
     </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself.</p>
   </body>
 </html>

@@ -38,7 +38,13 @@ func Routes(log *slog.Logger, a *app.App, sim *simulator.Simulator) *Mux {
 	mux.HandleFunc("GET /setup", access.Read, soon.Setup)
 
 	if sim != nil {
-		mux.HandleFunc("GET /dev/ui", access.Read, devcatalogue.New(rd).Page)
+		ui := devcatalogue.New(rd)
+		mux.HandleFunc("GET /dev/ui", access.Read, ui.Page)
+		mux.HandleFunc("GET /dev/ui/events", access.Read, ui.Events)
+		mux.HandleFunc("GET /dev/ui/frag/{name}", access.Read, ui.Fragment)
+		mux.HandleFunc("POST /dev/ui/{id}/{verb}", access.Admin, ui.Act)
+		mux.HandleFunc("DELETE /dev/ui/{id}", access.Admin, ui.Remove)
+		mux.HandleFunc("PUT /dev/ui/queue", access.Admin, ui.Order)
 
 		drive := devdrive.New(rd, a, sim)
 		mux.HandleFunc("GET /dev/drive", access.Read, drive.Page)

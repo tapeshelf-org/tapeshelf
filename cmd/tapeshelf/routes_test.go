@@ -41,6 +41,8 @@ type exceptions struct {
 
 const simulated = "a person does this with a real drive, so it exists only with TAPESHELF_DEV=1"
 
+const demoOnly = "it belongs to the demo of the component catalogue"
+
 var accepted = exceptions{
 	onlyHTML: map[string]string{
 		"POST /dev/drive/tapes":      simulated,
@@ -49,6 +51,10 @@ var accepted = exceptions{
 		"POST /dev/drive/fail-drive": simulated,
 		"POST /dev/drive/fail-tape":  simulated,
 		"POST /dev/drive/eject":      "the endpoint for every drive is POST /api/v1/drives/{id}/eject",
+
+		"POST /dev/ui/{id}/{verb}": demoOnly,
+		"DELETE /dev/ui/{id}":      demoOnly,
+		"PUT /dev/ui/queue":        demoOnly,
 	},
 	onlyAPI: map[string]string{
 		"POST /api/v1/tokens":        "the Settings › Access screen is not built yet",

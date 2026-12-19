@@ -27,7 +27,32 @@ type ShellVM struct {
 	Title    string // for the browser tab, without the name of the application
 	Section  Section
 	JobBadge string // the number next to Jobs; empty for none
+	Stream   Stream
 }
+
+// Stream is the event stream that keeps a page current.
+type Stream struct {
+	URL string // empty for a page without one
+	// After is the id of the last event before the state of the page was loaded,
+	// from events.Bus.LastID. The stream continues there, so that nothing is lost
+	// between loading the page and opening the stream.
+	After uint64
+}
+
+// request adds the id to the first request for the stream. htmx sends the same
+// header by itself when it connects again. It is not in hx-headers, because the
+// upgrade check takes that for a header that all requests of the page need.
+func (s Stream) request() string {
+	return `{"headers": {"Last-Event-ID": "` + strconv.FormatUint(s.After, 10) + `"}}`
+}
+
+// htmxConfig is read by htmx when it starts.
+//   - extensions: htmax.min.js contains eleven extensions; only this one is used.
+//   - morphIgnore: the first is the default. "open" keeps a <details> or a
+//     <dialog> open that the user has opened, because the server never sends it.
+//   - sse.reconnectMaxDelay: about 10 seconds between two attempts, not 60, so
+//     that a page is soon current again after a long restart.
+const htmxConfig = `{"extensions": "sse", "morphIgnore": ["data-htmx-powered", "open"], "sse": {"reconnectMaxDelay": 10000}}`
 
 type sidebarLink struct {
 	label, url string

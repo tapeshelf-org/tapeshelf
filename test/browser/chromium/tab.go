@@ -32,11 +32,13 @@ type Tab struct {
 	close func()
 
 	mu       sync.Mutex
+	answer   func(question string) bool // for a dialog; nil if none is expected
 	problems []problem
 	requests map[network.RequestID]request // the ones that have not ended
 	sent     int                           // the last mark that Settle wrote
 	arrived  int                           // the last mark that came back
-	changed  chan struct{}                 // closed when requests or arrived changes
+	pages    int                           // how often another page came into the tab
+	changed  chan struct{}                 // closed when one of the last four changes
 }
 
 // problem is something that went wrong in a page.
@@ -114,6 +116,21 @@ func (t *Tab) Open(url string) error {
 	return err
 }
 
+// Back does what the button of the browser does, and returns when the page before
+// is there. The browser may have kept that page as it was, without loading it.
+func (t *Tab) Back() error {
+	ctx, cancel := context.WithTimeout(t.ctx, limit)
+	defer cancel()
+	t.mu.Lock()
+	pages := t.pages
+	t.mu.Unlock()
+	err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`setTimeout(() => history.back())`))
+	if err == nil {
+		err = t.wait(ctx, func() bool { return t.pages > pages })
+	}
+	return explain(ctx, "go back", err)
+}
+
 // Problems returns what went wrong in the tab so far: console errors, uncaught
 // exceptions, requests that failed and answers with a status of 400 or more. Call
 // Settle first, or the last ones may be missing.
@@ -125,6 +142,28 @@ func (t *Tab) Problems() []string {
 		texts = append(texts, p.text)
 	}
 	return texts
+}
+
+// OnDialog sets what answers a dialog such as confirm(): it gets the question and
+// returns whether to accept. The page stands still until then. Without it, a
+// dialog is a problem and is dismissed.
+func (t *Tab) OnDialog(answer func(question string) bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.answer = answer
+}
+
+func (t *Tab) answerDialog(question string, answer func(string) bool) {
+	accept := answer != nil && answer(question)
+	err := chromedp.Do(t.ctx, chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
+		_, err := cdp.Call(ctx, target, page.HandleJavaScriptDialog, page.HandleJavaScriptDialogParams{Accept: accept})
+		return err
+	}))
+	if err != nil && t.ctx.Err() == nil {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		t.report("", "the dialog %q could not be answered: %v", question, err)
+	}
 }
 
 // Settle waits until the page has no running request and everything that it
@@ -223,12 +262,20 @@ func (t *Tab) handle(event any) {
 			t.report(e.Entry.URL, "browser error: %s %s", e.Entry.Text, e.Entry.URL)
 		}
 
+	case *page.EventJavascriptDialogOpening:
+		if t.answer == nil {
+			t.report("", "unexpected dialog: %s", e.Message)
+		}
+		// The listener must return before the browser takes the next command.
+		go t.answerDialog(e.Message, t.answer)
+
 	case *network.EventRequestWillBeSent:
 		t.requests[e.RequestID] = request{method: e.Request.Method, url: e.Request.URL, document: e.LoaderID}
 	case *page.EventFrameNavigated:
 		// Another page has replaced the old one, whose requests do not always get
 		// an end.
 		if e.Frame.ParentID == "" {
+			t.pages++
 			maps.DeleteFunc(t.requests, func(_ network.RequestID, r request) bool { return r.document != e.Frame.LoaderID })
 			t.notify()
 		}

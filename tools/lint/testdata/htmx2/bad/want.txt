@@ -2,7 +2,5 @@ internal/web/layout/shell.templ:4 sse-connect is htmx 2 syntax
 internal/web/layout/shell.templ:7 hx-disable is htmx 2 syntax
 internal/web/layout/shell.templ:9 sse-swap is htmx 2 syntax
 internal/web/layout/shell.templ:10 htmx:afterSwap is an event name
-internal/web/layout/shell.templ:12 htmx:beforeRequest is an event name
-internal/web/layout/shell.templ:12 hx-on::afterRequest is an event name
 internal/web/render/render.go:3 htmx:afterSettle is an event name
 internal/web/static/photogrid.js:1 htmx:afterSwap is an event name

@@ -5,17 +5,22 @@
 package devcatalogue
 
 import (
-	"net/http"
-
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 )
 
 type Handler struct {
 	render render.Renderer
+	bus    *events.Bus
+	demo   *demo
 }
 
-func New(rd render.Renderer) *Handler { return &Handler{render: rd} }
+func New(rd render.Renderer) *Handler {
+	return &Handler{render: rd, bus: events.New(), demo: newDemo()}
+}
 
-func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
-	h.render.OK(w, r, Page())
+type PageVM struct {
+	Stream layout.Stream
+	Demo   DemoVM
 }

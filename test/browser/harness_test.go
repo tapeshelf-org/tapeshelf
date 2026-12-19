@@ -45,6 +45,7 @@ func TestProblemsAreNoticed(t *testing.T) {
 		{"failed request of a script", `<script>fetch("/fail", {method: "POST"})</script>`, []string{"POST ", "/fail: status 500"}},
 		{"lost connection", `<script>fetch("/hang-up").catch(() => {})</script>`, []string{"/hang-up: net::ERR_"}},
 		{"something from the internet", `<img src="http://example.com/a.png">`, []string{"http://example.com/a.png: net::ERR_NAME_NOT_RESOLVED"}},
+		{"dialog", `<script>onload = () => setTimeout(() => confirm("Sure?"))</script>`, []string{"unexpected dialog: Sure?"}},
 		{"blocked by a policy", `<meta http-equiv="Content-Security-Policy" content="style-src 'none'"><style></style>`, []string{"Content Security Policy"}},
 
 		{"other messages", `<script>console.log("a"); console.warn("b"); console.debug("c")</script>`, nil},

@@ -1,3 +1,6 @@
+internal/web/layout/shell.templ:4 hx-on:click makes htmx compile JavaScript
+internal/web/layout/shell.templ:5 hx-trigger makes htmx compile JavaScript
+internal/web/layout/shell.templ:5 hx-vals makes htmx compile JavaScript
 internal/web/pages/jobs/fragments.templ:7 hx-post on <button>
 internal/web/pages/jobs/fragments.templ:12 hx-disabled-elt on <form>
 internal/web/pages/jobs/fragments.templ:20 data-hx-get on <li>

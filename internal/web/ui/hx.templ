@@ -1,13 +1,24 @@
 package ui
 
+import (
+	"cmp"
+	"strings"
+)
+
 // ActionBtn is a button that does something on the server.
 templ ActionBtn(a Action) {
 	<button
 		type="button"
+		id={ a.id() }
 		class={ btnClass(a.Kind, a.Size, a.Glyph) }
-		hx-post={ a.Post }
+		hx-action={ a.URL }
+		hx-method={ a.method() }
 		hx-target={ a.Target }
-		hx-swap="outerHTML"
+		hx-swap="outerMorph"
+		hx-sync="drop"
+		if a.Name != "" {
+			hx-vals={ a.values() }
+		}
 		if a.Confirm != "" {
 			hx-confirm={ a.Confirm }
 		}
@@ -24,9 +35,9 @@ templ ActionBtn(a Action) {
 }
 
 // LazySection stands in for a fragment that takes long to produce. Its children
-// say what is being loaded.
+// say what is being loaded. It tries again while the server does not answer.
 templ LazySection(p LazyProps) {
-	<section id={ p.ID } class="lazy" aria-busy="true" hx-get={ p.URL } hx-trigger="load" hx-swap="outerHTML">
+	<section id={ p.ID } class="lazy" aria-busy="true" hx-get={ p.URL } hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">
 		{ children... }
 	</section>
 }
@@ -35,17 +46,25 @@ templ LazySection(p LazyProps) {
 // children are SortableItem. Every item also needs buttons to move it, because
 // dragging does not work from the keyboard.
 templ SortableList(p SortableProps) {
-	<form hx-post={ p.Post } hx-target={ p.Target } hx-trigger="end" hx-swap="outerHTML">
-		<ol class="rows" aria-label={ p.Label } data-sortable>
-			{ children... }
-		</ol>
-	</form>
+	<ol
+		class="rows"
+		aria-label={ p.Label }
+		data-sortable
+		hx-action={ p.URL }
+		hx-method={ strings.ToLower(cmp.Or(p.Method, "POST")) }
+		hx-trigger="end"
+		hx-target={ p.Target }
+		hx-swap="outerMorph"
+	>
+		{ children... }
+	</ol>
 }
 
-// SortableItem is an entry of SortableList.
-templ SortableItem(id string) {
-	<li>
-		<input type="hidden" name="item" value={ id }/>
+// SortableItem is an entry of SortableList. The id is that of the element, and
+// must stay with the entry when it moves. The value is what the list sends.
+templ SortableItem(id, value string) {
+	<li id={ id }>
+		<input type="hidden" name="item" value={ value }/>
 		<span class="sortable-handle" aria-hidden="true">⋮⋮</span>
 		{ children... }
 	</li>

@@ -168,12 +168,12 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web` | `routes.go` with every route of the user interface, `server.go` with start and graceful shutdown |
 | `internal/web/routes` | a typed builder for every URL; imports only `static`, so everything below `web` can use it |
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
-| `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant; only with `TAPESHELF_DEV=1` |
+| `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant, and a demo of live updates; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the two shells: the sidebar, and the wizard for setup and recovery |
 | `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. So far `placeholder`, `refused` for a request without access, and `devdrive` for `/dev/drive` |
 | `internal/web/render` | writes pages, fragments and error fragments as responses |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
-| `internal/web/static` | `tokens.css`, `app.css`, the fonts and the icon, embedded in the binary |
+| `internal/web/static` | `tokens.css`, `app.css`, `app.js`, the fonts, the icon, and the copies of htmx and SortableJS, embedded in the binary |
 | `test/browser` | the `browser` tier, and the helpers for its tests in `browser_test.go` |
 | `test/browser/chromium` | starts the browser, opens tabs and records their problems. Only tests and tools import it, and chromedp |
 | `test/browser/screenshots` | the list of screens for `make screenshots`, and the page that compares them with the mockups |
@@ -184,7 +184,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
 | `tools/lint` | `make lint`: runs the standard tools and the rules of this project |
 | `tools/sqlc`, `tools/templ`, `tools/staticcheck` | separate modules without code that pin the versions of sqlc and templ for `make gen`, and of staticcheck for `make lint` |
-| `tools/htmx` | pins the npm package with the htmx upgrade check for `make lint`; nothing else uses npm |
+| `tools/htmx` | pins the npm packages of htmx and SortableJS, for the upgrade check and the comparison of the copies in `make lint`; nothing else uses npm |
 
 These are planned. Create a package when the task that needs it arrives, with this name and purpose. `docs/implementation-plan.md`, "Repository layout", has the full tree.
 
@@ -307,7 +307,7 @@ for m := range sub.C { … } // m.ID, m.Event
 ```
 
 - `C` is closed when a subscriber falls 256 events behind; `sub.Dropped()` then returns true. End the stream, so that the client connects again.
-- `SubscribeAfter` continues after the given id, or reports that it cannot: the id is too old or from before a restart. The client must then load its state again.
+- `SubscribeAfter` continues after the given id, or reports that it cannot: the id is too old or from before a restart. The client must then load its state again. `LastID` is the id to continue after, for state that is loaded next. "The event stream" says how the pages use both.
 - Events can be lost, also in a restart. What must not be missed, such as a notification or the next step of a job, is decided from the database; an event may only be the reason to look.
 
 ## Jobs
@@ -590,17 +590,87 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | `Field`, `FieldInline` | a label above a control; a control in the middle of a sentence |
 | `Choice` | a checkbox or a radio button with a text; `Card` puts a frame around it |
 | `Btn` | a link that looks like a button, or a submit button. Kinds: `BtnOutline`, `BtnPrimary`, `BtnSolid`, `BtnDashed`, `BtnBare`. `Size32` to `Size48` are heights in pixels |
-| `ActionBtn` | a button that does something on the server, with the variants of `Btn` |
-| `LazySection` | stands in for a fragment that takes long to produce |
-| `SortableList`, `SortableItem` | `Rows` in an order that the user can change. Every item also needs buttons to move it |
+| `ActionBtn` | a button that does something on the server, with the variants of `Btn`. `Confirm` asks first; `Name` and `Value` are sent along; `Method` is `POST` if it is empty |
+| `LazySection` | stands in for a fragment that takes long to produce. It tries again every 5 seconds until the server answers |
+| `SortableList`, `SortableItem` | `Rows` in an order that the user can change. Every item needs an id that moves with it, and buttons to move it without a mouse |
 
 `Btn`, `ActionBtn` and `Chip` can have an icon: `IconFolder` or `IconRefresh`.
 
 - A new primitive or variant is a change of its own, never part of a screen. It comes with an entry in `/dev/ui`, golden tests, one block in `app.css` and a row in the table above. Tests fail when the catalogue or the table lacks one.
 - If a mockup needs something that no primitive offers and only this screen has, write the markup in the template of the page, with a block in `app.css` named after it. If another screen has it too, stop and ask for a primitive.
 - A primitive takes plain values. It does not know what a job or a tape is: the function that builds the view model chooses the tone.
-- Only `internal/web/ui/hx.templ` has `hx-*` attributes. They follow the documentation of htmx 4, but none has run in a browser yet.
+- Only `internal/web/ui/hx.templ` has `hx-*` attributes; see "htmx" below.
 - Colour is never the only sign. A pill says its state in words, and a number next to a bar says how full it is.
+
+### htmx
+
+We use htmx 4.0.2 with the extension `hx-sse`, in one file: `internal/web/static/htmax.min.js`. Everything here was checked with this version in a browser, by `htmx_test.go` and `stream_test.go` in `test/browser`. Believe it, and not what you remember of htmx 2. The demo at the end of `/dev/ui` has every pattern: `demo.go` and `demo.templ` in `internal/web/devcatalogue`. It is the example to copy from.
+
+A button that does something. The answer is the fragment `Target`; `h.render.Fail` puts an error in the same place.
+
+```go
+@ui.ActionBtn(ui.Action{Label: copy.Pause, URL: routes.JobPause(id), Target: "#jobs-running-card"})
+@ui.ActionBtn(ui.Action{Label: copy.MoveUp, Glyph: "↑", URL: routes.JobMove(id), Name: "to", Value: "up", Target: "#jobs-queue"})
+@ui.ActionBtn(ui.Action{Label: copy.Remove, URL: routes.Job(id), Method: "DELETE", Confirm: copy.RemoveAsk, Target: "#jobs-queue"})
+```
+
+A form is a fragment of its own, so it has the attributes itself. Its submit button is a `ui.Btn`:
+
+```html
+<form id="tape-note" hx-post={ vm.SaveURL } hx-target="#tape-note" hx-swap="outerMorph" hx-sync="drop">
+```
+
+A fragment that takes long, and a list to drag. Both are in the place of the fragment until its first answer comes:
+
+```go
+@ui.LazySection(ui.LazyProps{ID: "changes-list", URL: routes.ChangesFragment("changes-list")}) { … }
+@ui.SortableList(ui.SortableProps{Label: copy.Order, URL: routes.Plan(), Method: "PUT", Target: "#setup-plan"}) {
+	@ui.SortableItem("setup-plan-"+item.ID, item.ID) { … the text, and two ActionBtn to move it … }
+}
+```
+
+An update from the server, in the event stream:
+
+```html
+<hx-partial hx-target="#jobs-running-card" hx-swap="outerMorph"><section id="jobs-running-card">…</section></hx-partial>
+```
+
+- **Every swap of a fragment is `outerMorph`.** It changes the existing elements, so the focus, the cursor, what the user has typed, the scroll position and an open `<details>` stay. `outerHTML` works too, also in `<hx-partial>`, but loses all that, and an answer whose target was replaced in the meantime is dropped without a word. Without `hx-swap`, the fragment lands inside itself.
+- **Elements that may come, go or move need an `id`**: rows, list entries, inputs. Morphing otherwise pairs elements by tag and position, and a focused button could turn into another one. `ActionBtn` has an id made from its target, method, URL and value, so do not put the same action for the same target on a page twice.
+- A message may have any number of `<hx-partial>`. One whose target is not on the page does nothing, and the others still work. So the stream may be the same for all pages.
+- An error replaces the fragment, and the next update of that fragment replaces the error. Answers with 4xx and 5xx are swapped like any other; only 204 changes nothing.
+- A double click sends one request: `hx-sync="drop"` ignores clicks while the request runs, and `app.js` the second click of a double click. Do not disable a button during a request; that takes its focus away.
+- While a `Confirm` question is open, the page stands still. Updates come after the answer, and the action still works.
+- An answer and the event about the same change may come in any order. Both show the state of the server, so the result is the same.
+- Without a server, an action does nothing and is not repeated later. `app.js` shows the notice of the shell until the server answers again.
+- A button of `type="button"` inside a form sends the fields of the form, but not its own `name` and `value`; that is why `ActionBtn` has `Name` and `Value`. `DELETE` and `GET` do not send the form.
+- htmx compiles JavaScript from `hx-on…`, from conditions such as `click[ctrlKey]` in `hx-trigger`, and from values that begin with `js:`. A content security policy forbids that, so do not use them: put an event listener into `app.js`. Everything else works under `default-src 'self'`, which the browser tests set.
+- `app.js` has all of our own JavaScript. It is small on purpose; there is no build step.
+
+Habits of htmx 2 that are wrong now:
+
+| htmx 2 | htmx 4 |
+| --- | --- |
+| attributes apply to everything inside | only to the element itself. `hx-target:inherited="…"` is the exception; we do not use it |
+| `sse-connect`, `sse-swap`, an element per event | one `hx-sse:connect` in the shell, and `<hx-partial>` |
+| `hx-swap-oob` for a second fragment | publish an event; the stream updates every place |
+| `hx-disable` turns htmx off | `hx-ignore` does. `hx-disable` now disables elements during a request, the old `hx-disabled-elt` |
+| errors are not swapped | they are |
+| `htmx:afterSwap`, `htmx:beforeRequest` | `htmx:after:swap`, `htmx:before:request` |
+| the extension for morphing, `hx-swap="morph"` | `outerMorph` and `innerMorph` are built in |
+
+### The event stream
+
+A page has one stream. `<body>` opens it if `ShellVM.Stream` has a URL. The stream of the demo, `Events` in `internal/web/devcatalogue/demo.go`, does the first five points. A real one must do all:
+
+1. The handler of the page calls `bus.LastID()` **before** it loads the state, and passes it as `Stream.After`. The browser sends it as `Last-Event-ID`, so nothing is lost between loading the page and opening the stream.
+2. The stream calls `bus.SubscribeAfter` with the `Last-Event-ID` of the request. If the events after it are complete, it sends `id: <that id>` and an empty line at once, then the events that were missed, then new ones.
+3. If they are not complete, as after a restart, it first sends `event: stale` **without** an id. `<main>` then loads the page again and morphs into it: the page is current, and what the user has typed stays. If that fails, the old id remains, so the next connection is stale again.
+4. Every other message has the `id:` of the event and no `event:`. Its data are `<hx-partial>`, rendered from the state **now**. Each line needs its own `data:`, and a carriage return in the HTML must become `&#13;`.
+5. The stream ends when the subscriber falls behind (`sub.C` is closed) and when the server stops; a server that stops waits for its streams otherwise. The header is `Cache-Control: no-store`.
+6. Every 25 seconds or so it sends a heartbeat, a line that begins with a colon and an empty line, and calls `app.StillAllowed`; see "Access". The demo sends one such line at the start and does not check the access again.
+
+htmx does the rest. It connects again after 0.5, 1, 2, 4 and 8 seconds and then every 10, each up to 30% more or less, and starts from the beginning after a success. A hidden tab closes its stream, and catches up when it is visible again. If the very first connection fails, htmx gives up; `hx-trigger="load, every 5s"` on `<body>` is for that. Somebody who is not signed in any more gets the same slow attempts, and the page continues after the next sign-in.
 
 ### Answers
 
@@ -673,13 +743,15 @@ func TestPauseChangesTheCard(t *testing.T) {
 	t.Parallel()
 	p := open(t, serve(t, application(t))+routes.Jobs())
 
-	p.do("pause the job", chromedp.Click(chromedp.CSS("#jobs-running-card button")))
+	p.click("#jobs-running-card button")
 	p.waitUntil("the card says paused",
 		`document.querySelector("#jobs-running-card").textContent.includes("Paused")`)
 }
 ```
 
-- `open` waits until the page, its requests and its fonts are complete. `value[int](p, "scrollY")` returns the value of a JavaScript expression.
+- `open` waits until the page, its requests and its fonts are complete. `value[int](p, "scrollY")` returns the value of a JavaScript expression; `p.run` runs a script to prepare something, and `p.click` clicks.
+- `application` has the gate of an instance without sign-in, so requests from other websites are refused as in the program. Its pages have the header `Content-Security-Policy: default-src 'self'`, so an inline script, an inline style or `eval` fails the test.
+- `p.tab.OnDialog` answers the question of `hx-confirm`; a question that no test expects is a problem. `serveRestartable` starts a server that can stop, start again and cut its connections, `hold` keeps an answer back, and `record` writes the requests down.
 - A console error, an uncaught exception, a request that failed and an answer with a status of 400 or more fail the test. If the test causes one on purpose, say so with a part of its text: `p.expect("/jobs/57/pause: status 409")`. It then fails if the problem does not occur.
 - Never wait for a time. Wait for what the user would see, with `waitUntil`. Every step has a limit of 20 seconds, and the message contains the text that you gave it.
 - The browser reaches only `127.0.0.1`, so a page that needs the internet fails.
@@ -694,12 +766,12 @@ func TestPauseChangesTheCard(t *testing.T) {
 - One fragment name in four places: element id, `<hx-partial>` target, templ component, `GET /<area>/frag/<name>`.
 - Actions are `POST /<area>/<id>/<verb>` with an API twin under `/api/v1`; both call one `app` method. See "Buttons and endpoints".
 - Every web route is registered in `internal/web/routes.go` and has a builder in `internal/web/routes`.
-- htmx 4, not 2: attributes inherit only with `:inherited`; one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>`; 4xx/5xx responses are swapped, so errors are fragments.
+- htmx 4, not 2: one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>` and are swapped with `outerMorph`; 4xx/5xx responses are swapped, so errors are fragments. See "htmx" and "The event stream".
 - CSS: `tokens.css` + one hand-written `app.css`.
 
 ### Lint rules
 
-`make lint` reports everything in one run. It runs gofmt, `templ fmt`, `go vet`, [staticcheck](https://staticcheck.dev/docs/checks), the upgrade check of htmx and these rules of `tools/lint`:
+`make lint` reports everything in one run. It runs gofmt, `templ fmt`, `go vet`, [staticcheck](https://staticcheck.dev/docs/checks), the upgrade check of htmx, a comparison of the vendored scripts with their npm packages, and these rules of `tools/lint`:
 
 | Rule | Fails on |
 | --- | --- |
@@ -709,13 +781,13 @@ func TestPauseChangesTheCard(t *testing.T) {
 | `template-imports` | a `.templ` file that imports `web/format` or a package outside `web` |
 | `styles` | `style=`, a `<style>` element or a `css` block in a template; a third style sheet |
 | `colours` | a colour under `internal/web` outside `tokens.css`: in CSS, in an attribute such as `fill`, or as a string in Go and JavaScript |
-| `hx-attributes` | `hx-*` outside `ui/hx.templ`, `internal/web/layout`, `<hx-partial>` and fragment roots; `hx-sse:connect` outside `internal/web/layout` |
+| `hx-attributes` | `hx-*` outside `ui/hx.templ`, `internal/web/layout`, `<hx-partial>` and fragment roots; `hx-sse:connect` outside `internal/web/layout`; attributes that htmx runs as JavaScript: `hx-on…`, a condition in `hx-trigger`, a value with `js:` |
 | `htmx2` | `sse-swap`, `sse-connect`, `hx-disable` and camelCase event names such as `htmx:afterSwap` |
 | `fragment-names` | two components whose fragment roots have the same id |
 
 - A fragment root is the outermost element of a component, if it has an `id`. An `if` or a `switch` may be around it.
 - The rules do not look at `testdata`, at files that end in `.min.js`, or at colours in SVG files and tests.
-- The upgrade check finds more syntax of htmx 2 but misses attributes inside an `if` in a tag. `make lint` skips it when `npm`, Node.js or Python 3 is missing or the package cannot be installed; `make ci` fails then.
+- The upgrade check finds more syntax of htmx 2 but misses attributes inside an `if` in a tag. `make lint` skips it when `npm`, Node.js or Python 3 is missing or the package cannot be installed, and the comparison of the scripts when it cannot install the packages; `make ci` fails then.
 - There is no comment that turns a rule off. If a rule is wrong, change the rule and its fixtures, in a change of its own.
 
 To add a rule:
@@ -731,8 +803,8 @@ To add a rule:
 - A new dependency or UI primitive as a side effect of another change.
 - SQL outside `internal/store`.
 - `style=` in templates, a hex colour outside `tokens.css`, Tailwind.
-- htmx 2 syntax: `sse-swap`, `sse-connect`, `hx-disable` (now `hx-ignore`), camelCase event names.
-- `hx-*` attributes outside the `web/ui` helpers, fragment roots and the shell.
+- htmx 2 syntax: `sse-swap`, `sse-connect`, camelCase event names, and `hx-disable`, which has another meaning now; see "htmx".
+- `hx-*` attributes outside the `web/ui` helpers, fragment roots and the shell, and everywhere those that need `eval`: `hx-on…`, conditions in `hx-trigger`, `js:`.
 - Importing `store/gen` under `web`, or `web/format` from a `.templ` file.
 - Two fragments with the same name.
 - npm in the build (it may be used in CI checks only).
@@ -771,8 +843,7 @@ To add a rule:
 
 ## Open points
 
-- `<hx-partial>`: confirm it accepts `hx-swap="outerHTML"` (fallback: `hx-swap-oob` on the fragment root).
-- Library versions/licences marked *to verify* in the plan: SortableJS, boombuler/barcode, exiftool/libvips/ffmpeg packaging.
+- Library versions/licences marked *to verify* in the plan: boombuler/barcode, exiftool/libvips/ffmpeg packaging.
 - API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
 - Whether reference LTFS works on mhvtl for CI.
 

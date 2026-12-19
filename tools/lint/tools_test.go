@@ -35,12 +35,18 @@ func TestToolSteps(t *testing.T) {
 		"b_darwin.go":              "package p\n\n" + strings.TrimPrefix(printf, "package p\n"),
 		"internal/web/jobs.templ":  "package web\n\ntempl Jobs(x string) {\n\t<p hx-vars={ x }>a</p>\n}\n",
 		"internal/web/files.templ": "package web\n\ntempl Files() {\n\t<p>a</p>\n  <p>b</p>\n}\n",
+
+		"internal/web/static/htmax.min.js":    read(t, "../../internal/web/static/htmax.min.js") + " ",
+		"internal/web/static/sortable.min.js": read(t, "../../internal/web/static/sortable.min.js"),
 	})
 	clean := project(t, map[string]string{
 		"a.go": "package p\n\nfunc onlyOnLinux() {}\n",
 		// The other system does not use the function.
 		"b_linux.go":              "package p\n\nfunc init() { onlyOnLinux() }\n",
 		"internal/web/jobs.templ": "package web\n\ntempl Jobs(x string) {\n\t<p hx-vals={ x }>a</p>\n}\n",
+
+		"internal/web/static/htmax.min.js":    read(t, "../../internal/web/static/htmax.min.js"),
+		"internal/web/static/sortable.min.js": read(t, "../../internal/web/static/sortable.min.js"),
 	})
 	tests := []struct {
 		step step
@@ -51,12 +57,13 @@ func TestToolSteps(t *testing.T) {
 		{step{"go vet", vet}, []string{"b_linux.go:5", "b_darwin.go:6"}},
 		{step{"staticcheck", staticcheck}, []string{"a.go:3", "SA4000"}},
 		{step{"htmx", htmxCheck(false)}, []string{"internal/web/jobs.templ:4: ", "hx-vars is removed"}},
+		{step{"vendored scripts", vendoredCheck(false)}, []string{"internal/web/static/htmax.min.js differs from htmx.org"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.step.name, func(t *testing.T) {
 			problems, err := tt.step.run(t.Context(), bad)
 			if _, ok := errors.AsType[skipped](err); ok {
-				// Only the htmx check does this, when npm is missing. The lint tier
+				// Only the checks of htmx do this, when npm is missing. The lint tier
 				// of `make ci` fails then, so it is not left out there.
 				t.Log(err)
 				return

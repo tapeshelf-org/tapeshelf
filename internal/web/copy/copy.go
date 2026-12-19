@@ -48,6 +48,9 @@ func UnexpectedError(requestID string) string {
 	return "Something went wrong. The server log says what, under " + requestID + "."
 }
 
+// ConnectionLost is on every page while the server does not answer.
+const ConnectionLost = "No connection to " + Brand + ". This page may be out of date, and buttons do nothing. It continues by itself."
+
 // Pages that do not exist yet.
 const (
 	Setup       = "Setup"

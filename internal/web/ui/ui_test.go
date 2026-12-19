@@ -123,18 +123,19 @@ func TestForms(t *testing.T) {
 }
 
 func TestHTMXHelpers(t *testing.T) {
-	golden.Check(t, "action-btn", ActionBtn(Action{Label: "Pause", Post: "/jobs/57/pause", Target: "#jobs-running-card"}))
-	golden.Check(t, "action-btn-full", ActionBtn(Action{Label: "Remove", Post: "/jobs/57/remove", Target: "#jobs-queue", Confirm: "Remove the job?", Glyph: "×", Kind: BtnBare}))
-	golden.Check(t, "action-btn-icon", ActionBtn(Action{Label: "Refresh", Post: "/x", Target: "#x", Icon: IconRefresh, Size: Size32}))
-	golden.Check(t, "action-btn-disabled", ActionBtn(Action{Label: "Pause", Post: "/x", Target: "#x", Disabled: true}))
-	golden.Check(t, "action-btn-busy", ActionBtn(Action{Label: "Pause", Post: "/x", Target: "#x", Busy: true}))
+	golden.Check(t, "action-btn", ActionBtn(Action{Label: "Pause", URL: "/jobs/57/pause", Target: "#jobs-running-card"}))
+	golden.Check(t, "action-btn-full", ActionBtn(Action{Label: "Remove", URL: "/jobs/57", Method: "DELETE", Target: "#jobs-queue", Confirm: "Remove the job?", Glyph: "×", Kind: BtnBare}))
+	golden.Check(t, "action-btn-value", ActionBtn(Action{Label: "Move up", URL: "/jobs/57/move", Name: "to", Value: "up", Target: "#jobs-queue"}))
+	golden.Check(t, "action-btn-icon", ActionBtn(Action{Label: "Refresh", URL: "/x", Target: "#x", Icon: IconRefresh, Size: Size32}))
+	golden.Check(t, "action-btn-disabled", ActionBtn(Action{Label: "Pause", URL: "/x", Target: "#x", Disabled: true}))
+	golden.Check(t, "action-btn-busy", ActionBtn(Action{Label: "Pause", URL: "/x", Target: "#x", Busy: true}))
 	golden.Check(t, "lazy-section", with(LazySection(LazyProps{ID: "changes-list", URL: "/changes/frag/changes-list"}), text("Counting the files…")))
-	golden.Check(t, "sortable-list", with(SortableList(SortableProps{Label: "Queue", Post: "/jobs/order", Target: "#jobs-queue"}), with(SortableItem("57"), text("PS5"))))
+	golden.Check(t, "sortable-list", with(SortableList(SortableProps{Label: "Order", URL: "/plan", Method: "PUT", Target: "#setup-plan"}), with(SortableItem("setup-plan-57", "57"), text("PS5"))))
 }
 
 func TestTextIsEscaped(t *testing.T) {
 	const evil = `"><script>alert(1)</script>`
-	golden.Check(t, "escaping", with(Field(evil, evil), ActionBtn(Action{Label: evil, Post: evil, Target: evil, Confirm: evil, Glyph: "×"})))
+	golden.Check(t, "escaping", with(Field(evil, evil), ActionBtn(Action{Label: evil, URL: evil, Target: evil, Confirm: evil, Glyph: "×"})))
 }
 
 // name returns the name of the golden file for a variant.

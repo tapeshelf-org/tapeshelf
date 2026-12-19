@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -27,10 +28,21 @@ func request(method, path string) *httptest.ResponseRecorder {
 }
 
 func ask(h http.Handler, method, path string) *httptest.ResponseRecorder {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	rec := httptest.NewRecorder()
-	accesstest.As(accesstest.Owner, h).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	accesstest.As(accesstest.Owner, h).ServeHTTP(&hangUp{rec, cancel}, httptest.NewRequestWithContext(ctx, method, path, nil))
 	return rec
 }
+
+// hangUp ends the request after the first part of an event stream, which would
+// otherwise never end. Nothing else is sent in parts.
+type hangUp struct {
+	*httptest.ResponseRecorder
+	cancel context.CancelFunc
+}
+
+func (h *hangUp) Flush() { h.cancel() }
 
 // developerRoutes returns the routes with TAPESHELF_DEV=1.
 func developerRoutes(t *testing.T) *Mux {
@@ -74,6 +86,12 @@ var builders = map[string]struct{ method, url, pattern string }{
 	"Settings":    {"GET", routes.Settings(), "GET /settings"},
 	"Setup":       {"GET", routes.Setup(), "GET /setup"},
 	"DevUI":       {"GET", routes.DevUI(), "GET /dev/ui"},
+
+	"DevUIEvents":   {"GET", routes.DevUIEvents(), "GET /dev/ui/events"},
+	"DevUIFragment": {"GET", routes.DevUIFragment("devui-lazy"), "GET /dev/ui/frag/{name}"},
+	"DevUIQueue":    {"PUT", routes.DevUIQueue(), "PUT /dev/ui/queue"},
+	"DevUIEntry":    {"DELETE", routes.DevUIEntry("5/8"), "DELETE /dev/ui/{id}"},
+	"DevUIAction":   {"POST", routes.DevUIAction("5/8", "step"), "POST /dev/ui/{id}/{verb}"},
 
 	"DevDrive":          {"GET", routes.DevDrive(), "GET /dev/drive"},
 	"DevDriveTapes":     {"POST", routes.DevDriveTapes(), "POST /dev/drive/tapes"},

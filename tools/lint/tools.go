@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -127,10 +128,7 @@ func staticcheck(ctx context.Context, root string) (string, error) {
 func htmxCheck(required bool) func(context.Context, string) (string, error) {
 	return func(ctx context.Context, root string) (string, error) {
 		if err := installHTMX(ctx, root); err != nil {
-			if required || ctx.Err() != nil {
-				return "", err
-			}
-			return "", skipped(err.Error())
+			return "", skipUnless(required || ctx.Err() != nil, err)
 		}
 		// Without --ext it reads no templates and reports success.
 		cmd := command(ctx, root, filepath.Join("tools", "htmx", "node_modules", ".bin", "upgrade-check"),
@@ -145,12 +143,57 @@ func htmxCheck(required bool) func(context.Context, string) (string, error) {
 	}
 }
 
+// vendored has the scripts that are copies of a file in an npm package, which
+// tools/htmx pins.
+var vendored = map[string]string{
+	"htmax.min.js":    "htmx.org/dist/htmax.min.js",
+	"sortable.min.js": "sortablejs/Sortable.min.js",
+}
+
+// vendoredCheck compares the scripts in internal/web/static with the pinned
+// packages. npm compares the packages with the checksums in the lock file.
+func vendoredCheck(required bool) func(context.Context, string) (string, error) {
+	return func(ctx context.Context, root string) (string, error) {
+		if err := installHTMX(ctx, root); err != nil {
+			return "", skipUnless(required || ctx.Err() != nil, err)
+		}
+		var problems strings.Builder
+		for _, name := range slices.Sorted(maps.Keys(vendored)) {
+			original, err := os.ReadFile(filepath.Join(root, "tools", "htmx", "node_modules", filepath.FromSlash(vendored[name])))
+			if err != nil {
+				return "", err
+			}
+			have, err := os.ReadFile(filepath.Join(root, "internal", "web", "static", name))
+			if err != nil {
+				return "", err
+			}
+			if !bytes.Equal(have, original) {
+				fmt.Fprintf(&problems, "internal/web/static/%s differs from %s in the version that tools/htmx/package.json pins. "+
+					"docs/dependencies.md says how to upgrade.\n", name, vendored[name])
+			}
+		}
+		return problems.String(), nil
+	}
+}
+
+func skipUnless(required bool, reason error) error {
+	if required {
+		return reason
+	}
+	return skipped(reason.Error())
+}
+
+// installing is held by the step that installs the packages for all.
+var installing sync.Mutex
+
 func installHTMX(ctx context.Context, root string) error {
+	installing.Lock()
+	defer installing.Unlock()
 	// The tool calls Python only after it was installed, and reports a missing
 	// one with the same exit code as a problem in a template.
 	for _, tool := range []string{"npm", "node", "python3"} {
 		if _, err := exec.LookPath(tool); err != nil {
-			return fmt.Errorf("the htmx upgrade check needs %s, which is not installed; `make ci` fails without it", tool)
+			return fmt.Errorf("the checks of htmx need %s, which is not installed; `make ci` fails without it", tool)
 		}
 	}
 	dir := filepath.Join(root, "tools", "htmx")
@@ -165,7 +208,7 @@ func installHTMX(ctx context.Context, root string) error {
 	}
 	out, err := output(command(ctx, dir, "npm", "ci", "--prefer-offline", "--ignore-scripts", "--no-audit", "--no-fund"))
 	if err != nil {
-		return fmt.Errorf("npm could not install the htmx upgrade check: %w\n%s", err, out)
+		return fmt.Errorf("npm could not install the packages of tools/htmx: %w\n%s", err, out)
 	}
 	return os.WriteFile(installed, lock, 0o644)
 }

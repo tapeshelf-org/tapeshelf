@@ -16,6 +16,7 @@ func TestShells(t *testing.T) {
 	page := templ.Raw("<h1>Page</h1>")
 	for name, shell := range map[string]templ.Component{
 		"shell":       Shell(ShellVM{Title: "Overview", Section: Overview, JobBadge: "1"}),
+		"shell-live":  Shell(ShellVM{Title: "Jobs", Section: Jobs, JobBadge: "1", Stream: Stream{URL: "/events", After: 42}}),
 		"shell-quiet": Shell(ShellVM{Title: "Jobs", Section: Jobs}),
 		"setup-first": SetupShell("Setup", StepDrive),
 		"setup-third": SetupShell("Setup", StepData),

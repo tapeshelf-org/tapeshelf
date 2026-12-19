@@ -3,6 +3,7 @@
 package browser
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -14,8 +15,9 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
 )
@@ -48,10 +50,30 @@ func serve(t *testing.T, h http.Handler) string {
 	return server.URL
 }
 
-// application is tapeshelf with the routes for developers. /dev/drive does not
-// work: it needs an app.App and a simulator from simulator.Open.
+// application is tapeshelf with the routes for developers, behind the same check
+// of every request as in the program. /dev/drive does not work: it needs an
+// app.App and a simulator from simulator.Open.
+//
+// The pages have the strictest content security policy that a proxy could add: no
+// inline scripts or styles and no eval. What a policy blocks is an error in the
+// console, so it fails the test.
 func application(t *testing.T) http.Handler {
-	return accesstest.As(accesstest.Owner, web.Routes(slog.New(slog.NewTextHandler(t.Output(), nil)), nil, &simulator.Simulator{}))
+	h := newGate(t).Middleware(web.Routes(slog.New(slog.NewTextHandler(t.Output(), nil)), nil, &simulator.Simulator{}))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'")
+		h.ServeHTTP(w, r)
+	})
+}
+
+// newGate returns the gate of an instance without sign-in. It refuses requests
+// from other websites.
+func newGate(t *testing.T) *access.Gate {
+	t.Helper()
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return access.NewGate(func(context.Context) (config.Settings, error) { return cfg.WithUI(nil) }, nil, "")
 }
 
 // page is a tab with a page of tapeshelf. Its methods end the test when
@@ -125,7 +147,25 @@ func (p *page) do(what string, action chromedp.Action[chromedp.Void]) {
 // chromedp.WaitVisible for that.
 func (p *page) waitUntil(what, expression string) {
 	p.t.Helper()
-	p.do("wait until "+what, chromedp.Poll[chromedp.Void](expression, chromedp.WithPollingTimeout(0)))
+	// chromedp.Poll needs eval, which the policy of the pages forbids.
+	p.do("wait until "+what, chromedp.Evaluate[chromedp.Void](`new Promise((done, failed) => {
+		const look = () => {
+			try { (`+expression+`) ? done() : requestAnimationFrame(look); } catch (e) { failed(e); }
+		};
+		look();
+	})`, chromedp.EvalAwaitPromise))
+}
+
+// run runs JavaScript in the page, to prepare something.
+func (p *page) run(script string) {
+	p.t.Helper()
+	p.do("run "+script, chromedp.Evaluate[chromedp.Void](script, chromedp.EvalAwaitPromise))
+}
+
+// click clicks the first element that a CSS selector finds.
+func (p *page) click(selector string) {
+	p.t.Helper()
+	p.do("click "+selector, chromedp.Click(chromedp.CSS(selector)))
 }
 
 // value returns the value of a JavaScript expression. It waits for a promise.

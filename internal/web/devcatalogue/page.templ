@@ -8,8 +8,8 @@ import (
 
 // Page shows every primitive. Each section has the name of its function in the
 // package ui, so searching this file for "ui.Pill" finds how to use it.
-templ Page() {
-	@layout.Shell(layout.ShellVM{Title: "Component catalogue"}) {
+templ Page(vm PageVM) {
+	@layout.Shell(layout.ShellVM{Title: "Component catalogue", Stream: vm.Stream}) {
 		@ui.Header(ui.HeaderProps{Title: "Component catalogue", Sub: "Every primitive in every variant. Screens are composed from these and nothing else."})
 		@text()
 		@pills()
@@ -28,6 +28,7 @@ templ Page() {
 		@tables()
 		@forms()
 		@actions()
+		@demoSection(vm.Demo)
 	}
 }
 
@@ -328,10 +329,10 @@ templ chips() {
 	@entry("Chip", "a path or a pattern in a list of them") {
 		<div class="row">
 			@ui.Chip(ui.IconFolder, "/storage/games/ps5", "4.1 TB") {
-				@ui.ActionBtn(ui.Action{Label: "Remove /storage/games/ps5", Glyph: "×", Post: routes.DevUI(), Target: "#folders", Kind: ui.BtnBare})
+				@ui.ActionBtn(ui.Action{Label: "Remove /storage/games/ps5", Glyph: "×", URL: routes.DevUIAction("61", "refresh"), Target: "#" + cardID, Kind: ui.BtnBare})
 			}
 			@ui.Chip("", "node_modules/", "") {
-				@ui.ActionBtn(ui.Action{Label: "Remove node_modules/", Glyph: "×", Post: routes.DevUI(), Target: "#folders", Kind: ui.BtnBare})
+				@ui.ActionBtn(ui.Action{Label: "Remove node_modules/", Glyph: "×", URL: routes.DevUIAction("62", "refresh"), Target: "#" + cardID, Kind: ui.BtnBare})
 			}
 			@ui.Chip("", "/storage/docs", "")
 			@ui.Btn(ui.BtnProps{Label: "+ Add folder", Href: routes.DevUI(), Kind: ui.BtnDashed, Size: ui.Size32})
@@ -392,7 +393,7 @@ templ rows() {
 								<div class="caption">read T001 back once a year · last read Dec 9, 2025 · about 3 h</div>
 							</div>
 							@ui.Pill("due", ui.Muted)
-							@ui.ActionBtn(ui.Action{Label: "Add to queue", Post: routes.DevUI(), Target: "#queue"})
+							@ui.ActionBtn(ui.Action{Label: "Add to queue", URL: routes.DevUIAction("63", "refresh"), Target: "#" + cardID})
 						</li>
 						<li>
 							<div class="grow">
@@ -600,42 +601,11 @@ templ forms() {
 templ actions() {
 	@entry("ActionBtn", "a button that does something on the server; the same variants as Btn") {
 		<div class="row">
-			@ui.ActionBtn(ui.Action{Label: "Pause after this file", Post: routes.DevUI(), Target: "#job"})
-			@ui.ActionBtn(ui.Action{Label: "Cancel job", Post: routes.DevUI(), Target: "#job", Confirm: "Cancel the job? What is already on tape stays there."})
-			@ui.ActionBtn(ui.Action{Label: "Restore", Post: routes.DevUI(), Target: "#job", Kind: ui.BtnPrimary})
-			@ui.ActionBtn(ui.Action{Label: "Refresh", Post: routes.DevUI(), Target: "#job", Icon: ui.IconRefresh, Size: ui.Size32})
-			@ui.ActionBtn(ui.Action{Label: "Disabled", Post: routes.DevUI(), Target: "#job", Disabled: true})
-			@ui.ActionBtn(ui.Action{Label: "Busy", Post: routes.DevUI(), Target: "#job", Busy: true})
+			@ui.ActionBtn(ui.Action{Label: "Restore", URL: routes.DevUIAction("57", "refresh"), Target: "#" + cardID, Kind: ui.BtnPrimary})
+			@ui.ActionBtn(ui.Action{Label: "Refresh", URL: routes.DevUIAction("58", "refresh"), Target: "#" + cardID, Icon: ui.IconRefresh, Size: ui.Size32})
+			@ui.ActionBtn(ui.Action{Label: "Disabled", URL: routes.DevUIAction("59", "refresh"), Target: "#" + cardID, Disabled: true})
+			@ui.ActionBtn(ui.Action{Label: "Busy", URL: routes.DevUIAction("60", "refresh"), Target: "#" + cardID, Busy: true})
+			<span class="caption">Glyph, Confirm, Method, Name and Value are in the demo below.</span>
 		</div>
-	}
-	@entry("LazySection", "stands in for a fragment that takes long to produce") {
-		@ui.LazySection(ui.LazyProps{ID: "lazy-sample", URL: lazyURL}) {
-			Counting the files…
-		}
-	}
-	@entry("SortableList and SortableItem", "rows in an order that the user can change") {
-		@ui.Box(ui.BoxProps{Flush: true}) {
-			@ui.BoxPart() {
-				@ui.H2("Queue", "drag a row or use the arrows")
-			}
-			@ui.SortableList(ui.SortableProps{Label: "Queue", Post: routes.DevUI(), Target: "#queue"}) {
-				@sortableRow("58", "1 · Family archive · Vol. 1 → new tape T010", true, false)
-				@sortableRow("59", "2 · Retro Games · Vol. 2 → new tape T011", false, true)
-			}
-		}
-	}
-}
-
-// lazyURL has no route so far. It must not be the catalogue itself, which would
-// then load into itself for ever.
-var lazyURL = routes.DevUI() + "/frag/lazy-sample"
-
-templ sortableRow(id, title string, first, last bool) {
-	@ui.SortableItem(id) {
-		<div class="grow"><b>{ title }</b></div>
-		@ui.Pill("blank tape", ui.Warn)
-		@ui.ActionBtn(ui.Action{Label: "Move up", Glyph: "↑", Post: routes.DevUI(), Target: "#queue", Size: ui.Size32, Disabled: first})
-		@ui.ActionBtn(ui.Action{Label: "Move down", Glyph: "↓", Post: routes.DevUI(), Target: "#queue", Size: ui.Size32, Disabled: last})
-		@ui.ActionBtn(ui.Action{Label: "Remove", Post: routes.DevUI(), Target: "#queue"})
 	}
 }

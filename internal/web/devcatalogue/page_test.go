@@ -10,27 +10,34 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
 
 func TestMain(m *testing.M) { golden.Main(m) }
 
-func TestPage(t *testing.T) { golden.Check(t, "page", Page()) }
+// sample is the page with the demo as it is at the start.
+func sample() PageVM {
+	return PageVM{Stream: layout.Stream{URL: routes.DevUIEvents(), After: 1}, Demo: newDemo().vm()}
+}
+
+func TestPage(t *testing.T) { golden.Check(t, "page", Page(sample())) }
 
 // TestEveryPrimitiveIsListed reads the package ui, because a primitive that is
 // missing here would otherwise not be noticed.
 func TestEveryPrimitiveIsListed(t *testing.T) {
-	page := read(t, "page.templ")
+	page := read(t, "page.templ") + read(t, "demo.templ")
 	guide := read(t, "../../../AGENTS.md")
 	components, constants, fields := exported(t, "../ui")
 	for _, name := range append(components, constants...) {
 		if !regexp.MustCompile(`\bui\.` + name + `\b`).MatchString(page) {
-			t.Errorf("page.templ does not show ui.%s", name)
+			t.Errorf("the catalogue does not show ui.%s", name)
 		}
 	}
 	for _, name := range fields {
 		if !regexp.MustCompile(`\b` + name + `:`).MatchString(page) {
-			t.Errorf("page.templ does not use the field %s of a primitive", name)
+			t.Errorf("the catalogue does not use the field %s of a primitive", name)
 		}
 	}
 	for _, name := range components {
@@ -87,7 +94,7 @@ func exported(t *testing.T, dir string) (components, constants, fields []string)
 // TestClassesHaveStyles finds a misspelt class, which a browser ignores.
 func TestClassesHaveStyles(t *testing.T) {
 	var html strings.Builder
-	if err := Page().Render(t.Context(), &html); err != nil {
+	if err := Page(sample()).Render(t.Context(), &html); err != nil {
 		t.Fatal(err)
 	}
 	css := read(t, "../static/app.css")
@@ -113,4 +120,11 @@ func read(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(content)
+}
+
+func TestMessage(t *testing.T) {
+	got := message(7, "<p>a\nb\r\nc</p>")
+	if want := "id: 7\ndata: <p>a\ndata: b&#13;\ndata: c</p>\n\n"; got != want {
+		t.Errorf("message = %q, want %q", got, want)
+	}
 }

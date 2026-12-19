@@ -8,8 +8,20 @@ import (
 // Shell is the frame of every page in everyday use. Its children are the page.
 templ Shell(vm ShellVM) {
 	@document(vm.Title) {
-		// The single SSE connection of a page belongs on this element.
-		<body class="shell">
+		// The single SSE connection of a page. Its messages are <hx-partial>, so the
+		// element itself is never swapped. htmx connects again by itself, but not if
+		// the first attempt fails; "every" is for that, and does nothing while there
+		// is a connection.
+		<body
+			class="shell"
+			if vm.Stream.URL != "" {
+				hx-sse:connect={ vm.Stream.URL }
+				hx-config={ vm.Stream.request() }
+				hx-trigger="load, every 5s"
+				hx-sync="drop"
+				hx-swap="none"
+			}
+		>
 			<nav class="sidebar" aria-label={ copy.MainMenu }>
 				@brand("")
 				for _, link := range sidebarLinks(vm.Section) {
@@ -27,9 +39,28 @@ templ Shell(vm ShellVM) {
 					</a>
 				}
 			</nav>
-			<main class="shell-main stack">
+			// The stream sends the event "stale" when it cannot tell what the page has
+			// missed. The page then loads itself again and morphs into the answer. An
+			// error does not replace it. This is hx-action and not hx-get, because the
+			// upgrade check would demand :inherited for the attributes of <body>, which
+			// are not for this element.
+			<main
+				id="shell-main"
+				class="shell-main stack"
+				if vm.Stream.URL != "" {
+					hx-action=""
+					hx-method="get"
+					hx-trigger="stale from:body"
+					hx-select="#shell-main"
+					hx-select-oob="#shell-job-badge"
+					hx-swap="outerMorph"
+					hx-status:4xx="swap:none"
+					hx-status:5xx="swap:none"
+				}
+			>
 				{ children... }
 			</main>
+			@connectionNotice()
 		</body>
 	}
 }
@@ -38,6 +69,11 @@ templ Shell(vm ShellVM) {
 // page, so that a later update finds it.
 templ JobBadge(number string) {
 	<span id="shell-job-badge" class="sidebar-badge" hidden?={ number == "" }>{ number }</span>
+}
+
+// connectionNotice is shown by app.js while the server does not answer.
+templ connectionNotice() {
+	<p id="shell-connection" class="connection" role="alert" hidden>{ copy.ConnectionLost }</p>
 }
 
 // document is the HTML document around a shell. Its children are the body.
@@ -51,6 +87,10 @@ templ document(title string) {
 			<link rel="icon" type="image/svg+xml" href={ routes.Static("favicon.svg") }/>
 			<link rel="stylesheet" href={ routes.Static("tokens.css") }/>
 			<link rel="stylesheet" href={ routes.Static("app.css") }/>
+			<meta name="htmx-config" content={ htmxConfig }/>
+			<script src={ routes.Static("htmax.min.js") } defer></script>
+			<script src={ routes.Static("sortable.min.js") } defer></script>
+			<script src={ routes.Static("app.js") } defer></script>
 		</head>
 		{ children... }
 	</html>

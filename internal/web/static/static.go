@@ -1,5 +1,8 @@
-// Package static holds the style sheets, the fonts and the icon, which are part of the
-// binary. Nothing that a page needs comes from the internet.
+// Package static holds the style sheets, the scripts, the fonts and the icon, which
+// are part of the binary. Nothing that a page needs comes from the internet.
+//
+// htmax.min.js and sortable.min.js come from npm packages and are not edited.
+// docs/dependencies.md says how to upgrade them.
 package static
 
 import (
@@ -10,7 +13,7 @@ import (
 	"net/http"
 )
 
-//go:embed *.css *.svg fonts
+//go:embed *.css *.js *.svg *-LICENSE.txt fonts
 var files embed.FS
 
 // Version identifies the content of all files together. It is part of their

@@ -52,8 +52,8 @@ They live in `AGENTS.md`, sections "Package map" to "Anti-patterns". `AGENTS.md`
 
 ## Open points
 
-- `<hx-partial>`: confirm it accepts `hx-swap="outerHTML"` (fallback: `hx-swap-oob` on the fragment root).
-- Library versions/licences marked *to verify* in the plan: SortableJS, boombuler/barcode, exiftool/libvips/ffmpeg packaging.
+- Answered: `<hx-partial>` accepts `hx-swap`, also `outerHTML`. We use `outerMorph`, which keeps focus and typed text. See "htmx" in `AGENTS.md`.
+- Library versions/licences marked *to verify* in the plan: boombuler/barcode, exiftool/libvips/ffmpeg packaging.
 - API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
 - Whether reference LTFS works on mhvtl for CI.
 

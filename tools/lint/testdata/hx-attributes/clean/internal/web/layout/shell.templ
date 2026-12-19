@@ -1,7 +1,7 @@
 package layout
 
 templ Shell() {
-	<body hx-sse:connect="/events" hx-swap="none">
+	<body hx-sse:connect="/events" hx-trigger="load, click from:input[type=search]" hx-swap="none">
 		{ children... }
 	</body>
 }
