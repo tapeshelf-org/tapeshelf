@@ -126,7 +126,8 @@ func (s *scenario) checkDescription(known library.Tape, t *fake.Tape) {
 		return
 	}
 	s.must(folder.Check(ctx))
-	if folder.Tape != known.ID || folder.VolumeUUID != known.UUID || folder.Full != known.Full {
+	// A volume can be closed when the next one begins, and nobody writes that on its tape.
+	if folder.Tape != known.ID || folder.VolumeUUID != known.UUID || folder.Full && !known.Full {
 		s.t.Errorf("%s describes itself as %+v", known.ID, folder.Info)
 	}
 	described, contents := map[string]bool{}, map[string][]byte{}
@@ -139,6 +140,9 @@ func (s *scenario) checkDescription(known library.Tape, t *fake.Tape) {
 		content := contents[l.Name][l.Offset : l.Offset+l.Length]
 		if l.Length == l.Size && l.Kind != ontape.Unknown && sha256.Sum256(content) != l.SHA256 {
 			s.t.Errorf("%s: the manifest is wrong about %q", known.ID, l.Path)
+		}
+		if l.Kind == ontape.Part && sha256.Sum256(content) != l.PartSHA256 {
+			s.t.Errorf("%s: the manifest is wrong about the part of %q from %d on", known.ID, l.Path, l.PartOffset)
 		}
 		if l.Kind != ontape.Unknown && l.VerifiedAt.IsZero() {
 			s.t.Errorf("%s: the manifest has %q, which nobody has read back", known.ID, l.Path)
@@ -361,7 +365,7 @@ func TestTapeEndsEarly(t *testing.T) {
 				}
 				s.insert(tp)
 				job := s.archive(games)
-				s.wait(job, "done")
+				s.waitForBlank(job, 2)
 				s.wantLog(job, "Nothing more is written to it. “games/Game 04 (Europe)” and everything after it waits")
 				s.wantWaiting(games, 2*20) // the empty files are all the same
 				s.claimsNothingWrong()
@@ -372,11 +376,11 @@ func TestTapeEndsEarly(t *testing.T) {
 					t.Errorf("the volumes are %+v", v)
 				}
 
-				s.drive.eject()
 				second := s.blank()
 				s.insert(second)
-				s.wait(s.archive(games), "done")
+				s.wait(job, "done")
 				s.wantWaiting(games, 0)
+				s.claimsNothingWrong()
 				if names := s.written(second); len(names) != 4 {
 					t.Errorf("the second tape has %q", names)
 				}

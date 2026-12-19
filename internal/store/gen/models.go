@@ -222,6 +222,8 @@ type Job struct {
 	StartedAt   *int64
 	FinishedAt  *int64
 	ItemsFixed  int64
+	TapeIndex   int64
+	TapeCount   int64
 }
 
 type JobItem struct {
@@ -448,6 +450,8 @@ type TapeFile struct {
 	WrittenAt  int64
 	VerifiedAt *int64
 	Readable   int64
+	PartSha256 []byte
+	HashState  []byte
 }
 
 type Token struct {

@@ -681,8 +681,21 @@ func selectFile(f collection.File, version int64) string {
 	return number(f.ID) + ":" + number(version)
 }
 
+// together makes one place of the pieces that follow each other on a tape, if the file is
+// larger than a tape. They are only there so that the end of the tape costs less.
+func together(pieces []collection.Location) (all []collection.Location) {
+	for _, l := range pieces {
+		if n := len(all) - 1; n >= 0 && l.PartSHA256 != nil && all[n].Tape.ID == l.Tape.ID && all[n].PartOffset+all[n].Size == l.PartOffset && all[n].Readable == l.Readable {
+			all[n].Size += l.Size
+			continue
+		}
+		all = append(all, l)
+	}
+	return all
+}
+
 func newWhere(f collection.File, v collection.FileVersion, now time.Time) (all []WhereVM) {
-	for _, l := range v.Locations {
+	for _, l := range together(v.Locations) {
 		one := WhereVM{Tape: l.Tape.ID, URL: routes.TapesWith(routes.TapesView{Tape: l.Tape.ID})}
 		parts := []string{l.Tape.Name}
 		if l.Partition != "" {

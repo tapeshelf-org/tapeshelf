@@ -53,7 +53,7 @@ func (s *scenario) differences() []string {
 	s.t.Helper()
 	known, err := s.library().Tapes(s.t.Context())
 	s.must(err)
-	c := comparison{s: s, catalog: catalog.New(s.process.store), tapes: map[int64]*fake.Tape{}}
+	c := comparison{s: s, catalog: catalog.New(s.process.store), tapes: map[int64]*fake.Tape{}, whole: map[joined]string{}}
 	for _, k := range known {
 		for _, t := range s.shelf.Tapes() {
 			if t.State().Volume.UUID == k.UUID {
@@ -81,7 +81,12 @@ type comparison struct {
 	catalog *catalog.Catalog
 	tapes   map[int64]*fake.Tape // by their number in the catalog
 	found   []string
+	// whole has what join has put together, because each of fifty parts asks for it.
+	whole map[joined]string
 }
+
+// joined says which version of a file it is, and from which tape most parts come.
+type joined struct{ tape, file, n int64 }
 
 func (c *comparison) add(format string, args ...any) {
 	c.found = append(c.found, fmt.Sprintf(format, args...))
@@ -174,12 +179,25 @@ func differs(content []byte, v catalog.Version) string {
 func (c *comparison) compareFile(what, name string, content []byte, e catalog.TapeEntry) {
 	v := versionOf(e)
 	if e.Location.PartOffset != 0 || e.Location.Size != v.Size {
-		var err error
-		if content, err = c.join(e.Location.Tape, v); err != nil {
-			c.add("%s is a part of a file, %v", what, err)
-			return
+		if hash := e.Location.PartSHA256; hash == nil || sha256.Sum256(content) != *hash {
+			c.add("%s is a part with other contents than the catalog says", what)
 		}
-	} else if ontape.Original(name) != e.File.Path {
+		key := joined{e.Location.Tape, e.File.ID, e.N}
+		problem, known := c.whole[key]
+		if !known {
+			if whole, err := c.join(e.Location.Tape, v); err != nil {
+				problem = fmt.Sprintf("is a part of a file, %v", err)
+			} else {
+				problem = differs(whole, v)
+			}
+			c.whole[key] = problem
+		}
+		if problem != "" {
+			c.add("%s %s", what, problem)
+		}
+		return
+	}
+	if ontape.Original(name) != e.File.Path {
 		c.add("%s has the name %q on the tape", what, name)
 	}
 	if problem := differs(content, v); problem != "" {

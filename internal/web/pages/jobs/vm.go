@@ -118,7 +118,7 @@ func newRunningCard(jobs []job.Job, now time.Time) RunningCardVM {
 func newCard(j job.Job, now time.Time) CardVM {
 	number := strconv.FormatInt(j.ID, 10)
 	c := CardVM{
-		ID: runningCardID + "-" + number, Title: j.Title, Meta: copy.JobMeta(number, j.Tapes...),
+		ID: runningCardID + "-" + number, Title: j.Title, Meta: copy.JobMeta(number, whichTape(j)...),
 		BarLabel: copy.JobProgress(j.Title),
 	}
 	act := func(label, url string) ui.Action {
@@ -190,7 +190,7 @@ func newCard(j job.Job, now time.Time) CardVM {
 		}
 		c.Amounts = strings.Join(amounts, " · ")
 	}
-	for _, s := range j.Steps {
+	for _, s := range stepsNow(j) {
 		step := newStep(s, j)
 		if step.State == ui.StepCurrent {
 			step.ShowBar = c.HasProgress
@@ -285,7 +285,7 @@ func driveNote(j job.Job) string {
 }
 
 func newStep(s job.Step, j job.Job) StepVM {
-	vm := StepVM{StepProps: ui.StepProps{Title: stepTitle(s.Name, j.Tapes), State: ui.StepTodo}, Detail: s.Detail}
+	vm := StepVM{StepProps: ui.StepProps{Title: stepTitle(s.Name, j.PresentTapes()), State: ui.StepTodo}, Detail: s.Detail}
 	switch s.State {
 	case job.StepRunning:
 		vm.State = ui.StepCurrent
@@ -296,6 +296,25 @@ func newStep(s job.Step, j job.Job) StepVM {
 		}
 	}
 	return vm
+}
+
+// whichTape returns such as "T010" and "tape 2 of 3".
+func whichTape(j job.Job) []string {
+	where := slices.Clone(j.PresentTapes())
+	if j.TapeCount > 1 {
+		where = append(where, copy.JobTapeOf(strconv.Itoa(j.TapeIndex), strconv.Itoa(j.TapeCount)))
+	}
+	return where
+}
+
+// stepsNow returns the steps for the present tape. For each one, a job plans again.
+func stepsNow(j job.Job) []job.Step {
+	for i, s := range slices.Backward(j.Steps) {
+		if s.Name == job.StepPlan && s.State != job.StepPending {
+			return j.Steps[i:]
+		}
+	}
+	return j.Steps
 }
 
 func stepTitle(name string, tapes []string) string {

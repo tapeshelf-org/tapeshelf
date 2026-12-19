@@ -279,6 +279,7 @@ type MonthBucket struct { // the photos of one month that are on the same tape, 
 type Job struct {
     ID int; Kind string // write|snapshot|copy|check|restore|rebuild|migrate|load_previews|catalog_rebuild|drive_test|clean
     Title string; Collection string; Tapes []string; Drive string
+    TapeIndex, TapeCount int // at which of how many tapes the job is, from 1 on; 0 if it does not count them
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
     Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, snoozed_until}
     Position int; AddedBy string; Automatic bool
@@ -548,8 +549,8 @@ What `docs/product.md`, "Collections", does not say:
 ```go
 type ArchivePlan struct {
     Collection, Title string // the title of the job
-    Volume ArchiveVolume     // what the job writes
-    NextVolumes    []ArchiveVolume // begin afterwards, because enough waits for each of them
+    Volume ArchiveVolume     // what the job writes first
+    NextVolumes    []ArchiveVolume // the same job writes them afterwards, because enough waits for each of them
     WaitingVolumes []ArchiveVolume // not enough waits for them; see MissingBytes
     Later    ItemAmount      // left out, because it is kept for later
     TooLarge []struct { Path string; SizeBytes, RoomBytes int64 } // left out, because no tape has room; the first 100
@@ -769,14 +770,17 @@ How a job gets a blank tape, in the step `format`:
 
 How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionally `force: true`, which is the same as `POST /collections/{id}/archive`):
 
-- It writes one volume: what the plan of the collection (`GET /collections/{id}`) has for the first volume that starts. `force` begins one however little waits. The answer is `conflict` with the reason if nothing waits, too little waits, the collection is stopped or one of snapshots, no drive can write it, or another write job of the collection is not done (`details.job`).
+- It writes one volume after the other: what the plan of the collection (`GET /collections/{id}`) has for the volumes that start. `force` begins one however little waits. The answer is `conflict` with the reason if nothing waits, too little waits, the collection is stopped or one of snapshots, no drive can write it, or another write job of the collection is not done (`details.job`).
 - tapeshelf adds such jobs by itself, with `automatic: true`, as soon as enough waits and nothing is in the way. "When something starts by itself" in `docs/product.md` has the rules, and `GET /jobs/not-queued` what they still hold back.
 - A job for a new volume has its tape number from the beginning, in `tapes`. The number is free again if the job ends before it has begun to format.
 - Steps: `plan` looks again at what waits, `format` waits for a blank tape and formats it, `write` writes the items, `verify` mounts the tape again and compares every new file with its sha256, `finalize` writes `/_tapeshelf/` and reads it back. For an open volume there is no `format`. If nothing is left to write, only `finalize` follows, and no tape is touched.
+- If something is left for another volume, `finalize` is followed by `plan` again, and the same steps come once more. So `steps` grows, and the steps of the present volume are those from the last `plan` on. `tapes` has all tapes of the job; the last one is the present one, or the next one that it waits for. `tape_index` is which one that is, from 1 on, and `tape_count` how many the job is going to write as far as it is known now. Both are 0 for kinds that do not count tapes.
+- What is left has to be enough by itself to start another volume, unless the job has `force`. Otherwise the job ends.
 - A file counts as archived from `verify` on, whole items at once. `progress` counts the bytes of `write` and then of `verify`.
 - Any tape that is not certainly the right one is ejected unchanged. The job waits with `tape`, and `wrong_tape` and `wrong_tape_number` say which one it was. For a blank tape, see above. If the tape is the right one but lacks a file that the catalog has on it, or a newer version of tapeshelf has described it, the job fails and writes nothing.
-- A file that changes, cannot be read or is gone is left out after a second try, and goes on waiting; the log names the first 20. If the share of the collection is not mounted, or many files in a row fail, the job is `stopped`, and `resume` goes on.
-- A tape that is full or damaged earlier than planned is closed. The item that did not fit is taken off it and waits as a whole for the next one.
+- A file that changes, cannot be read or is gone is left out after a second try, and goes on waiting for another job; the log names the first 20. A file that is larger than a tape is not tried twice. If the share of the collection is not mounted, or many files in a row fail, the job is `stopped`, and `resume` goes on.
+- A tape that is full or damaged earlier than planned is closed. The item that did not fit is taken off it, or stays there without being counted if the tape takes no change any more, and the job writes it as a whole to the next one.
+- A file that is larger than a tape and whose hash the catalog does not know is read once in the step `plan`, with `progress` in bytes of the file. No tape is needed for that.
 
 What is not queued (`GET /jobs/not-queued`):
 

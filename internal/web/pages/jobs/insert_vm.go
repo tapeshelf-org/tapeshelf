@@ -117,6 +117,9 @@ func describe(r app.TapeRequest, now time.Time) RequestVM {
 	}
 
 	vm.State, vm.Tone, vm.Box = copy.JobWaitsForTape, ui.Warn, ui.BoxWarn
+	if j.TapeCount > 1 {
+		vm.Meta = copy.JobMeta(strconv.FormatInt(j.ID, 10), copy.JobTapeOf(strconv.Itoa(j.TapeIndex), strconv.Itoa(j.TapeCount)))
+	}
 	blank := j.Wait.Reason != job.ReasonTape
 	if blank {
 		generation := j.Wait.Generation

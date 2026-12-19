@@ -179,8 +179,9 @@ type Location struct {
 	// from PartOffset on. Otherwise that is the whole content.
 	PartOffset int64
 	Size       int64
-	WrittenAs  int64 // the File whose path it has on the tape or in the pack
-	Job        int64 // 0 if it is not known
+	PartSHA256 *SHA256 // of the part itself; nil for a whole content
+	WrittenAs  int64   // the File whose path it has on the tape or in the pack
+	Job        int64   // 0 if it is not known
 	WrittenAt  time.Time
 	// VerifiedAt is when it was read back first, or nil.
 	VerifiedAt *time.Time

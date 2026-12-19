@@ -72,6 +72,8 @@ type Description struct {
 	// Tapes are the numbers of the tapes that the job needs, as far as they are
 	// known. Run.SetTapes changes them.
 	Tapes []string
+	// TapeIndex and TapeCount are those of Job. Run.SetTapeCount changes them.
+	TapeIndex, TapeCount int
 	// Access is what the job does with its tapes. It decides with the role of a
 	// drive whether the drive gets the job.
 	Access Access
@@ -105,7 +107,7 @@ type Description struct {
 type Follower interface {
 	// Follow is Describe for a job that is there already and has not begun with its items.
 	// Refuse is not called. If the job has nothing left to do, the error is ErrNothingLeft.
-	Follow(ctx context.Context, params json.RawMessage) (Description, error)
+	Follow(ctx context.Context, job Record) (Description, error)
 }
 
 // ErrNothingLeft says that a job has nothing left to do. See Follower.

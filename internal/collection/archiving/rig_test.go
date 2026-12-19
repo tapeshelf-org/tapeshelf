@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -83,6 +85,15 @@ func (g *guard) Status(ctx context.Context) (tape.Status, error) {
 	return status, err
 }
 
+// closed fails the test if the registry says that nothing more is written to a volume.
+func (g *guard) closed(uuid, what string) {
+	for _, known := range g.r.tapes() {
+		if known.UUID == uuid && known.Full {
+			g.r.t.Errorf("the job %s on %s, which is closed", what, known.ID)
+		}
+	}
+}
+
 func (g *guard) set(f func()) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -138,6 +149,11 @@ func (v *guardedVolume) Info() tape.VolumeInfo {
 	return info
 }
 
+func (v *guardedVolume) Create(ctx context.Context, name string, modTime time.Time) (tape.FileWriter, error) {
+	v.g.closed(v.Volume.Info().UUID, "writes "+name)
+	return v.Volume.Create(ctx, name, modTime)
+}
+
 func (v *guardedVolume) List(ctx context.Context) ([]tape.File, error) {
 	files, err := v.Volume.List(ctx)
 	v.g.mu.Lock()
@@ -177,6 +193,9 @@ type rig struct {
 	// every commit of the job.
 	source     func(file string, real pipeline.Source) pipeline.Source
 	beforeSave func() error
+	// capacity is what the plan takes for that of a new tape. 0 is that of LTO-5, so the job
+	// learns only from the volume how small it is.
+	capacity int64
 	// mounts changes what is mounted on the NAS, if it is set.
 	mounts func([]storage.Place) []storage.Place
 	// automatic lets the next server add jobs by itself.
@@ -203,6 +222,37 @@ type server struct {
 	stop        func()
 }
 
+// endings are the ways in which a tape can end earlier than it says.
+func endings(tp *fake.Tape) map[string]func(int64) error {
+	return map[string]func(int64) error{"full": tp.EndAt, "full without warning": tp.EndWithoutWarningAt, "damaged": tp.FailWritesAt}
+}
+
+// thorough is true in the tier scale, where every test runs all its cases.
+var thorough bool
+
+// cases returns all cases in the tier scale, and else only a few. Each takes about a second with
+// the race detector, and the package has a limit; see "Test budget" in AGENTS.md.
+func cases[T any](all []T, few ...T) []T {
+	if thorough {
+		return all
+	}
+	return few
+}
+
+// TestMain limits how many tests run at once. Each has many goroutines that wake each other, so
+// with one test for each processor, the processors mostly look for work: all tests together
+// then take half as long again.
+func TestMain(m *testing.M) {
+	flag.Parse()
+	parallel := flag.Lookup("test.parallel")
+	if n, err := strconv.Atoi(parallel.Value.String()); err == nil && n > 4 {
+		if err := parallel.Value.Set("4"); err != nil {
+			panic(err)
+		}
+	}
+	os.Exit(m.Run())
+}
+
 // with runs f in a bubble with a drive that is speed times as fast as a real one.
 func with(t *testing.T, speed float64, f func(*testing.T, *rig)) {
 	t.Helper()
@@ -221,6 +271,9 @@ func with(t *testing.T, speed float64, f func(*testing.T, *rig)) {
 		f(t, r)
 	})
 }
+
+// known lets the job know from the beginning how small the tapes are.
+func (r *rig) known() { r.capacity, r.kind.capacity = capacity, capacity }
 
 func (r *rig) must(err error) {
 	r.t.Helper()
@@ -261,6 +314,16 @@ func (f nasFolders) Places(ctx context.Context) ([]storage.Place, error) {
 	return places, err
 }
 
+// catalogCopy stands for the copy of the catalog on a tape, which would take a fifth of the time
+// of all tests here. It has about the size of a real one. The tests of ontape and those in
+// test/e2e look at the real one.
+type catalogCopy struct{ *backup.Backups }
+
+func (catalogCopy) Export(_ context.Context, w io.Writer) error {
+	_, err := w.Write(make([]byte, 27_000))
+	return err
+}
+
 // start starts a server on st.
 func (r *rig) start(st *store.Store) {
 	r.t.Helper()
@@ -288,20 +351,26 @@ func (r *rig) start(st *store.Store) {
 		Keep:    keep,
 	})
 	s.drives.Set(r.watch)
+	writer := &ontape.Writer{Catalog: s.catalog, Backups: backups, TempDir: data, Program: "tapeshelf test", Keep: keep}
+	if !thorough {
+		writer.Backups = catalogCopy{backups}
+	}
 	s.finder = blanktape.New(st, s.library, s.drives)
 	s.kind = New(Config{
 		Log: log, Collections: s.collections, Catalog: s.catalog, Library: s.library, Drives: s.drives, Folders: nasFolders{folders, r},
 		Blank:    s.finder,
-		Writer:   &ontape.Writer{Catalog: s.catalog, Backups: backups, TempDir: data, Program: "tapeshelf test", Keep: keep},
+		Writer:   writer,
 		Settings: current.Get, StorageDir: r.nas, StagingDir: filepath.Join(data, "staging"),
 	})
-	s.kind.tune = r.tune
+	s.kind.tune, s.kind.capacity = r.tune, r.capacity
 	disk := s.kind.source
-	s.kind.source = func(file string) pipeline.Source {
+	s.kind.source = func(d pipeline.Disk) pipeline.Source {
 		if r.source != nil {
-			return r.source(file, disk(file))
+			file, err := filepath.Rel(r.nas, d.Path)
+			r.must(err)
+			return r.source(filepath.ToSlash(file), disk(d))
 		}
-		return disk(file)
+		return disk(d)
 	}
 	s.kind.beforeSave = func() error {
 		if r.beforeSave != nil {
@@ -364,6 +433,20 @@ func (r *rig) wait(d time.Duration) {
 }
 
 func (r *rig) path(name string) string { return filepath.Join(r.nas, filepath.FromSlash(name)) }
+
+// replace gives a file on the NAS another content of a size. Nobody can see that from outside
+// if keep is true.
+func (r *rig) replace(name string, size int, keep bool) {
+	r.t.Helper()
+	before, err := os.Stat(r.path(name))
+	r.must(err)
+	content := make([]byte, size)
+	rand.NewChaCha8(sha256.Sum256(fmt.Append(nil, name, time.Now()))).Read(content)
+	r.write(name, content)
+	if keep {
+		r.must(os.Chtimes(r.path(name), before.ModTime(), before.ModTime()))
+	}
+}
 
 // put writes a file of a size to the NAS, with a content that follows from its name.
 func (r *rig) put(name string, size int) {
@@ -491,6 +574,35 @@ func (r *rig) until(id int64, what string) *job.Job {
 	return j
 }
 
+// untilNext waits for the moment when the job is done or asks for the next blank tape.
+func (r *rig) untilNext(id int64) *job.Job {
+	r.t.Helper()
+	j := r.follow(id, func(j *job.Job) bool { return j.State.Finished() || j.State == job.Stopped || asksForBlank(j) })
+	if j.State != job.Done && !asksForBlank(j) {
+		r.t.Fatalf("the job is %s\n%s", summary(j), r.lines(id))
+	}
+	return j
+}
+
+func asksForBlank(j *job.Job) bool {
+	return j.State == job.Waiting && j.Wait.Reason == job.ReasonBlankTape
+}
+
+// finish gives the job a blank tape whenever it asks for one, until it is done.
+func (r *rig) finish(id int64) *job.Job {
+	r.t.Helper()
+	for range 20 {
+		j := r.untilNext(id)
+		if j.State == job.Done {
+			return j
+		}
+		r.insert(r.blank())
+		r.follow(id, func(j *job.Job) bool { return !asksForBlank(j) })
+	}
+	r.t.Fatalf("the job takes one tape after the other\n%s", r.lines(id))
+	return nil
+}
+
 func current(j *job.Job) job.Step {
 	for _, s := range j.Steps {
 		if s.State != job.StepDone {
@@ -559,14 +671,17 @@ func (r *rig) entries(row int64) []catalog.TapeEntry {
 // onTape is what the comparison of a tape has found.
 type onTape struct {
 	claimed int // files on the tape that the catalog has there
+	pieces  int // of them, those of files that are larger than a tape
 	unknown []string
 }
 
 // compare fails the test for everything that the catalog claims about the tapes of a
-// collection and that is not so. It returns what it has found on each of them.
+// collection and that is not so, and for everything that counts twice. It returns what it has
+// found on each of them.
 func (r *rig) compare(slug string) map[string]onTape {
 	r.t.Helper()
 	found := map[string]onTape{}
+	parts := map[catalog.SHA256][]byte{} // what counts as read back of each content
 	for _, known := range r.tapes() {
 		if known.Collection != slug {
 			continue
@@ -580,6 +695,7 @@ func (r *rig) compare(slug string) map[string]onTape {
 		files, err := tp.Files()
 		r.must(err)
 		claimed := map[string]bool{}
+		pieces := 0
 		for _, e := range r.entries(known.Row) {
 			l := e.Location
 			at := slices.IndexFunc(files, func(f tape.File) bool {
@@ -597,15 +713,39 @@ func (r *rig) compare(slug string) map[string]onTape {
 				err = errors.New("it is too short")
 			}
 			v := slices.IndexFunc(e.File.Versions, func(v catalog.Version) bool { return v.N == e.N })
-			if err == nil && (v < 0 || sha256.Sum256(content[l.Offset:l.Offset+l.Size]) != *e.File.Versions[v].SHA256) {
-				err = errors.New("it has another content")
+			if err == nil && v < 0 {
+				err = errors.New("it has a version that nobody knows")
+			}
+			if err == nil {
+				got := content[l.Offset : l.Offset+l.Size]
+				switch want := e.File.Versions[v].SHA256; {
+				case l.Size < e.File.Versions[v].Size:
+					pieces++
+					want = l.PartSHA256
+					fallthrough
+				default:
+					if sha256.Sum256(got) != *want {
+						err = errors.New("it has another content")
+					}
+				}
+				if whole := e.File.Versions[v]; l.Readable && l.Size > 0 {
+					so := parts[*whole.SHA256]
+					if int64(len(so)) != l.PartOffset {
+						r.t.Errorf("%s has %d bytes of %s from %d on, and there are %d before", known.ID, l.Size, e.File.Path, l.PartOffset, len(so))
+					}
+					so = append(slices.Clip(so), got...)
+					parts[*whole.SHA256] = so
+					if int64(len(so)) == whole.Size && sha256.Sum256(so) != *whole.SHA256 {
+						r.t.Errorf("the parts of %s are not the file", e.File.Path)
+					}
+				}
 			}
 			if err != nil && l.VerifiedAt != nil {
 				r.t.Errorf("%s: %s, which counts as archived: %v", known.ID, e.File.Path, err)
 			}
 			claimed[files[at].Path] = true
 		}
-		f := onTape{claimed: len(claimed)}
+		f := onTape{claimed: len(claimed), pieces: pieces}
 		for _, file := range files {
 			if !claimed[file.Path] && !ontape.Own(file.Path) {
 				f.unknown = append(f.unknown, file.Path)

@@ -33,9 +33,12 @@ type Job struct {
 	Title      string
 	Collection string // slug, or ""
 	Tapes      []string
-	Drive      string // serial number of the drive that runs it or ran it last
-	State      State
-	Wait       *Wait // only in the state Waiting
+	// TapeIndex says at which of its tapes the job is, from 1 on, and TapeCount how many it
+	// takes as far as anybody knows now. Both are 0 for a job that does not count them.
+	TapeIndex, TapeCount int
+	Drive                string // serial number of the drive that runs it or ran it last
+	State                State
+	Wait                 *Wait // only in the state Waiting
 	// Position is the place among the jobs that wait for their turn, from 1: the
 	// queue, then the scheduled ones. It is 0 for all others.
 	Position    int
@@ -282,6 +285,15 @@ type Writer struct {
 	Begun bool
 }
 
+// PresentTapes returns the tapes that the job works with now. One that counts its tapes takes
+// one after the other, and the last one is the present one.
+func (j *Job) PresentTapes() []string {
+	if j.TapeIndex > 0 && len(j.Tapes) > 0 {
+		return j.Tapes[len(j.Tapes)-1:]
+	}
+	return j.Tapes
+}
+
 // WritersOf returns which unfinished job has each of some items on its list, if any.
 func WritersOf(ctx context.Context, q *gen.Queries, items []int64) (map[int64]Writer, error) {
 	found := map[int64]Writer{}
@@ -328,7 +340,7 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, rows []*gen.Job, po
 	var jobs []Job
 	for _, r := range rows {
 		j := Job{
-			ID: r.ID, Kind: r.Kind, Title: r.Title, Collection: r.Collection, Drive: r.Drive,
+			ID: r.ID, Kind: r.Kind, Title: r.Title, Collection: r.Collection, Drive: r.Drive, TapeIndex: int(r.TapeIndex), TapeCount: int(r.TapeCount),
 			State: State(r.State), Wait: waitOf(r), Position: positions[r.ID],
 			AddedBy: r.AddedBy, Automatic: r.Automatic == 1, Steps: steps[r.ID], Problem: r.Problem,
 			CreatedAt: time.Unix(r.CreatedAt, 0), ScheduledAt: timeOf(r.ScheduledAt),

@@ -10,6 +10,8 @@ Every tape has a file `_tapeshelf/README.txt` with commands that get everything 
 
 - A tape is one LTFS volume. Its name is that of the volume in tapeshelf, such as "Retro Games Vol. 1", and its barcode is the tape number, such as `T00007L5`.
 - It has files of one collection.
+- Everything of an item is on one tape, unless the item is a single file that is larger than a tape. A later tape can have more of an item only if its tape was closed before: new files, or single ones that could not be read or were not right at first.
+- A tape that has the beginning of such a large file, but not its end, gets nothing more. See "Files that are larger than a tape".
 - The files of the user are on the volume as they are, or in tar files, which are called packs. There is no compression and no encryption.
 - Nothing is ever overwritten, except for the files of the folder `_tapeshelf`.
 
@@ -20,7 +22,7 @@ Every tape has a file `_tapeshelf/README.txt` with commands that get everything 
 | A file | Its path below the storage folder of the NAS, such as `games/ps5/Astro Bot/disc.bin` |
 | A pack | `pack-0001.tar` and so on, in the folder of its item. The numbers go through the whole tape and have more digits from 10000 on |
 | A file whose path is in use on the tape already | `_tapeshelf/versions/2/` and the path, then `3` and so on. The path is in use if an older version of the file is there, if it is a folder, or if a part of it is a file. Of two numbers with the same path, the larger one is newer |
-| A part of a file that is larger than a tape | The path with `.part-` and the 15 digits of the byte at which the part begins, such as `movie.mkv.part-001425000000000`. If that is longer than 255 bytes, the end of the name before `.part-` is cut. The parts of a file are on several tapes. Sorted by name, they are in their order |
+| A part of a file that is larger than a tape | The path with `.part-` and the 15 digits of the byte at which the part begins, such as `movie.mkv.part-001425000000000`. If that is longer than 255 bytes, the end of the name before `.part-` is cut. A tape has several parts of a file. Sorted by name, all parts from all tapes are in their order |
 
 Some files are always in a pack, whatever their size is, because a volume cannot have their name or tapeshelf needs it:
 
@@ -29,6 +31,25 @@ Some files are always in a pack, whatever their size is, because a volume cannot
 - everything in a folder `_tapeshelf` at the top of the storage folder, in capital or small letters.
 
 A pack is a tar file in the pax format. The names in it are the paths below the storage folder. The content of each file begins at a multiple of 512 bytes. A pack also has the owner, the permissions without setuid and setgid, and the extended attributes of its files, as the manifest has them. Without them, a file in it belongs to user 0 and has the mode 0644. GNU tar restores the attributes with `--xattrs`.
+
+## Files that are larger than a tape
+
+Such a file is an item by itself. It is cut at any byte, and its parts are files on consecutive volumes of the collection. To get it back, put all parts together in the order of their names.
+
+- One tape has several parts of the file that follow each other. The end of a tape can come early, and then only the part that was being written is lost. How long a part is does not matter to a reader; tapeshelf takes a fiftieth of the tape.
+- The manifest of each tape has a line for each part on it: `part_offset` and `length` say which bytes of the file it has, `size` and `sha256` are those of the whole file, and `part_sha256` is that of the part. So each tape can be checked without the others, and all parts with the same `sha256` belong together.
+- The parts of one `sha256` cover the file from its first byte on without a gap. If the end is missing, the file was not finished, and the parts are worth nothing by themselves.
+- If the file changes before its last part is written, it begins again. Parts of the older content can stay on a tape that was closed meanwhile. They have another `sha256`, or no `verified_at`.
+
+With the standard tools, for a file with the hash `SUM` and a tape at `$TAPE`:
+
+```sh
+zstd -dc "$TAPE/_tapeshelf/manifest.csv.zst" | grep '^part,' | grep -F SUM   # for each tape: which parts it has
+cat parts/* > file                                                           # all parts from all tapes, sorted by part_offset
+sha256sum file                                                               # prints SUM again
+```
+
+The README of each tape with a part has the complete commands.
 
 ## The folder `_tapeshelf`
 
@@ -41,7 +62,7 @@ A pack is a tar file in the pax format. The names in it are the paths below the 
 
 The folder `versions` has content, see above. A program that copies a tape copies it, and writes the rest of `_tapeshelf` anew for the copy.
 
-While tapeshelf writes a file, its name is `_tapeshelf/unfinished`. It gets its own name when it is complete, so no other file on the tape is a part of one. The file `unfinished` is left only when the writing was interrupted, and means nothing.
+While tapeshelf writes a file, its name is `_tapeshelf/unfinished`. It gets its own name when it is complete, so no other file on the tape is a part of one. The file `unfinished` is left only when the writing was interrupted or the tape was full, and means nothing.
 
 These names are reserved for later: `previews.zip`, `index.html`, `REPLACED.txt` and `history`. A reader ignores every file that it does not know.
 
@@ -52,7 +73,7 @@ The folder is written right after the tape was formatted, and at the end of ever
 1. If there is a `tape.json.new`, and each file that it lists is there with the right size, as `NAME.new` or otherwise as `NAME`, that set is the valid one.
 2. Otherwise `tape.json` and the files that it lists are.
 
-Without an interruption there are no files with `.new`. A tape with neither `tape.json.new` nor `tape.json` was not finished. Its files are good all the same.
+Without an interruption there are no files with `.new`, except on a tape that was full right then. A tape with neither `tape.json.new` nor `tape.json` was not finished. Its files are good all the same.
 
 ### `tape.json`
 
@@ -76,9 +97,9 @@ A JSON object. Times are in UTC, as in RFC 3339. A reader looks at `format` and 
 | `collection.kind` | `archive`, `snapshot` or `photos` |
 | `volume` | The number of the volume in the collection |
 | `copy` | 1 for the first copy of the volume, 2 for the second one |
-| `full` | `true` if nothing more was going to be added |
+| `full` | `true` if nothing more was going to be added. A volume can also be closed later, when the next one begins. Then its own tape still says `false` |
 | `content` | What is on the tape |
-| `content.files` | How many files, in packs or not. A part of a file counts as one |
+| `content.files` | How many files, in packs or not. What the tape has of a file that goes on on other tapes counts as one |
 | `content.bytes` | How many bytes these files have |
 | `manifest_lines` | How many lines the manifest has, without its header |
 | `files` | The other files of the folder |
@@ -88,7 +109,7 @@ A JSON object. Times are in UTC, as in RFC 3339. A reader looks at `format` and 
 
 ### `manifest.csv.zst`
 
-A table in CSV, in UTF-8, with a header. Each record is one line that ends with a line feed. The columns with names are always in quotation marks, and a name never has a quotation mark in it. No other column has one. So a simple tool can divide a line at its quotation marks, and the part before the first one at the commas.
+A table in CSV, in UTF-8, with a header. Each record is one line that ends with a line feed. The columns with names follow each other and are always in quotation marks, and a name never has a quotation mark in it. No other column has one. So a simple tool can divide a line at its quotation marks, and the part before the first one at the commas.
 
 A reader finds the columns by their names in the header. Later writers can add columns at the end.
 
@@ -111,10 +132,11 @@ A reader finds the columns by their names in the header. Later writers can add c
 | `file` | The name on the tape: of the file itself, of its part, or of the pack |
 | `path` | The path below the storage folder of the NAS |
 | `written_as` | For the kind `copy`: the path under which the content was written. It is also the name in the pack |
-| `item` | The path of the item to which the file belongs: the folder or the file that is never split across tapes |
+| `item` | The path of the item to which the file belongs: the folder or the file that is never split across tapes, unless it is a single file that is larger than one |
 | `owner` | The numbers of the user and of the group to which the file belonged, such as `1000:100` |
 | `mode` | Its permissions as `chmod` takes them, such as `0644`. The first digit has setuid, setgid and sticky |
 | `attributes` | Its extended attributes with names that begin with `user.`, see below |
+| `part_sha256` | For a part of a file: the SHA-256 of these `length` bytes, in hexadecimal digits. Otherwise nothing |
 
 | Kind | Meaning |
 | --- | --- |
@@ -122,7 +144,7 @@ A reader finds the columns by their names in the header. Later writers can add c
 | `pack` | The content is in the pack `file` |
 | `part` | `file` is one part of the content |
 | `copy` | The file at `path` was not written, because `written_as` has the same content: it is a duplicate, or the file was moved. The line says where that content is. These lines come right after the one of the file that was written |
-| `unknown` | Something is on the tape that tapeshelf did not write. `path` is the same as `file` |
+| `unknown` | Something is on the tape that tapeshelf did not write, or that does not count and could not be deleted. `path` is the same as `file` |
 
 Whatever the kind is, `length` bytes of `file` from `offset` on are the content or the part of it. A reader skips lines of a kind that it does not know.
 

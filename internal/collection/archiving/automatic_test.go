@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
@@ -310,6 +311,37 @@ func TestAJobDoesNotComeBack(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The first tape of a job is right, and nothing of what the second one gets can be read. No
+// other job uses up the next blank tape for that.
+func TestNothingOnTheSecondTape(t *testing.T) {
+	t.Parallel()
+	itself(t, func(t *testing.T, r *rig) {
+		r.source = func(file string, real pipeline.Source) pipeline.Source {
+			if file != "g/2/a" {
+				return real
+			}
+			return faulty{Source: real, open: func() error { return errors.New("input/output error") }}
+		}
+		r.begin()
+		r.known()
+		r.put("g/1/a", 1_200_000)
+		r.put("g/2/a", 1_200_000)
+		g := r.collect("g")
+		r.setThreshold(g, 500_000)
+		r.scan()
+		if j := r.finish(2); fmt.Sprint(j.Tapes) != "[T002 T003]" {
+			t.Errorf("the job has used %v", j.Tapes)
+		}
+		r.wait(0)
+		r.wantJobs("at the end", "g done", "first done")
+		r.wantWhy("at the end", "g nothing_written 500000")
+		if w := r.waiting(g); fmt.Sprint(w) != "[g/2/a]" {
+			t.Errorf("%v wait", w)
+		}
+		r.compare(g)
+	})
 }
 
 // wantBack fails the test unless a job of g came back.

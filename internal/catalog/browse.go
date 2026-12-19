@@ -672,10 +672,17 @@ func loadContents(ctx context.Context, q *gen.Queries, ids []int64) (map[int64]c
 func toLocation(t gen.TapeFile, offset, file int64) Location {
 	return Location{
 		TapeFile: t.ID, Tape: t.TapeID, Partition: t.Partition, Block: t.StartBlock,
-		Pack: value(t.PackID), Offset: offset, PartOffset: t.PartOffset, Size: t.Size,
+		Pack: value(t.PackID), Offset: offset, PartOffset: t.PartOffset, Size: t.Size, PartSHA256: hashOf(t.PartSha256),
 		WrittenAs: file, Job: value(t.JobID), WrittenAt: time.Unix(t.WrittenAt, 0), VerifiedAt: unixOrNil(t.VerifiedAt),
 		Readable: t.Readable != 0,
 	}
+}
+
+func hashOf(sum []byte) *SHA256 {
+	if sum == nil {
+		return nil
+	}
+	return new(SHA256(sum))
 }
 
 // folderPaths returns the paths of directories.

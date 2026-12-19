@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -164,6 +165,39 @@ func TestSteps(t *testing.T) {
 	}
 	if got := stepTitle(job.StepWrite, []string{"T006", "T106"}); got != "Write to the tape" {
 		t.Errorf("with two tapes: %q", got)
+	}
+}
+
+// A job with several tapes says at which one it is, and shows only the steps for that one.
+func TestSeveralTapes(t *testing.T) {
+	step := func(name string, state job.StepState) job.Step { return job.Step{Name: name, State: state} }
+	j := running(t, func(j *job.Job) {
+		j.Tapes, j.TapeIndex, j.TapeCount = []string{"T008", "T010"}, 2, 3
+		j.Steps = []job.Step{
+			step(job.StepPlan, job.StepDone), step(job.StepWrite, job.StepDone), step(job.StepVerify, job.StepDone), step(job.StepFinalize, job.StepDone),
+			step(job.StepPlan, job.StepDone), step(job.StepFormat, job.StepDone), step(job.StepWrite, job.StepRunning), step(job.StepVerify, job.StepPending), step(job.StepFinalize, job.StepPending),
+		}
+	})
+	c := newCard(j, golden.Now)
+	var titles []string
+	for _, s := range c.Steps {
+		titles = append(titles, s.Title)
+	}
+	if got, want := strings.Join(titles, ", "), "Plan, Format the tape, Write to T010, Read back and compare sha256, Finish"; got != want {
+		t.Errorf("steps: %s, want %s", got, want)
+	}
+	if want := "job #57 · T010 · tape 2 of 3"; c.Meta != want {
+		t.Errorf("%q, want %q", c.Meta, want)
+	}
+	// The plan for the next tape is still to come.
+	j.Steps = append(j.Steps[:4], step(job.StepPlan, job.StepPending))
+	if c := newCard(j, golden.Now); len(c.Steps) != 5 {
+		t.Errorf("%d steps between two tapes", len(c.Steps))
+	}
+
+	r := waitsFor(t, func(r *app.TapeRequest) { r.Job.TapeIndex, r.Job.TapeCount = 2, 3 })
+	if got, want := newRequest(r, golden.Now).Meta, "job #2 · tape 2 of 3"; got != want {
+		t.Errorf("%q, want %q", got, want)
 	}
 }
 

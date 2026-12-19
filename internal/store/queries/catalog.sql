@@ -253,11 +253,12 @@ FROM items WHERE collection_id = @collection AND state = 0 AND id > @after ORDER
 -- name: ListTapesOfDirs :many
 SELECT dir_id, tape_id FROM dir_tapes WHERE dir_id IN (sqlc.slice(dirs));
 
--- The parts of files that are items by themselves, as the files are now.
+-- The parts of files that are items by themselves, as the files are now: those that count,
+-- and those that nobody has read back yet.
 -- name: ListPartsOfItems :many
-SELECT i.id, t.tape_id, t.part_offset, t.size
+SELECT i.id, t.tape_id, t.part_offset, t.size, t.readable, t.hash_state
 FROM items i CROSS JOIN files f ON f.dir_id = i.dir_id AND f.name = i.name CROSS JOIN tape_files t ON t.content_id = f.content_id
-WHERE i.id IN (sqlc.slice(ids)) AND t.readable = 1;
+WHERE i.id IN (sqlc.slice(ids)) AND (t.readable = 1 OR t.verified_at IS NULL);
 
 -- name: FindContent :one
 SELECT * FROM contents WHERE sha256 = ? AND collection_id = ?;
@@ -386,8 +387,8 @@ INSERT INTO pack_members (pack_id, offset, content_id, file_id) VALUES (?, ?, ?,
 DELETE FROM packs WHERE packs.id = ? AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.pack_id = packs.id);
 
 -- name: AddTapeFile :one
-INSERT INTO tape_files (tape_id, partition, start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
+INSERT INTO tape_files (tape_id, partition, start_block, size, pack_id, content_id, file_id, part_offset, part_sha256, hash_state, job_id, written_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
 
 -- name: GetTapeFile :one
 SELECT * FROM tape_files WHERE id = ?;
@@ -402,6 +403,11 @@ UPDATE tape_files SET readable = ? WHERE id = ?;
 -- name: SetTapeFilesReadable :exec
 UPDATE tape_files SET readable = 1 - readable
 WHERE tape_id = @tape AND readable <> CAST(@readable AS INTEGER) AND verified_at IS NOT NULL;
+
+-- For parts that do not make the content together.
+-- name: SetPartsUnreadable :exec
+UPDATE tape_files SET readable = 0
+WHERE content_id = @content AND readable = 1 AND size < (SELECT c.size FROM contents c WHERE c.id = tape_files.content_id);
 
 -- name: DeleteTapeFile :exec
 DELETE FROM tape_files WHERE id = ?;

@@ -94,7 +94,6 @@ func FirstTapeRest(total string) string {
 // What is planned cannot be written.
 const (
 	FirstTapeBlockedSnapshot = "This version cannot write collections of snapshots yet. Put another collection first in the plan, or skip this step."
-	FirstTapeBlockedSplit    = "It has only files that are larger than a tape, and this version cannot divide them yet. Put another collection first in the plan, or skip this step."
 	FirstTapeBlockedTooLarge = "What waits in it is larger than a tape, so it cannot be written. Put another collection first in the plan, or skip this step."
 )
 

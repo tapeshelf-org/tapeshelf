@@ -58,7 +58,11 @@ type Unverified struct {
 	SHA256     SHA256 // of the whole file
 	WholeSize  int64
 	PartOffset int64
+	PartSHA256 *SHA256 // of the part that is on this tape; nil if it is the whole file
 }
+
+// Part says whether the tape has only a part of the file.
+func (u *Unverified) Part() bool { return u.Pack == 0 && u.Size < u.WholeSize }
 
 // Unverified returns the next files of a tape that were not read back, in the order of the
 // tape: those behind after, or the first ones for the zero value.
@@ -84,7 +88,7 @@ func (c *Catalog) Unverified(ctx context.Context, tape int64, after Recorded, li
 		for i, r := range rows {
 			u := Unverified{Recorded: toRecorded(r.TapeFile), Item: value(r.FileItem) + value(r.PackItem), File: value(r.TapeFile.FileID), PartOffset: r.TapeFile.PartOffset}
 			if u.Pack == 0 {
-				u.Path, u.WholeSize = paths[u.File], value(r.ContentSize)
+				u.Path, u.WholeSize, u.PartSHA256 = paths[u.File], value(r.ContentSize), hashOf(r.TapeFile.PartSha256)
 				copy(u.SHA256[:], r.Sha256)
 			}
 			files[i] = u
@@ -129,12 +133,14 @@ func (c *Catalog) PackMembers(ctx context.Context, pack int64) (files []PackedFi
 }
 
 // HeldBy says whether a tape has a version, or will have it when it was read back. Parts of
-// a file do not count.
+// a file count when they are the whole together with those that other tapes have for certain.
 func (v Version) HeldBy(tape int64) bool {
+	here := false
+	var counting []Location
 	for _, l := range v.Locations {
-		if l.Tape == tape && l.PartOffset == 0 && l.Size == v.Size && (l.Readable || l.VerifiedAt == nil) {
-			return true
-		}
+		l.Readable = l.Readable || l.Tape == tape && l.VerifiedAt == nil
+		here = here || l.Readable && l.Tape == tape
+		counting = append(counting, l)
 	}
-	return false
+	return here && Copies(v.Size, counting) > 0
 }

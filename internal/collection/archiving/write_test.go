@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -310,36 +311,86 @@ func TestShareGoesAwayDuringTheWrite(t *testing.T) {
 }
 
 // An item has grown since the list was made, and the job knows it only when it gets there.
+// What comes after it in the list still has room on this tape.
 func TestItemThatHasNoRoomAnyMore(t *testing.T) {
 	t.Parallel()
-	with(t, 200, func(t *testing.T, r *rig) {
-		r.item("g/one")
-		r.item("g/two")
-		r.item("g/three")
+	for _, grown := range cases([]string{"g/2", "g/3"}, "g/2") {
+		t.Run(grown, func(t *testing.T) {
+			t.Parallel()
+			with(t, 200, func(t *testing.T, r *rig) {
+				r.item("g/1")
+				r.item("g/2")
+				r.item("g/3")
+				g := r.collect("g")
+				r.scan()
+				r.insert(r.blank())
+				id := r.queue(g)
+				r.until(id, "format")
+				// The list is made when the step write begins.
+				r.source = func(_ string, real pipeline.Source) pipeline.Source {
+					return faulty{Source: real, open: func() error { return pipeline.ErrUnreachable }}
+				}
+				r.until(id, "write")
+				must(r.engine.Pause(t.Context(), id))
+				r.follow(id, func(j *job.Job) bool { return j.State == job.Paused || j.State == job.Stopped })
+				r.source = nil
+				r.put(grown+"/huge", 1_600_000)
+				r.scan()
+				must(r.engine.Resume(t.Context(), id))
+				r.untilNext(id)
+				if w := r.waiting(g); slices.ContainsFunc(w, func(f string) bool { return !strings.HasPrefix(f, grown+"/") }) || len(w) != 4 {
+					t.Errorf("%v wait, want only %s", w, grown)
+				}
+				if !strings.Contains(r.lines(id), "did not fit on T001 any more") {
+					t.Errorf("the log is\n%s", r.lines(id))
+				}
+				if j := r.finish(id); fmt.Sprint(j.Tapes) != "[T001 T002]" || len(r.waiting(g)) > 0 {
+					t.Errorf("the job has %v, and %v wait", j.Tapes, r.waiting(g))
+				}
+				r.compare(g)
+				r.wholeItems(g, nil)
+			})
+		})
+	}
+}
+
+// A cancelled job has left the half of an item on the tape that nobody has read back. Since
+// then the item has grown, so it goes to another tape as a whole.
+func TestHalfOfAnItemThatHasNoRoomAnyMore(t *testing.T) {
+	t.Parallel()
+	with(t, 100, func(t *testing.T, r *rig) {
+		r.put("g/1/a", 350_000)
+		for n := range 6 {
+			r.put(fmt.Sprintf("g/2/%d", n), 120_000) // more than between two syncs
+		}
+		r.item("g/3")
 		g := r.collect("g")
 		r.scan()
 		r.insert(r.blank())
 		id := r.queue(g)
-		r.until(id, "format")
-		// The list is made when the step write begins.
-		r.source = func(_ string, real pipeline.Source) pipeline.Source {
-			return faulty{Source: real, open: func() error { return pipeline.ErrUnreachable }}
-		}
 		r.until(id, "write")
-		must(r.engine.Pause(t.Context(), id))
-		r.follow(id, func(j *job.Job) bool { return j.State == job.Paused || j.State == job.Stopped })
-		r.source = nil
-		r.put("g/two/huge", 1_700_000)
+		for len(r.entries(r.tapes()[0].Row)) < 1+2 {
+			r.wait(100 * time.Millisecond)
+		}
+		must(r.engine.Cancel(t.Context(), id))
+		r.until(id, "cancelled")
+		if n := len(r.entries(r.tapes()[0].Row)); n >= 1+6 {
+			t.Fatalf("the tape has %d files, want a half of the second item", n)
+		}
+		r.put("g/2/huge", 1_000_000)
 		r.scan()
-		must(r.engine.Resume(t.Context(), id))
-		r.until(id, "done")
-		if w := r.waiting(g); len(w) != 4 || !strings.HasPrefix(w[0], "g/two/") {
+
+		j := r.finish(r.queue(g))
+		if fmt.Sprint(j.Tapes) != "[T001 T002]" {
+			t.Errorf("the job has %v", j.Tapes)
+		}
+		if w := r.waiting(g); len(w) > 0 {
 			t.Errorf("%v wait", w)
 		}
-		if !strings.Contains(r.lines(id), "did not fit on T001 any more") {
-			t.Errorf("the log is\n%s", r.lines(id))
+		if found := r.compare(g); found["T001"].claimed != 1+2 || found["T002"].claimed != 7 || len(found["T001"].unknown) > 0 {
+			t.Errorf("the tapes have %+v", found)
 		}
-		r.compare(g)
+		r.wholeItems(g, nil)
 	})
 }
 
@@ -364,7 +415,7 @@ func TestNothingFits(t *testing.T) {
 // item before it stays, and that one waits as a whole.
 func TestTapeEndsInAnItem(t *testing.T) {
 	t.Parallel()
-	for _, what := range []string{"full", "damaged"} {
+	for _, what := range []string{"full", "full without warning", "damaged"} {
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
 			with(t, 1000, func(t *testing.T, r *rig) {
@@ -375,7 +426,7 @@ func TestTapeEndsInAnItem(t *testing.T) {
 				g := r.collect("g")
 				r.scan()
 				tp := r.blank()
-				r.must(map[string]func(int64) error{"full": tp.EndAt, "damaged": tp.FailWritesAt}[what](800_000))
+				r.must(endings(tp)[what](800_000))
 				r.insert(tp)
 				id := r.queue(g)
 				r.until(id, "verify")
@@ -389,18 +440,24 @@ func TestTapeEndsInAnItem(t *testing.T) {
 				if recorded != 4 {
 					t.Errorf("the catalog has %d files on the tape, want those of the first item", recorded)
 				}
-				r.until(id, "done")
-				r.compare(g)
+				r.untilNext(id)
+				onTape := r.compare(g)["T001"]
+				// Only one that still takes changes lets go of the beginning of the item.
+				if stays := len(onTape.unknown) > 0; stays != (what != "full") {
+					t.Errorf("the tape has %+v", onTape)
+				}
+				if f := must(ontape.Open(t.Context(), shelved{tp})); r.full(g) != "T001 full" || f.Check(t.Context()) != nil {
+					t.Errorf("the registry has %s, and the tape the description %+v", r.full(g), f.Info)
+				}
 				if w := r.waiting(g); len(w) != 6 || !strings.HasPrefix(w[0], "g/2/") {
-					t.Errorf("after the job, %v wait", w)
+					t.Errorf("after the first tape, %v wait", w)
 				}
 				if log := r.lines(id); !strings.Contains(log, "“g/2” and everything after it waits for the next tape") || strings.Contains(log, "is not what was written") {
 					t.Errorf("the log is\n%s", log)
 				}
-				r.insert(r.blank())
-				r.until(r.queue(g), "done")
+				r.finish(id)
 				if w := r.waiting(g); len(w) > 0 {
-					t.Errorf("after the second job, %v wait", w)
+					t.Errorf("after the second tape, %v wait", w)
 				}
 				r.compare(g)
 				r.wholeItems(g, nil)
@@ -415,7 +472,7 @@ func TestTapeEndsAnywhere(t *testing.T) { endAnywhere(t, 2) }
 
 func endAnywhere(t *testing.T, every int) {
 	t.Parallel()
-	for offset, what := range []string{"full", "damaged"} {
+	for offset, what := range cases([]string{"full", "damaged", "full without warning"}, "full", "damaged") {
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
 			with(t, 1000, func(t *testing.T, r *rig) {
@@ -434,10 +491,10 @@ func endAnywhere(t *testing.T, every int) {
 				for at := first; at < last; at += step {
 					slug := fmt.Sprint(at)
 					tp := r.blank()
-					r.must(map[string]func(int64) error{"full": tp.EndAt, "damaged": tp.FailWritesAt}[what](int64(at)))
+					r.must(endings(tp)[what](int64(at)))
 					r.insert(tp)
 					id := r.queue(slug)
-					r.until(id, "done")
+					j := r.untilNext(id)
 					r.compare(slug)
 					waiting := r.waiting(slug)
 					for _, file := range waiting { // the other files of its item wait too
@@ -447,6 +504,10 @@ func endAnywhere(t *testing.T, every int) {
 					}
 					if len(waiting)%3 != 0 || strings.Contains(r.lines(id), "is not what was written") {
 						t.Errorf("%s at %d: %v wait, and the log is\n%s", what, at, waiting, r.lines(id))
+					}
+					if j.State != job.Done {
+						must(r.engine.Cancel(t.Context(), id)) // another test has the second tape
+						r.until(id, "cancelled")
 					}
 				}
 			})
@@ -552,8 +613,13 @@ func TestCancelWhileAnItemIsReadBack(t *testing.T) {
 // what is there, and closes the tape. Nothing is written a second time.
 func TestCancelOnATapeThatHasEnded(t *testing.T) {
 	t.Parallel()
-	for _, step := range []string{"verify", "finalize"} {
-		t.Run(step, func(t *testing.T) {
+	type kind struct{ step, what string }
+	for _, tt := range cases(
+		[]kind{{"verify", "full"}, {"finalize", "full"}, {"verify", "full without warning"}, {"finalize", "full without warning"}},
+		kind{"verify", "full without warning"}, kind{"finalize", "full"},
+	) {
+		step := tt.step
+		t.Run(step+", "+tt.what, func(t *testing.T) {
 			t.Parallel()
 			with(t, 1000, func(t *testing.T, r *rig) {
 				for n := range 8 {
@@ -562,7 +628,7 @@ func TestCancelOnATapeThatHasEnded(t *testing.T) {
 				g := r.collect("g")
 				r.scan()
 				tp := r.blank()
-				r.must(tp.EndAt(800_000))
+				r.must(endings(tp)[tt.what](800_000))
 				r.insert(tp)
 				id := r.queue(g)
 				r.until(id, step)
@@ -570,16 +636,14 @@ func TestCancelOnATapeThatHasEnded(t *testing.T) {
 				r.until(id, "cancelled")
 
 				id = r.queue(g)
-				if j := r.until(id, "done"); fmt.Sprint(j.Tapes) != "[T001]" {
+				if j := r.untilNext(id); fmt.Sprint(j.Tapes) != "[T001 T002]" || j.TapeIndex != 2 || j.TapeCount != 2 {
 					t.Errorf("the next job has %v: %s", j.Tapes, summary(j))
 				}
 				left := r.waiting(g)
 				if len(left) == 0 || len(left)%4 != 0 || slices.Contains(left, "g/0") {
 					t.Errorf("%v wait", left)
 				}
-				r.insert(r.blank())
-				id = r.queue(g)
-				if j := r.until(id, "done"); fmt.Sprint(j.Tapes) != "[T002]" || len(r.waiting(g)) > 0 {
+				if j := r.finish(id); fmt.Sprint(j.Tapes) != "[T001 T002]" || len(r.waiting(g)) > 0 {
 					t.Errorf("the last job has %v: %s, and %v wait", j.Tapes, summary(j), r.waiting(g))
 				}
 				r.compare(g)
@@ -587,6 +651,46 @@ func TestCancelOnATapeThatHasEnded(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A file on a tape that is full to its last block is not right. Nothing can take it off, so it
+// stays there, and the catalog does not know it.
+func TestWrongFileOnAFullTape(t *testing.T) {
+	t.Parallel()
+	with(t, 1000, func(t *testing.T, r *rig) {
+		for n := range 8 {
+			r.put(fmt.Sprintf("g/%d/a", n), 150_000)
+		}
+		g := r.collect("g")
+		r.scan()
+		tp := r.blank()
+		r.must(tp.EndWithoutWarningAt(1_000_000))
+		r.insert(tp)
+		id := r.queue(g)
+		r.until(id, "verify")
+		r.must(tp.Corrupt("g/1/a", 10))
+		r.untilNext(id)
+		if found := r.compare(g)["T001"]; !slices.Equal(found.unknown, []string{"g/1/a"}) || r.full(g) != "T001 full" {
+			t.Errorf("the tape has %+v, and the registry %s", found, r.full(g))
+		}
+		if w := r.waiting(g); !slices.Contains(w, "g/1/a") || slices.Contains(w, "g/0/a") {
+			t.Errorf("%v wait", w)
+		}
+		log := r.lines(id)
+		for _, says := range []string{
+			"“g/1/a” on T001 is not what was written", "1 file that should go stays on it and does not count.",
+			"T001 has no room for a new manifest.", "1 file on the tape was not right, so it does not count and goes on waiting.",
+		} {
+			if !strings.Contains(log, says) {
+				t.Errorf("the log does not say %q:\n%s", says, log)
+			}
+		}
+		r.finish(id)
+		if w := r.waiting(g); len(w) > 0 {
+			t.Errorf("%v wait", w)
+		}
+		r.compare(g)
+	})
 }
 
 // What the user sees of the progress never goes back, and ends at the total.
@@ -644,9 +748,12 @@ func itemOfPath(file string) string {
 }
 
 // Random trees go to random tapes, which end early or are damaged, while files change and
-// the job is paused, cancelled and interrupted. Whatever happens, the catalog claims
-// nothing wrong, no item is on two tapes, and in the end everything is archived.
-func TestRandomCourses(t *testing.T) { randomCourses(t, 0, 2) }
+// the job is paused, cancelled and interrupted. Some of the files are larger than a tape, and
+// a change of one can come at any time, also such that nobody sees it from outside. The
+// settings say in different ways when a volume is closed. Whatever happens, the catalog
+// claims nothing wrong, no other item is on two tapes, nothing is written to a closed volume
+// or counts twice, and in the end everything is archived.
+func TestRandomCourses(t *testing.T) { randomCourses(t, 1, 3) }
 
 func randomCourses(t *testing.T, from, to uint64) {
 	t.Parallel()
@@ -660,19 +767,33 @@ func randomCourses(t *testing.T, from, to uint64) {
 
 func (r *rig) course(random *rand.Rand) {
 	t := r.t
+	if random.IntN(2) == 0 {
+		r.known()
+	}
 	for n := range 4 + random.IntN(8) {
 		for f := range 1 + random.IntN(5) {
 			sizes := []int{0, 10, 600, 5000, 30_000, 90_000, 200_000}
 			r.put(fmt.Sprintf("g/%02d/%s%d", n, []string{"", "deep/", "a:b/"}[random.IntN(3)], f), sizes[random.IntN(len(sizes))])
 		}
 	}
+	var big []string // files that are larger than a tape
+	for n := range random.IntN(3) {
+		big = append(big, fmt.Sprintf("g/big%d.iso", n))
+		r.put(big[n], capacity*9/10+random.IntN(capacity*3/2))
+	}
 	g := r.collect("g")
+	c := must(r.collections.Get(t.Context(), g))
+	keep, gaps := []int64{0, 400_000, 1_200_000}[random.IntN(3)], random.IntN(3) > 0
+	must(r.collections.Update(t.Context(), g, c.Version, collection.Changes{Archive: &collection.ArchiveChanges{KeepOpenAbove: &keep, FillGaps: &gaps}}))
 	r.scan()
 	changed := map[string]bool{} // items whose files are different now
+	for _, file := range big {
+		changed[file] = true // it may be on several tapes
+	}
 	var id int64
 	var story []string
-	for round := 0; len(r.waiting(g)) > 0; round++ {
-		if round == 14 {
+	for round := 0; len(r.waiting(g)) > 0 || id != 0; round++ {
+		if round == 40 {
 			t.Fatalf("after %v, these still wait: %v", story, r.waiting(g))
 		}
 		tell := func(format string, args ...any) { story = append(story, fmt.Sprintf(format, args...)) }
@@ -686,13 +807,16 @@ func (r *rig) course(random *rand.Rand) {
 		// The tape that the job wants, or a new one that may be bad.
 		in := (*fake.Tape)(nil)
 		for _, tp := range r.shelf.Tapes() {
-			if number := tp.State().Volume.Barcode; number != "" && slices.Contains(j.Tapes, strings.Replace(number[:6], "T00", "T", 1)) {
+			if number := tp.State().Volume.Barcode; number != "" && len(j.Tapes) > 0 && j.Tapes[len(j.Tapes)-1] == strings.Replace(number[:6], "T00", "T", 1) {
 				in = tp
 			}
 		}
 		if in == nil {
 			in = r.blank()
-			switch at := int64(300_000 + random.IntN(1_500_000)); random.IntN(4) {
+			switch at := int64(300_000 + random.IntN(1_500_000)); random.IntN(5) {
+			case 4:
+				r.must(in.EndWithoutWarningAt(at))
+				tell("a tape that ends without a warning at %d", at)
 			case 0:
 				r.must(in.EndAt(at))
 				tell("a tape that ends at %d", at)
@@ -710,8 +834,17 @@ func (r *rig) course(random *rand.Rand) {
 			r.put(item+"/new"+fmt.Sprint(round), 40_000+random.IntN(40_000))
 			tell("%s has a new file", item)
 		}
+		if round < 10 && len(big) > 0 && random.IntN(6) == 0 {
+			file, hidden := big[random.IntN(len(big))], random.IntN(2) == 0
+			size := int(must(os.Stat(r.path(file))).Size())
+			if !hidden {
+				size += random.IntN(100_000) - 50_000
+			}
+			r.replace(file, size, hidden)
+			tell("%s was changed, hidden %v", file, hidden)
+		}
 		interrupted := make(chan struct{})
-		moment := r.watch.Begins(1 + random.IntN(60))
+		moment := r.watch.Begins(1 + random.IntN(90))
 		go func() {
 			defer close(interrupted)
 			select {
@@ -773,7 +906,9 @@ func (r *rig) wholeItems(slug string, except map[string]bool) {
 			if e.Location.VerifiedAt == nil || except[item] || e.File.Size == 0 {
 				continue
 			}
-			if before := on[item]; before != 0 && before != known.Row {
+			if before := on[item]; e.Location.Size < e.File.Size {
+				continue // a part
+			} else if before != 0 && before != known.Row {
 				r.t.Errorf("%s is on two tapes", item)
 			}
 			on[item] = known.Row

@@ -48,7 +48,9 @@ type cartridge struct {
 
 	// BadSpot and End are offsets, or 0 when there is none.
 	BadSpot, End int64
-	Damage       []damage
+	// Final is true if the tape takes no change at all once it has ended.
+	Final  bool
+	Damage []damage
 }
 
 // damage is a fault of one file that shows when the file is read.
@@ -209,7 +211,14 @@ func (t *Tape) FailWritesAt(offset int64) error {
 // EndAt lets the tape end at an offset before its capacity, as with bad spots
 // that the drive skips. Usage does not tell before the end is reached.
 func (t *Tape) EndAt(offset int64) error {
-	return t.change(func() { t.meta.End = offset })
+	return t.change(func() { t.meta.End, t.meta.Final = offset, false })
+}
+
+// EndWithoutWarningAt is EndAt on a drive that gives no warning before the end. LTFS then
+// keeps no room for changes, so after ErrNoSpace also Remove and Rename fail with it. Sync
+// and Unmount still work, but after that the tape can only be mounted for reading.
+func (t *Tape) EndWithoutWarningAt(offset int64) error {
+	return t.change(func() { t.meta.End, t.meta.Final = offset, true })
 }
 
 // MakeUnreadable damages a file, so that reading it fails from an offset on. If
@@ -227,7 +236,7 @@ func (t *Tape) Corrupt(path string, offset int64) error {
 
 // ClearFaults removes all faults of the tape.
 func (t *Tape) ClearFaults() error {
-	return t.change(func() { t.meta.BadSpot, t.meta.End, t.meta.Damage = 0, 0, nil })
+	return t.change(func() { t.meta.BadSpot, t.meta.End, t.meta.Final, t.meta.Damage = 0, 0, false, nil })
 }
 
 func (t *Tape) change(f func()) error {

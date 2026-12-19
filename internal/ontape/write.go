@@ -17,16 +17,21 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
+// Backups is what a write needs of backup.Backups. The tests of the write job have a faster one.
+type Backups interface {
+	Export(ctx context.Context, w io.Writer) error
+	StartAfterTape()
+}
+
 // Writer describes tapes.
 type Writer struct {
 	Catalog *catalog.Catalog
-	Backups *backup.Backups // for the copy of the catalog
+	Backups Backups // for the copy of the catalog
 	// TempDir is where the manifest is collected, because reading the catalog is slower
 	// than the tape. It needs less room there than Backups.Export, which comes before.
 	TempDir string
@@ -60,7 +65,9 @@ func (w *Writer) Write(ctx context.Context, v tape.Volume, t library.Tape, c Col
 		// The space is lost, but the names would be in the way of nobody else either.
 		return Info{}, errors.Join(err, removeUnfinished(v))
 	}
-	if err := finish(v, info.Files); err != nil {
+	// A tape that is full since the last file can refuse new names. But the set is whole, so
+	// Open finds it under the first ones, and whatever part of it has the others.
+	if err := finish(v, info.Files); err != nil && !errors.Is(err, tape.ErrNoSpace) {
 		return Info{}, err
 	}
 	return info, v.Sync()
@@ -208,6 +215,10 @@ type facts struct {
 	whole, packed, part *Line
 	// What the tape has at least one of.
 	copies, outdated, escaped, unknown, versions, owners, attributes bool
+
+	// The last part: its file, and where it ends there.
+	partOf Hash
+	end    int64
 }
 
 // maxItems is how many the README lists.
@@ -222,8 +233,13 @@ func (f *facts) add(l *Line) {
 	case Same:
 		f.copies = true
 	default:
-		f.Files++
 		f.Bytes += l.Length
+		if l.Kind != Part || l.SHA256 != f.partOf || l.PartOffset != f.end {
+			f.Files++ // and not one more piece of the same file
+		}
+		if l.Kind == Part {
+			f.partOf, f.end = l.SHA256, l.PartOffset+l.Length
+		}
 	}
 	f.outdated = f.outdated || l.Outdated
 	escaped := l.escaped()
@@ -298,6 +314,9 @@ func lineOf(p catalog.TapePath, f tape.File, keep filemeta.Keep) Line {
 	}
 	if keep.Attributes {
 		l.Attributes = version.Attributes
+	}
+	if p.Location.PartSHA256 != nil {
+		l.PartSHA256 = Hash(*p.Location.PartSHA256)
 	}
 	if p.Location.VerifiedAt != nil {
 		l.VerifiedAt = *p.Location.VerifiedAt

@@ -771,6 +771,43 @@ func TestTapeEndsEarly(t *testing.T) {
 	})
 }
 
+// After the end, a drive that gives no warning leaves LTFS no room for any change.
+func TestTapeEndsWithoutWarning(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
+		c, v := insertVolume(t, s, d)
+		must(t, c.EndWithoutWarningAt(5000))
+		must(t, writeFile(t.Context(), v, "first", data(1000)))
+		must(t, writeFile(t.Context(), v, "second", data(1000)))
+		must(t, v.Remove("first")) // as long as there is room
+		wantError(t, "Write", writeFile(t.Context(), v, "does not fit", data(9000)), tape.ErrNoSpace)
+		refuses := func() {
+			t.Helper()
+			wantError(t, "Remove", v.Remove("second"), tape.ErrNoSpace)
+			wantError(t, "Remove of nothing", v.Remove("first"), fs.ErrNotExist)
+			wantError(t, "Rename", v.Rename("second", "third"), tape.ErrNoSpace)
+			wantError(t, "Create", writeFile(t.Context(), v, "next", nil), tape.ErrNoSpace)
+			if got := paths(t, v); got != "second" {
+				t.Errorf("files = %s", got)
+			}
+		}
+		refuses()
+		must(t, v.Sync())
+		refuses()
+		must(t, v.Unmount())
+		_, err := d.Mount(t.Context(), tape.ReadWrite)
+		wantError(t, "Mount", err, tape.ErrNoSpace)
+		v = mount(t, d, tape.ReadOnly)
+		if got := paths(t, v); got != "second" {
+			t.Errorf("files = %s", got)
+		}
+		must(t, v.Unmount())
+		must(t, c.ClearFaults())
+		v = mount(t, d, tape.ReadWrite)
+		must(t, v.Remove("second"))
+		must(t, v.Unmount())
+	})
+}
+
 // An application that stopped in the middle of a file must be able to go on.
 func TestAbortedFileAsTheOnlyChange(t *testing.T) {
 	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {

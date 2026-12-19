@@ -38,7 +38,11 @@ var (
 )
 
 // Follow implements job.Follower. By default, it is Describe.
-func (k *Kind) Follow(ctx context.Context, params json.RawMessage) (job.Description, error) {
+func (k *Kind) Follow(ctx context.Context, r job.Record) (job.Description, error) {
+	var params json.RawMessage
+	if err := r.Params(&params); err != nil {
+		return job.Description{}, err
+	}
 	if k.OnFollow != nil {
 		return k.OnFollow(params)
 	}

@@ -2,6 +2,8 @@ package ontape
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"io/fs"
 	"maps"
 	"math/rand/v2"
@@ -164,21 +166,27 @@ func fullTape(h *household) *written {
 func TestReadme(t *testing.T) {
 	h := newHousehold(t)
 	big := "Images/a disk, in $2 'parts'.img"
-	h.scan(map[string]string{big: noise(9, 900_000)})
+	before, text := noise(8, 900_000), noise(9, 900_000)
+	h.scan(map[string]string{big: before})
 	w := fullTape(h)
-	w.part(big, 0, 500_000)
+	w.part(big, 0, 450_000) // of an older version
+	w.part(big, 450_000, 460_000)
+	w.record()
+	h.scan(map[string]string{big: text})
+	w.part(big, 0, 300_000)
+	w.part(big, 300_000, 500_000)
 	w.finish()
 	out := t.TempDir()
 	steps := follow(t, w, out)
 
 	want := maps.Clone(h.files)
 	delete(want, big)
-	want[big+".part-000000000000000"] = h.files[big][:500_000]
+	want[big+".part-000000000000000"], want[big+".part-000000000300000"] = text[:300_000], text[300_000:500_000]
 	files := filepath.Join(out, "files")
-	for path, text := range want {
+	for path, content := range want {
 		// Not from readTree, because tar can write the accents of a name in another way.
-		if got, err := os.ReadFile(filepath.Join(files, path)); string(got) != text {
-			t.Errorf("%q is back with %d bytes, want %d: %v", path, len(got), len(text), err)
+		if got, err := os.ReadFile(filepath.Join(files, path)); string(got) != content {
+			t.Errorf("%q is back with %d bytes, want %d: %v", path, len(got), len(content), err)
 		}
 	}
 	if got := readTree(t, files); len(got) != len(want) {
@@ -203,6 +211,9 @@ func TestReadme(t *testing.T) {
 	if steps["5"] != "" {
 		t.Errorf("step 5 finds something wrong: %s", steps["5"])
 	}
+	if sum := sha256.Sum256([]byte(text)); strings.Contains(steps["3"], hex.EncodeToString(sum[:])) {
+		t.Error("step 3 does not tell that a piece is missing")
+	}
 	if !strings.Contains(steps["6"], "T001|Games Vol. 1|1|home|ok|") || !strings.Contains(steps["6"], "\ntop.bin|T001|0\n") {
 		t.Errorf("step 6 prints %s", steps["6"])
 	}
@@ -212,8 +223,11 @@ func TestReadme(t *testing.T) {
 	second.part(big, 500_000, 900_000)
 	second.finish()
 	steps = follow(t, second, out)
-	if joined := readTree(t, filepath.Join(out, "one"))["joined"]; joined != h.files[big] {
+	if joined := readTree(t, filepath.Join(out, "one"))["joined"]; joined != text {
 		t.Errorf("the parts give %d bytes", len(joined))
+	}
+	if sum := sha256.Sum256([]byte(text)); !strings.Contains(steps["3"], hex.EncodeToString(sum[:])) || steps["5"] != "" {
+		t.Errorf("step 3 prints %q, and step 5 %q", steps["3"], steps["5"])
 	}
 	if !strings.Contains(steps["6"], big+"|T001|0\n"+big+"|T002|500000\n") {
 		t.Errorf("step 6 does not say where the parts are: %s", steps["6"])

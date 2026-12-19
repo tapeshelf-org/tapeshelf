@@ -2,6 +2,7 @@ package collection_test
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -96,6 +97,15 @@ func TestNotQueued(t *testing.T) {
 	l.find("photos", "photos/0/g", 1300, "photos/1/g", 1300)
 	l.finishScan()
 	want("too large", lto5, "ps5 soon | films failed 50 | photos too_large")
+
+	// A single file of that size goes on several tapes.
+	l.must(os.MkdirAll(l.path("disks"), 0o755))
+	l.create("Disks", collection.Archive, "disks")
+	l.find("disks", "disks/image", 3000)
+	l.finishScan()
+	if got := l.notQueued(lto5); !strings.Contains(got, "disks soon") {
+		t.Errorf("a file that is larger than a tape: %s", got)
+	}
 }
 
 // A library that was recovered in the setup has tapes already. Nothing begins by itself all the
@@ -119,7 +129,7 @@ func TestNothingIsDueDuringTheSetup(t *testing.T) {
 // What is kept for later is no reason to write anything, and everybody sees how much it is.
 func TestNotQueuedForLater(t *testing.T) {
 	t.Parallel()
-	l := newLibrary(t, "games")
+	l := newLibrary(t, "games", "disks")
 	l.create("Games", collection.Archive, "games")
 	l.sizes("games", 10, 30)
 	l.finishScan()

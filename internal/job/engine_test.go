@@ -1244,11 +1244,13 @@ func TestSaveWithOtherChanges(t *testing.T) {
 			if n != 1 {
 				t.Errorf("the checkpoint is %d, want 1", n)
 			}
-			return job.End(), errors.Join(err, run.SetTapes("T008", "T010"), run.Log("%d files", 3))
+			return job.End(), errors.Join(err, run.SetTapes("T008", "T010"), run.SetTapeCount(2, 3), run.Log("%d files", 3))
 		}}), drive)
 		id := r.queue("test")
 		if j := r.wantState(id, job.Done); !slices.Equal(j.Tapes, []string{"T008", "T010"}) {
 			t.Errorf("the job has the tapes %v", j.Tapes)
+		} else if j.TapeIndex != 2 || j.TapeCount != 3 || !slices.Equal(j.PresentTapes(), []string{"T010"}) {
+			t.Errorf("the job is at tape %d of %d, %v", j.TapeIndex, j.TapeCount, j.PresentTapes())
 		}
 		settings, err := r.store.Read().ListSettings(t.Context())
 		if err != nil || len(settings) != 1 || settings[0].Value != "one" {

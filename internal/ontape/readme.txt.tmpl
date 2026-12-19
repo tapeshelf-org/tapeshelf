@@ -106,9 +106,9 @@ And the kinds:
 
   file     the file is on the tape as it is
   pack     it is in a tar file
-  part     one part of a file that is larger than a tape
+  part     one piece of a file that is larger than a tape; see step 3
   copy     it is not there itself, because another file has the same content
-  unknown  something that was not written by tapeshelf
+  unknown  something that does not belong to the archive
 
 
 3. ONE FILE
@@ -136,12 +136,23 @@ name that has a ?, * or [ in it, or a letter with an accent.
 {{- end}}
 {{end}}
 {{- with .Part}}
-A line of the kind "part" is a piece of a file. Copy all pieces, also from the other
-tapes (step 6 finds them), and put them together in the order of their names:
+A line of the kind "part" is a piece of a file. All pieces of a file have the same
+"sha256", which is that of the whole file. This copies what this tape has of one of them,
+each piece under the place where it begins:
 
-    mkdir -p ../one
-    cp -p "$TAPE"/{{quote .Name}} ../one/
-    cat ../one/*.part-* > ../one/joined
+    mkdir -p ../one/parts
+    grep '^part,' ../manifest.csv | grep -F {{.SHA256}} | while IFS='"' read -r numbers file _; do
+      case $numbers in *,1,) file=$(printf '%b.' "$file"); file=${file%.} ;; esac
+      cp "$TAPE/$file" "../one/parts/$(printf %015d "$(echo "$numbers" | cut -d, -f7)")"
+    done
+
+Do the same with all other tapes that have pieces of it; step 6 finds them. Change TAPE
+if a tape is elsewhere, and get the list of each tape first, as in step 2. Then put the
+pieces together in the order of their names. The last command has to print the "sha256"
+of the file again; if not, a piece is missing or damaged:
+
+    cat ../one/parts/* > ../one/joined
+    sha256sum ../one/joined
 {{end}}
 
 4. EVERYTHING
@@ -152,7 +163,7 @@ about an unknown keyword, that does no harm.{{end}}
 
     last=
     tail -n +2 ../manifest.csv | while IFS='"' read -r numbers file _ path _; do
-      case $numbers in copy,*|unknown,*|file,*,1,?,) continue ;; esac
+      case $numbers in copy,*|unknown,*|file,*,1,?,|part,*,1,?,) continue ;; esac
       case $numbers in *,1,) file=$(printf '%b.' "$file"); file=${file%.} ;; esac
       if [ "$file" = "$last" ]; then continue; fi
       last=$file
@@ -182,8 +193,8 @@ are the lines of the kind "copy". This makes them too:
     done
 {{end}}
 {{- if .Part}}
-A file in parts is still in parts then. When you have all of them, also from the
-other tapes, put them together as in step 3.
+A file that is larger than a tape is still in pieces then, with ".part-" in their
+names. Get it as in step 3.
 {{end}}
 
 5. CHECK
@@ -194,6 +205,14 @@ archived. It prints only what is wrong. On a Mac without sha256sum, use
 
     awk -F'"' '{ split($1, n, ","); if (n[1] != "unknown" && n[5] == n[6] && n[13] == "0" && n[14] == "0") print n[8] "  " $4 }' ../manifest.csv > ../SHA256SUMS
     test -s ../SHA256SUMS && sha256sum -c ../SHA256SUMS | grep -v ': OK$'
+{{- if .Part}}
+
+The same for the pieces of step 3. Each has a checksum of its own in the last column of
+the list, "part_sha256":
+
+    awk -F'"' '{ split($1, n, ","); split($9, e, ","); if (n[1] == "part" && n[8] == "{{.Part.SHA256}}") printf "%s  %015d\n", e[5], n[7] }' ../manifest.csv > ../one/SHA256SUMS
+    (cd ../one/parts && sha256sum -c ../SHA256SUMS | grep -v ': OK$')
+{{- end}}
 
 Get a file that is missing or wrong there once more, as in step 3. That can happen
 without any damage, if a file was changed and later changed back.
@@ -237,10 +256,13 @@ the one in the second line:
         SELECT tape_id, content_id, part_offset FROM tape_files WHERE content_id IS NOT NULL
         UNION ALL SELECT tape_id, pack_members.content_id, 0 FROM pack_members
         JOIN tape_files ON tape_files.pack_id = pack_members.pack_id)
-      SELECT DISTINCT path, printf('%s%0' || digits || 'd', prefix, number) AS tape, part
+      SELECT path, printf('%s%0' || digits || 'd', prefix, number) AS tape, min(part) AS part
       FROM up JOIN dirs ON dirs.id = dir AND parent_id IS NULL
       JOIN content ON content.file = up.file JOIN place ON place.content = content.id
-      JOIN tapes ON tapes.id = tape_id ORDER BY path, tape, part"
+      JOIN tapes ON tapes.id = tape_id GROUP BY path, tape_id ORDER BY path, tape"
+
+For a file that is larger than a tape, "part" is the byte at which the pieces on that
+tape begin. All these tapes are needed then.
 
 Every tape has a folder _tapeshelf like this one, so its manifest says the rest.
 
@@ -268,8 +290,9 @@ Every tape has a folder _tapeshelf like this one, so its manifest says the rest.
 - A Mac writes letters like o with an accent in another way than Linux. If a name from
   the list does not match there, it is the same file all the same.
 {{- if .Unknown}}
-- Something on this tape was not written by tapeshelf: the lines of the kind
-  "unknown". Nobody has recorded a checksum for it.
+- Something on this tape does not belong to the archive: the lines of the kind
+  "unknown". Somebody else has written it, or tapeshelf could not delete it any
+  more. Nobody has recorded a checksum for it.
 {{- end}}
 - If this tape is damaged, another copy of it may exist. The first query of step 6
   shows the tapes with the same name.

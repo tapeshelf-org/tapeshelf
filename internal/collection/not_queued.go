@@ -148,7 +148,7 @@ func (c *Collections) NotQueued(ctx context.Context, tapes Tapes) ([]NotQueued, 
 				f.Reason = NotBlank
 			default:
 				p, err := c.due.plan(f.row.ID, f.key, func() (duePlan, error) {
-					if err := c.itemsToPlan(ctx, f.row.ID, f.rules, f.open, &f.in); err != nil {
+					if err := c.itemsToPlan(ctx, f.row.ID, f.rules, f.open, nil, &f.in); err != nil {
 						return duePlan{}, err
 					}
 					return toDue(plan.Make(f.in)), nil
@@ -319,7 +319,7 @@ type duePlan struct {
 
 func toDue(p plan.Plan) duePlan {
 	d := duePlan{reason: NotYet, missing: p.Missing}
-	i := slices.IndexFunc(p.Volumes, func(v plan.Volume) bool { return v.Starts && len(v.Items) > 0 })
+	i := slices.IndexFunc(p.Volumes, func(v plan.Volume) bool { return v.Starts && v.Used() })
 	switch {
 	case i >= 0:
 		d.newTape = p.Volumes[i].New

@@ -155,7 +155,11 @@ func (v FileVersion) from(home string) (tapes []OnTapes) {
 			return nil
 		}
 		end := best.PartOffset + best.Size
-		tapes = add(tapes, OnTapes{best.Tape, catalog.Amount{Files: 1, Bytes: end - at}})
+		one := catalog.Amount{Files: 1, Bytes: end - at}
+		if slices.ContainsFunc(tapes, func(t OnTapes) bool { return t.Tape.ID == best.Tape.ID }) {
+			one.Files = 0 // another piece of the same file
+		}
+		tapes = add(tapes, OnTapes{best.Tape, one})
 		at = end
 	}
 	return tapes

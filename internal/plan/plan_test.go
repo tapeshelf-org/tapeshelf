@@ -163,6 +163,12 @@ job enough`},
 V1 1 2 | 270 GB closes enough
 V2 new 3 | 300 GB enough
 job enough`},
+		{"it is completed there, although the volume would be closed for anything else", Input{
+			Rules: rules, Open: []Open{open(1, 40)}, Taken: []int{1}, Items: games(250, 20), Begun: map[int64]Begun{1: {Volume: 1, Left: &games(10)[0]}},
+		}, `
+V1 1 | 250 GB closes enough
+V2 new 2 | 20 GB too_little, 180 GB more
+job enough`},
 		{"what is left of it has no room", Input{
 			Rules: rules, Open: []Open{open(1, 100)}, Taken: []int{1}, Items: games(250, 20), Begun: map[int64]Begun{1: {Volume: 1, Left: &games(110)[0]}},
 		}, `
@@ -241,6 +247,37 @@ job enough`},
 		}, `
 V2 new part of 2 end 1 | 30 GB continues
 job continues`},
+		{"what nobody has read back of a large file does not wait, although the tape is full", Input{
+			Rules: rules, Open: []Open{open(1, 5)}, Taken: []int{1}, Items: games(-1500, 20), Begun: map[int64]Begun{1: {Volume: 1, From: 990 * gb, Unread: true}},
+		}, `
+V1 part of 1 | 0 GB closes enough
+V2 new part of 1 end 2 | 530 GB enough
+job enough`},
+		{"and goes on there if there is room, before an older item of which the tape has something", Input{
+			Rules: rules, Open: []Open{open(1, 400)}, Taken: []int{1}, Items: games(250, -1500), Begun: map[int64]Begun{1: {Volume: 1}, 2: {Volume: 1, From: 500 * gb, Unread: true}},
+		}, `
+V1 part of 2 | 394 GB closes enough
+V2 new part of 2 end 1 | 855 GB enough
+job enough`},
+		{"a large file begins on a tape that was only formatted", Input{
+			Rules: rules, Open: []Open{open(1, 500), {Number: 2, Capacity: 900 * gb, Free: 900 * gb, Empty: true}}, Taken: []int{1, 2}, Items: games(-1500, 600, 100),
+		}, `
+V1 3 | 100 GB enough
+V2 part of 1 | 895 GB closes enough
+V3 new part of 1 end | 604 GB enough
+V4 new 2 | 600 GB enough
+job enough`},
+		{"and goes on there", Input{
+			Rules: rules, Open: []Open{{Number: 2, Capacity: 900 * gb, Free: 900 * gb, Empty: true}}, Taken: []int{1, 2}, Items: games(100, -1500), Begun: map[int64]Begun{2: {From: 994 * gb}},
+		}, `
+V2 part of 2 end 1 | 606 GB enough
+job enough`},
+		{"a folder is never split, also not on a smaller tape that was only formatted", Input{
+			Rules: rules, Open: []Open{{Number: 1, Capacity: 500 * gb, Free: 500 * gb, Empty: true}}, Taken: []int{1}, Items: games(600, 100),
+		}, `
+V1 2 | 100 GB enough
+V2 new 1 | 600 GB enough
+job enough`},
 		{"a large file that was changed begins again", Input{
 			Rules: rules, Open: []Open{open(1, 60)}, Taken: []int{1}, Items: games(-300), Begun: map[int64]Begun{1: {Volume: 1, From: 990 * gb}},
 		}, `
@@ -309,12 +346,13 @@ func TestExactFit(t *testing.T) {
 		t.Errorf("two items that are one byte too large: %+v", p)
 	}
 
-	in.Items = []Item{{ID: 1, Bytes: s.longest(), Files: 1, Entries: 1, Single: true}}
+	in.Items = []Item{{ID: 1, Bytes: s.room - s.perFile - s.perEntry, Files: 1, Entries: 1, Single: true}}
 	if p := Make(in); len(p.Volumes) != 1 || p.Volumes[0].Part != nil {
 		t.Errorf("a file that fits exactly: %+v", p)
 	}
 	in.Items[0].Bytes++
-	if p := Make(in); len(p.Volumes) != 2 || *p.Volumes[1].Part != (Part{Item: 1, From: s.longest(), Length: 1, Last: true}) {
+	if p := Make(in); len(p.Volumes) != 2 || p.Volumes[0].Part.Length != s.longest() || p.Volumes[0].Free != endReserve(in.Capacity) ||
+		*p.Volumes[1].Part != (Part{Item: 1, From: s.longest(), Length: in.Items[0].Bytes - s.longest(), Last: true}) {
 		t.Errorf("a file that is one byte too large: %+v", p)
 	}
 }
@@ -377,7 +415,7 @@ func check(t *testing.T, in Input, p Plan) {
 		}
 		overhead := newOverhead(capacity, o.Files, in.CatalogFiles, in.PreviewBytes)
 		size, bytes, more := int64(0), int64(0), v.Part != nil
-		if v.used() {
+		if v.Used() {
 			size = overhead.fixed
 		}
 		if v.Part != nil {
@@ -393,7 +431,8 @@ func check(t *testing.T, in Input, p Plan) {
 					t.Errorf("between two parts of %d is another volume", item.ID)
 				}
 			}
-			if !item.Single || v.Part.From != from || v.Part.Length <= 0 || v.Part.Last != (from+v.Part.Length == item.Bytes) {
+			unread := in.Begun[item.ID].Unread && in.Begun[item.ID].Volume == v.Number && !begun
+			if !item.Single || v.Part.From != from || v.Part.Length < 0 || v.Part.Length == 0 && !unread || v.Part.Last != (from+v.Part.Length == item.Bytes) {
 				t.Errorf("Vol. %d has the part %+v of %+v, which has got to %d", v.Number, *v.Part, item, from)
 			}
 			if v.New && !begun && from == 0 && item.Bytes+overhead.perFile+overhead.perEntry+item.Extra <= capacity-endReserve(capacity)-overhead.fixed {
@@ -404,7 +443,12 @@ func check(t *testing.T, in Input, p Plan) {
 				seen[item.ID]++
 			}
 			bytes += v.Part.Length
-			size += v.Part.Length + overhead.perFile + overhead.perEntry
+			pieces := int64(math.Ceil(float64(v.Part.Length) / float64(Piece(capacity))))
+			size += v.Part.Length + pieces*(overhead.perFile+overhead.perEntry)
+			more = v.Part.Length > 0
+			if !v.Part.Last && slices.ContainsFunc(v.Items, func(id int64) bool { return in.Begun[id].Volume != v.Number }) {
+				t.Errorf("Vol. %d has items behind the beginning of a file", v.Number)
+			}
 		}
 		for _, id := range v.Items {
 			item := items[id]
@@ -423,10 +467,10 @@ func check(t *testing.T, in Input, p Plan) {
 		if more && v.Free < endReserve(capacity) {
 			t.Errorf("Vol. %d has only %d bytes free", v.Number, v.Free)
 		}
-		if closes := Closes(capacity, v.Free, in.Rules.KeepOpenAbove); closes && !v.Closes || !closes && v.Closes && in.Rules.FillGaps {
+		if closes := Closes(capacity, v.Free, in.Rules.KeepOpenAbove) && (!o.Empty || v.Used()); closes && !v.Closes || !closes && v.Closes && in.Rules.FillGaps {
 			t.Errorf("Vol. %d with %d bytes free: closes is %t", v.Number, v.Free, v.Closes)
 		}
-		if v.New && !v.used() {
+		if v.New && !v.Used() {
 			t.Errorf("Vol. %d is empty", v.Number)
 		}
 		if v.Starts && v.Missing != 0 || v.New && v.Starts && !p.Starts || v.New && v.Starts && last > 0 {
@@ -445,6 +489,15 @@ func check(t *testing.T, in Input, p Plan) {
 	}
 	for _, id := range p.Homeless {
 		seen[id]++
+	}
+	for id, b := range in.Begun {
+		// What nobody has read back yet is read by the job that writes the rest, or before.
+		if item := items[id]; b.Unread && b.From < item.Bytes && item.Single {
+			i := slices.IndexFunc(p.Volumes, func(v Volume) bool { return v.Part != nil && v.Part.Item == id })
+			if _, there := open[b.Volume]; there && (i < 0 || p.Volumes[i].Number != b.Volume) {
+				t.Errorf("Vol. %d has a part of %d that nobody reads back", b.Volume, id)
+			}
+		}
 	}
 	for _, item := range in.Items {
 		if seen[item.ID] != 1 {
@@ -474,7 +527,9 @@ func TestProperties(t *testing.T) {
 			in.Taken = append(in.Taken, number*2+1)
 			if r.IntN(2) == 0 {
 				size := []int64{base, base * 4}[r.IntN(2)]
-				in.Open = append(in.Open, Open{Number: number*2 + 1, Capacity: size, Free: r.Int64N(size), Files: r.Int64N(50)})
+				o := Open{Number: number*2 + 1, Capacity: size, Free: r.Int64N(size), Files: max(r.Int64N(60)-10, 0)}
+				o.Empty = Empty(o.Capacity, o.Free, o.Files)
+				in.Open = append(in.Open, o)
 			}
 		}
 		for id := range r.Int64N(60) {
@@ -497,6 +552,8 @@ func TestProperties(t *testing.T) {
 				b := Begun{Volume: in.Taken[r.IntN(len(in.Taken))]}
 				if item.Single && r.IntN(2) == 0 && !slices.ContainsFunc(slices.Collect(maps.Values(in.Begun)), func(b Begun) bool { return b.From > 0 }) {
 					b.From = r.Int64N(item.Bytes + 10)
+					// An empty volume has no part of anything.
+					b.Unread = r.IntN(2) == 0 && b.From > 0 && !slices.ContainsFunc(in.Open, func(o Open) bool { return o.Number == b.Volume && o.Empty })
 				} else if part := r.Int64N(3); r.IntN(2) == 0 {
 					b.Left = &Item{Bytes: item.Bytes * part / 2, Extra: item.Extra * part / 2, Files: item.Files * int32(part) / 2, Entries: item.Entries * int32(part) / 2}
 				}

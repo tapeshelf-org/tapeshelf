@@ -118,7 +118,8 @@ func (e *Engine) Queue(ctx context.Context, spec Spec) (*Job, error) {
 		params := gen.AddJobParams{
 			Kind: spec.Kind, Title: d.Title, Collection: d.Collection, Tapes: encode(append([]string{}, d.Tapes...)),
 			Params: string(spec.Params), AddedBy: spec.AddedBy, State: string(Queued), Rank: c.end(), Access: string(d.Access), OnlyDrive: d.Drive,
-			TotalBytes: d.Total.Bytes, TotalFiles: d.Total.Files, CreatedAt: c.now.Unix(),
+			TotalBytes: d.Total.Bytes, TotalFiles: d.Total.Files, TapeIndex: int64(d.TapeIndex), TapeCount: int64(d.TapeCount),
+			CreatedAt: c.now.Unix(),
 		}
 		if spec.First {
 			params.Rank = c.front()
@@ -243,7 +244,7 @@ func (e *Engine) Follow(ctx context.Context, id int64) (left bool, err error) {
 	if !ok || !follows(j) {
 		return !State(j.State).Finished(), nil
 	}
-	d, err := follower.Follow(ctx, json.RawMessage(j.Params))
+	d, err := follower.Follow(ctx, recordOf(j))
 	nothing := errors.Is(err, ErrNothingLeft)
 	if err != nil && !nothing {
 		return false, err
@@ -278,7 +279,8 @@ func (e *Engine) Follow(ctx context.Context, id int64) (left bool, err error) {
 			d.Access, d.Drive = Access(j.Access), j.OnlyDrive // it has its drive, its tape and its steps
 		}
 		err = c.q.DescribeJob(ctx, gen.DescribeJobParams{
-			Title: d.Title, TotalBytes: d.Total.Bytes, TotalFiles: d.Total.Files, Access: string(d.Access), OnlyDrive: d.Drive, ID: id,
+			Title: d.Title, TotalBytes: d.Total.Bytes, TotalFiles: d.Total.Files, Access: string(d.Access), OnlyDrive: d.Drive,
+			TapeIndex: int64(d.TapeIndex), TapeCount: int64(d.TapeCount), ID: id,
 		})
 		if err != nil {
 			return fmt.Errorf("describe job %d: %w", id, err)

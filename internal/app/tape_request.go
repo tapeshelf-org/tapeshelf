@@ -110,10 +110,10 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (TapeRequest, error) {
 	return r, err
 }
 
-// wantedTape returns the tape that a job waits for, or else the first one that it is
-// going to need.
+// wantedTape returns the tape that a job waits for, or else the one that it works
+// with or needs first.
 func (a *App) wantedTape(ctx context.Context, j job.Job) (library.Case, error) {
-	numbers, blank := j.Tapes, false
+	numbers, blank := j.PresentTapes(), false
 	if j.Wait != nil {
 		blank = j.Wait.Reason == job.ReasonBlankTape || j.Wait.Otherwise == job.ReasonBlankTape
 		if j.Wait.Tape != "" {

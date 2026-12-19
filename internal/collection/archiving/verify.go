@@ -71,19 +71,14 @@ func (w *work) verify(ctx context.Context) (out job.Outcome, err error) {
 		return out, err
 	}
 	defer func() { err = errors.Join(err, v.Unmount()) }()
-	r := &reading{work: w, v: v, total: total, began: time.Now(), stored: time.Now()}
+	r := &reading{work: w, v: v, total: total, began: time.Now(), stored: time.Now(), gaps: map[int64]int64{}}
 	if r.at, err = placesOf(ctx, v); err != nil {
 		return job.Outcome{}, err
 	}
-	s, err := w.Settings(ctx)
-	if err != nil {
-		return job.Outcome{}, storeError{err}
+	if r.options, err = w.options(ctx, ""); err != nil {
+		return job.Outcome{}, err
 	}
-	r.options = pipeline.Configured(s.Writing, "")
-	r.options.Stop, r.options.Progress = w.run.PauseRequested, func(p pipeline.Progress) { r.show(r.before + p.Bytes) }
-	if w.tune != nil {
-		w.tune(&r.options)
-	}
+	r.options.Progress = func(p pipeline.Progress) { r.show(r.before + p.Bytes) }
 	r.show(r.done.Bytes)
 	err = w.unverifiedPages(ctx, func(page []catalog.Unverified) error { return r.page(ctx, page) })
 	if err == nil {
@@ -119,7 +114,10 @@ type reading struct {
 	right       []int64 // that of the items before it that is not stored yet
 	stored      time.Time
 	wrong       int
-	began       time.Time
+	// gaps says from where on a file that is larger than a tape does not count any more,
+	// because a piece of it is wrong.
+	gaps  map[int64]int64
+	began time.Time
 }
 
 // page reads some files back.
@@ -146,7 +144,8 @@ func (r *reading) page(ctx context.Context, page []catalog.Unverified) error {
 	return err
 }
 
-// storeEvery is how much reading a crash can cost, besides that of one item.
+// storeEvery is how much reading a crash can cost, besides that of one item or of one piece
+// of a large file.
 const storeEvery = time.Minute
 
 // itemEnds lets the files of an item count from the next store on, all at once. Otherwise
@@ -174,16 +173,35 @@ func (r *reading) store() error {
 func (r *reading) compared(u catalog.Unverified, files int, shownAs string, err error) error {
 	r.done.Files, r.done.Bytes = r.done.Files+1, r.done.Bytes+u.Size
 	r.show(r.done.Bytes)
-	if u.Item != r.item {
+	next := u.Item != r.item
+	if next {
 		r.itemEnds()
 		r.item = u.Item
-		if time.Since(r.stored) >= storeEvery {
-			if err := r.store(); err != nil {
-				return err
-			}
+	}
+	if (next || u.Part()) && time.Since(r.stored) >= storeEvery {
+		if err := r.store(); err != nil {
+			return err
 		}
 	}
-	if err == nil {
+	if u.Part() {
+		if from, gap := r.gaps[u.File]; err == nil && gap && from < u.PartOffset {
+			err = errBefore
+		} else if err != nil && !gap {
+			r.gaps[u.File] = u.PartOffset
+		}
+	}
+	switch {
+	case err == nil && u.Part():
+		// Each piece counts at once: the file can go on after it on any tape.
+		r.right = append(r.right, u.ID)
+		if u.PartOffset+u.Size == u.WholeSize {
+			r.c.Read.Files++
+			r.c.Read.Bytes += u.Size
+		} else {
+			r.c.Partly += u.Size
+		}
+		return nil
+	case err == nil:
 		r.ofItem = append(r.ofItem, u.ID)
 		r.amount.Files, r.amount.Bytes = r.amount.Files+int64(files), r.amount.Bytes+u.Size
 		return nil
@@ -192,13 +210,13 @@ func (r *reading) compared(u catalog.Unverified, files int, shownAs string, err 
 	if r.wrong++; r.wrong > maxTold {
 		return nil
 	}
-	return r.log("“%s” on %s is not what was written, so it does not count as archived. It waits for the next job.", shown(shownAs), r.c.Tape)
+	return r.log("“%s” on %s is not what was written, so it does not count as archived and goes on waiting.", shown(shownAs), r.c.Tape)
 }
 
 func (r *reading) files(ctx context.Context, files []catalog.Unverified) error {
 	var there []catalog.Unverified
 	for _, u := range files {
-		if _, ok := r.at.find(u.Recorded, u.Path); ok {
+		if _, ok := r.at.find(u.Recorded, u.Path); ok && (!u.Part() || u.PartSHA256 != nil) {
 			there = append(there, u)
 		} else if err := r.compared(u, 1, u.Path, errNotThere); err != nil {
 			return err
@@ -208,7 +226,11 @@ func (r *reading) files(ctx context.Context, files []catalog.Unverified) error {
 	_, err := r.pipeline(r.drive.Info().Serial).Verify(ctx, r.v, func(yield func(pipeline.Expected) bool) {
 		for _, u := range there {
 			f, _ := r.at.find(u.Recorded, u.Path)
-			if !yield(pipeline.Expected{Name: f.Path, Size: u.Size, SHA256: u.SHA256}) {
+			hash := u.SHA256
+			if u.Part() {
+				hash = *u.PartSHA256
+			}
+			if !yield(pipeline.Expected{Name: f.Path, Size: u.Size, SHA256: hash}) {
 				return
 			}
 		}

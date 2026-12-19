@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -112,9 +113,16 @@ func (w *work) mount(ctx context.Context, mode tape.MountMode) (*mounted, job.Ou
 	if errors.Is(err, tape.ErrNeedsRepair) {
 		// After a power cut. Only a mount for writing repairs the volume, and it is ours.
 		if v, err = w.drive.Mount(ctx, tape.ReadWrite); err == nil {
-			if err = v.Unmount(); err == nil {
-				v, err = w.drive.Mount(ctx, mode)
-			}
+			err = v.Unmount()
+		}
+		if err == nil || mode == tape.ReadOnly && errors.Is(err, tape.ErrNoSpace) {
+			v, err = w.drive.Mount(ctx, mode)
+		}
+	}
+	if mode == tape.ReadWrite && errors.Is(err, tape.ErrNoSpace) {
+		// The job still has to find out what is whole on the tape, and to close it.
+		if v, err = w.drive.Mount(ctx, tape.ReadOnly); err == nil {
+			v = fullVolume{v}
 		}
 	}
 	if err != nil {
@@ -132,6 +140,33 @@ func (w *work) mount(ctx context.Context, mode tape.MountMode) (*mounted, job.Ou
 	}
 	return m, job.Outcome{}, nil
 }
+
+// fullVolume is a tape that is full to its last block. LTFS does not mount it for writing any
+// more. It behaves like one that became full while it was mounted.
+type fullVolume struct{ tape.Volume }
+
+func (v fullVolume) Usage() (tape.Usage, error) {
+	u, err := v.Volume.Usage()
+	u.Free = 0
+	return u, err
+}
+
+func (v fullVolume) Create(context.Context, string, time.Time) (tape.FileWriter, error) {
+	return nil, tape.ErrNoSpace
+}
+
+func (v fullVolume) Remove(name string) error { return v.refuse(name) }
+
+func (v fullVolume) Rename(from, _ string) error { return v.refuse(from) }
+
+func (v fullVolume) refuse(name string) error {
+	if _, err := v.Stat(name); err != nil {
+		return err
+	}
+	return tape.ErrNoSpace
+}
+
+func (v fullVolume) Sync() error { return nil }
 
 // compare returns an error unless the tape has everything that the catalog has on it, and
 // a description that this version may replace. It forgets files that were never read back

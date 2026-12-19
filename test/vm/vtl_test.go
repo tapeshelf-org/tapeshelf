@@ -302,7 +302,7 @@ func (m machine) full() {
 
 	m.blank("F00001L5")
 	m.insert(hp, "F00001L5")
-	m.finished(id)
+	m.await("the job to wait for the second tape", func() bool { j := m.job(id); return j.State == "waiting" && j.TapeIndex == 2 })
 	rest := m.waiting("projects")
 	if rest < 100e6 || rest > 500e6 {
 		m.t.Errorf("%d bytes wait for another tape, so the first one was not full", rest)
@@ -311,8 +311,7 @@ func (m machine) full() {
 
 	m.blank("F00002L5")
 	m.insert(hp, "F00002L5")
-	m.await("the second tape", func() bool { return m.loaded().Blank })
-	m.finished(m.write("projects"))
+	m.finished(id)
 	if rest := m.waiting("projects"); rest != 0 {
 		m.t.Errorf("%d bytes wait for a tape after both", rest)
 	}
@@ -485,8 +484,9 @@ func (m machine) waiting(collection string) int64 {
 }
 
 type job struct {
-	ID    int64  `json:"id"`
-	State string `json:"state"`
+	ID        int64  `json:"id"`
+	State     string `json:"state"`
+	TapeIndex int    `json:"tape_index"`
 }
 
 func (m machine) write(collection string) int64 {

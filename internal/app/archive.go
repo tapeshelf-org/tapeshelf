@@ -28,8 +28,8 @@ type ArchivePlan struct {
 	Collection string
 	// Title is that of the job.
 	Title string
-	// Volume is what the job writes. Next are the other volumes that start then, one after
-	// the other, each with a job of its own. Waiting are those for which not enough waits.
+	// Volume is what the job writes first. Next are the other volumes that start then, and that
+	// the same job writes one after the other. Waiting are those for which not enough waits.
 	Volume        ArchiveVolume
 	Next, Waiting []ArchiveVolume
 	// Later is what is kept for later, and TooLarge what no tape has room for.
@@ -95,7 +95,7 @@ func (a *App) PlanArchive(ctx context.Context, id string, force bool) (*ArchiveP
 	p.NewTapes, _ = planned.Plan.NewTapes()
 	for _, v := range planned.Plan.Volumes {
 		switch {
-		case v.Number == planned.Volume.Number || len(v.Items) == 0 && v.Part == nil:
+		case v.Number == planned.Volume.Number || !v.Used():
 		case v.Starts:
 			p.Next = append(p.Next, show(v))
 		default:

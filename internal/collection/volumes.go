@@ -31,6 +31,9 @@ type Tapes struct {
 	Usage map[int]tape.Usage
 	// Blank is how many blank tapes are in the drives.
 	Blank int
+	// Leave are items that cannot be written now, for example because they cannot be read.
+	// The plan is made without them.
+	Leave []int64
 }
 
 // Planned is a collection with the plan for what waits of it.
@@ -95,7 +98,7 @@ func (c *Collections) Plan(ctx context.Context, id string, tapes Tapes, force bo
 	in.Force = force
 	state, kind := State(row.State), Kind(row.Kind)
 	if kind != Snapshot && (state == Active || state == Later && force) {
-		if err := c.itemsToPlan(ctx, row.ID, rules, open, &in); err != nil {
+		if err := c.itemsToPlan(ctx, row.ID, rules, open, tapes.Leave, &in); err != nil {
 			return nil, err
 		}
 	}
@@ -154,7 +157,10 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 			if mounted, ok := tapes.Usage[v.Number]; ok {
 				usage = mounted
 			}
-			in.Open = append(in.Open, plan.Open{Number: v.Number, Capacity: usage.Capacity, Free: usage.Free, Files: files[v.Row], Empty: files[v.Row] == 0})
+			in.Open = append(in.Open, plan.Open{
+				Number: v.Number, Capacity: usage.Capacity, Free: usage.Free, Files: files[v.Row],
+				Empty: plan.Empty(usage.Capacity, usage.Free, files[v.Row]),
+			})
 			open[v.Row] = v.Number
 		}
 	}
@@ -165,8 +171,8 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 // and previews" in docs/product.md.
 var previewBytes = map[int]int64{96: 2_000, 160: 5_000, 256: 12_000, 400: 30_000}
 
-// itemsToPlan adds the items that wait.
-func (c *Collections) itemsToPlan(ctx context.Context, collection int64, rules ItemRules, open map[int64]int, in *plan.Input) error {
+// itemsToPlan adds the items that wait, except for those in leave.
+func (c *Collections) itemsToPlan(ctx context.Context, collection int64, rules ItemRules, open map[int64]int, leave []int64, in *plan.Input) error {
 	in.Begun = map[int64]plan.Begun{}
 	// held is what a volume has of an item, written by a job and not read back yet.
 	type held struct {
@@ -201,6 +207,9 @@ func (c *Collections) itemsToPlan(ctx context.Context, collection int64, rules I
 			begun := map[int64]int64{} // items that are folders, by their number as one
 			var files []int64          // items that are files
 			for _, i := range page {
+				if slices.Contains(leave, i.ID) {
+					continue
+				}
 				single := i.Single
 				if single && in.Capacity > 0 && i.Bytes > in.Capacity/2 {
 					// Only a file that is written under its own name can be split.
@@ -219,12 +228,12 @@ func (c *Collections) itemsToPlan(ctx context.Context, collection int64, rules I
 					begun[i.Folder] = i.ID
 				}
 			}
-			parts, err := tx.Begun(files)
+			parts, err := tx.Begun(files, func(tape int64) bool { return open[tape] != 0 })
 			if err != nil {
 				return err
 			}
 			for item, part := range parts {
-				in.Begun[item] = plan.Begun{Volume: open[part.Tape], From: part.Bytes}
+				in.Begun[item] = plan.Begun{Volume: open[part.Tape], From: part.Bytes, Unread: part.Unread}
 			}
 			folders := make([]int64, 0, len(begun))
 			for folder := range begun {
@@ -241,6 +250,10 @@ func (c *Collections) itemsToPlan(ctx context.Context, collection int64, rules I
 				}
 			}
 			for _, i := range page {
+				if b := in.Begun[i.ID]; b.Unread && b.From == i.Bytes {
+					// The last part of a file that is larger than a tape only has to be read back.
+					in.Begun[i.ID] = plan.Begun{Volume: b.Volume, Left: &plan.Item{ID: i.ID}}
+				}
 				if h := unverified[i.ID]; h.volume != 0 && in.Begun[i.ID].From == 0 {
 					left := plan.Item{ID: i.ID}
 					if files, bytes := i.Files-h.Files, max(i.Bytes-h.Bytes, 0); files > 0 {

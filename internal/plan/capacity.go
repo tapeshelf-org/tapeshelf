@@ -75,6 +75,12 @@ func SyncEvery(capacity, setting int64) int64 {
 	return max(min(max(setting, capacity/maxIndexes), capacity/minIndexes), 1)
 }
 
+// Piece returns in pieces of how many bytes the part of a file that is larger than a tape is
+// written to one with a capacity. Each is a file of its own there, and one that meets the end
+// of the tape is lost as a whole. So this is how much of a tape that can cost: one in 50,
+// which is 28 GB on LTO-5, or four minutes of writing.
+func Piece(capacity int64) int64 { return max(capacity/50, 1) }
+
 // overhead is what a tape needs besides the files.
 type overhead struct {
 	// fixed is for a write, whatever it adds: /_tapeshelf/ is written again as a whole,

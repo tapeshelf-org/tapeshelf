@@ -3,21 +3,21 @@ package archiving
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
-// tapes says what this drive can write, with the tape that is in it.
-func (w *work) tapes(in *tape.Tape) collection.Tapes {
+// tapesHere says what this drive can write, with the tape that is in it.
+func (w *work) tapesHere(in *tape.Tape) collection.Tapes {
 	info := w.drive.Info()
 	role := drives.RoleAll
 	for _, d := range w.Drives.List() {
@@ -25,7 +25,7 @@ func (w *work) tapes(in *tape.Tape) collection.Tapes {
 			role = d.Role
 		}
 	}
-	t := collection.Tapes{New: info.Generation, Append: func(g tape.Generation) bool {
+	t := collection.Tapes{New: info.Generation, Capacity: w.capacity, Append: func(g tape.Generation) bool {
 		return role != drives.RoleNewVolumes && info.Generation.Writes(g)
 	}}
 	if in != nil && tape.Unfit(in, info) == "" {
@@ -34,108 +34,25 @@ func (w *work) tapes(in *tape.Tape) collection.Tapes {
 	return t
 }
 
-func (w *work) plan(ctx context.Context) (job.Outcome, error) {
-	if w.c.Volume != 0 {
-		// The last call has stored it. The steps depend on whether there is a tape.
-		return job.End(steps(w.c.UUID == "")...), nil
-	}
-	w.run.Detail("Looking at what waits.")
-	current, err := w.Collections.ArrangeFor(ctx, w.p.Collection, w.run.ID)
-	if err != nil {
-		return job.Outcome{}, err
-	}
-	if !current {
-		return job.Stop("Another job works on this collection. Resume this one when that is done.", 0), nil
-	}
-	if why, err := w.missing(ctx); why != "" || err != nil {
-		return job.Stop(why, 0), err
-	}
-	in, err := tape.Inside(ctx, w.drive)
-	if err != nil {
-		return job.Outcome{}, err
-	}
-	planned, v, err := w.next(ctx, w.p, w.tapes(in))
-	if err != nil {
-		return job.Outcome{}, err
-	}
-	if v == nil {
-		return w.nothing(planned)
-	}
-	if err := w.run.SetTitle(title(&planned.Collection, v)); err != nil {
-		return job.Outcome{}, err
-	}
-	if err := w.choose(ctx, planned, v); err != nil {
-		return job.Outcome{}, err
-	}
-	if err := w.run.SetTapes(w.c.Tape); err != nil {
-		return job.Outcome{}, err
-	}
-	w.run.Detail(count(len(v.Items), "new item") + ", " + size(v.Bytes))
-	return job.End(steps(v.New)...), nil
-}
-
-// choose stores the volume and its tape.
-func (w *work) choose(ctx context.Context, planned *collection.Planned, v *plan.Volume) error {
-	c := checkpoint{Volume: v.Number}
-	if !v.New {
-		t, err := w.Library.Tape(ctx, tapeOf(planned, v.Number))
-		if err != nil {
-			return err
-		}
-		c.Tape, c.Cartridge, c.Barcode, c.UUID, c.Row = t.ID, t.Cartridge, t.Barcode, t.UUID, t.Row
-	}
-	w.c = c
-	return w.save(func(ctx context.Context, q *gen.Queries) (committed func(), err error) {
-		if err := w.run.SetItems(ctx, q, v.Items, false); err != nil {
-			return nil, err
-		}
-		if !v.New {
-			// It may have been meant for a new volume when it was queued.
-			return w.in(ctx, q, func(tx *library.Tx) error { return tx.Release(w.run.ID) })
-		}
-		t, committed, err := w.reserve(ctx, q, w.run.ID, w.p.Collection)
-		w.c.Volume, w.c.Tape = t.Volume, t.ID
-		return committed, err
-	})
-}
-
-// nothing ends a job that has nothing to do any more. The number of its tape is free again
-// at once when the job ends.
-func (w *work) nothing(planned *collection.Planned) (job.Outcome, error) {
-	why := "Nothing is left to write."
-	if f, ok := errors.AsType[*fault.Error](whyNot(planned)); ok {
-		why += " " + f.Message
-	}
-	w.run.Detail(why)
-	if err := w.run.Log("%s", why); err != nil {
-		return job.Outcome{}, err
-	}
-	w.c = checkpoint{}
-	if err := w.save(nil); err != nil {
-		return job.Outcome{}, err
-	}
-	return job.End(job.StepFinalize), w.run.SetTapes()
-}
-
 // needless returns an outcome if the job does not need a blank tape any more. It can have
-// waited for weeks for this one.
-func (w *work) needless(ctx context.Context, in *tape.Tape) (*job.Outcome, error) {
+// waited for weeks for this one. Otherwise it returns the plan for it.
+func (w *work) needless(ctx context.Context, in *tape.Tape) (*collection.Planned, *job.Outcome, error) {
 	if why, err := w.missing(ctx); why != "" || err != nil {
-		return new(job.Stop(why, 0)), err
+		return nil, new(job.Stop(why, 0)), err
 	}
-	planned, v, err := w.next(ctx, w.p, w.tapes(in))
-	if err != nil || v != nil || planned.Collection.State == collection.Stopped {
-		return nil, err
+	planned, v, err := w.next(ctx, w.p, &w.c, w.tapesHere(in))
+	switch {
+	case err != nil:
+		return nil, nil, err
+	case v == nil && planned.Collection.State != collection.Stopped:
+		out, err := w.nothing(planned)
+		return nil, &out, err
+	case v != nil && !v.New:
+		// What is left goes on a volume that has a tape.
+		w.c = w.c.again()
+		return nil, new(job.End(job.StepPlan)), w.save(nil)
 	}
-	out, err := w.nothing(planned)
-	return &out, err
-}
-
-func value(out *job.Outcome) job.Outcome {
-	if out == nil {
-		return job.Outcome{}
-	}
-	return *out
+	return planned, nil, nil
 }
 
 // ejected ejects a tape that the job must not format after all, and asks for another one.
@@ -144,6 +61,9 @@ func (w *work) ejected(why string, in *tape.Tape) (job.Outcome, error) {
 }
 
 func (w *work) format(ctx context.Context) (job.Outcome, error) {
+	if w.c.Volume == 0 {
+		return job.End(job.StepPlan), nil // the last call has decided to plan again
+	}
 	if w.c.UUID != "" {
 		return w.describeNew(ctx)
 	}
@@ -171,16 +91,20 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 	}
 	if blanktape.Answered(w.run) {
 		// Nothing is erased for a job that does not need the tape any more.
-		if out, err := w.needless(ctx, in); out != nil || err != nil {
-			return value(out), err
+		if _, out, err := w.needless(ctx, in); out != nil || err != nil {
+			return orNone(out), err
 		}
 	}
 	in, out, err := w.Blank.Find(ctx, w.run, w.becomes())
 	if in == nil {
 		return out, err
 	}
-	if out, err := w.needless(ctx, in); out != nil || err != nil {
-		return value(out), err // and the tape stays blank
+	planned, done, err := w.needless(ctx, in)
+	if done != nil || err != nil {
+		return orNone(done), err // and the tape stays blank
+	}
+	if w.c.Closing, err = w.closing(ctx, planned); err != nil {
+		return job.Outcome{}, err
 	}
 
 	// The number is stored before it is on a tape, so no other tape ever gets it.
@@ -204,7 +128,7 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	if err := w.run.SetTapes(begun.ID); err != nil {
+	if err := w.run.SetTapes(append(w.c.written(), begun.ID)...); err != nil {
 		return job.Outcome{}, err
 	}
 	w.run.Detail("Formatting the blank tape as " + begun.ID + ".")
@@ -265,14 +189,28 @@ func (w *work) formatted(ctx context.Context) (out job.Outcome, err error) {
 	var made library.Tape
 	err = w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		return w.in(ctx, q, func(tx *library.Tx) (err error) {
-			if made, err = tx.Formatted(w.run.ID, info, usage); err == nil {
-				w.c.UUID, w.c.Row = made.UUID, made.Row
+			if made, err = tx.Formatted(w.run.ID, info, usage); err != nil {
+				return err
 			}
-			return err
+			w.c.UUID, w.c.Row = made.UUID, made.Row
+			for _, older := range w.c.Closing {
+				if known, err := tx.Tape(older); err != nil || known.Condition != library.OK {
+					continue // it was marked as lost meanwhile
+				}
+				if err := tx.Fill(older); err != nil {
+					return err
+				}
+			}
+			return nil
 		})
 	})
 	if err != nil {
 		return job.Outcome{}, err
+	}
+	if len(w.c.Closing) > 0 {
+		if err := w.log("Nothing more is written to %s, because %s begins.", strings.Join(w.c.Closing, " and "), made.Name); err != nil {
+			return job.Outcome{}, err
+		}
 	}
 	return job.End(), w.describe(ctx, &mounted{v, &made})
 }

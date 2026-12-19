@@ -203,7 +203,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
-| `internal/collection/archiving` | the job kind `write`, which puts what waits on a tape, and `Automatic`, which adds such jobs. Its package comment has what is true on the tape and in the catalog at every moment |
+| `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, and `Automatic`, which adds such jobs. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
 | `internal/preview` | previews and details of the photos and videos in Photos collections, through `exiftool`, `vipsthumbnail` and `ffmpeg`; `previewtest/` makes small photos for tests, and programs that misbehave. See "Previews" |
@@ -770,7 +770,7 @@ for i, m := range p.Results(r) {
 folder, err := ontape.Open(ctx, volume) // before anything is written; stop at ontape.ErrNewer, go on at ErrNone
 
 names.File(path)         // a whole file that Split gives under its own path
-names.Part(path, offset) // a part of a file that is larger than a tape
+names.Part(path, offset) // a piece of a file that is larger than a tape
 names.Pack(item.Path)    // a pack
 
 // After the last Sync, RecordWritten and Verified:
@@ -793,7 +793,7 @@ err = folder.Check(ctx)
 
 - **A job** calls `ArrangeFor`, then `Collections.Plan` with the capacity of the tape that is loaded, and writes the first volume that has `Starts`. Then it plans again for the next one: files, the space that is left and the threshold may have changed. `Volume.Items` are numbers of items in their order. Take the files of one item after the other with `catalog.ItemFiles`, not all at once.
 - **`plan.Closes`** decides after a write whether to call `library.Fill`.
-- **A file that is larger than a tape** comes as `Volume.Part`. After its part is recorded with `WrittenContent` and `PartOffset`, and was read back, the next plan goes on behind it. If the tape with the first part is lost, the file begins again.
+- **A file that is larger than a tape** comes as `Volume.Part`. The job writes it in pieces of `plan.Piece`, and records each with `WrittenContent`, `PartOffset`, `PartSHA256` and `HashState`; `catalog.Begun` says how far the tapes have it. The next plan goes on behind what was read back. If the tape with the first part is lost, the file begins again.
 - **A tape that is mounted** knows best how much room it has: pass that in `Tapes.Usage`, as the write job does before it makes its list.
 - **Never plan for a list or an event.** A plan reads a row for each item that waits. `App.Collection` and `App.Collections` do without, `App.PlannedCollection` makes one. `Collections.NotQueued` and `FirstArchive` are asked after events, so they keep their answers.
 - **What takes space besides the files** is in `capacity.go`, one constant for each assumption, with its reason. Whoever writes something new to a tape, or changes how often a job syncs, changes it there. The job asks `plan.SyncEvery` for that, and keeps `Volume.Keeps` free.

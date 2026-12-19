@@ -266,7 +266,6 @@ type Blocked string
 
 const (
 	BlockedSnapshot Blocked = "snapshot"  // see tapeshelf-ot0.1
-	BlockedSplit    Blocked = "split"     // only a file that is larger than a tape; see tapeshelf-89u.7
 	BlockedTooLarge Blocked = "too_large" // for any tape
 )
 
@@ -337,8 +336,6 @@ func (a *App) FirstTape(ctx context.Context) (FirstTape, error) {
 		switch {
 		case c.Kind == collection.Snapshot:
 			next.Blocked = BlockedSnapshot
-		case row.First.Number == 0 && row.Split:
-			next.Blocked = BlockedSplit
 		case row.First.Number == 0:
 			next.Blocked = BlockedTooLarge
 		}

@@ -179,6 +179,8 @@ const (
 	FaultBadSpot TapeFault = "bad_spot"
 	// FaultShort makes the tape end at an offset.
 	FaultShort TapeFault = "short"
+	// FaultShortFinal is the same, and then nothing on the tape can be changed or removed.
+	FaultShortFinal TapeFault = "short_final"
 	// FaultUnreadable makes a file unreadable from an offset on.
 	FaultUnreadable TapeFault = "unreadable"
 	// FaultCorrupt changes the byte at an offset of a file.
@@ -198,7 +200,7 @@ func (s *Simulator) FailTape(id string, f TapeFault, path string, n int64) error
 		return err
 	}
 	switch f {
-	case FaultBadSpot, FaultShort:
+	case FaultBadSpot, FaultShort, FaultShortFinal:
 		if n < 1 {
 			return badNumber(false)
 		}
@@ -219,6 +221,8 @@ func (s *Simulator) FailTape(id string, f TapeFault, path string, n int64) error
 		return t.FailWritesAt(n)
 	case FaultShort:
 		return t.EndAt(n)
+	case FaultShortFinal:
+		return t.EndWithoutWarningAt(n)
 	case FaultUnreadable:
 		return t.MakeUnreadable(path, n)
 	case FaultCorrupt:

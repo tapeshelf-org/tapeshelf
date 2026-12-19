@@ -201,10 +201,16 @@ func (v *volume) Remove(name string) error {
 	if !ok {
 		return fmt.Errorf("%s: %w", name, fs.ErrNotExist)
 	}
+	if v.final() {
+		return fmt.Errorf("remove %s: %w", name, tape.ErrNoSpace)
+	}
 	v.drop(e)
 	v.changed, v.removed = true, true
 	return nil
 }
+
+// final says whether the tape refuses every change, as after EndWithoutWarningAt.
+func (v *volume) final() bool { return v.t.meta.Final && v.t.free(v.position) == 0 }
 
 func (v *volume) Rename(from, to string) error {
 	if err := tape.ValidatePath(to); err != nil {
@@ -221,6 +227,9 @@ func (v *volume) Rename(from, to string) error {
 	}
 	if from == to {
 		return nil
+	}
+	if v.final() {
+		return fmt.Errorf("rename %s: %w", from, tape.ErrNoSpace)
 	}
 	if replaced, ok := v.files[to]; ok {
 		v.drop(replaced)

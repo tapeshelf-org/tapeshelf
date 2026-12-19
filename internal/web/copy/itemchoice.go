@@ -179,7 +179,7 @@ func ChooseJobLeft(tapes string, one bool) string {
 func JobNumber(number string) string { return "Job #" + number }
 
 func ChooseWriting(job, tape string) string {
-	return job + " is writing items of this collection to " + tape + ". It made its list when it began, so a choice does not change it."
+	return job + " is writing items of this collection to " + tape + ". The list for this tape was made when it began, so a choice does not change it."
 }
 
 // New items, and what comes afterwards.

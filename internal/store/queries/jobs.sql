@@ -1,7 +1,7 @@
 -- name: AddJob :one
 INSERT INTO jobs (kind, title, collection, tapes, params, added_by, automatic, state, rank, access, only_drive,
-    total_bytes, total_files, created_at, scheduled_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    total_bytes, total_files, tape_index, tape_count, created_at, scheduled_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: GetJob :one
@@ -41,6 +41,9 @@ UPDATE jobs SET title = ? WHERE id = ?;
 -- name: SetJobTapes :exec
 UPDATE jobs SET tapes = ? WHERE id = ?;
 
+-- name: SetJobTapeCount :exec
+UPDATE jobs SET tape_index = ?, tape_count = ? WHERE id = ?;
+
 -- name: SetJobCleanedUp :exec
 UPDATE jobs SET cleanup = 0 WHERE id = ?;
 
@@ -76,7 +79,7 @@ SELECT at, text FROM job_log WHERE job = ? ORDER BY n;
 
 -- The description of a job that has not begun with its items.
 -- name: DescribeJob :exec
-UPDATE jobs SET title = ?, total_bytes = ?, total_files = ?, access = ?, only_drive = ? WHERE id = ?;
+UPDATE jobs SET title = ?, total_bytes = ?, total_files = ?, access = ?, only_drive = ?, tape_index = ?, tape_count = ? WHERE id = ?;
 
 -- What a job that writes has to put on its tape, in this order.
 -- name: AddJobItem :exec

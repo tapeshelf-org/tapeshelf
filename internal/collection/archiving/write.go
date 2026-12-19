@@ -25,6 +25,9 @@ import (
 )
 
 func (w *work) write(ctx context.Context) (out job.Outcome, err error) {
+	if w.c.Volume == 0 {
+		return job.End(job.StepPlan), nil // the last call has decided to plan again
+	}
 	if w.c.End != "" {
 		return job.End(), nil // the last call has met the end of the tape
 	}
@@ -45,8 +48,13 @@ func (w *work) write(ctx context.Context) (out job.Outcome, err error) {
 		err = errors.Join(err, unmounted)
 	}()
 	if !w.c.Listed {
-		if err := w.list(ctx, v); err != nil {
+		again, err := w.list(ctx, v)
+		if err != nil {
 			return job.Outcome{}, err
+		}
+		if again {
+			w.c = w.c.again()
+			return job.End(job.StepPlan), w.save(nil)
 		}
 	}
 	t, err := w.newWriting(ctx, v)
@@ -58,53 +66,81 @@ func (w *work) write(ctx context.Context) (out job.Outcome, err error) {
 
 // list makes the list of the job. The plan is asked once more, because only now the volume
 // says how much room it has. From then on the list stays: a choice leaves alone what is on it,
-// and what else changes is for the next job.
-func (w *work) list(ctx context.Context, v *mounted) error {
+// and what else changes is for the next job. again means that the job has to plan once more,
+// because a file that is larger than a tape has changed since.
+func (w *work) list(ctx context.Context, v *mounted) (again bool, err error) {
 	usage, err := v.Usage()
 	if err != nil {
-		return err
+		return false, err
 	}
-	tapes := w.tapes(nil)
+	tapes := w.tapesHere(nil)
+	tapes.Leave = w.c.Leave
 	tapes.Usage = map[int]tape.Usage{w.c.Volume: usage}
 	// What was enough to begin is enough, also if somebody has deleted a file since.
 	planned, err := w.Collections.Plan(ctx, w.p.Collection, tapes, true)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if planned.Collection.State == collection.Stopped {
-		return whyNot(planned)
+		return false, whyNot(planned)
 	}
 	var items []int64
+	toRead := false               // something is there that only has to be read back
+	elsewhere := map[int64]bool{} // items that go to another tape
 	for _, p := range planned.Plan.Volumes {
-		if p.Number == w.c.Volume {
-			items, w.c.Keeps = p.Items, p.Keeps
+		if p.Number != w.c.Volume {
+			for _, id := range p.Items {
+				elsewhere[id] = true
+			}
+			continue
 		}
+		items, w.c.Keeps = p.Items, p.Keeps
+		if p.Part != nil && p.Part.Length == 0 {
+			toRead = true
+		} else if p.Part != nil {
+			if w.c.Part, err = w.partOf(ctx, p.Part); w.c.Part == nil || err != nil {
+				return err == nil, err
+			}
+			items = itemsOf(&p)
+		}
+	}
+	if err := w.dropHalves(ctx, v, elsewhere); err != nil {
+		return false, err
 	}
 	if n := len(planned.Plan.TooLarge); n > 0 {
 		if err := w.log("%s of %s cannot be written, because no tape has room for it as a whole.", count(n, "item"), planned.Collection.Name); err != nil {
-			return err
+			return false, err
 		}
 	}
-	if len(items) == 0 && len(planned.Plan.Volumes)+len(planned.Plan.TooLarge) > 0 {
+	if len(items) == 0 && !toRead && len(planned.Plan.Volumes)+len(planned.Plan.TooLarge) > 0 {
 		// Otherwise it would look as if everything was done.
 		text := fmt.Sprintf("Nothing of what waits in %s fits on %s, which has room for %s.", planned.Collection.Name, w.c.Tape, size(usage.Free))
 		files, err := w.Catalog.FilesOnTapes(ctx)
 		if err != nil {
-			return storeError{err}
+			return false, storeError{err}
 		}
-		if files[w.c.Row] == 0 {
-			return failure(nil, "%s", text)
+		if plan.Empty(usage.Capacity, usage.Free, files[w.c.Row]) {
+			return false, failure(nil, "%s", text) // it would be the same with every tape
 		}
-		// A job that was cancelled has met the end of the tape, which came before anybody
-		// expected it. This one brings the tape to an end, and the catalog learns how much
-		// room there is, so the next job takes another one.
+		// The tape has less room than the registry says, for example because a job that was
+		// cancelled has met its end. This one brings the tape to an end, the catalog learns
+		// how much room there is, and the next volume gets the rest.
 		if err := w.log("%s It waits for the next tape.", text); err != nil {
-			return err
+			return false, err
 		}
 	}
 	w.c.Listed, w.c.Items, w.c.Total = true, len(items), job.Amount{}
-	return w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
-		for _, id := range items {
+	// Only now somebody knows how large the tape is, so there can be more of them.
+	_, w.c.Count = w.c.tapes(&planned.Plan, w.p.Force)
+	if err := w.run.SetTapeCount(len(w.c.Before)+1, w.c.Count); err != nil {
+		return false, storeError{err}
+	}
+	return false, w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+		for i, id := range items {
+			if i == 0 && w.c.Part != nil {
+				w.c.Total = w.c.Part.amount()
+				continue
+			}
 			item, err := q.GetItem(ctx, id)
 			if errors.Is(err, sql.ErrNoRows) {
 				continue
@@ -119,6 +155,52 @@ func (w *work) list(ctx context.Context, v *mounted) error {
 	})
 }
 
+// dropHalves takes off the tape what a cancelled job has written of items that have no room
+// there any more as a whole. Nobody has read it back, so it does not count. Otherwise it
+// would from now on, and the other half would go to another tape.
+func (w *work) dropHalves(ctx context.Context, v *mounted, elsewhere map[int64]bool) error {
+	s, err := w.newSources(ctx)
+	if err != nil {
+		return err
+	}
+	halves := map[int64]bool{} // the items that were looked at
+	var ids []int64
+	var names []string
+	var at *places
+	err = w.unverified(ctx, func(u catalog.Unverified, _ []catalog.PackedFile) (err error) {
+		if !elsewhere[u.Item] || u.Part() {
+			return nil
+		}
+		if _, known := halves[u.Item]; !known {
+			_, files, err := w.filesOf(ctx, s.folders, filemeta.Keep{}, u.Item)
+			if err != nil {
+				return storeError{err}
+			}
+			halves[u.Item] = slices.ContainsFunc(files, func(f fileOfItem) bool { return !f.held })
+		}
+		if !halves[u.Item] {
+			return nil
+		}
+		if at == nil {
+			if at, err = placesOf(ctx, v); err != nil {
+				return err
+			}
+		}
+		ids = append(ids, u.ID)
+		if f, ok := at.find(u.Recorded, u.Path); ok {
+			names = append(names, f.Path)
+		}
+		return nil
+	})
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	if err := w.takeOff(v, names); err != nil {
+		return err
+	}
+	return w.forget(ids)
+}
+
 // writing is one call of the step write with a mounted volume.
 type writing struct {
 	*work
@@ -127,6 +209,10 @@ type writing struct {
 	sources sources
 	options pipeline.Options
 	every   int64 // bytes between two syncs
+	// capacity is that of the tape.
+	capacity int64
+	// given means that the file which is larger than a tape was given up.
+	given bool
 
 	// pending are the units that are on the tape, but not certainly. bytes is their size.
 	pending []finished
@@ -136,8 +222,8 @@ type writing struct {
 	// again are files that could not be written and that one more try may help. A file
 	// that changes all the time gets no more than that.
 	again []failed
-	retry bool  // this is the second try
-	left  []int // the items of the files that this call has given up
+	retry bool         // this is the second try
+	left  []itemOnList // of the files that this call has given up
 
 	completed int64 // what the pipeline counts as complete in its present call
 	written   int64 // by this call, and how long that took without the syncs
@@ -173,12 +259,15 @@ func (w *work) newWriting(ctx context.Context, v *mounted) (*writing, error) {
 	if err != nil {
 		return nil, storeError{err}
 	}
-	t := &writing{work: w, v: v, sources: sources{w: w}, options: pipeline.Configured(s.Writing, w.StagingDir), began: time.Now()}
-	for _, f := range c.Folders {
-		t.sources.folders = append(t.sources.folders, w.relative(f.Path))
-	}
 	usage, err := v.Usage()
 	if err != nil {
+		return nil, err
+	}
+	t := &writing{work: w, v: v, capacity: usage.Capacity, began: time.Now()}
+	if t.sources, err = w.newSources(ctx); err != nil {
+		return nil, err
+	}
+	if t.options, err = w.options(ctx, w.StagingDir); err != nil {
 		return nil, err
 	}
 	t.every = plan.SyncEvery(usage.Capacity, int64(s.Writing.SyncEveryGB.Value)*1e9)
@@ -186,15 +275,15 @@ func (w *work) newWriting(ctx context.Context, v *mounted) (*writing, error) {
 	if err != nil {
 		return nil, err
 	}
+	from := w.c.Next
+	if w.c.Part != nil {
+		from = max(from, 1) // the first item has pieces
+	}
 	t.list = &walk{
-		w: w, from: w.c.Next, to: w.c.Items, upto: w.c.Done, rules: c.Settings.Items(), folders: t.sources.folders, keep: filemeta.KeepOf(s.Catalog), names: names,
+		w: w, from: from, to: w.c.Items, upto: w.c.Done, rules: c.Settings.Items(), folders: t.sources.folders, keep: filemeta.KeepOf(s.Catalog), names: names,
 		room: usage.Free - w.c.Keeps, seen: map[catalog.SHA256]bool{}, ahead: map[string]itemOnList{},
 	}
-	t.options.Stop = w.run.PauseRequested
 	t.options.Progress = t.progress
-	if w.tune != nil {
-		w.tune(&t.options)
-	}
 	return t, nil
 }
 
@@ -207,11 +296,18 @@ func (e goneError) Error() string { return string(e) }
 // all writes everything, and then says what follows.
 func (t *writing) all(ctx context.Context) (job.Outcome, error) {
 	t.show(0)
-	err := t.pipe(ctx, t.list.units(ctx))
+	err := t.pieces(ctx)
 	if err == nil {
-		var dropped int
+		err = t.pipe(ctx, t.list.units(ctx))
+	}
+	dropped := 0
+	if err == nil {
 		if dropped, err = t.list.result(); err == nil && dropped > 0 {
-			err = t.log("%s did not fit on %s any more. They wait for the next tape.", count(t.c.Items-dropped+1, "item"), t.c.Tape)
+			left, what := t.c.Items-dropped+1, "They wait"
+			if left == 1 {
+				what = "It waits"
+			}
+			err = t.log("%s did not fit on %s any more. %s for the next tape.", count(left, "item"), t.c.Tape, what)
 			t.c.Items = dropped - 1
 		}
 	}
@@ -223,6 +319,19 @@ func (t *writing) all(ctx context.Context) (job.Outcome, error) {
 	}
 	if err == nil {
 		err = t.flush(true)
+	}
+	if err == nil && (t.given || dropped > 0 && t.c.Dropped != t.c.Volume) {
+		again, err := t.hasRoom(ctx)
+		if err != nil {
+			return job.Outcome{}, err
+		}
+		if again {
+			if dropped > 0 {
+				t.c.Dropped = t.c.Volume // once is enough, whatever the plan says then
+			}
+			t.c = t.c.again()
+			return job.End(job.StepPlan), t.save(nil)
+		}
 	}
 	return t.end(ctx, err)
 }
@@ -313,7 +422,11 @@ func (t *writing) done(ctx context.Context, r pipeline.Result) error {
 	t.at = u
 	t.list.finished(r.File.Name)
 	f := finished{u: u, name: r.File.Name, size: r.Size, source: r.Source, sha256: r.SHA256}
-	if u.pack == nil {
+	if u.piece != nil {
+		if counts, err := t.pieceDone(ctx, u, r); !counts || err != nil {
+			return err
+		}
+	} else if u.pack == nil {
 		if err := t.look(ctx, u, 0, r.Err, r.Source); err != nil {
 			return err
 		}
@@ -360,7 +473,7 @@ func (t *writing) look(ctx context.Context, u *unit, i int, why error, source pi
 		t.again = append(t.again, failed{f, u.item, u.before})
 		return nil
 	}
-	t.left = append(t.left, u.item.n)
+	t.left = append(t.left, u.item)
 	if n := len(t.left); n > maxTold {
 		return nil
 	} else if n == maxTold {
@@ -383,6 +496,8 @@ func reasonOf(err error) (reason string, more bool) {
 		return "It is not a file any more", false
 	case errors.Is(err, tape.ErrInvalidPath), errors.Is(err, fs.ErrExist):
 		return "The tape does not take its name", false
+	case errors.Is(err, errOther):
+		return "Its content is not what the last scan has read, although its size and its time are the same", true
 	case errors.Is(err, pipeline.ErrChanged):
 		return "It was changed while it was read", true
 	case errors.Is(err, pipeline.ErrStaging):
@@ -401,7 +516,11 @@ func (t *writing) flush(all bool) error {
 			return &pipeline.TapeError{Err: err}
 		}
 	}
-	return t.record(all, nil, "")
+	end := ending("")
+	if all && t.fills() {
+		end = filled
+	}
+	return t.record(all, nil, end)
 }
 
 // record stores what the last sync has put on the tape, and takes other entries out of the
@@ -461,18 +580,31 @@ func (t *writing) advance(all bool) {
 		t.c.Next, t.c.Done = t.c.Items, t.c.Total
 	case len(t.again) > 0:
 		t.c.Next, t.c.Done = t.again[0].item.n-1, t.again[0].before
+	case t.at != nil && t.at.piece != nil:
+		t.c.Next, t.c.Done = 0, t.at.upto // the catalog says how many pieces are there
 	case t.at != nil:
 		t.c.Next, t.c.Done = t.at.item.n-1, t.at.before
 	}
 	// Those of the other items are found once more.
-	t.c.Left += len(t.left)
-	t.left = slices.DeleteFunc(t.left, func(n int) bool { return n <= t.c.Next })
-	t.c.Left -= len(t.left)
+	t.left = slices.DeleteFunc(t.left, func(item itemOnList) bool {
+		if item.n > t.c.Next {
+			return false
+		}
+		t.c.Left++
+		t.c.leave(item.id)
+		return true
+	})
 }
 
 // written is how the catalog records a unit.
 func (f *finished) written(at tape.Position) catalog.Written {
 	w := catalog.Written{Partition: at.Partition, Block: at.Block, Size: f.size}
+	if p := f.u.piece; p != nil {
+		whole := f.u.files[0]
+		w.Content = &catalog.WrittenContent{File: whole.ID, Size: whole.Size, ModTime: f.source.ModTime, SHA256: *whole.sha256}
+		w.PartOffset, w.PartSHA256, w.HashState = p.offset, (*catalog.SHA256)(&f.sha256), p.state
+		return w
+	}
 	if f.u.pack == nil {
 		w.Content = &catalog.WrittenContent{File: f.u.files[0].ID, Size: f.size, ModTime: f.source.ModTime, SHA256: f.sha256, Type: f.u.files[0].kind.get()}
 		return w
@@ -531,31 +663,27 @@ func stillKnown(ctx context.Context, q *gen.Queries, all []catalog.Written) ([]c
 
 // full ends the writing at the end of the tape, which came earlier than the plan has
 // expected. The items before the last one stay. That one waits as a whole for the next
-// tape, so what this tape has of it is taken off again.
+// tape, so what this tape has of it is taken off again, or at least does not count. Only a
+// file that is larger than a tape goes on there after its last complete piece.
 func (t *writing) full(ctx context.Context, cause error) error {
 	item, begun := t.unfinished(cause)
 	var items []itemOnList
 	if begun {
 		items = append(items, item)
 	}
-	ids, names, err := t.partOf(ctx, items)
+	ids, names, err := t.remains(ctx, items)
 	if err != nil {
 		return err
 	}
 	kept := t.pending[:0:0]
 	for _, f := range t.pending {
-		if begun && f.u.item.n == item.n {
+		if begun && f.u.item.n == item.n && !t.isPart(item) {
 			names = append(names, f.name)
 		} else {
 			kept = append(kept, f)
 		}
 	}
-	for _, name := range names {
-		if err := t.v.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-	}
-	if err := t.v.Sync(); err != nil {
+	if err := t.takeOff(t.v, names); err != nil {
 		return err
 	}
 	t.pending = kept
@@ -563,6 +691,30 @@ func (t *writing) full(ctx context.Context, cause error) error {
 		return err
 	}
 	return t.record(false, ids, noSpace)
+}
+
+// takeOff removes files from the tape that do not count. A tape that is full to its last block
+// can refuse that. The files stay there then, and the caller takes them out of the catalog all
+// the same, so to everybody they are something unknown. Such a tape takes nothing more, also no
+// new manifest.
+func (w *work) takeOff(v tape.Volume, names []string) error {
+	for i, name := range names {
+		err := v.Remove(name)
+		if errors.Is(err, tape.ErrNoSpace) {
+			stay, what := count(len(names)-i, "file"), "stay on it and do not count"
+			if len(names)-i == 1 {
+				what = "stays on it and does not count"
+			}
+			if err := w.log("%s is so full that nothing can be deleted from it any more. %s that should go %s.", w.c.Tape, stay, what); err != nil {
+				return err
+			}
+			break
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return v.Sync()
 }
 
 // broken ends the writing on a tape that takes nothing more, not even an index. What the
@@ -583,7 +735,7 @@ func (t *writing) broken(ctx context.Context, cause error) (job.Outcome, error) 
 	if len(items) > 0 {
 		item, begun = slices.MinFunc(items, func(a, b itemOnList) int { return a.n - b.n }), true
 	}
-	ids, _, err := t.partOf(ctx, items)
+	ids, _, err := t.remains(ctx, items)
 	if err != nil {
 		return job.Outcome{}, err
 	}
@@ -606,7 +758,9 @@ func (t *writing) logEnd(item itemOnList, begun bool, what string) error {
 			}
 		}
 	}
-	if begun {
+	if begun && t.isPart(item) {
+		text += fmt.Sprintf(" The rest of “%s” and everything after it waits for the next tape.", shown(item.path))
+	} else if begun {
 		text += fmt.Sprintf(" “%s” and everything after it waits for the next tape.", shown(item.path))
 	}
 	return t.log("%s", text)
@@ -630,15 +784,16 @@ func (t *writing) unfinished(cause error) (itemOnList, bool) {
 	return itemOnList{}, false
 }
 
-// partOf returns what the catalog has of some items on this tape and was not read back yet,
-// with the names on the tape.
-func (t *writing) partOf(ctx context.Context, items []itemOnList) (ids []int64, names []string, err error) {
+// remains returns what the catalog has of some items on this tape and was not read back yet,
+// with the names on the tape. It leaves out the pieces of a file that is larger than a tape.
+func (t *writing) remains(ctx context.Context, items []itemOnList) (ids []int64, names []string, err error) {
+	items = slices.DeleteFunc(slices.Clone(items), t.isPart)
 	if len(items) == 0 {
 		return nil, nil, nil
 	}
 	of := map[int64]bool{}
 	for _, item := range items {
-		_, files, err := t.list.filesOf(ctx, item.id)
+		_, files, err := t.filesOf(ctx, t.sources.folders, filemeta.Keep{}, item.id)
 		if err != nil {
 			return nil, nil, storeError{err}
 		}

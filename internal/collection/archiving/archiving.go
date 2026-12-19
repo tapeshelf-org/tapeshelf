@@ -1,5 +1,5 @@
-// Package archiving is the job kind write: it puts what waits in a collection on one tape,
-// reads it back, and only then counts it as archived.
+// Package archiving is the job kind write: it puts what waits in a collection on one tape
+// after the other, reads each back, and only then counts what is on it as archived.
 //
 // # Steps
 //
@@ -11,7 +11,32 @@
 //	verify    mounts the tape again and compares everything on it that nobody has read
 //	          back yet. What is right counts as archived from then on.
 //	finalize  takes the files off the tape that were not right, describes the tape in
-//	          /_tapeshelf/, and reads that back.
+//	          /_tapeshelf/, reads that back, and closes the volume if it gets no more.
+//
+// If something is left for another volume, the steps begin again with plan. So the tape
+// before is always complete, checked and described, and the job has at most one number that
+// is promised for a blank tape.
+//
+// # Volumes
+//
+// The package plan decides what a volume gets, and whether it closes; volumes.go asks it again
+// for each volume. These are always true:
+//
+//   - A job never writes the same volume twice, and nobody writes to a closed one. A volume
+//     closes in the transaction of finalize, when everything on it was read back. One that
+//     the plan has passed over closes when the next volume has its tape.
+//   - No item is on two tapes, except a file that is larger than one. If the tape ends early,
+//     the item in hand is taken off it and goes as a whole to the next volume. A tape that is
+//     too full even for that keeps files that nobody counts. Only what an
+//     item gets after its tape was closed goes to another one, and so does a file of it that
+//     could not be read or was not right: to write all of it again could take a whole tape.
+//   - What the tapes have of a file that is larger than one is its beginning without a gap,
+//     of one and the same content. It is in pieces, each of which is checked and counts by
+//     itself; the file counts with the last one. That one is only written if all of them
+//     together have the hash that the catalog has. parts.go and hash.go are about this.
+//   - An item with a file that could not be read is left out for the rest of the job, and the
+//     job ends after a new volume on which nothing was right. So neither a bad file nor a bad
+//     drive costs one tape after the other.
 //
 // # What it may change on a tape
 //
@@ -39,8 +64,10 @@
 //	                                  catalog does not know
 //	during verify                     everything               the items read back until a
 //	                                                           minute ago are archived
-//	during finalize                   the old or the new       everything is archived
-//	                                  description
+//	during finalize                   the old or the new       everything is archived, and
+//	                                  description              the volume is open or closed
+//	between two volumes               nothing new              the number of the next tape is
+//	                                                           taken or free
 //
 // Every step looks at the tape and the catalog first and goes on from there, so Resume has
 // nothing to do. Files that the catalog has on the tape are not written again, also if
@@ -103,12 +130,13 @@ type Config struct {
 // Kind implements job.Kind, job.Ender and job.Follower.
 type Kind struct {
 	Config
-	// source returns the content of a file, by its path below the storage folder.
-	source func(file string) pipeline.Source
-	// These are for tests. tune changes the options of the pipeline, and beforeSave can let
-	// a transaction fail.
+	// source returns the content of a file on the NAS, or of a part of one.
+	source func(pipeline.Disk) pipeline.Source
+	// These are for tests. tune changes the options of the pipeline, beforeSave can let a
+	// transaction fail, and capacity is that of a new tape if it is not 0.
 	tune       func(*pipeline.Options)
 	beforeSave func() error
+	capacity   int64
 
 	mu        sync.Mutex
 	pipelines map[string]*pipeline.Pipeline // by the serial number of the drive
@@ -124,7 +152,7 @@ var (
 func New(c Config) *Kind {
 	return &Kind{
 		Config: c, pipelines: map[string]*pipeline.Pipeline{},
-		source: func(file string) pipeline.Source { return pipeline.Disk{Path: filepath.Join(c.StorageDir, file)} },
+		source: func(d pipeline.Disk) pipeline.Source { return d },
 	}
 }
 
@@ -138,9 +166,21 @@ func (k *Kind) pipeline(serial string) *pipeline.Pipeline {
 	return k.pipelines[serial]
 }
 
+// tapes says what all drives together can write.
+func (k *Kind) tapes() collection.Tapes {
+	t := collection.TapesFor(k.Drives.List())
+	t.Capacity = k.capacity
+	return t
+}
+
+// file is where a file is that the catalog has under a path.
+func (k *Kind) file(path string) pipeline.Disk {
+	return pipeline.Disk{Path: filepath.Join(k.StorageDir, path)}
+}
+
 type params struct {
 	Collection string `json:"collection"` // slug
-	// Force begins a volume, however little waits: "Start now anyway".
+	// Force begins every volume that the job needs, however little waits: "Start now anyway".
 	Force bool `json:"force,omitempty"`
 }
 
@@ -165,18 +205,19 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	if p.Collection == "" {
 		return job.Description{}, fault.Invalid("collection", "must be the id of a collection.")
 	}
-	planned, err := k.Collections.Plan(ctx, p.Collection, collection.TapesFor(k.Drives.List()), p.Force)
+	planned, err := k.Collections.Plan(ctx, p.Collection, k.tapes(), p.Force)
 	if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.NotFound {
 		return job.Description{}, fault.Invalid("collection", "must be the id of a collection that exists.")
 	}
 	if err != nil {
 		return job.Description{}, err
 	}
-	v := starts(&planned.Plan)
+	var c checkpoint
+	v := c.starts(&planned.Plan)
 	if v == nil {
 		return job.Description{}, whyNot(planned)
 	}
-	d := k.describe(planned, v)
+	d := k.describe(planned, v, c, p.Force)
 	d.Details = &Details{planned, v}
 	return d, nil
 }
@@ -188,20 +229,22 @@ type Details struct {
 	Volume *plan.Volume
 }
 
-// describe says what a job is that writes a volume.
-func (k *Kind) describe(planned *collection.Planned, v *plan.Volume) job.Description {
+// describe says what a job is that writes a volume, after what it has done.
+func (k *Kind) describe(planned *collection.Planned, v *plan.Volume, c checkpoint, force bool) job.Description {
 	slug := planned.Collection.ID
 	d := job.Description{
 		Title: title(&planned.Collection, v), Collection: slug, Access: job.AppendToTape,
 		Steps:  append([]string{job.StepPlan}, steps(v.New)...),
 		Total:  job.Amount{Bytes: v.Bytes},
-		Items:  v.Items,
+		Items:  itemsOf(v),
 		Refuse: func(unfinished []job.Job) error { return refuse(&planned.Collection, unfinished) },
 	}
+	c.Volume = v.Number
+	d.TapeIndex, d.TapeCount = c.tapes(&planned.Plan, force)
 	if v.New {
 		d.Access = job.WriteNewTape
 	} else {
-		d.Tapes = []string{tapeOf(planned, v.Number)}
+		d.Tapes = append(c.written(), tapeOf(planned, v.Number))
 	}
 	d.Added = func(ctx context.Context, q *gen.Queries, id int64) (tapes []string, committed func(), err error) {
 		// The collection may have gone since the plan was made.
@@ -215,7 +258,7 @@ func (k *Kind) describe(planned *collection.Planned, v *plan.Volume) job.Descrip
 			return d.Tapes, both(started, committed), err
 		}
 		number, committed, err := k.reserve(ctx, q, id, slug)
-		return []string{number.ID}, both(started, committed), err
+		return append(c.written(), number.ID), both(started, committed), err
 	}
 	return d
 }
@@ -229,12 +272,13 @@ func both(first, second func()) func() {
 }
 
 // Follow implements job.Follower.
-func (k *Kind) Follow(ctx context.Context, raw json.RawMessage) (job.Description, error) {
+func (k *Kind) Follow(ctx context.Context, r job.Record) (job.Description, error) {
 	var p params
-	if err := json.Unmarshal(raw, &p); err != nil {
+	var c checkpoint
+	if err := errors.Join(r.Params(&p), r.Load(&c)); err != nil {
 		return job.Description{}, err
 	}
-	planned, v, err := k.next(ctx, p, collection.TapesFor(k.Drives.List()))
+	planned, v, err := k.next(ctx, p, &c, k.tapes())
 	switch {
 	case err != nil:
 		return job.Description{}, err
@@ -243,42 +287,7 @@ func (k *Kind) Follow(ctx context.Context, raw json.RawMessage) (job.Description
 	case v == nil:
 		return job.Description{}, job.ErrNothingLeft
 	}
-	return k.describe(planned, v), nil
-}
-
-// next plans again what a job in the queue writes. v is nil if nothing is left for it. What
-// was enough when the job was added is enough, also if somebody has kept a part for later or
-// deleted it since.
-func (k *Kind) next(ctx context.Context, p params, tapes collection.Tapes) (planned *collection.Planned, v *plan.Volume, err error) {
-	for _, force := range []bool{p.Force, true} {
-		planned, err = k.Collections.Plan(ctx, p.Collection, tapes, force)
-		if err != nil {
-			return nil, nil, err
-		}
-		if v = starts(&planned.Plan); v != nil || planned.Plan.Reason != plan.TooLittle {
-			break
-		}
-	}
-	return planned, v, nil
-}
-
-func steps(format bool) []string {
-	all := []string{job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize}
-	if !format {
-		return all[1:]
-	}
-	return all
-}
-
-// starts returns the volume that a job writes, or nil. The part of a file that is larger
-// than a tape is left out; see tapeshelf-89u.7.
-func starts(p *plan.Plan) *plan.Volume {
-	for i, v := range p.Volumes {
-		if v.Starts && len(v.Items) > 0 {
-			return &p.Volumes[i]
-		}
-	}
-	return nil
+	return k.describe(planned, v, c, p.Force), nil
 }
 
 // whyNot says why there is nothing to write.
@@ -297,15 +306,8 @@ func whyNot(p *collection.Planned) error {
 		return fault.New(fault.Conflict, "Only %s wait in %s. A tape is written when %s more have piled up. Send force to write now anyway.", size(d.Waiting), c.Name, size(d.Missing))
 	case d.Reason == plan.NoDrive:
 		return fault.New(fault.Conflict, "No drive can write a tape for %s.", c.Name)
-	case d.Reason == plan.Continues || d.Starts:
-		return fault.New(fault.Conflict, "What waits in %s is a file that is larger than a tape. This version cannot divide it yet.", c.Name)
 	}
 	return fault.New(fault.Conflict, "Nothing waits in %s.", c.Name)
-}
-
-// title is such as "PS5: 2 new items → Vol. 3".
-func title(c *collection.Collection, v *plan.Volume) string {
-	return fmt.Sprintf("%s: %s → Vol. %d", c.Name, count(len(v.Items), "new item"), v.Number)
 }
 
 func count[N int | int64](n N, what string) string {
@@ -379,7 +381,10 @@ func (k *Kind) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (fun
 	if err := errors.Join(ended.Params(&p), ended.Load(&c)); err != nil {
 		return nil, err
 	}
-	if err := k.Collections.Ended(ctx, q, p.Collection, ended.ID, ended.State, c.Read.Files > 0); err != nil {
+	// If the last volume got nothing, another job would only use up the next blank tape.
+	n := len(c.Before)
+	written := n > 0 && !c.Before[n-1].Empty
+	if err := k.Collections.Ended(ctx, q, p.Collection, ended.ID, ended.State, written); err != nil {
 		return nil, err
 	}
 	return k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(ended.ID) })
@@ -411,7 +416,21 @@ func (k *Kind) Cleanup(context.Context, job.Record) error { return nil }
 
 // checkpoint is what a step needs from the ones before it. Everything else is in the
 // catalog: what the tape has, and what of it was read back.
+//
+// The fields from Volume on are about one volume. They begin anew with the next one.
 type checkpoint struct {
+	// Before are the volumes that the job is done with, the first one first.
+	Before []done
+	// Leave are the items with something that the job could not write. It leaves them to the
+	// next job, so that it does not begin one tape after the other for a file that cannot be
+	// read.
+	Leave []int64
+	// Dropped is the volume for which the job has planned again because an item had no room
+	// there any more, or 0.
+	Dropped int
+	// Reading is what the job has read of a file to find out its hash, or nil.
+	Reading *hashing
+
 	// Volume is the number of the volume. It is 0 before the plan, and if there is nothing
 	// to write.
 	Volume int
@@ -424,16 +443,25 @@ type checkpoint struct {
 	UUID string
 	// Row is the tape in the catalog, together with UUID.
 	Row int64
+	// Count is how many volumes the job writes, by the last plan.
+	Count int
+	// New means that the job has begun the volume.
+	New bool
+	// Closing are the tapes of older volumes that are closed when this one begins.
+	Closing []string
 
 	// Items is how many items the list of the job has, once it is made. All up to Next are
 	// done.
 	Listed      bool
 	Items, Next int
+	// Part is the part of a file that is larger than a tape, or nil. It is the first item of
+	// the list.
+	Part *part
 	// Total is what the list has, and Done is what of it is on the tape.
 	Total, Done job.Amount
 	// Keeps is how much of the tape has to stay free.
 	Keeps int64
-	// End says why nothing more fits on the tape, if a write has met its end.
+	// End says why nothing more is written to the tape, or is empty.
 	End ending
 	// Left is how many files the job could not write.
 	Left int
@@ -441,16 +469,29 @@ type checkpoint struct {
 	// not and are off it.
 	Read  job.Amount
 	Wrong int
+	// Partly is how much was read back of a file that goes on on the next tape.
+	Partly int64
 
 	// Described means that the registry has the final state of the tape, and the tape a
-	// description with everything. Undescribed means that it had no room for that.
+	// description with everything. Then the volume is the last one of Before. Undescribed
+	// means that the tape had no room for that.
 	Described, Undescribed bool
+}
+
+// done is a volume that the job has written.
+type done struct {
+	Volume          int
+	Tape, Cartridge string
+	// Empty means that nothing of what the job has written there counts.
+	Empty bool `json:",omitempty"`
 }
 
 type ending string
 
 const (
 	noSpace ending = "no_space"
+	// filled means that a file goes on on the next tape.
+	filled  ending = "filled"
 	damaged ending = "damaged"
 )
 
@@ -527,7 +568,7 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 		return out, nil
 	case ctx.Err() != nil:
 		// The job was cancelled, or the server stops. Then the next call replaces the text.
-		if w.c.UUID != "" && w.run.Step() != job.StepFinalize {
+		if w.c.UUID != "" && !w.c.Described && w.run.Step() != job.StepFinalize {
 			w.run.Detail("What was written stays on " + w.c.Tape + ". Files that were not read back do not count as archived. The next job for this tape goes on with them.")
 		}
 		return job.Outcome{}, ctx.Err()

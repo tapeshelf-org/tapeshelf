@@ -156,6 +156,14 @@ func (r *Run) SetTapes(numbers ...string) error {
 	})
 }
 
+// SetTapeCount says at which of its tapes the job is, from 1 on, and how many it takes as far
+// as anybody knows now.
+func (r *Run) SetTapeCount(index, count int) error {
+	return r.set("number of tapes", func(q *gen.Queries) error {
+		return q.SetJobTapeCount(r.ctx, gen.SetJobTapeCountParams{TapeIndex: int64(index), TapeCount: int64(count), ID: r.ID})
+	})
+}
+
 // SetTitle changes the title of the job, when it is known better what it does.
 func (r *Run) SetTitle(title string) error {
 	return r.set("title", func(q *gen.Queries) error {

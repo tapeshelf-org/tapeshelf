@@ -402,6 +402,19 @@ func TestAFileThatChangedWhileItWasWritten(t *testing.T) {
 	l.want("g", catalog.Deleted, catalog.OnlyCopy, "v1=two@T1")
 }
 
+// Somebody has changed a file and kept its size and its time, so no scan sees it. The job
+// that writes the file does, and it must not write it again and again.
+func TestAChangeThatNoScanSees(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	l.record(found("f", "one", 0))
+	l.archive(1, "f", "two")
+	l.want("f", catalog.Present, catalog.OnTape, "v1=two@T1")
+	l.archive(2, "f", "one") // and once more
+	l.want("f", catalog.Present, catalog.OnTape, "v1=two@T1 v2=one@T2")
+	l.checkTotals(true)
+}
+
 func TestWhatIsNotReadBackDoesNotCount(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t)
@@ -903,7 +916,11 @@ func (l *library) randomSteps(steps int) {
 					pack.Item = f.Item
 					pack.Members = append(pack.Members, catalog.PackMember{WrittenContent: c, Offset: int64(i)})
 				case f.Size > 1 && r.IntN(2) == 0:
-					entries = append(entries, catalog.Written{Size: 1, Content: &c}, catalog.Written{Size: f.Size - 1, PartOffset: 1, Content: &c})
+					var part *catalog.SHA256 // nobody looks at its value here
+					if r.IntN(2) == 0 {
+						part = hash
+					}
+					entries = append(entries, catalog.Written{Size: 1, PartSHA256: part, Content: &c}, catalog.Written{Size: f.Size - 1, PartOffset: 1, PartSHA256: part, Content: &c})
 				default:
 					entries = append(entries, catalog.Written{Size: f.Size, Content: &c})
 				}

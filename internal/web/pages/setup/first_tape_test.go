@@ -109,7 +109,7 @@ func TestFirstTape(t *testing.T) {
 // What a job cannot write cannot be started, and the page says what to do instead.
 func TestFirstTapeThatCannotBeWritten(t *testing.T) {
 	for blocked, want := range map[app.Blocked]string{
-		app.BlockedSnapshot: "collections of snapshots", app.BlockedSplit: "cannot divide", app.BlockedTooLarge: "cannot be written",
+		app.BlockedSnapshot: "collections of snapshots", app.BlockedTooLarge: "cannot be written",
 	} {
 		n := nextTape(t)
 		n.Blocked = blocked

@@ -85,6 +85,7 @@ const (
 	DevDriveWriteFailure    = "6 · Write Failure"
 	DevDriveBadSpot         = "Writing fails from a byte on"
 	DevDriveShort           = "The tape ends early, at a byte"
+	DevDriveShortFinal      = "The same, and then nothing can be deleted from it"
 	DevDriveUnreadable      = "A file cannot be read from a byte on"
 	DevDriveCorrupt         = "A file has one wrong byte"
 	DevDriveRepair          = "Repair everything"

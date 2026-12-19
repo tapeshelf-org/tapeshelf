@@ -347,7 +347,7 @@ func (c *Collections) firstTapes(ctx context.Context, in firstInput) (firstTapes
 	if made, ok := c.first.made[row.ID]; ok && made.key == in.key {
 		return made.firstTapes, nil
 	}
-	if err := c.itemsToPlan(ctx, row.ID, in.rules, nil, &in.plan); err != nil {
+	if err := c.itemsToPlan(ctx, row.ID, in.rules, nil, nil, &in.plan); err != nil {
 		return firstTapes{}, err
 	}
 	p := plan.Make(in.plan)
@@ -363,8 +363,7 @@ func (c *Collections) firstTapes(ctx context.Context, in firstInput) (firstTapes
 		in.plan.Force = true
 		p = plan.Make(in.plan)
 	}
-	// As in the package archiving: a job does not write a part of a file yet.
-	if i := slices.IndexFunc(p.Volumes, func(v plan.Volume) bool { return v.Starts && len(v.Items) > 0 }); i >= 0 {
+	if i := slices.IndexFunc(p.Volumes, func(v plan.Volume) bool { return v.Starts && v.Used() }); i >= 0 {
 		t.first = FirstVolume{Number: p.Volumes[i].Number, Bytes: p.Volumes[i].Bytes, Size: p.Volumes[i].Size}
 	}
 	if c.first.made == nil {

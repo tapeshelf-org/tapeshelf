@@ -20,6 +20,11 @@ type Written struct {
 	Content *WrittenContent
 	// PartOffset is where this part of Content begins, if it is split.
 	PartOffset int64
+	// PartSHA256 is the hash of the part itself, so that the tape can be checked without the
+	// others. HashState is that of a SHA-256 over the file up to the end of the part; see
+	// Part. Both are nil for a whole file.
+	PartSHA256 *SHA256
+	HashState  []byte
 
 	Pack *WrittenPack
 
@@ -54,7 +59,9 @@ type PackMember struct {
 // count as copies before Verified.
 //
 // If a file has changed since it was read, the tape has a version that the
-// catalog did not know. It goes into the history, before the current one.
+// catalog did not know. It goes into the history, before the current one. But if
+// the size and the time are those that the catalog has, the tape has what the file
+// is now, and the hash in the catalog is out of date: no scan would ever see that.
 func (c *Catalog) RecordWritten(ctx context.Context, tape, job int64, at time.Time, written []Written) (ids []int64, err error) {
 	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
 		ids, err = In(ctx, q).RecordWritten(tape, job, at, written)
@@ -82,7 +89,7 @@ func recordWritten(ctx context.Context, q *gen.Queries, tape, job int64, at time
 	}
 	switch {
 	case w.Content != nil:
-		content, err := recordContent(ctx, q, *w.Content)
+		content, err := recordContent(ctx, q, *w.Content, w.Size == w.Content.Size)
 		if err != nil {
 			return 0, err
 		}
@@ -90,13 +97,16 @@ func recordWritten(ctx context.Context, q *gen.Queries, tape, job int64, at time
 			return 0, fmt.Errorf("%d bytes from %d on are not a part of %d bytes", w.Size, w.PartOffset, w.Content.Size)
 		}
 		row.ContentID, row.FileID = &content, &w.Content.File
+		if w.Size < w.Content.Size {
+			row.PartSha256, row.HashState = hashOrNil(w.PartSHA256), w.HashState
+		}
 	case w.Pack != nil:
 		pack, err := q.AddPack(ctx, w.Pack.Item)
 		if err != nil {
 			return 0, err
 		}
 		for _, m := range w.Pack.Members {
-			content, err := recordContent(ctx, q, m.WrittenContent)
+			content, err := recordContent(ctx, q, m.WrittenContent, true)
 			if err != nil {
 				return 0, err
 			}
@@ -112,14 +122,16 @@ func recordWritten(ctx context.Context, q *gen.Queries, tape, job int64, at time
 			return 0, fmt.Errorf("read the original %d: %w", w.CopyOf, err)
 		}
 		row.Size, row.PartOffset = original.Size, original.PartOffset
+		row.PartSha256, row.HashState = original.PartSha256, original.HashState
 		row.PackID, row.ContentID, row.FileID = original.PackID, original.ContentID, original.FileID
 	}
 	return q.AddTapeFile(ctx, row)
 }
 
 // recordContent makes the content that was written known as a version of its
-// file, and returns its number.
-func recordContent(ctx context.Context, q *gen.Queries, w WrittenContent) (int64, error) {
+// file, and returns its number. whole says that all of it was read just now, and
+// not only a part.
+func recordContent(ctx context.Context, q *gen.Queries, w WrittenContent, whole bool) (int64, error) {
 	r, err := q.GetFile(ctx, w.File)
 	if err != nil {
 		return 0, unlessMissing(err, errNoSuchFile.Message)
@@ -133,13 +145,17 @@ func recordContent(ctx context.Context, q *gen.Queries, w WrittenContent) (int64
 		return content, err
 	}
 	seen := version{size: w.Size, mtime: nanoseconds(w.ModTime), content: content}
-	if f.ContentID == nil && f.Size == seen.size && f.Mtime == seen.mtime {
+	if (whole || f.ContentID == nil) && f.Size == seen.size && f.Mtime == seen.mtime {
 		next, _, err := advance(ctx, q, f, seen)
 		if err != nil {
 			return 0, err
 		}
+		before := f
 		f.N, f.ContentID = next.n, &next.content
-		return content, setFile(ctx, q, f)
+		if err := setFile(ctx, q, f); err != nil {
+			return 0, err
+		}
+		return content, dropUnused(ctx, q, before, f)
 	}
 
 	// The file is not what it was when it was read.
@@ -218,4 +234,73 @@ func (t Tx) Forget(ids []int64) error {
 // tape. For a tape with a million files, it takes some seconds.
 func (t Tx) SetReadable(tape int64, readable bool) error {
 	return t.q.SetTapeFilesReadable(t.ctx, gen.SetTapeFilesReadableParams{Tape: tape, Readable: number(readable)})
+}
+
+func hashOrNil(h *SHA256) []byte {
+	if h == nil {
+		return nil
+	}
+	return h[:]
+}
+
+// Read records what somebody has read of a file on the NAS: the hash of the content, with the
+// size and the time that it had. It is what a scan does with it. A file that is gone from the
+// catalog is no error.
+func (t Tx) Read(read WrittenContent) error {
+	r, err := t.q.GetFile(t.ctx, read.File)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	content, err := contentID(t.ctx, t.q, r.CollectionID, read.SHA256, read.Size)
+	if err != nil {
+		return err
+	}
+	next, _, err := advance(t.ctx, t.q, r.File, version{size: read.Size, mtime: nanoseconds(read.ModTime), content: content})
+	if err != nil {
+		return err
+	}
+	return t.setVersion(r.File, next)
+}
+
+// Doubt records that the parts of a file on the tapes do not make together what the catalog
+// has as its content. So somebody has changed the file without changing its size or its
+// time, or it was not read right. The parts do not count any more, and the hash of the file
+// is unknown until it was read again.
+func (t Tx) Doubt(file int64) error {
+	r, err := t.q.GetFile(t.ctx, file)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && r.File.ContentID == nil {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	f := r.File
+	if err := t.q.SetPartsUnreadable(t.ctx, f.ContentID); err != nil {
+		return err
+	}
+	next := version{n: f.N, size: f.Size, mtime: f.Mtime}
+	recorded, err := t.q.ContentIsRecorded(t.ctx, f.ContentID)
+	if err != nil {
+		return err
+	}
+	if recorded != 0 {
+		next.n++
+		err := t.q.AddPastVersion(t.ctx, gen.AddPastVersionParams{FileID: f.ID, N: f.N, Size: f.Size, Mtime: f.Mtime, ContentID: *f.ContentID})
+		if err != nil {
+			return err
+		}
+	}
+	return t.setVersion(f, next)
+}
+
+func (t Tx) setVersion(f gen.File, v version) error {
+	after := f
+	after.N, after.Size, after.Mtime, after.ContentID = v.n, v.size, v.mtime, pointer(v.content)
+	if err := setFile(t.ctx, t.q, after); err != nil {
+		return err
+	}
+	return dropUnused(t.ctx, t.q, f, after)
 }

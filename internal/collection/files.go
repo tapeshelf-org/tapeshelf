@@ -170,7 +170,7 @@ func (w writers) of(item int64, collection string) *Writer {
 	}
 	result := Writer{Job: j.ID, Begun: j.Begun}
 	if len(j.Tapes) > 0 {
-		result.Tape = j.Tapes[0]
+		result.Tape = j.Tapes[len(j.Tapes)-1] // it is done with the others
 	}
 	return &result
 }

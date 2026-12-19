@@ -227,7 +227,8 @@ func (w *written) part(path string, from, to int) {
 	w.h.Helper()
 	c, name := w.content(path), w.names.Part(path, int64(from))
 	w.put(name, c.ModTime, []byte(w.h.files[path][from:to]))
-	w.entries = append(w.entries, catalog.Written{Size: int64(to - from), PartOffset: int64(from), Content: &c})
+	hash := catalog.SHA256(sha256.Sum256([]byte(w.h.files[path][from:to])))
+	w.entries = append(w.entries, catalog.Written{Size: int64(to - from), PartOffset: int64(from), PartSHA256: &hash, Content: &c})
 	w.at = append(w.at, name)
 }
 

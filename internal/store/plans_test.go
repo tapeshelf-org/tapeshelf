@@ -190,6 +190,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"GetTapeFile":             {byID},
 		"SetTapeFileVerified":     {byID},
 		"SetTapeFileReadable":     {byID},
+		"SetPartsUnreadable":      {"tape_files_by_content (content_id=?)", byID},
 		"SetTapeFilesReadable":    {"tape_files_by_position (tape_id=?)"},
 		"DeleteTapeFile":          {byID},
 		"ListTapeFiles":           {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))"},

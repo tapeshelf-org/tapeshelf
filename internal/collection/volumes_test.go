@@ -171,6 +171,13 @@ func TestPlanAfterACancel(t *testing.T) {
 	want("a part of an item, and no room for the rest", "V1 open of 1425 +0, V2 open of 1425 +400, V3 planned of 1425 +730 enough")
 	write(full, "g/a/y")
 	want("a whole item on a full tape", "V1 open of 1425 +730, V2 open of 1425 +400 enough")
+
+	// A job does not try an item again that it could not write.
+	leave := lto5
+	leave.Leave = []int64{l.files("games")["g/b/x"].Item}
+	if got, want := l.plan("games", leave, true), "V1 open of 1425 +730, V2 open of 1425 +0 enough"; got != want {
+		t.Errorf("without an item: %s, want %s", got, want)
+	}
 }
 
 // The plan goes on behind the parts of a large file that tapes have. It does not if the file
@@ -187,14 +194,17 @@ func TestPlanOfAFileInParts(t *testing.T) {
 		}
 	}
 	want("before", "V1 planned of 1425 +1417, V2 planned of 1425 +1417, V3 planned of 1425 +184 enough")
+	unread := int64(0)
 	part := func(tape, from, size int64) {
 		t.Helper()
 		f := l.files("games")["g/disc"]
 		ids, err := l.catalog.RecordWritten(t.Context(), tape, 1, catalogtest.Now, []catalog.Written{{Size: size * gb, PartOffset: from * gb, Content: &catalog.WrittenContent{
-			File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *catalogtest.Hash(f.Path),
+			File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *catalogtest.Hash(fmt.Sprint(f.Path, f.Size)),
 		}}})
 		l.must(err)
-		l.must(l.catalog.Verified(t.Context(), ids, catalogtest.Now))
+		if tape != unread {
+			l.must(l.catalog.Verified(t.Context(), ids, catalogtest.Now))
+		}
 	}
 	part(l.addTape("games", 5, 10), 0, 1400)
 	want("after one part", "V1 open of 1425 +0, V2 planned of 1425 +1417, V3 planned of 1425 +202 enough")
@@ -206,6 +216,12 @@ func TestPlanOfAFileInParts(t *testing.T) {
 	l.must(l.tapes().Change(t.Context(), func(t *registry.Tx) error { return t.Find("T001") }))
 	l.find("games", "g/disc", 2900)
 	want("after a change", "V1 open of 1425 +0, V2 open of 1425 +20, V3 planned of 1425 +1417, V4 planned of 1425 +1417, V5 planned of 1425 +64 enough")
+
+	// A job was cancelled before it read back what it has written. That comes first, and only
+	// on the tape that has it.
+	unread = l.addTape("games", 5, 10)
+	part(unread, 0, 1400)
+	want("with a part that nobody has read back", "V1 open of 1425 +0, V2 open of 1425 +20, V3 open of 1425 +2, V4 planned of 1425 +1417, V5 planned of 1425 +79 enough")
 }
 
 // Nothing can be added to a volume whose copy 1 is lost, also if copy 2 has room.

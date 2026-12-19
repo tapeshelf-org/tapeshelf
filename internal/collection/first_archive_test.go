@@ -111,9 +111,8 @@ func TestPlanWithAFileLargerThanATape(t *testing.T) {
 	l.find("disks", "disks/image", 3000)
 	l.sizes("films", 1300, 1300)
 	l.sizes("games", 3000, 1300)
-	want := map[string]string{"disks": "3 true 0 0", "films": "2 false 0 1300", "games": "1 false 1 1300"}
+	want := map[string]string{"disks": "3 true 0 1417", "films": "2 false 0 1300", "games": "1 false 1 1300"}
 	for _, r := range l.first().Order {
-		// A job cannot write a part of a file yet, so it has nothing to begin with for disks.
 		if got := fmt.Sprint(r.Tapes, r.Split, r.TooLarge, r.First.Bytes/gb); got != want[r.Collection] {
 			t.Errorf("%s: %s, want %s", r.Collection, got, want[r.Collection])
 		}

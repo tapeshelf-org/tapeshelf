@@ -374,7 +374,7 @@ func (t Tx) ItemTapes(ids []int64) (map[int64][]FolderOnTape, error) {
 	for at, f := range files {
 		var tapes []FolderOnTape
 		for _, v := range f.Versions {
-			for _, l := range v.Locations {
+			for n, l := range v.Locations {
 				if l.WrittenAs != f.ID {
 					continue
 				}
@@ -382,7 +382,11 @@ func (t Tx) ItemTapes(ids []int64) (map[int64][]FolderOnTape, error) {
 				if i < 0 {
 					i, tapes = len(tapes), append(tapes, FolderOnTape{Tape: l.Tape})
 				}
-				tapes[i].Add(Amount{Files: 1, Bytes: l.Size})
+				amount := Amount{Files: 1, Bytes: l.Size}
+				if n > 0 && l.PartSHA256 != nil && v.Locations[n-1].Tape == l.Tape {
+					amount.Files = 0 // one more piece of the same file
+				}
+				tapes[i].Add(amount)
 			}
 		}
 		result[rows[at].AsItem] = tapes

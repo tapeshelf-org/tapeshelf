@@ -3654,14 +3654,23 @@ components:
     Job:
       type: object
       required:
-        [id, kind, title, collection, tapes, drive, state, wait, position, added_by, automatic, steps, progress,
-         problem, created_at, started_at, finished_at, scheduled_at]
+        [id, kind, title, collection, tapes, tape_index, tape_count, drive, state, wait, position, added_by,
+         automatic, steps, progress, problem, created_at, started_at, finished_at, scheduled_at]
       properties:
         id: { type: integer }
         kind: { $ref: "#/components/schemas/JobKind" }
         title: { type: string }
         collection: { type: string }
-        tapes: { type: array, items: { type: string } }
+        tapes:
+          type: array
+          items: { type: string }
+          description: The numbers of the tapes that are known so far, in the order in which the job uses them.
+        tape_index:
+          type: integer
+          description: At which of its tapes the job is, from 1 on. 0 if it does not count them.
+        tape_count:
+          type: integer
+          description: How many tapes it takes as far as anybody knows now. It can change with each tape. 0 if it does not count them.
         drive: { type: string, description: "The serial number, or empty." }
         state: { $ref: "#/components/schemas/JobState" }
         wait: { anyOf: [{ $ref: "#/components/schemas/JobWait" }, { type: "null" }] }

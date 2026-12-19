@@ -299,7 +299,7 @@ func TestCheckTapesWithParts(t *testing.T) {
 		second.end()
 		s.checkTapes()
 		s.must(second.tape.Corrupt(second.names[0], 400_000))
-		s.wantDifferences(`^T001: .* has other contents`, `^T002: .* has other contents`)
+		s.wantDifferences(`^T001: .* has other contents`, `^T002: .* is a part with other contents`, `^T002: .* has other contents`)
 	})
 }
 

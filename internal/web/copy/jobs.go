@@ -110,6 +110,9 @@ func JobMeta(number string, where ...string) string {
 	return strings.Join(append([]string{"job #" + number}, where...), " · ")
 }
 
+// JobTapeOf says how far a job is that writes several tapes.
+func JobTapeOf(n, of string) string { return "tape " + n + " of " + of }
+
 // JobOnDrive tells two drives apart by their serial number.
 func JobOnDrive(serial string) string { return "drive " + serial }
 

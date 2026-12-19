@@ -22,8 +22,9 @@ import (
 // pipeline gets, so that it comes back with the result.
 type unit struct {
 	pipeline.Source
-	pack *pack.Pack // nil for a file of its own
-	item itemOnList
+	pack  *pack.Pack // nil for a file of its own
+	piece *piece     // of a file that is larger than a tape, otherwise nil
+	item  itemOnList
 	// files has one file, or the members of the pack.
 	files []waiting
 	// before is how much of the list was dealt with before the item, and upto how much is
@@ -35,6 +36,9 @@ type unit struct {
 func (u *unit) bytes() int64 {
 	if u.pack != nil {
 		return u.pack.Size()
+	}
+	if u.piece != nil {
+		return u.piece.length
 	}
 	return u.files[0].Size
 }
@@ -57,7 +61,8 @@ type waiting struct {
 // turns them into units. It runs on a goroutine of the pipeline, ahead of the tape.
 type walk struct {
 	w        *work
-	from, to int // items of the list; the first one is from + 1
+	from, to int     // items of the list; the first one is from + 1
+	pieces   []*unit // of a file that is larger than a tape; they come first
 	rules    collection.ItemRules
 	folders  []string // of the collection, below the storage folder
 	keep     filemeta.Keep
@@ -79,6 +84,9 @@ const atOnce = 1000
 // units returns what has to be written. After them, result says whether that was all.
 func (l *walk) units(ctx context.Context) iter.Seq[pipeline.File] {
 	return func(yield func(pipeline.File) bool) {
+		if !l.hand(l.pieces, yield) {
+			return
+		}
 		for n := l.from; n < l.to; {
 			rows, err := l.w.run.Items(ctx, n, min(atOnce, l.to-n))
 			if err != nil || len(rows) == 0 {
@@ -114,7 +122,7 @@ func (l *walk) result() (int, error) {
 
 func (l *walk) item(ctx context.Context, n int, id int64, yield func(pipeline.File) bool) (more bool, err error) {
 	before := l.upto
-	path, files, err := l.filesOf(ctx, id)
+	path, files, err := l.w.filesOf(ctx, l.folders, l.keep, id)
 	if err != nil {
 		return false, err
 	}
@@ -183,6 +191,9 @@ func (l *walk) name(u *unit) string {
 	if u.pack != nil {
 		return l.names.Pack(u.item.path)
 	}
+	if u.piece != nil {
+		return l.names.Part(u.files[0].Path, u.piece.offset)
+	}
 	return l.names.File(u.files[0].Path)
 }
 
@@ -207,7 +218,7 @@ func (l *walk) split(item itemOnList, files []waiting) (units []*unit, err error
 		members := make([]pack.Member, len(files))
 		for i, f := range files {
 			d := known[f.ID].details
-			members[i] = pack.Member{Name: f.Path, Size: f.Size, Source: d.source(l.w.source(f.Path)), Owner: d.owner, Attributes: d.attributes}
+			members[i] = pack.Member{Name: f.Path, Size: f.Size, Source: d.source(l.w.source(l.w.file(f.Path))), Owner: d.owner, Attributes: d.attributes}
 		}
 		p, err := pack.New(members)
 		if err != nil {
@@ -216,7 +227,7 @@ func (l *walk) split(item itemOnList, files []waiting) (units []*unit, err error
 		add(&unit{Source: p, pack: p}, files)
 	}
 	for _, f := range single {
-		add(&unit{Source: known[f.ID].source(l.w.source(f.Path))}, []collection.ItemFile{f})
+		add(&unit{Source: known[f.ID].source(l.w.source(l.w.file(f.Path)))}, []collection.ItemFile{f})
 	}
 	return units, nil
 }
@@ -227,19 +238,19 @@ type fileOfItem struct {
 	held bool // it is on the tape of the job, but was not read back yet
 }
 
-// filesOf returns the files of an item that wait. An item that does not exist any more has
+// filesOf returns the files of an item that wait, with the details in keep. An item that does not exist any more has
 // none.
-func (l *walk) filesOf(ctx context.Context, id int64) (path string, files []fileOfItem, err error) {
-	item, err := l.w.Catalog.Item(ctx, id)
+func (w *work) filesOf(ctx context.Context, folders []string, keep filemeta.Keep, id int64) (path string, files []fileOfItem, err error) {
+	item, err := w.Catalog.Item(ctx, id)
 	if err != nil {
 		return "", nil, ignoreGone(err)
 	}
 	// The number of an item that is gone can belong to a new one.
-	if !slices.ContainsFunc(l.folders, func(folder string) bool { return within(item.Path, folder) }) {
+	if !slices.ContainsFunc(folders, func(folder string) bool { return within(item.Path, folder) }) {
 		return "", nil, nil
 	}
 	for page := (paging.Request{Limit: atOnce}); ; {
-		some, err := l.w.Catalog.ItemFiles(ctx, id, page)
+		some, err := w.Catalog.ItemFiles(ctx, id, page)
 		if err != nil {
 			return "", nil, ignoreGone(err)
 		}
@@ -247,9 +258,9 @@ func (l *walk) filesOf(ctx context.Context, id int64) (path string, files []file
 			if f.NAS != catalog.Present || catalog.Copies(f.Size, f.Locations) > 0 {
 				continue
 			}
-			d := detailsOf(f, l.keep)
+			d := detailsOf(f, keep)
 			files = append(files, fileOfItem{
-				waiting{collection.ItemFile{ID: f.ID, Path: f.Path, Size: f.Size, Extra: d.extra(f.Path)}, f.SHA256, d}, f.HeldBy(l.w.c.Row),
+				waiting{collection.ItemFile{ID: f.ID, Path: f.Path, Size: f.Size, Extra: d.extra(f.Path)}, f.SHA256, d}, f.HeldBy(w.c.Row),
 			})
 		}
 		if some.Next == "" {

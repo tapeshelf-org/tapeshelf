@@ -107,7 +107,7 @@ func (a *archive) part(path string, from, to int64) {
 	name := names.Part(path, from)
 	a.put(name, content[from:to])
 	a.names = append(a.names, name)
-	a.entries = append(a.entries, catalog.Written{Size: to - from, PartOffset: from, Content: &meta})
+	a.entries = append(a.entries, catalog.Written{Size: to - from, PartOffset: from, PartSHA256: new(catalog.SHA256(sha256.Sum256(content[from:to]))), Content: &meta})
 }
 
 // pack writes files into one tar file. The catalog does not get to know those whose

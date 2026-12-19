@@ -136,6 +136,18 @@ type sources struct {
 	checked time.Time
 }
 
+func (w *work) newSources(ctx context.Context) (sources, error) {
+	s := sources{w: w}
+	c, err := w.Collections.Get(ctx, w.p.Collection)
+	if err != nil {
+		return s, err
+	}
+	for _, f := range c.Folders {
+		s.folders = append(s.folders, w.relative(f.Path))
+	}
+	return s, nil
+}
+
 const (
 	// maxInRow is how many files in a row may be unreadable until the job takes the disk
 	// or the share for broken.

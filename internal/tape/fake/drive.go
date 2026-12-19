@@ -391,9 +391,13 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		return nil, err
 	}
 	if mode == tape.ReadWrite {
-		t.meta.Mounted = true
+		full := t.meta.Final && t.free(idx.Position) == 0
+		t.meta.Mounted = !full
 		if err := t.save(); err != nil {
 			return nil, err
+		}
+		if full {
+			return nil, tape.ErrNoSpace // LTFS lets it only be read
 		}
 	}
 	d.vol = newVolume(d, mode, idx)

@@ -107,7 +107,7 @@ type Collection struct {
 
 // Content is what is on the tape besides this folder.
 type Content struct {
-	Files int64 `json:"files"` // in packs or not; the parts of a file count as one each
+	Files int64 `json:"files"` // in packs or not; what is here of a file that goes on on other tapes counts as one
 	Bytes int64 `json:"bytes"` // of these files
 }
 

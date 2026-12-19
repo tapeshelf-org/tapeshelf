@@ -82,6 +82,7 @@ func alertValue(a tape.Alert) string { return strconv.Itoa(int(a)) }
 var tapeFaults = []Option{
 	{string(simulator.FaultBadSpot), copy.DevDriveBadSpot},
 	{string(simulator.FaultShort), copy.DevDriveShort},
+	{string(simulator.FaultShortFinal), copy.DevDriveShortFinal},
 	{string(simulator.FaultUnreadable), copy.DevDriveUnreadable},
 	{string(simulator.FaultCorrupt), copy.DevDriveCorrupt},
 	{string(simulator.FaultNone), copy.DevDriveRepair},

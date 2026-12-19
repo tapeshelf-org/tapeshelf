@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"cmp"
+	"context"
 	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -182,15 +183,21 @@ func (t Tx) Unverified(tape int64) (map[int64]Amount, error) {
 	return items, err
 }
 
-// Part is the beginning of a file that readable tapes have.
+// Part is the beginning of a file that tapes have.
 type Part struct {
 	Bytes int64
 	Tape  int64 // that has the end of it
+	// Unread means that nobody has read back what Tape has last.
+	Unread bool
+	// HashState is the state of a SHA-256 over these bytes, as Written.HashState. It is nil
+	// if nobody has stored it.
+	HashState []byte
 }
 
-// Begun returns how far readable tapes have the files that are items by themselves, as they
-// are now. One of which no tape has the beginning is missing.
-func (t Tx) Begun(items []int64) (map[int64]Part, error) {
+// Begun returns how far tapes have the files that are items by themselves, as they are now.
+// What was not read back yet counts only on the tapes for which unread says so: those that a
+// job can go on with. A file of which no tape has the beginning is missing.
+func (t Tx) Begun(items []int64, unread func(tape int64) bool) (map[int64]Part, error) {
 	begun := map[int64]Part{}
 	for some := range slices.Chunk(items, atOnce) {
 		rows, err := t.q.ListPartsOfItems(t.ctx, some)
@@ -201,12 +208,26 @@ func (t Tx) Begun(items []int64) (map[int64]Part, error) {
 			return cmp.Or(cmp.Compare(a.PartOffset, b.PartOffset), cmp.Compare(a.TapeID, b.TapeID))
 		})
 		for _, r := range rows {
+			if r.Readable == 0 && !unread(r.TapeID) {
+				continue
+			}
 			if so := begun[r.ID]; r.PartOffset <= so.Bytes && r.PartOffset+r.Size > so.Bytes {
-				begun[r.ID] = Part{r.PartOffset + r.Size, r.TapeID}
+				begun[r.ID] = Part{r.PartOffset + r.Size, r.TapeID, r.Readable == 0, r.HashState}
 			}
 		}
 	}
 	return begun, nil
+}
+
+// Begun says how far the tapes have an item that is a file by itself. What was not read back
+// yet counts only on the given tape.
+func (c *Catalog) Begun(ctx context.Context, item, tape int64) (part Part, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		begun, err := In(ctx, q).Begun([]int64{item}, func(t int64) bool { return t == tape })
+		part = begun[item]
+		return err
+	})
+	return part, err
 }
 
 // ItemPath returns the path of an item.

@@ -586,7 +586,7 @@ func newNow(id string, last scan.Status, jobs []job.Job) NowVM {
 	}
 	for _, j := range jobs {
 		if j.Collection == id && j.Kind == collection.WriteJob && j.ItemsFixed {
-			vm.Lines = append(vm.Lines, copy.ChooseWriting(copy.JobNumber(strconv.FormatInt(j.ID, 10)), strings.Join(j.Tapes, ", ")))
+			vm.Lines = append(vm.Lines, copy.ChooseWriting(copy.JobNumber(strconv.FormatInt(j.ID, 10)), strings.Join(j.PresentTapes(), ", ")))
 		}
 	}
 	return vm

@@ -62,15 +62,18 @@ type Line struct {
 	// them on the tape. Nothing says how many attributes were left out.
 	Owner      *filemeta.Owner
 	Attributes filemeta.Attributes
+
+	// PartSHA256 is the hash of the part itself, if the content is one; otherwise zero.
+	PartSHA256 Hash
 }
 
-// columns are the header. The columns with names are in quotation marks, and no name has one
+// columns are the header. The columns with names are together and in quotation marks, and no name has one
 // in it. So simple tools can divide a line at the quotation marks, and the part before the
 // first one at the commas. A new column comes at the end.
 var columns = []string{
 	"kind", "partition", "block", "offset", "length", "size", "part_offset", "sha256", "modified",
 	"written_at", "verified_at", "version", "outdated", "escaped", "file", "path", "written_as", "item",
-	"owner", "mode", "attributes",
+	"owner", "mode", "attributes", "part_sha256",
 }
 
 // alwaysThere is how many of the columns a manifest must have. Older ones have only these.
@@ -128,6 +131,10 @@ func (l *Line) appendTo(b []byte) []byte {
 		b = append(b, ",,"...)
 	}
 	b = append(b, l.Attributes.Text()...)
+	b = append(b, ',')
+	if l.PartSHA256 != (Hash{}) {
+		b = append(b, l.PartSHA256.String()...)
+	}
 	return append(b, '\n')
 }
 
@@ -374,6 +381,9 @@ func parse(fields []string, places []int) (l Line, known bool, err error) {
 		if l.Attributes, attributesErr = filemeta.ParseText(text); attributesErr != nil && err == nil {
 			err = attributesErr // without the text, which may be secret
 		}
+	}
+	if text := next(); text != "" && l.PartSHA256.UnmarshalText([]byte(text)) != nil {
+		wrong(text)
 	}
 	if err != nil {
 		return l, false, err

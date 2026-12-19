@@ -70,7 +70,7 @@ func TestManifest(t *testing.T) {
 		if want := map[string]string{"A/one": "1", "A/empty": ""}[l.Path]; l.Version == 1 && l.Kind == Whole && string(content) != want {
 			t.Errorf("%s: %q, want %q", summary(l), content, want)
 		}
-		if l.Path == "B/big" && (string(content) != h.files["B/big"][1000:2500] || l.Size != 3000 || l.PartOffset != 1000) {
+		if l.Path == "B/big" && (string(content) != h.files["B/big"][1000:2500] || l.Size != 3000 || l.PartOffset != 1000 || l.PartSHA256 != sha256.Sum256(content)) {
 			t.Errorf("the part is wrong: %+v", l)
 		}
 		if l.Path == "B/twin" && (string(content) != "2" || l.Item != "B" || !l.Modified.Equal(h.times["B/twin"])) {
@@ -111,7 +111,7 @@ func TestLinesKeepEveryName(t *testing.T) {
 			Line{Kind: Whole, Partition: "b", Block: 7, Length: 5, Size: 5, Name: "x", Path: name, Version: 1, Item: name, Modified: noon.Add(123456789), Owner: &filemeta.Owner{UID: 1<<32 - 1, Mode: 0o7777}},
 			Line{
 				Kind: Same, Partition: "a", Offset: 512, Length: 5, Size: 9, PartOffset: 4, Name: "x/y", Path: "p", WrittenAs: name, Version: int64(i),
-				SHA256: Hash{1, 2, 0xff}, Outdated: true, WrittenAt: noon, VerifiedAt: noon,
+				SHA256: Hash{1, 2, 0xff}, PartSHA256: Hash{3, 0xfe}, Outdated: true, WrittenAt: noon, VerifiedAt: noon,
 				Attributes: filemeta.Attributes{List: []filemeta.Attribute{{Name: "user." + name, Value: []byte(name)}, {Name: "user.empty", Value: []byte{}}}},
 			})
 	}
@@ -148,7 +148,7 @@ func TestLinesKeepEveryName(t *testing.T) {
 func TestLinesOfOthers(t *testing.T) {
 	const hash = "00000000000000000000000000000000000000000000000000000000000000ff"
 	line := func(kind, offset, length, size, at, hash, when, escaped, file, path string) string {
-		return strings.Join([]string{kind, "b", "1", offset, length, size, at, hash, when, "", "", "1", "0", escaped, file, path, "", "", "", "", ""}, ",")
+		return strings.Join([]string{kind, "b", "1", offset, length, size, at, hash, when, "", "", "1", "0", escaped, file, path, "", "", "", "", "", ""}, ",")
 	}
 	good := line("file", "0", "5", "5", "0", hash, "", "0", `"a"`, `"a"`)
 	read := func(text string, n int64) (lines []Line, err error) {
@@ -183,10 +183,11 @@ func TestLinesOfOthers(t *testing.T) {
 		"number above a byte":     {line("file", "0", "5", "5", "0", hash, "", "1", `"a"`, `"a\0777"`), "column path"},
 		"quotation mark is open":  {line("file", "0", "5", "5", "0", hash, "", "0", `"a`, `a`), "quotation mark"},
 		"text after a quotation":  {line("file", "0", "5", "5", "0", hash, "", "0", `"a"b`, `"a"`), "quotation mark"},
-		"an owner without a mode": {strings.TrimSuffix(good, ",,") + "1:1,,", "column mode"},
-		"an owner with a name":    {strings.TrimSuffix(good, ",,") + "nas:users,0644,", "column mode"},
-		"a mode that is none":     {strings.TrimSuffix(good, ",,") + "1:1,77777,", "column mode"},
-		"an attribute of nothing": {good + "user.a", "extended attribute"},
+		"an owner without a mode": {strings.TrimSuffix(good, ",,,") + "1:1,,,", "column mode"},
+		"an owner with a name":    {strings.TrimSuffix(good, ",,,") + "nas:users,0644,,", "column mode"},
+		"a mode that is none":     {strings.TrimSuffix(good, ",,,") + "1:1,77777,,", "column mode"},
+		"an attribute of nothing": {strings.TrimSuffix(good, ",") + "user.a,", "extended attribute"},
+		"part hash too short":     {good + "ff", "column part_sha256"},
 		"too short":               {"file,b,1", "too short"},
 		"a second one":            {good, "more than 1 lines"},
 	} {
@@ -211,13 +212,13 @@ func TestLinesOfOthers(t *testing.T) {
 		t.Errorf("a column is missing: %v", err)
 	}
 
-	// The first manifests have no owners, modes and attributes.
-	old := strings.Join(columns[:alwaysThere], ",") + "\n" + strings.TrimSuffix(good, ",,,") + "\n"
+	// The first manifests have no owners, modes, attributes and hashes of parts.
+	old := strings.Join(columns[:alwaysThere], ",") + "\n" + strings.TrimSuffix(good, ",,,,") + "\n"
 	if lines, err := read(old, 1); err != nil || len(lines) != 1 || lines[0].Path != "a" || lines[0].Owner != nil || !lines[0].Attributes.Empty() {
 		t.Errorf("an old manifest: %+v, %v", lines, err)
 	}
 	// And a later one can have only some of them.
-	some := strings.Join(slices.Concat(columns[:alwaysThere], []string{"attributes"}), ",") + "\n" + strings.TrimSuffix(good, ",,") + "user.a=0sYg==\n"
+	some := strings.Join(slices.Concat(columns[:alwaysThere], []string{"attributes"}), ",") + "\n" + strings.TrimSuffix(good, ",,,") + "user.a=0sYg==\n"
 	if lines, err := read(some, 1); err != nil || len(lines) != 1 || lines[0].Owner != nil || lines[0].Attributes.Text() != "user.a=0sYg==" {
 		t.Errorf("a manifest without owners: %+v, %v", lines, err)
 	}
@@ -704,6 +705,32 @@ func TestNoSpace(t *testing.T) {
 	w.remount()
 	w.wantFolder(t)
 	if lines := w.lines(); len(lines) != 1 {
+		t.Errorf("the tape describes %d files", len(lines))
+	}
+}
+
+// keepsNames is a tape that is full since the last file was written: it takes no new names.
+type keepsNames struct{ tape.Volume }
+
+func (keepsNames) Rename(string, string) error { return tape.ErrNoSpace }
+
+// The description is complete then, under the first names.
+func TestNoRoomForTheNames(t *testing.T) {
+	h := newHousehold(t)
+	h.scan(map[string]string{"A/one": "1", "A/two": "2"})
+	w := h.newTape()
+	w.add("A/one")
+	w.finish()
+	w.add("A/two")
+	w.record()
+	if _, err := w.describe(t.Context(), keepsNames{w.volume}); err != nil {
+		t.Fatal(err)
+	}
+	w.remount()
+	if _, err := w.volume.Stat("_tapeshelf/tape.json.new"); err != nil {
+		t.Error(err)
+	}
+	if lines := w.lines(); len(lines) != 2 {
 		t.Errorf("the tape describes %d files", len(lines))
 	}
 }

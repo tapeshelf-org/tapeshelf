@@ -297,7 +297,7 @@ func newNextTape(n app.NextTape, ready bool) *NextTapeVM {
 		vm.Takes = copy.FirstTapeTakes(format.About(n.Time()))
 	}
 	vm.Blocked = map[app.Blocked]string{
-		app.BlockedSnapshot: copy.FirstTapeBlockedSnapshot, app.BlockedSplit: copy.FirstTapeBlockedSplit, app.BlockedTooLarge: copy.FirstTapeBlockedTooLarge,
+		app.BlockedSnapshot: copy.FirstTapeBlockedSnapshot, app.BlockedTooLarge: copy.FirstTapeBlockedTooLarge,
 	}[n.Blocked]
 	if ready {
 		vm.Becomes = copy.FirstTapeBecomes

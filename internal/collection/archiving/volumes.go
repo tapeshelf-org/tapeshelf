@@ -1,0 +1,283 @@
+package archiving
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// This file goes from one volume to the next: which one a job writes, and when it is done.
+
+// next plans again which volume a job writes: the one that it has chosen already and not
+// begun, or the one after those that it is done with. v is nil if there is none.
+//
+// What was enough when the volume was chosen is enough, also if somebody has kept a part for
+// later or deleted it since. But what is left after a volume has to be enough by itself.
+func (k *Kind) next(ctx context.Context, p params, c *checkpoint, tapes collection.Tapes) (planned *collection.Planned, v *plan.Volume, err error) {
+	tapes.Leave = c.Leave
+	for _, force := range []bool{p.Force, true} {
+		planned, err = k.Collections.Plan(ctx, p.Collection, tapes, force)
+		if err != nil {
+			return nil, nil, err
+		}
+		if v = c.starts(&planned.Plan); v != nil || c.Described || !tooLittle(&planned.Plan) {
+			break
+		}
+	}
+	return planned, v, nil
+}
+
+func tooLittle(p *plan.Plan) bool {
+	return p.Reason == plan.TooLittle || slices.ContainsFunc(p.Volumes, func(v plan.Volume) bool { return v.Reason == plan.TooLittle })
+}
+
+// starts returns the volume that the job writes next, or nil. It never writes the same one
+// twice: what came to wait for one that is done already is for the next job. If that is the
+// next part of a file, the job ends, because no other tape gets a part before it.
+func (c *checkpoint) starts(p *plan.Plan) *plan.Volume {
+	for i := range p.Volumes {
+		switch v := &p.Volumes[i]; {
+		case !v.Starts || !v.Used():
+		case !c.isDone(v.Number):
+			return v
+		case v.Part != nil:
+			return nil
+		}
+	}
+	return nil
+}
+
+func (c *checkpoint) isDone(volume int) bool {
+	return slices.ContainsFunc(c.Before, func(d done) bool { return d.Volume == volume })
+}
+
+// tapes says which tape of how many the job is at, or begins with. The volume that it has
+// chosen counts also if what waits is not enough for it any more.
+func (c *checkpoint) tapes(p *plan.Plan, force bool) (index, count int) {
+	for i := range p.Volumes {
+		v := &p.Volumes[i]
+		enough := v.Starts && (force || v.Reason != plan.Forced)
+		if v.Used() && (enough || v.Number == c.Volume) && !c.isDone(v.Number) {
+			count++
+		}
+	}
+	return len(c.Before) + 1, len(c.Before) + count
+}
+
+// written returns the numbers of the tapes that the job is done with.
+func (c *checkpoint) written() (tapes []string) {
+	for _, d := range c.Before {
+		tapes = append(tapes, d.Tape)
+	}
+	return tapes
+}
+
+// itemsOf returns all items of a volume. The one of which it gets a part is the first one.
+func itemsOf(v *plan.Volume) []int64 {
+	if v.Part == nil {
+		return v.Items
+	}
+	return append([]int64{v.Part.Item}, v.Items...)
+}
+
+func steps(format bool) []string {
+	all := []string{job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize}
+	if !format {
+		return all[1:]
+	}
+	return all
+}
+
+// title is such as "PS5: 2 new items → Vol. 3".
+func title(c *collection.Collection, v *plan.Volume) string {
+	return fmt.Sprintf("%s: %s → Vol. %d", c.Name, count(len(itemsOf(v)), "new item"), v.Number)
+}
+
+// plan chooses a volume. It is the first step of the job, and after each volume it comes
+// again.
+func (w *work) plan(ctx context.Context) (job.Outcome, error) {
+	if w.c.Volume != 0 && !w.c.Described {
+		return w.chosen(ctx) // the last call has stored it
+	}
+	w.run.Detail("Looking at what waits.")
+	current, err := w.Collections.ArrangeFor(ctx, w.p.Collection, w.run.ID)
+	if err != nil {
+		return job.Outcome{}, err
+	}
+	if !current {
+		return job.Stop("Another job works on this collection. Resume this one when that is done.", 0), nil
+	}
+	if why, err := w.missing(ctx); why != "" || err != nil {
+		return job.Stop(why, 0), err
+	}
+	in, err := tape.Inside(ctx, w.drive)
+	if err != nil {
+		return job.Outcome{}, err
+	}
+	var planned *collection.Planned
+	var v *plan.Volume
+	for ready := false; !ready; {
+		if planned, v, err = w.next(ctx, w.p, &w.c, w.tapesHere(in)); err != nil {
+			return job.Outcome{}, err
+		}
+		if v == nil {
+			return w.nothing(planned)
+		}
+		var out *job.Outcome
+		if ready, out, err = w.ready(ctx, v.Part); out != nil || err != nil {
+			return orNone(out), err
+		}
+	}
+	if err := w.run.SetTitle(title(&planned.Collection, v)); err != nil {
+		return job.Outcome{}, err
+	}
+	if err := w.choose(ctx, planned, v); err != nil {
+		return job.Outcome{}, err
+	}
+	w.run.Progress(job.Amount{}, job.Amount{Bytes: v.Bytes})
+	w.run.Detail(count(len(itemsOf(v)), "new item") + ", " + size(v.Bytes))
+	return w.chosen(ctx)
+}
+
+func orNone(out *job.Outcome) job.Outcome {
+	if out == nil {
+		return job.Outcome{}
+	}
+	return *out
+}
+
+// choose stores the volume and its tape.
+func (w *work) choose(ctx context.Context, planned *collection.Planned, v *plan.Volume) error {
+	c := w.c.again()
+	c.Volume = v.Number
+	_, c.Count = c.tapes(&planned.Plan, w.p.Force)
+	c.New = v.New
+	if !v.New {
+		t, err := w.Library.Tape(ctx, tapeOf(planned, v.Number))
+		if err != nil {
+			return err
+		}
+		c.Tape, c.Cartridge, c.Barcode, c.UUID, c.Row = t.ID, t.Cartridge, t.Barcode, t.UUID, t.Row
+	}
+	w.c = c
+	return w.save(func(ctx context.Context, q *gen.Queries) (committed func(), err error) {
+		if err := w.run.SetItems(ctx, q, itemsOf(v), false); err != nil {
+			return nil, err
+		}
+		return w.in(ctx, q, func(tx *library.Tx) error {
+			if !v.New {
+				// It may have been meant for a new volume when it was queued.
+				return tx.Release(w.run.ID)
+			}
+			t, err := tx.Reserve(w.run.ID, library.Target{Collection: w.p.Collection, Copy: 1})
+			w.c.Volume, w.c.Tape = t.Volume, t.ID
+			return err
+		})
+	})
+}
+
+// again returns what the next volume begins with.
+func (c *checkpoint) again() checkpoint {
+	return checkpoint{Before: c.Before, Leave: c.Leave, Dropped: c.Dropped}
+}
+
+// closing returns the tapes of the open volumes that the plan gives nothing any more: a
+// setting was changed, or gaps are not filled. One with something that nobody has read back
+// yet stays open for the job that does. They are closed when the new volume exists, so not if
+// nobody ever inserts a tape for it.
+func (w *work) closing(ctx context.Context, planned *collection.Planned) (tapes []string, err error) {
+	for _, v := range planned.Plan.Volumes {
+		if v.New || !v.Closes || v.Used() {
+			continue
+		}
+		t, err := w.Library.Tape(ctx, tapeOf(planned, v.Number))
+		if err != nil {
+			return nil, err
+		}
+		unread, err := w.Catalog.Unverified(ctx, t.Row, catalog.Recorded{}, 1)
+		if err != nil {
+			return nil, storeError{err}
+		}
+		if len(unread) == 0 {
+			tapes = append(tapes, t.ID)
+		}
+	}
+	return tapes, nil
+}
+
+// chosen says what follows after a volume was chosen.
+func (w *work) chosen(ctx context.Context) (job.Outcome, error) {
+	if err := w.run.SetTapes(append(w.c.written(), w.c.Tape)...); err != nil {
+		return job.Outcome{}, err
+	}
+	if err := w.run.SetTapeCount(len(w.c.Before)+1, w.c.Count); err != nil {
+		return job.Outcome{}, err
+	}
+	if n := len(w.c.Before); n > 0 {
+		// The tape before has done its work. Otherwise the next step would say that somebody
+		// has inserted a wrong one.
+		in, err := tape.Inside(ctx, w.drive)
+		if err != nil {
+			return job.Outcome{}, err
+		}
+		if last := w.c.Before[n-1].Cartridge; in != nil && last != "" && in.Cartridge == last && w.c.Cartridge != last {
+			if err := w.drive.Eject(); err != nil {
+				return job.Outcome{}, err
+			}
+		}
+	}
+	return job.End(steps(w.c.UUID == "")...), nil // the steps depend on whether there is a tape
+}
+
+// nothing ends a job that has nothing to do any more. The number of its tape is free again
+// at once when the job ends.
+func (w *work) nothing(planned *collection.Planned) (job.Outcome, error) {
+	why := "Nothing is left to write."
+	if f, ok := errors.AsType[*fault.Error](whyNot(planned)); ok {
+		why += " " + f.Message
+	}
+	w.run.Detail(why)
+	if err := w.run.Log("%s", why); err != nil {
+		return job.Outcome{}, err
+	}
+	w.c = w.c.again()
+	if err := w.save(nil); err != nil {
+		return job.Outcome{}, err
+	}
+	if err := w.run.SetTapeCount(len(w.c.Before), len(w.c.Before)); err != nil {
+		return job.Outcome{}, err
+	}
+	return job.End(job.StepFinalize), w.run.SetTapes(w.c.written()...)
+}
+
+// maxLeave is how many items with unreadable files a job leaves out when it plans the next
+// volume. With more of them, something else is wrong.
+const maxLeave = 1000
+
+// leave notes that the job does not try an item again.
+func (c *checkpoint) leave(item int64) {
+	if len(c.Leave) <= maxLeave && !slices.Contains(c.Leave, item) {
+		c.Leave = append(c.Leave, item)
+	}
+}
+
+// goesOn says whether another volume follows. It does not after a new one that has nothing
+// that counts now: then something is wrong with the drive, the tapes or the files, and the job
+// must not use up one blank tape after the other.
+func (w *work) goesOn(ctx context.Context) (bool, error) {
+	if w.c.New && w.c.Read == (job.Amount{}) && w.c.Partly == 0 || len(w.c.Leave) > maxLeave {
+		return false, nil
+	}
+	_, v, err := w.next(ctx, w.p, &w.c, w.tapesHere(nil))
+	return v != nil, err
+}

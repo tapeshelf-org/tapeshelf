@@ -107,37 +107,12 @@ func (r *rig) interrupt(i int, slug, how string) {
 	}
 	where := fmt.Sprintf("%s at %d, %s", how, i, strings.Fields(operations)[i])
 
-	found := r.store
-	switch how {
-	case "drive gone":
-		r.drive.PowerOff()
-	case "server stops":
-		r.stop()
-	case "server killed":
-		// What the old server does after this moment is like LTFS, which goes on for a
-		// moment when tapeshelf is killed.
-		found = storetest.AfterCrash(t, r.store)
-		release()
-		r.stop()
-	default:
-		r.drive.OnPowerOff(func() { found = storetest.AfterCrash(t, r.store) })
-		r.drive.PowerOff()
-		release()
-		r.stop()
-		r.drive.OnPowerOff(nil)
-	}
-	r.wait(15 * time.Second)
-	if found != r.store {
-		r.look(found)
-	}
-	r.compare(slug)
-	if t.Failed() {
-		t.Fatalf("the catalog is wrong after: %s", where)
-	}
-	r.drive.PowerOn()
-	if how != "drive gone" {
-		r.start(found)
-	}
+	r.strike(how, release, func() {
+		r.compare(slug)
+		if t.Failed() {
+			t.Fatalf("the catalog is wrong after: %s", where)
+		}
+	})
 
 	// Help until the job has ended.
 	var second *fake.Tape
@@ -185,4 +160,38 @@ func (r *rig) numbers(slug string) (numbers []string) {
 		}
 	}
 	return numbers
+}
+
+// strike interrupts the job, calls check, and then brings everything back. release lets the
+// operation of the drive return that is held, if one is.
+func (r *rig) strike(how string, release, check func()) {
+	r.t.Helper()
+	found := r.store
+	switch how {
+	case "drive gone":
+		r.drive.PowerOff()
+	case "server stops":
+		r.stop()
+	case "server killed":
+		// What the old server does after this moment is like LTFS, which goes on for a
+		// moment when tapeshelf is killed.
+		found = storetest.AfterCrash(r.t, r.store)
+		release()
+		r.stop()
+	default:
+		r.drive.OnPowerOff(func() { found = storetest.AfterCrash(r.t, r.store) })
+		r.drive.PowerOff()
+		release()
+		r.stop()
+		r.drive.OnPowerOff(nil)
+	}
+	r.wait(15 * time.Second)
+	if found != r.store {
+		r.look(found)
+	}
+	check()
+	r.drive.PowerOn()
+	if how != "drive gone" {
+		r.start(found)
+	}
 }
