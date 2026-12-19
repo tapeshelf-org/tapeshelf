@@ -9,6 +9,9 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 )
 
@@ -24,18 +27,31 @@ func (rd Renderer) OK(w http.ResponseWriter, r *http.Request, c templ.Component)
 	rd.write(w, r, http.StatusOK, c)
 }
 
-// Problem answers with a message for the user instead of a fragment, for example
-// when an action is not possible. id is the element id of that fragment: the
-// message takes its place on the page, and a later update can replace it again.
-func (rd Renderer) Problem(w http.ResponseWriter, r *http.Request, status int, id, message string) {
-	rd.write(w, r, status, errorFragment(id, message))
+// Fail answers with an error of app instead of a fragment. id is the element id of
+// that fragment: the message takes its place on the page, and a later update can
+// replace it again.
+//
+// The status and the message are the same as in the API. An error that the user
+// cannot act on gets a general message, because its text may contain internal
+// details, and goes to the log.
+func (rd Renderer) Fail(w http.ResponseWriter, r *http.Request, id string, err error) {
+	f := app.Explain(err)
+	message := f.Message
+	requestID := requestid.From(r.Context())
+	level := slog.LevelWarn
+	if f.Code == fault.Internal {
+		level = slog.LevelError
+		message = copy.UnexpectedError(requestID)
+	}
+	if f.Cause != nil && r.Context().Err() == nil {
+		rd.log.Log(r.Context(), level, "request failed", "request_id", requestID, "method", r.Method, "path", r.URL.Path, "code", f.Code, "err", f.Cause)
+	}
+	rd.Problem(w, r, f.Code.Status(), id, message)
 }
 
-// Fail is Problem for an error that the user cannot act on. It logs the error
-// and shows a general message, because err may contain internal details.
-func (rd Renderer) Fail(w http.ResponseWriter, r *http.Request, id string, err error) {
-	rd.log.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "err", err)
-	rd.Problem(w, r, http.StatusInternalServerError, id, copy.UnexpectedError)
+// Problem is Fail for a message that only the user interface has.
+func (rd Renderer) Problem(w http.ResponseWriter, r *http.Request, status int, id, message string) {
+	rd.write(w, r, status, errorFragment(id, message))
 }
 
 func (rd Renderer) write(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
@@ -46,8 +62,9 @@ func (rd Renderer) write(w http.ResponseWriter, r *http.Request, status int, c t
 		if r.Context().Err() != nil {
 			return // the browser is gone
 		}
-		rd.log.ErrorContext(r.Context(), "render failed", "method", r.Method, "path", r.URL.Path, "err", err)
-		http.Error(w, copy.UnexpectedError, http.StatusInternalServerError)
+		requestID := requestid.From(r.Context())
+		rd.log.ErrorContext(r.Context(), "render failed", "request_id", requestID, "method", r.Method, "path", r.URL.Path, "err", err)
+		http.Error(w, copy.UnexpectedError(requestID), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

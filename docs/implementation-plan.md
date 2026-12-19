@@ -19,6 +19,7 @@ Library facts were checked on the web on 2026-12-18. Items marked *to verify* we
 | Previews | `exiftool` (embedded JPEG from RAW, EXIF), `vipsthumbnail`, `ffmpeg` for video frames, all subprocesses | licences *to verify* |
 | Label PDF | [signintech/gopdf](https://github.com/signintech/gopdf), bars and QR modules drawn as vector rectangles; QR matrix from boombuler/barcode | gopdf MIT; boombuler *to verify* |
 | Notifications | [nicholas-fedor/shoutrrr](https://github.com/nicholas-fedor/shoutrrr) as a library | MIT |
+| API contract tests | [santhosh-tekuri/jsonschema](https://github.com/santhosh-tekuri/jsonschema), in tests only | Apache-2.0, v6.0.3 |
 | Container | multi-stage build: LTFS compiled from source, runtime `debian:stable-slim` | needs `/dev/fuse`, `SYS_ADMIN`, device cgroup rules, and no AppArmor profile that forbids mounts |
 
 Reasons for the less obvious choices:
@@ -111,6 +112,10 @@ internal/
   notify/                      # shoutrrr, quiet hours, weekly summary
   events/                      # in-process bus (job progress, tape inserted)
   app/                         # use cases: the ONLY thing web and api call
+  fault/                       # errors that the user can act on, with the codes of the API
+  paging/                      # cursors and pages for long lists
+  idempotency/                 # answers to requests with an Idempotency-Key
+  requestid/                   # connects a response with the log
   web/
     server.go  routes.go       # every route in one file
     routes/                    # typed URL builders

@@ -8,12 +8,16 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
@@ -77,13 +81,23 @@ func run(environ []string, logOutput io.Writer) error {
 		}
 		log.Info("versions", "tapeshelf", buildVersion(), "ltfs", installed)
 		log.Info("listening", "addr", ln.Addr().String())
-		return web.Serve(ctx, ln, web.Routes(log, web.Versions{Tapeshelf: buildVersion(), LTFS: installed}, cfg.Dev.Value))
+		a := app.New(log, st, app.Versions{Tapeshelf: buildVersion(), LTFS: installed})
+		return web.Serve(ctx, ln, handler(web.Routes(log, cfg.Dev.Value), api.New(log, a)))
 	}, st)
 	if err != nil {
 		return err
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// handler combines the user interface and the API into one handler.
+func handler(ui *web.Mux, api *api.API) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/", ui)
+	mux.Handle("/api/", api)
+	mux.Handle("/healthz", api)
+	return requestid.Middleware(mux)
 }
 
 // serveThenClose closes st when serve has returned, also after an error such as

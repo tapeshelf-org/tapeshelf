@@ -39,8 +39,11 @@ const (
 func StepDone(name string) string                 { return "✓ " + name }
 func StepAhead(number string, name string) string { return number + " · " + name }
 
-// Errors.
-const UnexpectedError = "Something went wrong. The server log says what."
+// UnexpectedError stands for an error whose text is only in the log, where
+// requestID leads to it.
+func UnexpectedError(requestID string) string {
+	return "Something went wrong. The server log says what, under " + requestID + "."
+}
 
 // Pages that do not exist yet.
 const (

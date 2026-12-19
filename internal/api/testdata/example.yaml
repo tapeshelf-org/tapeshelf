@@ -1,0 +1,132 @@
+# The contract of the endpoints in example_test.go. contract_test.go adds it to
+# openapi.yaml, so it is written in the same way as a part of that file.
+paths:
+  /api/v1/shelves:
+    get:
+      operationId: listShelves
+      summary: All shelves.
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Shelf" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createShelf
+      summary: Adds a shelf.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                places: { type: integer, minimum: 1, default: 10 }
+      responses:
+        "201":
+          description: The new shelf.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Shelf" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/shelves/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    patch:
+      operationId: changeShelf
+      summary: Changes a shelf.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { type: integer }
+                name: { type: string }
+                places: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: The changed shelf.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Shelf" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteShelf
+      summary: Removes a shelf.
+      responses:
+        "204":
+          description: The shelf is gone.
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/shelves/{id}/sort:
+    post:
+      operationId: sortShelf
+      summary: Sorts the tapes on a shelf.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { $ref: "#/components/parameters/DryRun" }
+      responses:
+        "200":
+          description: The answer to a dry run.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [moves]
+                properties:
+                  moves: { type: integer }
+        "202":
+          description: The job that sorts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/shelves/{id}/key:
+    post:
+      operationId: createShelfKey
+      summary: Makes a key for the shelf.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "201":
+          description: The key, which is shown only once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secret]
+                properties:
+                  secret: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  schemas:
+    Shelf:
+      type: object
+      required: [id, name, places, version, created_at]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        places: { type: integer }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }

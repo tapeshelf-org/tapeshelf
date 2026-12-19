@@ -22,21 +22,8 @@ func request(method, path string) *httptest.ResponseRecorder {
 
 func requestIn(dev bool, method, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	Routes(slog.New(slog.DiscardHandler), Versions{}, dev).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	Routes(slog.New(slog.DiscardHandler), dev).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return rec
-}
-
-func TestHealthz(t *testing.T) {
-	rec := request(http.MethodGet, "/healthz")
-	if rec.Code != http.StatusOK {
-		t.Errorf("status = %d, want 200", rec.Code)
-	}
-	if got := rec.Header().Get("Content-Type"); got != "application/json" {
-		t.Errorf("Content-Type = %q, want application/json", got)
-	}
-	if got := rec.Body.String(); got != `{"ok":true}` {
-		t.Errorf("body = %q, want {\"ok\":true}", got)
-	}
 }
 
 func TestUnmatchedRequests(t *testing.T) {
@@ -45,7 +32,7 @@ func TestUnmatchedRequests(t *testing.T) {
 		want         int
 	}{
 		{http.MethodGet, "/no-such-page", http.StatusNotFound},
-		{http.MethodPost, "/healthz", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/jobs", http.StatusMethodNotAllowed},
 	}
 	for _, tt := range tests {
 		if got := request(tt.method, tt.path).Code; got != tt.want {
@@ -70,7 +57,7 @@ var builders = map[string]struct{ method, url, pattern string }{
 }
 
 func TestEveryURLBuilderResolvesToItsRoute(t *testing.T) {
-	mux := Routes(slog.New(slog.DiscardHandler), Versions{}, true)
+	mux := Routes(slog.New(slog.DiscardHandler), true)
 	for name, b := range builders {
 		if _, pattern := mux.Handler(httptest.NewRequest(b.method, b.url, nil)); pattern != b.pattern {
 			t.Errorf("routes.%s builds %s, which the route %q answers, want %q", name, b.url, pattern, b.pattern)

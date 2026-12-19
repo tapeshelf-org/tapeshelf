@@ -1,0 +1,43 @@
+// Package app has one method for everything that a user or a script can do. The
+// user interface and the API call only this package, so both behave the same.
+//
+// A method checks nothing about HTTP and formats nothing. It leaves the rules to
+// the domain packages, combines what they return, and returns domain structs. An
+// error that the user can act on is a *fault.Error, and then nothing has
+// changed. See "Errors" in AGENTS.md.
+package app
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+)
+
+// App is the application without any interface to it. It is safe for concurrent
+// use.
+type App struct {
+	versions Versions
+	keys     *idempotency.Keys
+}
+
+// New returns the application on top of st.
+func New(log *slog.Logger, st *store.Store, versions Versions) *App {
+	return &App{versions: versions, keys: idempotency.New(log, st)}
+}
+
+// Versions are the versions of the installed programs.
+type Versions struct {
+	Tapeshelf string
+	LTFS      string // empty when LTFS is not installed or did not answer
+}
+
+// Versions does not change while the process runs.
+func (a *App) Versions() Versions { return a.versions }
+
+// Once carries out a request that a client may send more than once with the same
+// key. See idempotency.Keys.Do.
+func (a *App) Once(ctx context.Context, req idempotency.Request, action func(context.Context) *idempotency.Answer) (*idempotency.Answer, error) {
+	return a.keys.Do(ctx, req, action)
+}

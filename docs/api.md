@@ -6,17 +6,32 @@ API v1 covers every button in the 35 mockups. HTML action routes are the same pa
 
 | Topic | Decision |
 | --- | --- |
-| Base path | `/api/v1`; HTML actions = the same paths without the prefix |
+| Base path | `/api/v1`; HTML actions = the same methods and paths without the prefix. Only `/healthz` is outside, at the root, for Docker |
 | UI auth | `Remote-User` header, accepted only from `TAPESHELF_TRUSTED_PROXY`; grants all scopes |
 | Script auth | `Authorization: Bearer ts_…`; tokens skip the proxy and carry scopes |
 | Scopes | `read` (all GETs and the event stream) ⊂ `queue` (jobs, eject, answering problems) ⊂ `manage` (collections, tapes, places, trips, labels, plan) ⊂ `admin` (settings, tokens, catalog recovery, setup, drive roles, migration replace) |
-| JSON naming | `snake_case`; unknown request fields → 400 |
+| JSON naming | `snake_case`; unknown request fields → 400. A missing body is the same as `{}` |
+| Responses | every field is always there (the examples below leave some out): `null` where the struct has a pointer without a value, `""` and `[]` for an empty string or list. 201 for something new, 204 where the tables say "none" |
 | Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings (formatting belongs to `web/format`) |
-| Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end; only file, photo, search and job-history lists paginate |
-| Errors | `{"error": {"code", "message", "details", "request_id"}}` with stable machine codes |
-| Idempotency | `Idempotency-Key` header on any POST; the first response is replayed for 24 h |
-| Long actions | `202` with a `Job`; `?dry_run=true` returns the plan (tapes needed, sizes, estimates) without queueing |
-| Concurrency | editable resources carry `version`; PATCH with a stale `version` → `409 conflict` |
+| Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. Only file, photo, search and job-history lists paginate |
+| Errors | `{"error": {"code", "message", "details", "request_id"}}` with stable machine codes. `details` is `{}` when there is nothing to say; `details.field` names a wrong field or parameter. `request_id` is also in the header `X-Request-Id` of every response, and leads to the server log |
+| Idempotency | `Idempotency-Key` header on any POST; the first response is replayed for 24 h, with the header `Idempotency-Replayed: true`. See "Repeating a request" |
+| Long actions | `202` with a `Job`; `?dry_run=true` returns the plan (tapes needed, sizes, estimates) with `200` and without queueing. An endpoint without a dry run answers `400`, and so does any other query parameter on a request that changes something, so that a typing error never starts the real action |
+| Concurrency | editable resources carry `version`; PATCH with a stale `version` → `409 conflict` with the current one in `details.version`, and without a `version` → `400`. Versions start at 1 |
+
+### Repeating a request
+
+A client that did not get the answer to a POST sends it again with the same `Idempotency-Key`. An action never runs twice for one key:
+
+| What happened to the first request | Answer to the next one with the same key |
+| --- | --- |
+| it was answered, also with `500 internal` | the same answer again |
+| it was refused: any error except `internal` | it is treated as new, also with a corrected body, because a refused request changed nothing |
+| it is still running | `409 request_in_progress`; try again |
+| it had another path, query or body | `422 idempotency_key_reused` |
+| the server stopped before the answer was stored, or the answer holds a secret or is larger than 1 MB | `409 answer_unavailable`; check whether it took effect, then use a new key |
+
+A key is 1 to 255 characters long and belongs to the caller. An action with a key goes on when the client disconnects. A dry run does not use up the key.
 
 ### IDs
 
@@ -348,7 +363,7 @@ Erasing a tape that holds foreign data has no endpoint of its own: the job stops
 | DELETE `/tokens/{id}` | revoke | none | A | Revoke |
 | GET `/me` | caller and scopes | → `{user, via, scopes}` | R | SettingsAccess |
 | GET `/events` | SSE stream | | R | everywhere |
-| GET `/healthz` | liveness, no auth | `{ok}` | none | Docker healthcheck |
+| GET `/healthz` | liveness, no auth, not under `/api/v1` | `{ok}` | none | Docker healthcheck |
 | GET `/version` | the build of tapeshelf and the LTFS version, `null` when LTFS is not installed or does not answer | → `{version, ltfs_version}` | R | SetupDrive |
 | GET `/openapi.yaml` | spec | | R | none |
 
@@ -410,13 +425,13 @@ Error `409`:
            "request_id": "req_01JF3K"}}
 ```
 
-Error codes to start with: `bad_request`, `unauthorized`, `forbidden_scope`, `not_found`, `conflict`, `locked_by_env`, `kind_immutable`, `wrong_tape`, `tape_not_blank`, `drive_busy`, `no_drive`, `source_unreachable`, `setup_incomplete`, `confirm_required`, `internal`.
+Error codes to start with: `bad_request`, `unauthorized`, `forbidden_scope`, `not_found`, `conflict`, `locked_by_env`, `kind_immutable`, `wrong_tape`, `tape_not_blank`, `drive_busy`, `no_drive`, `source_unreachable`, `setup_incomplete`, `confirm_required`, `internal`, `method_not_allowed`, `request_in_progress`, `idempotency_key_reused`, `answer_unavailable`.
 
 ## Versioning and v1 boundaries
 
 - Within v1, changes are additive only: new endpoints, optional fields, enum values, event types. Clients ignore unknown fields and events.
 - Removing or renaming a field, changing a unit or an ID format requires `/api/v2`; both run side by side for at least one release.
-- `openapi.yaml` is hand-written and is the contract. A CI test checks that every route in `routes.go` is in the spec and that every HTML POST has an API twin.
+- `openapi.yaml` is hand-written and is the contract. CI tests check that every route is in the spec, that real answers match it, and that every HTML action has an API twin.
 - The on-tape format (`/_tapeshelf/` manifest and catalog copy) has its own `format_version`, independent of the API.
 
 Not in v1: users and roles, tape encryption, tape libraries and changers, several libraries in one instance, uploading data through the API, webhook subscriptions, bulk-edit endpoints and GraphQL, addresses or coordinates for places.

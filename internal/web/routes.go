@@ -2,7 +2,6 @@ package web
 
 import (
 	"log/slog"
-	"net/http"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/devcatalogue"
@@ -12,15 +11,13 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/static"
 )
 
-// Routes returns the handler for the whole application. Every route is
+// Routes returns the handler for the user interface. Every route of it is
 // registered in this file, and has a URL builder in the package routes. The routes
 // for developers exist only if dev is true.
-func Routes(log *slog.Logger, versions Versions, dev bool) *http.ServeMux {
+func Routes(log *slog.Logger, dev bool) *Mux {
 	rd := render.New(log)
-	mux := http.NewServeMux()
+	mux := newMux()
 
-	mux.HandleFunc("GET /healthz", healthz)
-	mux.HandleFunc("GET /api/v1/version", versions.serve)
 	mux.HandleFunc("GET /static/{version}/{path...}", static.Serve)
 
 	soon := placeholder.New(rd)

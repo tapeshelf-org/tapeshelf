@@ -1,0 +1,211 @@
+# The contract of /api/v1, written by hand. docs/api.md explains the conventions.
+#
+# Tests in this package compare it with the routes and with real answers. They
+# allow no field that is not described here, so the schemas do not say
+# additionalProperties: false. Do not use allOf, which does not work with that.
+openapi: 3.1.1
+info:
+  title: tapeshelf
+  version: "1"
+  description: |
+    Manages a home LTO tape archive.
+
+    Sizes are in bytes, durations in seconds, and times in RFC 3339 and UTC.
+    Within v1, changes only add something. Ignore fields, events and values that
+    you do not know.
+servers:
+  - url: /
+security: []
+
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      summary: Says that the server is alive. Never requires authentication.
+      responses:
+        "200":
+          description: The server is alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { const: true }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/version:
+    get:
+      operationId: version
+      summary: The installed versions.
+      responses:
+        "200":
+          description: The versions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Version" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/openapi.yaml:
+    get:
+      operationId: openAPI
+      summary: This document.
+      responses:
+        "200":
+          description: The OpenAPI document.
+          content:
+            application/yaml: {}
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  parameters:
+    # Every POST has this one.
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: |
+        A new random value for every action. When you repeat a request with the same
+        key within 24 hours, nothing is done twice: you get the first answer again,
+        with the header Idempotency-Replayed. A request that was refused with an
+        error other than `internal` changed nothing and may be repeated with the
+        same key.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+    # Every POST that has a dry run has this one.
+    DryRun:
+      name: dry_run
+      in: query
+      description: Answers with what would happen, and changes nothing.
+      schema: { type: boolean, default: false }
+    # Every list that comes in pages has these two.
+    Limit:
+      name: limit
+      in: query
+      description: The largest number of entries in the answer.
+      schema: { type: integer, minimum: 1, maximum: 1000, default: 100 }
+    Cursor:
+      name: cursor
+      in: query
+      description: The `next_cursor` of the page before. Leave it out for the first page.
+      schema: { type: string }
+
+  responses:
+    # Every operation has this one as its default.
+    Error:
+      description: The request failed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details, request_id]
+          properties:
+            code:
+              type: string
+              enum:
+                - answer_unavailable
+                - bad_request
+                - confirm_required
+                - conflict
+                - drive_busy
+                - forbidden_scope
+                - idempotency_key_reused
+                - internal
+                - kind_immutable
+                - locked_by_env
+                - method_not_allowed
+                - no_drive
+                - not_found
+                - request_in_progress
+                - setup_incomplete
+                - source_unreachable
+                - tape_not_blank
+                - unauthorized
+                - wrong_tape
+            message:
+              type: string
+              description: One or more sentences for a person.
+            details:
+              type: object
+              description: |
+                Depends on the code. `field` names the field or parameter that is
+                wrong, and `version` is the current version after a conflict.
+              additionalProperties: true
+            request_id:
+              type: string
+              description: The server log has more under this id.
+              examples: [req_4KXQ2M7ZPA]
+
+    Version:
+      type: object
+      required: [version, ltfs_version]
+      properties:
+        version:
+          type: string
+          description: The build of tapeshelf.
+        ltfs_version:
+          type: [string, "null"]
+          description: null when LTFS is not installed or does not answer.
+
+    # The answer 202 of everything that takes long.
+    Job:
+      type: object
+      required:
+        [id, kind, title, collection, tapes, drive, state, wait, position, added_by, automatic, steps, progress,
+         problem, created_at, started_at, finished_at, scheduled_at]
+      properties:
+        id: { type: integer }
+        kind:
+          type: string
+          enum: [write, snapshot, copy, check, restore, rebuild, migrate, load_previews, catalog_rebuild, drive_test, clean]
+        title: { type: string }
+        collection: { type: string }
+        tapes: { type: array, items: { type: string } }
+        drive: { type: string, description: "The serial number, or empty." }
+        state:
+          type: string
+          enum: [scheduled, queued, waiting, running, pausing, paused, stopped, done, cancelled, failed]
+        wait: { anyOf: [{ $ref: "#/components/schemas/JobWait" }, { type: "null" }] }
+        position: { type: integer, description: The place in the queue. }
+        added_by: { type: string }
+        automatic: { type: boolean }
+        steps: { type: array, items: { $ref: "#/components/schemas/JobStep" } }
+        progress: { anyOf: [{ $ref: "#/components/schemas/Progress" }, { type: "null" }] }
+        problem: { type: [integer, "null"], description: The id of the open problem. }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, "null"], format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        scheduled_at: { type: [string, "null"], format: date-time }
+    JobWait:
+      type: object
+      required: [reason, tape, generation, wrong_tape, snoozed_until]
+      properties:
+        reason: { type: string, enum: [tape, blank_tape, drive, source, cleaning, decision] }
+        tape: { type: string }
+        generation: { type: string, examples: [lto5] }
+        wrong_tape: { type: string, description: "The tape that is in the drive instead, or empty." }
+        snoozed_until: { type: [string, "null"], format: date-time }
+    JobStep:
+      type: object
+      required: [name, state, started_at, finished_at, detail]
+      properties:
+        name: { type: string, enum: [plan, format, read, write, verify, finalize] }
+        state: { type: string, examples: [pending, running, done] }
+        started_at: { type: [string, "null"], format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        detail: { type: string }
+    Progress:
+      type: object
+      required: [done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total]
+      properties:
+        done_bytes: { type: integer }
+        total_bytes: { type: integer }
+        rate_bytes_per_second: { type: integer }
+        eta_seconds: { type: [integer, "null"], description: null while it is unknown. }
+        files_done: { type: integer }
+        files_total: { type: integer }

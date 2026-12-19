@@ -3,6 +3,7 @@ package render
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,6 +13,9 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
@@ -27,7 +31,9 @@ func answer(call func(Renderer, http.ResponseWriter, *http.Request)) (*httptest.
 	var log strings.Builder
 	rec := httptest.NewRecorder()
 	rd := New(slog.New(slog.NewTextHandler(&log, nil)))
-	call(rd, rec, httptest.NewRequest(http.MethodPost, "/jobs/57/pause", nil))
+	requestid.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		call(rd, w, r)
+	})).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/jobs/57/pause", nil))
 	return rec, log.String()
 }
 
@@ -64,13 +70,35 @@ func TestProblemTakesThePlaceOfTheFragment(t *testing.T) {
 	}
 }
 
+func TestFailShowsAnErrorOfApp(t *testing.T) {
+	rec, log := answer(func(rd Renderer, w http.ResponseWriter, r *http.Request) {
+		rd.Fail(w, r, "jobs-running-card", fmt.Errorf("pause: %w", fault.New(fault.Conflict, "Job %d is finished.", 57)))
+	})
+	wantResponse(t, rec, http.StatusConflict, `<div id="jobs-running-card" class="error" role="alert">Job 57 is finished.</div>`)
+	if log != "" {
+		t.Errorf("logged %q", log)
+	}
+}
+
+func TestFailLogsTheCauseOfAnErrorOfApp(t *testing.T) {
+	rec, log := answer(func(rd Renderer, w http.ResponseWriter, r *http.Request) {
+		rd.Fail(w, r, "drive-card", fmt.Errorf("open /dev/sg3: %w", tape.ErrDriveGone))
+	})
+	if rec.Code != http.StatusConflict || strings.Contains(rec.Body.String(), "/dev/sg3") {
+		t.Errorf("got %d %s, want 409 without internal details", rec.Code, rec.Body)
+	}
+	if !strings.Contains(log, "level=WARN") || !strings.Contains(log, "/dev/sg3") {
+		t.Errorf("the log does not contain the cause: %s", log)
+	}
+}
+
 func TestFailLogsTheErrorAndHidesIt(t *testing.T) {
 	rec, log := answer(func(rd Renderer, w http.ResponseWriter, r *http.Request) {
 		rd.Fail(w, r, "jobs-running-card", errors.New("disk I/O error"))
 	})
 	wantResponse(t, rec, http.StatusInternalServerError,
-		`<div id="jobs-running-card" class="error" role="alert">`+copy.UnexpectedError+`</div>`)
-	for _, part := range []string{"level=ERROR", "disk I/O error", "path=/jobs/57/pause"} {
+		`<div id="jobs-running-card" class="error" role="alert">`+copy.UnexpectedError(rec.Header().Get(requestid.Header))+`</div>`)
+	for _, part := range []string{"level=ERROR", "request_id=" + rec.Header().Get(requestid.Header), "disk I/O error", "path=/jobs/57/pause"} {
 		if !strings.Contains(log, part) {
 			t.Errorf("the log does not contain %q: %s", part, log)
 		}

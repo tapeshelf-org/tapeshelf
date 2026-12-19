@@ -139,7 +139,13 @@ Packages are organised by domain, not by layer. These exist today:
 
 | Path | Contains |
 | --- | --- |
-| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, server, signals); the subcommands `version` and `healthcheck` |
+| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, app, server, signals); the subcommands `version` and `healthcheck`; `routes_test.go` compares the user interface with the API |
+| `internal/app` | use cases: the only thing `web` and `api` call. `errors.go` says what the user may know about an error |
+| `internal/api` | `/api/v1`: `routes.go` with every endpoint, handlers by area, `openapi.yaml`; `api.go` has what all endpoints share |
+| `internal/fault` | the error type for everything that the user can act on, with the codes of the API |
+| `internal/paging` | cursors and pages for long lists |
+| `internal/idempotency` | the answers to requests with an `Idempotency-Key` |
+| `internal/requestid` | the id that connects a response with the log |
 | `internal/config` | `fields.go` declares every `TAPESHELF_*` variable and setting; the `Settings` structs, the checks and the `Secret` type |
 | `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
@@ -149,7 +155,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/tape/ltfs` | running the LTFS programs; so far only `ltfs --version` |
 | `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
-| `internal/web` | `routes.go` with every route, `server.go` with start and graceful shutdown |
+| `internal/web` | `routes.go` with every route of the user interface, `server.go` with start and graceful shutdown |
 | `internal/web/routes` | a typed builder for every URL; imports only `static`, so everything below `web` can use it |
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant; only with `TAPESHELF_DEV=1` |
@@ -177,8 +183,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/label` | one layout function that produces SVG and PDF |
 | `internal/notify` | notifications, quiet hours, weekly summary |
-| `internal/app` | use cases: the only thing `web` and `api` call |
-| `internal/api` | `/api/v1` handlers, token authentication, `openapi.yaml` |
 | `internal/web/...` | `sse/`, and the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
 | `test/` | `e2e/` (whole jobs on the fake drive), `browser/` (browser tests), `vm/` (mhvtl) |
 | `tools/lint` | custom lint rules |
@@ -189,8 +193,9 @@ These are planned. Create a package when the task that needs it arrives, with th
 web, api  →  app  →  domains  →  settings  →  store
 ```
 
-- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `tape`, `preview`, `label` and `notify`.
+- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `tape`, `preview`, `label`, `notify` and `idempotency`.
 - `web` and `api` call only `app`, and do not import each other.
+- `fault`, `paging` and `requestid` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
 - Only `store` touches SQL. Rows from `store/gen` stay in `store`, `settings` and the domains.
 - `cmd/tapeshelf` wires everything together, so it may import any package. Nothing imports it.
@@ -315,6 +320,106 @@ Rules:
 
 If a merge conflicts in `internal/store/gen`, take either side and run `make gen`.
 
+## Errors
+
+An error is one of two kinds:
+
+- **The user or a script can act on it:** return a `*fault.Error`. Its message is a complete sentence that both the API and the user interface show. Domain packages make them, because they know the reason:
+
+  ```go
+  fault.New(fault.Conflict, "Job %d is running. Cancel it first.", id)
+  fault.Invalid("copies", "must be 1, 2 or 3.") // names the field
+  ```
+
+- **Anything else:** return it as it is, with context (`fmt.Errorf("read settings: %w", err)`). The user sees only that something went wrong, and the log has the error with the request id.
+
+Rules:
+
+- A method of `app` that returns a fault has changed nothing. Clients rely on that when they repeat a request.
+- Message and details go to the client. Never put a secret, a path outside `/storage` or the text of another error into them. Put the error behind a fault into its field `Cause`, which only the log gets.
+- `sql.ErrNoRows` is not translated anywhere else. The domain turns it into `fault.NotFound`.
+- The errors of `config` and `tape` are translated in `internal/app/errors.go`. Add a line there only for a package that has a reason not to use `fault`.
+- A new code is a constant with a status in `internal/fault/fault.go`, a value in `openapi.yaml` and a word in `docs/api.md`; tests find what is missing. Look for an existing code first.
+
+### Detect a stale change
+
+A resource that can be edited has a `version` column that starts at 1. The check and the change are in the same `WriteTx`, so nothing comes between them:
+
+```go
+err := s.store.WriteTx(ctx, func(q *gen.Queries) error {
+	row, err := q.GetCollection(ctx, id) // sql.ErrNoRows becomes fault.NotFound
+	// …
+	if err := fault.CheckVersion(row.Version, change.Version); err != nil {
+		return err
+	}
+	// … write the new values and row.Version + 1
+})
+```
+
+## API
+
+`docs/api.md` describes the API, and `internal/api/openapi.yaml` is the contract. Its tests are the guardrail: they compare the routes, the contract and real answers.
+
+### Add an endpoint
+
+`internal/api/example_test.go` has one of every kind: a list in pages, create, change, delete, a long action with a dry run, and a secret. Copy from there.
+
+1. **The method of `app`.** It takes plain arguments or a small struct, and returns a domain struct or an error. The button calls the same method.
+2. **The contract:** an entry in `openapi.yaml`, with the schema of a new resource under `components`. List every field as `required`, unless `docs/api.md` says that it can be missing.
+3. **The handler,** in `internal/api/<area>.go`, next to the struct with the JSON names and the function that fills it from the domain struct:
+
+   ```go
+   func (a *API) changeCollection(r *http.Request) (*response, error) {
+   	var body struct {
+   		Version int64   `json:"version"`
+   		Name    *string `json:"name"` // nil: stays as it is
+   	}
+   	if err := readBody(r, &body); err != nil {
+   		return nil, err
+   	}
+   	c, err := a.app.ChangeCollection(r.Context(), r.PathValue("id"), collection.Change(body))
+   	if err != nil {
+   		return nil, err
+   	}
+   	return ok(toCollection(c))
+   }
+   ```
+
+4. **The route,** a line in `internal/api/routes.go`: `{on: "PATCH /api/v1/collections/{id}", do: a.changeCollection}`.
+5. **Tests** with `newClient(t, …)`: the successful answer, and the errors that this endpoint has of its own. Each call also compares the request and the answer with the contract.
+
+A handler has no other logic than this. It calls exactly one method of `app`, and a test fails otherwise.
+
+| To read | Use |
+| --- | --- |
+| a JSON body | `readBody(r, &body)`; it refuses unknown fields |
+| a number in the path | `readID(r, "id")`; for text, `r.PathValue("id")` |
+| `?limit=` and `?cursor=` | `readPage(r)`, then pass the result on to the domain, which uses `paging.Request.After` and `paging.Cut` |
+
+| To answer with | Use |
+| --- | --- |
+| a resource | `ok(toPlace(p))` |
+| a short list | `ok(each(places, toPlace))`; a plain nil slice would become `null` |
+| a page of a long list | `okPage(page, toFile)` |
+| something new | `created(toPlace(p))`; `createdOnce` if it holds a secret |
+| a job that does the work | `accepted(toJob(j))` |
+| nothing | `done()` |
+| a PDF or an image | `file("application/pdf", content)` |
+| an error | `return nil, err`, whatever it is |
+
+- Convert every time with `.UTC()`.
+- The route of an action with a dry run has a second handler: `{on: …, do: a.archive, dryRun: a.planArchive}`. Without one, `?dry_run=true` is refused.
+- Nothing is needed for `Idempotency-Key`, request ids, the log and the size limit. `api.go` does it for all.
+
+### Buttons and endpoints
+
+Every action of the user interface, which is a route with any method except GET, has a twin in the API with the same method and path, and both call the same method of `app`. `cmd/tapeshelf/routes_test.go` checks it. The exceptions are in the variable `accepted` there, each with its reason:
+
+- `onlyHTML`: a button that scripts do not need.
+- `onlyAPI`: an endpoint without a button, also when its screen is not built yet. The test asks you to remove the line when the button arrives.
+
+A handler of an action must be a method of a type, and call `app` through a field with that name, because the test reads the source.
+
 ## User interface
 
 Pages are rendered on the server with [templ](https://templ.guide). `make gen` turns each `.templ` file into Go. How a request flows:
@@ -379,8 +484,8 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | Call | Use |
 | --- | --- |
 | `h.render.OK(w, r, Page(vm))` | a page or a fragment |
-| `h.render.Problem(w, r, http.StatusConflict, "jobs-running-card", copy.…)` | an error that the user can understand or act on; the message takes the place of the fragment with that element id |
-| `h.render.Fail(w, r, "jobs-running-card", err)` | any other error: logs it, and shows a general message with status 500 |
+| `h.render.Fail(w, r, "jobs-running-card", err)` | every error of `app`, with the same status and message as in the API; the message takes the place of the fragment with that element id. See "Errors" |
+| `h.render.Problem(w, r, http.StatusConflict, "jobs-running-card", copy.…)` | the same with a message that only this page has |
 
 ### URLs, words and formats
 
@@ -432,7 +537,7 @@ func TestPages(t *testing.T) {
 
 - Templates get view models only (strings, ints, bools, URLs). No SQL, no `app` calls, no formatting in templates; formatting lives in `web/format`, wording in `web/copy`.
 - One fragment name in four places: element id, `<hx-partial>` target, templ component, `GET /<area>/frag/<name>`.
-- Actions are `POST /<area>/<id>/<verb>` with an API twin under `/api/v1`; both call one `app` method.
+- Actions are `POST /<area>/<id>/<verb>` with an API twin under `/api/v1`; both call one `app` method. See "Buttons and endpoints".
 - Every web route is registered in `internal/web/routes.go` and has a builder in `internal/web/routes`.
 - htmx 4, not 2: attributes inherit only with `:inherited`; one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>`; 4xx/5xx responses are swapped, so errors are fragments.
 - CSS: `tokens.css` + one hand-written `app.css`.

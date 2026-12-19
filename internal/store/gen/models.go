@@ -4,6 +4,16 @@
 
 package gen
 
+type IdempotencyKey struct {
+	Caller      string
+	Key         string
+	Fingerprint []byte
+	CreatedAt   int64
+	Status      *int64
+	ContentType string
+	Body        []byte
+}
+
 type SchemaMigration struct {
 	Name      string
 	Checksum  string
