@@ -5,7 +5,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0) RETURNING id;
 
 -- The totals are those of the root. CROSS JOIN keeps SQLite from sorting.
 -- name: ListCollections :many
-SELECT sqlc.embed(collections), d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files
+SELECT sqlc.embed(collections), sqlc.embed(d)
 FROM collections CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
 ORDER BY collections.id;
 
@@ -17,7 +17,7 @@ UPDATE collections SET name = ?, kind = ?, state = ?, label_name = ?, copies = ?
 DELETE FROM collections WHERE id = ?;
 
 -- name: GetCollectionTotals :one
-SELECT d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, c.items, c.on_tape_bytes
+SELECT sqlc.embed(d), c.on_tape_bytes
 FROM collections c JOIN dirs d ON d.collection_id = c.id AND d.parent_id IS NULL
 WHERE c.id = ?;
 
@@ -98,6 +98,7 @@ SELECT d.id FROM dirs d
 WHERE d.parent_id = @parent AND d.name > @after
     AND (CAST(@present AS INTEGER) = 0 OR d.files > 0)
     AND (CAST(@waiting AS INTEGER) = 0 OR d.waiting_files > 0)
+    AND (CAST(@later AS INTEGER) = 0 OR d.later_files > 0)
     AND (CAST(@tape AS INTEGER) = 0 OR EXISTS (SELECT 1 FROM dir_tapes t WHERE t.dir_id = d.id AND t.tape_id = @tape))
 ORDER BY d.name LIMIT 1;
 
@@ -112,7 +113,75 @@ SELECT CAST(start AS INTEGER) AS dir_id, CAST(depth AS INTEGER) AS depth, CAST(n
 FROM up WHERE parent_id IS NOT NULL;
 
 -- name: AddItem :one
-INSERT INTO items (collection_id, dir_id, name) VALUES (?, ?, ?) RETURNING id;
+INSERT INTO items (collection_id, dir_id, name, folder_id, later, made_by)
+SELECT d.collection_id, d.id, CAST(@name AS TEXT), iif(CAST(@name AS TEXT) = '', coalesce(d.parent_id, d.id), d.id), CAST(@later AS INTEGER), sqlc.narg(made_by)
+FROM dirs d WHERE d.id = @dir RETURNING id;
+
+-- The items that are a directory or one above it. The files directly in the directory belong
+-- to the one with the smallest depth.
+-- name: ListItemsAround :many
+WITH RECURSIVE up (id, parent_id, depth) AS (
+    SELECT d.id, d.parent_id, 0 FROM dirs d WHERE d.id = @dir
+    UNION ALL
+    SELECT p.id, p.parent_id, up.depth + 1 FROM up CROSS JOIN dirs p ON p.id = up.parent_id)
+SELECT i.later, i.written, CAST(up.depth AS INTEGER) AS depth
+FROM up CROSS JOIN items i ON i.dir_id = up.id AND i.name = ''
+WHERE i.state <> 3;
+
+-- What no tape has of the items that are a directory or below it, by their choice.
+-- name: SumItemsBelow :one
+WITH RECURSIVE tree (id) AS (
+    SELECT d.id FROM dirs d WHERE d.id = @dir
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id WHERE d.waiting_items + d.later_items > 0)
+SELECT CAST(coalesce(sum(i.waiting_bytes), 0) AS INTEGER) AS waiting_bytes, CAST(coalesce(sum(i.later_bytes), 0) AS INTEGER) AS later_bytes
+FROM tree CROSS JOIN items i ON i.dir_id = tree.id;
+
+-- Whether one of the items below a directory is kept for later that would become a part of
+-- it if the directory was an item: those of which no tape has anything, without those that
+-- have a marker. -1 if there is none.
+-- name: FindItemInside :one
+WITH RECURSIVE tree (id) AS (
+    SELECT d.id FROM dirs d WHERE d.id = @dir
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id WHERE d.items > 0)
+SELECT CAST(coalesce(max(i.later), -1) AS INTEGER) AS later FROM tree CROSS JOIN items i ON i.dir_id = tree.id
+WHERE i.state <> 3 AND i.written = 0
+    AND NOT (i.name = '' AND EXISTS (SELECT 1 FROM files f WHERE f.dir_id = i.dir_id AND f.name = '.tapeshelf-item' AND f.nas = 0));
+
+-- name: SetItemMadeBy :exec
+UPDATE items SET made_by = ? WHERE id = ?;
+
+-- Those of some items that are kept for later.
+-- name: ListLaterItems :many
+SELECT id FROM items WHERE id IN (sqlc.slice(ids)) AND later = 1;
+
+-- The items that a folder shows, in some states, the newest change first. The first line of
+-- the condition on changed follows from the second, as in ListTapeFiles.
+-- name: ListItemsInFolder :many
+SELECT * FROM items
+WHERE folder_id = @folder AND changed <= @changed AND (changed, id) < (@changed, @id)
+    AND (state = 0 AND CAST(@waiting AS INTEGER) = 1 OR state = 1 AND CAST(@later AS INTEGER) = 1 OR state = 2 AND CAST(@on_tape AS INTEGER) = 1)
+ORDER BY changed DESC, id DESC LIMIT @count;
+
+-- The folders in a folder that have items inside, and not only are one, by name.
+-- name: ListDirsAboveItems :many
+SELECT * FROM dirs d WHERE d.parent_id = @parent AND d.name > @after
+    AND d.items > (SELECT count(*) FROM items i WHERE i.dir_id = d.id AND i.name = '' AND i.state <> 3)
+    AND (CAST(@waiting AS INTEGER) = 1 AND d.waiting_items > 0 OR CAST(@later AS INTEGER) = 1 AND d.later_items > 0
+        OR CAST(@on_tape AS INTEGER) = 1 AND d.items > d.waiting_items + d.later_items)
+ORDER BY d.name LIMIT @count;
+
+-- The directories from some directories up to the root, each with the one above it.
+-- name: ListDirParents :many
+WITH RECURSIVE up (id, parent_id) AS (
+    SELECT d.id, d.parent_id FROM dirs d WHERE d.id IN (sqlc.slice(ids))
+    UNION
+    SELECT p.id, p.parent_id FROM up CROSS JOIN dirs p ON p.id = up.parent_id)
+SELECT CAST(id AS INTEGER) AS id, CAST(coalesce(parent_id, 0) AS INTEGER) AS parent_id FROM up;
+
+-- name: ListItemsByID :many
+SELECT * FROM items WHERE id IN (sqlc.slice(ids));
 
 -- name: GetItem :one
 SELECT * FROM items WHERE id = ?;
@@ -164,21 +233,22 @@ UPDATE files SET item_id = @item WHERE files.id = @id AND nas = 0
     AND NOT EXISTS (SELECT 1 FROM items i WHERE i.id = files.item_id AND i.written > 0);
 
 -- What a preview needs of the files of a folder. The item is the one that a tape has, if
--- there is one.
+-- there is one. later is the choice of the item in which the file is now, or -1.
 -- name: ListFilesToPreview :many
 SELECT f.name, f.size,
-    CAST(NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0) AS INTEGER) AS waiting,
+    CAST(NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0) AS INTEGER) AS unsaved,
+    CAST(coalesce((SELECT own.later FROM items own WHERE own.id = f.item_id), -1) AS INTEGER) AS later,
     i.dir_id AS item_dir, i.name AS item_name
 FROM files f LEFT JOIN items i ON i.id = f.item_id AND i.written > 0
 WHERE f.dir_id = @dir AND f.name > @after AND f.nas = 0 ORDER BY f.name LIMIT @count;
 
 -- name: ListWaitingItems :many
-SELECT * FROM items WHERE collection_id = @collection AND waiting_files > 0 AND id > @after ORDER BY id LIMIT @count;
+SELECT * FROM items WHERE collection_id = @collection AND state = 0 AND id > @after ORDER BY id LIMIT @count;
 
 -- What the planner of volumes needs of the items that wait, without their paths.
 -- name: ListItemsToPlan :many
 SELECT id, dir_id, waiting_files, waiting_bytes, CAST(name <> '' AS INTEGER) AS single, CAST(written > 0 AS INTEGER) AS on_tape
-FROM items WHERE collection_id = @collection AND waiting_files > 0 AND id > @after ORDER BY id LIMIT @count;
+FROM items WHERE collection_id = @collection AND state = 0 AND id > @after ORDER BY id LIMIT @count;
 
 -- name: ListTapesOfDirs :many
 SELECT dir_id, tape_id FROM dir_tapes WHERE dir_id IN (sqlc.slice(dirs));
@@ -192,8 +262,11 @@ WHERE i.id IN (sqlc.slice(ids)) AND t.readable = 1;
 -- name: FindContent :one
 SELECT * FROM contents WHERE sha256 = ? AND collection_id = ?;
 
+-- chosen: a file on the NAS has it whose item is not kept for later.
 -- name: ListContents :many
-SELECT sqlc.embed(c), CAST(EXISTS (SELECT 1 FROM files f WHERE f.content_id = c.id AND f.nas = 0) AS INTEGER) AS on_nas
+SELECT sqlc.embed(c), CAST(EXISTS (SELECT 1 FROM files f WHERE f.content_id = c.id AND f.nas = 0) AS INTEGER) AS on_nas,
+    CAST(EXISTS (SELECT 1 FROM files f WHERE f.content_id = c.id AND f.nas = 0
+        AND NOT coalesce((SELECT i.later FROM items i WHERE i.id = f.item_id), 0)) AS INTEGER) AS chosen
 FROM contents c WHERE c.id IN (sqlc.slice(ids));
 
 -- name: AddContent :one
@@ -263,7 +336,11 @@ WHERE f.dir_id = @dir AND f.name > @after
     AND (CAST(@item AS INTEGER) = 0 OR f.item_id = @item)
     AND (CAST(@present AS INTEGER) = 0 OR f.nas = 0)
     AND (CAST(@waiting AS INTEGER) = 0
-        OR f.nas = 0 AND NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0))
+        OR f.nas = 0 AND NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0)
+            AND NOT coalesce((SELECT i.later FROM items i WHERE i.id = f.item_id), 0))
+    AND (CAST(@later AS INTEGER) = 0
+        OR f.nas = 0 AND NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0)
+            AND (SELECT i.later FROM items i WHERE i.id = f.item_id) = 1)
     AND (CAST(@tape AS INTEGER) = 0
         OR EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id AND t.file_id = f.id AND t.tape_id = @tape)
         OR EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
@@ -381,10 +458,10 @@ WHERE content_id IS NULL AND nas = 0 AND dir_id > 0;
 SELECT sqlc.embed(f), d.collection_id FROM contents a CROSS JOIN contents c ON c.sha256 = a.sha256
     CROSS JOIN files f ON f.content_id = c.id CROSS JOIN dirs d ON d.id = f.dir_id WHERE a.id = ?;
 
--- Waiting is the same as in ListFiles.
--- name: ListFilesWaiting :many
+-- Unsaved is what no readable tape has, whatever the choice of the item is.
+-- name: ListFilesUnsaved :many
 SELECT f.id, f.dir_id, f.size, f.mtime, f.content_id,
-    CAST(NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0) AS INTEGER) AS waiting
+    CAST(NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0) AS INTEGER) AS unsaved
 FROM files f WHERE f.id IN (sqlc.slice(ids)) AND f.nas = 0;
 
 -- name: ListLastScans :many

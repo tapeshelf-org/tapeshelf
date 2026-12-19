@@ -365,6 +365,57 @@ func TestOldCatalogsGetGoneTotals(t *testing.T) {
 	}
 }
 
+// Every item of an old catalog goes on tape, and the folders know how many they have.
+func TestOldCatalogsGetTheChoiceOfItems(t *testing.T) {
+	const first = "202612191448_add_item_choice.sql"
+	before := testMigrations(t, nil).(fstest.MapFS)
+	if before[first] == nil {
+		t.Fatalf("there is no migration %s", first)
+	}
+	maps.DeleteFunc(before, func(name string, _ *fstest.MapFile) bool { return name >= first })
+	dir := t.TempDir()
+	s, err := open(t.Context(), dir, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Folders 1 "" > 2 a > 3 b. The items are a/b with two files, the file a/f, which a tape
+	// has, a/g, which is gone, and a/h.
+	mustExec(t, s, `INSERT INTO collections (id, slug, name, kind, label_name, items, created_at) VALUES (1, 'c', 'C', 'archive', 'C', 3, 0);
+		INSERT INTO scans (id, started_at) VALUES (1, 0);
+		INSERT INTO dirs (id, parent_id, collection_id, name) VALUES (1, NULL, 1, ''), (2, 1, 1, 'a'), (3, 2, 1, 'b');
+		INSERT INTO items (id, collection_id, dir_id, name) VALUES (1, 1, 3, ''), (2, 1, 2, 'f'), (3, 1, 2, 'g'), (4, 1, 2, 'h');
+		INSERT INTO files (dir_id, name, item_id, size, mtime, n, nas, scan_id) VALUES
+			(3, 'x', 1, 5, 70, 1, 0, 1), (3, 'y', 1, 6, 90, 1, 0, 1), (2, 'f', 2, 7, 10, 1, 0, 1), (2, 'g', 3, 8, 20, 1, 1, 1), (2, 'h', 4, 9, -5, 1, 0, 1);
+		UPDATE items SET files = 2, bytes = 11, waiting_files = 2, waiting_bytes = 11 WHERE id = 1;
+		UPDATE items SET files = 1, bytes = 7 WHERE id = 2;
+		UPDATE items SET gone_files = 1 WHERE id = 3;
+		UPDATE items SET files = 1, bytes = 9, waiting_files = 1, waiting_bytes = 9 WHERE id = 4;
+		UPDATE dirs SET files = 4, bytes = 27, waiting_files = 3, waiting_bytes = 20 WHERE id < 3;
+		UPDATE dirs SET files = 2, bytes = 11, waiting_files = 2, waiting_bytes = 11 WHERE id = 3;
+		DELETE FROM total_changes`)
+	mustClose(t, s)
+
+	s = mustOpen(t, dir, nil)
+	if got, want := query[string](t, s.readers, `SELECT group_concat(concat_ws(' ', id, later, folder_id, changed, state, waiting_files, waiting_bytes, later_bytes), ', ')
+		FROM (SELECT * FROM items ORDER BY id)`), "1 0 2 90 0 2 11 0, 2 0 2 10 2 0 0 0, 3 0 2 20 3 0 0 0, 4 0 2 0 0 1 9 0"; got != want {
+		t.Errorf("the items are %s, want %s", got, want)
+	}
+	if got, want := query[string](t, s.readers, `SELECT group_concat(concat_ws(' ', id, items, waiting_items, later_items, waiting_bytes, later_bytes), ', ')
+		FROM (SELECT * FROM dirs ORDER BY id)`), "1 3 2 0 20 0, 2 3 2 0 20 0, 3 1 1 0 11 0"; got != want {
+		t.Errorf("the folders are %s, want %s", got, want)
+	}
+	// The triggers count from there.
+	if err := s.WriteTx(t.Context(), func(q *gen.Queries) error {
+		_, err := Choose(t.Context(), q, true, Items{Below: 3})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := query[string](t, s.readers, "SELECT concat_ws(' ', items, waiting_items, later_items, waiting_bytes, later_bytes) FROM dirs WHERE id = 1"), "3 1 1 9 11"; got != want {
+		t.Errorf("after a choice, the collection has %s, want %s", got, want)
+	}
+}
+
 func TestLoadMigrationsRefusesOtherNames(t *testing.T) {
 	for _, name := range []string{"0002_tapes.sql", "202612312359.sql", "202612312359_Tapes.sql", "notes.txt"} {
 		if _, err := loadMigrations(fstest.MapFS{name: &fstest.MapFile{}}); err == nil {

@@ -106,6 +106,7 @@ func (c *Collections) arrange(ctx context.Context, only string, asking int64) (c
 				return err
 			}
 			root, err := s.tx.ItemFolderAt(next.row.ID, "")
+			next.later = settings.newItemsLater()
 			next.walk = walk{layout: &s.Layout, items: settings.Items().Depth, mine: next.row.ID, stack: []walkedFolder{{id: root.ID}}}
 			return err
 		})
@@ -127,6 +128,7 @@ type arrangement struct {
 	*Collections
 	walk
 	row    catalog.Collection
+	later  bool   // a file that is in no item yet gets one that is kept for later
 	asking int64  // the job that has asked, or 0
 	after  string // the last name in the folder that is visited, to go on from there
 	moves  []catalog.Misplaced
@@ -189,7 +191,7 @@ func (a *arrangement) move(ctx context.Context) error {
 		if err := a.allowed(ctx, q); err != nil {
 			return err
 		}
-		return catalog.In(ctx, q).PutIntoItems(a.row.ID, a.moves)
+		return catalog.In(ctx, q).PutIntoItems(a.row.ID, a.moves, a.later)
 	})
 	if err == nil {
 		a.moved, a.moves = true, a.moves[:0]

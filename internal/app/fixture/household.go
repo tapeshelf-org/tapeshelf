@@ -66,6 +66,7 @@ type household struct {
 type collected struct {
 	collection.Collection
 	waiting contents // what no tape has, also while a job writes it
+	later   contents // what no tape has because the user keeps it for later
 	// gone are the files that a tape has and the NAS does not have any more.
 	gone int64
 	// onNAS is for a snapshot collection, whose tapes have old versions too. Of the
@@ -194,15 +195,16 @@ func (h *household) finish() *household {
 				c.Statistics.OnTapeBytes += t.Usage.Used()
 			}
 		}
-		onNAS := onTape.plus(c.waiting)
-		onNAS.bytes = c.Statistics.OnTapeBytes + c.waiting.bytes
+		onNAS := onTape.plus(c.waiting).plus(c.later)
+		onNAS.bytes = c.Statistics.OnTapeBytes + c.waiting.bytes + c.later.bytes
 		onNAS.files -= c.gone
 		if c.Kind == collection.Snapshot {
 			onNAS = c.onNAS
 		}
-		c.Statistics.Items = onNAS.items
+		c.Statistics.ItemCounts = catalog.ItemCounts{Items: onNAS.items, WaitingItems: c.waiting.items, LaterItems: c.later.items}
 		c.Statistics.Totals = catalog.Totals{
-			Files: onNAS.files, Bytes: onNAS.bytes, WaitingFiles: c.waiting.files, WaitingBytes: c.waiting.bytes, Gone: c.gone,
+			Files: onNAS.files, Bytes: onNAS.bytes, WaitingFiles: c.waiting.files, WaitingBytes: c.waiting.bytes,
+			LaterFiles: c.later.files, LaterBytes: c.later.bytes, Gone: c.gone,
 		}
 		for j := range c.Folders {
 			if c.Folders[j].Size == nil {

@@ -570,7 +570,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules` and `add_gone_totals`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals` and `add_item_choice`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -597,6 +597,8 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 - **Status is derived, not stored.** `catalog.Facts.TapeStatus` and `catalog.Copies` are pure functions. Only `contents.archived` is stored, because lists filter by it.
 - **`tape_files.readable` says whether a copy counts.** It is 0 until the copy was read back, and again while the tape is lost or replaced (`Tx.SetReadable`, which only `internal/library` calls). Nothing is deleted for a lost tape.
 - **Totals are stored and cannot drift.** Triggers write every difference to `total_changes`, and `store.WriteTx` adds it to all directories above before it commits. Never write to a total yourself.
+- **What waits is defined once: the generated column `items.state`.** 0 waits for a tape, 1 is kept for later, 2 is completely on tape, 3 has no file on the NAS. The counters (`waiting_*` and `later_*` of items and directories), the plan, the lists and the changes all follow from it, and `TestEverythingAgreesOnWhatWaits` compares them. "Unsaved" is something else: what no tape has, whatever was chosen. For one file, `catalog.Facts.TapeStatus` is the only place that says `waiting` or `later`.
+- **Only `catalog.Tx.Choose` changes the choice of items that exist.** It takes a whole folder in a few statements, because a trigger would have to add up the totals for each item. `catalog.Tx.IfChosen` says what it would give in a transaction that only reads. Measured with `make test-scale`: 3 to 5 seconds for a million items, in which nobody else can write, and a few milliseconds to foretell it and to read a page of `catalog.Tx.ItemsIn`. A filter by name goes through all items below, about a second for a million.
 - **Not every file has a "last seen".** A scan without changes writes nothing for a file. Whoever is present was seen at `Source.ScannedAt` or later.
 
 ### Tape registry
@@ -654,6 +656,8 @@ The settings of a kind are one JSON value in `collections.settings`, because onl
 
 - **The catalog is current after a scan.** `RecordScan` asks `collection.Owns` for the item of a file that is new or comes back. Everything else is `Collections.Arrange`: it goes through a collection after a marker, the depth or a folder has changed, and writes only the files that change their item. `collections.items_behind` is above 0 until that is done. Triggers count the markers; code that changes something else on which items depend calls `catalog.Tx.ItemsChanged`.
 - **A job that writes a collection** calls `ArrangeFor(ctx, slug, run.ID)` before it makes its list of items, and stops if the answer is `false`: another job of the collection is writing. From then on no file changes its item until the job ends.
+- **The choice goes with the item.** A new item has `archive.new_items` of its collection, which `collection.Owns` returns. One that takes files from other items, because it was renamed or the rules are others, is later if one of them was. `newItems` in `internal/catalog/choice.go` has the cases.
+- **A queued job follows the choice.** `Collections.Choose` returns the jobs of the kind `collection.WriteJob` that have not begun, and those with nothing left. `App.ChooseItems` removes the second ones and releases their tape numbers.
 - **`items.written`** counts the entries in `tape_files` with something of the item. Above 0, its files stay in it. Triggers keep it.
 - **Split gets only what waits.** It returns the packs and the files that are written under their own paths. Every path in the second list is one that a tape can hold (`tape.ValidatePath`). One that a tape cannot hold, or that could be mixed up with a pack or with `/_tapeshelf/` (`pack.Storable`), is always in a pack, even if it is larger than a pack. A job must report such a file if it is larger than a tape, because a pack is not split.
 - Measured on an Apple M-series computer with 415,000 files (`make test-scale`): a preview takes 0.5 s, `Arrange` 0.4 s when no file moves and 4 s when every file does. Another writer waited for 84 ms at most.
@@ -731,7 +735,7 @@ err = folder.Check(ctx)
 - **What changed** is `Collections.Changes` and `Collections.ChangedFiles`. `docs/product.md`, "What changed", says what counts: what no tape has, and what moved or went since a tape of the collection was written. Every file that is gone is in `files_gone`, an index by scan, and triggers keep `gone_totals`. So both the sums and the pages are quick, however many files there are. A job that writes files of the NAS must call `library.Tx.Written`, or the count begins too early.
 - **Folders outside of collections** have no files in the catalog. `catalog.FolderStats` has their totals by age, size and extension, down to the third level. Suggestions are made from that.
 - **The hash of a new file** can be missing for a while (`File.SHA256` is nil), and on a cloud mount for good. Whoever reads the file anyway records its hash: `RecordWritten` does.
-- **A folder without any file** is judged in `internal/scan/emptied.go`, and only there. `catalog.Waiting` says what no tape has; it is the same condition as in the totals.
+- **A folder without any file** is judged in `internal/scan/emptied.go`, and only there. `catalog.Unsaved` says what no tape has, also of items that are kept for later, because they would be lost as well.
 - **The disk belongs to jobs.** The scanner asks `App.JobWithFiles` every two seconds, so a job need not tell it anything.
 - **Never record what a long walk has found without `Batch.Belongs`.** The user can change the folders of a collection meanwhile. It also gives new files their items.
 

@@ -22,7 +22,7 @@ func smallCatalog(t *testing.T) *Store {
 		_, err1 := q.AddCollection(ctx, gen.AddCollectionParams{State: "active", Copies: 1, Settings: "{}", Slug: "a", Name: "A", Kind: "archive", LabelName: "A"})
 		err2 := q.AddRootDir(ctx, 1)
 		_, err3 := q.AddDir(ctx, gen.AddDirParams{ParentID: new(int64(1)), CollectionID: 1, Name: "d"})
-		_, err4 := q.AddItem(ctx, gen.AddItemParams{CollectionID: 1, DirID: 2})
+		_, err4 := q.AddItem(ctx, gen.AddItemParams{Dir: 2})
 		_, err5 := q.AddScan(ctx, 0)
 		_, err6 := q.AddContent(ctx, gen.AddContentParams{CollectionID: 1, Sha256: make([]byte, 32), Size: 100})
 		_, err7 := q.AddFile(ctx, gen.AddFileParams{DirID: 2, Name: "f", ItemID: new(int64(1)), Size: 100, ContentID: new(int64(1)), ScanID: 1})

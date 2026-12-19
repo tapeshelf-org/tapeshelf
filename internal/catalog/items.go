@@ -91,22 +91,34 @@ func (t Tx) Misplaced(folder, item int64, after string, limit int) ([]Misplaced,
 
 // PutIntoItems puts files into the items to which they belong, and deletes the items
 // that are empty then. A file of an item that a tape has got meanwhile stays.
-func (t Tx) PutIntoItems(collection int64, files []Misplaced) error {
+//
+// An item is kept for later from then on if one of those was whose files it gets. later is
+// the choice of a new item with files that were in none.
+func (t Tx) PutIntoItems(collection int64, files []Misplaced, later bool) error {
 	targets := map[ItemPlace]int64{}
 	left := map[int64]bool{}
+	items := newItems{later: later, from: map[int64]bool{}}
 	for _, f := range files {
 		item, ok := targets[f.Target]
 		if !ok {
 			var err error
-			if item, err = itemIn(t.ctx, t.q, collection, f.Target.Folder, f.Target.Name); err != nil {
+			if item, err = items.rebuilt(t.ctx, t.q, collection, f.Target); err != nil {
 				return err
 			}
 			targets[f.Target] = item
+		}
+		if f.Item != 0 {
+			if err := items.replaces(t.ctx, t.q, item, f.Item); err != nil {
+				return err
+			}
 		}
 		if err := t.q.SetFileItem(t.ctx, gen.SetFileItemParams{Item: &item, ID: f.File}); err != nil {
 			return err
 		}
 		left[f.Item], left[item] = true, true // the new one is empty if the file has stayed
+	}
+	if err := items.inherit(t.ctx, t.q); err != nil {
+		return err
 	}
 	return inParts(t.ctx, left, t.q.DeleteItemsWithoutFiles)
 }
@@ -203,7 +215,9 @@ func (t Tx) ItemPath(id int64) (string, error) {
 type PreviewFile struct {
 	Name    string
 	Size    int64
-	Waiting bool // no readable tape has its content
+	Unsaved bool // no readable tape has its content
+	// Later is the choice of the item in which the file is now, or nil.
+	Later *bool
 	// Keeps is the item in which the file stays because a tape has something of it, or
 	// nil.
 	Keeps *ItemPlace
@@ -215,7 +229,10 @@ func (t Tx) PreviewFiles(folder int64, after string, limit int) ([]PreviewFile, 
 	rows, err := t.q.ListFilesToPreview(t.ctx, gen.ListFilesToPreviewParams{Dir: folder, After: after, Count: int64(limit)})
 	files := make([]PreviewFile, len(rows))
 	for i, r := range rows {
-		files[i] = PreviewFile{Name: r.Name, Size: r.Size, Waiting: r.Waiting != 0}
+		files[i] = PreviewFile{Name: r.Name, Size: r.Size, Unsaved: r.Unsaved != 0}
+		if r.Later >= 0 {
+			files[i].Later = new(r.Later != 0)
+		}
 		if r.ItemDir != nil {
 			files[i].Keeps = &ItemPlace{Folder: *r.ItemDir, Name: *r.ItemName}
 		}

@@ -1,0 +1,532 @@
+package collection_test
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	pages "github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+)
+
+// later and now are entries of a choice. path is "" for everything.
+func (l *library) later(path string) collection.ItemChoice {
+	return l.entry(path, collection.ItemsLater)
+}
+func (l *library) now(path string) collection.ItemChoice { return l.entry(path, collection.ItemsNow) }
+
+func (l *library) entry(path, to string) collection.ItemChoice {
+	if path == "" {
+		return collection.ItemChoice{All: true, To: to}
+	}
+	return collection.ItemChoice{Path: new(l.path(path)), To: to}
+}
+
+// choose stores a choice for "games" and checks that a dry run has promised the same.
+func (l *library) choose(choices ...collection.ItemChoice) *collection.Choice {
+	l.t.Helper()
+	ctx, before := l.t.Context(), l.get("games")
+	promised, err := l.Choose(ctx, "games", before.Version, choices, lto5, true)
+	l.must(err)
+	if after := l.get("games"); after.Version != before.Version || after.Statistics != before.Statistics {
+		l.t.Errorf("a dry run has changed %+v to %+v", before, after)
+	}
+	got, err := l.Choose(ctx, "games", before.Version, choices, lto5, false)
+	l.must(err)
+	promised.Version = got.Version
+	if a, b := shown(promised), shown(got); a != b {
+		l.t.Errorf("%+v gives %s, but a dry run said %s", choices, b, a)
+	}
+	return got
+}
+
+func shown(c *collection.Choice) string {
+	tapes := "?"
+	if c.TapesNeeded != nil {
+		tapes = fmt.Sprint(*c.TapesNeeded)
+	}
+	return fmt.Sprintf("now %d items %d, later %d items %d, was %d, tapes %s, jobs %v, removed %v",
+		c.Now.Items, c.Now.Bytes, c.Later.Items, c.Later.Bytes, c.WasNow, tapes, c.Jobs, c.RemovedJobs)
+}
+
+// chosen returns the items of "games" with their choice, by path: "g/a now, g/b later, g/c -".
+func (l *library) chosen() string {
+	l.t.Helper()
+	var all []string
+	for _, e := range l.allItems(catalog.ShowAll) {
+		choice := "-"
+		if e.Item.Open() {
+			if choice = collection.ItemsNow; e.Item.Later {
+				choice = collection.ItemsLater
+			}
+		}
+		all = append(all, strings.TrimPrefix(e.Path, l.storage+"/")+" "+choice)
+	}
+	slices.Sort(all)
+	return strings.Join(all, ", ")
+}
+
+// allItems returns the items in all folders, as somebody finds them who opens each one.
+func (l *library) allItems(show catalog.Show) (all []collection.ItemEntry) {
+	l.t.Helper()
+	folders := []string{""}
+	for len(folders) > 0 {
+		page, err := l.Items(l.t.Context(), "games", collection.ItemFilter{Folder: folders[0], Show: show}, paging{Limit: 1000})
+		l.must(err)
+		folders = folders[1:]
+		for _, e := range page.Items {
+			if e.Item != nil {
+				all = append(all, e)
+			} else if e.Folder.Items > 0 {
+				folders = append(folders, e.Path)
+			}
+		}
+	}
+	return all
+}
+
+// list returns entries of the list of items, for a query of three in a page.
+func (l *library) list(folder string, show catalog.Show, names string) []collection.ItemEntry {
+	l.t.Helper()
+	if folder != "" {
+		folder = l.path(folder)
+	}
+	return catalogtest.All(l.t, 3, func(p paging) (pages.Page[collection.ItemEntry], error) {
+		return l.Items(l.t.Context(), "games", collection.ItemFilter{Folder: folder, Show: show, Names: names}, p)
+	})
+}
+
+func (l *library) wantChosen(when, want string) {
+	l.t.Helper()
+	if got := l.chosen(); got != want {
+		l.t.Errorf("%s: the items are\n%s\nwant\n%s", when, got, want)
+	}
+}
+
+func (l *library) setNewItems(to string) {
+	l.t.Helper()
+	_, err := l.Update(l.t.Context(), "games", l.get("games").Version, collection.Changes{Archive: &collection.ArchiveChanges{NewItems: &to}})
+	l.must(err)
+}
+
+func TestChoose(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g", "h", "other")
+	l.create("Games", collection.Archive, "g", "h")
+	l.create("Other", collection.Archive, "other")
+	l.find("games", "g/a/x", 30, "g/a/y", 10, "g/b/x", 1400, "h/c", 20)
+	l.published()
+
+	for _, test := range []struct {
+		name    string
+		choices []collection.ItemChoice
+		want    string
+		items   string
+	}{
+		{"everything, then one folder", []collection.ItemChoice{l.later(""), l.now("g")},
+			"now 2 items 1440, later 1 items 20, was 1460, tapes 2, jobs [], removed []", "g/a now, g/b now, h/c later"},
+		{"an item", []collection.ItemChoice{l.later("g/b")}, "now 1 items 40, later 2 items 1420, was 1440, tapes 1, jobs [], removed []", "g/a now, g/b later, h/c later"},
+		{"a folder in an item", []collection.ItemChoice{l.later("g/a/deeper")}, "now 1 items 40, later 2 items 1420, was 40, tapes 1, jobs [], removed []", "g/a now, g/b later, h/c later"},
+		{"everything", []collection.ItemChoice{l.later("")}, "now 0 items 0, later 3 items 1460, was 40, tapes 0, jobs [], removed []", "g/a later, g/b later, h/c later"},
+		{"back, by name", []collection.ItemChoice{{All: true, Names: "B", To: collection.ItemsNow}}, "now 1 items 1400, later 2 items 60, was 0, tapes 1, jobs [], removed []", "g/a later, g/b now, h/c later"},
+	} {
+		version := l.get("games").Version
+		c := l.choose(test.choices...)
+		c.Now.Bytes, c.Later.Bytes, c.WasNow = c.Now.Bytes/gb, c.Later.Bytes/gb, c.WasNow/gb
+		if got := shown(c); got != test.want {
+			t.Errorf("%s: %s, want %s", test.name, got, test.want)
+		}
+		l.wantChosen(test.name, test.items)
+		changed := test.name != "a folder in an item"
+		if got := l.get("games").Version; (got == version+1) != changed || got != c.Version {
+			t.Errorf("%s: the version was %d and is %d, the answer says %d", test.name, version, got, c.Version)
+		}
+		if got := l.published(); (got == "games") != changed {
+			t.Errorf("%s: events for %q", test.name, got)
+		}
+	}
+	if got := l.plan("games", lto5, false); got != "V1 planned of 1425 +1400 enough" {
+		t.Errorf("the plan is %s", got)
+	}
+
+	// What somebody asks for wrongly changes nothing, also not the entries before it.
+	gone := int64(99)
+	before := l.chosen()
+	version := l.get("games").Version
+	for name, test := range map[string]struct {
+		choices []collection.ItemChoice
+		code    fault.Code
+		message string
+	}{
+		"nothing":                {nil, fault.BadRequest, "changes"},
+		"too many":               {slices.Repeat([]collection.ItemChoice{l.later("")}, 1001), fault.BadRequest, "changes"},
+		"no target":              {[]collection.ItemChoice{l.later(""), {To: "now"}}, fault.BadRequest, "changes[1]"},
+		"two targets":            {[]collection.ItemChoice{{All: true, Item: &gone, To: "now"}}, fault.BadRequest, "changes[0]"},
+		"no choice":              {[]collection.ItemChoice{l.entry("g", "never")}, fault.BadRequest, "changes[0].choice"},
+		"names of an item":       {[]collection.ItemChoice{{Item: &gone, Names: "x", To: "now"}}, fault.BadRequest, "changes[0].q"},
+		"outside of the storage": {[]collection.ItemChoice{{Path: new("/etc"), To: "now"}}, fault.BadRequest, "changes[0].path"},
+		"the storage itself":     {[]collection.ItemChoice{{Path: new(l.storage), To: "now"}}, fault.BadRequest, "changes[0].path"},
+		"an empty path":          {[]collection.ItemChoice{{Path: new(""), To: "now"}}, fault.BadRequest, "changes[0].path"},
+		"another collection":     {[]collection.ItemChoice{l.later(""), l.later("other")}, fault.BadRequest, "changes[1].path"},
+		"an item that is gone":   {[]collection.ItemChoice{l.later(""), {Item: &gone, To: "now"}}, fault.Conflict, "An item"},
+	} {
+		for _, dryRun := range []bool{true, false} {
+			_, err := l.Choose(t.Context(), "games", version, test.choices, lto5, dryRun)
+			wantFault(t, err, test.code, "")
+			if text := fmt.Sprintf("%v %+v", err, err); !strings.Contains(text, test.message) {
+				t.Errorf("%s: %s, want %s in it", name, text, test.message)
+			}
+		}
+	}
+	l.wantChosen("after what was refused", before)
+	_, err := l.Choose(t.Context(), "nobody", 1, []collection.ItemChoice{l.later("")}, lto5, false)
+	wantFault(t, err, fault.NotFound, "nobody")
+	l.create("Docs", collection.Snapshot)
+	_, err = l.Choose(t.Context(), "docs", 1, []collection.ItemChoice{l.later("")}, lto5, false)
+	wantFault(t, err, fault.BadRequest, "snapshot")
+}
+
+// Two pages are open. What the first one saves is not overwritten, and the scans and the
+// new items in between are no conflict.
+func TestTheVersionOfAChoice(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.find("games", "g/a/x", 30, "g/b/x", 10)
+	seen := l.get("games").Version
+	save := func(version int64, dryRun bool, choices ...collection.ItemChoice) error {
+		_, err := l.Choose(t.Context(), "games", version, choices, lto5, dryRun)
+		return err
+	}
+	l.find("games", "g/c/x", 5, "g/a/y", 7)
+	l.arrange()
+	l.must(save(seen, true, l.later("g")))
+	l.must(save(seen, false, l.later("g")))
+	l.wantChosen("a new item in the meantime", "g/a later, g/b later, g/c later")
+	for _, dryRun := range []bool{true, false} {
+		wantFault(t, save(seen, dryRun, l.now("g/b")), fault.Conflict, "")
+		wantFault(t, save(0, dryRun, l.now("g/b")), fault.BadRequest, "")
+	}
+	l.wantChosen("the second page", "g/a later, g/b later, g/c later")
+
+	// Settings are the same thing: two pages can show both.
+	l.setNewItems(collection.ItemsLater)
+	wantFault(t, save(seen+1, false, l.now("g/b")), fault.Conflict, "")
+
+	errs := atOnce(8, func(i int) error { return save(seen+2, false, l.now([]string{"g/a", "g/b"}[i%2])) })
+	if n := failed(t, errs, fault.Conflict); n != 7 {
+		t.Errorf("%d of 8 pages at the same time got a conflict", n)
+	}
+}
+
+// New items follow the setting, and the ones that are there keep their choice.
+func TestNewItems(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g", "g/films")
+	l.create("Games", collection.Archive, "g")
+	l.record("games", []string{"g/a/x"})
+	l.setNewItems(collection.ItemsLater)
+	l.wantChosen("the setting is for new ones", "g/a now")
+	l.record("games", []string{"g/b/x", "g/a/y"})
+	l.arrange()
+	l.wantChosen("a new one", "g/a now, g/b later")
+	l.record("games", []string{"g/e/x<g/b/x", "g/b/y", "g/d/x<g/a/x"}, "g/a/y")
+	l.arrange()
+	l.wantChosen("a new name for both", "g/b later, g/d now, g/e later")
+	l.choose(l.now("g/e"))
+	l.setNewItems(collection.ItemsNow)
+	l.record("games", []string{"g/f/x"}, "g/e/x")
+	l.record("games", []string{"g/e/x"})
+	l.wantChosen("one that was away", "g/b later, g/d now, g/e now, g/f now")
+
+	// Old catalogs have files without an item. The rules give them one, which is new.
+	l.setNewItems(collection.ItemsLater)
+	_, err := l.catalog.RecordScan(t.Context(), catalog.Batch{Scan: 1, Collection: l.number("games"), Found: []catalog.Found{{Path: "g/old/x", Size: 10, ModTime: catalogtest.Now}}})
+	l.must(err)
+	l.setDepth(2)
+	l.setDepth(1)
+	l.arrange()
+	l.wantChosen("a file without an item", "g/b later, g/d now, g/e now, g/f now, g/old later")
+
+	later := collection.ItemsLater
+	all, err := l.Create(t.Context(), collection.Changes{Name: new("Films"), Kind: new(collection.Photos), Archive: &collection.ArchiveChanges{NewItems: &later}}, nil)
+	l.must(err)
+	if _, err := l.add(all.ID, "g/films", true); err != nil {
+		t.Fatal(err)
+	}
+	l.record("films", []string{"g/films/one", "g/films/two/x"})
+	if s := l.get("films").Statistics; s.Items != 2 || s.LaterItems != 2 || s.WaitingBytes != 0 || s.LaterBytes != 20 {
+		t.Errorf("a collection that begins with later has %+v", s)
+	}
+}
+
+// An item that other rules make is later if any item was that it takes files from.
+func TestTheChoiceAfterOtherRules(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.record("games", []string{"g/ps5/a/x", "g/ps5/b/x", "g/ps4/a/x", "g/ps4/b/x"})
+	l.choose(l.later("g/ps5"))
+	l.setDepth(2)
+	l.arrange()
+	l.wantChosen("split", "g/ps4/a now, g/ps4/b now, g/ps5/a later, g/ps5/b later")
+	l.choose(l.now("g/ps5/a"))
+	l.setDepth(1)
+	l.arrange()
+	l.wantChosen("one of two was later", "g/ps4 now, g/ps5 later")
+
+	l.choose(l.now(""), l.later("g/ps4"))
+	l.record("games", []string{"g/ps4/b/.tapeshelf-item", "g/ps5/b/.tapeshelf-item"})
+	l.arrange()
+	l.wantChosen("markers", "g/ps4 later, g/ps4/b later, g/ps5 now, g/ps5/b now")
+	l.choose(l.now("g/ps4/b"))
+	l.record("games", nil, "g/ps4/b/.tapeshelf-item", "g/ps5/b/.tapeshelf-item")
+	l.arrange()
+	l.wantChosen("the markers are gone", "g/ps4 later, g/ps5 now")
+}
+
+// A part of an item is on tape. Later holds back the rest, and everything on tape has no choice.
+func TestAnItemThatIsPartlyOnTape(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.record("games", []string{"g/a/one/x", "g/a/two/x", "g/b/x"})
+	l.verified("games", "g/a/one")
+	if got := shown(l.choose(l.later("g/a"))); got != "now 1 items 10, later 1 items 10, was 20, tapes 1, jobs [], removed []" {
+		t.Errorf("the choice gives %s", got)
+	}
+	l.wantChosen("a part", "g/a later, g/b now")
+	l.tape = 0
+	l.record("games", nil, "g/a/two/x")
+	l.wantChosen("the rest is gone", "g/a -, g/b now")
+	if s := l.get("games").Statistics; s.LaterItems != 0 || s.LaterBytes != 0 || s.OnTapeBytes != 10 {
+		t.Errorf("the collection has %+v", s)
+	}
+	l.record("games", []string{"g/a/three"})
+	l.wantChosen("and something new comes", "g/a later, g/b now")
+}
+
+func TestASnapshotHasNoChoice(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.record("games", []string{"g/a/x", "g/b/x", "g/c/d/x"})
+	l.setNewItems(collection.ItemsLater)
+	l.choose(l.later(""))
+	kind := func(k collection.Kind) collection.Collection {
+		t.Helper()
+		c, err := l.Update(t.Context(), "games", l.get("games").Version, collection.Changes{Kind: &k})
+		l.must(err)
+		return *c
+	}
+	if c := kind(collection.Snapshot); c.Statistics.LaterItems != 0 || c.Statistics.WaitingBytes != 30 {
+		t.Errorf("as a snapshot, it has %+v", c.Statistics)
+	}
+	l.record("games", []string{"g/new/x"})
+	kind(collection.Archive)
+	l.record("games", []string{"g/e/x"})
+	l.wantChosen("an archive again", "g/a now, g/b now, g/c now, g/e now, g/new now")
+
+	// Archive and Photos have the same choice.
+	l.choose(l.later("g/a"))
+	kind(collection.Photos)
+	l.wantChosen("as photos", "g/a later, g/b now, g/c now, g/e now, g/new now")
+}
+
+// A collection that plans nothing keeps its choice for the day when it starts.
+func TestTheChoiceOfACollectionThatWaits(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.find("games", "g/a/x", 200, "g/b/x", 300)
+	for _, state := range []collection.State{collection.Later, collection.Stopped, collection.Active} {
+		_, err := l.Update(t.Context(), "games", l.get("games").Version, collection.Changes{State: &state})
+		l.must(err)
+		if state == collection.Later {
+			l.choose(l.later("g/a"))
+		}
+		want := " nothing"
+		if state == collection.Active {
+			want = "V1 planned of 1425 +300 enough"
+		}
+		if got := l.plan("games", lto5, false); got != want {
+			t.Errorf("%s: the plan is %q, want %q", state, got, want)
+		}
+		l.wantChosen(string(state), "g/a later, g/b now")
+	}
+	// By hand, too, only what is ticked is written.
+	l.choose(l.later(""))
+	if got := l.plan("games", lto5, true); got != " nothing" {
+		t.Errorf("by hand, the plan is %s", got)
+	}
+}
+
+func TestJobsFollowAChoice(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.record("games", []string{"g/a/x", "g/b/x"})
+	l.addJob("games", collection.WriteJob, true)
+	l.addJob("games", collection.WriteJob, false)
+	l.addJob("games", "copy", false)
+	l.addJob("other", collection.WriteJob, false)
+	if got := shown(l.choose(l.later("g/a"))); got != "now 1 items 10, later 1 items 10, was 20, tapes 1, jobs [2], removed []" {
+		t.Errorf("a job that shrinks: %s", got)
+	}
+	if got := shown(l.choose(l.later("g/b"))); got != "now 0 items 0, later 2 items 20, was 10, tapes 0, jobs [], removed [2]" {
+		t.Errorf("a job that has nothing left: %s", got)
+	}
+}
+
+func TestItemsList(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g", "h", "empty")
+	l.create("Games", collection.Archive, "g", "h", "empty")
+	l.setDepth(2)
+	l.record("games", []string{"g/ps5/a/x", "g/ps5/b/x", "g/ps4/done/x", "h/c"})
+	l.verified("games", "g/ps4/done")
+	l.choose(l.later("g/ps5/b"))
+	show := func(entries []collection.ItemEntry) string {
+		var all []string
+		for _, e := range entries {
+			line := strings.TrimPrefix(e.Path, l.storage+"/")
+			if f := e.Folder; f != nil {
+				line = fmt.Sprintf("[%s %d: %d %d, %d %d]", line, f.Items, f.WaitingItems, f.WaitingBytes, f.LaterItems, f.LaterBytes)
+			}
+			all = append(all, line)
+		}
+		slices.Sort(all) // all were changed at the same time
+		return strings.Join(all, " ")
+	}
+	for _, test := range []struct {
+		folder string
+		show   catalog.Show
+		names  string
+		want   string
+	}{
+		{"", "", "", "[empty 0: 0 0, 0 0] [g 3: 1 10, 1 10] [h 1: 1 10, 0 0]"},
+		{"", catalog.ShowOnTape, "", "[empty 0: 0 0, 0 0] [g 3: 1 10, 1 10] [h 1: 1 10, 0 0]"},
+		{"g", "", "", "[g/ps5 2: 1 10, 1 10]"},
+		{"g", catalog.ShowOnTape, "", "[g/ps4 1: 0 0, 0 0]"},
+		{"g/ps5", "", "", "g/ps5/a g/ps5/b"},
+		{"g/ps5", catalog.ShowLater, "", "g/ps5/b"},
+		{"g/ps5/a", "", "", ""},
+		{"empty", "", "", ""},
+		{"", "", "C", "h/c"},
+		{"", catalog.ShowAll, "d", "g/ps4/done"},
+	} {
+		if got := show(l.list(test.folder, test.show, test.names)); got != test.want {
+			t.Errorf("%q, %q, %q: %s, want %s", test.folder, test.show, test.names, got, test.want)
+		}
+	}
+	for field, filter := range map[string]collection.ItemFilter{"show": {Show: "nothing"}, "path": {Folder: "/etc"}} {
+		_, err := l.Items(t.Context(), "games", filter, paging{Limit: 10})
+		wantFault(t, err, fault.BadRequest, field)
+	}
+	_, err := l.Items(t.Context(), "games", collection.ItemFilter{Folder: l.path("x")}, paging{Limit: 10})
+	wantFault(t, err, fault.NotFound, "Games")
+}
+
+// Whatever happens to a collection, everything that says what waits says the same: the
+// counters, the list of changes, the preview, the plan, the folders and the items.
+func TestEverythingAgreesOnWhatWaits(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(15, 12))
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	_, err := l.Update(t.Context(), "games", 1, collection.Changes{Archive: &collection.ArchiveChanges{PackBelow: new(int64(0))}})
+	l.must(err)
+	path := func() string {
+		parts := []string{"g"}
+		for range 1 + r.IntN(3) {
+			parts = append(parts, string(rune('a'+r.IntN(3))))
+		}
+		return strings.Join(parts, "/")
+	}
+	l.record("games", []string{"g/a/x"})
+	l.verified("games", "g/a")
+	l.complete("games")
+	mixed := 0 // steps after which something waits and something does not
+	for step := range 40 {
+		switch r.IntN(6) {
+		case 0, 1:
+			name := path() + fmt.Sprintf("/f%d", r.IntN(3))
+			if f, ok := l.files("games")[name]; !ok || f.NAS != catalog.Present {
+				l.record("games", []string{name})
+			} else {
+				l.record("games", nil, name)
+			}
+		case 2:
+			l.setDepth(1 + r.IntN(3))
+			l.arrange()
+		case 3:
+			l.setNewItems([]string{collection.ItemsNow, collection.ItemsLater}[r.IntN(2)])
+		case 4:
+			if marker := path() + "/.tapeshelf-item"; l.files("games")[marker].NAS != catalog.Present {
+				l.record("games", []string{marker})
+				l.arrange()
+			}
+		default:
+			var choices []collection.ItemChoice
+			for range 1 + r.IntN(3) {
+				choices = append(choices, l.entry([]string{"", path(), path()}[r.IntN(3)], []string{collection.ItemsNow, collection.ItemsLater}[r.IntN(2)]))
+			}
+			l.choose(choices...)
+		}
+
+		s := l.get("games").Statistics
+		changes, err := l.Changes(t.Context())
+		l.must(err)
+		planned, err := l.Plan(t.Context(), "games", lto5, true)
+		l.must(err)
+		p := l.preview(collection.PreviewRequest{Collection: "games"})
+		var adds int64
+		for _, v := range planned.Volumes {
+			adds += v.Adds
+		}
+		var listed, kept, files, inLater catalog.ItemAmount
+		for _, e := range l.allItems(catalog.ShowOpen) {
+			listed.Bytes, kept.Bytes = listed.Bytes+e.Item.WaitingBytes, kept.Bytes+e.Item.LaterBytes
+			if e.Item.Later {
+				kept.Items++
+			} else {
+				listed.Items++
+			}
+		}
+		for _, f := range l.files("games") {
+			switch {
+			case f.NAS != catalog.Present:
+			case f.TapeStatus(false) == catalog.Waiting:
+				files.Bytes += f.Size
+			case f.TapeStatus(false) == catalog.Later:
+				inLater.Bytes += f.Size
+			}
+		}
+		top := l.list("", "", "")[0].Folder
+		c := changes.Collections[0]
+		for what, got := range map[string][4]int64{
+			"GET /changes":        {c.Items, c.NewOrChanged.Bytes, c.Later.Items, c.Later.Bytes},
+			"the sums of changes": {changes.Items, changes.NewOrChanged.Bytes, s.LaterItems, s.LaterBytes},
+			"the items":           {listed.Items, listed.Bytes, kept.Items, kept.Bytes},
+			"the files":           {s.WaitingItems, files.Bytes, s.LaterItems, inLater.Bytes},
+			"the folder":          {top.WaitingItems, top.WaitingBytes, top.LaterItems, top.LaterBytes},
+			"the plan":            {s.WaitingItems, adds, s.LaterItems, s.LaterBytes},
+			"the preview":         {s.WaitingItems, *p.Waiting, s.LaterItems, *p.Later},
+		} {
+			if want := [4]int64{s.WaitingItems, s.WaitingBytes, s.LaterItems, s.LaterBytes}; got != want {
+				t.Fatalf("step %d: %s has %v, the counters %v", step, what, got, want)
+			}
+		}
+		if s.WaitingItems > 0 && s.LaterItems > 0 {
+			mixed++
+		}
+	}
+	if mixed < 10 {
+		t.Errorf("only %d steps had items of both kinds, which proves little", mixed)
+	}
+}

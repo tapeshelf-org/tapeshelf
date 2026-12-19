@@ -158,7 +158,8 @@ paths:
 
         The kind cannot change once something is on tape (`kind_immutable`), and not while
         a job of the collection has not ended (`conflict`). Settings that the new kind does
-        not have are lost, and others get their defaults.
+        not have are lost, and others get their defaults. A snapshot has everything, so for
+        this kind the choice of the items is lost too.
       requestBody:
         required: true
         content:
@@ -260,6 +261,109 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/Volume" } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/items:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+    get:
+      operationId: listCollectionItems
+      security: [{ token: [read] }]
+      summary: The items in a folder of a collection, with the choice whether they go on tape.
+      description: |
+        First the folders that have items inside, by name and with the sums of everything
+        below, then the items directly in the folder, the newest change first. A folder is
+        listed if `show` has an item in it. An item is never listed as a folder, so what is
+        in it is not here.
+
+        Sizes are those of the last scan. A cursor is for the same parameters.
+      parameters:
+        - name: path
+          in: query
+          description: |
+            The absolute path of a folder. Without it, the list has the folders of the
+            collection, whatever `show` is.
+          schema: { type: string, examples: [/storage/games/retro] }
+        - name: show
+          in: query
+          description: |
+            `not_on_tape`: items with something that no tape has, so that there is a choice.
+            `waiting` and `later` are the two parts of it. `on_tape`: items of which tapes have
+            everything.
+          schema: { type: string, enum: [not_on_tape, waiting, later, on_tape, all], default: not_on_tape }
+        - name: q
+          in: query
+          description: |
+            Lists only items whose own name contains this, in the folder and everywhere below,
+            and no folders. Large and small letters are the same.
+          schema: { type: string, examples: [zelda] }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/ItemEntry" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/choice:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+    post:
+      operationId: chooseItems
+      security: [{ token: [manage] }]
+      summary: Keeps items for later, or lets them go on tape.
+      description: |
+        The changes apply in their order, all of them or none. An entry for a folder or for
+        everything is for the items that are there now. The choice stays with the items, so one
+        that appears afterwards follows `archive.new_items`.
+
+        Send the `version` of the collection. Every choice that changes something raises it,
+        and a scan does not. With an old one the answer is `conflict`, also for an item that
+        is gone; then load the list again. A snapshot has everything, so a collection of
+        that kind has no choice (`bad_request`).
+
+        Jobs in the queue that have not begun follow the choice. One that has nothing left to
+        write leaves the queue.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { $ref: "#/components/parameters/DryRun" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, changes]
+              properties:
+                version: { type: integer, format: int64, description: The version of the collection that the choice is based on. }
+                changes:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    type: object
+                    description: Exactly one of `item`, `path` and `all` says what the entry is for.
+                    required: [choice]
+                    properties:
+                      item: { type: integer, format: int64, description: The id of an item. }
+                      path: { type: string, description: "The absolute path of a folder, for every item in it and below. If it is inside an item, the entry is for that item. One without items changes nothing, and so does a file: use `item`." }
+                      all: { type: boolean, description: Everything in the collection. }
+                      q: { type: string, description: "With `path` or `all`: only items whose own name contains this, as in the list." }
+                      choice: { type: string, enum: [now, later] }
+            example: { version: 3, changes: [{ all: true, choice: later }, { path: /storage/games/retro/SNES, choice: now }] }
+      responses:
+        "200":
+          description: What goes on tape now, or what would with `dry_run`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Choice" }
         default: { $ref: "#/components/responses/Error" }
 
   /api/v1/tapes:
@@ -1530,10 +1634,12 @@ components:
           anyOf: [{ $ref: "#/components/schemas/PhotoSettings" }, { type: "null" }]
         stats:
           type: object
-          required: [on_tape_bytes, waiting_bytes, items, files, volumes]
+          required: [on_tape_bytes, waiting_bytes, later_items, later_bytes, items, files, volumes]
           properties:
             on_tape_bytes: { type: integer, format: int64, description: "Every content once, however many copies it has." }
-            waiting_bytes: { type: integer, format: int64 }
+            waiting_bytes: { type: integer, format: int64, description: "What no tape has and is going to get one." }
+            later_items: { type: integer, format: int64, description: "Those of `items` of which something is kept for later, so nothing of that is written." }
+            later_bytes: { type: integer, format: int64, description: "What no tape has of `later_items`. It is not among `waiting_bytes`." }
             items: { type: integer, format: int64 }
             files: { type: integer, format: int64, description: On the NAS. }
             volumes: { type: integer, description: Those with a tape. }
@@ -1574,7 +1680,7 @@ components:
     ArchiveSettings:
       type: object
       description: For the kinds archive and photos.
-      required: [item_depth, pack_below_bytes, pack_max_bytes, start_volume_at_bytes, keep_open_above_bytes, fill_gaps]
+      required: [item_depth, pack_below_bytes, pack_max_bytes, start_volume_at_bytes, keep_open_above_bytes, fill_gaps, new_items]
       properties:
         item_depth: { type: integer, minimum: 1, maximum: 3, description: How many levels below a folder of the collection its items are. }
         pack_below_bytes: { type: integer, format: int64, minimum: 0, maximum: 16777216, description: Smaller files go into packs. 0 is off. }
@@ -1582,6 +1688,7 @@ components:
         start_volume_at_bytes: { type: integer, format: int64, minimum: 0, maximum: 100000000000000, description: How much must wait before a new volume begins. 0 is any amount. }
         keep_open_above_bytes: { type: integer, format: int64, minimum: 0, maximum: 100000000000000, description: A volume with more free space stays open. }
         fill_gaps: { type: boolean }
+        new_items: { type: string, enum: [now, later], description: "What a new item is until somebody chooses: `now` goes on tape, `later` waits until it is ticked." }
     ArchiveChanges:
       type: object
       description: What is missing stays as it is, or gets its default in a new collection.
@@ -1592,6 +1699,7 @@ components:
         start_volume_at_bytes: { type: integer, format: int64, minimum: 0, maximum: 100000000000000, description: How much must wait before a new volume begins. 0 is any amount. }
         keep_open_above_bytes: { type: integer, format: int64, minimum: 0, maximum: 100000000000000, description: A volume with more free space stays open. }
         fill_gaps: { type: boolean }
+        new_items: { type: string, enum: [now, later], description: "What a new item is until somebody chooses: `now` goes on tape, `later` waits until it is ticked." }
     SnapshotSettings:
       type: object
       description: For the kind snapshot.
@@ -1648,7 +1756,7 @@ components:
     PlanPreview:
       type: object
       description: Every number counts what is on the NAS, also what is on tape already. It is null as long as no scan has found it out.
-      required: [folders, estimated, files, bytes, waiting_bytes, items, marked_items, largest_item_bytes, packed_files, packs, tapes_needed, tape_generation, too_large_items]
+      required: [folders, estimated, files, bytes, waiting_bytes, later_bytes, items, marked_items, largest_item_bytes, packed_files, packs, tapes_needed, tape_generation, too_large_items]
       properties:
         folders:
           type: array
@@ -1669,7 +1777,8 @@ components:
         estimated: { type: boolean, description: Whether a folder is known less well than `files`. Then no number is exact. }
         files: { type: [integer, "null"], format: int64 }
         bytes: { type: [integer, "null"], format: int64 }
-        waiting_bytes: { type: [integer, "null"], format: int64, description: What no tape has yet. }
+        waiting_bytes: { type: [integer, "null"], format: int64, description: "What no tape has yet, without `later_bytes`." }
+        later_bytes: { type: [integer, "null"], format: int64, description: "What no tape has and is kept for later. Of a folder that is new in the collection, `new_items` decides." }
         items: { type: [integer, "null"], format: int64 }
         marked_items: { type: [integer, "null"], format: int64, description: "Those of `items` that have a `.tapeshelf-item` file." }
         largest_item_bytes: { type: [integer, "null"], format: int64 }
@@ -1678,6 +1787,64 @@ components:
         tapes_needed: { type: [integer, "null"], format: int64, description: "How many new tapes one copy of `waiting_bytes` takes besides the volumes that are open, also if it has to wait for the threshold first. With `estimated` it goes by the size alone. Null without a drive that writes." }
         tape_generation: { type: [string, "null"], description: "The generation of `tapes_needed`.", examples: [lto5] }
         too_large_items: { type: [integer, "null"], format: int64, description: "The items that fit on no tape and are never written. Null with `estimated` or without a drive that writes." }
+    ItemEntry:
+      type: object
+      description: A folder that has items inside, or an item. The other one is null.
+      required: [folder, item]
+      properties:
+        folder:
+          type: [object, "null"]
+          required: [path, size_bytes, files, items, now, later]
+          properties:
+            path: { type: string, examples: [/storage/games/retro/SNES] }
+            size_bytes: { type: integer, format: int64, description: Of everything below. }
+            files: { type: integer, format: int64 }
+            items: { type: integer, format: int64, description: "All items below, also those that are completely on tape." }
+            now: { $ref: "#/components/schemas/ItemAmount", description: What waits for a tape. }
+            later: { $ref: "#/components/schemas/ItemAmount", description: What is kept for later. }
+        item:
+          type: [object, "null"]
+          required: [id, collection, path, size_bytes, files, status, choice, waiting_bytes, later_bytes, changed_at]
+          properties:
+            id: { type: integer, format: int64 }
+            collection: { type: string, examples: [retro-games] }
+            path: { type: string, examples: [/storage/games/retro/SNES/Super Metroid.zip] }
+            size_bytes: { type: integer, format: int64 }
+            files: { type: integer, format: int64 }
+            status:
+              type: string
+              enum: [on_tape, queued, waiting, later, only_copy, lost]
+              description: Of its files that are the furthest from a safe copy.
+            choice:
+              type: [string, "null"]
+              enum: [now, later, null]
+              description: Null if tapes have everything, so that there is nothing to choose.
+            waiting_bytes: { type: integer, format: int64, description: "What no tape has, if the choice is `now`." }
+            later_bytes: { type: integer, format: int64, description: "What no tape has, if the choice is `later`." }
+            changed_at: { type: string, format: date-time, description: The newest time of a file in it. }
+    ItemAmount:
+      type: object
+      required: [items, bytes]
+      properties:
+        items: { type: integer, format: int64, description: Items with something that no tape has. }
+        bytes: { type: integer, format: int64, description: What no tape has of them. }
+    Choice:
+      type: object
+      required: [version, now, later, was_now_bytes, tapes_needed, jobs, removed_jobs]
+      properties:
+        version: { type: integer, format: int64, description: The version of the collection for the next choice. }
+        now: { $ref: "#/components/schemas/ItemAmount", description: What waits for a tape. }
+        later: { $ref: "#/components/schemas/ItemAmount", description: What is kept for later. }
+        was_now_bytes: { type: integer, format: int64, description: "`now.bytes` before the request." }
+        tapes_needed:
+          type: [integer, "null"]
+          format: int64
+          description: |
+            How many new tapes one copy of `now` takes by its size, besides the volumes that are
+            open and also if it has to wait for the threshold first. Null without a drive that
+            writes.
+        jobs: { type: array, items: { type: integer, format: int64 }, description: The jobs in the queue that follow the choice. }
+        removed_jobs: { type: array, items: { type: integer, format: int64 }, description: The jobs that had nothing left to write and have left the queue. }
     CollectionChanges:
       type: object
       required: [version]
@@ -2142,7 +2309,7 @@ components:
           description: When the newest scan began that went to its end. null before the first one.
         new_or_changed:
           type: object
-          description: Files that no tape has as they are now. The same as `stats.waiting_bytes` of a collection.
+          description: Files that no tape has as they are now, without those of items that are kept for later. The same as `stats.waiting_bytes` of a collection.
           required: [items, files, bytes]
           properties:
             items: { type: integer, description: The items with such files. }
@@ -2182,7 +2349,7 @@ components:
           description: All collections, the oldest first.
           items:
             type: object
-            required: [collection, name, kind, state, copies, scanned_at, since, new_or_changed, moved, deleted, deleted_not_on_tape, volumes]
+            required: [collection, name, kind, state, copies, scanned_at, since, new_or_changed, moved, deleted, deleted_not_on_tape, later_items, later_bytes, volumes]
             properties:
               collection: { type: string, description: Its id., examples: [retro-games] }
               name: { type: string }
@@ -2204,7 +2371,7 @@ components:
                   had seen by then. null if there is no such tape, and then they have everything.
               new_or_changed:
                 type: object
-                description: Files that no tape has as they are now. The same as `stats.waiting_bytes` of a collection.
+                description: Files that no tape has as they are now, without those of items that are kept for later. The same as `stats.waiting_bytes` of a collection.
                 required: [items, files, bytes]
                 properties:
                   items: { type: integer, description: The items with such files. }
@@ -2215,6 +2382,8 @@ components:
               deleted_not_on_tape:
                 description: Those of `deleted` whose last version is on no tape that counts. They cannot be restored as they were.
                 $ref: "#/components/schemas/Amount"
+              later_items: { type: integer, format: int64, description: "Items of which something is kept for later. That is not among `new_or_changed`, here and in the sums." }
+              later_bytes: { type: integer, format: int64, description: What no tape has of them. }
               volumes:
                 type: array
                 description: As in the collection. They say which volume waits for a copy, and which number a queued tape gets.

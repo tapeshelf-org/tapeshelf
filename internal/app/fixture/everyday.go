@@ -21,6 +21,9 @@ func everyday() *household {
 	h.addCollections()
 	h.collection(ps5).waiting = contents{96 * gb, 2, 2}
 	h.collection(ps5).gone = 9
+	// PS4 is archived by hand: what is new waits until somebody ticks it.
+	h.collection(ps4).Settings.Archive.NewItems = collection.ItemsLater
+	h.collection(ps4).later = contents{38 * gb, 1, 1}
 	h.collection(retro).waiting = contents{630 * gb, 214, 41_589}
 	h.collection(retro).gone = 4
 	h.collection(photos).waiting = contents{74 * gb, 3, 318}
@@ -61,7 +64,7 @@ func everyday() *household {
 	}
 	h.contents = map[string]contents{
 		"T001": {items: 96, files: 12_903}, "T006": {items: 82, files: 4_310}, "T008": {items: 34, files: 2_218},
-		"T002": {items: 172, files: 178}, "T004": {items: 168, files: 174},
+		"T002": {items: 172, files: 178}, "T004": {items: 168, files: 173},
 		"T003": {items: 157, files: 23_692}, "T005": {items: 57, files: 24_310},
 		"T007": {items: 1832, files: 371_540},
 		"T009": {files: 24_550}, // a full copy with 21,647, and 2,903 that were changed or new in two snapshots
@@ -100,7 +103,7 @@ func everyday() *household {
 func (h *household) addCollections() {
 	archive := func(depth int, startAt int64) collection.Settings {
 		return collection.Settings{Archive: &collection.ArchiveSettings{
-			ItemDepth: depth, PackBelow: 1 << 20, PackMax: 1 << 30, StartVolumeAt: startAt, KeepOpenAbove: 50 * gb, FillGaps: true,
+			ItemDepth: depth, PackBelow: 1 << 20, PackMax: 1 << 30, StartVolumeAt: startAt, KeepOpenAbove: 50 * gb, FillGaps: true, NewItems: collection.ItemsNow,
 		}}
 	}
 	folder := func(path string, kind storage.Kind) collection.Folder {

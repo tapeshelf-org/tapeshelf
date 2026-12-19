@@ -21,8 +21,8 @@ import (
 type ChangeKind string
 
 const (
-	// NewOrChanged are the files on the NAS whose content no readable tape has. They
-	// are the same as Totals.WaitingFiles.
+	// NewOrChanged are the files on the NAS whose content no readable tape has, without
+	// those that are kept for later. They are the same as Totals.WaitingFiles.
 	NewOrChanged ChangeKind = "new_or_changed"
 	MovedAway    ChangeKind = "moved"
 	Gone         ChangeKind = "deleted"
@@ -44,11 +44,6 @@ func (t Tx) LastScanBefore(at time.Time) (int64, error) {
 	seconds := at.Unix()
 	id, err := t.q.GetLastScanBefore(t.ctx, &seconds)
 	return id, ignoreMissing(err)
-}
-
-// WaitingItems counts the items of a collection with files that wait for a tape.
-func (t Tx) WaitingItems(collection int64) (int64, error) {
-	return t.q.CountWaitingItems(t.ctx, collection)
 }
 
 // GoneTotals count the files of a collection that are not where they were.

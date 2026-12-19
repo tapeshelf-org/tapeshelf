@@ -50,12 +50,13 @@ type Folder struct {
 
 // ArchiveSettings are the settings of the kinds archive and photos in JSON.
 type ArchiveSettings struct {
-	ItemDepth     int   `json:"item_depth"`
-	PackBelow     int64 `json:"pack_below_bytes"`
-	PackMax       int64 `json:"pack_max_bytes"`
-	StartVolumeAt int64 `json:"start_volume_at_bytes"`
-	KeepOpenAbove int64 `json:"keep_open_above_bytes"`
-	FillGaps      bool  `json:"fill_gaps"`
+	ItemDepth     int    `json:"item_depth"`
+	PackBelow     int64  `json:"pack_below_bytes"`
+	PackMax       int64  `json:"pack_max_bytes"`
+	StartVolumeAt int64  `json:"start_volume_at_bytes"`
+	KeepOpenAbove int64  `json:"keep_open_above_bytes"`
+	FillGaps      bool   `json:"fill_gaps"`
+	NewItems      string `json:"new_items"` // now or later
 }
 
 // SnapshotSettings are the settings of the kind snapshot in JSON.
@@ -77,6 +78,8 @@ type PhotoSettings struct {
 type CollectionStats struct {
 	OnTapeBytes  int64 `json:"on_tape_bytes"`
 	WaitingBytes int64 `json:"waiting_bytes"`
+	LaterItems   int64 `json:"later_items"` // that the user keeps for later
+	LaterBytes   int64 `json:"later_bytes"`
 	Items        int64 `json:"items"`
 	Files        int64 `json:"files"`
 	Volumes      int   `json:"volumes"` // with a tape
@@ -102,12 +105,13 @@ type collectionBody struct {
 // These have the fields of the structs in collection, so that Go converts them.
 type (
 	archiveChanges struct {
-		ItemDepth     *int   `json:"item_depth"`
-		PackBelow     *int64 `json:"pack_below_bytes"`
-		PackMax       *int64 `json:"pack_max_bytes"`
-		StartVolumeAt *int64 `json:"start_volume_at_bytes"`
-		KeepOpenAbove *int64 `json:"keep_open_above_bytes"`
-		FillGaps      *bool  `json:"fill_gaps"`
+		ItemDepth     *int    `json:"item_depth"`
+		PackBelow     *int64  `json:"pack_below_bytes"`
+		PackMax       *int64  `json:"pack_max_bytes"`
+		StartVolumeAt *int64  `json:"start_volume_at_bytes"`
+		KeepOpenAbove *int64  `json:"keep_open_above_bytes"`
+		FillGaps      *bool   `json:"fill_gaps"`
+		NewItems      *string `json:"new_items"`
 	}
 	snapshotChanges struct {
 		EveryMonths *int    `json:"every_months"`
@@ -149,6 +153,7 @@ func toCollection(c collection.Collection) Collection {
 		Archive: (*ArchiveSettings)(c.Settings.Archive), Photos: (*PhotoSettings)(c.Settings.Photos),
 		Stats: CollectionStats{
 			OnTapeBytes: c.Statistics.OnTapeBytes, WaitingBytes: c.Statistics.WaitingBytes,
+			LaterItems: c.Statistics.LaterItems, LaterBytes: c.Statistics.LaterBytes,
 			Items: c.Statistics.Items, Files: c.Statistics.Files,
 		},
 		Volumes: each(c.Volumes, toVolume),
@@ -212,6 +217,7 @@ type PlanPreview struct {
 	Files          *int64          `json:"files"`
 	Bytes          *int64          `json:"bytes"`
 	WaitingBytes   *int64          `json:"waiting_bytes"`
+	LaterBytes     *int64          `json:"later_bytes"`
 	Items          *int64          `json:"items"`
 	MarkedItems    *int64          `json:"marked_items"`
 	LargestItem    *int64          `json:"largest_item_bytes"`
@@ -234,7 +240,7 @@ func toPlanPreview(p app.CollectionPreview) PlanPreview {
 		Folders: each(p.Folders, func(f collection.PreviewFolder) PreviewFolder {
 			return PreviewFolder{f.Path, f.Known, utc(f.ScannedAt)}
 		}),
-		Estimated: !p.Exact(), Files: p.Files, Bytes: p.Bytes, WaitingBytes: p.Waiting, Items: p.Items, MarkedItems: p.Marked,
+		Estimated: !p.Exact(), Files: p.Files, Bytes: p.Bytes, WaitingBytes: p.Waiting, LaterBytes: p.Later, Items: p.Items, MarkedItems: p.Marked,
 		LargestItem: p.LargestItem, PackedFiles: p.Packed, Packs: p.Packs, TapesNeeded: p.TapesNeeded, TooLargeItems: p.TooLarge,
 	}
 	if p.Generation != 0 {

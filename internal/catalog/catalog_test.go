@@ -869,7 +869,7 @@ func (l *library) randomSteps(steps int) {
 		if r.IntN(2) == 0 {
 			f.Item = []string{path, path[:3], path[:1]}[r.IntN(3)]
 		}
-		switch action := r.IntN(11); {
+		switch action := r.IntN(13); {
 		case action < 4 || len(files) == 0:
 			l.record(f)
 		case action == 4:
@@ -916,6 +916,8 @@ func (l *library) randomSteps(steps int) {
 			written = slices.Delete(written, at, at+1)
 		case action == 9:
 			l.leave([]string{path[:1], path[:3]}[r.IntN(2)])
+		case action > 10:
+			l.choose(l.anyChoices(r, files)...)
 		default:
 			l.setReadable(int64(1+r.IntN(4)), r.IntN(2) == 0)
 		}
@@ -935,6 +937,7 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 	root, err := l.Folder(ctx, l.collection, "")
 	l.must(err)
 	var files []catalog.File
+	var folders []catalog.Folder
 	items := map[int64]catalog.Totals{}
 	var visit func(folder catalog.Folder) catalog.Totals
 	visit = func(folder catalog.Folder) (sum catalog.Totals) {
@@ -943,8 +946,10 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 			one := catalog.Totals{Files: 1, Bytes: f.Size}
 			if f.NAS != catalog.Present {
 				one = catalog.Totals{Gone: 1}
-			} else if f.TapeStatus(false) == catalog.Waiting {
+			} else if status := f.TapeStatus(false); status == catalog.Waiting {
 				one.WaitingFiles, one.WaitingBytes = 1, f.Size
+			} else if status == catalog.Later {
+				one.LaterFiles, one.LaterBytes = 1, f.Size
 			}
 			sum = plus(sum, one)
 			if f.Item != 0 {
@@ -959,6 +964,7 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 		if folder.Totals != sum {
 			t.Errorf("folder %q has %+v, want %+v", folder.Path, folder.Totals, sum)
 		}
+		folders = append(folders, folder)
 		return sum
 	}
 	sum := visit(root)
@@ -992,17 +998,36 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 		return files
 	}
 	l.checkChanges(files)
-	var withFiles int64
+	inside := map[string]catalog.ItemCounts{} // by folder
 	for id, want := range items {
-		if got, err := l.Item(ctx, id); err != nil || got.Totals != want {
+		got, err := l.Item(ctx, id)
+		if err != nil || got.Totals != want {
 			t.Errorf("item %d has %+v, %v, want %+v", id, got.Totals, err, want)
 		}
-		if want.Files > 0 {
-			withFiles++
+		if want.Files == 0 {
+			continue
+		}
+		for path := got.Path; ; path = path[:max(strings.LastIndexByte(path, '/'), 0)] {
+			counts := inside[path]
+			counts.Items++
+			if want.WaitingFiles > 0 {
+				counts.WaitingItems++
+			}
+			if want.LaterFiles > 0 {
+				counts.LaterItems++
+			}
+			if inside[path] = counts; path == "" {
+				break
+			}
 		}
 	}
-	if got, err := l.Statistics(ctx, l.collection); err != nil || got.Items != withFiles {
-		t.Errorf("%d items, %v, want %d", got.Items, err, withFiles)
+	for _, folder := range folders {
+		if folder.ItemCounts != inside[folder.Path] {
+			t.Errorf("folder %q has %+v, want %+v", folder.Path, folder.ItemCounts, inside[folder.Path])
+		}
+	}
+	if got, err := l.Statistics(ctx, l.collection); err != nil || got.ItemCounts != inside[""] {
+		t.Errorf("the collection has %+v, %v, want %+v", got.ItemCounts, err, inside[""])
 	}
 	// The walks skip folders by their totals, so they prove that those of a tape
 	// are right as well.
@@ -1021,6 +1046,12 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 	if int64(len(waiting)) != sum.WaitingFiles {
 		t.Errorf("%d files wait, want %d", len(waiting), sum.WaitingFiles)
 	}
+	later := catalogtest.All(t, 10, func(p paging.Request) (paging.Page[catalog.File], error) {
+		return l.LaterFiles(ctx, root.ID, p)
+	})
+	if int64(len(later)) != sum.LaterFiles {
+		t.Errorf("%d files are kept for later, want %d", len(later), sum.LaterFiles)
+	}
 	return files
 }
 
@@ -1028,6 +1059,7 @@ func plus(a, b catalog.Totals) catalog.Totals {
 	return catalog.Totals{
 		Files: a.Files + b.Files, Bytes: a.Bytes + b.Bytes,
 		WaitingFiles: a.WaitingFiles + b.WaitingFiles, WaitingBytes: a.WaitingBytes + b.WaitingBytes,
+		LaterFiles: a.LaterFiles + b.LaterFiles, LaterBytes: a.LaterBytes + b.LaterBytes,
 		Gone: a.Gone + b.Gone,
 	}
 }

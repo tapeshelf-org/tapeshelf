@@ -89,22 +89,23 @@ func (r *region) problem(shown string, d Deletion) Problem {
 	}
 }
 
-// deletion sums up files of a region, in the order of their ids.
+// deletion sums up files of a region, in the order of their ids. Files that are kept for
+// later are on no tape like the others, and they would be lost as well.
 func (r *run) deletion(ctx context.Context, region *region, ids []int64) (d Deletion, err error) {
 	hash := sha256.New()
 	fmt.Fprintf(hash, "%q %q\n", region.at(), region.place.Identity)
 	for part := range slices.Chunk(ids, pageSize) {
-		files, err := r.Catalog.Waiting(ctx, part)
+		files, err := r.Catalog.Unsaved(ctx, part)
 		if err != nil {
 			return d, err
 		}
 		for _, f := range files {
 			one := catalog.Amount{Files: 1, Bytes: f.Size}
 			d.Add(one)
-			if f.Waiting {
+			if f.Unsaved {
 				d.NotOnTape.Add(one)
 			}
-			fmt.Fprintln(hash, f.ID, f.Size, f.ModTime().UnixNano(), f.Content, f.Waiting)
+			fmt.Fprintln(hash, f.ID, f.Size, f.ModTime().UnixNano(), f.Content, f.Unsaved)
 		}
 	}
 	d.Version = hex.EncodeToString(hash.Sum(nil)[:16])

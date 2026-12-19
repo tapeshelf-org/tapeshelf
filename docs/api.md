@@ -134,7 +134,7 @@ type Collection struct {
     Archive  *ArchiveSettings  // archive and photos
     Snapshot *SnapshotSettings // snapshot only
     Photos   *PhotoSettings    // photos only
-    Stats    CollectionStats   // on_tape_bytes, waiting_bytes, items, files, volumes
+    Stats    CollectionStats   // on_tape_bytes, waiting_bytes, later_items, later_bytes, items, files, volumes
     Volumes  []Volume
     TooLarge *[]TooLargeItem   // {path, size_bytes, room_bytes}; only in GET /collections/{id}
 }
@@ -145,7 +145,7 @@ type ArchiveSettings struct {
     StartVolumeAtBytes int64 // 0 = any amount
     KeepOpenAboveBytes int64
     FillGaps           bool
-    NewItems           string // "now" | "later": what a new item is until the user chooses. Planned, tapeshelf-kys.15
+    NewItems           string // "now" | "later": what a new item is until the user chooses
 }
 type SnapshotSettings struct {
     EveryMonths int    // 1 | 3 | 6
@@ -194,12 +194,22 @@ type Exposure struct {
 }
 
 type Item struct { ID int; Collection, Path string; SizeBytes int64; Files int; Volume *int; Status string }
-// Planned, tapeshelf-kys.15: Item gets Choice "now" | "later", WaitingBytes and ChangedAt; the status of an item
-// and the TapeStatus of a file get "later"; CollectionStats and CollectionChanges get later_items and later_bytes.
+type ItemEntry struct { // of the list of items; one of them is null
+    Folder *struct { Path string; SizeBytes int64; Files, Items int; Now, Later ItemAmount }
+    Item   *ItemToChoose
+}
+type ItemAmount struct { Items int; Bytes int64 } // of what no tape has
+type ItemToChoose struct { // an Item with its choice
+    ID int; Collection, Path string; SizeBytes int64; Files int; Status string
+    Choice *string // "now" | "later"; null if everything is on tape
+    WaitingBytes, LaterBytes int64 // what no tape has; one of them is 0
+    ChangedAt time.Time // the newest time of a file in it
+}
 type Choice struct { // the result of a choice, saved or not
-    Now, Later    struct{ Items int; Bytes int64 } // of what no tape has; Now is what waits
+    Version       int    // of the collection, for the next choice
+    Now, Later    ItemAmount // Now is what waits
     WasNowBytes   int64  // before this request
-    TapesNeeded   int
+    TapesNeeded   *int   // null without a drive that writes
     Jobs          []int  // queued jobs that follow the choice
     RemovedJobs   []int  // queued jobs that have nothing left to write
 }
@@ -207,7 +217,7 @@ type File struct {
     ID int; Collection string; ItemID int; Path string
     SizeBytes int64; ModifiedAt time.Time; SHA256 string
     NASStatus  string // "present" | "deleted" | "moved" | "left": its folder was taken out of the collection
-    TapeStatus string // "on_tape" | "queued" | "waiting" | "only_copy" | "lost"
+    TapeStatus string // "on_tape" | "queued" | "waiting" | "later" | "only_copy" | "lost"
     Versions []FileVersion
     Meta *FileMeta // owner, mode, mime, xattrs, taken_at, camera, duration_seconds, gps
 }
@@ -396,6 +406,7 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 - **`since`** is when a tape of the collection was written the last time, or `null`. `moved` and `deleted` count from there.
 - **What waits for a job** is in `volumes`: a copy with the state `queued` has the number that its tape gets. A copy 2 that is `planned` is missing, and nobody makes it yet. Which job writes is in `GET /jobs`.
 - **`not_in_collection.folders`** has the topmost folders, at most 100, the largest first. One with `whole: false` is above a folder of a collection or one that is left out, and has only the rest. `files` and `bytes` are `null` for a mount that no scan has listed; `POST /scan` with `include_cloud` does it.
+- **`later_items` and `later_bytes`** of a collection are what is kept for later. They are not among `new_or_changed`, neither of the collection nor of everything, and the list of files does not have them. `GET /collections/{id}/items?show=later` does.
 - **The list of files** has new and changed files first, by collection and folder, then moved ones, then deleted ones, the newest scan first. `path` is a folder with everything below; a part of a name is for `GET /search`. A cursor is for the same `change` and `path`.
 - **`tape_state`** is the first of these that fits: `saved` (as many copies as the collection wants), `copies_missing` (at least one), `unverified` (written but not read back completely), `older_version` (only an earlier version is on a tape), `lost` (only on tapes that do not count any more), `never`.
 
@@ -422,13 +433,13 @@ What `docs/product.md`, "Collections", does not say:
 - **The id** is made from the first name: "Zdjęcia 2010–2021" becomes `zdjecia-2010-2021`. Letters of other scripts than Latin are left out, and without any usable letter it is `collection`. If the id is taken or is a word that the URLs need, such as `preview`, it gets a number: `games-2`.
 - **`color`** is a name, not a hex value. Without it, a new collection gets a colour that no other one has, as long as there is one. Any other name is `bad_request`.
 - **PATCH** changes the fields of a settings block one by one. A block of another kind is refused with `bad_request`. The answer has the same `version` if nothing has changed. Folders do not change the version, and `folders` is not a field of this request.
-- **Kind.** `409 kind_immutable` as soon as the collection has a tape, also one that is empty, lost or destroyed. `409 conflict` while a job of the collection has not ended. The new kind gets its defaults, and the settings that it does not have are lost.
+- **Kind.** `409 kind_immutable` as soon as the collection has a tape, also one that is empty, lost or destroyed. `409 conflict` while a job of the collection has not ended. The new kind gets its defaults, and the settings that it does not have are lost. For a snapshot, the choice of the items is lost too.
 - **Stop** sets the state `stopped`. The jobs of the collection stay: one that writes comes to its end. `PATCH` with `"state": "active"` goes on.
 - **Delete** is refused with `409 conflict` when the collection has a tape, as for the kind, and while a job of the collection has not ended.
 - **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in `docs/product.md`. `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files.
 - **`copy_places`** has the places of copy 2 and copy 3, in this order, whatever `copies` says. `""` is a copy without a place, and what is left out at the end has none. An unknown place is `bad_request`. `next_at` is not there yet and is `null`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
 
-- **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes` and `tapes_needed`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` follows the rules of "Filling tapes" in `docs/product.md` for everything that waits, whether enough waits or not, and counts only new tapes. With `estimated` it goes by size. `too_large_items` are the items that fit on no tape.
+- **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes`, `later_bytes` and `tapes_needed`. `later_bytes` is what is kept for later; files that would be new in the collection follow `archive.new_items`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` follows the rules of "Filling tapes" in `docs/product.md` for everything that waits, whether enough waits or not, and counts only new tapes. With `estimated` it goes by size. `too_large_items` are the items that fit on no tape.
 - **Volumes** are those that a job has begun or is going to write. `GET /collections/{id}` and `GET /collections/{id}/volumes` also have those that are only planned for what waits, without a job. Their state is `planned`, `capacity_bytes` is that of a tape that the drives write, and the copies are `planned`. `planned_bytes` is what a volume gets, also an open one, and `missing_bytes` is how much more has to wait before that happens by itself: "needs 37 GB more". `too_large` lists the first 100 items that fit on no tape. `GET /collections`, the answers to a change and the event `collection.updated` make no plan, because it goes through all items that wait: there `planned_bytes`, `missing_bytes` and `too_large` are `null`. A plan is made for each answer and stored nowhere. Nothing is planned without a drive that writes, for a collection that is stopped or for later, and for snapshots.
 - `stats.volumes` counts only those that have a tape. `used_bytes` and `capacity_bytes` are those of the first copy that counts. A copy is `queued` as soon as a job has a number for its tape, also while the tape that it replaces is lost; `GET /tapes/{id}` still says so. The tape of a `lost` copy is lost, damaged or destroyed.
 
@@ -450,17 +461,20 @@ What `docs/product.md`, "Collections", does not say:
 | GET `/collections/{id}/files?path=&status=&cursor=` | files and items in a folder | page of `File` | R | CollectionFiles · filters, Show next 50 |
 | GET `/tapes/{id}/files?path=&order=folder\|written&cursor=` | contents of one tape | page of `File` | R | TapeFiles |
 | GET `/files/{id}`, GET `/items/{id}` | versions and locations | `File`, `Item` | R | row detail |
-| GET `/collections/{id}/items?path=&show=waiting\|later\|on_tape\|all&q=&cursor=` | the items in a folder, and the folders above items, with their choice | page of `Item` | R | ChooseItems · list, Show, Filter |
-| POST `/collections/{id}/choice` | keep items for later, or tick them | `{version, changes, dry_run}` → `Choice` | M | ChooseItems · Save, With this choice |
+| GET `/collections/{id}/items?path=&show=not_on_tape\|waiting\|later\|on_tape\|all&q=&cursor=` | the items in a folder, and the folders above items, with their choice | page of `ItemEntry` | R | ChooseItems · list, Show, Filter |
+| POST `/collections/{id}/choice` | keep items for later, or tick them | `{version, changes}` → `Choice`; `?dry_run=true` | M | ChooseItems · Save, With this choice |
 | GET `/search?q=&collection=&include_deleted=&cursor=` | catalog search | page of `File` | R | Restore · Search; Home · Find |
 
-Choosing items is planned and not built (tapeshelf-kys.15). `docs/product.md`, "Choosing what goes on tape", has the rules. What it does not say:
+**Choosing items.** `docs/product.md`, "Choosing what goes on tape", has the rules. What it does not say:
 
-- **`changes`** is a list of `{item, choice}`, `{path, choice}` for everything in a folder, and `{all: true, choice}`, with `choice` being `now` or `later`. They apply in their order, so "everything later, then this folder" is two entries. `q` with `path` limits an entry to the names that the filter of the page shows. At most 1,000 entries.
-- **`dry_run`** changes nothing and returns what the choice would give. The page uses it for "With this choice".
-- **`version`** is that of the collection, which every saved choice raises. With an old one the answer is `409 conflict`, so that two open pages do not overwrite each other. A choice for a Snapshot collection is `bad_request`.
-- **`archive.new_items`** of `PATCH /collections/{id}` sets what new items are. `POST /collections` takes it too; with `later`, every item of the new collection starts as later.
-- **The list** has the folders above the items first, each with the amounts that are ticked and later below it, then the items, the newest change first. An item that is completely on tape is in `show=on_tape` and `all` only.
+- **The list** is for one folder: first the folders that have items inside, by name, each with the sums of everything below (`now` waits for a tape, `later` is kept back), then the items directly in it, the newest `changed_at` first. An entry is `{folder, item}`, and one of the two is `null`. Without `path` it has the folders of the collection, whatever `show` is. With `q` it has no folders, but all items in the folder and below whose own name contains the text.
+- **`show`** is `not_on_tape` without a value: every item with something to choose. `waiting` and `later` are the two parts of it. An item that is completely on tape is in `on_tape` and `all` only, and its `choice` is `null`.
+- **`changes`** is a list of `{item, choice}`, `{path, choice}` for everything in a folder, and `{all: true, choice}`, with `choice` being `now` or `later`. They apply in their order, so "everything later, then this folder" is two entries. `q` with `path` or `all` limits an entry to the names that the filter of the page shows. At most 1,000 entries. Either all of them are stored or none.
+- **`?dry_run=true`** stores nothing and returns what the choice would give. The page uses it for "With this choice".
+- **`version`** is that of the collection, which every saved choice raises if it changes something. With an old one the answer is `409 conflict`, also to a dry run, so that two open pages do not overwrite each other. A scan does not raise it. An item that a scan finds in the meantime is no conflict: an entry for its folder or for everything is for it too. If an item of the list is gone or has become another one, the answer is `409 conflict` with its number in `details.item`. A choice for a Snapshot collection is `bad_request`.
+- **`tapes_needed`** goes by the size of `now` alone, less the free space of the open volumes. It does not matter whether enough waits to begin a volume; `GET /collections/{id}/volumes` says that. Without a drive that writes it is `null`.
+- **`jobs`** are the jobs in the queue that follow the choice, and `removed_jobs` those that had nothing left to write and have left the queue.
+- **`archive.new_items`** of `PATCH /collections/{id}` sets what new items are, and does not change those that are there. `POST /collections` takes it too; with `later`, every item of the new collection starts as later.
 
 ### Photos and previews
 
@@ -665,8 +679,8 @@ A request with a token is always let in, so a script can change everything. If n
   "folders": [{"id": 4, "path": "/storage/games/retro", "size_bytes": 2100000000000, "mount_kind": "network"}],
   "copies": 1, "copy_places": [], "label_name": "Retro Games", "color": "magenta",
   "archive": {"item_depth": 2, "pack_below_bytes": 1048576, "pack_max_bytes": 1073741824,
-              "start_volume_at_bytes": 200000000000, "keep_open_above_bytes": 50000000000, "fill_gaps": true},
-  "stats": {"on_tape_bytes": 1470000000000, "waiting_bytes": 630000000000, "items": 2046, "files": 412906, "volumes": 1},
+              "start_volume_at_bytes": 200000000000, "keep_open_above_bytes": 50000000000, "fill_gaps": true, "new_items": "now"},
+  "stats": {"on_tape_bytes": 1470000000000, "waiting_bytes": 630000000000, "later_items": 0, "later_bytes": 0, "items": 2046, "files": 412906, "volumes": 1},
   "volumes": [
     {"collection": "retro-games", "number": 1, "state": "closed", "used_bytes": 1470000000000,
      "planned_bytes": 0, "missing_bytes": 0,

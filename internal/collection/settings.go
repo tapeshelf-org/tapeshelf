@@ -46,7 +46,16 @@ type ArchiveSettings struct {
 	// KeepOpenAbove is the free space with which a volume stays open.
 	KeepOpenAbove int64 `json:"keep_open_above_bytes"`
 	FillGaps      bool  `json:"fill_gaps"`
+	// NewItems is what happens to an item that a scan finds: ItemsNow or ItemsLater.
+	NewItems string `json:"new_items"`
 }
+
+const (
+	// ItemsNow means that new items go on tape by themselves.
+	ItemsNow = "now"
+	// ItemsLater means that they wait until the user ticks them.
+	ItemsLater = "later"
+)
 
 // SnapshotSettings say when and how a snapshot is taken.
 type SnapshotSettings struct {
@@ -72,6 +81,7 @@ type (
 		StartVolumeAt *int64
 		KeepOpenAbove *int64
 		FillGaps      *bool
+		NewItems      *string
 	}
 	SnapshotChanges struct {
 		EveryMonths *int
@@ -103,6 +113,7 @@ func defaults(kind Kind) Settings {
 	}
 	s := Settings{Archive: &ArchiveSettings{
 		ItemDepth: 1, PackBelow: mib, PackMax: 1024 * mib, StartVolumeAt: 50 * gb, KeepOpenAbove: 50 * gb, FillGaps: true,
+		NewItems: ItemsNow,
 	}}
 	if kind == Photos {
 		s.Photos = &PhotoSettings{PreviewPx: 256, KeepLocal: "all"}
@@ -161,6 +172,7 @@ func (s *Settings) apply(kind Kind, set Changes) error {
 		replace(&to.StartVolumeAt, from.StartVolumeAt)
 		replace(&to.KeepOpenAbove, from.KeepOpenAbove)
 		replace(&to.FillGaps, from.FillGaps)
+		replace(&to.NewItems, from.NewItems)
 		if err := to.check(); err != nil {
 			return err
 		}
@@ -206,8 +218,15 @@ func (s ArchiveSettings) check() error {
 			return err
 		}
 	}
+	if s.NewItems != ItemsNow && s.NewItems != ItemsLater {
+		return fault.Invalid("archive.new_items", "must be now or later.")
+	}
 	return nil
 }
+
+// newItemsLater says whether a new item is kept for later. A snapshot has the state of
+// everything.
+func (s Settings) newItemsLater() bool { return s.Archive != nil && s.Archive.NewItems == ItemsLater }
 
 func (s SnapshotSettings) check() error {
 	switch {

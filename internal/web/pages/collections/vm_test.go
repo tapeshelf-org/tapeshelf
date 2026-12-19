@@ -296,7 +296,11 @@ func TestFieldsKeepTheSettings(t *testing.T) {
 		set := changes(v, kind)
 		got := collection.Settings{}
 		if a := set.Archive; a != nil {
-			got.Archive = &collection.ArchiveSettings{ItemDepth: *a.ItemDepth, PackBelow: *a.PackBelow, PackMax: *a.PackMax, StartVolumeAt: *a.StartVolumeAt, KeepOpenAbove: *a.KeepOpenAbove, FillGaps: *a.FillGaps}
+			got.Archive = &collection.ArchiveSettings{ItemDepth: *a.ItemDepth, PackBelow: *a.PackBelow, PackMax: *a.PackMax, StartVolumeAt: *a.StartVolumeAt, KeepOpenAbove: *a.KeepOpenAbove, FillGaps: *a.FillGaps, NewItems: s.Archive.NewItems}
+			// The form does not have this one yet, so it must not say anything about it.
+			if a.NewItems != nil {
+				t.Errorf("the form sets new items to %s", *a.NewItems)
+			}
 		}
 		if n := set.Snapshot; n != nil {
 			got.Snapshot = &collection.SnapshotSettings{EveryMonths: *n.EveryMonths, Mode: *n.Mode, PreCommand: *n.PreCommand}

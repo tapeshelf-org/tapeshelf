@@ -153,7 +153,9 @@ func (l *library) write(id, folder string) (entry int64) {
 }
 
 // job adds an unfinished job for a collection.
-func (l *library) job(id string, started bool) (end func()) {
+func (l *library) job(id string, started bool) (end func()) { return l.addJob(id, "archive", started) }
+
+func (l *library) addJob(id, kind string, started bool) (end func()) {
 	l.t.Helper()
 	ctx := l.t.Context()
 	var number int64
@@ -162,7 +164,7 @@ func (l *library) job(id string, started bool) (end func()) {
 		update.State, update.StartedAt = "running", new(catalogtest.Now.Unix())
 	}
 	l.must(l.store.WriteTx(ctx, func(q *gen.Queries) (err error) {
-		number, err = q.AddJob(ctx, gen.AddJobParams{Kind: "archive", Title: "Archive", Collection: id, Tapes: "[]", Params: "{}", State: "queued", Access: "write"})
+		number, err = q.AddJob(ctx, gen.AddJobParams{Kind: kind, Title: "Archive", Collection: id, Tapes: "[]", Params: "{}", State: "queued", Access: "write"})
 		update.ID = number
 		return errors.Join(err, q.UpdateJob(ctx, update))
 	}))
@@ -191,7 +193,7 @@ func TestCreateWithDefaults(t *testing.T) {
 	if time.Since(c.CreatedAt) > time.Minute {
 		t.Errorf("created at %v", c.CreatedAt)
 	}
-	want := collection.ArchiveSettings{ItemDepth: 1, PackBelow: 1 << 20, PackMax: 1 << 30, StartVolumeAt: 50e9, KeepOpenAbove: 50e9, FillGaps: true}
+	want := collection.ArchiveSettings{ItemDepth: 1, PackBelow: 1 << 20, PackMax: 1 << 30, StartVolumeAt: 50e9, KeepOpenAbove: 50e9, FillGaps: true, NewItems: collection.ItemsNow}
 	if *c.Settings.Archive != want || c.Settings.Snapshot != nil || c.Settings.Photos != nil {
 		t.Errorf("settings %+v", c.Settings)
 	}

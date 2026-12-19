@@ -151,10 +151,9 @@ func watch(ctx context.Context, st *store.Store) (stop func() time.Duration) {
 	done.Go(func() {
 		for ctx.Err() == nil {
 			began := time.Now()
-			err := st.WriteTx(ctx, func(q *gen.Queries) error { return catalog.In(ctx, q).Leave(nil) })
-			if err == nil {
-				longest = max(longest, time.Since(began))
-			}
+			// When it is stopped, the write may still wait. That counts as well.
+			_ = st.WriteTx(ctx, func(q *gen.Queries) error { return catalog.In(ctx, q).Leave(nil) })
+			longest = max(longest, time.Since(began))
 			time.Sleep(time.Millisecond)
 		}
 	})

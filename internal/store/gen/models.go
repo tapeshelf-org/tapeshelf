@@ -54,6 +54,11 @@ type Dir struct {
 	WaitingFiles int64
 	WaitingBytes int64
 	GoneFiles    int64
+	LaterFiles   int64
+	LaterBytes   int64
+	Items        int64
+	WaitingItems int64
+	LaterItems   int64
 }
 
 type DirTape struct {
@@ -141,10 +146,19 @@ type Item struct {
 	Name         string
 	Files        int64
 	Bytes        int64
-	WaitingFiles int64
-	WaitingBytes int64
+	UnsavedFiles int64
+	UnsavedBytes int64
 	GoneFiles    int64
 	Written      int64
+	Later        int64
+	MadeBy       *int64
+	FolderID     int64
+	Changed      int64
+	State        int64
+	WaitingFiles int64
+	WaitingBytes int64
+	LaterFiles   int64
+	LaterBytes   int64
 }
 
 type Job struct {
@@ -328,9 +342,15 @@ type TotalChange struct {
 	DirID        int64
 	Files        int64
 	Bytes        int64
-	WaitingFiles int64
-	WaitingBytes int64
+	UnsavedFiles int64
+	UnsavedBytes int64
+	LaterFiles   int64
+	LaterBytes   int64
 	GoneFiles    int64
+	Changed      int64
+	Items        int64
+	WaitingItems int64
+	LaterItems   int64
 }
 
 type Trip struct {

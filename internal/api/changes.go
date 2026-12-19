@@ -54,7 +54,9 @@ type CollectionChanges struct {
 	ScannedAt  *time.Time       `json:"scanned_at"`
 	Since      *time.Time       `json:"since"`
 	ChangeAmounts
-	Volumes []Volume `json:"volumes"`
+	LaterItems int64    `json:"later_items"` // that the user keeps for later
+	LaterBytes int64    `json:"later_bytes"`
+	Volumes    []Volume `json:"volumes"`
 }
 
 // ChangedFile is a file in the list of changes in JSON.
@@ -100,7 +102,7 @@ func toCollectionChanges(c collection.CollectionChanges) CollectionChanges {
 	of := c.Collection
 	return CollectionChanges{
 		Collection: of.ID, Name: of.Name, Kind: of.Kind, State: of.State, Copies: of.Copies, ScannedAt: utc(c.ScannedAt), Since: utc(c.Since),
-		ChangeAmounts: toChangeAmounts(c.Amounts), Volumes: each(of.Volumes, toVolume),
+		ChangeAmounts: toChangeAmounts(c.Amounts), LaterItems: c.Later.Items, LaterBytes: c.Later.Bytes, Volumes: each(of.Volumes, toVolume),
 	}
 }
 

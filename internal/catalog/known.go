@@ -26,9 +26,9 @@ type Known struct {
 	Content    int64 // 0 while nobody has read the file
 	// ChangedBy is the scan that found the file new, changed or back.
 	ChangedBy int64
-	// Waiting means that no readable tape has the content, as in Totals.WaitingFiles.
-	// Only the method Waiting says it.
-	Waiting bool
+	// Unsaved means that no readable tape has the content, also if the item of the file is
+	// kept for later. Only the method Unsaved says it.
+	Unsaved bool
 
 	mtime int64
 }
@@ -96,16 +96,16 @@ func (c *Catalog) KnownByID(ctx context.Context, ids []int64) ([]Known, error) {
 	})
 }
 
-// Waiting returns those of some files that the catalog has as present, and says which
+// Unsaved returns those of some files that the catalog has as present, and says which
 // of them no readable tape has. They come without their paths, in the order of ids.
-func (c *Catalog) Waiting(ctx context.Context, ids []int64) ([]Known, error) {
-	rows, err := c.store.Read().ListFilesWaiting(ctx, ids)
+func (c *Catalog) Unsaved(ctx context.Context, ids []int64) ([]Known, error) {
+	rows, err := c.store.Read().ListFilesUnsaved(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	files := make([]Known, len(rows))
 	for i, r := range rows {
-		files[i] = Known{ID: r.ID, Folder: r.DirID, Present: true, Size: r.Size, Content: value(r.ContentID), Waiting: r.Waiting != 0, mtime: r.Mtime}
+		files[i] = Known{ID: r.ID, Folder: r.DirID, Present: true, Size: r.Size, Content: value(r.ContentID), Unsaved: r.Unsaved != 0, mtime: r.Mtime}
 	}
 	slices.SortFunc(files, func(a, b Known) int { return cmp.Compare(a.ID, b.ID) })
 	return files, nil

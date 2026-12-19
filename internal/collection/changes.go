@@ -32,7 +32,8 @@ type NASChanges struct {
 
 // Amounts are the sums of changes.
 type Amounts struct {
-	// NewOrChanged are the files on the NAS that no tape has as they are now.
+	// NewOrChanged are the files on the NAS that no tape has as they are now, without those
+	// that the user keeps for later.
 	NewOrChanged catalog.Amount
 	// Items are those that NewOrChanged belong to.
 	Items int64
@@ -51,6 +52,8 @@ type CollectionChanges struct {
 	// that counts, and then everything does.
 	Since *time.Time
 	Amounts
+	// Later is what the user keeps for later. It is not among NewOrChanged.
+	Later catalog.ItemAmount
 }
 
 // Unassigned are the folders that belong to nobody.
@@ -133,9 +136,8 @@ func (s *state) changes(all []CollectionChanges) error {
 			return err
 		}
 		one.NewOrChanged = catalog.Amount{Files: row.Statistics.WaitingFiles, Bytes: row.Statistics.WaitingBytes}
-		if one.Items, err = s.tx.WaitingItems(row.ID); err != nil {
-			return err
-		}
+		one.Items = row.Statistics.WaitingItems
+		one.Later = catalog.ItemAmount{Items: row.Statistics.LaterItems, Bytes: row.Statistics.LaterBytes}
 		if one.GoneTotals, err = s.tx.GoneSince(row.ID, since); err != nil {
 			return err
 		}

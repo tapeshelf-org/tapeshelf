@@ -32,9 +32,10 @@ type Preview struct {
 	Folders []PreviewFolder
 	// The numbers are nil if they are not known for one of the folders.
 	Files, Bytes *int64
-	// Waiting are the bytes that no tape has yet.
-	Waiting *int64
-	Items   *int64
+	// Waiting are the bytes that no tape has yet, without those of items that are kept for
+	// Later. An item that is not there yet is as the settings say.
+	Waiting, Later *int64
+	Items          *int64
 	// Marked are those of the items that a marker makes.
 	Marked      *int64
 	LargestItem *int64 // bytes
@@ -133,7 +134,7 @@ func (c *Collections) Preview(ctx context.Context, request PreviewRequest) (*Pre
 		}
 	}
 
-	p := previewer{Collections: c, now: now, then: then, mine: row.ID, tally: newTally(settings.Items()), stats: stats}
+	p := previewer{Collections: c, now: now, then: then, mine: row.ID, tally: newTally(settings.Items(), settings.newItemsLater()), stats: stats}
 	for _, source := range then.sources {
 		if source.Collection == row.ID {
 			if err := p.folder(ctx, source); err != nil {
@@ -141,6 +142,7 @@ func (c *Collections) Preview(ctx context.Context, request PreviewRequest) (*Pre
 			}
 		}
 	}
+	p.tally.finish()
 	result := p.result()
 	if in.Capacity > 0 && result.Waiting != nil {
 		if result.Exact() {
@@ -246,7 +248,8 @@ func (p *previewer) files(ctx context.Context, tree int64, source catalog.Source
 			}
 			for _, file := range files {
 				if tree != p.mine {
-					file.Waiting, file.Keeps = true, nil // the tapes are those of the other collection
+					// The tapes and the choice are those of the other collection.
+					file.Unsaved, file.Later, file.Keeps = true, nil, nil
 				}
 				p.tally.add(item, f.path, file)
 			}
@@ -266,7 +269,7 @@ func (p *previewer) result() *Preview {
 	if p.nothing {
 		return result
 	}
-	result.Files, result.Bytes, result.Waiting = &t.files, &t.bytes, &t.waiting
+	result.Files, result.Bytes, result.Waiting, result.Later = &t.files, &t.bytes, &t.waiting, &t.later
 	if !t.noItems {
 		result.Items, result.LargestItem = &t.items, &t.largest
 		if !t.noPacks {
@@ -283,7 +286,9 @@ func (p *previewer) result() *Preview {
 // and 40 for a file that waits.
 type tally struct {
 	rules                  ItemRules
-	files, bytes, waiting  int64
+	newLater               bool // a new item is kept for later
+	files, bytes           int64
+	waiting, later         int64
 	items, marked, largest int64
 	packed, packs          int64
 	folders                map[int64]*itemTally // by number of the folder
@@ -300,9 +305,27 @@ type itemTally struct {
 	// its packs.
 	waits   int
 	waiting packer
+	// held and ticked say what the choice of the items is in which its files are now.
+	held, ticked bool
 }
 
-func newTally(rules ItemRules) *tally { return &tally{rules: rules, folders: map[int64]*itemTally{}} }
+func newTally(rules ItemRules, newLater bool) *tally {
+	return &tally{rules: rules, newLater: newLater, folders: map[int64]*itemTally{}}
+}
+
+// finish takes out what is kept for later. Only with all files of an item it is known
+// whether one of the items is that it is made of.
+func (t *tally) finish() {
+	drop := map[int64]bool{}
+	for _, in := range t.folders {
+		if in.waits >= 0 && (in.held || !in.ticked && t.newLater) {
+			one := t.waits[in.waits]
+			drop[one.ID] = true
+			t.waiting, t.later = t.waiting-one.Bytes, t.later+one.Bytes
+		}
+	}
+	t.waits = slices.DeleteFunc(t.waits, func(i plan.Item) bool { return drop[i.ID] })
+}
 
 // add counts a file. item is the folder to whose item the file belongs if no tape has its
 // item, or 0 if it is one of its own. The files must come in the order of folders.
@@ -314,9 +337,6 @@ func (t *tally) add(item int64, folder string, f catalog.PreviewFile) {
 	}
 	t.files++
 	t.bytes += f.Size
-	if f.Waiting {
-		t.waiting += f.Size
-	}
 	path := join(folder, f.Name)
 	packed := t.rules.packs(item == 0, path, f.Size)
 	if packed {
@@ -328,7 +348,12 @@ func (t *tally) add(item int64, folder string, f catalog.PreviewFile) {
 		if packed {
 			t.packs++
 		}
-		if f.Waiting {
+		switch {
+		case !f.Unsaved:
+		case f.Later == nil && t.newLater || f.Later != nil && *f.Later:
+			t.later += f.Size
+		default:
+			t.waiting += f.Size
 			one := plan.Item{ID: int64(len(t.waits)), Bytes: f.Size, Files: 1, Entries: 1, Single: !packed}
 			if packed {
 				one.Extra = pack.EntrySize(path, f.Size) - f.Size + pack.EndSize
@@ -348,9 +373,13 @@ func (t *tally) add(item int64, folder string, f catalog.PreviewFile) {
 	if packed && in.packs.add(path, f.Size) {
 		t.packs++
 	}
-	if !f.Waiting {
+	if f.Later != nil {
+		in.held, in.ticked = in.held || *f.Later, in.ticked || !*f.Later
+	}
+	if !f.Unsaved {
 		return
 	}
+	t.waiting += f.Size // until finish
 	if in.waits < 0 {
 		in.waits = len(t.waits)
 		t.waits = append(t.waits, plan.Item{ID: int64(len(t.waits))})
@@ -408,7 +437,11 @@ func (t *tally) addTotals(source catalog.Source, then Layout, stats []catalog.Fo
 		}
 		t.files += s.Files
 		t.bytes += s.Bytes
-		t.waiting += s.Bytes
+		if t.newLater {
+			t.later += s.Bytes
+		} else {
+			t.waiting += s.Bytes
+		}
 		depth := levels(path) - levels(source.Path)
 		if depth < t.rules.Depth {
 			if levels(path) == catalog.StatsDepth {

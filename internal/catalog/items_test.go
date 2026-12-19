@@ -36,7 +36,7 @@ func TestMisplacedFiles(t *testing.T) {
 	if again := misplaced("g/b", 0); len(b) != 2 || len(again) != 0 {
 		t.Errorf("misplaced are %+v, and after one was written %+v", b, again)
 	}
-	l.change(func(tx catalog.Tx) error { return tx.PutIntoItems(l.collection, append(append(a, b...), c...)) })
+	l.change(func(tx catalog.Tx) error { return tx.PutIntoItems(l.collection, append(append(a, b...), c...), false) })
 	if l.at("g/b/1").Item != written || l.at("g/b/2").Item != written {
 		t.Error("files of an item on tape have another item")
 	}

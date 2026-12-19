@@ -1,6 +1,3 @@
--- name: CountWaitingItems :one
-SELECT count(*) FROM items WHERE collection_id = ? AND waiting_files > 0;
-
 -- The last scan that had ended before a time. One that ends in the same second does
 -- not count, because it can have ended later.
 -- name: GetLastScanBefore :one

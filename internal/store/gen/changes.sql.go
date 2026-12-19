@@ -10,17 +10,6 @@ import (
 	"strings"
 )
 
-const countWaitingItems = `-- name: CountWaitingItems :one
-SELECT count(*) FROM items WHERE collection_id = ? AND waiting_files > 0
-`
-
-func (q *Queries) CountWaitingItems(ctx context.Context, collectionID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countWaitingItems, collectionID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const getLastScanBefore = `-- name: GetLastScanBefore :one
 SELECT id FROM scans WHERE finished_at < ? ORDER BY id DESC LIMIT 1
 `

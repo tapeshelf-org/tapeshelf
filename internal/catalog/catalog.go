@@ -86,18 +86,27 @@ func toSource(r gen.ListFoldersRow) Source {
 type Totals struct {
 	Files int64 // on the NAS
 	Bytes int64
-	// Waiting are those of them that no readable tape has. A content that several
-	// files have counts once for each, because it may not be known yet that it is
-	// the same.
+	// Waiting are those of them that no readable tape has, without those of an item that is
+	// kept for Later. A content that several files have counts once for each, because it may
+	// not be known yet that it is the same.
 	WaitingFiles int64
 	WaitingBytes int64
+	LaterFiles   int64
+	LaterBytes   int64
 	Gone         int64 // deleted, moved away or Left, and not in Files
+}
+
+// ItemCounts count the items with files on the NAS.
+type ItemCounts struct {
+	Items        int64
+	WaitingItems int64 // with something that waits
+	LaterItems   int64 // with something that is kept for later
 }
 
 // Statistics are the numbers of a collection.
 type Statistics struct {
 	Totals
-	Items int64 // with files on the NAS
+	ItemCounts
 	// OnTapeBytes counts every content once, also if it has several copies or is
 	// gone from the NAS.
 	OnTapeBytes int64
@@ -105,15 +114,29 @@ type Statistics struct {
 
 // Statistics returns the numbers of a collection.
 func (c *Catalog) Statistics(ctx context.Context, collection int64) (Statistics, error) {
-	r, err := c.store.Read().GetCollectionTotals(ctx, collection)
+	return In(ctx, c.store.Read()).Statistics(collection)
+}
+
+// Statistics returns the numbers of a collection, without what the transaction has changed
+// since the last choice was stored.
+func (t Tx) Statistics(collection int64) (Statistics, error) {
+	r, err := t.q.GetCollectionTotals(t.ctx, collection)
 	if err != nil {
 		return Statistics{}, unlessMissing(err, "There is no such collection.")
 	}
-	return Statistics{
-		Totals: Totals{r.Files, r.Bytes, r.WaitingFiles, r.WaitingBytes, r.GoneFiles},
-		Items:  r.Items, OnTapeBytes: r.OnTapeBytes,
-	}, nil
+	return statisticsOf(r.Dir, r.OnTapeBytes), nil
 }
+
+// statisticsOf takes the numbers of a collection from the root of its tree.
+func statisticsOf(root gen.Dir, onTape int64) Statistics {
+	return Statistics{Totals: totalsOf(root), ItemCounts: countsOf(root), OnTapeBytes: onTape}
+}
+
+func totalsOf(r gen.Dir) Totals {
+	return Totals{r.Files, r.Bytes, r.WaitingFiles, r.WaitingBytes, r.LaterFiles, r.LaterBytes, r.GoneFiles}
+}
+
+func countsOf(r gen.Dir) ItemCounts { return ItemCounts{r.Items, r.WaitingItems, r.LaterItems} }
 
 // Overview counts what is in the whole catalog.
 type Overview struct {

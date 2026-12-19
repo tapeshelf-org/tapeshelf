@@ -152,7 +152,16 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListUnreadFiles":         {"files_unread (dir_id>?)"},
 		"CountUnreadFiles":        {"files_unread"},
 		"ListFilesNowWithContent": {"SEARCH a " + byID, "contents_by_sha256 (sha256=?)", "files_by_content (content_id=?)"},
-		"ListFilesWaiting":        {"SEARCH f " + byID, "SEARCH c " + byID},
+		"ListFilesUnsaved":        {"SEARCH f " + byID, "SEARCH c " + byID},
+		"ListItemsByID":           {byID},
+		"ListLaterItems":          {byID},
+		"SetItemMadeBy":           {byID},
+		"ListItemsInFolder":       {"items_in_folder (folder_id=? AND changed<?)"},
+		"ListDirsAboveItems":      {"dirs_by_name (parent_id=? AND name>?)", "(dir_id=? AND name=?)"},
+		"ListDirParents":          {"SEARCH d " + byID, "SEARCH p " + byID},
+		"ListItemsAround":         {"SEARCH d " + byID, "SEARCH p " + byID, "(dir_id=? AND name=?)"},
+		"FindItemInside":          {"dirs_by_name (parent_id=?)", "(dir_id=?)", "files_by_name (dir_id=? AND name=?)"},
+		"SumItemsBelow":           {"dirs_by_name (parent_id=?)", "(dir_id=?)"},
 		"ListLastScans":           {},
 		"SetScanResult":           {byID},
 		"ListScannedMounts":       {},
@@ -184,7 +193,6 @@ func TestCatalogQueryPlans(t *testing.T) {
 			"SEARCH t USING INDEX tape_files_by_pack (pack_id=?)",
 		},
 	}
-	want["CountWaitingItems"] = []string{"items_waiting (collection_id=?)"}
 	want["GetLastScanBefore"] = []string{}
 	want["ListGoneTotals"] = []string{"PRIMARY KEY (collection_id=? AND scan_id>?)"}
 	want["ListGoneFiles"] = []string{"files_gone (scan_id=? AND nas=? AND rowid>?)", "SEARCH d " + byID}
@@ -223,6 +231,20 @@ func TestCatalogQueryPlans(t *testing.T) {
 	}
 	for name := range want {
 		t.Errorf("there is no query %s", name)
+	}
+}
+
+// A choice for a million items is a few statements. They read what they change, the folders
+// above and the folders below, and nothing else.
+func TestChoicePlans(t *testing.T) {
+	s := mustOpen(t, t.TempDir(), nil)
+	if _, err := s.writer.ExecContext(t.Context(), makeMoving); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range slices.Concat([]string{chooseBelow, chooseByID, chooseIdle, itemsBelow}, chooseQueries) {
+		if step := scan(plan(t, s, query)); step != "" {
+			t.Errorf("%s in\n%s", step, query)
+		}
 	}
 }
 

@@ -223,7 +223,7 @@ func TestTallyCountsWhatSplitMakes(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(3, 4))
 	rules := ItemRules{Depth: 1, PackBelow: 10_000, PackMax: 100_000}
-	tally, packed, packs, entries := newTally(rules), 0, 0, 0
+	tally, packed, packs, entries := newTally(rules, false), 0, 0, 0
 	for item := range 20 {
 		var files []ItemFile
 		for i := range 200 {
@@ -236,7 +236,7 @@ func TestTallyCountsWhatSplitMakes(t *testing.T) {
 		slices.SortFunc(files, func(a, b ItemFile) int { return strings.Compare(a.Path, b.Path) })
 		for _, f := range files {
 			_, name, _ := strings.Cut(f.Path, "/")
-			tally.add(int64(item+1), fmt.Sprint(item), catalog.PreviewFile{Name: name, Size: f.Size, Waiting: true})
+			tally.add(int64(item+1), fmt.Sprint(item), catalog.PreviewFile{Name: name, Size: f.Size, Unsaved: true})
 		}
 		made, single := rules.Split(fmt.Sprint(item), files)
 		entries += len(single)
@@ -277,7 +277,7 @@ func TestTheNumbersOfTheMockup(t *testing.T) {
 			markers = append(markers, folder)
 		}
 	}
-	tally, items := newTally(defaults(Archive).Items()), map[string]int64{}
+	tally, items := newTally(defaults(Archive).Items(), false), map[string]int64{}
 	for f := range catalogtest.RetroGames() {
 		item := itemOf("games/retro", f.Path, tally.rules.Depth, markers...)
 		if items[item] == 0 {

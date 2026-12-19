@@ -269,6 +269,51 @@ func TestAnEmptiedFolderThatIsNotOnTape(t *testing.T) {
 	}
 }
 
+// Files that are kept for later are on no tape, so the question stays. It is the same one
+// whatever is chosen, and the choice is still there when the files come back.
+func TestAnEmptiedFolderThatIsKeptForLater(t *testing.T) {
+	test(t, func(r *rig) {
+		r.source("all", "b")
+		r.write("a/x=one", "a/sub/y=three", "b/other=b")
+		r.scan()
+		r.tape = catalogtest.Tape(r.t, r.store, r.slugs["all"])
+		r.archive("a/sub/y")
+		choose := func(later bool) {
+			r.must(r.store.WriteTx(r.t.Context(), func(q *gen.Queries) error {
+				_, err := catalog.In(r.t.Context(), q).Choose(r.slugs["all"], []catalog.Choice{{Later: later, Folder: "a"}})
+				return err
+			}))
+		}
+		choose(true)
+		if got := r.waiting(); got != 1 {
+			t.Errorf("%d files wait, want only b/other", got)
+		}
+		r.remove("a/x", "a/sub")
+		s := r.scan()
+		r.wantProblems(s, "/storage/a empty")
+		r.wantEmptied(s)
+		r.question(s, 2, 1)
+
+		// Nothing that the question is about is another one now.
+		choose(false)
+		choose(true)
+		s = r.confirm(s)
+		r.wantProblems(s)
+		r.wantChanges(s, catalog.Changes{Gone: 2})
+		if got := r.changes(); !strings.Contains(got, "deleted a/x never") {
+			t.Errorf("the changes are %s", got)
+		}
+
+		r.write("a/x=one", "a/sub/y=three")
+		s = r.scan()
+		later, err := r.Catalog.Statistics(r.t.Context(), r.slugs["all"])
+		r.must(err)
+		if s.Result != Complete || later.LaterFiles != 1 || later.WaitingFiles != 1 {
+			t.Errorf("the status is %+v, and the collection has %+v", s, later)
+		}
+	})
+}
+
 // A file that nobody has read has no hash, so no tape can have it as far as anybody
 // knows.
 func TestAnEmptiedFolderThatNobodyHasRead(t *testing.T) {

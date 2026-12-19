@@ -75,6 +75,7 @@ var accepted = exceptions{
 		"DELETE /api/v1/collections/{id}":               noCollections,
 		"DELETE /api/v1/collections/{id}/folders/{fid}": noCollections,
 		"POST /api/v1/collections/{id}/stop":            noCollections,
+		"POST /api/v1/collections/{id}/choice":          "the Choose items screen is not built yet",
 
 		"POST /api/v1/labels/sheet": "it changes nothing, and the page Print labels shows its answer for the choice in its address",
 

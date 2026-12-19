@@ -200,10 +200,10 @@ func TestTotals(t *testing.T) {
 
 // TestCollections has the numbers on the mockup of Collections.
 func TestCollections(t *testing.T) {
-	type numbers struct{ items, files, gigabytes, waiting int64 }
+	type numbers struct{ items, files, gigabytes, waiting, later int64 }
 	want := map[string]numbers{
-		ps5: {214, 19_424, 4_196, 96}, ps4: {340, 352, 2_900, 0}, retro: {2046, 413_125, 2_100, 630},
-		photos: {217, 48_211, 3_024, 74}, family: {6519, 6519, 474, 474}, docs: {0, 22_240, 322, 31},
+		ps5: {214, 19_424, 4_196, 96, 0}, ps4: {341, 352, 2_938, 0, 38}, retro: {2046, 413_125, 2_100, 630, 0},
+		photos: {217, 48_211, 3_024, 74, 0}, family: {6519, 6519, 474, 474, 0}, docs: {0, 22_240, 322, 31, 0},
 	}
 	all, err := Open(Everyday).Collections(t.Context())
 	if err != nil || len(all) != len(want) {
@@ -211,8 +211,21 @@ func TestCollections(t *testing.T) {
 	}
 	for _, c := range all {
 		s := c.Statistics
-		if got := (numbers{s.Items, s.Files, s.Bytes / gb, s.WaitingBytes / gb}); got != want[c.ID] {
+		if got := (numbers{s.Items, s.Files, s.Bytes / gb, s.WaitingBytes / gb, s.LaterBytes / gb}); got != want[c.ID] {
 			t.Errorf("%s: %v, want %v", c.ID, got, want[c.ID])
+		}
+	}
+	for _, s := range Scenarios {
+		c, err := Open(s).Collection(t.Context(), ps4)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items, later := int64(341), int64(1)
+		if s == FreshInstall {
+			items, later = 340, 0
+		}
+		if got := c.Statistics.ItemCounts; got.Items != items || got.LaterItems != later || (c.Settings.Archive.NewItems == collection.ItemsLater) != (later > 0) {
+			t.Errorf("%s: PS4 has %+v and new items are %s", s, got, c.Settings.Archive.NewItems)
 		}
 	}
 	if catalog, err := Open(Everyday).Catalog(t.Context()); err != nil || catalog.Files != 509_871 {

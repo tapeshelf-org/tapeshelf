@@ -41,8 +41,8 @@ type Batch struct {
 	// collection.Owns makes one. A scan takes long, and the user can change the folders
 	// and the settings meanwhile. So with it, RecordScan leaves out what does not belong
 	// there any more, and what has changed in the catalog since the scan looked. Without
-	// it, everything is recorded.
-	Belongs func(Tx) (Belongs, error)
+	// it, everything is recorded. later says whether a new item is kept for later.
+	Belongs func(Tx) (of Belongs, later bool, err error)
 }
 
 // Belongs returns nil for a folder whose files do not belong to the collection, and
@@ -95,12 +95,13 @@ func (c *Catalog) RecordScan(ctx context.Context, batch Batch) (Changes, error) 
 	err := c.store.WriteTx(ctx, func(q *gen.Queries) error {
 		changes = Changes{}
 		s := scanWriter{ctx: ctx, q: q, batch: batch, dirs: map[string]int64{}, items: map[string]int64{}, changes: &changes}
+		s.newItems = newItems{madeBy: s.batch.Scan, from: map[int64]bool{}}
 		belongs := func(string) (func(string) (string, error), error) {
 			return func(string) (string, error) { return "", nil }, nil
 		}
 		if batch.Belongs != nil {
 			var err error
-			if belongs, err = batch.Belongs(In(ctx, q)); err != nil {
+			if belongs, s.newItems.later, err = batch.Belongs(In(ctx, q)); err != nil {
 				return err
 			}
 		}
@@ -125,7 +126,7 @@ func (c *Catalog) RecordScan(ctx context.Context, batch Batch) (Changes, error) 
 				return fmt.Errorf("record that file %d is gone: %w", id, err)
 			}
 		}
-		return nil
+		return s.newItems.inherit(ctx, q)
 	})
 	return changes, err
 }
@@ -137,6 +138,7 @@ type scanWriter struct {
 	dirs    map[string]int64 // by path
 	items   map[string]int64
 	changes *Changes
+	newItems
 }
 
 func (s *scanWriter) found(f Found, itemOf func(string) (string, error)) error {
@@ -160,6 +162,7 @@ func (s *scanWriter) found(f Found, itemOf func(string) (string, error)) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	was := value(current.ItemID)
 	needs := f.Item == "" && (err != nil || current.ItemID == nil)
 	if f.Item == "" && !needs && current.Nas != 0 {
 		// It comes back, and the settings can have changed meanwhile.
@@ -187,12 +190,21 @@ func (s *scanWriter) found(f Found, itemOf func(string) (string, error)) error {
 		})
 	default:
 		id = current.ID
+		if was != 0 && item != 0 && was != item {
+			// Before update, which deletes the item if nothing is left of it.
+			if err := s.comesFrom(s.ctx, s.q, item, was); err != nil {
+				return err
+			}
+		}
 		seen.content, err = s.update(current, seen, item)
 	}
 	if err != nil || f.MovedFrom == 0 {
 		return err
 	}
-	return s.moved(f.MovedFrom, id, seen.content)
+	if item == 0 {
+		item = was
+	}
+	return s.moved(f.MovedFrom, id, seen.content, item)
 }
 
 // update records what was found at a known path and returns the content that the
@@ -236,7 +248,8 @@ func sameVersion(a, b gen.File) bool {
 	return a.N == b.N && a.Size == b.Size && a.Mtime == b.Mtime && value(a.ContentID) == value(b.ContentID)
 }
 
-func (s *scanWriter) moved(from, to, content int64) error {
+// moved records that the content of one file is now in another one, which is in item.
+func (s *scanWriter) moved(from, to, content, item int64) error {
 	old, err := s.q.GetFile(s.ctx, from)
 	if s.batch.Belongs != nil && (errors.Is(err, sql.ErrNoRows) || err == nil && old.File.Nas != 0) {
 		return nil // the collection was changed meanwhile, or a job was faster
@@ -259,6 +272,11 @@ func (s *scanWriter) moved(from, to, content int64) error {
 	}
 	old.File.Nas, old.File.MovedTo, old.File.ScanID = 2, &to, s.batch.Scan
 	s.changes.Moved++
+	if old.File.ItemID != nil && old.CollectionID == s.batch.Collection {
+		if err := s.comesFrom(s.ctx, s.q, item, *old.File.ItemID); err != nil {
+			return err
+		}
+	}
 	return setFile(s.ctx, s.q, old.File)
 }
 
@@ -336,22 +354,12 @@ func (s *scanWriter) item(f Found) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	id, err := itemIn(s.ctx, s.q, s.batch.Collection, dir, name)
+	id, err := s.itemIn(s.ctx, s.q, s.batch.Collection, dir, name)
 	if err != nil {
 		return 0, err
 	}
 	s.items[f.Item] = id
 	return id, nil
-}
-
-// itemIn returns the item that is a directory, or with a name a file in it, and creates
-// it if it is new.
-func itemIn(ctx context.Context, q *gen.Queries, collection, dir int64, name string) (int64, error) {
-	found, err := q.FindItem(ctx, gen.FindItemParams{DirID: dir, Name: name})
-	if errors.Is(err, sql.ErrNoRows) {
-		return q.AddItem(ctx, gen.AddItemParams{CollectionID: collection, DirID: dir, Name: name})
-	}
-	return found.ID, err
 }
 
 // contentID returns the content with a hash and creates it if it is new.

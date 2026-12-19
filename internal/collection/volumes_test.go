@@ -239,13 +239,13 @@ func TestNoPlanForSnapshots(t *testing.T) {
 // The items come in several transactions, and the preview says the same as the plan.
 func TestPlanOfManyItems(t *testing.T) {
 	t.Parallel()
-	const files = 45_000
+	const files = 25_000 // more than Plan reads at once
 	l := newLibrary(t, "g")
 	l.create("Games", collection.Archive, "g")
 	var found []catalog.Found
 	for i := range files {
 		path := fmt.Sprintf("g/%05d", i)
-		found = append(found, catalog.Found{Path: path, Item: path, Size: gb / 10, ModTime: catalogtest.Now})
+		found = append(found, catalog.Found{Path: path, Item: path, Size: 180_000_000, ModTime: catalogtest.Now})
 	}
 	scan, err := l.catalog.StartScan(t.Context(), catalogtest.Now)
 	l.must(err)

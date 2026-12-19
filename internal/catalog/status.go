@@ -29,6 +29,8 @@ const (
 	OnTape  TapeStatus = "on_tape"
 	Queued  TapeStatus = "queued"  // on the NAS only, and a job will write it
 	Waiting TapeStatus = "waiting" // on the NAS only
+	// Later is like Waiting, but the user keeps the item of the file for later.
+	Later TapeStatus = "later"
 	// OnlyCopy means that the content is gone from the NAS and one tape has it.
 	OnlyCopy TapeStatus = "only_copy"
 	// Lost means that the content is neither on the NAS nor on a readable tape.
@@ -46,6 +48,8 @@ type Facts struct {
 	Copies int
 	// Queued is true when a job is going to write the content.
 	Queued bool
+	// Later is true when no job is going to write the content before the user ticks an item.
+	Later bool
 }
 
 // TapeStatus derives the status. The status of the path on the NAS does not
@@ -60,6 +64,8 @@ func (f Facts) TapeStatus() TapeStatus {
 		return Lost
 	case f.Queued:
 		return Queued
+	case f.Later:
+		return Later
 	default:
 		return Waiting
 	}

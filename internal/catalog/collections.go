@@ -55,10 +55,7 @@ func (t Tx) Collections() ([]Collection, error) {
 		all[i] = Collection{
 			ID: c.ID, Slug: c.Slug, Name: c.Name, Kind: c.Kind, State: c.State, LabelName: c.LabelName, Copies: int(c.Copies),
 			Colour: c.Color, Settings: c.Settings, Version: c.Version, CreatedAt: time.Unix(c.CreatedAt, 0), ItemsBehind: c.ItemsBehind,
-			Statistics: Statistics{
-				Totals: Totals{r.Files, r.Bytes, r.WaitingFiles, r.WaitingBytes, r.GoneFiles},
-				Items:  c.Items, OnTapeBytes: c.OnTapeBytes,
-			},
+			Statistics: statisticsOf(r.Dir, c.OnTapeBytes),
 		}
 	}
 	return all, nil

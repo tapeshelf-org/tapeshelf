@@ -242,6 +242,7 @@ func unfinishedJobs(ctx context.Context, q *gen.Queries) ([]*gen.Job, error) {
 // not ended.
 type Unfinished struct {
 	ID      int64
+	Kind    string
 	Started bool // false while it waits for its first run
 }
 
@@ -256,7 +257,7 @@ func OfCollection(ctx context.Context, q *gen.Queries, collection string) ([]Unf
 	var jobs []Unfinished
 	for _, j := range rows {
 		if j.Collection == collection {
-			jobs = append(jobs, Unfinished{ID: j.ID, Started: j.StartedAt != nil})
+			jobs = append(jobs, Unfinished{ID: j.ID, Kind: j.Kind, Started: j.StartedAt != nil})
 		}
 	}
 	return jobs, nil

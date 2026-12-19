@@ -17,9 +17,9 @@ import (
 )
 
 const archiveDefaults = `{"item_depth":1,"pack_below_bytes":1048576,"pack_max_bytes":1073741824,` +
-	`"start_volume_at_bytes":50000000000,"keep_open_above_bytes":50000000000,"fill_gaps":true}`
+	`"start_volume_at_bytes":50000000000,"keep_open_above_bytes":50000000000,"fill_gaps":true,"new_items":"now"}`
 
-const noStats = `"stats":{"on_tape_bytes":0,"waiting_bytes":0,"items":0,"files":0,"volumes":0},"volumes":[],"too_large":null}`
+const noStats = `"stats":{"on_tape_bytes":0,"waiting_bytes":0,"later_items":0,"later_bytes":0,"items":0,"files":0,"volumes":0},"volumes":[],"too_large":null}`
 
 func TestCollections(t *testing.T) {
 	c := newClient(t, app.Versions{})
@@ -161,7 +161,7 @@ func TestCollectionOnTape(t *testing.T) {
 	c.wantError(409, "kind_immutable", "PATCH", one, `{"version":1,"kind":"photos"}`)
 	c.wantError(409, "conflict", "DELETE", one, "")
 	rec := c.call("GET", one, "")
-	if want := `"stats":{"on_tape_bytes":7,"waiting_bytes":0,"items":0,"files":1,"volumes":1},"volumes":[{"collection":"games","number":1,"state":"open","used_bytes":0,"capacity_bytes":0,"planned_bytes":0,"missing_bytes":0,"copies":[{"number":1,"tape":"T001","place":"home","state":"written"}]}],"too_large":[]}`; !strings.Contains(rec.Body.String(), want) {
+	if want := `"stats":{"on_tape_bytes":7,"waiting_bytes":0,"later_items":0,"later_bytes":0,"items":0,"files":1,"volumes":1},"volumes":[{"collection":"games","number":1,"state":"open","used_bytes":0,"capacity_bytes":0,"planned_bytes":0,"missing_bytes":0,"copies":[{"number":1,"tape":"T001","place":"home","state":"written"}]}],"too_large":[]}`; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("%s has not %s", rec.Body, want)
 	}
 }
@@ -206,7 +206,7 @@ func TestCollectionPreview(t *testing.T) {
 		const url = "/api/v1/collections/preview"
 		retro := w.storage + "/games/retro"
 		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Retro","kind":"archive","folders":[{"path":%q}]}`, retro))
-		unknown := fmt.Sprintf(`{"folders":[{"path":%q,"known":"nothing","scanned_at":null}],"estimated":true,"files":null,"bytes":null,"waiting_bytes":null,`+
+		unknown := fmt.Sprintf(`{"folders":[{"path":%q,"known":"nothing","scanned_at":null}],"estimated":true,"files":null,"bytes":null,"waiting_bytes":null,"later_bytes":null,`+
 			`"items":null,"marked_items":null,"largest_item_bytes":null,"packed_files":null,"packs":null,"tapes_needed":null,"tape_generation":"lto5","too_large_items":null}`, retro)
 		w.want(200, unknown, "POST", url, `{"collection":"retro"}`)
 
@@ -220,7 +220,7 @@ func TestCollectionPreview(t *testing.T) {
 		_, err = cat.RecordScan(ctx, batch)
 		w.must(err)
 		w.must(cat.FinishScan(ctx, scan, catalogtest.Now, []int64{1}))
-		known := fmt.Sprintf(`{"folders":[{"path":%q,"known":"files","scanned_at":"2026-12-18T21:05:00Z"}],"estimated":false,"files":6,"bytes":1600000000605,"waiting_bytes":1600000000605,`+
+		known := fmt.Sprintf(`{"folders":[{"path":%q,"known":"files","scanned_at":"2026-12-18T21:05:00Z"}],"estimated":false,"files":6,"bytes":1600000000605,"waiting_bytes":1600000000605,"later_bytes":0,`+
 			`"items":4,"marked_items":1,"largest_item_bytes":1400000000100,"packed_files":4,"packs":3,"tapes_needed":2,"tape_generation":"lto5","too_large_items":0}`, retro)
 		w.want(200, known, "POST", url, `{"collection":"retro"}`)
 		w.want(200, strings.NewReplacer(`"items":4`, `"items":5`, `1400000000100`, `1400000000000`, `"packed_files":4,"packs":3`, `"packed_files":0,"packs":0`).Replace(known),

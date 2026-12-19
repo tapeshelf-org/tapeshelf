@@ -20,6 +20,7 @@ type Folder struct {
 	Path       string // "" for the storage directory, the root of the tree
 	Name       string
 	Totals     // of everything below it
+	ItemCounts // that are the folder or below it
 }
 
 // File is a path in a collection, with its current version.
@@ -37,13 +38,13 @@ type File struct {
 	Version
 	Versions []Version
 
-	contentOnNAS bool
+	contentOnNAS, later bool
 }
 
 // TapeStatus returns the status of the current version. queued says whether a
 // job is going to write it.
 func (f File) TapeStatus(queued bool) TapeStatus {
-	return Facts{OnNAS: f.contentOnNAS, Copies: Copies(f.Size, f.Locations), Queued: queued}.TapeStatus()
+	return Facts{OnNAS: f.contentOnNAS, Copies: Copies(f.Size, f.Locations), Queued: queued, Later: f.later}.TapeStatus()
 }
 
 // Version is one content of a file. The catalog keeps the version before a
@@ -69,7 +70,7 @@ func (c *Catalog) Folder(ctx context.Context, collection int64, path string) (fo
 func toFolder(r gen.Dir, path string) Folder {
 	return Folder{
 		ID: r.ID, Collection: r.CollectionID, Path: path, Name: r.Name,
-		Totals: Totals{r.Files, r.Bytes, r.WaitingFiles, r.WaitingBytes, r.GoneFiles},
+		Totals: totalsOf(r), ItemCounts: countsOf(r),
 	}
 }
 
@@ -177,10 +178,16 @@ func ignoreMissing(err error) error {
 	return err
 }
 
-// WaitingFiles returns the files below a folder that are on the NAS and on no
-// readable tape, in the order of folders.
+// WaitingFiles returns the files below a folder that wait for a tape, as in
+// Totals.WaitingFiles, in the order of folders.
 func (c *Catalog) WaitingFiles(ctx context.Context, folder int64, page paging.Request) (paging.Page[File], error) {
 	return c.walk(ctx, folder, gen.ListFilesParams{Waiting: 1}, page)
+}
+
+// LaterFiles returns the files below a folder that no readable tape has and that are kept
+// for later, in the order of folders.
+func (c *Catalog) LaterFiles(ctx context.Context, folder int64, page paging.Request) (paging.Page[File], error) {
+	return c.walk(ctx, folder, gen.ListFilesParams{Later: 1}, page)
 }
 
 // PresentFiles returns the files below a folder that are on the NAS, in the order
@@ -255,7 +262,7 @@ func nextDir(ctx context.Context, q *gen.Queries, top int64, filter gen.ListFile
 	dir, after := filter.Dir, ""
 	for {
 		next, err := q.NextDir(ctx, gen.NextDirParams{
-			Parent: &dir, After: after, Present: filter.Present, Waiting: filter.Waiting, Tape: filter.Tape,
+			Parent: &dir, After: after, Present: filter.Present, Waiting: filter.Waiting, Later: filter.Later, Tape: filter.Tape,
 		})
 		if !errors.Is(err, sql.ErrNoRows) || dir == top {
 			return next, err
@@ -395,6 +402,24 @@ type Item struct {
 	Collection int64
 	Path       string
 	Totals
+	// Later is the choice of the item: nothing of it that waits is written before the user
+	// ticks it. An item that is completely on tape has none to make.
+	Later bool
+	// ChangedAt is the newest time of modification that a file of it ever had.
+	ChangedAt time.Time
+}
+
+// Open says whether something of the item is on no readable tape, so that it has a choice.
+func (i Item) Open() bool { return i.WaitingFiles+i.LaterFiles > 0 }
+
+// TapeStatus returns what the files of the item have together. queued says whether a job is
+// going to write it.
+func (i Item) TapeStatus(queued bool) TapeStatus {
+	facts := Facts{OnNAS: i.Files > 0, Queued: queued, Later: i.Later}
+	if !i.Open() {
+		facts.Copies = 1
+	}
+	return facts.TapeStatus()
 }
 
 // Item returns an item.
@@ -452,7 +477,8 @@ func toItems(ctx context.Context, q *gen.Queries, rows []gen.Item) ([]Item, erro
 		}
 		items[i] = Item{
 			ID: r.ID, Collection: r.CollectionID, Path: path,
-			Totals: Totals{r.Files, r.Bytes, r.WaitingFiles, r.WaitingBytes, r.GoneFiles},
+			Totals: Totals{r.Files, r.Bytes, r.WaitingFiles, r.WaitingBytes, r.LaterFiles, r.LaterBytes, r.GoneFiles},
+			Later:  r.Later != 0, ChangedAt: time.Unix(0, r.Changed),
 		}
 	}
 	return items, nil
@@ -475,9 +501,9 @@ func toRows[T any](rows []T, convert func(T) row) []row {
 // load completes files with their paths, versions and locations. The number of
 // queries does not depend on the number of files.
 func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
-	var dirs, changed, contents []int64
+	var dirs, changed, contents, items []int64
 	for _, r := range rows {
-		dirs = append(dirs, r.File.DirID)
+		dirs, items = append(dirs, r.File.DirID), append(items, value(r.File.ItemID))
 		if r.File.N > 1 {
 			changed = append(changed, r.File.ID)
 		}
@@ -504,6 +530,10 @@ func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
 	if err != nil {
 		return nil, err
 	}
+	later, err := q.ListLaterItems(ctx, distinct(items))
+	if err != nil {
+		return nil, err
+	}
 
 	files := make([]File, len(rows))
 	for i, r := range rows {
@@ -519,6 +549,8 @@ func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
 		file.Version = current.version(f.N, f.Size, f.Mtime)
 		file.Versions = append(file.Versions, file.Version)
 		file.contentOnNAS = file.NAS == Present || current.onNAS
+		// Of a file that is gone, others have the content, and one that is ticked is enough.
+		file.later = file.NAS != Present && !current.chosen || file.NAS == Present && slices.Contains(later, file.Item)
 		files[i] = file
 	}
 	return files, nil
@@ -530,6 +562,7 @@ type content struct {
 	hash      *SHA256
 	size      int64
 	onNAS     bool
+	chosen    bool // a file on the NAS has it whose item is not kept for later
 	locations []Location
 }
 
@@ -553,7 +586,7 @@ func loadContents(ctx context.Context, q *gen.Queries, ids []int64) (map[int64]c
 	}
 	for _, r := range rows {
 		hash := SHA256(r.Content.Sha256)
-		known[r.Content.ID] = content{hash: &hash, size: r.Content.Size, onNAS: r.OnNas != 0}
+		known[r.Content.ID] = content{hash: &hash, size: r.Content.Size, onNAS: r.OnNas != 0, chosen: r.Chosen != 0}
 	}
 	add := func(id int64, l Location) {
 		c := known[id]

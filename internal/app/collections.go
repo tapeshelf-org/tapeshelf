@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -103,6 +106,49 @@ func (a *App) AddFolder(ctx context.Context, id string, folder collection.NewFol
 // they are.
 func (a *App) RemoveFolder(ctx context.Context, id string, folder int64) error {
 	return a.collections.RemoveFolder(ctx, id, folder)
+}
+
+// CollectionItems returns a page of the items of a collection, with their choice.
+func (a *App) CollectionItems(ctx context.Context, id string, filter collection.ItemFilter, page paging.Request) (paging.Page[collection.ItemEntry], error) {
+	return a.collections.Items(ctx, id, filter, page)
+}
+
+// ChooseItems keeps items for later, or lets them go on tape. version is the one of the
+// collection that the user has seen. A job in the queue that has nothing left to write
+// leaves it.
+func (a *App) ChooseItems(ctx context.Context, id string, version int64, choices []collection.ItemChoice) (*collection.Choice, error) {
+	choice, err := a.collections.Choose(ctx, id, version, choices, tapesFor(a.drives.List()), false)
+	if err != nil {
+		return nil, err
+	}
+	nothingLeft := choice.RemovedJobs
+	choice.RemovedJobs = nil
+	for _, id := range nothingLeft {
+		err := a.leaveQueue(ctx, id)
+		if _, refused := errors.AsType[*fault.Error](err); refused {
+			// It has begun or was removed since the choice was stored. One that has begun finds
+			// nothing to write.
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		choice.RemovedJobs = append(choice.RemovedJobs, id)
+	}
+	return choice, nil
+}
+
+// PlanChoice says what ChooseItems would give, and changes nothing.
+func (a *App) PlanChoice(ctx context.Context, id string, version int64, choices []collection.ItemChoice) (*collection.Choice, error) {
+	return a.collections.Choose(ctx, id, version, choices, tapesFor(a.drives.List()), true)
+}
+
+// leaveQueue removes a job that has not begun, and gives back the tape number that it has
+// reserved.
+func (a *App) leaveQueue(ctx context.Context, id int64) error {
+	if err := a.jobs.Remove(ctx, id); err != nil {
+		return err
+	}
+	return a.library.Change(ctx, func(tx *library.Tx) error { return tx.Release(id) })
 }
 
 // Exclusions returns the folders that are left out on purpose.

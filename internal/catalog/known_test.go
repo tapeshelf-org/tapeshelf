@@ -145,33 +145,35 @@ func TestAMoveToAnotherCollection(t *testing.T) {
 	}
 }
 
-// It is the same condition as in the totals.
-func TestWaiting(t *testing.T) {
+// It is the same condition as in the totals, whatever is kept for later.
+func TestUnsaved(t *testing.T) {
 	l := newLibrary(t)
 	l.record(found("saved", "one", 0), found("lost", "two two", 0), found("never", "three", 0), unread(found("unread", "four four", 0)), found("written", "five", 0), found("gone", "six", 0))
+	l.record(itself(found("never", "three", 0)))
 	l.archive(1, "saved", "one")
 	l.archive(2, "lost", "two two")
 	l.setReadable(2, false)
 	l.write(1, "written", "five")
 	l.gone(l.at("gone").ID)
+	l.choose(catalog.Choice{Later: true, Names: "never"})
 	var ids []int64
 	for _, path := range []string{"written", "unread", "gone", "never", "lost", "saved"} {
 		ids = append(ids, l.at(path).ID)
 	}
-	files, err := l.Waiting(t.Context(), append(ids, 999))
+	files, err := l.Unsaved(t.Context(), append(ids, 999))
 	l.must(err)
-	var waiting catalog.Amount
+	var unsaved catalog.Amount
 	for i, f := range files {
-		if !f.Present || i > 0 && f.ID <= files[i-1].ID || f.Waiting == (f.ID == l.at("saved").ID) || (f.Content == 0) != (f.ID == l.at("unread").ID) {
+		if !f.Present || i > 0 && f.ID <= files[i-1].ID || f.Unsaved == (f.ID == l.at("saved").ID) || (f.Content == 0) != (f.ID == l.at("unread").ID) {
 			t.Errorf("the file %d is %+v", i, f)
 		}
-		if f.Waiting {
-			waiting.Add(catalog.Amount{Files: 1, Bytes: f.Size})
+		if f.Unsaved {
+			unsaved.Add(catalog.Amount{Files: 1, Bytes: f.Size})
 		}
 	}
 	s, err := l.Statistics(t.Context(), l.collection)
-	if err != nil || len(files) != 5 || waiting != (catalog.Amount{Files: s.WaitingFiles, Bytes: s.WaitingBytes}) {
-		t.Errorf("%d files, of which %+v wait, but the totals are %+v, %v", len(files), waiting, s, err)
+	if err != nil || len(files) != 5 || s.LaterFiles != 1 || unsaved != (catalog.Amount{Files: s.WaitingFiles + s.LaterFiles, Bytes: s.WaitingBytes + s.LaterBytes}) {
+		t.Errorf("%d files, of which %+v are on no tape, but the totals are %+v, %v", len(files), unsaved, s, err)
 	}
 }
 
@@ -193,16 +195,16 @@ func TestWhatDoesNotBelongIsLeftOut(t *testing.T) {
 	if _, err := l.RecordScan(t.Context(), batch); err == nil {
 		t.Error("a wrong batch is recorded without Belongs")
 	}
-	batch.Belongs = func(tx catalog.Tx) (catalog.Belongs, error) {
+	batch.Belongs = func(tx catalog.Tx) (catalog.Belongs, bool, error) {
 		if _, err := tx.Sources(); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		return func(folder string) (func(string) (string, error), error) {
 			if folder != "in" {
 				return nil, nil
 			}
 			return func(string) (string, error) { return "in", nil }, nil
-		}, nil
+		}, false, nil
 	}
 	changes, err := l.RecordScan(t.Context(), batch)
 	if want := (catalog.Changes{New: 4, Moved: 1, Gone: 1}); err != nil || changes != want {

@@ -254,6 +254,15 @@ func (c *Collections) change(ctx context.Context, id string, copyPlaces *[]strin
 			if err := s.itemsChanged(before, after); err != nil {
 				return err
 			}
+			if after.Kind == string(Snapshot) && before.Kind != after.Kind {
+				// A snapshot is the state of everything. Back in another kind, everything waits.
+				if err := s.tx.DropChoices(after.ID); err != nil {
+					return err
+				}
+				if after.Statistics, err = s.tx.Statistics(after.ID); err != nil {
+					return err
+				}
+			}
 		}
 		result, err = s.view(after)
 		return err

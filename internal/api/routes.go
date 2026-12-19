@@ -29,6 +29,8 @@ func (a *API) table() []route {
 		{on: "DELETE /api/v1/collections/{id}/folders/{fid}", scope: access.Manage, do: a.removeFolder},
 		{on: "POST /api/v1/collections/{id}/stop", scope: access.Manage, do: a.stopCollection},
 		{on: "GET /api/v1/collections/{id}/volumes", scope: access.Read, do: a.listVolumes},
+		{on: "GET /api/v1/collections/{id}/items", scope: access.Read, do: a.listCollectionItems},
+		{on: "POST /api/v1/collections/{id}/choice", scope: access.Manage, do: a.chooseItems, dryRun: a.planChoice},
 
 		{on: "GET /api/v1/tapes", scope: access.Read, do: a.listTapes},
 		{on: "GET /api/v1/tapes/{id}", scope: access.Read, do: a.getTape},
