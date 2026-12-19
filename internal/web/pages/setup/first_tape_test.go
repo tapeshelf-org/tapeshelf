@@ -1,13 +1,25 @@
 package setup
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 // nextTape is tape 1 of the fresh install.
@@ -29,14 +41,19 @@ func TestFirstTapePage(t *testing.T) {
 	}
 }
 
-// startable reports whether the button to start leads somewhere.
+// startable reports whether the button to start can be used.
 func startable(t *testing.T, vm FirstTapeVM) bool {
 	t.Helper()
 	var html strings.Builder
 	if err := FirstStart(vm).Render(t.Context(), &html); err != nil {
 		t.Fatal(err)
 	}
-	return strings.Contains(html.String(), `href="/"`)
+	for _, b := range buttons(html.String()) {
+		if strings.Contains(b, "Start writing tape 1") {
+			return !strings.Contains(b, "disabled")
+		}
+	}
+	return false
 }
 
 func TestFirstTape(t *testing.T) {
@@ -87,6 +104,125 @@ func TestFirstTape(t *testing.T) {
 	}
 	check(t, "first-tape-no-drive", FirstTape(newFirstTape(app.FirstTape{Next: nextTape(t)})))
 	check(t, "first-tape-start", FirstStart(newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Next: nextTape(t)})))
+}
+
+// What a job cannot write cannot be started, and the page says what to do instead.
+func TestFirstTapeThatCannotBeWritten(t *testing.T) {
+	for blocked, want := range map[app.Blocked]string{
+		app.BlockedSnapshot: "collections of snapshots", app.BlockedSplit: "cannot divide", app.BlockedTooLarge: "cannot be written",
+	} {
+		n := nextTape(t)
+		n.Blocked = blocked
+		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Next: n})
+		if startable(t, vm) || !strings.Contains(vm.Next.Blocked, want) || vm.Hint != "" {
+			t.Errorf("%s: %+v", blocked, vm)
+		}
+		check(t, "first-tape-blocked-"+string(blocked), FirstTape(vm))
+	}
+}
+
+// Without a drive nobody knows how long it takes, or which barcode the tape gets.
+func TestFirstTapeWithoutTimes(t *testing.T) {
+	n := nextTape(t)
+	n.Barcode, n.Format, n.Write, n.Read, n.Finish = "", 0, 0, 0, 0
+	vm := newNextTape(*n, false)
+	if vm.Takes != "" || vm.Label != "snapshot" || slices.ContainsFunc(vm.Steps, func(s ui.StepProps) bool { return s.Aside != "" }) {
+		t.Errorf("%+v", vm)
+	}
+}
+
+// Whoever comes back after the end sees what has become of the first tape, and no button that
+// would start another one.
+func TestFirstTapeAfterTheSetup(t *testing.T) {
+	drive, next := []drives.Drive{with(blank())}, nextTape(t)
+	writes := &job.Job{ID: 3, Kind: "write", Tapes: []string{"T001"}}
+	for name, tt := range map[string]struct {
+		state       app.FirstTape
+		skip, start bool
+	}{
+		"during":    {app.FirstTape{Drives: drive, Next: next}, true, true},
+		"skipped":   {app.FirstTape{Drives: drive, Next: next, Done: true}, false, true},
+		"under-way": {app.FirstTape{Drives: drive, Next: next, Done: true, Job: writes}, false, false},
+		"writing":   {app.FirstTape{Drives: drive, Next: next, Done: true, Job: writes, Begun: true}, false, false},
+		"begun":     {app.FirstTape{Drives: drive, Next: next, Done: true, Begun: true}, false, false},
+		// A catalog was recovered, and the setup goes on.
+		"recovered": {app.FirstTape{Drives: drive, Next: next, Begun: true}, true, false},
+	} {
+		vm := newFirstTape(tt.state)
+		if skip := vm.Skip.URL != ""; skip != tt.skip || startable(t, vm) != tt.start || vm.Over == tt.start {
+			t.Errorf("%s: skip %t, %+v", name, skip, vm)
+		}
+		if name != "during" && name != "writing" {
+			check(t, "first-tape-"+name, FirstTape(vm))
+			check(t, "first-tape-"+name+"-buttons", FirstStart(vm))
+		}
+	}
+}
+
+// The files of a new collection are not known before a scan, which is no reason to say that
+// there is no collection.
+func TestFirstTapeBeforeTheScan(t *testing.T) {
+	size := int64(5)
+	unscanned := collection.Collection{ID: "films", Name: "Films", Folders: []collection.Folder{{Path: "/storage/films"}}}
+	empty := collection.Collection{ID: "games", Name: "Games", Folders: []collection.Folder{{Path: "/storage/games", Size: &size}}}
+	for name, tt := range map[string]struct {
+		all   []collection.Collection
+		state scan.State
+		want  string
+		scan  bool // there is the button
+	}{
+		"none":      {nil, scan.Idle, copy.FirstTapeNoneYet, false},
+		"unscanned": {[]collection.Collection{empty, unscanned}, scan.Idle, copy.FirstTapeNotScanned, true},
+		"scanning":  {[]collection.Collection{unscanned}, scan.Walking, copy.FirstTapeNotScanned, false},
+		"empty":     {[]collection.Collection{empty}, scan.Idle, copy.FirstTapeNoFiles, false},
+	} {
+		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}})
+		vm.unscanned(tt.all, scan.Status{State: tt.state})
+		if vm.Empty.Text != tt.want || (vm.Unscanned.Scan != nil) != tt.scan || startable(t, vm) {
+			t.Errorf("%s: %+v", name, vm)
+		}
+		if name == "unscanned" {
+			check(t, "first-tape-not-scanned", FirstTape(vm))
+		}
+	}
+}
+
+// completing notes how the setup was ended.
+type completing struct {
+	*fixture.App
+	err   error
+	calls []string
+}
+
+func (c *completing) CompleteSetup(_ context.Context, start bool, collection string) (*job.Job, error) {
+	c.calls = append(c.calls, fmt.Sprint(start, " ", collection))
+	return nil, c.err
+}
+
+func TestCompleteTheSetup(t *testing.T) {
+	a := &completing{App: fixture.Open(fixture.FreshInstall)}
+	rd, live := newLive(a.App)
+	h := NewFirstTape(rd, live, a)
+	send := func(form string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/setup/complete", strings.NewReader(form))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("HX-Request", "true")
+		rec := httptest.NewRecorder()
+		accesstest.As(accesstest.Owner, http.HandlerFunc(h.Complete)).ServeHTTP(rec, r)
+		return rec
+	}
+	for _, form := range []string{"", "collection=projects-docs"} {
+		if rec := send(form); rec.Code != 200 || rec.Header().Get("HX-Redirect") != "/" || rec.Body.Len() != 0 {
+			t.Errorf("%q: %d %v %s", form, rec.Code, rec.Header(), rec.Body)
+		}
+	}
+	if want := []string{"false ", "true projects-docs"}; !slices.Equal(a.calls, want) {
+		t.Errorf("the calls are %q, want %q", a.calls, want)
+	}
+	a.err = fault.New(fault.Conflict, "No blank tape is ready.")
+	if rec := send("collection=projects-docs"); rec.Code != 409 || rec.Header().Get("HX-Redirect") != "" || !strings.Contains(rec.Body.String(), "No blank tape is ready.") || !strings.Contains(rec.Body.String(), "setup-first-start-error") {
+		t.Errorf("a refusal: %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
 }
 
 // Without a plan, not even a blank tape can be started.

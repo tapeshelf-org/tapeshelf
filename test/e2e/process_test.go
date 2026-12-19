@@ -22,7 +22,9 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -85,6 +87,9 @@ func (p *process) acceptDrives() {
 		return nil
 	}))
 }
+
+// endSetup is what both buttons at the end of the wizard do.
+func (p *process) endSetup() { setuptest.Done(p.s.t, p.store, events.New()) }
 
 // start runs the application as cmd/tapeshelf does, but with connections in memory:
 // the fake clock stands still while somebody waits for a real one.

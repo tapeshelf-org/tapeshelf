@@ -402,6 +402,7 @@ type SetupState struct {
 	ID              int64
 	ChecklistHidden int64
 	TestedChannel   string
+	EndedAt         *int64
 }
 
 type Tape struct {

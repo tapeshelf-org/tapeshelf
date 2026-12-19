@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
@@ -45,6 +46,7 @@ func TestDrives(t *testing.T) {
 		registry, err := drives.Open(t.Context(), log, st, events.New(), sim.Find)
 		must(err)
 		a := New(log, st, registry, nil, Versions{})
+		a.UseSetup(setuptest.Done(t, st, events.New()))
 		if list := a.Drives(); len(list) != 0 {
 			t.Errorf("Drives = %+v before the first scan", list)
 		}
@@ -111,6 +113,7 @@ func TestTestDrive(t *testing.T) {
 		must(engine.Start(ctx))
 		defer engine.Stop()
 		a := New(log, st, registry, engine, Versions{})
+		a.UseSetup(setuptest.Done(t, st, bus))
 		time.Sleep(5 * time.Second)
 
 		// lastTest is the test that the setup shows for the drive.

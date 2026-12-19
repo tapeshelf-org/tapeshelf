@@ -29,6 +29,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -131,6 +132,7 @@ func TestTapeRequest(t *testing.T) {
 		}
 		defer engine.Stop()
 		a := New(log, st, registry, engine, Versions{})
+		a.UseSetup(setuptest.Done(t, st, bus))
 		a.UseLibrary(newLibrary(t, st, bus))
 		time.Sleep(5 * time.Second)
 		jobtest.Settle()
@@ -231,6 +233,7 @@ func TestProblemsOfJobs(t *testing.T) {
 		}
 		defer engine.Stop()
 		a := New(log, st, nil, engine, Versions{})
+		a.UseSetup(setuptest.Done(t, st, bus))
 		want := func(step, want string) {
 			t.Helper()
 			jobtest.Settle()
@@ -299,6 +302,7 @@ func TestProblemsOfDrives(t *testing.T) {
 		defer func() { stop(); <-done }()
 		engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: Explain})
 		a := New(log, st, registry, engine, Versions{})
+		a.UseSetup(setuptest.Done(t, st, bus))
 		want := func(step string, want int) {
 			t.Helper()
 			time.Sleep(10 * time.Second)
@@ -352,6 +356,7 @@ func TestProblemsOfFolders(t *testing.T) {
 	log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
 	engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: &jobtest.Drives{}})
 	a := New(log, st, nil, engine, Versions{})
+	a.UseSetup(setuptest.Done(t, st, bus))
 	files := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
 	a.UseStorage(files, nil)
 	collections := collection.New(st, bus, files)

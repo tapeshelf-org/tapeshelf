@@ -7,6 +7,7 @@ package copy
 const (
 	FirstDayTitle = "Setup is done"
 	FirstDayHide  = "Hide this"
+	FirstDayStart = "Start tape 1"
 	FirstDayDone  = "Done:"  // read out by screen readers
 	FirstDayToDo  = "To do:" // the same
 
@@ -14,9 +15,10 @@ const (
 	firstDayNoHurry = "tapeshelf never asks for the next tape on its own schedule: insert one when it suits you, and it picks the next collection in the plan."
 
 	FirstDayWriting      = "Tape 1 is being written; you can close this page. " + firstDayFromNow + firstDayNoHurry
-	FirstDaySkipped      = "Insert a blank tape to start: it becomes tape 1, and the first collection in the plan goes on it. " + firstDayFromNow + firstDayNoHurry
+	FirstDaySkipped      = "Insert a blank tape and start tape 1: the first collection in the plan goes on it. Nothing is written before that. " + firstDayFromNow + firstDayNoHurry
+	FirstDayWaiting      = "Insert a blank tape to start: it becomes tape 1, and the first collection in the plan goes on it. " + firstDayFromNow + firstDayNoHurry
 	FirstDayStopped      = "Tape 1 has begun, but nothing is being written now. Jobs says why, and what you can do. " + firstDayNoHurry
-	FirstDayNoDrive      = "The plan is ready, but there is no tape drive. Connect one or switch it on, then insert a blank tape. " + firstDayFromNow
+	FirstDayNoDrive      = "The plan is ready, but there is no tape drive. Connect one or switch it on, then start tape 1. " + firstDayFromNow
 	FirstDayAllLater     = "You have kept every collection for later, so no tape is planned. Start one below whenever you like."
 	FirstDayNoCollection = "There is no collection yet, so there is nothing to write. Create one, and tapeshelf plans its tapes."
 )
@@ -83,6 +85,7 @@ const (
 	FirstDayChange       = "Change the order"
 	FirstDayNext         = "next"
 	FirstDayWhenInserted = "when you insert the next blank tape"
+	FirstDayWhenStarted  = "when you start tape 1"
 )
 
 func FirstDayToWrite(size string) string { return size + " to write" }

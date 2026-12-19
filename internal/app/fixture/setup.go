@@ -41,6 +41,9 @@ func (a *App) DriveTests(context.Context) ([]app.TestedDrive, error) {
 
 func (a *App) TestDrive(context.Context, string) (*job.Job, error) { return nil, Refused() }
 
+// CompleteSetup is refused, as every other action. Overview has its sample all the same.
+func (a *App) CompleteSetup(context.Context, bool, string) (*job.Job, error) { return nil, Refused() }
+
 // formatting is how long the mockup gives to a step that moves no data of the user.
 const formatting = time.Minute
 

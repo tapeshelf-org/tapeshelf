@@ -33,6 +33,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	appsettings "github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -446,6 +447,7 @@ func newShelf(t *testing.T, folders ...string) *shelf {
 		t.Fatal(err)
 	}
 	a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{})
+	a.UseSetup(setuptest.Done(t, st, bus))
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
 	if err != nil {
 		t.Fatal(err)

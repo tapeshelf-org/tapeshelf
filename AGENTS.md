@@ -205,7 +205,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
 | `internal/preview` | previews and details of the photos and videos in Photos collections, through `exiftool`, `vipsthumbnail` and `ffmpeg`; `previewtest/` makes small photos for tests, and programs that misbehave. See "Previews" |
-| `internal/setup` | what the setup and the first day have to remember: the list of what is left to do, and whether a test message got through |
+| `internal/setup` | what the setup and the first day have to remember: whether the setup has ended, the list of what is left to do, and whether a test message got through. `StepOf` says where it goes on, from what the user has done. `setuptest` ends it for tests |
 | `internal/slug` | makes the ids of collections and places from their names |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
@@ -804,7 +804,7 @@ err = folder.Check(ctx)
 - **The decision is made twice.** `NotQueued` plans outside a transaction. `job.Spec.Still` then asks `Collections.StillDue` in the transaction that adds the job, and `Description.Refuse` looks for a second job there. Whoever adds jobs for another reason, such as copies or checks, does the same.
 - **`Automatic` listens to the bus** and looks at everything again after an event. It keeps nothing, so it does not matter which event it misses: after a start it looks anyway. A new thing on which a reason depends needs its event there.
 - **What a job leaves behind** when it was cancelled, has failed or has written nothing is a row in `write_holds`, stored in the transaction that ends it. A trigger deletes it when the state or the settings of the collection change, and `Collections.Choose` does the same.
-- **The first tape is the user's.** `NotBegun` is a rule until the end of the setup is stored somewhere (tapeshelf-89u.12).
+- **The first tape is the user's.** `NotBegun` is the reason until the setup has ended and the library has a tape. `App.CompleteSetup` starts the first one, and `Collections.StillFirst` and `Setup.EndWith` are its check in the transaction.
 - **It is quick.** The sums of the catalog answer for every collection that has too little. Only the others are planned, and `duePlans` keeps the answer until something changes on which the plan depends. `make test-scale`: 0.9 s for a million items, and under a millisecond afterwards.
 
 ### The first archive
@@ -1017,6 +1017,15 @@ A handler of an action must be a method of a type, and call `app` through a fiel
 - `caller, err := access.From(ctx)` returns who sent the request. `caller.Name` is for people, such as in `added_by`; `caller.Key()` is unique. Work that nobody asked for has no caller.
 - A response that stays open, such as an event stream, is checked only when it starts. It must call `app.StillAllowed(ctx)` with every heartbeat and end when that returns an error, because a token can be revoked and the settings for the sign-in can change. `internal/eventstream` does that. What a stream sends may need other scopes than the stream itself: `/events` checks the scope of each fragment.
 - `newClient(t, …)` sends requests as the owner; set `c.caller` for another one. Other tests wrap a handler with `accesstest.As(accesstest.Owner, h)`.
+
+### Before the setup has ended
+
+A route leads to the setup, or answers `setup_incomplete` in the API, unless its pattern is in `duringSetup` in `internal/app/setup_gate.go`. `docs/product.md`, "Until the setup has ended", has the rule for the user. Add a route there only if somebody needs it before the first tape, to a group with the reason, or with a reason of its own:
+
+- `web.Mux` and `api.API` ask `App.Ready` for every request after the scope. Every `GET` of the API is open.
+- Tests walk all routes. They fail for an entry that is no route, and for a link or a button on a page of the setup that leads to a closed one.
+- A job of another kind than in `startsDuringSetup` is refused by `QueueJob`. `CompleteSetup` is the only way around it.
+- A test that opens ordinary pages needs a finished setup: `a.UseSetup(setuptest.Done(t, st, bus))`. In `test/e2e` every scenario has one, except with `setup{fresh: true}`.
 
 ## User interface
 

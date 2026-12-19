@@ -139,9 +139,17 @@ type Target struct {
 
 // Preview returns the number that Reserve would give, for a dialog.
 func (t *Tx) Preview(target Target) (string, error) {
-	c, err := t.collection(target.Collection)
+	l, err := t.preview(target)
 	if err != nil {
 		return "", err
+	}
+	return l.String(), nil
+}
+
+func (t *Tx) preview(target Target) (tapeNumber, error) {
+	c, err := t.collection(target.Collection)
+	if err != nil {
+		return tapeNumber{}, err
 	}
 	var volume int64
 	for _, v := range t.volumes {
@@ -149,8 +157,7 @@ func (t *Tx) Preview(target Target) (string, error) {
 			volume = v.ID
 		}
 	}
-	l, err := t.choose(volume, int64(target.Copy))
-	return l.String(), err
+	return t.choose(volume, int64(target.Copy))
 }
 
 // Reserve promises a number to a job that needs a new tape. A job has one such
@@ -344,11 +351,17 @@ func (t *Tx) giveUp(job int64) error {
 	return t.q.FreeReservedTapes(t.ctx, &job)
 }
 
-// name returns the name of a volume, such as "PS5 Vol. 3", as a tape can store it.
+// VolumeName returns the name of a volume, such as "PS5 Vol. 3", as a tape can store it. label is
+// the name of its collection on labels.
+func VolumeName(label string, number int) string {
+	return tape.FitVolumeName(fmt.Sprintf("%s Vol. %d", label, number))
+}
+
+// name is VolumeName for a volume.
 func (t *Tx) name(v gen.Volume) string {
 	for _, c := range t.collections {
 		if c.ID == v.CollectionID {
-			return tape.FitVolumeName(fmt.Sprintf("%s Vol. %d", c.LabelName, v.Number))
+			return VolumeName(c.LabelName, int(v.Number))
 		}
 	}
 	return ""

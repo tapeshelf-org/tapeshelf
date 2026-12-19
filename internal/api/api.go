@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
@@ -135,6 +136,9 @@ func (a *API) answer(w http.ResponseWriter, r *http.Request, rt route) *response
 	if err := access.Check(r.Context(), rt.scope); err != nil {
 		return a.fail(r, err)
 	}
+	if err := a.ready(r, rt.on); err != nil {
+		return a.fail(r, err)
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
 		return a.fail(r, fault.New(fault.BadRequest, "The body of the request is larger than %d bytes.", maxBody))
@@ -160,6 +164,15 @@ func (a *API) answer(w http.ResponseWriter, r *http.Request, rt route) *response
 		return a.once(r, rt.do, keys, body)
 	}
 	return a.run(r, rt.do)
+}
+
+// ready refuses an action that has to wait for the end of the setup. Reading changes nothing, so
+// it is possible at any time.
+func (a *API) ready(r *http.Request, pattern string) error {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return nil
+	}
+	return a.app.Ready(r.Context(), strings.Replace(pattern, " /api/v1/", " /", 1))
 }
 
 // run calls a handler and turns an error or a panic into a response.

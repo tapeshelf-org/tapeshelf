@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -43,6 +44,7 @@ func newStorageClient(t *testing.T, root string) (*client, *events.Bus) {
 		t.Fatal(err)
 	}
 	a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus}), app.Versions{})
+	a.UseSetup(setuptest.Done(t, st, bus))
 	folders := storage.New(storage.Config{Root: root, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus})
 	a.UseStorage(folders, current.Get)
 	collections := collection.New(st, bus, folders)

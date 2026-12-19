@@ -15,8 +15,10 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -308,7 +310,9 @@ func newExample(t *testing.T) (*client, *shelves) {
 	logger := slog.New(slog.NewTextHandler(log, nil))
 	st := storetest.New(t)
 	sh := &shelves{store: st, sort: func(context.Context) error { return nil }}
-	a := &API{log: logger, app: app.New(logger, st, nil, nil, app.Versions{})}
+	plain := app.New(logger, st, nil, nil, app.Versions{})
+	plain.UseSetup(setuptest.Done(t, st, events.New()))
+	a := &API{log: logger, app: plain}
 	a.register(append(a.table(), shelfAPI{sh}.table()...))
 	return &client{t: t, api: a, spec: spec, log: log, caller: accesstest.Owner}, sh
 }

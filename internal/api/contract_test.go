@@ -32,7 +32,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -111,7 +111,7 @@ func newClient(t *testing.T, versions app.Versions) *client {
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)
 	a.UseLabels(printing.New(st, bus, tapes, current))
-	a.UseSetup(setup.New(st, bus))
+	a.UseSetup(setuptest.Done(t, st, bus))
 	return &client{t: t, api: New(logger, a, bus), spec: spec, log: log, storage: root, store: st, caller: accesstest.Owner}
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -54,6 +55,7 @@ func TestATapeArrivesByPhone(t *testing.T) {
 		}())
 	}))
 	a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus}), app.Versions{})
+	a.UseSetup(setuptest.Done(t, st, bus))
 	a.UseLibrary(tapes)
 	pages := record(behindGate(t, web.Routes(log, a, bus, nil)))
 

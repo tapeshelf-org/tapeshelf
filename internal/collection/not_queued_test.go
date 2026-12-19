@@ -8,7 +8,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -94,6 +96,24 @@ func TestNotQueued(t *testing.T) {
 	l.find("photos", "photos/0/g", 1300, "photos/1/g", 1300)
 	l.finishScan()
 	want("too large", lto5, "ps5 soon | films failed 50 | photos too_large")
+}
+
+// A library that was recovered in the setup has tapes already. Nothing begins by itself all the
+// same until the user is through.
+func TestNothingIsDueDuringTheSetup(t *testing.T) {
+	t.Parallel()
+	l := newInSetup(t, "games")
+	l.create("Games", collection.Archive, "games")
+	l.sizes("games", 1300, 1300)
+	l.finishScan()
+	l.write("games", "games/0")
+	if got := l.notQueued(lto5); got != "games first_tape" {
+		t.Errorf("during the setup: %s", got)
+	}
+	setuptest.Done(t, l.store, events.New())
+	if got := l.notQueued(lto5); got != "games soon" {
+		t.Errorf("after the setup: %s", got)
+	}
 }
 
 // What is kept for later is no reason to write anything, and everybody sees how much it is.

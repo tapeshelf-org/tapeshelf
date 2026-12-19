@@ -41,12 +41,12 @@
       </header>
       <div class="two two--32">
         <div>
-          <div id="setup-first-tape">
+          <div id="setup-first-tape" class="stack">
             <div class="box box--ok">
               <div class="row" role="status">
                 <span class="pill pill--ok">Blank tape found</span>
                 <span class="caption">LTO-5 · no data, no LTFS · not write-protected</span>&#32;
-              </div>
+              </div>&#32;
               <h2 class="setup-becomes">
                 It becomes&#32;
                 <code>T001</code>
@@ -128,17 +128,17 @@
             <p class="small">Starting tape 1 ends setup and opens Overview, where you can watch it. tapeshelf tells you when it&#39;s done, also on your phone if you have set that up. Then you put the tape away, and tape 2 goes in whenever you like.</p>
             <p class="small">
               <b>No blank tape at hand?</b>
-              &#32;Skip it. Setup ends too, the plan stays, and Overview asks for a blank tape to start.
+              &#32;Skip it. Setup ends too, the plan stays, and nothing is written until you start tape 1, here or from Overview.
             </p>
           </div>
         </aside>
       </div>
       <footer class="footer">
         <a class="btn btn--48" href="/setup/plan">Back</a>
-        <div class="row">
-          <a class="btn btn--48" href="/">Skip, I&#39;ll insert it later</a>
+        <div>
           <div id="setup-first-start" class="row">
-            <a class="btn btn--primary btn--48" href="/">Start writing tape 1</a>
+            <button type="button" id="setup-first-start:post:/setup/complete" class="btn btn--48" hx-action="/setup/complete" hx-method="post" hx-target="#setup-first-start" hx-swap="outerMorph" hx-sync="drop">Skip, I&#39;ll insert it later</button>
+            <button type="button" id="setup-first-start:post:/setup/complete:start" class="btn btn--primary btn--48" hx-action="/setup/complete" hx-method="post" hx-target="#setup-first-start" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;collection&#34;:&#34;projects-docs&#34;}">Start writing tape 1</button>
           </div>
           <div id="setup-first-start-error" class="error action-error" role="alert"></div>
         </div>

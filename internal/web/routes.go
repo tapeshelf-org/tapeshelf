@@ -24,6 +24,8 @@ import (
 type App interface {
 	sse.App
 	StillAllowed(ctx context.Context) error
+	// Ready decides which routes work before the setup has ended.
+	Ready(ctx context.Context, pattern string) error
 }
 
 // site is a user interface while its routes are registered: the one of app.App, or a
@@ -104,7 +106,7 @@ func newSite(log *slog.Logger, a App, bus *events.Bus, now func() time.Time, ref
 	rd := render.New(log)
 	live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
 	s := &site{app: a, now: now, mux: newMux(rd), render: rd, live: live, soon: placeholder.New(rd, live)}
-	s.mux.refusal = refusal
+	s.mux.refusal, s.mux.ready = refusal, a.Ready
 	s.mux.failPage = func(w http.ResponseWriter, r *http.Request, err error) { live.Page(r).Fail(w, 0, err) }
 
 	// Open, because the page that refuses a request needs them too. They are the

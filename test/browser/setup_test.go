@@ -26,6 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -266,6 +267,7 @@ func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator,
 	a = app.New(log, st, registry, engine, app.Versions{})
 	a.UseSettings(current)
 	a.UseStorage(folders, current.Get)
+	a.UseSetup(setuptest.Done(t, st, bus))
 	ctx, stop := context.WithCancel(t.Context())
 	var running sync.WaitGroup
 	running.Go(func() { folders.Run(ctx) })

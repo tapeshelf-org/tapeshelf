@@ -140,7 +140,8 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - **tapeshelf looks again** when something has changed that can matter: a scan has ended, somebody has saved a choice or a setting or has taken a collection back from "Later", a job has ended, a blank tape or a drive is there, and after every start of the program. It never asks every few minutes.
 - **There is one write job for each collection at most.** It writes one volume. When it is done and enough is left for another one, the next job is added. It does not matter what happens at the same time, such as two clicks or a scan that ends during a restart.
 - **A job that has not begun follows** what later scans find, like it follows the choice of the items. If nothing is left to write, it leaves the queue.
-- **The first tape is for the user to start.** As long as the library has no tape, nothing is added by itself, however much waits: the user sees the plan first. "Start now anyway" or "Add to queue" for one collection begins the library, and from the moment when its tape is formatted the others follow by themselves, in the order of the plan.
+- **The first tape is for the user to start.** As long as the library has no tape, nothing is added by itself, however much waits and whatever is in the drive: the user sees the plan first, and a blank tape may be there for something else. "Start writing tape 1" at the end of the setup begins the library, and after "Skip" the same button on the page First tape, or "Start now anyway" or "Add to queue" for one collection. From the moment when that tape is formatted the others follow by themselves, in the order of the plan.
+- **Not before the setup has ended**, also if the library has tapes already because its catalog was read back from them.
 - **Not during a scan**, and not after one that was cancelled, interrupted or failed. Only at its end is it known which files are new and which have only moved. A scan that could not read some folders has come to its end.
 - **Not without a blank tape.** If all blank tapes that somebody has counted are promised to jobs, a collection that needs a new one waits, and says so. If nobody has counted them, tapeshelf does not know, and adds the job, which asks for a tape then. A blank tape in a drive counts in any case.
 - **A job that has ended without its work does not come back by itself.** It was cancelled or taken out of the queue, has failed, or could write nothing of what waits. Otherwise it would ask for a tape again a moment later. The collection waits until one of these has happened:
@@ -581,6 +582,16 @@ Nothing in the setup erases a tape or offers to:
 
 Both buttons end setup and open Overview in its first-day state: a "Setup is done" card with a short checklist (notifications tested, print labels, buy tapes), the plan shown as dashed volumes, and the drive card writing T001 (or, if skipped, saying "Insert a blank tape to start").
 
+**Until the setup has ended**
+
+- Every other page leads to the step with which the setup goes on. That step follows from what the user has done: it is not where somebody was last. Each step can be opened at any time, and two tabs can be at different ones.
+- What the steps lead to works already: the folders and their collections, the test of the drive with the page Jobs, the problems, the places, the labels, the settings and the recovery. A drive test is the only job that can write to a tape, and it asks for ERASE if there is data on it.
+- "Skip" always ends the setup: without a drive, without a blank tape, without a collection, and with everything kept for later.
+- "Start writing tape 1" ends the setup only together with the job. If the blank tape is gone, or if the plan begins with another collection than the one on the page, nothing ends and no job is added, and the page says why. Pressed twice, also in two tabs, it makes one job.
+- Tape 1 is for the first collection in the plan that gets a tape. If each has less than its threshold, the first one that has anything is taken all the same. If it cannot be written, the page says so and leads to the plan: snapshots, files larger than a tape and items too large for one. A collection whose folders no scan has seen yet is named there too, with "Scan now".
+- The setup ends once. After that its pages can still be opened, and what is changed there counts. The page First tape offers "Start writing tape 1" until a job for it is there, and then says how it goes on.
+- An installation from before this rule has its setup behind it if it has a collection or a tape.
+
 **Your data**
 
 - The page works while the first scan runs, which can take hours. The sizes of the collections grow meanwhile and say "so far". The folders without a collection are listed when a scan has ended. "Scan now" starts the first scan if none has run yet; see "Scans".
@@ -636,7 +647,8 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - It begins when the setup ends, and ends when the first tape is complete: read back, so that something counts as on tape. From then on, Overview is the everyday one, and the rest of the plan is in it as queued volumes. A library that already has something on tape, for example after recovery, has no first day.
 - The first day shows the plan in its order, the numbers of its tapes, the time that is left in place of the copies, and what comes next. Collections that are kept for later come last, each with a button to start it.
 - "Hide this" closes only the card, for good. Labels and blank tapes are still on their own pages.
-- The card asks for what is missing: a collection, a drive or a blank tape. If everything is kept for later, it says so. If tape 1 has begun and nothing is being written, it leads to Jobs.
+- The card asks for what is missing: a collection, a drive or a blank tape. After "Skip" it leads to the page First tape, because a tape that is only inserted starts nothing. If everything is kept for later, it says so. If tape 1 has begun and nothing is being written, it leads to Jobs.
+- Nobody can tick an item. A test message that got through, labels that were printed and the tapes that were counted do that.
 
 ### Storage check
 

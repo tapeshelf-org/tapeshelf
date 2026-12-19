@@ -558,3 +558,44 @@ func TestOverlappingOpensApplyAMigrationOnce(t *testing.T) {
 	}
 	mustOpen(t, dir, migrations)
 }
+
+// Whoever has used tapeshelf before it knew when the setup had ended must not begin again.
+func TestOldCatalogsHaveTheSetupBehindThem(t *testing.T) {
+	const first = "202612192117_add_setup_end.sql"
+	const ended = "SELECT ended_at IS NOT NULL FROM setup_state"
+	before := testMigrations(t, nil).(fstest.MapFS)
+	if before[first] == nil {
+		t.Fatalf("there is no migration %s", first)
+	}
+	maps.DeleteFunc(before, func(name string, _ *fstest.MapFile) bool { return name >= first })
+	const collection = "INSERT INTO collections (id, slug, name, kind, label_name, created_at) VALUES (1, 'c', 'C', 'archive', 'C', 0);"
+	for name, tt := range map[string]struct {
+		has  string
+		want bool
+	}{
+		"nothing":      {"", false},
+		"only choices": {"UPDATE setup_state SET checklist_hidden = 1; INSERT INTO settings (key, value) VALUES ('scan.at', 'off')", false},
+		"a collection": {collection, true},
+		"a tape": {collection + `INSERT INTO volumes (id, collection_id, number) VALUES (1, 1, 1);
+			INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, job_id) VALUES (1, 'T', 1, 3, 1, 1, 1)`, true},
+	} {
+		dir := t.TempDir()
+		s, err := open(t.Context(), dir, before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for statement := range strings.SplitSeq(tt.has, ";") {
+			mustExec(t, s, statement)
+		}
+		mustClose(t, s)
+		s = mustOpen(t, dir, nil)
+		if got := query[bool](t, s.readers, ended); got != tt.want {
+			t.Errorf("with %s, the setup has ended: %t, want %t", name, got, tt.want)
+		}
+		mustClose(t, s)
+	}
+	// A new data folder begins with the wizard.
+	if s := mustOpen(t, t.TempDir(), nil); query[bool](t, s.readers, ended) {
+		t.Error("in a new catalog, the setup has ended")
+	}
+}

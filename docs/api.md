@@ -452,8 +452,27 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | GET `/plan` | first-archive plan | → `Plan` | R | SetupPlan, FirstDay |
 | PUT `/plan` | order and "Later" | `{version, order: [ids], later: [ids]}` → `Plan` | M | SetupPlan · drag, ↑ ↓, Later; FirstDay · Change the order |
 | POST `/plan/reset` | back to the suggested order | → `Plan` | M | SetupPlan · Reset to our order |
-| POST `/setup/complete` | end setup | `{start_first_tape: bool}` → `{job?}` | A | SetupFirstTape · Start writing tape 1, Skip |
+| POST `/setup/complete` | end setup | `{start_first_tape: bool, collection?}` → `{job}`, with `null` if none was started | A | SetupFirstTape · Start writing tape 1, Skip |
 | POST `/setup/checklist/hide` | hide the first-day card | none | M | FirstDay · Hide this |
+
+**Before the setup has ended**, a page or an action that needs a finished setup is not available: the API answers `409 setup_incomplete`, with the step in `details.step`, a page redirects to that step, and a button leads there. Every `GET` of the API is answered at any time. `duringSetup` in `internal/app/setup_gate.go` is the only list of what works: the steps and what they lead to, such as the test of the drive with its job, the folders, the collections, the places, the settings, the labels and the recovery. An endpoint that is not in it is refused, so whoever adds one decides about it. `POST /jobs` accepts only `drive_test` and `clean` until then.
+
+`SetupState` has `step`, `done` and `checklist`:
+
+- `step` is where the setup goes on: `drive`, `storage`, `data`, `plan` or `first_tape`, and `null` when it has ended. It is not stored, but follows from what somebody has done: a drive test leads to `storage`, a folder that is left out to `data`, a collection to `plan`, and an order of one's own, something for later or counted blank tapes to `first_tape`. Every step can be opened at any time.
+- `done` never becomes `false` again.
+- `checklist` is `null` except on the first day, from the end of the setup until the first files count as on tape. It has `hidden` and `items`, each with an `id` and `done`: `notifications` when a test message got through, `labels` when the tapes of the plan that are there have one, `blank_tapes` when there are enough for the plan and one to spare. Nobody can tick an item. `labels` and `blank_tapes` are missing while the plan needs no tape.
+
+`setup.updated` is sent whenever one of these changes, or the plan.
+
+In `POST /setup/complete`, `start_first_tape` adds the job for the first collection of the plan and ends the setup in one step, or changes nothing:
+
+- It is `conflict` if no blank tape is in a drive that writes, if `collection` is not the one that the first tape is for any more, if a job cannot write it, or if the library has a tape already. It is `no_drive` if no drive writes new tapes.
+- Of a plan with several collections, the first one that gets a tape is taken. If each has too little for a volume to begin by itself, the first one with anything is taken all the same, as with `force`.
+- The same request again returns the same job, as long as the job has not ended.
+- It works after the end of the setup too, if nobody has started a tape yet.
+
+Without `start_first_tape`, the setup always ends, also when it has ended already. The form of the page has only `collection`: with it, tape 1 is started, and without it, the setup ends without one.
 
 In `PUT /plan`, `order` and `later` together have every collection of the plan once; anything else is `bad_request`. A collection in `later` gets the state `later`, and one in `order` the state `active`. Three things are `conflict`, and then nothing has changed:
 

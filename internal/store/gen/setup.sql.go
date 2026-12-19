@@ -9,19 +9,32 @@ import (
 	"context"
 )
 
+const endSetup = `-- name: EndSetup :execrows
+UPDATE setup_state SET ended_at = ?1 WHERE ended_at IS NULL
+`
+
+func (q *Queries) EndSetup(ctx context.Context, at *int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, endSetup, at)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getSetupState = `-- name: GetSetupState :one
-SELECT checklist_hidden, tested_channel FROM setup_state
+SELECT checklist_hidden, tested_channel, ended_at FROM setup_state
 `
 
 type GetSetupStateRow struct {
 	ChecklistHidden int64
 	TestedChannel   string
+	EndedAt         *int64
 }
 
 func (q *Queries) GetSetupState(ctx context.Context) (GetSetupStateRow, error) {
 	row := q.db.QueryRowContext(ctx, getSetupState)
 	var i GetSetupStateRow
-	err := row.Scan(&i.ChecklistHidden, &i.TestedChannel)
+	err := row.Scan(&i.ChecklistHidden, &i.TestedChannel, &i.EndedAt)
 	return i, err
 }
 

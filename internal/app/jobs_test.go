@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
@@ -67,6 +68,7 @@ func TestJobs(t *testing.T) {
 		}
 		defer engine.Stop()
 		a := New(log, st, nil, engine, Versions{})
+		a.UseSetup(setuptest.Done(t, st, events.New()))
 
 		add := func(spec job.Spec) int64 {
 			t.Helper()

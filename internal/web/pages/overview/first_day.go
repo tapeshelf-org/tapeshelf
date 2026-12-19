@@ -24,6 +24,7 @@ import (
 // FirstDayVM is the card. Without a Title it is hidden.
 type FirstDayVM struct {
 	Title, Text string
+	Start       ui.Link // for a user who has ended the setup without a tape
 	Tasks       []TaskVM
 	Hide        ui.Action
 }
@@ -39,10 +40,14 @@ func newFirstDay(d *app.FirstDay, connected []drives.Drive, under []job.Job) Fir
 	if d == nil || d.Hidden {
 		return FirstDayVM{}
 	}
-	return FirstDayVM{
+	vm := FirstDayVM{
 		Title: copy.FirstDayTitle, Text: firstDayText(d.Plan, connected, under), Tasks: newTasks(d),
 		Hide: ui.Action{Label: copy.FirstDayHide, URL: routes.HideChecklist(), Target: "#" + firstDayID},
 	}
+	if vm.Text == copy.FirstDaySkipped {
+		vm.Start = ui.Link{Label: copy.FirstDayStart, Href: routes.SetupFirstTape()}
+	}
+	return vm
 }
 
 func firstDayText(p app.FirstPlan, connected []drives.Drive, under []job.Job) string {
@@ -57,6 +62,8 @@ func firstDayText(p app.FirstPlan, connected []drives.Drive, under []job.Job) st
 		return copy.FirstDayNoDrive
 	case slices.ContainsFunc(under, func(j job.Job) bool { return !waitsForTape(j) }):
 		return copy.FirstDayStopped
+	case len(under) > 0:
+		return copy.FirstDayWaiting
 	}
 	return copy.FirstDaySkipped
 }
@@ -69,45 +76,58 @@ func canWrite(connected []drives.Drive) bool {
 }
 
 func newTasks(d *app.FirstDay) []TaskVM {
-	channel := map[notify.Channel]string{notify.Ntfy: copy.FirstDayNtfy, notify.Email: copy.FirstDayEmail, notify.Extra: copy.FirstDayExtra}[d.Tested]
-	tested := TaskVM{Done: true, Title: copy.FirstDayNotify, Text: copy.FirstDayTested(channel)}
+	var tasks []TaskVM
+	for _, c := range d.Checklist() {
+		var task TaskVM
+		switch c.ID {
+		case app.CheckNotifications:
+			task = newTested(d.Tested)
+		case app.CheckLabels:
+			task = newLabels(d.Plan, c.Done)
+		case app.CheckBlankTapes:
+			task = newBuy(d.Plan)
+		}
+		task.Done = c.Done
+		tasks = append(tasks, task)
+	}
+	return tasks
+}
+
+func newTested(channel notify.Channel) TaskVM {
 	if channel == "" {
-		tested = TaskVM{Title: copy.FirstDayNotify, Text: copy.FirstDayUntested, Link: ui.Link{Label: copy.FirstDayTest, Href: routes.SettingsNotify()}}
+		return TaskVM{Title: copy.FirstDayNotify, Text: copy.FirstDayUntested, Link: ui.Link{Label: copy.FirstDayTest, Href: routes.SettingsNotify()}}
 	}
-	tasks := []TaskVM{tested}
+	name := map[notify.Channel]string{notify.Ntfy: copy.FirstDayNtfy, notify.Email: copy.FirstDayEmail, notify.Extra: copy.FirstDayExtra}[channel]
+	return TaskVM{Title: copy.FirstDayNotify, Text: copy.FirstDayTested(name)}
+}
 
-	p := d.Plan
-	if p.Needed() == 0 {
-		return tasks
+func newLabels(p app.FirstPlan, printed bool) TaskVM {
+	labels := TaskVM{Title: copy.FirstDayLabels(copy.PlanTapeRange("1", format.Count(p.Labelled()))), Text: copy.FirstDayLabelsHow}
+	if printed {
+		labels.Text = copy.FirstDayLabelsDone
+	} else {
+		labels.Link = ui.Link{Label: copy.FirstDayPrint, Href: routes.Labels()}
 	}
-	// Labels are for the tapes that are there.
-	have := min(p.Have(), p.Needed())
-	if have > 0 {
-		labels := TaskVM{Done: d.LabelsPrinted, Title: copy.FirstDayLabels(copy.PlanTapeRange("1", format.Count(have))), Text: copy.FirstDayLabelsHow}
-		if labels.Done {
-			labels.Text = copy.FirstDayLabelsDone
-		} else {
-			labels.Link = ui.Link{Label: copy.FirstDayPrint, Href: routes.Labels()}
-		}
-		tasks = append(tasks, labels)
-	}
+	return labels
+}
 
-	buy := TaskVM{Done: true, Title: copy.OverviewBlank, Text: copy.FirstDayEnough}
-	if p.ToBuy() > 0 {
-		buy = TaskVM{Title: copy.OverviewBuy(countBlank(p.ToBuy()))}
-		var finish, spare string
-		if p.Missing() > 0 {
-			finish = format.Count(p.Missing())
-			if have > 0 {
-				buy.Text = copy.FirstDayEnoughFor(copy.PlanTapeRange("1", format.Count(have)))
-			}
-		}
-		if p.Spare() > 0 {
-			spare = format.Count(p.Spare())
-		}
-		buy.Text = join(buy.Text, copy.FirstDayBuyWhy(finish, spare))
+func newBuy(p app.FirstPlan) TaskVM {
+	if p.ToBuy() == 0 {
+		return TaskVM{Title: copy.OverviewBlank, Text: copy.FirstDayEnough}
 	}
-	return append(tasks, buy)
+	buy := TaskVM{Title: copy.OverviewBuy(countBlank(p.ToBuy()))}
+	var finish, spare string
+	if p.Missing() > 0 {
+		finish = format.Count(p.Missing())
+		if have := p.Labelled(); have > 0 {
+			buy.Text = copy.FirstDayEnoughFor(copy.PlanTapeRange("1", format.Count(have)))
+		}
+	}
+	if p.Spare() > 0 {
+		spare = format.Count(p.Spare())
+	}
+	buy.Text = join(buy.Text, copy.FirstDayBuyWhy(finish, spare))
+	return buy
 }
 
 func newFirstStatus(p app.FirstPlan, collections int) StatusVM {
@@ -192,7 +212,10 @@ func newFirstCollections(p app.FirstPlan, all []collection.Collection, list []jo
 		}
 		if !slices.ContainsFunc(list, func(j job.Job) bool { return j.Collection == c.ID && j.State != job.Queued && j.State != job.Scheduled }) {
 			row.StateVM = StateVM{State: copy.FirstDayToWrite(format.Bytes(r.Bytes)), Pill: copy.FirstDayPlace(format.Ordinal(i + 1)), Planned: true}
-			if next {
+			switch {
+			case next && p.Begun == 0 && len(list) == 0:
+				row.Note = copy.FirstDayWhenStarted
+			case next:
 				row.Note = copy.FirstDayWhenInserted
 			}
 		}

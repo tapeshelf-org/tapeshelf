@@ -23,6 +23,7 @@ var setupBuilders = map[string]builder{
 	"SetupPlan": {"GET", routes.SetupPlan(), "GET /setup/plan"},
 
 	"SetupFirstTape": {"GET", routes.SetupFirstTape(), "GET /setup/first-tape"},
+	"SetupComplete":  {"POST", routes.SetupComplete(), "POST /setup/complete"},
 
 	"Plan":          {"PUT", routes.Plan(), "PUT /plan"},
 	"PlanReset":     {"POST", routes.PlanReset(), "POST /plan/reset"},

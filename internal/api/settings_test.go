@@ -17,6 +17,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 )
@@ -31,6 +32,7 @@ func newSettingsClient(t *testing.T, st *store.Store, environ ...string) *client
 	c := newClient(t, app.Versions{})
 	log := slog.New(slog.NewTextHandler(c.log, nil))
 	a := app.New(log, st, nil, nil, app.Versions{})
+	a.UseSetup(setuptest.Done(t, st, events.New()))
 	a.UseSettings(current)
 	c.api = New(log, a, events.New())
 	return c

@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -57,6 +58,7 @@ func TestStorage(t *testing.T) {
 		defer engine.Stop()
 
 		a := New(log, st, registry, engine, Versions{})
+		a.UseSetup(setuptest.Done(t, st, bus))
 		folders := storage.New(storage.Config{Root: root, Data: data, Staging: root + "/none", Log: log, Bus: bus})
 		a.UseCollections(collection.New(st, bus, folders))
 		a.UseStorage(folders, func(context.Context) (config.Settings, error) {

@@ -1,0 +1,19 @@
+<div id="setup-first-tape" class="stack">
+  <div class="box box--info">
+    <div class="row">
+      <p class="grow">No scan has gone through all folders of Films yet, so some numbers here are missing.</p>
+      <button type="button" id="setup-first-tape:post:/scan" class="btn" hx-action="/scan" hx-method="post" hx-target="#setup-first-tape" hx-swap="outerMorph" hx-sync="drop">Scan now</button>
+    </div>
+  </div>
+  <div class="box">
+    <div class="row" role="status">
+      <span class="pill pill--ok">Blank tape found</span>
+      <span class="caption">LTO-5 · no data, no LTFS · not write-protected</span>&#32;
+    </div>&#32;
+    <h2 class="setup-becomes">Nothing is planned for tape 1</h2>
+    <p>Your collections are there, but no scan has looked into their folders yet. Scan now, and wait here until it has ended.</p>
+    <div class="row">
+      <a class="btn" href="/setup/data">Your data</a>
+    </div>
+  </div>
+</div>

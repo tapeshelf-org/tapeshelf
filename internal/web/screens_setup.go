@@ -3,13 +3,14 @@ package web
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/setup"
 )
 
-// The real application can do everything on this page, so it needs no placeholder.
-var _ setup.App = (*app.App)(nil)
+// The real application can do everything on these pages, so they need no placeholder.
+var (
+	_ setup.App          = (*app.App)(nil)
+	_ setup.FirstTapeApp = (*app.App)(nil)
+)
 
 func setupScreens(s *site) {
 	if a, ok := appFor[setup.DriveApp](s); ok {
@@ -44,11 +45,9 @@ func setupScreens(s *site) {
 		s.mux.HandleFunc("PUT /inventory/blank-tapes", access.Manage, h.SetBlankTapes) // for Tapes, too
 	}
 
-	// app.App cannot say which number the next tape gets. The two buttons at the end only
-	// lead to Overview until it can end the setup.
 	if a, ok := appFor[setup.FirstTapeApp](s); ok {
-		s.mux.HandleFunc("GET /setup/first-tape", access.Read, setup.NewFirstTape(s.render, s.live, a).Page)
-	} else {
-		s.mux.HandleFunc("GET /setup/first-tape", access.Read, s.soon.Setup(layout.StepFirstTape, copy.SetupFirstTape))
+		h := setup.NewFirstTape(s.render, s.live, a)
+		s.mux.HandleFunc("GET /setup/first-tape", access.Read, h.Page)
+		s.mux.HandleFunc("POST /setup/complete", access.Admin, h.Complete)
 	}
 }

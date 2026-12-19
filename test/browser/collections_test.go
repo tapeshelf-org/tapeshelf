@@ -27,6 +27,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -75,6 +76,7 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 	}
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	a := app.New(log, st, registry, jobs, app.Versions{})
+	a.UseSetup(setuptest.Done(t, st, bus))
 	a.UseSettings(current)
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)

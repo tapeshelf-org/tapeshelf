@@ -38,6 +38,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -66,6 +67,24 @@ func developerRoutes(t *testing.T) *Mux {
 
 func newRoutes(t *testing.T, sim *simulator.Simulator) *Mux {
 	t.Helper()
+	mux, _ := routesWith(t, sim)
+	return mux
+}
+
+// routesInSetup returns the routes of a fresh installation with TAPESHELF_DEV=1.
+func routesInSetup(t *testing.T) *Mux {
+	t.Helper()
+	sim, err := simulator.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux, a := routesWith(t, sim)
+	a.UseSetup(setup.New(storetest.New(t), events.New()))
+	return mux
+}
+
+func routesWith(t *testing.T, sim *simulator.Simulator) (*Mux, *app.App) {
+	t.Helper()
 	log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
 	var source drives.Source
 	if sim != nil {
@@ -76,7 +95,8 @@ func newRoutes(t *testing.T, sim *simulator.Simulator) *Mux {
 		t.Fatal(err)
 	}
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry})
-	return Routes(log, withTapes(t, app.New(log, st, registry, jobs, app.Versions{}), st, bus), bus, sim)
+	a := withTapes(t, app.New(log, st, registry, jobs, app.Versions{}), st, bus)
+	return Routes(log, a, bus, sim), a
 }
 
 // withTapes gives an application its settings, its tapes and collections, of which there are
@@ -92,10 +112,10 @@ func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.
 		t.Fatal(err)
 	}
 	a.UseSettings(current)
+	a.UseSetup(setuptest.Done(t, st, bus))
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)
 	a.UseLabels(printing.New(st, bus, tapes, current))
-	a.UseSetup(setup.New(st, bus))
 	log := slog.New(slog.DiscardHandler)
 	files := storage.New(storage.Config{Root: t.TempDir(), Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus})
 	a.UseStorage(files, current.Get)

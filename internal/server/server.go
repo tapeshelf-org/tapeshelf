@@ -145,6 +145,7 @@ func Run(ctx context.Context, o Options) error {
 	a.UseBlankTapes(blank)
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	a.UseSetup(setup.New(st, bus))
+	defer runUntilReturn(ctx, func(ctx context.Context) { a.WatchSetup(ctx, log) })()
 	scanner := scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: files, Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
 		Nightly: scanTime(current), Busy: a.JobWithFiles, Keep: keep,

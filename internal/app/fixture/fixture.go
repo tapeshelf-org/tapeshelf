@@ -61,5 +61,8 @@ func Refused() error {
 	return fault.New(fault.Conflict, "This is demo data, so nothing happens.")
 }
 
+// Ready is app.App.Ready. The pages of the setup and all others are there at the same time.
+func (a *App) Ready(context.Context, string) error { return nil }
+
 // StillAllowed is app.App.StillAllowed without tokens, which demo mode does not have.
 func (a *App) StillAllowed(ctx context.Context) error { return access.Recheck(ctx) }

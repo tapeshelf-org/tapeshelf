@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -129,6 +130,7 @@ func withPanel(t *testing.T, test func(p *panel)) {
 			t.Fatal(err)
 		}
 		a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus}), app.Versions{})
+		a.UseSetup(setuptest.Done(t, st, bus))
 		rd := render.New(log)
 		live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
 		p := &panel{t, New(rd, live, a, sim), registry, bus.Subscribe()}

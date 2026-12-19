@@ -13,6 +13,9 @@ templ FirstDay(vm FirstDayVM) {
 					<div>
 						<h2>{ vm.Title }</h2>
 						<p>{ vm.Text }</p>
+						if vm.Start.Href != "" {
+							<p><a href={ vm.Start.Href }>{ vm.Start.Label }</a></p>
+						}
 					</div>
 					<ul>
 						for _, task := range vm.Tasks {

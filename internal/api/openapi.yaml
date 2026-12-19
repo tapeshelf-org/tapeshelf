@@ -13,12 +13,68 @@ info:
     Sizes are in bytes, durations in seconds, and times in RFC 3339 and UTC.
     Within v1, changes only add something. Ignore fields, events and values that
     you do not know.
+
+    Until the setup in the browser has ended, a request that needs a finished setup
+    is refused with `setup_incomplete`. Every GET is answered at any time.
 servers:
   - url: /
 # Every operation says which scope it needs.
 security: []
 
 paths:
+  /api/v1/setup:
+    get:
+      operationId: getSetup
+      security: [{ token: [read] }]
+      summary: How far the setup is, and what is left to do on the first day.
+      responses:
+        "200":
+          description: The state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupState" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/setup/complete:
+    post:
+      operationId: completeSetup
+      security: [{ token: [admin] }]
+      summary: Ends the setup, with or without the job for the first tape.
+      description: |
+        With `start_first_tape`, the job for the first collection of the plan is added and the
+        setup ends, or neither happens: it is refused with `conflict` if no blank tape is in a
+        drive, if the collection is not the first one any more, if a job cannot write it, or if
+        the library has a tape already, and with `no_drive` without a drive that writes. Sent
+        twice, it returns the same job.
+
+        Without it, the setup always ends, and nothing is written until somebody starts the
+        first job. Then this request can still start it.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start_first_tape]
+              properties:
+                start_first_tape: { type: boolean }
+                collection: { type: string, description: "The collection that you expect on the first tape, so that nothing else is written if somebody has changed the plan. Without it, the first one is taken, whichever it is. Only with `start_first_tape`.", examples: [ps5] }
+      responses:
+        "200":
+          description: The setup has ended.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job:
+                    description: The job for the first tape, or null without `start_first_tape`.
+                    anyOf: [{ $ref: "#/components/schemas/Job" }, { type: "null" }]
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/setup/suggestions:
     get:
       operationId: listSuggestions
@@ -2678,6 +2734,42 @@ components:
         archive: { $ref: "#/components/schemas/ArchiveChanges" }
         snapshot: { $ref: "#/components/schemas/SnapshotChanges" }
         photos: { $ref: "#/components/schemas/PhotoChanges" }
+    SetupState:
+      type: object
+      required: [step, done, checklist]
+      properties:
+        step:
+          description: |
+            Where the setup goes on, or null when it has ended. It follows from what somebody
+            has done, such as a test of the drive or a collection.
+          type: [string, "null"]
+          enum: [drive, storage, data, plan, first_tape, null]
+        done: { type: boolean, description: The setup has ended. It never begins again. }
+        checklist:
+          description: |
+            What is left to do on the first day, which goes from the end of the setup until the
+            first files are on tape. Null before and afterwards.
+          anyOf:
+            - type: "null"
+            - type: object
+              required: [hidden, items]
+              properties:
+                hidden: { type: boolean, description: Somebody has closed the list for good. }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, done]
+                    properties:
+                      id:
+                        type: string
+                        enum: [notifications, labels, blank_tapes]
+                        description: |
+                          `notifications` is done when a test message got through, `labels` when
+                          the tapes of the plan that are there have one, and `blank_tapes` when
+                          there are enough of them for the plan and one to spare. The last two
+                          are missing while there is nothing to label or to buy.
+                      done: { type: boolean }
     Plan:
       type: object
       required: [order, later, suggested, tapes_needed, tape_generation, begun_tapes, blank_tapes, tapes_to_buy, total_bytes, write_seconds, version]

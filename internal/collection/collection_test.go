@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -40,6 +41,14 @@ type library struct {
 
 // newLibrary creates a storage directory with folders, each with a file "f".
 func newLibrary(t testing.TB, folders ...string) *library {
+	t.Helper()
+	l := newInSetup(t, folders...)
+	setuptest.Done(t, l.store, events.New())
+	return l
+}
+
+// newInSetup is newLibrary before the setup has ended.
+func newInSetup(t testing.TB, folders ...string) *library {
 	t.Helper()
 	l := &library{t: t, store: storetest.New(t), storage: t.TempDir()}
 	for _, folder := range folders {

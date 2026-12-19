@@ -97,6 +97,10 @@ func (p FirstPlan) Tapes(row int) (first, last int) {
 // Have returns how many tapes there are for the plan: on the shelf, and begun.
 func (p FirstPlan) Have() int { return p.Blank + p.Begun }
 
+// Labelled returns how many of the tapes that are there get a label, which are those of the
+// plan.
+func (p FirstPlan) Labelled() int { return min(p.Have(), p.Needed()) }
+
 // Missing returns how many more tapes it takes to write everything.
 func (p FirstPlan) Missing() int { return TapesToBuy(p.Needed(), p.Have(), 0) }
 
@@ -119,6 +123,20 @@ type FirstDay struct {
 	Tested notify.Channel
 	// LabelsPrinted means that the tapes that are there have labels.
 	LabelsPrinted bool
+}
+
+// Checklist returns what is done and what is left. Without a plan for a tape there is nothing to
+// label or to buy.
+func (d FirstDay) Checklist() []Check {
+	list := []Check{{CheckNotifications, d.Tested != ""}}
+	p := d.Plan
+	if p.Needed() == 0 {
+		return list
+	}
+	if p.Labelled() > 0 {
+		list = append(list, Check{CheckLabels, d.LabelsPrinted})
+	}
+	return append(list, Check{CheckBlankTapes, p.ToBuy() == 0})
 }
 
 // FirstPlan returns the plan for the first archive. See collection.FirstArchive.
@@ -173,11 +191,12 @@ func (a *App) ResetPlan(ctx context.Context) (FirstPlan, error) {
 	return a.FirstPlan(ctx)
 }
 
-// FirstDay returns what Overview needs until the first tape is complete, or nil afterwards.
-//
-// Nothing records yet when the setup ends, so a fresh installation has its first day from
-// the beginning. See tapeshelf-89u.12.
+// FirstDay returns what Overview needs from the end of the setup until the first tape is
+// complete, or nil before and afterwards.
 func (a *App) FirstDay(ctx context.Context) (*FirstDay, error) {
+	if done, err := a.setup.Done(ctx); err != nil || !done {
+		return nil, err
+	}
 	all, err := a.collections.List(ctx)
 	if err != nil {
 		return nil, err
@@ -200,7 +219,7 @@ func (a *App) FirstDay(ctx context.Context) (*FirstDay, error) {
 		return nil, err
 	}
 	// The jobs that have not ended are few, so one page has them all.
-	page, err := a.jobs.List(ctx, []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped}, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return nil, err
 	}
@@ -214,6 +233,9 @@ func (a *App) FirstDay(ctx context.Context) (*FirstDay, error) {
 	d.Left = max(d.Left, 0)
 	return d, nil
 }
+
+// unfinished are the states of the jobs that have not ended.
+var unfinished = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped, job.Queued, job.Scheduled}
 
 // passed is how much of the time in the plan a job has used up: one pass for what it has
 // written, and another one for what it has read back. A step that is done was for

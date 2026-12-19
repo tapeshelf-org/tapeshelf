@@ -49,6 +49,7 @@ type workshop struct {
 	sim      *simulator.Simulator
 	registry *drives.Registry
 	library  *library.Library
+	setup    *setup.Setup
 	stop     context.CancelFunc // as a signal does
 }
 
@@ -65,52 +66,71 @@ const (
 func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *testing.T, w *workshop)) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
-		w := &workshop{client: newClient(t, app.Versions{}), bus: events.New(), store: storetest.New(t)}
-		log := slog.New(slog.NewTextHandler(io.Discard, nil))
-		var err error
-		w.sim, err = simulator.Open(t.TempDir())
-		w.must(err)
-		w.registry, err = drives.Open(t.Context(), log, w.store, w.bus, w.sim.Find)
-		w.must(err)
-		current := openSettings(t, w.store)
-		w.library = library.New(w.store, w.bus, current)
-		w.registry.Recognize(w.library.Numbers)
-		w.library.WatchDrives(w.registry.Volumes)
-		ctx, stop := context.WithCancel(t.Context())
-		w.stop = stop
-		engine := job.New(job.Config{Log: log, Store: w.store, Bus: w.bus, Drives: w.registry, Explain: app.Explain})
-		blank := blanktape.New(w.store, w.library, w.registry)
-		engine.Register(selftest.Name, selftest.New(w.registry, blank))
-		engine.Register(cleaning.Name, cleaning.New(w.registry))
-		folders := storage.New(storage.Config{Root: w.storage, Log: log, Bus: w.bus})
-		collections := collection.New(w.store, w.bus, folders)
-		if kinds[archiving.Name] == nil {
-			engine.Register(archiving.Name, archiving.New(archiving.Config{
-				Log: log, Collections: collections, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Folders: folders, Settings: current.Get, StorageDir: w.storage,
-			}))
-		}
-		for name, kind := range kinds {
-			engine.Register(name, kind)
-		}
-		registryEnded := make(chan struct{})
-		go func() { defer close(registryEnded); w.registry.Run(ctx) }()
-		w.must(engine.Start(ctx))
-		w.app = app.New(log, w.store, w.registry, engine, app.Versions{})
-		w.app.UseCollections(collections)
-		w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))
-		w.app.UseLibrary(w.library)
-		w.app.UseBlankTapes(blank)
-		w.app.UseStorage(folders, nil)
-		w.app.UseLabels(printing.New(w.store, w.bus, w.library, current))
-		w.app.UseSetup(setup.New(w.store, w.bus))
-		w.api = New(slog.New(slog.NewTextHandler(w.log, nil)), w.app, w.bus)
-		time.Sleep(6 * time.Second)
-		jobtest.Settle()
+		w, end := openWorkshop(t, kinds)
+		w.must(w.setup.End(t.Context()))
 		test(t, w)
+		end()
+	})
+}
+
+// inSetup is withWorkshop for a fresh installation, before the setup has ended.
+func inSetup(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *testing.T, w *workshop)) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		w, end := openWorkshop(t, kinds)
+		test(t, w)
+		end()
+	})
+}
+
+func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind) (w *workshop, end func()) {
+	t.Helper()
+	w = &workshop{client: newClient(t, app.Versions{}), bus: events.New(), store: storetest.New(t)}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var err error
+	w.sim, err = simulator.Open(t.TempDir())
+	w.must(err)
+	w.registry, err = drives.Open(t.Context(), log, w.store, w.bus, w.sim.Find)
+	w.must(err)
+	current := openSettings(t, w.store)
+	w.library = library.New(w.store, w.bus, current)
+	w.registry.Recognize(w.library.Numbers)
+	w.library.WatchDrives(w.registry.Volumes)
+	ctx, stop := context.WithCancel(t.Context())
+	w.stop = stop
+	engine := job.New(job.Config{Log: log, Store: w.store, Bus: w.bus, Drives: w.registry, Explain: app.Explain})
+	blank := blanktape.New(w.store, w.library, w.registry)
+	engine.Register(selftest.Name, selftest.New(w.registry, blank))
+	engine.Register(cleaning.Name, cleaning.New(w.registry))
+	folders := storage.New(storage.Config{Root: w.storage, Log: log, Bus: w.bus})
+	collections := collection.New(w.store, w.bus, folders)
+	if kinds[archiving.Name] == nil {
+		engine.Register(archiving.Name, archiving.New(archiving.Config{
+			Log: log, Collections: collections, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Folders: folders, Settings: current.Get, StorageDir: w.storage,
+		}))
+	}
+	for name, kind := range kinds {
+		engine.Register(name, kind)
+	}
+	registryEnded := make(chan struct{})
+	go func() { defer close(registryEnded); w.registry.Run(ctx) }()
+	w.must(engine.Start(ctx))
+	w.app = app.New(log, w.store, w.registry, engine, app.Versions{})
+	w.app.UseCollections(collections)
+	w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))
+	w.app.UseLibrary(w.library)
+	w.app.UseBlankTapes(blank)
+	w.app.UseStorage(folders, nil)
+	w.app.UseLabels(printing.New(w.store, w.bus, w.library, current))
+	w.setup = setup.New(w.store, w.bus)
+	w.app.UseSetup(w.setup)
+	w.api = New(slog.New(slog.NewTextHandler(w.log, nil)), w.app, w.bus)
+	w.pass(6 * time.Second)
+	return w, func() {
 		engine.Stop()
 		stop()
 		<-registryEnded
-	})
+	}
 }
 
 func (w *workshop) must(err error) {

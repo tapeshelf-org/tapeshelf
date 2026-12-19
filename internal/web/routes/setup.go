@@ -67,6 +67,9 @@ func SetupPlan() string { return "/setup/plan" }
 
 func SetupFirstTape() string { return "/setup/first-tape" }
 
+// SetupComplete ends the setup, with or without the first tape.
+func SetupComplete() string { return "/setup/complete" }
+
 // DriveTest starts the test of a drive, which takes a blank tape.
 func DriveTest(serial string) string { return drive(serial) + "/test" }
 

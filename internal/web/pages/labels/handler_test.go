@@ -29,6 +29,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
@@ -220,6 +221,7 @@ func newOffice(t *testing.T, tapes int) *office {
 		t.Fatal(err)
 	}
 	a := app.New(log, st, nil, job.New(job.Config{Log: log, Store: st, Bus: bus}), app.Versions{})
+	a.UseSetup(setuptest.Done(t, st, bus))
 	l := library.New(st, bus, current)
 	a.UseLibrary(l)
 	a.UseLabels(printing.New(st, bus, l, current))

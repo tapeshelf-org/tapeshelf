@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"reflect"
@@ -9,9 +10,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/refused"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
@@ -22,6 +25,9 @@ type Mux struct {
 	render render.Renderer
 	routes []route
 	scopes map[string]access.Scope // by pattern
+	// ready returns a fault.SetupIncomplete for the pattern of a route that has to wait until the
+	// setup has ended.
+	ready func(ctx context.Context, pattern string) error
 	// failPage answers a request for a page that does not exist.
 	failPage func(w http.ResponseWriter, r *http.Request, err error)
 	// later has the actions of Later, in an http.ServeMux only to match them.
@@ -39,7 +45,8 @@ type route struct {
 }
 
 func newMux(rd render.Renderer) *Mux {
-	return &Mux{mux: http.NewServeMux(), later: http.NewServeMux(), render: rd, scopes: map[string]access.Scope{}}
+	return &Mux{mux: http.NewServeMux(), later: http.NewServeMux(), render: rd, scopes: map[string]access.Scope{},
+		ready: func(context.Context, string) error { return nil }}
 }
 
 // HandleFunc registers a handler for a pattern, as in http.ServeMux. scope is what
@@ -55,6 +62,10 @@ func (m *Mux) handle(pattern string, scope access.Scope, handler http.HandlerFun
 	m.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		if err := access.Check(r.Context(), scope); err != nil {
 			m.refuse(w, r, err)
+			return
+		}
+		if err := m.ready(r.Context(), pattern); err != nil {
+			m.toSetup(w, r, err)
 			return
 		}
 		handler(w, r.WithContext(ui.WithMay(r.Context(), m.mayOf(r.Context()))))
@@ -161,6 +172,30 @@ func (m *Mux) refuse(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	m.render.FailPage(w, r, err, refused.Page)
+}
+
+// setupPages has the page of each step.
+var setupPages = map[setup.Step]string{
+	setup.StepDrive: routes.Setup(), setup.StepStorage: routes.SetupStorage(), setup.StepData: routes.SetupData(),
+	setup.StepPlan: routes.SetupPlan(), setup.StepFirstTape: routes.SetupFirstTape(),
+}
+
+// toSetup leads to the step with which the setup goes on, in place of a page or an action that
+// needs a finished setup. A page that htmx loads, or a button of a page that somebody has left
+// open, needs a header for that: the browser would follow a redirect without telling htmx, and
+// the wizard would appear inside the other page.
+func (m *Mux) toSetup(w http.ResponseWriter, r *http.Request, err error) {
+	f := app.Explain(err)
+	if f.Code != fault.SetupIncomplete {
+		m.refuse(w, r, err)
+		return
+	}
+	page := cmp.Or(setupPages[app.StepOf(f)], routes.Setup())
+	if r.Header.Get("HX-Request") != "" {
+		w.Header().Set("HX-Redirect", page)
+		return
+	}
+	http.Redirect(w, r, page, http.StatusSeeOther)
 }
 
 // forFragment reports whether htmx wants a fragment. It also loads whole pages, when

@@ -468,6 +468,8 @@ func (m machine) collect(folder string) {
 	_, err := fmt.Sscan(m.run("find /mnt/nas/"+folder+" -type f -printf '%s\\n' | awk '{ n += $1 } END { printf \"%d\", n }'"), &size)
 	m.must(err)
 	m.await("all files of "+folder, func() bool { return m.waiting(folder) == size })
+	// Before the setup has ended, no write job begins. Doing it again changes nothing.
+	m.must(m.ask("POST", "/setup/complete", map[string]any{"start_first_tape": false}, nil))
 }
 
 // waiting is how many bytes of a collection are not on a tape.

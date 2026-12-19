@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -52,8 +53,8 @@ const (
 	NotCancelled WhyNot = "cancelled"  // the last job. The user did not want it
 	NotFailed    WhyNot = "failed"     // the last job
 	NotWritten   WhyNot = "nothing_written"
-	// NotBegun means that the library has no tape yet. The first job is for the user to
-	// start, after a look at the plan.
+	// NotBegun means that the setup has not ended, or that the library has no tape yet. The
+	// first job is for the user to start, after a look at the plan.
 	NotBegun WhyNot = "first_tape"
 	// NotSettled means that a scan runs, or that the last one did not get to its end. Only
 	// then it is known which files have only moved.
@@ -208,6 +209,8 @@ type looking struct {
 	// scan is the number of the last scan, and settled says that it has come to its end.
 	scan    int64
 	settled bool
+	// begun means that the setup has ended and the library has a tape.
+	begun bool
 }
 
 func (s *state) looking(tapes Tapes) (*looking, error) {
@@ -225,6 +228,11 @@ func (s *state) looking(tapes Tapes) (*looking, error) {
 	if l.holds, err = s.tx.Holds(); err != nil {
 		return nil, err
 	}
+	// A catalog that was recovered from tapes has some before the setup ends.
+	if l.begun, err = setup.DoneIn(s.ctx, s.q); err != nil {
+		return nil, err
+	}
+	l.begun = l.begun && slices.ContainsFunc(l.volumes, written)
 	blank, err := library.BlankTapes(s.ctx, s.q)
 	if err != nil {
 		return nil, err
@@ -292,7 +300,7 @@ func (l *looking) why(row catalog.Collection) (*NotQueued, error) {
 		n.Reason = map[catalog.HoldReason]WhyNot{
 			catalog.HoldCancelled: NotCancelled, catalog.HoldFailed: NotFailed, catalog.HoldNothingWritten: NotWritten,
 		}[hold.Reason]
-	case !slices.ContainsFunc(l.volumes, written):
+	case !l.begun:
 		n.Reason = NotBegun
 	case !l.settled:
 		n.Reason = NotSettled

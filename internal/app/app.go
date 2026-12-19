@@ -62,8 +62,8 @@ func (a *App) UseNotifier(n *notify.Notifier) { a.notifier = n }
 // else.
 func (a *App) UseSettings(s *settings.Service) { a.settings = s }
 
-// UseSetup sets what FirstDay, HideChecklist and TestNotification use. Call it before
-// anything else.
+// UseSetup sets what knows whether the setup has ended, which almost everything asks. Call it
+// before anything else.
 func (a *App) UseSetup(s *setup.Setup) { a.setup = s }
 
 // UseBlankTapes sets what ResolveProblem asks about a tape that may be erased. Call it

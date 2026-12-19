@@ -22,7 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -56,7 +56,7 @@ func siteWithSettings(t *testing.T) (site http.Handler, a *app.App, root string)
 	a, root = app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{}), t.TempDir()
 	a.UseSettings(current)
 	a.UseNotifier(notify.New(t.Context(), log, current.Get, cfg.Secrets))
-	a.UseSetup(setup.New(st, bus))
+	a.UseSetup(setuptest.Done(t, st, bus))
 	a.UseLibrary(library.New(st, bus, current))
 	a.UseCollections(collection.New(st, bus, storage.New(storage.Config{Root: root, Log: log, Bus: bus})))
 	backups, err := backup.Open(t.Context(), backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})

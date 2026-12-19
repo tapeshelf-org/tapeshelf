@@ -1,4 +1,5 @@
 <div id="setup-first-start" class="row">
-  <span class="hint">You can start when a blank tape is in the drive.</span>
-  <button class="btn btn--primary btn--48" type="button" disabled>Start writing tape 1</button>
+  <button type="button" id="setup-first-start:post:/setup/complete" class="btn btn--48" hx-action="/setup/complete" hx-method="post" hx-target="#setup-first-start" hx-swap="outerMorph" hx-sync="drop">Skip, I&#39;ll insert it later</button>
+  <span class="hint">You can start when a blank tape is in the drive.</span>&#32;
+  <button type="button" id="setup-first-start:post:/setup/complete:start" class="btn btn--primary btn--48" hx-action="/setup/complete" hx-method="post" hx-target="#setup-first-start" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;collection&#34;:&#34;projects-docs&#34;}" aria-disabled="true">Start writing tape 1</button>
 </div>

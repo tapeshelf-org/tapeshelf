@@ -116,7 +116,7 @@ func TestTextOfTheCard(t *testing.T) {
 		{"paused", writing, func(d *firstDay) { d.jobs[0].State = job.Paused }, "Tape 1 has begun, but nothing is being written now.", false},
 		{"waiting for the drive", writing, waitsFor(job.ReasonDrive), "Tape 1 has begun, but nothing is being written now.", false},
 		{"the job asks for the first tape", skipped, waitsFor(job.ReasonBlankTape), "Insert a blank tape to start:", true},
-		{"skipped", skipped, func(*firstDay) {}, "Insert a blank tape to start:", true},
+		{"skipped", skipped, func(*firstDay) {}, "Insert a blank tape and start tape 1:", true},
 		{"no drive", skipped, func(d *firstDay) { d.drives = nil }, "The plan is ready, but there is no tape drive.", false},
 		{"the drive is gone", skipped, func(d *firstDay) { d.drives[0].State = drives.StateGone }, "The plan is ready, but there is no tape drive.", false},
 		{"everything is for later", skipped, (*firstDay).keepForLater, "You have kept every collection for later,", false},
@@ -126,6 +126,9 @@ func TestTextOfTheCard(t *testing.T) {
 		tt.change(&d)
 		if got := d.card(); got.Title == "" || !strings.HasPrefix(got.Text, tt.want) {
 			t.Errorf("%s: %+v, want %q", tt.name, got, tt.want)
+		}
+		if start := d.card().Start.Href; (start == "/setup/first-tape") != (tt.name == "skipped") {
+			t.Errorf("%s: the card leads to %q", tt.name, start)
 		}
 		if got := insertTape(d.o.FirstDay, d.drives, d.under()); (got != "") != tt.insert {
 			t.Errorf("%s: the box of the drive says %q", tt.name, got)

@@ -37,6 +37,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -275,6 +276,7 @@ func (r *rig) start(st *store.Store) {
 	folders := storage.New(storage.Config{Root: r.nas, Data: data, Log: log, Bus: bus})
 	s := &server{store: st, config: cfg, bus: bus, catalog: catalog.New(st), library: library.New(st, bus, current), drives: &jobtest.Drives{}}
 	s.collections = collection.New(st, bus, folders)
+	setuptest.Done(r.t, st, bus)
 	keep := func(ctx context.Context) (filemeta.Keep, error) {
 		now, err := current.Get(ctx)
 		return filemeta.KeepOf(now.Catalog), err

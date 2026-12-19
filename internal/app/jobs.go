@@ -21,7 +21,19 @@ import (
 //
 // It fills in AddedBy with the caller, and checks whether the caller may create
 // jobs of this kind. Only an Automatic job needs no caller.
+//
+// Before the end of the setup, only a few kinds are accepted; see startsDuringSetup.
 func (a *App) QueueJob(ctx context.Context, spec job.Spec) (*job.Job, error) {
+	if !startsDuringSetup[spec.Kind] {
+		if err := a.setupEnded(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return a.queueJob(ctx, spec)
+}
+
+// queueJob is QueueJob also for the job that ends the setup.
+func (a *App) queueJob(ctx context.Context, spec job.Spec) (*job.Job, error) {
 	spec.AddedBy = ""
 	if !spec.Automatic {
 		caller, err := access.From(ctx)

@@ -13,19 +13,25 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
-// FirstTapeApp is what the step First tape needs. app.App does not have it yet.
+// FirstTapeApp is what the step First tape needs.
 type FirstTapeApp interface {
 	FirstTape(ctx context.Context) (app.FirstTape, error)
+	CompleteSetup(ctx context.Context, start bool, collection string) (*job.Job, error)
+	Collections(ctx context.Context) ([]collection.Collection, error)
+	Scan(ctx context.Context) (scan.Status, error)
 }
 
 // The fragments of the step First tape. The names are also the ids of their elements.
@@ -43,7 +49,7 @@ type FirstTapeHandler struct {
 }
 
 // NewFirstTape registers the fragments of the step First tape. They change when somebody
-// inserts a tape.
+// inserts a tape, changes the plan on another page, or starts the first tape there.
 func NewFirstTape(rd render.Renderer, live *sse.Live, a FirstTapeApp) *FirstTapeHandler {
 	h := &FirstTapeHandler{render: rd, live: live, app: a}
 	add := func(id string, show func(FirstTapeVM) templ.Component) {
@@ -52,8 +58,21 @@ func NewFirstTape(rd render.Renderer, live *sse.Live, a FirstTapeApp) *FirstTape
 			if err != nil {
 				return nil, err
 			}
-			return show(newFirstTape(first)), nil
-		}, events.DriveUpdated{}, events.CollectionUpdated{})
+			vm := newFirstTape(first)
+			if vm.Over {
+				return show(vm), nil
+			}
+			all, err := h.app.Collections(ctx)
+			if err != nil {
+				return nil, err
+			}
+			status, err := h.app.Scan(ctx)
+			if err != nil {
+				return nil, err
+			}
+			vm.unscanned(all, status)
+			return show(vm), nil
+		}, events.DriveUpdated{}, events.CollectionUpdated{}, events.SetupUpdated{}, events.ScanDone{}, events.QueueChanged{}, events.JobUpdated{}, events.TapeUpdated{})
 	}
 	add(firstTapeID, FirstTape)
 	add(firstLabelID, FirstLabel)
@@ -66,6 +85,18 @@ func (h *FirstTapeHandler) Page(w http.ResponseWriter, r *http.Request) {
 	vm := FirstTapePageVM{Tape: p.Fragment(firstTapeID), Label: p.Fragment(firstLabelID), Start: p.Fragment(firstStartID)}
 	vm.Shell = p.Setup(copy.SetupFirstTape, layout.StepFirstTape)
 	h.render.OK(w, r, FirstTapePage(vm))
+}
+
+// Complete ends the setup, with or without the first tape, and opens Overview. The button to start
+// sends the collection that the page shows for the tape, and the one to skip sends nothing. If
+// the tape cannot begin, the setup goes on, and the reason is next to the buttons.
+func (h *FirstTapeHandler) Complete(w http.ResponseWriter, r *http.Request) {
+	first := r.FormValue(fieldCollection)
+	if _, err := h.app.CompleteSetup(r.Context(), first != "", first); err != nil {
+		h.live.Answer(w, r, firstStartID, err)
+		return
+	}
+	w.Header().Set("HX-Redirect", routes.Overview())
 }
 
 // FirstTapePageVM has the fragments, which load themselves.
@@ -86,12 +117,21 @@ type FirstTapeVM struct {
 	Ready bool
 	Next  *NextTapeVM // nil if nothing is planned
 	Empty EmptyVM     // in its place
+	// Unscanned is above everything else.
+	Unscanned collections.UnscannedVM
+	// Over means that tape 1 is not waiting for the user any more. Then there is only Empty.
+	Over bool
+	Skip ui.Action // without a URL if the setup has ended already
+	// Start is disabled unless Ready. Hint says why.
+	Start ui.Action
+	Hint  string
 }
 
 // NextTapeVM is the tape that will be made.
 type NextTapeVM struct {
 	Becomes, Tape, Name string
 	Takes               string
+	Blocked             string // why it cannot be written, or ""
 	Steps               []ui.StepProps
 	Details             []string // of Steps
 	Label               string   // barcode and kind
@@ -99,11 +139,61 @@ type NextTapeVM struct {
 
 // EmptyVM says why there is nothing to write.
 type EmptyVM struct {
-	Text string
-	Link ui.Link
+	Title, Text string
+	Link        ui.Link
 }
 
 func newFirstTape(f app.FirstTape) FirstTapeVM {
+	vm := newPlanned(f)
+	if f.Job != nil || f.Begun {
+		vm = newBegun(f)
+	}
+	if !f.Done {
+		vm.Skip = ui.Action{Label: copy.FirstTapeSkip, URL: routes.SetupComplete(), Target: "#" + firstStartID, Size: ui.Size48}
+	}
+	if vm.Over {
+		return vm
+	}
+	vm.Start = ui.Action{
+		Label: copy.FirstTapeStart, URL: routes.SetupComplete(), Target: "#" + firstStartID, Kind: ui.BtnPrimary, Size: ui.Size48, Disabled: !vm.Ready,
+		Name: fieldCollection, Key: "start",
+	}
+	if f.Next != nil {
+		vm.Start.Value = f.Next.Collection.ID
+		if !vm.Ready && f.Next.Blocked == "" {
+			vm.Hint = copy.FirstTapeNotYet
+		}
+	}
+	return vm
+}
+
+// unscanned says that there may be more to write than anybody knows yet: the files of a new
+// collection are missing until the next scan has ended.
+func (vm *FirstTapeVM) unscanned(all []collection.Collection, status scan.Status) {
+	vm.Unscanned = collections.NewUnscanned(all, status, firstTapeID)
+	if vm.Next == nil && len(all) > 0 && vm.Empty.Text == copy.FirstTapeNoneYet {
+		vm.Empty = EmptyVM{Title: copy.FirstTapeNothing, Text: copy.FirstTapeNoFiles, Link: ui.Link{Label: copy.FirstTapeYourData, Href: routes.SetupData()}}
+		if vm.Unscanned.Text != "" {
+			vm.Empty.Text = copy.FirstTapeNotScanned
+		}
+	}
+}
+
+// newBegun is for whoever comes back to this page after the first tape has begun, such as with
+// the button "back" of the browser.
+func newBegun(f app.FirstTape) FirstTapeVM {
+	vm := FirstTapeVM{Over: true, Box: ui.BoxOk, Empty: EmptyVM{Title: copy.FirstTapeBegun, Text: copy.FirstTapeBegunHow, Link: ui.Link{Label: copy.FirstTapeLeave, Href: routes.Overview()}}}
+	if j := f.Job; j != nil {
+		vm.Box = ui.BoxInfo
+		vm.Empty = EmptyVM{Title: copy.FirstTapeUnderWay, Text: copy.FirstTapeUnderWayHow, Link: ui.Link{Label: copy.FirstTapeSeeJob, Href: routes.Jobs()}}
+		if len(j.Tapes) > 0 {
+			vm.Empty.Text = copy.FirstTapeJob(strconv.FormatInt(j.ID, 10), j.Tapes[0]) + " " + vm.Empty.Text
+		}
+	}
+	return vm
+}
+
+func newPlanned(f app.FirstTape) FirstTapeVM {
 	var vm FirstTapeVM
 	d, found := writer(f.Drives)
 	if !found {
@@ -117,13 +207,14 @@ func newFirstTape(f app.FirstTape) FirstTapeVM {
 	}
 	if f.Next == nil {
 		vm.Box, vm.Ready = ui.BoxPanel, false
-		vm.Empty = EmptyVM{Text: copy.FirstTapeNoneYet, Link: ui.Link{Label: copy.PlanPick, Href: routes.SetupData()}}
+		vm.Empty = EmptyVM{Title: copy.FirstTapeNothing, Text: copy.FirstTapeNoneYet, Link: ui.Link{Label: copy.PlanPick, Href: routes.SetupData()}}
 		if f.Later > 0 {
-			vm.Empty = EmptyVM{Text: copy.FirstTapeAllLater, Link: ui.Link{Label: copy.FirstTapeChangePlan, Href: routes.SetupPlan()}}
+			vm.Empty = EmptyVM{Title: copy.FirstTapeNothing, Text: copy.FirstTapeAllLater, Link: ui.Link{Label: copy.FirstTapeChangePlan, Href: routes.SetupPlan()}}
 		}
 		return vm
 	}
 	vm.Next = newNextTape(*f.Next, vm.Ready)
+	vm.Ready = vm.Ready && vm.Next.Blocked == ""
 	return vm
 }
 
@@ -200,10 +291,14 @@ func look(vm *FirstTapeVM, d drives.Drive) {
 }
 
 func newNextTape(n app.NextTape, ready bool) *NextTapeVM {
-	vm := &NextTapeVM{
-		Becomes: copy.FirstTapeWill, Tape: n.Tape, Name: n.Name, Takes: copy.FirstTapeTakes(format.About(n.Time())),
-		Label: n.Barcode + " · " + string(n.Collection.Kind),
+	vm := &NextTapeVM{Becomes: copy.FirstTapeWill, Tape: n.Tape, Name: n.Name, Label: joined(n.Barcode, string(n.Collection.Kind))}
+	known := n.Time() > 0 // without a drive, nobody knows
+	if known {
+		vm.Takes = copy.FirstTapeTakes(format.About(n.Time()))
 	}
+	vm.Blocked = map[app.Blocked]string{
+		app.BlockedSnapshot: copy.FirstTapeBlockedSnapshot, app.BlockedSplit: copy.FirstTapeBlockedSplit, app.BlockedTooLarge: copy.FirstTapeBlockedTooLarge,
+	}[n.Blocked]
 	if ready {
 		vm.Becomes = copy.FirstTapeBecomes
 	}
@@ -225,6 +320,9 @@ func newNextTape(n app.NextTape, ready bool) *NextTapeVM {
 		{copy.FirstTapeRead, format.About(n.Read), copy.FirstTapeReadHow},
 		{copy.FirstTapeFinish, format.Duration(n.Finish), copy.FirstTapeFinishWhat},
 	} {
+		if !known {
+			s.aside = ""
+		}
 		vm.Steps = append(vm.Steps, ui.StepProps{Title: s.title, Number: format.Count(i + 1), Aside: s.aside})
 		vm.Details = append(vm.Details, s.detail)
 	}

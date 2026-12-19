@@ -66,6 +66,16 @@ type FirstRow struct {
 	Split bool
 	// TooLarge is how many items no tape has room for. They are never written as they are.
 	TooLarge int
+	// First is what a job writes that begins now, also if not enough waits for it to begin by
+	// itself. Its Number is 0 if no job can write anything, such as without a drive.
+	First FirstVolume
+}
+
+// FirstVolume is the first volume of a collection in the plan.
+type FirstVolume struct {
+	Number int
+	// Bytes is the content, and Size what it takes on the tape.
+	Bytes, Size int64
 }
 
 // smallArchive is up to which size an Archive counts among what nobody can get back. It is
@@ -248,7 +258,7 @@ func (c *Collections) FirstArchive(ctx context.Context, tapes Tapes) (*FirstArch
 		}
 		result.Order = append(result.Order, FirstRow{
 			Collection: in.key.row.Slug, Bytes: in.key.row.Statistics.WaitingBytes,
-			Tapes: max(t.tapes, in.begun), Begun: in.begun, Writes: t.writes, Missing: t.missing, Split: t.split, TooLarge: t.tooLarge,
+			Tapes: max(t.tapes, in.begun), Begun: in.begun, Writes: t.writes, Missing: t.missing, Split: t.split, TooLarge: t.tooLarge, First: t.first,
 		})
 	}
 	return result, nil
@@ -281,6 +291,7 @@ type firstTapes struct {
 	writes, missing int64
 	split           bool
 	tooLarge        int
+	first           FirstVolume
 }
 
 // firstPlans has the last plan for each collection, by its number in the catalog.
@@ -325,7 +336,11 @@ func (c *Collections) firstTapes(ctx context.Context, in firstInput) (firstTapes
 	if Kind(row.Kind) == Snapshot {
 		// A snapshot is all files at one moment. It has no items and waits for no threshold.
 		bytes := row.Statistics.WaitingBytes
-		return firstTapes{tapes: int(in.plan.TapesFor(bytes)), writes: bytes}, nil
+		t := firstTapes{tapes: int(in.plan.TapesFor(bytes)), writes: bytes}
+		if size := min(bytes, in.plan.Capacity); size > 0 {
+			t.first = FirstVolume{Number: 1, Bytes: size, Size: size}
+		}
+		return t, nil
 	}
 	c.first.mu.Lock()
 	defer c.first.mu.Unlock()
@@ -344,11 +359,72 @@ func (c *Collections) firstTapes(ctx context.Context, in firstInput) (firstTapes
 		}
 		t.split = t.split || v.Part != nil
 	}
+	if p.Reason == plan.TooLittle {
+		in.plan.Force = true
+		p = plan.Make(in.plan)
+	}
+	// As in the package archiving: a job does not write a part of a file yet.
+	if i := slices.IndexFunc(p.Volumes, func(v plan.Volume) bool { return v.Starts && len(v.Items) > 0 }); i >= 0 {
+		t.first = FirstVolume{Number: p.Volumes[i].Number, Bytes: p.Volumes[i].Bytes, Size: p.Volumes[i].Size}
+	}
 	if c.first.made == nil {
 		c.first.made = map[int64]madeFirst{}
 	}
 	c.first.made[row.ID] = madeFirst{in.key, t}
 	return t, nil
+}
+
+// FirstChosen reports whether the user has made something of the plan: an order, or
+// something that is kept for later. It looks at no item.
+func (c *Collections) FirstChosen(ctx context.Context) (chosen bool, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		s, err := c.load(ctx, q)
+		if err != nil {
+			return err
+		}
+		o, err := s.firstOrder()
+		chosen = len(o.chosen)+len(o.later) > 0
+		return err
+	})
+	return chosen, err
+}
+
+// StillFirst returns a check for the transaction that adds the job for the first tape. order
+// has the collections of the plan that somebody has seen, up to the one that gets the tape. The
+// job is refused if the plan begins with others now, if the library has got a tape since, or if
+// also refuses it.
+func (c *Collections) StillFirst(order []string, also func() error) func(context.Context, *gen.Queries) error {
+	return func(ctx context.Context, q *gen.Queries) error {
+		if err := c.stillFirst(ctx, q, order); err != nil {
+			return err
+		}
+		return also()
+	}
+}
+
+func (c *Collections) stillFirst(ctx context.Context, q *gen.Queries, order []string) error {
+	s, err := c.load(ctx, q)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(s.volumes, written) {
+		return fault.New(fault.Conflict, "The first tape has begun already.")
+	}
+	o, err := s.firstOrder()
+	if err != nil {
+		return err
+	}
+	for i, id := range order {
+		if i >= len(o.order) || o.order[i].Slug != id {
+			return ErrPlanChanged()
+		}
+	}
+	return nil
+}
+
+// ErrPlanChanged says that something is based on a plan that is not the current one.
+func ErrPlanChanged() *fault.Error {
+	return fault.New(fault.Conflict, "The plan was changed in the meantime. Load it again and repeat the change.")
 }
 
 // ChangeFirstArchive stores the order of the first archive, and keeps the other collections
@@ -364,7 +440,7 @@ func (c *Collections) ChangeFirstArchive(ctx context.Context, version string, or
 			return fault.Invalid("version", "is required. Send the version that you read.")
 		case current:
 		default:
-			stale := fault.New(fault.Conflict, "The plan was changed in the meantime. Load it again and repeat the change.")
+			stale := ErrPlanChanged()
 			stale.Details = map[string]any{"version": current}
 			return stale
 		}

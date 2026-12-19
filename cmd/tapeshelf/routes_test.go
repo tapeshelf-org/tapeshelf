@@ -20,6 +20,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
@@ -88,6 +89,23 @@ func TestRoutes(t *testing.T) {
 	demo := web.DemoRoutes(log, web.Demo{App: fixture.Open(fixture.Everyday), Now: time.Now, Refusal: fixture.Refused()})
 	for _, problem := range routeProblems(union(real.Walk, demo.Walk), api.New(log, nil, nil).Walk, accepted) {
 		t.Error(problem)
+	}
+}
+
+// TestOpenDuringTheSetup finds an entry that is left over in the list of what works before the
+// setup has ended, or that has a typing error.
+func TestOpenDuringTheSetup(t *testing.T) {
+	log, known := slog.New(slog.DiscardHandler), map[string]bool{}
+	note := func(pattern string, _ access.Scope, _ ...any) {
+		known[strings.Replace(pattern, " /api/v1/", " /", 1)] = true
+	}
+	web.Routes(log, nil, nil, &simulator.Simulator{}).Walk(note)
+	web.DemoRoutes(log, web.Demo{App: fixture.Open(fixture.Everyday), Now: time.Now, Refusal: fixture.Refused(), Catalogue: true}).Walk(note)
+	api.New(log, nil, nil).Walk(note)
+	for _, pattern := range app.DuringSetup() {
+		if !known[pattern] {
+			t.Errorf("internal/app/setup_gate.go has %q, which is no route", pattern)
+		}
 	}
 }
 

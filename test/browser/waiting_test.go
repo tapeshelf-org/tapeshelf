@@ -23,6 +23,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -79,6 +80,7 @@ func openWaitingSite(t *testing.T) *waitingSite {
 		},
 	})
 	s.app = app.New(log, st, registry, s.jobs, app.Versions{})
+	s.app.UseSetup(setuptest.Done(t, st, bus))
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
 	s.must(err)
 	current, err := settings.Open(t.Context(), cfg, st)

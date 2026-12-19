@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -53,6 +54,7 @@ func TestRealCatalog(t *testing.T) {
 	current, err := settings.Open(ctx, cfg, st)
 	must(err)
 	a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{})
+	a.UseSetup(setuptest.Done(t, st, bus))
 	tapes, files := library.New(st, bus, current), catalog.New(st)
 	a.UseLibrary(tapes)
 	folders := storage.New(storage.Config{Root: root, Log: log, Bus: bus})

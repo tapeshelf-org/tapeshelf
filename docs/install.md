@@ -180,7 +180,7 @@ level=INFO msg="the scan has ended" result=complete files=1204 …
 
 The warning is right: do not open the port to the internet. "Sign-in through a reverse proxy" below changes that.
 
-Now open `http://<address of the NAS>:8420/setup` in a browser. You should see "Let's check your tape drive", and "No tape drive found", because nothing looks for one yet. Press "Next: storage". The page lists each folder that you have put under `/storage`, with `read-only` beside it. If one is missing, go back to step 4, and run `docker compose up -d` again after the change.
+Now open `http://<address of the NAS>:8420` in a browser. A new installation leads to its setup, until you finish that in step 9. You should see "Let's check your tape drive", and "No tape drive found", because nothing looks for one yet. Press "Next: storage". The page lists each folder that you have put under `/storage`, with `read-only` beside it. If one is missing, go back to step 4, and run `docker compose up -d` again after the change.
 
 ### 6. Let it back up the catalog
 
@@ -267,6 +267,18 @@ secrets:
 ```
 
 Run `docker compose up -d`, and press "Send a test" in Settings › Notifications. The result is shown beside it. Today only this test is sent; tapeshelf does not send messages by itself yet.
+
+### 9. Finish the setup
+
+Open `http://<address of the NAS>:8420` again and go through the five pages:
+
+1. **Drive.** "Run test" is optional. It needs a blank tape, writes 2 GB to it and erases it. If the tape has data, the test writes nothing and asks first; the page links to where you answer.
+2. **Storage**, as in step 5.
+3. **Your data.** Add collections, from the suggestions or with "New collection". Then press "Scan now", because a scan has to count what is in them.
+4. **Plan.** The first collection goes on tape 1.
+5. **First tape.** "Start writing tape 1" works as soon as a blank tape is in the drive. "Skip, I'll insert it later" works at any time, also without a drive. Both finish the setup.
+
+After "Skip", nothing is written until you start the first tape: open `http://<address of the NAS>:8420/setup/first-tape`, or press "Add to queue" on the page Jobs. Nobody has tried writing with a real drive yet, so keep the files on the NAS.
 
 ## Sign-in through a reverse proxy
 

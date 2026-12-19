@@ -10,6 +10,8 @@ const (
 	FirstTapeStart = "Start writing tape 1"
 	// FirstTapeNotYet says why the button to start cannot be used.
 	FirstTapeNotYet = "You can start when a blank tape is in the drive."
+	// FirstTapeLeave is in place of FirstTapeSkip when the setup has ended already.
+	FirstTapeLeave = "Go to Overview"
 )
 
 // What is in the drive: a pill, and what the user does about it.
@@ -89,15 +91,37 @@ func FirstTapeRest(total string) string {
 	return "The collection has " + total + ", so the rest goes on the next tapes."
 }
 
+// What is planned cannot be written.
+const (
+	FirstTapeBlockedSnapshot = "This version cannot write collections of snapshots yet. Put another collection first in the plan, or skip this step."
+	FirstTapeBlockedSplit    = "It has only files that are larger than a tape, and this version cannot divide them yet. Put another collection first in the plan, or skip this step."
+	FirstTapeBlockedTooLarge = "What waits in it is larger than a tape, so it cannot be written. Put another collection first in the plan, or skip this step."
+)
+
+// The first tape has begun.
+const (
+	FirstTapeUnderWay    = "Tape 1 is under way"
+	FirstTapeUnderWayHow = "You can close this page. Jobs shows how far it is, and asks for a blank tape if it needs one."
+	FirstTapeSeeJob      = "See the job"
+	FirstTapeBegun       = "You have your first tape"
+	FirstTapeBegunHow    = "From now on tapeshelf adds the jobs by itself when enough waits. Overview shows what comes next."
+)
+
+// FirstTapeJob is such as "Job #1 writes T001."
+func FirstTapeJob(job, tape string) string { return "Job #" + job + " writes " + tape + "." }
+
 // Without something to write, or without a drive.
 const (
 	FirstTapeNothing    = "Nothing is planned for tape 1"
 	FirstTapeNoneYet    = "There is no collection yet. Go back and pick your folders first, or do it later on Collections."
+	FirstTapeNotScanned = "Your collections are there, but no scan has looked into their folders yet. Scan now, and wait here until it has ended."
+	FirstTapeNoFiles    = "Your collections have no files. Choose other folders, or skip this step."
+	FirstTapeYourData   = "Your data"
 	FirstTapeAllLater   = "You have kept every collection for later. Start one from Overview whenever you like, or change the plan."
 	FirstTapeChangePlan = "Change the plan"
 
 	FirstTapeNoDrive    = "No drive that writes tapes"
-	FirstTapeNoDriveHow = "Connect a drive or switch it on. It appears here by itself. You can also skip this step: the plan stays, and a blank tape starts it later."
+	FirstTapeNoDriveHow = "Connect a drive or switch it on. It appears here by itself. You can also skip this step: the plan stays, and you start tape 1 later, here or from Overview."
 	FirstTapeSeeDrive   = "Check the drive"
 )
 
@@ -113,5 +137,5 @@ const (
 	FirstTapeDone      = "Then setup is done"
 	FirstTapeDoneHow   = "Starting tape 1 ends setup and opens Overview, where you can watch it. tapeshelf tells you when it's done, also on your phone if you have set that up. Then you put the tape away, and tape 2 goes in whenever you like."
 	FirstTapeNoBlank   = "No blank tape at hand?"
-	FirstTapeNoBlankIs = "Skip it. Setup ends too, the plan stays, and Overview asks for a blank tape to start."
+	FirstTapeNoBlankIs = "Skip it. Setup ends too, the plan stays, and nothing is written until you start tape 1, here or from Overview."
 )

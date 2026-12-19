@@ -38,8 +38,9 @@ const (
 )
 
 // setup is what a scenario begins with. The zero value is one drive and an instance
-// with the default settings.
+// with the default settings, whose owner has gone through the wizard.
 type setup struct {
+	fresh  bool     // the wizard is still open, as in a new installation
 	drives int      // how many LTO-5 drives there are, at least 1
 	speed  float64  // how many times as fast as real ones they are. The default is 100
 	env    []string // more variables, such as "TAPESHELF_SCAN_AT=off"
@@ -102,6 +103,9 @@ func open(t *testing.T, with setup) *scenario {
 	s.drive = s.drives[0]
 	first := newProcess(s, filepath.Join(dir, "run1"))
 	first.acceptDrives()
+	if !with.fresh {
+		first.endSetup()
+	}
 	s.process = first
 	first.start()
 	// The registry finds the drives, and the first scan of the empty NAS is done.

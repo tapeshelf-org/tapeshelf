@@ -12,6 +12,8 @@ func (a *API) table() []route {
 		{on: "POST /api/v1/scan", scope: access.Queue, do: a.startScan},
 		{on: "POST /api/v1/scan/cancel", scope: access.Queue, do: a.cancelScan},
 		{on: "POST /api/v1/scan/confirm-deleted", scope: access.Manage, do: a.confirmDeleted},
+		{on: "GET /api/v1/setup", scope: access.Read, do: a.getSetup},
+		{on: "POST /api/v1/setup/complete", scope: access.Admin, do: a.completeSetup},
 		{on: "GET /api/v1/setup/suggestions", scope: access.Read, do: a.listSuggestions},
 		{on: "POST /api/v1/setup/suggestions/{id}/accept", scope: access.Admin, do: a.acceptSuggestion},
 		{on: "DELETE /api/v1/setup/suggestions/{id}/accept", scope: access.Admin, do: a.undoSuggestion},

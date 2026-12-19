@@ -23,6 +23,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -45,6 +46,7 @@ func TestItemsOfManyFiles(t *testing.T) {
 	must(err)
 	collections, files := collection.New(st, bus, storage.New(storage.Config{Root: root, Log: log, Bus: bus})), catalog.New(st)
 	a := app.New(log, st, registry, nil, app.Versions{})
+	a.UseSetup(setuptest.Done(t, st, bus))
 	a.UseCollections(collections)
 	server := accesstest.As(accesstest.Owner, api.New(log, a, bus))
 

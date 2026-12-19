@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	registry "github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
@@ -110,9 +111,10 @@ func TestPlanWithAFileLargerThanATape(t *testing.T) {
 	l.find("disks", "disks/image", 3000)
 	l.sizes("films", 1300, 1300)
 	l.sizes("games", 3000, 1300)
-	want := map[string]string{"disks": "3 true 0", "films": "2 false 0", "games": "1 false 1"}
+	want := map[string]string{"disks": "3 true 0 0", "films": "2 false 0 1300", "games": "1 false 1 1300"}
 	for _, r := range l.first().Order {
-		if got := fmt.Sprint(r.Tapes, r.Split, r.TooLarge); got != want[r.Collection] {
+		// A job cannot write a part of a file yet, so it has nothing to begin with for disks.
+		if got := fmt.Sprint(r.Tapes, r.Split, r.TooLarge, r.First.Bytes/gb); got != want[r.Collection] {
 			t.Errorf("%s: %s, want %s", r.Collection, got, want[r.Collection])
 		}
 	}
@@ -359,29 +361,79 @@ func TestThePlanIsCurrent(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t, "g")
 	l.create("Games", collection.Archive, "g")
-	want := func(when string, tapes collection.Tapes, want int, missing int64) {
+	want := func(when string, tapes collection.Tapes, want int, missing, first int64) {
 		t.Helper()
 		for range 2 { // the second one is from memory
 			p, err := l.FirstArchive(t.Context(), tapes)
 			l.must(err)
-			if r := p.Order[0]; r.Tapes != want || r.Missing != missing*gb || (r.Writes > 0) != (want > 0) {
-				t.Errorf("%s: %+v, want %d tapes", when, r, want)
+			if r := p.Order[0]; r.Tapes != want || r.Missing != missing*gb || (r.Writes > 0) != (want > 0) || r.First.Bytes != first*gb || (r.First.Number == 1) != (first > 0) || r.First.Size < r.First.Bytes {
+				t.Errorf("%s: %+v, want %d tapes, and %d GB on the first one", when, r, want, first)
 			}
 		}
 	}
-	want("empty", lto5, 0, 0)
+	want("empty", lto5, 0, 0, 0)
 	l.find("games", "g/a/x", 30)
-	want("too little", lto5, 0, 20)
+	want("too little", lto5, 0, 20, 30)
 	l.find("games", "g/b/x", 900, "g/c/x", 900)
-	want("two tapes", lto5, 2, 0)
-	want("larger tapes", lto6, 1, 0)
-	want("no drive", collection.Tapes{}, 0, 0)
-	want("two tapes again", lto5, 2, 0)
+	want("two tapes", lto5, 2, 0, 930)
+	want("larger tapes", lto6, 1, 0, 1830)
+	want("no drive", collection.Tapes{}, 0, 0, 0)
+	want("two tapes again", lto5, 2, 0, 930)
 	l.complete("games")
 	l.choose(l.later("g/b"))
-	want("an item for later", lto5, 1, 0)
+	want("an item for later", lto5, 1, 0, 930)
 	l.choose(l.now("g/b"))
 	_, err := l.Update(t.Context(), "games", l.get("games").Version, collection.Changes{Archive: &collection.ArchiveChanges{StartVolumeAt: new(int64(2000 * gb))}})
 	l.must(err)
-	want("another threshold", lto5, 0, 170)
+	want("another threshold", lto5, 0, 170, 930)
+}
+
+// Keeping something for later or an order of one's own counts as a decision of the user, and
+// nothing else does.
+func TestFirstChosen(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "a", "b")
+	want := func(when string, want bool) {
+		t.Helper()
+		if got, err := l.FirstChosen(t.Context()); err != nil || got != want {
+			t.Errorf("%s: %t, %v", when, got, err)
+		}
+	}
+	want("without collections", false)
+	l.create("A", collection.Photos, "a")
+	l.create("B", collection.Photos, "b")
+	want("with the suggested order", false)
+	l.must(l.put("b a"))
+	want("with another order", true)
+	l.must(l.ResetFirstArchive(t.Context()))
+	want("after a reset", false)
+	l.must(l.put("a"))
+	want("with one for later", true)
+}
+
+func TestStillFirst(t *testing.T) {
+	t.Parallel()
+	l := planned(t) // docs, photos, ps5, films
+	check := func(when, order, refusal string) {
+		t.Helper()
+		err := l.store.ReadTx(t.Context(), func(q *gen.Queries) error {
+			return l.StillFirst(strings.Fields(order), func() error { return nil })(t.Context(), q)
+		})
+		refused, _ := errors.AsType[*fault.Error](err)
+		switch {
+		case refusal == "" && err != nil:
+			t.Errorf("%s: %v", when, err)
+		case refusal != "" && (refused == nil || refused.Code != fault.Conflict || !strings.Contains(refused.Message, refusal)):
+			t.Errorf("%s: %v, want a conflict with %q", when, err, refusal)
+		}
+	}
+	check("nothing has changed", "docs", "")
+	check("the second one, because the first one needs no tape", "docs photos", "")
+	check("another one", "photos", "plan was changed")
+	check("more than there are", "docs photos ps5 films letters", "plan was changed")
+	l.must(l.put("docs ps5 photos films"))
+	check("after a move", "docs photos", "plan was changed")
+	check("the first one is still the first", "docs", "")
+	l.write("films", "films/0")
+	check("with a tape", "docs", "begun already")
 }
