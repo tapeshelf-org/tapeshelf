@@ -570,7 +570,8 @@ func newOne(d oneData, now time.Time) OneVM {
 	if d.item != nil || d.collection.Kind != collection.Snapshot { // which has no items
 		vm.Facts = append(vm.Facts, in)
 	}
-	vm.Facts = append(vm.Facts, FactVM{Label: copy.FilesColumnSize, Text: format.Bytes(f.Size)}, FactVM{Label: copy.FilesModified, Text: format.DateTime(f.ModTime, now)}, hash)
+	vm.Facts = append(vm.Facts, FactVM{Label: copy.FilesColumnSize, Text: format.Bytes(f.Size)}, FactVM{Label: copy.FilesModified, Text: format.DateTime(f.ModTime, now)})
+	vm.Facts = append(append(vm.Facts, newDetails(f.Version)...), hash)
 
 	current, earlier, copies := false, false, 0
 	for _, v := range slices.Backward(f.Versions) {
@@ -631,6 +632,28 @@ func newOne(d oneData, now time.Time) OneVM {
 		}
 	}
 	return vm
+}
+
+// newDetails returns what the user keeps about a file, as far as it is known.
+func newDetails(v catalog.Version) (all []FactVM) {
+	if v.Type != "" {
+		all = append(all, FactVM{Label: copy.FilesType, Text: copy.FilesFromContents(v.Type)})
+	}
+	if v.Owner != nil {
+		all = append(all, FactVM{Label: copy.FilesOwner, Text: v.Owner.Numbers() + " " + v.Owner.Octal(), Code: true})
+	}
+	// The values can be secret, so they are not here. See api.FileDetails.
+	var attributes []string
+	for _, a := range v.Attributes.List {
+		attributes = append(attributes, copy.FilesAttribute(shown(a.Name), format.Bytes(int64(len(a.Value)))))
+	}
+	if v.Attributes.LeftOut > 0 {
+		attributes = append(attributes, copy.FilesMoreAttributes(strconv.Itoa(v.Attributes.LeftOut)))
+	}
+	if len(attributes) > 0 {
+		all = append(all, FactVM{Label: copy.FilesAttributes, Text: strings.Join(attributes, ", ")})
+	}
+	return all
 }
 
 // selectFile is a version of a file in a routes.RestoreView.

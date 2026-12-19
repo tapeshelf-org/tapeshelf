@@ -33,6 +33,7 @@ type WrittenContent struct {
 	Size    int64 // of the whole file
 	ModTime time.Time
 	SHA256  SHA256 // of the whole file
+	Type    string // the MIME type, or "" if nobody has looked
 }
 
 // WrittenPack is a new tar file.
@@ -125,6 +126,9 @@ func recordContent(ctx context.Context, q *gen.Queries, w WrittenContent) (int64
 	}
 	f := r.File
 	content, err := contentID(ctx, q, r.CollectionID, w.SHA256, w.Size)
+	if err == nil {
+		err = setType(ctx, q, content, w.Type)
+	}
 	if err != nil || value(f.ContentID) == content {
 		return content, err
 	}

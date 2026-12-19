@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -45,6 +46,19 @@ type nas struct {
 	measuring      bool
 	// hangs is a folder that does not answer before the caller gives up, or "".
 	hangs string
+	asked map[string]int // how often somebody asked for the extended attributes in a folder
+	plain bool           // the file system has none
+}
+
+func (n *nas) Attributes(ctx context.Context, at storage.Place, folder string, names []string) ([]*filemeta.Attributes, error) {
+	n.mu.Lock()
+	n.asked[folder]++
+	plain := n.plain
+	n.mu.Unlock()
+	if plain {
+		return nil, storage.ErrNoAttributes
+	}
+	return n.Folders.Attributes(ctx, at, folder, names)
 }
 
 func (n *nas) Places(ctx context.Context) ([]storage.Place, error) {
@@ -144,6 +158,7 @@ type rig struct {
 	tape    int64            // with what archive wrote, 0 before
 	block   int64
 	end     func()
+	keep    filemeta.Keep
 }
 
 // newRig has one collection, "all", with the folder "a". Call it in a bubble.
@@ -152,7 +167,7 @@ func newRig(t *testing.T) *rig {
 	r := &rig{t: t, store: storetest.New(t), root: t.TempDir(), slugs: map[string]int64{}}
 	r.nas = &nas{
 		Folders: storage.New(storage.Config{Root: r.root, Log: slog.New(slog.DiscardHandler), Bus: events.New()}),
-		mounts:  map[string]storage.Place{}, lists: map[string]int{}, opens: map[string]int{}, looks: map[string]int{}, noSize: map[string]bool{}, faults: map[string]error{},
+		mounts:  map[string]storage.Place{}, lists: map[string]int{}, opens: map[string]int{}, looks: map[string]int{}, noSize: map[string]bool{}, faults: map[string]error{}, asked: map[string]int{},
 	}
 	r.collections = collection.New(r.store, events.New(), r.nas.Folders)
 	r.make()
@@ -169,6 +184,11 @@ func (r *rig) make() {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			return r.nightly, nil
+		},
+		Keep: func(context.Context) (filemeta.Keep, error) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			return r.keep, nil
 		},
 		Busy: func(context.Context) (int64, error) {
 			r.mu.Lock()

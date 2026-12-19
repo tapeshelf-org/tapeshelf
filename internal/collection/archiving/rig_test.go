@@ -27,6 +27,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -169,7 +170,9 @@ type rig struct {
 	beforeSave func() error
 	// mounts changes what is mounted on the NAS, if it is set.
 	mounts func([]storage.Place) []storage.Place
-	log    serverLog
+	// env are settings of the next server, such as "TAPESHELF_KEEP_MIME=false".
+	env []string
+	log serverLog
 	*server
 }
 
@@ -252,7 +255,7 @@ func (r *rig) start(st *store.Store) {
 	ctx, cancel := context.WithCancel(r.t.Context())
 	log, bus := slog.New(slog.NewTextHandler(&r.log, nil)), events.New()
 	data := r.t.TempDir()
-	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + data})
+	cfg, err := config.Load(append([]string{"TAPESHELF_DATA_DIR=" + data}, r.env...))
 	r.must(err)
 	current, err := settings.Open(ctx, cfg, st)
 	r.must(err)
@@ -261,15 +264,20 @@ func (r *rig) start(st *store.Store) {
 	folders := storage.New(storage.Config{Root: r.nas, Data: data, Log: log, Bus: bus})
 	s := &server{store: st, config: cfg, bus: bus, catalog: catalog.New(st), library: library.New(st, bus, current), drives: &jobtest.Drives{}}
 	s.collections = collection.New(st, bus, folders)
+	keep := func(ctx context.Context) (filemeta.Keep, error) {
+		now, err := current.Get(ctx)
+		return filemeta.KeepOf(now.Catalog), err
+	}
 	s.scanner = scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: s.catalog, Layout: s.collections.Layout, Arrange: s.collections.Arrange, Files: folders, Root: r.nas,
 		Nightly: func(context.Context) (*schedule.Daily, error) { return nil, nil },
 		Busy:    func(context.Context) (int64, error) { return 0, nil },
+		Keep:    keep,
 	})
 	s.drives.Set(r.watch)
 	s.kind = New(Config{
 		Log: log, Collections: s.collections, Catalog: s.catalog, Library: s.library, Drives: s.drives, Folders: nasFolders{folders, r},
-		Writer:   &ontape.Writer{Catalog: s.catalog, Backups: backups, TempDir: data, Program: "tapeshelf test"},
+		Writer:   &ontape.Writer{Catalog: s.catalog, Backups: backups, TempDir: data, Program: "tapeshelf test", Keep: keep},
 		Settings: current.Get, StorageDir: r.nas, StagingDir: filepath.Join(data, "staging"),
 	})
 	s.kind.tune = r.tune

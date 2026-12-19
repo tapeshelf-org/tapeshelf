@@ -13,7 +13,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 )
 
-// TestBytesPerFile measures the catalog on 50,000 files. With the race detector,
+// TestBytesPerFile measures the catalog on 50,000 files with everything that a user can keep
+// about them. With the race detector,
 // SQLite takes minutes for that, so the test then runs once more without it.
 func TestBytesPerFile(t *testing.T) {
 	if raceDetector() {
@@ -50,6 +51,11 @@ func TestBytesPerFile(t *testing.T) {
 	t.Logf("%6.1f bytes per file", float64(total)/files)
 	t.Logf("scan %.0f, write %.0f, verify %.0f files per second; longest batch %v",
 		files/made.Scanning.Seconds(), files/made.Writing.Seconds(), files/made.Verifying.Seconds(), made.LongestScan)
+	s = storetest.Open(t, dir)
+	complete := storetest.Rows(t, s, "files JOIN contents ON contents.id = content_id WHERE owner_id IS NOT NULL AND type_id IS NOT NULL")
+	if attributes := storetest.Rows(t, s, "files WHERE attributes_id IS NOT NULL"); complete != files || attributes != files/50 {
+		t.Errorf("%d files have an owner and a type, and %d have extended attributes", complete, attributes)
+	}
 	if total > files*limit {
 		t.Errorf("%d bytes per file, want at most %d", total/files, limit)
 	}

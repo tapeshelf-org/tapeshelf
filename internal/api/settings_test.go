@@ -13,6 +13,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
@@ -116,6 +117,30 @@ func TestGetSettings(t *testing.T) {
 		`"sync_every_gb":{"value":10,"source":"default","env_var":"TAPESHELF_SYNC_EVERY_GB"}},`+
 		`"web":{"base_url":{"value":"","source":"default","env_var":"TAPESHELF_BASE_URL"}}}`,
 		"GET", settingsURL, "")
+}
+
+// Extended attributes can be secret, so they go at once when they are switched off.
+func TestSwitchingOffAttributes(t *testing.T) {
+	st := storetest.New(t)
+	c := newSettingsClient(t, st)
+	c.useCatalog(st, events.New(), t.TempDir())
+	c.settings("PATCH", `{"version":1,"catalog":{"keep_xattrs":true}}`)
+	catalogtest.Fill(t, st, 100)
+	sets := func(want int) {
+		t.Helper()
+		if got := storetest.Rows(t, st, "attribute_sets"); got != want {
+			t.Errorf("the catalog has %d sets of attributes, want %d", got, want)
+		}
+	}
+	sets(2)
+	c.settings("PATCH", `{"version":2,"catalog":{"keep_owner":false,"keep_mime":false}}`)
+	sets(2)
+	c.settings("PATCH", `{"version":3,"catalog":{"keep_xattrs":false}}`)
+	sets(0)
+	// The others say nothing that the files on the NAS do not say to everybody.
+	if files := storetest.Rows(t, st, "files JOIN contents ON contents.id = content_id WHERE owner_id IS NOT NULL AND type_id IS NOT NULL"); files != 100 {
+		t.Errorf("%d files have an owner and a type, want 100", files)
+	}
 }
 
 // One setting of each group, and everything else stays.

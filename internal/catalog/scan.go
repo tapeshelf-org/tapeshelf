@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -18,6 +19,9 @@ type Found struct {
 	ModTime time.Time
 	// SHA256 is nil if the scan did not read the file.
 	SHA256 *SHA256
+	// Type is the MIME type of the content, or "". It needs the SHA256.
+	Type string
+	Seen
 	// Item is the path of the item that the file belongs to: the file itself or a
 	// folder above it. With "", the file gets one from Batch.Belongs if it needs one.
 	Item string
@@ -36,6 +40,9 @@ type Batch struct {
 	// Gone are files that are not on the NAS any more. One that was moved belongs
 	// into MovedFrom.
 	Gone []int64
+	// Details are for files of which only something in Seen has changed. They do not count
+	// as a change.
+	Details []Detail
 	// Belongs is called in the transaction. It returns a function that says whether the
 	// files directly in a folder belong to the collection now, and to which items;
 	// collection.Owns makes one. A scan takes long, and the user can change the folders
@@ -94,7 +101,7 @@ func (c *Catalog) RecordScan(ctx context.Context, batch Batch) (Changes, error) 
 	var changes Changes
 	err := c.store.WriteTx(ctx, func(q *gen.Queries) error {
 		changes = Changes{}
-		s := scanWriter{ctx: ctx, q: q, batch: batch, dirs: map[string]int64{}, items: map[string]int64{}, changes: &changes}
+		s := scanWriter{ctx: ctx, q: q, batch: batch, dirs: map[string]int64{}, items: map[string]int64{}, owners: map[filemeta.Owner]int64{}, changes: &changes}
 		s.newItems = newItems{madeBy: s.batch.Scan, from: map[int64]bool{}}
 		belongs := func(string) (func(string) (string, error), error) {
 			return func(string) (string, error) { return "", nil }, nil
@@ -126,6 +133,11 @@ func (c *Catalog) RecordScan(ctx context.Context, batch Batch) (Changes, error) 
 				return fmt.Errorf("record that file %d is gone: %w", id, err)
 			}
 		}
+		for _, d := range batch.Details {
+			if err := s.setSeen(d.File, d.Seen); err != nil {
+				return fmt.Errorf("record the details of file %d: %w", d.File, err)
+			}
+		}
 		// Twice as many as there are new ones, so that it also makes up for others.
 		if _, err := indexFiles(ctx, q, 2*changes.New/blockSize+1); err != nil {
 			return fmt.Errorf("make the index for the search: %w", err)
@@ -141,6 +153,7 @@ type scanWriter struct {
 	batch   Batch
 	dirs    map[string]int64 // by path
 	items   map[string]int64
+	owners  map[filemeta.Owner]int64
 	changes *Changes
 	newItems
 }
@@ -157,6 +170,9 @@ func (s *scanWriter) found(f Found, itemOf func(string) (string, error)) error {
 	seen := version{size: f.Size, mtime: nanoseconds(f.ModTime)}
 	if f.SHA256 != nil {
 		if seen.content, err = contentID(s.ctx, s.q, s.batch.Collection, *f.SHA256, f.Size); err != nil {
+			return err
+		}
+		if err := setType(s.ctx, s.q, seen.content, f.Type); err != nil {
 			return err
 		}
 	}
@@ -189,8 +205,13 @@ func (s *scanWriter) found(f Found, itemOf func(string) (string, error)) error {
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		s.changes.New++
+		owner, attributes, seenErr := s.numbers(f.Seen)
+		if seenErr != nil {
+			return seenErr
+		}
 		id, err = s.q.AddFile(s.ctx, gen.AddFileParams{
 			DirID: dir, Name: name, ItemID: pointer(item), Size: seen.size, Mtime: seen.mtime, ContentID: pointer(seen.content), ScanID: s.batch.Scan,
+			OwnerID: owner, AttributesID: attributes,
 		})
 	default:
 		id = current.ID
@@ -200,7 +221,10 @@ func (s *scanWriter) found(f Found, itemOf func(string) (string, error)) error {
 				return err
 			}
 		}
-		seen.content, err = s.update(current, seen, item)
+		if seen.content, err = s.update(current, seen, item); err == nil {
+			// Not before, so that the version before keeps its own.
+			err = s.setSeen(id, f.Seen)
+		}
 	}
 	if err != nil || f.MovedFrom == 0 {
 		return err

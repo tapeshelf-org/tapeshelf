@@ -13,6 +13,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
@@ -186,7 +187,7 @@ func (w *work) newWriting(ctx context.Context, v *mounted) (*writing, error) {
 		return nil, err
 	}
 	t.list = &walk{
-		w: w, from: w.c.Next, to: w.c.Items, upto: w.c.Done, rules: c.Settings.Items(), folders: t.sources.folders, names: names,
+		w: w, from: w.c.Next, to: w.c.Items, upto: w.c.Done, rules: c.Settings.Items(), folders: t.sources.folders, keep: filemeta.KeepOf(s.Catalog), names: names,
 		room: usage.Free - w.c.Keeps, seen: map[catalog.SHA256]bool{}, ahead: map[string]itemOnList{},
 	}
 	t.options.Stop = w.run.PauseRequested
@@ -473,13 +474,14 @@ func (t *writing) advance(all bool) {
 func (f *finished) written(at tape.Position) catalog.Written {
 	w := catalog.Written{Partition: at.Partition, Block: at.Block, Size: f.size}
 	if f.u.pack == nil {
-		w.Content = &catalog.WrittenContent{File: f.u.files[0].ID, Size: f.size, ModTime: f.source.ModTime, SHA256: f.sha256}
+		w.Content = &catalog.WrittenContent{File: f.u.files[0].ID, Size: f.size, ModTime: f.source.ModTime, SHA256: f.sha256, Type: f.u.files[0].kind.get()}
 		return w
 	}
 	w.Pack = &catalog.WrittenPack{Item: f.u.item.id}
 	for i, m := range f.members {
+		of := f.u.files[f.files[i]]
 		w.Pack.Members = append(w.Pack.Members, catalog.PackMember{
-			WrittenContent: catalog.WrittenContent{File: f.u.files[f.files[i]].ID, Size: m.Size, ModTime: m.Source.ModTime, SHA256: m.SHA256},
+			WrittenContent: catalog.WrittenContent{File: of.ID, Size: m.Size, ModTime: m.Source.ModTime, SHA256: m.SHA256, Type: of.kind.get()},
 			Offset:         m.Offset,
 		})
 	}

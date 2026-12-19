@@ -261,7 +261,7 @@ func TestHeadersNeverChange(t *testing.T) {
 		{"Games/a.txt", 5, 1536, "e27d9970225686a5"},
 		{strings.Repeat("long/", 100) + "\xff", 9 << 30, 2048, "e1dae4f21f33101e"},
 	} {
-		b := headers(test.name, test.size, someTime)
+		b := headers(Member{Name: test.name}, test.size, someTime)
 		if sum := fmt.Sprintf("%x", sha256.Sum256(b))[:16]; sum != test.sum || int64(len(b)) != test.length || headersSize(test.name) != test.length {
 			t.Errorf("the headers of %.20q have %d bytes with the hash %s", test.name, len(b), sum)
 		}
@@ -277,7 +277,7 @@ func TestHeadersOfAnyFile(t *testing.T) {
 			name[r.IntN(len(name))] = []byte("\xff\n é")[r.IntN(5)]
 		}
 		size, when := r.Int64N(1<<(1+r.IntN(62))), time.Unix(r.Int64N(1<<40)-1<<39, r.Int64N(1e9))
-		b := headers(string(name), size, when)
+		b := headers(Member{Name: string(name)}, size, when)
 		if err := matches(b, Entry{Name: string(name), Size: size}); err != nil || int64(len(b)) != headersSize(string(name)) {
 			t.Fatalf("%q with %d bytes of %s: %d bytes of headers, %v", name, size, when, len(b), err)
 		}

@@ -38,6 +38,15 @@
 //
 // What was moved is found first. So only files that are nowhere else are asked about.
 //
+// # Owners, types and extended attributes
+//
+// The user can keep more about files; see the package filemeta. None of it is a change of
+// the file. The owner and the permissions come with the list of a folder and cost nothing.
+// The type comes from the first bytes when a file is read for its hash, and no file is read
+// for its type alone. So a file that was read before keeps none. The extended attributes
+// need a question for each file, which a share answers about as fast as the one for its
+// size. Those of cloud mounts are not asked for.
+//
 // # What uses the disk
 //
 // One goroutine works on each disk, server or cloud mount, so one folder is listed or
@@ -54,7 +63,7 @@
 // # Memory
 //
 // Nothing is kept for a file that has not changed. A scan holds the entries of one
-// folder for each disk, about 80 bytes and the name for each, and 8 to 24 bytes for
+// folder for each disk, about 100 bytes and the name for each, and 8 to 24 bytes for
 // each file that is missing or that was only touched.
 package scan
 
@@ -72,6 +81,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 )
@@ -81,6 +91,7 @@ type Files interface {
 	Places(ctx context.Context) ([]storage.Place, error)
 	ReadFolder(ctx context.Context, at storage.Place, folder string) ([]storage.Entry, error)
 	Missing(ctx context.Context, at storage.Place, folder string, names []string) ([]bool, error)
+	Attributes(ctx context.Context, at storage.Place, folder string, names []string) ([]*filemeta.Attributes, error)
 	OpenFile(ctx context.Context, at storage.Place, file string) (*storage.OpenedFile, error)
 	Measuring() bool
 }
@@ -97,6 +108,8 @@ type Config struct {
 	// Arrange puts the files into their items after a marker has come or gone.
 	// *collection.Collections has it.
 	Arrange func(context.Context) error
+	// Keep returns what the user wants to know about files. nil means nothing.
+	Keep func(context.Context) (filemeta.Keep, error)
 	// Nightly returns when to scan every day, or nil for never.
 	Nightly func(context.Context) (*schedule.Daily, error)
 	// Busy returns the number of a job that uses files of the user now, or 0.
@@ -217,6 +230,9 @@ const maxProblems = 100
 
 // New returns a Scanner. Run does the work.
 func New(c Config) *Scanner {
+	if c.Keep == nil {
+		c.Keep = func(context.Context) (filemeta.Keep, error) { return filemeta.Keep{}, nil }
+	}
 	return &Scanner{
 		Config: c, record: c.Catalog.RecordScan, wake: make(chan struct{}, 1),
 		status: Status{State: Idle, Report: Report{Problems: []Problem{}}},

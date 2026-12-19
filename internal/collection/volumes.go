@@ -259,8 +259,8 @@ func (c *Collections) itemsToPlan(ctx context.Context, collection int64, rules I
 
 // onTape estimates what files take on a tape besides their content, and how many files that
 // makes there, without knowing them one by one. It is never less than what Split makes of
-// them, except for files whose names a tape cannot hold and for very long paths. single
-// says that the item is one file.
+// them, except for files whose names a tape cannot hold, for very long paths, and for files
+// with many extended attributes. single says that the item is one file.
 func (r ItemRules) onTape(files, bytes int64, single bool) (extra, entries int64) {
 	if single || r.PackBelow == 0 {
 		return 0, files

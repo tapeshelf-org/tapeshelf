@@ -5,10 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
@@ -55,6 +57,10 @@ type Version struct {
 	ModTime   time.Time // the last one that was seen with this content
 	SHA256    *SHA256   // nil while nobody has read the file
 	Locations []Location
+	// What the user can keep. Type is "" and Owner is nil if it is not known.
+	Type       string
+	Owner      *filemeta.Owner
+	Attributes filemeta.Attributes
 }
 
 // Folder returns the folder with a path, "" for the root.
@@ -499,8 +505,17 @@ func toRows[T any](rows []T, convert func(T) row) []row {
 // load completes files with their paths, versions and locations. The number of
 // queries does not depend on the number of files.
 func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
-	var dirs, changed, contents, items []int64
+	var dirs, changed, contents, items, owners, attributes []int64
+	seen := func(owner, set *int64) {
+		if owner != nil {
+			owners = append(owners, *owner)
+		}
+		if set != nil {
+			attributes = append(attributes, *set)
+		}
+	}
 	for _, r := range rows {
+		seen(r.File.OwnerID, r.File.AttributesID)
 		dirs, items = append(dirs, r.File.DirID), append(items, value(r.File.ItemID))
 		if r.File.N > 1 {
 			changed = append(changed, r.File.ID)
@@ -522,7 +537,12 @@ func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
 		for _, v := range versions {
 			past[v.FileID] = append(past[v.FileID], v)
 			contents = append(contents, v.ContentID)
+			seen(v.OwnerID, v.AttributesID)
 		}
+	}
+	metas, err := loadMeta(ctx, q, owners, attributes)
+	if err != nil {
+		return nil, err
 	}
 	known, err := loadContents(ctx, q, contents)
 	if err != nil {
@@ -541,10 +561,13 @@ func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
 			NAS: nasStatuses[f.Nas], MovedTo: value(f.MovedTo), ChangedBy: f.ScanID,
 		}
 		for _, v := range past[f.ID] {
-			file.Versions = append(file.Versions, known[v.ContentID].version(v.N, v.Size, v.Mtime))
+			version := known[v.ContentID].version(v.N, v.Size, v.Mtime)
+			metas.addTo(&version, v.OwnerID, v.AttributesID)
+			file.Versions = append(file.Versions, version)
 		}
 		current := known[value(f.ContentID)]
 		file.Version = current.version(f.N, f.Size, f.Mtime)
+		metas.addTo(&file.Version, f.OwnerID, f.AttributesID)
 		file.Versions = append(file.Versions, file.Version)
 		file.contentOnNAS = file.NAS == Present || current.onNAS
 		// Of a file that is gone, others have the content, and one that is ticked is enough.
@@ -558,6 +581,7 @@ func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
 // one that nobody has read.
 type content struct {
 	hash      *SHA256
+	kind      string // the MIME type
 	size      int64
 	onNAS     bool
 	chosen    bool // a file on the NAS has it whose item is not kept for later
@@ -565,7 +589,7 @@ type content struct {
 }
 
 func (c content) version(n, size, mtime int64) Version {
-	return Version{N: n, Size: size, ModTime: time.Unix(0, mtime), SHA256: c.hash, Locations: c.locations}
+	return Version{N: n, Size: size, ModTime: time.Unix(0, mtime), SHA256: c.hash, Type: c.kind, Locations: c.locations}
 }
 
 func loadContents(ctx context.Context, q *gen.Queries, ids []int64) (map[int64]content, error) {
@@ -582,9 +606,24 @@ func loadContents(ctx context.Context, q *gen.Queries, ids []int64) (map[int64]c
 	if err != nil {
 		return nil, err
 	}
+	types := map[int64]string{}
+	for _, r := range rows {
+		if r.Content.TypeID != nil {
+			types[*r.Content.TypeID] = ""
+		}
+	}
+	if len(types) > 0 {
+		names, err := q.ListContentTypes(ctx, slices.Collect(maps.Keys(types)))
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range names {
+			types[t.ID] = t.Name
+		}
+	}
 	for _, r := range rows {
 		hash := SHA256(r.Content.Sha256)
-		known[r.Content.ID] = content{hash: &hash, size: r.Content.Size, onNAS: r.OnNas != 0, chosen: r.Chosen != 0}
+		known[r.Content.ID] = content{hash: &hash, kind: types[value(r.Content.TypeID)], size: r.Content.Size, onNAS: r.OnNas != 0, chosen: r.Chosen != 0}
 	}
 	add := func(id int64, l Location) {
 		c := known[id]

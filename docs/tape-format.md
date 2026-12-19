@@ -28,7 +28,7 @@ Some files are always in a pack, whatever their size is, because a volume cannot
 - a name like that of a pack;
 - everything in a folder `_tapeshelf` at the top of the storage folder, in capital or small letters.
 
-A pack is a tar file in the pax format. The names in it are the paths below the storage folder. The content of each file begins at a multiple of 512 bytes.
+A pack is a tar file in the pax format. The names in it are the paths below the storage folder. The content of each file begins at a multiple of 512 bytes. A pack also has the owner, the permissions without setuid and setgid, and the extended attributes of its files, as the manifest has them. Without them, a file in it belongs to user 0 and has the mode 0644. GNU tar restores the attributes with `--xattrs`.
 
 ## The folder `_tapeshelf`
 
@@ -88,7 +88,7 @@ A JSON object. Times are in UTC, as in RFC 3339. A reader looks at `format` and 
 
 ### `manifest.csv.zst`
 
-A table in CSV, in UTF-8, with a header. Each record is one line that ends with a line feed. The columns with names come last and are always in quotation marks, and a name never has a quotation mark in it. So a simple tool can divide a line at its quotation marks, and the part before the first one at the commas.
+A table in CSV, in UTF-8, with a header. Each record is one line that ends with a line feed. The columns with names are always in quotation marks, and a name never has a quotation mark in it. No other column has one. So a simple tool can divide a line at its quotation marks, and the part before the first one at the commas.
 
 A reader finds the columns by their names in the header. Later writers can add columns at the end.
 
@@ -112,6 +112,9 @@ A reader finds the columns by their names in the header. Later writers can add c
 | `path` | The path below the storage folder of the NAS |
 | `written_as` | For the kind `copy`: the path under which the content was written. It is also the name in the pack |
 | `item` | The path of the item to which the file belongs: the folder or the file that is never split across tapes |
+| `owner` | The numbers of the user and of the group to which the file belonged, such as `1000:100` |
+| `mode` | Its permissions as `chmod` takes them, such as `0644`. The first digit has setuid, setgid and sticky |
+| `attributes` | Its extended attributes with names that begin with `user.`, see below |
 
 | Kind | Meaning |
 | --- | --- |
@@ -124,6 +127,10 @@ A reader finds the columns by their names in the header. Later writers can add c
 Whatever the kind is, `length` bytes of `file` from `offset` on are the content or the part of it. A reader skips lines of a kind that it does not know.
 
 If `escaped` is 1, `\\` in the names means a backslash and `\0` with three octal digits means the byte with that number. `printf %b` in a shell understands it. It is used for a line with a name that has control characters, quotation marks, or bytes that are not UTF-8. Otherwise a backslash is a backslash.
+
+`owner`, `mode` and `attributes` have nothing if the user did not want to keep them, or if tapeshelf did not know them. They are those that the NAS had when it was scanned last. A file that was changed since has those of its version. The first tapes do not have these three columns.
+
+`attributes` has `NAME=0sVALUE` for each attribute, with the value in base64 and one space between two of them. `setfattr -n NAME -v 0sVALUE` sets one on Linux. In a name, `\` with three octal digits means the byte with that number; it is used for spaces, quotation marks, commas, `=`, `\`, and everything that is not printable ASCII. Attributes can be missing: tapeshelf keeps at most 32 of a file, and at most 4096 bytes with their names.
 
 A file that was deleted on the NAS still has its line. A path has a line for each of its versions of which the tape has the content.
 

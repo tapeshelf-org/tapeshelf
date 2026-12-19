@@ -10,6 +10,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 )
 
@@ -20,6 +21,7 @@ type run struct {
 	started  time.Time
 	options  Options
 	layout   collection.Layout
+	keep     filemeta.Keep
 	leads    map[string]bool // the folders above those of collections
 	places   []*place
 	problems problems
@@ -51,6 +53,8 @@ type place struct {
 	read bool
 	// dead is true when it stopped answering.
 	dead bool
+	// plain is true if its file system has no extended attributes.
+	plain bool
 }
 
 // region is what a folder of a collection has on one place.
@@ -94,6 +98,13 @@ func newRun(s *Scanner, id int64, started time.Time, o Options) *run {
 func (r *run) do(ctx context.Context) (changed bool, err error) {
 	if err := r.prepare(ctx); err != nil {
 		return false, err
+	}
+	if !r.keep.Attributes {
+		// They were deleted when they were switched off. This is for those that the last scan
+		// has stored in that very moment.
+		if err := r.Catalog.ForgetAttributes(ctx); err != nil {
+			return false, err
+		}
 	}
 	// Such a folder is now an ordinary part of the mount around it.
 	for _, path := range r.forget {
@@ -139,6 +150,9 @@ func (r *run) do(ctx context.Context) (changed bool, err error) {
 // prepare finds out what there is to look at, and changes nothing.
 func (r *run) prepare(ctx context.Context) (err error) {
 	if r.layout, err = r.Layout(ctx); err != nil {
+		return err
+	}
+	if r.keep, err = r.Keep(ctx); err != nil {
 		return err
 	}
 	for _, source := range r.layout.Sources() {

@@ -10,6 +10,12 @@ type AcceptedSuggestion struct {
 	Details      string
 }
 
+type AttributeSet struct {
+	ID         int64
+	Hash       int64
+	Attributes []byte
+}
+
 type BlankTape struct {
 	ID    int64
 	Count int64
@@ -47,6 +53,12 @@ type Content struct {
 	Sha256       []byte
 	Size         int64
 	Archived     int64
+	TypeID       *int64
+}
+
+type ContentType struct {
+	ID   int64
+	Name string
 }
 
 type CopyPlace struct {
@@ -101,17 +113,19 @@ type Exclusion struct {
 }
 
 type File struct {
-	ID        int64
-	DirID     int64
-	Name      string
-	ItemID    *int64
-	Nas       int64
-	N         int64
-	Size      int64
-	Mtime     int64
-	ContentID *int64
-	MovedTo   *int64
-	ScanID    int64
+	ID           int64
+	DirID        int64
+	Name         string
+	ItemID       *int64
+	Nas          int64
+	N            int64
+	Size         int64
+	Mtime        int64
+	ContentID    *int64
+	MovedTo      *int64
+	ScanID       int64
+	OwnerID      *int64
+	AttributesID *int64
 }
 
 type FirstOrder struct {
@@ -251,6 +265,13 @@ type LabelLayout struct {
 	Version  int64
 }
 
+type Owner struct {
+	ID   int64
+	Uid  int64
+	Gid  int64
+	Mode int64
+}
+
 type Pack struct {
 	ID     int64
 	ItemID int64
@@ -264,11 +285,13 @@ type PackMember struct {
 }
 
 type PastVersion struct {
-	FileID    int64
-	N         int64
-	Size      int64
-	Mtime     int64
-	ContentID int64
+	FileID       int64
+	N            int64
+	Size         int64
+	Mtime        int64
+	ContentID    int64
+	OwnerID      *int64
+	AttributesID *int64
 }
 
 type PhotoDetail struct {

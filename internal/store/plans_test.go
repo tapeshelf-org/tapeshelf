@@ -89,13 +89,16 @@ func scan(steps []string) string {
 var large = map[string]bool{
 	"dirs": true, "d": true, "p": true, "items": true, "contents": true, "c": true, "files": true, "f": true, "a": true,
 	"past_versions": true, "v": true, "packs": true, "pack_members": true, "m": true, "tape_files": true, "t": true, "u": true,
-	"dir_tapes": true,
+	"dir_tapes": true, "attribute_sets": true,
 }
 
 // rare has queries that may read a whole table. DeleteCollection does it to check
 // the foreign keys. An index for that would cost space for every file. The other two run
 // when somebody changes a setting of a collection, and read only the rows of photos.
 var rare = map[string]bool{"DeleteCollection": true, "DeletePhotoPositions": true, "DeletePhotoDetails": true}
+
+// first has queries that go through a table until the first row.
+var first = map[string]bool{"HasAttributeSets": true}
 
 // sorts has queries that may sort. SumElsewhere adds up the files of one tape, into as many
 // rows as there are folders with files that exist nowhere else.
@@ -154,7 +157,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"DeleteFilesWithoutTape":  {"files_by_name (dir_id=?)", "PRIMARY KEY (file_id=?)", "SEARCH t USING COVERING INDEX tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "SEARCH t USING COVERING INDEX tape_files_by_pack (pack_id=?)"},
 		"SetFilesLeft":            {"files_by_name (dir_id=?)"},
 		"ListFilesByID":           {"SEARCH f " + byID},
-		"ListKnownFiles":          {"files_by_name (dir_id=? AND name>?)"},
+		"ListKnownFiles":          {"files_by_name (dir_id=? AND name>?)", "SEARCH o " + byID, "SEARCH a " + byID},
 		"ListSubdirs":             {"dirs_by_name (parent_id=?)"},
 		"ListSubdirTotals":        {"dirs_by_name (parent_id=?)"},
 		"ListUnreadFiles":         {"files_unread (dir_id>?)"},
@@ -222,6 +225,21 @@ func TestCatalogQueryPlans(t *testing.T) {
 		// M is the index of FTS5, and > and < mean that it reads only these blocks.
 		"FindBlocks": {"SCAN s VIRTUAL TABLE INDEX 64:M1><"},
 	})
+	// What the user can keep about files.
+	maps.Copy(want, map[string][]string{
+		"FindOwner":            {"(uid=? AND gid=? AND mode=?)"},
+		"ListOwners":           {byID},
+		"SetFileOwner":         {byID},
+		"FindAttributeSet":     {"attribute_sets_by_hash (hash=?)"},
+		"ListAttributeSets":    {byID},
+		"SetFileAttributes":    {byID},
+		"TakePastDetails":      {byID, "(file_id=? AND n=?)"},
+		"HasAttributeSets":     {"attribute_sets_by_hash"},
+		"ForgetFileAttributes": {"files_by_attributes (attributes_id>?)"},
+		"ForgetPastAttributes": {"past_versions_by_attributes (attributes_id>?)"},
+		"ListContentTypes":     {byID},
+		"SetContentType":       {byID, "(name=?)"},
+	})
 	want["ListFilesNowWithContents"] = []string{"files_by_content (content_id=?)"}
 	want["ListFilesOnceWithContents"] = []string{"past_versions_by_content (content_id=?)"}
 	want["ListItemsByID"] = []string{byID}
@@ -234,7 +252,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 	want["SumElsewhere"], want["ListNowhereElse"] = elsewhere, elsewhere
 	s := mustOpen(t, t.TempDir(), nil)
 	queries := generated(t, "catalog")
-	for _, file := range []string{"changes", "manifest", "files", "search", "recovery", "photos"} {
+	for _, file := range []string{"changes", "manifest", "filemeta", "files", "search", "recovery", "photos"} {
 		maps.Copy(queries, generated(t, file))
 	}
 	for name, query := range queries {
@@ -255,7 +273,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 				t.Errorf("%s does not use %s:\n%s", name, index, strings.Join(steps, "\n"))
 			}
 		}
-		if step := scan(steps); step != "" && !rare[name] {
+		if step := scan(steps); step != "" && !rare[name] && !first[name] {
 			t.Errorf("%s: %s", name, step)
 		}
 		if slices.ContainsFunc(steps, func(step string) bool { return strings.Contains(step, "TEMP B-TREE") }) && !sorts[name] {

@@ -24,8 +24,8 @@ type File struct {
 	MovedTo    string             `json:"moved_to"`
 	TapeStatus catalog.TapeStatus `json:"tape_status"`
 	Versions   []FileVersion      `json:"versions"`
-	// Meta is null as long as tapeshelf does not read such data.
-	Meta *struct{} `json:"meta"`
+	// Meta is null if nothing of it is known.
+	Meta *FileDetails `json:"meta"`
 }
 
 // FileVersion is a version of a file in JSON.
@@ -132,7 +132,7 @@ func hash(h *catalog.SHA256) string {
 func toFile(f collection.File) File {
 	return File{
 		ID: f.ID, Collection: f.Collection, ItemID: orNull(f.File.Item), Path: f.Path, SizeBytes: f.Size, ModifiedAt: f.ModTime.UTC(), SHA256: hash(f.SHA256),
-		NASStatus: f.NAS, MovedTo: f.MovedTo, TapeStatus: f.TapeStatus,
+		NASStatus: f.NAS, MovedTo: f.MovedTo, TapeStatus: f.TapeStatus, Meta: toFileDetails(f.Version),
 		Versions: each(f.Versions, func(v collection.FileVersion) FileVersion {
 			return FileVersion{
 				N: v.N, WrittenAt: utc(v.WrittenAt), Job: orNull(v.Job), SHA256: hash(v.SHA256), SizeBytes: v.Size, ModifiedAt: v.ModTime.UTC(),

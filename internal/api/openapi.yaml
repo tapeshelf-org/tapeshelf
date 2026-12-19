@@ -3010,7 +3010,39 @@ components:
           type: array
           description: The oldest first. The last one is the current one.
           items: { $ref: "#/components/schemas/FileVersion" }
-        meta: { type: [object, "null"], description: "Owner, type and the data of photos. null as long as tapeshelf does not read them." }
+        meta:
+          description: Of the current version. null if nothing of it is known.
+          oneOf:
+            - $ref: "#/components/schemas/FileDetails"
+            - type: "null"
+    FileDetails:
+      type: object
+      description: |
+        What the settings `catalog.keep_owner`, `catalog.keep_mime` and `catalog.keep_xattrs`
+        collect. The owner and the attributes are those of the last scan.
+      required: [owner, mode, mime, xattrs, xattrs_left_out]
+      properties:
+        owner:
+          description: The numbers of the user and of the group. null if they are not known.
+          oneOf:
+            - type: object
+              required: [uid, gid]
+              properties:
+                uid: { type: integer, format: int64, examples: [1000] }
+                gid: { type: integer, format: int64, examples: [100] }
+            - type: "null"
+        mode: { type: string, description: "The permissions in octal digits, as chmod takes them, or empty.", examples: ["0644"] }
+        mime: { type: string, description: "The type, from the first bytes of the file and not from its name. Empty if it is not known.", examples: [text/plain] }
+        xattrs:
+          type: array
+          description: The extended attributes that begin with `user.`. Their values can be secret, so they are only on the tape and in the catalog.
+          items:
+            type: object
+            required: [name, size_bytes]
+            properties:
+              name: { type: string, examples: [user.xdg.tags] }
+              size_bytes: { type: integer, format: int64 }
+        xattrs_left_out: { type: integer, description: How many more the file has that were too many or too large to keep. }
     FileVersion:
       type: object
       required: [n, written_at, job, sha256, size_bytes, modified_at, locations]

@@ -298,9 +298,29 @@ The page "Problems" (`/problems`) has what waits for a decision and is more than
 ## Catalog and metadata
 
 - The catalog lives in `/data` (SQLite) and knows every file ever archived, every version, where it is on tape and whether it is still on the NAS. Around 300 bytes per file; the sample install has 509,871 files and a 180 MB catalog.
-- Per file: path, item, size and mtime, sha256, tape location, versions, seen on the NAS, last check; optional owner and permissions, MIME type from contents, extended attributes; photo and video details (date taken, camera, length, GPS optional) only in Photos collections.
+- Per file: path, item, size and mtime, sha256, tape location, versions, seen on the NAS, last check; optional owner and permissions, MIME type from contents, extended attributes (see "Owner, type and extended attributes"); photo and video details (date taken, camera, length, GPS optional) only in Photos collections.
 - The catalog is backed up nightly to the NAS (keep last 30) and copied to every tape. See "Backups of the catalog". If `/data` is lost, the newest catalog is rebuilt from any tape plus the tapes written after it (Recovery screen).
 - Change detection by size and mtime, then sha256. Moved or renamed files with the same content are recorded in the catalog only, not written again.
+
+### Owner, type and extended attributes
+
+Three switches in the settings decide what else tapeshelf keeps about a file.
+
+| Switch | What is kept | Where | At first |
+| --- | --- | --- | --- |
+| Owner and permissions | the numbers of the user and the group, and the mode, such as `1000:100 0644` | catalog, manifest on the tape, packs | on |
+| Type from contents | such as `text/plain`, from the first bytes of the file and not from its name | catalog | on |
+| Extended attributes | names and values of those that begin with `user.` | catalog, manifest on the tape, packs | off |
+
+- **None of it is a change of the file.** After `chmod` or `chown`, the catalog has the new owner and mode with the next scan. There is no new version, nothing under "What changed", and nothing goes on tape again. The tape keeps what it got.
+- **After a switch is turned on:** the owner, the mode and the attributes of all files are there after the next scan. The type comes only when a file is read anyway, because it is new, was touched or goes on tape. Nothing is read again just for its type, so old files stay without one.
+- **After a switch is turned off,** tapeshelf collects nothing more and writes nothing more of it to tapes. Owners, modes and types that the catalog has stay there as they were last seen. Extended attributes are deleted from the catalog at once, because they can be secret. The database file in `/data` can have remains of them until it uses the space again; new backups and the copies on tapes have none. Tapes and backups that exist stay as they are.
+- **Owners are numbers.** A container does not know the users of the NAS, and a wrong name would be worse than none.
+- **Which attributes.** Never those of the system: `security.*`, `trusted.*` and `system.*`, which also has the ACLs. Of a file with an ACL, the mode is kept, and its group digit is the mask. Two in `user.` that Samba and Netatalk write by themselves are left out too: `user.DOSATTRIB` and `user.org.netatalk.Metadata`.
+- **Limits:** 32 attributes of a file, and 4096 bytes for all names and values together. They are taken in the order of their names; one that does not fit is left out whole, and the details of the file say how many those are.
+- **Values are never shown,** neither on the page Files nor in the API, only names and sizes. They are in the catalog, in its backups and on the tapes. Nothing there is encrypted.
+- Attributes need one more question to the NAS for each file, so a scan takes longer with them. Files on a cloud mount are not asked.
+- A file that is restored gets its owner, mode and attributes back if they are known and the system allows it. It never becomes setuid or setgid.
 
 ### Rebuilding the catalog from tapes
 
@@ -655,6 +675,7 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 - Tape libraries / changers.
 - Several libraries in one instance.
 - Uploading data through the API; sources are mounts under `/storage`.
+- The drive in another computer than tapeshelf, such as one that is switched on only for backups. It is planned for later; see "Architecture" in `docs/implementation-plan.md`.
 
 ## About the sample data
 

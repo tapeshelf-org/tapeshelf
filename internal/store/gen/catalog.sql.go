@@ -104,17 +104,19 @@ func (q *Queries) AddExclusion(ctx context.Context, path string) error {
 }
 
 const addFile = `-- name: AddFile :one
-INSERT INTO files (dir_id, name, item_id, size, mtime, content_id, scan_id) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
+INSERT INTO files (dir_id, name, item_id, size, mtime, content_id, scan_id, owner_id, attributes_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
 `
 
 type AddFileParams struct {
-	DirID     int64
-	Name      string
-	ItemID    *int64
-	Size      int64
-	Mtime     int64
-	ContentID *int64
-	ScanID    int64
+	DirID        int64
+	Name         string
+	ItemID       *int64
+	Size         int64
+	Mtime        int64
+	ContentID    *int64
+	ScanID       int64
+	OwnerID      *int64
+	AttributesID *int64
 }
 
 func (q *Queries) AddFile(ctx context.Context, arg AddFileParams) (int64, error) {
@@ -126,6 +128,8 @@ func (q *Queries) AddFile(ctx context.Context, arg AddFileParams) (int64, error)
 		arg.Mtime,
 		arg.ContentID,
 		arg.ScanID,
+		arg.OwnerID,
+		arg.AttributesID,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -207,24 +211,26 @@ func (q *Queries) AddPackMember(ctx context.Context, arg AddPackMemberParams) er
 }
 
 const addPastVersion = `-- name: AddPastVersion :exec
-INSERT INTO past_versions (file_id, n, size, mtime, content_id) VALUES (?, ?, ?, ?, ?)
+INSERT INTO past_versions (file_id, n, size, mtime, content_id, owner_id, attributes_id)
+SELECT f.id, ?1, ?2, ?3, ?4, f.owner_id, f.attributes_id FROM files f WHERE f.id = ?5
 `
 
 type AddPastVersionParams struct {
-	FileID    int64
 	N         int64
 	Size      int64
 	Mtime     int64
 	ContentID int64
+	FileID    int64
 }
 
+// The owner and the extended attributes are those that the file has until now.
 func (q *Queries) AddPastVersion(ctx context.Context, arg AddPastVersionParams) error {
 	_, err := q.db.ExecContext(ctx, addPastVersion,
-		arg.FileID,
 		arg.N,
 		arg.Size,
 		arg.Mtime,
 		arg.ContentID,
+		arg.FileID,
 	)
 	return err
 }
@@ -591,7 +597,7 @@ func (q *Queries) DeleteUnusedContents(ctx context.Context, ids []int64) error {
 }
 
 const findContent = `-- name: FindContent :one
-SELECT id, collection_id, sha256, size, archived FROM contents WHERE sha256 = ? AND collection_id = ?
+SELECT id, collection_id, sha256, size, archived, type_id FROM contents WHERE sha256 = ? AND collection_id = ?
 `
 
 type FindContentParams struct {
@@ -608,6 +614,7 @@ func (q *Queries) FindContent(ctx context.Context, arg FindContentParams) (Conte
 		&i.Sha256,
 		&i.Size,
 		&i.Archived,
+		&i.TypeID,
 	)
 	return i, err
 }
@@ -644,7 +651,7 @@ func (q *Queries) FindDir(ctx context.Context, arg FindDirParams) (Dir, error) {
 }
 
 const findFile = `-- name: FindFile :one
-SELECT id, dir_id, name, item_id, nas, n, size, mtime, content_id, moved_to, scan_id FROM files WHERE dir_id = ? AND name = ?
+SELECT id, dir_id, name, item_id, nas, n, size, mtime, content_id, moved_to, scan_id, owner_id, attributes_id FROM files WHERE dir_id = ? AND name = ?
 `
 
 type FindFileParams struct {
@@ -667,6 +674,8 @@ func (q *Queries) FindFile(ctx context.Context, arg FindFileParams) (File, error
 		&i.ContentID,
 		&i.MovedTo,
 		&i.ScanID,
+		&i.OwnerID,
+		&i.AttributesID,
 	)
 	return i, err
 }
@@ -875,7 +884,7 @@ func (q *Queries) GetDir(ctx context.Context, id int64) (Dir, error) {
 }
 
 const getFile = `-- name: GetFile :one
-SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.id = ?
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, f.owner_id, f.attributes_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.id = ?
 `
 
 type GetFileRow struct {
@@ -898,6 +907,8 @@ func (q *Queries) GetFile(ctx context.Context, id int64) (GetFileRow, error) {
 		&i.File.ContentID,
 		&i.File.MovedTo,
 		&i.File.ScanID,
+		&i.File.OwnerID,
+		&i.File.AttributesID,
 		&i.CollectionID,
 	)
 	return i, err
@@ -935,7 +946,7 @@ func (q *Queries) GetItem(ctx context.Context, id int64) (Item, error) {
 }
 
 const getNewestPastVersion = `-- name: GetNewestPastVersion :one
-SELECT file_id, n, size, mtime, content_id FROM past_versions WHERE file_id = ? ORDER BY n DESC LIMIT 1
+SELECT file_id, n, size, mtime, content_id, owner_id, attributes_id FROM past_versions WHERE file_id = ? ORDER BY n DESC LIMIT 1
 `
 
 func (q *Queries) GetNewestPastVersion(ctx context.Context, fileID int64) (PastVersion, error) {
@@ -947,6 +958,8 @@ func (q *Queries) GetNewestPastVersion(ctx context.Context, fileID int64) (PastV
 		&i.Size,
 		&i.Mtime,
 		&i.ContentID,
+		&i.OwnerID,
+		&i.AttributesID,
 	)
 	return i, err
 }
@@ -1075,7 +1088,7 @@ func (q *Queries) ListAllFolders(ctx context.Context) ([]ListAllFoldersRow, erro
 }
 
 const listChangedSinceWritten = `-- name: ListChangedSinceWritten :many
-SELECT id, dir_id, name, item_id, nas, n, size, mtime, content_id, moved_to, scan_id FROM files f
+SELECT id, dir_id, name, item_id, nas, n, size, mtime, content_id, moved_to, scan_id, owner_id, attributes_id FROM files f
 WHERE f.dir_id IN (/*SLICE:dirs*/?) AND EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
     AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id)
@@ -1114,6 +1127,8 @@ func (q *Queries) ListChangedSinceWritten(ctx context.Context, dirs []int64) ([]
 			&i.ContentID,
 			&i.MovedTo,
 			&i.ScanID,
+			&i.OwnerID,
+			&i.AttributesID,
 		); err != nil {
 			return nil, err
 		}
@@ -1193,7 +1208,7 @@ func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, er
 }
 
 const listContents = `-- name: ListContents :many
-SELECT c.id, c.collection_id, c.sha256, c.size, c.archived, CAST(EXISTS (SELECT 1 FROM files f WHERE f.content_id = c.id AND f.nas = 0) AS INTEGER) AS on_nas,
+SELECT c.id, c.collection_id, c.sha256, c.size, c.archived, c.type_id, CAST(EXISTS (SELECT 1 FROM files f WHERE f.content_id = c.id AND f.nas = 0) AS INTEGER) AS on_nas,
     CAST(EXISTS (SELECT 1 FROM files f WHERE f.content_id = c.id AND f.nas = 0
         AND NOT coalesce((SELECT i.later FROM items i WHERE i.id = f.item_id), 0)) AS INTEGER) AS chosen
 FROM contents c WHERE c.id IN (/*SLICE:ids*/?)
@@ -1231,6 +1246,7 @@ func (q *Queries) ListContents(ctx context.Context, ids []int64) ([]ListContents
 			&i.Content.Sha256,
 			&i.Content.Size,
 			&i.Content.Archived,
+			&i.Content.TypeID,
 			&i.OnNas,
 			&i.Chosen,
 		); err != nil {
@@ -1579,7 +1595,7 @@ func (q *Queries) ListExclusions(ctx context.Context) ([]string, error) {
 }
 
 const listFiles = `-- name: ListFiles :many
-SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, f.owner_id, f.attributes_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
 WHERE f.dir_id = ?1 AND f.name > ?2
     AND (CAST(?3 AS INTEGER) = 0 OR f.item_id = ?3)
     AND (CAST(?4 AS INTEGER) = 0 OR f.nas = 0)
@@ -1650,6 +1666,8 @@ func (q *Queries) ListFiles(ctx context.Context, arg ListFilesParams) ([]ListFil
 			&i.File.ContentID,
 			&i.File.MovedTo,
 			&i.File.ScanID,
+			&i.File.OwnerID,
+			&i.File.AttributesID,
 			&i.CollectionID,
 		); err != nil {
 			return nil, err
@@ -1666,7 +1684,7 @@ func (q *Queries) ListFiles(ctx context.Context, arg ListFilesParams) ([]ListFil
 }
 
 const listFilesByID = `-- name: ListFilesByID :many
-SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.id IN (/*SLICE:ids*/?)
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, f.owner_id, f.attributes_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.id IN (/*SLICE:ids*/?)
 `
 
 type ListFilesByIDRow struct {
@@ -1705,6 +1723,8 @@ func (q *Queries) ListFilesByID(ctx context.Context, ids []int64) ([]ListFilesBy
 			&i.File.ContentID,
 			&i.File.MovedTo,
 			&i.File.ScanID,
+			&i.File.OwnerID,
+			&i.File.AttributesID,
 			&i.CollectionID,
 		); err != nil {
 			return nil, err
@@ -1721,7 +1741,7 @@ func (q *Queries) ListFilesByID(ctx context.Context, ids []int64) ([]ListFilesBy
 }
 
 const listFilesNowWithContent = `-- name: ListFilesNowWithContent :many
-SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM contents a CROSS JOIN contents c ON c.sha256 = a.sha256
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, f.owner_id, f.attributes_id, d.collection_id FROM contents a CROSS JOIN contents c ON c.sha256 = a.sha256
     CROSS JOIN files f ON f.content_id = c.id CROSS JOIN dirs d ON d.id = f.dir_id WHERE a.id = ?
 `
 
@@ -1752,6 +1772,8 @@ func (q *Queries) ListFilesNowWithContent(ctx context.Context, id int64) ([]List
 			&i.File.ContentID,
 			&i.File.MovedTo,
 			&i.File.ScanID,
+			&i.File.OwnerID,
+			&i.File.AttributesID,
 			&i.CollectionID,
 		); err != nil {
 			return nil, err
@@ -1880,7 +1902,7 @@ func (q *Queries) ListFilesUnsaved(ctx context.Context, ids []int64) ([]ListFile
 }
 
 const listFilesWithContent = `-- name: ListFilesWithContent :many
-SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, f.owner_id, f.attributes_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
 WHERE f.id IN (
     SELECT found.id FROM (
         SELECT a.id FROM files a WHERE a.content_id = ?2 AND a.id > ?3
@@ -1922,6 +1944,8 @@ func (q *Queries) ListFilesWithContent(ctx context.Context, arg ListFilesWithCon
 			&i.File.ContentID,
 			&i.File.MovedTo,
 			&i.File.ScanID,
+			&i.File.OwnerID,
+			&i.File.AttributesID,
 			&i.CollectionID,
 		); err != nil {
 			return nil, err
@@ -2339,7 +2363,9 @@ func (q *Queries) ListItemsToPlan(ctx context.Context, arg ListItemsToPlanParams
 }
 
 const listKnownFiles = `-- name: ListKnownFiles :many
-SELECT id, name, nas, size, mtime, content_id FROM files WHERE dir_id = ?1 AND name > ?2 ORDER BY name LIMIT ?3
+SELECT f.id, f.name, f.nas, f.size, f.mtime, f.content_id, o.uid, o.gid, o.mode, a.hash AS attributes
+FROM files f LEFT JOIN owners o ON o.id = f.owner_id LEFT JOIN attribute_sets a ON a.id = f.attributes_id
+WHERE f.dir_id = ?1 AND f.name > ?2 ORDER BY f.name LIMIT ?3
 `
 
 type ListKnownFilesParams struct {
@@ -2349,12 +2375,16 @@ type ListKnownFilesParams struct {
 }
 
 type ListKnownFilesRow struct {
-	ID        int64
-	Name      string
-	Nas       int64
-	Size      int64
-	Mtime     int64
-	ContentID *int64
+	ID         int64
+	Name       string
+	Nas        int64
+	Size       int64
+	Mtime      int64
+	ContentID  *int64
+	Uid        *int64
+	Gid        *int64
+	Mode       *int64
+	Attributes *int64
 }
 
 // What a scan compares with a folder on the NAS.
@@ -2374,6 +2404,10 @@ func (q *Queries) ListKnownFiles(ctx context.Context, arg ListKnownFilesParams) 
 			&i.Size,
 			&i.Mtime,
 			&i.ContentID,
+			&i.Uid,
+			&i.Gid,
+			&i.Mode,
+			&i.Attributes,
 		); err != nil {
 			return nil, err
 		}
@@ -2667,7 +2701,7 @@ func (q *Queries) ListPartsOfItems(ctx context.Context, ids []int64) ([]ListPart
 }
 
 const listPastVersions = `-- name: ListPastVersions :many
-SELECT file_id, n, size, mtime, content_id FROM past_versions WHERE file_id IN (/*SLICE:files*/?) ORDER BY file_id, n
+SELECT file_id, n, size, mtime, content_id, owner_id, attributes_id FROM past_versions WHERE file_id IN (/*SLICE:files*/?) ORDER BY file_id, n
 `
 
 func (q *Queries) ListPastVersions(ctx context.Context, files []int64) ([]PastVersion, error) {
@@ -2695,6 +2729,8 @@ func (q *Queries) ListPastVersions(ctx context.Context, files []int64) ([]PastVe
 			&i.Size,
 			&i.Mtime,
 			&i.ContentID,
+			&i.OwnerID,
+			&i.AttributesID,
 		); err != nil {
 			return nil, err
 		}
@@ -2911,7 +2947,7 @@ func (q *Queries) ListTapesOfDirs(ctx context.Context, dirs []int64) ([]ListTape
 }
 
 const listUnreadFiles = `-- name: ListUnreadFiles :many
-SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, f.owner_id, f.attributes_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
 WHERE f.content_id IS NULL AND f.nas = 0 AND f.dir_id >= ?1 AND (f.dir_id, f.id) > (?1, ?2)
 ORDER BY f.dir_id, f.id LIMIT ?3
 `
@@ -2950,6 +2986,8 @@ func (q *Queries) ListUnreadFiles(ctx context.Context, arg ListUnreadFilesParams
 			&i.File.ContentID,
 			&i.File.MovedTo,
 			&i.File.ScanID,
+			&i.File.OwnerID,
+			&i.File.AttributesID,
 			&i.CollectionID,
 		); err != nil {
 			return nil, err

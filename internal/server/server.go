@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -102,9 +103,13 @@ func Run(ctx context.Context, o Options) error {
 		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,
 	})
 	collections := collection.New(st, bus, folders)
+	keep := func(ctx context.Context) (filemeta.Keep, error) {
+		s, err := current.Get(ctx)
+		return filemeta.KeepOf(s.Catalog), err
+	}
 	jobs.Register(archiving.Name, archiving.New(archiving.Config{
 		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Folders: folders, Settings: current.Get,
-		Writer:     &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf},
+		Writer:     &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep},
 		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value,
 	}))
 	if err := jobs.Start(ctx); err != nil {
@@ -119,6 +124,13 @@ func Run(ctx context.Context, o Options) error {
 		if err := files.IndexFiles(ctx); err != nil && ctx.Err() == nil {
 			log.Error("cannot make the index for the search", "err", err)
 		}
+		// The environment can have switched them off while the server was stopped.
+		if atStart.Catalog.KeepXattrs.Value {
+			return
+		}
+		if err := files.ForgetAttributes(ctx); err != nil && ctx.Err() == nil {
+			log.Error("cannot delete the extended attributes, which are switched off", "err", err)
+		}
 	})()
 	a.UseCatalog(files, backups)
 	a.UseSettings(current)
@@ -130,7 +142,7 @@ func Run(ctx context.Context, o Options) error {
 	a.UseSetup(setup.New(st, bus))
 	scanner := scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: files, Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
-		Nightly: scanTime(current), Busy: a.JobWithFiles,
+		Nightly: scanTime(current), Busy: a.JobWithFiles, Keep: keep,
 	})
 	a.UseScanner(scanner)
 	checked := make(chan struct{})

@@ -164,7 +164,7 @@ func TestTarKnowsLargeFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	large, after := headers("large", size, someTime), headers("after", 5, someTime)
+	large, after := headers(Member{Name: "large"}, size, someTime), headers(Member{Name: "after"}, 5, someTime)
 	_, err1 := f.Write(large)
 	_, err2 := f.WriteAt(append(after, "hello"...), int64(len(large))+size)
 	if err := errors.Join(err1, err2, f.Truncate(int64(len(large))+size+EntrySize("after", 5)+EndSize)); err != nil {

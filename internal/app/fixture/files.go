@@ -400,7 +400,7 @@ func (a *App) file(f found) collection.File {
 	copies := 0
 	for n := int64(1); n <= current; n++ {
 		sum := catalog.SHA256(sha256.Sum256(fmt.Appendf(nil, "%s %d", f.path, n)))
-		v := collection.FileVersion{Version: catalog.Version{N: n, Size: size, ModTime: modified.AddDate(0, int(3*(n-current)), 0), SHA256: &sum}}
+		v := collection.FileVersion{Version: catalog.Version{N: n, Size: size, ModTime: modified.AddDate(0, int(3*(n-current)), 0), SHA256: &sum, Type: typeOf(f.path), Owner: owner()}}
 		if slices.Contains(onTapes, n) {
 			for _, t := range a.home.copiesOf(cmp.Or(l.tapeOf(), "T009")) {
 				at := t.FormattedAt.AddDate(0, int(3*(n-1)), 0)

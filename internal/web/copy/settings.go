@@ -483,7 +483,7 @@ var SettingsKeptRows = []SettingsKeptRow{
 	{Name: "Versions", Example: "v1 written 2026-03-03, job #31", Tape: true},
 	{Name: "Seen on the NAS", Example: "present · last seen today 21:05"},
 	{Name: "Last check", Example: "2026-12-12 OK"},
-	{Name: "Owner and permissions", Example: "nas:users 0644", Tape: true, Setting: "catalog.keep_owner"},
+	{Name: "Owner and permissions", Example: "1000:100 0644", Tape: true, Setting: "catalog.keep_owner"},
 	{Name: "Type from contents", Example: "text/plain", Setting: "catalog.keep_mime"},
 	{Name: "Extended attributes", Example: "user.comment=…", Tape: true, Setting: "catalog.keep_xattrs"},
 	{Name: "Photo and video details", Example: "taken 2019-12-24 · 0:42", Previews: true},

@@ -15,6 +15,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
@@ -56,15 +57,24 @@ type Line struct {
 	// name in the pack.
 	WrittenAs string
 	Item      string
+
+	// Owner is nil and Attributes is empty if nobody has looked, or if the user did not want
+	// them on the tape. Nothing says how many attributes were left out.
+	Owner      *filemeta.Owner
+	Attributes filemeta.Attributes
 }
 
-// columns are the header. The columns with text are the last ones and always in quotation
-// marks, and no text has one in it. So simple tools can divide a line at the quotation
-// marks, and the part before the first one at the commas. A new column comes at the end.
+// columns are the header. The columns with names are in quotation marks, and no name has one
+// in it. So simple tools can divide a line at the quotation marks, and the part before the
+// first one at the commas. A new column comes at the end.
 var columns = []string{
 	"kind", "partition", "block", "offset", "length", "size", "part_offset", "sha256", "modified",
 	"written_at", "verified_at", "version", "outdated", "escaped", "file", "path", "written_as", "item",
+	"owner", "mode", "attributes",
 }
+
+// alwaysThere is how many of the columns a manifest must have. Older ones have only these.
+const alwaysThere = 18
 
 // appendTo adds the line to b. A name can have any byte, and the manifest has to stay text
 // with one line for each file. So if one of the names has control characters, quotation
@@ -110,6 +120,14 @@ func (l *Line) appendTo(b []byte) []byte {
 		}
 		b = append(append(append(b, '"'), text...), '"')
 	}
+	b = append(b, ',')
+	if l.Owner != nil {
+		b = append(append(b, l.Owner.Numbers()...), ',')
+		b = append(append(b, l.Owner.Octal()...), ',')
+	} else {
+		b = append(b, ",,"...)
+	}
+	b = append(b, l.Attributes.Text()...)
 	return append(b, '\n')
 }
 
@@ -205,9 +223,9 @@ func (f *Folder) lines(ctx context.Context, in io.Reader, each func(Line) error)
 			return damaged(manifestFile, fmt.Errorf("line %d: %w", n+1, err))
 		}
 		if places == nil {
-			for _, column := range columns {
+			for n, column := range columns {
 				i := slices.Index(fields, column)
-				if i < 0 {
+				if i < 0 && n < alwaysThere {
 					return damaged(manifestFile, fmt.Errorf("it has no column %q", column))
 				}
 				places = append(places, i)
@@ -274,12 +292,15 @@ func split(line string, fields []string) ([]string, error) {
 	}
 }
 
-// parse makes a Line of the fields. places has the place of each of columns in them.
+// parse makes a Line of the fields. places has the place of each of columns in them, or -1.
 func parse(fields []string, places []int) (l Line, known bool, err error) {
 	at := 0
 	next := func() string {
 		at++
-		if place := places[at-1]; place < len(fields) {
+		switch place := places[at-1]; {
+		case place < 0:
+			return ""
+		case place < len(fields):
 			return fields[place]
 		}
 		err = errors.New("it is too short")
@@ -340,6 +361,18 @@ func parse(fields []string, places []int) (l Line, known bool, err error) {
 		// Whoever restores a file creates it under this path.
 		if (*name != "" || name == &l.Name || name == &l.Path) && !inside(*name) {
 			wrong(text)
+		}
+	}
+	if owner, mode := next(), next(); owner != "" || mode != "" {
+		var ownerErr error
+		if l.Owner, ownerErr = filemeta.ParseOwner(owner, mode); ownerErr != nil {
+			wrong(owner + "," + mode)
+		}
+	}
+	if text := next(); text != "" {
+		var attributesErr error
+		if l.Attributes, attributesErr = filemeta.ParseText(text); attributesErr != nil && err == nil {
+			err = attributesErr // without the text, which may be secret
 		}
 	}
 	if err != nil {

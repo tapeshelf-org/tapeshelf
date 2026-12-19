@@ -293,7 +293,7 @@ SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_i
 SELECT * FROM files WHERE dir_id = ? AND name = ?;
 
 -- name: AddFile :one
-INSERT INTO files (dir_id, name, item_id, size, mtime, content_id, scan_id) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id;
+INSERT INTO files (dir_id, name, item_id, size, mtime, content_id, scan_id, owner_id, attributes_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
 
 -- name: SetFile :exec
 UPDATE files SET item_id = ?, nas = ?, n = ?, size = ?, mtime = ?, content_id = ?, moved_to = ?, scan_id = ? WHERE id = ?;
@@ -368,8 +368,10 @@ SELECT * FROM past_versions WHERE file_id IN (sqlc.slice(files)) ORDER BY file_i
 -- name: GetNewestPastVersion :one
 SELECT * FROM past_versions WHERE file_id = ? ORDER BY n DESC LIMIT 1;
 
+-- The owner and the extended attributes are those that the file has until now.
 -- name: AddPastVersion :exec
-INSERT INTO past_versions (file_id, n, size, mtime, content_id) VALUES (?, ?, ?, ?, ?);
+INSERT INTO past_versions (file_id, n, size, mtime, content_id, owner_id, attributes_id)
+SELECT f.id, @n, @size, @mtime, @content_id, f.owner_id, f.attributes_id FROM files f WHERE f.id = @file_id;
 
 -- name: DeletePastVersion :exec
 DELETE FROM past_versions WHERE file_id = ? AND n = ?;
@@ -465,7 +467,9 @@ WHERE m.content_id IN (sqlc.slice(contents));
 
 -- What a scan compares with a folder on the NAS.
 -- name: ListKnownFiles :many
-SELECT id, name, nas, size, mtime, content_id FROM files WHERE dir_id = @dir AND name > @after ORDER BY name LIMIT @count;
+SELECT f.id, f.name, f.nas, f.size, f.mtime, f.content_id, o.uid, o.gid, o.mode, a.hash AS attributes
+FROM files f LEFT JOIN owners o ON o.id = f.owner_id LEFT JOIN attribute_sets a ON a.id = f.attributes_id
+WHERE f.dir_id = @dir AND f.name > @after ORDER BY f.name LIMIT @count;
 
 -- name: ListSubdirs :many
 SELECT id, name, files FROM dirs WHERE parent_id = ? ORDER BY name;

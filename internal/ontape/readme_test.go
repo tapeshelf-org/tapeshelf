@@ -12,6 +12,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 )
 
 // commands returns the commands of a README as a script. Before the output of each step is
@@ -103,6 +106,9 @@ func noise(seed uint64, n int) string {
 // fullTape has everything that a tape can have.
 func fullTape(h *household) *written {
 	h.Helper()
+	h.keep = filemeta.Keep{Owner: true, Attributes: true}
+	owner, attributes := filemeta.Owner{UID: uint32(os.Getuid()), GID: uint32(os.Getgid()), Mode: 0o640}, withColour(strings.Repeat("red", 500))
+	h.seen = map[string]catalog.Seen{"top.bin": {Owner: &owner, Attributes: &attributes}, "PS1/Crash/notes.txt": {Owner: &owner, Attributes: &attributes}}
 	odd := "Odd/a \"quoted\"\nname, with a \\0101 $(touch no) `touch no`.txt"
 	h.scan(map[string]string{
 		"top.bin":                              noise(1, 700_000),
@@ -173,6 +179,10 @@ func TestReadme(t *testing.T) {
 	packed := "PS1/Crash/shot 01 [!].png"
 	if info, err := os.Stat(filepath.Join(files, packed)); err != nil || !info.ModTime().Equal(h.times[packed]) {
 		t.Errorf("%s has not got its time back: %v, %v", packed, info, err)
+	}
+
+	if info, err := os.Stat(filepath.Join(files, "PS1/Crash/notes.txt")); err != nil || info.Mode() != 0o640 {
+		t.Errorf("a file from a pack has not got its mode back: %v, %v", info, err)
 	}
 
 	one := readTree(t, filepath.Join(out, "one"))

@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 )
 
@@ -46,6 +47,8 @@ type reader struct {
 	layout *collection.Layout
 	writer *writer
 	block  []byte
+	// types means that the user wants the type of each file.
+	types  bool
 	looked time.Time
 	// exact means that only a file with the size and time in the catalog is read.
 	exact bool
@@ -129,6 +132,7 @@ func (r *reader) hashOnce(ctx context.Context, p *place, f catalog.Known) (catal
 		r.block = make([]byte, blockSize)
 	}
 	hash := sha256.New()
+	var head []byte
 	var read int64
 	for read <= file.Size {
 		if busy, err := r.busy(ctx); err != nil {
@@ -145,13 +149,16 @@ func (r *reader) hashOnce(ctx context.Context, p *place, f catalog.Known) (catal
 			return catalog.Found{}, err
 		}
 		hash.Write(r.block[:n])
+		if r.types && len(head) < filemeta.HeadSize {
+			head = append(head, r.block[:min(n, filemeta.HeadSize-len(head))]...)
+		}
 		read += int64(n)
 	}
 	if err := file.Check(ctx); err != nil {
 		return catalog.Found{}, err
 	}
 	sum := catalog.SHA256(hash.Sum(nil))
-	return catalog.Found{Path: f.Path, Size: file.Size, ModTime: file.ModTime, SHA256: &sum}, nil
+	return catalog.Found{Path: f.Path, Size: file.Size, ModTime: file.ModTime, SHA256: &sum, Type: filemeta.TypeOf(head)}, nil
 }
 
 // busy says whether something else needs the disk. It asks only every two seconds.
@@ -235,7 +242,7 @@ func (r *run) readNeeded(ctx context.Context) error {
 	r.update(func(s *Status) { s.State, s.ToRead = Reading, total })
 	return eachDisk(ctx, r.places, func(ctx context.Context, places []*place) error {
 		reader := reader{
-			Scanner: r.Scanner, places: r.places, layout: &r.layout, writer: newWriter(r.Scanner, r.id),
+			Scanner: r.Scanner, places: r.places, layout: &r.layout, writer: newWriter(r.Scanner, r.id), types: r.keep.Type,
 			waits: func(job int64) { r.update(func(s *Status) { s.WaitsForJob = job }) },
 			failed: func(p *place, f catalog.Known, err error) {
 				source, _ := r.layout.Owner(parent(f.Path))
@@ -293,6 +300,10 @@ func (s *Scanner) readRest(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	keep, err := s.Keep(ctx)
+	if err != nil {
+		return err
+	}
 	found, err := s.Files.Places(ctx)
 	if err != nil {
 		return err
@@ -313,7 +324,7 @@ func (s *Scanner) readRest(ctx context.Context) error {
 			progress.Report()
 		}
 		reader := reader{
-			Scanner: s, places: places, layout: &layout, writer: w, exact: true,
+			Scanner: s, places: places, layout: &layout, writer: w, exact: true, types: keep.Type,
 			waits: func(int64) {},
 			failed: func(p *place, f catalog.Known, err error) {
 				since.Add(catalog.Amount{Files: -1, Bytes: -f.Size}) // it stays unread

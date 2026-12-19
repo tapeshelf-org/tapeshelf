@@ -43,6 +43,7 @@ type guide struct {
 	Part                                 *Line
 	Copies                               bool
 	Outdated, Escaped, Unknown, Versions bool
+	Owners, Attributes                   bool
 }
 
 func newGuide(info *Info, f *facts) guide {
@@ -50,6 +51,7 @@ func newGuide(info *Info, f *facts) guide {
 		Info: info, More: f.more, Folder: "from-" + info.Tape,
 		Whole: f.whole, Packed: f.packed, Part: f.part,
 		Copies: f.copies, Outdated: f.outdated, Escaped: f.escaped, Unknown: f.unknown, Versions: f.versions,
+		Owners: f.owners, Attributes: f.attributes,
 	}
 	for _, item := range f.items {
 		if odd(item) {

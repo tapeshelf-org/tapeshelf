@@ -10,6 +10,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 )
 
@@ -128,7 +129,11 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 			}
 			known, collection = folder.ID, source.Collection
 		}
-		if err := w.files(ctx, path, region, known, entries); err != nil {
+		attributes, err := w.attributes(ctx, path, entries)
+		if err != nil {
+			return err
+		}
+		if err := w.files(ctx, path, region, known, entries, attributes); err != nil {
 			return err
 		}
 		if known != 0 {
@@ -198,9 +203,44 @@ func (w *walker) trouble(path string, why storage.Trouble, owned bool) {
 	}
 }
 
+// attributes returns the extended attributes of the files in a folder by their names, if
+// the user wants them. What is missing is not known, and the catalog keeps what it has. So
+// nothing depends on them, and an error is not worth a problem: whatever is wrong with the
+// folder shows up at the next question.
+func (w *walker) attributes(ctx context.Context, path string, entries []storage.Entry) (map[string]*filemeta.Attributes, error) {
+	if !w.keep.Attributes || w.place.Kind == storage.Cloud || w.place.plain {
+		return nil, nil
+	}
+	var names []string
+	for _, e := range entries {
+		if e.Type == storage.File {
+			names = append(names, e.Name)
+		}
+	}
+	if len(names) == 0 {
+		return nil, nil
+	}
+	found, err := w.Files.Attributes(ctx, w.place.Place, path, names)
+	if ctx.Err() != nil {
+		return nil, context.Cause(ctx)
+	}
+	if err != nil {
+		w.place.plain = errors.Is(err, storage.ErrNoAttributes)
+		w.Log.InfoContext(ctx, "cannot read the extended attributes in a folder", "path", w.absolute(path), "err", err)
+		return nil, nil
+	}
+	all := make(map[string]*filemeta.Attributes)
+	for i, a := range found {
+		if a != nil {
+			all[names[i]] = a
+		}
+	}
+	return all, nil
+}
+
 // files compares the files directly in a folder with the catalog. Both are in the
 // order of the names.
-func (w *walker) files(ctx context.Context, path string, region *region, known int64, entries []storage.Entry) error {
+func (w *walker) files(ctx context.Context, path string, region *region, known int64, entries []storage.Entry, attributes map[string]*filemeta.Attributes) error {
 	var page []catalog.Known
 	after, more := "", known != 0
 	// next returns the next file of the catalog without taking it, or nil.
@@ -245,14 +285,18 @@ func (w *walker) files(ctx context.Context, path string, region *region, known i
 		} else {
 			f = nil // a new file
 		}
-		if err := w.file(ctx, region, f, path, e); err != nil {
+		seen := catalog.Seen{Attributes: attributes[e.Name]}
+		if w.keep.Owner {
+			seen.Owner = &e.Owner
+		}
+		if err := w.file(ctx, region, f, path, e, seen); err != nil {
 			return err
 		}
 	}
 }
 
 // file judges one file that is there. known is nil if the catalog does not have it.
-func (w *walker) file(ctx context.Context, region *region, known *catalog.Known, folder string, e storage.Entry) error {
+func (w *walker) file(ctx context.Context, region *region, known *catalog.Known, folder string, e storage.Entry, seen catalog.Seen) error {
 	path := join(folder, e.Name)
 	if e.Type == storage.Unreadable {
 		region.broken = true
@@ -263,7 +307,7 @@ func (w *walker) file(ctx context.Context, region *region, known *catalog.Known,
 	if known != nil && known.Size == e.Size {
 		same := known.SameTime(e.ModTime)
 		if same && known.Present {
-			return nil
+			return w.writer.seen(ctx, region.source.Collection, known, seen)
 		}
 		if !same && known.Content != 0 {
 			// Most likely only its time has changed. Without its hash, it would count as
@@ -271,10 +315,10 @@ func (w *walker) file(ctx context.Context, region *region, known *catalog.Known,
 			w.mu.Lock()
 			w.touched = append(w.touched, known.ID)
 			w.mu.Unlock()
-			return nil
+			return w.writer.seen(ctx, region.source.Collection, known, seen)
 		}
 	}
-	return w.writer.found(ctx, region.source.Collection, catalog.Found{Path: path, Size: e.Size, ModTime: e.ModTime})
+	return w.writer.found(ctx, region.source.Collection, catalog.Found{Path: path, Size: e.Size, ModTime: e.ModTime, Seen: seen})
 }
 
 // missingBelow collects the files in a folder that does not exist any more, inside
@@ -364,6 +408,16 @@ func (w *writer) found(ctx context.Context, collection int64, f catalog.Found) e
 	return w.added(ctx)
 }
 
+// seen records what has changed of a file besides its content, if that is something.
+func (w *writer) seen(ctx context.Context, collection int64, known *catalog.Known, seen catalog.Seen) error {
+	if seen = known.Differs(seen); seen == (catalog.Seen{}) {
+		return nil
+	}
+	b := w.batch(collection)
+	b.Details = append(b.Details, catalog.Detail{File: known.ID, Seen: seen})
+	return w.added(ctx)
+}
+
 func (w *writer) gone(ctx context.Context, collection, id int64) error {
 	b := w.batch(collection)
 	b.Gone = append(b.Gone, id)
@@ -381,6 +435,9 @@ func (w *writer) flush(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
+	if err := w.withoutAttributes(ctx); err != nil {
+		return err
+	}
 	for collection, b := range w.batches {
 		changes, err := w.record(ctx, *b)
 		if err != nil {
@@ -390,6 +447,24 @@ func (w *writer) flush(ctx context.Context) error {
 		w.after(changes)
 	}
 	w.count = 0
+	return nil
+}
+
+// withoutAttributes takes the extended attributes out of the batches if the user has
+// switched them off since they were read. They were deleted from the catalog then, and must
+// not come back.
+func (w *writer) withoutAttributes(ctx context.Context) error {
+	if keep, err := w.Keep(ctx); err != nil || keep.Attributes {
+		return err
+	}
+	for _, b := range w.batches {
+		for i := range b.Found {
+			b.Found[i].Attributes = nil
+		}
+		for i := range b.Details {
+			b.Details[i].Attributes = nil
+		}
+	}
 	return nil
 }
 

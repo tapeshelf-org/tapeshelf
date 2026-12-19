@@ -254,6 +254,17 @@ Every tape has a folder _tapeshelf like this one, so its manifest says the rest.
   byte with the octal number ooo. printf %b writes such a name as it was. Step 4 does
   that by itself, and step 5 leaves these files out.
   {{- if .Escaped}} This tape has such names.{{end}}
+{{- if .Owners}}
+- The columns "owner" and "mode" have the numbers of the user and the group, and the
+  permissions. tar gives the files that it unpacks their permissions, and their owner
+  only if you are root. The other files have them only in the list; chown and chmod set
+  them.
+{{- end}}
+{{- if .Attributes}}
+- The column "attributes" has the extended attributes of a file, as NAME=0sVALUE with
+  the value in base64. On Linux, setfattr -n NAME -v 0sVALUE FILE sets one, and GNU tar
+  restores those of the files in tar files with the option --xattrs.
+{{- end}}
 - A Mac writes letters like o with an accent in another way than Linux. If a name from
   the list does not match there, it is the same file all the same.
 {{- if .Unknown}}

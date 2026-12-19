@@ -18,6 +18,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -31,6 +32,9 @@ type Writer struct {
 	TempDir string
 	// Program is the name and the version of this program.
 	Program string
+	// Keep returns what the user wants to know about files. The manifest has nothing else,
+	// also if the catalog still has it. nil means nothing.
+	Keep func(context.Context) (filemeta.Keep, error)
 }
 
 // Write describes a tape with what the catalog says now, in place of what is there. The
@@ -68,6 +72,20 @@ func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info
 		info.Files = append(info.Files, f)
 		return err
 	}
+	keep := filemeta.Keep{}
+	if w.Keep != nil {
+		var err error
+		if keep, err = w.Keep(ctx); err != nil {
+			return err
+		}
+	}
+	if !keep.Attributes {
+		// They were deleted when they were switched off. But a scan can have been at work in
+		// that very moment, and a tape cannot be cleaned later.
+		if err := w.Catalog.ForgetAttributes(ctx); err != nil {
+			return err
+		}
+	}
 	if err := add(catalogFile, func(out io.Writer) error { return w.Backups.Export(ctx, out) }); err != nil {
 		return err
 	}
@@ -76,7 +94,7 @@ func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info
 		return err
 	}
 	defer temp.Close()
-	facts, err := w.manifest(ctx, v, row, temp)
+	facts, err := w.manifest(ctx, v, row, keep, temp)
 	if err != nil {
 		return err
 	}
@@ -189,7 +207,7 @@ type facts struct {
 	// The first lines that can serve as an example, or nil.
 	whole, packed, part *Line
 	// What the tape has at least one of.
-	copies, outdated, escaped, unknown, versions bool
+	copies, outdated, escaped, unknown, versions, owners, attributes bool
 }
 
 // maxItems is how many the README lists.
@@ -211,6 +229,8 @@ func (f *facts) add(l *Line) {
 	escaped := l.escaped()
 	f.escaped = f.escaped || escaped
 	f.versions = f.versions || Original(l.Name) != l.Name
+	f.owners = f.owners || l.Owner != nil
+	f.attributes = f.attributes || len(l.Attributes.List) > 0
 	if l.Item != "" && !f.more && !slices.Contains(f.items, l.Item) {
 		if f.more = len(f.items) == maxItems; !f.more {
 			f.items = append(f.items, l.Item)
@@ -224,7 +244,7 @@ func (f *facts) add(l *Line) {
 
 // manifest writes the manifest of a tape to out. The names are from the volume, because the
 // catalog has only positions.
-func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, out io.Writer) (*facts, error) {
+func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, keep filemeta.Keep, out io.Writer) (*facts, error) {
 	files, err := v.List(ctx)
 	if err != nil {
 		return nil, err
@@ -251,7 +271,7 @@ func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, out io.
 		if err != nil {
 			return err
 		}
-		return put(lineOf(p, f))
+		return put(lineOf(p, f, keep))
 	})
 	for _, f := range at.rest() {
 		err = errors.Join(err, put(unknownLine(f)))
@@ -262,7 +282,7 @@ func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, out io.
 	return found, errors.Join(err, z.Close())
 }
 
-func lineOf(p catalog.TapePath, f tape.File) Line {
+func lineOf(p catalog.TapePath, f tape.File, keep filemeta.Keep) Line {
 	version := p.Version()
 	l := Line{
 		Kind: Whole, Partition: f.Position.Partition, Block: f.Position.Block,
@@ -272,6 +292,12 @@ func lineOf(p catalog.TapePath, f tape.File) Line {
 	}
 	if version.SHA256 != nil {
 		l.SHA256 = Hash(*version.SHA256)
+	}
+	if keep.Owner {
+		l.Owner = version.Owner
+	}
+	if keep.Attributes {
+		l.Attributes = version.Attributes
 	}
 	if p.Location.VerifiedAt != nil {
 		l.VerifiedAt = *p.Location.VerifiedAt

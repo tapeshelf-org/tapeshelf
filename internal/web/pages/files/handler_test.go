@@ -25,6 +25,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -49,6 +50,8 @@ type recorder struct {
 	err      error
 	broken   error
 	queued   []job.Spec
+	// attributes gives every file some, and nothing else that can be kept.
+	attributes bool
 }
 
 func (a *recorder) Collections(ctx context.Context) ([]collection.Collection, error) {
@@ -86,6 +89,10 @@ func (a *recorder) lose(f collection.File) collection.File {
 
 func (a *recorder) File(ctx context.Context, id int64) (collection.File, error) {
 	f, err := a.App.File(ctx, id)
+	if a.attributes {
+		f.Owner, f.Type = nil, ""
+		f.Attributes = filemeta.Attributes{List: []filemeta.Attribute{{Name: "user.a<b\xff", Value: []byte("secret")}, {Name: "user.b", Value: make([]byte, 2000)}}, LeftOut: 2}
+	}
 	return a.lose(f), err
 }
 
@@ -201,6 +208,7 @@ func TestPages(t *testing.T) {
 		"collection-all":     {fixture.Everyday, routes.CollectionFiles("projects-docs"), nil},
 		"collection-none":    {fixture.FreshInstall, routes.Files(), func(a *recorder) { a.none = true }},
 		"versions":           {fixture.Everyday, routes.CollectionFilesWith("projects-docs", routes.FilesView{Folder: "/storage/projects/mesa-ps4/build", File: radv}), nil},
+		"details":            {fixture.Everyday, inPSX(routes.FilesView{Open: "Final Fantasy VII (USA)", File: cue}), func(a *recorder) { a.attributes = true }},
 		"tape":               {fixture.Everyday, routes.TapeFiles("T007"), nil},
 		"tape-written":       {fixture.Everyday, routes.TapeFilesWith("T007", routes.TapeFilesView{Folder: psx + "/Final Fantasy VII (USA)", Order: "written"}), nil},
 		"tape-lost":          {fixture.Everyday, routes.TapeFiles("T001"), func(a *recorder) { a.lost = "T001" }},

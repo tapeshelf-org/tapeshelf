@@ -235,7 +235,14 @@ type File struct {
     MovedTo    string // the new path, or ""
     TapeStatus string // "on_tape" | "queued" | "waiting" | "later" | "only_copy" | "lost"
     Versions []FileVersion
-    Meta *FileMeta // owner, mode, mime, xattrs, taken_at, camera, duration_seconds, gps
+    Meta *FileDetails // null if nothing is known
+}
+type FileDetails struct { // of photos also taken_at, camera, duration_seconds, gps, once there is a page for them
+    Owner *struct{ UID, GID int } // null together with mode ""
+    Mode  string // "0644"; the first digit has setuid, setgid and sticky
+    MIME  string // from the contents, or ""
+    Xattrs []struct{ Name string; SizeBytes int } // without the values
+    XattrsLeftOut int // how many were too large or too many to keep
 }
 type FileVersion struct {
     N int; SHA256 string; SizeBytes int64; ModifiedAt time.Time
@@ -525,7 +532,8 @@ What `docs/product.md`, "Collections", does not say:
 - **`queued`** is a file that waits and that a job is going to write, and an item with such files, also where it is shown as a folder. Until the job begins to write, these are the items that it would take as things were when it was queued or when somebody last changed the choice. What a scan finds afterwards is `waiting`, although the job takes it too if there is room. A folder that only contains items is `waiting`.
 - **`on_tapes`** says what was written under this path, with earlier versions and deleted files, also if it was not read back yet or the tape is lost. `condition` and `copy_number` are there for that reason. A folder that was moved has nothing under its new path, although its files are on tape; each file has all its locations.
 - **Contents of a tape.** `order=folder` (the default) is the list above with only what was written to the tape, and the newest version of each file there. `order=written` has every file below `path` in the order of its place, with each version, and no folders. Both show a file at the path that it had when it was written. `/_tapeshelf/` is not in them.
-- **`pack`** is the number of the tar file in the catalog, or empty. `meta` is always `null` so far.
+- **`pack`** is the number of the tar file in the catalog, or empty. 
+- **`meta`** has what the settings `keep_owner`, `keep_mime` and `keep_xattrs` let tapeshelf keep, see "Owner, type and extended attributes" in `docs/product.md`. Each part can be missing on its own. The owner is two numbers, because tapeshelf does not know the users of the NAS. The values of extended attributes are not in any answer: they can be secret, and a token that may only read should not be a way to get them.
 - **Pages.** One request reads only a part of the catalog. With a filter or in a search, a page can therefore be short or empty although there is more: go on until `next_cursor` is `null`. Files that a scan adds or removes meanwhile never make an entry come twice or go missing.
 - **Search.** `docs/product.md`, "Looking at the catalog", has the rules. `q` has at most 200 characters, and at least one that is not a space; otherwise the answer is `bad_request`. An absolute path works too. Files that are not at their path on the NAS any more need `include_deleted=true`. The results are files, in the order in which tapeshelf found them on the NAS; `item_id` leads to the item.
 - **Names that are not UTF-8** have U+FFFD in place of the wrong bytes. Such a file has its `id`, and a search finds it, but a folder with such a name cannot be opened with `path`.

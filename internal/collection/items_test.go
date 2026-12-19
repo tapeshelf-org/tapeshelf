@@ -10,6 +10,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 )
 
@@ -134,6 +135,9 @@ func TestSplitProperties(t *testing.T) {
 			}
 			path += strings.Repeat("/long", long*r.IntN(2)*r.IntN(300))
 			files = append(files, ItemFile{ID: int64(i), Path: fmt.Sprintf("%s/f%d", path, i), Size: r.Int64N(25_000)/unit*unit + unit/512})
+			if long > 0 && i%3 == 0 {
+				files[i].Extra = pack.ExtraSize(files[i].Path, withAttributes)
+			}
 		}
 		packs, single := rules.Split("i", files)
 		checkSplit(t, rules, files, packs, single)
@@ -149,10 +153,10 @@ func TestSplitProperties(t *testing.T) {
 }
 
 // The planner of volumes estimates what Split does, and never too low, as long as no path
-// is longer than 384 bytes.
+// is longer than 384 bytes and no file has long extended attributes.
 func checkEstimate(t *testing.T, rules ItemRules, files []ItemFile, packs [][]ItemFile, single []ItemFile) {
 	t.Helper()
-	if slices.ContainsFunc(files, func(f ItemFile) bool { return len(f.Path) > 384 }) {
+	if slices.ContainsFunc(files, func(f ItemFile) bool { return len(f.Path) > 384 || f.Extra > 0 }) {
 		return
 	}
 	var bytes, actual int64
@@ -171,6 +175,8 @@ func checkEstimate(t *testing.T, rules ItemRules, files []ItemFile, packs [][]It
 	}
 }
 
+var withAttributes = filemeta.Attributes{List: []filemeta.Attribute{{Name: "user.a", Value: make([]byte, 2000)}}}
+
 func checkSplit(t *testing.T, rules ItemRules, files []ItemFile, packs [][]ItemFile, single []ItemFile) {
 	t.Helper()
 	seen := map[int64]int{}
@@ -178,7 +184,11 @@ func checkSplit(t *testing.T, rules ItemRules, files []ItemFile, packs [][]ItemF
 		var members []pack.Member
 		for _, f := range files {
 			seen[f.ID]++
-			members = append(members, pack.Member{Name: f.Path, Size: f.Size})
+			m := pack.Member{Name: f.Path, Size: f.Size}
+			if f.Extra > 0 {
+				m.Attributes = withAttributes
+			}
+			members = append(members, m)
 			if f.Size >= rules.PackBelow {
 				t.Fatalf("%+v is packed, and the limit is %d", f, rules.PackBelow)
 			}

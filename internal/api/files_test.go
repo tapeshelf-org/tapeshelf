@@ -13,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -206,6 +207,23 @@ func TestFiles(t *testing.T) {
 				`"versions":[{"n":1,"written_at":"WRITTEN","job":1,"sha256":"SHA","size_bytes":6,"modified_at":"MODIFIED","locations":[`+
 				`{"tape":"T001","copy_number":1,"condition":"ok","counts":true,"pack":"1","offset":512,"partition":"b","start_block":6,"part_offset":0,"size_bytes":6,"written_at":"WRITTEN","verified_at":"WRITTEN"}]}],"meta":null}`),
 			"GET", at("games/Żubr/readme"), "")
+
+		// What is known besides. The value of an attribute can be secret, so only its size is here.
+		meta := func(owner *filemeta.Owner, a filemeta.Attributes, kind, want string) {
+			t.Helper()
+			seen := catalog.Seen{Owner: owner, Attributes: &a}
+			found := catalog.Found{Path: "games/Żubr/readme", Item: "games/Żubr", Size: 6, ModTime: readme.ModTime, SHA256: catalogtest.Hash("readme"), Type: kind, Seen: seen}
+			_, err := s.catalog.RecordScan(t.Context(), catalog.Batch{Scan: 4, Collection: 1, Found: []catalog.Found{found}})
+			w.must(err)
+			var f struct{ Meta json.RawMessage }
+			w.must(json.Unmarshal(w.call("GET", at("games/Żubr/readme"), "").Body.Bytes(), &f))
+			if string(f.Meta) != want {
+				t.Errorf("meta is\n%s, want\n%s", f.Meta, want)
+			}
+		}
+		meta(nil, filemeta.Attributes{LeftOut: 1}, "", `{"owner":null,"mode":"","mime":"","xattrs":[],"xattrs_left_out":1}`)
+		meta(&filemeta.Owner{UID: 1<<32 - 1, GID: 100, Mode: 0o640}, filemeta.Attributes{List: []filemeta.Attribute{{Name: "user.password", Value: []byte("hunter2")}}}, "text/plain",
+			`{"owner":{"uid":4294967295,"gid":100},"mode":"0640","mime":"text/plain","xattrs":[{"name":"user.password","size_bytes":7}],"xattrs_left_out":0}`)
 		changed := readme.ModTime.Add(time.Hour).UTC().Format(time.RFC3339)
 		w.want(200, fmt.Sprintf(`{"id":%d,"collection":"ps5","path":"%s/games/Żubr","status":"waiting","files":2,"size_bytes":22,"waiting_files":1,"waiting_bytes":16,"later_files":0,"later_bytes":0,"gone_files":1,"choice":"now","changed_at":%q,"volume":1,`+
 			`"on_tapes":[{"tape":"T001","copy_number":1,"condition":"ok","files":3,"size_bytes":14}]}`, item, w.storage, changed), "GET", fmt.Sprint("/api/v1/items/", item), "")

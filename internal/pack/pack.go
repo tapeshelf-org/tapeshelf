@@ -19,18 +19,26 @@
 // The name of a member is its whole path below the storage folder, with the same bytes.
 // So unpacking all packs of a tape into one folder gives the tree of the NAS.
 //
-//   - The length of the headers depends on nothing but the length of the name: a record
-//     "comment" fills them up. So the size of a pack is known before its files are
-//     opened, and the headers of a member are found from its offset even if the catalog
-//     has another time for the file now.
+//   - The length of the headers depends on nothing but the length of the name and the
+//     extended attributes: a record "comment" fills them up. So the size of a pack is known
+//     before its files are opened, and the headers of a member are found from its offset
+//     even if the catalog has another time for the file now.
+//   - Extended attributes are records "SCHILY.xattr.NAME", as GNU tar and bsdtar write them.
+//     Then the comment ends with " records=" and the length of all records in eight digits,
+//     because a reader cannot know the attributes. Without them, there is no such end.
+//   - The mode has only the permissions, never setuid and setgid. Owner and mode are 0 and
+//     0644 if the user does not want to keep them, or if nobody has looked.
 //   - The offset of a member is always that of the first byte of its content, and a
 //     multiple of 512. Its headers are in front of it.
 //   - If the bytes of a name are not UTF-8, a record "hdrcharset=BINARY" says so.
 //
 // Never change the headers that are written: ReadOne finds those on old tapes by their
-// length. An optional record, such as an extended attribute, makes them longer. Whoever
-// adds one must tell the reader how much longer, or where the member before it ends:
-// the headers begin there, because a pack has no gaps.
+// length. An optional record makes them longer; then they need the end that tells the
+// length.
+//
+// The owner and the attributes are those of the catalog when the pack is planned, not those
+// that the file has when it is read. So a pack that is written again after a crash is the
+// same.
 //
 // # Without tapeshelf
 //

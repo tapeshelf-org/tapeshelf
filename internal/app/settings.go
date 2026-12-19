@@ -37,12 +37,18 @@ func (a *App) ChangeSettings(ctx context.Context, version int64, values map[stri
 			signIn = name
 		}
 	}
-	return a.settings.Update(ctx, version, changes, func(after config.Settings) error {
+	after, err := a.settings.Update(ctx, version, changes, func(after config.Settings) error {
 		if signIn == "" {
 			return nil
 		}
 		return locksOut(signIn, access.RecheckWith(ctx, after.Access))
 	})
+	if _, changed := values["catalog.keep_xattrs"]; err != nil || !changed || after.Catalog.KeepXattrs.Value || a.catalog.catalog == nil {
+		return after, err
+	}
+	// They can be secret, so they go at once, also if the user does not wait for it. After
+	// an error, the same request tries it again.
+	return after, a.catalog.catalog.ForgetAttributes(context.WithoutCancel(ctx))
 }
 
 // locksOut explains why a change of field is refused. refusal is what the same

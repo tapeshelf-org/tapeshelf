@@ -48,6 +48,7 @@ var groups = map[string]string{
 	"internal/server":           "server",
 	"internal/catalog":          "domain",
 	"internal/collection":       "domain",
+	"internal/filemeta":         "domain",
 	"internal/idempotency":      "domain",
 	"internal/job":              "domain",
 	"internal/label":            "domain",

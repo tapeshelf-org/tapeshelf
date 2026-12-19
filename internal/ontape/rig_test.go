@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -47,6 +48,8 @@ type household struct {
 	scans      int
 	files      map[string]string // on the NAS
 	times      map[string]time.Time
+	seen       map[string]catalog.Seen // what a scan sees of them, if it is in here
+	keep       filemeta.Keep
 }
 
 func newHousehold(t *testing.T) *household {
@@ -62,6 +65,7 @@ func newHousehold(t *testing.T) *household {
 	backups, err := backup.Open(t.Context(), backup.Config{Log: slog.New(slog.DiscardHandler), Store: h.store, Bus: bus, DataDir: cfg.DataDir.Value})
 	h.ok(err)
 	h.writer = &Writer{Catalog: h.catalog, Backups: backups, TempDir: t.TempDir(), Program: "tapeshelf test"}
+	h.writer.Keep = func(context.Context) (filemeta.Keep, error) { return h.keep, nil }
 	h.shelf, err = fake.Open(t.TempDir())
 	h.ok(err)
 	h.collection, err = h.catalog.AddCollection(t.Context(), catalog.Collection{
@@ -100,7 +104,7 @@ func (h *household) scan(changes map[string]string) {
 		}
 		hash := catalog.SHA256(sha256.Sum256([]byte(text)))
 		batch.Found = append(batch.Found, catalog.Found{
-			Path: path, Item: item, Size: int64(len(text)), ModTime: h.times[path], SHA256: &hash,
+			Path: path, Item: item, Size: int64(len(text)), ModTime: h.times[path], SHA256: &hash, Seen: h.seen[path],
 		})
 		h.ok(os.WriteFile(h.onNAS(path), []byte(text), 0o600))
 	}
@@ -232,7 +236,8 @@ func (w *written) pack(paths ...string) {
 	w.h.Helper()
 	var all []pack.Member
 	for _, path := range paths {
-		all = append(all, pack.Member{Name: path, Size: int64(len(w.h.files[path])), Source: pipeline.Disk{Path: w.h.onNAS(path)}})
+		f := w.h.file(path)
+		all = append(all, pack.Member{Name: path, Size: f.Size, Source: pipeline.Disk{Path: w.h.onNAS(path)}, Owner: f.Owner, Attributes: f.Attributes})
 		w.h.ok(os.Chtimes(w.h.onNAS(path), noon, w.h.times[path]))
 	}
 	p, err := pack.New(all)

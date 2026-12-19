@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"iter"
 	"math/rand/v2"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -28,7 +30,8 @@ var (
 // Files returns n files with their items, folder by folder: 45 % games with
 // long names, 25 % photos with a small file next to each, 22 % source code in
 // deep folders, and 8 % documents. Every content is different. The hash is nil,
-// as after the first scan; use Hash.
+// as after the first scan; use Hash. They have everything that a user can keep about them;
+// see Seen and Type.
 func Files(n int) iter.Seq[catalog.Found] {
 	return func(yield func(catalog.Found) bool) {
 		r := rand.New(rand.NewPCG(1, 2))
@@ -42,6 +45,7 @@ func Files(n int) iter.Seq[catalog.Found] {
 			stopped = !yield(catalog.Found{
 				Path: folder + "/" + name, Item: item, Size: size,
 				ModTime: time.Unix(1_400_000_000+int64(r.IntN(380_000_000)), int64(r.IntN(1e9))),
+				Seen:    seen(made, item),
 			})
 		}
 		until := func(percent int) bool { return made < n*percent/100 && !stopped }
@@ -84,6 +88,49 @@ func Files(n int) iter.Seq[catalog.Found] {
 			}
 		}
 	}
+}
+
+// seen returns an owner and extended attributes as a household has them: two people and the
+// programs of the NAS own the files, and one file in 50 has attributes, mostly its own ones.
+func seen(n int, item string) catalog.Seen {
+	owner := filemeta.Owner{UID: 1000, GID: 100, Mode: 0o644}
+	switch top, _, _ := strings.Cut(item, "/"); {
+	case top == "photos" && len(item)%2 == 0:
+		owner = filemeta.Owner{UID: 1001, GID: 100, Mode: 0o664}
+	case top == "projects" && n%10 == 0:
+		owner.Mode = 0o755
+	case top == "docs":
+		owner.Mode = 0o600
+	case top == "games" && n%3 == 0:
+		owner = filemeta.Owner{UID: 568, GID: 568, Mode: 0o770}
+	}
+	var a filemeta.Attributes
+	switch n % 100 {
+	case 0:
+		a.List = []filemeta.Attribute{{Name: "user.xdg.origin.url", Value: fmt.Appendf(nil, "https://example.com/files/%d/download", n)}}
+	case 50:
+		a.List = []filemeta.Attribute{{Name: "user.xdg.tags", Value: []byte("to sort")}}
+	}
+	return catalog.Seen{Owner: &owner, Attributes: &a}
+}
+
+// Type returns the MIME type that a file of Files could have.
+func Type(path string) string {
+	switch ext := strings.ToLower(filepath.Ext(path)); ext {
+	case ".png":
+		return "image/png"
+	case ".nef":
+		return "image/tiff"
+	case ".pdf":
+		return "application/pdf"
+	case ".bin":
+		return "application/octet-stream"
+	case ".html":
+		return "text/html"
+	case ".xmp":
+		return "text/xml"
+	}
+	return "text/plain"
 }
 
 // Hash returns a hash that is different for every path.
@@ -243,7 +290,7 @@ func WrittenAt(t testing.TB, st *store.Store, tape int64, at time.Time) {
 func Pack(item int64, files []catalog.File) []catalog.Written {
 	var large, packs []catalog.Written
 	for _, f := range files {
-		content := catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *Hash(f.Path)}
+		content := catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *Hash(f.Path), Type: Type(f.Path)}
 		if f.Size >= packed {
 			large = append(large, catalog.Written{Size: f.Size, Content: &content})
 			continue

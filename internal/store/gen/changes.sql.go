@@ -24,7 +24,7 @@ func (q *Queries) GetLastScanBefore(ctx context.Context, finishedAt *int64) (int
 }
 
 const listGoneFiles = `-- name: ListGoneFiles :many
-SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM files f CROSS JOIN dirs d ON d.id = f.dir_id
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, f.owner_id, f.attributes_id, d.collection_id FROM files f CROSS JOIN dirs d ON d.id = f.dir_id
 WHERE f.nas IN (1, 2) AND f.nas = ? AND f.scan_id = ? AND f.id > ? AND d.collection_id IN (/*SLICE:collections*/?)
 ORDER BY f.id LIMIT ?
 `
@@ -81,6 +81,8 @@ func (q *Queries) ListGoneFiles(ctx context.Context, arg ListGoneFilesParams) ([
 			&i.File.ContentID,
 			&i.File.MovedTo,
 			&i.File.ScanID,
+			&i.File.OwnerID,
+			&i.File.AttributesID,
 			&i.CollectionID,
 		); err != nil {
 			return nil, err

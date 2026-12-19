@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 )
 
@@ -22,6 +23,11 @@ type Member struct {
 	// is left out with an ErrChanged, and Result.Source has the size for the next try.
 	Size   int64
 	Source pipeline.Source
+	// Owner and Attributes go into the headers as they are here, and not as the file has
+	// them when it is read. So the size of the pack is known before. Without an Owner, the
+	// file belongs to root and has the mode 0644.
+	Owner      *filemeta.Owner
+	Attributes filemeta.Attributes
 }
 
 // Result is what came of one member.
@@ -70,7 +76,7 @@ func New(members []Member) (*Pack, error) {
 		if m.Size < 0 || m.Size >= LargeFrom && len(members) > 1 {
 			return nil, fmt.Errorf("%q with %d bytes cannot be in a pack with others", m.Name, m.Size)
 		}
-		p.size += EntrySize(m.Name, m.Size)
+		p.size += EntrySize(m.Name, m.Size) + ExtraSize(m.Name, m.Attributes)
 	}
 	return p, nil
 }
@@ -220,7 +226,7 @@ func (c *content) next() error {
 // begin goes on with a member, whose content comes from a reader.
 func (c *content) begin(i int, info pipeline.Info, from io.Reader) {
 	m, size := c.p.members[i], info.Size
-	front := headers(m.Name, size, info.Stamp.ModTime)
+	front := headers(m, size, info.Stamp.ModTime)
 	c.results[i] = Result{Entry: Entry{Name: m.Name, Offset: c.at + int64(len(front)), Size: size}, Source: info.Stamp}
 	c.now = io.MultiReader(bytes.NewReader(front), from, io.LimitReader(zeros{}, padded(size)-size))
 }
@@ -234,7 +240,7 @@ func (c *content) openAlone() error {
 	c.alone, c.sum, c.good = file, sha256.New(), 1
 	info := file.Info()
 	c.info.Device = info.Device
-	c.info.Size = EntrySize(m.Name, info.Size) + EndSize
+	c.info.Size = EntrySize(m.Name, info.Size) + ExtraSize(m.Name, m.Attributes) + EndSize
 	c.begin(0, info, io.TeeReader(&exactly{name: m.Name, from: file, left: info.Size}, c.sum))
 	return nil
 }

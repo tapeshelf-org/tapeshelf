@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 )
 
 // This file is for the scanner. It says what is mounted where, lists folders and
@@ -89,8 +91,9 @@ func diskOf(m mountPoint) string {
 type Entry struct {
 	Name    string
 	Type    EntryType
-	Size    int64 // only for a File
+	Size    int64 // only for a File, as the others below
 	ModTime time.Time
+	Owner   filemeta.Owner
 }
 
 // EntryType sorts the entries of a folder.
@@ -168,7 +171,7 @@ func (l *lister) next(count int) ([]Entry, error) {
 			case statErr != nil:
 				entry.Type = Unreadable
 			case info.Mode&unix.S_IFMT == unix.S_IFREG:
-				entry.Type, entry.Size, entry.ModTime = File, info.Size, modTime(&info)
+				entry.Type, entry.Size, entry.ModTime, entry.Owner = File, info.Size, modTime(&info), filemeta.OwnerOf(&info)
 			}
 		}
 		entries = append(entries, entry)
@@ -222,6 +225,49 @@ func (f *Folders) Missing(ctx context.Context, at Place, folder string, names []
 		}
 		return missing, nil
 	})
+}
+
+// ErrNoAttributes means that the file system has no extended attributes. That goes for the
+// whole place.
+var ErrNoAttributes = errors.New("the file system has no extended attributes")
+
+// Attributes returns the extended attributes of files in a folder, for each name. It is nil
+// for a file whose attributes cannot be read; that can be for lack of a permission, or
+// because the file is gone. Each file takes a question of its own to the server of a share.
+func (f *Folders) Attributes(ctx context.Context, at Place, folder string, names []string) ([]*filemeta.Attributes, error) {
+	var all []*filemeta.Attributes
+	// The limit is for each part, as in ReadFolder.
+	for part := range slices.Chunk(slices.Clone(names), 1000) {
+		found, err := guarded(ctx, &f.guard, fmt.Sprint("scan ", at.ID), scanLimit, func(ctx context.Context) ([]*filemeta.Attributes, error) {
+			dir, err := openFolder(at.root, folder)
+			if err != nil {
+				return nil, err
+			}
+			defer dir.Close()
+			var reader filemeta.Reader
+			found := make([]*filemeta.Attributes, len(part))
+			for i, name := range part {
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				a, err := reader.Read(int(dir.Fd()), name)
+				switch {
+				case err == nil:
+					found[i] = &a
+				case errors.Is(err, errors.ErrUnsupported):
+					return nil, ErrNoAttributes
+				case Why(err) == NoAnswer:
+					return nil, err
+				}
+			}
+			return found, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, found...)
+	}
+	return all, nil
 }
 
 // ErrChanged means that a file is not what it was when it was opened, so what was

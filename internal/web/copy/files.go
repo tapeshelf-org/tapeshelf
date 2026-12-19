@@ -71,13 +71,16 @@ func FilesNotes(levels string) string {
 func FilesOnlyThese(size string) string {
 	return "A restore reads only these " + size + " of the pack."
 }
-func FilesIn(name string) string        { return "Search in " + name }
-func FilesShown(n string) string        { return n + " shown · sorted by name" }
-func FilesOpenHere(name string) string  { return "Show the files of " + name + " here" }
-func FilesCloseHere(name string) string { return "Hide the files of " + name }
-func FilesNew(n string) string          { return n + " new" }
-func FilesDeleted(files string) string  { return files + " deleted from NAS" }
-func FilesOn(tapes string) string       { return "on " + tapes }
+func FilesIn(name string) string              { return "Search in " + name }
+func FilesShown(n string) string              { return n + " shown · sorted by name" }
+func FilesOpenHere(name string) string        { return "Show the files of " + name + " here" }
+func FilesCloseHere(name string) string       { return "Hide the files of " + name }
+func FilesFromContents(kind string) string    { return kind + ", from its contents" }
+func FilesAttribute(name, size string) string { return name + " (" + size + ")" }
+func FilesMoreAttributes(n string) string     { return n + " more, too large to keep" }
+func FilesNew(n string) string                { return n + " new" }
+func FilesDeleted(files string) string        { return files + " deleted from NAS" }
+func FilesOn(tapes string) string             { return "on " + tapes }
 func FilesOnTapes(n, tapes string) string {
 	return n + " on " + tapes
 }
@@ -88,6 +91,9 @@ const (
 	FilesChoose      = "Choose a file to see where it is."
 	FilesItem        = "Item"
 	FilesModified    = "Modified"
+	FilesType        = "Type"
+	FilesOwner       = "Owner"
+	FilesAttributes  = "Attributes"
 	FilesHash        = "sha256"
 	FilesNotRead     = "not read yet"
 	FilesWhere       = "On tape"

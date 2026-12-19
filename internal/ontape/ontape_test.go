@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -107,10 +108,11 @@ func TestLinesKeepEveryName(t *testing.T) {
 		strings.Repeat(strings.Repeat("\xff", 255)+"/", 15) + "end",
 	} {
 		all = append(all,
-			Line{Kind: Whole, Partition: "b", Block: 7, Length: 5, Size: 5, Name: "x", Path: name, Version: 1, Item: name, Modified: noon.Add(123456789)},
+			Line{Kind: Whole, Partition: "b", Block: 7, Length: 5, Size: 5, Name: "x", Path: name, Version: 1, Item: name, Modified: noon.Add(123456789), Owner: &filemeta.Owner{UID: 1<<32 - 1, Mode: 0o7777}},
 			Line{
 				Kind: Same, Partition: "a", Offset: 512, Length: 5, Size: 9, PartOffset: 4, Name: "x/y", Path: "p", WrittenAs: name, Version: int64(i),
 				SHA256: Hash{1, 2, 0xff}, Outdated: true, WrittenAt: noon, VerifiedAt: noon,
+				Attributes: filemeta.Attributes{List: []filemeta.Attribute{{Name: "user." + name, Value: []byte(name)}, {Name: "user.empty", Value: []byte{}}}},
 			})
 	}
 	text := appendHeader(nil)
@@ -146,7 +148,7 @@ func TestLinesKeepEveryName(t *testing.T) {
 func TestLinesOfOthers(t *testing.T) {
 	const hash = "00000000000000000000000000000000000000000000000000000000000000ff"
 	line := func(kind, offset, length, size, at, hash, when, escaped, file, path string) string {
-		return strings.Join([]string{kind, "b", "1", offset, length, size, at, hash, when, "", "", "1", "0", escaped, file, path, "", ""}, ",")
+		return strings.Join([]string{kind, "b", "1", offset, length, size, at, hash, when, "", "", "1", "0", escaped, file, path, "", "", "", "", ""}, ",")
 	}
 	good := line("file", "0", "5", "5", "0", hash, "", "0", `"a"`, `"a"`)
 	read := func(text string, n int64) (lines []Line, err error) {
@@ -159,30 +161,34 @@ func TestLinesOfOthers(t *testing.T) {
 	for name, tt := range map[string]struct {
 		line, want string
 	}{
-		"leaves the folder":      {line("file", "0", "5", "5", "0", hash, "", "0", `"a"`, `"../a"`), "cannot be in the column path"},
-		"leaves it inside":       {line("file", "0", "5", "5", "0", hash, "", "0", `"a"`, `"a/../../b"`), "cannot be in the column path"},
-		"absolute":               {line("file", "0", "5", "5", "0", hash, "", "0", `"a"`, `"/etc/passwd"`), "cannot be in the column path"},
-		"leaves it when escaped": {line("file", "0", "5", "5", "0", hash, "", "1", `"a"`, `"\0056\0056/a"`), "cannot be in the column path"},
-		"has a zero byte":        {line("file", "0", "5", "5", "0", hash, "", "1", `"a"`, `"a\0000"`), "cannot be in the column path"},
-		"is empty":               {line("file", "0", "5", "5", "0", hash, "", "0", `"a"`, `""`), "cannot be in the column path"},
-		"tape file outside":      {line("file", "0", "5", "5", "0", hash, "", "0", `"../a"`, `"a"`), "cannot be in the column file"},
-		"impossible on a tape":   {line("file", "0", "5", "5", "0", hash, "", "1", `"a\0012"`, `"a"`), "no file on a tape"},
-		"negative":               {line("file", "-1", "5", "5", "0", hash, "", "0", `"a"`, `"a"`), "column offset"},
-		"too large for a number": {line("file", "0", "5", "99999999999999999999", "0", hash, "", "0", `"a"`, `"a"`), "column size"},
-		"offset overflows":       {line("pack", "9223372036854775807", "5", "5", "0", hash, "", "0", `"a"`, `"a"`), "too many"},
-		"part outside":           {line("part", "0", "5", "9", "5", hash, "", "0", `"a"`, `"a"`), "not in a file of 9"},
-		"part offset overflows":  {line("part", "0", "5", "9", "9223372036854775807", hash, "", "0", `"a"`, `"a"`), "not in a file of 9"},
-		"whole file too short":   {line("file", "0", "4", "5", "0", hash, "", "0", `"a"`, `"a"`), "only 4 of 5"},
-		"hash too short":         {line("file", "0", "5", "5", "0", "ff", "", "0", `"a"`, `"a"`), "column sha256"},
-		"no hash":                {line("file", "0", "5", "5", "0", "", "", "0", `"a"`, `"a"`), "column sha256"},
-		"no date":                {line("file", "0", "5", "5", "0", hash, "yesterday", "0", `"a"`, `"a"`), "column modified"},
-		"no flag":                {line("file", "0", "5", "5", "0", hash, "", "2", `"a"`, `"a"`), "column escaped"},
-		"backslash":              {line("file", "0", "5", "5", "0", hash, "", "1", `"a"`, `"a\n"`), "column path"},
-		"number above a byte":    {line("file", "0", "5", "5", "0", hash, "", "1", `"a"`, `"a\0777"`), "column path"},
-		"quotation mark is open": {line("file", "0", "5", "5", "0", hash, "", "0", `"a`, `a`), "quotation mark"},
-		"text after a quotation": {line("file", "0", "5", "5", "0", hash, "", "0", `"a"b`, `"a"`), "quotation mark"},
-		"too short":              {"file,b,1", "too short"},
-		"a second one":           {good, "more than 1 lines"},
+		"leaves the folder":       {line("file", "0", "5", "5", "0", hash, "", "0", `"a"`, `"../a"`), "cannot be in the column path"},
+		"leaves it inside":        {line("file", "0", "5", "5", "0", hash, "", "0", `"a"`, `"a/../../b"`), "cannot be in the column path"},
+		"absolute":                {line("file", "0", "5", "5", "0", hash, "", "0", `"a"`, `"/etc/passwd"`), "cannot be in the column path"},
+		"leaves it when escaped":  {line("file", "0", "5", "5", "0", hash, "", "1", `"a"`, `"\0056\0056/a"`), "cannot be in the column path"},
+		"has a zero byte":         {line("file", "0", "5", "5", "0", hash, "", "1", `"a"`, `"a\0000"`), "cannot be in the column path"},
+		"is empty":                {line("file", "0", "5", "5", "0", hash, "", "0", `"a"`, `""`), "cannot be in the column path"},
+		"tape file outside":       {line("file", "0", "5", "5", "0", hash, "", "0", `"../a"`, `"a"`), "cannot be in the column file"},
+		"impossible on a tape":    {line("file", "0", "5", "5", "0", hash, "", "1", `"a\0012"`, `"a"`), "no file on a tape"},
+		"negative":                {line("file", "-1", "5", "5", "0", hash, "", "0", `"a"`, `"a"`), "column offset"},
+		"too large for a number":  {line("file", "0", "5", "99999999999999999999", "0", hash, "", "0", `"a"`, `"a"`), "column size"},
+		"offset overflows":        {line("pack", "9223372036854775807", "5", "5", "0", hash, "", "0", `"a"`, `"a"`), "too many"},
+		"part outside":            {line("part", "0", "5", "9", "5", hash, "", "0", `"a"`, `"a"`), "not in a file of 9"},
+		"part offset overflows":   {line("part", "0", "5", "9", "9223372036854775807", hash, "", "0", `"a"`, `"a"`), "not in a file of 9"},
+		"whole file too short":    {line("file", "0", "4", "5", "0", hash, "", "0", `"a"`, `"a"`), "only 4 of 5"},
+		"hash too short":          {line("file", "0", "5", "5", "0", "ff", "", "0", `"a"`, `"a"`), "column sha256"},
+		"no hash":                 {line("file", "0", "5", "5", "0", "", "", "0", `"a"`, `"a"`), "column sha256"},
+		"no date":                 {line("file", "0", "5", "5", "0", hash, "yesterday", "0", `"a"`, `"a"`), "column modified"},
+		"no flag":                 {line("file", "0", "5", "5", "0", hash, "", "2", `"a"`, `"a"`), "column escaped"},
+		"backslash":               {line("file", "0", "5", "5", "0", hash, "", "1", `"a"`, `"a\n"`), "column path"},
+		"number above a byte":     {line("file", "0", "5", "5", "0", hash, "", "1", `"a"`, `"a\0777"`), "column path"},
+		"quotation mark is open":  {line("file", "0", "5", "5", "0", hash, "", "0", `"a`, `a`), "quotation mark"},
+		"text after a quotation":  {line("file", "0", "5", "5", "0", hash, "", "0", `"a"b`, `"a"`), "quotation mark"},
+		"an owner without a mode": {strings.TrimSuffix(good, ",,") + "1:1,,", "column mode"},
+		"an owner with a name":    {strings.TrimSuffix(good, ",,") + "nas:users,0644,", "column mode"},
+		"a mode that is none":     {strings.TrimSuffix(good, ",,") + "1:1,77777,", "column mode"},
+		"an attribute of nothing": {good + "user.a", "extended attribute"},
+		"too short":               {"file,b,1", "too short"},
+		"a second one":            {good, "more than 1 lines"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			text := header + "\n" + tt.line + "\n"
@@ -203,6 +209,17 @@ func TestLinesOfOthers(t *testing.T) {
 	}
 	if _, err := read(strings.Replace(header, ",sha256,", ",md5,", 1)+"\n"+good+"\n", 1); !errors.Is(err, ErrDamaged) || !strings.Contains(err.Error(), `no column "sha256"`) {
 		t.Errorf("a column is missing: %v", err)
+	}
+
+	// The first manifests have no owners, modes and attributes.
+	old := strings.Join(columns[:alwaysThere], ",") + "\n" + strings.TrimSuffix(good, ",,,") + "\n"
+	if lines, err := read(old, 1); err != nil || len(lines) != 1 || lines[0].Path != "a" || lines[0].Owner != nil || !lines[0].Attributes.Empty() {
+		t.Errorf("an old manifest: %+v, %v", lines, err)
+	}
+	// And a later one can have only some of them.
+	some := strings.Join(slices.Concat(columns[:alwaysThere], []string{"attributes"}), ",") + "\n" + strings.TrimSuffix(good, ",,") + "user.a=0sYg==\n"
+	if lines, err := read(some, 1); err != nil || len(lines) != 1 || lines[0].Owner != nil || lines[0].Attributes.Text() != "user.a=0sYg==" {
+		t.Errorf("a manifest without owners: %+v, %v", lines, err)
 	}
 
 	// What a later version may add is no error.
@@ -732,7 +749,7 @@ func TestTheManifestFitsIntoTheReserve(t *testing.T) {
 		l := Line{
 			Kind: Packed, Partition: "b", Block: int64(len(text)), Offset: int64(len(text)) * 512, Length: f.Size, Size: f.Size, Version: 1,
 			SHA256: Hash(*catalogtest.Hash(f.Path)), Modified: f.ModTime, WrittenAt: noon, VerifiedAt: noon,
-			Name: f.Item + "/pack-0001.tar", Path: f.Path, Item: f.Item,
+			Name: f.Item + "/pack-0001.tar", Path: f.Path, Item: f.Item, Owner: f.Owner, Attributes: *f.Attributes,
 		}
 		text = l.appendTo(text)
 	}

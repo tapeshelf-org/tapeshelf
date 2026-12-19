@@ -10,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
@@ -49,6 +50,7 @@ type itemOnList struct {
 type waiting struct {
 	collection.ItemFile
 	sha256 *catalog.SHA256 // nil while nobody has read it
+	details
 }
 
 // walk reads the list of the job and the files of its items, one item after the other, and
@@ -58,6 +60,7 @@ type walk struct {
 	from, to int // items of the list; the first one is from + 1
 	rules    collection.ItemRules
 	folders  []string // of the collection, below the storage folder
+	keep     filemeta.Keep
 	names    *ontape.Names
 	room     int64 // how many bytes may still be written
 
@@ -185,16 +188,16 @@ func (l *walk) name(u *unit) string {
 
 // split makes units of files of one item.
 func (l *walk) split(item itemOnList, files []waiting) (units []*unit, err error) {
-	hashes := make(map[int64]*catalog.SHA256, len(files))
+	known := make(map[int64]waiting, len(files))
 	all := make([]collection.ItemFile, len(files))
 	for i, f := range files {
-		all[i], hashes[f.ID] = f.ItemFile, f.sha256
+		all[i], known[f.ID] = f.ItemFile, f
 	}
 	packs, single := l.rules.Split(item.path, all)
 	add := func(u *unit, files []collection.ItemFile) {
 		u.item = item
 		for _, f := range files {
-			u.files = append(u.files, waiting{f, hashes[f.ID]})
+			u.files = append(u.files, known[f.ID])
 			l.upto.Files, l.upto.Bytes = l.upto.Files+1, l.upto.Bytes+f.Size
 		}
 		u.upto = l.upto
@@ -203,7 +206,8 @@ func (l *walk) split(item itemOnList, files []waiting) (units []*unit, err error
 	for _, files := range packs {
 		members := make([]pack.Member, len(files))
 		for i, f := range files {
-			members[i] = pack.Member{Name: f.Path, Size: f.Size, Source: l.w.source(f.Path)}
+			d := known[f.ID].details
+			members[i] = pack.Member{Name: f.Path, Size: f.Size, Source: d.source(l.w.source(f.Path)), Owner: d.owner, Attributes: d.attributes}
 		}
 		p, err := pack.New(members)
 		if err != nil {
@@ -212,7 +216,7 @@ func (l *walk) split(item itemOnList, files []waiting) (units []*unit, err error
 		add(&unit{Source: p, pack: p}, files)
 	}
 	for _, f := range single {
-		add(&unit{Source: l.w.source(f.Path)}, []collection.ItemFile{f})
+		add(&unit{Source: known[f.ID].source(l.w.source(f.Path))}, []collection.ItemFile{f})
 	}
 	return units, nil
 }
@@ -243,8 +247,9 @@ func (l *walk) filesOf(ctx context.Context, id int64) (path string, files []file
 			if f.NAS != catalog.Present || catalog.Copies(f.Size, f.Locations) > 0 {
 				continue
 			}
+			d := detailsOf(f, l.keep)
 			files = append(files, fileOfItem{
-				waiting{collection.ItemFile{ID: f.ID, Path: f.Path, Size: f.Size}, f.SHA256}, f.HeldBy(l.w.c.Row),
+				waiting{collection.ItemFile{ID: f.ID, Path: f.Path, Size: f.Size, Extra: d.extra(f.Path)}, f.SHA256, d}, f.HeldBy(l.w.c.Row),
 			})
 		}
 		if some.Next == "" {

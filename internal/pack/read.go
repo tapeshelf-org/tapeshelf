@@ -129,24 +129,28 @@ type reader struct {
 }
 
 func (r *reader) entry(w io.Writer, e Entry) error {
-	start := e.Offset - headersSize(e.Name)
-	if start < 0 || e.Size < 0 || e.Offset%blockSize != 0 {
+	least := headersSize(e.Name)
+	if e.Offset < least || e.Size < 0 || e.Offset%blockSize != 0 {
 		return r.mismatch(e, fmt.Errorf("no file can be at %d", e.Offset))
 	}
 	if e.Offset+e.Size > r.end {
 		return r.mismatch(e, errors.New("the pack is too short"))
 	}
-	if start < r.resume {
-		return fmt.Errorf("%s in %s: %w: it is close to a place that cannot be read", e.Name, r.name, tape.ErrMedia)
+	front, err := r.before(e, least, maxRecords+2*blockSize)
+	if err != nil {
+		return err
 	}
-	if err := r.move(start); err != nil {
-		return r.failed(err)
+	// The headers are longer if there are extended attributes.
+	length := marked(front[:len(front)-blockSize], e.Name) + 2*blockSize
+	if length > e.Offset {
+		return r.mismatch(e, errors.New("the header is not as it was written"))
 	}
-	front := make([]byte, headersSize(e.Name))
-	if err := r.read(front); err != nil {
-		return r.failed(err)
+	if length > int64(len(front)) {
+		if front, err = r.before(e, length, length); err != nil {
+			return err
+		}
 	}
-	if err := matches(front, e); err != nil {
+	if err := matches(front[int64(len(front))-length:], e); err != nil {
 		return r.mismatch(e, err)
 	}
 	sum := sha256.New()
@@ -163,6 +167,27 @@ func (r *reader) entry(w io.Writer, e Entry) error {
 		return r.mismatch(e, errors.New("the content is different"))
 	}
 	return nil
+}
+
+// before reads what is in front of the content of an entry: least bytes, and up to most if
+// the tape passes them anyway. So nothing is read again for longer headers, and a damaged
+// place in front of the headers does no harm.
+func (r *reader) before(e Entry, least, most int64) ([]byte, error) {
+	start := e.Offset - least
+	if start < r.resume {
+		return nil, fmt.Errorf("%s in %s: %w: it is close to a place that cannot be read", e.Name, r.name, tape.ErrMedia)
+	}
+	if r.in != nil && start >= r.at && start-r.at <= gap {
+		start = max(r.at, e.Offset-most)
+	}
+	if err := r.move(start); err != nil {
+		return nil, r.failed(err)
+	}
+	front := make([]byte, e.Offset-start)
+	if err := r.read(front); err != nil {
+		return nil, r.failed(err)
+	}
+	return front, nil
 }
 
 func (r *reader) mismatch(e Entry, why error) error {

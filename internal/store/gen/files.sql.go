@@ -50,7 +50,7 @@ func (q *Queries) ListDirsWithDirs(ctx context.Context, dirs []int64) ([]int64, 
 
 const listFilesIn = `-- name: ListFilesIn :many
 
-SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id,
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, f.owner_id, f.attributes_id, d.collection_id,
     CAST(coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0) AS INTEGER) AS archived
 FROM files f JOIN dirs d ON d.id = f.dir_id
 WHERE f.dir_id = ?1 AND f.name > ?2 ORDER BY f.name LIMIT ?3
@@ -92,6 +92,8 @@ func (q *Queries) ListFilesIn(ctx context.Context, arg ListFilesInParams) ([]Lis
 			&i.File.ContentID,
 			&i.File.MovedTo,
 			&i.File.ScanID,
+			&i.File.OwnerID,
+			&i.File.AttributesID,
 			&i.CollectionID,
 			&i.Archived,
 		); err != nil {
@@ -109,7 +111,7 @@ func (q *Queries) ListFilesIn(ctx context.Context, arg ListFilesInParams) ([]Lis
 }
 
 const listFilesThatAreItems = `-- name: ListFilesThatAreItems :many
-SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, i.collection_id, i.id AS as_item
+SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, f.owner_id, f.attributes_id, i.collection_id, i.id AS as_item
 FROM items i JOIN files f ON f.dir_id = i.dir_id AND f.name = i.name WHERE i.id IN (/*SLICE:ids*/?)
 `
 
@@ -151,6 +153,8 @@ func (q *Queries) ListFilesThatAreItems(ctx context.Context, ids []int64) ([]Lis
 			&i.File.ContentID,
 			&i.File.MovedTo,
 			&i.File.ScanID,
+			&i.File.OwnerID,
+			&i.File.AttributesID,
 			&i.CollectionID,
 			&i.AsItem,
 		); err != nil {

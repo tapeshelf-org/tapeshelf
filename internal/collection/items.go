@@ -60,6 +60,9 @@ type ItemFile struct {
 	ID   int64 // in the catalog
 	Path string
 	Size int64
+	// Extra is what it takes in a pack besides what every file with its path and its size
+	// does; see pack.ExtraSize.
+	Extra int64
 }
 
 // Split decides how the files of an item are written: in packs, or on their own under
@@ -82,7 +85,7 @@ func (r ItemRules) Split(item string, files []ItemFile) (packs [][]ItemFile, sin
 			single = append(single, f)
 			continue
 		}
-		if p.add(f.Path, f.Size) {
+		if p.add(f.Path, f.Size, f.Extra) {
 			packs = append(packs, nil)
 		}
 		packs[len(packs)-1] = append(packs[len(packs)-1], f)
@@ -107,8 +110,8 @@ type packer struct {
 
 // add puts a file into a pack and says whether it is the first one there. Only a file
 // that is larger than a pack by itself makes a pack larger than max.
-func (p *packer) add(path string, size int64) (first bool) {
-	room, large := pack.EntrySize(path, size), size >= pack.LargeFrom
+func (p *packer) add(path string, size, extra int64) (first bool) {
+	room, large := pack.EntrySize(path, size)+extra, size >= pack.LargeFrom
 	if first = p.count == 0 || p.full || large || p.files == maxMembers || p.bytes+room > p.max; first {
 		p.count, p.files, p.bytes = p.count+1, 0, pack.EndSize
 	}

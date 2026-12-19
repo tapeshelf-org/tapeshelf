@@ -271,6 +271,9 @@ func (t Tx) backToTape(dirs []int64) error {
 			}
 			before := f
 			f.N, f.Size, f.Mtime, f.ContentID = v.N, v.Size, v.Mtime, &v.ContentID
+			if err := t.q.TakePastDetails(t.ctx, gen.TakePastDetailsParams{File: v.FileID, N: v.N}); err != nil {
+				return err
+			}
 			if err := t.q.DeletePastVersion(t.ctx, gen.DeletePastVersionParams{FileID: v.FileID, N: v.N}); err != nil {
 				return err
 			}

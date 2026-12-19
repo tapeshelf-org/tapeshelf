@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -29,8 +30,11 @@ type Known struct {
 	// Unsaved means that no readable tape has the content, also if the item of the file is
 	// kept for later. Only the method Unsaved says it.
 	Unsaved bool
+	// Owner is nil if it is not known. Only KnownFiles has it.
+	Owner *filemeta.Owner
 
-	mtime int64
+	mtime      int64
+	attributes int64 // the hash of the extended attributes, also only in KnownFiles
 }
 
 // ModTime is as exact as the catalog stores it.
@@ -48,7 +52,8 @@ func (c *Catalog) KnownFiles(ctx context.Context, folder int64, after string, li
 	}
 	files := make([]Known, len(rows))
 	for i, r := range rows {
-		files[i] = Known{ID: r.ID, Folder: folder, Path: r.Name, Present: r.Nas == 0, Size: r.Size, Content: value(r.ContentID), mtime: r.Mtime}
+		files[i] = Known{ID: r.ID, Folder: folder, Path: r.Name, Present: r.Nas == 0, Size: r.Size, Content: value(r.ContentID), mtime: r.Mtime,
+			Owner: ownerOf(r.Uid, r.Gid, r.Mode), attributes: value(r.Attributes)}
 	}
 	return files, nil
 }

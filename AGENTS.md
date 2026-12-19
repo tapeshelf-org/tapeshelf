@@ -171,6 +171,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/notify` | sends a message through ntfy, by email or to a service of shoutrrr; `explain.go` has a sentence for each kind of failure; `notifytest/` records messages in tests. See "Notifications" |
 | `internal/ontape` | the format of the tapes: the names of the files, and the folder `/_tapeshelf/` with README, manifest, catalog copy and `tape.json`, written and read. `docs/tape-format.md` is the specification. See "The description of a tape" |
 | `internal/pack` | tar files with many small files: how they are written, how one file is read back by its offset, their names. Its package comment has the format and the commands to unpack one by hand. See "Packs" |
+| `internal/filemeta` | owner, mode, type and extended attributes of a file: which are kept, how they are stored and written, and `Apply`, which gives them to a restored file. Its package comment has the limits; `filemetatest/` sets attributes in tests. See "Owner, type and extended attributes" |
 | `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
@@ -595,7 +596,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -609,6 +610,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `files` | a path, with its current version |
 | `past_versions` | an earlier version that a tape has |
 | `contents` | a SHA-256 in a collection |
+| `owners`, `content_types`, `attribute_sets` | an owner with a mode, a type, and a set of extended attributes, each of them once. See "Owner, type and extended attributes" |
 | `photo_details` | the date, camera, length and position of a photo or video |
 | `packs`, `pack_members` | a tar file, and a content in it with its offset |
 | `tape_files` | what lies in one place on a tape: a pack, a content, or a part of one |
@@ -629,6 +631,17 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 - **Only `catalog.Tx.Choose` changes the choice of items that exist.** It takes a whole folder in a few statements, because a trigger would have to add up the totals for each item. `catalog.Tx.IfChosen` says what it would give in a transaction that only reads. Measured with `make test-scale`: 3 to 5 seconds for a million items, in which nobody else can write, and a few milliseconds to foretell it and to read a page of `catalog.Tx.ItemsIn`. A filter by name goes through all items below, about a second for a million.
 - **Photo details belong to a content**, in `photo_details`. Only Photos collections have them: `collection.change` deletes them when the kind changes, and the positions when `save_gps` is switched off. `Store.CopyTo` leaves positions out of the copy for a tape.
 - **Not every file has a "last seen".** A scan without changes writes nothing for a file. Whoever is present was seen at `Source.ScannedAt` or later.
+
+### Owner, type and extended attributes
+
+`docs/product.md` has the rules under the same heading, and `internal/filemeta` everything that is the same for the scanner, the tapes and a restore.
+
+- **Where it is.** The owner and the attributes belong to a file, and to a past version as they were then (`owner_id`, `attributes_id`). The type belongs to a content. Each distinct value is one row, because millions of files share a few. Triggers delete a set of attributes when nothing has it any more.
+- **It is no change.** `catalog.Known.Differs` says whether a file needs `Batch.Details`, which writes none of `scan_id`, versions and totals.
+- **Ask the switches** with the function `Keep` of `scan.Config` and `ontape.Writer`; `server.Run` makes it. They are read again for every scan and every description of a tape.
+- **The type comes from bytes that are read anyway**: in `scan.hashOnce`, and in `internal/collection/archiving/metadata.go` for a file that a job reads first.
+- **Values of attributes are secret.** Do not log them, show them or put them into an error. `catalog.ForgetAttributes` deletes them; it runs when the switch goes off, at the start, and before a scan and a description of a tape.
+- **A restore** calls `filemeta.Apply` on the open file after its content is complete.
 
 ### Tape registry
 
@@ -718,6 +731,7 @@ for i, m := range p.Results(r) {
 
 - **Only the members without an error are in the pack**, and it is a correct tar file without the others. If nothing is left, there is no pack: then `r.Err` is set, and every member has an error.
 - **`Size()` is exact before anything is read**, and so is `pack.EntrySize` for a single file. A pack whose members have changed has the same size, with more zeros at its end.
+- **Headers have a fixed length for a name**, or say how long they are if there are extended attributes. `pack.ExtraSize` gives the difference, and `Split` gets it in `ItemFile.Extra`.
 - **An offset is always that of the first byte of the content**, in the catalog, in the manifest and here. The headers are in front of it.
 - **To compare packs after writing,** `pipeline.Verify` takes them like any file, with the hash of the whole pack. Only for one that is wrong, call `pack.Read` with `nil` in place of a writer. It reads the pack once and says which files in it are bad.
 - **To restore,** use `pack.ReadOne`, which reads only the headers and the bytes of one file, or `pack.Read` for several files of a pack in one pass. Write to a temporary file: the content counts only when the function has returned without an error.

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 )
 
 const (
@@ -21,22 +23,72 @@ const (
 	besidesName = 128
 	// maxOctal is the largest number in a field with 11 digits. 8 GB do not fit.
 	maxOctal = 1<<33 - 1
+	// maxID is the same for the 7 digits of a user and of a group.
+	maxID = 1<<21 - 1
 )
 
 func padded(size int64) int64 { return (size + blockSize - 1) / blockSize * blockSize }
 
-func recordsSize(name string) int64 { return padded(int64(len(name)) + besidesName) }
+// recordsSize is the length of the records. attributes is that of attributeRecords.
+func recordsSize(name string, attributes int) int64 {
+	if attributes > 0 {
+		attributes += markSize
+	}
+	return padded(int64(len(name)) + besidesName + int64(attributes))
+}
 
-// headersSize is how much is in front of the content of a member.
-func headersSize(name string) int64 { return recordsSize(name) + 2*blockSize }
+// headersSize is how much is in front of the content of a member without extended
+// attributes.
+func headersSize(name string) int64 { return recordsSize(name, 0) + 2*blockSize }
 
-// EntrySize is what a file takes in a pack, with its headers.
+// EntrySize is what a file without extended attributes takes in a pack, with its headers.
 func EntrySize(name string, size int64) int64 { return headersSize(name) + padded(size) }
 
+// ExtraSize is how much more a file takes because of its extended attributes.
+func ExtraSize(name string, a filemeta.Attributes) int64 {
+	return recordsSize(name, len(attributeRecords(a))) - recordsSize(name, 0)
+}
+
+// The records of a member with extended attributes end with a mark, inside of the comment:
+// the length of all of them. So a reader finds their beginning from their end.
+const (
+	markText = " records="
+	markSize = len(markText) + 8 + len("\n")
+	// maxRecords is more than the longest name and filemeta.MaxSize need.
+	maxRecords = 32 << 10
+)
+
+// attributeRecords returns the extended attributes as GNU tar and bsdtar write them.
+func attributeRecords(a filemeta.Attributes) []byte {
+	var records []byte
+	for _, one := range a.List {
+		name := strings.NewReplacer("%", "%25", "=", "%3D").Replace(one.Name)
+		records = append(records, record("SCHILY.xattr."+name, string(one.Value))...)
+	}
+	return records
+}
+
+// marked returns the length of the records that end right before the last header of a
+// member. end is the last bytes of them.
+func marked(end []byte, name string) int64 {
+	if len(end) >= markSize {
+		digits, ok := strings.CutPrefix(string(end[len(end)-markSize:]), markText)
+		n, err := strconv.ParseInt(strings.TrimSuffix(digits, "\n"), 10, 64)
+		if ok && err == nil && n >= recordsSize(name, 0) && n <= maxRecords && n%blockSize == 0 {
+			return n
+		}
+	}
+	return recordsSize(name, 0)
+}
+
 // headers returns what is in front of the content of a member. archive/tar is not used
-// for it, because the length must not depend on anything but the name, and the bytes
-// must be the same in all versions of this program.
-func headers(name string, size int64, modTime time.Time) []byte {
+// for it, because the length must not depend on anything but the name and the extended
+// attributes, and the bytes must be the same in all versions of this program.
+func headers(m Member, size int64, modTime time.Time) []byte {
+	name, owner := m.Name, filemeta.Owner{Mode: 0o644}
+	if m.Owner != nil {
+		owner = *m.Owner
+	}
 	var records []byte
 	if !utf8.ValidString(name) {
 		records = append(records, record("hdrcharset", "BINARY")...)
@@ -46,11 +98,29 @@ func headers(name string, size int64, modTime time.Time) []byte {
 	if size > maxOctal {
 		records = append(records, record("size", strconv.FormatInt(size, 10))...)
 	}
-	left := int(recordsSize(name)) - len(records)
-	records = fmt.Appendf(records, "%d comment=%s\n", left, strings.Repeat(" ", left-len(" comment=\n")-len(strconv.Itoa(left))))
+	attributes, mark := attributeRecords(m.Attributes), ""
+	total := int(recordsSize(name, len(attributes)))
+	if len(attributes) > 0 {
+		mark = fmt.Sprintf("%s%08d", markText, total)
+	}
+	var numbers []byte // that the header has no room for
+	if owner.UID > maxID {
+		numbers = append(numbers, record("uid", strconv.FormatUint(uint64(owner.UID), 10))...)
+	}
+	if owner.GID > maxID {
+		numbers = append(numbers, record("gid", strconv.FormatUint(uint64(owner.GID), 10))...)
+	}
+	// Only with the longest of everything, there is no room. Then both are 0, and the
+	// manifest has them.
+	if least := len(record("comment", mark)) + 1; len(records)+len(attributes)+len(numbers)+least <= total {
+		records = append(records, numbers...)
+	}
+	records = append(records, attributes...)
+	left := total - len(records)
+	records = fmt.Appendf(records, "%d comment=%s%s\n", left, strings.Repeat(" ", left-len(" comment=\n")-len(strconv.Itoa(left))-len(mark)), mark)
 
-	all := append(header('x', "PaxHeaders/pack", int64(len(records)), time.Time{}), records...)
-	return append(all, header('0', name, size, modTime)...)
+	all := append(header('x', "PaxHeaders/pack", int64(len(records)), time.Time{}, filemeta.Owner{Mode: 0o644}), records...)
+	return append(all, header('0', name, size, modTime, owner)...)
 }
 
 // record returns a pax record. Its length in front counts itself too.
@@ -75,19 +145,20 @@ func seconds(t time.Time) string {
 
 // header returns a block in the format ustar. What does not fit is 0 or cut, because
 // the records have it.
-func header(kind byte, name string, size int64, modTime time.Time) []byte {
+func header(kind byte, name string, size int64, modTime time.Time, owner filemeta.Owner) []byte {
 	b := make([]byte, blockSize)
 	octal := func(at, digits int, n int64) {
-		if n < 0 || n > maxOctal {
+		if n < 0 || n >= 1<<(3*digits) {
 			n = 0
 		}
 		copy(b[at:], fmt.Sprintf("%0*o", digits, n))
 	}
 	prefix, name := divide(name)
 	copy(b[0:100], name)
-	octal(100, 7, 0o644) // the mode
-	octal(108, 7, 0)     // the user and the group
-	octal(116, 7, 0)
+	// Without setuid and setgid, because tar as root would set them.
+	octal(100, 7, int64(owner.Permissions()))
+	octal(108, 7, int64(owner.UID))
+	octal(116, 7, int64(owner.GID))
 	octal(124, 11, size)
 	octal(136, 11, modTime.Unix())
 	copy(b[148:], "        ") // the checksum counts as spaces

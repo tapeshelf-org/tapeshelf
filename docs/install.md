@@ -517,9 +517,9 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_COPY_SCHEME` | `plus_100` | numbers of copies: `plus_100` or `next_free` |
 | `TAPESHELF_BACKUP_DIR` | `/storage/backup/tapeshelf` | folder for the nightly catalog backup, which must exist and be writable; the default is inside `TAPESHELF_STORAGE_DIR` |
 | `TAPESHELF_BACKUP_KEEP` | `30` | how many catalog backups to keep, up to 365 |
-| `TAPESHELF_KEEP_OWNER` | `true` | keep owner and permissions in the catalog |
+| `TAPESHELF_KEEP_OWNER` | `true` | keep owner and permissions in the catalog and on tapes |
 | `TAPESHELF_KEEP_MIME` | `true` | keep the type from contents in the catalog |
-| `TAPESHELF_KEEP_XATTRS` | `false` | keep extended attributes in the catalog |
+| `TAPESHELF_KEEP_XATTRS` | `false` | keep extended attributes (`user.*`) in the catalog and on tapes |
 | `TAPESHELF_CHECK_EVERY_MONTHS` | `12` | how often every tape is read back, up to 120 months |
 | `TAPESHELF_SCAN_AT` | `03:00` | when the storage folder is scanned every day, in the time zone of the variable `TZ`; `off` means only with "Scan now". The catalog is backed up at 04:00, so choose another time |
 | `TAPESHELF_BUFFER_MB` | `2000` | memory for data that waits for a tape, in MB for each drive, 64 to 64000. It is taken only while tapeshelf writes. With less free memory, half of what is free is used |

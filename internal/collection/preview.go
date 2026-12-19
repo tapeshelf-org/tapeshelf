@@ -370,7 +370,7 @@ func (t *tally) add(item int64, folder string, f catalog.PreviewFile) {
 	}
 	in.bytes += f.Size
 	t.largest = max(t.largest, in.bytes)
-	if packed && in.packs.add(path, f.Size) {
+	if packed && in.packs.add(path, f.Size, 0) {
 		t.packs++
 	}
 	if f.Later != nil {
@@ -390,7 +390,7 @@ func (t *tally) add(item int64, folder string, f catalog.PreviewFile) {
 	switch {
 	case !packed:
 		waits.Entries++
-	case in.waiting.add(path, f.Size):
+	case in.waiting.add(path, f.Size, 0):
 		waits.Entries++
 		waits.Extra += pack.EndSize
 		fallthrough
