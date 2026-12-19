@@ -160,6 +160,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/token` | the API tokens: creating, checking and revoking them |
 | `internal/fault` | the error type for everything that the user can act on, with the codes of the API |
 | `internal/guard` | calls that may never return, such as those to a share whose server is gone: they take turns, and the caller gets an error in time. `storage` and `catalog/backup` use it |
+| `internal/media` | which files are photos, RAW photos and videos, by their names |
 | `internal/paging` | cursors and pages for long lists |
 | `internal/idempotency` | the answers to requests with an `Idempotency-Key` |
 | `internal/requestid` | the id that connects a response with the log |
@@ -205,7 +206,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant, and a demo of live updates; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the shells: the sidebar, the wizard for setup and recovery, `LightShell` without scripts for a phone, and `TapeTabs` and `FileTabs`, which the three pages about tapes and the three about files share |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `tapes`, `tapecopy` for a copy of one tape, `itemchoice` for what of a collection goes on tape (a choice that only the page has until somebody saves it; every request sends it, and the answer is the whole form), `settings` with the frame, the tabs and the saving that all of its pages share (see "A form with settings"), `setup` with the steps of the wizard and the dialog that adds a folder, `files` for the folders of a collection and of a tape and for Find and restore, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, `tapecase` for the code on the case of a tape, `trips` for places and trips, `snapshots`, which shows only sample data until something takes snapshots, `migration` for a new generation of tapes, which shows only sample data until something moves collections, `recovery` for a tape that is lost, the plan to rebuild it, and the catalog that comes back from the tapes (sample data only), and `photos` with the frame around `photogrid.js` and the JSON for it, which shows only sample data until something makes previews |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `tapes`, `tapecopy` for a copy of one tape, `itemchoice` for what of a collection goes on tape (a choice that only the page has until somebody saves it; every request sends it, and the answer is the whole form), `settings` with the frame, the tabs and the saving that all of its pages share (see "A form with settings"), `setup` with the steps of the wizard and the dialog that adds a folder, `files` for the folders of a collection and of a tape and for Find and restore, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, `tapecase` for the code on the case of a tape, `trips` for places and trips, `snapshots`, which shows only sample data until something takes snapshots, `migration` for a new generation of tapes, which shows only sample data until something moves collections, `recovery` for a tape that is lost, the plan to rebuild it, and the catalog that comes back from the tapes (sample data only), and `photos` with the frame around `photogrid.js` and the JSON for it |
 | `internal/web/render` | writes pages, fragments and the messages of errors as responses |
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
@@ -240,7 +241,7 @@ web, api  →  app  →  domains  →  settings  →  store
 
 - A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `library`, `scan`, `plan`, `job`, `pack`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `setup`, `storage` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
-- `access`, `eventstream`, `fault`, `guard`, `paging`, `requestid` and `schedule` import nothing from the chain, so any package may use them.
+- `access`, `eventstream`, `fault`, `guard`, `media`, `paging`, `requestid` and `schedule` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
 - `pipeline` is a domain that may import only `tape` and `config`, because it must not know about jobs or the catalog.
 - `app/fixture` may be imported only by `web/demo`, by tools and by tests, so sample data never gets into the real application. Only `server`, tools and tests import `web/demo`.
@@ -626,6 +627,8 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `write_holds` | a collection whose last write job has ended without its work, so that no other one is added by itself |
 | `total_changes` | always empty outside a write transaction, see below |
 | `search`, `search_progress` | the pieces of the paths of 64 files, and how far that index goes. See "Lists and search" |
+| `photos`, `photo_months` | a photo on the page Photos, and how many one month and tape have. See "Photos by month" |
+| `photo_changes` | the files that may look different on the page Photos; always empty outside a write transaction |
 
 - **Tapes hold contents, not paths.** Files and versions refer to contents. So a moved file, a duplicate in the same collection and a file that comes back are on tape without another write. Data that depends only on the bytes, such as the metadata of a photo, belongs to `contents`.
 - **A row in `files` or `dirs` keeps its path for ever.** A move is a new row, and the old one gets `moved_to`. A tape may know the old path.
@@ -824,6 +827,7 @@ err = folder.Check(ctx)
 - **The disk belongs to others.** The service asks `App.JobWithFiles`, `Scanner.Quiet` and `Folders.Measuring` every two seconds, like the scanner.
 - **If previews or details are made in another way, raise `preview.Version`.** Then everything is made again.
 - `GET /api/v1/catalog` has the progress, and `events.PreviewsProgress` says when it changes. `test/e2e` and demo mode run without this service: `Options.Previews` is nil.
+- `Service.Known` and `Service.Picture` are what the pages and the API ask. The tag of a picture is another one for another picture, so a browser can keep it for ever.
 - Tests call `previewtest.Need(t)` before they use the real programs, so a missing one fails with a sentence that says how to install it. `previewtest.Script` writes a program that crashes, hangs or prints garbage.
 
 ### Lists and search
@@ -849,11 +853,23 @@ err = folder.Check(ctx)
   Blocks of 256 would take 2.3 to 5.6 bytes, but a search would compare four times as many files for the same result.
 - Measured on an Apple M-series computer with five million files (`make test-scale`): a search takes 28 ms at most for a page, and the usual ones less than 10 ms; a page of a folder or of a tape 7 ms. The index has 6.1 of the 300 bytes for each file. It adds 5 seconds to the 19 that recording a million new files takes, and an older catalog gets it at about the same speed, while other writers wait for 0.13 s at most.
 
+### Photos by month
+
+`catalog/photolist.go` lists and counts the photos of a collection, `collection/photos.go` and `app/photos.go` add the tapes and the previews, and `docs/product.md`, "The page Photos", has the rules.
+
+- **The table `photos` has what the page shows, and cannot drift.** Triggers note each file that may look different in `photo_changes`, and `store.WriteTx` runs `addPhotos` (`internal/store/photos.go`) for these files before it commits. The rules are only there, because they need the kind of a file and the local time, which SQL does not have. `TestPhotosNeverDrift` compares the result with one that is made from all files.
+- **Never write to these tables yourself.** If something else begins to matter for the page, add a trigger that notes the files. `TestWhichPhotosAreShown` has a line for each rule.
+- **A new migration can note files too.** `store.Open` runs an empty `WriteTx` after the migrations, so that an older catalog gets its photos at the first start.
+- **The month is never computed again.** It comes from `taken`, which is what a clock showed there. Only the time of a file is converted, once, to the time zone of the container. After `TZ` has changed, a photo without a date keeps its month until something about it changes.
+- **`photo_months.version` is another one after each change of a month and tape.** The cursor of a month has the versions, so the next page after a change is a conflict, and never a list with a photo twice. The grid asks again for the months whose version is another one.
+- **A filter by text reads a part per request**, like the search: the blocks of the index with all words, at most 400, and then only these files. So the months come in several pages, and the client adds them up.
+- Measured with 500,000 photos on an Apple M-series computer (`make test-scale`), while the computer was busy with other things: all months take 36 ms, or 18 ms on a quieter one. A page of 1,000 photos takes 25 ms on average and 77 ms at most, and a part of the months with a text 53 ms at most. Writing files into collections of other kinds is not measurably slower for the triggers. After an update from a version without these tables, and when a collection becomes one of photos, 100,000 photos take about 2 seconds in one transaction.
+
 ### Size
 
 Width matters: five million files make 1.5 GB at 300 bytes each. `TestBytesPerFile` prints what every table and index takes, and fails above 320 bytes. Before you add a column or an index to `files`, `contents` or `pack_members`, look for a place with fewer rows. An index needs a query that uses it.
 
-After you add or change a query in `queries/catalog.sql`, `changes.sql`, `files.sql` or `search.sql`, add the index that it must use to `TestCatalogQueryPlans` in `internal/store`. The test fails for a query without a line, for a scan of a large table, and for a sort. SQLite may start a join from the wrong table, because it has no statistics; `CROSS JOIN` fixes the order.
+After you add or change a query in `queries/catalog.sql`, `changes.sql`, `files.sql`, `photos.sql` or `search.sql`, add the index that it must use to `TestCatalogQueryPlans` in `internal/store`. The test fails for a query without a line, for a scan of a large table, and for a sort. SQLite may start a join from the wrong table, because it has no statistics; `CROSS JOIN` fixes the order.
 
 `EXPLAIN` shows a plan, not a speed. `catalogtest.Fill` makes a catalog of any size to measure.
 

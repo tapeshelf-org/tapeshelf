@@ -84,6 +84,9 @@ func asJSON(status int, body any) (*response, error) {
 }
 
 func write(w http.ResponseWriter, res *response) {
+	for name, value := range res.Header {
+		w.Header().Set(name, value)
+	}
 	if res.ContentType != "" {
 		w.Header().Set("Content-Type", res.ContentType)
 	}

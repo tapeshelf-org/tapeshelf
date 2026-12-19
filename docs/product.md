@@ -455,6 +455,17 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 
 Photos collections also keep the camera and the length of videos. Positions are not even read unless saving them is allowed.
 
+**The page Photos** shows the photos and videos of a collection by month, and the API has the same list.
+
+- Each photo or video on the NAS is there once, in its current version and with the tape of its first copy that counts. If that tape is lost, it is the tape of the next copy.
+- The same photo at two paths is there twice, because both are files that somebody can look for.
+- A photo that is gone from the NAS, or whose folder was taken out of the collection, stays there as long as a tape has it. It goes when a file on the NAS has the same content. Of several such files with the same content, only the newest one is there.
+- If a photo is gone and the tape has only an earlier version, that version is there.
+- A photo that nobody has read yet is in the month of its modification time, without a preview. It moves to its real month as soon as the date is known.
+- Other files, such as the `.xmp` next to a photo, are neither there nor counted. The page Files has them.
+- The numbers above the grid follow by themselves. The grid waits until nobody has scrolled or typed for a second, and what somebody looks at or has selected stays in its place.
+- While previews are missing, the page says how many are made, or what they wait for. These numbers are for all Photos collections together.
+
 ## Labels
 
 - What matters is that the human-readable number on the cartridge label matches the one on the case label, so tapes don't end up in the wrong case. Barcodes are optional (only for autoloaders).

@@ -21,7 +21,8 @@ import (
 func TestPhotoMonths(t *testing.T) {
 	for _, s := range Scenarios {
 		a := Open(s)
-		months, err := a.PhotoMonths(t.Context(), "photos", app.PhotoFilter{})
+		list, err := a.PhotoMonths(t.Context(), "photos", app.PhotoFilter{}, "")
+		months := list.Items
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -55,7 +56,8 @@ func TestPhotoMonths(t *testing.T) {
 		}
 	}
 
-	months, _ := Open(Everyday).PhotoMonths(t.Context(), "photos", app.PhotoFilter{Tape: "T003"})
+	list, _ := Open(Everyday).PhotoMonths(t.Context(), "photos", app.PhotoFilter{Tape: "T003"}, "")
+	months := list.Items
 	old := int64(0)
 	for _, m := range months {
 		if want := m.Month < "2016"; (m.Previews == app.PreviewOnTape) != want {
@@ -78,7 +80,8 @@ func TestPhotos(t *testing.T) {
 		a := Open(s)
 		seen := map[int64]bool{}
 		for _, f := range []app.PhotoFilter{{Month: "2019-12"}, {Month: "2026-11"}, {Text: "2016/07 MOV"}, {Text: "2016/07", Tape: "T005"}, {Tape: app.NoTape, Text: "2026/1"}, {Month: "2016-07"}} {
-			months, err := a.PhotoMonths(t.Context(), "photos", f)
+			list, err := a.PhotoMonths(t.Context(), "photos", f, "")
+			months := list.Items
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -98,10 +101,10 @@ func TestPhotos(t *testing.T) {
 					files++
 					size += p.Size
 					paths[p.Path] = true
-					if p.Size <= 0 || p.TakenAt.Format("2006-01") != strings.ReplaceAll(p.Path[len("/storage/photos/"):][:7], "/", "-") {
+					if p.Size <= 0 || p.ModTime.Format("2006-01") != strings.ReplaceAll(p.Path[len("/storage/photos/"):][:7], "/", "-") {
 						t.Fatalf("%s: %+v", s, p)
 					}
-					if i > 0 && p.TakenAt.After(*page.Items[i-1].TakenAt) && f.Text == "" {
+					if i > 0 && p.ModTime.After(page.Items[i-1].ModTime) && f.Text == "" {
 						t.Errorf("%s: %s is newer than the one before", s, p.Path)
 					}
 					if f.Month != "" {
@@ -135,10 +138,10 @@ func TestPhotosAreFiles(t *testing.T) {
 			}
 			for _, p := range page.Items {
 				if newest.IsZero() {
-					newest = *p.TakenAt
+					newest = p.ModTime
 				}
-				if p.TakenAt.After(Now) || !p.TakenAt.Equal(p.ModTime) {
-					t.Errorf("%s: %s was taken on %s, and has the date %s", s, p.Path, p.TakenAt, p.ModTime)
+				if p.ModTime.After(Now) || p.Day != p.ModTime.Format(time.DateOnly) {
+					t.Errorf("%s: %s was taken on %s, and has the date %s", s, p.Path, p.Day, p.ModTime)
 				}
 				if _, ok := there[p.Path]; ok {
 					t.Errorf("%s: %s is there twice", s, p.Path)
@@ -240,7 +243,7 @@ func TestPhotosAreFiles(t *testing.T) {
 func TestNoPhotos(t *testing.T) {
 	a := Open(Everyday)
 	for id, want := range map[string]string{"ps5": "PS5 is not a collection of photos.", "nothing": "There is no collection"} {
-		if _, err := a.PhotoMonths(t.Context(), id, app.PhotoFilter{}); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := a.PhotoMonths(t.Context(), id, app.PhotoFilter{}, ""); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", id, err)
 		}
 		if _, err := a.Photos(t.Context(), id, app.PhotoFilter{Text: "a"}, paging.Request{Limit: 1}); err == nil || !strings.Contains(err.Error(), want) {
@@ -264,8 +267,8 @@ func TestPreview(t *testing.T) {
 			}
 			continue
 		}
-		if err != nil || picture.Type != "image/jpeg" {
-			t.Fatalf("%s: %v, %s", month, err, picture.Type)
+		if err != nil || picture.Tag == "" || len(picture.Content) == 0 {
+			t.Fatalf("%s: %v, %+v", month, err, picture)
 		}
 	}
 	if _, err := a.Preview(t.Context(), 1, 160); err == nil {

@@ -13,7 +13,7 @@ API v1 covers every button in the 36 mockups. HTML action routes are the same pa
 | JSON naming | `snake_case`; unknown request fields → 400. A missing body is the same as `{}` |
 | Responses | every field is always there (the examples below leave some out): `null` where the struct has a pointer without a value, `""` and `[]` for an empty string or list. 201 for something new, 204 where the tables say "none" |
 | Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings (formatting belongs to `web/format`) |
-| Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. Only lists of files, folders of a collection and photos, the search and the job history paginate. A page can have fewer entries than `limit`, even none; the list ends only where `next_cursor` is `null` |
+| Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. Only lists of files, folders of a collection and photos, the search and the job history paginate. The months of photos have a `cursor` without a `limit`, see there. A page can have fewer entries than `limit`, even none; the list ends only where `next_cursor` is `null` |
 | Errors | `{"error": {"code", "message", "details", "request_id"}}` with stable machine codes. `details` is `{}` when there is nothing to say; `details.field` names a wrong field or parameter. If several settings are wrong, `details.problems` has all of them; see "Changing settings". `request_id` is also in the header `X-Request-Id` of every response, and leads to the server log |
 | Idempotency | `Idempotency-Key` header on any POST; the first response is replayed for 24 h, with the header `Idempotency-Replayed: true`. See "Repeating a request" |
 | Long actions | `202` with a `Job`; `?dry_run=true` returns the plan (tapes needed, sizes, estimates) with `200` and without queueing. An endpoint without a dry run answers `400`, and so does any other query parameter on a request that changes something, so that a typing error never starts the real action |
@@ -237,12 +237,17 @@ type File struct {
     Versions []FileVersion
     Meta *FileDetails // null if nothing is known
 }
-type FileDetails struct { // of photos also taken_at, camera, duration_seconds, gps, once there is a page for them
+type FileDetails struct {
     Owner *struct{ UID, GID int } // null together with mode ""
     Mode  string // "0644"; the first digit has setuid, setgid and sticky
     MIME  string // from the contents, or ""
     Xattrs []struct{ Name string; SizeBytes int } // without the values
     XattrsLeftOut int // how many were too large or too many to keep
+    // What a photo or a video in a Photos collection says about itself. Otherwise null, "" and 0
+    TakenAt          *string // "2019-12-31T23:30:00": what a clock showed there, so it has no time zone; null if the file does not say it
+    UTCOffsetMinutes *int    // of that clock, east of UTC, if the file says it
+    Camera string; DurationSeconds int64 // at least 1 for a video, 0 for a photo
+    GPS *struct { Latitude, Longitude float64 } // null unless the collection has save_gps
 }
 type FileVersion struct {
     N int; SHA256 string; SizeBytes int64; ModifiedAt time.Time
@@ -258,12 +263,17 @@ type Location struct {
 }
 type Snapshot struct { ID int; Collection string; Tape string; TakenAt time.Time; Kind string; SizeBytes int64; Files int }
 type Preview struct { FileID int; Px int; URL string; Available string } // "local" | "on_tape": only there | "none"; URL is "" unless it is local
-type Photo struct { File File; Preview Preview }
+type Photo struct {
+    File File; Preview Preview
+    Day string // "2019-12-31": when it was taken, or else when the file was changed; its month is that of the list
+}
 type MonthBucket struct { // the photos of one month that are on the same tape, or on none
-    Month string // "2019-12": when they were taken, or else when the file was changed; "" without either
+    Month string // "2019-12": when they were taken, or else when the file was changed
     Tape  string // that of the first copy that counts; "" while no tape has them
     Files int; SizeBytes int64
-    Previews string // "local" | "on_tape" | "none", as in Preview, for all of them
+    GoneFiles int  // of these, the ones that the NAS does not have any more
+    Version   int  // another one after each change of these photos
+    Previews string // as in Preview: "local" if some have one here, and "none" until there is a first one
 }
 
 type Job struct {
@@ -563,7 +573,7 @@ type ArchiveVolume struct {
 - **`on_tapes`** says what was written under this path, with earlier versions and deleted files, also if it was not read back yet or the tape is lost. `condition` and `copy_number` are there for that reason. A folder that was moved has nothing under its new path, although its files are on tape; each file has all its locations.
 - **Contents of a tape.** `order=folder` (the default) is the list above with only what was written to the tape, and the newest version of each file there. `order=written` has every file below `path` in the order of its place, with each version, and no folders. Both show a file at the path that it had when it was written. `/_tapeshelf/` is not in them.
 - **`pack`** is the number of the tar file in the catalog, or empty. 
-- **`meta`** has what the settings `keep_owner`, `keep_mime` and `keep_xattrs` let tapeshelf keep, see "Owner, type and extended attributes" in `docs/product.md`. Each part can be missing on its own. The owner is two numbers, because tapeshelf does not know the users of the NAS. The values of extended attributes are not in any answer: they can be secret, and a token that may only read should not be a way to get them.
+- **`meta`** has what the settings `keep_owner`, `keep_mime` and `keep_xattrs` let tapeshelf keep, see "Owner, type and extended attributes" in `docs/product.md`. Each part can be missing on its own. The owner is two numbers, because tapeshelf does not know the users of the NAS. The values of extended attributes are not in any answer: they can be secret, and a token that may only read should not be a way to get them. Of a photo or a video in a Photos collection it also has what the file says about itself.
 - **Pages.** One request reads only a part of the catalog. With a filter or in a search, a page can therefore be short or empty although there is more: go on until `next_cursor` is `null`. Files that a scan adds or removes meanwhile never make an entry come twice or go missing.
 - **Search.** `docs/product.md`, "Looking at the catalog", has the rules. `q` has at most 200 characters, and at least one that is not a space; otherwise the answer is `bad_request`. An absolute path works too. Files that are not at their path on the NAS any more need `include_deleted=true`. The results are files, in the order in which tapeshelf found them on the NAS; `item_id` leads to the item.
 - **Names that are not UTF-8** have U+FFFD in place of the wrong bytes. Such a file has its `id`, and a search finds it, but a folder with such a name cannot be opened with `path`.
@@ -585,19 +595,23 @@ type ArchiveVolume struct {
 
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
-| GET `/collections/{id}/photos/months?tape=&q=` | month buckets with counts and tape | → `[]MonthBucket` | R | PhotosBrowse · Jump to |
+| GET `/collections/{id}/photos/months?tape=&q=&cursor=` | month buckets with counts and tape | → page of `MonthBucket` | R | PhotosBrowse · Jump to |
 | GET `/collections/{id}/photos?month=&tape=&q=&cursor=` | photos in a bucket | → page of `Photo` | R | PhotosBrowse · Show all |
-| GET `/previews/{file_id}?px=` | the image itself | → `image/jpeg` | R | grid |
+| GET `/previews/{file_id}?px=&v=` | the image itself | → `image/jpeg` | R | grid |
 | POST `/collections/{id}/previews/load` | read older previews from tape | `{tape}` → Job | Q | Load from T003 |
 | DELETE `/collections/{id}/previews` | drop local previews | none | M | Delete this collection's previews |
 
 Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `photos` block).
 
 - **The order** is from the newest to the oldest, of the buckets and of the photos in them. In a month with several buckets, the one without a tape comes first.
-- **Each photo counts once**, whatever the number of copies. Photos that only a tape still has are included, with `nas_status` `deleted`. One that was moved is there once, at its new path.
+- **Each photo counts once**, whatever the number of copies. `docs/product.md`, "The page Photos", says which files are there. Photos that only a tape still has are included, with `nas_status` `deleted` or `left`. A collection of another kind has no such list: `not_found`.
 - **`tape=none`** means the photos that no tape has yet. `q` works as in the search: each word is somewhere in the path, and accents and capital letters do not count.
-- **The counts** of the buckets are exact for the same `tape` and `q`, because the grid computes the height of each month from them.
-- **The grid** (`static/photogrid.js`) reads only `id`, `path`, `size_bytes`, `modified_at`, `nas_status`, `meta.taken_at` and `meta.duration_seconds` of a `File`. The page gets the same JSON from addresses of its own, `/collections/{id}/photos/months` and `/collections/{id}/photos/files`.
+- **The counts** of the buckets are exact for the same `tape` and `q`, because the grid computes the height of each month from them. Without `q`, all buckets come at once. With `q`, one request compares only a part of the files: then `next_cursor` is not `null`, and the next page can have the same bucket again with more photos. Add them up until `next_cursor` is `null`. Only `files`, `size_bytes` and `gone_files` are parts then; `version` is that of the whole bucket.
+- **The pages of one month** have every photo once. If the photos of this month change in between, because somebody has read a date, or a tape has them now, the next page is `409 conflict`: begin again without a `cursor`. Without `month`, the list goes on after such a change, and a photo that has moved can come twice or not at all.
+- **`meta`** of a photo is that of the version that the list shows. If only an earlier version is on a tape and the file is gone, that is the earlier one.
+- **`GET /previews/{file_id}`** answers with a JPEG, whatever the photo was. It has no metadata, so it never says where a photo was taken. Each collection has one size, so `px` changes nothing; it only has to be 96, 160, 256 or 400. The `url` in a `Preview` has a tag of the picture in `v`. With the current one, a browser may keep the picture for ever (`Cache-Control: private, max-age=31536000, immutable`); otherwise it has to ask each time (`private, no-cache`), and gets `304` if its `If-None-Match` has the `ETag`.
+- **Without a preview** the answer is `404 not_found`, and `details.reason` says why: `not_made` yet, `not_possible`, only `on_tape`, or `no_photo`. A file that does not exist has no `reason`.
+- **The grid** (`static/photogrid.js`) reads `day` and the preview of a `Photo`, and only `id`, `path`, `size_bytes`, `modified_at`, `nas_status`, `meta.taken_at` and `meta.duration_seconds` of a `File`. The page gets such JSON, with only what the grid needs, from addresses of its own, `/collections/{id}/photos/months` and `/collections/{id}/photos/files`.
 
 ### Tapes
 
@@ -936,4 +950,4 @@ Not in v1: users and roles, tape encryption, tape libraries and changers, severa
 
 - Restore goes only through `POST /jobs`, while single-resource buttons get shortcuts. This slightly bends the "every POST is `/<area>/<id>/<verb>`" rule; both call one `app.QueueJob`.
 - Scope names (`read`, `queue`, `manage`, `admin`) are a proposal; the mockup shows only "queue jobs, read status" and "read status", which map to the first two.
-- `GET /previews/{file_id}` returns an image, the only non-JSON GET besides the PDFs.
+- `GET /previews/{file_id}` returns an image, the only non-JSON GET besides the PDFs. It is built that way.

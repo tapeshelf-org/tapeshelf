@@ -193,9 +193,16 @@ func (v files) all(list []catalog.File) ([]File, error) {
 	if err != nil {
 		return nil, err
 	}
+	withPosition, err := v.positions()
+	if err != nil {
+		return nil, err
+	}
 	result := make([]File, len(list))
 	for i, f := range list {
 		slug := v.row(f.Collection).Slug
+		if f.Photo != nil && !withPosition[f.Collection] {
+			f.Photo.Position = nil
+		}
 		by := writers.of(f.Item, slug)
 		result[i] = File{File: f, Path: v.absolute(f.Path), Collection: slug, TapeStatus: f.TapeStatus(f.NAS == catalog.Present && by != nil)}
 		if result[i].TapeStatus == catalog.Queued {
@@ -475,13 +482,7 @@ type Search struct {
 // was found first on the NAS first. A page can have fewer files than the limit, even
 // none, and still be followed by another one.
 func (c *Collections) Search(ctx context.Context, search Search, page paging.Request) (result paging.Page[File], err error) {
-	// Somebody can paste a path from here. The catalog does not know the storage folder.
-	words := strings.Fields(search.Text)
-	for i, word := range words {
-		if rest, ok := strings.CutPrefix(word, c.folders.Root); ok && (rest == "" || rest[0] == '/') {
-			words[i] = cmp.Or(rest, "/")
-		}
-	}
+	words := c.words(search.Text)
 	folder, err := c.relative(search.Folder)
 	if err != nil {
 		return result, err
@@ -518,6 +519,18 @@ func (c *Collections) Search(ctx context.Context, search Search, page paging.Req
 		return err
 	})
 	return result, err
+}
+
+// words are those of a search. Somebody can paste a path from here, and the catalog does
+// not know the storage folder.
+func (c *Collections) words(text string) []string {
+	words := strings.Fields(text)
+	for i, word := range words {
+		if rest, ok := strings.CutPrefix(word, c.folders.Root); ok && (rest == "" || rest[0] == '/') {
+			words[i] = cmp.Or(rest, "/")
+		}
+	}
+	return words
 }
 
 // onTape says whether a version of the file was written to a tape.

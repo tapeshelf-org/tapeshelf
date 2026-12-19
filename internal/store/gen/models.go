@@ -294,6 +294,21 @@ type PastVersion struct {
 	AttributesID *int64
 }
 
+type Photo struct {
+	FileID       int64
+	CollectionID int64
+	Month        int64
+	TapeID       int64
+	Taken        int64
+	Size         int64
+	ContentID    *int64
+	Gone         int64
+}
+
+type PhotoChange struct {
+	FileID int64
+}
+
 type PhotoDetail struct {
 	ContentID  int64
 	Version    int64
@@ -305,6 +320,20 @@ type PhotoDetail struct {
 	Latitude   *float64
 	Longitude  *float64
 	WithGps    int64
+}
+
+type PhotoMonth struct {
+	CollectionID int64
+	Month        int64
+	TapeID       int64
+	Files        int64
+	Bytes        int64
+	GoneFiles    int64
+	Version      int64
+}
+
+type PhotoVersion struct {
+	N int64
 }
 
 type Place struct {

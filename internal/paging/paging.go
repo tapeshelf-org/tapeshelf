@@ -62,7 +62,7 @@ func Cut[T any](entries []T, limit int, position func(T) any) Page[T] {
 	if len(entries) <= limit {
 		return Page[T]{Items: entries}
 	}
-	return Page[T]{Items: entries[:limit], Next: cursor(position(entries[limit-1]))}
+	return Page[T]{Items: entries[:limit], Next: Cursor(position(entries[limit-1]))}
 }
 
 // Filler makes a page from a list of which only some entries belong on it, so that
@@ -97,10 +97,11 @@ func (f *Filler[T]) Stop(position any) Page[T] {
 	if len(f.items) == f.limit {
 		position = f.last
 	}
-	return Page[T]{Items: f.items, Next: cursor(position)}
+	return Page[T]{Items: f.items, Next: Cursor(position)}
 }
 
-func cursor(position any) string {
+// Cursor returns the cursor for a position in a list. Cut and Filler do it for most lists.
+func Cursor(position any) string {
 	content, err := json.Marshal(position)
 	if err != nil {
 		panic(fmt.Sprintf("paging: the position is not a plain struct: %v", err))

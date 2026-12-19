@@ -1,56 +1,186 @@
 package app
 
 import (
+	"context"
+	"slices"
+	"strings"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 )
 
-// What the page Photos shows about a collection of the kind photos. Only the sample data
-// has it yet: App gets the methods PhotoMonths, Photos and Preview with the previews
-// themselves.
+// What the page Photos shows about a collection of the kind Photos.
 
-// PhotoFilter narrows the photos of a collection. An empty field leaves nothing out.
-type PhotoFilter struct {
-	Month string // such as "2019-12"
-	Tape  string // its number, or NoTape
-	Text  string // words that must all be in the path, as in the search
-}
+// PhotoFilter narrows the photos of a collection.
+type PhotoFilter = collection.PhotoFilter
 
 // NoTape stands for the photos that no tape has yet.
-const NoTape = "none"
+const NoTape = collection.NoTape
 
 // PreviewState says where the preview of a photo is.
-type PreviewState string
+type PreviewState = preview.Place
 
 const (
-	PreviewLocal  PreviewState = "local"
-	PreviewOnTape PreviewState = "on_tape" // and not here any more
-	PreviewNone   PreviewState = "none"    // nobody has made one yet, or it cannot be made
+	PreviewLocal  = preview.Local
+	PreviewOnTape = preview.OnTape
+	PreviewNone   = preview.None
 )
 
 // PhotoMonth has the photos of one month that are on the same tape. They are counted
 // once, also if the NAS does not have them any more or if there are copies of the tape.
 type PhotoMonth struct {
-	Month    string // such as "2019-12", in which they were taken
-	Tape     string // that of copy 1; "" if no tape has them
-	Files    int64
-	Bytes    int64
-	Previews PreviewState // of all of them
+	Month string // such as "2019-12", in which they were taken
+	Tape  string // that of the first copy that counts; "" if no tape has them
+	Files int64
+	Bytes int64
+	Gone  int64 // of Files, those that the NAS does not have any more
+	// Version is another one after each change of these photos.
+	Version  int64
+	Previews PreviewState // local if some of them have one here
 }
 
-// Photo is a photo or a video.
+// Photo is a photo or a video. Its File.Photo has the details of the version that is
+// shown.
 type Photo struct {
 	collection.File
-	// TakenAt is nil if the file does not say it. Then the time of the file counts.
-	TakenAt  *time.Time
-	Duration time.Duration // of a video; 0 for a photo
-	Preview  PreviewState
-	Pixels   int // the longer side of the preview
+	// Day is when it was taken, on a clock there, or else the time of the file, such as
+	// "2019-12-31". Its month is that of the list.
+	Day     string
+	Preview PreviewState
+	Pixels  int // the longer side of the previews of the collection
+	// Tag is another one for another picture, and "" if there is none here.
+	Tag string
 }
 
-// PreviewImage is a picture.
+// PreviewImage is a picture, always a JPEG.
 type PreviewImage struct {
-	Type    string // such as "image/jpeg"
+	Tag     string
 	Content []byte
+}
+
+// ETag is the tag as a header of HTTP.
+func (p PreviewImage) ETag() string { return `"` + p.Tag + `"` }
+
+// CacheControl says how long a browser may keep the picture without asking again: for
+// ever if the address has the tag, because another picture then has another address.
+func (p PreviewImage) CacheControl(tag string) string {
+	if tag == p.Tag {
+		return "private, max-age=31536000, immutable"
+	}
+	return "private, no-cache"
+}
+
+// Unchanged says whether the client already has the picture. have are the values of the
+// header If-None-Match.
+func (p PreviewImage) Unchanged(have []string) bool {
+	for _, line := range have {
+		for one := range strings.SplitSeq(line, ",") {
+			if one = strings.TrimPrefix(strings.TrimSpace(one), "W/"); one == "*" || one == p.ETag() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// PhotoMonths returns how many photos a collection has in each month, the newest first.
+// Only with a text can there be another page, with more photos of the same months. Then
+// the sums are those of all pages together.
+func (a *App) PhotoMonths(ctx context.Context, id string, filter PhotoFilter, cursor string) (page paging.Page[PhotoMonth], err error) {
+	list, err := a.collections.PhotoMonths(ctx, id, filter, cursor)
+	if err != nil || len(list.Items) == 0 {
+		return paging.Page[PhotoMonth]{Next: list.Next}, err
+	}
+	var some []catalog.SHA256
+	for _, m := range list.Items {
+		some = append(some, m.Some...)
+	}
+	known, err := a.previewsOf(ctx, list.Items[0].Collection, some)
+	page.Next = list.Next
+	for _, m := range list.Items {
+		one := PhotoMonth{Month: m.Month.String(), Tape: m.Tape, Files: m.Files, Bytes: m.Bytes, Gone: m.Gone, Version: m.Version, Previews: PreviewNone}
+		for _, hash := range m.Some {
+			if place := known[hash].Place; place == PreviewLocal || place == PreviewOnTape && one.Previews == PreviewNone {
+				one.Previews = place
+			}
+		}
+		page.Items = append(page.Items, one)
+	}
+	return page, err
+}
+
+// Photos returns a page of the photos of a collection, from the newest to the oldest. If
+// the photos of a month change between two pages of a list with a month, it returns a
+// conflict, so that such a list never has a photo twice and misses none.
+func (a *App) Photos(ctx context.Context, id string, filter PhotoFilter, request paging.Request) (page paging.Page[Photo], err error) {
+	list, err := a.collections.Photos(ctx, id, filter, request)
+	if err != nil || len(list.Items) == 0 {
+		return paging.Page[Photo]{Next: list.Next}, err
+	}
+	var shown []catalog.SHA256
+	for _, p := range list.Items {
+		if p.Shown != nil {
+			shown = append(shown, *p.Shown)
+		}
+	}
+	known, err := a.previewsOf(ctx, list.Items[0].File.File.Collection, shown)
+	page.Next = list.Next
+	for _, p := range list.Items {
+		one := Photo{File: p.File, Day: p.Taken.Format(time.DateOnly), Preview: PreviewNone, Pixels: p.Pixels}
+		if p.Shown != nil {
+			if k, ok := known[*p.Shown]; ok {
+				one.Preview, one.Tag = k.Place, k.Tag
+			}
+		}
+		page.Items = append(page.Items, one)
+	}
+	return page, err
+}
+
+// previewsOf returns what there is for some contents of a collection.
+func (a *App) previewsOf(ctx context.Context, collection int64, contents []catalog.SHA256) (map[catalog.SHA256]preview.Known, error) {
+	if a.previews == nil || len(contents) == 0 {
+		return nil, nil
+	}
+	return a.previews.Known(ctx, collection, contents)
+}
+
+// Preview returns the preview of a file. There is one size for each collection, so pixels
+// only has to be one of those that exist, or 0.
+func (a *App) Preview(ctx context.Context, file int64, pixels int) (PreviewImage, error) {
+	if pixels != 0 && !slices.Contains(collection.PreviewSizes, pixels) {
+		return PreviewImage{}, fault.Invalid("px", "must be 96, 160, 256 or 400.")
+	}
+	of, err := a.collections.PictureOf(ctx, file)
+	if err != nil {
+		return PreviewImage{}, err
+	}
+	var known preview.Known
+	if of.SHA256 != nil && a.previews != nil {
+		picture, k, err := a.previews.Picture(ctx, of.Collection, *of.SHA256)
+		if err != nil || picture != nil {
+			return PreviewImage{Tag: k.Tag, Content: picture}, err
+		}
+		known = k
+	}
+	switch {
+	case !of.Photo:
+		return PreviewImage{}, noPreview("no_photo", "This file is no photo or video, so it has no preview.")
+	case known.Failed:
+		return PreviewImage{}, noPreview("not_possible", "tapeshelf cannot read this file, so it has no preview.")
+	case known.Place == PreviewOnTape:
+		return PreviewImage{}, noPreview("on_tape", "The preview of this file is only on a tape.")
+	}
+	return PreviewImage{}, noPreview("not_made", "There is no preview of this file yet.")
+}
+
+// noPreview says in the details why, for programs.
+func noPreview(reason, message string) error {
+	err := fault.New(fault.NotFound, "%s", message)
+	err.Details = map[string]any{"reason": reason}
+	return err
 }

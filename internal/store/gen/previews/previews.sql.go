@@ -112,7 +112,7 @@ func (q *Queries) ListPreviewOwners(ctx context.Context, arg ListPreviewOwnersPa
 }
 
 const listPreviews = `-- name: ListPreviews :many
-SELECT sha256, px, version, failure, image_id, bytes FROM previews
+SELECT sha256, px, version, made_at, failure, image_id, bytes FROM previews
 WHERE collection_id = ? AND sha256 IN (/*SLICE:hashes*/?)
 `
 
@@ -125,6 +125,7 @@ type ListPreviewsRow struct {
 	Sha256  []byte
 	Px      int64
 	Version int64
+	MadeAt  int64
 	Failure *string
 	ImageID *int64
 	Bytes   int64
@@ -154,6 +155,7 @@ func (q *Queries) ListPreviews(ctx context.Context, arg ListPreviewsParams) ([]L
 			&i.Sha256,
 			&i.Px,
 			&i.Version,
+			&i.MadeAt,
 			&i.Failure,
 			&i.ImageID,
 			&i.Bytes,

@@ -44,6 +44,8 @@ type Answer struct {
 	Status      int
 	ContentType string // empty without a body
 	Body        []byte
+	// Header has more headers. They are not stored, so only a GET may have some.
+	Header map[string]string
 
 	// Refused means that the request changed nothing, so it may be repeated with
 	// the same key.

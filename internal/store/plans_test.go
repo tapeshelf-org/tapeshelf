@@ -89,7 +89,7 @@ func scan(steps []string) string {
 var large = map[string]bool{
 	"dirs": true, "d": true, "p": true, "items": true, "contents": true, "c": true, "files": true, "f": true, "a": true,
 	"past_versions": true, "v": true, "packs": true, "pack_members": true, "m": true, "tape_files": true, "t": true, "u": true,
-	"dir_tapes": true, "attribute_sets": true,
+	"dir_tapes": true, "photos": true, "photo_details": true, "attribute_sets": true,
 }
 
 // rare has queries that may read a whole table. DeleteCollection does it to check
@@ -249,6 +249,25 @@ func TestCatalogQueryPlans(t *testing.T) {
 	want["ListPhotoDetails"] = []string{byID}
 	want["ListContentOwners"] = []string{"contents_by_sha256 (sha256=?)"}
 	want["DeletePhotoPositions"], want["DeletePhotoDetails"] = []string{}, []string{}
+	// The photos by month, from the end of the index, without sorting.
+	const inMonth = "photos_by_month (collection_id=? AND month=? AND tape_id=?"
+	maps.Copy(want, map[string][]string{
+		"ListPhotoMonths":       {"SEARCH photo_months USING PRIMARY KEY (collection_id=?)"},
+		"ListPhotoMonthSamples": {"SEARCH m USING PRIMARY KEY (collection_id=?)", "SEARCH p USING INDEX " + inMonth + ")"},
+		"ListPhotosOfMonth":     {"SEARCH p USING INDEX " + inMonth + " AND taken<?)", "SEARCH f " + byID},
+		"ListPhotosByFile":      {"SEARCH f USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)", "SEARCH p " + byID},
+		"GetPhotoContent":       {"SEARCH f " + byID, "SEARCH p " + byID},
+		"ListHashes":            {byID},
+		// What store.addPhotos asks.
+		"AnyPhotoChange": {}, "ForgetPhotoChanges": {},
+		"ListPhotoChanges":      {"SEARCH x USING INTEGER PRIMARY KEY (rowid>?)", "SEARCH f " + byID, "SEARCH c " + byID},
+		"ListPhotoRows":         {byID},
+		"DeletePhoto":           {byID},
+		"ListReadableDirect":    {"tape_files_by_content (content_id=?)"},
+		"ListReadablePacked":    {"pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
+		"ListNamesWithContents": {"files_by_content (content_id=?)"},
+		"ListTakenOf":           {byID},
+	})
 	// Both look for every file of one tape, on the NAS and on the other tapes.
 	elsewhere := []string{"tape_files_by_position (tape_id=?)", "files_by_content (content_id=?)", "tape_files_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)", "pack_members_by_content (content_id=?)"}
 	want["SumElsewhere"], want["ListNowhereElse"] = elsewhere, elsewhere

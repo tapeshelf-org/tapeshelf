@@ -11,6 +11,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/media"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
@@ -39,6 +40,9 @@ type File struct {
 	// Version is the current one. It is the last of Versions.
 	Version
 	Versions []Version
+	// Photo is what the current version says about itself. It is nil if the file is no
+	// photo, is in a collection of another kind, or if nobody has read it yet.
+	Photo *PhotoDetails
 
 	contentOnNAS, later bool
 }
@@ -505,7 +509,7 @@ func toRows[T any](rows []T, convert func(T) row) []row {
 // load completes files with their paths, versions and locations. The number of
 // queries does not depend on the number of files.
 func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
-	var dirs, changed, contents, items, owners, attributes []int64
+	var dirs, changed, contents, items, photos, owners, attributes []int64
 	seen := func(owner, set *int64) {
 		if owner != nil {
 			owners = append(owners, *owner)
@@ -522,6 +526,9 @@ func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
 		}
 		if r.File.ContentID != nil {
 			contents = append(contents, *r.File.ContentID)
+			if media.KindOf(r.File.Name) != media.Other {
+				photos = append(photos, *r.File.ContentID)
+			}
 		}
 	}
 	paths, err := folderPaths(ctx, q, dirs)
@@ -552,6 +559,10 @@ func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
 	if err != nil {
 		return nil, err
 	}
+	details, err := photoDetails(ctx, q, distinct(photos))
+	if err != nil {
+		return nil, err
+	}
 
 	files := make([]File, len(rows))
 	for i, r := range rows {
@@ -569,6 +580,9 @@ func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
 		file.Version = current.version(f.N, f.Size, f.Mtime)
 		metas.addTo(&file.Version, f.OwnerID, f.AttributesID)
 		file.Versions = append(file.Versions, file.Version)
+		if d, ok := details[value(f.ContentID)]; ok && media.KindOf(f.Name) != media.Other {
+			file.Photo = &d
+		}
 		file.contentOnNAS = file.NAS == Present || current.onNAS
 		// Of a file that is gone, others have the content, and one that is ticked is enough.
 		file.later = file.NAS != Present && !current.chosen || file.NAS == Present && slices.Contains(later, file.Item)

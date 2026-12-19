@@ -48,7 +48,15 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return open(ctx, dir, migrations)
+	s, err := open(ctx, dir, migrations)
+	if err != nil {
+		return nil, err
+	}
+	// A migration can leave work for the end of a transaction, such as the table photos.
+	if err := s.WriteTx(ctx, func(*gen.Queries) error { return nil }); err != nil {
+		return nil, errors.Join(fmt.Errorf("%s: %w", s.path, err), s.Close())
+	}
+	return s, nil
 }
 
 func open(ctx context.Context, dir string, migrations fs.FS) (*Store, error) {
@@ -149,7 +157,11 @@ func (s *Store) ReadTx(ctx context.Context, fn func(*gen.Queries) error) error {
 // reading files.
 func (s *Store) WriteTx(ctx context.Context, fn func(*gen.Queries) error) error {
 	return inTx(ctx, s.writer, func(tx *sql.Tx) error {
-		if err := fn(gen.New(prepare(tx, true))); err != nil {
+		q := gen.New(prepare(tx, true))
+		if err := fn(q); err != nil {
+			return err
+		}
+		if err := addPhotos(ctx, q); err != nil {
 			return err
 		}
 		return addTotals(ctx, tx)

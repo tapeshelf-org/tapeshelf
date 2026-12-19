@@ -70,6 +70,19 @@ const (
 	PhotosRestoreOrder = "Picks from different tapes are restored in one job, one tape after another."
 )
 
+// How far the previews of all collections are, while some are missing.
+const (
+	PhotosProgress      = "Previews"
+	PhotosProgressRetry = " previews are still missing, because some files could not be read. tapeshelf tries again after the next scan."
+	PhotosProgressWaits = " previews are still missing. The work goes on after "
+	PhotosProgressAfter = ", so that both do not need the disk at once."
+)
+
+func PhotosProgressMaking(done, files string) string {
+	return "Making previews: " + done + " of " + files + " photos and videos. They appear here by themselves."
+}
+func PhotosProgressJob(job string) string { return "job #" + job }
+
 // The previews.
 const (
 	PhotosPreviews       = "Previews"

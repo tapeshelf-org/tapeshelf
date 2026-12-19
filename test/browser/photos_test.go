@@ -103,6 +103,16 @@ func TestPhotos(t *testing.T) {
 		t.Errorf("the focus is on %s after a change", value[string](p, `focused()`))
 	}
 
+	// The line about the previews comes and goes above the grid.
+	top := `document.activeElement.getBoundingClientRect().top`
+	before = value[float64](p, top)
+	p.run(`document.querySelector("#photos-progress").append("Making previews"); document.querySelector("#photos-progress").style.height = "60px"`)
+	p.waitUntil("the page is longer", fmt.Sprintf(`Math.abs(%s - %v) < 1.5`, top, before))
+	p.run(`document.querySelector("#photos-progress").replaceChildren(); document.querySelector("#photos-progress").style.height = ""; new Promise(requestAnimationFrame)`)
+	if after := value[float64](p, `new Promise(requestAnimationFrame).then(() => `+top+`)`); math.Abs(after-before) > 1.5 {
+		t.Errorf("the photo with the focus moved from %v to %v px", before, after)
+	}
+
 	// Another size shows other numbers of photos in a row, and the same month.
 	across := `new Set(photosOf("December 2021").map((one) => one.style.left)).size`
 	medium := value[int](p, across)
@@ -361,4 +371,128 @@ func TestPhotoGridWritesSizes(t *testing.T) {
 			t.Errorf("%d bytes are %s in the grid, and %s elsewhere", sizes[i], got, want)
 		}
 	}
+}
+
+// TestPhotoGridChanges gives the grid a catalog that changes while somebody looks at it:
+// the service for previews finds dates, a scan finds photos, and a job writes them.
+func TestPhotoGridChanges(t *testing.T) {
+	t.Parallel()
+	p := standalone(t, `<form data-photogrid-filter><input name="q"></form>
+<div data-photogrid-selection><b data-photogrid-count></b><i data-photogrid-status></i><dl data-photogrid-facts></dl></div>
+<div id="grid" class="photogrid"></div><script>
+		// A clock that the test turns, because the grid waits for a quiet moment. It goes on by
+		// itself, a tenth of a second for each frame, unless the test has stopped it.
+		let time = 0, last = 0;
+		const timers = new Map();
+		performance.now = () => time;
+		window.setTimeout = (f, ms = 0) => (timers.set(++last, {f, at: time + ms}), last);
+		window.clearTimeout = (id) => timers.delete(id);
+		window.pass = (ms) => {
+			time += ms;
+			for (const [id, {f, at}] of [...timers]) if (at <= time && timers.delete(id)) f();
+		};
+		window.stopped = false;
+		const turn = () => { if (!stopped) pass(100); requestAnimationFrame(turn); };
+		turn();
+	</script><script src="photogrid.js"></script><script>
+		window.buckets = new Map();
+		window.counted = 0;
+		window.conflicts = 0;
+		let version = 0, numbers = 0;
+		window.photo = (name) => ({day: "2020-01-01", file: {id: ++numbers, path: "/" + name, size_bytes: 10}, preview: {available: "none"}});
+		window.change = (key, f) => buckets.set(key, {version: ++version, items: f(buckets.get(key)?.items ?? [])});
+		window.many = (n, name) => Array.from({length: n}, (_, i) => photo(name + " " + i));
+		for (let i = 12; i > 0; i--) change("2020-" + String(i).padStart(2, "0") + "/", () => many(130, "old " + i));
+		window.grid = photogrid(document.getElementById("grid"), {
+			months: async () => {
+				counted++;
+				return [...buckets].sort(([a], [b]) => b.slice(0, 7).localeCompare(a.slice(0, 7)) || a.localeCompare(b)).map(([key, {version, items}]) => {
+					const [month, tape] = key.split("/");
+					return {month, tape, version, files: items.length, size_bytes: items.length * 10, gone_files: 0, previews: "none"};
+				});
+			},
+			photos: async ({month, tape, cursor, limit}) => {
+				const {version, items} = buckets.get(month + "/" + (tape === "none" ? "" : tape)) ?? {version: 0, items: []};
+				const [from, was] = cursor ? cursor.split(" ").map(Number) : [0, version];
+				if (was !== version) {
+					conflicts++;
+					throw Object.assign(new Error("changed"), {status: 409});
+				}
+				return {items: structuredClone(items.slice(from, from + limit)), next_cursor: from + limit < items.length ? from + limit + " " + version : null};
+			},
+		});
+		window.names = (title) => photosOf(title).map((one) => one.title.split(",")[0]);
+	</script>`)
+	p.gridIsReady()
+
+	// Somebody looks at July, and has selected a photo there.
+	p.run(`scrollTo(0, document.documentElement.scrollHeight * 5 / 12)`)
+	p.waitUntil("July is there", `photosOf("July 2020").length > 20`)
+	p.run(`month("July 2020").querySelector(".photogrid-more").click()`)
+	p.waitUntil("all of July is there", `photosOf("July 2020").length > 70`)
+	p.run(`photosOf("July 2020")[70].focus({preventScroll: true})`)
+	p.press(" ")
+	p.waitUntil("it is selected", `count() === "1 selected"`)
+	where := `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(Math.round(document.activeElement.getBoundingClientRect().top)))))`
+	name, top := value[string](p, `document.activeElement.title`), value[int](p, where)
+	counted := value[int](p, `counted`)
+	p.run(`change("2020-12/", (items) => [...many(400, "new"), ...items]);
+		change("2021-01/", () => many(3, "newest"));
+		change("2020-07/", (items) => [...many(45, "found"), ...items]);
+		grid.refresh(); grid.refresh(); grid.refresh()`)
+	p.waitUntil("July has the new photos", `month("July 2020").textContent.includes("175 files") && names("July 2020").includes("found 44")`)
+	if got := value[string](p, `document.activeElement.title`); got != name || value[string](p, `document.activeElement.ariaSelected`) != "true" {
+		t.Errorf("the focus was on %q, and is on %q", name, got)
+	}
+	if got := value[int](p, where); got < top-1 || got > top+1 {
+		t.Errorf("the photo with the focus was at %d px, and is at %d px", top, got)
+	}
+	if got := value[int](p, `counted`); got != counted+1 {
+		t.Errorf("after three events at once, the grid has counted %d times", got-counted)
+	}
+	p.run(`scrollTo(0, 0)`)
+	p.waitUntil("the new month is above", `names("January 2021").join() === "newest 0,newest 1,newest 2"`)
+
+	// Nothing moves as long as somebody scrolls.
+	p.run(`window.stopped = true; window.before = counted;
+		window.scrollFor = (ms) => { for (let i = 0; i < ms; i += 500) { dispatchEvent(new Event("scroll")); pass(500); } };
+		change("2021-01/", (items) => items.slice(1)); grid.refresh(); scrollFor(20000)`)
+	if value[int](p, `counted - before`) != 0 || value[int](p, `photosOf("January 2021").length`) != 3 {
+		t.Error("the grid changes while somebody scrolls")
+	}
+	p.run(`scrollFor(20000)`)
+	if value[int](p, `counted - before`) != 1 {
+		t.Error("somebody who never stops scrolling sees old photos for ever")
+	}
+	p.run(`stopped = false`)
+	p.waitUntil("the grid has changed afterwards", `names("January 2021").join() === "newest 1,newest 2"`)
+
+	// A month changes between two of its pages.
+	p.run(`change("2020-12/", (items) => items.slice(400, 520)); grid.refresh()`)
+	p.waitUntil("December is small again", `month("December 2020").textContent.includes("120 files") && names("December 2020").includes("old 12 0")`)
+	p.run(`window.conflicts = 0; change("2020-12/", (items) => [items.at(-1), ...items.slice(0, -1)]); month("December 2020").querySelector(".photogrid-more").click()`)
+	p.waitUntil("all of December is there", `photosOf("December 2020").length === 120`)
+	if got, want := value[string](p, `names("December 2020").join()`), value[string](p, `buckets.get("2020-12/").items.map((one) => one.file.path.slice(1)).join()`); got != want || value[int](p, `conflicts`) == 0 {
+		t.Errorf("after a change, December has %s", got)
+	}
+
+	// A job writes half of July. The selected photo is now on a tape.
+	p.run(`const all = buckets.get("2020-07/").items; change("2020-07/", () => all.slice(0, 20)); change("2020-07/T007", () => all.slice(20)); grid.refresh()`)
+	p.waitUntil("the selection names the tape", `count() === "1 selected" && document.querySelector("[data-photogrid-facts]").textContent.includes("T007")`)
+
+	p.run(`buckets.clear(); grid.refresh()`)
+	p.waitUntil("nothing is left", `!document.querySelector(".photogrid-month") && document.querySelector(".photogrid-message").textContent !== ""`)
+	p.run(`change("2020-01/", () => many(2, "back")); grid.refresh()`)
+	p.waitUntil("something is there again", `names("January 2020").join() === "back 0,back 1" && document.querySelector(".photogrid-message").textContent === ""`)
+}
+
+// A page without photos has no grid, so it is loaded again when the first ones come.
+func TestThePageWaitsForPhotos(t *testing.T) {
+	t.Parallel()
+	pages := demo.New(slog.New(slog.DiscardHandler), false)
+	p := openSized(t, serve(t, behindGate(t, pages))+demo.URL(fixture.Everyday, routes.Photos("photos")), 1440, 800)
+	p.gridIsReady()
+	p.run(`document.querySelector("#photos-grid").remove(); document.querySelector("script[src*=photogrid]").remove()`)
+	p.swap(`<hx-partial hx-target="#photos-changed" hx-swap="outerMorph"><div id="photos-changed" hidden></div></hx-partial>`)
+	p.gridIsReady()
 }

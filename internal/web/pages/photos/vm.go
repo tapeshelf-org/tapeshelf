@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -25,13 +27,13 @@ type data struct {
 	months     []app.PhotoMonth // the newest first
 	tapes      []library.Tape
 	places     []library.Place
-	catalog    app.CatalogStatus
+	previews   app.PreviewsStatus
 }
 
 // PageVM is the frame around the grid.
 type PageVM struct {
-	Shell   layout.ShellVM
-	Changed templ.Component
+	Shell             layout.ShellVM
+	Changed, Progress templ.Component
 
 	Name, Intro string
 	SettingsURL string
@@ -115,10 +117,10 @@ func newPage(d data, q url.Values, now time.Time) PageVM {
 	for _, p := range d.places {
 		places[p.ID] = p.Name
 	}
-	files, waiting := int64(0), false
+	files, bytes, gone, waiting := int64(0), int64(0), int64(0), false
 	var tapes []string
 	for _, m := range d.months {
-		files += m.Files
+		files, bytes, gone = files+m.Files, bytes+m.Bytes, gone+m.Gone
 		if m.Tape == "" {
 			waiting = true
 		} else if !slices.Contains(tapes, m.Tape) {
@@ -149,9 +151,9 @@ func newPage(d data, q url.Values, now time.Time) PageVM {
 	choose(vm.Filter.Size, q.Get(fieldSize), "medium")
 
 	if !vm.Empty {
-		s := c.Statistics
-		vm.Intro = copy.PhotosIntro(format.Bytes(s.Bytes), format.CountOf(s.Files, copy.PhotosOne, copy.PhotosMany), years(d.months))
-		if gone := files - s.Files; gone > 0 {
+		// The collection can have other files, too, which are not counted here.
+		vm.Intro = copy.PhotosIntro(format.Bytes(bytes), format.CountOf(files-gone, copy.PhotosOne, copy.PhotosMany), years(d.months))
+		if gone > 0 {
 			vm.Intro += copy.PhotosGone(format.Count(gone))
 		}
 		if len(tapes) == 0 {
@@ -201,6 +203,28 @@ func waitsFor(c *collection.Collection) string {
 	return ""
 }
 
+// ProgressVM says how far the previews are. Without a text there is nothing to say.
+type ProgressVM struct {
+	Text, After string
+	Job         ui.Link // between them, if one holds the work up
+	Percent     int     // -1 without a bar
+}
+
+func newProgress(s *preview.Status) ProgressVM {
+	if s == nil || s.Done >= s.Files {
+		return ProgressVM{Percent: -1}
+	}
+	missing := format.Count(s.Files - s.Done)
+	switch {
+	case s.WaitsForJob != 0:
+		id := strconv.FormatInt(s.WaitsForJob, 10)
+		return ProgressVM{missing + copy.PhotosProgressWaits, copy.PhotosProgressAfter, ui.Link{Label: copy.PhotosProgressJob(id), Href: routes.Job(s.WaitsForJob)}, -1}
+	case s.State == preview.Making:
+		return ProgressVM{Text: copy.PhotosProgressMaking(format.Count(s.Done), format.Count(s.Files)), Percent: format.Percent(s.Done, s.Files)}
+	}
+	return ProgressVM{Text: missing + copy.PhotosProgressRetry, Percent: -1}
+}
+
 func newPreviews(d data) PreviewsVM {
 	vm := PreviewsVM{GPS: copy.PhotosPreviewsGPSOff, Here: copy.PhotosPreviewsNone}
 	if set := d.collection.Settings.Photos; set != nil {
@@ -209,7 +233,7 @@ func newPreviews(d data) PreviewsVM {
 			vm.GPS = copy.PhotosPreviewsGPSOn
 		}
 	}
-	for _, p := range d.catalog.Previews {
+	for _, p := range d.previews.Usage {
 		if p.Collection == d.collection.ID && p.Bytes > 0 {
 			here := slices.DeleteFunc(slices.Clone(d.months), func(m app.PhotoMonth) bool { return m.Previews != app.PreviewLocal })
 			vm.Here = copy.PhotosPreviewsUse(format.Bytes(p.Bytes), years(here))

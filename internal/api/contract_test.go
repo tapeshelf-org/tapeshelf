@@ -481,7 +481,9 @@ func (c *contract) problems(a *API) []string {
 		if has("query dry_run") != (rt.dryRun != nil) {
 			report("%s: a route with dryRun, and no other, has the parameter DryRun", rt.on)
 		}
-		if has("query limit") != has("query cursor") {
+		// The months of photos come in pages only because one request does not count everything.
+		// Each page can have every month, so a limit would mean nothing.
+		if has("query limit") != has("query cursor") && rt.on != "GET /api/v1/collections/{id}/photos/months" {
 			report("%s: a list in pages has both parameters, Limit and Cursor", rt.on)
 		}
 

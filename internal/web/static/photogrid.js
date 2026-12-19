@@ -11,10 +11,10 @@
 //
 //   <div data-photogrid data-months="…" data-photos="…">
 //
-// starts by itself and loads JSON from these two addresses: a list of MonthBucket and
-// pages of Photo, as in "Photos and previews" in docs/api.md. They get ?tape= and ?q=, and
-// the second one also ?month=, ?cursor= and ?limit=. The address of a picture may be
-// relative to the page with its photo.
+// starts by itself and loads JSON from these two addresses: pages of MonthBucket and of
+// Photo, as in "Photos and previews" in docs/api.md. They get ?tape=, ?q= and ?cursor=, and
+// the second one also ?month= and ?limit=. The address of a picture may be relative to the
+// page with its photo.
 //
 //   <div data-photogrid>
 //     <script type="application/json">{"photos": […], …}</script>
@@ -26,7 +26,10 @@
 //   photogrid(element, {months: async (filter) => […], photos: async (request) => ({items, next_cursor})})
 //
 // is for anything else. filter has tape and q, request also month, cursor, limit and
-// signal. The answer of photogrid is an object with refresh().
+// signal. An error with the status 409 means that the photos of the month have changed
+// since the first page. The answer of photogrid is an object with refresh(), which loads
+// what has changed. It does so a moment later while somebody scrolls, and not all the time,
+// so it can be called after every event.
 //
 // The JSON in the page can also have these, in each of the three cases:
 //   tapes   [{id, name, place}], for the names in the headings and in the filter
@@ -39,9 +42,9 @@
 // place [data-photogrid-selection] for what is selected, and a button in
 // [data-photogrid-load="T003"], which the button in the grid presses.
 //
-// Of a Photo it reads file.id, file.path, file.size_bytes, file.modified_at,
+// Of a Photo it reads day, file.id, file.path, file.size_bytes, file.modified_at,
 // file.nas_status, file.meta.taken_at, file.meta.duration_seconds, preview.url and
-// preview.available. Only the first two must be there.
+// preview.available. Only file.id and file.path must be there.
 "use strict";
 (() => {
 	const TEXTS = {
@@ -71,6 +74,7 @@
 		folders: "{n} folders",
 		at: "at {place}",
 		nas_note: "{n} of them are on no tape yet. They are on the NAS, so there is nothing to restore.",
+		nas_note_one: "1 of them is on no tape yet. It is on the NAS, so there is nothing to restore.",
 		restore_one: "Restore 1 file",
 		restore: "Restore {n} files",
 		announce: "{n} selected, {size}, on {tapes}.",
@@ -92,6 +96,10 @@
 	const FIRST_PAGE = 60; // enough for them in each size of the grid
 	const PAGE = 500;
 	const REQUESTS = 4; // at the same time
+
+	// Milliseconds between two refreshes, after the last movement before one, and the longest
+	// that movement can hold one back.
+	const REFRESH = 5000, STILL = 1000, LATEST = 30000;
 
 	const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, name) => values[name] ?? "");
 	const count = new Intl.NumberFormat("en-US");
@@ -133,11 +141,31 @@
 				if (value) url.searchParams.set(name, value);
 			}
 			const answer = await fetch(url, { signal, headers: { Accept: "application/json" } });
-			if (!answer.ok) throw new Error(url.pathname + ": status " + answer.status);
+			if (!answer.ok) throw Object.assign(new Error(url.pathname + ": status " + answer.status), { status: answer.status });
 			return [await answer.json(), answer.url];
 		};
 		return {
-			months: async ({ tape, q, signal }) => (await ask(months, { tape, q }, signal))[0],
+			// With a text, the server counts a part of the files for each page.
+			months: async ({ tape, q, signal }) => {
+				const sums = new Map();
+				let cursor = null;
+				do {
+					const [page] = await ask(months, { tape, q, cursor }, signal);
+					for (const bucket of page.items) {
+						const key = keyOf(bucket.month, bucket.tape), sum = sums.get(key);
+						if (!sum) {
+							sums.set(key, bucket);
+							continue;
+						}
+						sum.files += bucket.files;
+						sum.size_bytes += bucket.size_bytes;
+						if (sum.previews === "none" || bucket.previews === "local") sum.previews = bucket.previews;
+					}
+					cursor = page.next_cursor;
+				} while (cursor);
+				const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+				return [...sums.values()].sort((a, b) => order(b.month, a.month) || order(a.tape, b.tape));
+			},
 			photos: async ({ month, tape, q, cursor, limit, signal }) => {
 				const [page, base] = await ask(photos, { month, tape, q, cursor, limit }, signal);
 				for (const { preview } of page.items) {
@@ -192,13 +220,14 @@
 		let view = viewOfForm();
 		let buckets = []; // of the months, the newest first
 		let sections = []; // what is shown: a month, or several whose previews are only on tape
-		let loaded = new Map(); // what there is of each bucket: {items, next, busy, failed}
+		let loaded = new Map(); // what there is of each bucket: {items, next, busy, failed, stale}
 		let opened = new Set(); // the buckets of which all photos are shown
 		let unfolded = new Set(); // those that are not put together with others any more
 		const chosen = new Map(); // the selected photos by their id: {key, tape, path, size}
 		let cursor = null; // the photo for the keyboard: {key, index}
 		let columns = 1, side = 1, head = HEAD, note = NOTE, width = 0;
 		let requests = 0, counting = false, stop = new AbortController();
+		let moved = -STILL; // when somebody scrolled or did something the last time
 
 		// What is shown, and where.
 
@@ -263,6 +292,7 @@
 			}
 			return low;
 		}
+		const bucketOf = (key) => buckets.find((b) => keyOf(b.month, b.tape) === key);
 		const sectionOf = (key) => sections.find((s) => s.key === key);
 
 		// draw brings the document up to date with the window. It leaves every element where it
@@ -371,7 +401,7 @@
 			let selected = 0;
 			for (const one of chosen.values()) if (keys.has(one.key)) selected++;
 			if (selected) text = fill(texts.in_month, { files: text, n: count.format(selected) });
-			if (s.buckets[0].previews === "none") text += " · " + texts.no_previews;
+			if (s.buckets[0].previews === "none" && !loaded.get(s.key)?.items.some((one) => one.preview?.url)) text += " · " + texts.no_previews;
 			if (!s.tape && texts.waits) text += " · " + texts.waits;
 			set(files, text);
 			more.hidden = !s.more;
@@ -459,10 +489,11 @@
 		}
 
 		const nameOf = (photo) => photo.file.path.slice(photo.file.path.lastIndexOf("/") + 1);
-		function labelOf({ file }) {
-			const taken = file.meta?.taken_at ?? file.modified_at;
+		function labelOf({ file, day }) {
+			// The day on a clock where it was taken, so no time zone matters.
+			const taken = (day ?? file.meta?.taken_at ?? file.modified_at)?.slice(0, 10);
 			const parts = [nameOf({ file })];
-			if (taken) parts.push(dayName.format(new Date(taken)));
+			if (taken) parts.push(dayName.format(new Date(taken + "T00:00:00Z")));
 			if (file.meta?.duration_seconds) parts.push(texts.video + " " + length(file.meta.duration_seconds));
 			if (file.nas_status === "deleted") parts.push(texts.gone);
 			return parts.join(", ");
@@ -494,9 +525,8 @@
 
 		// What is loaded.
 
-		// loadMonths returns whether there is a new list. With keep, an old one is better than
-		// none.
-		async function loadMonths(keep) {
+		// loadMonths returns whether there is a new list.
+		async function loadMonths() {
 			stop.abort();
 			const mine = (stop = new AbortController());
 			requests = 0;
@@ -512,7 +542,6 @@
 				if (mine.signal.aborted) return false;
 				counting = false;
 				root.ariaBusy = null;
-				if (keep && buckets.length) return false;
 				buckets = [];
 				loaded = new Map();
 				build();
@@ -532,7 +561,7 @@
 			if (!again) return;
 			const button = create("button", "btn", texts.again);
 			button.type = "button";
-			button.addEventListener("click", () => reload());
+			button.addEventListener("click", reload);
 			message.append(button);
 		}
 
@@ -546,56 +575,127 @@
 				if (requests >= REQUESTS) return;
 				if (s.folded) continue;
 				let state = loaded.get(s.key);
-				if (!state) loaded.set(s.key, (state = { items: [], next: undefined, busy: false, failed: false, counted: signature(s.buckets[0]) }));
+				if (!state) loaded.set(s.key, (state = { items: [], next: undefined, busy: false, failed: false, stale: false, counted: signature(s.buckets[0]) }));
 				const needed = Math.min(s.shown, Math.ceil((inWindow + innerHeight * 1.5 - s.top - s.begin) / (side + GAP) + 1) * columns);
-				if (state.busy || state.failed || state.next === null || state.items.length >= needed) continue;
-				loadPhotos(s, state);
+				if (state.busy || state.failed) continue;
+				if (state.stale) renew(s, state);
+				else if (state.next !== null && state.items.length < needed) loadPhotos(s, state);
 			}
 		}
 
 		async function loadPhotos(s, state) {
-			const signal = stop.signal;
-			const { month, tape } = s.buckets[0];
-			state.busy = true;
-			requests++;
-			try {
-				const answer = await loader.photos({
-					month, tape: tape || "none", q: view.q, cursor: state.next, signal, limit: opened.has(s.key) ? PAGE : FIRST_PAGE,
-				});
+			await work(state, async (signal) => {
+				const answer = await ask(s, signal, state.next, opened.has(s.key) ? PAGE : FIRST_PAGE);
 				if (signal.aborted) return;
 				state.items.push(...answer.items);
 				state.next = answer.next_cursor || null;
-			} catch (e) {
-				if (signal.aborted) return;
-				state.failed = true;
-			}
-			state.busy = false;
-			requests--;
-			// The catalog may have changed since the months were counted.
-			const bucket = s.buckets[0];
-			if (state.next === null && bucket.files !== state.items.length) {
-				bucket.files = state.items.length;
-				again(() => (buckets = buckets.filter((b) => b.files > 0)));
-			}
+			});
+			fit(s, state);
 			drawSoon();
 		}
 
-		// again computes everything anew and keeps in place what is at the top of the window.
+		const ask = ({ buckets: [{ month, tape }] }, signal, cursor, limit) => loader.photos({ month, tape: tape || "none", q: view.q, cursor, signal, limit });
+
+		// renew loads what there is of a month again. The old photos stay until then, so nothing
+		// flickers, and what somebody looks at keeps its place.
+		async function renew(s, state) {
+			const items = [], counted = signature(s.buckets[0]);
+			let next, done = false;
+			await work(state, async (signal) => {
+				do {
+					const answer = await ask(s, signal, next, Math.min(PAGE, Math.max(FIRST_PAGE, state.items.length - items.length)));
+					if (signal.aborted) return;
+					items.push(...answer.items);
+					next = answer.next_cursor || null;
+				} while (next && items.length < state.items.length);
+				done = true;
+			});
+			if (!done) return drawSoon();
+			const before = new Map(state.items.map((one) => [one.file.id, one]));
+			again(() => {
+				state.items = items.map((one) => {
+					const old = before.get(one.file.id);
+					return old && JSON.stringify(old) === JSON.stringify(one) ? old : one;
+				});
+				const now = bucketOf(s.key);
+				Object.assign(state, { next, counted, stale: !now || counted !== signature(now) });
+				keepChosen(s.buckets[0], items);
+			});
+			fit(s, state);
+		}
+
+		// work runs requests for a month. If its photos have changed since the first page, it is
+		// loaded from the beginning.
+		async function work(state, requestsOf) {
+			const signal = stop.signal;
+			state.busy = true;
+			requests++;
+			try {
+				await requestsOf(signal);
+			} catch (e) {
+				if (signal.aborted) return;
+				if (e.status === 409) {
+					state.stale = true;
+					refresh();
+				} else {
+					state.failed = !state.stale; // better old photos than none
+					state.stale = false;
+				}
+			}
+			if (signal.aborted) return;
+			state.busy = false;
+			requests--;
+		}
+
+		// fit corrects the number of photos, if the catalog has changed since they were counted.
+		function fit(s, state) {
+			const bucket = bucketOf(s.key);
+			if (!bucket || state.next !== null || state.stale || bucket.files === state.items.length || loaded.get(s.key) !== state) return;
+			bucket.files = state.items.length;
+			state.counted = signature(bucket);
+			again(() => (buckets = buckets.filter((b) => b.files > 0)));
+		}
+
+		// again computes everything anew. The photo with the focus stays where it is in the window,
+		// or else what is at the top of the window.
 		function again(change) {
 			const y = -topOfCanvas();
 			const s = y > 0 && sections.length ? sections[sectionAt(y + SPACE)] : null;
 			const row = s && y > s.top + s.begin ? Math.floor((y - s.top - s.begin) / (side + GAP)) : -1;
 			const month = s?.buckets[0].month, index = row * columns, before = side + GAP;
 			const rest = s ? y - s.top - (row < 0 ? 0 : s.begin + row * before) : 0;
+			const top = row < 0 ? undefined : loaded.get(s.key)?.items[index]?.file.id;
+			const focused = canvas.contains(document.activeElement) ? document.activeElement.photo?.file.id : undefined;
+			const focusedKey = cursor?.key;
+			const focusedTop = focused === undefined ? -1 : document.activeElement.getBoundingClientRect().top;
 			change?.();
 			build();
 			place();
+			const holder = focused === undefined ? undefined : sectionOf(focusedKey);
+			const at = indexOf(focusedKey, focused);
+			const there = at >= 0 && at < (holder?.shown ?? 0);
 			const now = s && (sectionOf(s.key) ?? sections[indexOfMonth(month)]);
-			if (now) {
-				const same = row >= 0 && now.key === s.key ? Math.min(Math.floor(index / columns), now.rows - 1) : -1;
-				scrollTo(now.top + (same < 0 ? Math.min(rest, now.height) : now.begin + (same + rest / before) * (side + GAP)));
+			let to;
+			if (there && y > 0 && focusedTop >= 0 && focusedTop < innerHeight) {
+				to = holder.top + holder.begin + Math.floor(at / columns) * (side + GAP) - focusedTop;
+			} else if (now) {
+				const found = now.key === s.key ? indexOf(s.key, top) : -1;
+				const same = row >= 0 && now.key === s.key ? Math.min(Math.floor((found < 0 ? index : found) / columns), now.rows - 1) : -1;
+				to = now.top + (same < 0 ? Math.min(rest, now.height) : now.begin + (same + rest / before) * (side + GAP));
+			}
+			if (to !== undefined && Math.abs(to + topOfCanvas()) >= 1) scrollTo(to); // it would stop a finger that scrolls
+			if (there && at !== cursor.index) {
+				cursor = { key: focusedKey, index: at };
+				draw();
+				tileAt(focusedKey, at)?.focus({ preventScroll: true });
 			}
 			draw();
+		}
+		// indexOf returns where a photo is in its month, or -1.
+		const indexOf = (key, id) => (id === undefined ? -1 : (loaded.get(key)?.items.findIndex((one) => one.file.id === id) ?? -1));
+		function tileAt(key, index) {
+			const month = [...canvas.children].find((one) => one.photogridName === key);
+			return [...(month?.parts.pictures.children ?? [])].find((one) => one.photogridIndex === index);
 		}
 		function show() {
 			place();
@@ -694,8 +794,7 @@
 			if (y < top) scrollTo(y);
 			else if (end > top + innerHeight - covered) scrollTo(end - innerHeight + covered);
 			draw();
-			const month = [...canvas.children].find((one) => one.photogridName === key);
-			[...(month?.parts.pictures.children ?? [])].find((one) => one.photogridIndex === index)?.focus({ preventScroll: true });
+			tileAt(key, index)?.focus({ preventScroll: true });
 		}
 
 		// tabStop is the one photo that the key Tab reaches: the last one that had the focus, or
@@ -753,7 +852,7 @@
 			const rest = part("rest");
 			if (rest) {
 				const none = n - onTape.length;
-				set(rest, none ? fill(texts.nas_note, { n: count.format(none) }) : "");
+				set(rest, none === 1 ? texts.nas_note_one : none ? fill(texts.nas_note, { n: count.format(none) }) : "");
 				rest.hidden = none === 0;
 			}
 			const restore = part("restore");
@@ -800,6 +899,8 @@
 				const label = s.folded ? titleOf(s) : s.buckets[0].month.slice(0, 4) || texts.undated;
 				if (!options.has(label)) options.set(label, new Option(label, s.buckets[0].month));
 			}
+			const there = [...fields.at.options].map((one) => one.label + one.value).join();
+			if (there === [...options.values()].map((one) => one.label + one.value).join()) return; // the list may be open
 			fields.at.replaceChildren(...options.values());
 			fields.at.disabled = options.size === 0;
 		}
@@ -830,27 +931,100 @@
 			} catch { /* a browser may not allow it for a file */ }
 		}
 
-		async function reload(keep) {
-			if (!(await loadMonths(keep))) return;
-			if (keep) {
-				again(() => {
-					// What has changed is loaded again.
-					const now = new Map(buckets.map((b) => [keyOf(b.month, b.tape), b]));
-					for (const [key, state] of loaded) {
-						const b = now.get(key);
-						if (!b || state.failed || state.counted !== signature(b)) loaded.delete(key);
-					}
-				});
-			} else {
-				loaded = new Map();
-				for (const child of [...canvas.children]) remove(child);
-				build();
-				show();
-			}
+		async function reload() {
+			if (!(await loadMonths())) return;
+			loaded = new Map();
+			for (const child of [...canvas.children]) remove(child);
+			build();
+			show();
 			years();
 			follow(-topOfCanvas());
 		}
-		const signature = (b) => [b.files, b.size_bytes, b.previews].join();
+
+		// Everything that says that the photos of a month or their order have changed.
+		const signature = (b) => [b.files, b.size_bytes, b.previews, b.version].join();
+
+		let planned = 0, refreshed = -REFRESH, asked = 0, refreshing = false;
+		// refresh looks for changes soon.
+		function refresh() {
+			if (planned) return;
+			asked = performance.now();
+			plan();
+		}
+		function plan() {
+			const now = performance.now();
+			const at = Math.max(now, refreshed + REFRESH, Math.min(moved + STILL, asked + LATEST));
+			planned = setTimeout(async () => {
+				if (refreshing || counting || (performance.now() < moved + STILL && performance.now() < asked + LATEST)) return plan();
+				planned = 0;
+				refreshed = performance.now();
+				refreshing = true;
+				await look().finally(() => (refreshing = false));
+			}, at - now);
+		}
+
+		// look counts the photos again, and loads the months again that have changed. If that
+		// does not work, the old list is better than none.
+		async function look() {
+			const signal = stop.signal;
+			let answer;
+			try {
+				answer = await loader.months({ tape: view.tape, q: view.q, signal });
+			} catch {
+				return;
+			}
+			if (signal.aborted) return;
+			const before = new Map(buckets.map((b) => [keyOf(b.month, b.tape), signature(b)]));
+			const now = new Map(answer.filter((b) => b.files > 0).map((b) => [keyOf(b.month, b.tape), b]));
+			for (const [key, state] of loaded) {
+				const b = now.get(key);
+				if (!b) loaded.delete(key);
+				// A preview that was missing can be there now.
+				else if (state.failed || state.counted !== signature(b) || state.items.some((one) => one.preview?.available === "none")) state.stale = true;
+				state.failed = false;
+			}
+			const changed = new Set([...before.keys()].filter((key) => !now.has(key) || signature(now.get(key)) !== before.get(key)));
+			if (changed.size || now.size !== before.size) {
+				again(() => (buckets = [...now.values()]));
+				tell(buckets.length ? "" : texts.nothing);
+				years();
+				follow(-topOfCanvas());
+				findChosen(changed, signal);
+			} else {
+				draw();
+			}
+		}
+
+		// keepChosen brings the selection up to date with photos of a bucket.
+		function keepChosen({ month, tape }, items) {
+			let changed = false;
+			for (const { file } of items) {
+				const one = chosen.get(file.id);
+				if (!one || (one.key === keyOf(month, tape) && one.path === file.path && one.size === (file.size_bytes ?? 0))) continue;
+				chosen.set(file.id, { key: keyOf(month, tape), tape, path: file.path, size: file.size_bytes ?? 0 });
+				changed = true;
+			}
+			if (changed) drawSelection();
+		}
+
+		// findChosen looks for the selected photos of some buckets in all buckets of the same
+		// months, because a job has perhaps written them to a tape.
+		async function findChosen(keys, signal) {
+			const missing = new Set([...chosen].filter(([, one]) => keys.has(one.key)).map(([id]) => id));
+			const months = new Set([...missing].map((id) => chosen.get(id).key.split("/")[0]));
+			try {
+				for (const bucket of buckets.filter((b) => months.has(b.month))) {
+					for (let cursor; missing.size && cursor !== null; ) {
+						const answer = await ask({ buckets: [bucket] }, signal, cursor, PAGE);
+						if (signal.aborted) return;
+						keepChosen(bucket, answer.items);
+						for (const { file } of answer.items) missing.delete(file.id);
+						cursor = answer.next_cursor || null;
+					}
+				}
+			} catch { /* the next change tries it again */ }
+			drawSoon();
+		}
 
 		let typing = 0;
 		function changeView() {
@@ -879,13 +1053,27 @@
 			changeView();
 		});
 
-		addEventListener("scroll", drawSoon, { passive: true });
+		const stir = () => (moved = performance.now());
+		addEventListener("scroll", () => {
+			stir();
+			drawSoon();
+		}, { passive: true });
+		for (const what of ["pointerdown", "pointermove", "keydown"]) root.addEventListener(what, stir, { passive: true });
 		addEventListener("resize", drawSoon);
 		new ResizeObserver(() => {
 			if (canvas.clientWidth !== width && canvas.clientWidth > 0) again();
 		}).observe(canvas);
 
-		const refresh = () => reload(true);
+		// Something above the grid comes or goes, such as how far the previews are. That does not
+		// move what somebody looks at.
+		const height = () => scrollY + root.getBoundingClientRect().top;
+		let above = height();
+		new ResizeObserver(() => {
+			const before = above;
+			above = height();
+			if (Math.abs(above - before) >= 1 && (before < scrollY || root.contains(document.activeElement))) window.scrollBy(0, above - before);
+		}).observe(document.body);
+
 		root.addEventListener("photogrid:refresh", refresh);
 
 		drawSelection();

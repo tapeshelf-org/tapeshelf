@@ -15,9 +15,10 @@ func PhotosMonths(id string) string { return Photos(id) + "/months" }
 
 func PhotosFiles(id string) string { return Photos(id) + "/files" }
 
-// Preview is the picture of a file, with a length of its longer side.
-func Preview(file int64, pixels int) string {
-	return "/previews/" + strconv.FormatInt(file, 10) + "?" + url.Values{"px": {strconv.Itoa(pixels)}}.Encode()
+// Preview is the picture of a file, with a length of its longer side. tag is another one
+// for another picture, so that a browser can keep each address for ever.
+func Preview(file int64, pixels int, tag string) string {
+	return "/previews/" + strconv.FormatInt(file, 10) + "?" + url.Values{"px": {strconv.Itoa(pixels)}, "v": {tag}}.Encode()
 }
 
 // CollectionPreviews is deleted to delete the previews in tapeshelf.

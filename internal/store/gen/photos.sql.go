@@ -10,6 +10,55 @@ import (
 	"strings"
 )
 
+const addPhoto = `-- name: AddPhoto :exec
+INSERT INTO photos (file_id, collection_id, month, tape_id, taken, size, content_id, gone) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type AddPhotoParams struct {
+	FileID       int64
+	CollectionID int64
+	Month        int64
+	TapeID       int64
+	Taken        int64
+	Size         int64
+	ContentID    *int64
+	Gone         int64
+}
+
+func (q *Queries) AddPhoto(ctx context.Context, arg AddPhotoParams) error {
+	_, err := q.db.ExecContext(ctx, addPhoto,
+		arg.FileID,
+		arg.CollectionID,
+		arg.Month,
+		arg.TapeID,
+		arg.Taken,
+		arg.Size,
+		arg.ContentID,
+		arg.Gone,
+	)
+	return err
+}
+
+const anyPhotoChange = `-- name: AnyPhotoChange :one
+SELECT EXISTS (SELECT 1 FROM photo_changes)
+`
+
+func (q *Queries) AnyPhotoChange(ctx context.Context) (bool, error) {
+	row := q.db.QueryRowContext(ctx, anyPhotoChange)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const deletePhoto = `-- name: DeletePhoto :exec
+DELETE FROM photos WHERE file_id = ?
+`
+
+func (q *Queries) DeletePhoto(ctx context.Context, fileID int64) error {
+	_, err := q.db.ExecContext(ctx, deletePhoto, fileID)
+	return err
+}
+
 const deletePhotoDetails = `-- name: DeletePhotoDetails :exec
 DELETE FROM photo_details WHERE (SELECT c.collection_id FROM contents c WHERE c.id = content_id) = ?1
 `
@@ -28,6 +77,35 @@ WHERE with_gps = 1 AND (SELECT c.collection_id FROM contents c WHERE c.id = cont
 func (q *Queries) DeletePhotoPositions(ctx context.Context, collection int64) error {
 	_, err := q.db.ExecContext(ctx, deletePhotoPositions, collection)
 	return err
+}
+
+const forgetPhotoChanges = `-- name: ForgetPhotoChanges :exec
+DELETE FROM photo_changes
+`
+
+func (q *Queries) ForgetPhotoChanges(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetPhotoChanges)
+	return err
+}
+
+const getPhotoContent = `-- name: GetPhotoContent :one
+SELECT d.collection_id, f.name, coalesce(p.content_id, f.content_id) AS content_id
+FROM files f JOIN dirs d ON d.id = f.dir_id LEFT JOIN photos p ON p.file_id = f.id WHERE f.id = ?
+`
+
+type GetPhotoContentRow struct {
+	CollectionID int64
+	Name         string
+	ContentID    *int64
+}
+
+// The content whose picture stands for a file: that of the version that the page Photos
+// shows, or the current one.
+func (q *Queries) GetPhotoContent(ctx context.Context, id int64) (GetPhotoContentRow, error) {
+	row := q.db.QueryRowContext(ctx, getPhotoContent, id)
+	var i GetPhotoContentRow
+	err := row.Scan(&i.CollectionID, &i.Name, &i.ContentID)
+	return i, err
 }
 
 const listContentOwners = `-- name: ListContentOwners :many
@@ -60,6 +138,160 @@ func (q *Queries) ListContentOwners(ctx context.Context, hashes [][]byte) ([]Lis
 	for rows.Next() {
 		var i ListContentOwnersRow
 		if err := rows.Scan(&i.Sha256, &i.CollectionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHashes = `-- name: ListHashes :many
+SELECT id, sha256 FROM contents WHERE id IN (/*SLICE:contents*/?)
+`
+
+type ListHashesRow struct {
+	ID     int64
+	Sha256 []byte
+}
+
+func (q *Queries) ListHashes(ctx context.Context, contents []int64) ([]ListHashesRow, error) {
+	query := listHashes
+	var queryParams []interface{}
+	if len(contents) > 0 {
+		for _, v := range contents {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:contents*/?", strings.Repeat(",?", len(contents))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:contents*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHashesRow
+	for rows.Next() {
+		var i ListHashesRow
+		if err := rows.Scan(&i.ID, &i.Sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNamesWithContents = `-- name: ListNamesWithContents :many
+SELECT id, name, nas, content_id FROM files WHERE content_id IN (/*SLICE:contents*/?)
+`
+
+type ListNamesWithContentsRow struct {
+	ID        int64
+	Name      string
+	Nas       int64
+	ContentID *int64
+}
+
+// The files that have some contents now.
+func (q *Queries) ListNamesWithContents(ctx context.Context, contents []*int64) ([]ListNamesWithContentsRow, error) {
+	query := listNamesWithContents
+	var queryParams []interface{}
+	if len(contents) > 0 {
+		for _, v := range contents {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:contents*/?", strings.Repeat(",?", len(contents))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:contents*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNamesWithContentsRow
+	for rows.Next() {
+		var i ListNamesWithContentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Nas,
+			&i.ContentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPhotoChanges = `-- name: ListPhotoChanges :many
+SELECT f.id, f.name, f.nas, f.n, f.size, f.mtime, f.content_id, d.collection_id, k.kind,
+    CAST(coalesce(c.archived, 0) AS INTEGER) AS archived
+FROM photo_changes x CROSS JOIN files f ON f.id = x.file_id CROSS JOIN dirs d ON d.id = f.dir_id
+    CROSS JOIN collections k ON k.id = d.collection_id LEFT JOIN contents c ON c.id = f.content_id
+WHERE x.file_id > ?1 ORDER BY x.file_id LIMIT ?2
+`
+
+type ListPhotoChangesParams struct {
+	After int64
+	Count int64
+}
+
+type ListPhotoChangesRow struct {
+	ID           int64
+	Name         string
+	Nas          int64
+	N            int64
+	Size         int64
+	Mtime        int64
+	ContentID    *int64
+	CollectionID int64
+	Kind         string
+	Archived     int64
+}
+
+// What store.addPhotos needs of the files in photo_changes. It is in photo_changes and
+// not in files if the file was deleted.
+func (q *Queries) ListPhotoChanges(ctx context.Context, arg ListPhotoChangesParams) ([]ListPhotoChangesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPhotoChanges, arg.After, arg.Count)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPhotoChangesRow
+	for rows.Next() {
+		var i ListPhotoChangesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Nas,
+			&i.N,
+			&i.Size,
+			&i.Mtime,
+			&i.ContentID,
+			&i.CollectionID,
+			&i.Kind,
+			&i.Archived,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -159,6 +391,379 @@ func (q *Queries) ListPhotoDetails(ctx context.Context, contents []int64) ([]Pho
 			&i.Longitude,
 			&i.WithGps,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPhotoMonthSamples = `-- name: ListPhotoMonthSamples :many
+SELECT m.month, m.tape_id,
+    CAST(coalesce((SELECT p.content_id FROM photos p WHERE p.collection_id = m.collection_id AND p.month = m.month AND p.tape_id = m.tape_id
+        ORDER BY p.taken DESC LIMIT 1), 0) AS INTEGER) AS newest,
+    CAST(coalesce((SELECT p.content_id FROM photos p WHERE p.collection_id = m.collection_id AND p.month = m.month AND p.tape_id = m.tape_id
+        ORDER BY p.taken LIMIT 1), 0) AS INTEGER) AS oldest
+FROM photo_months m WHERE m.collection_id = ?
+`
+
+type ListPhotoMonthSamplesRow struct {
+	Month  int64
+	TapeID int64
+	Newest int64
+	Oldest int64
+}
+
+// The newest and the oldest photo of each month; content_id is NULL if nobody has read it.
+func (q *Queries) ListPhotoMonthSamples(ctx context.Context, collectionID int64) ([]ListPhotoMonthSamplesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPhotoMonthSamples, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPhotoMonthSamplesRow
+	for rows.Next() {
+		var i ListPhotoMonthSamplesRow
+		if err := rows.Scan(
+			&i.Month,
+			&i.TapeID,
+			&i.Newest,
+			&i.Oldest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPhotoMonths = `-- name: ListPhotoMonths :many
+SELECT collection_id, month, tape_id, files, bytes, gone_files, version FROM photo_months WHERE collection_id = ?
+`
+
+func (q *Queries) ListPhotoMonths(ctx context.Context, collectionID int64) ([]PhotoMonth, error) {
+	rows, err := q.db.QueryContext(ctx, listPhotoMonths, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PhotoMonth
+	for rows.Next() {
+		var i PhotoMonth
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.Month,
+			&i.TapeID,
+			&i.Files,
+			&i.Bytes,
+			&i.GoneFiles,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPhotoRows = `-- name: ListPhotoRows :many
+SELECT file_id, collection_id, month, tape_id, taken, size, content_id, gone FROM photos WHERE file_id IN (/*SLICE:files*/?)
+`
+
+func (q *Queries) ListPhotoRows(ctx context.Context, files []int64) ([]Photo, error) {
+	query := listPhotoRows
+	var queryParams []interface{}
+	if len(files) > 0 {
+		for _, v := range files {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:files*/?", strings.Repeat(",?", len(files))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:files*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Photo
+	for rows.Next() {
+		var i Photo
+		if err := rows.Scan(
+			&i.FileID,
+			&i.CollectionID,
+			&i.Month,
+			&i.TapeID,
+			&i.Taken,
+			&i.Size,
+			&i.ContentID,
+			&i.Gone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPhotosByFile = `-- name: ListPhotosByFile :many
+SELECT p.collection_id, p.month, p.tape_id, p.size, p.gone, p.content_id, f.name, f.dir_id FROM files f CROSS JOIN photos p ON p.file_id = f.id
+WHERE f.id BETWEEN ?1 AND ?2
+`
+
+type ListPhotosByFileParams struct {
+	First int64
+	Last  int64
+}
+
+type ListPhotosByFileRow struct {
+	CollectionID int64
+	Month        int64
+	TapeID       int64
+	Size         int64
+	Gone         int64
+	ContentID    *int64
+	Name         string
+	DirID        int64
+}
+
+func (q *Queries) ListPhotosByFile(ctx context.Context, arg ListPhotosByFileParams) ([]ListPhotosByFileRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPhotosByFile, arg.First, arg.Last)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPhotosByFileRow
+	for rows.Next() {
+		var i ListPhotosByFileRow
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.Month,
+			&i.TapeID,
+			&i.Size,
+			&i.Gone,
+			&i.ContentID,
+			&i.Name,
+			&i.DirID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPhotosOfMonth = `-- name: ListPhotosOfMonth :many
+SELECT p.file_id, p.collection_id, p.month, p.tape_id, p.taken, p.size, p.content_id, p.gone, f.name, f.dir_id FROM photos p CROSS JOIN files f ON f.id = p.file_id
+WHERE p.collection_id = ?1 AND p.month = ?2 AND p.tape_id = ?3 AND (p.taken, p.file_id) < (?4, ?5)
+ORDER BY p.taken DESC, p.file_id DESC LIMIT ?6
+`
+
+type ListPhotosOfMonthParams struct {
+	Collection int64
+	Month      int64
+	Tape       int64
+	Taken      int64
+	File       int64
+	Count      int64
+}
+
+type ListPhotosOfMonthRow struct {
+	Photo Photo
+	Name  string
+	DirID int64
+}
+
+// Goes on after a photo, from the newest to the oldest.
+func (q *Queries) ListPhotosOfMonth(ctx context.Context, arg ListPhotosOfMonthParams) ([]ListPhotosOfMonthRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPhotosOfMonth,
+		arg.Collection,
+		arg.Month,
+		arg.Tape,
+		arg.Taken,
+		arg.File,
+		arg.Count,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPhotosOfMonthRow
+	for rows.Next() {
+		var i ListPhotosOfMonthRow
+		if err := rows.Scan(
+			&i.Photo.FileID,
+			&i.Photo.CollectionID,
+			&i.Photo.Month,
+			&i.Photo.TapeID,
+			&i.Photo.Taken,
+			&i.Photo.Size,
+			&i.Photo.ContentID,
+			&i.Photo.Gone,
+			&i.Name,
+			&i.DirID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReadableDirect = `-- name: ListReadableDirect :many
+SELECT t.content_id, t.tape_id, a.copy FROM tape_files t JOIN tapes a ON a.id = t.tape_id
+WHERE t.content_id IN (/*SLICE:contents*/?) AND t.readable = 1 AND t.part_offset = 0
+`
+
+type ListReadableDirectRow struct {
+	ContentID *int64
+	TapeID    int64
+	Copy      int64
+}
+
+// The tapes that have the beginning of some contents and count, with the number of the copy.
+func (q *Queries) ListReadableDirect(ctx context.Context, contents []*int64) ([]ListReadableDirectRow, error) {
+	query := listReadableDirect
+	var queryParams []interface{}
+	if len(contents) > 0 {
+		for _, v := range contents {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:contents*/?", strings.Repeat(",?", len(contents))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:contents*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReadableDirectRow
+	for rows.Next() {
+		var i ListReadableDirectRow
+		if err := rows.Scan(&i.ContentID, &i.TapeID, &i.Copy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReadablePacked = `-- name: ListReadablePacked :many
+SELECT m.content_id, t.tape_id, a.copy FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id JOIN tapes a ON a.id = t.tape_id
+WHERE m.content_id IN (/*SLICE:contents*/?) AND t.readable = 1
+`
+
+type ListReadablePackedRow struct {
+	ContentID int64
+	TapeID    int64
+	Copy      int64
+}
+
+func (q *Queries) ListReadablePacked(ctx context.Context, contents []int64) ([]ListReadablePackedRow, error) {
+	query := listReadablePacked
+	var queryParams []interface{}
+	if len(contents) > 0 {
+		for _, v := range contents {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:contents*/?", strings.Repeat(",?", len(contents))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:contents*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReadablePackedRow
+	for rows.Next() {
+		var i ListReadablePackedRow
+		if err := rows.Scan(&i.ContentID, &i.TapeID, &i.Copy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTakenOf = `-- name: ListTakenOf :many
+SELECT content_id, taken FROM photo_details WHERE content_id IN (/*SLICE:contents*/?)
+`
+
+type ListTakenOfRow struct {
+	ContentID int64
+	Taken     int64
+}
+
+func (q *Queries) ListTakenOf(ctx context.Context, contents []int64) ([]ListTakenOfRow, error) {
+	query := listTakenOf
+	var queryParams []interface{}
+	if len(contents) > 0 {
+		for _, v := range contents {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:contents*/?", strings.Repeat(",?", len(contents))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:contents*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTakenOfRow
+	for rows.Next() {
+		var i ListTakenOfRow
+		if err := rows.Scan(&i.ContentID, &i.Taken); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

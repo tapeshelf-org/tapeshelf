@@ -152,9 +152,13 @@ document.addEventListener("htmx:finally:request", (e) => {
 });
 
 // The grid of the page Photos knows nothing of htmx. This element is empty, and comes
-// when a photo may have got a tape or a preview.
+// when a photo may have got a tape or a preview. A page without any photo has no grid, and
+// is loaded again, because the first photos may be there.
 document.addEventListener("htmx:after:settle", (e) => {
-	if (e.target.id === "photos-changed") document.getElementById("photos-grid")?.dispatchEvent(new Event("photogrid:refresh"));
+	if (e.target.id !== "photos-changed") return;
+	const grid = document.getElementById("photos-grid");
+	if (grid) grid.dispatchEvent(new Event("photogrid:refresh"));
+	else htmx.trigger(document.body, "stale");
 });
 
 // A button that says aria-disabled does nothing, but keeps the focus.

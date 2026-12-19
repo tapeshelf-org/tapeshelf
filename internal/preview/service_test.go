@@ -740,3 +740,51 @@ func TestWorkers(t *testing.T) {
 		}
 	})
 }
+
+// Whoever keeps a picture sees by its tag that there is another one.
+func TestPictures(t *testing.T) {
+	bubble(t, func(r *rig) {
+		hash := func(text string) catalog.SHA256 { return sha256.Sum256([]byte(text)) }
+		picture := func(text, want string, place preview.Place, failed bool) string {
+			t.Helper()
+			content, known, err := r.Picture(r.t.Context(), r.number("photos"), hash(text))
+			if err != nil || string(content) != want || cmp.Or(known.Place, preview.None) != place || known.Failed != failed || (known.Tag != "") != (place == preview.Local) {
+				t.Errorf("%s has the picture %q, %+v, %v", text, content, known, err)
+			}
+			all, err := r.Known(r.t.Context(), r.number("photos"), []catalog.SHA256{hash("nothing"), hash(text)})
+			if err != nil || all[hash(text)] != known {
+				t.Errorf("%s is %+v in a list, and %+v by itself, %v", text, all, known, err)
+			}
+			return known.Tag
+		}
+		r.onMake = func(_ context.Context, name string) (string, error) {
+			if name == "bad.jpg" {
+				return "it crashed", nil
+			}
+			return "", nil
+		}
+		r.write("photos/a.jpg=1", "photos/bad.jpg=2")
+		r.scan()
+		picture("1", "", preview.None, false)
+		r.run()
+		first := picture("1", "256 of a.jpg", preview.Local, false)
+		picture("2", "", preview.None, true)
+		r.create("family", collection.Photos)
+		if _, known, err := r.Picture(r.t.Context(), r.number("family"), hash("1")); err != nil || known != (preview.Known{}) {
+			t.Errorf("another collection has the picture: %+v, %v", known, err)
+		}
+
+		pass(time.Second)
+		r.photos("photos", collection.PhotoChanges{PreviewPx: new(400)})
+		settle()
+		second := picture("1", "400 of a.jpg", preview.Local, false)
+		if first == second {
+			t.Errorf("another picture has the same tag %s", first)
+		}
+		r.set(func() { r.onMake = func(context.Context, string) (string, error) { return "no memory", nil } })
+		pass(time.Second)
+		r.photos("photos", collection.PhotoChanges{PreviewPx: new(96)})
+		settle()
+		picture("1", "400 of a.jpg", preview.Local, false)
+	})
+}

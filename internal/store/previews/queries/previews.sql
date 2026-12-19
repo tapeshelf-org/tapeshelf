@@ -1,5 +1,5 @@
 -- name: ListPreviews :many
-SELECT sha256, px, version, failure, image_id, bytes FROM previews
+SELECT sha256, px, version, made_at, failure, image_id, bytes FROM previews
 WHERE collection_id = ? AND sha256 IN (sqlc.slice(hashes));
 
 -- name: GetPreviewImage :one

@@ -30,6 +30,8 @@ type library struct {
 	tapes      int64
 	scan       int64
 	block      int64
+	// photos makes it a collection of photos, whose list the random steps check.
+	photos bool
 }
 
 // newLibrary returns a library in which the collection has the tapes 1 to 4.
@@ -862,6 +864,12 @@ func (l *library) randomSteps(steps int) {
 		}
 		text := strings.Repeat("x", r.IntN(9)) // few contents, so that files share them
 		path := fmt.Sprintf("%c/%c/%d", 'a'+r.IntN(3), 'a'+r.IntN(3), r.IntN(4))
+		if l.photos {
+			path += []string{".jpg", ".MOV", ".xmp"}[r.IntN(3)]
+			if r.IntN(3) == 0 {
+				l.randomDetails(r)
+			}
+		}
 		f := found(path, text, r.IntN(3))
 		if r.IntN(3) == 0 {
 			f.SHA256 = nil
@@ -922,6 +930,9 @@ func (l *library) randomSteps(steps int) {
 			l.setReadable(int64(1+r.IntN(4)), r.IntN(2) == 0)
 		}
 		files = l.checkTotals(step%10 == 9)
+		if l.photos {
+			l.checkPhotos()
+		}
 		if t.Failed() {
 			t.Fatalf("after step %d", step)
 		}

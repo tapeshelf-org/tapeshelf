@@ -65,6 +65,9 @@ type SnapshotSettings struct {
 	PreCommand string `json:"pre_command"`
 }
 
+// PreviewSizes are the lengths that the longer side of a preview can have.
+var PreviewSizes = []int{96, 160, 256, 400}
+
 // PhotoSettings say which previews stay on the NAS.
 type PhotoSettings struct {
 	PreviewPx int    `json:"preview_px"`
@@ -242,7 +245,7 @@ func (s SnapshotSettings) check() error {
 
 func (s PhotoSettings) check() error {
 	switch {
-	case !slices.Contains([]int{96, 160, 256, 400}, s.PreviewPx):
+	case !slices.Contains(PreviewSizes, s.PreviewPx):
 		return fault.Invalid("photos.preview_px", "must be 96, 160, 256 or 400.")
 	case !slices.Contains([]string{"all", "10y", "5y", "1y", "none"}, s.KeepLocal):
 		return fault.Invalid("photos.keep_local", "must be all, 10y, 5y, 1y or none.")

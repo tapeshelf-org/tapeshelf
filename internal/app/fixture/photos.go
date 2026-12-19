@@ -16,8 +16,10 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/media"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 )
 
@@ -295,6 +297,7 @@ func (a *App) photoRuns(id string) ([]photoRun, error) {
 		month := app.PhotoMonth{Month: f.node.month.Format("2006-01"), Tape: f.node.tapeOf(), Previews: app.PreviewLocal}
 		i := slices.IndexFunc(runs, func(r photoRun) bool { return r.Month == month.Month && r.Tape == month.Tape })
 		if i < 0 {
+			month.Version = 1
 			switch {
 			case a.scenario == FreshInstall: // it is the first evening
 				month.Previews = app.PreviewNone
@@ -305,6 +308,7 @@ func (a *App) photoRuns(id string) ([]photoRun, error) {
 		}
 		runs[i].Files += sum.files
 		runs[i].Bytes += sum.bytes
+		runs[i].Gone += f.node.gone
 		runs[i].folders = append(runs[i].folders, f)
 	}
 	walk(root)
@@ -335,14 +339,27 @@ func (r photoRun) files() []found {
 }
 
 func (a *App) photo(r photoRun, f found) app.Photo {
-	p := app.Photo{File: a.file(f), TakenAt: &f.leaf.modified, Preview: r.Previews, Pixels: a.home.collection(f.collection).Settings.Photos.PreviewPx}
-	switch path.Ext(f.path) {
-	case ".MP4":
-		p.Duration = time.Duration(5+p.ID*37%90) * time.Second
-	case ".xmp":
+	p := app.Photo{File: a.file(f), Day: f.leaf.modified.Format(time.DateOnly), Preview: r.Previews, Pixels: a.home.collection(f.collection).Settings.Photos.PreviewPx}
+	if p.File.Photo == nil {
 		p.Preview = app.PreviewNone // it only says how to develop a photo
 	}
+	if p.Preview == app.PreviewLocal {
+		p.Tag = "demo"
+	}
 	return p
+}
+
+// detailsOf is what a photo or a video says about itself, or nil for another file.
+func detailsOf(file int64, name string, modified time.Time) *catalog.PhotoDetails {
+	if media.KindOf(name) == media.Other {
+		return nil
+	}
+	_, offset := modified.Zone()
+	d := catalog.PhotoDetails{Version: 1, Taken: modified.Add(time.Duration(offset) * time.Second).UTC()}
+	if media.KindOf(name) == media.Video {
+		d.Duration = time.Duration(5+file*37%90) * time.Second
+	}
+	return &d
 }
 
 // fits does not look at the text of a filter.
@@ -381,8 +398,14 @@ func (a *App) photos(id string, filter app.PhotoFilter, skip int64, yield func(p
 	return nil
 }
 
-// PhotoMonths returns how many photos there are in each month, the newest first.
-func (a *App) PhotoMonths(_ context.Context, id string, filter app.PhotoFilter) (months []app.PhotoMonth, err error) {
+// PhotoMonths returns how many photos there are in each month, the newest first, always
+// on one page.
+func (a *App) PhotoMonths(_ context.Context, id string, filter app.PhotoFilter, _ string) (paging.Page[app.PhotoMonth], error) {
+	months, err := a.photoMonths(id, filter)
+	return paging.Page[app.PhotoMonth]{Items: months}, err
+}
+
+func (a *App) photoMonths(id string, filter app.PhotoFilter) (months []app.PhotoMonth, err error) {
 	if strings.TrimSpace(filter.Text) == "" {
 		runs, err := a.photoRuns(id)
 		for _, r := range runs {
@@ -394,7 +417,7 @@ func (a *App) PhotoMonths(_ context.Context, id string, filter app.PhotoFilter) 
 	}
 	err = a.photos(id, filter, 0, func(r photoRun, f found) bool {
 		if n := len(months); n == 0 || months[n-1].Month != r.Month || months[n-1].Tape != r.Tape {
-			months = append(months, app.PhotoMonth{Month: r.Month, Tape: r.Tape, Previews: r.Previews})
+			months = append(months, app.PhotoMonth{Month: r.Month, Tape: r.Tape, Previews: r.Previews, Version: r.Version})
 		}
 		last := &months[len(months)-1]
 		last.Files++
@@ -446,7 +469,7 @@ func (a *App) Preview(_ context.Context, file int64, _ int) (app.PreviewImage, e
 			return app.PreviewImage{}, fault.New(fault.NotFound, "There is no preview of this file yet.")
 		}
 		all := pictures()
-		return app.PreviewImage{Type: "image/jpeg", Content: all[(file*2654435761>>12)%int64(len(all))]}, nil
+		return app.PreviewImage{Tag: "demo", Content: all[(file*2654435761>>12)%int64(len(all))]}, nil
 	}
 	return app.PreviewImage{}, missing
 }

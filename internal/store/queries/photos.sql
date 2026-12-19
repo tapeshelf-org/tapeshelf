@@ -27,3 +27,74 @@ DELETE FROM photo_details WHERE (SELECT c.collection_id FROM contents c WHERE c.
 -- The collections that have some contents.
 -- name: ListContentOwners :many
 SELECT sha256, collection_id FROM contents WHERE sha256 IN (sqlc.slice(hashes));
+
+-- What store.addPhotos needs of the files in photo_changes. It is in photo_changes and
+-- not in files if the file was deleted.
+-- name: ListPhotoChanges :many
+SELECT f.id, f.name, f.nas, f.n, f.size, f.mtime, f.content_id, d.collection_id, k.kind,
+    CAST(coalesce(c.archived, 0) AS INTEGER) AS archived
+FROM photo_changes x CROSS JOIN files f ON f.id = x.file_id CROSS JOIN dirs d ON d.id = f.dir_id
+    CROSS JOIN collections k ON k.id = d.collection_id LEFT JOIN contents c ON c.id = f.content_id
+WHERE x.file_id > @after ORDER BY x.file_id LIMIT @count;
+
+-- name: AnyPhotoChange :one
+SELECT EXISTS (SELECT 1 FROM photo_changes);
+
+-- name: ForgetPhotoChanges :exec
+DELETE FROM photo_changes;
+
+-- name: ListPhotoRows :many
+SELECT * FROM photos WHERE file_id IN (sqlc.slice(files));
+
+-- name: AddPhoto :exec
+INSERT INTO photos (file_id, collection_id, month, tape_id, taken, size, content_id, gone) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: DeletePhoto :exec
+DELETE FROM photos WHERE file_id = ?;
+
+-- The tapes that have the beginning of some contents and count, with the number of the copy.
+-- name: ListReadableDirect :many
+SELECT t.content_id, t.tape_id, a.copy FROM tape_files t JOIN tapes a ON a.id = t.tape_id
+WHERE t.content_id IN (sqlc.slice(contents)) AND t.readable = 1 AND t.part_offset = 0;
+
+-- name: ListReadablePacked :many
+SELECT m.content_id, t.tape_id, a.copy FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id JOIN tapes a ON a.id = t.tape_id
+WHERE m.content_id IN (sqlc.slice(contents)) AND t.readable = 1;
+
+-- The files that have some contents now.
+-- name: ListNamesWithContents :many
+SELECT id, name, nas, content_id FROM files WHERE content_id IN (sqlc.slice(contents));
+
+-- name: ListTakenOf :many
+SELECT content_id, taken FROM photo_details WHERE content_id IN (sqlc.slice(contents));
+
+-- name: ListPhotoMonths :many
+SELECT * FROM photo_months WHERE collection_id = ?;
+
+-- The newest and the oldest photo of each month; content_id is NULL if nobody has read it.
+-- name: ListPhotoMonthSamples :many
+SELECT m.month, m.tape_id,
+    CAST(coalesce((SELECT p.content_id FROM photos p WHERE p.collection_id = m.collection_id AND p.month = m.month AND p.tape_id = m.tape_id
+        ORDER BY p.taken DESC LIMIT 1), 0) AS INTEGER) AS newest,
+    CAST(coalesce((SELECT p.content_id FROM photos p WHERE p.collection_id = m.collection_id AND p.month = m.month AND p.tape_id = m.tape_id
+        ORDER BY p.taken LIMIT 1), 0) AS INTEGER) AS oldest
+FROM photo_months m WHERE m.collection_id = ?;
+
+-- Goes on after a photo, from the newest to the oldest.
+-- name: ListPhotosOfMonth :many
+SELECT sqlc.embed(p), f.name, f.dir_id FROM photos p CROSS JOIN files f ON f.id = p.file_id
+WHERE p.collection_id = @collection AND p.month = @month AND p.tape_id = @tape AND (p.taken, p.file_id) < (@taken, @file)
+ORDER BY p.taken DESC, p.file_id DESC LIMIT @count;
+
+-- name: ListPhotosByFile :many
+SELECT p.collection_id, p.month, p.tape_id, p.size, p.gone, p.content_id, f.name, f.dir_id FROM files f CROSS JOIN photos p ON p.file_id = f.id
+WHERE f.id BETWEEN @first AND @last;
+
+-- The content whose picture stands for a file: that of the version that the page Photos
+-- shows, or the current one.
+-- name: GetPhotoContent :one
+SELECT d.collection_id, f.name, coalesce(p.content_id, f.content_id) AS content_id
+FROM files f JOIN dirs d ON d.id = f.dir_id LEFT JOIN photos p ON p.file_id = f.id WHERE f.id = ?;
+
+-- name: ListHashes :many
+SELECT id, sha256 FROM contents WHERE id IN (sqlc.slice(contents));

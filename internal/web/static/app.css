@@ -2431,8 +2431,9 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
    tape, which has nothing else from here but the elements and .btn. */
 .photogrid-canvas {
 	position: relative;
-	overflow-anchor: none; /* the script keeps the place */
 }
+/* The script keeps the place, so the browser must not do it as well. */
+:has(> .photogrid), .photogrid { overflow-anchor: none; }
 .photogrid-month {
 	position: absolute;
 	inset-inline: 0;
@@ -2620,6 +2621,12 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 .photos-filter .field:nth-child(3) { flex: 1 1 220px; }
 .photos-filter .field:nth-child(4) { flex-basis: 110px; }
 .photos-filter select, .photos-filter input { width: 100%; }
+.photos-progress {
+	display: grid;
+	gap: var(--space-6);
+	color: var(--text-muted);
+}
+.photos-progress:empty { display: none; }
 .photos-page {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) clamp(260px, 25vw, 355px);

@@ -591,6 +591,128 @@ paths:
               schema: { $ref: "#/components/schemas/Item" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/collections/{id}/photos/months:
+    get:
+      operationId: listPhotoMonths
+      security: [{ token: [read] }]
+      summary: How many photos and videos a collection of the kind Photos has in each month.
+      description: |
+        The newest month first. The photos of a month are in several buckets if their first
+        copy that counts is on different tapes, and the bucket without a tape comes first.
+        "Photos and previews" in docs/api.md says which files count as photos, and which
+        month a photo is in.
+
+        Without `q`, one answer has everything. With `q`, each request looks through a part
+        of the files: follow `next_cursor` until it is null, and add up the buckets with the
+        same `month` and `tape`.
+      parameters:
+        - $ref: "#/components/parameters/PhotosCollection"
+        - $ref: "#/components/parameters/PhotosTape"
+        - $ref: "#/components/parameters/PhotosText"
+        - name: cursor
+          in: query
+          description: The `next_cursor` of the answer before. There is no `limit`, because one answer can have every month.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The buckets that have a photo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/MonthBucket" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/photos:
+    get:
+      operationId: listPhotos
+      security: [{ token: [read] }]
+      summary: The photos and videos of a collection of the kind Photos.
+      description: |
+        From the newest to the oldest in each bucket, and the buckets in the order of
+        `photos/months`.
+
+        A photo gets another place when tapeshelf has read its date, or when a tape has it.
+        If that happens to a photo of `month` between two pages, the next page is a
+        `conflict`: begin again with the first page. So a list with `month` has every photo
+        once. A list without `month` goes on instead, and can miss such a photo or have it
+        twice.
+
+        With `q`, a page can have fewer entries than `limit`, even none, and still have a
+        `next_cursor`.
+      parameters:
+        - $ref: "#/components/parameters/PhotosCollection"
+        - name: month
+          in: query
+          description: A month from `photos/months`. Leave it out for all.
+          schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$", examples: ["2019-12"] }
+        - $ref: "#/components/parameters/PhotosTape"
+        - $ref: "#/components/parameters/PhotosText"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Photo" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/previews/{file_id}:
+    get:
+      operationId: getPreview
+      security: [{ token: [read] }]
+      summary: The preview of a photo or a video.
+      description: |
+        Always a JPEG, and never with any data about the photo, such as where it was taken.
+
+        If there is none, the answer is `not_found`, and `details.reason` says why: `on_tape`
+        (only a tape has it), `not_made` (not yet), `not_possible` (the file cannot be read)
+        or `no_photo`. Without `reason`, there is no such file, or it is in a collection of
+        another kind.
+
+        The answer has an `ETag`. Send it in `If-None-Match`, and the answer is 304 as long
+        as the picture is the same. The address in `Preview.url` has another `v` for another
+        picture, so whoever uses it does not have to ask again.
+      parameters:
+        - name: file_id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: px
+          in: query
+          description: |
+            The length that the longer side should have. A collection has one size, so the
+            picture can be smaller or larger than that.
+          schema: { type: integer, enum: [96, 160, 256, 400] }
+        - name: v
+          in: query
+          description: From `Preview.url`. Only then may the answer be kept without asking again.
+          schema: { type: string }
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: The picture.
+          headers:
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "304":
+          description: The client has this picture already.
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/search:
     get:
       operationId: search
@@ -2151,6 +2273,22 @@ components:
         error other than `internal` changed nothing and may be repeated with the
         same key.
       schema: { type: string, minLength: 1, maxLength: 255 }
+    PhotosCollection:
+      name: id
+      in: path
+      required: true
+      description: The id of a collection of the kind Photos.
+      schema: { type: string, examples: [photos] }
+    PhotosTape:
+      name: tape
+      in: query
+      description: The number of the tape with the first copy that counts, or `none` for photos that no tape has yet.
+      schema: { type: string, examples: [T003] }
+    PhotosText:
+      name: q
+      in: query
+      description: Words that must all be in the path, as in the search.
+      schema: { type: string, maxLength: 200, examples: [2019/12] }
     # Every POST that has a dry run has this one.
     DryRun:
       name: dry_run
@@ -3206,8 +3344,9 @@ components:
       type: object
       description: |
         What the settings `catalog.keep_owner`, `catalog.keep_mime` and `catalog.keep_xattrs`
-        collect. The owner and the attributes are those of the last scan.
-      required: [owner, mode, mime, xattrs, xattrs_left_out]
+        collect, and what a photo or a video in a Photos collection says about itself. The
+        owner and the attributes are those of the last scan.
+      required: [owner, mode, mime, xattrs, xattrs_left_out, taken_at, utc_offset_minutes, camera, duration_seconds, gps]
       properties:
         owner:
           description: The numbers of the user and of the group. null if they are not known.
@@ -3230,6 +3369,57 @@ components:
               name: { type: string, examples: [user.xdg.tags] }
               size_bytes: { type: integer, format: int64 }
         xattrs_left_out: { type: integer, description: How many more the file has that were too many or too large to keep. }
+        taken_at:
+          type: [string, "null"]
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$"
+          examples: ["2019-12-31T23:30:00"]
+          description: |
+            What a clock showed where it was taken, without a time zone. null if the file
+            does not say it. Of some videos it can be wrong by some hours.
+        utc_offset_minutes: { type: [integer, "null"], description: "What that clock was ahead of UTC, if the file says it." }
+        camera: { type: string, description: Empty if the file does not say it. }
+        duration_seconds: { type: integer, format: int64, description: 0 for a photo. }
+        gps:
+          description: Where it was taken. null if the file does not say it, and always null unless the collection has `photos.save_gps`.
+          oneOf:
+            - type: object
+              required: [latitude, longitude]
+              properties:
+                latitude: { type: number, minimum: -90, maximum: 90 }
+                longitude: { type: number, minimum: -180, maximum: 180 }
+            - type: "null"
+    MonthBucket:
+      type: object
+      description: The photos and videos of one month whose first copy that counts is on the same tape, or that no tape has.
+      required: [month, tape, files, size_bytes, gone_files, version, previews]
+      properties:
+        month: { type: string, examples: ["2019-12"] }
+        tape: { type: string, description: Empty while no tape has them. }
+        files: { type: integer, format: int64 }
+        size_bytes: { type: integer, format: int64 }
+        gone_files: { type: integer, format: int64, description: Those of `files` that only a tape still has. }
+        version: { type: integer, format: int64, description: Another number after each change of the photos in it. }
+        previews: { $ref: "#/components/schemas/PreviewAvailable" }
+    PreviewAvailable:
+      type: string
+      enum: [local, on_tape, none]
+      description: |
+        `on_tape` means that only a tape has it, and `none` that there is none yet or that the
+        file cannot be read. A bucket is `local` if some of its photos have one here.
+    Photo:
+      type: object
+      required: [file, day, preview]
+      properties:
+        file: { $ref: "#/components/schemas/File" }
+        day: { type: string, format: date, description: "When it was taken, on a clock there, or else the day of the file. The month of its bucket." }
+        preview:
+          type: object
+          required: [file_id, px, url, available]
+          properties:
+            file_id: { type: integer, format: int64 }
+            px: { type: integer, description: The size of the previews of the collection. }
+            url: { type: string, description: "The address of the picture, empty unless it is `local`." }
+            available: { $ref: "#/components/schemas/PreviewAvailable" }
     FileVersion:
       type: object
       required: [n, written_at, job, sha256, size_bytes, modified_at, locations]

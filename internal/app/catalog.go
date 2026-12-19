@@ -44,12 +44,29 @@ func (a *App) Catalog(ctx context.Context) (CatalogStatus, error) {
 	}
 	backups, err := a.catalog.backups.Status(ctx)
 	status := CatalogStatus{Overview: overview, File: filepath.Join(a.catalog.backups.DataDir, store.FileName), Backup: backups}
-	if err != nil || a.previews == nil {
+	if err != nil {
 		return status, err
 	}
+	previews, err := a.Previews(ctx)
+	status.Previews, status.PreviewProgress = previews.Usage, previews.Progress
+	return status, err
+}
+
+// PreviewsStatus says how it is with the previews of all collections. Both fields are nil
+// if this instance makes none.
+type PreviewsStatus struct {
+	Progress *preview.Status
+	Usage    []preview.Usage // the collections with previews
+}
+
+// Previews returns how far the previews are and how much they take.
+func (a *App) Previews(ctx context.Context) (status PreviewsStatus, err error) {
+	if a.previews == nil {
+		return status, nil
+	}
 	progress := a.previews.Status()
-	status.PreviewProgress = &progress
-	status.Previews, err = a.previews.Usage(ctx)
+	status.Progress = &progress
+	status.Usage, err = a.previews.Usage(ctx)
 	return status, err
 }
 

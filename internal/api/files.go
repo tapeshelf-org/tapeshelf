@@ -132,7 +132,7 @@ func hash(h *catalog.SHA256) string {
 func toFile(f collection.File) File {
 	return File{
 		ID: f.ID, Collection: f.Collection, ItemID: orNull(f.File.Item), Path: f.Path, SizeBytes: f.Size, ModifiedAt: f.ModTime.UTC(), SHA256: hash(f.SHA256),
-		NASStatus: f.NAS, MovedTo: f.MovedTo, TapeStatus: f.TapeStatus, Meta: toFileDetails(f.Version),
+		NASStatus: f.NAS, MovedTo: f.MovedTo, TapeStatus: f.TapeStatus, Meta: toFileDetails(f.Version, f.Photo),
 		Versions: each(f.Versions, func(v collection.FileVersion) FileVersion {
 			return FileVersion{
 				N: v.N, WrittenAt: utc(v.WrittenAt), Job: orNull(v.Job), SHA256: hash(v.SHA256), SizeBytes: v.Size, ModifiedAt: v.ModTime.UTC(),

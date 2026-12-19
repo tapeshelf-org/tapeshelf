@@ -228,41 +228,71 @@ func (t Tx) Search(s Search, page paging.Request) (paging.Page[File], error) {
 	return paging.Page[File]{Items: files, Next: found.Next}, err
 }
 
+// blocksOf finds the blocks in which a file can match.
+type blocksOf struct {
+	Tx
+	words
+	atOnce int64 // how many to ask the index for
+	before int   // how many come first without asking the index; see blocksBefore
+	read   int   // how many it has returned
+	next   int64 // the first block that is not in the index
+	last   int64 // the number of the last file
+	found  []int64
+}
+
+func (t Tx) blocksOf(w words, atOnce int64) (b blocksOf, err error) {
+	b = blocksOf{Tx: t, words: w, atOnce: atOnce}
+	if strings.Contains(w.blocks, "*") {
+		b.before = blocksBefore
+	}
+	if b.next, err = t.q.GetSearchProgress(t.ctx); err != nil {
+		return b, err
+	}
+	b.last, err = t.q.GetLastFile(t.ctx)
+	return b, err
+}
+
+// from returns the first block that has a file with this number or a higher one, or 0.
+// Each call goes on where the one before has ended.
+func (b *blocksOf) from(file int64) (int64, error) {
+	for file <= b.last {
+		block := blockOf(file)
+		if b.blocks != "" && block < b.next && b.read >= b.before {
+			if len(b.found) == 0 {
+				found, err := b.q.FindBlocks(b.ctx, gen.FindBlocksParams{Pieces: b.blocks, First: block, LastBlock: b.next - 1, Count: b.atOnce})
+				if err != nil {
+					return 0, err
+				}
+				b.found = found
+			}
+			if len(b.found) == 0 {
+				file = firstFile(b.next)
+				continue
+			}
+			block, b.found = b.found[0], b.found[1:]
+		}
+		b.read++
+		return block, nil
+	}
+	return 0, nil
+}
+
 // search returns the numbers of the files.
 func (t Tx) search(w words, s Search, at afterFound, page paging.Request) (none paging.Page[int64], err error) {
-	next, err := t.q.GetSearchProgress(t.ctx)
-	if err != nil {
-		return none, err
-	}
-	last, err := t.q.GetLastFile(t.ctx)
+	blocks, err := t.blocksOf(w, blocksAtOnce)
 	if err != nil {
 		return none, err
 	}
 	dirs := paths{t.ctx, t.q, map[int64]dirPath{}}
 	result := paging.Fill[int64](page)
-	var blocks []int64
-	compared, before := 0, 0
-	if strings.Contains(w.blocks, "*") {
-		before = blocksBefore
-	}
-	for from := at.File + 1; from <= last; {
-		at.File = from - 1
-		if compared == blocksAtOnce {
+	for from := at.File + 1; ; {
+		if blocks.read == blocksAtOnce && from <= blocks.last {
+			at.File = from - 1
 			return result.Stop(at), nil
 		}
-		block := blockOf(from)
-		if w.blocks != "" && block < next && compared >= before {
-			if len(blocks) == 0 {
-				blocks, err = t.q.FindBlocks(t.ctx, gen.FindBlocksParams{Pieces: w.blocks, First: block, LastBlock: next - 1, Count: blocksAtOnce})
-				if err != nil {
-					return none, err
-				}
-			}
-			if len(blocks) == 0 {
-				from = firstFile(next)
-				continue
-			}
-			block, blocks = blocks[0], blocks[1:]
+		block, err := blocks.from(from)
+		if err != nil || block == 0 {
+			return result.End(), err
 		}
 		files, err := t.q.ListPathsOfFiles(t.ctx, gen.ListPathsOfFilesParams{First: max(from, firstFile(block)), Last: lastFile(block)})
 		if err != nil {
@@ -284,10 +314,8 @@ func (t Tx) search(w words, s Search, at afterFound, page paging.Request) (none 
 				return result.Stop(at), nil
 			}
 		}
-		compared++
 		from = lastFile(block) + 1
 	}
-	return result.End(), nil
 }
 
 // indexFiles puts blocks into the index that have all their files, at most as many as

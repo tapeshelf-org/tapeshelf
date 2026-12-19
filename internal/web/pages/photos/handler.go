@@ -29,21 +29,25 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
-// App is what the page needs. Only fixture.App has the last three yet.
+// App is what the page needs.
 type App interface {
 	Collection(ctx context.Context, id string) (*collection.Collection, error)
 	Tapes(ctx context.Context) ([]library.Tape, error)
 	Places(ctx context.Context) ([]library.Place, error)
-	Catalog(ctx context.Context) (app.CatalogStatus, error)
+	Previews(ctx context.Context) (app.PreviewsStatus, error)
 
-	PhotoMonths(ctx context.Context, collection string, filter app.PhotoFilter) ([]app.PhotoMonth, error)
+	PhotoMonths(ctx context.Context, collection string, filter app.PhotoFilter, cursor string) (paging.Page[app.PhotoMonth], error)
 	Photos(ctx context.Context, collection string, filter app.PhotoFilter, page paging.Request) (paging.Page[app.Photo], error)
 	Preview(ctx context.Context, file int64, pixels int) (app.PreviewImage, error)
 }
 
-// changedID is an empty element. When it comes, app.js tells the grid to count the months
-// again. It is also the target of the buttons, so their errors are above the grid.
-const changedID = "photos-changed"
+const (
+	// changedID is an empty element. When it comes, app.js tells the grid to look for what
+	// has changed. It is also the target of the buttons, so their errors are above the grid.
+	changedID = "photos-changed"
+	// progressID says how far the previews are, while some are missing.
+	progressID = "photos-progress"
+)
 
 type Handler struct {
 	render render.Renderer
@@ -52,10 +56,14 @@ type Handler struct {
 	now    func() time.Time
 }
 
-// New registers the fragment of the page.
+// New registers the fragments of the page.
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	live.Add(changedID, access.Read, func(context.Context) (templ.Component, error) { return Changed(), nil },
-		events.CollectionUpdated{}, events.TapeUpdated{})
+		events.CollectionUpdated{}, events.TapeUpdated{}, events.PreviewsProgress{})
+	live.Add(progressID, access.Read, func(ctx context.Context) (templ.Component, error) {
+		status, err := a.Previews(ctx)
+		return Progress(newProgress(status.Progress)), err
+	}, events.PreviewsProgress{})
 	return &Handler{render: rd, live: live, app: a, now: now}
 }
 
@@ -77,7 +85,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vm := newPage(d, r.URL.Query(), h.now())
-	vm.Changed = live.Fragment(changedID)
+	vm.Changed, vm.Progress = live.Fragment(changedID), live.Fragment(progressID)
 	vm.Shell = live.Shell(d.collection.Name, layout.Collections)
 	h.render.OK(w, r, Page(vm))
 }
@@ -86,16 +94,18 @@ func (h *Handler) load(ctx context.Context, id string) (d data, err error) {
 	if d.collection, err = h.app.Collection(ctx, id); err != nil {
 		return d, err
 	}
-	if d.months, err = h.app.PhotoMonths(ctx, id, app.PhotoFilter{}); err != nil {
+	months, err := h.app.PhotoMonths(ctx, id, app.PhotoFilter{}, "")
+	if err != nil {
 		return d, err
 	}
+	d.months = months.Items
 	if d.tapes, err = h.app.Tapes(ctx); err != nil {
 		return d, err
 	}
 	if d.places, err = h.app.Places(ctx); err != nil {
 		return d, err
 	}
-	d.catalog, err = h.app.Catalog(ctx)
+	d.previews, err = h.app.Previews(ctx)
 	return d, err
 }
 
@@ -105,8 +115,9 @@ func filter(q url.Values) app.PhotoFilter {
 
 // Months answers the grid with the number of photos in each month.
 func (h *Handler) Months(w http.ResponseWriter, r *http.Request) {
-	months, err := h.app.PhotoMonths(r.Context(), r.PathValue("id"), filter(r.URL.Query()))
-	h.render.JSON(w, r, newBuckets(months), err)
+	q := r.URL.Query()
+	months, err := h.app.PhotoMonths(r.Context(), r.PathValue("id"), filter(q), q.Get("cursor"))
+	h.render.JSON(w, r, listOf(months, newBucket), err)
 }
 
 // Files answers the grid with a page of photos.
@@ -115,20 +126,27 @@ func (h *Handler) Files(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	page := paging.Request{Limit: min(max(cmp.Or(limit, paging.DefaultLimit), 1), paging.MaxLimit), Cursor: q.Get("cursor")}
 	photos, err := h.app.Photos(r.Context(), r.PathValue("id"), filter(q), page)
-	h.render.JSON(w, r, newFiles(photos), err)
+	h.render.JSON(w, r, listOf(photos, newPhoto), err)
 }
 
-// Preview answers with a picture. The address of one that has changed stays the same, so
-// the browser keeps it only for a while.
+// Preview answers with a picture.
 func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
 	file, _ := strconv.ParseInt(r.PathValue("id"), 10, 64) // no file has the number 0
-	pixels, _ := strconv.Atoi(r.URL.Query().Get("px"))
+	q := r.URL.Query()
+	pixels, _ := strconv.Atoi(q.Get("px"))
 	picture, err := h.app.Preview(r.Context(), file, pixels)
 	if err != nil {
 		h.render.JSON(w, r, nil, err)
 		return
 	}
-	w.Header().Set("Content-Type", picture.Type)
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	header := w.Header()
+	header.Set("ETag", picture.ETag())
+	header.Set("Cache-Control", picture.CacheControl(q.Get("v")))
+	if picture.Unchanged(r.Header.Values("If-None-Match")) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	header.Set("Content-Type", "image/jpeg")
+	header.Set("X-Content-Type-Options", "nosniff")
 	w.Write(picture.Content) // fails only when the browser is gone
 }

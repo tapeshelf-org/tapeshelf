@@ -36,6 +36,14 @@ type PhotoDetails struct {
 	Position *Position
 }
 
+// Seconds is the length of a video in whole seconds, and 0 for a photo. No video has 0.
+func (d PhotoDetails) Seconds() int64 {
+	if d.Duration <= 0 {
+		return 0
+	}
+	return max(1, int64(d.Duration.Round(time.Second)/time.Second))
+}
+
 // Position is a place on the earth, in degrees.
 type Position struct{ Latitude, Longitude float64 }
 
@@ -62,7 +70,14 @@ func (c *Catalog) PhotoContents(ctx context.Context, ids []int64) (map[int64]Pho
 
 // PhotoDetails returns the details of some contents, as far as they are known.
 func (c *Catalog) PhotoDetails(ctx context.Context, contents []int64) (map[int64]PhotoDetails, error) {
-	rows, err := c.store.Read().ListPhotoDetails(ctx, contents)
+	return photoDetails(ctx, c.store.Read(), contents)
+}
+
+func photoDetails(ctx context.Context, q *gen.Queries, contents []int64) (map[int64]PhotoDetails, error) {
+	if len(contents) == 0 {
+		return nil, nil
+	}
+	rows, err := q.ListPhotoDetails(ctx, contents)
 	if err != nil {
 		return nil, err
 	}

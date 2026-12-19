@@ -2,8 +2,7 @@ package api
 
 import "github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 
-// FileDetails is what the user keeps about a file besides its content, in JSON. The data of
-// photos are another part of File.Meta.
+// FileDetails is what is known about a file besides its content, in JSON.
 type FileDetails struct {
 	Owner *FileOwner `json:"owner"`
 	Mode  string     `json:"mode"`
@@ -12,6 +11,9 @@ type FileDetails struct {
 	// be a password or a key. A token that may read the catalog is given away for less.
 	Xattrs        []Xattr `json:"xattrs"`
 	XattrsLeftOut int     `json:"xattrs_left_out"`
+	// PhotoDetails is empty for a file that is no photo, is in a collection of another kind,
+	// or that nobody has read yet.
+	PhotoDetails
 }
 
 // FileOwner is who a file belonged to, in JSON. There are no names, because the container
@@ -28,11 +30,11 @@ type Xattr struct {
 }
 
 // toFileDetails returns nil if nothing is known.
-func toFileDetails(v catalog.Version) *FileDetails {
-	if v.Owner == nil && v.Type == "" && v.Attributes.Empty() {
+func toFileDetails(v catalog.Version, photo *catalog.PhotoDetails) *FileDetails {
+	if photo == nil && v.Owner == nil && v.Type == "" && v.Attributes.Empty() {
 		return nil
 	}
-	d := FileDetails{MIME: v.Type, Xattrs: []Xattr{}, XattrsLeftOut: v.Attributes.LeftOut}
+	d := FileDetails{MIME: v.Type, Xattrs: []Xattr{}, XattrsLeftOut: v.Attributes.LeftOut, PhotoDetails: toPhotoDetails(photo)}
 	if v.Owner != nil {
 		d.Owner, d.Mode = &FileOwner{v.Owner.UID, v.Owner.GID}, v.Owner.Octal()
 	}

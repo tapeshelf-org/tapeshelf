@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=photos-changed,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=photos-changed,photos-progress,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -71,6 +71,8 @@
       </form>&#32;
       <div id="photos-changed" hidden></div>
       <div id="photos-changed-error" class="error action-error" role="alert"></div>
+      <div id="photos-progress" class="photos-progress"></div>
+      <div id="photos-progress-error" class="error action-error" role="alert"></div>
       <div class="photos-page">
         <div id="photos-grid" class="photogrid" data-photogrid data-months="/collections/photos/photos/months" data-photos="/collections/photos/photos/files" hx-morph-skip>
           <script id="photos-data" type="application/json">{"tapes":[{"id":"T003","name":"Photos Vol. 1","place":"Home"},{"id":"T005","name":"Photos Vol. 2","place":"Home"}],"texts":{"on_tape":"Previews older than 10 years are only on {tape}. Insert it to see them, about 10 s.","waits":"waits for 200 GB"},"root":"/storage/photos/"}

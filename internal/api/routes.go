@@ -45,6 +45,9 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/tapes/{id}/files", scope: access.Read, do: a.listTapeFiles},
 		{on: "GET /api/v1/files/{id}", scope: access.Read, do: a.getFile},
 		{on: "GET /api/v1/items/{id}", scope: access.Read, do: a.getItem},
+		{on: "GET /api/v1/collections/{id}/photos/months", scope: access.Read, do: a.listPhotoMonths},
+		{on: "GET /api/v1/collections/{id}/photos", scope: access.Read, do: a.listPhotos},
+		{on: "GET /api/v1/previews/{file_id}", scope: access.Read, do: a.getPreview},
 		{on: "GET /api/v1/search", scope: access.Read, do: a.search},
 
 		{on: "GET /api/v1/tapes", scope: access.Read, do: a.listTapes},

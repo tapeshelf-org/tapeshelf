@@ -42,6 +42,11 @@ var inCopies = map[string]string{
 
 	"photo_details": "reading them again takes hours, and is impossible for photos that are only on tape",
 
+	"photos":        "what the page Photos shows; making it again at the start would hold up the recovery",
+	"photo_months":  "the sums of photos; triggers keep them, so they must not be missing",
+	"photo_version": "it belongs to photo_months",
+	"photo_changes": "it is always empty",
+
 	"places": "they say where the tapes are, which matters most when the catalog of a burned house is recovered",
 	"trips":  "a tape on the way is neither here nor there", "trip_tapes": "a tape on the way is neither here nor there",
 	"copy_places": "they belong to the collections",

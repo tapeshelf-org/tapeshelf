@@ -10,24 +10,26 @@ import (
 )
 
 // What the grid loads. The names are those of "Photos and previews" in docs/api.md, so
-// that the grid can also read the answers of the API. A File there has more fields.
+// that the grid can also read the answers of the API, which have more fields.
+
+type list[T any] struct {
+	Items      []T     `json:"items"`
+	NextCursor *string `json:"next_cursor"`
+}
 
 type bucket struct {
 	Month     string           `json:"month"`
 	Tape      string           `json:"tape"`
 	Files     int64            `json:"files"`
 	SizeBytes int64            `json:"size_bytes"`
+	Version   int64            `json:"version"`
 	Previews  app.PreviewState `json:"previews"`
-}
-
-type page struct {
-	Items      []photo `json:"items"`
-	NextCursor *string `json:"next_cursor"`
 }
 
 type photo struct {
 	File    file    `json:"file"`
-	Preview preview `json:"preview"`
+	Day     string  `json:"day"`
+	Preview picture `json:"preview"`
 }
 
 type file struct {
@@ -37,46 +39,49 @@ type file struct {
 	ModifiedAt time.Time          `json:"modified_at"`
 	NASStatus  catalog.NASStatus  `json:"nas_status"`
 	TapeStatus catalog.TapeStatus `json:"tape_status"`
-	Meta       meta               `json:"meta"`
+	Meta       *meta              `json:"meta"`
 }
 
 type meta struct {
-	TakenAt         *time.Time `json:"taken_at"`
-	DurationSeconds int64      `json:"duration_seconds"`
+	DurationSeconds int64 `json:"duration_seconds"`
 }
 
-type preview struct {
+type picture struct {
 	FileID    int64            `json:"file_id"`
 	Pixels    int              `json:"px"`
 	URL       string           `json:"url"` // "" if it is not here
 	Available app.PreviewState `json:"available"`
 }
 
-func newBuckets(months []app.PhotoMonth) []bucket {
-	all := make([]bucket, 0, len(months)) // an empty list, and not null
-	for _, m := range months {
-		all = append(all, bucket{m.Month, m.Tape, m.Files, m.Bytes, m.Previews})
+// listOf converts a page. Its items are never null.
+func listOf[T, U any](page paging.Page[T], convert func(T) U) list[U] {
+	result := list[U]{Items: make([]U, 0, len(page.Items))}
+	if page.Next != "" {
+		result.NextCursor = &page.Next
 	}
-	return all
+	for _, one := range page.Items {
+		result.Items = append(result.Items, convert(one))
+	}
+	return result
 }
 
-func newFiles(photos paging.Page[app.Photo]) page {
-	p := page{Items: make([]photo, 0, len(photos.Items))}
-	if photos.Next != "" {
-		p.NextCursor = &photos.Next
+func newBucket(m app.PhotoMonth) bucket {
+	return bucket{m.Month, m.Tape, m.Files, m.Bytes, m.Version, m.Previews}
+}
+
+func newPhoto(p app.Photo) photo {
+	result := photo{
+		Day: p.Day,
+		File: file{
+			ID: p.ID, Path: p.Path, SizeBytes: p.Size, ModifiedAt: p.ModTime.UTC(), NASStatus: p.NAS, TapeStatus: p.TapeStatus,
+		},
+		Preview: picture{FileID: p.ID, Pixels: p.Pixels, Available: p.Preview},
 	}
-	for _, one := range photos.Items {
-		next := photo{
-			File: file{
-				ID: one.ID, Path: one.Path, SizeBytes: one.Size, ModifiedAt: one.ModTime.UTC(), NASStatus: one.NAS, TapeStatus: one.TapeStatus,
-				Meta: meta{TakenAt: one.TakenAt, DurationSeconds: int64(one.Duration / time.Second)},
-			},
-			Preview: preview{FileID: one.ID, Pixels: one.Pixels, Available: one.Preview},
-		}
-		if one.Preview == app.PreviewLocal {
-			next.Preview.URL = routes.Preview(one.ID, one.Pixels)
-		}
-		p.Items = append(p.Items, next)
+	if p.File.Photo != nil {
+		result.File.Meta = &meta{DurationSeconds: p.File.Photo.Seconds()}
 	}
-	return p
+	if p.Preview == app.PreviewLocal {
+		result.Preview.URL = routes.Preview(p.ID, p.Pixels, p.Tag)
+	}
+	return result
 }

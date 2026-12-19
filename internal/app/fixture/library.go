@@ -77,7 +77,7 @@ func (a *App) Trips(context.Context) ([]library.Trip, error) { return slices.Clo
 func (a *App) Scan(context.Context) (scan.Status, error) { return a.home.scan, nil }
 
 // Catalog returns the size of the catalog and the state of its backups.
-func (a *App) Catalog(context.Context) (app.CatalogStatus, error) {
+func (a *App) Catalog(ctx context.Context) (app.CatalogStatus, error) {
 	s := app.CatalogStatus{Overview: catalog.Overview{Collections: int64(len(a.home.collections))}, File: "/data/catalog.db"}
 	for _, c := range a.home.collections {
 		s.Items += c.Statistics.Items
@@ -93,13 +93,20 @@ func (a *App) Catalog(context.Context) (app.CatalogStatus, error) {
 			s.Backup.Files = append(s.Backup.Files, backup.File{Name: name, Size: s.Bytes / 3, MadeAt: made})
 		}
 	}
+	previews, err := a.Previews(ctx)
+	s.Previews = previews.Usage
+	return s, err
+}
+
+// Previews returns how much the previews take. Nobody makes any in the demo.
+func (a *App) Previews(context.Context) (s app.PreviewsStatus, err error) {
 	for _, c := range a.home.collections {
 		if c.Kind == collection.Photos {
 			one := preview.Usage{Collection: c.ID}
 			if a.scenario != FreshInstall {
 				one.Bytes = 160_000_000
 			}
-			s.Previews = append(s.Previews, one)
+			s.Usage = append(s.Usage, one)
 		}
 	}
 	return s, nil

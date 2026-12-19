@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/media"
 )
 
 // Version is stored with every preview and all details. Raise it when a change of this
@@ -73,37 +74,16 @@ type Maker interface {
 	Close()
 }
 
-type mediaKind int
+type mediaKind = media.Kind
 
 const (
-	other mediaKind = iota
-	picture
-	raw // a photo as the sensor saw it, with a picture inside
-	video
+	other   = media.Other
+	picture = media.Picture
+	raw     = media.Raw
+	video   = media.Video
 )
 
-var kinds = map[string]mediaKind{}
-
-func init() {
-	for kind, extensions := range map[mediaKind]string{
-		picture: "jpg jpeg jpe png gif webp tif tiff heic heif hif avif",
-		raw:     "nef nrw cr2 cr3 crw arw srf sr2 dng raf orf rw2 pef srw raw rwl 3fr fff iiq x3f erf kdc dcr mrw mos mef",
-		video:   "mp4 mov m4v 3gp 3g2 avi mkv webm mts m2ts mpg mpeg wmv",
-	} {
-		for e := range strings.FieldsSeq(extensions) {
-			kinds["."+e] = kind
-		}
-	}
-}
-
-// kindOf goes by the name, because looking into every file would take too long.
-func kindOf(name string) mediaKind {
-	name = path.Base(name)
-	if strings.HasPrefix(name, "._") {
-		return other // what a Mac leaves next to a photo on a share
-	}
-	return kinds[strings.ToLower(path.Ext(name))]
-}
+func kindOf(name string) mediaKind { return media.KindOf(name) }
 
 // TypeOf returns what `tapeshelf lab previews` calls the type of a file, such as "jpg" or
 // "nef", or "" if it gets no preview.

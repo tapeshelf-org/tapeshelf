@@ -25,6 +25,7 @@ var groups = map[string]string{
 	"internal/eventstream": "shared",
 	"internal/fault":       "shared",
 	"internal/guard":       "shared",
+	"internal/media":       "shared",
 	"internal/paging":      "shared",
 	"internal/requestid":   "shared",
 	"internal/schedule":    "shared",

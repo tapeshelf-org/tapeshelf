@@ -217,6 +217,7 @@ func TestFiles(t *testing.T) {
 			w.must(err)
 			var f struct{ Meta json.RawMessage }
 			w.must(json.Unmarshal(w.call("GET", at("games/Żubr/readme"), "").Body.Bytes(), &f))
+			want = strings.TrimSuffix(want, "}") + `,"taken_at":null,"utc_offset_minutes":null,"camera":"","duration_seconds":0,"gps":null}`
 			if string(f.Meta) != want {
 				t.Errorf("meta is\n%s, want\n%s", f.Meta, want)
 			}

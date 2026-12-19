@@ -17,6 +17,7 @@ templ Page(vm PageVM) {
 			@Filter(vm.Filter)
 		}
 		@vm.Changed
+		@vm.Progress
 		<div class="photos-page">
 			if vm.Empty {
 				@ui.Box(ui.BoxProps{}) {
@@ -51,6 +52,24 @@ templ Page(vm PageVM) {
 // Changed is empty. It only arrives when something has changed; see changedID.
 templ Changed() {
 	<div id="photos-changed" hidden></div>
+}
+
+// Progress is empty while nothing is missing. The numbers change every second, so nobody
+// reads them out.
+templ Progress(vm ProgressVM) {
+	<div id="photos-progress" class="photos-progress">
+		if vm.Text != "" {
+			<p>
+				{ vm.Text }
+				if vm.Job.Href != "" {
+					<a href={ vm.Job.Href }>{ vm.Job.Label }</a>{ vm.After }
+				}
+			</p>
+			if vm.Percent >= 0 {
+				@ui.Bar(vm.Percent, copy.PhotosProgress, ui.FillAccent)
+			}
+		}
+	</div>
 }
 
 // The script fills in the three elements below, so nothing that comes later replaces them.

@@ -395,6 +395,9 @@ func (a *App) file(f found) collection.File {
 			modified = at(2026, time.December, 11, 18, 20).AddDate(0, 0, -int(f.before%40))
 		}
 	}
+	if a.home.collection(f.collection).Kind == collection.Photos {
+		result.Photo = detailsOf(result.ID, f.path, modified)
+	}
 	current := max(l.current, 1)
 	onTapes := l.versions
 	if onTapes == nil && len(l.on) > 0 {
