@@ -25,6 +25,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -74,8 +76,8 @@ func newRoutes(t *testing.T, sim *simulator.Simulator) *Mux {
 	return Routes(log, withTapes(t, app.New(log, st, registry, jobs, app.Versions{}), st, bus), bus, sim)
 }
 
-// withTapes gives an application its settings, its tapes and collections, of which there
-// are none, and its labels.
+// withTapes gives an application its settings, its tapes and collections, of which there are
+// none, its labels, and its catalog, of which nobody makes backups.
 func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.App {
 	t.Helper()
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
@@ -90,7 +92,13 @@ func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)
 	a.UseLabels(printing.New(st, bus, tapes, current))
-	a.UseCollections(collection.New(st, bus, storage.New(storage.Config{Root: t.TempDir(), Log: slog.New(slog.DiscardHandler), Bus: bus})))
+	log := slog.New(slog.DiscardHandler)
+	a.UseCollections(collection.New(st, bus, storage.New(storage.Config{Root: t.TempDir(), Log: log, Bus: bus})))
+	backups, err := backup.Open(t.Context(), backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.UseCatalog(catalog.New(st), backups)
 	return a
 }
 

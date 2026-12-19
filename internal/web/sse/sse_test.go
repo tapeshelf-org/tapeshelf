@@ -146,6 +146,25 @@ func text(t *testing.T, c templ.Component) string {
 	return b.String()
 }
 
+// TestInside has a fragment in the middle of another one: the stream has both, and an
+// unknown name is a mistake that shows at once.
+func TestInside(t *testing.T) {
+	s := newSite(t)
+	ask(reader, func(_ http.ResponseWriter, r *http.Request) {
+		page := s.Page(r)
+		page.Inside("tapes-list")
+		if got := page.Shell("Tapes", layout.Tapes).Stream.URL; got != "/events?show=tapes-list,shell-job-badge" {
+			t.Errorf("the stream is %s", got)
+		}
+		defer func() {
+			if recover() == nil {
+				t.Error("an unknown fragment is accepted")
+			}
+		}()
+		s.Page(r).Inside("tapes-lost")
+	})
+}
+
 // TestOneFunction uses a fragment in the four ways.
 func TestOneFunction(t *testing.T) {
 	s := newSite(t)

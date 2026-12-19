@@ -29,6 +29,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -38,18 +39,36 @@ import (
 
 func TestMain(m *testing.M) { golden.Main(m) }
 
-// application is an App with what both pages and the sidebar need.
+// application is an App with what all pages and the sidebar need.
 type application interface {
 	DrivesApp
 	NotifyApp
+	AccessApp
+	CatalogApp
+	SaveApp
 	sse.App
 }
 
-func handlers(a application) (*NotifyHandler, *DrivesHandler, *sse.Live) {
+// site has the handlers of all pages, as in package web.
+type site struct {
+	live    *sse.Live
+	drives  *DrivesHandler
+	notify  *NotifyHandler
+	access  *AccessHandler
+	catalog *CatalogHandler
+	Save    http.HandlerFunc
+}
+
+func handlers(a application) site {
 	rd := render.New(slog.New(slog.DiscardHandler))
 	live := sse.New(rd, a, eventstream.New(events.New(), func(context.Context) error { return nil }))
 	now := func() time.Time { return golden.Now }
-	return NewNotify(rd, live, a, now), NewDrives(rd, live, a, now), live
+	s := site{
+		live: live, drives: NewDrives(rd, live, a, now), notify: NewNotify(rd, live, a, now),
+		access: NewAccess(rd, live, a, now), catalog: NewCatalog(rd, live, a, now),
+	}
+	s.Save = NewSave(rd, live, a, now, s.notify, s.access, s.catalog).Save
+	return s
 }
 
 // ask sends a request of the owner to one handler, with a form that may be nil.
@@ -94,6 +113,19 @@ func (a *household) ChangeSettings(ctx context.Context, version int64, values ma
 	return a.real.ChangeSettings(ctx, version, values)
 }
 
+// Me is whoever has sent the request, and the tokens are real.
+func (a *household) Me(ctx context.Context) (access.Caller, error) { return a.real.Me(ctx) }
+
+func (a *household) Tokens(ctx context.Context) ([]token.Token, error) { return a.real.Tokens(ctx) }
+
+func (a *household) CreateToken(ctx context.Context, name string, scopes []string) (token.Token, config.Secret, error) {
+	return a.real.CreateToken(ctx, name, scopes)
+}
+
+func (a *household) RevokeToken(ctx context.Context, id string) error {
+	return a.real.RevokeToken(ctx, id)
+}
+
 func (a *household) TestNotification(_ context.Context, channel notify.Channel) (notify.Result, error) {
 	a.tested = append(a.tested, channel)
 	result := a.result
@@ -133,8 +165,8 @@ func TestNotifyPage(t *testing.T) {
 		"notify-locked": open(t, "TAPESHELF_SMTP_URL=smtp://me@mail.example.org:2525", "TAPESHELF_MAIL_TO=you@example.org", "TAPESHELF_QUIET_TO=06:30",
 			"TAPESHELF_NOTIFY_URLS=gotify://gotify.example.org/verysecret,ntfy://:hidden@ntfy.sh/x", "TAPESHELF_WEEKLY_SUMMARY=false"),
 	} {
-		h, _, _ := handlers(a)
-		rec := ask(h.Page, "GET", "/settings/notifications", nil)
+		h := handlers(a)
+		rec := ask(h.notify.Page, "GET", "/settings/notifications", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", name, rec.Code)
 		}
@@ -144,8 +176,8 @@ func TestNotifyPage(t *testing.T) {
 
 // A reader sees the values, and nothing that changes them or sends something.
 func TestNotifyPageForReaders(t *testing.T) {
-	h, _, _ := handlers(fixture.Open(fixture.Everyday))
-	rec := askAs(access.Read, h.Page, "GET", "/settings/notifications", nil)
+	h := handlers(fixture.Open(fixture.Everyday))
+	rec := askAs(access.Read, h.notify.Page, "GET", "/settings/notifications", nil)
 	body := rec.Body.String()
 	for _, wrong := range []string{"<form", "hx-patch", `hx-action="/`, `type="submit"`, `type="hidden"`, ` name="notify.mail_to"`} {
 		if strings.Contains(body, wrong) {
@@ -159,7 +191,7 @@ func TestNotifyPageForReaders(t *testing.T) {
 }
 
 func TestPagesThatAreNotThereHaveTheTabs(t *testing.T) {
-	_, _, live := handlers(fixture.Open(fixture.Everyday))
+	live := handlers(fixture.Open(fixture.Everyday)).live
 	golden.Check(t, "soon", templ.Raw(dropStream.ReplaceAllString(
 		ask(Soon(render.New(slog.New(slog.DiscardHandler)), live, Access), "GET", "/settings/access", nil).Body.String(), "")))
 }
@@ -192,14 +224,14 @@ func sent(html string) url.Values {
 	return v
 }
 
-func load(t *testing.T, h *NotifyHandler) url.Values {
+func load(t *testing.T, h site) url.Values {
 	t.Helper()
-	return sent(ask(h.Page, "GET", "/settings/notifications", nil).Body.String())
+	return sent(ask(h.notify.Page, "GET", "/settings/notifications", nil).Body.String())
 }
 
 func TestSave(t *testing.T) {
 	a := open(t)
-	h, _, _ := handlers(a)
+	h := handlers(a)
 
 	// Nothing was changed, so every default stays one.
 	form := load(t, h)
@@ -248,7 +280,7 @@ func TestSave(t *testing.T) {
 // Every error is next to its field, and what was typed stays.
 func TestSaveWithMistakes(t *testing.T) {
 	a := open(t)
-	h, _, _ := handlers(a)
+	h := handlers(a)
 	form := load(t, h)
 	form.Set(fieldTopic, "ntfy.sh")
 	form.Set(fieldMailTo, "nobody")
@@ -266,7 +298,7 @@ func TestLockedValues(t *testing.T) {
 	env := []string{"TAPESHELF_NTFY_URL=https://ntfy.sh/mine", "TAPESHELF_SMTP_URL=smtps://me@smtp.example.org:465", "TAPESHELF_MAIL_TO=you@example.org",
 		"TAPESHELF_QUIET_FROM=22:30", "TAPESHELF_QUIET_TO=06:30", "TAPESHELF_WEEKLY_SUMMARY=false"}
 	a := open(t, env...)
-	h, _, _ := handlers(a)
+	h := handlers(a)
 	form, before := load(t, h), a.now(t)
 	for name := range form {
 		if strings.HasPrefix(name, "notify.") || strings.HasSuffix(name, "weekly_summary") {
@@ -298,10 +330,10 @@ func TestLockedValues(t *testing.T) {
 // has typed into the wrong field.
 func TestSecretsStayAway(t *testing.T) {
 	a := open(t, "TAPESHELF_NOTIFY_URLS=gotify://gotify.example.org/verysecret,telegram://123:verysecret@telegram?chats=1,2")
-	h, _, _ := handlers(a)
+	h := handlers(a)
 	a.result = notify.Result{Status: notify.Failed, Detail: "telegram refuses the token."}
 	form := load(t, h)
-	body := ask(h.Page, "GET", "/settings/notifications", nil).Body.String()
+	body := ask(h.notify.Page, "GET", "/settings/notifications", nil).Body.String()
 	if !strings.Contains(body, "gotify://…") || !strings.Contains(body, "telegram://…") || strings.Contains(body, "verysecret") || strings.Contains(body, "gotify.example.org") {
 		t.Errorf("the page has %s", body)
 	}
@@ -324,7 +356,7 @@ func TestSecretsStayAway(t *testing.T) {
 // stays as it is until somebody ticks one of its boxes.
 func TestSwitchedOffSummary(t *testing.T) {
 	a := open(t)
-	h, _, _ := handlers(a)
+	h := handlers(a)
 	if _, err := a.ChangeSettings(t.Context(), 1, map[string]json.RawMessage{fieldWeekly: json.RawMessage("false")}); err != nil {
 		t.Fatal(err)
 	}
@@ -347,9 +379,9 @@ func TestSwitchedOffSummary(t *testing.T) {
 
 func TestTest(t *testing.T) {
 	a := open(t)
-	h, _, _ := handlers(a)
+	h := handlers(a)
 	send := func(channel string) *httptest.ResponseRecorder {
-		return ask(h.Test, "POST", "/settings/notifications/test", url.Values{fieldChannel: {channel}, fieldTopic: {"https://ntfy.sh/not-saved"}})
+		return ask(h.notify.Test, "POST", "/settings/notifications/test", url.Values{fieldChannel: {channel}, fieldTopic: {"https://ntfy.sh/not-saved"}})
 	}
 	for name, tt := range map[string]struct {
 		channel notify.Channel
@@ -378,7 +410,7 @@ func TestTest(t *testing.T) {
 	if rec := send("ntfy"); rec.Code != http.StatusInternalServerError || !strings.HasPrefix(rec.Body.String(), `<hx-partial hx-target="#settings-notify-error"`) {
 		t.Errorf("%d %s", rec.Code, rec.Body)
 	}
-	if !strings.Contains(ask(h.Page, "GET", "/settings/notifications", nil).Body.String(), `id="settings-notify-ntfy-test"`) {
+	if !strings.Contains(ask(h.notify.Page, "GET", "/settings/notifications", nil).Body.String(), `id="settings-notify-ntfy-test"`) {
 		t.Error("the page has no place for the result")
 	}
 }

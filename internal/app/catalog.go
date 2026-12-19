@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"path/filepath"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 )
 
 // catalogUse is what the methods in this file need.
@@ -20,7 +22,17 @@ func (a *App) UseCatalog(c *catalog.Catalog, b *backup.Backups) { a.catalog = ca
 // CatalogStatus is the catalog as a whole, with its backups.
 type CatalogStatus struct {
 	catalog.Overview
+	File   string // where the catalog is
 	Backup backup.Status
+	// Previews has the collections with previews. It is nil as long as there are no
+	// previews in tapeshelf.
+	Previews []PreviewUsage
+}
+
+// PreviewUsage is how much the previews of a collection take in the data directory.
+type PreviewUsage struct {
+	Collection string // id
+	Bytes      int64
 }
 
 // Catalog returns the size of the catalog and the state of its backups. It takes two
@@ -31,7 +43,7 @@ func (a *App) Catalog(ctx context.Context) (CatalogStatus, error) {
 		return CatalogStatus{}, err
 	}
 	backups, err := a.catalog.backups.Status(ctx)
-	return CatalogStatus{overview, backups}, err
+	return CatalogStatus{Overview: overview, File: filepath.Join(a.catalog.backups.DataDir, store.FileName), Backup: backups}, err
 }
 
 // BackUpCatalog starts a backup of the catalog and does not wait for it. The status

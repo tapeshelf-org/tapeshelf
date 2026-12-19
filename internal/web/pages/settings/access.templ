@@ -1,0 +1,209 @@
+package settings
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+templ AccessPage(vm AccessPageVM) {
+	@Frame(vm.Frame) {
+		@ui.Two(ui.RatioEqual) {
+			<div>
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.SettingsSignIn, "")
+					@Caller(vm.Caller)
+					<p>{ copy.SettingsHousehold }</p>
+					@vm.SignIn
+				}
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.SettingsSecondLibrary, "")
+					<p>
+						{ copy.SettingsSecondLibraryRun }<code>{ copy.SettingsSecondLibraryData }</code>{ copy.SettingsSecondLibraryGive }<a href={ routes.SettingsCatalog() }>{ copy.SettingsCatalog }</a>{ copy.SettingsSecondLibraryShare }
+					</p>
+				}
+			</div>
+			<aside>
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.SettingsTokens, copy.SettingsTokensSub)
+					if vm.Tokens != nil {
+						@vm.NewToken
+						@vm.Tokens
+					} else {
+						<p class="hint">{ copy.SettingsTokensAdmin }</p>
+					}
+					@example(vm)
+				}
+			</aside>
+		}
+	}
+}
+
+// Caller is about whoever looks at the page.
+templ Caller(vm CallerVM) {
+	<div id="settings-caller" role="status">
+		@ui.Box(ui.BoxProps{Kind: vm.Kind}) {
+			if vm.User != "" {
+				<p>
+					<span class="text-ok" aria-hidden="true">✓</span>
+					{ copy.SettingsSignedIn }<b>{ vm.User }</b>{ copy.SettingsSignedInBy }<code>{ vm.Header }</code>{ copy.SettingsSignedInEnd }
+				</p>
+			}
+			if vm.Token != "" {
+				<p>{ copy.SettingsByToken }<b>{ vm.Token }</b>{ vm.May }</p>
+			}
+			if vm.Title != "" {
+				<p><b>{ vm.Title }</b></p>
+			}
+			if vm.Text != "" {
+				<p>{ vm.Text }</p>
+			}
+		}
+	</div>
+}
+
+// SignInForm has the settings of the sign-in. Somebody who may not change them sees the
+// same without buttons.
+templ SignInForm(vm SignInVM) {
+	if ui.May(ctx, "PATCH", vm.SaveURL) {
+		<form id="settings-signin" class="stack" aria-label={ copy.SettingsSignIn } hx-patch={ vm.SaveURL } hx-target="#settings-signin" hx-swap="outerMorph" hx-sync="drop">
+			@hiddenFields(signInID, vm.Version)
+			@signInFields(vm, true)
+			if vm.Open {
+				@saveRow(vm.Saved)
+			}
+			@signInHow(vm)
+		</form>
+	} else {
+		<section id="settings-signin" class="stack" aria-label={ copy.SettingsSignIn }>
+			@signInFields(vm, false)
+			<p class="hint">{ copy.SettingsReadOnly }</p>
+		</section>
+	}
+}
+
+templ signInFields(vm SignInVM, may bool) {
+	<div class="row row--end">
+		@textField(vm.Proxy, "settings-server", "text", may)
+		@textField(vm.Header, "settings-user", "text", may)
+	</div>
+	@fieldNotes(vm.Proxy)
+	@fieldNotes(vm.Header)
+	if may && !vm.Proxy.Locked {
+		<p class="hint">{ copy.SettingsProxyHint }</p>
+	}
+	@tickChoice(vm.Only, vm.OnlyNote, may)
+	<p class="hint">{ copy.SettingsProxyTokens }</p>
+}
+
+templ signInHow(vm SignInVM) {
+	if vm.Off {
+		<details>
+			<summary class="small">{ copy.SettingsSignInHow }</summary>
+			<div class="settings-variables">
+				@ui.StepList(false) {
+					for _, text := range []string{copy.SettingsSignInStep1, copy.SettingsSignInStep2, copy.SettingsSignInStep3, copy.SettingsSignInStep4} {
+						<li class="small">{ text }</li>
+					}
+				}
+				<p class="hint">{ copy.SettingsSignInSafe }</p>
+			</div>
+		</details>
+	}
+	<details>
+		<summary class="small">{ copy.SettingsSignInByFile }</summary>
+		<div class="settings-variables">
+			@Copyable(copy.SettingsAccessCompose)
+		</div>
+	</details>
+}
+
+// Tokens is the list. Only an administrator gets it.
+templ Tokens(rows []TokenVM) {
+	<section id="settings-tokens" aria-label={ copy.SettingsTokens }>
+		if len(rows) == 0 {
+			<p class="hint">{ copy.SettingsTokensNone }</p>
+		} else {
+			@ui.Table(ui.TableProps{Label: copy.SettingsTokens}) {
+				<thead>
+					<tr>
+						<th scope="col">{ copy.SettingsTokensToken }</th>
+						<th scope="col">{ copy.SettingsTokensCan }</th>
+						<th scope="col">{ copy.SettingsTokensUsed }</th>
+						<th scope="col"><span class="visually-hidden">{ copy.SettingsTokensDo }</span></th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, t := range rows {
+						<tr>
+							<th scope="row">
+								{ t.Name }
+								<div class="hint">{ t.Created }</div>
+							</th>
+							<td class="muted">{ t.Can }</td>
+							<td class="muted">{ t.Used }</td>
+							<td class="num">
+								@ui.ActionBtn(t.Revoke)
+							</td>
+						</tr>
+					}
+				</tbody>
+			}
+		}
+	</section>
+}
+
+// NewToken is the form. It is closed until somebody wants a token. Once, right after the
+// token was made, the secret takes its place. app.js removes what has data-secret when
+// somebody leaves the page, so that going back does not show it again.
+templ NewToken(vm NewTokenVM) {
+	if vm.Secret == "" {
+		<form id="settings-token" aria-label={ copy.SettingsTokenNew } hx-post={ vm.URL } hx-target="#settings-token" hx-swap="outerMorph" hx-sync="drop">
+			<details open?={ vm.Open }>
+				<summary class="btn">{ copy.SettingsTokenNew }</summary>
+				@newTokenFields(vm)
+			</details>
+		</form>
+	} else {
+		<section id="settings-token" data-secret>
+			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+				<p role="status"><b>{ vm.Made }</b></p>
+				@Copyable(vm.Secret)
+				<p>{ copy.SettingsTokenOnce }</p>
+				<div class="row">
+					@ui.Btn(ui.BtnProps{Label: copy.SettingsTokenDone, Href: routes.SettingsAccess()})
+				</div>
+			}
+		</section>
+	}
+}
+
+templ newTokenFields(vm NewTokenVM) {
+	<div class="settings-token">
+		@textField(vm.Name, "settings-mail", "text", true)
+		@fieldNotes(vm.Name)
+		<p class="hint">{ copy.SettingsTokenNameHint }</p>
+		<fieldset>
+			<legend class="small">{ copy.SettingsTokenWhat }</legend>
+			<div class="settings-token">
+				for _, scope := range vm.Scopes {
+					@ui.Choice(scope)
+				}
+			</div>
+		</fieldset>
+		@fieldError(vm.ErrorsID, vm.ScopesError)
+		<div class="row">
+			@ui.Btn(ui.BtnProps{Label: copy.SettingsTokenCreate, Kind: ui.BtnPrimary, Submit: true, Size: ui.Size40})
+		</div>
+	</div>
+}
+
+templ example(vm AccessPageVM) {
+	<p>{ copy.SettingsTokenExample }</p>
+	@Copyable(vm.Call)
+	<p class="hint">{ copy.SettingsTokenVariable }</p>
+	if vm.CallNote != "" {
+		<p class="hint">{ vm.CallNote }</p>
+	}
+	<p class="hint">{ copy.SettingsTokenAll }<code>{ copy.SettingsTokenSpec }</code>.</p>
+}

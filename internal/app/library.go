@@ -33,3 +33,9 @@ func (a *App) Volumes(ctx context.Context, id string) ([]collection.PlannedVolum
 	}
 	return planned.Volumes, nil
 }
+
+// UpcomingNumbers returns the numbers that the next tapes get with the settings as they
+// are.
+func (a *App) UpcomingNumbers(ctx context.Context) (library.Upcoming, error) {
+	return a.library.Upcoming(ctx, writesTo(a.drives.List()))
+}

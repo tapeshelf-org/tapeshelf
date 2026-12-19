@@ -166,6 +166,19 @@ document.addEventListener("click", async (e) => {
 	button.nextElementSibling.textContent = (await done()) ? button.dataset.copied : button.dataset.selected;
 });
 
+// A secret is on the page only until somebody leaves it. A browser keeps the page as it was
+// for the button Back, so the secret goes first. Who comes back gets the page anew.
+let hadSecret = false;
+window.addEventListener("pagehide", () => {
+	for (const secret of document.querySelectorAll("[data-secret]")) {
+		secret.remove();
+		hadSecret = true;
+	}
+});
+window.addEventListener("pageshow", (e) => {
+	if (e.persisted && hadSecret) location.reload();
+});
+
 // ui.SortableList. Sortable fires the event "end" on the list, which sends the
 // new order. Until then, live updates leave the list alone. The fallback mode
 // works in the same way with a mouse and a finger.

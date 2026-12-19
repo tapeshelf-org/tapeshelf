@@ -2,6 +2,7 @@ package fixture
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
@@ -9,8 +10,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // Collections returns all of them in the order in which they were added.
@@ -73,15 +77,60 @@ func (a *App) Scan(context.Context) (scan.Status, error) { return a.home.scan, n
 
 // Catalog returns the size of the catalog and the state of its backups.
 func (a *App) Catalog(context.Context) (app.CatalogStatus, error) {
-	s := app.CatalogStatus{Overview: catalog.Overview{Collections: int64(len(a.home.collections))}}
+	s := app.CatalogStatus{Overview: catalog.Overview{Collections: int64(len(a.home.collections))}, File: "/data/catalog.db"}
 	for _, c := range a.home.collections {
 		s.Items += c.Statistics.Items
 		s.Files += c.Statistics.Files
 		s.Gone += c.Statistics.Gone
 	}
 	s.Bytes = 353 * s.Files // the mockup says 180 MB for its half a million files
-	s.Backup = backup.Status{Dir: "/storage/backup/tapeshelf", Keep: 30, NextAt: at(2026, 12, 19, 4, 0), LastAt: a.home.backupAt}
+	s.Backup = backup.Status{Dir: "/storage/backup/tapeshelf", Keep: 30, NextAt: at(2026, 12, 19, 4, 0), LastAt: a.home.backupAt, Files: []backup.File{}}
+	for night := range s.Backup.Keep {
+		if a.home.backupAt != nil {
+			made := a.home.backupAt.AddDate(0, 0, -night)
+			name := "tapeshelf-catalog-5e1f07a2-" + made.UTC().Format("20060102T150405Z") + ".db.zst"
+			s.Backup.Files = append(s.Backup.Files, backup.File{Name: name, Size: s.Bytes / 3, MadeAt: made})
+		}
+	}
+	for _, c := range a.home.collections {
+		if c.Kind == collection.Photos {
+			one := app.PreviewUsage{Collection: c.ID}
+			if a.scenario != FreshInstall {
+				one.Bytes = 160_000_000
+			}
+			s.Previews = append(s.Previews, one)
+		}
+	}
 	return s, nil
+}
+
+// BackUpCatalog is refused, as every other action.
+func (a *App) BackUpCatalog(context.Context) (app.CatalogStatus, error) {
+	return app.CatalogStatus{}, Refused()
+}
+
+// UpcomingNumbers returns the next numbers with the rules of the package library, and the
+// settings that the household has: T, three digits, and original + 100 for copies.
+func (a *App) UpcomingNumbers(ctx context.Context) (library.Upcoming, error) {
+	next, err := a.labels(ctx, printing.Request{Select: printing.NextBlank, Count: 1})
+	if err != nil {
+		return library.Upcoming{}, err
+	}
+	var newest tape.Generation
+	for _, d := range a.home.drives {
+		if d.Role != drives.RoleReadOnly {
+			newest = max(newest, d.Generation)
+		}
+	}
+	u := library.Upcoming{Tape: next[0].Number, Barcode: barcode(next[0].Number, newest)}
+	if missing := a.home.missingCopies(); len(missing) > 0 {
+		var original int
+		if _, err := fmt.Sscanf(missing[0].From, "T%d", &original); err != nil {
+			return library.Upcoming{}, err
+		}
+		u.Copy, u.CopyOf = fmt.Sprintf("T%03d", original+100*(missing[0].Copy-1)), missing[0].Name
+	}
+	return u, nil
 }
 
 // EditTape is refused, as every other action.

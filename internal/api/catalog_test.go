@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
@@ -108,4 +109,15 @@ func TestCatalogBackupThatFails(t *testing.T) {
 		w.caller = withScope(access.Manage)
 		w.wantError(403, "forbidden_scope", "POST", backupURL, "")
 	})
+}
+
+// Nothing makes previews yet, so this has made-up ones.
+func TestPreviewUsage(t *testing.T) {
+	if got := toCatalogStatus(app.CatalogStatus{}).Previews; got != nil {
+		t.Errorf("without previews: %v", got)
+	}
+	got := toCatalogStatus(app.CatalogStatus{Previews: []app.PreviewUsage{{Collection: "photos", Bytes: 7}}}).Previews
+	if len(got) != 1 || got[0] != (PreviewUsage{"photos", 7}) {
+		t.Errorf("the previews are %v", got)
+	}
 }

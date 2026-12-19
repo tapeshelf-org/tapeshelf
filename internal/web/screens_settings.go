@@ -6,8 +6,13 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/settings"
 )
 
-// The real application can do everything on this page, so it needs no placeholder.
-var _ settings.NotifyApp = (*app.App)(nil)
+// The real application can do everything on these pages, so they need no placeholder.
+var (
+	_ settings.NotifyApp  = (*app.App)(nil)
+	_ settings.AccessApp  = (*app.App)(nil)
+	_ settings.CatalogApp = (*app.App)(nil)
+	_ settings.SaveApp    = (*app.App)(nil)
+)
 
 // /settings is the first of the pages, and takes the changes of all of them.
 func settingsScreens(s *site) {
@@ -21,14 +26,30 @@ func settingsScreens(s *site) {
 	}
 	s.mux.Later("PATCH /drives/{id}", access.Admin)
 
+	var forms []settings.Form
 	if a, ok := appFor[settings.NotifyApp](s); ok {
 		h := settings.NewNotify(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /settings/notifications", access.Read, h.Page)
-		s.mux.HandleFunc("PATCH /settings", access.Admin, h.Save)
 		s.mux.HandleFunc("POST /settings/notifications/test", access.Admin, h.Test)
+		forms = append(forms, h)
 	}
 
-	s.mux.HandleFunc("GET /settings/access", access.Read, settings.Soon(s.render, s.live, settings.Access))
+	if a, ok := appFor[settings.AccessApp](s); ok {
+		h := settings.NewAccess(s.render, s.live, a, s.now)
+		s.mux.HandleFunc("GET /settings/access", access.Read, h.Page)
+		s.mux.HandleFunc("POST /tokens", access.Admin, h.CreateToken)
+		s.mux.HandleFunc("DELETE /tokens/{id}", access.Admin, h.RevokeToken)
+		forms = append(forms, h)
+	}
 
-	s.mux.HandleFunc("GET /settings/catalog", access.Read, settings.Soon(s.render, s.live, settings.Catalog))
+	if a, ok := appFor[settings.CatalogApp](s); ok {
+		h := settings.NewCatalog(s.render, s.live, a, s.now)
+		s.mux.HandleFunc("GET /settings/catalog", access.Read, h.Page)
+		s.mux.HandleFunc("POST /catalog/backup", access.Admin, h.BackUp)
+		forms = append(forms, h)
+	}
+
+	if a, ok := appFor[settings.SaveApp](s); ok {
+		s.mux.HandleFunc("PATCH /settings", access.Admin, settings.NewSave(s.render, s.live, a, s.now, forms...).Save)
+	}
 }

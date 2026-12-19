@@ -303,6 +303,14 @@ func (p *Page) Fragment(id string) templ.Component {
 	return templ.Join(p.live.component(p.r, p.live.mustFind(id)), ui.ActionError(id, ""))
 }
 
+// Inside keeps a fragment current that is a part of another one, such as the state of
+// something in the middle of a form. The outer fragment renders it with the same Load, and
+// its template has the ui.ActionError for it.
+func (p *Page) Inside(id string) {
+	p.live.mustFind(id)
+	p.show(id)
+}
+
 // Lazy is for ui.LazySection, which loads a fragment after the page.
 func (p *Page) Lazy(id string) ui.LazyProps {
 	p.live.mustFind(id)

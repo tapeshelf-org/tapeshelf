@@ -2,10 +2,7 @@ package settings
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
-	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/a-h/templ"
@@ -22,12 +19,11 @@ import (
 type NotifyApp interface {
 	Settings(ctx context.Context) (config.Settings, error)
 
-	ChangeSettings(ctx context.Context, version int64, values map[string]json.RawMessage) (config.Settings, error)
 	TestNotification(ctx context.Context, channel notify.Channel) (notify.Result, error)
 }
 
-// notifyID is the only fragment. All fields are in one form, because all settings have one
-// version, which changes with every change.
+// notifyID is the only fragment. All fields of the page are in one form, because all
+// settings have one version, which changes with every change.
 const notifyID = "settings-notify"
 
 // testID is the place for the result of a test.
@@ -60,41 +56,13 @@ func (h *NotifyHandler) form(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return NotifyForm(newNotify(s, nil, nil)), nil
+	return NotifyForm(newNotify(s, entry{})), nil
 }
 
-// Save stores what was changed in the form.
-func (h *NotifyHandler) Save(w http.ResponseWriter, r *http.Request) {
-	r.ParseForm() // what cannot be read is missing, and app says so
-	before, err := h.settings(r.Context())
-	if err != nil {
-		h.live.Answer(w, r, notifyID, err)
-		return
-	}
-	version, _ := strconv.ParseInt(r.Form.Get(fieldVersion), 10, 64)
-	after, err := h.app.ChangeSettings(r.Context(), version, changes(before.Notify, r.Form))
-	if err != nil {
-		h.refused(w, r, before, r.Form, err)
-		return
-	}
-	vm := newNotify(after, nil, nil)
-	vm.Saved = copy.SettingsSaved(timeOf(h.now()))
-	h.render.OK(w, r, NotifyForm(vm))
-}
+func (h *NotifyHandler) formID() string { return notifyID }
 
-func (h *NotifyHandler) settings(ctx context.Context) (config.Settings, error) {
-	return h.app.Settings(ctx)
-}
-
-// refused puts an error next to its field, with everything that was typed. One that is
-// about no field goes next to the form.
-func (h *NotifyHandler) refused(w http.ResponseWriter, r *http.Request, before config.Settings, typed url.Values, err error) {
-	wrong := problemsOf(err)
-	if len(wrong) == 0 {
-		h.live.Answer(w, r, notifyID, err)
-		return
-	}
-	h.render.FailPage(w, r, err, func(string) templ.Component { return NotifyForm(newNotify(before, typed, wrong)) })
+func (h *NotifyHandler) answer(_ context.Context, s config.Settings, e entry) (templ.Component, error) {
+	return NotifyForm(newNotify(s, e)), nil
 }
 
 // Test sends a message to a channel as it is saved. That can take 15 seconds, in which

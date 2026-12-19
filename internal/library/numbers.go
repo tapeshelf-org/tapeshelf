@@ -104,18 +104,27 @@ func (t *Tx) choose(volume, copy int64) (tapeNumber, error) {
 func (t *Tx) NextNumbers(n int) ([]string, error) {
 	var ids []string
 	for from := int64(1); len(ids) < n; {
-		l, err := t.following(from, func(row *gen.Tape) bool { return row == nil || row.BegunAt == nil })
+		l, err := t.unused(from)
 		if err != nil {
 			return nil, err
-		}
-		// A reserved number keeps the digits that it was promised with.
-		if row := t.taken(l.prefix, l.number); row != nil {
-			l.digits = row.Digits
 		}
 		ids = append(ids, l.String())
 		from = l.number + 1
 	}
 	return ids, nil
+}
+
+// unused returns the first number from a number on that no tape has begun to use.
+func (t *Tx) unused(from int64) (tapeNumber, error) {
+	l, err := t.following(from, func(row *gen.Tape) bool { return row == nil || row.BegunAt == nil })
+	if err != nil {
+		return tapeNumber{}, err
+	}
+	// A reserved number keeps the digits that it was promised with.
+	if row := t.taken(l.prefix, l.number); row != nil {
+		l.digits = row.Digits
+	}
+	return l, nil
 }
 
 // Target says what a new tape is for.

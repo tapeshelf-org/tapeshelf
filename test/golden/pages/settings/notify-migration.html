@@ -47,6 +47,8 @@
         <a class="tab" href="/settings/catalog">Catalog &amp; previews</a>
       </nav>
       <form id="settings-notify" class="stack" aria-label="Notifications" hx-patch="/settings" hx-target="#settings-notify" hx-swap="outerMorph" hx-sync="drop">
+        <input type="hidden" name="part" value="settings-notify">
+        &#32;
         <input type="hidden" name="version" value="3">
         <div class="two two--32">
           <div>

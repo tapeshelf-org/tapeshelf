@@ -14,6 +14,9 @@ var settingsBuilders = map[string]builder{
 	"Drive":              {"PATCH", routes.Drive("HU 1/2"), "PATCH /drives/{id}"},
 
 	"SettingsAccess": {"GET", routes.SettingsAccess(), "GET /settings/access"},
+	"Tokens":         {"POST", routes.Tokens(), "POST /tokens"},
+	"Token":          {"DELETE", routes.Token("a b/c"), "DELETE /tokens/{id}"},
 
 	"SettingsCatalog": {"GET", routes.SettingsCatalog(), "GET /settings/catalog"},
+	"CatalogBackup":   {"POST", routes.CatalogBackup(), "POST /catalog/backup"},
 }

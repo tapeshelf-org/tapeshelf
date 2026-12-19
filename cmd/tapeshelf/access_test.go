@@ -319,3 +319,51 @@ func TestLifeOfATokenThroughTheAPI(t *testing.T) {
 		t.Error("a stream without a caller goes on")
 	}
 }
+
+// TestLifeOfATokenOnThePage is the same with the buttons of Settings. The secret is in the
+// answer of the button, and neither on a page, nor in a fragment, nor in the log.
+func TestLifeOfATokenOnThePage(t *testing.T) {
+	i := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress)
+	asOwner := func(method, path, body string) *httptest.ResponseRecorder {
+		return i.ask(proxyAddress, method, path, body, "Remote-User", "alex", "HX-Request", "true", "Content-Type", "application/x-www-form-urlencoded")
+	}
+	made := asOwner("POST", "/tokens", "name=nas-cron&scopes=read")
+	secret := regexp.MustCompile(`ts_[A-Z0-9]{26}`).FindString(made.Body.String())
+	if made.Code != http.StatusOK || secret == "" || made.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("%d %v %s", made.Code, made.Header(), made.Body)
+	}
+	use := func(method, path string) int {
+		return i.ask(otherAddress, method, path, "", "Authorization", "Bearer "+secret).Code
+	}
+	for path, want := range map[string]int{"/api/v1/me": 200, "/settings/access": 200, "/api/v1/tokens": 403, "/frag/settings-tokens": 403} {
+		if got := use("GET", path); got != want {
+			t.Errorf("GET %s with the token: %d, want %d", path, got, want)
+		}
+	}
+	for _, action := range []string{"POST /tokens", "DELETE /tokens/tok_x", "PATCH /settings", "POST /catalog/backup"} {
+		method, path, _ := strings.Cut(action, " ")
+		if got := use(method, path); got != http.StatusForbidden {
+			t.Errorf("%s with the token: %d, want 403", action, got)
+		}
+	}
+	for _, path := range []string{"/settings/access", "/frag/settings-tokens", "/frag/settings-token"} {
+		if body := asOwner("GET", path, "").Body.String(); strings.Contains(body, "ts_") {
+			t.Errorf("%s has a secret: %s", path, body)
+		}
+	}
+	if strings.Contains(i.log.String(), secret) {
+		t.Error("the log has the secret")
+	}
+
+	list := asOwner("GET", "/frag/settings-tokens", "").Body.String()
+	revoke := regexp.MustCompile(`hx-action="(/tokens/tok_[a-z0-9]+)" hx-method="delete"`).FindStringSubmatch(list)
+	if revoke == nil || !strings.Contains(list, `hx-confirm="Revoke the token nas-cron?`) {
+		t.Fatalf("no button asks whether to revoke the token: %s", list)
+	}
+	if got := asOwner("DELETE", revoke[1], ""); got.Code != http.StatusOK || strings.Contains(got.Body.String(), "nas-cron") {
+		t.Errorf("revoke: %d %s", got.Code, got.Body)
+	}
+	if got := use("GET", "/api/v1/me"); got != http.StatusUnauthorized {
+		t.Errorf("with the revoked token: %d, want 401", got)
+	}
+}

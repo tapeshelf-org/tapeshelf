@@ -133,12 +133,19 @@ func Recheck(ctx context.Context) error {
 // RecheckWith is Recheck with settings that are not in effect yet. It says whether
 // a change would lock out whoever makes it.
 func RecheckWith(ctx context.Context, settings config.AccessSettings) error {
+	_, err := CallerWith(ctx, settings)
+	return err
+}
+
+// CallerWith returns who would have sent the request of ctx if settings had been in
+// effect when it arrived. After a change of the sign-in, the caller in ctx is the one from
+// before.
+func CallerWith(ctx context.Context, settings config.AccessSettings) (Caller, error) {
 	r, _ := ctx.Value(contextKey{}).(result)
 	if r.gate == nil || r.err != nil || r.caller.Via == ViaToken {
-		return r.err
+		return r.caller, r.err
 	}
-	_, err := r.gate.identify(r.request, settings)
-	return err
+	return r.gate.identify(r.request, settings)
 }
 
 // Check returns an error when the caller of ctx may not use a route with the given

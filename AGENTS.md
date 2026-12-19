@@ -191,7 +191,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant, and a demo of live updates; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the shells: the sidebar, the wizard for setup and recovery, `LightShell` without scripts for a phone, and `TapeTabs`, which the three pages about tapes share |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `tapes`, `tapecopy` for a copy of one tape, `settings` with the frame and the tabs that all of its pages share, `setup` with the plan for the first archive, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, `tapecase` for the code on the case of a tape, `trips` for places and trips, and `snapshots`, which shows only sample data until something takes snapshots |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `tapes`, `tapecopy` for a copy of one tape, `settings` with the frame, the tabs and the saving that all of its pages share (see "A form with settings"), `setup` with the plan for the first archive, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, `tapecase` for the code on the case of a tape, `trips` for places and trips, and `snapshots`, which shows only sample data until something takes snapshots |
 | `internal/web/render` | writes pages, fragments and the messages of errors as responses |
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
@@ -1048,6 +1048,7 @@ An update from the server, in the event stream. Only `internal/web/sse` writes t
 - htmx compiles JavaScript from `hx-on…`, from conditions such as `click[ctrlKey]` in `hx-trigger`, and from values that begin with `js:`. A content security policy forbids that, so do not use them: put an event listener into `app.js`. Everything else works under `default-src 'self'`, which the browser tests set.
 - A list that was dragged and an `InstantForm` show a change before the server has agreed. If it refuses, or does not answer, `app.js` takes the change back.
 - `app.js` has all of our own JavaScript. It is small on purpose; there is no build step.
+- Never name a field `form`, `action`, `method` or like another property of a form. It hides the property, htmx then does not find the form, and the button does nothing.
 - `settings.Copyable` shows an example for compose.yml with a button that copies it. It works without HTTPS too, where browsers have no `navigator.clipboard`.
 
 Habits of htmx 2 that are wrong now:
@@ -1104,11 +1105,21 @@ func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 - The scope is what somebody needs to see the fragment. It holds for every way to get it. The function has no caller in its context, because what it loads is the same for everybody. Only the buttons depend on the scope, and only the template knows it.
 - A fragment that takes long to load is `ui.LazySection(live.Lazy("changes-list"))` in the page. The browser asks for it afterwards, and the stream then keeps it current.
 - A fragment that cannot be loaded is a message in its place, and the rest of the page works. The next update replaces it.
+- A fragment inside another one, such as the state of the backups in the form with their folder, is rendered by the outer template, with a `ui.ActionError` of its own. The handler calls `live.Inside(id)`, so that the stream keeps it current without touching the rest of the form.
 - `live.Add` panics for a name that exists or has another form, `live.Fragment` for one that nobody has registered or that comes after `Shell`. A root element without the id is an error. So a test that opens the page finds these mistakes.
 - **A fragment for one tape or one collection** is registered with `live.AddFor("tapes-panel", …)`. Its function gets the argument: `func(ctx, tape string)`. `sse.ID("tapes-panel", "T007")` is the name `tapes-panel-T007`, which is the `id` of the element and goes to `live.Fragment`, `live.Answer` and `Action.Target`. The argument is in the name, so the stream and `GET /frag/<name>` know it too. It comes from the browser: answer with a `fault.NotFound` or with an empty list for one that does not exist. The choices of a list, such as its filter, are an argument as well: `internal/web/pages/tapes` passes the query of the page. The stream makes such a fragment for each page, so its function must be quick.
 - An action answers with the fragment that the button names in `Target`, if there is one. So the page about a copy has the button "Remove" of the page Jobs, and gets its own fragment back.
 
 `internal/web/devcatalogue/demo.go` has fragments that you can try at `/dev/ui`. The number next to Jobs in the sidebar is in `internal/web/sse/sse.go`. Test what a fragment shows with a table test of the function that builds its view model; `sse_test.go` tests the rest for all fragments.
+
+### A form with settings
+
+`PATCH /settings` of the UI serves the forms of all settings pages. Each form is a fragment and implements `settings.Form` in `internal/web/pages/settings/save.go`; `screens_settings.go` gives all of them to `settings.NewSave`.
+
+- `hiddenFields` writes the id of the fragment and the `version` into the form. `Save` uses the id to find the form, so an answer, also one with errors, replaces the form that was sent.
+- `changes` reads the fields of its own form and no others. A locked setting has no field; one that comes anyway is refused with the name of its variable.
+- `places` says next to which field the error of a setting appears. What fits no field appears above the form.
+- All settings have one version. If another page has saved in the meantime, the form is refused and keeps what was typed.
 
 ### The event stream
 

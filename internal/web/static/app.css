@@ -1831,6 +1831,15 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 .settings-server { width: 220px; }
 .settings-user { width: 160px; }
 .settings-time { width: 110px; }
+.box .stack { gap: var(--space-12); } /* a form in a box, as close as the rest of it */
+.settings-short { width: 70px; }
+.settings-copies { width: 200px; }
+.settings-token {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-12);
+}
+details > .settings-token { margin-top: var(--space-12); }
 .table .settings-tick {
 	width: 80px;
 	text-align: center;

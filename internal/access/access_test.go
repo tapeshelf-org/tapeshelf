@@ -375,3 +375,42 @@ func TestAddress(t *testing.T) {
 		t.Errorf("without a gate, the address is %q", got)
 	}
 }
+
+// TestCallerWith asks who the same request would have come from with other settings.
+func TestCallerWith(t *testing.T) {
+	settings := func(proxy string, only bool) (s config.AccessSettings) {
+		s.TrustedProxy.Value, s.UserHeader.Value, s.ProxyOnly.Value = proxy, "Remote-User", only
+		return s
+	}
+	gate := NewGate(func(context.Context) (config.Settings, error) {
+		return config.Settings{Access: settings("", true)}, nil
+	},
+		func(context.Context, string) (Caller, error) {
+			return Caller{Name: "cron", Via: ViaToken, Scope: Read, Token: "tok_1"}, nil
+		}, "")
+	for _, tt := range []struct {
+		from, authorization string
+		after               config.AccessSettings
+		want                Caller
+		allowed             bool
+	}{
+		{"172.20.0.5", "", settings("", true), Caller{Via: ViaOpen, Scope: Admin}, true},
+		{"172.20.0.5", "", settings("172.20.0.5", true), Caller{Name: "alex", Via: ViaProxy, Scope: Admin}, true},
+		{"192.168.1.9", "", settings("172.20.0.5", false), Caller{Via: ViaOpen, Scope: Admin}, true},
+		{"192.168.1.9", "", settings("172.20.0.5", true), Caller{}, false},
+		{"192.168.1.9", "Bearer ts_x", settings("172.20.0.5", true), Caller{Name: "cron", Via: ViaToken, Scope: Read, Token: "tok_1"}, true},
+	} {
+		r := httptest.NewRequest("GET", "http://nas:8420/", nil)
+		r.RemoteAddr = tt.from + ":4000"
+		r.Header.Set("Remote-User", "alex")
+		if tt.authorization != "" {
+			r.Header.Set("Authorization", tt.authorization)
+		}
+		gate.Middleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			got, err := CallerWith(r.Context(), tt.after)
+			if got != tt.want || (err == nil) != tt.allowed || (RecheckWith(r.Context(), tt.after) == nil) != tt.allowed {
+				t.Errorf("from %s with %+v: %+v, %v", tt.from, tt.after, got, err)
+			}
+		})).ServeHTTP(httptest.NewRecorder(), r)
+	}
+}

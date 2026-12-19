@@ -20,6 +20,7 @@ const (
 
 	SettingsSave     = "Save"
 	SettingsReadOnly = "You may look at the settings, but not change them."
+	SettingsNoForm   = "tapeshelf does not know this form. Reload the page and try again."
 
 	// A text to copy. A browser allows it only over HTTPS or on the same computer;
 	// otherwise the text is selected.
@@ -32,6 +33,9 @@ func SettingsSaved(at string) string { return "Saved " + at + "." }
 
 // SettingsFieldError is an error that begins with the name of its field.
 func SettingsFieldError(label, reason string) string { return label + " " + reason }
+
+// SettingsFieldName is a field in the middle of an error about another one.
+func SettingsFieldName(label string) string { return "“" + label + "”" }
 
 // Drives.
 const (
@@ -274,4 +278,266 @@ func SettingsNotifyLonger(than string) string {
 		return "every job"
 	}
 	return "only if it ran longer than " + than
+}
+
+// Access & API.
+const (
+	SettingsAccessSub = "Who can open tapeshelf, and how other programs reach it."
+
+	SettingsSignIn = "Sign-in"
+
+	// Who looks at the page, and why that is allowed. There are four cases.
+	SettingsSignedIn       = "You're signed in as "
+	SettingsSignedInBy     = " through your proxy (header "
+	SettingsSignedInEnd    = ")."
+	SettingsNoSignIn       = "There is no sign-in."
+	SettingsNoSignInMeans  = "Everybody who can reach this address can do everything, also erase tapes."
+	SettingsPastProxy      = "You came past your proxy, so nobody has checked who you are."
+	SettingsPastProxyMeans = "Everybody who can reach tapeshelf directly can do everything, also erase tapes. The tick below closes this way."
+	SettingsPastProxyOpen  = "Requests that do not come through the proxy need no sign-in and can do everything, also erase tapes. The tick below closes this way."
+	SettingsByToken        = "This request came with the API token "
+
+	SettingsHousehold = "tapeshelf has no users or passwords of its own: one instance is one household, and everyone who can open it can do everything. Put it behind a reverse proxy that handles sign-in, such as Authelia, Authentik or oauth2-proxy. The name that the proxy passes on is shown in the history of jobs."
+
+	SettingsProxy           = "Trusted proxy"
+	SettingsProxySample     = "172.20.0.5"
+	SettingsProxyHint       = "The address from which the proxy connects. Whatever comes from there may name any user, so this must be the proxy alone: its address, or a network that has nothing else in it. Leave it empty for no sign-in."
+	SettingsProxyHeader     = "Header with the user"
+	SettingsProxyHeaderName = "Remote-User"
+	SettingsProxyOnly       = "Only accept requests that come through the proxy"
+	SettingsProxyOnlyNone   = "This counts as soon as there is a trusted proxy."
+	SettingsProxyTokens     = "API tokens skip the proxy, for scripts on your network."
+
+	SettingsSignInHow    = "How to turn the sign-in on"
+	SettingsSignInStep1  = "Set up the proxy so that it lets only those through who have signed in, and puts their name into the header."
+	SettingsSignInStep2  = "Enter the address of the proxy here, take the tick out, and save."
+	SettingsSignInStep3  = "Open tapeshelf through the proxy. This page then says as whom you are signed in."
+	SettingsSignInStep4  = "Set the tick there, and save. From now on there is no way past the proxy, except with an API token."
+	SettingsSignInSafe   = "A change that would lock you out is refused. If you set the tick before the proxy works, nothing is saved."
+	SettingsSignInByFile = "The same in compose.yml"
+
+	SettingsSecondLibrary      = "Two separate libraries?"
+	SettingsSecondLibraryRun   = "Run a second instance at another address, with its own "
+	SettingsSecondLibraryData  = "/data"
+	SettingsSecondLibraryGive  = ". Give it a different tape number prefix in "
+	SettingsSecondLibraryShare = ", so tapes from the two libraries never share a number."
+)
+
+// SettingsAccessCompose are the variables about the sign-in, with a made-up address. A test
+// compares the names with those that the application knows.
+const SettingsAccessCompose = `environment:
+  TAPESHELF_TRUSTED_PROXY: 172.20.0.5    # the proxy, and nothing else
+  TAPESHELF_USER_HEADER: Remote-User
+  TAPESHELF_PROXY_ONLY: "true"`
+
+// SettingsByTokenMay ends SettingsByToken. can is a SettingsTokenCan.
+func SettingsByTokenMay(can string) string { return ". It can: " + can + "." }
+
+// Tokens for the API.
+const (
+	SettingsTokens    = "API & tokens"
+	SettingsTokensSub = "everything the buttons do, for scripts and home automation"
+
+	SettingsTokensToken = "Token"
+	SettingsTokensCan   = "Can"
+	SettingsTokensUsed  = "Last used"
+	SettingsTokensDo    = "Actions" // read out by screen readers
+	SettingsTokensNever = "never"
+	SettingsTokensNone  = "There is no token yet. A script needs one to use the API."
+	SettingsTokensAdmin = "You may not see the tokens. That needs a sign-in, or a token with the scope admin."
+
+	SettingsTokenNew       = "New token"
+	SettingsTokenName      = "Name"
+	SettingsTokenNameHint  = "Name it after the program that uses it. The history of jobs shows this name."
+	SettingsTokenSample    = "home-assistant"
+	SettingsTokenWhat      = "What it can do"
+	SettingsTokenCreate    = "Create the token"
+	SettingsTokenOnce      = "This is the only time that you see the secret. tapeshelf does not keep it and cannot show it again. If you lose it, revoke the token and create a new one."
+	SettingsTokenDone      = "I have copied it"
+	SettingsTokenRevoke    = "Revoke"
+	SettingsTokenExample   = "For example, look for new files now:"
+	SettingsTokenVariable  = "Put the secret into the variable TOKEN first. This needs a token that can queue jobs."
+	SettingsTokenProxy     = "The proxy has to let /api/v1 through without its own sign-in. If it does not, use the address of the NAS itself."
+	SettingsTokenNoAddress = "Put the address of your NAS in place of " + SettingsAddressSample + "."
+	SettingsTokenAll       = "Everything that the API can do is described at "
+	SettingsTokenSpec      = "/api/v1/openapi.yaml"
+
+	// SettingsAddressSample is for an instance that does not know its own address.
+	SettingsAddressSample = "http://nas:8420"
+)
+
+func SettingsTokenCreated(at string) string { return "created " + at }
+
+// SettingsTokenMade is above a new secret.
+func SettingsTokenMade(name string) string {
+	return "The token " + name + " is ready. Copy its secret now."
+}
+
+func SettingsTokenRevokeAsk(name string) string {
+	return "Revoke the token " + name + "? Every program that uses it stops working at once. This cannot be undone."
+}
+
+// SettingsTokenCall is a request that works as it is, when TOKEN has the secret. A test
+// carries it out.
+func SettingsTokenCall(address string) string {
+	return `curl -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  "` + address + `/api/v1/scan"`
+}
+
+// SettingsTokenCan says in a few words what a token is for, and SettingsTokenScope explains
+// it for the choice. The argument is an access.Scope; each includes those before it.
+func SettingsTokenCan(scope string) string {
+	switch scope {
+	case "read":
+		return "read status"
+	case "queue":
+		return "queue jobs, read status"
+	case "manage":
+		return "manage collections and tapes, queue jobs, read status"
+	case "admin":
+		return "everything, also settings and tokens"
+	}
+	return scope
+}
+
+func SettingsTokenScope(scope string) (name, note string) {
+	switch scope {
+	case "read":
+		return "Read status", "Sees everything except tokens, and changes nothing."
+	case "queue":
+		return "Queue jobs", "Also starts scans and jobs, ejects tapes and answers problems."
+	case "manage":
+		return "Manage collections and tapes", "Also changes collections, places, trips and labels."
+	case "admin":
+		return "Everything", "Also changes the settings, creates tokens and recovers the catalog."
+	}
+	return scope, ""
+}
+
+// Catalog & previews.
+const (
+	SettingsCatalogSub = "What tapeshelf remembers about your files, and where it keeps it."
+
+	SettingsKept         = "What tapeshelf keeps about every file"
+	SettingsKeptPerFile  = "about 300 bytes a file"
+	SettingsKeptField    = "Field"
+	SettingsKeptExample  = "Example"
+	SettingsKeptWhere    = "Kept in"
+	SettingsKeptWhen     = "When" // read out by screen readers
+	SettingsKeptAlways   = "always"
+	SettingsKeptKeep     = "keep"
+	SettingsKeptPreviews = "with previews"
+	SettingsKeptCatalog  = "catalog"
+	SettingsKeptTape     = "catalog + tape manifest"
+	SettingsKeptNote     = "Photo and video details (date taken, camera, length) and previews are kept only for collections of the kind Photos; GPS only where that collection allows it. Everything marked “tape manifest” is also on every tape, so a tape describes its files on its own. A change here does not rewrite tapes."
+
+	SettingsNumbers        = "Tape numbers"
+	SettingsNumbersPrefix  = "Prefix"
+	SettingsNumbersDigits  = "Digits"
+	SettingsNumbersCopies  = "Copies"
+	SettingsNumbersFree    = "next free number"
+	SettingsNumbersNext    = "Next tape"
+	SettingsNumbersBarcode = " · barcode "
+	SettingsNumbersCopy    = "Next copy"
+	SettingsNumbersFor     = " for "
+	SettingsNumbersNote    = "A change counts only for new tapes. Tapes that have a number keep it, because it is on their labels, and a copy gets the prefix of its original. A second library on another instance can use its own prefix, e.g. K, so its tapes never share a number with these."
+
+	SettingsBackup        = "Catalog backup"
+	SettingsBackupCatalog = "Catalog"
+	SettingsBackupTapes   = "On every tape"
+	SettingsBackupTapesIn = "a copy in "
+	SettingsBackupTapesAt = "/_tapeshelf/"
+	SettingsBackupTapesBy = ", refreshed after each job"
+	SettingsBackupNAS     = "On the NAS"
+	SettingsBackupNight   = "every night to "
+	SettingsBackupLast    = "Last backup"
+	SettingsBackupNever   = "none yet"
+	SettingsBackupNext    = "Next backup"
+	SettingsBackupFolder  = "Folder"
+	SettingsBackupKeep    = "Keep"
+	SettingsBackupHint    = "The folder has to exist: tapeshelf never creates it, because it would otherwise write to the disk below a share that is not mounted."
+	SettingsBackupNow     = "Back up now"
+	SettingsBackupRuns    = "A backup is being made."
+	SettingsBackupUnread  = "The folder cannot be read now, so nobody knows which backups are in it."
+	SettingsBackupSame    = "The folder is on the same disk as the catalog. If the disk fails, both are lost. Choose a folder on another disk."
+	SettingsBackupLost    = "If "
+	SettingsBackupData    = "/data"
+	SettingsBackupRebuilt = " is lost, the newest catalog is rebuilt from your tapes in a few minutes. "
+	SettingsBackupHow     = "See how"
+
+	SettingsPreviews       = "Previews"
+	SettingsPreviewsSub    = "set in each collection"
+	SettingsPreviewsWhose  = "Collection"
+	SettingsPreviewsSize   = "Size"
+	SettingsPreviewsKept   = "Kept here"
+	SettingsPreviewsUses   = "Uses"
+	SettingsPreviewsNone   = "none yet"
+	SettingsPreviewsTotal  = "Total"
+	SettingsPreviewsIn     = " in "
+	SettingsPreviewsFile   = "previews.db"
+	SettingsPreviewsOff    = "no previews · "
+	SettingsPreviewsKinds  = "Only collections of the kind Photos have previews. Every tape keeps its own previews, whatever is kept here."
+	SettingsPreviewsNobody = "None of your collections has previews."
+	SettingsPreviewsNewOne = "Add a collection"
+	SettingsPreviewsChoose = "see the collections"
+
+	SettingsBrowse      = "Browse it"
+	SettingsBrowseAll   = "All of this is shown in "
+	SettingsBrowseFiles = "Files by collection"
+	SettingsBrowseAnd   = ", and for each tape in "
+	SettingsBrowseEnd   = "."
+)
+
+// SettingsKeptRow is what tapeshelf keeps about a file, with an example.
+type SettingsKeptRow struct {
+	Name, Example string
+	Tape          bool   // also in the manifest on the tape
+	Setting       string // the one that switches it off, or empty
+	Previews      bool   // only with previews
+}
+
+var SettingsKeptRows = []SettingsKeptRow{
+	{Name: "Path", Example: "psx/Final Fantasy VII (USA)/…Disc 1).cue", Tape: true},
+	{Name: "Item", Example: "psx/Final Fantasy VII (USA)/", Tape: true},
+	{Name: "Size and modified time", Example: "1.2 KB · 2018-08-14 21:40", Tape: true},
+	{Name: "sha256", Example: "9f2c…41ab", Tape: true},
+	{Name: "Where on tape", Example: "T007 · pack-0412.tar @ 18432", Tape: true},
+	{Name: "Versions", Example: "v1 written 2026-03-03, job #31", Tape: true},
+	{Name: "Seen on the NAS", Example: "present · last seen today 21:05"},
+	{Name: "Last check", Example: "2026-12-12 OK"},
+	{Name: "Owner and permissions", Example: "nas:users 0644", Tape: true, Setting: "catalog.keep_owner"},
+	{Name: "Type from contents", Example: "text/plain", Setting: "catalog.keep_mime"},
+	{Name: "Extended attributes", Example: "user.comment=…", Tape: true, Setting: "catalog.keep_xattrs"},
+	{Name: "Photo and video details", Example: "taken 2019-12-24 · 0:42", Previews: true},
+}
+
+func SettingsKeptFacts(files, catalog string) string {
+	return SettingsKeptPerFile + " · " + files + " · catalog " + catalog
+}
+
+func SettingsKeptTick(name string) string { return "Keep " + name } // read out by screen readers
+
+// SettingsNumbersPlus100 has the number that the copy of a tape with the number 6 gets.
+func SettingsNumbersPlus100(example string) string { return "original + 100 (" + example + ")" }
+
+func SettingsBackupSize(size string) string { return " · " + size }
+func SettingsBackupKept(n string) string    { return ", last " + n + " kept" }
+
+// SettingsBackupFiles says what is in the folder.
+func SettingsBackupFiles(backups string) string { return backups + " in the folder" }
+
+// SettingsBackupFailed is about the last try. problem is a sentence.
+func SettingsBackupFailed(at, problem string) string {
+	return "The last backup, " + at + ", has failed. " + problem
+}
+
+func SettingsPreviewsPixels(n string) string { return n + " px" }
+
+// SettingsPreviewsOthers is the collections without previews.
+func SettingsPreviewsOthers(n string) string {
+	if n == "1" {
+		return "The other collection"
+	}
+	return "Other " + n + " collections"
 }

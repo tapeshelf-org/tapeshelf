@@ -15,6 +15,10 @@ import (
 // pages of the settings.
 var compose = []string{
 	"TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a",
+	"TAPESHELF_TRUSTED_PROXY=172.20.0.0/16",
+	"TAPESHELF_USER_HEADER=Remote-User",
+	"TAPESHELF_PROXY_ONLY=true",
+	"TAPESHELF_BASE_URL=" + address,
 }
 
 // changed is what somebody has set on these pages, in JSON by the name of the setting.

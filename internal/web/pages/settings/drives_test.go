@@ -47,7 +47,7 @@ func in(state drives.State) func(*drives.Drive) { return func(d *drives.Drive) {
 
 func TestDrivesPage(t *testing.T) {
 	for name, scenario := range map[string]fixture.Scenario{"drives": fixture.Everyday, "drives-fresh": fixture.FreshInstall, "drives-migration": fixture.Migration} {
-		_, h, _ := handlers(fixture.Open(scenario))
+		h := handlers(fixture.Open(scenario)).drives
 		rec := ask(h.Page, "GET", "/settings/drives", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", scenario, rec.Code)
@@ -57,7 +57,7 @@ func TestDrivesPage(t *testing.T) {
 }
 
 func TestDrivesPageWithoutItsData(t *testing.T) {
-	_, h, _ := handlers(broken{fixture.Open(fixture.Everyday)})
+	h := handlers(broken{fixture.Open(fixture.Everyday)}).drives
 	body := ask(h.Page, "GET", "/settings/drives", nil).Body.String()
 	if !strings.Contains(body, `<div id="settings-drives-list" class="error" role="alert">`) || !strings.Contains(body, copy.SettingsHotplug) || strings.Contains(body, "I/O") {
 		t.Errorf("want a message in place of the drives:\n%s", body)
@@ -263,7 +263,7 @@ func TestComposeSnippet(t *testing.T) {
 // The role is text for somebody who may not change it, and also where the application
 // cannot change it yet. Nobody but an administrator decides about a new drive.
 func TestDrivesForReaders(t *testing.T) {
-	_, h, _ := handlers(fixture.Open(fixture.Migration))
+	h := handlers(fixture.Open(fixture.Migration)).drives
 	body := askAs(access.Read, h.Page, "GET", "/settings/drives", nil).Body.String()
 	if strings.Contains(body, "<form") || strings.Contains(body, `hx-action="/`) || !strings.Contains(body, "Role: Write everything") {
 		t.Errorf("a reader gets %s", body)

@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"slices"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/a-h/templ"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
@@ -24,7 +22,6 @@ import (
 // itself. The mail server is the exception: one setting has two fields. A tick of the
 // rules is named by its channel and event, as in "phone.problem".
 const (
-	fieldVersion = "version"
 	fieldChannel = "channel"
 
 	fieldTopic  = "notify.ntfy_url"
@@ -84,7 +81,7 @@ func (f FieldVM) ErrorID() string {
 	return f.ID + "-error"
 }
 
-// SelectVM is a time of day.
+// SelectVM is a choice from a list.
 type SelectVM struct {
 	ID, Name, Label, Error string
 	Locked                 bool
@@ -111,13 +108,16 @@ type RuleVM struct {
 	Lock              LockVM
 }
 
+// TickVM is a checkbox.
 type TickVM struct {
 	Name, Label string
 	On, Locked  bool
+	Lock        LockVM
+	Error       string
 }
 
-func newNotify(s config.Settings, typed url.Values, wrong map[string]string) NotifyVM {
-	n := s.Notify
+func newNotify(s config.Settings, e entry) NotifyVM {
+	n, typed, wrong := s.Notify, e.typed, e.wrong
 	server, user := mailServer(n.SMTPURL.Value)
 	field := func(name, label, sample string, setting config.Setting[string], value string) FieldVM {
 		f := FieldVM{
@@ -130,7 +130,7 @@ func newNotify(s config.Settings, typed url.Values, wrong map[string]string) Not
 		return f
 	}
 	vm := NotifyVM{
-		SaveURL: routes.SettingsChange(), Version: strconv.FormatInt(s.Version, 10),
+		SaveURL: routes.SettingsChange(), Version: strconv.FormatInt(s.Version, 10), Saved: e.saved,
 
 		Topic:  field(fieldTopic, copy.SettingsNotifyTopic, copy.SettingsNotifyTopicSample, n.NtfyURL, n.NtfyURL.Value),
 		MailTo: field(fieldMailTo, copy.SettingsNotifyMailTo, copy.SettingsNotifyMailSample, n.MailTo, n.MailTo.Value),
@@ -211,12 +211,6 @@ func newResult(r notify.Result, now time.Time) ResultVM {
 	return vm
 }
 
-// timeOf is the time of something that has just happened: "21:02".
-func timeOf(now time.Time) string {
-	_, clock, _ := strings.Cut(format.DateTime(now, now), ", ")
-	return clock
-}
-
 // newTimes has every full hour. Another value came from compose.yml or from the API, and
 // stays until somebody chooses another one.
 func newTimes(name, label string, setting config.Setting[string], typed url.Values, wrong map[string]string) SelectVM {
@@ -285,45 +279,18 @@ func newRule(rule config.NotifyRule, n config.NotificationSettings, typed url.Va
 	return vm
 }
 
-// ticked reads a checkbox. It has a hidden field with "false" before it, because a browser
-// sends nothing for one without a tick.
-func ticked(v url.Values, name string) (on, sent bool) {
-	all := v[name]
-	if len(all) == 0 {
-		return false, false
-	}
-	return all[len(all)-1] == "true", true
-}
-
-// changes returns the settings that differ from those before, so that a default stays one
-// until somebody changes it. The form does not send a locked value, and app refuses one
-// that comes anyway.
-func changes(before config.NotificationSettings, v url.Values) map[string]json.RawMessage {
-	set := map[string]json.RawMessage{}
-	put := func(name string, value any) {
-		encoded, err := json.Marshal(value)
-		if err != nil {
-			panic(err) // text and truth values can always be encoded
-		}
-		set[name] = encoded
-	}
-	for _, one := range []struct {
-		name   string
-		before config.Setting[string]
-	}{{fieldTopic, before.NtfyURL}, {fieldMailTo, before.MailTo}, {fieldFrom, before.QuietFrom}, {fieldTo, before.QuietTo}} {
-		if !v.Has(one.name) {
-			continue
-		}
-		if value := strings.TrimSpace(v.Get(one.name)); value != one.before.Value {
-			put(one.name, value)
-		}
-	}
+func (h *NotifyHandler) changes(all config.Settings, v url.Values) changes {
+	before, set := all.Notify, changes{}
+	set.text(v, fieldTopic, before.NtfyURL)
+	set.text(v, fieldMailTo, before.MailTo)
+	set.text(v, fieldFrom, before.QuietFrom)
+	set.text(v, fieldTo, before.QuietTo)
 
 	if v.Has(fieldServer) || v.Has(fieldUser) {
 		server, user := mailServer(before.SMTPURL.Value)
 		newServer, newUser := strings.TrimSpace(v.Get(fieldServer)), strings.TrimSpace(v.Get(fieldUser))
 		if newServer != server || newUser != user {
-			put(fieldSMTP, mailURL(newServer, newUser))
+			set.put(fieldSMTP, mailURL(newServer, newUser))
 		}
 	}
 
@@ -341,11 +308,11 @@ func changes(before config.NotificationSettings, v url.Values) map[string]json.R
 		}
 		rules[i], changed = wanted, true
 		if works.Event == config.EventWeeklySummary && !before.WeeklySummary.Value {
-			put(fieldWeekly, true) // a tick switches it on again
+			set.put(fieldWeekly, true) // a tick switches it on again
 		}
 	}
 	if changed {
-		put(fieldRules, rules)
+		set.put(fieldRules, rules)
 	}
 	return set
 }
@@ -410,34 +377,13 @@ func withoutSecret(typed string) string {
 	return host
 }
 
-// problemsOf returns the messages of an error by field, each with the name that the page
-// gives to the field. It is empty if the error is about something else.
-func problemsOf(err error) map[string]string {
-	f := app.Explain(err)
-	all, _ := f.Details["problems"].([]map[string]any)
-	if len(all) == 0 {
-		all = []map[string]any{{"field": f.Details["field"], "message": f.Message}}
-	}
-	labels := map[string]struct{ field, label string }{
+func (h *NotifyHandler) places() map[string]place {
+	return map[string]place{
 		fieldTopic: {fieldTopic, copy.SettingsNotifyTopic}, fieldMailTo: {fieldMailTo, copy.SettingsNotifyMailTo},
 		fieldSMTP: {fieldServer, copy.SettingsNotifyServer}, fieldFrom: {fieldFrom, copy.SettingsNotifyQuiet},
 		fieldTo: {fieldTo, copy.SettingsNotifyQuietEnd}, fieldRules: {fieldRules, copy.SettingsNotifyWhat},
 		fieldWeekly: {fieldRules, weeklyName()},
 	}
-	wrong := map[string]string{}
-	for _, problem := range all {
-		name, _ := problem["field"].(string)
-		message, _ := problem["message"].(string)
-		to, known := labels[name]
-		if !known {
-			return nil // the message next to the form has all of them
-		}
-		if reason, ok := strings.CutPrefix(message, name+" "); ok {
-			message = copy.SettingsFieldError(to.label, reason)
-		}
-		wrong[to.field] = message
-	}
-	return wrong
 }
 
 func weeklyName() string {

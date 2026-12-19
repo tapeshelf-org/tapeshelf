@@ -1,27 +1,37 @@
 package browser
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
-	"time"
+
+	"github.com/chromedp/chromedp"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
-// notificationsSite is the real application with a notifier that sends for real.
-func notificationsSite(t *testing.T) http.Handler {
+// settingsSite is the real application with a notifier that sends for real, and with
+// backups of the catalog.
+func settingsSite(t *testing.T) http.Handler {
 	t.Helper()
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
 	if err != nil {
@@ -39,7 +49,18 @@ func notificationsSite(t *testing.T) http.Handler {
 	a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{})
 	a.UseSettings(current)
 	a.UseNotifier(notify.New(t.Context(), log, current.Get, cfg.Secrets))
-	return behindGate(t, web.DemoRoutes(log, web.Demo{App: a, Now: time.Now}))
+	a.UseLibrary(library.New(st, bus, current))
+	a.UseCollections(collection.New(st, bus, storage.New(storage.Config{Root: t.TempDir(), Log: log, Bus: bus})))
+	backups, err := backup.Open(t.Context(), backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.UseCatalog(catalog.New(st), backups)
+	ctx, stop := context.WithCancel(context.Background())
+	var wait sync.WaitGroup
+	wait.Go(func() { backups.Run(ctx) })
+	t.Cleanup(func() { stop(); wait.Wait() })
+	return behindGate(t, web.Routes(log, a, bus, nil))
 }
 
 // TestNotifications saves a channel and sends a test to it, while somebody types into
@@ -54,7 +75,7 @@ func TestNotifications(t *testing.T) {
 		io.WriteString(w, `{"id":"1"}`)
 	}))
 	defer ntfy.Close()
-	p := open(t, serve(t, notificationsSite(t))+routes.SettingsNotify())
+	p := open(t, serve(t, settingsSite(t))+routes.SettingsNotify())
 	p.expect("/settings: status 400")
 	const topic, result, send = "#settings-notify-ntfy-url", "#settings-notify-ntfy-test", `#settings-notify button[aria-label="Send a test, Phone"]`
 	text := func(selector string) string { return `document.querySelector("` + selector + `")?.textContent` }
@@ -89,7 +110,7 @@ func TestNotifications(t *testing.T) {
 // because a test must not write to the clipboard of whoever runs it.
 func TestCopy(t *testing.T) {
 	t.Parallel()
-	p := open(t, serve(t, notificationsSite(t))+routes.SettingsNotify())
+	p := open(t, serve(t, settingsSite(t))+routes.SettingsNotify())
 	p.run(`window.copied = []; document.execCommand = (command) => command === "copy" && window.copied.push(String(getSelection())) > 0`)
 	p.run(`Object.defineProperty(navigator, "clipboard", {value: undefined, configurable: true})`)
 	p.click("[data-copy]")
@@ -104,4 +125,92 @@ func TestCopy(t *testing.T) {
 	p.click("[data-copy]")
 	p.waitUntil("the clipboard has the example",
 		`window.written === document.querySelector(".settings-copy pre").textContent && document.querySelector("[data-copy] + [role=status]").textContent === "Copied."`)
+}
+
+// TestToken makes a token, sees its secret once, and revokes it. The secret is gone after
+// the button Back, and it is in nothing that the browser keeps.
+func TestToken(t *testing.T) {
+	t.Parallel()
+	p := open(t, serve(t, settingsSite(t))+routes.SettingsAccess())
+	p.expect("/tokens: status 400")
+	const secret, name = "#settings-token[data-secret] pre", "#settings-token-name"
+
+	p.click("#settings-token summary")
+	p.click(name)
+	p.press("\r")
+	p.waitUntil("the error is next to the name",
+		`document.querySelector("`+name+`-error")?.textContent.startsWith("Name must be") && document.querySelector("#settings-token details").open`)
+	p.click(name)
+	p.press("nas-cron")
+	p.click(`#settings-token [value="queue"]`)
+	p.press("\r")
+	p.waitUntil("the secret and the token are there",
+		`document.querySelector("`+secret+`")?.textContent.startsWith("ts_") && document.querySelector("#settings-tokens tbody").textContent.includes("nas-cron")`)
+
+	// What the browser still has of the answers, and what tapeshelf says again.
+	if text := value[string](p, `(async () => {
+		const read = async (url) => (await fetch(url, {cache: "force-cache"})).text();
+		const again = await Promise.all(["/settings/access", "/frag/settings-token", "/frag/settings-tokens"].map(read));
+		return again.join("") + JSON.stringify([history.state, {...localStorage}, {...sessionStorage}]);
+	})()`); strings.Contains(text, "ts_") || !strings.Contains(text, "nas-cron") {
+		t.Errorf("the secret can be read again: %s", text)
+	}
+
+	p.click(`.tabs a[href="/settings/catalog"]`)
+	p.do("wait for the next page", chromedp.WaitVisible(chromedp.CSS("#settings-catalog")))
+	if err := p.tab.Back(); err != nil {
+		t.Fatal(err)
+	}
+	// The page may come back as it was, without the secret, and then load itself again.
+	p.do("wait for the form", chromedp.WaitVisible(chromedp.CSS("form#settings-token")))
+	p.waitUntil("the form is back, without the secret",
+		`document.querySelector("form#settings-token") && document.querySelector("#settings-tokens tbody").textContent.includes("nas-cron") && !document.documentElement.innerHTML.includes("ts_")`)
+
+	questions := make(chan string, 2)
+	accept := false
+	p.tab.OnDialog(func(question string) bool { questions <- question; return accept })
+	p.click("#settings-tokens button")
+	if q := <-questions; !strings.Contains(q, "Revoke the token nas-cron?") || !strings.Contains(q, "cannot be undone") {
+		t.Errorf("the question is %q", q)
+	}
+	p.waitUntil("nothing has happened", `document.querySelector("#settings-tokens tbody").textContent.includes("nas-cron")`)
+	accept = true
+	p.click("#settings-tokens button")
+	p.waitUntil("the token is gone", `!document.querySelector("#settings-tokens tbody")`)
+}
+
+// TestBackupWhileTyping starts a backup on the page with the settings of the backups. The
+// state of the backup changes inside the form, and what was typed into the form stays.
+func TestBackupWhileTyping(t *testing.T) {
+	t.Parallel()
+	folder := t.TempDir()
+	p := open(t, serve(t, settingsSite(t))+routes.SettingsCatalog())
+	const dir, prefix, state = "#settings-catalog-backup-dir", "#settings-catalog-prefix", "#settings-backup"
+	p.run(`document.querySelector("` + dir + `").select()`)
+	p.press(folder + "\r")
+	p.waitUntil("the folder is saved", `document.querySelector("`+state+`").textContent.includes("`+folder+`")`)
+
+	p.run(`document.querySelector("` + prefix + `").select()`)
+	p.press("K")
+	p.click(state + " button")
+	p.waitUntil("the backup is there", `document.querySelector("`+state+`").textContent.includes("1 backup in the folder")`)
+	if got := value[string](p, `document.querySelector("`+prefix+`").value`); got != "K" {
+		t.Errorf("after the backup, the prefix is %q", got)
+	}
+	p.click(prefix)
+	p.press("\r")
+	p.waitUntil("the prefix is saved", `document.querySelector("`+state+`").textContent.includes("1 backup") && document.querySelector("#settings-catalog .kv").textContent.includes("K001")`)
+}
+
+// TestSettingsOnAPhone looks for anything that makes a page wider than the window.
+func TestSettingsOnAPhone(t *testing.T) {
+	t.Parallel()
+	address := serve(t, settingsSite(t))
+	for _, path := range []string{routes.SettingsAccess(), routes.SettingsCatalog()} {
+		p := openSized(t, address+path, 390, 844)
+		p.run(`for (const d of document.querySelectorAll("details")) d.open = true`)
+		if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
+			t.Errorf("%s is %d px wide", path, wide)
+		}
+	}
 }

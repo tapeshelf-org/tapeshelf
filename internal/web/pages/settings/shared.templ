@@ -60,3 +60,92 @@ templ fieldError(id, message string) {
 		<p id={ id } class="text-bad small" role="alert">{ message }</p>
 	}
 }
+
+// hiddenFields are in every form with settings; see Form.
+templ hiddenFields(id, version string) {
+	<input type="hidden" name={ fieldForm } value={ id }/>
+	<input type="hidden" name="version" value={ version }/>
+}
+
+// saveRow ends every form with settings. saved is empty until something was saved.
+templ saveRow(saved string) {
+	<div class="row">
+		@ui.Btn(ui.BtnProps{Label: copy.SettingsSave, Kind: ui.BtnPrimary, Submit: true, Size: ui.Size40})
+		<span class="text-ok small" role="status">{ saved }</span>
+	</div>
+}
+
+// textField has no name if its value is locked, so that the form does not send it.
+templ textField(f FieldVM, class, keyboard string, may bool) {
+	@ui.Field(f.Label, "") {
+		<input
+			id={ f.ID }
+			class={ "mono", class }
+			inputmode={ keyboard }
+			value={ f.Value }
+			placeholder={ f.Sample }
+			autocomplete="off"
+			autocapitalize="none"
+			spellcheck="false"
+			if f.Locked || !may {
+				readonly
+			} else {
+				name={ f.Name }
+			}
+			if f.Error != "" {
+				aria-invalid="true"
+				aria-describedby={ f.ErrorID() }
+			}
+		/>
+	}
+}
+
+// tick sends "false" without a tick, because a browser would send nothing.
+templ tick(t TickVM, may bool) {
+	if may && !t.Locked {
+		<input type="hidden" name={ t.Name } value="false"/>
+	}
+	<input type="checkbox" name={ t.Name } value="true" aria-label={ t.Label } checked?={ t.On } disabled?={ t.Locked || !may }/>
+}
+
+// fieldNotes are below a field, or below the line of fields that it is in: what is wrong
+// with it, and why it cannot be changed.
+templ fieldNotes(f FieldVM) {
+	@fieldError(f.ErrorID(), f.Error)
+	if f.Locked {
+		@Lock(f.Lock)
+	}
+}
+
+// tickChoice is a tick with its text next to it, and below that everything about it.
+templ tickChoice(t TickVM, note string, may bool) {
+	if may && !t.Locked {
+		<input type="hidden" name={ t.Name } value="false"/>
+	}
+	@ui.Choice(ui.ChoiceProps{Name: t.Name, Value: "true", Title: t.Label, Note: note, Checked: t.On, Disabled: t.Locked || !may})
+	@fieldError(t.Name+"-error", t.Error)
+	if t.Locked {
+		@Lock(t.Lock)
+	}
+}
+
+// selectField has a label for screen readers only if there is none in sight.
+templ selectField(s SelectVM, class string, may bool, label string) {
+	<select
+		id={ s.ID }
+		class={ class }
+		name={ s.Name }
+		disabled?={ s.Locked || !may }
+		if label != "" {
+			aria-label={ label }
+		}
+		if s.Error != "" {
+			aria-invalid="true"
+			aria-describedby={ s.ID + "-error" }
+		}
+	>
+		for _, o := range s.Options {
+			<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+		}
+	</select>
+}

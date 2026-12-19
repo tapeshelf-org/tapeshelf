@@ -620,7 +620,7 @@ Erasing a tape that holds foreign data has no endpoint of its own: the job stops
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
 | GET `/settings` | everything, with `source` per field | → `Settings` | R | all Settings screens |
-| PATCH `/settings` | change UI-owned fields; an env-owned field → `409 locked_by_env`. See "Changing settings" | partial + `version` → `Settings` | A | SettingsNotify, SettingsCatalog · Prefix, Digits, Copies, keep |
+| PATCH `/settings` | change UI-owned fields; an env-owned field → `409 locked_by_env`. See "Changing settings" | partial + `version` → `Settings` | A | SettingsNotify, SettingsAccess, SettingsCatalog · Prefix, Digits, Copies, keep, Folder |
 | POST `/settings/notifications/test` | send a test | `{channel: "ntfy" \| "email" \| "extra"}` → `{ok, detail}` | A | Send a test (also SetupPlan) |
 | GET `/tokens` | list, no secrets | → `[]Token` | A | SettingsAccess |
 | POST `/tokens` | create; secret shown once | `{name, scopes}` → `Token` | A | New token |

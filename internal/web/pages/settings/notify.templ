@@ -16,12 +16,9 @@ templ NotifyPage(vm NotifyPageVM) {
 templ NotifyForm(vm NotifyVM) {
 	if ui.May(ctx, "PATCH", vm.SaveURL) {
 		<form id="settings-notify" class="stack" aria-label={ copy.SettingsNotify } hx-patch={ vm.SaveURL } hx-target="#settings-notify" hx-swap="outerMorph" hx-sync="drop">
-			<input type="hidden" name="version" value={ vm.Version }/>
+			@hiddenFields(notifyID, vm.Version)
 			@notifyFields(vm, true)
-			<div class="row">
-				@ui.Btn(ui.BtnProps{Label: copy.SettingsSave, Kind: ui.BtnPrimary, Submit: true, Size: ui.Size40})
-				<span class="text-ok small" role="status">{ vm.Saved }</span>
-			</div>
+			@saveRow(vm.Saved)
 		</form>
 	} else {
 		<section id="settings-notify" class="stack" aria-label={ copy.SettingsNotify }>
@@ -102,31 +99,6 @@ templ channels(vm NotifyVM, may bool) {
 	}
 }
 
-// textField has no name if its value is locked, so that the form does not send it.
-templ textField(f FieldVM, class, keyboard string, may bool) {
-	@ui.Field(f.Label, "") {
-		<input
-			id={ f.ID }
-			class={ "mono", class }
-			inputmode={ keyboard }
-			value={ f.Value }
-			placeholder={ f.Sample }
-			autocomplete="off"
-			autocapitalize="none"
-			spellcheck="false"
-			if f.Locked || !may {
-				readonly
-			} else {
-				name={ f.Name }
-			}
-			if f.Error != "" {
-				aria-invalid="true"
-				aria-describedby={ f.ErrorID() }
-			}
-		/>
-	}
-}
-
 // TestResult is the line below a channel. It stays on the page while it is empty, so that
 // the answer to a test finds it and a screen reader says it.
 templ TestResult(r ResultVM) {
@@ -189,41 +161,13 @@ templ what(vm NotifyVM, may bool) {
 	}
 }
 
-// tick sends "false" without a tick, because a browser would send nothing.
-templ tick(t TickVM, may bool) {
-	if may && !t.Locked {
-		<input type="hidden" name={ t.Name } value="false"/>
-	}
-	<input type="checkbox" name={ t.Name } value="true" aria-label={ t.Label } checked?={ t.On } disabled?={ t.Locked || !may }/>
-}
-
 // timeField has a label that is in sight only for the first of the two times.
 templ timeField(s SelectVM, may, labelled bool) {
 	if labelled {
 		@ui.FieldInline(s.Label, "") {
-			@timeSelect(s, may, "")
+			@selectField(s, "control-36 settings-time", may, "")
 		}
 	} else {
-		@timeSelect(s, may, s.Label)
+		@selectField(s, "control-36 settings-time", may, s.Label)
 	}
-}
-
-templ timeSelect(s SelectVM, may bool, label string) {
-	<select
-		id={ s.ID }
-		class="control-36 settings-time"
-		name={ s.Name }
-		disabled?={ s.Locked || !may }
-		if label != "" {
-			aria-label={ label }
-		}
-		if s.Error != "" {
-			aria-invalid="true"
-			aria-describedby={ s.ID + "-error" }
-		}
-	>
-		for _, o := range s.Options {
-			<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
-		}
-	</select>
 }

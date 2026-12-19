@@ -83,10 +83,6 @@ var accepted = exceptions{
 		"POST /api/v1/jobs/{id}/skip":    "the Insert tape screen is not built yet",
 		"POST /api/v1/jobs/{id}/snooze":  "the Insert tape screen is not built yet",
 		"POST /api/v1/drives/{id}/eject": "the Insert tape screen is not built yet",
-
-		"POST /api/v1/tokens":         "the Settings › Access screen is not built yet",
-		"DELETE /api/v1/tokens/{id}":  "the Settings › Access screen is not built yet",
-		"POST /api/v1/catalog/backup": "the Settings › Catalog screen is not built yet",
 	},
 	withoutApp: map[string]string{
 		"GET /healthz":             "it says only that the server answers",

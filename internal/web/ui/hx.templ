@@ -53,7 +53,8 @@ templ actionBtn(a Action) {
 // ActionError is the place next to a fragment for the error of its actions, so that
 // neither the error nor a later update replaces the other. It is empty until an
 // action fails, and app.js empties it when the next one has an answer. The package
-// sse puts it on the page; a template never does.
+// sse puts it on the page. A template does that only for a fragment inside another one;
+// see Page.Inside there.
 templ ActionError(fragment, message string) {
 	<div id={ ErrorID(fragment) } class="error action-error" role="alert">{ message }</div>
 }

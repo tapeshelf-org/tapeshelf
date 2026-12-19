@@ -58,6 +58,9 @@ func toCatalogStatus(s app.CatalogStatus) CatalogStatus {
 	if b.Files != nil {
 		status.Backup.Files = each(b.Files, func(f backup.File) BackupFile { return BackupFile{f.Name, f.Size, f.MadeAt.UTC()} })
 	}
+	if s.Previews != nil {
+		status.Previews = each(s.Previews, func(p app.PreviewUsage) PreviewUsage { return PreviewUsage{p.Collection, p.Bytes} })
+	}
 	return status
 }
 
