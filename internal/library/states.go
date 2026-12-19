@@ -1,0 +1,477 @@
+package library
+
+import (
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// Condition says whether a tape counts, and if not, why.
+type Condition string
+
+const (
+	OK        Condition = "ok"
+	Lost      Condition = "lost"      // nobody knows where it is; it can be found
+	Damaged   Condition = "damaged"   // it cannot be read completely
+	Destroyed Condition = "destroyed" // it does not exist any more, or was erased
+	Replaced  Condition = "replaced"  // another tape has everything; it can be kept as a copy
+	Retired   Condition = "retired"   // nobody needs it; its cartridge can be used again
+)
+
+// State is what the user sees: the condition, or for a tape that counts, what to
+// do with it.
+type State string
+
+const (
+	StateOpen State = "open" // the next files of its volume go there
+	StateFull State = "full"
+	// StateCheckDue comes before open and full. Such a tape can still be open.
+	StateCheckDue State = "check_due"
+)
+
+// VolumeState says whether a volume gets more files.
+type VolumeState string
+
+const (
+	VolumePlanned VolumeState = "planned" // a job is going to write its first tape
+	VolumeOpen    VolumeState = "open"
+	VolumeClosed  VolumeState = "closed"
+	// VolumeReplaced means that the files are in another volume, on newer tapes.
+	VolumeReplaced VolumeState = "replaced"
+)
+
+// CopyState says whether a copy of a volume exists.
+type CopyState string
+
+const (
+	CopyPlanned CopyState = "planned" // the collection wants it, and nobody makes it yet
+	CopyQueued  CopyState = "queued"  // a job is making it or is going to
+	CopyWritten CopyState = "written"
+	CopyLost    CopyState = "lost" // its tape is lost, damaged or destroyed
+)
+
+// action is a change of the condition of a tape. This table has all of them.
+type action struct {
+	from []Condition
+	to   Condition
+	// refused ends a sentence that starts with the tape and its condition.
+	refused string
+}
+
+var (
+	lose    = action{[]Condition{OK}, Lost, "cannot be marked as lost"}
+	find    = action{[]Condition{Lost}, OK, "cannot be marked as found"}
+	damage  = action{[]Condition{OK, Lost}, Damaged, "cannot be marked as damaged"}
+	repair  = action{[]Condition{Damaged}, OK, "cannot count as readable again"}
+	destroy = action{[]Condition{OK, Lost, Damaged, Replaced, Retired}, Destroyed, "cannot be marked as destroyed"}
+	replace = action{[]Condition{OK, Lost, Damaged}, Replaced, "cannot be replaced"}
+	keep    = action{[]Condition{Replaced}, OK, "cannot be kept as a copy"}
+	retire  = action{[]Condition{OK, Damaged, Replaced}, Retired, "cannot be retired"}
+)
+
+// move carries out an action on a tape.
+func (t *Tx) move(a action, row *gen.Tape) error {
+	before := Condition(row.Condition)
+	if !slices.Contains(a.from, before) {
+		is := "is " + string(before)
+		if before == OK {
+			is = "still counts"
+		}
+		number := id(row.Prefix, row.Number, row.Digits)
+		refused := fault.New(fault.Conflict, "%s %s, so it %s.", number, is, a.refused)
+		refused.Details = map[string]any{"state": string(t.state(row))}
+		return refused
+	}
+	if a.to == OK {
+		if other := t.inPlaceOf(row); other != nil {
+			return fault.New(fault.Conflict, "%s is already copy %d of %s.", id(other.Prefix, other.Number, other.Digits), row.Copy, t.name(t.volume(row.VolumeID)))
+		}
+	}
+	if a.to == Destroyed || a.to == Retired || a.to == Replaced {
+		row.Replaces = nil // it will never take the place of another one
+	}
+	row.Condition = string(a.to)
+	if err := t.save(row); err != nil {
+		return err
+	}
+	if (before == OK) == (a.to == OK) {
+		return nil
+	}
+	return catalog.In(t.ctx, t.q).SetReadable(row.ID, a.to == OK)
+}
+
+func (t *Tx) moveTape(a action, id string) error {
+	row, err := t.tape(id)
+	if err != nil {
+		return err
+	}
+	return t.move(a, row)
+}
+
+// Lose marks a tape that nobody can find. Find undoes it, and everything is as it
+// was.
+func (t *Tx) Lose(id string) error { return t.moveTape(lose, id) }
+
+// Find marks a lost tape as found.
+func (t *Tx) Find(id string) error { return t.moveTape(find, id) }
+
+// Damage marks a tape that cannot be read completely. None of its files count as
+// archived then, also those that can still be read.
+func (t *Tx) Damage(id string) error { return t.moveTape(damage, id) }
+
+// Repair marks a damaged tape that could be read completely after all.
+func (t *Tx) Repair(id string) error { return t.moveTape(repair, id) }
+
+// Destroy marks a tape that does not exist any more. This is final.
+func (t *Tx) Destroy(id string) error { return t.moveTape(destroy, id) }
+
+// Retire marks a tape that nobody needs any more.
+func (t *Tx) Retire(id string) error { return t.moveTape(retire, id) }
+
+// Replace records that another tape has everything that a tape has. The other one
+// can have several old tapes, also of other volumes of the collection.
+func (t *Tx) Replace(id, by string) error {
+	row, err := t.tape(id)
+	if err != nil {
+		return err
+	}
+	other, err := t.tape(by)
+	if err != nil {
+		return err
+	}
+	if other == row || Condition(other.Condition) != OK {
+		return fault.New(fault.Conflict, "%s cannot take the place of %s.", by, id)
+	}
+	if t.volume(other.VolumeID).CollectionID != t.volume(row.VolumeID).CollectionID {
+		return fault.New(fault.Conflict, "%s cannot take the place of %s, because it has another collection.", by, id)
+	}
+	before := row.ReplacedBy
+	row.ReplacedBy = &other.ID
+	if Condition(row.Condition) == Destroyed {
+		return t.save(row) // it stays destroyed, but nobody misses it any more
+	}
+	if err := t.move(replace, row); err != nil {
+		row.ReplacedBy = before
+		return err
+	}
+	return nil
+}
+
+// Complete says that a tape has everything that it was made for. If it was made in
+// place of another one, it takes that place now. Call it in the transaction that
+// records the last files as read back.
+func (t *Tx) Complete(number string) error {
+	row, err := t.tape(number)
+	if err != nil || row.Replaces == nil {
+		return err
+	}
+	old := t.row(row.Replaces)
+	if err := t.Replace(id(old.Prefix, old.Number, old.Digits), number); err != nil {
+		return err
+	}
+	row.Replaces = nil
+	return t.save(row)
+}
+
+// Keep makes a replaced tape count again, as a copy of its volume.
+func (t *Tx) Keep(id string, copy int) error {
+	row, err := t.tape(id)
+	if err != nil {
+		return err
+	}
+	if copy < 1 || copy > 3 {
+		return fmt.Errorf("library: there is no copy %d", copy)
+	}
+	before := *row
+	row.Copy, row.ReplacedBy = int64(copy), nil
+	if err := t.move(keep, row); err != nil {
+		*row = before
+		return err
+	}
+	return nil
+}
+
+// inPlaceOf returns the tape that has taken the place of one that does not count
+// now, or nil.
+func (t *Tx) inPlaceOf(row *gen.Tape) *gen.Tape {
+	if old := t.row(row.Replaces); old != nil { // it was lost before it was complete
+		if other := t.row(old.ReplacedBy); other != nil {
+			return other
+		}
+		return t.making(*row.VolumeID, row.Copy)
+	}
+	if other := t.current(*row.VolumeID, row.Copy); other != nil {
+		return other
+	}
+	if other := t.making(*row.VolumeID, row.Copy); other != nil && other.Replaces == nil {
+		return other
+	}
+	return nil
+}
+
+// counting returns a tape that counts, for a change that a job has made to it.
+func (t *Tx) counting(id string) (*gen.Tape, error) {
+	row, err := t.tape(id)
+	if err == nil && Condition(row.Condition) != OK {
+		return nil, fault.New(fault.Conflict, "%s is %s.", id, row.Condition)
+	}
+	return row, err
+}
+
+// Written records that files were added to a tape, and how much space is left.
+func (t *Tx) Written(id string, usage tape.Usage) error {
+	row, err := t.counting(id)
+	if err != nil {
+		return err
+	}
+	if row.FullAt != nil {
+		return fault.New(fault.Conflict, "%s is full.", id)
+	}
+	row.WrittenAt, row.CapacityBytes, row.UsedBytes = new(t.now.Unix()), usage.Capacity, usage.Used()
+	return t.save(row)
+}
+
+// Fill records that nothing more is added to a tape. A volume is closed when its
+// first copy is full.
+func (t *Tx) Fill(id string) error {
+	row, err := t.counting(id)
+	if err != nil || row.FullAt != nil {
+		return err
+	}
+	row.FullAt = new(t.now.Unix())
+	return t.save(row)
+}
+
+// Checked records that a whole tape was read back without an error.
+func (t *Tx) Checked(id string) error {
+	row, err := t.counting(id)
+	if err != nil {
+		return err
+	}
+	row.CheckedAt = new(t.now.Unix())
+	return t.save(row)
+}
+
+// SetLabelPrinted records whether a tape has its label.
+func (t *Tx) SetLabelPrinted(id string, printed bool) error {
+	row, err := t.tape(id)
+	if err != nil {
+		return err
+	}
+	row.LabelPrinted = 0
+	if printed {
+		row.LabelPrinted = 1
+	}
+	return t.save(row)
+}
+
+func (t *Tx) state(row *gen.Tape) State {
+	switch next := t.nextCheck(row); {
+	case Condition(row.Condition) != OK:
+		return State(row.Condition)
+	case next != nil && !next.After(t.now):
+		return StateCheckDue
+	case row.FullAt != nil:
+		return StateFull
+	}
+	return StateOpen
+}
+
+// nextCheck counts from the last check of the whole tape, or from its format.
+// Files that were added later were read back too, but not the older ones.
+func (t *Tx) nextCheck(row *gen.Tape) *time.Time {
+	if row.VolumeUuid == nil || Condition(row.Condition) != OK {
+		return nil
+	}
+	last := moment(row.CheckedAt)
+	if last == nil {
+		last = moment(row.FormattedAt)
+	}
+	return new(last.AddDate(0, t.settings.Checks.EveryMonths.Value, 0))
+}
+
+// exists says whether there can still be files on the cartridge that somebody
+// needs.
+func exists(row *gen.Tape) bool {
+	return slices.Contains([]Condition{OK, Lost, Damaged}, Condition(row.Condition))
+}
+
+func isCopy(row *gen.Tape, volume, copy int64) bool {
+	return row.VolumeID != nil && *row.VolumeID == volume && row.Copy == copy
+}
+
+// current returns the tape that counts as a copy of a volume, or nil.
+func (t *Tx) current(volume, copy int64) *gen.Tape {
+	for _, row := range t.tapes {
+		if isCopy(row, volume, copy) && row.VolumeUuid != nil && Condition(row.Condition) == OK && row.Replaces == nil {
+			return row
+		}
+	}
+	return nil
+}
+
+// making returns the tape that is going to be a copy of a volume, or nil.
+func (t *Tx) making(volume, copy int64) *gen.Tape {
+	for _, row := range t.tapes {
+		if isCopy(row, volume, copy) && Condition(row.Condition) == OK && (row.VolumeUuid == nil || row.Replaces != nil) {
+			return row
+		}
+	}
+	return nil
+}
+
+// missing returns the tape that was a copy of a volume until it was lost, damaged
+// or destroyed, or nil. One that could still come back goes before a destroyed one.
+func (t *Tx) missing(volume, copy int64) (found *gen.Tape) {
+	for _, row := range t.tapes {
+		if !isCopy(row, volume, copy) || row.ReplacedBy != nil || row.Replaces != nil {
+			continue
+		}
+		switch Condition(row.Condition) {
+		case Lost, Damaged:
+			return row
+		case Destroyed:
+			if found == nil || row.ID > found.ID {
+				found = row
+			}
+		}
+	}
+	return found
+}
+
+// collection is what the library needs to know about a collection.
+type collection struct {
+	ID              int64
+	Slug, LabelName string
+	Copies          int64
+}
+
+func (t *Tx) loadCollections() error {
+	all, err := catalog.In(t.ctx, t.q).Collections()
+	for _, c := range all {
+		t.collections = append(t.collections, collection{c.ID, c.Slug, c.LabelName, int64(c.Copies)})
+	}
+	return err
+}
+
+func (t *Tx) collection(slug string) (collection, error) {
+	for _, c := range t.collections {
+		if c.Slug == slug {
+			return c, nil
+		}
+	}
+	return collection{}, fault.New(fault.NotFound, "There is no collection %s.", slug)
+}
+
+func (t *Tx) slug(collection int64) string {
+	for _, c := range t.collections {
+		if c.ID == collection {
+			return c.Slug
+		}
+	}
+	return ""
+}
+
+// ensureVolume returns a volume, and adds it if it is the next one.
+func (t *Tx) ensureVolume(c collection, number int64) (gen.Volume, error) {
+	used := map[int64]bool{}
+	for _, v := range t.volumes {
+		if v.CollectionID == c.ID {
+			if v.Number == number {
+				return v, nil
+			}
+			used[v.Number] = true
+		}
+	}
+	// There can be a gap, when a job for Vol. 4 was cancelled and one for Vol. 5 was not.
+	next := int64(1)
+	for used[next] {
+		next++
+	}
+	if number != 0 && number != next {
+		return gen.Volume{}, fmt.Errorf("library: the next volume of %s is %d, not %d", c.Slug, next, number)
+	}
+	v, err := t.q.AddVolume(t.ctx, gen.AddVolumeParams{CollectionID: c.ID, Number: next})
+	if err != nil {
+		return gen.Volume{}, err
+	}
+	t.volumes = append(t.volumes, v)
+	return v, nil
+}
+
+// volumesOf returns the volumes of a collection, or of all for 0.
+func (t *Tx) volumesOf(collection int64) []Volume {
+	var all []Volume
+	for _, v := range t.volumes {
+		if collection == 0 || v.CollectionID == collection {
+			all = append(all, t.volumeView(v))
+		}
+	}
+	return all
+}
+
+func (t *Tx) volumeView(v gen.Volume) Volume {
+	result := Volume{Collection: t.slug(v.CollectionID), Number: int(v.Number)}
+	copies := int64(1)
+	for _, c := range t.collections {
+		if c.ID == v.CollectionID {
+			copies = c.Copies
+		}
+	}
+	formatted := false
+	var first, last, replaced *gen.Tape
+	for _, row := range t.tapes {
+		if row.VolumeID == nil || *row.VolumeID != v.ID {
+			continue
+		}
+		if row.VolumeUuid != nil {
+			formatted, last = true, row
+		}
+		if row.Copy == 1 && Condition(row.Condition) == Replaced {
+			replaced = row
+		}
+		if exists(row) {
+			copies = max(copies, row.Copy)
+		}
+	}
+	for n := int64(1); n <= copies; n++ {
+		one := Copy{Number: int(n), State: CopyPlanned}
+		row := t.current(v.ID, n)
+		switch {
+		case row != nil:
+			one.State = CopyWritten
+			if first == nil {
+				first = row
+			}
+		case t.making(v.ID, n) != nil:
+			row, one.State = t.making(v.ID, n), CopyQueued
+		case t.missing(v.ID, n) != nil:
+			row, one.State = t.missing(v.ID, n), CopyLost
+		}
+		if row != nil {
+			one.Tape, one.Place = id(row.Prefix, row.Number, row.Digits), row.Place
+		}
+		result.Copies = append(result.Copies, one)
+	}
+	switch {
+	case !formatted:
+		result.State = VolumePlanned
+		return result
+	case t.current(v.ID, 1) == nil && t.missing(v.ID, 1) == nil && replaced != nil:
+		result.State = VolumeReplaced
+	case first == nil || first.FullAt != nil:
+		result.State = VolumeClosed
+	default:
+		result.State = VolumeOpen
+	}
+	if first == nil {
+		first = last
+	}
+	result.Usage = tape.Usage{Capacity: first.CapacityBytes, Free: first.CapacityBytes - first.UsedBytes}
+	return result
+}

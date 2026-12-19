@@ -457,6 +457,33 @@ func TestLoadedTape(t *testing.T) {
 	}
 }
 
+func TestNumbersOfTapes(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		var broken error
+		known := map[string]string{}
+		r.Recognize(func(context.Context, []string) (map[string]string, error) { return known, broken })
+		d := r.withDrive()
+		r.insert(d, fake.TapeOptions{Content: tape.ContentVolume})
+		settle(time.Minute)
+		want := func(number string, foreign bool) {
+			t.Helper()
+			for _, got := range []*Loaded{r.get("HU1").Loaded, r.List()[0].Loaded} {
+				if got.Tape != number || got.Foreign != foreign {
+					t.Errorf("the tape is %q, foreign %v, want %q, %v", got.Tape, got.Foreign, number, foreign)
+				}
+			}
+		}
+		want("", true)
+		known[r.get("HU1").Loaded.Cartridge.Volume.UUID] = "T007"
+		want("T007", false)
+		known, broken = nil, errors.New("disk full")
+		want("", true)
+		if r.log.count("disk full") == 0 {
+			t.Error("the log does not say why")
+		}
+	})
+}
+
 func TestCleaning(t *testing.T) {
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()

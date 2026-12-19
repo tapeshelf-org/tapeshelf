@@ -18,7 +18,7 @@ import (
 const archiveDefaults = `{"item_depth":1,"pack_below_bytes":1048576,"pack_max_bytes":1073741824,` +
 	`"start_volume_at_bytes":50000000000,"keep_open_above_bytes":50000000000,"fill_gaps":true}`
 
-const noStats = `"stats":{"on_tape_bytes":0,"waiting_bytes":0,"items":0,"files":0,"volumes":0}}`
+const noStats = `"stats":{"on_tape_bytes":0,"waiting_bytes":0,"items":0,"files":0,"volumes":0},"volumes":[]}`
 
 func TestCollections(t *testing.T) {
 	c := newClient(t, app.Versions{})
@@ -156,7 +156,7 @@ func TestCollectionOnTape(t *testing.T) {
 	c.wantError(409, "kind_immutable", "PATCH", one, `{"version":1,"kind":"photos"}`)
 	c.wantError(409, "conflict", "DELETE", one, "")
 	rec := c.call("GET", one, "")
-	if want := `"stats":{"on_tape_bytes":7,"waiting_bytes":0,"items":0,"files":1,"volumes":0}`; !strings.Contains(rec.Body.String(), want) {
+	if want := `"stats":{"on_tape_bytes":7,"waiting_bytes":0,"items":0,"files":1,"volumes":1},"volumes":[{"collection":"games","number":1,"state":"open","used_bytes":0,"capacity_bytes":0,"copies":[{"number":1,"tape":"T001","place":"","state":"written"}]}]}`; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("%s has not %s", rec.Body, want)
 	}
 }
@@ -189,7 +189,7 @@ func (c *client) archive(id, path string, size int64) {
 		{Path: path, Size: size, ModTime: catalogtest.Now, SHA256: catalogtest.Hash(path)},
 	}})
 	must(err)
-	ids, err := cat.RecordWritten(ctx, 1, 0, catalogtest.Now, []catalog.Written{{Size: size, Content: &catalog.WrittenContent{
+	ids, err := cat.RecordWritten(ctx, catalogtest.Tape(c.t, c.store, number), 0, catalogtest.Now, []catalog.Written{{Size: size, Content: &catalog.WrittenContent{
 		File: 1, Size: size, ModTime: catalogtest.Now, SHA256: *catalogtest.Hash(path),
 	}}})
 	must(err)

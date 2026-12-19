@@ -25,6 +25,7 @@ var inCopies = map[string]string{
 	"catalog_backup":    "a recovered instance goes on with the backups of the lost one",
 
 	"collections": "the catalog", "folders": "the catalog", "scans": "the catalog", "dirs": "the catalog",
+	"volumes": "the tape registry", "tapes": "the tape registry; without it, a number could be used twice",
 	"items": "the catalog", "contents": "the catalog", "files": "the catalog", "past_versions": "the catalog",
 	"packs": "the catalog", "pack_members": "the catalog", "tape_files": "the catalog", "dir_tapes": "the catalog",
 	"exclusions":    "a recovered catalog must not archive folders that the user has left out on purpose",

@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 )
 
@@ -26,11 +27,22 @@ type library struct {
 	store      *store.Store
 	t          testing.TB
 	collection int64
+	tapes      int64
 	scan       int64
 	block      int64
 }
 
+// newLibrary returns a library in which the collection has the tapes 1 to 4.
 func newLibrary(t testing.TB) *library {
+	t.Helper()
+	l := newLibraryWithoutTapes(t)
+	for range 4 {
+		l.tapes = catalogtest.Tape(t, l.store, l.collection)
+	}
+	return l
+}
+
+func newLibraryWithoutTapes(t testing.TB) *library {
 	t.Helper()
 	st := storetest.New(t)
 	l := &library{Catalog: catalog.New(st), store: st, t: t}
@@ -132,6 +144,13 @@ func (l *library) put(tape int64, w catalog.Written) int64 {
 	ids, err := l.RecordWritten(l.t.Context(), tape, 31, catalogtest.Now, []catalog.Written{w})
 	l.must(err)
 	return ids[0]
+}
+
+// setReadable says whether a tape counts.
+func (l *library) setReadable(tape int64, readable bool) {
+	l.t.Helper()
+	ctx := l.t.Context()
+	l.must(l.store.WriteTx(ctx, func(q *gen.Queries) error { return catalog.In(ctx, q).SetReadable(tape, readable) }))
 }
 
 func (l *library) verified(ids ...int64) {
@@ -428,10 +447,10 @@ func TestLostAndFoundTapes(t *testing.T) {
 	}
 	check(catalog.OnTape, catalog.OnlyCopy, catalog.OnTape, 11)
 	for range 2 {
-		l.must(l.SetReadable(t.Context(), 1, false))
+		l.setReadable(1, false)
 		check(catalog.Waiting, catalog.Lost, catalog.OnlyCopy, 5)
 	}
-	l.must(l.SetReadable(t.Context(), 1, true))
+	l.setReadable(1, true)
 	check(catalog.OnTape, catalog.OnlyCopy, catalog.OnTape, 11)
 }
 
@@ -451,17 +470,17 @@ func TestAPackAndItsCopy(t *testing.T) {
 	}}
 	big := l.write(1, "game/big", "three")
 	packed := l.put(1, catalog.Written{Size: 10240, Pack: &pack})
-	copied := l.put(101, catalog.Written{CopyOf: packed})
-	copiedBig := l.put(101, catalog.Written{CopyOf: big})
+	copied := l.put(4, catalog.Written{CopyOf: packed})
+	copiedBig := l.put(4, catalog.Written{CopyOf: big})
 	l.verified(big, packed, copied, copiedBig)
 
 	at := l.at("game/b/c.txt").Locations
 	if len(at) != 2 || at[0].Pack == 0 || at[0].Pack != at[1].Pack || at[0].Offset != 1536 || at[1].Offset != 1536 ||
-		at[0].Tape != 1 || at[1].Tape != 101 || at[0].Block == at[1].Block || at[0].Size != 3 {
+		at[0].Tape != 1 || at[1].Tape != 4 || at[0].Block == at[1].Block || at[0].Size != 3 {
 		t.Errorf("locations = %+v", at)
 	}
 	for path, text := range texts {
-		l.want(path, catalog.Present, catalog.OnTape, "v1="+text+"@T1@T101")
+		l.want(path, catalog.Present, catalog.OnTape, "v1="+text+"@T1@T4")
 	}
 	if s, err := l.Statistics(t.Context(), l.collection); err != nil || s.OnTapeBytes != 11 || s.Items != 1 || s.WaitingFiles != 0 {
 		t.Errorf("statistics = %+v, %v", s, err)
@@ -469,7 +488,7 @@ func TestAPackAndItsCopy(t *testing.T) {
 
 	// Without the tape of the original, the copy stays complete.
 	l.must(l.Forget(t.Context(), []int64{packed, big, big}))
-	l.want("game/a.txt", catalog.Present, catalog.OnTape, "v1=one@T101")
+	l.want("game/a.txt", catalog.Present, catalog.OnTape, "v1=one@T4")
 	l.must(l.Forget(t.Context(), []int64{copied, copiedBig}))
 	l.want("game/a.txt", catalog.Present, catalog.Waiting, "v1=one")
 }
@@ -488,7 +507,7 @@ func TestAFileSplitOverTwoTapes(t *testing.T) {
 	if at := l.at("huge").Locations[1]; at.PartOffset != 3 || at.Size != 2 {
 		t.Errorf("second part = %+v", at)
 	}
-	l.must(l.SetReadable(t.Context(), 1, false))
+	l.setReadable(1, false)
 	l.want("huge", catalog.Present, catalog.Waiting, "v1=three@T1@T2")
 
 	_, err := l.RecordWritten(t.Context(), 3, 0, catalogtest.Now, []catalog.Written{{Size: 3, PartOffset: 3, Content: &whole}})
@@ -830,8 +849,8 @@ func TestTotalsNeverDrift(t *testing.T) {
 }
 
 // randomSteps does what scans, jobs and people do, in any order, and checks the
-// totals after each step. It returns the entries that are on the tapes.
-func (l *library) randomSteps(steps int) []int64 {
+// totals after each step. Without tapes, nothing is written.
+func (l *library) randomSteps(steps int) {
 	t := l.t
 	r := rand.New(rand.NewPCG(3, 4))
 	ctx := t.Context()
@@ -858,6 +877,7 @@ func (l *library) randomSteps(steps int) []int64 {
 				f.Size, f.SHA256, f.MovedFrom = from.Size, from.SHA256, from.ID
 				l.record(f)
 			}
+		case l.tapes == 0 && action != 9:
 		case action < 8:
 			var entries []catalog.Written
 			pack := catalog.WrittenPack{}
@@ -894,14 +914,13 @@ func (l *library) randomSteps(steps int) []int64 {
 		case action == 9:
 			l.leave([]string{path[:1], path[:3]}[r.IntN(2)])
 		default:
-			l.must(l.SetReadable(ctx, int64(1+r.IntN(4)), r.IntN(2) == 0))
+			l.setReadable(int64(1+r.IntN(4)), r.IntN(2) == 0)
 		}
 		files = l.checkTotals(step%10 == 9)
 		if t.Failed() {
 			t.Fatalf("after step %d", step)
 		}
 	}
-	return written
 }
 
 // checkTotals compares the stored totals with the files, and returns all files.

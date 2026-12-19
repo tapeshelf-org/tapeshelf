@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -41,6 +42,7 @@ type workshop struct {
 	store    *store.Store
 	sim      *simulator.Simulator
 	registry *drives.Registry
+	library  *library.Library
 	stop     context.CancelFunc // as a signal does
 }
 
@@ -62,6 +64,8 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		w.must(err)
 		w.registry, err = drives.Open(t.Context(), log, w.store, w.bus, w.sim.Find)
 		w.must(err)
+		w.library = library.New(w.store, w.bus, openSettings(t, w.store))
+		w.registry.Recognize(w.library.Numbers)
 		ctx, stop := context.WithCancel(t.Context())
 		w.stop = stop
 		engine := job.New(job.Config{Log: log, Store: w.store, Bus: w.bus, Drives: w.registry, Explain: app.Explain})
@@ -77,6 +81,7 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		collections := collection.New(w.store, w.bus, folders)
 		w.app.UseCollections(collections)
 		w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))
+		w.app.UseLibrary(w.library)
 		w.api = New(slog.New(slog.NewTextHandler(w.log, nil)), w.app, w.bus)
 		time.Sleep(6 * time.Second)
 		jobtest.Settle()
@@ -246,7 +251,7 @@ func (s *stream) next() event {
 	if e.at.Sub(s.opened) > time.Hour { // heartbeats come for ever
 		s.client.t.Fatal("what the test waits for has not come within an hour")
 	}
-	if schema := map[string]string{"job.updated": "Job", "job.progress": "Job", "drive.updated": "Drive"}[e.name]; schema != "" {
+	if schema := map[string]string{"job.updated": "Job", "job.progress": "Job", "drive.updated": "Drive", "tape.updated": "Tape", "collection.updated": "Collection"}[e.name]; schema != "" {
 		if err := s.client.spec.checkSchema(schema, e.data); err != nil {
 			s.client.t.Errorf("%s: %s\nis not what the OpenAPI document says: %v", e.name, e.data, err)
 		}

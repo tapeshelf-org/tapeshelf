@@ -14,11 +14,6 @@ UPDATE collections SET name = ?, kind = ?, state = ?, label_name = ?, copies = ?
 -- name: DeleteCollection :exec
 DELETE FROM collections WHERE id = ?;
 
--- Whether a tape has anything of the directory, also what was not read back yet,
--- is lost or is gone from the NAS.
--- name: DirIsOnTape :one
-SELECT EXISTS (SELECT 1 FROM dir_tapes WHERE dir_id = ?);
-
 -- name: GetCollectionTotals :one
 SELECT d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, c.items, c.on_tape_bytes
 FROM collections c JOIN dirs d ON d.collection_id = c.id AND d.parent_id IS NULL
@@ -265,6 +260,11 @@ UPDATE tape_files SET verified_at = coalesce(verified_at, ?), readable = 1 WHERE
 
 -- name: SetTapeFileReadable :exec
 UPDATE tape_files SET readable = ? WHERE id = ?;
+
+-- What was never read back stays unreadable.
+-- name: SetTapeFilesReadable :exec
+UPDATE tape_files SET readable = 1 - readable
+WHERE tape_id = @tape AND readable <> CAST(@readable AS INTEGER) AND verified_at IS NOT NULL;
 
 -- name: DeleteTapeFile :exec
 DELETE FROM tape_files WHERE id = ?;

@@ -1,0 +1,346 @@
+package library
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// The numbers come in blocks of hundred: 1 to 100 are for new tapes, 101 to 200 and
+// 201 to 300 for their copies 2 and 3, then 301 to 400 for new tapes again, and so
+// on. So a copy can always be its original + 100, whatever was written since, and
+// a number says whether it is such a copy.
+//
+// Whatever is no "original + 100" gets the next number of the blocks for new tapes:
+// the first one that was never used. That is so also with the scheme next_free, or
+// changing the scheme later would make two tapes want the same number.
+
+const (
+	block  = 100
+	blocks = 3 // originals, copies 2, copies 3
+)
+
+// forNew says whether a number is in a block for new tapes.
+func forNew(number int64) bool { return (number-1)/block%blocks == 0 }
+
+// characters is how much of a barcode is for the prefix and the number. The other
+// two are for the generation.
+const characters = 6
+
+// id returns the number of a tape as it is on its label. A number that needs more
+// digits gets them: T999 is followed by T1000.
+func id(prefix string, number, digits int64) string {
+	return fmt.Sprintf("%s%0*d", prefix, int(digits), number)
+}
+
+// barcode returns the eight characters on a label for a library, such as
+// "T00007L5". Every tape of one generation and prefix has another one, because the
+// number is filled up with zeros to the same length. So T007 and T0007 cannot both
+// exist.
+func barcode(prefix string, number int64, g tape.Generation) (string, error) {
+	// LTO-7 tapes can also be formatted as M8. tapeshelf never does that, and drives
+	// report such a tape as one of the generation 8.
+	if capacity, _ := g.Native(); capacity == 0 {
+		return "", fault.New(fault.Conflict, "The generation of the tape in the drive is not known, so it cannot get a barcode.")
+	}
+	return id(prefix, number, int64(characters-len(prefix))) + fmt.Sprintf("L%d", int(g)), nil
+}
+
+// label is a number with everything that its text needs.
+type label struct {
+	prefix         string
+	number, digits int64
+}
+
+func (l label) String() string { return id(l.prefix, l.number, l.digits) }
+
+// taken returns the row that has the number, or nil.
+func (t *Tx) taken(prefix string, number int64) *gen.Tape {
+	for _, row := range t.tapes {
+		if row.Prefix == prefix && row.Number == number {
+			return row
+		}
+	}
+	return nil
+}
+
+// following returns the first number for a new tape from a number on that free
+// accepts.
+func (t *Tx) following(from int64, free func(*gen.Tape) bool) (label, error) {
+	s := t.settings.Numbering
+	l := label{s.Prefix.Value, from, int64(s.Digits.Value)}
+	for !forNew(l.number) || !free(t.taken(l.prefix, l.number)) {
+		l.number++
+	}
+	if len(l.String()) > characters {
+		return label{}, fault.New(fault.Conflict, "All numbers with the prefix %s are used. Choose another prefix in Settings.", l.prefix)
+	}
+	return l, nil
+}
+
+// choose returns the number for a new tape that will be a copy of a volume.
+func (t *Tx) choose(volume, copy int64) (label, error) {
+	if copy > 1 && t.settings.Numbering.CopyScheme.Value == config.CopyPlus100 {
+		original := t.current(volume, 1)
+		if original == nil {
+			original = t.missing(volume, 1)
+		}
+		// The copy looks like its original, also when the settings have changed since.
+		if original != nil && forNew(original.Number) {
+			l := label{original.Prefix, original.Number + block*(copy-1), original.Digits}
+			if t.taken(l.prefix, l.number) == nil && len(l.String()) <= characters {
+				return l, nil
+			}
+		}
+	}
+	return t.following(1, func(row *gen.Tape) bool { return row == nil })
+}
+
+// next returns the next n numbers for new tapes.
+func (t *Tx) next(n int) ([]string, error) {
+	var ids []string
+	for from := int64(1); len(ids) < n; {
+		l, err := t.following(from, func(row *gen.Tape) bool { return row == nil || row.BegunAt == nil })
+		if err != nil {
+			return nil, err
+		}
+		// A reserved number keeps the digits that it was promised with.
+		if row := t.taken(l.prefix, l.number); row != nil {
+			l.digits = row.Digits
+		}
+		ids = append(ids, l.String())
+		from = l.number + 1
+	}
+	return ids, nil
+}
+
+// Target says what a new tape is for.
+type Target struct {
+	Collection string // slug
+	Volume     int    // 0 begins the next one
+	Copy       int
+	// Instead allows that the copy is on a tape that still counts, as when tapes move
+	// to a new generation. The old one counts until Complete. A lost, damaged or
+	// destroyed tape needs no permission.
+	Instead bool
+}
+
+// Preview returns the number that Reserve would give, for a dialog.
+func (t *Tx) Preview(target Target) (string, error) {
+	c, err := t.collection(target.Collection)
+	if err != nil {
+		return "", err
+	}
+	var volume int64
+	for _, v := range t.volumes {
+		if v.CollectionID == c.ID && v.Number == int64(target.Volume) {
+			volume = v.ID
+		}
+	}
+	l, err := t.choose(volume, int64(target.Copy))
+	return l.String(), err
+}
+
+// Reserve promises a number to a job that needs a new tape. A job has one such
+// number at a time, until Formatted. The same target again returns the same
+// number, and another one gives the first number back.
+//
+// It is refused when the copy exists, or when another job is making it.
+func (t *Tx) Reserve(job int64, target Target) (Tape, error) {
+	if job <= 0 || target.Copy < 1 || target.Copy > 3 || target.Volume < 0 {
+		return Tape{}, fmt.Errorf("library: job %d cannot reserve a tape for %+v", job, target)
+	}
+	c, err := t.collection(target.Collection)
+	if err != nil {
+		return Tape{}, err
+	}
+	if row := t.ofJob(job); row != nil {
+		v := t.volume(row.VolumeID)
+		if v.CollectionID == c.ID && (v.Number == int64(target.Volume) || target.Volume == 0) && row.Copy == int64(target.Copy) {
+			return t.view(row), nil
+		}
+		if err := t.Release(job); err != nil {
+			return Tape{}, err
+		}
+	}
+	v, err := t.ensureVolume(c, int64(target.Volume))
+	if err != nil {
+		return Tape{}, err
+	}
+	copy := int64(target.Copy)
+	if row := t.making(v.ID, copy); row != nil {
+		return Tape{}, fault.New(fault.Conflict, "%s is already being made as copy %d of %s.", id(row.Prefix, row.Number, row.Digits), copy, t.name(v))
+	}
+	old := t.current(v.ID, copy)
+	if old != nil && !target.Instead {
+		return Tape{}, fault.New(fault.Conflict, "%s is already copy %d of %s.", id(old.Prefix, old.Number, old.Digits), copy, t.name(v))
+	}
+	if old == nil {
+		old = t.missing(v.ID, copy)
+	}
+	var replaces *int64
+	if old != nil {
+		replaces = &old.ID
+	}
+	l, err := t.choose(v.ID, copy)
+	if err != nil {
+		return Tape{}, err
+	}
+	return t.reserve(job, l, v.ID, copy, replaces)
+}
+
+func (t *Tx) reserve(job int64, l label, volume, copy int64, replaces *int64) (Tape, error) {
+	row, err := t.q.ReserveTape(t.ctx, gen.ReserveTapeParams{
+		Prefix: l.prefix, Number: l.number, Digits: l.digits, VolumeID: &volume, Copy: copy, JobID: &job, Replaces: replaces,
+	})
+	if err != nil {
+		return Tape{}, err
+	}
+	t.tapes = append(t.tapes, &row)
+	t.changed(&row)
+	return t.view(&row), nil
+}
+
+// ofJob returns the number that a job has and no tape yet, or nil.
+func (t *Tx) ofJob(job int64) *gen.Tape {
+	for _, row := range t.tapes {
+		if row.JobID != nil && *row.JobID == job {
+			return row
+		}
+	}
+	return nil
+}
+
+// Begin takes the number of a job for good and returns it with its barcode. Commit
+// it before the tape is formatted: otherwise a crash could leave a tape with a
+// number that a later one gets too.
+//
+// When the format of a cartridge has failed, Begin returns the same number for it
+// again. Another cartridge gets another number, because the first one may already
+// bear this one.
+func (t *Tx) Begin(job int64, loaded tape.Tape) (Tape, error) {
+	row := t.ofJob(job)
+	if row == nil {
+		return Tape{}, fmt.Errorf("library: job %d has not reserved a tape", job)
+	}
+	if row.BegunAt != nil {
+		if row.Cartridge != "" && row.Cartridge == loaded.Cartridge {
+			return t.view(row), nil
+		}
+		volume, copy, replaces := *row.VolumeID, row.Copy, row.Replaces
+		if err := t.giveUp(job); err != nil {
+			return Tape{}, err
+		}
+		l, err := t.choose(volume, copy)
+		if err != nil {
+			return Tape{}, err
+		}
+		if _, err := t.reserve(job, l, volume, copy, replaces); err != nil {
+			return Tape{}, err
+		}
+		row = t.ofJob(job)
+	}
+	// Somebody has erased a tape that the catalog still counts on.
+	if known := t.onCartridge(loaded.Cartridge); known != nil && exists(known) {
+		number := id(known.Prefix, known.Number, known.Digits)
+		return Tape{}, fault.New(fault.Conflict, "This cartridge is %s, and the catalog still counts on it. If it was erased, mark %s as destroyed first.", number, number)
+	}
+	code, err := barcode(row.Prefix, row.Number, loaded.Generation)
+	if err != nil {
+		return Tape{}, err
+	}
+	row.BegunAt, row.Cartridge, row.Generation, row.Barcode = new(t.now.Unix()), loaded.Cartridge, int64(loaded.Generation), &code
+	err = t.q.BeginTape(t.ctx, gen.BeginTapeParams{
+		ID: row.ID, BegunAt: row.BegunAt, Cartridge: row.Cartridge, Generation: row.Generation, Barcode: row.Barcode,
+	})
+	if err != nil {
+		return Tape{}, err
+	}
+	return t.view(row), nil
+}
+
+// onCartridge returns the last tape on a cartridge, or nil.
+func (t *Tx) onCartridge(serial string) (last *gen.Tape) {
+	for _, row := range t.tapes {
+		if serial != "" && row.Cartridge == serial && row.VolumeUuid != nil && (last == nil || row.ID > last.ID) {
+			last = row
+		}
+	}
+	return last
+}
+
+// Formatted makes a tape of the number that the job has begun. From now on it
+// is in the library, and the job may reserve the next number.
+func (t *Tx) Formatted(job int64, volume tape.VolumeInfo, usage tape.Usage) (Tape, error) {
+	row := t.ofJob(job)
+	if row == nil || row.BegunAt == nil {
+		return Tape{}, fmt.Errorf("library: job %d has not begun a tape", job)
+	}
+	if volume.UUID == "" || volume.Barcode != *row.Barcode {
+		return Tape{}, fmt.Errorf("library: the volume %q with the barcode %q is not the tape %s", volume.UUID, volume.Barcode, *row.Barcode)
+	}
+	// What was on the cartridge before is gone.
+	if known := t.onCartridge(row.Cartridge); known != nil && Condition(known.Condition) != Destroyed {
+		if err := t.move(destroy, known); err != nil {
+			return Tape{}, err
+		}
+	}
+	row.JobID, row.VolumeUuid, row.FormattedAt = nil, &volume.UUID, new(t.now.Unix())
+	row.CapacityBytes, row.UsedBytes = usage.Capacity, usage.Used()
+	err := t.q.FormatTape(t.ctx, gen.FormatTapeParams{
+		ID: row.ID, VolumeUuid: row.VolumeUuid, FormattedAt: row.FormattedAt, CapacityBytes: row.CapacityBytes, UsedBytes: row.UsedBytes,
+	})
+	if err != nil {
+		return Tape{}, err
+	}
+	t.changed(row)
+	return t.view(row), nil
+}
+
+// Release gives up the number of a job that ends. If the tape was not begun, the
+// next job can get the number. Call it whenever a job ends, also one that was
+// removed from the queue. Tapes that the job has formatted stay.
+func (t *Tx) Release(job int64) error {
+	if t.ofJob(job) == nil {
+		return nil
+	}
+	if err := t.giveUp(job); err != nil {
+		return err
+	}
+	if err := t.q.DeleteVolumesWithoutTape(t.ctx); err != nil {
+		return err
+	}
+	var err error
+	t.volumes, err = t.q.ListVolumes(t.ctx)
+	return err
+}
+
+func (t *Tx) giveUp(job int64) error {
+	row := t.ofJob(job)
+	t.changed(row)
+	if row.BegunAt != nil {
+		row.JobID, row.VolumeID, row.Replaces = nil, nil, nil
+		return t.q.GiveUpBegunTapes(t.ctx, &job)
+	}
+	for i := range t.tapes {
+		if t.tapes[i] == row {
+			t.tapes = append(t.tapes[:i], t.tapes[i+1:]...)
+			break
+		}
+	}
+	return t.q.FreeReservedTapes(t.ctx, &job)
+}
+
+// name returns the name of a volume, such as "PS5 Vol. 3".
+func (t *Tx) name(v gen.Volume) string {
+	for _, c := range t.collections {
+		if c.ID == v.CollectionID {
+			return strings.TrimSpace(fmt.Sprintf("%s Vol. %d", c.LabelName, v.Number))
+		}
+	}
+	return ""
+}

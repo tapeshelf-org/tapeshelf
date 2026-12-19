@@ -54,7 +54,7 @@ func (c *client) catalog(method, url string, status int) CatalogStatus {
 func TestCatalogBackup(t *testing.T) {
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		folder := t.TempDir()
-		catalogtest.Fill(t, catalog.New(w.store), 500)
+		catalogtest.Fill(t, w.store, 500)
 		backups := w.useCatalog(w.store, w.bus, folder)
 		size, err := w.store.Size(t.Context())
 		w.must(err)

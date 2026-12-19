@@ -14,6 +14,8 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
 var (
@@ -113,9 +115,9 @@ const (
 // Fill scans n files into a new collection, writes all of them to tapes, with
 // those below 1 MB in packs, reads them back, and copies the tapes to another
 // one. Each tape has a tenth of the files, at least 5000.
-func Fill(t testing.TB, c *catalog.Catalog, n int) Catalog {
+func Fill(t testing.TB, st *store.Store, n int) Catalog {
 	t.Helper()
-	ctx := t.Context()
+	ctx, c := t.Context(), catalog.New(st)
 	must := func(err error) {
 		if err != nil {
 			t.Helper()
@@ -146,7 +148,7 @@ func Fill(t testing.TB, c *catalog.Catalog, n int) Catalog {
 			return
 		}
 		if files > perTape*len(result.Tapes) {
-			result.Tapes = append(result.Tapes, int64(len(result.Tapes)+1))
+			result.Tapes = append(result.Tapes, Tape(t, st, result.Collection))
 		}
 		started := time.Now()
 		ids, err := c.RecordWritten(ctx, result.Tapes[len(result.Tapes)-1], 1, Now, onTape)
@@ -181,7 +183,7 @@ func Fill(t testing.TB, c *catalog.Catalog, n int) Catalog {
 	}
 	flush()
 
-	last := int64(len(result.Tapes) + 1)
+	last := Tape(t, st, result.Collection)
 	for part := range slices.Chunk(copies, batch) {
 		ids, err := c.RecordWritten(ctx, last, 2, Now, part)
 		must(err)
@@ -189,6 +191,40 @@ func Fill(t testing.TB, c *catalog.Catalog, n int) Catalog {
 	}
 	result.Tapes = append(result.Tapes, last)
 	return result
+}
+
+// Tape adds a formatted tape with a new volume to a collection and returns its
+// number in the catalog. In a new store, the tapes are 1, 2, 3 and so on. A test
+// that cares what a tape is uses the package library.
+func Tape(t testing.TB, st *store.Store, collection int64) int64 {
+	t.Helper()
+	ctx := t.Context()
+	var tape gen.Tape
+	err := st.WriteTx(ctx, func(q *gen.Queries) error {
+		tapes, err := q.ListTapes(ctx)
+		if err != nil {
+			return err
+		}
+		n := int64(len(tapes) + 1)
+		volume, err := q.AddVolume(ctx, gen.AddVolumeParams{CollectionID: collection, Number: n})
+		if err != nil {
+			return err
+		}
+		tape, err = q.ReserveTape(ctx, gen.ReserveTapeParams{Prefix: "T", Number: n, Digits: 3, VolumeID: &volume.ID, Copy: 1, JobID: new(int64(1))})
+		if err != nil {
+			return err
+		}
+		at := Now.Unix()
+		err = q.BeginTape(ctx, gen.BeginTapeParams{ID: tape.ID, BegunAt: &at, Generation: 5, Barcode: new(fmt.Sprintf("T%05dL5", n))})
+		if err != nil {
+			return err
+		}
+		return q.FormatTape(ctx, gen.FormatTapeParams{ID: tape.ID, VolumeUuid: new(fmt.Sprint("volume ", n)), FormattedAt: &at})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tape.ID
 }
 
 // Pack returns what a job writes for an item: large files as they are, and the

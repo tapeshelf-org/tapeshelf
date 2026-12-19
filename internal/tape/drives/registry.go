@@ -45,6 +45,7 @@ type Registry struct {
 	bus     *events.Bus
 	source  Source
 	scanned problemLog
+	numbers Numbers // nil without Recognize
 	// stopping is closed when the context of Run has ended.
 	stopping chan struct{}
 
@@ -167,6 +168,10 @@ func (r *Registry) Run(ctx context.Context) {
 
 // List returns all drives, in the order in which they were first connected.
 func (r *Registry) List() []Drive {
+	return r.withNumbers(r.list())
+}
+
+func (r *Registry) list() []Drive {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var list []Drive
@@ -180,6 +185,14 @@ func (r *Registry) List() []Drive {
 
 // Get returns one drive, or a fault.NotFound.
 func (r *Registry) Get(serial string) (Drive, error) {
+	d, err := r.get(serial)
+	if err != nil {
+		return Drive{}, err
+	}
+	return r.withNumbers([]Drive{d})[0], nil
+}
+
+func (r *Registry) get(serial string) (Drive, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if d := r.drives[serial]; d != nil {
@@ -188,6 +201,44 @@ func (r *Registry) Get(serial string) (Drive, error) {
 		}
 	}
 	return Drive{}, unknown(serial)
+}
+
+// Numbers returns the number of the tape for each UUID of a volume that is in the
+// library.
+type Numbers func(ctx context.Context, uuids []string) (map[string]string, error)
+
+// Recognize sets how the registry finds the numbers of tapes. Without it, every
+// tape that is not blank is foreign. Call it before Run.
+func (r *Registry) Recognize(numbers Numbers) { r.numbers = numbers }
+
+// withNumbers finds out which tapes are in the drives. It changes the drives in the
+// list, but not what their pointers lead to.
+func (r *Registry) withNumbers(list []Drive) []Drive {
+	var uuids []string
+	for _, d := range list {
+		if d.Loaded != nil && d.Loaded.Cartridge.Volume.UUID != "" {
+			uuids = append(uuids, d.Loaded.Cartridge.Volume.UUID)
+		}
+	}
+	var known map[string]string
+	if r.numbers != nil && len(uuids) > 0 {
+		var err error
+		if known, err = r.numbers(context.Background(), uuids); err != nil {
+			// To call one of our own tapes foreign is safe: nobody erases such a tape
+			// without a question.
+			r.log.Error("cannot find out which tapes are in the drives", "err", err)
+		}
+	}
+	for i, d := range list {
+		if d.Loaded == nil {
+			continue
+		}
+		loaded := *d.Loaded
+		loaded.Tape = known[loaded.Cartridge.Volume.UUID]
+		loaded.Foreign = !loaded.Blank && loaded.Tape == ""
+		list[i].Loaded = &loaded
+	}
+	return list
 }
 
 // Status returns the last answer of a drive without asking it, for a job that

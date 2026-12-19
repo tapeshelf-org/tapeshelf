@@ -135,6 +135,7 @@ type rig struct {
 	sent    []catalog.Batch  // everything that was recorded
 	onSend  func()           // before a batch is recorded
 	slugs   map[string]int64 // of the collections
+	tape    int64            // with what archive wrote, 0 before
 	block   int64
 	end     func()
 }
@@ -431,12 +432,15 @@ func (r *rig) totals(folder string, names ...string) string {
 // archive puts the files on a tape, as they are in the catalog.
 func (r *rig) archive(paths ...string) {
 	r.t.Helper()
+	if r.tape == 0 {
+		r.tape = catalogtest.Tape(r.t, r.store, r.slugs["all"])
+	}
 	for _, path := range paths {
 		f := r.file(path)
 		content, err := os.ReadFile(filepath.Join(r.root, path))
 		r.must(err)
 		r.block++
-		ids, err := r.Catalog.RecordWritten(r.t.Context(), 1, 31, catalogtest.Now, []catalog.Written{{
+		ids, err := r.Catalog.RecordWritten(r.t.Context(), r.tape, 31, catalogtest.Now, []catalog.Written{{
 			Partition: "b", Block: r.block, Size: f.Size,
 			Content: &catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: sha256.Sum256(content)},
 		}})

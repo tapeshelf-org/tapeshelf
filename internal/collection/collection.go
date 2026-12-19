@@ -25,6 +25,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -49,6 +50,8 @@ type Collection struct {
 	CreatedAt time.Time
 	// Statistics are from the last scan and what was written since then.
 	Statistics catalog.Statistics
+	// Volumes are those that a job has begun or is going to.
+	Volumes []library.Volume
 }
 
 // State says whether tapeshelf archives a collection.
@@ -244,17 +247,21 @@ func (c *Collections) change(ctx context.Context, id string, change func(*catalo
 	return result, c.withKinds(ctx, result.Folders)
 }
 
-// mayChangeKind refuses another kind as soon as something is on tape, because
-// each kind writes its tapes in another way.
+// mayChangeKind refuses another kind as soon as there is a tape, because each kind
+// writes its tapes in another way.
 func (s *state) mayChangeKind(row catalog.Collection) error {
-	onTape, err := s.tx.OnTape(row.ID)
-	if err != nil {
-		return err
-	}
-	if onTape {
-		return fault.New(fault.KindImmutable, "The kind of %s cannot change any more, because a tape has files of it.", row.Name)
+	if s.hasTape(row) {
+		return fault.New(fault.KindImmutable, "The kind of %s cannot change any more, because it has a tape.", row.Name)
 	}
 	return s.withoutJobs(row, false, "change its kind")
+}
+
+// hasTape says whether a tape belongs to a collection, also one without files or
+// one that is lost.
+func (s *state) hasTape(row catalog.Collection) bool {
+	return slices.ContainsFunc(s.volumes, func(v library.Volume) bool {
+		return v.Collection == row.Slug && v.State != library.VolumePlanned
+	})
 }
 
 // Delete removes a collection of which nothing is on tape. Its folders belong to
@@ -265,12 +272,8 @@ func (c *Collections) Delete(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		onTape, err := s.tx.OnTape(row.ID)
-		if err != nil {
-			return err
-		}
-		if onTape {
-			return fault.New(fault.Conflict, "%s cannot be deleted, because a tape has files of it. Stop it instead.", row.Name)
+		if s.hasTape(row) {
+			return fault.New(fault.Conflict, "%s cannot be deleted, because it has a tape. Stop it instead.", row.Name)
 		}
 		if err := s.withoutJobs(row, false, "delete it"); err != nil {
 			return err
@@ -298,14 +301,16 @@ type state struct {
 	tx      catalog.Tx
 	storage string // the storage folder
 	rows    []catalog.Collection
+	volumes []library.Volume
 	changed []string // slugs of other collections that lost files
 }
 
 func (c *Collections) load(ctx context.Context, q *gen.Queries) (*state, error) {
 	s := &state{ctx: ctx, q: q, tx: catalog.In(ctx, q), storage: c.folders.Root}
-	var errs [2]error
+	var errs [3]error
 	s.rows, errs[0] = s.tx.Collections()
 	s.Layout, errs[1] = layoutIn(s.tx)
+	s.volumes, errs[2] = library.Volumes(ctx, q)
 	return s, errors.Join(errs[:]...)
 }
 
@@ -357,6 +362,11 @@ func (s *state) view(row catalog.Collection) (*Collection, error) {
 			return nil, err
 		}
 		result.Folders = append(result.Folders, folder)
+	}
+	for _, v := range s.volumes {
+		if v.Collection == row.Slug {
+			result.Volumes = append(result.Volumes, v)
+		}
 	}
 	return result, nil
 }

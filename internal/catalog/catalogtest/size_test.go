@@ -8,7 +8,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -34,7 +33,7 @@ func TestBytesPerFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	made := catalogtest.Fill(t, catalog.New(s), files)
+	made := catalogtest.Fill(t, s, files)
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}

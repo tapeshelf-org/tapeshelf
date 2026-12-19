@@ -219,6 +219,72 @@ paths:
           description: The collection is stopped.
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/collections/{id}/volumes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+    get:
+      operationId: listVolumes
+      security: [{ token: [read] }]
+      summary: The volumes of a collection with their copies.
+      responses:
+        "200":
+          description: The volumes by number. One that no job has begun or is going to write is not there.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Volume" } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/tapes:
+    get:
+      operationId: listTapes
+      security: [{ token: [read] }]
+      summary: All tapes that tapeshelf has ever formatted.
+      responses:
+        "200":
+          description: The tapes by number, also those that were lost or replaced. There may be none.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Tape" } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/tapes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, description: The number on the label., schema: { type: string }, example: T007 }
+    get:
+      operationId: getTape
+      security: [{ token: [read] }]
+      summary: One tape.
+      responses:
+        "200":
+          description: The tape.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tape" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateTape
+      security: [{ token: [manage] }]
+      summary: Changes the place or the note of a tape.
+      description: Send `version` and only what changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { type: integer, format: int64, description: The version that the changes are based on. }
+                place: { type: string, maxLength: 60, pattern: "^([a-z0-9]+(-[a-z0-9]+)*)?$", description: "The id of a place, or empty if it is not known." }
+                note: { type: string, maxLength: 2000 }
+      responses:
+        "200":
+          description: The tape, with a new version if something has changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tape" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/jobs:
     get:
       operationId: listJobs
@@ -516,9 +582,10 @@ paths:
       summary: What changes, as a stream of server-sent events.
       description: |
         The data of `job.updated` and `job.progress` is a Job, that of
-        `drive.updated` a Drive, each as it is when the event is sent, and that of
-        `queue.changed` a list of the ids of all unfinished jobs in their order. Ignore
-        events that you do not know.
+        `collection.updated` a Collection, that of `tape.updated` a Tape and that of
+        `drive.updated` a Drive, each as it is when the event is sent. That of
+        `queue.changed` is a list of the ids of all unfinished jobs in their order.
+        Ignore events that you do not know.
 
         `stale` comes first unless the stream can continue after your Last-Event-ID.
         It can also come later. Load the state that you need then. `heartbeat` comes
@@ -970,7 +1037,7 @@ components:
       enum: [magenta, blue, orange, violet, green, teal, red, gray]
     Collection:
       type: object
-      required: [id, name, kind, state, version, folders, copies, copy_places, label_name, color, archive, snapshot, photos, stats]
+      required: [id, name, kind, state, version, folders, copies, copy_places, label_name, color, archive, snapshot, photos, stats, volumes]
       properties:
         id: { type: string, description: Made from the first name. It never changes. }
         name: { type: string }
@@ -999,7 +1066,8 @@ components:
             waiting_bytes: { type: integer, format: int64 }
             items: { type: integer, format: int64 }
             files: { type: integer, format: int64, description: On the NAS. }
-            volumes: { type: integer, description: "Always 0, because there are no volumes yet." }
+            volumes: { type: integer, description: Those with a tape. }
+        volumes: { type: array, items: { $ref: "#/components/schemas/Volume" }, description: By number. }
     Folder:
       type: object
       required: [id, path, include_subfolders, size_bytes, mount_kind]
@@ -1589,6 +1657,59 @@ components:
         eta_seconds: { type: [integer, "null"], description: null while it is unknown. }
         files_done: { type: integer }
         files_total: { type: integer }
+
+    Volume:
+      type: object
+      required: [collection, number, state, used_bytes, capacity_bytes, copies]
+      properties:
+        collection: { type: string, examples: [retro-games] }
+        number: { type: integer, minimum: 1 }
+        state:
+          type: string
+          enum: [planned, open, closed, replaced]
+          description: "`planned` has no tape yet. Nothing is added to `closed`. The files of `replaced` are in another volume, on newer tapes."
+        used_bytes: { type: integer, format: int64, description: Of the first copy that counts. }
+        capacity_bytes: { type: integer, format: int64 }
+        copies:
+          type: array
+          description: Every copy that the collection wants, and every one that exists.
+          items:
+            type: object
+            required: [number, tape, place, state]
+            properties:
+              number: { type: integer, minimum: 1, maximum: 3 }
+              tape: { type: string, description: Empty for `planned`. }
+              place: { type: string, description: "The id of a place, or empty if it is not known." }
+              state:
+                type: string
+                enum: [planned, queued, written, lost]
+                description: "`queued` has a job, also one that replaces a lost tape. The tape of `lost` is lost, damaged or destroyed."
+    Tape:
+      type: object
+      required:
+        [id, barcode, generation, collection, volume, copy_number, state, version, place, used_bytes, capacity_bytes,
+         written_at, last_check_at, next_check_at, label_printed, replaced_by, note]
+      properties:
+        id: { type: string, description: The number on the label. It never changes., examples: [T007] }
+        barcode: { type: string, minLength: 8, maxLength: 8, examples: [T00007L5] }
+        generation: { type: string, examples: [lto5] }
+        collection: { type: string, examples: [retro-games] }
+        volume: { type: integer, minimum: 1 }
+        copy_number: { type: integer, minimum: 1, maximum: 3 }
+        state:
+          type: string
+          enum: [open, full, check_due, lost, damaged, destroyed, replaced, retired]
+          description: "`check_due` comes before `open` and `full`, so such a tape can still get files."
+        version: { type: integer, format: int64, description: Send it back with a PATCH. Only the place and the note change it. }
+        place: { type: string, description: "The id of a place, or empty if it is not known." }
+        used_bytes: { type: integer, format: int64 }
+        capacity_bytes: { type: integer, format: int64 }
+        written_at: { type: [string, "null"], format: date-time, description: The last time. Null while the tape has no files. }
+        last_check_at: { type: [string, "null"], format: date-time, description: When the whole tape was read back. Null before the first time. }
+        next_check_at: { type: [string, "null"], format: date-time, description: Null for a tape that does not count any more. }
+        label_printed: { type: boolean }
+        replaced_by: { type: string, description: The number of the tape that has its files now. Empty if there is none. }
+        note: { type: string }
 
     Drive:
       type: object

@@ -198,38 +198,12 @@ func (c *Catalog) Forget(ctx context.Context, ids []int64) error {
 	})
 }
 
-// tapeFilesAtOnce limits the write transactions of SetReadable. An entry can be
-// a pack with thousands of files.
-const tapeFilesAtOnce = 100
-
 // SetReadable says whether a tape counts. It does not while it is lost,
 // destroyed or replaced. Nothing else changes, so true undoes false. What was
 // never verified does not count in any case.
 //
-// It takes several transactions. If it is interrupted, call it again.
-func (c *Catalog) SetReadable(ctx context.Context, tape int64, readable bool) error {
-	at := gen.ListTapeFilesParams{Tape: tape, Count: tapeFilesAtOnce}
-	for {
-		rows, err := c.store.Read().ListTapeFiles(ctx, at)
-		if err != nil || len(rows) == 0 {
-			return err
-		}
-		err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
-			for _, t := range rows {
-				want := number(readable && t.VerifiedAt != nil)
-				if t.Readable == want {
-					continue
-				}
-				if err := q.SetTapeFileReadable(ctx, gen.SetTapeFileReadableParams{Readable: want, ID: t.ID}); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-		last := rows[len(rows)-1]
-		at.Partition, at.StartBlock, at.ID = last.Partition, last.StartBlock, last.ID
-	}
+// It is for the package library, which does it together with the change of the
+// tape. For a tape with a million files, it takes some seconds.
+func (t Tx) SetReadable(tape int64, readable bool) error {
+	return t.q.SetTapeFilesReadable(t.ctx, gen.SetTapeFilesReadableParams{Tape: tape, Readable: number(readable)})
 }

@@ -1,0 +1,36 @@
+-- name: ListVolumes :many
+SELECT * FROM volumes ORDER BY collection_id, number;
+
+-- name: AddVolume :one
+INSERT INTO volumes (collection_id, number) VALUES (?, ?) RETURNING *;
+
+-- name: DeleteVolumesWithoutTape :exec
+DELETE FROM volumes WHERE id NOT IN (SELECT volume_id FROM tapes WHERE volume_id IS NOT NULL);
+
+-- All tape numbers that are reserved or used, also those that never became a tape.
+-- name: ListTapes :many
+SELECT * FROM tapes ORDER BY prefix, number;
+
+-- name: ListTapesByUUID :many
+SELECT * FROM tapes WHERE volume_uuid IN (sqlc.slice('uuids'));
+
+-- name: ReserveTape :one
+INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *;
+
+-- name: BeginTape :exec
+UPDATE tapes SET begun_at = ?, cartridge = ?, generation = ?, barcode = ? WHERE id = ?;
+
+-- name: FormatTape :exec
+UPDATE tapes SET job_id = NULL, volume_uuid = ?, formatted_at = ?, capacity_bytes = ?, used_bytes = ? WHERE id = ?;
+
+-- name: FreeReservedTapes :exec
+DELETE FROM tapes WHERE job_id = ? AND begun_at IS NULL;
+
+-- name: GiveUpBegunTapes :exec
+UPDATE tapes SET job_id = NULL, volume_id = NULL, replaces = NULL WHERE job_id = ? AND begun_at IS NOT NULL;
+
+-- Everything that can change in a tape once it is formatted.
+-- name: SetTape :exec
+UPDATE tapes SET copy = ?, replaces = ?, used_bytes = ?, capacity_bytes = ?, written_at = ?, checked_at = ?, full_at = ?,
+    condition = ?, replaced_by = ?, place = ?, note = ?, label_printed = ?, version = ?
+WHERE id = ?;

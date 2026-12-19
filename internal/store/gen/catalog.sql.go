@@ -507,19 +507,6 @@ func (q *Queries) DeleteUnusedContents(ctx context.Context, ids []int64) error {
 	return err
 }
 
-const dirIsOnTape = `-- name: DirIsOnTape :one
-SELECT EXISTS (SELECT 1 FROM dir_tapes WHERE dir_id = ?)
-`
-
-// Whether a tape has anything of the directory, also what was not read back yet,
-// is lost or is gone from the NAS.
-func (q *Queries) DirIsOnTape(ctx context.Context, dirID int64) (bool, error) {
-	row := q.db.QueryRowContext(ctx, dirIsOnTape, dirID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const findContent = `-- name: FindContent :one
 SELECT id, collection_id, sha256, size, archived FROM contents WHERE sha256 = ? AND collection_id = ?
 `
@@ -2357,5 +2344,21 @@ type SetTapeFileVerifiedParams struct {
 
 func (q *Queries) SetTapeFileVerified(ctx context.Context, arg SetTapeFileVerifiedParams) error {
 	_, err := q.db.ExecContext(ctx, setTapeFileVerified, arg.VerifiedAt, arg.ID)
+	return err
+}
+
+const setTapeFilesReadable = `-- name: SetTapeFilesReadable :exec
+UPDATE tape_files SET readable = 1 - readable
+WHERE tape_id = ?1 AND readable <> CAST(?2 AS INTEGER) AND verified_at IS NOT NULL
+`
+
+type SetTapeFilesReadableParams struct {
+	Tape     int64
+	Readable int64
+}
+
+// What was never read back stays unreadable.
+func (q *Queries) SetTapeFilesReadable(ctx context.Context, arg SetTapeFilesReadableParams) error {
+	_, err := q.db.ExecContext(ctx, setTapeFilesReadable, arg.Tape, arg.Readable)
 	return err
 }

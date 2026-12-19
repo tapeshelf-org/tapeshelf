@@ -6,6 +6,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 )
 
@@ -25,6 +26,7 @@ type Collection struct {
 	Snapshot   *SnapshotSettings `json:"snapshot"`
 	Photos     *PhotoSettings    `json:"photos"`
 	Stats      CollectionStats   `json:"stats"`
+	Volumes    []Volume          `json:"volumes"`
 }
 
 // Folder is a folder of a collection in JSON.
@@ -67,7 +69,7 @@ type CollectionStats struct {
 	WaitingBytes int64 `json:"waiting_bytes"`
 	Items        int64 `json:"items"`
 	Files        int64 `json:"files"`
-	Volumes      int   `json:"volumes"` // 0, until there are volumes
+	Volumes      int   `json:"volumes"` // with a tape
 }
 
 // collectionBody are the fields of a request that creates or changes a collection.
@@ -139,6 +141,12 @@ func toCollection(c collection.Collection) Collection {
 			OnTapeBytes: c.Statistics.OnTapeBytes, WaitingBytes: c.Statistics.WaitingBytes,
 			Items: c.Statistics.Items, Files: c.Statistics.Files,
 		},
+		Volumes: each(c.Volumes, toVolume),
+	}
+	for _, v := range c.Volumes {
+		if v.State != library.VolumePlanned {
+			result.Stats.Volumes++
+		}
 	}
 	if s := c.Settings.Snapshot; s != nil {
 		result.Snapshot = &SnapshotSettings{EveryMonths: s.EveryMonths, Mode: s.Mode, PreCommand: s.PreCommand}

@@ -34,6 +34,7 @@ type library struct {
 	catalog *catalog.Catalog
 	events  *events.Subscription
 	storage string
+	tape    int64 // 0 before write
 }
 
 // newLibrary creates a storage directory with folders, each with a file "f".
@@ -132,14 +133,17 @@ func (l *library) scan(id string, folders ...string) {
 	l.must(l.catalog.FinishScan(ctx, scan, catalogtest.Now, complete))
 }
 
-// write puts the file f of a folder on tape 1, not read back yet.
+// write puts the file f of a folder on l.tape, not read back yet.
 func (l *library) write(id, folder string) (entry int64) {
 	l.t.Helper()
 	ctx := l.t.Context()
+	if l.tape == 0 {
+		l.tape = catalogtest.Tape(l.t, l.store, l.number(id))
+	}
 	dir, err := l.catalog.Folder(ctx, l.number(id), folder)
 	l.must(err)
 	for _, f := range catalogtest.All(l.t, 10, func(p paging) (files, error) { return l.catalog.Files(ctx, dir.ID, p) }) {
-		ids, err := l.catalog.RecordWritten(ctx, 1, 1, catalogtest.Now, []catalog.Written{{Size: f.Size, Content: &catalog.WrittenContent{
+		ids, err := l.catalog.RecordWritten(ctx, l.tape, 1, catalogtest.Now, []catalog.Written{{Size: f.Size, Content: &catalog.WrittenContent{
 			File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *catalogtest.Hash(f.Path),
 		}}})
 		l.must(err)
@@ -422,16 +426,15 @@ func TestKind(t *testing.T) {
 	refused("written, but not read back")
 	l.must(l.catalog.Verified(t.Context(), []int64{entry}, catalogtest.Now))
 	refused("on tape")
-	l.must(l.catalog.SetReadable(t.Context(), 1, false))
+	l.must(l.store.WriteTx(t.Context(), func(q *gen.Queries) error { return catalog.In(t.Context(), q).SetReadable(l.tape, false) }))
 	refused("on a lost tape")
 	_, err = l.catalog.RecordScan(t.Context(), catalog.Batch{Scan: 1, Collection: l.number("games"), Gone: []int64{1}})
 	l.must(err)
 	refused("on a lost tape and gone from the NAS")
 
+	// An empty tape has the name of the collection, and what its kind needs.
 	l.must(l.catalog.Forget(t.Context(), []int64{entry}))
-	if _, err = change(collection.Archive); err != nil {
-		t.Errorf("nothing is on tape any more: %v", err)
-	}
+	refused("with an empty tape")
 }
 
 func TestDelete(t *testing.T) {

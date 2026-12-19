@@ -1,0 +1,429 @@
+// Package library knows the tapes that tapeshelf has written: their numbers, the
+// volumes on them, which copy each one is, and what has happened to it. It owns
+// the tables tapes and volumes. What files are on a tape is in the catalog.
+//
+// # Numbers
+//
+// A tape gets its number in three steps, and all of them are one row in tapes:
+//
+//   - Reserve, when a job is queued. The number is promised to the job, so the
+//     user interface can say "it becomes T010", and another job gets the next one.
+//     The promise holds also when the settings change. Release ends it, and then
+//     the next job gets the number.
+//   - Begin, right before the tape is formatted. From now on the number is used for
+//     ever, because it may be on the tape or on its label. It stays used when the
+//     format fails and when the job is cancelled.
+//   - Formatted, when the tape has a volume. Only now is there a tape.
+//
+// numbers.go has the rule for which number comes next.
+//
+// # States
+//
+// Only facts are stored: since when a tape is full, and a Condition, which says
+// whether it still counts. The State that the user sees follows from them and from
+// the date of the next check. The states of volumes and copies follow from the
+// tapes. So they can never contradict each other.
+//
+// Only a tape with the condition OK counts. With every change of the condition,
+// the catalog learns in the same transaction whether the files on the tape count.
+package library
+
+import (
+	"context"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// Tape is a tape that tapeshelf has formatted, or is going to.
+type Tape struct {
+	ID string // its number, such as "T007"
+	// Row is the number by which the catalog knows the tape.
+	Row int64
+	// Barcode, Generation and Cartridge are empty before Begin.
+	Barcode    string // such as "T00007L5"
+	Generation tape.Generation
+	Cartridge  string // serial number in its chip; "" if it cannot be read
+	// UUID is that of the LTFS volume, and the only safe way to recognise the tape.
+	// It is empty before Formatted.
+	UUID string
+
+	Collection string // slug
+	Volume     int
+	Copy       int
+	// Name is the name of the volume, such as "PS5 Vol. 3". A tape keeps the one with
+	// which it was formatted.
+	Name string
+
+	State     State
+	Condition Condition
+	Full      bool   // nothing more is added
+	Place     string // id of the place, or "" if it is not known
+	Usage     tape.Usage
+
+	FormattedAt time.Time
+	WrittenAt   *time.Time // the last time; nil before the first
+	CheckedAt   *time.Time // when the whole tape was read back the last time
+	NextCheckAt *time.Time // nil for a tape that does not count
+
+	LabelPrinted bool
+	// Replaces is the tape whose place this one takes when it is complete.
+	Replaces   string
+	ReplacedBy string
+	Note       string
+	Version    int64 // of Place and Note
+}
+
+// Volume is Vol. 1, 2 or 3 of a collection.
+type Volume struct {
+	Collection string // slug
+	Number     int
+	State      VolumeState
+	// Usage is that of the first copy that counts.
+	Usage tape.Usage
+	// Copies has every copy that the collection wants, and every one that exists.
+	Copies []Copy
+}
+
+// Copy is one copy of a volume.
+type Copy struct {
+	Number int
+	Tape   string // "" for a planned copy
+	Place  string
+	State  CopyState
+}
+
+// Changes are what the user can change in a tape. A nil field stays as it is.
+type Changes struct {
+	Place *string
+	Note  *string
+}
+
+// Library is the registry of tapes in a store. It is safe for concurrent use.
+type Library struct {
+	store    *store.Store
+	bus      *events.Bus
+	settings *settings.Service
+}
+
+// New returns the registry of st.
+func New(st *store.Store, bus *events.Bus, s *settings.Service) *Library {
+	return &Library{store: st, bus: bus, settings: s}
+}
+
+// In returns the registry for the queries that store.WriteTx or ReadTx gives, so
+// that a job can store what it has done together with its checkpoint. After the
+// commit, pass it to Publish.
+func (l *Library) In(ctx context.Context, q *gen.Queries) (*Tx, error) {
+	current, err := l.settings.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return in(ctx, q, current)
+}
+
+// Publish says what t has changed.
+func (l *Library) Publish(t *Tx) {
+	for _, id := range t.changedTapes {
+		l.bus.Publish(events.TapeUpdated{Tape: id})
+	}
+	for _, slug := range t.changedCollections {
+		l.bus.Publish(events.CollectionUpdated{Collection: slug})
+	}
+}
+
+// Change carries out f in a transaction of its own and publishes what it changed.
+func (l *Library) Change(ctx context.Context, f func(*Tx) error) error {
+	var t *Tx
+	err := l.store.WriteTx(ctx, func(q *gen.Queries) (err error) {
+		if t, err = l.In(ctx, q); err != nil {
+			return err
+		}
+		return f(t)
+	})
+	if err == nil {
+		l.Publish(t)
+	}
+	return err
+}
+
+func (l *Library) read(ctx context.Context, f func(*Tx) error) error {
+	return l.store.ReadTx(ctx, func(q *gen.Queries) error {
+		t, err := l.In(ctx, q)
+		if err != nil {
+			return err
+		}
+		return f(t)
+	})
+}
+
+// Tapes returns all tapes that were ever formatted, by number.
+func (l *Library) Tapes(ctx context.Context) (all []Tape, err error) {
+	err = l.read(ctx, func(t *Tx) error {
+		all = t.Tapes()
+		return nil
+	})
+	return all, err
+}
+
+// Tape returns one tape, or a fault.NotFound.
+func (l *Library) Tape(ctx context.Context, id string) (one Tape, err error) {
+	err = l.read(ctx, func(t *Tx) error {
+		one, err = t.Tape(id)
+		return err
+	})
+	return one, err
+}
+
+// Volumes returns the volumes of a collection, or a fault.NotFound. One that no
+// job has begun or is going to is not among them.
+func (l *Library) Volumes(ctx context.Context, collection string) (volumes []Volume, err error) {
+	err = l.read(ctx, func(t *Tx) error {
+		c, err := t.collection(collection)
+		if err != nil {
+			return err
+		}
+		volumes = t.volumesOf(c.ID)
+		return nil
+	})
+	return volumes, err
+}
+
+// Volumes returns the volumes of all collections, in a transaction of somebody
+// else.
+func Volumes(ctx context.Context, q *gen.Queries) ([]Volume, error) {
+	t, err := in(ctx, q, config.Settings{}) // volumes do not depend on them
+	if err != nil {
+		return nil, err
+	}
+	return t.volumesOf(0), nil
+}
+
+// NextNumbers returns the numbers that the next n new tapes get, for labels that
+// are printed in advance. Those that wait for a job are among them, because their
+// tapes need labels too.
+func (l *Library) NextNumbers(ctx context.Context, n int) (ids []string, err error) {
+	err = l.read(ctx, func(t *Tx) error {
+		ids, err = t.next(n)
+		return err
+	})
+	return ids, err
+}
+
+// Numbers returns the number of the tape for each UUID of a volume that is known.
+// It also knows tapes that were replaced or count as lost.
+func (l *Library) Numbers(ctx context.Context, uuids []string) (map[string]string, error) {
+	numbers := map[string]string{}
+	if len(uuids) == 0 {
+		return numbers, nil
+	}
+	rows, err := l.store.Read().ListTapesByUUID(ctx, pointers(uuids))
+	for _, r := range rows {
+		numbers[*r.VolumeUuid] = id(r.Prefix, r.Number, r.Digits)
+	}
+	return numbers, err
+}
+
+func pointers(texts []string) []*string {
+	result := make([]*string, len(texts))
+	for i := range texts {
+		result[i] = &texts[i]
+	}
+	return result
+}
+
+// Edit changes the place or the note of a tape. version is the one on which the
+// changes are based.
+func (l *Library) Edit(ctx context.Context, id string, version int64, set Changes) (result Tape, err error) {
+	err = l.Change(ctx, func(t *Tx) error {
+		row, err := t.tape(id)
+		if err != nil {
+			return err
+		}
+		if err := fault.CheckVersion(row.Version, version); err != nil {
+			return err
+		}
+		before := *row
+		if err := apply(row, set); err != nil {
+			return err
+		}
+		if *row != before {
+			row.Version++
+			if err := t.save(row); err != nil {
+				return err
+			}
+		}
+		result = t.view(row)
+		return nil
+	})
+	return result, err
+}
+
+const maxNote = 2000
+
+// placeID is the form of an id in URLs.
+var placeID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+func apply(row *gen.Tape, set Changes) error {
+	if set.Place != nil {
+		place := *set.Place
+		if place != "" && (len(place) > 60 || !placeID.MatchString(place)) {
+			return fault.Invalid("place", `must be the id of a place, such as "family-house", or empty.`)
+		}
+		row.Place = place
+	}
+	if set.Note != nil {
+		note := strings.TrimSpace(*set.Note)
+		if len(note) > maxNote || !utf8.ValidString(note) ||
+			strings.ContainsFunc(note, func(r rune) bool { return !unicode.IsPrint(r) && r != '\n' }) {
+			return fault.Invalid("note", "must be text with at most 2000 bytes.")
+		}
+		row.Note = note
+	}
+	return nil
+}
+
+// Tx reads and changes the registry in one transaction. It reads everything at
+// the start, because there are at most some hundred tapes.
+type Tx struct {
+	ctx         context.Context
+	q           *gen.Queries
+	settings    config.Settings
+	now         time.Time
+	collections []collection
+	volumes     []gen.Volume
+	tapes       []*gen.Tape
+
+	changedTapes, changedCollections []string
+}
+
+func in(ctx context.Context, q *gen.Queries, current config.Settings) (*Tx, error) {
+	t := &Tx{ctx: ctx, q: q, settings: current, now: time.Now()}
+	if err := t.loadCollections(); err != nil {
+		return nil, err
+	}
+	var err error
+	if t.volumes, err = q.ListVolumes(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := q.ListTapes(ctx)
+	for i := range rows {
+		t.tapes = append(t.tapes, &rows[i])
+	}
+	return t, err
+}
+
+// Tapes returns all tapes that were ever formatted, by number.
+func (t *Tx) Tapes() []Tape {
+	var all []Tape
+	for _, row := range t.tapes {
+		if row.VolumeUuid != nil {
+			all = append(all, t.view(row))
+		}
+	}
+	return all
+}
+
+// Tape returns one tape, or a fault.NotFound.
+func (t *Tx) Tape(id string) (Tape, error) {
+	row, err := t.tape(id)
+	if err != nil {
+		return Tape{}, err
+	}
+	return t.view(row), nil
+}
+
+// tape returns the row of a tape that was formatted.
+func (t *Tx) tape(number string) (*gen.Tape, error) {
+	for _, row := range t.tapes {
+		if row.VolumeUuid != nil && id(row.Prefix, row.Number, row.Digits) == number {
+			return row, nil
+		}
+	}
+	return nil, fault.New(fault.NotFound, "There is no tape %s.", number)
+}
+
+func (t *Tx) row(id *int64) *gen.Tape {
+	for _, row := range t.tapes {
+		if id != nil && row.ID == *id {
+			return row
+		}
+	}
+	return nil
+}
+
+func (t *Tx) volume(id *int64) gen.Volume {
+	for _, v := range t.volumes {
+		if id != nil && v.ID == *id {
+			return v
+		}
+	}
+	return gen.Volume{}
+}
+
+// save stores a formatted tape.
+func (t *Tx) save(row *gen.Tape) error {
+	t.changed(row)
+	return t.q.SetTape(t.ctx, gen.SetTapeParams{
+		ID: row.ID, Copy: row.Copy, Replaces: row.Replaces, UsedBytes: row.UsedBytes, CapacityBytes: row.CapacityBytes,
+		WrittenAt: row.WrittenAt, CheckedAt: row.CheckedAt, FullAt: row.FullAt, Condition: row.Condition, ReplacedBy: row.ReplacedBy,
+		Place: row.Place, Note: row.Note, LabelPrinted: row.LabelPrinted, Version: row.Version,
+	})
+}
+
+// changed remembers what to publish. A number without a tape has no address in
+// the API, so only its collection has changed.
+func (t *Tx) changed(row *gen.Tape) {
+	add := func(list *[]string, name string) {
+		if name != "" && !slices.Contains(*list, name) {
+			*list = append(*list, name)
+		}
+	}
+	if row.VolumeUuid != nil {
+		add(&t.changedTapes, id(row.Prefix, row.Number, row.Digits))
+	}
+	add(&t.changedCollections, t.slug(t.volume(row.VolumeID).CollectionID))
+}
+
+func (t *Tx) view(row *gen.Tape) Tape {
+	v := t.volume(row.VolumeID)
+	result := Tape{
+		ID: id(row.Prefix, row.Number, row.Digits), Row: row.ID, Generation: tape.Generation(row.Generation), Cartridge: row.Cartridge,
+		Collection: t.slug(v.CollectionID), Volume: int(v.Number), Copy: int(row.Copy), Name: t.name(v),
+		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Place: row.Place,
+		Usage:     tape.Usage{Capacity: row.CapacityBytes, Free: row.CapacityBytes - row.UsedBytes},
+		WrittenAt: moment(row.WrittenAt), CheckedAt: moment(row.CheckedAt), NextCheckAt: t.nextCheck(row),
+		LabelPrinted: row.LabelPrinted != 0, Note: row.Note, Version: row.Version,
+	}
+	if row.Barcode != nil {
+		result.Barcode = *row.Barcode
+	}
+	if row.VolumeUuid != nil {
+		result.UUID, result.FormattedAt = *row.VolumeUuid, *moment(row.FormattedAt)
+	}
+	if other := t.row(row.Replaces); other != nil {
+		result.Replaces = id(other.Prefix, other.Number, other.Digits)
+	}
+	if other := t.row(row.ReplacedBy); other != nil {
+		result.ReplacedBy = id(other.Prefix, other.Number, other.Digits)
+	}
+	return result
+}
+
+func moment(seconds *int64) *time.Time {
+	if seconds == nil {
+		return nil
+	}
+	return new(time.Unix(*seconds, 0).UTC())
+}

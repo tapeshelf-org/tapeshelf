@@ -99,12 +99,9 @@ type Loaded struct {
 	Cartridge tape.Tape
 }
 
-// describe summarises a tape.
-//
-// The catalog has no tapes yet, so no tape has a number and everything that is
-// not blank is foreign. The tape registry (tapeshelf-89u.2) changes that. It
-// should look the volume up when a Drive is read, in List and Get, and not here:
-// a tape can get its number later than the drive was asked.
+// describe summarises a tape. Whether it has a number, and so whether it is
+// foreign, is found out by Registry.withNumbers when a Drive is read: a tape can
+// get its number later than the drive was asked.
 func describe(t *tape.Tape) *Loaded {
 	if t == nil {
 		return nil
@@ -113,7 +110,6 @@ func describe(t *tape.Tape) *Loaded {
 		Blank:          t.Content == tape.ContentBlank,
 		WriteProtected: t.WriteProtected,
 		LTFS:           t.Content == tape.ContentVolume,
-		Foreign:        t.Content != tape.ContentBlank,
 		Cartridge:      *t,
 	}
 }

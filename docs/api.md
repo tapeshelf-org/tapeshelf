@@ -133,6 +133,7 @@ type Collection struct {
     Snapshot *SnapshotSettings // snapshot only
     Photos   *PhotoSettings    // photos only
     Stats    CollectionStats   // on_tape_bytes, waiting_bytes, items, files, volumes
+    Volumes  []Volume
 }
 type ArchiveSettings struct {
     ItemDepth          int   // 1..3; .tapeshelf-item markers always win
@@ -165,6 +166,7 @@ type Tape struct {
     ID, Barcode, Generation string // "T007", "T00007L5", "lto5"
     Collection string; Volume, CopyNumber int
     State string // open|full|check_due|lost|damaged|destroyed|replaced|retired
+    Version int
     Place string
     UsedBytes, CapacityBytes int64
     WrittenAt, LastCheckAt, NextCheckAt *time.Time
@@ -346,15 +348,17 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 
 What `docs/product.md`, "Collections", does not say:
 
-- **Create.** Only `name` and `kind` are required. `folders` has the entries of `POST /collections/{id}/folders`. `id`, `version` and `stats` cannot be sent.
+- **Create.** Only `name` and `kind` are required. `folders` has the entries of `POST /collections/{id}/folders`. `id`, `version`, `stats` and `volumes` cannot be sent.
 - **The id** is made from the first name: "Zdjęcia 2010–2021" becomes `zdjecia-2010-2021`. Letters of other scripts than Latin are left out, and without any usable letter it is `collection`. If the id is taken or is a word that the URLs need, such as `preview`, it gets a number: `games-2`.
 - **`color`** is a name, not a hex value. Without it, a new collection gets a colour that no other one has, as long as there is one. Any other name is `bad_request`.
 - **PATCH** changes the fields of a settings block one by one. A block of another kind is refused with `bad_request`. The answer has the same `version` if nothing has changed. Folders do not change the version, and `folders` is not a field of this request.
-- **Kind.** `409 kind_immutable` as soon as a tape has something of the collection, also if it was not read back yet, is lost or is gone from the NAS. `409 conflict` while a job of the collection has not ended. The new kind gets its defaults, and the settings that it does not have are lost.
+- **Kind.** `409 kind_immutable` as soon as the collection has a tape, also one that is empty, lost or destroyed. `409 conflict` while a job of the collection has not ended. The new kind gets its defaults, and the settings that it does not have are lost.
 - **Stop** sets the state `stopped`. The jobs of the collection stay: one that writes comes to its end. `PATCH` with `"state": "active"` goes on.
-- **Delete** is refused with `409 conflict` when a tape has something, by the same rule as for the kind, and while a job of the collection has not ended.
+- **Delete** is refused with `409 conflict` when the collection has a tape, as for the kind, and while a job of the collection has not ended.
 - **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in `docs/product.md`. `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files.
-- **`copy_places`** is always `[]` and cannot be anything else before there are places. `next_at` and `stats.volumes` are not there yet either: they are `null` and `0`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
+- **`copy_places`** is always `[]` and cannot be anything else before there are places. `next_at` is not there yet either and is `null`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
+
+- **Volumes** are those that a job has begun or is going to write, also in `GET /collections`. `stats.volumes` counts only those that have a tape. `used_bytes` and `capacity_bytes` are those of the first copy that counts. A copy is `queued` as soon as a job has a number for its tape, also while the tape that it replaces is lost; `GET /tapes/{id}` still says so. The tape of a `lost` copy is lost, damaged or destroyed.
 
 ### Scans
 
@@ -390,7 +394,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
 | GET `/tapes`, GET `/tapes/{id}` | list, one | → `Tape` | R | TapesSimple |
-| PATCH `/tapes/{id}` | note, place | partial | M | TapesSimple, CopyTape · Change |
+| PATCH `/tapes/{id}` | note, place | partial + `version` → `Tape` | M | TapesSimple, CopyTape · Change |
 | GET, PUT `/inventory/blank-tapes` | blank tapes on the shelf | `{count}` | M | TapesSimple · − +; Jobs · Change the count |
 | POST `/tapes/{id}/check` | read-back check | → Job | Q | Check now |
 | POST `/tapes/{id}/copy` | one extra copy | `{place}` → Job | Q | Copy just this tape |
@@ -399,6 +403,11 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | POST `/tapes/{id}/found` | undo "lost" | none | M | TapeLost |
 | POST `/tapes/{id}/rebuild` | rebuild the volume | `{wait_for_copy: bool}` → Job | Q | Rebuild now, Wait for T101; Problems · Rebuild the tape |
 | POST `/tapes/{id}/retire` | after migration | `{disposition: keep\|later\|discard}` | M | MigrateVerify · Mark later |
+
+- **The list** has every tape that was ever formatted, by number. The number that a queued job has is not a tape yet; it is in the volumes of its collection.
+- **`state`** is explained in `docs/product.md`, "States of a tape". `check_due` hides whether the tape is open or full.
+- **`place`** is the id of a place, or empty if it is not known. There is no list of places yet, so any id is accepted, such as `family-house`.
+- **`written_at`** is the last time, and `null` while the tape has no files. `last_check_at` is `null` until the whole tape was read back once more after it was written. `next_check_at` is `null` for a tape that does not count any more.
 
 ### Places and trips
 

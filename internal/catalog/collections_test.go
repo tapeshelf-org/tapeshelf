@@ -32,15 +32,6 @@ func (l *library) leave(path string) {
 	})
 }
 
-func (l *library) onTape() (yes bool) {
-	l.t.Helper()
-	l.change(func(tx catalog.Tx) (err error) {
-		yes, err = tx.OnTape(l.collection)
-		return err
-	})
-	return yes
-}
-
 func TestLeave(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t)
@@ -64,7 +55,7 @@ func TestLeave(t *testing.T) {
 	l.archive(2, "a/lost", "lost")
 	l.write(3, "a/unverified", "unverified")
 	l.archive(1, "a/gone", "gone")
-	l.must(l.SetReadable(t.Context(), 2, false))
+	l.setReadable(2, false)
 	l.record(in("a/one", found("a/one/changed", "new", 1)))
 	l.gone(l.at("a/gone").ID)
 	// A file from b that was moved into a, where no tape has it.
@@ -110,39 +101,20 @@ func TestLeave(t *testing.T) {
 	l.checkTotals(true)
 }
 
-func TestOnTape(t *testing.T) {
+func TestDeleteNeedsACollectionWithoutATape(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t)
-	l.record(found("a/f", "one", 0))
-	if l.onTape() {
-		t.Error("something is on tape before anything was written")
-	}
-	id := l.write(1, "a/f", "one")
-	if !l.onTape() {
-		t.Error("what was not read back yet does not count")
-	}
-	l.verified(id)
-	l.must(l.SetReadable(t.Context(), 1, false))
-	l.gone(l.at("a/f").ID)
-	if !l.onTape() {
-		t.Error("what is lost and gone from the NAS does not count")
-	}
 	err := l.store.WriteTx(t.Context(), func(q *gen.Queries) error { return catalog.In(t.Context(), q).Delete(l.collection) })
 	if err == nil {
-		t.Error("a collection with a file on a tape was deleted")
-	}
-	l.must(l.Forget(t.Context(), []int64{id}))
-	if l.onTape() {
-		t.Error("what was forgotten counts")
+		t.Error("a collection with tapes was deleted")
 	}
 }
 
 // Delete must find everything, whatever happened before.
 func TestDeleteLeavesNothing(t *testing.T) {
 	t.Parallel()
-	l := newLibrary(t)
-	written := l.randomSteps(40)
-	l.must(l.Forget(t.Context(), written))
+	l := newLibraryWithoutTapes(t)
+	l.randomSteps(40)
 	l.change(func(tx catalog.Tx) error {
 		_, err := tx.AddSource(l.collection, "games", true)
 		return errors.Join(err, tx.Delete(l.collection))

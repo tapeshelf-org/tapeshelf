@@ -26,6 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/lab"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
@@ -129,6 +130,8 @@ func run(environ []string, logOutput io.Writer) error {
 		if err != nil {
 			return fail(err)
 		}
+		tapes := library.New(st, bus, current)
+		registry.Recognize(tapes.Numbers)
 		defer runUntilReturn(ctx, registry.Run)()
 		jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 		jobs.Register(selftest.Name, selftest.New(registry))
@@ -148,6 +151,7 @@ func run(environ []string, logOutput io.Writer) error {
 		a.UseStorage(folders, current.Get)
 		collections := collection.New(st, bus, folders)
 		a.UseCollections(collections)
+		a.UseLibrary(tapes)
 		scanner := scan.New(scan.Config{
 			Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Files: folders, Root: cfg.StorageDir.Value,
 			Nightly: scanTime(current), Busy: a.JobWithFiles,

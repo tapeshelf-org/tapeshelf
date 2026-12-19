@@ -172,7 +172,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape. `catalogtest/` fills a catalog with realistic files. See "Catalog" |
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
-| `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when something is on tape. It has no tables. See "Who a folder belongs to" |
+| `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape. It has no tables. See "Who a folder belongs to" |
+| `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies. See "Tape registry" |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/tape/ltfs` | runs the LTFS programs: format, mount, sync, check, repair. Its package comment says what can change a tape |
@@ -218,7 +219,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 web, api  →  app  →  domains  →  settings  →  store
 ```
 
-- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `storage` and `token`.
+- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `library`, `scan`, `plan`, `job`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `storage` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
 - `access`, `eventstream`, `fault`, `paging`, `requestid` and `schedule` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
@@ -297,7 +298,7 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - The registry asks every drive for its state every two seconds, but never during `Use`: a question to the drive could disturb LTFS. What `drive` does and learns in the function shows up in the registry.
 - The job engine calls `Use` for every job. A kind of job gets the drive from `run.Drive()` and never calls `Use` itself.
 - Code that waits for a person, for example for another tape, must return from the function first. Otherwise nobody can eject the tape. `registry.Status(serial)` has the last answer of the drive without asking it; look there every few seconds, because events can be lost.
-- `List` and `Get` return a `drives.Drive` with the state and the loaded tape in the words of the API. A busy drive is not a lost one: check for `drives.StateGone`.
+- `List` and `Get` return a `drives.Drive` with the state and the loaded tape in the words of the API. A busy drive is not a lost one: check for `drives.StateGone`. `Loaded.Tape` is looked up in the tape registry at every call, so it is right also after a job has made a tape of a blank one.
 - The first drive of an instance gets the role `all`. One that is connected later has the state `new` and no role until the user accepts it, so it must not get jobs by itself.
 - There may be no drive at all. That is a normal state.
 
@@ -520,11 +521,43 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 - **A row in `files` or `dirs` keeps its path for ever.** A move is a new row, and the old one gets `moved_to`. A tape may know the old path.
 - **A copy of a tape has the same packs.** It adds one row to `tape_files` for each pack, not one for each file.
 - **What left its collection stays if a tape has it.** `catalog.Tx.Leave` gives such files the status `left`, in the version that the tape has, and deletes the rest, so nothing of it waits for a tape. It takes about 12 seconds for a million files, in one transaction.
-- **"Is anything on tape" is a question to `Tx.OnTape`.** It also counts what is lost, not read back yet or gone from the NAS. What a job has written since its last sync is not in the catalog, so ask for unfinished jobs too.
+- **A row in `tape_files` needs a tape that is open and has the same collection.** Triggers refuse anything else. In tests, `catalogtest.Tape` adds such a tape.
 - **Status is derived, not stored.** `catalog.Facts.TapeStatus` and `catalog.Copies` are pure functions. Only `contents.archived` is stored, because lists filter by it.
-- **`tape_files.readable` says whether a copy counts.** It is 0 until the copy was read back, and again while the tape is lost or replaced (`Catalog.SetReadable`). Nothing is deleted for a lost tape.
+- **`tape_files.readable` says whether a copy counts.** It is 0 until the copy was read back, and again while the tape is lost or replaced (`Tx.SetReadable`, which only `internal/library` calls). Nothing is deleted for a lost tape.
 - **Totals are stored and cannot drift.** Triggers write every difference to `total_changes`, and `store.WriteTx` adds it to all directories above before it commits. Never write to a total yourself.
 - **Not every file has a "last seen".** A scan without changes writes nothing for a file. Whoever is present was seen at `Source.ScannedAt` or later.
+
+### Tape registry
+
+`internal/library` owns the tables `tapes` and `volumes`. Its package comment explains the model, and `docs/product.md`, "Tape numbers" and "States of a tape", has the rules. A job changes the registry in the same transaction as its checkpoint:
+
+```go
+var changed *library.Tx
+err := run.Save(checkpoint, func(ctx context.Context, q *gen.Queries) (err error) {
+	if changed, err = tapes.In(ctx, q); err != nil {
+		return err
+	}
+	begun, err = changed.Begin(run.ID, loaded) // the number is used from now on
+	return err
+})
+if err == nil {
+	tapes.Publish(changed) // after the commit
+}
+```
+
+| Moment | Call |
+| --- | --- |
+| the job is queued, or needs its next tape | `Reserve`, which is also right to call again after a restart |
+| right before `drive.Format` | `Begin`, which returns the name and the barcode for `tape.FormatOptions` |
+| the volume exists | `Formatted`. `Tape.Row` is the tape for `catalog.RecordWritten` |
+| after a sync | `Written`, and `Fill` when nothing more is added |
+| everything was read back | `Complete`, so that a tape made in place of another one takes it |
+| the job ends, also when it is cancelled or removed from the queue | `Release` |
+
+- Never compute a number or a barcode from the settings. `Tape.ID` and `Tape.Barcode` are stored.
+- `State` is for people. Code asks for `Condition` and `Full`, because `check_due` hides both.
+- A new change of the condition is a line in the table of actions in `states.go`, with a line in `TestConditions`.
+- To recognise a tape in a drive, compare the UUID of the volume. `Library.Numbers` does it.
 
 ### Who a folder belongs to
 

@@ -57,7 +57,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 
 - Two collections may have the same colour. When all eight are taken, a new collection gets the one that the fewest collections have, and of several the first in the order of the table. A stopped collection counts too, because its tapes stay on the shelf. The colour of a collection changes only when the user changes it; labels that are printed already keep theirs.
 - "Stop archiving" writes nothing new. A job that is writing comes to its end. It can be undone.
-- A collection can be deleted only when nothing of it is on a tape, not even a lost one.
+- A collection can be deleted only as long as it has no tape, not even a lost or an empty one.
 
 ### Items
 
@@ -78,16 +78,44 @@ A collection is a set of folders under `/storage` that share their own tapes and
 - Each collection keeps 1 or 2 copies (3 allowed by the API). Copy 2 lives at another place (e.g. "Family house").
 - Full volumes are copied tape to tape; an open volume is copied when it closes. Snapshot collections keep their second copy as a separate chain written from the NAS.
 - Places are names only, no addresses. Trips move tapes between places: plan, "Mark as packed", "Confirm arrival" (also by scanning the QR on the case).
-- Copy numbering: original + 100 (T106 is copy 2 of T006, T206 copy 3) or "next free" — set in Settings › Catalog.
+- Copy numbering: original + 100 (T106 is copy 2 of T006, T206 copy 3) or "next free" — set in Settings › Catalog. "Tape numbers" has the exact rule.
 - Overview and Places & trips show how much data has every copy in one place.
 
 ## Tapes
 
-- Tape numbers are assigned when a tape is first written, never reused: prefix + digits, default `T` + 3 (`T007`). Barcode/VOLSER is `T00007L5` (media ID per generation: L5, L6, L7, M8, L8). Another prefix or another count of digits is only for tapes that get their number later.
-- States: open, full, check due, lost, damaged, destroyed, replaced, retired.
-- Every tape is checked (read back) once a year by default.
+- Tape numbers are assigned when a tape is first written, never reused: prefix + digits, default `T` + 3 (`T007`). Another prefix or another count of digits is only for tapes that get their number later. See "Tape numbers".
+- States: open, full, check due, lost, damaged, destroyed, replaced, retired. See "States of a tape".
+- Every tape is checked (read back) once a year by default. The year begins with the last check of the whole tape, or with its format.
 - A tape can be marked lost, damaged (tapeshelf reads what it still can) or destroyed. tapeshelf then shows where every file still exists (NAS, other copy, nowhere) and can rebuild the volume onto a new tape with the same name.
 - Blank tapes are counted by hand ("Blank tapes on the shelf"); the plan says how many to buy.
+
+### Tape numbers
+
+- **A job gets its number when it is queued.** So the queue can say "it becomes T010", and the next job gets T011. If the job is cancelled before it has touched a tape, the next new job gets T010.
+- **The number is used for ever right before the tape is formatted.** If the format fails, or the job is cancelled after it, no other tape gets the number. The same job may format the same cartridge again with it; for another cartridge it takes a new number.
+- "Next blank numbers" for labels are the numbers that the next new tapes get, with those of queued jobs. After a failed format or with another prefix, one label of a printed sheet can be left over.
+- **Copies have their own blocks of numbers.** 001–100 are for new tapes, 101–200 and 201–300 for their copies 2 and 3, 301–400 for new tapes again, and so on: after T100 comes T301. So "original + 100" is always free, and a number above 100 tells at a glance that it is a copy. This is so with "next free" too, where a copy takes the next number for new tapes, because the setting can be changed at any time.
+- Whatever cannot be "original + 100" gets the next number for new tapes: the second T106 after the first one was lost, and a copy of a tape that took the place of another copy.
+- A copy has the prefix and the digits of its original, whatever the settings say now.
+- When the digits run out, the number gets one more: T901 to T1000. Each prefix counts from 1. T007 and T0007 cannot both exist, because they have the same barcode.
+- The barcode (VOLSER) is the prefix, the number filled up with zeros to six characters, and two characters for the generation: `T00007L5`, L6, L7, L8, L9. With M8, an LTO-7 tape formatted for an LTO-8 drive, tapeshelf reads a tape but never makes one.
+
+### States of a tape
+
+| From | To | When |
+| --- | --- | --- |
+| open | full | nothing more is added |
+| open, full | check due | the next check is due. The tape can still get files |
+| open, full, check due | lost | nobody can find it. "Found" undoes it, and the tape is what it was |
+| open, full, check due, lost | damaged | it cannot be read completely. A check without errors undoes it |
+| any | destroyed | it does not exist any more, or its cartridge became another tape. This is final |
+| open, full, check due, lost, damaged | replaced | another tape has everything. It can come back as another copy |
+| open, full, check due, damaged, replaced | retired | nobody needs it |
+
+- Only an open or full tape counts as a copy, also when its check is due.
+- A tape that is made in place of another one counts only when it is complete. Until then the old tape keeps its place, and can be found again.
+- A volume is open while its first copy that counts is open.
+- tapeshelf recognises a tape by the unique id of its LTFS volume, not by its label. A cartridge that was formatted again is another tape.
 
 ### What is on every tape
 

@@ -221,6 +221,34 @@ type Setting struct {
 	Value string
 }
 
+type Tape struct {
+	ID            int64
+	Prefix        string
+	Number        int64
+	Digits        int64
+	VolumeID      *int64
+	Copy          int64
+	JobID         *int64
+	Replaces      *int64
+	BegunAt       *int64
+	Cartridge     string
+	Generation    int64
+	Barcode       *string
+	VolumeUuid    *string
+	FormattedAt   *int64
+	UsedBytes     int64
+	CapacityBytes int64
+	WrittenAt     *int64
+	CheckedAt     *int64
+	FullAt        *int64
+	Condition     string
+	ReplacedBy    *int64
+	Place         string
+	Note          string
+	LabelPrinted  int64
+	Version       int64
+}
+
 type TapeFile struct {
 	ID         int64
 	TapeID     int64
@@ -254,4 +282,10 @@ type TotalChange struct {
 	WaitingFiles int64
 	WaitingBytes int64
 	GoneFiles    int64
+}
+
+type Volume struct {
+	ID           int64
+	CollectionID int64
+	Number       int64
 }

@@ -26,6 +26,17 @@ const settingsURL = "/api/v1/settings"
 // no gate, so a change of the sign-in locks nobody out; cmd/tapeshelf tests that.
 func newSettingsClient(t *testing.T, st *store.Store, environ ...string) *client {
 	t.Helper()
+	current := openSettings(t, st, environ...)
+	c := newClient(t, app.Versions{})
+	log := slog.New(slog.NewTextHandler(c.log, nil))
+	a := app.New(log, st, nil, nil, app.Versions{})
+	a.UseSettings(current)
+	c.api = New(log, a, events.New())
+	return c
+}
+
+func openSettings(t *testing.T, st *store.Store, environ ...string) *settings.Service {
+	t.Helper()
 	cfg, err := config.Load(append(environ, "TAPESHELF_DATA_DIR="+t.TempDir()))
 	if err != nil {
 		t.Fatal(err)
@@ -34,12 +45,7 @@ func newSettingsClient(t *testing.T, st *store.Store, environ ...string) *client
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := newClient(t, app.Versions{})
-	log := slog.New(slog.NewTextHandler(c.log, nil))
-	a := app.New(log, st, nil, nil, app.Versions{})
-	a.UseSettings(current)
-	c.api = New(log, a, events.New())
-	return c
+	return current
 }
 
 // groups is the JSON of the settings without the version.

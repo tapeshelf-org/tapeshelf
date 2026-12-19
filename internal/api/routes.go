@@ -23,6 +23,11 @@ func (a *API) table() []route {
 		{on: "POST /api/v1/collections/{id}/folders", scope: access.Manage, do: a.addFolder},
 		{on: "DELETE /api/v1/collections/{id}/folders/{fid}", scope: access.Manage, do: a.removeFolder},
 		{on: "POST /api/v1/collections/{id}/stop", scope: access.Manage, do: a.stopCollection},
+		{on: "GET /api/v1/collections/{id}/volumes", scope: access.Read, do: a.listVolumes},
+
+		{on: "GET /api/v1/tapes", scope: access.Read, do: a.listTapes},
+		{on: "GET /api/v1/tapes/{id}", scope: access.Read, do: a.getTape},
+		{on: "PATCH /api/v1/tapes/{id}", scope: access.Manage, do: a.updateTape},
 
 		{on: "GET /api/v1/jobs", scope: access.Read, do: a.listJobs},
 		{on: "GET /api/v1/jobs/{id}", scope: access.Read, do: a.getJob},

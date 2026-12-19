@@ -88,18 +88,8 @@ func (t Tx) Set(c Collection) error {
 	})
 }
 
-// OnTape says whether a tape has anything of a collection. That includes what is
-// gone from the NAS, was not read back yet, or is on a tape that is lost.
-func (t Tx) OnTape(collection int64) (bool, error) {
-	root, err := t.q.GetRootDir(t.ctx, collection)
-	if err != nil {
-		return false, err
-	}
-	return t.q.DirIsOnTape(t.ctx, root.ID)
-}
-
 // Delete removes a collection with everything that the catalog knows of it. It
-// fails if a tape has something of the collection.
+// fails if the collection has a tape.
 func (t Tx) Delete(collection int64) error {
 	root, err := t.q.GetRootDir(t.ctx, collection)
 	if err != nil {

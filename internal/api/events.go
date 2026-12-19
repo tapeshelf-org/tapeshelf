@@ -93,6 +93,9 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 			return nil, err
 		}
 		return toCollection(*c), nil
+	case events.TapeUpdated:
+		t, err := a.app.Tape(ctx, e.Tape)
+		return toTape(t), err
 	case events.DriveUpdated:
 		d, err := a.app.Drive(e.Drive)
 		return toDrive(d), err

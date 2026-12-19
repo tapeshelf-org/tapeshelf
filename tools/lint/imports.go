@@ -47,6 +47,7 @@ var groups = map[string]string{
 	"internal/idempotency":      "domain",
 	"internal/job":              "domain",
 	"internal/label":            "domain",
+	"internal/library":          "domain",
 	"internal/notify":           "domain",
 	"internal/pipeline":         "domain",
 	"internal/plan":             "domain",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -11,7 +12,7 @@ import (
 )
 
 // smallCatalog has the file 1 of 100 bytes in a directory below the root, as
-// the item 1, in the pack 1 on the tape 7 and as it is on the tape 8. Both were
+// the item 1, in the pack 1 on the tape 1 and as it is on the tape 2. Both were
 // read back.
 func smallCatalog(t *testing.T) *Store {
 	t.Helper()
@@ -27,8 +28,13 @@ func smallCatalog(t *testing.T) *Store {
 		_, err7 := q.AddFile(ctx, gen.AddFileParams{DirID: 2, Name: "f", ItemID: new(int64(1)), Size: 100, ContentID: new(int64(1)), ScanID: 1})
 		_, err8 := q.AddPack(ctx, 1)
 		err9 := q.AddPackMember(ctx, gen.AddPackMemberParams{PackID: 1, Offset: 512, ContentID: 1, FileID: 1})
-		_, err10 := q.AddTapeFile(ctx, gen.AddTapeFileParams{TapeID: 7, Partition: "b", Size: 1024, PackID: new(int64(1))})
-		_, err11 := q.AddTapeFile(ctx, gen.AddTapeFileParams{TapeID: 8, Partition: "b", Size: 100, ContentID: new(int64(1)), FileID: new(int64(1))})
+		for _, tape := range []int64{7, 8} {
+			if err := addTape(ctx, q, tape); err != nil {
+				return err
+			}
+		}
+		_, err10 := q.AddTapeFile(ctx, gen.AddTapeFileParams{TapeID: 1, Partition: "b", Size: 1024, PackID: new(int64(1))})
+		_, err11 := q.AddTapeFile(ctx, gen.AddTapeFileParams{TapeID: 2, Partition: "b", Size: 100, ContentID: new(int64(1)), FileID: new(int64(1))})
 		err12 := q.SetTapeFileVerified(ctx, gen.SetTapeFileVerifiedParams{ID: 1})
 		err13 := q.SetTapeFileVerified(ctx, gen.SetTapeFileVerifiedParams{ID: 2})
 		return errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13)
@@ -37,6 +43,16 @@ func smallCatalog(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// addTape adds a tape with a number such as 7 for T007, and with a volume of its own.
+func addTape(ctx context.Context, q *gen.Queries, number int64) error {
+	v, err1 := q.AddVolume(ctx, gen.AddVolumeParams{CollectionID: 1, Number: number})
+	t, err2 := q.ReserveTape(ctx, gen.ReserveTapeParams{Prefix: "T", Number: number, Digits: 3, VolumeID: &v.ID, Copy: 1, JobID: new(int64(1))})
+	code := fmt.Sprintf("T%05dL5", number)
+	err3 := q.BeginTape(ctx, gen.BeginTapeParams{ID: t.ID, BegunAt: new(int64(1)), Cartridge: code, Generation: 5, Barcode: &code})
+	err4 := q.FormatTape(ctx, gen.FormatTapeParams{ID: t.ID, VolumeUuid: &code, FormattedAt: new(int64(1))})
+	return errors.Join(err1, err2, err3, err4)
 }
 
 // What would make the catalog wrong fails, whatever code tries it.
@@ -52,12 +68,76 @@ func TestTheCatalogRefuses(t *testing.T) {
 		"to lose a file on a tape":      {"DELETE FROM files", "a tape has the file"},
 		"to lose a content on a tape":   {"DELETE FROM contents", "FOREIGN KEY"},
 		"another member for a pack":     {"INSERT INTO pack_members VALUES (1, 9999, 1, 1)", "cannot change"},
-		"a copy that was not read back": {"INSERT INTO tape_files (tape_id, partition, start_block, size, pack_id, written_at, readable) VALUES (9, 'b', 1, 1, 1, 1, 1)", "readable = 0"},
+		"a copy that was not read back": {"INSERT INTO tape_files (tape_id, partition, start_block, size, pack_id, written_at, readable) VALUES (1, 'b', 1, 1, 1, 1, 1)", "readable = 0"},
 		"to lose a readable copy":       {"DELETE FROM tape_files", "readable to 0"},
 		"a pack and a content in one":   {"UPDATE tape_files SET pack_id = 1, content_id = 1", "CHECK"},
 		"half a hash":                   {"UPDATE contents SET sha256 = x'00'", "CHECK"},
 		"a file twice":                  {"INSERT INTO files (dir_id, name, size, mtime, scan_id) VALUES (2, 'f', 1, 1, 1)", "UNIQUE"},
 		"a second root":                 {"INSERT INTO dirs (collection_id, name) VALUES (1, '')", "UNIQUE"},
+	} {
+		if _, err := s.writer.ExecContext(t.Context(), tt.query); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: %v, want an error with %q", name, err, tt.want)
+		}
+	}
+}
+
+// What would give a tape a wrong number or a wrong place fails, whatever code
+// tries it.
+func TestTheLibraryRefuses(t *testing.T) {
+	s := smallCatalog(t)
+	err := s.WriteTx(t.Context(), func(q *gen.Queries) error {
+		ctx := t.Context()
+		_, err1 := q.AddCollection(ctx, gen.AddCollectionParams{State: "active", Copies: 1, Settings: "{}", Slug: "b", Name: "B", Kind: "archive", LabelName: "B"})
+		v, err2 := q.AddVolume(ctx, gen.AddVolumeParams{CollectionID: 2, Number: 1})
+		// The tape 3 is reserved, 4 belongs to b, 5 is full, 6 is lost and 7 was given up.
+		// smallCatalog has the numbers T007 and T008.
+		_, err3 := q.ReserveTape(ctx, gen.ReserveTapeParams{Prefix: "T", Number: 3, Digits: 3, VolumeID: &v.ID, Copy: 2, JobID: new(int64(9))})
+		return errors.Join(err1, err2, err3)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{
+		"INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, begun_at, cartridge, barcode, volume_uuid, formatted_at) VALUES (4, 'T', 4, 3, 3, 1, 1, 'C4', 'T00004L5', 'u4', 1)",
+		"INSERT INTO volumes (id, collection_id, number) VALUES (15, 1, 15), (16, 1, 16)",
+		"INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, begun_at, barcode, volume_uuid, formatted_at, full_at) VALUES (5, 'T', 5, 3, 15, 1, 1, 'T00005L5', 'u5', 1, 1)",
+		"INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, begun_at, barcode, volume_uuid, formatted_at, condition) VALUES (6, 'T', 6, 3, 16, 1, 1, 'T00006L5', 'u6', 1, 'lost')",
+		"INSERT INTO tapes (id, prefix, number, digits, copy, begun_at, barcode) VALUES (7, 'T', 9, 3, 1, 1, 'T00009L5')",
+	} {
+		if _, err := s.writer.ExecContext(t.Context(), query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const file = "INSERT INTO tape_files (partition, start_block, size, content_id, file_id, written_at, tape_id) VALUES ('b', 9, 1, 1, 1, 1, "
+	const pack = "INSERT INTO tape_files (partition, start_block, size, pack_id, written_at, tape_id) VALUES ('b', 9, 1, 1, 1, "
+	const add = "INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id) VALUES "
+	for name, tt := range map[string]struct{ query, want string }{
+		"a number twice":                     {add + "('T', 7, 3, 3, 3, 10)", "UNIQUE"},
+		"a number twice, with other digits":  {add + "('T', 7, 4, 3, 3, 10)", "UNIQUE"},
+		"the number of a failed format":      {add + "('T', 9, 3, 3, 3, 10)", "UNIQUE"},
+		"a second number for a job":          {add + "('T', 10, 3, 3, 3, 9)", "UNIQUE"},
+		"a copy twice":                       {add + "('T', 10, 3, 3, 1, 10)", "UNIQUE"},
+		"a missing volume":                   {add + "('T', 10, 3, 99, 1, 10)", "FOREIGN KEY"},
+		"a number that nobody reserved":      {"INSERT INTO tapes (prefix, number, digits, volume_id, copy) VALUES ('T', 10, 3, 3, 3)", "CHECK"},
+		"a volume before the tape was begun": {"UPDATE tapes SET volume_uuid = 'x', formatted_at = 1 WHERE id = 3", "CHECK"},
+		"to free a used number":              {"DELETE FROM tapes WHERE id = 7", "never used again"},
+		"to forget that it is used":          {"UPDATE tapes SET begun_at = NULL, barcode = NULL, job_id = 9 WHERE id = 7", "keeps its number"},
+		"to delete a tape":                   {"DELETE FROM tapes WHERE id = 1", "never used again"},
+		"another number for a tape":          {"UPDATE tapes SET number = 99 WHERE id = 1", "keeps its number"},
+		"another barcode for a tape":         {"UPDATE tapes SET barcode = 'T00099L5' WHERE id = 1", "keeps its number"},
+		"another volume for a tape":          {"UPDATE tapes SET volume_id = 3 WHERE id = 1", "keeps its number"},
+		"another volume on the cartridge":    {"UPDATE tapes SET volume_uuid = 'x' WHERE id = 1", "keeps its number"},
+		"one cartridge for two tapes":        {"INSERT INTO tapes (prefix, number, digits, volume_id, copy, begun_at, cartridge, barcode, volume_uuid, formatted_at) VALUES ('T', 10, 3, 3, 3, 1, 'C4', 'T00010L5', 'u9', 1)", "UNIQUE"},
+		"to delete a volume with a tape":     {"DELETE FROM volumes WHERE id = 3", "FOREIGN KEY"},
+		"a collection with a tape":           {"DELETE FROM collections WHERE id = 2", "FOREIGN KEY"},
+		"a file on no tape":                  {file + "99)", "does not exist"},
+		"a file on a reserved tape":          {file + "3)", "does not exist"},
+		"a file on a full tape":              {file + "5)", "is full"},
+		"a file on a lost tape":              {file + "6)", "does not count"},
+		"a file on a tape that failed":       {file + "7)", "does not exist"},
+		"a file of another collection":       {file + "4)", "two collections"},
+		"a pack of another collection":       {pack + "4)", "two collections"},
+		"to move a file to another tape":     {"UPDATE tape_files SET tape_id = 2 WHERE tape_id = 1", "stays there"},
 	} {
 		if _, err := s.writer.ExecContext(t.Context(), tt.query); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: %v, want an error with %q", name, err, tt.want)
