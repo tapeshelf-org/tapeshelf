@@ -1,7 +1,7 @@
 // Package library knows the tapes that tapeshelf has written: their numbers, the
-// volumes on them, which copy each one is, and what has happened to it. It owns
-// the tables tapes, volumes and printed_labels. What files are on a tape is in the
-// catalog.
+// volumes on them, which copy each one is, where it is, and what has happened to it.
+// It owns the tables tapes, volumes, printed_labels, places, copy_places, trips and
+// trip_tapes. What files are on a tape is in the catalog.
 //
 // # Numbers
 //
@@ -33,11 +33,18 @@
 // A label that was printed belongs to its number. So a label that was printed in
 // advance counts as the one of the tape that gets the number later: somebody has
 // put it on the cartridge, although it names no collection.
+//
+// # Places
+//
+// The place of a tape is where somebody has seen it: it changes only when the user
+// confirms an arrival or edits the tape. So a tape on the way still has the place
+// where its trip began, and its trip says that it is on the way. places.go has the
+// rule for where a tape belongs, trips.go makes a proposal for the next trip from it,
+// and exposure.go says how much would be lost with a place.
 package library
 
 import (
 	"context"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -76,9 +83,16 @@ type Tape struct {
 
 	State     State
 	Condition Condition
-	Full      bool   // nothing more is added
-	Place     string // id of the place, or "" if it is not known
-	Usage     tape.Usage
+	Full      bool // nothing more is added
+	// Place is the id of the place where the tape was seen the last time. It is empty
+	// only for a destroyed tape whose place was deleted.
+	Place string
+	// PlacedAt is when somebody confirmed that. nil if nobody has since the format.
+	PlacedAt *time.Time
+	// Trip is the trip on which the tape is now, or 0. While it is on the way, Place is
+	// where it was before.
+	Trip  int64
+	Usage tape.Usage
 
 	FormattedAt time.Time
 	WrittenAt   *time.Time // the last time; nil before the first
@@ -124,7 +138,12 @@ type Library struct {
 	store    *store.Store
 	bus      *events.Bus
 	settings *settings.Service
+	drives   func() []string
 }
+
+// WatchDrives sets how the library finds out which volumes are in the drives, by
+// UUID. Without it, no tape is in a drive. Call it before anything else.
+func (l *Library) WatchDrives(volumes func() []string) { l.drives = volumes }
 
 // New returns the registry of st.
 func New(st *store.Store, bus *events.Bus, s *settings.Service) *Library {
@@ -139,7 +158,11 @@ func (l *Library) In(ctx context.Context, q *gen.Queries) (*Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return in(ctx, q, current)
+	t, err := in(ctx, q, current)
+	if err == nil {
+		t.drives = l.drives
+	}
+	return t, err
 }
 
 // Publish says what t has changed.
@@ -149,6 +172,9 @@ func (l *Library) Publish(t *Tx) {
 	}
 	for _, slug := range t.changedCollections {
 		l.bus.Publish(events.CollectionUpdated{Collection: slug})
+	}
+	for _, id := range t.changedTrips {
+		l.bus.Publish(events.TripUpdated{Trip: id})
 	}
 }
 
@@ -277,13 +303,24 @@ func (l *Library) Edit(ctx context.Context, id string, version int64, set Change
 		if err := fault.CheckVersion(row.Version, version); err != nil {
 			return err
 		}
-		before := *row
-		if err := apply(row, set); err != nil {
-			return err
+		moves := set.Place != nil && *set.Place != row.Place
+		if set.Note != nil {
+			note, err := cleanNote(*set.Note)
+			if err != nil {
+				return err
+			}
+			if note != row.Note {
+				row.Note = note
+				if !moves { // otherwise moveTo does it
+					row.Version++
+				}
+				if err := t.save(row); err != nil {
+					return err
+				}
+			}
 		}
-		if *row != before {
-			row.Version++
-			if err := t.save(row); err != nil {
+		if moves {
+			if err := t.moveTo(row, *set.Place); err != nil {
 				return err
 			}
 		}
@@ -295,26 +332,13 @@ func (l *Library) Edit(ctx context.Context, id string, version int64, set Change
 
 const maxNote = 2000
 
-// placeID is the form of an id in URLs.
-var placeID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-
-func apply(row *gen.Tape, set Changes) error {
-	if set.Place != nil {
-		place := *set.Place
-		if place != "" && (len(place) > 60 || !placeID.MatchString(place)) {
-			return fault.Invalid("place", `must be the id of a place, such as "family-house", or empty.`)
-		}
-		row.Place = place
+func cleanNote(text string) (string, error) {
+	note := strings.TrimSpace(text)
+	if len(note) > maxNote || !utf8.ValidString(note) ||
+		strings.ContainsFunc(note, func(r rune) bool { return !unicode.IsPrint(r) && r != '\n' }) {
+		return "", fault.Invalid("note", "must be text with at most 2000 bytes.")
 	}
-	if set.Note != nil {
-		note := strings.TrimSpace(*set.Note)
-		if len(note) > maxNote || !utf8.ValidString(note) ||
-			strings.ContainsFunc(note, func(r rune) bool { return !unicode.IsPrint(r) && r != '\n' }) {
-			return fault.Invalid("note", "must be text with at most 2000 bytes.")
-		}
-		row.Note = note
-	}
-	return nil
+	return note, nil
 }
 
 // Tx reads and changes the registry in one transaction. It reads everything at
@@ -328,8 +352,14 @@ type Tx struct {
 	volumes     []gen.Volume
 	tapes       []*gen.Tape
 	printed     map[gen.PrintedLabel]bool
+	places      []gen.Place
+	copyPlaces  map[int64][]string // see CopyPlaces
+	trips       []*trip
+	drives      func() []string // can be nil
+	facts       facts
 
 	changedTapes, changedCollections []string
+	changedTrips                     []int64
 }
 
 func in(ctx context.Context, q *gen.Queries, current config.Settings) (*Tx, error) {
@@ -353,7 +383,16 @@ func in(ctx context.Context, q *gen.Queries, current config.Settings) (*Tx, erro
 	for _, l := range labels {
 		t.printed[l] = true
 	}
-	return t, err
+	if err != nil {
+		return nil, err
+	}
+	if t.places, err = q.ListPlaces(ctx); err != nil {
+		return nil, err
+	}
+	if t.copyPlaces, err = CopyPlaces(ctx, q); err != nil {
+		return nil, err
+	}
+	return t, t.loadTrips()
 }
 
 // Tapes returns all tapes that were ever formatted, by number.
@@ -433,12 +472,16 @@ func (t *Tx) view(row *gen.Tape) Tape {
 	result := Tape{
 		ID: id(row.Prefix, row.Number, row.Digits), Row: row.ID, Generation: tape.Generation(row.Generation), Cartridge: row.Cartridge,
 		Collection: t.slug(v.CollectionID), Volume: int(v.Number), Copy: int(row.Copy), Name: t.name(v),
-		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Place: row.Place,
+		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil,
+		Place: t.at(row), PlacedAt: moment(row.PlacedAt),
 		Usage:     tape.Usage{Capacity: row.CapacityBytes, Free: row.CapacityBytes - row.UsedBytes},
 		WrittenAt: moment(row.WrittenAt), CheckedAt: moment(row.CheckedAt), NextCheckAt: t.nextCheck(row),
 		Note: row.Note, Version: row.Version,
 	}
 	result.LabelPrinted = t.Printed(result.ID, label.Cartridge)
+	if trip := t.travelling(row); trip != nil {
+		result.Trip = trip.ID
+	}
 	if row.Barcode != nil {
 		result.Barcode = *row.Barcode
 	}

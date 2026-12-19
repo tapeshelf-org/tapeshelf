@@ -96,6 +96,9 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 	case events.TapeUpdated:
 		t, err := a.app.Tape(ctx, e.Tape)
 		return toTape(t), err
+	case events.TripUpdated:
+		t, err := a.app.Trip(ctx, e.Trip)
+		return toTrip(t), err
 	case events.DriveUpdated:
 		d, err := a.app.Drive(e.Drive)
 		return toDrive(d), err

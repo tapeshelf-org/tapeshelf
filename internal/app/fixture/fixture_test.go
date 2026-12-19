@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -112,7 +111,7 @@ func problems(ctx context.Context, a *App) (found []string) {
 			if one.Ready != tapes[one.Tape] {
 				report("trip %d says that ready is %t for %s", trip.ID, one.Ready, one.Tape)
 			}
-			if t, err := a.Tape(ctx, one.Tape); trip.State == app.TripArrived && err == nil && t.Place != trip.To {
+			if t, err := a.Tape(ctx, one.Tape); trip.State == library.TripArrived && err == nil && t.Place != trip.To {
 				report("trip %d took %s to %s, but the tape is at %s", trip.ID, one.Tape, trip.To, t.Place)
 			}
 		}
@@ -295,7 +294,7 @@ func TestEveryMethodWorksInEveryScenario(t *testing.T) {
 
 // actions are the verbs with which the methods of app.App begin that change something.
 var actions = []string{
-	"Add", "BackUp", "Cancel", "Change", "Check", "Create", "Delete", "Edit", "Eject", "Mark", "Move", "Pause", "Print", "Queue",
+	"Add", "Arrive", "BackUp", "Cancel", "Change", "Check", "Create", "Delete", "Edit", "Eject", "Mark", "Move", "Pause", "Print", "Queue",
 	"Remove", "Replace", "Resume", "Revoke", "RunJob", "Set", "Skip", "Snooze", "Start", "Stop", "Test", "Update",
 }
 

@@ -49,6 +49,8 @@ const noScans = "the Set up screen of the sources is not built yet"
 
 const noLabels = "the Print labels screen is not built yet"
 
+const noTrips = "the Places & trips screen is not built yet"
+
 const noCollections = "the Collections screen is not built yet"
 
 var accepted = exceptions{
@@ -82,6 +84,13 @@ var accepted = exceptions{
 		"POST /api/v1/collections/{id}/stop":            noCollections,
 
 		"PATCH /api/v1/tapes/{id}": "the Tapes screen is not built yet",
+
+		"POST /api/v1/places":            noTrips,
+		"PATCH /api/v1/places/{id}":      noTrips,
+		"DELETE /api/v1/places/{id}":     noTrips,
+		"PATCH /api/v1/trips/{id}":       noTrips,
+		"POST /api/v1/trips/{id}/pack":   noTrips,
+		"POST /api/v1/trips/{id}/arrive": noTrips,
 
 		"PUT /api/v1/labels/layouts/{kind}": noLabels,
 		"POST /api/v1/labels/sheet":         noLabels,

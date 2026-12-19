@@ -249,7 +249,7 @@ func TestSettingsAreChecked(t *testing.T) {
 		{"photos", "color", changes{Colour: new(label.Colour(""))}},
 		{"photos", "label_name", changes{LabelName: new(strings.Repeat("ę", 61))}},
 		{"photos", "", changes{LabelName: new(strings.Repeat("ę", 60)), CopyPlaces: &[]string{}}},
-		{"photos", "copy_places", changes{CopyPlaces: &[]string{"home"}}},
+		{"photos", "copy_places", changes{CopyPlaces: &[]string{"nowhere"}}},
 	} {
 		before := l.get(c.id)
 		_, err := l.Update(t.Context(), c.id, before.Version, c.set)

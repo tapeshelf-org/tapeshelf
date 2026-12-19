@@ -263,6 +263,15 @@ a.small { color: var(--info); }
 }
 .setup-header .brand { flex: 1 1 200px; }
 
+/* Light shell: one column for a phone. */
+.light { padding: 20px 16px 40px; }
+.light-main {
+	width: 100%;
+	max-width: 480px;
+	margin: 0 auto;
+	gap: var(--space-16);
+}
+
 /* Over the page in a wizard and below the menu elsewhere: this is demo data. */
 .demo {
 	display: grid;
@@ -1084,6 +1093,27 @@ a.small { color: var(--info); }
 /* Collections, and what changed. */
 
 /* Tapes. */
+
+/* The page behind the code on a case, for one hand: the buttons are as wide as the
+   screen, and every text is large enough to read at arm's length. */
+.tape-case {
+	display: grid;
+	gap: var(--space-16);
+}
+.tape-case h1 {
+	font-size: var(--text-32);
+	font-variant-numeric: tabular-nums;
+}
+.tape-case p, .tape-case .kv { font-size: var(--text-15); }
+.tape-case .tape-case-place {
+	color: var(--text);
+	font-size: var(--text-20);
+}
+.tape-case form { display: grid; }
+.tape-case .btn {
+	padding-block: var(--space-12);
+	font-size: var(--text-15);
+}
 
 /* Jobs that wait, and problems. */
 

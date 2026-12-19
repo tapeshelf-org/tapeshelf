@@ -289,6 +289,7 @@ func (t *Tx) Formatted(job int64, volume tape.VolumeInfo, usage tape.Usage) (Tap
 			return Tape{}, err
 		}
 	}
+	row.Place = t.home()
 	row.JobID, row.VolumeUuid, row.FormattedAt = nil, &volume.UUID, new(t.now.Unix())
 	row.CapacityBytes, row.UsedBytes = usage.Capacity, usage.Used()
 	err := t.q.FormatTape(t.ctx, gen.FormatTapeParams{

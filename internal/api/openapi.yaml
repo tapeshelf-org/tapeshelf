@@ -301,11 +301,211 @@ paths:
               required: [version]
               properties:
                 version: { type: integer, format: int64, description: The version that the changes are based on. }
-                place: { type: string, maxLength: 60, pattern: "^([a-z0-9]+(-[a-z0-9]+)*)?$", description: "The id of a place, or empty if it is not known." }
+                place: { type: string, minLength: 1, description: "The id of a place. This confirms that the tape is there, as `POST /tapes/{id}/arrive` does." }
                 note: { type: string, maxLength: 2000 }
       responses:
         "200":
           description: The tape, with a new version if something has changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tape" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/places:
+    get:
+      operationId: listPlaces
+      security: [{ token: [read] }]
+      summary: The places where tapes are kept.
+      description: They have only names, no addresses. A new installation has one, `home`, where the drive is.
+      responses:
+        "200":
+          description: The places, the oldest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Place" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createPlace
+      security: [{ token: [manage] }]
+      summary: Adds a place.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewPlace" }
+      responses:
+        "201":
+          description: The new place.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Place" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/places/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: family-house }
+    patch:
+      operationId: updatePlace
+      security: [{ token: [manage] }]
+      summary: Changes a place.
+      description: Send `version` and only what changes. The id stays, also with another name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlaceChanges" }
+      responses:
+        "200":
+          description: The place, with a new version if something has changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Place" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deletePlace
+      security: [{ token: [manage] }]
+      summary: Removes a place.
+      description: |
+        It is refused with `conflict` while the drive is there, while the catalog has tapes
+        there (also lost ones), while tapes were sent there and have not arrived, and
+        while the copies of a collection belong there. Past trips keep the id.
+      responses:
+        "204":
+          description: There is no such place any more.
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/trips:
+    get:
+      operationId: listTrips
+      security: [{ token: [read] }]
+      summary: The trips that somebody has planned or packed.
+      responses:
+        "200":
+          description: The trips, the newest first. A proposal is not among them.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Trip" } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/trips/next:
+    get:
+      operationId: nextTrip
+      security: [{ token: [read] }]
+      summary: The next trip.
+      description: |
+        Until somebody changes or packs it, it is a proposal: `proposed` is true, and it
+        changes with the tapes. After that only a request changes it, and tapes that should
+        go the same way since then are in `suggested`. `trip.updated` does not announce a
+        proposal; load it again after `tape.updated` or `collection.updated`.
+      responses:
+        "200":
+          description: The trip. It can be without tapes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trip" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/trips/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 }, example: 2 }
+    patch:
+      operationId: updateTrip
+      security: [{ token: [manage] }]
+      summary: Changes a trip.
+      description: |
+        Send `version` and only what changes. With another `from` or `to` and no `tapes`, the
+        trip gets the tapes that should go there. After it was packed, only `tapes` can
+        change. Without any tape left it was not packed after all, and the answer is the
+        next trip.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TripChanges" }
+      responses:
+        "200":
+          description: The trip with a new version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trip" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/trips/{id}/pack:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 }, example: 2 }
+    post:
+      operationId: packTrip
+      security: [{ token: [manage] }]
+      summary: Records that the tapes have left.
+      description: |
+        They keep their `place` until somebody confirms that they have arrived. Without
+        `tapes`, all tapes that are `ready` have left, and the others are taken off the
+        trip. A tape in `tapes` that is not ready is refused with `conflict`.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SomeTapes" }
+      responses:
+        "200":
+          description: The packed trip.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trip" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/trips/{id}/arrive:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 }, example: 2 }
+    post:
+      operationId: arriveTrip
+      security: [{ token: [manage] }]
+      summary: Confirms that tapes have arrived.
+      description: |
+        Without `tapes`, all that are on the way have arrived. The others stay on the way.
+        To say it twice changes nothing.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SomeTapes" }
+      responses:
+        "200":
+          description: The trip. It is `arrived` when nobody waits for a tape.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trip" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/tapes/{id}/arrive:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: T106 }
+    post:
+      operationId: arriveTape
+      security: [{ token: [manage] }]
+      summary: Confirms that a tape is at a place.
+      description: |
+        Without `place`, it is where the trip of the tape goes, or else where the tape
+        belongs, or else where it was. A tape that is on the way and turns up at another
+        place is taken off its trip.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                place: { type: string, description: The id of a place. }
+      responses:
+        "200":
+          description: The tape.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Tape" }
@@ -732,6 +932,23 @@ paths:
           description: There is no tape in the drive any more.
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/exposure:
+    get:
+      operationId: exposure
+      security: [{ token: [read] }]
+      summary: How much has every copy in one place.
+      description: |
+        Only tapes that count are copies, and one that is not complete protects nothing. A
+        tape on the way counts in both places, so that it makes nothing look safer before
+        somebody confirms that it has arrived.
+      responses:
+        "200":
+          description: The sums.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Exposure" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/events:
     get:
       operationId: events
@@ -739,8 +956,8 @@ paths:
       summary: What changes, as a stream of server-sent events.
       description: |
         The data of `job.updated` and `job.progress` is a Job, that of
-        `collection.updated` a Collection, that of `tape.updated` a Tape and that of
-        `drive.updated` a Drive, each as it is when the event is sent. That of
+        `collection.updated` a Collection, that of `tape.updated` a Tape, that of
+        `trip.updated` a Trip and that of `drive.updated` a Drive, each as it is when the event is sent. That of
         `queue.changed` is a list of the ids of all unfinished jobs in their order.
         Ignore events that you do not know.
 
@@ -1260,7 +1477,7 @@ components:
         version: { type: integer, format: int64, description: "Send it back with a PATCH. Folders do not change it." }
         folders: { type: array, items: { $ref: "#/components/schemas/Folder" } }
         copies: { type: integer, minimum: 1, maximum: 3 }
-        copy_places: { type: array, items: { type: string }, description: The places of copy 2 and 3. Always empty, because there are no places yet. }
+        copy_places: { type: array, items: { type: string }, description: "The ids of the places of copy 2 and 3. One that is empty or not there was not chosen yet." }
         label_name: { type: string, description: "The name on tapes, before `Vol. 1`." }
         color: { $ref: "#/components/schemas/CollectionColor" }
         archive:
@@ -1359,7 +1576,7 @@ components:
         kind: { $ref: "#/components/schemas/CollectionKind" }
         state: { $ref: "#/components/schemas/CollectionState" }
         copies: { type: integer, minimum: 1, maximum: 3 }
-        copy_places: { type: array, items: { type: string }, description: "The places of copy 2 and 3. There are no places yet, so it must be empty." }
+        copy_places: { type: array, maxItems: 2, items: { type: string }, description: "The ids of the places of copy 2 and 3, also for copies that the collection does not have yet. An empty one is not chosen." }
         archive: { $ref: "#/components/schemas/ArchiveChanges" }
         snapshot: { $ref: "#/components/schemas/SnapshotChanges" }
         photos: { $ref: "#/components/schemas/PhotoChanges" }
@@ -1414,7 +1631,7 @@ components:
         kind: { $ref: "#/components/schemas/CollectionKind" }
         state: { $ref: "#/components/schemas/CollectionState" }
         copies: { type: integer, minimum: 1, maximum: 3 }
-        copy_places: { type: array, items: { type: string }, description: "The places of copy 2 and 3. There are no places yet, so it must be empty." }
+        copy_places: { type: array, maxItems: 2, items: { type: string }, description: "The ids of the places of copy 2 and 3, also for copies that the collection does not have yet. An empty one is not chosen." }
         archive: { $ref: "#/components/schemas/ArchiveChanges" }
         snapshot: { $ref: "#/components/schemas/SnapshotChanges" }
         photos: { $ref: "#/components/schemas/PhotoChanges" }
@@ -2075,7 +2292,7 @@ components:
             properties:
               number: { type: integer, minimum: 1, maximum: 3 }
               tape: { type: string, description: Empty for `planned`. }
-              place: { type: string, description: "The id of a place, or empty if it is not known." }
+              place: { type: string, description: "The id of the place where the tape is. Empty for `planned`." }
               state:
                 type: string
                 enum: [planned, queued, written, lost]
@@ -2083,7 +2300,7 @@ components:
     Tape:
       type: object
       required:
-        [id, barcode, generation, collection, volume, copy_number, state, version, place, used_bytes, capacity_bytes,
+        [id, barcode, generation, collection, volume, copy_number, state, version, place, trip, used_bytes, capacity_bytes,
          written_at, last_check_at, next_check_at, label_printed, replaced_by, note]
       properties:
         id: { type: string, description: The number on the label. It never changes., examples: [T007] }
@@ -2097,7 +2314,8 @@ components:
           enum: [open, full, check_due, lost, damaged, destroyed, replaced, retired]
           description: "`check_due` comes before `open` and `full`, so such a tape can still get files."
         version: { type: integer, format: int64, description: Send it back with a PATCH. Only the place and the note change it. }
-        place: { type: string, description: "The id of a place, or empty if it is not known." }
+        place: { type: string, description: "The id of the place where the tape was seen the last time. Empty only for a destroyed tape whose place was deleted." }
+        trip: { type: [integer, "null"], format: int64, description: "The trip on which the tape is now. Until somebody confirms that it has arrived, `place` is where the trip began." }
         used_bytes: { type: integer, format: int64 }
         capacity_bytes: { type: integer, format: int64 }
         written_at: { type: [string, "null"], format: date-time, description: The last time. Null while the tape has no files. }
@@ -2106,6 +2324,94 @@ components:
         label_printed: { type: boolean, description: "A cartridge label with this number was printed, also before there was the tape." }
         replaced_by: { type: string, description: The number of the tape that has its files now. Empty if there is none. }
         note: { type: string }
+
+    Place:
+      type: object
+      required: [id, name, has_drive, distance_km, tapes, version]
+      properties:
+        id: { type: string, description: Made from the first name. It never changes., examples: [family-house] }
+        name: { type: string, examples: [Family house] }
+        has_drive: { type: boolean, description: The drives are there. That is so for exactly one place. }
+        distance_km: { type: [integer, "null"], description: Null if nobody has said it. }
+        tapes: { type: integer, description: "How many are there, without those that are lost, destroyed or on the way." }
+        version: { type: integer, format: int64, description: Send it back with a PATCH. }
+    NewPlace:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        distance_km: { type: [integer, "null"], minimum: 0, maximum: 20000 }
+    PlaceChanges:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, format: int64, description: The version that the changes are based on. }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        distance_km: { type: [integer, "null"], minimum: 0, maximum: 20000, description: Null removes it. }
+        has_drive: { type: boolean, description: "True says that the drives are there now, and not where they were before." }
+    Trip:
+      type: object
+      required: [id, from, to, date, state, tapes, proposed, suggested, bring_back, version]
+      properties:
+        id: { type: integer, format: int64 }
+        from: { type: string, description: The id of a place. }
+        to: { type: string, description: The id of a place. Empty if there is only one place. }
+        date: { type: string, description: "A day, or empty if nobody has chosen one.", examples: ["2026-12-24"] }
+        state:
+          type: string
+          enum: [planned, packed, arrived]
+          description: "While it is `packed`, at least one tape is on the way. A lost tape is not waited for."
+        tapes:
+          type: array
+          items:
+            type: object
+            required: [tape, ready, arrived_at]
+            properties:
+              tape: { type: string, description: The number of a tape. The planned trip can have one that a job is still going to write. }
+              ready: { type: boolean, description: "It can be packed: it is complete, not in the drive, and no job needs it." }
+              arrived_at: { type: [string, "null"], format: date-time }
+        proposed: { type: boolean, description: "Nobody has changed the trip yet, so it changes with the tapes." }
+        suggested: { type: array, items: { type: string }, description: "Tapes that should go the same way and are not in `tapes`. Empty for a packed trip." }
+        bring_back: { type: array, items: { type: string }, description: "Tapes at `to` that belong to `from`, for a trip back. Empty for a packed trip." }
+        version: { type: integer, format: int64, description: Send it back with a PATCH. }
+    TripChanges:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, format: int64, description: The version that the changes are based on. }
+        from: { type: string }
+        to: { type: string }
+        date: { type: string, description: "A day such as `2026-12-24`, or empty." }
+        tapes: { type: array, items: { type: string }, description: All tapes of the trip. One that has arrived stays on it. }
+    SomeTapes:
+      type: object
+      properties:
+        tapes: { type: array, items: { type: string }, description: The numbers of the tapes. Without it all of them. }
+    Exposure:
+      type: object
+      required: [volumes, of_volumes, bytes, of_bytes, places, after_next_trip]
+      properties:
+        volumes: { type: integer, description: The volumes that have every copy in one place. }
+        of_volumes: { type: integer, description: All volumes that are on a tape that counts. }
+        bytes: { type: integer, format: int64, description: On one copy of each of these volumes. }
+        of_bytes: { type: integer, format: int64 }
+        places:
+          type: array
+          description: The same by place. Places where nothing is at risk are not there.
+          items:
+            type: object
+            required: [place, volumes, bytes]
+            properties:
+              place: { type: string }
+              volumes: { type: integer }
+              bytes: { type: integer, format: int64 }
+        after_next_trip:
+          type: object
+          description: What stays when everything on the way and on the next trip has arrived.
+          required: [volumes, bytes]
+          properties:
+            volumes: { type: integer }
+            bytes: { type: integer, format: int64 }
 
     LabelKind:
       type: string

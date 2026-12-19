@@ -11,6 +11,7 @@ import (
 // the name of its file in design/screenshots, without .png.
 var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.DevUI())},
+	{URL: in(fixture.Everyday, routes.Tape("T101"))}, // the code on a case leads here
 
 	{URL: in(fixture.FreshInstall, routes.Setup()), Mockup: "01-SetupDrive"},
 	{URL: in(fixture.FreshInstall, routes.SetupStorage()), Mockup: "02-SetupStorage"},

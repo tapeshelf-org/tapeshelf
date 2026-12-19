@@ -8,4 +8,7 @@ func Tapes() string { return "/tapes" }
 
 func Tape(id string) string { return "/tapes/" + url.PathEscape(id) }
 
+// TapeArrive says that a tape is at a place.
+func TapeArrive(id string) string { return Tape(id) + "/arrive" }
+
 func TapeCopy(id string) string { return Tape(id) + "/copy" }

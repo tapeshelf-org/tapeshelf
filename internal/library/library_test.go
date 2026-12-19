@@ -196,7 +196,7 @@ func TestFromReservationToTape(t *testing.T) {
 	made := s.formatted(job, begun.Barcode)
 	want := library.Tape{
 		ID: "T001", Row: made.Row, Barcode: "T00001L5", Generation: 5, Cartridge: "C1", UUID: "uuid of T00001L5",
-		Collection: "ps5", Volume: 1, Copy: 1, Name: "PS5 Vol. 1", State: library.StateOpen, Condition: library.OK, Usage: empty,
+		Collection: "ps5", Volume: 1, Copy: 1, Name: "PS5 Vol. 1", State: library.StateOpen, Condition: library.OK, Place: "home", Usage: empty,
 		FormattedAt: made.FormattedAt, NextCheckAt: made.NextCheckAt, Version: 1,
 	}
 	if got := s.tape("T001"); !reflect.DeepEqual(got, want) || !reflect.DeepEqual(got, made) {
@@ -640,12 +640,16 @@ func TestEdit(t *testing.T) {
 	t.Parallel()
 	s := newShelf(t)
 	s.write(ps5(0, 1))
+	s.do(func(t *library.Tx) error {
+		_, err := t.AddPlace(library.PlaceChanges{Name: new("Family house")})
+		return err
+	})
 	s.published()
 	edit := func(version int64, set library.Changes) (library.Tape, error) {
 		return s.Edit(t.Context(), "T001", version, set)
 	}
 	got, err := edit(1, library.Changes{Place: new("family-house"), Note: new(" in the\nblue box ")})
-	if err != nil || got.Place != "family-house" || got.Note != "in the\nblue box" || got.Version != 2 {
+	if err != nil || got.Place != "family-house" || got.Note != "in the\nblue box" || got.Version != 2 || got.PlacedAt == nil {
 		t.Errorf("edited to %+v, %v", got, err)
 	}
 	s.want("events", s.published(), "T001 ps5")
@@ -654,7 +658,7 @@ func TestEdit(t *testing.T) {
 	_, err = edit(0, library.Changes{Note: new("")})
 	wantFault(t, err, fault.BadRequest, "version")
 	for _, wrong := range []library.Changes{
-		{Place: new("Family house")}, {Place: new("-")}, {Place: new(strings.Repeat("a", 61))},
+		{Place: new("Family house")}, {Place: new("")},
 		{Note: new(strings.Repeat("a", 2001))}, {Note: new("a\x00b")}, {Note: new("\xff")},
 	} {
 		_, err = edit(2, wrong)
@@ -679,6 +683,8 @@ func (s *shelf) published() string {
 				ids = append(ids, e.Tape)
 			case events.CollectionUpdated:
 				ids = append(ids, e.Collection)
+			case events.TripUpdated:
+				ids = append(ids, fmt.Sprint("trip ", e.Trip))
 			}
 		default:
 			return strings.Join(ids, " ")

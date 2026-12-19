@@ -218,6 +218,14 @@ func TestCatalogQueryPlans(t *testing.T) {
 	}
 }
 
+// The exposure and the next trip are asked for often, so they must not read all files.
+func TestUnverifiedTapesPlan(t *testing.T) {
+	steps := plan(t, mustOpen(t, t.TempDir(), nil), generated(t, "places")["ListUnverifiedTapes"])
+	if len(steps) != 1 || !strings.Contains(steps[0], "SEARCH tape_files USING INDEX tape_files_unverified") {
+		t.Errorf("the plan is\n%s", strings.Join(steps, "\n"))
+	}
+}
+
 // EXPLAIN QUERY PLAN leaves triggers out, so this looks at their statements one
 // by one. They may sort, because they sort only the files of one change.
 func TestCatalogTriggerPlans(t *testing.T) {

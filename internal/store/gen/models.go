@@ -38,6 +38,12 @@ type Content struct {
 	Archived     int64
 }
 
+type CopyPlace struct {
+	CollectionID int64
+	Copy         int64
+	Place        string
+}
+
 type Dir struct {
 	ID           int64
 	ParentID     *int64
@@ -227,6 +233,15 @@ type PastVersion struct {
 	ContentID int64
 }
 
+type Place struct {
+	ID         int64
+	Slug       string
+	Name       string
+	DistanceKm *int64
+	HasDrive   int64
+	Version    int64
+}
+
 type PrintedLabel struct {
 	Number string
 	Kind   string
@@ -280,6 +295,7 @@ type Tape struct {
 	Place         string
 	Note          string
 	Version       int64
+	PlacedAt      *int64
 }
 
 type TapeFile struct {
@@ -315,6 +331,21 @@ type TotalChange struct {
 	WaitingFiles int64
 	WaitingBytes int64
 	GoneFiles    int64
+}
+
+type Trip struct {
+	ID        int64
+	FromPlace string
+	ToPlace   string
+	Day       string
+	PackedAt  *int64
+	Version   int64
+}
+
+type TripTape struct {
+	TripID    int64
+	TapeID    int64
+	ArrivedAt *int64
 }
 
 type Volume struct {

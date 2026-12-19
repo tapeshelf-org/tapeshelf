@@ -27,6 +27,7 @@ var groups = map[string]string{
 	"internal/paging":      "shared",
 	"internal/requestid":   "shared",
 	"internal/schedule":    "shared",
+	"internal/slug":        "shared",
 
 	"internal/web":              "web",
 	"internal/web/copy":         "web",

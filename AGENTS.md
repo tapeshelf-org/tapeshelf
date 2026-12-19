@@ -176,7 +176,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack. It has no tables. See "Who a folder belongs to" and "Items and packs" |
-| `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies. See "Tape registry" |
+| `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
+| `internal/slug` | makes the ids of collections and places from their names |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/tape/ltfs` | runs the LTFS programs: format, mount, sync, check, repair. Its package comment says what can change a tape |
@@ -186,8 +187,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/routes` | a typed builder for every URL; imports only `static`, so everything below `web` can use it |
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant, and a demo of live updates; only with `TAPESHELF_DEV=1` |
-| `internal/web/layout` | the two shells: the sidebar, and the wizard for setup and recovery |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `placeholder`, `refused` for a request without access, and `devdrive` for `/dev/drive` |
+| `internal/web/layout` | the shells: the sidebar, the wizard for setup and recovery, and `LightShell` without scripts for a phone |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, and `tapecase` for the code on the case of a tape |
 | `internal/web/render` | writes pages, fragments and the messages of errors as responses |
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
@@ -579,7 +580,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 
 ### Tape registry
 
-`internal/library` owns the tables `tapes`, `volumes` and `printed_labels`. Its package comment explains the model, and `docs/product.md`, "Tape numbers" and "States of a tape", has the rules. A job changes the registry in the same transaction as its checkpoint:
+`internal/library` owns the tables `tapes`, `volumes`, `printed_labels`, `places`, `copy_places`, `trips` and `trip_tapes`. Its package comment explains the model, and `docs/product.md`, "Tape numbers" and "States of a tape", has the rules. A job changes the registry in the same transaction as its checkpoint:
 
 ```go
 var changed *library.Tx
@@ -608,6 +609,17 @@ if err == nil {
 - `State` is for people. Code asks for `Condition` and `Full`, because `check_due` hides both.
 - A new change of the condition is a line in the table of actions in `states.go`, with a line in `TestConditions`.
 - To recognise a tape in a drive, compare the UUID of the volume. `Library.Numbers` does it.
+
+### Places and trips
+
+`docs/product.md`, "Copies, places, trips", has the rules. They are in `internal/library` too, because the place of a tape, its trip and its volume change together:
+
+- `places.go`: `Tx.moveTo` is the only function that changes the place of a tape, and only a confirmed arrival and an explicit change call it. `belongs` decides where a tape should be, `complete` whether it is a copy at all, and `mayLeave` whether it can go. Nothing else may decide any of them.
+- `trips.go`: a proposal is computed and has no row. The state of a trip follows from its tapes and is not stored.
+- `exposure.go` adds up volumes and tapes, never files.
+- `case.go` is what the page behind the code on a case says. Never change the address `/tapes/{id}`: it is printed on labels, and `printing.tapeURL` is the only function that builds it for them.
+
+The places of the copies of a collection are written with `library.SetCopyPlaces`, which `internal/collection` calls in its own transaction.
 
 ### Who a folder belongs to
 
@@ -836,7 +848,7 @@ func tapeScreens(s *site) {
 
 - **An action that exists in the API** gets a handler now, also if the page has to wait for another method. `TestRoutes` compares the two.
 - **An action that does not exist in the API** gets no handler and no method in `App`, only `s.mux.Later(pattern, scope)` with the method, path and scope from `docs/api.md`. The template has its button as usual, with the URL from its builder. Whoever adds the endpoint replaces `Later` with `HandleFunc`; `TestRoutes` fails until then. A button whose route is neither registered nor announced fails `TestButtonsThatAreAllowed`.
-- **A method that the application lacks** goes into `App` of the page and into the fixture, with the signature that `app.App` should get. A result that no domain has yet is a struct in `internal/app`, such as `app.Trip`. When `app.App` gets the method, the page appears by itself. If the signature differs, `TestPagesThatWait` says so.
+- **A method that the application lacks** goes into `App` of the page and into the fixture, with the signature that `app.App` should get. A result that no domain has yet is a struct in `internal/app`. When `app.App` gets the method, the page appears by itself. If the signature differs, `TestPagesThatWait` says so.
 - **When the page has its real data**, remove the `else` and add `var _ tapes.App = (*app.App)(nil)`, as in `screens_jobs.go`. The compiler then keeps it that way.
 
 `internal/app/fixture` has three scenarios: `Everyday`, `FreshInstall` and `Migration`. `everyday.go` and its neighbours state each fact once: tapes, jobs, collections, what waits, drives, places, trips. `household.go` derives the rest, such as `App.Totals` with the numbers of Overview.

@@ -66,6 +66,7 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		w.must(err)
 		w.library = library.New(w.store, w.bus, openSettings(t, w.store))
 		w.registry.Recognize(w.library.Numbers)
+		w.library.WatchDrives(w.registry.Volumes)
 		ctx, stop := context.WithCancel(t.Context())
 		w.stop = stop
 		engine := job.New(job.Config{Log: log, Store: w.store, Bus: w.bus, Drives: w.registry, Explain: app.Explain})
@@ -251,7 +252,7 @@ func (s *stream) next() event {
 	if e.at.Sub(s.opened) > time.Hour { // heartbeats come for ever
 		s.client.t.Fatal("what the test waits for has not come within an hour")
 	}
-	if schema := map[string]string{"job.updated": "Job", "job.progress": "Job", "drive.updated": "Drive", "tape.updated": "Tape", "collection.updated": "Collection"}[e.name]; schema != "" {
+	if schema := map[string]string{"job.updated": "Job", "job.progress": "Job", "drive.updated": "Drive", "tape.updated": "Tape", "collection.updated": "Collection", "trip.updated": "Trip"}[e.name]; schema != "" {
 		if err := s.client.spec.checkSchema(schema, e.data); err != nil {
 			s.client.t.Errorf("%s: %s\nis not what the OpenAPI document says: %v", e.name, e.data, err)
 		}

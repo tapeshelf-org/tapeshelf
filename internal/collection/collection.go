@@ -26,6 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/slug"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -44,10 +45,13 @@ type Collection struct {
 	Kind      Kind
 	State     State
 	Copies    int
-	Settings  Settings
-	Folders   []Folder
-	Version   int64
-	CreatedAt time.Time
+	// CopyPlaces are the ids of the places where copy 2 and 3 belong. An empty one, or
+	// one that is not there, means that the user has not chosen it.
+	CopyPlaces []string
+	Settings   Settings
+	Folders    []Folder
+	Version    int64
+	CreatedAt  time.Time
 	// Statistics are from the last scan and what was written since then.
 	Statistics catalog.Statistics
 	// Volumes are those that a job has begun or is going to.
@@ -157,8 +161,8 @@ func (c *Collections) Create(ctx context.Context, set Changes, folders []NewFold
 		if err != nil {
 			return err
 		}
-		row.Slug = slug(row.Name, func(slug string) bool {
-			return slices.ContainsFunc(s.rows, func(other catalog.Collection) bool { return other.Slug == slug })
+		row.Slug = slug.Make(row.Name, "collection", func(id string) bool {
+			return slices.ContainsFunc(s.rows, func(other catalog.Collection) bool { return other.Slug == id })
 		})
 		if row.Colour == "" {
 			row.Colour = string(nextColour(s.rows))
@@ -167,6 +171,9 @@ func (c *Collections) Create(ctx context.Context, set Changes, folders []NewFold
 			return err
 		}
 		s.rows = append(s.rows, row)
+		if _, err := s.setCopyPlaces(row, set.CopyPlaces); err != nil {
+			return err
+		}
 		for i, folder := range folders {
 			if _, err := s.add(row, paths[i], folder.IncludeSubfolders); err != nil {
 				return err
@@ -198,7 +205,7 @@ func nextColour(rows []catalog.Collection) label.Colour {
 // Update changes a collection. version is the one that the changes are based on.
 // Changes that change nothing do not make a new version.
 func (c *Collections) Update(ctx context.Context, id string, version int64, set Changes) (*Collection, error) {
-	return c.change(ctx, id, func(row *catalog.Collection) error {
+	return c.change(ctx, id, set.CopyPlaces, func(row *catalog.Collection) error {
 		if err := fault.CheckVersion(row.Version, version); err != nil {
 			return err
 		}
@@ -210,14 +217,16 @@ func (c *Collections) Update(ctx context.Context, id string, version int64, set 
 // catalog stay, and so do jobs: one that writes a tape comes to its end, because
 // half a tape is of no use. Update with the state Active undoes it.
 func (c *Collections) Stop(ctx context.Context, id string) error {
-	_, err := c.change(ctx, id, func(row *catalog.Collection) error {
+	_, err := c.change(ctx, id, nil, func(row *catalog.Collection) error {
 		row.State = string(Stopped)
 		return nil
 	})
 	return err
 }
 
-func (c *Collections) change(ctx context.Context, id string, change func(*catalog.Collection) error) (result *Collection, err error) {
+// change stores what change does to the row of a collection, and new places for its
+// copies unless they are nil.
+func (c *Collections) change(ctx context.Context, id string, copyPlaces *[]string, change func(*catalog.Collection) error) (result *Collection, err error) {
 	changed := false
 	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
 		s, before, err := c.one(ctx, q, id)
@@ -233,7 +242,11 @@ func (c *Collections) change(ctx context.Context, id string, change func(*catalo
 				return err
 			}
 		}
-		if changed = after != before; changed {
+		moved, err := s.setCopyPlaces(before, copyPlaces)
+		if err != nil {
+			return err
+		}
+		if changed = moved || after != before; changed {
 			after.Version++
 			if err := s.tx.Set(after); err != nil {
 				return err
@@ -253,6 +266,18 @@ func (c *Collections) change(ctx context.Context, id string, change func(*catalo
 		c.arrangeSoon()
 	}
 	return result, c.withKinds(ctx, result.Folders)
+}
+
+// setCopyPlaces stores where the copies of a collection belong, unless places is nil.
+// It returns whether that has changed.
+func (s *state) setCopyPlaces(row catalog.Collection, places *[]string) (bool, error) {
+	if places == nil {
+		return false, nil
+	}
+	before := s.copyPlaces[row.ID]
+	after, err := library.SetCopyPlaces(s.ctx, s.q, row.ID, *places)
+	s.copyPlaces[row.ID] = after
+	return !slices.Equal(before, after), err
 }
 
 // itemsChanged notes that a change of the settings gives files another item.
@@ -324,14 +349,17 @@ type state struct {
 	rows    []catalog.Collection
 	volumes []library.Volume
 	changed []string // slugs of other collections that lost files
+	// copyPlaces are those of each collection, by its number in the catalog.
+	copyPlaces map[int64][]string
 }
 
 func (c *Collections) load(ctx context.Context, q *gen.Queries) (*state, error) {
 	s := &state{ctx: ctx, q: q, tx: catalog.In(ctx, q), storage: c.folders.Root}
-	var errs [3]error
+	var errs [4]error
 	s.rows, errs[0] = s.tx.Collections()
 	s.Layout, errs[1] = layoutIn(s.tx)
 	s.volumes, errs[2] = library.Volumes(ctx, q)
+	s.copyPlaces, errs[3] = library.CopyPlaces(ctx, q)
 	return s, errors.Join(errs[:]...)
 }
 
@@ -372,7 +400,7 @@ func (s *state) view(row catalog.Collection) (*Collection, error) {
 	}
 	result := &Collection{
 		ID: row.Slug, Name: row.Name, LabelName: row.LabelName, Colour: label.Colour(row.Colour), Kind: Kind(row.Kind), State: State(row.State), Copies: row.Copies,
-		Settings: settings, Version: row.Version, CreatedAt: row.CreatedAt, Statistics: row.Statistics,
+		CopyPlaces: s.copyPlaces[row.ID], Settings: settings, Version: row.Version, CreatedAt: row.CreatedAt, Statistics: row.Statistics,
 	}
 	for _, source := range s.sources {
 		if source.Collection != row.ID {
@@ -429,9 +457,6 @@ func apply(row *catalog.Collection, set Changes) error {
 			return fault.Invalid("copies", "must be 1, 2 or 3.")
 		}
 		row.Copies = *set.Copies
-	}
-	if set.CopyPlaces != nil && len(*set.CopyPlaces) > 0 {
-		return fault.Invalid("copy_places", "must be empty, because there are no places yet.")
 	}
 	if set.Kind != nil {
 		if !slices.Contains(kinds, *set.Kind) {

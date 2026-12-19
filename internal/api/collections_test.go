@@ -46,7 +46,10 @@ func TestCollections(t *testing.T) {
 	c.wantError(400, "bad_request", "PATCH", one, `{"copies":1}`)
 
 	c.want(204, "", "POST", one+"/stop", "")
-	c.want(200, strings.NewReplacer(`"version":2`, `"version":3`, `"active"`, `"stopped"`).Replace(changed), "GET", one, "")
+	stopped := strings.NewReplacer(`"version":2`, `"version":3`, `"active"`, `"stopped"`).Replace(changed)
+	c.want(200, stopped, "GET", one, "")
+	c.want(200, strings.NewReplacer(`"version":3`, `"version":4`, `"copy_places":[]`, `"copy_places":["home"]`).Replace(stopped),
+		"PATCH", one, `{"version":3,"copy_places":["home"]}`)
 
 	c.want(204, "", "DELETE", one+"/folders/1", "")
 	c.want(201, fmt.Sprintf(`{"id":1,"path":%q,"include_subfolders":false,"size_bytes":null,"mount_kind":"local"}`, c.storage+"/games"),
@@ -122,7 +125,7 @@ func TestCollectionRefusals(t *testing.T) {
 		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"copies":4}`, "copies"},
 		{400, "bad_request", "POST", all, `{"name":"x","kind":"archive","color":"#a23c7a"}`, "color"},
 		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"color":"pink"}`, "color"},
-		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"copy_places":["home"]}`, "copy_places"},
+		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"copy_places":["nowhere"]}`, "copy_places"},
 		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"folders":[]}`, "folders"},
 		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"photos":{"save_gps":true}}`, "photos"},
 		{409, "conflict", "POST", all + "/other/folders", games, ""},
@@ -157,7 +160,7 @@ func TestCollectionOnTape(t *testing.T) {
 	c.wantError(409, "kind_immutable", "PATCH", one, `{"version":1,"kind":"photos"}`)
 	c.wantError(409, "conflict", "DELETE", one, "")
 	rec := c.call("GET", one, "")
-	if want := `"stats":{"on_tape_bytes":7,"waiting_bytes":0,"items":0,"files":1,"volumes":1},"volumes":[{"collection":"games","number":1,"state":"open","used_bytes":0,"capacity_bytes":0,"copies":[{"number":1,"tape":"T001","place":"","state":"written"}]}]}`; !strings.Contains(rec.Body.String(), want) {
+	if want := `"stats":{"on_tape_bytes":7,"waiting_bytes":0,"items":0,"files":1,"volumes":1},"volumes":[{"collection":"games","number":1,"state":"open","used_bytes":0,"capacity_bytes":0,"copies":[{"number":1,"tape":"T001","place":"home","state":"written"}]}]}`; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("%s has not %s", rec.Body, want)
 	}
 }

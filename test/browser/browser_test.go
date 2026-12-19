@@ -112,7 +112,13 @@ type page struct {
 // that failed or was answered with a status of 400 or more.
 func open(t *testing.T, url string) *page {
 	t.Helper()
-	tab, err := shared.OpenTab(1440, 800)
+	return openSized(t, url, 1440, 800)
+}
+
+// openSized is open in a window of another size, such as that of a phone.
+func openSized(t *testing.T, url string, width, height int) *page {
+	t.Helper()
+	tab, err := shared.OpenTab(width, height)
 	if err != nil {
 		t.Fatal(err)
 	}

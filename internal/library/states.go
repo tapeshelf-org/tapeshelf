@@ -441,7 +441,7 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 			row, one.State = t.missing(v.ID, n), CopyLost
 		}
 		if row != nil {
-			one.Tape, one.Place = id(row.Prefix, row.Number, row.Digits), row.Place
+			one.Tape, one.Place = id(row.Prefix, row.Number, row.Digits), t.at(row)
 		}
 		result.Copies = append(result.Copies, one)
 	}

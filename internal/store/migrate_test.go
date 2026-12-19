@@ -297,6 +297,47 @@ func TestOldCollectionsGetColours(t *testing.T) {
 	}
 }
 
+// Until there was a list of places, a tape could have any id, or none.
+func TestTheTapesOfOldCatalogsGetPlaces(t *testing.T) {
+	const first = "202612191329_add_places.sql"
+	before := testMigrations(t, nil).(fstest.MapFS)
+	if before[first] == nil {
+		t.Fatalf("there is no migration %s", first)
+	}
+	maps.DeleteFunc(before, func(name string, _ *fstest.MapFile) bool { return name >= first })
+	dir := t.TempDir()
+	s, err := open(t.Context(), dir, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, s, "INSERT INTO collections (id, slug, name, kind, label_name, created_at) VALUES (1, 'c', 'C', 'archive', 'C', 0)")
+	for i, place := range []string{"", "home", "family-house", "shed", "family-house"} {
+		mustExec(t, s, fmt.Sprintf("INSERT INTO volumes (id, collection_id, number) VALUES (%d, 1, %[1]d)", i+1))
+		mustExec(t, s, fmt.Sprintf(`INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, begun_at, barcode, volume_uuid, formatted_at, place)
+			VALUES (%d, 'T', %[1]d, 3, %[1]d, 1, 0, 'T0000%[1]dL5', 'u%[1]d', 0, '%s')`, i+1, place))
+	}
+	// A job has this number, and there is no tape yet.
+	mustExec(t, s, "INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, job_id) VALUES (6, 'T', 6, 3, 1, 2, 1)")
+	mustClose(t, s)
+
+	s = mustOpen(t, dir, nil)
+	if got, want := query[string](t, s.readers, "SELECT group_concat(place, ' ') FROM (SELECT place FROM tapes ORDER BY id)"),
+		"home home family-house shed family-house "; got != want {
+		t.Errorf("the tapes are at %q, want %q", got, want)
+	}
+	if got, want := query[string](t, s.readers, "SELECT group_concat(slug || '=' || name || has_drive, ', ') FROM (SELECT * FROM places ORDER BY id)"),
+		"home=Home1, family-house=Family house0, shed=Shed0"; got != want {
+		t.Errorf("the places are %q, want %q", got, want)
+	}
+	for _, refused := range []string{
+		"DELETE FROM places WHERE slug = 'shed'", "DELETE FROM places WHERE slug = 'home'", "UPDATE places SET has_drive = 1",
+	} {
+		if _, err := s.writer.ExecContext(t.Context(), refused); err == nil {
+			t.Errorf("the database accepts %s", refused)
+		}
+	}
+}
+
 // The files that were gone before gone_totals existed are counted as the triggers
 // count them.
 func TestOldCatalogsGetGoneTotals(t *testing.T) {

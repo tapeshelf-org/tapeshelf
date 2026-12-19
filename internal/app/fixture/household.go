@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -46,8 +45,8 @@ type household struct {
 	jobs        []job.Job      // in the order of app.App.Jobs
 	promised    []promise
 	drives      []drives.Drive
-	places      []app.Place
-	trips       []app.Trip
+	places      []library.Place
+	trips       []library.Trip
 	merges      []merge
 	// contents is what each tape has. A copy has the same as its original and is not
 	// here.
@@ -276,7 +275,7 @@ func (h *household) copyOf(collection string, volume, number int) library.Copy {
 	}
 	for _, p := range h.promised {
 		if p.collection == collection && p.volume == volume && p.copy == number {
-			return library.Copy{Number: number, Tape: p.tape, State: library.CopyQueued}
+			return library.Copy{Number: number, Tape: p.tape, Place: home, State: library.CopyQueued}
 		}
 	}
 	return library.Copy{Number: number, State: library.CopyPlanned}

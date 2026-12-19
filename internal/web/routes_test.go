@@ -25,9 +25,13 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -64,7 +68,22 @@ func newRoutes(t *testing.T, sim *simulator.Simulator) *Mux {
 		t.Fatal(err)
 	}
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry})
-	return Routes(log, app.New(log, st, registry, jobs, app.Versions{}), bus, sim)
+	return Routes(log, withTapes(t, app.New(log, st, registry, jobs, app.Versions{}), st, bus), bus, sim)
+}
+
+// withTapes gives an application its tapes, of which there are none.
+func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.App {
+	t.Helper()
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := settings.Open(t.Context(), cfg, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.UseLibrary(library.New(st, bus, current))
+	return a
 }
 
 func ask(h http.Handler, method, path string) *httptest.ResponseRecorder {
@@ -338,7 +357,7 @@ func TestButtonsThatAreAllowed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	real := Routes(log, app.New(log, st, registry, engine, app.Versions{}), bus, &simulator.Simulator{})
+	real := Routes(log, withTapes(t, app.New(log, st, registry, engine, app.Versions{}), st, bus), bus, &simulator.Simulator{})
 	for mode, mux := range map[string]*Mux{"development": real, "demo": demoRoutes()} {
 		for _, b := range builders {
 			if b.method != http.MethodGet || b.url == routes.DevDrive() { // the simulator is empty
@@ -421,9 +440,9 @@ func TestPagesThatWait(t *testing.T) {
 		t.Errorf("the sample data lacks methods of %v", waiting)
 	}
 
-	// Trips are only in the sample data so far.
+	// The plan for a new generation is only in the sample data so far.
 	type later interface {
-		Trips(ctx context.Context) ([]app.Trip, error)
+		Merges() []fixture.Merge
 	}
 	for _, tt := range []struct {
 		app  App

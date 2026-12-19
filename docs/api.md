@@ -92,7 +92,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `collection.updated` | `Collection` |
 | `scan.progress`, `scan.done` | `ScanStatus` |
 | `problem.opened`, `problem.resolved` | `Problem` |
-| `trip.updated` | `Trip` |
+| `trip.updated` | `Trip` (somebody has changed or packed it, or a tape on it has arrived; not for a proposal, which changes with its tapes) |
 | `catalog.backed_up` | `CatalogStatus` (a backup has ended, also one that failed) |
 | `setup.updated` | `SetupState` |
 
@@ -126,7 +126,7 @@ type Collection struct {
     Version    int
     Folders    []Folder   // {id, path, include_subfolders, size_bytes, mount_kind}
     Copies     int        // 1..3
-    CopyPlaces []string   // place IDs for copy 2, 3
+    CopyPlaces []string   // place IDs for copy 2, 3; "" for a copy without one
     LabelName  string
     Color      string     // on labels: "magenta" | "blue" | "orange" | "violet" | "green" | "teal" | "red" | "gray"
     Archive  *ArchiveSettings  // archive and photos
@@ -167,16 +167,25 @@ type Tape struct {
     Collection string; Volume, CopyNumber int
     State string // open|full|check_due|lost|damaged|destroyed|replaced|retired
     Version int
-    Place string
+    Place string; Trip *int // Trip: the one on which it is on the way
     UsedBytes, CapacityBytes int64
     WrittenAt, LastCheckAt, NextCheckAt *time.Time
     LabelPrinted bool; ReplacedBy string; Note string // LabelPrinted: the one for the cartridge
 }
-type Place struct { ID, Name string; HasDrive bool; DistanceKm *int; Tapes int }
+type Place struct { ID, Name string; HasDrive bool; DistanceKm *int; Tapes, Version int }
 type Trip struct {
-    ID int; From, To string; Date string // date only
+    ID int; From, To string; Date string // date only, "" for none
     State string // "planned" | "packed" | "arrived"
     Tapes []TripTape // {tape, ready, arrived_at}
+    Proposed bool // nobody has changed or packed it yet
+    Suggested, BringBack []string // tapes that should go the same way, and back
+    Version int
+}
+type Exposure struct {
+    Volumes int; Bytes int64     // with every copy in one place
+    OfVolumes int; OfBytes int64 // everything on tape
+    Places []PlaceExposure       // {place, volumes, bytes}
+    AfterNextTrip struct { Volumes int; Bytes int64 }
 }
 
 type Item struct { ID int; Collection, Path string; SizeBytes int64; Files int; Volume *int; Status string }
@@ -398,7 +407,7 @@ What `docs/product.md`, "Collections", does not say:
 - **Stop** sets the state `stopped`. The jobs of the collection stay: one that writes comes to its end. `PATCH` with `"state": "active"` goes on.
 - **Delete** is refused with `409 conflict` when the collection has a tape, as for the kind, and while a job of the collection has not ended.
 - **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in `docs/product.md`. `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files.
-- **`copy_places`** is always `[]` and cannot be anything else before there are places. `next_at` is not there yet either and is `null`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
+- **`copy_places`** has the places of copy 2 and copy 3, in this order, whatever `copies` says. `""` is a copy without a place, and what is left out at the end has none. An unknown place is `bad_request`. `next_at` is not there yet and is `null`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
 
 - **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes` and `tapes_needed`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` goes by size and is always an estimate.
 - **Volumes** are those that a job has begun or is going to write, also in `GET /collections`. `stats.volumes` counts only those that have a tape. `used_bytes` and `capacity_bytes` are those of the first copy that counts. A copy is `queued` as soon as a job has a number for its tape, also while the tape that it replaces is lost; `GET /tapes/{id}` still says so. The tape of a `lost` copy is lost, damaged or destroyed.
@@ -449,19 +458,30 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 
 - **The list** has every tape that was ever formatted, by number. The number that a queued job has is not a tape yet; it is in the volumes of its collection.
 - **`state`** is explained in `docs/product.md`, "States of a tape". `check_due` hides whether the tape is open or full.
-- **`place`** is the id of a place, or empty if it is not known. There is no list of places yet, so any id is accepted, such as `family-house`.
+- **`place`** is the id of a place. Only a tape that does not exist any more can have none, so `""` is refused. A change of the place means that the tape is there now, as with `/tapes/{id}/arrive`; "Places and trips" has the rules. To send the place that the tape has already changes nothing.
+- **`trip`** is the trip on which the tape is on the way, or `null`. `place` is where it was last seen until somebody confirms its arrival.
 - **`written_at`** is the last time, and `null` while the tape has no files. `last_check_at` is `null` until the whole tape was read back once more after it was written. `next_check_at` is `null` for a tape that does not count any more.
 
 ### Places and trips
 
 | Method and path | Purpose | Body | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
-| GET, POST `/places`; PATCH, DELETE `/places/{id}` | places (names only) | `{name, distance_km}` | R / M | Transfers · Add; SetupSources · + Add a place |
-| GET `/trips`, GET `/trips/next` | history, next trip | → `Trip` | R | Transfers |
-| PATCH `/trips/{id}` | from, to, date, tapes | partial | M | From, To, When |
-| POST `/trips/{id}/pack` | tapes left the house | none | M | Mark as packed |
-| POST `/trips/{id}/arrive` | confirm all, or some | `{tapes?}` | M | Confirm arrival |
-| POST `/tapes/{id}/arrive` | target of the case QR code | none | M | phone scan |
+| GET, POST `/places`; PATCH, DELETE `/places/{id}` | places (names only) | `{name, distance_km}`; PATCH also `has_drive`, with `version` → `Place` | R / M | Transfers · Add; SetupSources · + Add a place |
+| GET `/trips`, GET `/trips/next` | history, next trip | → `[]Trip`, `Trip` | R | Transfers |
+| PATCH `/trips/{id}` | from, to, date, tapes | partial + `version` → `Trip` | M | From, To, When |
+| POST `/trips/{id}/pack` | tapes left the house | `{tapes?}` → `Trip` | M | Mark as packed |
+| POST `/trips/{id}/arrive` | confirm all, or some | `{tapes?}` → `Trip` | M | Confirm arrival |
+| POST `/tapes/{id}/arrive` | the tape is here | `{place?}` → `Tape` | M | phone scan |
+
+`docs/product.md`, "Where a tape is and where it belongs" and "Trips", has the rules. What it does not say:
+
+- **Places.** The id is made from the first name, as for collections, and never changes. Names are different from each other, also without regard to capital letters, and have at most 60 bytes. `distance_km` is 0 to 20000, or `null` if it is not known. `"has_drive": true` takes the drive away from the other place; `false` is refused. `409 conflict` for a DELETE says what is still there, and `details.tapes` has the tapes.
+- **`GET /trips`** has every trip that somebody has changed or packed, the newest first. `GET /trips/next` is the planned one, or a proposal (`"proposed": true`) with the id that it will have. The first PATCH or pack stores it. Without a second place, `to` is `""`.
+- **PATCH** with another `from` or `to` gives the trip a new proposal of tapes, unless `tapes` is there too. `tapes` replaces the list. After packing, only `tapes` can change, and an empty list undoes the packing: the answer is then the next trip.
+- **pack** without `tapes` takes those that are ready, and is refused if there are none. With `tapes`, each of them must be ready, or nothing changes.
+- **arrive** without `tapes` confirms everything that is still on the way. A tape that has arrived already is not an error; one that is not on the trip is.
+- **`POST /tapes/{id}/arrive`** without `place` means where the trip of the tape goes, or else where the tape belongs, or else where it is already. Send the place if you know it, as the page `/tapes/{id}` behind the code on the case does.
+- **Exposure** has `places` only for places where something has its only copies.
 
 ### Labels
 

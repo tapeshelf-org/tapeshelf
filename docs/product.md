@@ -101,9 +101,48 @@ A collection is a set of folders under `/storage` that share their own tapes and
 
 - Each collection keeps 1 or 2 copies (3 allowed by the API). Copy 2 lives at another place (e.g. "Family house").
 - Full volumes are copied tape to tape; an open volume is copied when it closes. Snapshot collections keep their second copy as a separate chain written from the NAS.
-- Places are names only, no addresses. Trips move tapes between places: plan, "Mark as packed", "Confirm arrival" (also by scanning the QR on the case).
+- Places are names only, no addresses. Trips move tapes between places: plan, "Mark as packed", "Confirm arrival" (also by scanning the QR on the case). See "Where a tape is and where it belongs" and "Trips".
 - Copy numbering: original + 100 (T106 is copy 2 of T006, T206 copy 3) or "next free" — set in Settings › Catalog. "Tape numbers" has the exact rule.
-- Overview and Places & trips show how much data has every copy in one place.
+- Overview and Places & trips show how much data has every copy in one place. See "Data with every copy in one place".
+
+### Where a tape is and where it belongs
+
+- A new installation has one place, "Home", with the drive. Exactly one place has the drive, and new tapes begin there. When the drive moves, say so for the place where it is now.
+- **The place of a tape changes only because somebody says so:** with "Confirm arrival", with the button behind the code on its case, or by changing the place of the tape. Time, a job or a planned trip never changes it.
+- A change of the place by hand is an arrival too. A tape on the way has arrived if the new place is where its trip goes; otherwise it is off the trip. A tape in the drive can only be where the drive is. A lost tape must be found first, and a destroyed one is nowhere. A tape that a job needs may be moved: the job waits for it.
+- Where a tape belongs is the first of these that fits:
+  1. Where the drive is, if an unfinished job needs it. A job with a date in the future does not count.
+  2. Where the drive is, if something on it is missing or was not read back yet, or if it is there and still gets files.
+  3. Where the drive is, if its check is due within 30 days, or within a quarter of the interval if tapes are checked more often than every 4 months. So it can come back with a trip that somebody makes anyway.
+  4. The place that the collection has for this copy, for copies 2 and 3.
+  5. Otherwise, where it is. That is so for a full first copy, and for a copy that has no place in the settings. Nobody is told to move them.
+- The collection can have a place for copy 2 and for copy 3 before it keeps that many copies. Two copies may have the same place.
+- A tape in place of a lost one belongs where the lost one did, as soon as it is complete.
+- **A place keeps its id** when it gets another name, so trips and tapes follow. It cannot be deleted while the drive or a tape is there (also a lost one), while a tape is on the way there, or while a collection keeps copies there. A trip that is only planned to or from it is given up. The history of the trips keeps its id.
+
+### Trips
+
+- A trip takes tapes from one place to another. There is always one next trip, and there can be any number of places.
+- **The next trip is a proposal** until somebody changes or packs it: the tapes that belong somewhere else, from one place to one other. It changes with the tapes. First comes a trip that can start now, then one that starts at the drive, then the one with the most tapes. It has no date.
+- After somebody has changed the trip, its list stays. Tapes that should go the same way since then are only suggested. Tapes that should come back are listed too; they need a trip of their own, because a trip goes one way.
+- A copy that a job is still making is on the list, but not ready. **Only a tape that is complete and read back can leave the place with the drive.** It must not be in the drive, and no job may need it.
+- "Mark as packed" takes the tapes that are ready; the others stay for the next trip. The date becomes today if there is none or if it has passed.
+- **A tape is on the way until somebody confirms that it has arrived,** however long that takes. Some tapes of a trip can arrive before the others. After packing, only the list of tapes can change: for one that was forgotten, and for one that stayed. Without any tape left, the trip was not packed after all.
+- A tape that is lost or destroyed on the way is not waited for. If it is found, it is on the way again.
+
+### Data with every copy in one place
+
+- A volume counts here if one place has every complete copy of it. Damaged, lost and replaced tapes are no copies, and neither is one that was not read back completely. A volume without any tape that counts is not in the sum; it is a problem of another kind.
+- **A tape on the way counts in both places**, where it was and where it goes, because nobody knows in which one it is. So packing a copy does not make anything look safer; only its arrival does. With a copy at home, the volume still has every copy in one place until then.
+- The size is that of the first copy, so every volume counts once.
+- "After the next trip" is what stays when everything on the way and everything on the next trip has arrived, also the copies that are still being made.
+
+### The page behind the code on a case
+
+- It says which cartridge belongs into the case, what is on it, where the tape is and where it should be. "It is here now" says that the tape is at the place on the button. That is where its trip goes, or else where it belongs. The other places are below.
+- **Opening the page changes nothing**, because a phone or a chat can open the address of a code by itself. Only the button does.
+- It works without scripts and needs no sign-in of its own; the rules for access are those of the other pages. Somebody who may only look sees no button.
+- A label can be older than its tape or belong to none. The page says then what to do: the number was printed in advance, a job is going to use it, its format failed, or nobody knows it.
 
 ## Tapes
 

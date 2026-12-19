@@ -1,4 +1,6 @@
-package collection
+// Package slug makes the ids in URLs from the names that the user has chosen, for
+// collections and for places.
+package slug
 
 import (
 	"slices"
@@ -7,7 +9,7 @@ import (
 	"unicode"
 )
 
-const maxSlug = 60
+const maxLength = 60
 
 // reserved are words that stand, or may stand, for something else in the place of
 // the id in the URLs of the API and of the pages.
@@ -29,10 +31,10 @@ var latin = func() map[rune]string {
 	return letters
 }()
 
-// slug makes the id of a collection from its name: "Zdjęcia 2010–2021" becomes
-// "zdjecia-2010-2021". taken says whether another collection has an id already; a
-// number then makes it different.
-func slug(name string, taken func(string) bool) string {
+// Make returns the id for a name: "Zdjęcia 2010–2021" becomes "zdjecia-2010-2021".
+// taken says whether something else has an id already; a number then makes it
+// different. fallback is the id when no letter of the name can be used.
+func Make(name, fallback string, taken func(string) bool) string {
 	var b strings.Builder
 	separate := false
 	for _, r := range name {
@@ -53,14 +55,14 @@ func slug(name string, taken func(string) bool) string {
 			part = "-" + part
 		}
 		separate = false
-		if b.Len()+len(part) > maxSlug {
+		if b.Len()+len(part) > maxLength {
 			break
 		}
 		b.WriteString(part)
 	}
 	base := b.String()
 	if base == "" {
-		base = "collection"
+		base = fallback
 	}
 	id := base
 	for n := 2; taken(id) || slices.Contains(reserved, id); n++ {

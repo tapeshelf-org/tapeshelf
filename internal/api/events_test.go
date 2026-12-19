@@ -213,9 +213,9 @@ func TestCombine(t *testing.T) {
 func TestEveryEventHasAResource(t *testing.T) {
 	later := map[events.Event]bool{
 		events.ProblemOpened{}:   true,
-		events.ProblemResolved{}: true, events.TripUpdated{}: true, events.SetupUpdated{}: true,
+		events.ProblemResolved{}: true, events.SetupUpdated{}: true,
 	}
-	now := []events.Event{events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.CatalogBackedUp{}, events.TapeUpdated{}}
+	now := []events.Event{events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.CatalogBackedUp{}, events.TapeUpdated{}, events.TripUpdated{}}
 
 	documented := documentedEvents(t)
 	if len(documented) != len(later)+len(now) {

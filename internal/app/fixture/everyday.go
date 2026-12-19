@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -43,10 +43,13 @@ func everyday() *household {
 	// What job 57 has written does not count before it was read back.
 	h.write("T008", ps5, 3, 1, home, 1150*gb, at(2026, time.July, 20, 19, 0)).WrittenAt = new(on(21, 20))
 	h.write("T009", docs, 1, 1, home, 381*gb, at(2026, time.March, 31, 2, 0)).WrittenAt = new(at(2026, time.September, 30, 3, 10))
+	arrived := at(2026, time.October, 12, 17, 30)
 	for _, original := range []string{"T001", "T002"} {
 		o := *h.tape(original)
 		day := at(2026, time.October, 11, 13, 0)
-		fill(h.write("T1"+original[2:], o.Collection, o.Volume, 2, familyHouse, o.Usage.Used(), day.Add(-7*time.Hour)), day)
+		copied := h.write("T1"+original[2:], o.Collection, o.Volume, 2, familyHouse, o.Usage.Used(), day.Add(-7*time.Hour))
+		fill(copied, day)
+		copied.PlacedAt = new(arrived)
 	}
 	for _, id := range []string{"T004", "T007", "T008", "T009"} {
 		h.tape(id).LabelPrinted = false
@@ -71,11 +74,11 @@ func everyday() *household {
 	})
 	h.jobs = append(h.jobs, history()...)
 
-	h.trips = []app.Trip{
-		{ID: 2, From: home, To: familyHouse, Date: at(2026, time.December, 24, 0, 0), State: app.TripPlanned, Tapes: []app.TripTape{{Tape: "T106"}}},
-		{ID: 1, From: home, To: familyHouse, Date: at(2026, time.October, 12, 0, 0), State: app.TripArrived, Tapes: []app.TripTape{
-			{Tape: "T101", Ready: true, ArrivedAt: new(at(2026, time.October, 12, 17, 30))},
-			{Tape: "T102", Ready: true, ArrivedAt: new(at(2026, time.October, 12, 17, 30))},
+	h.trips = []library.Trip{
+		{ID: 2, From: home, To: familyHouse, Date: at(2026, time.December, 24, 0, 0), State: library.TripPlanned, Tapes: []library.TripTape{{Tape: "T106"}}, Version: 2},
+		{ID: 1, From: home, To: familyHouse, Date: at(2026, time.October, 12, 0, 0), State: library.TripArrived, Version: 4, Tapes: []library.TripTape{
+			{Tape: "T101", Ready: true, ArrivedAt: new(arrived)},
+			{Tape: "T102", Ready: true, ArrivedAt: new(arrived)},
 		}},
 	}
 	h.backupAt = new(at(2026, time.December, 18, 4, 0))
@@ -113,6 +116,9 @@ func (h *household) addCollections() {
 	h.add(docs, "Projects & docs", collection.Snapshot, "orange", 1,
 		collection.Settings{Snapshot: &collection.SnapshotSettings{EveryMonths: 3, Mode: "incremental", PreCommand: "forgejo dump"}},
 		sized("/storage/projects", storage.Local, 310*gb), sized("/storage/docs", storage.Local, 12*gb))
+	for _, id := range []string{ps5, ps4} {
+		h.collection(id).CopyPlaces = []string{familyHouse}
+	}
 }
 
 func lto5Drive(hours, loads int) drives.Drive {
@@ -122,8 +128,8 @@ func lto5Drive(hours, loads int) drives.Drive {
 	}
 }
 
-func places() []app.Place {
-	return []app.Place{{ID: home, Name: "Home", HasDrive: true}, {ID: familyHouse, Name: "Family house", DistanceKm: new(102)}}
+func places() []library.Place {
+	return []library.Place{{ID: home, Name: "Home", HasDrive: true, Version: 1}, {ID: familyHouse, Name: "Family house", DistanceKm: new(102), Version: 1}}
 }
 
 func undecided() []storage.Node {

@@ -27,7 +27,7 @@ templ PlainShell(title string) {
 }
 
 templ wizard(title, suffix string, steps []ui.TrailStep) {
-	@document(title) {
+	@document(title, true) {
 		<body class="setup">
 			<main class="setup-main stack">
 				<header class="setup-header">

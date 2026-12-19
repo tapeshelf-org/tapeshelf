@@ -20,8 +20,11 @@ INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces) VA
 -- name: BeginTape :exec
 UPDATE tapes SET begun_at = ?, cartridge = ?, generation = ?, barcode = ? WHERE id = ?;
 
+-- The tape is where the drive is.
 -- name: FormatTape :exec
-UPDATE tapes SET job_id = NULL, volume_uuid = ?, formatted_at = ?, capacity_bytes = ?, used_bytes = ? WHERE id = ?;
+UPDATE tapes SET job_id = NULL, volume_uuid = ?, formatted_at = ?, capacity_bytes = ?, used_bytes = ?,
+    place = (SELECT slug FROM places WHERE has_drive = 1)
+WHERE tapes.id = ?;
 
 -- name: FreeReservedTapes :exec
 DELETE FROM tapes WHERE job_id = ? AND begun_at IS NULL;

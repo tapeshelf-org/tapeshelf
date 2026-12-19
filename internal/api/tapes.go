@@ -18,6 +18,7 @@ type Tape struct {
 	State         library.State `json:"state"`
 	Version       int64         `json:"version"`
 	Place         string        `json:"place"`
+	Trip          *int64        `json:"trip"`
 	UsedBytes     int64         `json:"used_bytes"`
 	CapacityBytes int64         `json:"capacity_bytes"`
 	WrittenAt     *time.Time    `json:"written_at"`
@@ -47,12 +48,16 @@ type Copy struct {
 }
 
 func toTape(t library.Tape) Tape {
-	return Tape{
+	result := Tape{
 		ID: t.ID, Barcode: t.Barcode, Generation: generation(t.Generation), Collection: t.Collection, Volume: t.Volume, CopyNumber: t.Copy,
 		State: t.State, Version: t.Version, Place: t.Place, UsedBytes: t.Usage.Used(), CapacityBytes: t.Usage.Capacity,
 		WrittenAt: utc(t.WrittenAt), LastCheckAt: utc(t.CheckedAt), NextCheckAt: utc(t.NextCheckAt),
 		LabelPrinted: t.LabelPrinted, ReplacedBy: t.ReplacedBy, Note: t.Note,
 	}
+	if t.Trip != 0 {
+		result.Trip = &t.Trip
+	}
+	return result
 }
 
 func toVolume(v library.Volume) Volume {

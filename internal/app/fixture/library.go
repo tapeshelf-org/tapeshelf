@@ -59,10 +59,12 @@ func (a *App) Tape(_ context.Context, id string) (library.Tape, error) {
 }
 
 // Places returns where tapes are kept. The first one has the drive.
-func (a *App) Places(context.Context) ([]app.Place, error) { return slices.Clone(a.home.places), nil }
+func (a *App) Places(context.Context) ([]library.Place, error) {
+	return slices.Clone(a.home.places), nil
+}
 
 // Trips returns all trips, the newest first.
-func (a *App) Trips(context.Context) ([]app.Trip, error) { return slices.Clone(a.home.trips), nil }
+func (a *App) Trips(context.Context) ([]library.Trip, error) { return slices.Clone(a.home.trips), nil }
 
 // Scan returns when the storage folder was read, and what was found.
 func (a *App) Scan(context.Context) (scan.Status, error) { return a.home.scan, nil }

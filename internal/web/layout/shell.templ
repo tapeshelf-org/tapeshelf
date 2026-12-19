@@ -8,7 +8,7 @@ import (
 
 // Shell is the frame of every page in everyday use. Its children are the page.
 templ Shell(vm ShellVM) {
-	@document(vm.Title) {
+	@document(vm.Title, true) {
 		// The single SSE connection of a page. Its messages are <hx-partial>, so the
 		// element itself is never swapped. htmx connects again by itself, but not if
 		// the first attempt fails; "every" is for that, and does nothing while there
@@ -96,7 +96,7 @@ templ connectionNotice() {
 }
 
 // document is the HTML document around a shell. Its children are the body.
-templ document(title string) {
+templ document(title string, withScripts bool) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -106,10 +106,9 @@ templ document(title string) {
 			<link rel="icon" type="image/svg+xml" href={ routes.Static("favicon.svg") }/>
 			<link rel="stylesheet" href={ routes.Static("tokens.css") }/>
 			<link rel="stylesheet" href={ routes.Static("app.css") }/>
-			<meta name="htmx-config" content={ htmxConfig }/>
-			<script src={ routes.Static("htmax.min.js") } defer></script>
-			<script src={ routes.Static("sortable.min.js") } defer></script>
-			<script src={ routes.Static("app.js") } defer></script>
+			if withScripts {
+				@scripts()
+			}
 		</head>
 		{ children... }
 	</html>
@@ -130,4 +129,11 @@ templ brand(suffix string) {
 			<span class="muted">{ suffix }</span>
 		}
 	</div>
+}
+
+templ scripts() {
+	<meta name="htmx-config" content={ htmxConfig }/>
+	<script src={ routes.Static("htmax.min.js") } defer></script>
+	<script src={ routes.Static("sortable.min.js") } defer></script>
+	<script src={ routes.Static("app.js") } defer></script>
 }

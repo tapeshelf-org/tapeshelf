@@ -36,6 +36,7 @@ func TestTapes(t *testing.T) {
 		const collection = "/api/v1/collections/ps5"
 		w.want(200, `[]`, "GET", tapesURL, "")
 		w.call("POST", "/api/v1/collections", `{"name":"PS5","kind":"archive","copies":2}`)
+		w.call("POST", "/api/v1/places", `{"name":"Family house"}`)
 		w.want(200, `[]`, "GET", collection+"/volumes", "")
 
 		// A job waits for a blank tape. There is no tape yet, but a volume.
@@ -44,7 +45,7 @@ func TestTapes(t *testing.T) {
 			return err
 		}))
 		planned := `[{"collection":"ps5","number":1,"state":"planned","used_bytes":0,"capacity_bytes":0,"copies":[` +
-			`{"number":1,"tape":"T001","place":"","state":"queued"},{"number":2,"tape":"","place":"","state":"planned"}]}]`
+			`{"number":1,"tape":"T001","place":"home","state":"queued"},{"number":2,"tape":"","place":"","state":"planned"}]}]`
 		w.want(200, planned, "GET", collection+"/volumes", "")
 		w.want(200, `[]`, "GET", tapesURL, "")
 		if body := w.call("GET", collection, "").Body.String(); !strings.Contains(body, `"volumes":0},"volumes":`+planned) {
@@ -56,7 +57,7 @@ func TestTapes(t *testing.T) {
 		formatted := time.Now().UTC()
 		w.addTape(1, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
 		one := `{"id":"T001","barcode":"T00001L5","generation":"lto5","collection":"ps5","volume":1,"copy_number":1,"state":"open",` +
-			`"version":1,"place":"","used_bytes":1000000000,"capacity_bytes":1400000000000,"written_at":null,"last_check_at":null,` +
+			`"version":1,"place":"home","trip":null,"used_bytes":1000000000,"capacity_bytes":1400000000000,"written_at":null,"last_check_at":null,` +
 			`"next_check_at":"` + formatted.AddDate(1, 0, 0).Format("2006-01-02T15:04:05Z") + `","label_printed":false,"replaced_by":"","note":""}`
 		w.want(200, one, "GET", tapesURL+"/T001", "")
 		w.want(200, `[`+one+`]`, "GET", tapesURL, "")
@@ -69,7 +70,7 @@ func TestTapes(t *testing.T) {
 			t.Errorf("the event of the collection is %s", e.data)
 		}
 
-		edited := strings.NewReplacer(`"version":1`, `"version":2`, `"place":""`, `"place":"family-house"`, `"note":""`, `"note":"blue box"`).Replace(one)
+		edited := strings.NewReplacer(`"version":1`, `"version":2`, `"place":"home"`, `"place":"family-house"`, `"note":""`, `"note":"blue box"`).Replace(one)
 		w.want(200, edited, "PATCH", tapesURL+"/T001", `{"version":1,"place":"family-house","note":"blue box"}`)
 		if e := stream.until("tape.updated"); e.data != edited {
 			t.Errorf("the event of an edited tape is %s", e.data)

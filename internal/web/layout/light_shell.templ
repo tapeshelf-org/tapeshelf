@@ -1,0 +1,16 @@
+package layout
+
+// LightShell is for a page that somebody reads on a phone with a bad connection. It has
+// no menu, no event stream and no scripts, so that it is there as soon as its HTML is.
+// Its forms are plain ones that load the page again.
+templ LightShell(title string) {
+	@document(title, false) {
+		<body class="light">
+			<main class="light-main stack">
+				@brand("")
+				@demoNotice()
+				{ children... }
+			</main>
+		</body>
+	}
+}

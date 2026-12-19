@@ -21,7 +21,7 @@ type Collection struct {
 	Version    int64             `json:"version"`
 	Folders    []Folder          `json:"folders"`
 	Copies     int               `json:"copies"`
-	CopyPlaces []string          `json:"copy_places"` // always empty, until there are places
+	CopyPlaces []string          `json:"copy_places"`
 	LabelName  string            `json:"label_name"`
 	Color      label.Colour      `json:"color"`
 	Archive    *ArchiveSettings  `json:"archive"`
@@ -137,7 +137,7 @@ func toFolder(f collection.Folder) Folder {
 func toCollection(c collection.Collection) Collection {
 	result := Collection{
 		ID: c.ID, Name: c.Name, Kind: c.Kind, State: c.State, Version: c.Version, Folders: each(c.Folders, toFolder),
-		Copies: c.Copies, CopyPlaces: []string{}, LabelName: c.LabelName, Color: c.Colour,
+		Copies: c.Copies, CopyPlaces: each(c.CopyPlaces, same[string]), LabelName: c.LabelName, Color: c.Colour,
 		Archive: (*ArchiveSettings)(c.Settings.Archive), Photos: (*PhotoSettings)(c.Settings.Photos),
 		Stats: CollectionStats{
 			OnTapeBytes: c.Statistics.OnTapeBytes, WaitingBytes: c.Statistics.WaitingBytes,

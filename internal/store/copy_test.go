@@ -31,6 +31,10 @@ var inCopies = map[string]string{
 	"exclusions":    "a recovered catalog must not archive folders that the user has left out on purpose",
 	"total_changes": "it is always empty",
 
+	"places": "they say where the tapes are, which matters most when the catalog of a burned house is recovered",
+	"trips":  "a tape on the way is neither here nor there", "trip_tapes": "a tape on the way is neither here nor there",
+	"copy_places": "they belong to the collections",
+
 	"label_layouts":  "the sheets that the user has measured, and how far the one in the drawer is used",
 	"printed_labels": "without them, a recovered instance would want to print the labels of all tapes again",
 

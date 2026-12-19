@@ -79,6 +79,7 @@ func Run(ctx context.Context, o Options) error {
 	}
 	tapes := library.New(st, bus, current)
 	registry.Recognize(tapes.Numbers)
+	tapes.WatchDrives(registry.Volumes)
 	defer runUntilReturn(ctx, registry.Run)()
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	jobs.Register(selftest.Name, selftest.New(registry))
