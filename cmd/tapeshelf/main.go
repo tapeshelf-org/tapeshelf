@@ -88,8 +88,8 @@ func run(environ []string, logOutput io.Writer) error {
 		log.Info("versions", "tapeshelf", buildVersion(), "ltfs", installed)
 
 		// Only TAPESHELF_DEV=1 opens the directory of the simulated drive, so a
-		// directory that was left behind means nothing. A real drive is used only if
-		// its device is named, and never next to a simulated one.
+		// directory that was left behind means nothing. Real drives are used only if
+		// the variable names one or says auto, and never next to a simulated one.
 		var sim *simulator.Simulator
 		var source drives.Source
 		if cfg.Dev.Value {
@@ -101,7 +101,7 @@ func run(environ []string, logOutput io.Writer) error {
 				log.Warn("the tape drive is not used in development mode", "variable", cfg.DriveDevice.EnvVar)
 			}
 		} else if cfg.DriveDevice.Value != "" {
-			source = ltfs.OneDrive(cfg.DriveDevice.Value, filepath.Join(cfg.DataDir.Value, "ltfs"), log)
+			source = ltfs.Discover(cfg.DriveDevice.Value, filepath.Join(cfg.DataDir.Value, "ltfs"), log)
 		}
 		return server.Run(ctx, server.Options{
 			Log: log, Config: cfg, Store: st, Listener: ln, Drives: source, Simulator: sim,

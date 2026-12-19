@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -618,6 +619,92 @@ func TestStates(t *testing.T) {
 	})
 }
 
+// TestCleaned is about the date of a cleaning. The drive knows better than anybody whether
+// a cartridge has cleaned it.
+func TestCleaned(t *testing.T) {
+	for name, tt := range map[string]struct {
+		before func(*emulator)
+		after  func(*emulator) // what the drive says when the cartridge is out
+		clean  bool            // and the request is gone
+	}{
+		"counted":                       {nil, func(e *emulator) { e.cleanings++; e.alerts = nil }, true},
+		"used up":                       {nil, func(e *emulator) { e.alerts = []int{20, 22} }, false},
+		"a drive that does not count":   {func(e *emulator) { e.unknown = 0x14 }, func(e *emulator) { e.alerts = nil }, true},
+		"used up, and it doesn't count": {func(e *emulator) { e.unknown = 0x14 }, func(e *emulator) { e.alerts = []int{20, 22} }, false},
+		"wrong cartridge, not counted":  {func(e *emulator) { e.unknown = 0x14 }, func(e *emulator) { e.alerts = []int{20, 23} }, false},
+	} {
+		// The drive says that it is cleaning, or only the chip in the cartridge does.
+		for _, chip := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, chip %v", name, chip), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					r := newRig(t)
+					r.scsi.set(func() {
+						r.scsi.alerts = []int{20}
+						if tt.before != nil {
+							tt.before(r.scsi)
+						}
+					})
+					r.loadedTape()
+					r.scsi.set(func() {
+						if r.scsi.reel = newCartridge("CLEANER"); chip {
+							r.scsi.news = append(r.scsi.news, mediumChange)
+							r.scsi.override[0x0408] = memoryValue(0x0408, 0x80, []byte{0x01})
+						} else {
+							r.scsi.state = cleaning
+						}
+					})
+					for range 3 {
+						time.Sleep(pollEvery)
+						if st := r.status(); st.State != tape.StateCleaning || !st.NeedsCleaning() || !st.CleanedAt.IsZero() {
+							t.Fatalf("during the cleaning: %+v", st)
+						}
+					}
+					r.scsi.set(func() { r.scsi.state = loading }) // the cartridge comes out
+					if st := r.status(); st.State != tape.StateMoving || !st.CleanedAt.IsZero() {
+						t.Errorf("before the end: %+v", st)
+					}
+					r.scsi.set(func() {
+						r.scsi.state, r.scsi.reel = sense{}, nil
+						delete(r.scsi.override, 0x0408)
+						tt.after(r.scsi)
+					})
+					st := r.status()
+					if st.CleanedAt.Equal(time.Now()) != tt.clean || st.CleanedAt.IsZero() == tt.clean || st.NeedsCleaning() == tt.clean {
+						t.Errorf("after the cleaning: %+v", st)
+					}
+				})
+			})
+		}
+	}
+
+	// A cleaning while another program had the drive.
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.scsi.alerts = []int{21}
+		r.status()
+		r.scsi.set(func() { r.scsi.cleanings++; r.scsi.alerts = nil })
+		time.Sleep(refreshEvery)
+		if st := r.status(); st.CleanedAt.IsZero() || st.NeedsCleaning() {
+			t.Errorf("%+v", st)
+		}
+		// A cartridge that does not work, and then a good one: its flag goes, too.
+		for _, count := range []uint32{0, 1} {
+			r.scsi.set(func() { r.scsi.state, r.scsi.alerts = cleaning, nil })
+			r.status()
+			r.scsi.set(func() {
+				r.scsi.state, r.scsi.reel = sense{}, nil
+				r.scsi.cleanings += count
+				if count == 0 {
+					r.scsi.alerts = []int{22}
+				}
+			})
+			if st := r.status(); slices.Contains(st.Alerts, tape.AlertCleaningExpired) != (count == 0) {
+				t.Errorf("after %d cleanings: alerts %v", count, st.Alerts)
+			}
+		}
+	})
+}
+
 // TestSilentChange is for a tape whose change was reported to another program.
 func TestSilentChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -633,7 +720,7 @@ func TestSilentChange(t *testing.T) {
 	})
 }
 
-// TestQuietPolls keeps the question that the registry asks every two seconds small.
+// TestQuietPolls keeps the question small that the registry asks all the time.
 func TestQuietPolls(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)

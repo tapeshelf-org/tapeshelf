@@ -66,6 +66,10 @@ func TestProcessSettings(t *testing.T) {
 		t.Errorf("from the environment = %+v\nwant %+v", got, want)
 	}
 
+	if got := mustParse(t, "TAPESHELF_DRIVE_DEVICE=auto").DriveDevice.Value; got != AnyDrive {
+		t.Errorf("DriveDevice = %q, want %q", got, AnyDrive)
+	}
+
 	c := mustParse(t, "TAPESHELF_DEV_DRIVE_DIR=/tmp/drive/")
 	if got, want := c.DevDriveDir, (Setting[string]{"/tmp/drive", FromEnv, "TAPESHELF_DEV_DRIVE_DIR"}); got != want {
 		t.Errorf("DevDriveDir = %+v, want %+v", got, want)
@@ -336,6 +340,7 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_STORAGE_DIR", "hunter2"},
 		{"TAPESHELF_STAGING_DIR", "hunter2"},
 		{"TAPESHELF_DRIVE_DEVICE", "hunter2"},
+		{"TAPESHELF_DRIVE_DEVICE", "auto,hunter2"},
 		{"TAPESHELF_DEV", "hunter2"},
 		{"TAPESHELF_DEMO", "hunter2"},
 		{"TAPESHELF_DEV_DRIVE_DIR", "hunter2"},

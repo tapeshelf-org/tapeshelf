@@ -9,5 +9,5 @@ RETURNING *;
 -- What the drive itself says. The role and the version belong to the user.
 -- name: UpdateDriveFacts :exec
 UPDATE drives SET vendor = ?, model = ?, firmware = ?, device = ?, generation = ?,
-    power_on_hours = ?, loads = ?, tape_alerts = ?
+    power_on_hours = ?, loads = ?, tape_alerts = ?, cleaned_at = ?
 WHERE serial = ?;

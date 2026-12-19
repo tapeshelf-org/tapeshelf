@@ -278,6 +278,66 @@ func TestProblemsOfJobs(t *testing.T) {
 	})
 }
 
+func TestProblemsOfDrives(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, stop := context.WithCancel(access.With(t.Context(), accesstest.Owner))
+		log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
+		shelf, err := fake.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		registry, err := drives.Open(ctx, log, st, bus, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{d}, nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() { registry.Run(ctx); close(done) }()
+		defer func() { stop(); <-done }()
+		engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: Explain})
+		a := New(log, st, registry, engine, Versions{})
+		want := func(step string, want int) {
+			t.Helper()
+			time.Sleep(10 * time.Second)
+			synctest.Wait()
+			p, err := a.Problems(ctx)
+			if err != nil || len(p.All) != want {
+				t.Fatalf("%s: %+v, %v", step, p.All, err)
+			}
+			for _, one := range p.All {
+				if one.Kind != ProblemDriveDirty || one.Drive != "HU1" || one.Dirty == nil || one.Dirty.Serial != "HU1" {
+					t.Errorf("%s: %+v", step, one)
+				}
+			}
+		}
+		want("a clean drive", 0)
+		d.RaiseAlert(tape.AlertReadFailure)
+		want("another flag", 0)
+		d.RaiseAlert(tape.AlertCleanPeriodic)
+		want("the drive asks", 1)
+		if err := registry.Use(ctx, "HU1", 1, func(tape.Drive) error { want("during a job", 1); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		d.PowerOff()
+		want("switched off", 0)
+		d.PowerOn()
+		d.RaiseAlert(tape.AlertCleanPeriodic)
+		want("switched on", 1)
+		cleaner, err := shelf.AddTape(fake.TapeOptions{Cleaning: true})
+		if err == nil {
+			err = d.Insert(cleaner)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Minute)
+		want("cleaned", 0)
+	})
+}
+
 // The folders are real ones, and a real scan looks at them.
 func TestProblemsOfFolders(t *testing.T) {
 	ctx := access.With(t.Context(), accesstest.Owner)

@@ -3210,7 +3210,7 @@ components:
           description: The names of the active TapeAlert flags.
         power_on_hours: { type: integer }
         loads: { type: integer, description: How often a tape was loaded. }
-        last_cleaned_at: { type: [string, "null"], format: date-time, description: null if it is not known. }
+        last_cleaned_at: { type: [string, "null"], format: date-time, description: When tapeshelf noticed the last cleaning. Null if it is not known. }
     LoadedTape:
       type: object
       required: [tape, blank, write_protected, ltfs, foreign]

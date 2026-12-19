@@ -285,7 +285,7 @@ The page "Insert a tape" of a job (`/jobs/{id}/insert-tape`) is for somebody who
 
 ### Problems
 
-The page "Problems" (`/problems`) has what waits for a decision and is more than a tape to insert: jobs that have stopped, jobs that wait for a folder, a cleaning or an answer, and folders that the last scan could not judge. A job that has failed is over, so it is in the history and not here.
+The page "Problems" (`/problems`) has what waits for a decision and is more than a tape to insert: jobs that have stopped, jobs that wait for a folder, a cleaning or an answer, drives that ask for cleaning, and folders that the last scan could not judge. A job that has failed is over, so it is in the history and not here.
 
 - Each card says what has happened, what is safe, and what to do. The questions about emptied folders are worded as questions; see "An emptied folder" below.
 - The page Jobs says how many there are, with a link. The number in the sidebar stays the number of jobs.
@@ -410,7 +410,7 @@ All environment variables:
 | `TAPESHELF_LISTEN` | `:8420` | address of the web server |
 | `TAPESHELF_BASE_URL` | none | address under which you open tapeshelf, for the QR codes on labels, e.g. `https://tapes.example.org`; see "Labels" |
 | `TAPESHELF_HOSTS` | none | names under which tapeshelf is opened without sign-in, separated by commas, e.g. `nas.example.org`. IP addresses, names without a dot and private endings such as `.lan` and `.local` always work |
-| `TAPESHELF_DRIVE_DEVICE` | none | the tape drive, as a SCSI generic device such as `/dev/sg1`. Without it there is no drive. Not used together with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. Until the runs with a real drive are done, use it only with tapes that may be lost |
+| `TAPESHELF_DRIVE_DEVICE` | none | `auto` for every tape drive of the computer, see "Tape drives" below, or one drive, as a SCSI generic device such as `/dev/sg1` or a link to it. Without it, no real drive is touched. Not used together with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. Until the runs with a real drive are done, use it only with tapes that may be lost |
 | `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
 | `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |
 | `TAPESHELF_DEMO` | `false` | serves sample data in place of everything that is real; see "Demo mode" |
@@ -441,6 +441,19 @@ If something in between holds the updates back, the page says after a minute tha
 
 When the sign-in at the proxy has expired, the page says the same, keeps its content, and continues after the next sign-in in any tab. The proxy itself may let an open stream go on after the sign-in has expired; tapeshelf cannot see that.
 
+### Tape drives
+
+With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks every five seconds which tape drives there are.
+
+- The kernel says in `/sys` which device is a tape drive, of which generation and with which serial number. tapeshelf never opens another device, such as a disk or the robot of a tape library, and no drive older than LTO-5 or newer than LTO-9. The first command to a drive is INQUIRY, which changes nothing.
+- A drive is its serial number. It keeps its role and its history when it gets another device name, also when two drives swap their names. While a job uses a drive, it keeps the device that it began with; if the drive is gone, the job notices that itself.
+- The first drive of an instance gets all jobs. One that appears later is new and gets none until somebody accepts it.
+- A drive without a serial number is not used. Of two with the same number, only one is: the one that is known already, or else the first.
+- A drive that nobody uses is asked every 10 seconds whether a tape is in it. Every 5 minutes, and after each job, each new tape and each cleaning, tapeshelf also reads the power-on hours, the number of loads and the TapeAlert flags. Nothing is asked while a job uses the drive.
+- A drive that asks for cleaning is on the page "Problems" until it does not ask any more. The date of the last cleaning is the time when tapeshelf noticed that a cleaning was over and the drive had counted it. A cleaning from before tapeshelf knew the drive has no date.
+
+What keeps tapeshelf from using a drive is in the log once, with what to do, and not again until it changes.
+
 Docker device access without a restart for new drives:
 
 ```yaml
@@ -452,6 +465,11 @@ device_cgroup_rules:
 ```
 
 `/dev` is a volume on purpose. Under `devices:` it would give the container access to every disk of the host, and only to devices that exist when it starts. `compose.yml` is the complete example.
+
+- The second rule is for all SCSI generic devices, and disks have one, too. Docker cannot tell them apart, so it is tapeshelf that leaves them alone.
+- With one line such as `/dev/sg1:/dev/sg1` under `devices:`, the container has this one device. A drive that gets another name is lost until the container starts again, and Docker does not start it while the device is missing.
+- The host needs the kernel module `sg` (`modprobe sg`). The container sees `/sys` of the host without a setting.
+- If the host itself does not notice a drive that was switched on later, let it look: `echo "- - -" > /sys/class/scsi_host/host0/scan`, with the number of the controller.
 
 ## Demo mode
 

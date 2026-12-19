@@ -82,6 +82,7 @@ type Drive struct {
 	Loads        int64
 	TapeAlerts   string
 	AddedAt      int64
+	CleanedAt    *int64
 }
 
 type Exclusion struct {

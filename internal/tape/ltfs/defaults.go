@@ -42,11 +42,37 @@ const (
 	loadLimit = 15 * time.Minute
 	loadGrace = 15 * time.Second
 
+	// pollEvery is how often the registry asks a drive that nobody uses whether a tape
+	// is in it: one TEST UNIT READY. Nobody has measured whether that keeps a drive
+	// from saving power, so it is seldom. A drive needs longer than that to thread a
+	// tape, and after a job and after an eject the registry asks at once
+	// (tapeshelf-7yd.6).
+	pollEvery = 10 * time.Second
+
 	// refreshEvery is how often Status reads the counters, the TapeAlert flags and
-	// the chip of the cartridge. In between it only asks whether the drive is ready
-	// (tapeshelf-ebk.5, tapeshelf-7yd.2).
-	refreshEvery = time.Minute
+	// the chip of the cartridge. In between it only asks whether the drive is ready.
+	// Little changes while nobody uses the drive, and after a job, a new tape and a
+	// cleaning they are read at once (tapeshelf-ebk.5).
+	refreshEvery = 5 * time.Minute
+
+	// probeEvery is how long Discover leaves a device alone that did not let itself be
+	// opened or identified. A drive that hangs needs two minutes for that.
+	probeEvery = time.Minute
 )
+
+// More assumptions about the kernel and the drives, which the first run has to check
+// (tapeshelf-7yd.6). devices.go and discover.go rely on them:
+//
+//   - The file vpd_pg80 in sysfs has the serial number of a tape drive, so that nothing
+//     is opened to find it. Without the file, INQUIRY asks for it.
+//   - A drive on SAS that is switched off disappears from sysfs, and comes back there when
+//     it is switched on, perhaps under another name. One that stays in sysfs is noticed
+//     because it does not answer.
+//   - The counter of cleanings in log page 14h grows by the time the cleaning cartridge
+//     has left the drive, and only if it has cleaned.
+//   - While a drive cleans itself, it answers with sense 30h/03h, or a chip of the kind
+//     "cleaning" is in it.
+//   - Page 12h has the flags Clean Now and Clean Periodic, and reading it changes nothing.
 
 // No command is sent through /dev/sg* while a volume is mounted: LTFS opens the device
 // for itself alone, and a command of ours could collect an error that is meant for

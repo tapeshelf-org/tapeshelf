@@ -187,7 +187,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/slug` | makes the ids of collections and places from their names |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
-| `internal/tape/ltfs` | the real tape drive: `Device` runs the LTFS programs, `Drive` and the mounted volume implement the contract of `internal/tape` with them and with `scsi`, `OneDrive` finds the drive. Its package comment says what can change a tape; `defaults.go` has every value that only a measurement can settle |
+| `internal/tape/ltfs` | the real tape drive: `Device` runs the LTFS programs, `Drive` and the mounted volume implement the contract of `internal/tape` with them and with `scsi`, `Discover` finds the drives in sysfs by their serial numbers. Its package comment says what can change a tape; `defaults.go` has every value that only a measurement can settle |
 | `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
 | `internal/web` | the routes of the user interface: `routes.go` with what all pages share, `screens_<area>.go` with the pages of each area; `server.go` with start and graceful shutdown |
 | `internal/web/demo` | `TAPESHELF_DEMO=1`: the same pages with sample data, one user interface for each scenario |
@@ -301,6 +301,7 @@ Rules for `internal/tape/ltfs`:
 - A tape is blank only if the drive reports the end of the data at the beginning of every partition. Any doubt is `ContentUnknown`.
 - Change files on the tape only through the `tree`, which holds the root folder open. After an unmount, a path below the mountpoint is a directory on the disk of the NAS.
 - A call that LTFS has to answer can hang. Make it through `do` or `change`.
+- Nothing opens a device file that sysfs does not call a tape drive at that moment: the disks of the NAS have `/dev/sg*`, too. Open it only through `finder.open` and the function of `finder.opener`.
 
 ### Get a drive
 
@@ -316,14 +317,14 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 ```
 
 - `Use` does not wait for another user. It fails with `fault.DriveBusy`, or with `tape.ErrDriveGone` when the drive is not connected; the function was not called then. Do not call it inside `WriteTx`.
-- The registry asks every drive for its state every two seconds, but never during `Use`: a question to the drive could disturb LTFS. What `drive` does and learns in the function shows up in the registry.
+- The registry asks every drive for its state, a simulated one every two seconds and a real one every ten, but never during `Use`: a question to the drive could disturb LTFS. What `drive` does and learns in the function shows up in the registry.
 - The job engine calls `Use` for every job. A kind of job gets the drive from `run.Drive()` and never calls `Use` itself.
 - Code that waits for a person, for example for another tape, must return from the function first. Otherwise nobody can eject the tape. `registry.Status(serial)` has the last answer of the drive without asking it; look there every few seconds, because events can be lost.
 - `List` and `Get` return a `drives.Drive` with the state and the loaded tape in the words of the API. A busy drive is not a lost one: check for `drives.StateGone`. `Loaded.Tape` is looked up in the tape registry at every call, so it is right also after a job has made a tape of a blank one.
 - The first drive of an instance gets the role `all`. One that is connected later has the state `new` and no role until the user accepts it, so it must not get jobs by itself.
 - There may be no drive at all. That is a normal state.
 
-`TAPESHELF_DRIVE_DEVICE=/dev/sg1` connects a real drive, except with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. `TAPESHELF_DEV=1` connects one simulated LTO-5 drive, 60 times as fast as a real one. `/dev/drive` creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
+`TAPESHELF_DRIVE_DEVICE=auto` connects all real drives, and `/dev/sg1` only that one, except with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. `TAPESHELF_DEV=1` connects one simulated LTO-5 drive, 60 times as fast as a real one. `/dev/drive` creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
 
 ### Write files to a tape
 

@@ -47,6 +47,7 @@ type driveFile struct {
 	Ejected   bool
 	Loads     int
 	PoweredOn time.Duration
+	CleanedAt time.Time
 }
 
 // connection tells waiting operations that the drive or the tape is gone.
@@ -220,6 +221,7 @@ func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
 		Alerts:       slices.Sorted(maps.Keys(d.alerts)),
 		PowerOnHours: int((d.saved.PoweredOn + time.Since(d.onSince)).Hours()),
 		Loads:        d.saved.Loads,
+		CleanedAt:    d.saved.CleanedAt,
 	}
 	if st.State == tape.StateLoaded {
 		m := d.tape.meta
@@ -479,6 +481,7 @@ func (d *Drive) settle() error {
 		d.tape.meta.CleaningsLeft--
 		delete(d.alerts, tape.AlertCleanNow)
 		delete(d.alerts, tape.AlertCleanPeriodic)
+		d.saved.CleanedAt = d.readyAt
 	} else {
 		d.raise(tape.AlertCleaningExpired)
 	}

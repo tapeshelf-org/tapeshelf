@@ -269,7 +269,7 @@ type Drive struct {
     Job *int               // that uses the drive now; not one that only waits for a tape
     TapeAlerts []string    // the names in the SCSI standard, e.g. "Clean Now"
     PowerOnHours, Loads int
-    LastCleanedAt *time.Time // null if it is not known
+    LastCleanedAt *time.Time // when tapeshelf noticed the last cleaning; null if it is not known
 }
 type Mount struct {
     Path, Filesystem, Source, SourcePath, Subvolume string

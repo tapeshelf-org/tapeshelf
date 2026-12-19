@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -117,6 +118,9 @@ type Status struct {
 	Alerts       []Alert
 	PowerOnHours int
 	Loads        int
+	// CleanedAt is when a cleaning cartridge last did its work while this Drive was
+	// watched, or zero. A cartridge that is used up has not cleaned anything.
+	CleanedAt time.Time
 }
 
 // NeedsCleaning reports whether the drive asks for a cleaning cartridge.

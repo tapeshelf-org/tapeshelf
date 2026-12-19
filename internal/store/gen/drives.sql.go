@@ -12,7 +12,7 @@ import (
 const addDrive = `-- name: AddDrive :one
 INSERT INTO drives (serial, vendor, model, firmware, device, generation, simulated, role, added_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING serial, vendor, model, firmware, device, generation, simulated, role, version, power_on_hours, loads, tape_alerts, added_at
+RETURNING serial, vendor, model, firmware, device, generation, simulated, role, version, power_on_hours, loads, tape_alerts, added_at, cleaned_at
 `
 
 type AddDriveParams struct {
@@ -54,12 +54,13 @@ func (q *Queries) AddDrive(ctx context.Context, arg AddDriveParams) (Drive, erro
 		&i.Loads,
 		&i.TapeAlerts,
 		&i.AddedAt,
+		&i.CleanedAt,
 	)
 	return i, err
 }
 
 const listDrives = `-- name: ListDrives :many
-SELECT serial, vendor, model, firmware, device, generation, simulated, role, version, power_on_hours, loads, tape_alerts, added_at FROM drives ORDER BY added_at, serial
+SELECT serial, vendor, model, firmware, device, generation, simulated, role, version, power_on_hours, loads, tape_alerts, added_at, cleaned_at FROM drives ORDER BY added_at, serial
 `
 
 func (q *Queries) ListDrives(ctx context.Context) ([]Drive, error) {
@@ -85,6 +86,7 @@ func (q *Queries) ListDrives(ctx context.Context) ([]Drive, error) {
 			&i.Loads,
 			&i.TapeAlerts,
 			&i.AddedAt,
+			&i.CleanedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -101,7 +103,7 @@ func (q *Queries) ListDrives(ctx context.Context) ([]Drive, error) {
 
 const updateDriveFacts = `-- name: UpdateDriveFacts :exec
 UPDATE drives SET vendor = ?, model = ?, firmware = ?, device = ?, generation = ?,
-    power_on_hours = ?, loads = ?, tape_alerts = ?
+    power_on_hours = ?, loads = ?, tape_alerts = ?, cleaned_at = ?
 WHERE serial = ?
 `
 
@@ -114,6 +116,7 @@ type UpdateDriveFactsParams struct {
 	PowerOnHours int64
 	Loads        int64
 	TapeAlerts   string
+	CleanedAt    *int64
 	Serial       string
 }
 
@@ -128,6 +131,7 @@ func (q *Queries) UpdateDriveFacts(ctx context.Context, arg UpdateDriveFactsPara
 		arg.PowerOnHours,
 		arg.Loads,
 		arg.TapeAlerts,
+		arg.CleanedAt,
 		arg.Serial,
 	)
 	return err

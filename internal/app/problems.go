@@ -10,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // Problems is everything that waits for the user and is more than a tape to insert.
@@ -38,6 +39,8 @@ type Problem struct {
 	Volume, Tape               string // "PS5 Vol. 1" and "T001"
 	Drive                      string // serial number
 
+	// Dirty is set for ProblemDriveDirty.
+	Dirty *drives.Drive
 	// Scan is set for ProblemFolder.
 	Scan *scan.Problem
 
@@ -67,6 +70,10 @@ const (
 	ProblemJob ProblemKind = "job"
 	// ProblemFolder is a folder that the last scan could not judge.
 	ProblemFolder ProblemKind = "folder"
+	// ProblemDriveDirty is a drive that asks for a cleaning cartridge. It is over when the
+	// drive does not ask any more. It has no ID and no date, until tapeshelf-89u.9 stores
+	// the problems.
+	ProblemDriveDirty ProblemKind = "drive_dirty"
 )
 
 // Kinds of docs/api.md that nothing reports yet: only the sample data has them, until
@@ -78,8 +85,9 @@ const (
 	ProblemTapeCheck  ProblemKind = "tape_failed_check"
 )
 
-// Problems returns the jobs that have stopped or wait for more than a tape, and after
-// them the folders that the last scan could not judge, with the questions first.
+// Problems returns the jobs that have stopped or wait for more than a tape, then the
+// drives that ask for cleaning, and after them the folders that the last scan could not
+// judge, with the questions first.
 func (a *App) Problems(ctx context.Context) (Problems, error) {
 	var p Problems
 	page, err := a.jobs.List(ctx, []job.State{job.Waiting, job.Stopped}, paging.Request{Limit: paging.MaxLimit})
@@ -96,6 +104,7 @@ func (a *App) Problems(ctx context.Context) (Problems, error) {
 		}
 		p.All = append(p.All, one)
 	}
+	p.All = append(p.All, a.dirtyDrives()...)
 	if a.scanner == nil { // as in a test without a storage folder
 		return p, nil
 	}
@@ -128,6 +137,21 @@ func (a *App) Problems(ctx context.Context) (Problems, error) {
 	}
 	p.All = slices.Concat(p.All, questions, others)
 	return p, nil
+}
+
+// dirtyDrives returns a problem for each drive that asks for cleaning, also while a job
+// uses it. Nobody has to look after one that is switched off or not accepted yet.
+func (a *App) dirtyDrives() []Problem {
+	if a.drives == nil { // as in a test without drives
+		return nil
+	}
+	var all []Problem
+	for _, d := range a.drives.List() {
+		if d.WantsCleaning() && d.State != drives.StateGone && d.State != drives.StateNew {
+			all = append(all, Problem{Kind: ProblemDriveDirty, Drive: d.Serial, Dirty: &d})
+		}
+	}
+	return all
 }
 
 // collectionAt returns the collection to which a folder belongs, or nil.

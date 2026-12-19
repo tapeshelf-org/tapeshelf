@@ -37,7 +37,6 @@ type LoadedTape struct {
 	Foreign        bool   `json:"foreign"`
 }
 
-// toDrive leaves LastCleanedAt empty, because nothing records a cleaning yet.
 func toDrive(d drives.Drive) Drive {
 	result := Drive{
 		ID: d.Serial, Vendor: d.Vendor, Model: d.Model, Generation: generation(d.Generation), Device: d.Device, Firmware: d.Firmware,
@@ -50,6 +49,9 @@ func toDrive(d drives.Drive) Drive {
 	}
 	if d.Job != 0 {
 		result.Job = &d.Job
+	}
+	if !d.CleanedAt.IsZero() {
+		result.LastCleanedAt = new(d.CleanedAt.UTC())
 	}
 	return result
 }

@@ -76,6 +76,19 @@ func absolutePath(s string) (string, error) {
 	return filepath.Clean(s), nil
 }
 
+// AnyDrive is the value of Config.DriveDevice for every tape drive of the computer.
+const AnyDrive = "auto"
+
+func driveDevice(s string) (string, error) {
+	if s == AnyDrive {
+		return s, nil
+	}
+	if path, err := absolutePath(s); err == nil {
+		return path, nil
+	}
+	return "", errors.New("must be auto or the path of a device, such as /dev/sg1")
+}
+
 func addressOrNetwork(s string) (string, error) {
 	if _, err := netip.ParseAddr(s); err == nil {
 		return s, nil

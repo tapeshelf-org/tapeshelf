@@ -496,8 +496,72 @@ func TestCleaning(t *testing.T) {
 		settle(time.Minute)
 		r.wantState("HU1", StateBusy)
 		wantError(t, "Eject", r.Eject(t.Context(), "HU1"), tape.ErrBusy)
+		if got := r.get("HU1"); !got.WantsCleaning() || !got.CleanedAt.IsZero() {
+			t.Errorf("during the cleaning: %+v", got)
+		}
 		settle(5 * time.Minute)
-		r.wantState("HU1", StateIdle)
+		got := r.wantState("HU1", StateIdle)
+		if got.WantsCleaning() || time.Since(got.CleanedAt) > 5*time.Minute {
+			t.Errorf("after the cleaning: %+v", got)
+		}
+		r.forget()
+		settle(30 * time.Minute)
+		r.wantEvents("nothing new")
+
+		// The date is in the catalog, and a drive that has forgotten it changes nothing.
+		r.stop()
+		r.open(r.source)
+		if again := r.get("HU1"); !again.CleanedAt.Equal(got.CleanedAt) {
+			t.Errorf("after a restart, the date is %v, want %v", again.CleanedAt, got.CleanedAt)
+		}
+		forgetful := deviceOf(d)
+		forgetful.status = func(ctx context.Context) (tape.Status, error) {
+			st, err := d.Status(ctx)
+			st.CleanedAt = time.Time{}
+			return st, err
+		}
+		r.connect(forgetful)
+		r.run()
+		if again := r.wantState("HU1", StateIdle); forgetful.asked.Load() == 0 || !again.CleanedAt.Equal(got.CleanedAt) {
+			t.Errorf("the date is %v, want %v", again.CleanedAt, got.CleanedAt)
+		}
+	})
+}
+
+// A cleaning cartridge that a job was waiting for is noticed, too.
+func TestCleaningDuringAJob(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		d := r.withDrive()
+		r.insert(d, fake.TapeOptions{Cleaning: true})
+		wantError(t, "Use", r.Use(t.Context(), "HU1", 1, func(d tape.Drive) error { return d.Load(t.Context()) }), tape.ErrNoTape)
+		if r.get("HU1").CleanedAt.IsZero() {
+			t.Error("nobody has noticed the cleaning")
+		}
+	})
+}
+
+// calmDevice is a drive that is not asked often.
+type calmDevice struct{ *device }
+
+func (calmDevice) PollEvery() time.Duration { return time.Minute }
+
+func TestCalmDrive(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		d := deviceOf(r.addDrive("HU1"))
+		r.connect(calmDevice{d})
+		r.run()
+		d.asked.Store(0)
+		settle(time.Hour)
+		if n := d.asked.Load(); n != 60 {
+			t.Errorf("asked %d times in an hour, want 60", n)
+		}
+		// But at once when a job gives it back.
+		d.asked.Store(0)
+		must(t, r.Use(t.Context(), "HU1", 1, func(tape.Drive) error { return nil }))
+		settle(0)
+		if n := d.asked.Load(); n != 1 {
+			t.Errorf("asked %d times after a job, want once", n)
+		}
 	})
 }
 

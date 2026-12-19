@@ -78,7 +78,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.Add(queueID, access.Read, h.queue, events.QueueChanged{}, events.JobUpdated{})
 	live.Add(doneID, access.Read, h.done, events.JobUpdated{})
 	live.Add(drivesID, access.Read, h.drives, events.DriveUpdated{}, events.JobUpdated{})
-	live.Add(problemNoteID, access.Read, h.problemNote, events.JobUpdated{}, events.ScanDone{}, events.ProblemOpened{}, events.ProblemResolved{})
+	live.Add(problemNoteID, access.Read, h.problemNote, events.JobUpdated{}, events.DriveUpdated{}, events.ScanDone{}, events.ProblemOpened{}, events.ProblemResolved{})
 
 	// A tape can arrive from a trip while somebody looks at the page.
 	live.AddFor(insertID, access.Read, h.request,
@@ -86,7 +86,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.AddFor(insertSideID, access.Read, h.side, events.JobUpdated{}, events.DriveUpdated{})
 	// ScanProgress says that a scan has begun, which takes its questions away.
 	live.Add(problemsID, access.Read, h.problems,
-		events.JobUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.CollectionUpdated{}, events.ProblemOpened{}, events.ProblemResolved{})
+		events.JobUpdated{}, events.DriveUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.CollectionUpdated{}, events.ProblemOpened{}, events.ProblemResolved{})
 	return h
 }
 

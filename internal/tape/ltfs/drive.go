@@ -88,6 +88,8 @@ type Drive struct {
 	volume *mountedVolume // the mounted one, or nil
 	last   tape.Status
 	gone   error // why the last look found no drive, or nil
+	// retired is true when the device belongs to nobody or to another Drive by now.
+	retired bool
 }
 
 var _ tape.Drive = (*Drive)(nil)
@@ -135,12 +137,14 @@ func newDrive(c DriveConfig, backend string) (*Drive, error) {
 	if err != nil {
 		return nil, err
 	}
-	return assemble(c, d, func(writable bool) (*scsi.Device, error) {
-		if writable {
-			return scsi.OpenWritable(c.Info.Device)
-		}
-		return scsi.Open(c.Info.Device)
-	}), nil
+	return assemble(c, d, func(writable bool) (*scsi.Device, error) { return openDevice(c.Info.Device, writable) }), nil
+}
+
+func openDevice(path string, writable bool) (*scsi.Device, error) {
+	if writable {
+		return scsi.OpenWritable(path)
+	}
+	return scsi.Open(path)
 }
 
 func assemble(c DriveConfig, p programs, open func(bool) (*scsi.Device, error)) *Drive {
@@ -151,6 +155,37 @@ func assemble(c DriveConfig, p programs, open func(bool) (*scsi.Device, error)) 
 }
 
 func (d *Drive) Info() tape.DriveInfo { return d.info }
+
+// PollEvery implements drives.Calm.
+func (d *Drive) PollEvery() time.Duration { return pollEvery }
+
+// errRetired is for a Drive that Discover has replaced.
+var errRetired = fmt.Errorf("the drive is not attached under this name any more: %w", tape.ErrDriveGone)
+
+// retire ends the Drive, so that another one can have its device. It does nothing and
+// returns false while somebody uses the drive or looks at it.
+func (d *Drive) retire() bool {
+	select {
+	case <-d.hands:
+		defer d.release()
+	default:
+		return false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.user != "" || d.volume != nil {
+		return false
+	}
+	d.retired = true
+	return true
+}
+
+// isGone reports whether the last look found no drive and nothing uses it now.
+func (d *Drive) isGone() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.gone != nil && d.user == "" && d.volume == nil
+}
 
 // Status implements tape.Drive. It opens the device only while no operation runs and no
 // volume is mounted.
@@ -191,6 +226,9 @@ func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
 func (d *Drive) remembered() (tape.Status, error, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.retired {
+		return tape.Status{}, errRetired, true
+	}
 	if d.user == "" && d.volume == nil {
 		return tape.Status{}, nil, false
 	}
@@ -227,6 +265,10 @@ func (d *Drive) begin(ctx context.Context, what string) (end func(), err error) 
 		return nil, err
 	}
 	d.mu.Lock()
+	if d.retired {
+		d.mu.Unlock()
+		return nil, errRetired
+	}
 	busy := d.user
 	if d.volume != nil {
 		busy = "a mounted volume"
@@ -337,7 +379,7 @@ func news(err error) bool {
 func (d *Drive) status(state tape.State) tape.Status {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return tape.Status{State: state, Alerts: d.last.Alerts, PowerOnHours: d.last.PowerOnHours, Loads: d.last.Loads}
+	return tape.Status{State: state, Alerts: d.last.Alerts, PowerOnHours: d.last.PowerOnHours, Loads: d.last.Loads, CleanedAt: d.last.CleanedAt}
 }
 
 func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, error) {
@@ -348,8 +390,6 @@ func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, err
 	if state != tape.StateLoaded {
 		d.known = nil
 	}
-	cleaned := d.cleaning && state != tape.StateCleaning
-	d.cleaning = state == tape.StateCleaning
 	inserted := state == tape.StateLoaded && d.known == nil
 	if inserted {
 		id, err := identify(ctx, dev, d.info.Generation, d.log)
@@ -357,17 +397,21 @@ func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, err
 			return tape.Status{}, err
 		}
 		if id.kind == scsi.KindCleaning {
+			d.cleaning = true
 			return d.status(tape.StateCleaning), nil
 		}
 		d.log.Info("a tape is in the drive", "cartridge", id.Cartridge, "generation", id.Generation, "content", id.Content,
 			"volume", id.Volume.Name, "barcode", id.Volume.Barcode, "write_protected", id.WriteProtected)
 		d.known = &id
 	}
-	if inserted || cleaned || time.Since(d.refreshed) >= refreshEvery {
-		if err := d.refresh(dev, inserted, cleaned); err != nil {
+	// While the drive ejects the cartridge, it is neither cleaning nor done.
+	stopped := d.cleaning && state != tape.StateCleaning && state != tape.StateMoving
+	if inserted || stopped || time.Since(d.refreshed) >= refreshEvery {
+		if err := d.refresh(dev, inserted, stopped); err != nil {
 			return tape.Status{}, err
 		}
 	}
+	d.cleaning = state == tape.StateCleaning || d.cleaning && !stopped
 	st := d.status(state)
 	if state == tape.StateLoaded {
 		st.Tape = new(d.known.Tape)
@@ -398,26 +442,33 @@ func readiness(dev *scsi.Device) (tape.State, error) {
 // refresh reads what can change without a new tape: the counters, the TapeAlert flags
 // and the chip, which tells whether this is still the tape that was identified. None of
 // them is needed to use the tape, so a drive that does not have them is accepted.
-func (d *Drive) refresh(dev *scsi.Device, inserted, cleaned bool) error {
+// stopped means that a cleaning cartridge was at work until now.
+func (d *Drive) refresh(dev *scsi.Device, inserted, stopped bool) error {
 	d.refreshed = time.Now()
 	st := d.status(tape.StateMoving)
 
+	// The counter of the drive decides whether the cartridge has cleaned it. It also
+	// tells about a cleaning that nobody has watched.
+	counts, more := false, false
 	if statistics, err := dev.Statistics(); err == nil {
 		st.PowerOnHours, st.Loads = int(statistics.PowerOnHours.N), int(statistics.Loads.N)
-		cleaned = cleaned || d.cleanings.Known && statistics.Cleanings.N > d.cleanings.N
+		counts = d.cleanings.Known && statistics.Cleanings.Known
+		more = counts && statistics.Cleanings.N > d.cleanings.N
 		d.cleanings = statistics.Cleanings
 	} else if err := d.optional("the counters", err); err != nil {
 		return err
 	}
+	cleaned := stopped || more
 
-	if flags, err := dev.TapeAlerts(); err == nil {
+	flags, err := dev.TapeAlerts()
+	if err == nil {
 		// A flag can go out in the drive before anybody has seen it. So each one stays
 		// until the next tape, and a request for cleaning until the drive was cleaned.
 		alerts := slices.DeleteFunc(slices.Clone(st.Alerts), func(a tape.Alert) bool {
 			if a == tape.AlertCleanNow || a == tape.AlertCleanPeriodic {
 				return cleaned
 			}
-			return inserted
+			return inserted || stopped // also the flags of the cleaning cartridge before
 		})
 		for _, flag := range flags {
 			alerts = append(alerts, tape.Alert(flag))
@@ -426,6 +477,12 @@ func (d *Drive) refresh(dev *scsi.Device, inserted, cleaned bool) error {
 		st.Alerts = slices.Compact(alerts)
 	} else if err := d.optional("the TapeAlert flags", err); err != nil {
 		return err
+	}
+	if more || stopped && !counts && !slices.ContainsFunc(flags, cleanedNothing) {
+		st.CleanedAt = time.Now()
+		d.log.Info("the drive was cleaned")
+	} else if stopped {
+		d.log.Warn("a cleaning cartridge has left the drive, which does not count that as a cleaning", "flags", flags)
 	}
 
 	if !inserted && d.known != nil {
@@ -441,6 +498,13 @@ func (d *Drive) refresh(dev *scsi.Device, inserted, cleaned bool) error {
 	}
 	d.note(st, nil)
 	return nil
+}
+
+// cleanedNothing reports whether a flag says that the cleaning cartridge is used up or of
+// the wrong kind.
+func cleanedNothing(flag scsi.TapeAlert) bool {
+	const invalidCleaningCartridge = 23
+	return tape.Alert(flag) == tape.AlertCleaningExpired || flag == invalidCleaningCartridge
 }
 
 // optional returns nil for the failure of a command that a drive may not have.

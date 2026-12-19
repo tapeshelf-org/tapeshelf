@@ -26,8 +26,8 @@ services:
       - apparmor:unconfined   # Docker's AppArmor profile forbids every mount
 
     # /dev is a volume, not a device, so that a new drive appears without a
-    # restart. The rules let the container open tape drives and nothing else in
-    # /dev, such as the disks.
+    # restart. The rules let the container open tape drives and SCSI generic
+    # devices only. Disks have one of those, too; tapeshelf does not open it.
     devices:
       - /dev/fuse
     device_cgroup_rules:
@@ -50,7 +50,7 @@ services:
     # docs/product.md, "Notifications", explains them.
     environment:
       TZ: Europe/Warsaw   # for quiet hours and the nightly backup
-      # TAPESHELF_DRIVE_DEVICE: /dev/sg1   # the tape drive; see docs/product.md first
+      # TAPESHELF_DRIVE_DEVICE: auto   # find the tape drives; see docs/product.md first
       # TAPESHELF_TRUSTED_PROXY: 172.20.0.0/16
       # TAPESHELF_USER_HEADER: Remote-User
       # TAPESHELF_PROXY_ONLY: "true"

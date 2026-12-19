@@ -242,6 +242,10 @@ func TestCleaning(t *testing.T) {
 		if st := status(t, d); st.State != tape.StateNoTape || st.NeedsCleaning() {
 			t.Errorf("status = %+v, want no tape and a clean drive", st)
 		}
+		cleaned := status(t, d).CleanedAt
+		if since := time.Since(cleaned); since < 0 || since > time.Minute {
+			t.Errorf("the date of the cleaning is %v", cleaned)
+		}
 		// Load does not start another cleaning.
 		wantError(t, "Load", d.Load(t.Context()), tape.ErrNoTape)
 
@@ -252,6 +256,9 @@ func TestCleaning(t *testing.T) {
 		wantError(t, "Load", d.Load(t.Context()), tape.ErrNoTape)
 		if got := fmt.Sprint(status(t, d).Alerts); got != "[21 22]" {
 			t.Errorf("alerts = %v, want 21 and 22", got)
+		}
+		if got := status(t, d).CleanedAt; !got.Equal(cleaned) {
+			t.Errorf("a used up cartridge has changed the date to %v", got)
 		}
 	})
 }

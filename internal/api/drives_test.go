@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,6 +104,14 @@ func TestEjectWhenTheServerStops(t *testing.T) {
 		}
 		time.Sleep(time.Second)
 	})
+}
+
+func TestDateOfTheCleaning(t *testing.T) {
+	at := time.Date(2026, 11, 7, 21, 30, 0, 0, time.FixedZone("", 3600))
+	got, err := json.Marshal(toDrive(drives.Drive{CleanedAt: at}))
+	if want := `"last_cleaned_at":"2026-11-07T20:30:00Z"`; err != nil || !strings.Contains(string(got), want) {
+		t.Errorf("%s, %v, want %s", got, err, want)
+	}
 }
 
 func TestNewDriveHasNoRole(t *testing.T) {

@@ -74,6 +74,10 @@ func parseInquiry(b []byte) (Identity, error) {
 	return id, nil
 }
 
+// ParseSerial returns the serial number in the page 80h that Inquiry reads. Linux reads
+// it too when it finds a device, and shows it in sysfs as the file vpd_pg80.
+func ParseSerial(page []byte) (string, error) { return parseSerial(page) }
+
 func parseSerial(b []byte) (string, error) {
 	if len(b) < 4 {
 		return "", malformed("INQUIRY", "serial number page of %d bytes", len(b))

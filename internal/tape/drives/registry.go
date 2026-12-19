@@ -291,6 +291,9 @@ func (f *facts) view() (Drive, bool) {
 	if f.row.Role != nil {
 		v.Role = Role(*f.row.Role)
 	}
+	if f.row.CleanedAt != nil {
+		v.CleanedAt = time.Unix(*f.row.CleanedAt, 0)
+	}
 	if f.user != nil {
 		v.Job = f.user.job
 	}
@@ -352,7 +355,7 @@ func (r *Registry) save(row gen.Drive) error {
 	return r.store.WriteTx(ctx, func(q *gen.Queries) error {
 		return q.UpdateDriveFacts(ctx, gen.UpdateDriveFactsParams{
 			Vendor: row.Vendor, Model: row.Model, Firmware: row.Firmware, Device: row.Device, Generation: row.Generation,
-			PowerOnHours: row.PowerOnHours, Loads: row.Loads, TapeAlerts: row.TapeAlerts, Serial: row.Serial,
+			PowerOnHours: row.PowerOnHours, Loads: row.Loads, TapeAlerts: row.TapeAlerts, CleanedAt: row.CleanedAt, Serial: row.Serial,
 		})
 	})
 }
@@ -459,19 +462,36 @@ func (r *Registry) add(device tape.Drive, accepted bool) error {
 	return nil
 }
 
-// watch asks a drive for its state every few seconds.
+// watch asks a drive for its state from time to time.
 func (r *Registry) watch(ctx context.Context, d *drive) {
-	tick := time.NewTicker(pollEvery)
-	defer tick.Stop()
 	for {
 		r.poll(ctx, d)
+		next := time.NewTimer(r.pause(d))
 		select {
 		case <-ctx.Done():
+			next.Stop()
 			return
-		case <-tick.C:
+		case <-next.C:
 		case <-d.wake:
+			next.Stop()
 		}
 	}
+}
+
+// Calm is a drive that must be asked less often than every two seconds.
+type Calm interface {
+	// PollEvery is how long the registry waits between two calls of Status.
+	PollEvery() time.Duration
+}
+
+// pause is the time until the next question to a drive.
+func (r *Registry) pause(d *drive) time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c, ok := d.device.(Calm); ok {
+		return c.PollEvery()
+	}
+	return pollEvery
 }
 
 // poke makes watch ask at once.
@@ -539,6 +559,10 @@ func (r *Registry) note(d *drive, device tape.Drive, status tape.Status, err err
 			}
 			f.contact, f.status, f.loaded = answered, status, describe(status.Tape)
 			f.row.PowerOnHours, f.row.Loads, f.row.TapeAlerts = int64(status.PowerOnHours), int64(status.Loads), string(alerts)
+			// A drive forgets its own date when it is connected again.
+			if at := status.CleanedAt; !at.IsZero() && (f.row.CleanedAt == nil || *f.row.CleanedAt < at.Unix()) {
+				f.row.CleanedAt = new(at.Unix())
+			}
 		}
 		return nil
 	})

@@ -221,6 +221,7 @@ const (
 	ProblemMissing       = "A folder is gone, and not everything from it is on tape"
 	ProblemFolder        = "A folder could not be scanned"
 	ProblemFolderChanged = "A folder has changed during the scan"
+	ProblemDirty         = "The drive asks for cleaning"
 )
 
 func ProblemWriteError(tape string) string { return "Write error on " + tape }
@@ -280,6 +281,13 @@ func problemSplit(begin, onTape, missing string) string {
 }
 
 func ProblemAmount(files, bytes string) string { return files + ", " + bytes }
+
+// What to do with a drive that asks for cleaning.
+const (
+	ProblemDirtyText = "When no job is using the drive, eject the tape and insert an LTO Universal cleaning cartridge. " +
+		"The drive cleans itself in a few minutes and ejects the cartridge, and then this is over."
+	ProblemDirtyExpired = "The last cleaning cartridge was used up and has not cleaned the drive. Take another one."
+)
 
 const ProblemFilesStay = "The files that tapeshelf knows in this folder stay in the catalog as they are."
 

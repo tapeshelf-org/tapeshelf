@@ -19,7 +19,7 @@ func (c *Config) processFields() []field {
 		text("", "TAPESHELF_DATA_DIR", &c.DataDir, "/data", absolutePath),
 		text("", "TAPESHELF_STORAGE_DIR", &c.StorageDir, "/storage", absolutePath),
 		text("", "TAPESHELF_STAGING_DIR", &c.StagingDir, "/staging", absolutePath),
-		text("", "TAPESHELF_DRIVE_DEVICE", &c.DriveDevice, "", optional(absolutePath)),
+		text("", "TAPESHELF_DRIVE_DEVICE", &c.DriveDevice, "", optional(driveDevice)),
 		toggle("", "TAPESHELF_DEV", &c.Dev, false),
 		toggle("", "TAPESHELF_DEMO", &c.Demo, false),
 		secretFile("TAPESHELF_NTFY_TOKEN_FILE", &c.Secrets.NtfyToken),

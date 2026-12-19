@@ -3,7 +3,9 @@ package jobs
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -11,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -153,6 +156,13 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		vm.addActions(act(copy.ProblemCheckAgain, "check_again"))
 	case app.ProblemFolder:
 		newFolderProblem(&vm, p, at(p.OpenedAt))
+	case app.ProblemDriveDirty:
+		vm.Title = copy.ProblemDirty
+		vm.Meta = strings.TrimSpace(p.Dirty.Vendor+" "+p.Dirty.Model) + " · " + p.Dirty.Serial
+		vm.Text = []string{copy.ProblemDirtyText}
+		if slices.Contains(p.Dirty.Alerts, tape.AlertCleaningExpired) {
+			vm.Text = []string{copy.ProblemDirtyExpired, copy.ProblemDirtyText}
+		}
 	default: // app.ProblemJob
 		newJobProblem(&vm, *p.Job)
 	}
@@ -164,6 +174,8 @@ func problemCardID(p app.Problem) string {
 	switch {
 	case p.Scan != nil:
 		return problemsID + "-" + pathID(p.Scan.Path)
+	case p.Dirty != nil:
+		return problemsID + "-drive-" + p.Dirty.Serial
 	case p.ID != 0:
 		return problemsID + "-" + strconv.FormatInt(p.ID, 10)
 	}

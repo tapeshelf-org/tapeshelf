@@ -75,15 +75,17 @@ templ problem(vm ProblemVM) {
 					<input type="hidden" name="version" value={ vm.Deletion.Version }/>
 				</form>
 			}
-			<div class="row problem-buttons">
-				for _, b := range vm.Buttons {
-					if b.Link.Href != "" {
-						@ui.Btn(b.Link)
-					} else {
-						@ui.ActionBtn(b.Action)
+			if len(vm.Buttons) > 0 {
+				<div class="row problem-buttons">
+					for _, b := range vm.Buttons {
+						if b.Link.Href != "" {
+							@ui.Btn(b.Link)
+						} else {
+							@ui.ActionBtn(b.Action)
+						}
 					}
-				}
-			</div>
+				</div>
+			}
 		}
 	</article>
 }

@@ -28,8 +28,8 @@ type Config struct {
 	StorageDir Setting[string]
 	// StagingDir has room for data on its way to a tape.
 	StagingDir Setting[string]
-	// DriveDevice is the SCSI generic device of the tape drive, or empty. It is not used
-	// with Dev or Demo.
+	// DriveDevice is the SCSI generic device of the tape drive, AnyDrive, or empty,
+	// which means that no real drive is touched. It is not used with Dev or Demo.
 	DriveDevice Setting[string]
 	// Hosts are names, separated by commas, under which an instance without sign-in
 	// may be opened. The package access says why it must know them.

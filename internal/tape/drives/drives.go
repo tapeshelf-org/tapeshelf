@@ -55,7 +55,14 @@ type Drive struct {
 	Alerts       []tape.Alert
 	PowerOnHours int
 	Loads        int
+	// CleanedAt is when a cleaning cartridge last did its work while tapeshelf was
+	// there, or zero.
+	CleanedAt time.Time
 }
+
+// WantsCleaning reports whether the drive has asked for a cleaning cartridge. Unlike
+// StateNeedsCleaning, it is also true while a job uses the drive.
+func (d Drive) WantsCleaning() bool { return tape.Status{Alerts: d.Alerts}.NeedsCleaning() }
 
 // State says whether a drive can be used, in the words of the API. If several
 // are true, the first one in this order counts.
@@ -118,7 +125,8 @@ const (
 	// scanEvery is how often the registry looks for drives that were connected or
 	// disconnected.
 	scanEvery = 5 * time.Second
-	// pollEvery is how often it asks a drive that nobody uses. A person who inserts
-	// a tape waits that long for the application to notice.
+	// pollEvery is how often it asks a drive that nobody uses, unless the drive is a
+	// Calm one, as real drives are. A person who inserts a tape waits that long for
+	// the application to notice.
 	pollEvery = 2 * time.Second
 )

@@ -12,6 +12,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
@@ -47,7 +49,13 @@ func real(t *testing.T) []app.Problem {
 		folder("/storage/movies/2025", scan.Empty, deletion(90, 2)),
 		folder("/storage/movies/2024", scan.Missing, deletion(1, 1)),
 		folder("/storage/movies/2023", scan.Unreachable, nil),
+		dirty(tape.AlertCleanPeriodic),
 	}
+}
+
+func dirty(alerts ...tape.Alert) app.Problem {
+	info := tape.DriveInfo{Serial: "HU10427XJK", Vendor: "HP", Model: "Ultrium 5-SCSI", Generation: 5}
+	return app.Problem{Kind: app.ProblemDriveDirty, Drive: info.Serial, Dirty: &drives.Drive{DriveInfo: info, Alerts: alerts}}
 }
 
 func TestProblemFragments(t *testing.T) {
@@ -93,6 +101,8 @@ func TestProblemCards(t *testing.T) {
 		{real(t)[2], card{"A folder is empty, and not everything from it is on tape", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "Safe on tape: 88 files. Not on tape: 2 files, 10 GB.", "Look again, Show the files /collections/movies/files, I deleted them?"}},
 		{real(t)[3], card{"A folder is gone, and not everything from it is on tape", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "Nothing from it is on tape yet: 1 file, 5.0 GB.", "Look again, Show the files /collections/movies/files, I deleted them?"}},
 		{real(t)[4], card{"A folder can't be reached", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "does not answer. Check the server or the disk from which it comes. The files that tapeshelf knows", "Look again"}},
+		{real(t)[5], card{"The drive asks for cleaning", "HP Ultrium 5-SCSI · HU10427XJK", ui.BoxWarn, "insert an LTO Universal cleaning cartridge", ""}},
+		{dirty(20, 22), card{"The drive asks for cleaning", "HP Ultrium 5-SCSI · HU10427XJK", ui.BoxWarn, "was used up and has not cleaned the drive. Take another one. When no job", ""}},
 		{changed, card{"A folder has changed during the scan", "scan, Dec 18, 03:04", ui.BoxWarn, "", "Look again"}},
 		{folder("/storage/x", scan.Forbidden, nil), card{"A folder could not be scanned", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "", "Look again"}},
 	} {
@@ -167,7 +177,7 @@ func TestProblemCount(t *testing.T) {
 		want string
 	}{
 		{app.Problems{}, ""}, {app.Problems{All: real(t)[:1]}, "1 problem is waiting for you."},
-		{app.Problems{All: real(t), More: 7}, "12 problems are waiting for you."}, {app.Problems{All: real(t), Examples: true}, ""},
+		{app.Problems{All: real(t), More: 7}, "13 problems are waiting for you."}, {app.Problems{All: real(t), Examples: true}, ""},
 	} {
 		if got := newProblemNote(tt.p).Open; got != tt.want {
 			t.Errorf("the page Jobs says %q, want %q", got, tt.want)

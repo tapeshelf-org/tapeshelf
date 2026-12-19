@@ -68,6 +68,9 @@ type emulator struct {
 	powerOn, loads      uint32
 	cleanings           uint32
 
+	serial, product string
+	unknown         byte // a log page that the drive does not have
+
 	opened int // how often the device was opened
 	open   int // how many have it open now
 	// busy is true while LTFS has the device.
@@ -77,7 +80,7 @@ type emulator struct {
 }
 
 func newEmulator(r reel) *emulator {
-	return &emulator{reel: r, density: 0x58, powerOn: 100, loads: 7, refuse: map[byte]sense{}, override: map[uint16][]byte{}}
+	return &emulator{reel: r, serial: "HU1", product: "Ultrium 5-SCSI", density: 0x58, powerOn: 100, loads: 7, refuse: map[byte]sense{}, override: map[uint16][]byte{}}
 }
 
 // device is the function of a Drive that opens the device.
@@ -165,6 +168,12 @@ func (e *emulator) answer(r scsi.Request) ([]byte, sense) {
 	if s, ok := e.refuse[op]; ok {
 		return nil, s
 	}
+	if op == 0x12 { // INQUIRY
+		if r.CDB[2] == 0x80 {
+			return serialPage(e.serial), sense{}
+		}
+		return inquiryData(e.product), sense{}
+	}
 	ready := e.state
 	if e.reel == nil && ready == (sense{}) {
 		ready = noTape
@@ -245,11 +254,24 @@ func (e *emulator) answer(r scsi.Request) ([]byte, sense) {
 	return nil, unsupported
 }
 
+// serialPage is the page 80h of INQUIRY, which sysfs has too.
+func serialPage(serial string) []byte {
+	return append([]byte{1, 0x80, 0, byte(len(serial))}, serial...)
+}
+
+func inquiryData(product string) []byte {
+	b := slices.Concat([]byte{1, 0x80, 6, 0x12, 91, 0, 0x10, 2}, padded("HP", 8, ' '), padded(product, 16, ' '), []byte("Z64D"))
+	return append(b, make([]byte, 60)...)
+}
+
 func (e *emulator) logPage(page byte) ([]byte, sense) {
 	b := []byte{page, 0, 0, 0}
 	parameter := func(code uint16, value []byte) {
 		b = binary.BigEndian.AppendUint16(b, code)
 		b = append(append(b, 3, byte(len(value))), value...)
+	}
+	if page == e.unknown {
+		return nil, unsupported
 	}
 	switch page {
 	case 0x12:
