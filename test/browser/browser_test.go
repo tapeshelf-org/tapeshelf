@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
 )
@@ -55,8 +56,8 @@ func serve(t *testing.T, h http.Handler) string {
 }
 
 // application is tapeshelf with the routes for developers, behind the same check
-// of every request as in the program. Its catalog is empty. /dev/drive does not work:
-// it needs a registry of drives and a simulator from simulator.Open.
+// of every request as in the program. Its catalog is empty, and it has no drive.
+// /dev/drive does not work: it needs a simulator from simulator.Open.
 //
 // The pages have the strictest content security policy that a proxy could add: no
 // inline scripts or styles and no eval. What a policy blocks is an error in the
@@ -67,12 +68,16 @@ func application(t *testing.T) http.Handler {
 }
 
 // newRoutes returns the pages of application for tests with another gate, and the
-// queue, which runs jobs on the drives after jobs.Start.
-func newRoutes(t *testing.T, drives job.Drives) (pages http.Handler, jobs *job.Engine) {
+// queue, which runs jobs on the drives of source after jobs.Start.
+func newRoutes(t *testing.T, source job.Drives) (pages http.Handler, jobs *job.Engine) {
 	t.Helper()
 	log, st, bus := slog.New(slog.NewTextHandler(t.Output(), nil)), storetest.New(t), events.New()
-	jobs = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: drives, Explain: app.Explain})
-	return web.Routes(log, app.New(log, st, nil, jobs, app.Versions{}), bus, &simulator.Simulator{}), jobs
+	registry, err := drives.Open(t.Context(), log, st, bus, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: source, Explain: app.Explain})
+	return web.Routes(log, app.New(log, st, registry, jobs, app.Versions{}), bus, &simulator.Simulator{}), jobs
 }
 
 func behindGate(t *testing.T, routes http.Handler) http.Handler {

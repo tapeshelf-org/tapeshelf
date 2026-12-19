@@ -43,9 +43,18 @@ func (h *Handler) page(r *http.Request, problem string) templ.Component {
 	return Page(newPage(shell, known, h.simulator.State(), problem))
 }
 
-// Eject is the only action here that a real drive has too.
+// Eject and Test are the only actions here that a real drive has too.
 func (h *Handler) Eject(w http.ResponseWriter, r *http.Request) {
 	h.answer(w, r, h.app.EjectDrive(r.Context(), simulator.Serial))
+}
+
+// Test adds a drive test. The page Jobs shows how it goes.
+func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
+	if _, err := h.app.TestDrive(r.Context(), simulator.Serial); err != nil {
+		h.answer(w, r, err)
+		return
+	}
+	http.Redirect(w, r, routes.Jobs(), http.StatusSeeOther)
 }
 
 func (h *Handler) TakeOut(w http.ResponseWriter, r *http.Request) {

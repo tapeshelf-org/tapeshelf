@@ -26,6 +26,7 @@ func sample() PageVM {
 		Job:   demoJob(demo),
 		Queue: demoQueue(demo),
 		Lazy:  ui.LazyProps{ID: lazyID, URL: routes.Fragment(lazyID)},
+		Note:  demoNote(demo),
 	}
 }
 
@@ -73,7 +74,8 @@ func exported(t *testing.T, dir string) (components, constants, fields []string)
 		ast.Inspect(file, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.FuncDecl:
-				if n.Name.IsExported() {
+				// The others are for handlers, such as ui.WithMay.
+				if n.Name.IsExported() && returnsComponent(n) {
 					components = append(components, n.Name.Name)
 				}
 				return false
@@ -97,6 +99,14 @@ func exported(t *testing.T, dir string) (components, constants, fields []string)
 		t.Fatalf("found %d components, %d constants and %d fields in %s", len(components), len(constants), len(fields), dir)
 	}
 	return components, constants, fields
+}
+
+func returnsComponent(f *ast.FuncDecl) bool {
+	if f.Type.Results == nil || len(f.Type.Results.List) != 1 {
+		return false
+	}
+	result, ok := f.Type.Results.List[0].Type.(*ast.SelectorExpr)
+	return ok && result.Sel.Name == "Component"
 }
 
 // TestClassesHaveStyles finds a misspelt class, which a browser ignores.

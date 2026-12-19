@@ -1,0 +1,150 @@
+package jobs
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// RunningCard has every job that has begun. Its status line is the only part that
+// screen readers announce: a state is news, a percentage is not.
+templ RunningCard(vm RunningCardVM) {
+	<section id="jobs-running-card" class="stack" aria-label={ copy.JobsUnderWay }>
+		<p class="visually-hidden" role="status">{ vm.Status }</p>
+		for _, c := range vm.Cards {
+			@card(c)
+		}
+		if len(vm.Cards) == 0 {
+			@ui.Box(ui.BoxProps{}) {
+				@ui.H2(copy.JobsNone, "")
+				<p>{ copy.JobsNoneNote }</p>
+			}
+		}
+	</section>
+}
+
+templ card(c CardVM) {
+	<article id={ c.ID } aria-label={ c.Title }>
+		@ui.Box(ui.BoxProps{Kind: c.Box}) {
+			<div class="row">
+				@ui.Pill(c.State, c.Tone)
+				@ui.H2Large(c.Title, "")
+				<code class="caption">{ c.Meta }</code>
+			</div>
+			if c.Instruction != "" {
+				<p><b>{ c.Instruction }</b></p>
+			}
+			if c.HasProgress {
+				<div class="job-progress">
+					<b>{ c.Percent }</b>
+					<span class="soft">{ c.Amounts }</span>
+					@ui.Bar(c.Pct, c.BarLabel, c.Fill)
+				</div>
+			}
+			@ui.StepList(false) {
+				for _, s := range c.Steps {
+					@ui.Step(s.StepProps) {
+						{ s.Detail }
+						if s.ShowBar {
+							@ui.Bar(c.Pct, s.Title, c.Fill)
+						}
+					}
+				}
+			}
+			<div class="row">
+				<span class="grow caption">{ c.Note }</span>
+				for _, a := range c.Actions {
+					@ui.ActionBtn(a)
+				}
+			</div>
+		}
+	</article>
+}
+
+// Queue has the jobs that wait for their turn, in their order.
+templ Queue(vm QueueVM) {
+	<section id="jobs-queue" aria-label={ copy.JobsQueue }>
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				@ui.H2(copy.JobsQueue, copy.JobsQueueNote)
+				if len(vm.Rows) == 0 {
+					<p>{ copy.JobsQueueEmpty }</p>
+				}
+			}
+			if len(vm.Rows) > 0 {
+				@ui.Rows() {
+					for _, row := range vm.Rows {
+						<li id={ row.ID }>
+							<div class="grow">
+								<b>{ row.Title }</b>
+								<div class="caption">{ row.Caption }</div>
+							</div>
+							if row.Pill != "" {
+								@ui.Pill(row.Pill, row.Tone)
+							}
+							<div class="row row--tight">
+								for _, a := range row.Moves {
+									@ui.ActionBtn(a)
+								}
+							</div>
+							for _, a := range row.Actions {
+								@ui.ActionBtn(a)
+							}
+						</li>
+					}
+				}
+			}
+		}
+	</section>
+}
+
+// Done has the jobs that have ended lately.
+templ Done(vm DoneVM) {
+	<section id="jobs-done" aria-label={ copy.JobsDone }>
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				@ui.H2(copy.JobsDone, copy.JobsDoneNote)
+				if len(vm.Rows) == 0 {
+					<p>{ copy.JobsDoneNone }</p>
+				}
+			}
+			if len(vm.Rows) > 0 {
+				@finishedJobs(vm.Rows)
+			}
+			if vm.HistoryURL != "" {
+				@ui.BoxPart() {
+					<a class="small" href={ vm.HistoryURL }>{ copy.JobsAllFinished }</a>
+				}
+			}
+		}
+	</section>
+}
+
+// Drives has a box for every drive.
+templ Drives(vm DrivesVM) {
+	<section id="jobs-drives" class="stack" aria-label={ copy.JobDrive }>
+		for _, d := range vm.Drives {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.H2(copy.JobDrive, "")
+				<div class="row">
+					<span class="grow">{ d.Model }</span>
+					@ui.Pill(d.State, d.Tone)
+				</div>
+				<p>
+					{ d.Tape }
+					if d.Code != "" {
+						<code>{ d.Code }</code>
+					}
+					if d.Job != "" {
+						· { d.Job }
+					}
+				</p>
+			}
+		}
+		if len(vm.Drives) == 0 {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.H2(copy.JobDrive, "")
+				<p>{ copy.JobDriveNone }</p>
+			}
+		}
+	</section>
+}

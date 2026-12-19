@@ -27,6 +27,7 @@ func New(rd render.Renderer, live *sse.Live, bus *events.Bus) *Handler {
 	live.Add(jobID, access.Read, h.job, jobChanged{}, jobFinished{})
 	live.Add(queueID, access.Read, h.queue, queueChanged{}, jobFinished{})
 	live.Add(lazyID, access.Read, h.lazy)
+	live.Add(noteID, access.Read, h.note)
 	return h
 }
 
@@ -34,4 +35,5 @@ type PageVM struct {
 	Shell      layout.ShellVM
 	Job, Queue templ.Component // demoJob, demoQueue
 	Lazy       ui.LazyProps
+	Note       templ.Component
 }

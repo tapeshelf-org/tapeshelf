@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"strings"
 )
@@ -13,6 +14,7 @@ import (
 // the place of the fragment Target.
 type Action struct {
 	Label    string
+	Of       string // what it acts on, if there is one such button per entry; only read out
 	URL      string // of the action
 	Method   string // such as "DELETE"; empty for POST
 	Name     string // of a value to send along, as in "to=up"; empty for none
@@ -28,6 +30,17 @@ type Action struct {
 }
 
 func (a Action) method() string { return strings.ToLower(cmp.Or(a.Method, "POST")) }
+
+// name is what screen readers call the button, or "" for the text in it.
+func (a Action) name() string {
+	switch {
+	case a.Of != "":
+		return a.Label + ", " + a.Of
+	case a.Glyph != "":
+		return a.Label
+	}
+	return ""
+}
 
 // id tells htmx which button is which when a fragment changes. Without it, a
 // button that has the focus could turn into the one that takes its place, and the
@@ -49,6 +62,29 @@ func (a Action) values() string {
 	}
 	return string(content)
 }
+
+type mayKey struct{}
+
+// WithMay returns a context for rendering that knows which actions the caller may
+// use. web.Mux does this for every request.
+func WithMay(ctx context.Context, may func(method, url string) bool) context.Context {
+	return context.WithValue(ctx, mayKey{}, may)
+}
+
+// May reports whether the caller may send this request, by the scope of its route.
+// ActionBtn asks by itself. A template asks before it shows anything else that is
+// only there to change something, such as a form or a SortableList:
+//
+//	if ui.May(ctx, "POST", vm.SaveURL) { <form …> }
+//
+// Without a caller, as in a golden test, everything is allowed.
+func May(ctx context.Context, method, url string) bool {
+	may, ok := ctx.Value(mayKey{}).(func(method, url string) bool)
+	return !ok || may(method, url)
+}
+
+// ErrorID is the id of the ActionError that belongs to a fragment.
+func ErrorID(fragment string) string { return fragment + "-error" }
 
 // LazyProps describes a fragment that is loaded after the page.
 type LazyProps struct {

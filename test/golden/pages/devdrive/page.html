@@ -71,7 +71,11 @@
             </dl>
             <form class="row" method="post" action="/dev/drive/eject">
               <button class="btn" type="submit">Eject</button>
-              <span class="grow hint">Through the application, as the button of the Jobs screen will do. It is refused while a job uses the drive.</span>
+              <span class="grow hint">Through the application, as the button of the Insert tape screen will do. It is refused while a job uses the drive.</span>
+            </form>
+            <form class="row" method="post" action="/dev/drive/test">
+              <button class="btn" type="submit">Test the drive</button>
+              <span class="grow hint">Adds a job that writes to a blank tape, reads it back and erases the tape. The page Jobs shows it.</span>
             </form>&#32;
             <p class="hint">It asks the drive every two seconds, but not while a job uses it. This page does not update itself.</p>
           </div>

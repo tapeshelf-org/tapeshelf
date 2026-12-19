@@ -72,6 +72,10 @@ templ seen(d DriveVM) {
 				@ui.Btn(ui.BtnProps{Label: copy.DevDriveEject, Submit: true})
 				<span class="grow hint">{ copy.DevDriveEjectNote }</span>
 			</form>
+			<form class="row" method="post" action={ templ.SafeURL(routes.DevDriveTest()) }>
+				@ui.Btn(ui.BtnProps{Label: copy.DevDriveTest, Submit: true})
+				<span class="grow hint">{ copy.DevDriveTestNote }</span>
+			</form>
 		}
 		<p class="hint">{ copy.DevDriveSeenNote }</p>
 	}

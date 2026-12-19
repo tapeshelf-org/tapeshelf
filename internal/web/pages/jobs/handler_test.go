@@ -1,0 +1,202 @@
+package jobs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
+)
+
+func TestMain(m *testing.M) { golden.Main(m) }
+
+// recorder is the sample data with actions that are written down.
+type recorder struct {
+	fixture.Everyday
+	did       []string
+	err       error            // what the actions return
+	loads     [][]job.State    // of Jobs
+	asked     []paging.Request // of Jobs
+	broken    error            // what Jobs returns when it is asked for brokenFor
+	brokenFor job.State
+}
+
+func (a *recorder) Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error) {
+	a.loads, a.asked = append(a.loads, states), append(a.asked, page)
+	if a.broken != nil && slices.Contains(states, a.brokenFor) {
+		return paging.Page[job.Job]{}, a.broken
+	}
+	return a.Everyday.Jobs(ctx, states, page)
+}
+
+func (a *recorder) act(what string, id int64) (*job.Job, error) {
+	a.did = append(a.did, fmt.Sprintf("%s %d", what, id))
+	return &job.Job{ID: id}, a.err
+}
+
+func (a *recorder) PauseJob(_ context.Context, id int64) (*job.Job, error) { return a.act("pause", id) }
+func (a *recorder) ResumeJob(_ context.Context, id int64) (*job.Job, error) {
+	return a.act("resume", id)
+}
+func (a *recorder) CancelJob(_ context.Context, id int64) (*job.Job, error) {
+	return a.act("cancel", id)
+}
+func (a *recorder) RunJobNow(_ context.Context, id int64) (*job.Job, error) { return a.act("run", id) }
+func (a *recorder) MoveJob(_ context.Context, id int64, to job.Direction) (*job.Job, error) {
+	return a.act("move "+string(to), id)
+}
+func (a *recorder) RemoveJob(_ context.Context, id int64) error {
+	_, err := a.act("remove", id)
+	return err
+}
+
+func (a *recorder) handler(t *testing.T) *Handler {
+	t.Helper()
+	log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
+	real := app.New(log, st, nil, job.New(job.Config{Log: log, Store: st, Bus: bus}), app.Versions{})
+	rd := render.New(log)
+	return New(rd, sse.New(rd, real, eventstream.New(bus, real.StillAllowed)), a, func() time.Time { return golden.Now })
+}
+
+// ask sends a request to one handler. The path has the id of a job after /jobs/.
+func ask(h http.HandlerFunc, method, pattern, path string) *httptest.ResponseRecorder {
+	mux := http.NewServeMux()
+	mux.HandleFunc(pattern, h)
+	rec := httptest.NewRecorder()
+	accesstest.As(accesstest.Owner, mux).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	return rec
+}
+
+func TestPage(t *testing.T) {
+	a := &recorder{}
+	rec := ask(a.handler(t).Page, "GET", "/jobs", "/jobs")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	for _, id := range []string{runningCardID, queueID, doneID, drivesID} {
+		if n := strings.Count(rec.Body.String(), ` id="`+id+`"`); n != 1 {
+			t.Errorf("the page has the fragment %s %d times", id, n)
+		}
+	}
+	golden.Check(t, "page", templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+}
+
+// dropStream removes the id of the last event, which is different every time.
+var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
+
+// A section that cannot be loaded does not take the others with it.
+func TestPageWithoutItsData(t *testing.T) {
+	a := &recorder{broken: errors.New("disk I/O error"), brokenFor: job.Queued}
+	rec := ask(a.handler(t).Page, "GET", "/jobs", "/jobs")
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, `<div id="jobs-queue" class="error" role="alert">`) || !strings.Contains(body, "Ultrium 3000") || !strings.Contains(body, "62%") || strings.Contains(body, "I/O") {
+		t.Errorf("status %d, want a message only for the queue:\n%s", rec.Code, body)
+	}
+}
+
+// The card is loaded for every step forward of a job.
+func TestTheCardLoadsOnlyWhatIsUnderWay(t *testing.T) {
+	a := &recorder{}
+	if _, err := a.handler(t).runningCard(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.loads) != 1 || slices.ContainsFunc(a.loads[0], func(s job.State) bool { return s == job.Queued || s == job.Scheduled || s.Finished() }) {
+		t.Errorf("it has loaded %v", a.loads)
+	}
+}
+
+func TestActions(t *testing.T) {
+	a := &recorder{}
+	h := a.handler(t)
+	for _, tt := range []struct {
+		handler               http.HandlerFunc
+		method, pattern, path string
+		did, answer           string
+	}{
+		{h.Pause, "POST", "/jobs/{id}/pause", "/jobs/57/pause", "pause 57", runningCardID},
+		{h.Resume, "POST", "/jobs/{id}/resume", "/jobs/57/resume", "resume 57", runningCardID},
+		{h.Cancel, "POST", "/jobs/{id}/cancel", "/jobs/57/cancel", "cancel 57", runningCardID},
+		{h.RunNow, "POST", "/jobs/{id}/run-now", "/jobs/61/run-now", "run 61", queueID},
+		{h.Move, "POST", "/jobs/{id}/move", "/jobs/59/move?to=up", "move up 59", queueID},
+		{h.Remove, "DELETE", "/jobs/{id}", "/jobs/58", "remove 58", queueID},
+		{h.Pause, "POST", "/jobs/{id}/pause", "/jobs/last/pause", "pause 0", runningCardID}, // no job has this number
+	} {
+		a.did, a.err = nil, nil
+		rec := ask(tt.handler, tt.method, tt.pattern, tt.path)
+		if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `<section id="`+tt.answer+`"`) {
+			t.Errorf("%s: %d %s, want the fragment %s", tt.did, rec.Code, rec.Body, tt.answer)
+		}
+		if !slices.Equal(a.did, []string{tt.did}) {
+			t.Errorf("%s has done %q", tt.did, a.did)
+		}
+
+		a.err = fault.New(fault.Conflict, "Job 57 is done, so it cannot be paused.")
+		rec = ask(tt.handler, tt.method, tt.pattern, tt.path)
+		if body := rec.Body.String(); rec.Code != http.StatusConflict || !strings.HasPrefix(body, `<hx-partial hx-target="#`+tt.answer+`-error"`) || !strings.Contains(body, "Job 57 is done, so it cannot be paused.") {
+			t.Errorf("%s: an error is %d %s, want a message next to %s", tt.did, rec.Code, body, tt.answer)
+		}
+	}
+}
+
+func TestHistory(t *testing.T) {
+	a := &recorder{}
+	h := a.handler(t)
+	rec := ask(h.History, "GET", "/jobs/history", "/jobs/history?after=abc")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "T002 read back, 172 items") {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+	if want := (paging.Request{Limit: historyLimit, Cursor: "abc"}); a.asked[0] != want {
+		t.Errorf("asked for %+v, want %+v", a.asked[0], want)
+	}
+	a.brokenFor, a.broken = job.Done, fault.Invalid("cursor", "must be the next_cursor of the same list.")
+	rec = ask(h.History, "GET", "/jobs/history", "/jobs/history?after=abc")
+	if body := rec.Body.String(); rec.Code != http.StatusBadRequest || !strings.Contains(body, "<h1>This page cannot be shown</h1>") || !strings.Contains(body, `<nav class="sidebar"`) {
+		t.Errorf("a page that cannot be loaded: %d %s", rec.Code, body)
+	}
+	next := newHistory(layout.ShellVM{}, paging.Page[job.Job]{Items: sampleJobs(t, finished...), Next: "a+b"}, golden.Now)
+	if next.OlderURL != "/jobs/history?after=a%2Bb" {
+		t.Errorf("the link to older jobs is %q", next.OlderURL)
+	}
+	next.Shell.JobBadge = layout.JobBadge("")
+	golden.Check(t, "history", History(next))
+	golden.Check(t, "history-empty", History(HistoryVM{Shell: layout.ShellVM{JobBadge: layout.JobBadge("")}}))
+}
+
+// A misspelt class does nothing in a browser.
+func TestClassesHaveStyles(t *testing.T) {
+	css, err := os.ReadFile("../../static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := ask((&recorder{}).handler(t).Page, "GET", "/jobs", "/jobs").Body.String()
+	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+		for class := range strings.FieldsSeq(m[1]) {
+			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
+				t.Errorf("app.css has no rule for .%s", class)
+			}
+		}
+	}
+}

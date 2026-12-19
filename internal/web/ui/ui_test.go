@@ -3,7 +3,9 @@ package ui
 import (
 	"context"
 	"io"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/a-h/templ"
@@ -125,12 +127,44 @@ func TestForms(t *testing.T) {
 func TestHTMXHelpers(t *testing.T) {
 	golden.Check(t, "action-btn", ActionBtn(Action{Label: "Pause", URL: "/jobs/57/pause", Target: "#jobs-running-card"}))
 	golden.Check(t, "action-btn-full", ActionBtn(Action{Label: "Remove", URL: "/jobs/57", Method: "DELETE", Target: "#jobs-queue", Confirm: "Remove the job?", Glyph: "×", Kind: BtnBare}))
+	golden.Check(t, "action-btn-of", ActionBtn(Action{Label: "Pause", Of: "PS5 Vol. 3", URL: "/jobs/57/pause", Target: "#jobs-running-card"}))
+	golden.Check(t, "action-btn-of-glyph", ActionBtn(Action{Label: "Move up", Of: "PS5 Vol. 3", Glyph: "↑", URL: "/jobs/57/move", Target: "#jobs-queue"}))
 	golden.Check(t, "action-btn-value", ActionBtn(Action{Label: "Move up", URL: "/jobs/57/move", Name: "to", Value: "up", Target: "#jobs-queue"}))
 	golden.Check(t, "action-btn-icon", ActionBtn(Action{Label: "Refresh", URL: "/x", Target: "#x", Icon: IconRefresh, Size: Size32}))
 	golden.Check(t, "action-btn-disabled", ActionBtn(Action{Label: "Pause", URL: "/x", Target: "#x", Disabled: true}))
 	golden.Check(t, "action-btn-busy", ActionBtn(Action{Label: "Pause", URL: "/x", Target: "#x", Busy: true}))
+	golden.Check(t, "action-error", ActionError("jobs-queue", "The job is finished."))
 	golden.Check(t, "lazy-section", with(LazySection(LazyProps{ID: "changes-list", URL: "/changes/frag/changes-list"}), text("Counting the files…")))
 	golden.Check(t, "sortable-list", with(SortableList(SortableProps{Label: "Order", URL: "/plan", Method: "PUT", Target: "#setup-plan"}), with(SortableItem("setup-plan-57", "57"), text("PS5"))))
+}
+
+// A caller who may not change anything sees the same page without the ways to do it.
+func TestMay(t *testing.T) {
+	var asked []string
+	ctx := WithMay(t.Context(), func(method, url string) bool {
+		asked = append(asked, method+" "+url)
+		return url == "/allowed"
+	})
+	render := func(c templ.Component) string {
+		var html strings.Builder
+		if err := c.Render(ctx, &html); err != nil {
+			t.Fatal(err)
+		}
+		return html.String()
+	}
+	if got := render(ActionBtn(Action{Label: "Pause", URL: "/allowed"})); !strings.Contains(got, "<button") {
+		t.Errorf("a button for an action that is allowed is %q", got)
+	}
+	if got := render(ActionBtn(Action{Label: "Remove", URL: "/refused", Method: "delete"})); got != "" {
+		t.Errorf("a button for an action that is refused is %q, want nothing", got)
+	}
+	list := with(SortableList(SortableProps{URL: "/refused", Method: "PUT"}), text("entries"))
+	if got := render(list); !strings.Contains(got, "entries") || strings.Contains(got, "hx-") || strings.Contains(got, "data-sortable") {
+		t.Errorf("a list whose order must stay is %q", got)
+	}
+	if want := []string{"POST /allowed", "DELETE /refused", "PUT /refused"}; !slices.Equal(asked, want) {
+		t.Errorf("asked for %q, want %q", asked, want)
+	}
 }
 
 func TestTextIsEscaped(t *testing.T) {

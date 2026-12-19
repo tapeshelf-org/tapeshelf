@@ -10,12 +10,39 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
+
+// A button is on the page only for somebody who may use its route.
+func TestMayFollowsTheScopeOfTheRoute(t *testing.T) {
+	mux := newMux(render.New(slog.New(slog.DiscardHandler)))
+	var got []bool
+	mux.HandleFunc("GET /page", access.Read, func(_ http.ResponseWriter, r *http.Request) {
+		ctx := access.WithoutCaller(r.Context()) // as for a fragment
+		got = []bool{ui.May(ctx, "POST", "/jobs/57/pause"), ui.May(ctx, "DELETE", "/settings"), ui.May(ctx, "POST", "/nowhere")}
+	})
+	mux.HandleFunc("POST /jobs/{id}/pause", access.Queue, nil)
+	mux.HandleFunc("DELETE /settings", access.Admin, nil)
+	for scope, want := range map[access.Scope][]bool{
+		access.Read:  {false, false, true},
+		access.Queue: {true, false, true},
+		access.Admin: {true, true, true},
+	} {
+		accesstest.As(access.Caller{Scope: scope}, mux).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/page", nil))
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", scope, got, want)
+		}
+	}
+}
 
 func TestScopesOfRoutes(t *testing.T) {
 	var ran []string
 	mux := newMux(render.New(slog.New(slog.DiscardHandler)))
+	mux.failPage = func(w http.ResponseWriter, _ *http.Request, err error) {
+		w.WriteHeader(app.Explain(err).Code.Status())
+	}
 	for pattern, scope := range map[string]access.Scope{
 		"GET /page": access.Read, "POST /action": access.Queue, "GET /open": access.None, "POST /undeclared": "",
 	} {
@@ -59,8 +86,12 @@ func TestScopesOfRoutes(t *testing.T) {
 				continue
 			}
 			body := rec.Body.String()
-			if htmx && !strings.HasPrefix(body, `<div id="jobs-card" class="error" role="alert">`) {
-				t.Errorf("%s: htmx gets %s, want a fragment for its target", tt.name, body)
+			want := `<div id="jobs-card" class="error" role="alert">`
+			if tt.method != "GET" {
+				want = `<hx-partial hx-target="#jobs-card-error" `
+			}
+			if htmx && !strings.HasPrefix(body, want) {
+				t.Errorf("%s: htmx gets %s, want it to begin with %s", tt.name, body, want)
 			}
 			if !htmx && (!strings.HasPrefix(body, "<!doctype html>") || !strings.Contains(body, "<h1>No access</h1>") || strings.Contains(body, "sidebar")) {
 				t.Errorf("%s: the browser gets %s, want a page without the menu", tt.name, body)

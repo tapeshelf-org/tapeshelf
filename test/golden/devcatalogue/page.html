@@ -33,7 +33,7 @@
       </a>
       <a class="sidebar-link" href="/settings">Settings&#32;</a>
     </nav>
-    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="header">
         <div class="header-text">
           <h1>Component catalogue</h1>
@@ -1265,10 +1265,19 @@
             </svg>
             Refresh
           </button>
-          <button type="button" id="dev-job:post:/dev/ui/59/refresh" class="btn" hx-action="/dev/ui/59/refresh" hx-method="post" hx-target="#dev-job" hx-swap="outerMorph" hx-sync="drop" disabled>Disabled</button>
-          <button type="button" id="dev-job:post:/dev/ui/60/refresh" class="btn" hx-action="/dev/ui/60/refresh" hx-method="post" hx-target="#dev-job" hx-swap="outerMorph" hx-sync="drop" aria-busy="true" disabled>Busy</button>
-          <span class="caption">Glyph, Confirm, Method, Name and Value are in the demo below.</span>
+          <button type="button" id="dev-job:post:/dev/ui/59/refresh" class="btn" hx-action="/dev/ui/59/refresh" hx-method="post" hx-target="#dev-job" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Disabled</button>
+          <button type="button" id="dev-job:post:/dev/ui/60/refresh" class="btn" hx-action="/dev/ui/60/refresh" hx-method="post" hx-target="#dev-job" hx-swap="outerMorph" hx-sync="drop" aria-busy="true" aria-disabled="true">Busy</button>
+          <span class="caption">Glyph, Of, Confirm, Method, Name and Value are in the demo below.</span>
         </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>ActionError</h2>
+            <span class="caption">the error of an action, next to its fragment; live.Fragment puts it there</span>
+          </div>
+        </div>
+        <div id="dev-sample-error" class="error action-error" role="alert">Job 57 is done, so it cannot be paused.</div>
       </section>
       <section class="stack">
         <div class="heading heading--large">
@@ -1292,7 +1301,7 @@
                 <input type="text" name="name" value="PS5 Vol. 3" required>
               </label>
               <button class="btn" type="submit">Rename</button>
-            </form>
+            </form>&#32;
             <div class="row">
               <button type="button" id="dev-job:post:/dev/ui/57/step" class="btn" hx-action="/dev/ui/57/step" hx-method="post" hx-target="#dev-job" hx-swap="outerMorph" hx-sync="drop">Next step</button>
               <button type="button" id="dev-job:post:/dev/ui/57/pause" class="btn" hx-action="/dev/ui/57/pause" hx-method="post" hx-target="#dev-job" hx-swap="outerMorph" hx-sync="drop">Pause</button>
@@ -1319,9 +1328,9 @@
                 <div class="grow">
                   <b>Family archive Vol. 1</b>
                 </div>
-                <button type="button" id="dev-queue:post:/dev/ui/58/move:up" class="btn btn--32 btn--glyph" hx-action="/dev/ui/58/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up" disabled>↑</button>
-                <button type="button" id="dev-queue:post:/dev/ui/58/move:down" class="btn btn--32 btn--glyph" hx-action="/dev/ui/58/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down">↓</button>
-                <button type="button" id="dev-queue:delete:/dev/ui/58" class="btn" hx-action="/dev/ui/58" hx-method="delete" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop">Remove</button>
+                <button type="button" id="dev-queue:post:/dev/ui/58/move:up" class="btn btn--32 btn--glyph" hx-action="/dev/ui/58/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up, Family archive Vol. 1" aria-disabled="true">↑</button>
+                <button type="button" id="dev-queue:post:/dev/ui/58/move:down" class="btn btn--32 btn--glyph" hx-action="/dev/ui/58/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down, Family archive Vol. 1">↓</button>
+                <button type="button" id="dev-queue:delete:/dev/ui/58" class="btn" hx-action="/dev/ui/58" hx-method="delete" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" aria-label="Remove, Family archive Vol. 1">Remove</button>
               </li>
               <li id="dev-queue-59">
                 <input type="hidden" name="item" value="59">
@@ -1330,9 +1339,9 @@
                 <div class="grow">
                   <b>Retro Games Vol. 2</b>
                 </div>
-                <button type="button" id="dev-queue:post:/dev/ui/59/move:up" class="btn btn--32 btn--glyph" hx-action="/dev/ui/59/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up">↑</button>
-                <button type="button" id="dev-queue:post:/dev/ui/59/move:down" class="btn btn--32 btn--glyph" hx-action="/dev/ui/59/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down">↓</button>
-                <button type="button" id="dev-queue:delete:/dev/ui/59" class="btn" hx-action="/dev/ui/59" hx-method="delete" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop">Remove</button>
+                <button type="button" id="dev-queue:post:/dev/ui/59/move:up" class="btn btn--32 btn--glyph" hx-action="/dev/ui/59/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up, Retro Games Vol. 2">↑</button>
+                <button type="button" id="dev-queue:post:/dev/ui/59/move:down" class="btn btn--32 btn--glyph" hx-action="/dev/ui/59/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down, Retro Games Vol. 2">↓</button>
+                <button type="button" id="dev-queue:delete:/dev/ui/59" class="btn" hx-action="/dev/ui/59" hx-method="delete" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" aria-label="Remove, Retro Games Vol. 2">Remove</button>
               </li>
               <li id="dev-queue-60">
                 <input type="hidden" name="item" value="60">
@@ -1341,14 +1350,23 @@
                 <div class="grow">
                   <b>Copy of T006</b>
                 </div>
-                <button type="button" id="dev-queue:post:/dev/ui/60/move:up" class="btn btn--32 btn--glyph" hx-action="/dev/ui/60/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up">↑</button>
-                <button type="button" id="dev-queue:post:/dev/ui/60/move:down" class="btn btn--32 btn--glyph" hx-action="/dev/ui/60/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down" disabled>↓</button>
-                <button type="button" id="dev-queue:delete:/dev/ui/60" class="btn" hx-action="/dev/ui/60" hx-method="delete" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop">Remove</button>
+                <button type="button" id="dev-queue:post:/dev/ui/60/move:up" class="btn btn--32 btn--glyph" hx-action="/dev/ui/60/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up, Copy of T006">↑</button>
+                <button type="button" id="dev-queue:post:/dev/ui/60/move:down" class="btn btn--32 btn--glyph" hx-action="/dev/ui/60/move" hx-method="post" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down, Copy of T006" aria-disabled="true">↓</button>
+                <button type="button" id="dev-queue:delete:/dev/ui/60" class="btn" hx-action="/dev/ui/60" hx-method="delete" hx-target="#dev-queue" hx-swap="outerMorph" hx-sync="drop" aria-label="Remove, Copy of T006">Remove</button>
               </li>
             </ol>
           </div>
         </section>
+        <form id="dev-note" class="row row--end" hx-post="/dev/ui/57/note" hx-target="#dev-note" hx-swap="outerMorph" hx-sync="drop">
+          <label class="field">
+            Note
+            <input type="text" name="note" value="">
+            <span class="hint">at most 20 letters</span>
+          </label>
+          <button class="btn" type="submit">Save</button>
+        </form>
         <section id="dev-lazy" class="lazy" aria-busy="true" hx-get="/dev/frag/dev-lazy" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the files…</section>
+        <div id="dev-lazy-error" class="error action-error" role="alert"></div>
       </section>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>

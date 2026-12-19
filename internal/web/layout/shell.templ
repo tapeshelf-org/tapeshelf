@@ -3,6 +3,7 @@ package layout
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 // Shell is the frame of every page in everyday use. Its children are the page.
@@ -41,7 +42,8 @@ templ Shell(vm ShellVM) {
 			</nav>
 			// The stream sends the event "stale" when it cannot tell what the page has
 			// missed. The page then loads itself again and morphs into the answer. An
-			// error does not replace it. This is hx-action and not hx-get, because the
+			// error does not replace it, unless it says that what the page is about is
+			// gone. This is hx-action and not hx-get, because the
 			// upgrade check would demand :inherited for the attributes of <body>, which
 			// are not for this element.
 			<main
@@ -54,6 +56,7 @@ templ Shell(vm ShellVM) {
 					hx-select="#shell-main"
 					hx-select-oob={ "#" + JobBadgeID }
 					hx-swap="outerMorph"
+					hx-status:404="swap:outerMorph"
 					hx-status:4xx="swap:none"
 					hx-status:5xx="swap:none"
 				}
@@ -62,6 +65,21 @@ templ Shell(vm ShellVM) {
 			</main>
 			@connectionNotice()
 		</body>
+	}
+}
+
+// ErrorPage stands in for a page that cannot be shown. sse.Page.Fail uses it. retry is
+// the address of that page, or empty if it would not help to load it again.
+templ ErrorPage(vm ShellVM, message, retry string) {
+	@Shell(vm) {
+		@ui.Header(ui.HeaderProps{Title: vm.Title})
+		<p class="soft" role="alert">{ message }</p>
+		<div class="row">
+			if retry != "" {
+				@ui.Btn(ui.BtnProps{Label: copy.TryAgain, Href: retry})
+			}
+			@ui.Btn(ui.BtnProps{Label: copy.ToOverview, Href: routes.Overview()})
+		</div>
 	}
 }
 

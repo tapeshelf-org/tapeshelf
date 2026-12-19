@@ -294,7 +294,7 @@ func TestRefused(t *testing.T) {
 
 	p.expect("/dev/ui/57/pause: status 403")
 	p.click(button(pause))
-	p.waitUntil("the refusal is in the place of the card", `document.querySelector("#dev-job").role === "alert"`)
+	p.waitUntil("the refusal is next to the card", `document.querySelector("#dev-job-error").textContent !== ""`)
 
 	signedOut.Store(false)
 	act(t, s.URL, step)

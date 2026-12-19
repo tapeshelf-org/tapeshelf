@@ -18,7 +18,9 @@ const (
 	DevDriveHealth    = "Health"
 	DevDriveNone      = "none"
 	DevDriveEject     = "Eject"
-	DevDriveEjectNote = "Through the application, as the button of the Jobs screen will do. It is refused while a job uses the drive."
+	DevDriveEjectNote = "Through the application, as the button of the Insert tape screen will do. It is refused while a job uses the drive."
+	DevDriveTest      = "Test the drive"
+	DevDriveTestNote  = "Adds a job that writes to a blank tape, reads it back and erases the tape. The page Jobs shows it."
 
 	DevDriveRoom      = "At the drive"
 	DevDriveRoomNote  = "by hand, so the application must notice it by itself"
@@ -112,8 +114,6 @@ const (
 	DevDriveCleaningOne  = "cleaning"
 	DevDriveCleaningMany = "cleanings"
 )
-
-func DevDriveLTO(generation string) string { return "LTO-" + generation }
 
 // DevDriveLoaded describes the tape that the application sees.
 func DevDriveLoaded(content, generation, cartridge string) string {

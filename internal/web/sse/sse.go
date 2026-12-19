@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
@@ -34,8 +35,9 @@ import (
 // loadTimeout is for a fragment in the stream, which several pages wait for.
 const loadTimeout = 10 * time.Second
 
-// Load returns a fragment as it is now. Everybody who may see it gets the same one,
-// so ctx has no caller.
+// Load returns a fragment as it is now. It is the same for everybody who may see it,
+// so ctx has no caller. Only buttons that the caller may not use are left out, which
+// ui.ActionBtn does by itself.
 type Load func(ctx context.Context) (templ.Component, error)
 
 type fragment struct {
@@ -44,9 +46,13 @@ type fragment struct {
 	load  Load
 	on    map[string]bool // names of events
 
-	// The newest rendering for the stream. The lock is held while it is made, so
-	// that the other pages wait for it and do not make their own.
-	mu    sync.Mutex
+	// The newest rendering for the stream, for each scope of callers. The lock is held
+	// while one is made, so that the other pages wait for it and do not make their own.
+	mu     sync.Mutex
+	newest map[access.Scope]rendering
+}
+
+type rendering struct {
 	html  string
 	state uint64 // it has everything up to the event with this id
 }
@@ -82,7 +88,8 @@ var validID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)+$`)
 // Add registers a fragment. id is the id of its outermost element and begins with
 // the area, as in "jobs-queue". scope is what a caller needs to see it. The pages
 // that show it get it again after an event of one of the given types; their fields
-// do not matter. A fragment without events changes only through its actions.
+// do not matter. A fragment without events changes only through its actions, so it is
+// the place for a form: nothing touches what the user types.
 //
 // It panics if the id is taken or has another form.
 func (l *Live) Add(id string, scope access.Scope, load Load, on ...events.Event) {
@@ -92,7 +99,7 @@ func (l *Live) Add(id string, scope access.Scope, load Load, on ...events.Event)
 	if l.fragments[id] != nil {
 		panic(fmt.Sprintf("sse: there are two fragments with the name %q", id))
 	}
-	f := &fragment{id: id, scope: scope, load: load, on: map[string]bool{}}
+	f := &fragment{id: id, scope: scope, load: load, on: map[string]bool{}, newest: map[access.Scope]rendering{}}
 	for _, e := range on {
 		f.on[e.Name()] = true
 	}
@@ -129,9 +136,16 @@ func (l *Live) mustFind(id string) *fragment {
 	return f
 }
 
-// Answer answers an action with the fragment that it has changed.
-func (l *Live) Answer(w http.ResponseWriter, r *http.Request, id string) {
-	l.answer(w, r, l.mustFind(id))
+// Answer answers an action. err is what app has returned for it. Without an error,
+// the answer is the fragment that the action has changed. With one, it is the
+// message, which appears next to that fragment and stays until the next action.
+func (l *Live) Answer(w http.ResponseWriter, r *http.Request, id string, err error) {
+	f := l.mustFind(id)
+	if err != nil {
+		l.render.FailAction(w, r, f.id, err)
+		return
+	}
+	l.answer(w, r, f)
 }
 
 // ServeFragment answers GET /<area>/frag/{name}.
@@ -139,7 +153,7 @@ func (l *Live) ServeFragment(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("name")
 	f := l.fragments[id]
 	if f == nil {
-		l.render.Fail(w, r, id, fault.New(fault.NotFound, "There is no fragment %q.", id))
+		l.render.FailLoad(w, r, id, fault.New(fault.NotFound, "There is no fragment %q.", id))
 		return
 	}
 	l.answer(w, r, f)
@@ -148,7 +162,7 @@ func (l *Live) ServeFragment(w http.ResponseWriter, r *http.Request) {
 func (l *Live) answer(w http.ResponseWriter, r *http.Request, f *fragment) {
 	html, err := f.make(r.Context())
 	if err != nil {
-		l.render.Fail(w, r, f.id, err)
+		l.render.FailLoad(w, r, f.id, err)
 		return
 	}
 	l.render.OK(w, r, templ.Raw(html))
@@ -180,7 +194,7 @@ func (f *fragment) make(ctx context.Context) (string, error) {
 func (l *Live) component(r *http.Request, f *fragment) templ.Component {
 	html, err := f.make(r.Context())
 	if err != nil {
-		return l.render.Failed(r, f.id, err)
+		return l.render.LoadFailed(r, f.id, err)
 	}
 	return templ.Raw(html)
 }
@@ -202,10 +216,10 @@ func (l *Live) Page(r *http.Request) *Page {
 
 // Fragment returns a fragment for the template of the page, and keeps it current.
 // If it cannot be loaded, the message takes its place and the rest of the page
-// still works.
+// still works. The errors of its actions appear next to it.
 func (p *Page) Fragment(id string) templ.Component {
 	p.show(id)
-	return p.live.component(p.r, p.live.mustFind(id))
+	return templ.Join(p.live.component(p.r, p.live.mustFind(id)), ui.ActionError(id, ""))
 }
 
 // Lazy is for ui.LazySection, which loads a fragment after the page.
@@ -225,12 +239,29 @@ func (p *Page) show(id string) {
 // Shell returns the frame of the page with its event stream. Call it last, because
 // the stream sends only the fragments that the page has got from p.
 func (p *Page) Shell(title string, section layout.Section) layout.ShellVM {
-	badge := p.Fragment(layout.JobBadgeID)
+	p.show(layout.JobBadgeID)
+	badge := p.live.component(p.r, p.live.mustFind(layout.JobBadgeID))
 	p.done = true
 	return layout.ShellVM{
 		Title: title, Section: section, JobBadge: badge,
 		Stream: layout.Stream{URL: routes.Events(p.shown...), After: p.after},
 	}
+}
+
+// Fail answers with a page that says why there is no other one: nothing has the
+// address, or app returned an error for something that the page cannot do without. Call
+// it in place of Shell. The menu is there, but no stream, because nothing on this
+// page changes.
+func (p *Page) Fail(w http.ResponseWriter, section layout.Section, err error) {
+	title, retry := copy.CannotShow, p.r.URL.RequestURI()
+	if app.Explain(err).Code == fault.NotFound {
+		title, retry = copy.NotFound, ""
+	}
+	shell := p.Shell(title, section)
+	shell.Stream = layout.Stream{}
+	p.live.render.FailPage(w, p.r, err, func(message string) templ.Component {
+		return layout.ErrorPage(shell, message, retry)
+	})
 }
 
 // Events answers GET /events, the stream of a page. Its query names the fragments
@@ -249,14 +280,14 @@ func (l *Live) Events(w http.ResponseWriter, r *http.Request) {
 		for _, f := range shown {
 			// Several events need one rendering, because it shows the state now. That
 			// may have been newer than its event the last time.
-			newest := f.newest(waiting)
+			newest := f.lastChange(waiting)
 			if newest <= sent[f] {
 				continue
 			}
 			var part string
 			part, sent[f] = l.current(r, f, newest)
 			// It writes to memory, and neither part of it can fail.
-			partial(f.id, templ.Raw(part)).Render(context.WithoutCancel(r.Context()), &html)
+			render.Partial(f.id, templ.Raw(part)).Render(context.WithoutCancel(r.Context()), &html)
 		}
 		if html.Len() == 0 {
 			return nil
@@ -267,8 +298,8 @@ func (l *Live) Events(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// newest returns the id of the last event that changes f, or 0.
-func (f *fragment) newest(waiting []events.Message) uint64 {
+// lastChange returns the id of the last event that changes f, or 0.
+func (f *fragment) lastChange(waiting []events.Message) uint64 {
 	for _, m := range slices.Backward(waiting) {
 		if f.on[m.Event.Name()] {
 			return m.ID
@@ -278,18 +309,21 @@ func (f *fragment) newest(waiting []events.Message) uint64 {
 }
 
 // current returns the fragment as it was after the event needed or later, and which
-// state that is. Pages that wait for the same event share one rendering.
+// state that is. Pages that wait for the same event share one rendering, unless their
+// callers may do different things.
 func (l *Live) current(r *http.Request, f *fragment, needed uint64) (html string, state uint64) {
+	caller, _ := access.From(r.Context()) // Events has checked it
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.state < needed {
+	if f.newest[caller.Scope].state < needed {
 		// The others still need it when this page is closed.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), loadTimeout)
 		defer cancel()
 		state := l.streams.LastID() // before loading, as for a page
 		var b strings.Builder
 		l.component(r.WithContext(ctx), f).Render(context.WithoutCancel(ctx), &b)
-		f.html, f.state = b.String(), state
+		f.newest[caller.Scope] = rendering{b.String(), state}
 	}
-	return f.html, f.state
+	newest := f.newest[caller.Scope]
+	return newest.html, newest.state
 }

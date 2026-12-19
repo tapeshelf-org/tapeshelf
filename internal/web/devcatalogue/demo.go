@@ -10,10 +10,11 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 )
 
 // The demo has the parts of a live screen: a card and a list that change through
-// buttons and through the event stream, a form, and a section that is loaded
+// buttons and through the event stream, two forms, and a section that is loaded
 // later. Its state is in memory. The browser tests in test/browser use it to check
 // the conventions for htmx in AGENTS.md.
 
@@ -22,6 +23,7 @@ const (
 	jobID   = "dev-job"
 	queueID = "dev-queue"
 	lazyID  = "dev-lazy"
+	noteID  = "dev-note"
 )
 
 type demo struct {
@@ -30,6 +32,7 @@ type demo struct {
 	steps  int
 	paused bool
 	queue  []demoEntry
+	note   string
 }
 
 type demoEntry struct{ id, name string }
@@ -48,6 +51,7 @@ type DemoVM struct {
 	Step   string
 	Paused bool
 	Queue  []QueueVM
+	Note   string
 }
 
 type QueueVM struct {
@@ -58,7 +62,7 @@ type QueueVM struct {
 func (d *demo) vm() DemoVM {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	vm := DemoVM{Name: d.name, Pct: min(d.steps*10, 100), Step: strconv.Itoa(d.steps), Paused: d.paused}
+	vm := DemoVM{Name: d.name, Pct: min(d.steps*10, 100), Step: strconv.Itoa(d.steps), Paused: d.paused, Note: d.note}
 	for i, e := range d.queue {
 		vm.Queue = append(vm.Queue, QueueVM{ID: e.id, Title: e.name, First: i == 0, Last: i == len(d.queue)-1})
 	}
@@ -94,6 +98,9 @@ func (h *Handler) queue(context.Context) (templ.Component, error) {
 	return demoQueue(h.demo.vm()), nil
 }
 
+// The fragment with the form has no events, so nothing touches what the user types.
+func (h *Handler) note(context.Context) (templ.Component, error) { return demoNote(h.demo.vm()), nil }
+
 func (h *Handler) lazy(context.Context) (templ.Component, error) { return demoLazy(), nil }
 
 // Page answers with the catalogue.
@@ -103,11 +110,13 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 		Job:   live.Fragment(jobID),
 		Queue: live.Fragment(queueID),
 		Lazy:  live.Lazy(lazyID),
+		Note:  live.Fragment(noteID),
 		Shell: live.Shell("Component catalogue", 0),
 	}))
 }
 
-// Act does what a button says, and answers with the fragment that it changed.
+// Act does what a button says, and answers with the fragment that it changed. A real
+// page has a method for each button, which calls app and passes on its error.
 func (h *Handler) Act(w http.ResponseWriter, r *http.Request) {
 	switch id, verb := r.PathValue("id"), r.PathValue("verb"); verb {
 	case "step":
@@ -124,14 +133,27 @@ func (h *Handler) Act(w http.ResponseWriter, r *http.Request) {
 		})
 	case "move":
 		h.change(queueChanged{}, func(d *demo) { d.move(id, r.FormValue("to")) })
-		h.live.Answer(w, r, queueID)
+		h.live.Answer(w, r, queueID, nil)
+		return
+	case "note":
+		h.live.Answer(w, r, noteID, h.saveNote(r.FormValue("note")))
 		return
 	case "refresh":
 	default:
-		h.render.Problem(w, r, http.StatusConflict, jobID, "Job 57 is not running.")
+		h.live.Answer(w, r, jobID, fault.New(fault.Conflict, "Job 57 is not running."))
 		return
 	}
-	h.live.Answer(w, r, jobID)
+	h.live.Answer(w, r, jobID, nil)
+}
+
+func (h *Handler) saveNote(note string) error {
+	if len(note) > 20 {
+		return fault.New(fault.BadRequest, "The note is longer than 20 letters.")
+	}
+	h.demo.mu.Lock()
+	defer h.demo.mu.Unlock()
+	h.demo.note = note
+	return nil
 }
 
 func (d *demo) move(id, to string) {
@@ -150,18 +172,18 @@ func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 	h.change(queueChanged{}, func(d *demo) {
 		d.queue = slices.DeleteFunc(d.queue, func(e demoEntry) bool { return e.id == r.PathValue("id") })
 	})
-	h.live.Answer(w, r, queueID)
+	h.live.Answer(w, r, queueID, nil)
 }
 
 // Order puts the queue into the order that the list sends.
 func (h *Handler) Order(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
-		h.render.Problem(w, r, http.StatusBadRequest, queueID, "The order could not be read.")
+		h.live.Answer(w, r, queueID, fault.New(fault.BadRequest, "The order could not be read."))
 		return
 	}
 	place := func(e demoEntry) int { return slices.Index(r.PostForm["item"], e.id) }
 	h.change(queueChanged{}, func(d *demo) {
 		slices.SortStableFunc(d.queue, func(a, b demoEntry) int { return place(a) - place(b) })
 	})
-	h.live.Answer(w, r, queueID)
+	h.live.Answer(w, r, queueID, nil)
 }

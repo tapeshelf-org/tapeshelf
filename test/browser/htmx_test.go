@@ -18,8 +18,9 @@ import (
 // AGENTS.md with the vendored htmx, mostly on the demo at the end of /dev/ui.
 
 const (
-	card  = "#dev-job"
-	queue = "#dev-queue"
+	card      = "#dev-job"
+	cardError = "#dev-job-error"
+	queue     = "#dev-queue"
 )
 
 // The actions of the demo, as requests and as buttons.
@@ -37,7 +38,7 @@ func button(url string) string { return fmt.Sprintf("[hx-action=%q]", url) }
 
 // shows is a JavaScript expression that is true when an element contains a text.
 func shows(selector, text string) string {
-	return fmt.Sprintf("document.querySelector(%q).textContent.includes(%q)", selector, text)
+	return fmt.Sprintf("document.querySelector(%q)?.textContent.includes(%q) === true", selector, text)
 }
 
 // openDemo opens the demo and waits until its event stream is open and the
@@ -215,20 +216,56 @@ func TestFocusedButton(t *testing.T) {
 	}
 }
 
-// TestError shows an error in the place of the fragment. It stays until the next
-// update of that fragment, and no longer.
+// TestError shows an error next to the fragment. It stays there, whatever the event
+// stream does to the fragment, until the user does something else.
 func TestError(t *testing.T) {
 	t.Parallel()
 	server := serve(t, application(t))
 	p := openDemo(t, server)
 	p.expect(failed)
-	p.click(button(fail))
-	p.waitUntil("the message is there", shows(card, "Job 57 is not running."))
-	if got := value[string](p, `document.querySelector("#dev-job").outerHTML`); got != `<div id="dev-job" class="error" role="alert">Job 57 is not running.</div>` {
-		t.Errorf("the fragment is %s", got)
+	p.do("focus the button", chromedp.Focus(chromedp.CSS(button(fail))))
+	p.press(kb.Enter)
+	p.waitUntil("the message is there", shows(cardError, "Job 57 is not running."))
+	if !value[bool](p, fmt.Sprintf(`document.activeElement.matches(%q)`, button(fail))) {
+		t.Error("the button has lost the focus")
+	}
+	// It is in sight, although the page is longer than the window.
+	if !value[bool](p, `(() => { const r = document.querySelector("`+cardError+`").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height > 0 })()`) {
+		t.Error("the message is outside the window")
 	}
 	act(t, server, step)
-	p.waitUntil("the card is back", shows(card, "step 1"))
+	p.waitUntil("the update is there", shows(card, "step 1"))
+	if !value[bool](p, shows(cardError, "Job 57 is not running.")) {
+		t.Error("the update has removed the message")
+	}
+	p.click(button(step))
+	p.waitUntil("step 2", shows(card, "step 2"))
+	p.waitUntil("the message is gone", `document.querySelector("`+cardError+`").getBoundingClientRect().height === 0`)
+}
+
+// TestErrorOfAForm types something that the server refuses. The text stays, also when
+// the stream changes the rest of the page.
+func TestErrorOfAForm(t *testing.T) {
+	t.Parallel()
+	server := serve(t, application(t))
+	p := openDemo(t, server)
+	const text = "a note with more than 20 letters"
+	p.expect("/dev/ui/57/note: status 400")
+	p.run(`document.querySelector("#dev-note input").focus()`)
+	p.press(text)
+	p.click("#dev-note button")
+	p.waitUntil("the message is there", shows("#dev-note-error", "longer than 20 letters"))
+	act(t, server, step)
+	p.waitUntil("the update is there", shows(card, "step 1"))
+	if got := value[string](p, `document.querySelector("#dev-note input").value`); got != text {
+		t.Errorf("the input has %q, want what the user has typed", got)
+	}
+	p.run(`document.querySelector("#dev-note input").select()`)
+	p.press("short" + kb.Enter)
+	p.waitUntil("the note is saved", shows("#dev-note", "Saved."))
+	if got := value[string](p, `document.querySelector("#dev-note-error").textContent`); got != "" {
+		t.Errorf("after a success, the message is still %q", got)
+	}
 }
 
 // TestAnswerAndUpdate has the answer of an action and the event about the same
@@ -249,6 +286,24 @@ func TestAnswerAndUpdate(t *testing.T) {
 		p.waitUntil("the answer is there", `window.answered`)
 		if n := value[int](p, `document.querySelectorAll("#dev-job").length`); n != 1 || !value[bool](p, shows(card, "Resume")) {
 			t.Errorf("there are %d cards, or the card does not say that the job is paused", n)
+		}
+	})
+	// The answer says that the job is paused. Somebody has resumed it since.
+	t.Run("the answer is older than the update", func(t *testing.T) {
+		t.Parallel()
+		h := hold(application(t), "POST "+pause)
+		url := serve(t, h)
+		p := openDemo(t, url)
+		answered(p)
+		p.click(button(pause))
+		<-h.ready
+		p.waitUntil("the card says paused", shows(card, "Resume"))
+		act(t, url, resume)
+		p.waitUntil("the card says running", shows(card, "Pause"))
+		close(h.release)
+		p.waitUntil("the answer is there", `window.answered`)
+		if !value[bool](p, shows(card, "Pause")) {
+			t.Error("the answer has replaced a newer state of the card")
 		}
 	})
 	t.Run("the answer is first", func(t *testing.T) {
@@ -279,7 +334,10 @@ func TestAnswerAndUpdate(t *testing.T) {
 		act(t, url, step)
 		p.waitUntil("the update is there", shows(card, "step 1"))
 		close(h.release)
-		p.waitUntil("the message is there", shows(card, "Job 57 is not running."))
+		p.waitUntil("the message is there", shows(cardError, "Job 57 is not running."))
+		if !value[bool](p, shows(card, "step 1")) {
+			t.Error("the error has replaced the card")
+		}
 	})
 	// The other reason against outerHTML: htmx drops an answer whose target is
 	// not in the page any more, and with it the error.
@@ -294,8 +352,8 @@ func TestAnswerAndUpdate(t *testing.T) {
 		p.swap(`<hx-partial hx-target="#dev-job" hx-swap="outerHTML"><section id="dev-job">new</section></hx-partial>`)
 		close(h.release)
 		p.waitUntil("the answer is there", `window.answered`)
-		if got := value[string](p, `document.querySelector("#dev-job").textContent`); got != "new" {
-			t.Errorf("the card says %q, so outerHTML does not lose errors any more", got)
+		if got := value[string](p, `document.querySelector("#dev-job").textContent + document.querySelector("#dev-job-error").textContent`); got != "new" {
+			t.Errorf("the card and the message say %q, so outerHTML does not lose errors any more", got)
 		}
 	})
 }
@@ -395,13 +453,22 @@ func TestSortableList(t *testing.T) {
 		p.do("move the mouse", chromedp.MouseEvent(typ, x, y, chromedp.ButtonLeft, chromedp.ClickCount(1)))
 	}
 
-	p.do("focus an arrow", chromedp.Focus(chromedp.CSS(queue+"-60 [aria-label='Move up']")))
+	p.do("focus an arrow", chromedp.Focus(chromedp.CSS(queue+"-60 [aria-label^='Move up']")))
 	for _, want := range []string{"58,60,59", "60,58,59"} {
 		// The focus moves with the entry, so the next key press moves it further.
 		p.press(kb.Enter)
 		for _, tab := range []*page{p, other} {
 			tab.waitUntil("the entry has moved", order+fmt.Sprintf(` === %q`, want))
 		}
+	}
+
+	// At the top, the button does nothing, but a key press later can still come from it.
+	p.press(kb.Enter)
+	if !value[bool](p, `document.activeElement.matches("#dev-queue-60 [aria-label^='Move up'][aria-disabled=true]")`) {
+		t.Errorf("the focus is on %s", value[string](p, `document.activeElement.outerHTML`))
+	}
+	if n := len(app.all("POST " + routes.DevUIAction("60", "move"))); n != 2 {
+		t.Errorf("there were %d requests to move the entry, want 2", n)
 	}
 
 	_, down := p.center(handle("59"))

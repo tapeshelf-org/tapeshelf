@@ -2,6 +2,8 @@ package web
 
 import (
 	"log/slog"
+	"net/http"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
@@ -12,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/devcatalogue"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/devdrive"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/placeholder"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -29,6 +32,7 @@ func Routes(log *slog.Logger, a *app.App, bus *events.Bus, sim *simulator.Simula
 	rd := render.New(log)
 	mux := newMux(rd)
 	live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
+	mux.failPage = func(w http.ResponseWriter, r *http.Request, err error) { live.Page(r).Fail(w, 0, err) }
 
 	// Open, because the page that refuses a request needs them too. They are the
 	// same in every installation.
@@ -41,7 +45,17 @@ func Routes(log *slog.Logger, a *app.App, bus *events.Bus, sim *simulator.Simula
 	mux.HandleFunc("GET /collections", access.Read, soon.Section(layout.Collections, copy.Collections))
 	mux.HandleFunc("GET /tapes", access.Read, soon.Section(layout.Tapes, copy.Tapes))
 	mux.HandleFunc("GET /files", access.Read, soon.Section(layout.Files, copy.Files))
-	mux.HandleFunc("GET /jobs", access.Read, soon.Section(layout.Jobs, copy.Jobs))
+
+	job := jobs.New(rd, live, a, time.Now)
+	mux.HandleFunc("GET /jobs", access.Read, job.Page)
+	mux.HandleFunc("GET /jobs/history", access.Read, job.History)
+	mux.HandleFunc("POST /jobs/{id}/pause", access.Queue, job.Pause)
+	mux.HandleFunc("POST /jobs/{id}/resume", access.Queue, job.Resume)
+	mux.HandleFunc("POST /jobs/{id}/cancel", access.Queue, job.Cancel)
+	mux.HandleFunc("POST /jobs/{id}/run-now", access.Queue, job.RunNow)
+	mux.HandleFunc("POST /jobs/{id}/move", access.Queue, job.Move)
+	mux.HandleFunc("DELETE /jobs/{id}", access.Queue, job.Remove)
+
 	mux.HandleFunc("GET /settings", access.Read, soon.Section(layout.Settings, copy.Settings))
 	mux.HandleFunc("GET /setup", access.Read, soon.Setup)
 
@@ -58,6 +72,7 @@ func Routes(log *slog.Logger, a *app.App, bus *events.Bus, sim *simulator.Simula
 		mux.HandleFunc("POST /dev/drive/insert", access.Admin, drive.Insert)
 		mux.HandleFunc("POST /dev/drive/take-out", access.Admin, drive.TakeOut)
 		mux.HandleFunc("POST /dev/drive/eject", access.Admin, drive.Eject)
+		mux.HandleFunc("POST /dev/drive/test", access.Admin, drive.Test)
 		mux.HandleFunc("POST /dev/drive/fail-drive", access.Admin, drive.FailDrive)
 		mux.HandleFunc("POST /dev/drive/fail-tape", access.Admin, drive.FailTape)
 	}

@@ -16,11 +16,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -59,10 +61,14 @@ func newRoutes(t *testing.T, sim *simulator.Simulator) *Mux {
 }
 
 func ask(h http.Handler, method, path string) *httptest.ResponseRecorder {
+	return askAs(accesstest.Owner, h, method, path)
+}
+
+func askAs(caller access.Caller, h http.Handler, method, path string) *httptest.ResponseRecorder {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	rec := httptest.NewRecorder()
-	accesstest.As(accesstest.Owner, h).ServeHTTP(&hangUp{rec, cancel}, httptest.NewRequestWithContext(ctx, method, path, nil))
+	accesstest.As(caller, h).ServeHTTP(&hangUp{rec, cancel}, httptest.NewRequestWithContext(ctx, method, path, nil))
 	return rec
 }
 
@@ -85,8 +91,25 @@ func TestUnmatchedRequests(t *testing.T) {
 	}
 	mux := usersRoutes(t)
 	for _, tt := range tests {
-		if got := ask(mux, tt.method, tt.path).Code; got != tt.want {
-			t.Errorf("%s %s: status = %d, want %d", tt.method, tt.path, got, tt.want)
+		rec := ask(mux, tt.method, tt.path)
+		if rec.Code != tt.want {
+			t.Errorf("%s %s: status = %d, want %d", tt.method, tt.path, rec.Code, tt.want)
+		}
+		if body := rec.Body.String(); !strings.Contains(body, `<nav class="sidebar"`) || !strings.Contains(body, tt.path) {
+			t.Errorf("%s %s: want a page with the menu that names the path, got\n%s", tt.method, tt.path, body)
+		}
+		if allow := rec.Header().Get("Allow"); (allow != "") != (tt.want == http.StatusMethodNotAllowed) {
+			t.Errorf("%s %s: the header Allow is %q", tt.method, tt.path, allow)
+		}
+
+		// htmx asks for a part of a page, which must not become a page in a page.
+		r := httptest.NewRequest(tt.method, tt.path, nil)
+		r.Header.Set("HX-Request", "true")
+		r.Header.Set("HX-Target", "section#jobs-queue")
+		fragment := httptest.NewRecorder()
+		accesstest.As(accesstest.Owner, mux).ServeHTTP(fragment, r)
+		if body := fragment.Body.String(); fragment.Code != tt.want || strings.Contains(body, "<html") || !strings.Contains(body, `id="jobs-queue`) {
+			t.Errorf("%s %s by htmx: %d %s, want a message for its target", tt.method, tt.path, fragment.Code, body)
 		}
 	}
 }
@@ -100,6 +123,13 @@ var builders = map[string]struct{ method, url, pattern string }{
 	"Tapes":       {"GET", routes.Tapes(), "GET /tapes"},
 	"Files":       {"GET", routes.Files(), "GET /files"},
 	"Jobs":        {"GET", routes.Jobs(), "GET /jobs"},
+	"JobHistory":  {"GET", routes.JobHistory(""), "GET /jobs/history"},
+	"Job":         {"DELETE", routes.Job(57), "DELETE /jobs/{id}"},
+	"JobPause":    {"POST", routes.JobPause(57), "POST /jobs/{id}/pause"},
+	"JobResume":   {"POST", routes.JobResume(57), "POST /jobs/{id}/resume"},
+	"JobCancel":   {"POST", routes.JobCancel(57), "POST /jobs/{id}/cancel"},
+	"JobMove":     {"POST", routes.JobMove(57), "POST /jobs/{id}/move"},
+	"JobRunNow":   {"POST", routes.JobRunNow(57), "POST /jobs/{id}/run-now"},
 	"Settings":    {"GET", routes.Settings(), "GET /settings"},
 	"Setup":       {"GET", routes.Setup(), "GET /setup"},
 	"Events":      {"GET", routes.Events("shell-job-badge", "jobs-queue"), "GET /events"},
@@ -115,6 +145,7 @@ var builders = map[string]struct{ method, url, pattern string }{
 	"DevDriveInsert":    {"POST", routes.DevDriveInsert(), "POST /dev/drive/insert"},
 	"DevDriveTakeOut":   {"POST", routes.DevDriveTakeOut(), "POST /dev/drive/take-out"},
 	"DevDriveEject":     {"POST", routes.DevDriveEject(), "POST /dev/drive/eject"},
+	"DevDriveTest":      {"POST", routes.DevDriveTest(), "POST /dev/drive/test"},
 	"DevDriveFailDrive": {"POST", routes.DevDriveFailDrive(), "POST /dev/drive/fail-drive"},
 	"DevDriveFailTape":  {"POST", routes.DevDriveFailTape(), "POST /dev/drive/fail-tape"},
 
@@ -263,6 +294,57 @@ func TestPagesStayCurrent(t *testing.T) {
 	}
 	if found == 0 {
 		t.Error("no page has the menu")
+	}
+}
+
+var action = regexp.MustCompile(`hx-(action|get|post|put|delete)="([^"]+)"(?: hx-method="(\w+)")?`)
+
+// TestButtonsThatAreAllowed opens every page for somebody who may only read. What is
+// left on it must work for this caller. For the owner, every button leads to a route.
+func TestButtonsThatAreAllowed(t *testing.T) {
+	log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
+	registry, err := drives.Open(t.Context(), log, st, bus, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry})
+	engine.Register("test", &jobtest.Kind{})
+	for range 2 {
+		if _, err := engine.Queue(t.Context(), job.Spec{Kind: "test", Automatic: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := Routes(log, app.New(log, st, registry, engine, app.Versions{}), bus, &simulator.Simulator{})
+	actions := func(scope access.Scope, url string) (found int) {
+		rec := askAs(access.Caller{Scope: scope}, mux, http.MethodGet, url)
+		for _, m := range action.FindAllStringSubmatch(rec.Body.String(), -1) {
+			method := strings.ToUpper(m[1])
+			if m[1] == "action" {
+				method = strings.ToUpper(m[3])
+			}
+			if method == http.MethodGet {
+				continue
+			}
+			found++
+			_, pattern := mux.Handler(httptest.NewRequest(method, html.UnescapeString(m[2]), nil))
+			if pattern == "" {
+				t.Errorf("%s: %s %s is no route", url, method, m[2])
+			} else if needed := mux.scopes[pattern]; !scope.Includes(needed) {
+				t.Errorf("%s: a caller with the scope %s sees a button for %s, which needs %s", url, scope, pattern, needed)
+			}
+		}
+		return found
+	}
+	for _, b := range builders {
+		if b.method == http.MethodGet && b.url != routes.DevDrive() { // the simulator is empty
+			actions(access.Read, b.url)
+		}
+	}
+	if n := actions(access.Queue, routes.Jobs()); n != 6 {
+		t.Errorf("for somebody who may queue jobs, the page Jobs has %d buttons, want 3 for each of 2 jobs", n)
+	}
+	if n := actions(access.Admin, routes.DevUI()); n < 10 {
+		t.Errorf("for an administrator, the catalogue has only %d buttons", n)
 	}
 }
 

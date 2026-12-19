@@ -9,6 +9,7 @@ templ demoSection(vm PageVM) {
 	@entry("Live updates", "the helpers on a page that changes; open it in two tabs") {
 		@vm.Job
 		@vm.Queue
+		@vm.Note
 		@ui.LazySection(vm.Lazy) {
 			Counting the files…
 		}
@@ -20,7 +21,9 @@ templ demoJob(vm DemoVM) {
 		@ui.Box(ui.BoxProps{}) {
 			@ui.H2("#57 · "+vm.Name, "step "+vm.Step)
 			@ui.Bar(vm.Pct, vm.Name, ui.FillAccent)
-			@demoRename(vm.Name)
+			if ui.May(ctx, "POST", routes.DevUIAction("57", "rename")) {
+				@demoRename(vm.Name)
+			}
 			<div class="row">
 				@ui.ActionBtn(ui.Action{Label: "Next step", URL: routes.DevUIAction("57", "step"), Target: "#" + jobID})
 				if vm.Paused {
@@ -63,14 +66,32 @@ templ demoQueue(vm DemoVM) {
 				for _, e := range vm.Queue {
 					@ui.SortableItem(queueID+"-"+e.ID, e.ID) {
 						<div class="grow"><b>{ e.Title }</b></div>
-						@ui.ActionBtn(ui.Action{Label: "Move up", Glyph: "↑", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "up", Target: "#" + queueID, Size: ui.Size32, Disabled: e.First})
-						@ui.ActionBtn(ui.Action{Label: "Move down", Glyph: "↓", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "down", Target: "#" + queueID, Size: ui.Size32, Disabled: e.Last})
-						@ui.ActionBtn(ui.Action{Label: "Remove", URL: routes.DevUIEntry(e.ID), Method: "DELETE", Target: "#" + queueID})
+						@ui.ActionBtn(ui.Action{Label: "Move up", Of: e.Title, Glyph: "↑", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "up", Target: "#" + queueID, Size: ui.Size32, Disabled: e.First})
+						@ui.ActionBtn(ui.Action{Label: "Move down", Of: e.Title, Glyph: "↓", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "down", Target: "#" + queueID, Size: ui.Size32, Disabled: e.Last})
+						@ui.ActionBtn(ui.Action{Label: "Remove", Of: e.Title, URL: routes.DevUIEntry(e.ID), Method: "DELETE", Target: "#" + queueID})
 					}
 				}
 			}
 		}
 	</section>
+}
+
+// demoNote is a form that is a fragment of its own, as on most screens. Who may not
+// use it sees only the text.
+templ demoNote(vm DemoVM) {
+	if ui.May(ctx, "POST", routes.DevUIAction("57", "note")) {
+		<form id="dev-note" class="row row--end" hx-post={ routes.DevUIAction("57", "note") } hx-target="#dev-note" hx-swap="outerMorph" hx-sync="drop">
+			@ui.Field("Note", "at most 20 letters") {
+				<input type="text" name="note" value={ vm.Note }/>
+			}
+			@ui.Btn(ui.BtnProps{Label: "Save", Submit: true})
+			if vm.Note != "" {
+				<span class="caption">Saved.</span>
+			}
+		</form>
+	} else {
+		<p id="dev-note">{ vm.Note }</p>
+	}
 }
 
 templ demoLazy() {

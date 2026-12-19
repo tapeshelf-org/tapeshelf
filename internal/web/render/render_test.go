@@ -60,19 +60,19 @@ func TestOK(t *testing.T) {
 	}
 }
 
-func TestProblemTakesThePlaceOfTheFragment(t *testing.T) {
+func TestTheErrorOfAnActionComesNextToTheFragment(t *testing.T) {
 	rec, log := answer(func(rd Renderer, w http.ResponseWriter, r *http.Request) {
-		rd.Problem(w, r, http.StatusConflict, "jobs-running-card", "The job is finished.")
+		rd.FailAction(w, r, "jobs-queue", fault.New(fault.Conflict, "The job is finished."))
 	})
-	wantResponse(t, rec, http.StatusConflict, `<div id="jobs-running-card" class="error" role="alert">The job is finished.</div>`)
+	wantResponse(t, rec, http.StatusConflict, `<hx-partial hx-target="#jobs-queue-error" hx-swap="outerMorph"><div id="jobs-queue-error" class="error action-error" role="alert">The job is finished.</div></hx-partial>`)
 	if log != "" {
 		t.Errorf("logged %q", log)
 	}
 }
 
-func TestFailShowsAnErrorOfApp(t *testing.T) {
+func TestFailLoadShowsAnErrorOfApp(t *testing.T) {
 	rec, log := answer(func(rd Renderer, w http.ResponseWriter, r *http.Request) {
-		rd.Fail(w, r, "jobs-running-card", fmt.Errorf("pause: %w", fault.New(fault.Conflict, "Job %d is finished.", 57)))
+		rd.FailLoad(w, r, "jobs-running-card", fmt.Errorf("pause: %w", fault.New(fault.Conflict, "Job %d is finished.", 57)))
 	})
 	wantResponse(t, rec, http.StatusConflict, `<div id="jobs-running-card" class="error" role="alert">Job 57 is finished.</div>`)
 	if log != "" {
@@ -80,9 +80,9 @@ func TestFailShowsAnErrorOfApp(t *testing.T) {
 	}
 }
 
-func TestFailLogsTheCauseOfAnErrorOfApp(t *testing.T) {
+func TestFailLoadLogsTheCauseOfAnErrorOfApp(t *testing.T) {
 	rec, log := answer(func(rd Renderer, w http.ResponseWriter, r *http.Request) {
-		rd.Fail(w, r, "drive-card", fmt.Errorf("open /dev/sg3: %w", tape.ErrDriveGone))
+		rd.FailLoad(w, r, "drive-card", fmt.Errorf("open /dev/sg3: %w", tape.ErrDriveGone))
 	})
 	if rec.Code != http.StatusConflict || strings.Contains(rec.Body.String(), "/dev/sg3") {
 		t.Errorf("got %d %s, want 409 without internal details", rec.Code, rec.Body)
@@ -92,9 +92,9 @@ func TestFailLogsTheCauseOfAnErrorOfApp(t *testing.T) {
 	}
 }
 
-func TestFailLogsTheErrorAndHidesIt(t *testing.T) {
+func TestFailLoadLogsTheErrorAndHidesIt(t *testing.T) {
 	rec, log := answer(func(rd Renderer, w http.ResponseWriter, r *http.Request) {
-		rd.Fail(w, r, "jobs-running-card", errors.New("disk I/O error"))
+		rd.FailLoad(w, r, "jobs-running-card", errors.New("disk I/O error"))
 	})
 	wantResponse(t, rec, http.StatusInternalServerError,
 		`<div id="jobs-running-card" class="error" role="alert">`+copy.UnexpectedError(rec.Header().Get(requestid.Header))+`</div>`)

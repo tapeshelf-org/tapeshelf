@@ -28,6 +28,19 @@ const (
 // NoAccess is the title of the page for a request that is refused.
 const NoAccess = "No access"
 
+// The page in place of one that cannot be shown.
+const (
+	NotFound   = "Not found"
+	CannotShow = "This page cannot be shown"
+	TryAgain   = "Try again"
+	ToOverview = "Go to " + Overview
+)
+
+func NoPage(path string) string { return "There is no page " + path + "." }
+func NoMethod(method, path string) string {
+	return path + " does not take a request with " + method + "."
+}
+
 // The steps of setup.
 const (
 	StepDrive     = "Drive"

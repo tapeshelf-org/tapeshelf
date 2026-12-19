@@ -13,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 // Renderer writes responses. Handlers get theirs from web.Routes.
@@ -27,27 +28,35 @@ func (rd Renderer) OK(w http.ResponseWriter, r *http.Request, c templ.Component)
 	rd.write(w, r, http.StatusOK, c)
 }
 
-// Fail answers with an error of app instead of a fragment. id is the element id of
-// that fragment: the message takes its place on the page, and a later update can
-// replace it again.
-//
-// The status and the message are the same as in the API. An error that the user
-// cannot act on gets a general message, because its text may contain internal
-// details, and goes to the log.
-func (rd Renderer) Fail(w http.ResponseWriter, r *http.Request, id string, err error) {
+// The methods for errors. The status and the message are the same as in the API. An
+// error that the user cannot act on gets a general message, because its text may
+// contain internal details, and goes to the log.
+
+// FailLoad answers with the error of loading the fragment id. The message takes the
+// place of the fragment, and a later update can replace it again.
+func (rd Renderer) FailLoad(w http.ResponseWriter, r *http.Request, id string, err error) {
 	status, message := rd.explain(r, err)
-	rd.Problem(w, r, status, id, message)
+	rd.write(w, r, status, errorFragment(id, message))
 }
 
-// Failed returns what Fail answers with, for a fragment that is a part of something
-// else.
-func (rd Renderer) Failed(r *http.Request, id string, err error) templ.Component {
+// LoadFailed returns what FailLoad answers with, for a fragment that is a part of
+// something else.
+func (rd Renderer) LoadFailed(r *http.Request, id string, err error) templ.Component {
 	_, message := rd.explain(r, err)
 	return errorFragment(id, message)
 }
 
-// FailPage is Fail for a form that loads a whole page. page returns that page with
-// the message on it.
+// FailAction answers with the error of an action that would have changed the
+// fragment id. The message comes next to the fragment, into its ui.ActionError, where
+// no update replaces it. The fragment itself stays as it is: the event stream keeps
+// it current, and what the user has typed must not be lost.
+func (rd Renderer) FailAction(w http.ResponseWriter, r *http.Request, id string, err error) {
+	status, message := rd.explain(r, err)
+	rd.write(w, r, status, Partial(ui.ErrorID(id), ui.ActionError(id, message)))
+}
+
+// FailPage answers a request for a whole page. page returns that page with the
+// message on it.
 func (rd Renderer) FailPage(w http.ResponseWriter, r *http.Request, err error, page func(message string) templ.Component) {
 	status, message := rd.explain(r, err)
 	rd.write(w, r, status, page(message))
@@ -67,11 +76,6 @@ func (rd Renderer) explain(r *http.Request, err error) (status int, message stri
 		rd.log.Log(r.Context(), level, "request failed", "request_id", requestID, "method", r.Method, "path", r.URL.Path, "code", f.Code, "err", f.Cause)
 	}
 	return f.Code.Status(), message
-}
-
-// Problem is Fail for a message that only the user interface has.
-func (rd Renderer) Problem(w http.ResponseWriter, r *http.Request, status int, id, message string) {
-	rd.write(w, r, status, errorFragment(id, message))
 }
 
 func (rd Renderer) write(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {

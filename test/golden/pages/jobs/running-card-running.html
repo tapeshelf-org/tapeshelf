@@ -1,0 +1,57 @@
+<section id="jobs-running-card" class="stack" aria-label="Under way">
+  <p class="visually-hidden" role="status">PS5: 2 new items → Vol. 3: Running.</p>
+  <article id="jobs-running-card-57" aria-label="PS5: 2 new items → Vol. 3">
+    <div class="box">
+      <div class="row">
+        <span class="pill pill--info">Running</span>
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>PS5: 2 new items → Vol. 3</h2>
+          </div>
+        </div>
+        <code class="caption">job #57 · T008</code>
+      </div>&#32;
+      <div class="job-progress">
+        <b>62%</b>&#32;
+        <span class="soft">60 of 96 GB · 108 MB/s from the NAS · about 6 min left</span>
+        <progress class="bar" max="100" value="62" aria-label="Progress of PS5: 2 new items → Vol. 3"></progress>
+      </div>&#32;
+      <ol class="steps">
+        <li class="step step--done">
+          <span class="step-marker">✓</span>
+          <div class="step-text">
+            <b>Plan</b>
+            2 new items, 96 GB · 1 file already on tape under another name, so catalog only&#32;
+          </div>
+        </li>
+        <li class="step step--current" aria-current="step">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Write to T008</b>
+            Item 1 of 2 done, writing the second&#32;
+            <progress class="bar" max="100" value="62" aria-label="Write to T008"></progress>
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Read back and compare sha256</b>
+            Every new file is read again from the tape&#32;
+          </div>
+        </li>
+        <li class="step step--todo">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Finish</b>
+            Manifest and catalog copy on the tape, catalog backup on the NAS&#32;
+          </div>
+        </li>
+      </ol>
+      <div class="row">
+        <span class="grow caption">Started Dec 18, 21:13.</span>&#32;
+        <button type="button" id="jobs-running-card:post:/jobs/57/pause" class="btn" hx-action="/jobs/57/pause" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" aria-label="Pause after this file, PS5: 2 new items → Vol. 3">Pause after this file</button>
+        <button type="button" id="jobs-running-card:post:/jobs/57/cancel" class="btn" hx-action="/jobs/57/cancel" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Cancel “PS5: 2 new items → Vol. 3”? A cancelled job cannot go on later." aria-label="Cancel job, PS5: 2 new items → Vol. 3">Cancel job</button>
+      </div>
+    </div>
+  </article>
+</section>

@@ -210,5 +210,5 @@ func generation(g tape.Generation) string {
 	if g == 0 {
 		return copy.DevDriveAnyGeneration
 	}
-	return copy.DevDriveLTO(strconv.Itoa(int(g)))
+	return format.Generation(g)
 }

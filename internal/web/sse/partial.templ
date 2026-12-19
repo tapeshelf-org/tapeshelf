@@ -1,8 +1,0 @@
-package sse
-
-// partial is a fragment in the event stream.
-templ partial(id string, fragment templ.Component) {
-	<hx-partial hx-target={ "#" + id } hx-swap="outerMorph">
-		@fragment
-	</hx-partial>
-}

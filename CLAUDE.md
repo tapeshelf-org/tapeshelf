@@ -4,7 +4,7 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable server that shows the sidebar and the setup wizard around empty pages. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable server with the page Jobs, the UI primitives at `/dev/ui`, and the sidebar and the setup wizard around pages that are still empty. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
@@ -156,4 +156,4 @@ make image                             # the production image, with LTFS; compos
 
 ## Architecture Overview
 
-One Go process holds the HTTP server, the scheduler, the scanner pool and one worker per drive. The web UI and the API call the same `app` layer. The HTTP server, the drive registry and the job engine exist today; no kind of job is registered yet. Details: `docs/implementation-plan.md`, "Architecture".
+One Go process holds the HTTP server, the scheduler, the scanner pool and one worker per drive. The web UI and the API call the same `app` layer. The HTTP server, the drive registry and the job engine exist today. Details: `docs/implementation-plan.md`, "Architecture".

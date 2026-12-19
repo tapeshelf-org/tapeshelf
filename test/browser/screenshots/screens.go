@@ -7,5 +7,6 @@ import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 var Screens = []Screen{
 	{URL: routes.DevUI()},
 	{URL: routes.Overview(), Mockup: "08-Home"},
+	{URL: routes.Jobs(), Mockup: "13-JobsSimple"},
 	{URL: routes.Setup(), Mockup: "01-SetupDrive"},
 }

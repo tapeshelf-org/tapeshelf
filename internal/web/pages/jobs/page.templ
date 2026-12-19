@@ -1,0 +1,71 @@
+package jobs
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page is the whole page. Everything on it that changes is a fragment.
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Title: copy.Jobs, Sub: copy.JobsIntro})
+		@ui.Two(ui.Ratio31) {
+			<div>
+				@vm.RunningCard
+				@vm.Queue
+				@vm.Done
+			</div>
+			<aside>
+				@vm.Drives
+			</aside>
+		}
+	}
+}
+
+// History is the page with all finished jobs.
+templ History(vm HistoryVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Jobs, Href: routes.Jobs()}, Title: copy.JobsHistory, Sub: copy.JobsHistoryNote})
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			if len(vm.Rows) == 0 {
+				@ui.BoxPart() {
+					<p>{ copy.JobsHistoryNone }</p>
+				}
+			} else {
+				@finishedJobs(vm.Rows)
+			}
+			if vm.OlderURL != "" {
+				@ui.BoxPart() {
+					<a class="small" href={ vm.OlderURL }>{ copy.JobsOlder }</a>
+				}
+			}
+		}
+	}
+}
+
+templ finishedJobs(rows []DoneRowVM) {
+	@ui.Table(ui.TableProps{Label: copy.JobsDone}) {
+		<thead>
+			<tr>
+				<th scope="col">{ copy.JobWhen }</th>
+				<th scope="col">{ copy.JobName }</th>
+				<th scope="col">{ copy.JobWhat }</th>
+				<th scope="col">{ copy.JobResult }</th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, row := range rows {
+				<tr>
+					<td class="nowrap soft">{ row.When }</td>
+					<th scope="row">{ row.Title }</th>
+					<td class="soft">{ row.What }</td>
+					<td>
+						@ui.Pill(row.Result, row.Tone)
+					</td>
+				</tr>
+			}
+		</tbody>
+	}
+}

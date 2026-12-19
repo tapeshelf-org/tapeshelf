@@ -5,8 +5,19 @@ import (
 	"strings"
 )
 
-// ActionBtn is a button that does something on the server.
+// ActionBtn is a button that does something on the server. It is not there for a
+// caller who may not do that.
+//
+// Disabled and Busy only say that it does nothing, and app.js sees to that: with the
+// attribute disabled it would lose the focus, for example in the middle of moving an
+// entry to the top with the keyboard.
 templ ActionBtn(a Action) {
+	if May(ctx, strings.ToUpper(a.method()), a.URL) {
+		@actionBtn(a)
+	}
+}
+
+templ actionBtn(a Action) {
 	<button
 		type="button"
 		id={ a.id() }
@@ -22,16 +33,26 @@ templ ActionBtn(a Action) {
 		if a.Confirm != "" {
 			hx-confirm={ a.Confirm }
 		}
-		if a.Glyph != "" {
-			aria-label={ a.Label }
+		if a.name() != "" {
+			aria-label={ a.name() }
 		}
 		if a.Busy {
 			aria-busy="true"
 		}
-		disabled?={ a.Disabled || a.Busy }
+		if a.Disabled || a.Busy {
+			aria-disabled="true"
+		}
 	>
 		@btnContent(a.Label, a.Glyph, a.Icon)
 	</button>
+}
+
+// ActionError is the place next to a fragment for the error of its actions, so that
+// neither the error nor a later update replaces the other. It is empty until an
+// action fails, and app.js empties it when the next one has an answer. The package
+// sse puts it on the page; a template never does.
+templ ActionError(fragment, message string) {
+	<div id={ ErrorID(fragment) } class="error action-error" role="alert">{ message }</div>
 }
 
 // LazySection stands in for a fragment that takes long to produce. Its children
@@ -40,21 +61,25 @@ templ LazySection(p LazyProps) {
 	<section id={ p.ID } class="lazy" aria-busy="true" hx-get={ p.URL } hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">
 		{ children... }
 	</section>
+	@ActionError(p.ID, "")
 }
 
 // SortableList is Rows in an order that the user can change by dragging. Its
 // children are SortableItem. Every item also needs buttons to move it, because
-// dragging does not work from the keyboard.
+// dragging does not work from the keyboard. For a caller who may not change the
+// order, it is only a list.
 templ SortableList(p SortableProps) {
 	<ol
 		class="rows"
 		aria-label={ p.Label }
-		data-sortable
-		hx-action={ p.URL }
-		hx-method={ strings.ToLower(cmp.Or(p.Method, "POST")) }
-		hx-trigger="end"
-		hx-target={ p.Target }
-		hx-swap="outerMorph"
+		if May(ctx, strings.ToUpper(cmp.Or(p.Method, "POST")), p.URL) {
+			data-sortable
+			hx-action={ p.URL }
+			hx-method={ strings.ToLower(cmp.Or(p.Method, "POST")) }
+			hx-trigger="end"
+			hx-target={ p.Target }
+			hx-swap="outerMorph"
+		}
 	>
 		{ children... }
 	</ol>

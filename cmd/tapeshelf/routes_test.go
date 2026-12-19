@@ -53,6 +53,7 @@ var accepted = exceptions{
 		"POST /dev/drive/fail-drive": simulated,
 		"POST /dev/drive/fail-tape":  simulated,
 		"POST /dev/drive/eject":      "the endpoint for every drive is POST /api/v1/drives/{id}/eject",
+		"POST /dev/drive/test":       "the endpoint for every drive is POST /api/v1/drives/{id}/test",
 
 		"POST /dev/ui/{id}/{verb}": demoOnly,
 		"DELETE /dev/ui/{id}":      demoOnly,
@@ -75,12 +76,6 @@ var accepted = exceptions{
 		"DELETE /api/v1/tokens/{id}": "the Settings › Access screen is not built yet",
 
 		"POST /api/v1/jobs":              "the Restore screen is not built yet",
-		"DELETE /api/v1/jobs/{id}":       "the Jobs screen is not built yet",
-		"POST /api/v1/jobs/{id}/pause":   "the Jobs screen is not built yet",
-		"POST /api/v1/jobs/{id}/resume":  "the Jobs screen is not built yet",
-		"POST /api/v1/jobs/{id}/cancel":  "the Jobs screen is not built yet",
-		"POST /api/v1/jobs/{id}/move":    "the Jobs screen is not built yet",
-		"POST /api/v1/jobs/{id}/run-now": "the Jobs screen is not built yet",
 		"POST /api/v1/jobs/{id}/skip":    "the Insert tape screen is not built yet",
 		"POST /api/v1/jobs/{id}/snooze":  "the Insert tape screen is not built yet",
 		"POST /api/v1/drives/{id}/eject": "the Insert tape screen is not built yet",
@@ -355,7 +350,7 @@ func TestHandler(t *testing.T) {
 		contentType string
 	}{
 		{"/", 200, "text/html; charset=utf-8"},
-		{"/no-such-page", 404, "text/plain; charset=utf-8"},
+		{"/no-such-page", 404, "text/html; charset=utf-8"},
 		{"/healthz", 200, "application/json"},
 		{"/api/v1/version", 200, "application/json"},
 		{"/api/v1/openapi.yaml", 200, "application/yaml"},

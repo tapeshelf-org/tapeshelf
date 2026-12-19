@@ -1,13 +1,17 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/refused"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 // Mux is an http.ServeMux that checks the scope of every route and remembers its
@@ -16,6 +20,9 @@ type Mux struct {
 	mux    *http.ServeMux
 	render render.Renderer
 	routes []route
+	scopes map[string]access.Scope // by pattern
+	// failPage answers a request for a page that does not exist.
+	failPage func(w http.ResponseWriter, r *http.Request, err error)
 }
 
 type route struct {
@@ -24,20 +31,37 @@ type route struct {
 	handler http.HandlerFunc
 }
 
-func newMux(rd render.Renderer) *Mux { return &Mux{mux: http.NewServeMux(), render: rd} }
+func newMux(rd render.Renderer) *Mux {
+	return &Mux{mux: http.NewServeMux(), render: rd, scopes: map[string]access.Scope{}}
+}
 
 // HandleFunc registers a handler for a pattern, as in http.ServeMux. scope is what
 // the caller needs: access.Read for a page, and for an action the scope of its
 // twin in the API.
 func (m *Mux) HandleFunc(pattern string, scope access.Scope, handler http.HandlerFunc) {
 	m.routes = append(m.routes, route{pattern, scope, handler})
+	m.scopes[pattern] = scope
 	m.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		if err := access.Check(r.Context(), scope); err != nil {
 			m.refuse(w, r, err)
 			return
 		}
-		handler(w, r)
+		handler(w, r.WithContext(ui.WithMay(r.Context(), m.mayOf(r.Context()))))
 	})
+}
+
+// mayOf returns what ui.May answers for the caller of ctx: a button is on the page only
+// if the scope of its own route allows it.
+func (m *Mux) mayOf(ctx context.Context) func(method, url string) bool {
+	return func(method, url string) bool {
+		r, err := http.NewRequest(method, url, nil)
+		if err != nil {
+			return false
+		}
+		_, pattern := m.mux.Handler(r)
+		// A button that leads nowhere is a defect, which nobody would see without it.
+		return pattern == "" || access.Check(ctx, m.scopes[pattern]) == nil
+	}
 }
 
 // Handle is HandleFunc for other handlers.
@@ -60,23 +84,62 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			m.refuse(w, r, err)
 			return
 		}
+		m.unmatched(w, r)
+		return
 	}
 	m.mux.ServeHTTP(w, r)
 }
 
-// refuse answers a request of htmx with a fragment in the place that it wants to
+// unmatched says that there is no route for the request. http.ServeMux knows whether
+// the method is wrong and which ones are right, but says it without our page.
+func (m *Mux) unmatched(w http.ResponseWriter, r *http.Request) {
+	answer := headOnly{header: http.Header{}}
+	m.mux.ServeHTTP(&answer, r)
+	err := fault.New(fault.NotFound, "%s", copy.NoPage(r.URL.Path))
+	if answer.status == http.StatusMethodNotAllowed {
+		w.Header().Set("Allow", answer.header.Get("Allow"))
+		err = fault.New(fault.MethodNotAllowed, "%s", copy.NoMethod(r.Method, r.URL.Path))
+	}
+	if forFragment(r) {
+		m.refuse(w, r, err)
+		return
+	}
+	m.failPage(w, r, err)
+}
+
+// headOnly keeps the status and the headers of an answer.
+type headOnly struct {
+	header http.Header
+	status int
+}
+
+func (h *headOnly) Header() http.Header         { return h.header }
+func (h *headOnly) WriteHeader(status int)      { h.status = status }
+func (h *headOnly) Write(p []byte) (int, error) { return len(p), nil }
+
+// refuse answers a request of htmx with a message for the fragment that it wants to
 // change, and every other one with a page.
 func (m *Mux) refuse(w http.ResponseWriter, r *http.Request, err error) {
 	if app.Explain(err).Code.Status() == http.StatusUnauthorized {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 	}
-	if r.Header.Get("HX-Request") != "" {
+	if forFragment(r) {
 		// Such as "div#jobs-running-card".
 		_, target, _ := strings.Cut(r.Header.Get("HX-Target"), "#")
-		m.render.Fail(w, r, target, err)
+		if r.Method == http.MethodGet {
+			m.render.FailLoad(w, r, target, err)
+		} else {
+			m.render.FailAction(w, r, target, err)
+		}
 		return
 	}
 	m.render.FailPage(w, r, err, refused.Page)
+}
+
+// forFragment reports whether htmx wants a fragment. It also loads whole pages, when
+// the event stream says that a page is stale.
+func forFragment(r *http.Request) bool {
+	return r.Header.Get("HX-Request") != "" && r.Header.Get("HX-Request-Type") != "full"
 }
 
 // Walk calls visit for every route with its pattern, its scope and its handler.

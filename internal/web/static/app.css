@@ -130,6 +130,7 @@ input[type="checkbox"], input[type="radio"] {
 	align-items: center;
 	gap: var(--space-10);
 }
+.row:empty { display: none; } /* all its buttons are for somebody else */
 .row--end { align-items: flex-end; } /* for buttons next to fields */
 .row--tight { gap: var(--space-4); }
 .stack {
@@ -262,13 +263,21 @@ a.small { color: var(--info); }
 }
 .setup-header .brand { flex: 1 1 200px; }
 
-/* The fragment that takes the place of one that could not be produced. */
+/* An error in the place of a fragment that could not be loaded, or of an action. */
 .error {
 	padding: var(--space-18) var(--space-20);
 	border: 1px solid var(--bad-line);
 	border-radius: var(--radius-14);
 	background: var(--bad-panel);
 	color: var(--bad-strong);
+}
+
+.error:empty { display: none; }
+/* Next to the fragment, and always in sight, however long the fragment is. */
+.action-error {
+	position: sticky;
+	inset-block: var(--space-16);
+	z-index: 1;
 }
 
 /* Over every page while the server does not answer. */
@@ -408,14 +417,14 @@ a.small { color: var(--info); }
 	color: var(--text-faint);
 }
 .btn--bare:hover { color: var(--text); }
-.btn:disabled {
+.btn:disabled, .btn[aria-disabled="true"] {
 	border-color: var(--line);
 	background: transparent;
 	color: var(--text-disabled);
 	cursor: default;
 	filter: none;
 }
-.btn--primary:disabled, .btn--solid:disabled {
+.btn--primary:disabled, .btn--solid:disabled, .btn--primary[aria-disabled="true"], .btn--solid[aria-disabled="true"] {
 	background: var(--line);
 	color: var(--text-faint);
 }
@@ -830,6 +839,7 @@ a.small { color: var(--info); }
 	cursor: grab;
 	touch-action: none; /* a finger drags and does not scroll */
 }
+:not([data-sortable]) > li > .sortable-handle { display: none; }
 .sortable-ghost { opacity: .4; } /* the place where the dragged entry will be */
 
 /* StepList. */
@@ -1001,6 +1011,25 @@ a.small { color: var(--info); }
 	font-size: var(--text-12);
 	line-height: 1.6;
 	overflow-x: auto;
+}
+
+/* The progress of a job. Its numbers change every second and move nothing. */
+.job-progress {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: baseline;
+	gap: var(--space-12) var(--space-8);
+	margin-block: var(--space-6) var(--space-4);
+	font-variant-numeric: tabular-nums;
+}
+.job-progress b {
+	min-width: 4.5ch; /* 100% */
+	font-size: var(--text-28);
+	line-height: 1.2;
+}
+.job-progress .bar {
+	grid-column: 1 / -1;
+	height: 8px;
 }
 
 /* LazySection. */

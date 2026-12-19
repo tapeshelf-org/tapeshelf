@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -25,6 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 // site has two fragments besides the number next to Jobs: tapes-list, which shows
@@ -66,7 +68,7 @@ func (s *site) stream(caller access.Caller, fragments ...string) *bufio.Reader {
 	if s.url == "" {
 		mux := http.NewServeMux()
 		for _, c := range []access.Caller{accesstest.Owner, reader} {
-			mux.Handle("/"+string(c.Scope)+"/", http.StripPrefix("/"+string(c.Scope), accesstest.As(c, http.HandlerFunc(s.Events))))
+			mux.Handle("/"+string(c.Scope)+"/", http.StripPrefix("/"+string(c.Scope), accesstest.As(c, withMay(s.Events))))
 		}
 		server := httptest.NewServer(mux)
 		s.Cleanup(server.Close)
@@ -87,6 +89,14 @@ func (s *site) stream(caller access.Caller, fragments ...string) *bufio.Reader {
 		s.Fatalf("the stream begins with %q", first)
 	}
 	return lines
+}
+
+// withMay does what web.Mux does. Only the owner may do something.
+func withMay(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		caller, _ := access.From(r.Context())
+		h(w, r.WithContext(ui.WithMay(r.Context(), func(string, string) bool { return caller == accesstest.Owner })))
+	})
 }
 
 func (s *site) next(lines *bufio.Reader) string {
@@ -142,7 +152,7 @@ func TestOneFunction(t *testing.T) {
 	const want = `<p id="tapes-list">loaded %d</p>`
 	ask(reader, func(_ http.ResponseWriter, r *http.Request) {
 		page := s.Page(r)
-		if got := text(t, page.Fragment("tapes-list")); got != fmt.Sprintf(want, 1) {
+		if got := text(t, page.Fragment("tapes-list")); got != fmt.Sprintf(want, 1)+`<div id="tapes-list-error" class="error action-error" role="alert"></div>` {
 			t.Errorf("the page has %s", got)
 		}
 		lazy := page.Lazy("tapes-secret")
@@ -159,7 +169,7 @@ func TestOneFunction(t *testing.T) {
 			t.Errorf("the badge is %s", got)
 		}
 	})
-	answer := ask(reader, func(w http.ResponseWriter, r *http.Request) { s.Answer(w, r, "tapes-list") })
+	answer := ask(reader, func(w http.ResponseWriter, r *http.Request) { s.Answer(w, r, "tapes-list", nil) })
 	if answer.Code != 200 || answer.Body.String() != fmt.Sprintf(want, 2) {
 		t.Errorf("an action answers with %d %s", answer.Code, answer.Body)
 	}
@@ -241,7 +251,7 @@ func TestScope(t *testing.T) {
 	if got := s.next(fromOwner); !strings.Contains(got, "ts_1") {
 		t.Errorf("the owner gets %s, want everything", got)
 	}
-	if got := s.next(fromReader); strings.Contains(got, "ts_1") || !strings.Contains(got, "loaded 1") {
+	if got := s.next(fromReader); strings.Contains(got, "ts_1") || !strings.Contains(got, "loaded") {
 		t.Errorf("the reader gets %s, want only the list", got)
 	}
 }
@@ -277,6 +287,71 @@ func TestErrors(t *testing.T) {
 	s.Add("tapes-nameless", access.Read, func(context.Context) (templ.Component, error) { return templ.Raw(`<p id="tapes">`), nil })
 	if got := s.get(reader, "tapes-nameless"); got.Code != http.StatusInternalServerError {
 		t.Errorf("a fragment whose element has another id answers with %d, want 500", got.Code)
+	}
+}
+
+// TestAnswerWithAnError checks that an action that fails only adds a message. It does
+// not even load the fragment.
+func TestAnswerWithAnError(t *testing.T) {
+	s := newSite(t)
+	got := ask(reader, func(w http.ResponseWriter, r *http.Request) {
+		s.Answer(w, r, "tapes-list", fault.New(fault.Conflict, "The tape is in use."))
+	})
+	want := partialOf("tapes-list-error", `<div id="tapes-list-error" class="error action-error" role="alert">The tape is in use.</div>`)
+	if got.Code != http.StatusConflict || got.Body.String() != want {
+		t.Errorf("got %d %s, want 409 %s", got.Code, got.Body, want)
+	}
+	if n := s.loads.Load(); n != 0 {
+		t.Errorf("the fragment was loaded %d times", n)
+	}
+}
+
+// TestPageFail has a page about something that does not exist, and one that cannot be
+// loaded.
+func TestPageFail(t *testing.T) {
+	s := newSite(t)
+	fail := func(err error) (int, string) {
+		got := ask(reader, func(w http.ResponseWriter, r *http.Request) { s.Page(r).Fail(w, layout.Tapes, err) })
+		return got.Code, got.Body.String()
+	}
+	for _, tt := range []struct {
+		err    error
+		status int
+		want   []string
+		retry  bool
+	}{
+		{fault.New(fault.NotFound, "There is no tape T099."), 404, []string{"<h1>Not found</h1>", "There is no tape T099."}, false},
+		{errors.New("the disk is gone"), 500, []string{"<h1>This page cannot be shown</h1>", "Something went wrong."}, true},
+	} {
+		status, body := fail(tt.err)
+		for _, part := range append(tt.want, `href="/tapes" aria-current="page"`, `id="shell-job-badge"`) {
+			if !strings.Contains(body, part) {
+				t.Errorf("%v: the page does not have %s:\n%s", tt.err, part, body)
+			}
+		}
+		if status != tt.status || strings.Contains(body, "Try again") != tt.retry || strings.Contains(body, "hx-sse") || strings.Contains(body, "disk") {
+			t.Errorf("%v: status %d, or a wrong page:\n%s", tt.err, status, body)
+		}
+	}
+}
+
+// TestButtonsDependOnTheScope has two pages whose callers may do different things.
+// Each gets its own rendering from the stream.
+func TestButtonsDependOnTheScope(t *testing.T) {
+	s := newSite(t)
+	s.Add("tapes-button", access.Read, func(context.Context) (templ.Component, error) {
+		return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+			_, err := fmt.Fprintf(w, `<p id="tapes-button">%t</p>`, ui.May(ctx, "POST", "/tapes"))
+			return err
+		}), nil
+	}, events.TapeUpdated{})
+	fromReader, fromOwner := s.stream(reader, "tapes-button"), s.stream(accesstest.Owner, "tapes-button")
+	s.bus.Publish(events.TapeUpdated{Tape: "T007"})
+	if got := s.next(fromOwner); !strings.Contains(got, ">true<") {
+		t.Errorf("the owner gets %s", got)
+	}
+	if got := s.next(fromReader); !strings.Contains(got, ">false<") {
+		t.Errorf("the reader gets %s", got)
 	}
 }
 

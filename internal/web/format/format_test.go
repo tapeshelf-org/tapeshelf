@@ -186,3 +186,47 @@ func TestRelDate(t *testing.T) {
 		}
 	}
 }
+
+func TestBytesOf(t *testing.T) {
+	for want, n := range map[string][2]int64{
+		"60 of 96 GB":       {60e9, 96e9},
+		"0 of 96 GB":        {0, 96e9},
+		"900 MB of 1.20 TB": {900e6, 1200e9},
+		"3.0 of 3.0 KB":     {3000, 3000},
+	} {
+		if got := BytesOf(n[0], n[1]); got != want {
+			t.Errorf("BytesOf(%d, %d) = %q, want %q", n[0], n[1], got, want)
+		}
+	}
+}
+
+func TestPercent(t *testing.T) {
+	for _, tt := range []struct {
+		done, total int64
+		want        int
+	}{{60e9, 96e9, 62}, {29, 100, 29}, {999, 1000, 99}, {7, 7, 100}, {0, 7, 0}, {5, 0, 0}, {-1, 7, 0}, {8, 7, 100}, {40e15, 80e15, 50}} {
+		if got := Percent(tt.done, tt.total); got != tt.want {
+			t.Errorf("Percent(%d, %d) = %d, want %d", tt.done, tt.total, got, tt.want)
+		}
+	}
+}
+
+func TestGeneration(t *testing.T) {
+	if got := Generation(5); got != "LTO-5" {
+		t.Errorf("Generation(5) = %q", got)
+	}
+}
+
+func TestDateTime(t *testing.T) {
+	zone := time.FixedZone("CET", 60*60)
+	now := time.Date(2026, 12, 18, 21, 24, 0, 0, zone)
+	for want, at := range map[string]time.Time{
+		"Dec 18, 21:05":      now.Add(-19 * time.Minute),
+		"Dec 30, 02:00":      time.Date(2026, 12, 30, 1, 0, 0, 0, time.UTC),
+		"Dec 9, 2025, 08:03": time.Date(2025, 12, 9, 8, 3, 0, 0, zone),
+	} {
+		if got := DateTime(at, now); got != want {
+			t.Errorf("DateTime(%v) = %q, want %q", at, got, want)
+		}
+	}
+}

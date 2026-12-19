@@ -8,6 +8,7 @@ package format
 
 import (
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -62,6 +63,26 @@ func Bytes(n int64) string {
 	}
 }
 
+// BytesOf writes how much of a size is done, with the unit once if it is the same:
+// "60 of 96 GB", "900 MB of 1.20 TB".
+func BytesOf(done, total int64) string {
+	a, b := Bytes(done), Bytes(total)
+	number, unit, _ := strings.Cut(a, " ")
+	if _, other, _ := strings.Cut(b, " "); unit == other || done == 0 {
+		a = number
+	}
+	return a + " of " + b
+}
+
+// Percent returns how much of total is done, from 0 to 100. It rounds down, so that
+// 100 means that everything is done. Without a total it is 0.
+func Percent(done, total int64) int {
+	if total <= 0 {
+		return 0
+	}
+	return int(100 * max(0, min(done, total)) / total)
+}
+
 // Rate writes a speed in bytes per second. It stays in megabytes, the unit of
 // tape drives: "108 MB/s", "1850 MB/s".
 func Rate(bytesPerSecond int64) string {
@@ -91,6 +112,10 @@ func round(n, unit int64) int64 {
 	}
 	return q
 }
+
+// Generation writes the generation of a tape or a drive as it is printed on a
+// cartridge: "LTO-5".
+func Generation[N ~int](n N) string { return "LTO-" + strconv.Itoa(int(n)) }
 
 // Duration writes a measured time: "20 s", "6 min", "4 h 05 min", "3 h". A
 // negative one counts as zero.
@@ -139,6 +164,12 @@ func Date(t, now time.Time) string {
 		return t.Format("Jan 2")
 	}
 	return t.Format("Jan 2, 2006")
+}
+
+// DateTime writes a moment in a form that stays right however long it is on the page:
+// "Dec 18, 21:05", "Dec 9, 2025, 21:05".
+func DateTime(t, now time.Time) string {
+	return Date(t, now) + t.In(now.Location()).Format(", 15:04")
 }
 
 // relDays is how far RelDate counts days before it falls back to the date.

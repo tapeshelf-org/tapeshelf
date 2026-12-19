@@ -605,7 +605,10 @@ templ actions() {
 			@ui.ActionBtn(ui.Action{Label: "Refresh", URL: routes.DevUIAction("58", "refresh"), Target: "#" + jobID, Icon: ui.IconRefresh, Size: ui.Size32})
 			@ui.ActionBtn(ui.Action{Label: "Disabled", URL: routes.DevUIAction("59", "refresh"), Target: "#" + jobID, Disabled: true})
 			@ui.ActionBtn(ui.Action{Label: "Busy", URL: routes.DevUIAction("60", "refresh"), Target: "#" + jobID, Busy: true})
-			<span class="caption">Glyph, Confirm, Method, Name and Value are in the demo below.</span>
+			<span class="caption">Glyph, Of, Confirm, Method, Name and Value are in the demo below.</span>
 		</div>
+	}
+	@entry("ActionError", "the error of an action, next to its fragment; live.Fragment puts it there") {
+		@ui.ActionError("dev-sample", "Job 57 is done, so it cannot be paused.")
 	}
 }

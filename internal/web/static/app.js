@@ -23,6 +23,31 @@ document.addEventListener("htmx:after:request", (e) => {
 	const ours = e.detail.ctx.response.headers.has("X-Tapeshelf");
 	report("request", !ours);
 	if (!ours) e.preventDefault();
+	// The user has gone on, so the error of the last action is over. The answer may
+	// bring a new one. GET is not an action: pages load fragments with it.
+	else if (e.detail.ctx.request.method !== "GET") {
+		for (const place of document.querySelectorAll(".action-error")) place.replaceChildren();
+	}
+});
+
+// An answer can be older than what the page shows: a job is pausing when the server
+// answers, and paused when the answer arrives, after the event stream has said so. So
+// an answer does not replace a fragment that the stream has changed since the request
+// began. Nothing is lost, because the stream also has the event of the action itself.
+const changed = new Map(); // when the stream has changed a fragment, by its id
+document.addEventListener("htmx:before:request", (e) => {
+	e.detail.ctx.began = performance.now();
+});
+document.addEventListener("htmx:before:swap", (e) => {
+	const { ctx, tasks } = e.detail;
+	const id = (task) => (typeof task.target === "string" ? task.target.slice(1) : task.target?.id);
+	if (ctx.sourceElement === document.body) {
+		for (const task of tasks) changed.set(id(task), performance.now());
+		return;
+	}
+	for (const task of [...tasks]) {
+		if (changed.get(id(task)) >= ctx.began) tasks.splice(tasks.indexOf(task), 1);
+	}
 });
 
 // The event stream. A proxy can answer it with its login page, too, and htmx then
@@ -64,17 +89,20 @@ let retry;
 document.addEventListener("htmx:finally:request", (e) => {
 	const ctx = e.detail.ctx;
 	if (ctx.sourceElement.id !== "shell-main") return;
-	const failed = ctx.status !== "swapped" || ctx.response.status >= 400;
+	const failed = ctx.status !== "swapped" || (ctx.response.status >= 400 && ctx.response.status !== 404);
 	report("reload", failed);
 	clearTimeout(retry);
 	if (failed) retry = setTimeout(() => htmx.trigger(document.body, "stale"), 10000);
 });
 
+// A button that says aria-disabled does nothing, but keeps the focus.
+//
 // The second click of a double click does nothing. hx-sync drops it only while
 // the first request runs, and on a home network that is over before the second
 // click, which would then hit the button that took the place of the first one.
 document.addEventListener("click", (e) => {
-	if (e.detail > 1 && e.target.closest("button[hx-action]")) {
+	const button = e.target.closest("button[hx-action]");
+	if (button && (e.detail > 1 || button.ariaDisabled === "true")) {
 		e.preventDefault();
 		e.stopPropagation();
 	}

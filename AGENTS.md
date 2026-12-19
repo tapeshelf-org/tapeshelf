@@ -4,7 +4,7 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable server that shows the sidebar and the setup wizard around empty pages, and the UI primitives at `/dev/ui`. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable server with the page Jobs, the UI primitives at `/dev/ui`, and the sidebar and the setup wizard around pages that are still empty. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
@@ -145,6 +145,7 @@ Packages are organised by domain, not by layer. These exist today:
 | --- | --- |
 | `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, app, server, signals); the subcommands `version`, `healthcheck` and `lab`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
 | `internal/app` | use cases: the only thing `web` and `api` call. `errors.go` says what the user may know about an error |
+| `internal/app/fixture` | the sample data of the mockups, in place of `app.App` for golden tests and `make screenshots`. So far for the page Jobs |
 | `internal/app/simulator` | the simulated drive and its tapes for `/dev/drive`: what a person does with the hardware, and the faults |
 | `internal/api` | `/api/v1`: `routes.go` with every endpoint, handlers by area, `openapi.yaml`; `api.go` has what all endpoints share |
 | `internal/access` | who may do what: `gate.go` finds out who sends a request, `access.go` has the scopes and the `Caller`; `accesstest/` lets tests do without a gate. See "Access" |
@@ -180,8 +181,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant, and a demo of live updates; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the two shells: the sidebar, and the wizard for setup and recovery |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. So far `placeholder`, `refused` for a request without access, and `devdrive` for `/dev/drive` |
-| `internal/web/render` | writes pages, fragments and error fragments as responses |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `placeholder`, `refused` for a request without access, and `devdrive` for `/dev/drive` |
+| `internal/web/render` | writes pages, fragments and the messages of errors as responses |
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /<area>/frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
 | `internal/web/static` | `tokens.css`, `app.css`, `app.js`, the fonts, the icon, and the copies of htmx and SortableJS, embedded in the binary |
@@ -208,7 +209,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/notify` | also quiet hours and the weekly summary |
-| `internal/web/...` | the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
+| `internal/web/...` | the areas `home`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
 | `test/` | `e2e/` (whole jobs on the fake drive), `vm/` (mhvtl) |
 
 ### Import directions
@@ -671,19 +672,32 @@ A handler of an action must be a method of a type, and call `app` through a fiel
 Pages are rendered on the server with [templ](https://templ.guide). `make gen` turns each `.templ` file into Go. How a request flows:
 
 1. `internal/web/routes.go` maps the route to a handler in `internal/web/pages/<area>`.
-2. The handler calls one `app` method, builds a view model, and answers through its `render.Renderer`.
+2. The handler loads the page through a small interface that `app` implements, builds view models, and answers through `render.Renderer` or `sse.Live`.
 3. The template lays the view model out inside a shell from `internal/web/layout`.
 
-`pages/placeholder` is the smallest example. It stands in for pages that are not built yet.
+### Add a screen
 
-### Add a page
+`internal/web/pages/jobs` is the example. Copy its files, names and order, and leave out what your screen does not have. Until a screen exists, `pages/placeholder` stands in for it.
 
-1. In `internal/web/pages/<area>`, add the view model to `vm.go`. It has only strings, ints, bools, URLs and the types of `ui` such as `ui.Tone`, one field `Shell layout.ShellVM`, and a `templ.Component` for each live fragment. The function that builds it calls `format` and `routes`.
-2. Write the template in `page.templ`. Put the page inside `@layout.Shell(vm.Shell) { … }`; a wizard uses `@layout.SetupShell(title, step)` or `@layout.RecoveryShell(title)`. Compose it from the primitives below, and take every word from `web/copy`.
-3. Write the handler in `handler.go`: a method of `Handler` that ends with one call of the renderer (see below). It begins with `live := h.live.Page(r)` and takes the shell from `live.Shell(title, section)`, which gives the page its event stream and the number next to Jobs. Register what changes while somebody looks at it as a fragment; see "Live fragments".
-4. Register the route in `internal/web/routes.go`, in place of the placeholder, with the scope `access.Read`. If the URL is new, add a builder to `internal/web/routes/routes.go` and a line to `builders` in `internal/web/routes_test.go`; a test fails without it.
-5. Add a golden test (see below), and table tests for the function that builds the view model.
-6. Run `make gen` and `make golden-update`. Add a line for the page to `Screens` in `test/browser/screenshots/screens.go`, run `make screenshots`, and compare the page with its mockup in `test/screenshots/index.html`. Both have the same width: 1440 px, or 1280 px for setup and recovery.
+1. **Divide the mockup into sections.** A section that changes while somebody looks at it is a live fragment named `<area>-<section>`. Two sections that change at different times are two fragments: progress comes twice a second, so the card with the bar loads neither the queue nor the history. The rest of the page is static.
+2. **`internal/web/copy/<area>.go`**: every word of the screen. A name begins with the area, as in `JobPause`.
+3. **`vm.go`**: one struct for the page with `Shell layout.ShellVM` and a `templ.Component` for each fragment, and one struct for each fragment with only strings, ints, bools, `ui.Action` and other types of `ui`. A function `new<Fragment>(…, now)` builds each from domain types. It alone calls `format`, `copy` and `routes`, and decides which buttons there are. Cover every state that the domain type can have, also those that the mockup does not show, and an empty list.
+4. **`page.templ` and `fragments.templ`**: the page inside `@layout.Shell(vm.Shell) { … }` (a wizard: `layout.SetupShell(title, step)` or `layout.RecoveryShell(title)`), and one component for each fragment. The outermost element has the name of the fragment as `id` and an `aria-label`; rows have an `id` that stays with them. Compose them from the primitives below.
+5. **`handler.go`**: the interface `App` with only the methods that this page calls; `New(rd, live, a, now)`, which registers the fragments (leave out `now` if the page shows no time); `Page`; a function for each fragment that loads it; an action for each button. An action parses the request, calls **one** method of `h.app`, and ends with `h.live.Answer(w, r, fragmentID, err)`. Nothing else is decided here.
+6. **Routes.** In `internal/web/routes/routes.go`, add a builder for each new URL, and for each a line to `builders` in `internal/web/routes_test.go`. In `internal/web/routes.go`, register the handlers in place of the placeholder: pages with `access.Read`, actions with the scope of their API twin. Remove the twins from `onlyAPI` in `cmd/tapeshelf/routes_test.go`.
+7. **Sample data.** Give `internal/app/fixture` the methods of your `App`, with the data of the mockup. Register the page with it in `tools/screenshots/main.go`, which otherwise shows it without any data, and add its URL and mockup to `Screens` in `test/browser/screenshots/screens.go`.
+8. **Tests.** `vm_test.go`: a table test for each `new…` function, and a golden test for each fragment in each state. `handler_test.go`: the golden test of the page with the sample data, and for each action its answer and its error, with a fake that writes down the calls. `test/browser`: only what needs a browser.
+9. **Run** `make gen`, `make golden-update`, `make lint`, `go test ./internal/web/... ./cmd/tapeshelf` and `make screenshots`, then compare the page with its mockup in `test/screenshots/index.html`. Both have the same width: 1440 px, or 1280 px for setup and recovery. Also look at it in a narrow window, and use its buttons with the keyboard.
+
+A page that loads something itself, such as a tape by the number in its URL, calls `live.Fail(w, layout.Tapes, err)` when that fails, as `History` of the example does. The user then gets the menu with the message, and the status 404 if the tape does not exist.
+
+What is easy to forget:
+
+- **Buttons say what they act on.** `Of: j.Title` makes a screen reader say "Remove, PS5 Vol. 3". A button that cannot be used now stays, with `Disabled` or `Busy`, so the focus stays too.
+- **Who may only read gets no buttons.** `ActionBtn` leaves itself out by the scope of its route. Ask `ui.May(ctx, method, url)` for a form or for a text that only makes sense with the button.
+- **Changes are announced once.** One `<p class="visually-hidden" role="status">` in the fragment says the state in a sentence. Do not put a number into it that changes all the time.
+- **Numbers that change move nothing.** Use `font-variant-numeric: tabular-nums` and a `min-width`.
+- **Text that does not fit wraps.** Try a title of 200 letters and a window of 400 px.
 
 ### Primitives
 
@@ -713,7 +727,8 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | `Field`, `FieldInline` | a label above a control; a control in the middle of a sentence |
 | `Choice` | a checkbox or a radio button with a text; `Card` puts a frame around it |
 | `Btn` | a link that looks like a button, or a submit button. Kinds: `BtnOutline`, `BtnPrimary`, `BtnSolid`, `BtnDashed`, `BtnBare`. `Size32` to `Size48` are heights in pixels |
-| `ActionBtn` | a button that does something on the server, with the variants of `Btn`. `Confirm` asks first; `Name` and `Value` are sent along; `Method` is `POST` if it is empty |
+| `ActionBtn` | a button that does something on the server, with the variants of `Btn`. `Confirm` asks first; `Name` and `Value` are sent along; `Method` is `POST` if it is empty; `Of` is what it acts on, for screen readers. It is not there for somebody who may not use it |
+| `ActionError` | the error of an action, next to its fragment. `live.Fragment` and `LazySection` put it on the page; never write it into a template |
 | `LazySection` | stands in for a fragment that takes long to produce. It tries again every 5 seconds until the server answers |
 | `SortableList`, `SortableItem` | `Rows` in an order that the user can change. Every item needs an id that moves with it, and buttons to move it without a mouse |
 
@@ -729,15 +744,16 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 
 We use htmx 4.0.2 with the extension `hx-sse`, in one file: `internal/web/static/htmax.min.js`. Everything here was checked with this version in a browser, by `htmx_test.go` and `stream_test.go` in `test/browser`. Believe it, and not what you remember of htmx 2. The demo at the end of `/dev/ui` has every pattern: `demo.go` and `demo.templ` in `internal/web/devcatalogue`. It is the example to copy from.
 
-A button that does something. The answer is the fragment `Target`; `h.render.Fail` puts an error in the same place.
+A button that does something. The answer is the fragment `Target`, or a message next to it.
 
 ```go
-@ui.ActionBtn(ui.Action{Label: copy.Pause, URL: routes.JobPause(id), Target: "#jobs-running-card"})
-@ui.ActionBtn(ui.Action{Label: copy.MoveUp, Glyph: "↑", URL: routes.JobMove(id), Name: "to", Value: "up", Target: "#jobs-queue"})
-@ui.ActionBtn(ui.Action{Label: copy.Remove, URL: routes.Job(id), Method: "DELETE", Confirm: copy.RemoveAsk, Target: "#jobs-queue"})
+@ui.ActionBtn(ui.Action{Label: copy.JobPause, Of: title, URL: routes.JobPause(id), Target: "#jobs-running-card"})
+@ui.ActionBtn(ui.Action{Label: copy.JobMoveUp, Of: title, Glyph: "↑", URL: routes.JobMove(id), Name: "to", Value: "up", Target: "#jobs-queue"})
+@ui.ActionBtn(ui.Action{Label: copy.JobCancel, Of: title, URL: routes.JobCancel(id), Confirm: copy.JobCancelAsk(title), Target: "#jobs-running-card"})
+@ui.ActionBtn(ui.Action{Label: copy.JobRemove, Of: title, URL: routes.Job(id), Method: "DELETE", Target: "#jobs-queue"})
 ```
 
-A form is a fragment of its own, so it has the attributes itself. Its submit button is a `ui.Btn`:
+A form is a fragment of its own **without events**, so nothing replaces what the user types. It has the attributes itself, and its submit button is a `ui.Btn`:
 
 ```html
 <form id="tape-note" hx-post={ vm.SaveURL } hx-target="#tape-note" hx-swap="outerMorph" hx-sync="drop">
@@ -761,10 +777,10 @@ An update from the server, in the event stream. Only `internal/web/sse` writes t
 - **Every swap of a fragment is `outerMorph`.** It changes the existing elements, so the focus, the cursor, what the user has typed, the scroll position and an open `<details>` stay. `outerHTML` works too, also in `<hx-partial>`, but loses all that, and an answer whose target was replaced in the meantime is dropped without a word. Without `hx-swap`, the fragment lands inside itself.
 - **Elements that may come, go or move need an `id`**: rows, list entries, inputs. Morphing otherwise pairs elements by tag and position, and a focused button could turn into another one. `ActionBtn` has an id made from its target, method, URL and value, so do not put the same action for the same target on a page twice.
 - A message may have any number of `<hx-partial>`. One whose target is not on the page does nothing, and the others still work.
-- An error replaces the fragment, and the next update of that fragment replaces the error. Answers with 4xx and 5xx are swapped like any other; only 204 changes nothing.
-- A double click sends one request: `hx-sync="drop"` ignores clicks while the request runs, and `app.js` the second click of a double click. Do not disable a button during a request; that takes its focus away.
+- Answers with 4xx and 5xx are swapped like any other; only 204 changes nothing. The error of an action changes only the place for messages next to the fragment; see "Answers".
+- A double click sends one request: `hx-sync="drop"` ignores clicks while the request runs, and `app.js` the second click of a double click. Never use the attribute `disabled`, also not during a request: it takes the focus away. `Disabled` and `Busy` of `ActionBtn` write `aria-disabled`, and `app.js` ignores the click.
 - While a `Confirm` question is open, the page stands still. Updates come after the answer, and the action still works.
-- An answer and the event about the same change may come in any order. Both show the state of the server, so the result is the same.
+- An answer and the events may come in any order. An answer can be older than an event that overtakes it, so `app.js` drops the answer if the stream has changed that fragment since the request began. The stream also has the event of the action itself, so nothing is lost.
 - Without a server, an action does nothing and is not repeated later. `app.js` shows the notice of the shell until the server answers again. It does the same with an answer that does not come from tapeshelf, such as the login page of a proxy: every answer of `internal/web` has the header `X-Tapeshelf`, and one without it never replaces anything.
 - A button of `type="button"` inside a form sends the fields of the form, but not its own `name` and `value`; that is why `ActionBtn` has `Name` and `Value`. `DELETE` and `GET` do not send the form.
 - htmx compiles JavaScript from `hx-on…`, from conditions such as `click[ctrlKey]` in `hx-trigger`, and from values that begin with `js:`. A content security policy forbids that, so do not use them: put an event listener into `app.js`. Everything else works under `default-src 'self'`, which the browser tests set.
@@ -789,19 +805,19 @@ A fragment is a part of a page that changes while somebody looks at it. Register
 ```go
 const queueID = "jobs-queue" // also the id of the outermost element of Queue
 
-func New(rd render.Renderer, live *sse.Live, a *app.App) *Handler {
-	h := &Handler{render: rd, live: live, app: a}
+func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
+	h := &Handler{render: rd, live: live, app: a, now: now}
 	live.Add(queueID, access.Read, h.queue, events.QueueChanged{}, events.JobUpdated{})
 	return h
 }
 
 // queue loads the fragment as it is now.
 func (h *Handler) queue(ctx context.Context) (templ.Component, error) {
-	page, err := h.app.Jobs(ctx, []job.State{job.Queued}, paging.Request{Limit: 50})
+	page, err := h.app.Jobs(ctx, ahead, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return nil, err
 	}
-	return Queue(toQueueVM(page.Items)), nil
+	return Queue(newQueue(page.Items, h.now())), nil
 }
 
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
@@ -812,26 +828,22 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	}))
 }
 
-// Remove is an action. It answers with the fragment that it has changed.
+// Remove is an action. It answers with the fragment that it has changed, or with err.
 func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err := h.app.RemoveJob(r.Context(), id); err != nil {
-		h.render.Fail(w, r, queueID, err)
-		return
-	}
-	h.live.Answer(w, r, queueID)
+	err := h.app.RemoveJob(r.Context(), jobID(r))
+	h.live.Answer(w, r, queueID, err)
 }
 ```
 
-- Name the types of all events after which the fragment looks different, and no others: each one loads it again while a page shows it. `events.JobProgress` comes twice a second for a running job, so a fragment with a progress bar should be small and without the queue.
+- Name the types of all events after which the fragment looks different, and no others: each one loads it again while a page shows it.
 - The name begins with the area, as in `jobs-queue`. `web.Routes` registers `GET /jobs/frag/{name}` for the area by itself.
-- The scope is what somebody needs to see the fragment. It holds for every way to get it. The function has no caller in its context, because everybody gets the same fragment.
+- The scope is what somebody needs to see the fragment. It holds for every way to get it. The function has no caller in its context, because what it loads is the same for everybody. Only the buttons depend on the scope, and only the template knows it.
 - A fragment that takes long to load is `ui.LazySection(live.Lazy("changes-list"))` in the page. The browser asks for it afterwards, and the stream then keeps it current.
-- An error takes the place of the fragment, and the rest of the page works. The next update replaces it.
+- A fragment that cannot be loaded is a message in its place, and the rest of the page works. The next update replaces it.
 - `live.Add` panics for a name that exists or has another form, `live.Fragment` for one that nobody has registered or that comes after `Shell`. A root element without the id is an error. So a test that opens the page finds these mistakes.
 - A fragment cannot have a parameter, such as the id of a collection. The query of the stream is the place for it when the first page needs it.
 
-`internal/web/devcatalogue/demo.go` has three fragments that you can try at `/dev/ui`. The number next to Jobs in the sidebar is in `internal/web/sse/sse.go`. Test what a fragment shows with a table test of the function that builds its view model; `sse_test.go` tests the rest for all fragments.
+`internal/web/devcatalogue/demo.go` has fragments that you can try at `/dev/ui`. The number next to Jobs in the sidebar is in `internal/web/sse/sse.go`. Test what a fragment shows with a table test of the function that builds its view model; `sse_test.go` tests the rest for all fragments.
 
 ### The event stream
 
@@ -858,10 +870,15 @@ htmx connects again after about 0.5, 1, 2, 4 and 8 seconds and then every 10, ea
 | Call | Use |
 | --- | --- |
 | `h.render.OK(w, r, Page(vm))` | a page |
-| `h.live.Answer(w, r, "jobs-queue")` | an action that has changed a live fragment |
-| `h.render.Fail(w, r, "jobs-running-card", err)` | every error of `app`, with the same status and message as in the API; the message takes the place of the fragment with that element id. See "Errors" |
-| `h.render.FailPage(w, r, err, page)` | `Fail` for a plain form, which loads a whole page: `page(message)` returns that page with the message. After a success, redirect with `http.StatusSeeOther` |
-| `h.render.Problem(w, r, http.StatusConflict, "jobs-running-card", copy.…)` | the same with a message that only this page has |
+| `h.live.Answer(w, r, queueID, err)` | every action on a live fragment, after a success and after an error |
+| `live.Fail(w, layout.Tapes, err)` | a page whose data cannot be loaded, or that does not exist: the message inside the shell, with the menu. `live` is `h.live.Page(r)` |
+| `h.render.FailPage(w, r, err, page)` | a plain form without htmx, which loads a whole page: `page(message)` returns that page with the message. After a success, redirect with `http.StatusSeeOther` |
+
+All of them give the same status and message as the API; see "Errors". Where a message appears:
+
+- **The error of an action** appears above its fragment, in an element that `live.Fragment` puts there (`ui.ActionError`). The fragment itself stays, so an update cannot remove the message, and a form keeps what the user has typed. The message stays in sight while the page scrolls, and goes when the next action gets an answer. Never write a place for errors into a template.
+- **A button that came too late**, because the job has changed meanwhile, is such an error: `app` returns a conflict, and the stream brings the true state.
+- **An unknown URL** is answered by `internal/web/mux.go`, with the same page as `live.Fail`.
 
 ### URLs, words and formats
 
@@ -873,14 +890,18 @@ htmx connects again after about 0.5, 1, 2, 4 and 8 seconds and then every 10, ea
 | Function | Examples |
 | --- | --- |
 | `Count`, `CountOf` | `2,046`; `1 tape`, `214 items` |
+| `BytesOf` | `60 of 96 GB`, `900 MB of 1.20 TB` |
+| `Percent` | `62`, rounded down, so 100 means done |
+| `Generation` | `LTO-5` |
 | `Bytes` | `1.46 TB`, `11.8 TB`, `74 GB`, `4.2 GB` (decimal units) |
 | `Rate` | `108 MB/s` |
 | `Duration`, for a measured time | `4 h 05 min`, `20 s` |
 | `About`, for an estimate | `about 9 h`, `about 35 min` |
 | `Date` | `Dec 12`, `Dec 9, 2025` |
+| `DateTime` | `Dec 18, 21:05`, for a text that may stand on the page for hours |
 | `RelDate` | `3 min ago`, `today 21:05`, `41 days ago`, `in 12 days` |
 
-`Date` and `RelDate` take the current time as the argument `now` and show every time in the zone of `now`. A handler that needs it has a field `now func() time.Time`, which `web.Routes` sets to `time.Now`, so the zone is that of the server (`TZ` in a container). Tests use `golden.Now`.
+`Date`, `DateTime` and `RelDate` take the current time as the argument `now` and show every time in the zone of `now`. A handler that needs it has a field `now func() time.Time`, which `web.Routes` sets to `time.Now`, so the zone is that of the server (`TZ` in a container). Tests use `golden.Now`.
 
 ### Styles
 
@@ -932,8 +953,8 @@ func TestPauseChangesTheCard(t *testing.T) {
 ```
 
 - `open` waits until the page, its requests and its fonts are complete. `value[int](p, "scrollY")` returns the value of a JavaScript expression; `p.run` runs a script to prepare something, and `p.click` clicks.
-- `application` has an empty catalog and the gate of an instance without sign-in, so requests from other websites are refused as in the program. Its pages have the header `Content-Security-Policy: default-src 'self'`, so an inline script, an inline style or `eval` fails the test.
-- `p.tab.OnDialog` answers the question of `hx-confirm`; a question that no test expects is a problem. `serveRestartable` starts a server that can stop, start again and cut its connections, `hold` keeps an answer back, and `record` writes the requests down.
+- `application` has an empty catalog, no drive, and the gate of an instance without sign-in, so requests from other websites are refused as in the program. Its pages have the header `Content-Security-Policy: default-src 'self'`, so an inline script, an inline style or `eval` fails the test.
+- `p.tab.OnDialog` answers the question of `hx-confirm`; a question that no test expects is a problem. `serveRestartable` starts a server that can stop, start again and cut its connections, `hold` keeps an answer back, and `record` writes the requests down. `openJobsSite` in `jobs_test.go` has a real queue whose jobs do what the test says.
 - A console error, an uncaught exception, a request that failed and an answer with a status of 400 or more fail the test. If the test causes one on purpose, say so with a part of its text: `p.expect("/jobs/57/pause: status 409")`. It then fails if the problem does not occur.
 - Never wait for a time. Wait for what the user would see, with `waitUntil`. Every step has a limit of 20 seconds, and the message contains the text that you gave it.
 - The browser reaches only `127.0.0.1`, so a page that needs the internet fails.
@@ -946,9 +967,10 @@ func TestPauseChangesTheCard(t *testing.T) {
 
 - Templates get view models only (strings, ints, bools, URLs). No SQL, no `app` calls, no formatting in templates; formatting lives in `web/format`, wording in `web/copy`.
 - One fragment name in four places: element id, `<hx-partial>` target, templ component, `GET /<area>/frag/<name>`. `live.Add` has it once; `jobs-queue` is `jobs.Queue` and `GET /jobs/frag/jobs-queue`.
+- A screen has the files of `internal/web/pages/jobs`. See "Add a screen".
 - Actions are `POST /<area>/<id>/<verb>` with an API twin under `/api/v1`; both call one `app` method. See "Buttons and endpoints".
 - Every web route is registered in `internal/web/routes.go` and has a builder in `internal/web/routes`.
-- htmx 4, not 2: one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>` and are swapped with `outerMorph`; 4xx/5xx responses are swapped, so errors are fragments. See "htmx", "Live fragments" and "The event stream".
+- htmx 4, not 2: one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>` and are swapped with `outerMorph`; 4xx/5xx responses are swapped, so the error of an action is a `<hx-partial>` for the message next to the fragment. See "htmx", "Live fragments", "Answers" and "The event stream".
 - CSS: `tokens.css` + one hand-written `app.css`.
 
 ### Lint rules
