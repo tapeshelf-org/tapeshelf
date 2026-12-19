@@ -15,9 +15,14 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
+// request asks the application as users run it, without the routes for developers.
 func request(method, path string) *httptest.ResponseRecorder {
+	return requestIn(false, method, path)
+}
+
+func requestIn(dev bool, method, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	Routes(slog.New(slog.DiscardHandler), Versions{}).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	Routes(slog.New(slog.DiscardHandler), Versions{}, dev).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return rec
 }
 
@@ -60,15 +65,36 @@ var builders = map[string]struct{ method, url, pattern string }{
 	"Jobs":        {"GET", routes.Jobs(), "GET /jobs"},
 	"Settings":    {"GET", routes.Settings(), "GET /settings"},
 	"Setup":       {"GET", routes.Setup(), "GET /setup"},
+	"DevUI":       {"GET", routes.DevUI(), "GET /dev/ui"},
 	"Static":      {"GET", routes.Static("a b?c/d.css"), "GET /static/{version}/{path...}"},
 }
 
 func TestEveryURLBuilderResolvesToItsRoute(t *testing.T) {
-	mux := Routes(slog.New(slog.DiscardHandler), Versions{})
+	mux := Routes(slog.New(slog.DiscardHandler), Versions{}, true)
 	for name, b := range builders {
 		if _, pattern := mux.Handler(httptest.NewRequest(b.method, b.url, nil)); pattern != b.pattern {
 			t.Errorf("routes.%s builds %s, which the route %q answers, want %q", name, b.url, pattern, b.pattern)
 		}
+	}
+}
+
+// The routes for developers are the ones under /dev/.
+func TestDevRoutes(t *testing.T) {
+	found := 0
+	for name, b := range builders {
+		if !strings.HasPrefix(b.url, "/dev/") {
+			continue
+		}
+		found++
+		if got := requestIn(true, b.method, b.url).Code; got != http.StatusOK {
+			t.Errorf("routes.%s with TAPESHELF_DEV=1: status = %d, want 200", name, got)
+		}
+		if got := requestIn(false, b.method, b.url).Code; got != http.StatusNotFound {
+			t.Errorf("routes.%s without TAPESHELF_DEV=1: status = %d, want 404", name, got)
+		}
+	}
+	if found == 0 {
+		t.Error("no builder is for a route under /dev/")
 	}
 }
 

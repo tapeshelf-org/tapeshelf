@@ -99,6 +99,25 @@ func TestRunServesUntilSIGTERM(t *testing.T) {
 	}
 }
 
+func TestComponentCatalogueIsOnlyForDevelopers(t *testing.T) {
+	for setting, want := range map[string]int{"": http.StatusNotFound, "TAPESHELF_DEV=1": http.StatusOK} {
+		environ := environment("127.0.0.1:0", t.TempDir())
+		if setting != "" {
+			environ = append(environ, setting)
+		}
+		runUntilSIGTERM(t, environ, func(addr string) {
+			res, err := http.Get("http://" + addr + "/dev/ui")
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if res.StatusCode != want {
+				t.Errorf("GET /dev/ui with %q: status = %d, want %d", setting, res.StatusCode, want)
+			}
+		})
+	}
+}
+
 func TestRunReportsAllConfigurationProblems(t *testing.T) {
 	environ := append(environment("not-an-address", t.TempDir()), "TAPESHELF_TAPE_DIGITS=many", "TAPESHELF_TYPO=1")
 	err := run(environ, io.Discard)

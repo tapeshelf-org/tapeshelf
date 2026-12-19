@@ -1,0 +1,103 @@
+package ui
+
+// Btn is a link to another page that looks like a button, or the button that
+// submits a form. Without Href it is a button.
+templ Btn(p BtnProps) {
+	if p.Href != "" && !p.Disabled && !p.Busy {
+		<a
+			class={ btnClass(p.Kind, p.Size, p.Glyph) }
+			href={ p.Href }
+			if p.Glyph != "" {
+				aria-label={ p.Label }
+			}
+		>
+			@btnContent(p.Label, p.Glyph, p.Icon)
+		</a>
+	} else {
+		<button
+			class={ btnClass(p.Kind, p.Size, p.Glyph) }
+			if p.Submit {
+				type="submit"
+			} else {
+				type="button"
+			}
+			if p.Glyph != "" {
+				aria-label={ p.Label }
+			}
+			if p.Busy {
+				aria-busy="true"
+			}
+			disabled?={ p.Disabled || p.Busy }
+		>
+			@btnContent(p.Label, p.Glyph, p.Icon)
+		</button>
+	}
+}
+
+templ btnContent(label, glyph string, icon Icon) {
+	@drawing(icon)
+	if glyph != "" {
+		{ glyph }
+	} else {
+		{ label }
+	}
+}
+
+// Header is the top of a page. Its children are the actions of the whole page.
+templ Header(p HeaderProps) {
+	<header class="header">
+		<div class="header-text">
+			if p.Back.Href != "" {
+				<a class="header-back" href={ p.Back.Href }>← { p.Back.Label }</a>
+			}
+			<h1>{ p.Title }</h1>
+			if p.Sub != "" {
+				<p>
+					{ p.Sub }
+					if p.SubLink.Href != "" {
+						· <a href={ p.SubLink.Href }>{ p.SubLink.Label }</a>
+					}
+				</p>
+			}
+		</div>
+		{ children... }
+	</header>
+}
+
+// Tabs leads to the other pages of the same group. The label names the group and
+// is read out by screen readers.
+templ Tabs(label string, tabs []Tab) {
+	<nav class="tabs" aria-label={ label }>
+		for _, tab := range tabs {
+			<a
+				class="tab"
+				href={ tab.Href }
+				if tab.Current {
+					aria-current="page"
+				}
+			>{ tab.Label }</a>
+		}
+	</nav>
+}
+
+// StepTrail shows which page of a wizard the user is on.
+templ StepTrail(label string, steps []TrailStep, small bool) {
+	<ol class={ classes("trail", when(small, "trail--small")) } aria-label={ label }>
+		for _, s := range steps {
+			<li
+				class={ classes("trail-step", modifier("trail-step", s.State, StepTodo)) }
+				if s.State == StepCurrent {
+					aria-current="step"
+				}
+			>{ s.Label }</li>
+		}
+	</ol>
+}
+
+// Footer is the end of a page or a box: the way back on the left, the way
+// forward on the right.
+templ Footer() {
+	<footer class="footer">
+		{ children... }
+	</footer>
+}

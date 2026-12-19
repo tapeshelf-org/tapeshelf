@@ -77,7 +77,7 @@ func run(environ []string, logOutput io.Writer) error {
 		}
 		log.Info("versions", "tapeshelf", buildVersion(), "ltfs", installed)
 		log.Info("listening", "addr", ln.Addr().String())
-		return web.Serve(ctx, ln, web.Routes(log, web.Versions{Tapeshelf: buildVersion(), LTFS: installed}))
+		return web.Serve(ctx, ln, web.Routes(log, web.Versions{Tapeshelf: buildVersion(), LTFS: installed}, cfg.Dev.Value))
 	}, st)
 	if err != nil {
 		return err

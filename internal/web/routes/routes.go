@@ -23,6 +23,9 @@ func Settings() string    { return "/settings" }
 // Setup is the start of the wizard for a fresh install.
 func Setup() string { return "/setup" }
 
+// DevUI is the component catalogue. The route exists only with TAPESHELF_DEV=1.
+func DevUI() string { return "/dev/ui" }
+
 // Static is the URL of a file in internal/web/static, such as "app.css".
 func Static(path string) string {
 	u := url.URL{Path: "/static/" + static.Version + "/" + path}

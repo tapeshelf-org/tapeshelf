@@ -1,0 +1,96 @@
+package ui
+
+// Box groups what belongs together. Its children are below each other.
+templ Box(p BoxProps) {
+	<div
+		class={ classes("box", modifier("box", p.Kind, BoxPanel), when(p.Flush, "box--flush"), when(p.Stripe != "", "box--stripe")) }
+	>
+		if p.Stripe != "" {
+			@Stripe(p.Stripe)
+		}
+		{ children... }
+	</div>
+}
+
+// BoxPart is the padding for what is not a list or a table in a Flush box.
+templ BoxPart() {
+	<div class="box-part">
+		{ children... }
+	</div>
+}
+
+// H2 is the heading of a box or a section, with a short explanation that may be
+// empty. Its children are at the end of the line: a pill, a link or a button.
+templ H2(title, sub string) {
+	@heading(title, sub, false) {
+		{ children... }
+	}
+}
+
+// H2Large is H2 for the box that a page is mainly about.
+templ H2Large(title, sub string) {
+	@heading(title, sub, true) {
+		{ children... }
+	}
+}
+
+templ heading(title, sub string, large bool) {
+	<div class={ classes("heading", when(large, "heading--large")) }>
+		<div class="heading-text">
+			<h2>{ title }</h2>
+			if sub != "" {
+				<span class="caption">{ sub }</span>
+			}
+		</div>
+		{ children... }
+	</div>
+}
+
+// Two lays out its two children next to each other, or below each other in a
+// narrow window. Each child is a column: what is in it is below each other.
+templ Two(ratio Ratio) {
+	<div class={ classes("two", modifier("two", ratio, Ratio31)) }>
+		{ children... }
+	</div>
+}
+
+// Tiles is a row of Tile.
+templ Tiles(label string) {
+	<section class="tiles" aria-label={ label }>
+		{ children... }
+	</section>
+}
+
+// Tile is one number with its name. Its children, if any, are below the note.
+templ Tile(p TileProps) {
+	<div class={ classes("tile", when(p.Warn, "tile--warn")) }>
+		<div class="caption">{ p.Label }</div>
+		if p.Value != "" {
+			<div class="tile-value">{ p.Value }</div>
+		}
+		{ children... }
+		if p.Note != "" {
+			<div class="hint">{ p.Note }</div>
+		}
+	</div>
+}
+
+// KV is a list of facts. Its children are KVRow.
+templ KV() {
+	<dl class="kv">
+		{ children... }
+	</dl>
+}
+
+// KVRow is one fact. Its children are the value.
+templ KVRow(label string) {
+	<dt>{ label }</dt>
+	<dd>
+		{ children... }
+	</dd>
+}
+
+// Code is a block of text to copy into a file or a terminal.
+templ Code(text string) {
+	<pre class="code">{ text }</pre>
+}

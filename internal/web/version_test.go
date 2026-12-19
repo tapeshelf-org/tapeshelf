@@ -18,7 +18,7 @@ func TestVersion(t *testing.T) {
 	}
 	for _, tt := range tests {
 		rec := httptest.NewRecorder()
-		Routes(slog.New(slog.DiscardHandler), tt.versions).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/version", nil))
+		Routes(slog.New(slog.DiscardHandler), tt.versions, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/version", nil))
 		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != tt.want {
 			t.Errorf("GET /api/v1/version = %d %s, want 200 %s", rec.Code, got, tt.want)
 		}

@@ -1,0 +1,102 @@
+package ui
+
+import "strconv"
+
+// Pill is a state in one to four words. Like every text next to it, it must say
+// what it means without its colour.
+templ Pill(text string, tone Tone) {
+	<span class={ classes("pill", modifier("pill", tone, Muted)) }>{ text }</span>
+}
+
+// PillSmall is a Pill for a kind or an origin, next to a name or a caption.
+templ PillSmall(text string, tone Tone) {
+	<span class={ classes("pill", "pill--small", modifier("pill", tone, Muted)) }>{ text }</span>
+}
+
+// Dot is an entry of a legend, or of a list that has kinds. Its children are the
+// text.
+templ Dot(fill Fill) {
+	<span class="dot">
+		<span class={ classes("dot-mark", modifier("fill", fill, FillAccent)) } aria-hidden="true"></span>
+		<span>
+			{ children... }
+		</span>
+	</span>
+}
+
+// Stripe is a vertical line at the start of a row, as high as the row.
+templ Stripe(fill Fill) {
+	<span class={ classes("stripe", modifier("fill", fill, FillAccent)) } aria-hidden="true"></span>
+}
+
+// Bar is how much is done or full, from 0 to 100. The label is read out by
+// screen readers, so the page must show the number as text too.
+templ Bar(pct int, label string, fill Fill) {
+	<progress class={ classes("bar", modifier("fill", fill, FillAccent)) } max="100" value={ strconv.Itoa(pct) } aria-label={ label }></progress>
+}
+
+// Chip is a path or a pattern in a list of them. Its children are a Bare button
+// that removes it, or nothing.
+templ Chip(icon Icon, text, note string) {
+	<span class="chip">
+		@drawing(icon)
+		<code class="chip-text">{ text }</code>
+		if note != "" {
+			<span class="hint">{ note }</span>
+		}
+		{ children... }
+	</span>
+}
+
+// Volumes is a row of VolumeChip.
+templ Volumes(label string) {
+	<ul class="volumes" aria-label={ label }>
+		{ children... }
+	</ul>
+}
+
+templ VolumeChip(p VolumeProps) {
+	<li class={ classes("volume", modifier("volume", p.State, VolumeWritten), when(p.Large, "volume--large")) }>
+		<div class="volume-head">
+			<b>{ p.Title }</b>
+			if p.Code != "" {
+				<code>{ p.Code }</code>
+			}
+		</div>
+		if p.State != VolumePlanned {
+			@Bar(p.Pct, p.BarLabel, p.Fill)
+		}
+		<div class="volume-foot">
+			<span>
+				{ p.Note }
+				if p.NoteStrong != "" {
+					<b class="text-info">{ p.NoteStrong }</b>
+				}
+			</span>
+			if p.Badge != "" {
+				<span
+					class={ classes("pill", modifier("pill", p.BadgeTone, Muted)) }
+					if p.BadgeMeaning != "" {
+						title={ p.BadgeMeaning }
+					}
+				>
+					if p.BadgeMeaning != "" {
+						<span aria-hidden="true">{ p.Badge }</span>
+						<span class="visually-hidden">{ p.BadgeMeaning }</span>
+					} else {
+						{ p.Badge }
+					}
+				</span>
+			}
+		</div>
+	</li>
+}
+
+templ drawing(icon Icon) {
+	switch icon {
+		case IconFolder:
+			<svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path></svg>
+		case IconRefresh:
+			<svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 7a5 5 0 1 1-1.5-3.6M12 1.5V4H9.5"></path></svg>
+	}
+}

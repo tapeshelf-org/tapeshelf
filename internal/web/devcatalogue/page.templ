@@ -1,0 +1,641 @@
+package devcatalogue
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page shows every primitive. Each section has the name of its function in the
+// package ui, so searching this file for "ui.Pill" finds how to use it.
+templ Page() {
+	@layout.Shell(layout.ShellVM{Title: "Component catalogue"}) {
+		@ui.Header(ui.HeaderProps{Title: "Component catalogue", Sub: "Every primitive in every variant. Screens are composed from these and nothing else."})
+		@text()
+		@pills()
+		@buttons()
+		@headers()
+		@tabs()
+		@boxes()
+		@columns()
+		@tiles()
+		@bars()
+		@chips()
+		@volumes()
+		@facts()
+		@rows()
+		@steps()
+		@tables()
+		@forms()
+		@actions()
+	}
+}
+
+// entry is a primitive in the catalogue.
+templ entry(name, use string) {
+	<section class="stack">
+		@ui.H2Large(name, use)
+		{ children... }
+	</section>
+}
+
+templ text() {
+	@entry("Layout", "classes from app.css") {
+		<div class="row">
+			<span class="grow caption">row: next to each other as long as it fits. This part has grow.</span>
+			<div class="row row--tight">
+				@ui.Pill("row--tight", ui.Muted)
+				@ui.Pill("row--tight", ui.Muted)
+			</div>
+		</div>
+		<div class="row row--end">
+			@ui.Field("row--end", "") {
+				<input type="text" class="control-36" size="12" value="with a field"/>
+			}
+			@ui.Btn(ui.BtnProps{Label: "Add", Submit: true})
+		</div>
+		<div class="stack stack--tight">
+			<span class="caption">stack--tight: below each other, with less space than stack</span>
+			@ui.Pill("stack--tight", ui.Muted)
+		</div>
+	}
+	@entry("Text", "elements, and classes from app.css") {
+		<div>
+			<h3>A heading inside a box (h3)</h3>
+			<p>A paragraph with a <a href={ routes.DevUI() }>link</a>, <b>bold text</b> and <code>/storage/games</code>.</p>
+			<p class="figure">figure: 62%</p>
+			<p class="soft">soft: text that is less important than its heading</p>
+			<p class="muted">muted: explanations</p>
+			<p class="small">small: text in a box</p>
+			<p class="caption">caption: text next to a heading or a value</p>
+			<p class="hint">hint: the smallest text</p>
+			<p class="nowrap"><span class="text-ok">text-ok</span> · <span class="text-warn">text-warn</span> · <span class="text-bad">text-bad</span> · <span class="text-info">text-info</span><span class="visually-hidden">only for screen readers</span></p>
+		</div>
+		<ol class="list">
+			<li><b>In about 15 min: insert a blank tape</b> · it becomes T010. You'll get a notification.</li>
+			<li><b>Buy a blank tape</b> · PS4 Vol. 2 still needs its copy 2</li>
+		</ol>
+	}
+}
+
+templ pills() {
+	@entry("Pill", "a state in one to four words") {
+		<div class="row">
+			@ui.Pill("on NAS", ui.Muted)
+			@ui.Pill("verified", ui.Ok)
+			@ui.Pill("not on tape yet", ui.Warn)
+			@ui.Pill("deleted from NAS", ui.Bad)
+			@ui.Pill("Queued · 3rd", ui.Info)
+			@ui.Pill("Photos", ui.Violet)
+		</div>
+	}
+	@entry("PillSmall", "a kind or an origin, next to a name or a caption") {
+		<div class="row">
+			@ui.PillSmall("set in compose.yml", ui.Muted)
+			@ui.PillSmall("Archive", ui.Ok)
+			@ui.PillSmall("Snapshot", ui.Warn)
+			@ui.PillSmall("failed", ui.Bad)
+			@ui.PillSmall("LTO-7", ui.Info)
+			@ui.PillSmall("Photos", ui.Violet)
+		</div>
+	}
+	@entry("Dot", "starts a line of a legend") {
+		<div class="row caption">
+			for _, fill := range fills {
+				@ui.Dot(fill) {
+					{ string(fill) }
+				}
+			}
+		</div>
+	}
+	@entry("Stripe", "the kind of a row, as high as the row") {
+		<div class="row">
+			for _, fill := range fills {
+				@ui.Stripe(fill)
+				<div>
+					<b>PS5</b>
+					<div class="hint">{ string(fill) }</div>
+				</div>
+			}
+		</div>
+	}
+}
+
+var fills = []ui.Fill{ui.FillAccent, ui.FillGrey, ui.FillGreen, ui.FillBlue, ui.FillViolet, ui.FillRed}
+
+templ buttons() {
+	@entry("Btn", "a link that looks like a button, or a submit button; sizes are heights in pixels") {
+		<div class="row">
+			@ui.Btn(ui.BtnProps{Label: "Outline", Href: routes.DevUI()})
+			@ui.Btn(ui.BtnProps{Label: "Primary", Href: routes.DevUI(), Kind: ui.BtnPrimary})
+			@ui.Btn(ui.BtnProps{Label: "Solid", Href: routes.DevUI(), Kind: ui.BtnSolid})
+			@ui.Btn(ui.BtnProps{Label: "+ Dashed", Href: routes.DevUI(), Kind: ui.BtnDashed, Size: ui.Size32})
+			@ui.Btn(ui.BtnProps{Label: "Bare", Glyph: "×", Kind: ui.BtnBare})
+			@ui.Btn(ui.BtnProps{Label: "With an icon", Icon: ui.IconRefresh, Submit: true, Size: ui.Size32})
+		</div>
+		<div class="row">
+			@sizes(ui.BtnOutline)
+		</div>
+		<div class="row">
+			@sizes(ui.BtnPrimary)
+		</div>
+		<div class="row">
+			for _, size := range []ui.BtnSize{ui.Size32, ui.Size36, ui.Size40, ui.Size44, ui.Size48} {
+				@ui.Btn(ui.BtnProps{Label: "Move up", Glyph: "↑", Href: routes.DevUI(), Size: size})
+			}
+			@ui.Btn(ui.BtnProps{Label: "Move down", Glyph: "↓", Disabled: true, Size: ui.Size32})
+		</div>
+		@states("Disabled", true, false)
+		@states("Busy", false, true)
+	}
+}
+
+templ sizes(kind ui.BtnKind) {
+	@ui.Btn(ui.BtnProps{Label: "Refresh · 32", Href: routes.DevUI(), Kind: kind, Size: ui.Size32})
+	@ui.Btn(ui.BtnProps{Label: "Open job · 36", Href: routes.DevUI(), Kind: kind, Size: ui.Size36})
+	@ui.Btn(ui.BtnProps{Label: "Open Jobs · 40", Href: routes.DevUI(), Kind: kind, Size: ui.Size40})
+	@ui.Btn(ui.BtnProps{Label: "New collection · 44", Href: routes.DevUI(), Kind: kind, Size: ui.Size44})
+	@ui.Btn(ui.BtnProps{Label: "Next: storage · 48", Href: routes.DevUI(), Kind: kind, Size: ui.Size48})
+}
+
+templ states(label string, disabled, busy bool) {
+	<div class="row">
+		for _, kind := range []ui.BtnKind{ui.BtnOutline, ui.BtnPrimary, ui.BtnSolid, ui.BtnDashed} {
+			@ui.Btn(ui.BtnProps{Label: label, Kind: kind, Disabled: disabled, Busy: busy})
+		}
+	</div>
+}
+
+templ headers() {
+	@entry("Header", "the top of a page; its children are the actions of the whole page") {
+		@ui.Header(ui.HeaderProps{Title: "Collections", Sub: "All 6 collections and their tapes. Settings for each one are on its own page."}) {
+			<div class="row">
+				@ui.Btn(ui.BtnProps{Label: "What changed", Href: routes.DevUI(), Size: ui.Size44})
+				@ui.Btn(ui.BtnProps{Label: "New collection", Href: routes.DevUI(), Size: ui.Size44, Kind: ui.BtnPrimary})
+			</div>
+		}
+		@ui.Header(ui.HeaderProps{
+			Back:    ui.Link{Label: "Tapes", Href: routes.DevUI()},
+			Title:   "Copy PS5 Vol. 2 to a new tape",
+			Sub:     "T006 · 1.49 TB · 82 items",
+			SubLink: ui.Link{Label: "What changed", Href: routes.DevUI()},
+		})
+	}
+	@entry("Footer", "the way back on the left, the way forward on the right") {
+		@ui.Footer() {
+			@ui.Btn(ui.BtnProps{Label: "Back", Href: routes.DevUI(), Size: ui.Size48})
+			@ui.Btn(ui.BtnProps{Label: "Next: first tape", Href: routes.DevUI(), Size: ui.Size48, Kind: ui.BtnPrimary})
+		}
+	}
+}
+
+templ tabs() {
+	@entry("Tabs", "the other pages of the same group") {
+		@ui.Tabs("Files", []ui.Tab{
+			{Link: ui.Link{Label: "By collection", Href: routes.DevUI()}, Current: true},
+			{Link: ui.Link{Label: "By tape", Href: routes.DevUI()}},
+			{Link: ui.Link{Label: "Search", Href: routes.DevUI()}},
+		})
+	}
+	@entry("StepTrail", "which page of a wizard the user is on; the small one is for a wizard inside the sidebar shell") {
+		@ui.StepTrail("Setup steps", trail, false)
+		@ui.StepTrail("Migration steps", trail, true)
+	}
+}
+
+var trail = []ui.TrailStep{
+	{Label: "✓ Drive", State: ui.StepDone},
+	{Label: "2 · Storage", State: ui.StepCurrent},
+	{Label: "3 · Your data", State: ui.StepTodo},
+}
+
+templ boxes() {
+	@entry("Box", "groups what belongs together") {
+		@ui.Two(ui.RatioEqual) {
+			<div>
+				@box("BoxPanel", "the main column", ui.BoxPanel)
+				@box("BoxRaised", "the side column", ui.BoxRaised)
+				@box("BoxStrong", "the box of the side column that the user works with", ui.BoxStrong)
+				@ui.Box(ui.BoxProps{Kind: ui.BoxDashed}) {
+					BoxDashed: advice that can be ignored. Files you change every day also need a daily backup on a disk.
+				}
+				@ui.Box(ui.BoxProps{Stripe: ui.FillGreen}) {
+					@ui.H2("Stripe", "along the left edge")
+					<p>The kind of what is in the box.</p>
+				}
+			</div>
+			<div>
+				@box("BoxOk", "something is done", ui.BoxOk)
+				@box("BoxWarn", "the user has to do something", ui.BoxWarn)
+				@box("BoxBad", "something went wrong", ui.BoxBad)
+				@box("BoxInfo", "something is going on", ui.BoxInfo)
+				@ui.Box(ui.BoxProps{}) {
+					@ui.H2("Boxes inside a box", "have less padding")
+					@box("BoxInset", "details", ui.BoxInset)
+					@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+						<p>The drive asks for cleaning. Insert a <b>cleaning cartridge</b>; tapeshelf notes the date.</p>
+					}
+				}
+			</div>
+		}
+	}
+	@entry("H2 and H2Large", "the heading of a box, with an explanation and something at the end of the line") {
+		@ui.Box(ui.BoxProps{}) {
+			@ui.H2("H2", "in the order you planned · dashed volumes have no tape yet") {
+				<a class="small" href={ routes.DevUI() }>Change the order</a>
+			}
+			@ui.H2("Drive", "") {
+				@ui.Pill("Writing", ui.Info)
+			}
+			@ui.H2Large("H2Large", "for the box that a page is mainly about") {
+				<code class="caption">job #57 · T008</code>
+			}
+		}
+	}
+}
+
+templ box(name, use string, kind ui.BoxKind) {
+	@ui.Box(ui.BoxProps{Kind: kind}) {
+		@ui.H2(name, use)
+		<p>New files stop going to tape. Tapes already written stay in the catalog.</p>
+		<p class="hint">You mostly add files.</p>
+	}
+}
+
+templ columns() {
+	@entry("Two", "two columns, one above the other in a narrow window") {
+		@two("Ratio31", ui.Ratio31)
+		@two("Ratio32", ui.Ratio32)
+		@two("RatioSide", ui.RatioSide)
+		@two("RatioEqual", ui.RatioEqual)
+	}
+}
+
+templ two(name string, ratio ui.Ratio) {
+	@ui.Two(ratio) {
+		<div>
+			@ui.Box(ui.BoxProps{}) {
+				@ui.H2(name, "")
+			}
+		</div>
+		<aside>
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.H2("Side column", "")
+			}
+		</aside>
+	}
+}
+
+templ tiles() {
+	@entry("Tiles and Tile", "the numbers of a summary") {
+		@ui.Tiles("Summary") {
+			@ui.Tile(ui.TileProps{Label: "On tape", Value: "11.8 TB", Note: "9 volumes, plus 2 copies at Family house"})
+			@ui.Tile(ui.TileProps{Label: "Waiting to be written", Value: "1.3 TB", Note: "in 5 collections · 2 new volumes queued", Warn: true})
+			@ui.Tile(ui.TileProps{Label: "Only one copy", Value: "7 of 9 volumes", Note: "3 of them belong to collections that keep 2 copies"})
+			@ui.Tile(ui.TileProps{Label: "Blank tapes you have", Note: "Enough for tapes 1–6."}) {
+				<input type="number" min="0" value="6" aria-label="Blank tapes you have"/>
+			}
+		}
+	}
+}
+
+templ bars() {
+	@entry("Bar", "from 0 to 100, always next to the same number as text") {
+		for _, b := range sampleBars {
+			<div>
+				<div class="caption">{ b.text }</div>
+				@ui.Bar(b.pct, b.text, b.fill)
+			</div>
+		}
+	}
+}
+
+var sampleBars = []struct {
+	pct  int
+	text string
+	fill ui.Fill
+}{
+	{0, "FillAccent · 0%", ui.FillAccent},
+	{62, "FillAccent · 62%", ui.FillAccent},
+	{83, "FillGrey · 83%", ui.FillGrey},
+	{100, "FillGreen · 100%", ui.FillGreen},
+	{33, "FillBlue · 33%", ui.FillBlue},
+	{40, "FillViolet · 40%", ui.FillViolet},
+	{3, "FillRed · 3%", ui.FillRed},
+}
+
+templ chips() {
+	@entry("Chip", "a path or a pattern in a list of them") {
+		<div class="row">
+			@ui.Chip(ui.IconFolder, "/storage/games/ps5", "4.1 TB") {
+				@ui.ActionBtn(ui.Action{Label: "Remove /storage/games/ps5", Glyph: "×", Post: routes.DevUI(), Target: "#folders", Kind: ui.BtnBare})
+			}
+			@ui.Chip("", "node_modules/", "") {
+				@ui.ActionBtn(ui.Action{Label: "Remove node_modules/", Glyph: "×", Post: routes.DevUI(), Target: "#folders", Kind: ui.BtnBare})
+			}
+			@ui.Chip("", "/storage/docs", "")
+			@ui.Btn(ui.BtnProps{Label: "+ Add folder", Href: routes.DevUI(), Kind: ui.BtnDashed, Size: ui.Size32})
+		</div>
+	}
+}
+
+templ volumes() {
+	@entry("Volumes and VolumeChip", "the volumes of a collection, oldest first") {
+		@volumeRow(false)
+		@volumeRow(true)
+	}
+}
+
+templ volumeRow(large bool) {
+	@ui.Volumes("Volumes") {
+		@ui.VolumeChip(ui.VolumeProps{Title: "Vol. 1", Code: "T001", Large: large, State: ui.VolumeWritten, Pct: 97, BarLabel: "97% full", Fill: ui.FillGrey, Note: "1.46 TB · full", Badge: "2/2", BadgeMeaning: "2 of 2 copies", BadgeTone: ui.Ok})
+		@ui.VolumeChip(ui.VolumeProps{Title: "Vol. 2", Code: "T006", Large: large, Pct: 99, BarLabel: "99% full", Fill: ui.FillGrey, Note: "1.49 TB · full", Badge: "1/2", BadgeMeaning: "1 of 2 copies", BadgeTone: ui.Bad})
+		@ui.VolumeChip(ui.VolumeProps{Title: "Vol. 3", Code: "T008", Large: large, State: ui.VolumeCurrent, Pct: 77, BarLabel: "77% full", Note: "1.15 TB ·", NoteStrong: "in drive", Badge: "copy 2 when full"})
+		@ui.VolumeChip(ui.VolumeProps{Title: "Vol. 4", Large: large, State: ui.VolumePlanned, Note: "queued · T011"})
+	}
+}
+
+templ facts() {
+	@entry("KV and KVRow", "a list of facts") {
+		@ui.KV() {
+			@ui.KVRow("Collection") {
+				<a href={ routes.DevUI() }>Retro Games</a> · Vol. 2 queued as T011
+			}
+			@ui.KVRow("Last check") {
+				Dec 12 · written and read back, 1,832 of 1,832 items OK
+			}
+			@ui.KVRow("sha256") {
+				<code>9f2c41ab9f2c41ab9f2c41ab9f2c41ab9f2c41ab9f2c41ab9f2c41ab9f2c41ab</code>
+			}
+			@ui.KVRow("Last cleaning") {
+				–
+			}
+		}
+	}
+	@entry("Code", "text to copy into a file or a terminal") {
+		@ui.Code("environment:\n  TAPESHELF_NTFY_URL: https://ntfy.sh/ts-7f3a\n  TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy    # self-hosted ntfy with auth")
+	}
+}
+
+templ rows() {
+	@entry("Rows", "entries with a line between them, in a Flush box or in an ordinary one") {
+		@ui.Two(ui.RatioEqual) {
+			<div>
+				@ui.Box(ui.BoxProps{Flush: true}) {
+					@ui.BoxPart() {
+						@ui.H2("Flush box", "BoxPart holds the heading and the last line")
+					}
+					@ui.Rows() {
+						<li>
+							<div class="grow">
+								<b>Check PS5 Vol. 1</b>
+								<div class="caption">read T001 back once a year · last read Dec 9, 2025 · about 3 h</div>
+							</div>
+							@ui.Pill("due", ui.Muted)
+							@ui.ActionBtn(ui.Action{Label: "Add to queue", Post: routes.DevUI(), Target: "#queue"})
+						</li>
+						<li>
+							<div class="grow">
+								<b>Copy 2 of PS4 Vol. 2 → T104</b>
+								<div class="caption">PS4 keeps 2 copies</div>
+							</div>
+							@ui.Pill("needs a blank tape", ui.Bad)
+						</li>
+					}
+					@ui.BoxPart() {
+						<p class="hint">10 of 604 · sorted by name</p>
+					}
+				}
+			</div>
+			<div>
+				@ui.Box(ui.BoxProps{}) {
+					@ui.H2("What happens with each tape", "")
+					@ui.Rows() {
+						<li><b>A blank tape</b><span class="grow small">Formatted and named in the cartridge chip, then writing starts.</span></li>
+						<li><b>Write-protected</b><span class="grow small">The red tab on the cartridge is set. Slide it back.</span></li>
+					}
+				}
+			</div>
+		}
+	}
+}
+
+templ steps() {
+	@entry("StepList and Step", "what happens one after the other") {
+		@ui.Two(ui.RatioEqual) {
+			<div>
+				@ui.Box(ui.BoxProps{}) {
+					@ui.H2("With a marker", "")
+					@ui.StepList(false) {
+						@ui.Step(ui.StepProps{Title: "Plan", State: ui.StepDone}) {
+							2 new items, 96 GB
+						}
+						@ui.Step(ui.StepProps{Title: "Write to T008 · PS5 Vol. 3", State: ui.StepCurrent}) {
+							Item 1 of 2 done, writing the second
+							@ui.Bar(62, "62% written", ui.FillAccent)
+						}
+						@ui.Step(ui.StepProps{Title: "Read back and compare sha256", State: ui.StepTodo}) {
+							Every new file is read again from the tape
+						}
+					}
+				}
+				@ui.Box(ui.BoxProps{}) {
+					@ui.H2("With a number", "")
+					@ui.StepList(false) {
+						@ui.Step(ui.StepProps{Title: "Read the catalog from this tape", Number: "1", State: ui.StepDone}) {
+							From <b>T007 · Retro Games Vol. 1</b>, the tape you inserted
+						}
+						@ui.Step(ui.StepProps{Title: "Read tapes written after that copy", Number: "2", State: ui.StepCurrent}) {
+							Insert T008 to read its catalog copy
+						}
+						@ui.Step(ui.StepProps{Title: "Check settings", Number: "3", State: ui.StepTodo})
+					}
+				}
+			</div>
+			<div>
+				@ui.Box(ui.BoxProps{}) {
+					@ui.H2("With lines", "about 9 h, mostly unattended")
+					@ui.StepList(true) {
+						@ui.Step(ui.StepProps{Title: "Insert T006, it's read into /staging", Number: "1", State: ui.StepPlain, Aside: "about 3 h"}) {
+							Every file is checked against the catalog while it's read.
+						}
+						@ui.Step(ui.StepProps{Title: "Swap tapes", Number: "2", State: ui.StepPlain, Aside: "1 min"}) {
+							T006 comes out, you insert a blank tape.
+						}
+					}
+				}
+			</div>
+		}
+	}
+}
+
+templ tables() {
+	@entry("Table", "every table is written out; the current row is the one whose details the page shows") {
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.Table(ui.TableProps{Label: "Files"}) {
+				@sampleRows()
+			}
+		}
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				@ui.H2("Compact", "for a table that is not the main thing on the page")
+			}
+			@ui.Table(ui.TableProps{Label: "Files, compact", Compact: true}) {
+				@sampleRows()
+			}
+		}
+	}
+}
+
+templ sampleRows() {
+	<thead>
+		<tr>
+			<th scope="col">Name</th>
+			<th scope="col" class="num">Size</th>
+			<th scope="col">On tape</th>
+			<th scope="col">Status</th>
+		</tr>
+	</thead>
+	<tbody>
+		<tr>
+			<th scope="row">Ape Escape</th>
+			<td class="num soft">640 MB</td>
+			<td class="soft">queued · T011</td>
+			<td>
+				@ui.Pill("not on tape yet", ui.Warn)
+			</td>
+		</tr>
+		<tr aria-current="true">
+			<th scope="row">Final Fantasy VII</th>
+			<td class="num soft">2.2 GB</td>
+			<td class="soft">T007</td>
+			<td>
+				@ui.Pill("on NAS", ui.Muted)
+			</td>
+		</tr>
+		<tr>
+			<th scope="row">Tomba!</th>
+			<td class="num soft">520 MB</td>
+			<td class="soft">T007<div class="hint">only copy</div></td>
+			<td>
+				@ui.Pill("deleted from NAS", ui.Bad)
+			</td>
+		</tr>
+	</tbody>
+}
+
+templ forms() {
+	@entry("Field", "a label above a control") {
+		<div class="row">
+			@ui.Field("40 px", "") {
+				<input type="text" value="smtp.example.org:465"/>
+			}
+			@ui.Field("40 px", "") {
+				<select>
+					<option>Retro Games</option>
+				</select>
+			}
+			@ui.Field("control-44", "") {
+				<input type="search" class="control-44" placeholder="Find a file to restore…"/>
+			}
+			@ui.Field("control-36", "") {
+				<input type="text" class="control-36" size="5" value="70 mm"/>
+			}
+			@ui.Field("control-32", "") {
+				<select class="control-32">
+					<option>1 level deep</option>
+				</select>
+			}
+		</div>
+		<div class="row">
+			@ui.Field("Cannot be changed", "From TAPESHELF_NTFY_URL. Remove it from compose.yml to change it here.") {
+				<input type="text" class="mono" value="https://ntfy.sh/ts-7f3a" readonly/>
+			}
+			@ui.Field("Cannot be changed", "") {
+				<select disabled>
+					<option>Family house</option>
+				</select>
+			}
+			@ui.Field("Several lines", "") {
+				<textarea class="mono" rows="2">forgejo dump</textarea>
+			}
+		</div>
+	}
+	@entry("FieldInline", "a control in the middle of a sentence") {
+		@ui.FieldInline("Start a new volume when", "is waiting · 0.63 TB is waiting now") {
+			<select>
+				<option>200 GB</option>
+			</select>
+		}
+		@ui.FieldInline("Items", "") {
+			<select class="control-32">
+				<option>2 levels deep</option>
+			</select>
+		}
+	}
+	@entry("Choice", "a checkbox or a radio button") {
+		@ui.Two(ui.RatioEqual) {
+			<fieldset>
+				<legend class="caption">Plain</legend>
+				@ui.Choice(ui.ChoiceProps{Name: "gap", Value: "1", Title: "If the next item doesn't fit, fill the gap with smaller items first", Checked: true})
+				@ui.Choice(ui.ChoiceProps{Name: "barcode", Value: "1", Title: "Add a barcode for an autoloader", Note: "The number shrinks to 4 mm under it."})
+				@ui.Choice(ui.ChoiceProps{Radio: true, Name: "which", Value: "new", Title: "Not printed yet · 4", Checked: true})
+				@ui.Choice(ui.ChoiceProps{Radio: true, Name: "which", Value: "all", Title: "All 11 tapes"})
+				@ui.Choice(ui.ChoiceProps{Radio: true, Name: "which", Value: "blank", Title: "Next blank numbers", Disabled: true})
+			</fieldset>
+			<fieldset>
+				<legend class="caption">Card</legend>
+				@ui.Choice(ui.ChoiceProps{Card: true, Radio: true, Name: "to", Value: "staging", Title: "/staging/restore/", Note: "Nothing on the NAS is touched. You move the files yourself.", Checked: true})
+				@ui.Choice(ui.ChoiceProps{Card: true, Radio: true, Name: "to", Value: "back", Title: "Back where they were", Note: "A file that's already there is kept."})
+				@ui.Choice(ui.ChoiceProps{Card: true, Name: "ps5", Value: "1", Title: "PS5", Note: "3 LTO-5 tapes → 1 LTO-7 · 4.2 TB", Checked: true})
+				@ui.Choice(ui.ChoiceProps{Card: true, Name: "projects", Value: "1", Title: "Projects & docs", Note: "Snapshot chain on T009 · 0.38 TB"}) {
+					<span class="hint">Usually left as history.</span>
+				}
+				@ui.Choice(ui.ChoiceProps{Card: true, Name: "family", Value: "1", Title: "Family archive", Note: "Nothing on tape yet", Disabled: true})
+			</fieldset>
+		}
+	}
+}
+
+templ actions() {
+	@entry("ActionBtn", "a button that does something on the server; the same variants as Btn") {
+		<div class="row">
+			@ui.ActionBtn(ui.Action{Label: "Pause after this file", Post: routes.DevUI(), Target: "#job"})
+			@ui.ActionBtn(ui.Action{Label: "Cancel job", Post: routes.DevUI(), Target: "#job", Confirm: "Cancel the job? What is already on tape stays there."})
+			@ui.ActionBtn(ui.Action{Label: "Restore", Post: routes.DevUI(), Target: "#job", Kind: ui.BtnPrimary})
+			@ui.ActionBtn(ui.Action{Label: "Refresh", Post: routes.DevUI(), Target: "#job", Icon: ui.IconRefresh, Size: ui.Size32})
+			@ui.ActionBtn(ui.Action{Label: "Disabled", Post: routes.DevUI(), Target: "#job", Disabled: true})
+			@ui.ActionBtn(ui.Action{Label: "Busy", Post: routes.DevUI(), Target: "#job", Busy: true})
+		</div>
+	}
+	@entry("LazySection", "stands in for a fragment that takes long to produce") {
+		@ui.LazySection(ui.LazyProps{ID: "lazy-sample", URL: lazyURL}) {
+			Counting the files…
+		}
+	}
+	@entry("SortableList and SortableItem", "rows in an order that the user can change") {
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				@ui.H2("Queue", "drag a row or use the arrows")
+			}
+			@ui.SortableList(ui.SortableProps{Label: "Queue", Post: routes.DevUI(), Target: "#queue"}) {
+				@sortableRow("58", "1 · Family archive · Vol. 1 → new tape T010", true, false)
+				@sortableRow("59", "2 · Retro Games · Vol. 2 → new tape T011", false, true)
+			}
+		}
+	}
+}
+
+// lazyURL has no route so far. It must not be the catalogue itself, which would
+// then load into itself for ever.
+var lazyURL = routes.DevUI() + "/frag/lazy-sample"
+
+templ sortableRow(id, title string, first, last bool) {
+	@ui.SortableItem(id) {
+		<div class="grow"><b>{ title }</b></div>
+		@ui.Pill("blank tape", ui.Warn)
+		@ui.ActionBtn(ui.Action{Label: "Move up", Glyph: "↑", Post: routes.DevUI(), Target: "#queue", Size: ui.Size32, Disabled: first})
+		@ui.ActionBtn(ui.Action{Label: "Move down", Glyph: "↓", Post: routes.DevUI(), Target: "#queue", Size: ui.Size32, Disabled: last})
+		@ui.ActionBtn(ui.Action{Label: "Remove", Post: routes.DevUI(), Target: "#queue"})
+	}
+}

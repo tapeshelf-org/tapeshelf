@@ -1,0 +1,52 @@
+package ui
+
+// ActionBtn is a button that does something on the server.
+templ ActionBtn(a Action) {
+	<button
+		type="button"
+		class={ btnClass(a.Kind, a.Size, a.Glyph) }
+		hx-post={ a.Post }
+		hx-target={ a.Target }
+		hx-swap="outerHTML"
+		if a.Confirm != "" {
+			hx-confirm={ a.Confirm }
+		}
+		if a.Glyph != "" {
+			aria-label={ a.Label }
+		}
+		if a.Busy {
+			aria-busy="true"
+		}
+		disabled?={ a.Disabled || a.Busy }
+	>
+		@btnContent(a.Label, a.Glyph, a.Icon)
+	</button>
+}
+
+// LazySection stands in for a fragment that takes long to produce. Its children
+// say what is being loaded.
+templ LazySection(p LazyProps) {
+	<section id={ p.ID } class="lazy" aria-busy="true" hx-get={ p.URL } hx-trigger="load" hx-swap="outerHTML">
+		{ children... }
+	</section>
+}
+
+// SortableList is Rows in an order that the user can change by dragging. Its
+// children are SortableItem. Every item also needs buttons to move it, because
+// dragging does not work from the keyboard.
+templ SortableList(p SortableProps) {
+	<form hx-post={ p.Post } hx-target={ p.Target } hx-trigger="end" hx-swap="outerHTML">
+		<ol class="rows" aria-label={ p.Label } data-sortable>
+			{ children... }
+		</ol>
+	</form>
+}
+
+// SortableItem is an entry of SortableList.
+templ SortableItem(id string) {
+	<li>
+		<input type="hidden" name="item" value={ id }/>
+		<span class="sortable-handle" aria-hidden="true">⋮⋮</span>
+		{ children... }
+	</li>
+}

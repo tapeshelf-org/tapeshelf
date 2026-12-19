@@ -1,0 +1,116 @@
+package devcatalogue
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
+)
+
+func TestMain(m *testing.M) { golden.Main(m) }
+
+func TestPage(t *testing.T) { golden.Check(t, "page", Page()) }
+
+// TestEveryPrimitiveIsListed reads the package ui, because a primitive that is
+// missing here would otherwise not be noticed.
+func TestEveryPrimitiveIsListed(t *testing.T) {
+	page := read(t, "page.templ")
+	guide := read(t, "../../../AGENTS.md")
+	components, constants, fields := exported(t, "../ui")
+	for _, name := range append(components, constants...) {
+		if !regexp.MustCompile(`\bui\.` + name + `\b`).MatchString(page) {
+			t.Errorf("page.templ does not show ui.%s", name)
+		}
+	}
+	for _, name := range fields {
+		if !regexp.MustCompile(`\b` + name + `:`).MatchString(page) {
+			t.Errorf("page.templ does not use the field %s of a primitive", name)
+		}
+	}
+	for _, name := range components {
+		if !strings.Contains(guide, "`"+name+"`") {
+			t.Errorf("the list of primitives in AGENTS.md does not have `%s`", name)
+		}
+	}
+}
+
+// exported returns the names that the package in dir offers to templates.
+func exported(t *testing.T, dir string) (components, constants, fields []string) {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncDecl:
+				if n.Name.IsExported() {
+					components = append(components, n.Name.Name)
+				}
+				return false
+			case *ast.ValueSpec:
+				for _, name := range n.Names {
+					if name.IsExported() {
+						constants = append(constants, name.Name)
+					}
+				}
+			case *ast.StructType:
+				for _, field := range n.Fields.List {
+					for _, name := range field.Names {
+						fields = append(fields, name.Name)
+					}
+				}
+			}
+			return true
+		})
+	}
+	if len(components) == 0 || len(constants) == 0 || len(fields) == 0 {
+		t.Fatalf("found %d components, %d constants and %d fields in %s", len(components), len(constants), len(fields), dir)
+	}
+	return components, constants, fields
+}
+
+// TestClassesHaveStyles finds a misspelt class, which a browser ignores.
+func TestClassesHaveStyles(t *testing.T) {
+	var html strings.Builder
+	if err := Page().Render(t.Context(), &html); err != nil {
+		t.Fatal(err)
+	}
+	css := read(t, "../static/app.css")
+	found := regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(html.String(), -1)
+	if len(found) == 0 {
+		t.Fatal("the page has no classes")
+	}
+	checked := map[string]bool{}
+	for _, m := range found {
+		for class := range strings.FieldsSeq(m[1]) {
+			if !checked[class] && !regexp.MustCompile(`\.`+class+`[^\w-]`).MatchString(css) {
+				t.Errorf("app.css has no rule for .%s", class)
+			}
+			checked[class] = true
+		}
+	}
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(content)
+}

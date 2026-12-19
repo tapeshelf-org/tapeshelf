@@ -7,6 +7,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 // Section is the entry of the sidebar that a page belongs to.
@@ -59,19 +60,17 @@ const (
 	StepFirstTape
 )
 
-type step struct {
-	label         string
-	done, current bool
-}
-
-func setupSteps(current SetupStep) []step {
+func setupSteps(current SetupStep) []ui.TrailStep {
 	names := []string{copy.StepDrive, copy.StepStorage, copy.StepData, copy.StepPlan, copy.StepFirstTape}
-	steps := make([]step, len(names))
+	steps := make([]ui.TrailStep, len(names))
 	for i, name := range names {
-		s := SetupStep(i + 1)
-		steps[i] = step{label: copy.StepAhead(strconv.Itoa(i+1), name), done: s < current, current: s == current}
-		if steps[i].done {
-			steps[i].label = copy.StepDone(name)
+		switch s := SetupStep(i + 1); {
+		case s < current:
+			steps[i] = ui.TrailStep{Label: copy.StepDone(name), State: ui.StepDone}
+		case s == current:
+			steps[i] = ui.TrailStep{Label: copy.StepAhead(strconv.Itoa(i+1), name), State: ui.StepCurrent}
+		default:
+			steps[i] = ui.TrailStep{Label: copy.StepAhead(strconv.Itoa(i+1), name), State: ui.StepTodo}
 		}
 	}
 	return steps

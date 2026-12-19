@@ -4,7 +4,7 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable server that shows the sidebar and the setup wizard around empty pages. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable server that shows the sidebar and the setup wizard around empty pages, and the UI primitives at `/dev/ui`. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
@@ -45,7 +45,7 @@ make image                             # the production image, with LTFS; compos
 ```
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
-- `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
+- `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. That turns on the component catalogue at http://localhost:8420/dev/ui. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
@@ -150,6 +150,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
 | `internal/web` | `routes.go` with every route, `server.go` with start and graceful shutdown |
 | `internal/web/routes` | a typed builder for every URL; imports only `static`, so everything below `web` can use it |
+| `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
+| `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the two shells: the sidebar, and the wizard for setup and recovery |
 | `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. Only `placeholder` exists |
 | `internal/web/render` | writes pages, fragments and error fragments as responses |
@@ -177,7 +179,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/events` | in-process event bus |
 | `internal/app` | use cases: the only thing `web` and `api` call |
 | `internal/api` | `/api/v1` handlers, token authentication, `openapi.yaml` |
-| `internal/web/...` | `ui/`, `sse/`, `devcatalogue/`, and the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
+| `internal/web/...` | `sse/`, and the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
 | `test/` | `e2e/` (whole jobs on the fake drive), `browser/` (browser tests), `vm/` (mhvtl) |
 | `tools/lint` | custom lint rules |
 
@@ -305,12 +307,52 @@ Pages are rendered on the server with [templ](https://templ.guide). `make gen` t
 
 ### Add a page
 
-1. In `internal/web/pages/<area>`, add the view model to `vm.go`. It has only strings, ints, bools and URLs, and one field `Shell layout.ShellVM`. The function that builds it calls `format` and `routes`.
-2. Write the template in `page.templ`. Put the page inside `@layout.Shell(vm.Shell) { … }`; a wizard uses `@layout.SetupShell(title, step)` or `@layout.RecoveryShell(title)`. Take every word from `web/copy`.
+1. In `internal/web/pages/<area>`, add the view model to `vm.go`. It has only strings, ints, bools, URLs and the types of `ui` such as `ui.Tone`, and one field `Shell layout.ShellVM`. The function that builds it calls `format` and `routes`.
+2. Write the template in `page.templ`. Put the page inside `@layout.Shell(vm.Shell) { … }`; a wizard uses `@layout.SetupShell(title, step)` or `@layout.RecoveryShell(title)`. Compose it from the primitives below, and take every word from `web/copy`.
 3. Write the handler in `handler.go`: a method of `Handler` that ends with one call of the renderer (see below).
 4. Register the route in `internal/web/routes.go`, in place of the placeholder. If the URL is new, add a builder to `internal/web/routes/routes.go` and a line to `builders` in `internal/web/routes_test.go`; a test fails without it.
 5. Add a golden test (see below), and table tests for the function that builds the view model.
 6. Run `make gen` and `make golden-update`, then compare the page with the mockup at the same window size: 1440 px wide, or 1280 px for setup and recovery.
+
+### Primitives
+
+Screens are composed from the functions in `internal/web/ui`. Run `make run` and open `/dev/ui` to see every variant. `internal/web/devcatalogue/page.templ` is the example to copy from: search it for `ui.Pill`.
+
+| Primitive | What it is, and its variants |
+| --- | --- |
+| `Header` | the top of a page: a link back, the title, a sentence that may end with a link. Children: the actions of the page |
+| `Footer` | the end of a wizard or a box: back on the left, forward on the right |
+| `Tabs` | links to the other pages of the same group |
+| `StepTrail` | the pages of a wizard as pills; small in the sidebar shell |
+| `Two` | two columns: `Ratio31`, `Ratio32`, `RatioSide` (the second stays at 280 px), `RatioEqual` |
+| `Box` | `BoxPanel` in the main column, `BoxRaised` and `BoxStrong` in the side column, `BoxInset` inside a box, `BoxDashed` for advice, and `BoxOk`, `BoxWarn`, `BoxBad`, `BoxInfo`. `Flush` removes the padding for `Rows` and `Table`; `Stripe` colours the left edge |
+| `BoxPart` | the padding in a `Flush` box for its heading and its last line |
+| `H2`, `H2Large` | a heading with an explanation. Children: what is at the end of the line |
+| `Tiles`, `Tile` | the numbers of a summary; `Warn` for one that needs attention. Children: a control in place of the value |
+| `KV`, `KVRow` | a list of facts |
+| `Code` | text to copy into a file or a terminal |
+| `Rows` | `<li>` entries with lines between them |
+| `StepList`, `Step` | what happens one after the other: plain, todo, current or done, with a marker or a number, with or without lines |
+| `Table` | the frame of a table that is written out; `Compact`. Set `aria-current="true"` on the selected `<tr>`, and the class `num` on cells with numbers |
+| `Pill`, `PillSmall` | a state; a kind or an origin next to a name. Tones: `Muted`, `Ok`, `Warn`, `Bad`, `Info`, `Violet` |
+| `Bar` | a `<progress>` with a label. Fills: `FillAccent`, `FillGrey`, `FillGreen`, `FillBlue`, `FillViolet`, `FillRed` |
+| `Dot`, `Stripe` | an entry of a legend; a coloured line at the start of a row. The same fills |
+| `Chip` | a path or a pattern. Children: the button that removes it |
+| `Volumes`, `VolumeChip` | the volumes of a collection: written, current or planned; `Large` |
+| `Field`, `FieldInline` | a label above a control; a control in the middle of a sentence |
+| `Choice` | a checkbox or a radio button with a text; `Card` puts a frame around it |
+| `Btn` | a link that looks like a button, or a submit button. Kinds: `BtnOutline`, `BtnPrimary`, `BtnSolid`, `BtnDashed`, `BtnBare`. `Size32` to `Size48` are heights in pixels |
+| `ActionBtn` | a button that does something on the server, with the variants of `Btn` |
+| `LazySection` | stands in for a fragment that takes long to produce |
+| `SortableList`, `SortableItem` | `Rows` in an order that the user can change. Every item also needs buttons to move it |
+
+`Btn`, `ActionBtn` and `Chip` can have an icon: `IconFolder` or `IconRefresh`.
+
+- A new primitive or variant is a change of its own, never part of a screen. It comes with an entry in `/dev/ui`, golden tests, one block in `app.css` and a row in the table above. Tests fail when the catalogue or the table lacks one.
+- If a mockup needs something that no primitive offers and only this screen has, write the markup in the template of the page, with a block in `app.css` named after it. If another screen has it too, stop and ask for a primitive.
+- A primitive takes plain values. It does not know what a job or a tape is: the function that builds the view model chooses the tone.
+- Only `internal/web/ui/hx.templ` has `hx-*` attributes. They follow the documentation of htmx 4, but none has run in a browser yet.
+- Colour is never the only sign. A pill says its state in words, and a number next to a bar says how full it is.
 
 ### Answers
 
@@ -323,6 +365,7 @@ Pages are rendered on the server with [templ](https://templ.guide). `make gen` t
 ### URLs, words and formats
 
 - A URL comes from a builder in `internal/web/routes`: `routes.Jobs()`, `routes.Static("app.css")`. Never write a path in a template or a handler. A builder escapes its arguments.
+- A route for developers is under `/dev/` and is registered only if `web.Routes` is called with `dev`. It has a builder like any other; `TestDevRoutes` checks that it does not exist without `TAPESHELF_DEV=1`. Pages never link to it.
 - All wording is in `internal/web/copy`, as constants and small functions. A value in a text is an argument that is already formatted.
 - Numbers, sizes and times are formatted only in `internal/web/format`, and only while a view model is built. Do not call `Format` or `fmt` for them elsewhere.
 
@@ -341,7 +384,8 @@ Pages are rendered on the server with [templ](https://templ.guide). `make gen` t
 ### Styles
 
 - `internal/web/static/tokens.css` has the colours and sizes of the 35 mockups, and is the only file with colours. To port a colour from a mockup, search the file for its hex value: near-duplicates are listed next to the token that replaces them. Take the nearest token for a size that is not there. A new token is a decision about the design, not part of porting a screen.
-- `internal/web/static/app.css` has the elements, the layout classes `.row`, `.stack` and `.two`, and one block per component. A modifier has two hyphens: `.step--done`. All sizes include padding and border (`border-box`); the mockups mix both models.
+- `internal/web/static/app.css` has the elements, a few classes for layout and text, and one block per primitive or component. A modifier has two hyphens: `.step--done`. All sizes include padding and border (`border-box`); the mockups mix both models, so their buttons with an outline are 2 px higher than ours.
+- The classes for templates are `.row` (`--end`, `--tight`), `.stack` (`--tight`), `.grow`, the sizes `.figure`, `.small`, `.caption` and `.hint`, the colours `.soft`, `.muted`, `.text-ok`, `.text-warn`, `.text-bad` and `.text-info`, and `.list`, `.num`, `.nowrap`, `.visually-hidden`. Use `<code>` for paths. An `<input>` or `<select>` is 40 px high, or takes `.control-32`, `.control-36` or `.control-44`, and `.mono` for a path or a URL. `/dev/ui` shows them.
 - Fonts and everything else that a page loads are files in `internal/web/static`. The NAS may be offline, so nothing comes from another server.
 - The URL of a static file contains a hash of all of them, so browsers keep them for ever.
 

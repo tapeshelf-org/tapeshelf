@@ -145,7 +145,7 @@ Templates have four layers, each importing only the one below. A template receiv
 1. **Shell** (`layout`): sidebar, job badge, the single SSE connection.
 2. **Page** (`pages/x/page.templ`): one per screen, composes sections.
 3. **Sections and fragments** (`pages/x/fragments.templ`): the units htmx replaces.
-4. **Primitives** (`ui`): no domain knowledge, no htmx. The set matches the mockups: `Pill`, `Btn`, `Header`, `Box`, `H2`, `Tile`/`Tiles`, `Bar`, `Two`, `KV`, `Tabs`.
+4. **Primitives** (`ui`): no domain knowledge, no htmx. The set matches the mockups: `Pill`, `Btn`, `Header`, `Box`, `H2`, `Tile`/`Tiles`, `Bar`, `Two`, `KV`, `Tabs`. The final list, with the patterns that the 35 mockups repeat, is in `AGENTS.md`, "Primitives".
 
 A primitive. `<progress>` instead of a sized `div` means the bar needs no inline `style`:
 

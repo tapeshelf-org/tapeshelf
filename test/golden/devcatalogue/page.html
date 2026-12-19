@@ -1,0 +1,1326 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Component catalogue · tapeshelf</title>
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+  </head>&#32;
+  <body class="shell">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge" hidden></span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main class="shell-main stack">
+      <header class="header">
+        <div class="header-text">
+          <h1>Component catalogue</h1>
+          <p>Every primitive in every variant. Screens are composed from these and nothing else.&#32;</p>
+        </div>
+      </header>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Layout</h2>
+            <span class="caption">classes from app.css</span>
+          </div>
+        </div>
+        <div class="row">
+          <span class="grow caption">row: next to each other as long as it fits. This part has grow.</span>
+          <div class="row row--tight">
+            <span class="pill">row--tight</span>
+            <span class="pill">row--tight</span>
+          </div>
+        </div>
+        <div class="row row--end">
+          <label class="field">
+            row--end
+            <input type="text" class="control-36" size="12" value="with a field">
+          </label>
+          <button class="btn" type="submit">Add</button>
+        </div>
+        <div class="stack stack--tight">
+          <span class="caption">stack--tight: below each other, with less space than stack</span>
+          <span class="pill">stack--tight</span>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Text</h2>
+            <span class="caption">elements, and classes from app.css</span>
+          </div>
+        </div>
+        <div>
+          <h3>A heading inside a box (h3)</h3>
+          <p>
+            A paragraph with a&#32;
+            <a href="/dev/ui">link</a>
+            ,&#32;
+            <b>bold text</b>
+            &#32;and&#32;
+            <code>/storage/games</code>
+            .
+          </p>
+          <p class="figure">figure: 62%</p>
+          <p class="soft">soft: text that is less important than its heading</p>
+          <p class="muted">muted: explanations</p>
+          <p class="small">small: text in a box</p>
+          <p class="caption">caption: text next to a heading or a value</p>
+          <p class="hint">hint: the smallest text</p>
+          <p class="nowrap">
+            <span class="text-ok">text-ok</span>
+            &#32;·&#32;
+            <span class="text-warn">text-warn</span>
+            &#32;·&#32;
+            <span class="text-bad">text-bad</span>
+            &#32;·&#32;
+            <span class="text-info">text-info</span>
+            <span class="visually-hidden">only for screen readers</span>
+          </p>
+        </div>
+        <ol class="list">
+          <li>
+            <b>In about 15 min: insert a blank tape</b>
+            &#32;· it becomes T010. You'll get a notification.
+          </li>
+          <li>
+            <b>Buy a blank tape</b>
+            &#32;· PS4 Vol. 2 still needs its copy 2
+          </li>
+        </ol>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Pill</h2>
+            <span class="caption">a state in one to four words</span>
+          </div>
+        </div>
+        <div class="row">
+          <span class="pill">on NAS</span>
+          <span class="pill pill--ok">verified</span>
+          <span class="pill pill--warn">not on tape yet</span>
+          <span class="pill pill--bad">deleted from NAS</span>
+          <span class="pill pill--info">Queued · 3rd</span>
+          <span class="pill pill--violet">Photos</span>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>PillSmall</h2>
+            <span class="caption">a kind or an origin, next to a name or a caption</span>
+          </div>
+        </div>
+        <div class="row">
+          <span class="pill pill--small">set in compose.yml</span>
+          <span class="pill pill--small pill--ok">Archive</span>
+          <span class="pill pill--small pill--warn">Snapshot</span>
+          <span class="pill pill--small pill--bad">failed</span>
+          <span class="pill pill--small pill--info">LTO-7</span>
+          <span class="pill pill--small pill--violet">Photos</span>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Dot</h2>
+            <span class="caption">starts a line of a legend</span>
+          </div>
+        </div>
+        <div class="row caption">
+          <span class="dot">
+            <span class="dot-mark" aria-hidden="true"></span>&#32;
+            <span>accent</span>
+          </span>
+          <span class="dot">
+            <span class="dot-mark fill--grey" aria-hidden="true"></span>&#32;
+            <span>grey</span>
+          </span>
+          <span class="dot">
+            <span class="dot-mark fill--green" aria-hidden="true"></span>&#32;
+            <span>green</span>
+          </span>
+          <span class="dot">
+            <span class="dot-mark fill--blue" aria-hidden="true"></span>&#32;
+            <span>blue</span>
+          </span>
+          <span class="dot">
+            <span class="dot-mark fill--violet" aria-hidden="true"></span>&#32;
+            <span>violet</span>
+          </span>
+          <span class="dot">
+            <span class="dot-mark fill--red" aria-hidden="true"></span>&#32;
+            <span>red</span>
+          </span>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Stripe</h2>
+            <span class="caption">the kind of a row, as high as the row</span>
+          </div>
+        </div>
+        <div class="row">
+          <span class="stripe" aria-hidden="true"></span>
+          <div>
+            <b>PS5</b>
+            <div class="hint">accent</div>
+          </div>
+          <span class="stripe fill--grey" aria-hidden="true"></span>
+          <div>
+            <b>PS5</b>
+            <div class="hint">grey</div>
+          </div>
+          <span class="stripe fill--green" aria-hidden="true"></span>
+          <div>
+            <b>PS5</b>
+            <div class="hint">green</div>
+          </div>
+          <span class="stripe fill--blue" aria-hidden="true"></span>
+          <div>
+            <b>PS5</b>
+            <div class="hint">blue</div>
+          </div>
+          <span class="stripe fill--violet" aria-hidden="true"></span>
+          <div>
+            <b>PS5</b>
+            <div class="hint">violet</div>
+          </div>
+          <span class="stripe fill--red" aria-hidden="true"></span>
+          <div>
+            <b>PS5</b>
+            <div class="hint">red</div>
+          </div>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Btn</h2>
+            <span class="caption">a link that looks like a button, or a submit button; sizes are heights in pixels</span>
+          </div>
+        </div>
+        <div class="row">
+          <a class="btn" href="/dev/ui">Outline</a>
+          <a class="btn btn--primary" href="/dev/ui">Primary</a>
+          <a class="btn btn--solid" href="/dev/ui">Solid</a>
+          <a class="btn btn--dashed btn--32" href="/dev/ui">+ Dashed</a>
+          <button class="btn btn--bare btn--glyph" type="button" aria-label="Bare">×</button>
+          <button class="btn btn--32" type="submit">
+            <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M12 7a5 5 0 1 1-1.5-3.6M12 1.5V4H9.5"></path>
+            </svg>
+            With an icon
+          </button>
+        </div>
+        <div class="row">
+          <a class="btn btn--32" href="/dev/ui">Refresh · 32</a>
+          <a class="btn" href="/dev/ui">Open job · 36</a>
+          <a class="btn btn--40" href="/dev/ui">Open Jobs · 40</a>
+          <a class="btn btn--44" href="/dev/ui">New collection · 44</a>
+          <a class="btn btn--48" href="/dev/ui">Next: storage · 48</a>
+        </div>
+        <div class="row">
+          <a class="btn btn--primary btn--32" href="/dev/ui">Refresh · 32</a>
+          <a class="btn btn--primary" href="/dev/ui">Open job · 36</a>
+          <a class="btn btn--primary btn--40" href="/dev/ui">Open Jobs · 40</a>
+          <a class="btn btn--primary btn--44" href="/dev/ui">New collection · 44</a>
+          <a class="btn btn--primary btn--48" href="/dev/ui">Next: storage · 48</a>
+        </div>
+        <div class="row">
+          <a class="btn btn--32 btn--glyph" href="/dev/ui" aria-label="Move up">↑</a>
+          <a class="btn btn--glyph" href="/dev/ui" aria-label="Move up">↑</a>
+          <a class="btn btn--40 btn--glyph" href="/dev/ui" aria-label="Move up">↑</a>
+          <a class="btn btn--44 btn--glyph" href="/dev/ui" aria-label="Move up">↑</a>
+          <a class="btn btn--48 btn--glyph" href="/dev/ui" aria-label="Move up">↑</a>
+          <button class="btn btn--32 btn--glyph" type="button" aria-label="Move down" disabled>↓</button>
+        </div>
+        <div class="row">
+          <button class="btn" type="button" disabled>Disabled</button>
+          <button class="btn btn--primary" type="button" disabled>Disabled</button>
+          <button class="btn btn--solid" type="button" disabled>Disabled</button>
+          <button class="btn btn--dashed" type="button" disabled>Disabled</button>
+        </div>
+        <div class="row">
+          <button class="btn" type="button" aria-busy="true" disabled>Busy</button>
+          <button class="btn btn--primary" type="button" aria-busy="true" disabled>Busy</button>
+          <button class="btn btn--solid" type="button" aria-busy="true" disabled>Busy</button>
+          <button class="btn btn--dashed" type="button" aria-busy="true" disabled>Busy</button>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Header</h2>
+            <span class="caption">the top of a page; its children are the actions of the whole page</span>
+          </div>
+        </div>
+        <header class="header">
+          <div class="header-text">
+            <h1>Collections</h1>
+            <p>All 6 collections and their tapes. Settings for each one are on its own page.&#32;</p>
+          </div>
+          <div class="row">
+            <a class="btn btn--44" href="/dev/ui">What changed</a>
+            <a class="btn btn--primary btn--44" href="/dev/ui">New collection</a>
+          </div>
+        </header>
+        <header class="header">
+          <div class="header-text">
+            <a class="header-back" href="/dev/ui">← Tapes</a>
+            <h1>Copy PS5 Vol. 2 to a new tape</h1>
+            <p>
+              T006 · 1.49 TB · 82 items ·&#32;
+              <a href="/dev/ui">What changed</a>
+            </p>
+          </div>
+        </header>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Footer</h2>
+            <span class="caption">the way back on the left, the way forward on the right</span>
+          </div>
+        </div>
+        <footer class="footer">
+          <a class="btn btn--48" href="/dev/ui">Back</a>
+          <a class="btn btn--primary btn--48" href="/dev/ui">Next: first tape</a>
+        </footer>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Tabs</h2>
+            <span class="caption">the other pages of the same group</span>
+          </div>
+        </div>
+        <nav class="tabs" aria-label="Files">
+          <a class="tab" href="/dev/ui" aria-current="page">By collection</a>
+          <a class="tab" href="/dev/ui">By tape</a>
+          <a class="tab" href="/dev/ui">Search</a>
+        </nav>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>StepTrail</h2>
+            <span class="caption">which page of a wizard the user is on; the small one is for a wizard inside the sidebar shell</span>
+          </div>
+        </div>
+        <ol class="trail" aria-label="Setup steps">
+          <li class="trail-step trail-step--done">✓ Drive</li>
+          <li class="trail-step trail-step--current" aria-current="step">2 · Storage</li>
+          <li class="trail-step">3 · Your data</li>
+        </ol>
+        <ol class="trail trail--small" aria-label="Migration steps">
+          <li class="trail-step trail-step--done">✓ Drive</li>
+          <li class="trail-step trail-step--current" aria-current="step">2 · Storage</li>
+          <li class="trail-step">3 · Your data</li>
+        </ol>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Box</h2>
+            <span class="caption">groups what belongs together</span>
+          </div>
+        </div>
+        <div class="two two--equal">
+          <div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>BoxPanel</h2>
+                  <span class="caption">the main column</span>
+                </div>
+              </div>
+              <p>New files stop going to tape. Tapes already written stay in the catalog.</p>
+              <p class="hint">You mostly add files.</p>
+            </div>
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>BoxRaised</h2>
+                  <span class="caption">the side column</span>
+                </div>
+              </div>
+              <p>New files stop going to tape. Tapes already written stay in the catalog.</p>
+              <p class="hint">You mostly add files.</p>
+            </div>
+            <div class="box box--strong">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>BoxStrong</h2>
+                  <span class="caption">the box of the side column that the user works with</span>
+                </div>
+              </div>
+              <p>New files stop going to tape. Tapes already written stay in the catalog.</p>
+              <p class="hint">You mostly add files.</p>
+            </div>
+            <div class="box box--dashed">BoxDashed: advice that can be ignored. Files you change every day also need a daily backup on a disk.</div>
+            <div class="box box--stripe">
+              <span class="stripe fill--green" aria-hidden="true"></span>
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Stripe</h2>
+                  <span class="caption">along the left edge</span>
+                </div>
+              </div>
+              <p>The kind of what is in the box.</p>
+            </div>
+          </div>
+          <div>
+            <div class="box box--ok">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>BoxOk</h2>
+                  <span class="caption">something is done</span>
+                </div>
+              </div>
+              <p>New files stop going to tape. Tapes already written stay in the catalog.</p>
+              <p class="hint">You mostly add files.</p>
+            </div>
+            <div class="box box--warn">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>BoxWarn</h2>
+                  <span class="caption">the user has to do something</span>
+                </div>
+              </div>
+              <p>New files stop going to tape. Tapes already written stay in the catalog.</p>
+              <p class="hint">You mostly add files.</p>
+            </div>
+            <div class="box box--bad">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>BoxBad</h2>
+                  <span class="caption">something went wrong</span>
+                </div>
+              </div>
+              <p>New files stop going to tape. Tapes already written stay in the catalog.</p>
+              <p class="hint">You mostly add files.</p>
+            </div>
+            <div class="box box--info">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>BoxInfo</h2>
+                  <span class="caption">something is going on</span>
+                </div>
+              </div>
+              <p>New files stop going to tape. Tapes already written stay in the catalog.</p>
+              <p class="hint">You mostly add files.</p>
+            </div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Boxes inside a box</h2>
+                  <span class="caption">have less padding</span>
+                </div>
+              </div>
+              <div class="box box--inset">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>BoxInset</h2>
+                    <span class="caption">details</span>
+                  </div>
+                </div>
+                <p>New files stop going to tape. Tapes already written stay in the catalog.</p>
+                <p class="hint">You mostly add files.</p>
+              </div>
+              <div class="box box--warn">
+                <p>
+                  The drive asks for cleaning. Insert a&#32;
+                  <b>cleaning cartridge</b>
+                  ; tapeshelf notes the date.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>H2 and H2Large</h2>
+            <span class="caption">the heading of a box, with an explanation and something at the end of the line</span>
+          </div>
+        </div>
+        <div class="box">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>H2</h2>
+              <span class="caption">in the order you planned · dashed volumes have no tape yet</span>
+            </div>
+            <a class="small" href="/dev/ui">Change the order</a>
+          </div>
+          <div class="heading">
+            <div class="heading-text">
+              <h2>Drive</h2>
+            </div>
+            <span class="pill pill--info">Writing</span>
+          </div>
+          <div class="heading heading--large">
+            <div class="heading-text">
+              <h2>H2Large</h2>
+              <span class="caption">for the box that a page is mainly about</span>
+            </div>
+            <code class="caption">job #57 · T008</code>
+          </div>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Two</h2>
+            <span class="caption">two columns, one above the other in a narrow window</span>
+          </div>
+        </div>
+        <div class="two">
+          <div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Ratio31</h2>
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside>
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Side column</h2>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+        <div class="two two--32">
+          <div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Ratio32</h2>
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside>
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Side column</h2>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+        <div class="two two--side">
+          <div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>RatioSide</h2>
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside>
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Side column</h2>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+        <div class="two two--equal">
+          <div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>RatioEqual</h2>
+                </div>
+              </div>
+            </div>
+          </div>
+          <aside>
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Side column</h2>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Tiles and Tile</h2>
+            <span class="caption">the numbers of a summary</span>
+          </div>
+        </div>
+        <section class="tiles" aria-label="Summary">
+          <div class="tile">
+            <div class="caption">On tape</div>
+            <div class="tile-value">11.8 TB</div>
+            <div class="hint">9 volumes, plus 2 copies at Family house</div>
+          </div>
+          <div class="tile tile--warn">
+            <div class="caption">Waiting to be written</div>
+            <div class="tile-value">1.3 TB</div>
+            <div class="hint">in 5 collections · 2 new volumes queued</div>
+          </div>
+          <div class="tile">
+            <div class="caption">Only one copy</div>
+            <div class="tile-value">7 of 9 volumes</div>
+            <div class="hint">3 of them belong to collections that keep 2 copies</div>
+          </div>
+          <div class="tile">
+            <div class="caption">Blank tapes you have</div>
+            <input type="number" min="0" value="6" aria-label="Blank tapes you have">
+            <div class="hint">Enough for tapes 1–6.</div>
+          </div>
+        </section>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Bar</h2>
+            <span class="caption">from 0 to 100, always next to the same number as text</span>
+          </div>
+        </div>
+        <div>
+          <div class="caption">FillAccent · 0%</div>
+          <progress class="bar" max="100" value="0" aria-label="FillAccent · 0%"></progress>
+        </div>
+        <div>
+          <div class="caption">FillAccent · 62%</div>
+          <progress class="bar" max="100" value="62" aria-label="FillAccent · 62%"></progress>
+        </div>
+        <div>
+          <div class="caption">FillGrey · 83%</div>
+          <progress class="bar fill--grey" max="100" value="83" aria-label="FillGrey · 83%"></progress>
+        </div>
+        <div>
+          <div class="caption">FillGreen · 100%</div>
+          <progress class="bar fill--green" max="100" value="100" aria-label="FillGreen · 100%"></progress>
+        </div>
+        <div>
+          <div class="caption">FillBlue · 33%</div>
+          <progress class="bar fill--blue" max="100" value="33" aria-label="FillBlue · 33%"></progress>
+        </div>
+        <div>
+          <div class="caption">FillViolet · 40%</div>
+          <progress class="bar fill--violet" max="100" value="40" aria-label="FillViolet · 40%"></progress>
+        </div>
+        <div>
+          <div class="caption">FillRed · 3%</div>
+          <progress class="bar fill--red" max="100" value="3" aria-label="FillRed · 3%"></progress>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Chip</h2>
+            <span class="caption">a path or a pattern in a list of them</span>
+          </div>
+        </div>
+        <div class="row">
+          <span class="chip">
+            <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+              <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+            </svg>
+            <code class="chip-text">/storage/games/ps5</code>&#32;
+            <span class="hint">4.1 TB</span>
+            <button type="button" class="btn btn--bare btn--glyph" hx-post="/dev/ui" hx-target="#folders" hx-swap="outerHTML" aria-label="Remove /storage/games/ps5">×</button>
+          </span>
+          <span class="chip">
+            <code class="chip-text">node_modules/</code>&#32;
+            <button type="button" class="btn btn--bare btn--glyph" hx-post="/dev/ui" hx-target="#folders" hx-swap="outerHTML" aria-label="Remove node_modules/">×</button>
+          </span>
+          <span class="chip">
+            <code class="chip-text">/storage/docs</code>&#32;
+          </span>
+          <a class="btn btn--dashed btn--32" href="/dev/ui">+ Add folder</a>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Volumes and VolumeChip</h2>
+            <span class="caption">the volumes of a collection, oldest first</span>
+          </div>
+        </div>
+        <ul class="volumes" aria-label="Volumes">
+          <li class="volume">
+            <div class="volume-head">
+              <b>Vol. 1</b>&#32;
+              <code>T001</code>
+            </div>
+            <progress class="bar fill--grey" max="100" value="97" aria-label="97% full"></progress>
+            <div class="volume-foot">
+              <span>1.46 TB · full&#32;</span>&#32;
+              <span class="pill pill--ok" title="2 of 2 copies">
+                <span aria-hidden="true">2/2</span>&#32;
+                <span class="visually-hidden">2 of 2 copies</span>
+              </span>
+            </div>
+          </li>
+          <li class="volume">
+            <div class="volume-head">
+              <b>Vol. 2</b>&#32;
+              <code>T006</code>
+            </div>
+            <progress class="bar fill--grey" max="100" value="99" aria-label="99% full"></progress>
+            <div class="volume-foot">
+              <span>1.49 TB · full&#32;</span>&#32;
+              <span class="pill pill--bad" title="1 of 2 copies">
+                <span aria-hidden="true">1/2</span>&#32;
+                <span class="visually-hidden">1 of 2 copies</span>
+              </span>
+            </div>
+          </li>
+          <li class="volume volume--current">
+            <div class="volume-head">
+              <b>Vol. 3</b>&#32;
+              <code>T008</code>
+            </div>
+            <progress class="bar" max="100" value="77" aria-label="77% full"></progress>
+            <div class="volume-foot">
+              <span>
+                1.15 TB ·&#32;
+                <b class="text-info">in drive</b>
+              </span>&#32;
+              <span class="pill">copy 2 when full</span>
+            </div>
+          </li>
+          <li class="volume volume--planned">
+            <div class="volume-head">
+              <b>Vol. 4</b>&#32;
+            </div>
+            <div class="volume-foot">
+              <span>queued · T011&#32;</span>&#32;
+            </div>
+          </li>
+        </ul>
+        <ul class="volumes" aria-label="Volumes">
+          <li class="volume volume--large">
+            <div class="volume-head">
+              <b>Vol. 1</b>&#32;
+              <code>T001</code>
+            </div>
+            <progress class="bar fill--grey" max="100" value="97" aria-label="97% full"></progress>
+            <div class="volume-foot">
+              <span>1.46 TB · full&#32;</span>&#32;
+              <span class="pill pill--ok" title="2 of 2 copies">
+                <span aria-hidden="true">2/2</span>&#32;
+                <span class="visually-hidden">2 of 2 copies</span>
+              </span>
+            </div>
+          </li>
+          <li class="volume volume--large">
+            <div class="volume-head">
+              <b>Vol. 2</b>&#32;
+              <code>T006</code>
+            </div>
+            <progress class="bar fill--grey" max="100" value="99" aria-label="99% full"></progress>
+            <div class="volume-foot">
+              <span>1.49 TB · full&#32;</span>&#32;
+              <span class="pill pill--bad" title="1 of 2 copies">
+                <span aria-hidden="true">1/2</span>&#32;
+                <span class="visually-hidden">1 of 2 copies</span>
+              </span>
+            </div>
+          </li>
+          <li class="volume volume--current volume--large">
+            <div class="volume-head">
+              <b>Vol. 3</b>&#32;
+              <code>T008</code>
+            </div>
+            <progress class="bar" max="100" value="77" aria-label="77% full"></progress>
+            <div class="volume-foot">
+              <span>
+                1.15 TB ·&#32;
+                <b class="text-info">in drive</b>
+              </span>&#32;
+              <span class="pill">copy 2 when full</span>
+            </div>
+          </li>
+          <li class="volume volume--planned volume--large">
+            <div class="volume-head">
+              <b>Vol. 4</b>&#32;
+            </div>
+            <div class="volume-foot">
+              <span>queued · T011&#32;</span>&#32;
+            </div>
+          </li>
+        </ul>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>KV and KVRow</h2>
+            <span class="caption">a list of facts</span>
+          </div>
+        </div>
+        <dl class="kv">
+          <dt>Collection</dt>
+          <dd>
+            <a href="/dev/ui">Retro Games</a>
+            &#32;· Vol. 2 queued as T011
+          </dd>
+          <dt>Last check</dt>
+          <dd>Dec 12 · written and read back, 1,832 of 1,832 items OK</dd>
+          <dt>sha256</dt>
+          <dd>
+            <code>9f2c41ab9f2c41ab9f2c41ab9f2c41ab9f2c41ab9f2c41ab9f2c41ab9f2c41ab</code>
+          </dd>
+          <dt>Last cleaning</dt>
+          <dd>–</dd>
+        </dl>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Code</h2>
+            <span class="caption">text to copy into a file or a terminal</span>
+          </div>
+        </div>
+        <pre class="code">environment:
+  TAPESHELF_NTFY_URL: https://ntfy.sh/ts-7f3a
+  TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy    # self-hosted ntfy with auth</pre>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Rows</h2>
+            <span class="caption">entries with a line between them, in a Flush box or in an ordinary one</span>
+          </div>
+        </div>
+        <div class="two two--equal">
+          <div>
+            <div class="box box--flush">
+              <div class="box-part">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Flush box</h2>
+                    <span class="caption">BoxPart holds the heading and the last line</span>
+                  </div>
+                </div>
+              </div>
+              <ul class="rows">
+                <li>
+                  <div class="grow">
+                    <b>Check PS5 Vol. 1</b>
+                    <div class="caption">read T001 back once a year · last read Dec 9, 2025 · about 3 h</div>
+                  </div>
+                  <span class="pill">due</span>
+                  <button type="button" class="btn" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML">Add to queue</button>
+                </li>
+                <li>
+                  <div class="grow">
+                    <b>Copy 2 of PS4 Vol. 2 → T104</b>
+                    <div class="caption">PS4 keeps 2 copies</div>
+                  </div>
+                  <span class="pill pill--bad">needs a blank tape</span>
+                </li>
+              </ul>
+              <div class="box-part">
+                <p class="hint">10 of 604 · sorted by name</p>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>What happens with each tape</h2>
+                </div>
+              </div>
+              <ul class="rows">
+                <li>
+                  <b>A blank tape</b>
+                  <span class="grow small">Formatted and named in the cartridge chip, then writing starts.</span>
+                </li>
+                <li>
+                  <b>Write-protected</b>
+                  <span class="grow small">The red tab on the cartridge is set. Slide it back.</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>StepList and Step</h2>
+            <span class="caption">what happens one after the other</span>
+          </div>
+        </div>
+        <div class="two two--equal">
+          <div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>With a marker</h2>
+                </div>
+              </div>
+              <ol class="steps">
+                <li class="step step--done">
+                  <span class="step-marker">✓</span>
+                  <div class="step-text">
+                    <b>Plan</b>
+                    2 new items, 96 GB
+                  </div>
+                </li>
+                <li class="step step--current" aria-current="step">
+                  <span class="step-marker"></span>
+                  <div class="step-text">
+                    <b>Write to T008 · PS5 Vol. 3</b>
+                    Item 1 of 2 done, writing the second
+                    <progress class="bar" max="100" value="62" aria-label="62% written"></progress>
+                  </div>
+                </li>
+                <li class="step step--todo">
+                  <span class="step-marker"></span>
+                  <div class="step-text">
+                    <b>Read back and compare sha256</b>
+                    Every new file is read again from the tape
+                  </div>
+                </li>
+              </ol>
+            </div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>With a number</h2>
+                </div>
+              </div>
+              <ol class="steps">
+                <li class="step step--done">
+                  <span class="step-marker step-marker--number">✓</span>
+                  <div class="step-text">
+                    <b>Read the catalog from this tape</b>
+                    From&#32;
+                    <b>T007 · Retro Games Vol. 1</b>
+                    , the tape you inserted
+                  </div>
+                </li>
+                <li class="step step--current" aria-current="step">
+                  <span class="step-marker step-marker--number">2</span>
+                  <div class="step-text">
+                    <b>Read tapes written after that copy</b>
+                    Insert T008 to read its catalog copy
+                  </div>
+                </li>
+                <li class="step step--todo">
+                  <span class="step-marker step-marker--number">3</span>
+                  <div class="step-text">
+                    <b>Check settings</b>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </div>
+          <div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>With lines</h2>
+                  <span class="caption">about 9 h, mostly unattended</span>
+                </div>
+              </div>
+              <ol class="steps steps--lines">
+                <li class="step">
+                  <span class="step-marker step-marker--number">1</span>
+                  <div class="step-text">
+                    <b>Insert T006, it&#39;s read into /staging</b>
+                    Every file is checked against the catalog while it's read.
+                  </div>
+                  <span class="caption">about 3 h</span>
+                </li>
+                <li class="step">
+                  <span class="step-marker step-marker--number">2</span>
+                  <div class="step-text">
+                    <b>Swap tapes</b>
+                    T006 comes out, you insert a blank tape.
+                  </div>
+                  <span class="caption">1 min</span>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Table</h2>
+            <span class="caption">every table is written out; the current row is the one whose details the page shows</span>
+          </div>
+        </div>
+        <div class="box box--flush">
+          <div class="table-scroll">
+            <table class="table" aria-label="Files">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col" class="num">Size</th>
+                  <th scope="col">On tape</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>&#32;
+              <tbody>
+                <tr>
+                  <th scope="row">Ape Escape</th>
+                  <td class="num soft">640 MB</td>
+                  <td class="soft">queued · T011</td>
+                  <td>
+                    <span class="pill pill--warn">not on tape yet</span>
+                  </td>
+                </tr>
+                <tr aria-current="true">
+                  <th scope="row">Final Fantasy VII</th>
+                  <td class="num soft">2.2 GB</td>
+                  <td class="soft">T007</td>
+                  <td>
+                    <span class="pill">on NAS</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Tomba!</th>
+                  <td class="num soft">520 MB</td>
+                  <td class="soft">
+                    T007
+                    <div class="hint">only copy</div>
+                  </td>
+                  <td>
+                    <span class="pill pill--bad">deleted from NAS</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="box box--flush">
+          <div class="box-part">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Compact</h2>
+                <span class="caption">for a table that is not the main thing on the page</span>
+              </div>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="table table--compact" aria-label="Files, compact">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col" class="num">Size</th>
+                  <th scope="col">On tape</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>&#32;
+              <tbody>
+                <tr>
+                  <th scope="row">Ape Escape</th>
+                  <td class="num soft">640 MB</td>
+                  <td class="soft">queued · T011</td>
+                  <td>
+                    <span class="pill pill--warn">not on tape yet</span>
+                  </td>
+                </tr>
+                <tr aria-current="true">
+                  <th scope="row">Final Fantasy VII</th>
+                  <td class="num soft">2.2 GB</td>
+                  <td class="soft">T007</td>
+                  <td>
+                    <span class="pill">on NAS</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Tomba!</th>
+                  <td class="num soft">520 MB</td>
+                  <td class="soft">
+                    T007
+                    <div class="hint">only copy</div>
+                  </td>
+                  <td>
+                    <span class="pill pill--bad">deleted from NAS</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Field</h2>
+            <span class="caption">a label above a control</span>
+          </div>
+        </div>
+        <div class="row">
+          <label class="field">
+            40 px
+            <input type="text" value="smtp.example.org:465">
+          </label>
+          <label class="field">
+            40 px
+            <select>
+              <option>Retro Games</option>
+            </select>
+          </label>
+          <label class="field">
+            control-44
+            <input type="search" class="control-44" placeholder="Find a file to restore…">
+          </label>
+          <label class="field">
+            control-36
+            <input type="text" class="control-36" size="5" value="70 mm">
+          </label>
+          <label class="field">
+            control-32
+            <select class="control-32">
+              <option>1 level deep</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label class="field">
+            Cannot be changed
+            <input type="text" class="mono" value="https://ntfy.sh/ts-7f3a" readonly>
+            <span class="hint">From TAPESHELF_NTFY_URL. Remove it from compose.yml to change it here.</span>
+          </label>
+          <label class="field">
+            Cannot be changed
+            <select disabled>
+              <option>Family house</option>
+            </select>
+          </label>
+          <label class="field">
+            Several lines
+            <textarea class="mono" rows="2">forgejo dump</textarea>
+          </label>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>FieldInline</h2>
+            <span class="caption">a control in the middle of a sentence</span>
+          </div>
+        </div>
+        <label class="field field--inline">
+          Start a new volume when
+          <select>
+            <option>200 GB</option>
+          </select>
+          <span class="muted">is waiting · 0.63 TB is waiting now</span>
+        </label>
+        <label class="field field--inline">
+          Items
+          <select class="control-32">
+            <option>2 levels deep</option>
+          </select>
+        </label>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Choice</h2>
+            <span class="caption">a checkbox or a radio button</span>
+          </div>
+        </div>
+        <div class="two two--equal">
+          <fieldset>
+            <legend class="caption">Plain</legend>
+            <label class="choice">
+              <input type="checkbox" name="gap" value="1" checked>
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title">If the next item doesn&#39;t fit, fill the gap with smaller items first</span>&#32;
+              </span>
+            </label>
+            <label class="choice">
+              <input type="checkbox" name="barcode" value="1">
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title">Add a barcode for an autoloader</span>&#32;
+                <span class="choice-note">The number shrinks to 4 mm under it.</span>
+              </span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="which" value="new" checked>
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title">Not printed yet · 4</span>&#32;
+              </span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="which" value="all">
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title">All 11 tapes</span>&#32;
+              </span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="which" value="blank" disabled>
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title">Next blank numbers</span>&#32;
+              </span>
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend class="caption">Card</legend>
+            <label class="choice choice--card">
+              <input type="radio" name="to" value="staging" checked>
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title">/staging/restore/</span>&#32;
+                <span class="choice-note">Nothing on the NAS is touched. You move the files yourself.</span>
+              </span>
+            </label>
+            <label class="choice choice--card">
+              <input type="radio" name="to" value="back">
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title">Back where they were</span>&#32;
+                <span class="choice-note">A file that&#39;s already there is kept.</span>
+              </span>
+            </label>
+            <label class="choice choice--card">
+              <input type="checkbox" name="ps5" value="1" checked>
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title">PS5</span>&#32;
+                <span class="choice-note">3 LTO-5 tapes → 1 LTO-7 · 4.2 TB</span>
+              </span>
+            </label>
+            <label class="choice choice--card">
+              <input type="checkbox" name="projects" value="1">
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title">Projects &amp; docs</span>&#32;
+                <span class="choice-note">Snapshot chain on T009 · 0.38 TB</span>
+                <span class="hint">Usually left as history.</span>
+              </span>
+            </label>
+            <label class="choice choice--card">
+              <input type="checkbox" name="family" value="1" disabled>
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title">Family archive</span>&#32;
+                <span class="choice-note">Nothing on tape yet</span>
+              </span>
+            </label>
+          </fieldset>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>ActionBtn</h2>
+            <span class="caption">a button that does something on the server; the same variants as Btn</span>
+          </div>
+        </div>
+        <div class="row">
+          <button type="button" class="btn" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML">Pause after this file</button>
+          <button type="button" class="btn" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML" hx-confirm="Cancel the job? What is already on tape stays there.">Cancel job</button>
+          <button type="button" class="btn btn--primary" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML">Restore</button>
+          <button type="button" class="btn btn--32" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML">
+            <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M12 7a5 5 0 1 1-1.5-3.6M12 1.5V4H9.5"></path>
+            </svg>
+            Refresh
+          </button>
+          <button type="button" class="btn" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML" disabled>Disabled</button>
+          <button type="button" class="btn" hx-post="/dev/ui" hx-target="#job" hx-swap="outerHTML" aria-busy="true" disabled>Busy</button>
+        </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>LazySection</h2>
+            <span class="caption">stands in for a fragment that takes long to produce</span>
+          </div>
+        </div>
+        <section id="lazy-sample" class="lazy" aria-busy="true" hx-get="/dev/ui/frag/lazy-sample" hx-trigger="load" hx-swap="outerHTML">Counting the files…</section>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>SortableList and SortableItem</h2>
+            <span class="caption">rows in an order that the user can change</span>
+          </div>
+        </div>
+        <div class="box box--flush">
+          <div class="box-part">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Queue</h2>
+                <span class="caption">drag a row or use the arrows</span>
+              </div>
+            </div>
+          </div>
+          <form hx-post="/dev/ui" hx-target="#queue" hx-trigger="end" hx-swap="outerHTML">
+            <ol class="rows" aria-label="Queue" data-sortable>
+              <li>
+                <input type="hidden" name="item" value="58">
+                &#32;
+                <span class="sortable-handle" aria-hidden="true">⋮⋮</span>
+                <div class="grow">
+                  <b>1 · Family archive · Vol. 1 → new tape T010</b>
+                </div>
+                <span class="pill pill--warn">blank tape</span>
+                <button type="button" class="btn btn--32 btn--glyph" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML" aria-label="Move up" disabled>↑</button>
+                <button type="button" class="btn btn--32 btn--glyph" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML" aria-label="Move down">↓</button>
+                <button type="button" class="btn" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML">Remove</button>
+              </li>
+              <li>
+                <input type="hidden" name="item" value="59">
+                &#32;
+                <span class="sortable-handle" aria-hidden="true">⋮⋮</span>
+                <div class="grow">
+                  <b>2 · Retro Games · Vol. 2 → new tape T011</b>
+                </div>
+                <span class="pill pill--warn">blank tape</span>
+                <button type="button" class="btn btn--32 btn--glyph" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML" aria-label="Move up">↑</button>
+                <button type="button" class="btn btn--32 btn--glyph" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML" aria-label="Move down" disabled>↓</button>
+                <button type="button" class="btn" hx-post="/dev/ui" hx-target="#queue" hx-swap="outerHTML">Remove</button>
+              </li>
+            </ol>
+          </form>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,53 @@
+package ui
+
+// Rows is a list with a line above each entry. Its children are <li> elements,
+// whose content is in one line as long as it fits. Give the class grow to the
+// part that takes the space that is left.
+templ Rows() {
+	<ul class="rows">
+		{ children... }
+	</ul>
+}
+
+// StepList is what happens one after the other. Its children are Step. With
+// lines, there is a line above each step.
+templ StepList(lines bool) {
+	<ol class={ classes("steps", when(lines, "steps--lines")) }>
+		{ children... }
+	</ol>
+}
+
+templ Step(p StepProps) {
+	<li
+		class={ classes("step", modifier("step", p.State, StepPlain)) }
+		if p.State == StepCurrent {
+			aria-current="step"
+		}
+	>
+		<span class={ classes("step-marker", when(p.Number != "", "step-marker--number")) }>
+			if p.State == StepDone {
+				✓
+			} else {
+				{ p.Number }
+			}
+		</span>
+		<div class="step-text">
+			<b>{ p.Title }</b>
+			{ children... }
+		</div>
+		if p.Aside != "" {
+			<span class="caption">{ p.Aside }</span>
+		}
+	</li>
+}
+
+// Table is the frame of a table: it scrolls sideways when the window is too
+// narrow. Its children are <thead> and <tbody>. Write out every table; there is
+// no component that renders one from data.
+templ Table(p TableProps) {
+	<div class="table-scroll">
+		<table class={ classes("table", when(p.Compact, "table--compact")) } aria-label={ p.Label }>
+			{ children... }
+		</table>
+	</div>
+}

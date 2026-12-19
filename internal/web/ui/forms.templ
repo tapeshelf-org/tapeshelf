@@ -1,0 +1,50 @@
+package ui
+
+// Field is a label above a control. Its child is an <input>, <select> or
+// <textarea>. The hint is below it and may be empty.
+templ Field(label, hint string) {
+	<label class="field">
+		{ label }
+		{ children... }
+		if hint != "" {
+			<span class="hint">{ hint }</span>
+		}
+	</label>
+}
+
+// FieldInline is a control in the middle of a sentence: "Start a new volume when
+// [200 GB] is waiting". The text after it may be empty.
+templ FieldInline(label, after string) {
+	<label class="field field--inline">
+		{ label }
+		{ children... }
+		if after != "" {
+			<span class="muted">{ after }</span>
+		}
+	</label>
+}
+
+// Choice is a checkbox or a radio button. Its children, if any, are below the
+// note. Put the radio buttons of one question into a <fieldset> with a <legend>.
+templ Choice(p ChoiceProps) {
+	<label class={ classes("choice", when(p.Card, "choice--card")) }>
+		<input
+			if p.Radio {
+				type="radio"
+			} else {
+				type="checkbox"
+			}
+			name={ p.Name }
+			value={ p.Value }
+			checked?={ p.Checked }
+			disabled?={ p.Disabled }
+		/>
+		<span class="choice-text">
+			<span class="choice-title">{ p.Title }</span>
+			if p.Note != "" {
+				<span class="choice-note">{ p.Note }</span>
+			}
+			{ children... }
+		</span>
+	</label>
+}
