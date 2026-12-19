@@ -10,7 +10,7 @@ Library facts were checked on the web on 2026-12-18. Items marked *to verify* we
 | --- | --- | --- |
 | Language | Go 1.26+ | BSD-3 |
 | HTTP | stdlib `net/http` (`ServeMux`), no framework | — |
-| UI | [templ](https://github.com/a-h/templ), htmx 4.0 with the `hx-sse` extension (one vendored `htmax.min.js`), SortableJS for drag reorder | templ MIT, version *to verify*; SortableJS *to verify* |
+| UI | [templ](https://github.com/a-h/templ), htmx 4.0 with the `hx-sse` extension (one vendored `htmax.min.js`), SortableJS for drag reorder | templ MIT, v0.3.1118, pinned in `tools/templ`; SortableJS *to verify* |
 | Database | SQLite in WAL mode via [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) (pure Go, no cgo) | BSD-3, v1.64.0 |
 | Data access | [sqlc](https://github.com/sqlc-dev/sqlc) typed queries, plain SQL migrations | MIT, v1.31.1, pinned in `tools/sqlc` |
 | Jobs | own `jobs` and `job_steps` tables, one worker per drive | no library |
@@ -112,6 +112,8 @@ internal/
   app/                         # use cases: the ONLY thing web and api call
   web/
     server.go  routes.go       # every route in one file
+    routes/                    # typed URL builders
+    render/                    # pages, fragments and errors as responses
     ui/                        # primitives: pill, btn, box, tile, bar, tabs…
     layout/                    # shell.templ (sidebar), setup_shell.templ (wizard)
     format/                    # Bytes, Duration, RelDate, Count; pure and tested
@@ -122,10 +124,10 @@ internal/
       photos/ labels/ settings/ setup/ recovery/
         # each: handler.go vm.go page.templ fragments.templ handler_test.go
     devcatalogue/              # /dev/ui, only when TAPESHELF_DEV=1
-    static/                    # tokens.css app.css htmax.min.js sortable.js photogrid.js
+    static/                    # tokens.css app.css fonts/ htmax.min.js sortable.js photogrid.js
   api/                         # /api/v1 handlers, token auth, openapi.yaml
 test/
-  golden/                      # rendered HTML snapshots
+  golden/                      # rendered HTML snapshots and their harness
   e2e/                         # whole jobs on tape/fake
   vm/                          # mhvtl VM provisioning + nightly script
 design/                        # the 35 mockups, frozen as reference

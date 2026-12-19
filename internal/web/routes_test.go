@@ -1,15 +1,23 @@
 package web
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
 func request(method, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	Routes().ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	Routes(slog.New(slog.DiscardHandler)).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return rec
 }
 
@@ -26,19 +34,6 @@ func TestHealthz(t *testing.T) {
 	}
 }
 
-func TestIndex(t *testing.T) {
-	rec := request(http.MethodGet, "/")
-	if rec.Code != http.StatusOK {
-		t.Errorf("status = %d, want 200", rec.Code)
-	}
-	if got := rec.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
-		t.Errorf("Content-Type = %q, want text/html; charset=utf-8", got)
-	}
-	if !strings.Contains(rec.Body.String(), "<h1>tapeshelf</h1>") {
-		t.Errorf("body does not contain the heading:\n%s", rec.Body)
-	}
-}
-
 func TestUnmatchedRequests(t *testing.T) {
 	tests := []struct {
 		method, path string
@@ -51,5 +46,114 @@ func TestUnmatchedRequests(t *testing.T) {
 		if got := request(tt.method, tt.path).Code; got != tt.want {
 			t.Errorf("%s %s: status = %d, want %d", tt.method, tt.path, got, tt.want)
 		}
+	}
+}
+
+// builders has a line for every function in the package routes: the request for
+// an example URL and the pattern in routes.go that must answer it. Use arguments
+// that need escaping.
+var builders = map[string]struct{ method, url, pattern string }{
+	"Overview":    {"GET", routes.Overview(), "GET /{$}"},
+	"Collections": {"GET", routes.Collections(), "GET /collections"},
+	"Tapes":       {"GET", routes.Tapes(), "GET /tapes"},
+	"Files":       {"GET", routes.Files(), "GET /files"},
+	"Jobs":        {"GET", routes.Jobs(), "GET /jobs"},
+	"Settings":    {"GET", routes.Settings(), "GET /settings"},
+	"Setup":       {"GET", routes.Setup(), "GET /setup"},
+	"Static":      {"GET", routes.Static("a b?c/d.css"), "GET /static/{version}/{path...}"},
+}
+
+func TestEveryURLBuilderResolvesToItsRoute(t *testing.T) {
+	mux := Routes(slog.New(slog.DiscardHandler))
+	for name, b := range builders {
+		if _, pattern := mux.Handler(httptest.NewRequest(b.method, b.url, nil)); pattern != b.pattern {
+			t.Errorf("routes.%s builds %s, which the route %q answers, want %q", name, b.url, pattern, b.pattern)
+		}
+	}
+}
+
+func TestEveryURLBuilderIsTested(t *testing.T) {
+	defined := map[string]bool{}
+	for _, file := range parseDir(t, "routes") {
+		for _, decl := range file.Decls {
+			if f, ok := decl.(*ast.FuncDecl); ok && f.Name.IsExported() {
+				defined[f.Name.Name] = true
+				if _, ok := builders[f.Name.Name]; !ok {
+					t.Errorf("add a line for routes.%s to builders in this file", f.Name.Name)
+				}
+			}
+		}
+	}
+	for name := range builders {
+		if !defined[name] {
+			t.Errorf("builders has a line for routes.%s, which does not exist", name)
+		}
+	}
+}
+
+func parseDir(t *testing.T, dir string) []*ast.File {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []*ast.File
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), dir+"/"+e.Name(), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file)
+	}
+	if len(files) == 0 {
+		t.Fatalf("no Go files in %s", dir)
+	}
+	return files
+}
+
+var reference = regexp.MustCompile(`(?:href|src)="([^"]*)"`)
+
+// TestSamplePages follows every link and asset of the two shells, which must
+// all be on this server.
+func TestSamplePages(t *testing.T) {
+	for _, page := range []string{routes.Overview(), routes.Setup()} {
+		rec := request(http.MethodGet, page)
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s: status = %d, want 200", page, rec.Code)
+		}
+		found := reference.FindAllStringSubmatch(rec.Body.String(), -1)
+		if len(found) == 0 {
+			t.Errorf("GET %s: the page refers to nothing", page)
+		}
+		for _, m := range found {
+			if !strings.HasPrefix(m[1], "/") || strings.HasPrefix(m[1], "//") {
+				t.Errorf("GET %s: the page refers to %s, which is not on this server", page, m[1])
+			} else if got := request(http.MethodGet, m[1]).Code; got != http.StatusOK {
+				t.Errorf("GET %s: status of %s = %d, want 200", page, m[1], got)
+			}
+		}
+	}
+}
+
+// Generated code calls the templ runtime, so both must have the same version.
+func TestTemplVersions(t *testing.T) {
+	version := regexp.MustCompile(`github\.com/a-h/templ (v\S+)`)
+	var found []string
+	for _, file := range []string{"../../go.mod", "../../tools/templ/go.mod"} {
+		content, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := version.FindSubmatch(content)
+		if m == nil {
+			t.Fatalf("%s does not require templ", file)
+		}
+		found = append(found, string(m[1]))
+	}
+	if found[0] != found[1] {
+		t.Errorf("go.mod has templ %s, but tools/templ/go.mod has %s; use the same", found[0], found[1])
 	}
 }

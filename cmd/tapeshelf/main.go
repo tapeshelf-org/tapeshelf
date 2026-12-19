@@ -56,7 +56,7 @@ func run(environ []string, logOutput io.Writer) error {
 			return errors.Join(err, ln.Close())
 		}
 		log.Info("listening", "addr", ln.Addr().String())
-		return web.Serve(ctx, ln, web.Routes())
+		return web.Serve(ctx, ln, web.Routes(log))
 	}, st)
 	if err != nil {
 		return err

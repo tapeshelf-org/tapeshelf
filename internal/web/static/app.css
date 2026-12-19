@@ -1,0 +1,210 @@
+/* Fonts. The files are part of the binary, because a NAS may be offline. */
+@font-face {
+	font-family: "Inter";
+	font-weight: 100 900;
+	font-display: swap;
+	src: url("fonts/InterVariable.woff2") format("woff2");
+}
+@font-face {
+	font-family: "JetBrains Mono";
+	font-weight: 400;
+	font-display: swap;
+	src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2");
+}
+@font-face {
+	font-family: "JetBrains Mono";
+	font-weight: 500;
+	font-display: swap;
+	src: url("fonts/JetBrainsMono-Medium.woff2") format("woff2");
+}
+@font-face {
+	font-family: "JetBrains Mono";
+	font-weight: 600;
+	font-display: swap;
+	src: url("fonts/JetBrainsMono-SemiBold.woff2") format("woff2");
+}
+
+/* Elements. A declared width or height includes padding and border. */
+*, ::before, ::after {
+	box-sizing: border-box;
+}
+[hidden] {
+	display: none !important; /* also for an element with a display of its own */
+}
+body {
+	margin: 0;
+	min-height: 100vh;
+	background: var(--bg);
+	color: var(--text);
+	font: 400 var(--text-14)/1.45 var(--font);
+	/* Inter would switch to its display cut in large sizes; the mockups do not. */
+	font-optical-sizing: none;
+}
+h1, h2, h3, p, ul, ol, dl, dd {
+	margin: 0;
+}
+h1, h2, h3 {
+	font-weight: 600;
+}
+h1 {
+	font-size: var(--text-28);
+	letter-spacing: -.01em;
+}
+a {
+	color: var(--info);
+	text-decoration: none;
+}
+a:hover {
+	color: var(--info-strong);
+}
+
+/* Layout classes. */
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-10);
+}
+.stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-20);
+}
+/* A wide and a narrow column, one above the other when the window is narrow. */
+.two {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--space-20);
+}
+.two > :first-child {
+	flex: 3 1 600px;
+	min-width: 0;
+}
+.two > :last-child {
+	flex: 1 1 300px;
+	min-width: 0;
+}
+
+/* Text classes. */
+.muted {
+	color: var(--text-muted);
+}
+
+/* The logo and the name. */
+.brand {
+	display: flex;
+	align-items: center;
+	gap: var(--space-10);
+}
+.brand svg {
+	color: var(--accent);
+}
+.brand-name {
+	font: 600 var(--text-16)/1.45 var(--font-mono);
+}
+
+/* Shell: the sidebar and the page. */
+.shell {
+	display: flex;
+	flex-wrap: wrap;
+}
+.shell-main {
+	flex: 999 1 560px;
+	min-width: 0;
+	padding: 32px 40px 48px;
+}
+.sidebar {
+	flex: 1 1 220px;
+	max-width: 280px;
+	padding: var(--space-24) var(--space-16);
+	border-right: 1px solid var(--line);
+	background: var(--panel);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.sidebar .brand {
+	padding: 4px 12px 20px;
+}
+.sidebar-link {
+	padding: var(--space-10) var(--space-12);
+	border-radius: var(--radius-8);
+	color: var(--text-body);
+}
+.sidebar-link:hover, .sidebar-link[aria-current] {
+	background: var(--control);
+	color: var(--text);
+}
+.sidebar-link[aria-current] {
+	font-weight: 500;
+}
+.sidebar-badge {
+	margin-left: var(--space-6);
+	padding: 1px 7px;
+	border-radius: var(--radius-round);
+	background: var(--warn-bg);
+	color: var(--warn);
+	font-size: var(--text-12);
+}
+
+/* Setup shell: the wizard used by setup and recovery. */
+.setup {
+	display: flex;
+	justify-content: center;
+	padding: 36px 24px 56px;
+}
+.setup-main {
+	width: 100%;
+	max-width: 1080px;
+	gap: var(--space-24);
+}
+.setup-main h1 {
+	font-size: var(--text-32);
+}
+.setup-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-16);
+}
+.setup-header .brand {
+	flex: 1 1 200px;
+}
+.steps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-6);
+	padding: 0;
+	list-style: none;
+}
+.step {
+	display: flex;
+	align-items: center;
+	height: 38px;
+	padding: 0 var(--space-12);
+	border-radius: var(--radius-round);
+	font-size: var(--text-13);
+}
+.step--done {
+	background: var(--ok-bg);
+	color: var(--ok);
+}
+.step--current {
+	background: var(--warn-bg);
+	color: var(--warn-strong);
+	font-weight: 600;
+}
+.step--todo {
+	border: 1px solid var(--line-input);
+	color: var(--text-faint);
+}
+
+/* The fragment that takes the place of one that could not be produced. */
+.error {
+	padding: var(--space-18) var(--space-20);
+	border: 1px solid var(--bad-line);
+	border-radius: var(--radius-14);
+	background: var(--bad-panel);
+	color: var(--bad-strong);
+}

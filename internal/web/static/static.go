@@ -1,0 +1,56 @@
+// Package static holds the style sheets and fonts, which are part of the
+// binary. Nothing that a page needs comes from the internet.
+package static
+
+import (
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"io/fs"
+	"net/http"
+)
+
+//go:embed *.css fonts
+var files embed.FS
+
+// Version identifies the content of all files together. It is part of their
+// URLs, so a browser can keep a file for ever and still gets a changed one.
+var Version = version(files)
+
+func version(files fs.FS) string {
+	h := sha256.New()
+	err := fs.WalkDir(files, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		content, err := fs.ReadFile(files, path)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(content)
+		h.Write([]byte(path))
+		h.Write(sum[:])
+		return nil
+	})
+	if err != nil {
+		panic(err) // an embedded file can always be read
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+// Serve answers with the file named by the path values "version" and "path".
+func Serve(w http.ResponseWriter, r *http.Request) {
+	path := r.PathValue("path")
+	if info, err := fs.Stat(files, path); err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	// A page that was open during an upgrade still asks for the old version. It
+	// gets the current file, which must not be stored under the old name.
+	if r.PathValue("version") == Version {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	http.ServeFileFS(w, r, files, path)
+}

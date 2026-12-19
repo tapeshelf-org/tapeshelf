@@ -1,0 +1,126 @@
+/* The only file with colours. The comment after a colour lists near-duplicates
+   in the mockups that use the same token, so searching this file for a colour
+   from a mockup finds its token. "Styles" in AGENTS.md has the rules. */
+:root {
+	/* Surfaces, from back to front. */
+	--bg: #0E1014; /* page, code blocks; also #0B0D11 */
+	--inset: #0F1218; /* inputs, volume chips and empty wells on a panel */
+	--panel: #13161C; /* boxes, sidebar; also #12151B */
+	--raised: #161A21; /* tiles, side panels, table heads; also #1A1E25 */
+	--control: #1C212A; /* buttons, neutral pills, the current menu entry; also #20242C */
+	--scrim: rgb(0 0 0 / .6); /* behind text on a photo, which is --text, not #FFF */
+
+	/* Lines. */
+	--line: #262C36; /* box borders, row lines, bar tracks; also #222832, #232831, #2A2F38 */
+	--line-input: #2E3542; /* inputs, volume chips */
+	--line-strong: #39414E; /* buttons, dashed placeholders; also #3A414C */
+
+	/* Text, from strong to weak. */
+	--text: #E7EAEE;
+	--text-soft: #C9CFD8; /* table cells */
+	--text-body: #AEB6C2; /* paragraphs, menu entries */
+	--text-muted: #9AA3AF; /* captions, labels, table heads */
+	--text-faint: #8D96A3; /* hints, steps that are not reached yet */
+	--text-disabled: #4A5260; /* also #4A5566, #6B7380 */
+
+	/* The accent. Text on it is dark. */
+	--accent: #F5A54A;
+	--on-accent: #1A1205;
+
+	/* Kinds of collection: the stripe next to a name. The Archive pill uses the
+	   ok colours and the Snapshot pill the warn colours. */
+	--archive: #4CC38A;
+	--snapshot: var(--accent);
+	--photos: #A37BF2;
+	--photos-text: #D2B8FF; /* also #D2B6F2 */
+	--photos-bg: #2A1F3D; /* also #2A2234 */
+	--photos-panel: #1A1622;
+
+	/* Tones. Each has text, a background for pills, and a background and a border
+	   for boxes. */
+	--ok: #7FE0AE;
+	--ok-bg: #14301F;
+	--ok-panel: #101A14; /* also #13201A */
+	--ok-line: #2F6B4C; /* also #1F4A31 */
+
+	--warn: #F5C27F; /* also #F7BE7A, #FFB08A */
+	--warn-strong: #FFE6C2; /* headings and body text in a box; also #F2D6AE */
+	--warn-muted: #C9A77A; /* captions in a box */
+	--warn-bg: #3A2A14; /* also #3A2E1C */
+	--warn-panel: #1C1710; /* also #17130D, #17140F, #1A1710, #211910, #2A2116 */
+	--warn-line: #5A4120;
+	--warn-line-strong: #8A6430; /* the volume that is being written */
+
+	--bad: #FFB3B3;
+	--bad-strong: #F2C4C4; /* text in a box; also #FFD0D0 */
+	--bad-bg: #3A1A1A;
+	--bad-panel: #1E1313; /* also #2A1414 */
+	--bad-line: #7A3A3A;
+	--bad-fill: #E5484D; /* bars, the unprintable edge of a sheet; also #E06C6C */
+
+	--info: #9CC3FF; /* links too; also #7CC4E8 */
+	--info-strong: #C9DDFF; /* links under the pointer, text in a box; also #C9D8EE, #DCE9FF */
+	--info-bg: #1B2740; /* also #172638, #22324D */
+	--info-panel: #111B2B; /* boxes and selected rows; also #121B28, #161E2A, #18202D */
+	--info-line: #2B4A7A; /* also #4B6C82 */
+
+	/* Bars of full tapes. The second shade separates neighbours in one bar. */
+	--full: #8FA3BF;
+	--full-alt: #A9B9D0; /* also #C3CFE0 */
+
+	/* A printed label on the screen. The colour bands of collections are data, not
+	   tokens. */
+	--paper: #FBFAF7; /* also #F3F1EA, #FFF */
+	--paper-mat: #E9E6DE;
+	--paper-line: #C9C4B8; /* also #D9D4C8, #A9A49A */
+	--ink: #15171B; /* also #111 */
+	--ink-muted: #55514A; /* also #4A4F57 */
+
+	--font: "Inter", system-ui, sans-serif;
+	--font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+	/* Sizes. The number is the size in pixels at the default zoom. */
+	--text-10: 10px; /* volume chips */
+	--text-11: 11px; /* small pills */
+	--text-12: 12px; /* pills, table heads */
+	--text-13: 13px; /* captions, secondary text */
+	--text-14: 14px; /* body */
+	--text-15: 15px;
+	--text-16: 16px; /* box headings; also 17px */
+	--text-18: 18px; /* section headings */
+	--text-20: 20px; /* also 22px */
+	--text-24: 24px;
+	--text-26: 26px; /* numbers in tiles */
+	--text-28: 28px; /* page titles */
+	--text-32: 32px; /* page titles in setup */
+
+	--space-2: 2px;
+	--space-4: 4px;
+	--space-6: 6px;
+	--space-8: 8px;
+	--space-10: 10px;
+	--space-12: 12px;
+	--space-14: 14px;
+	--space-16: 16px;
+	--space-18: 18px;
+	--space-20: 20px;
+	--space-24: 24px;
+
+	/* Heights of buttons and inputs. */
+	--control-32: 32px;
+	--control-36: 36px;
+	--control-40: 40px;
+	--control-44: 44px;
+	--control-48: 48px;
+
+	--radius-2: 2px; /* bars, stripes */
+	--radius-4: 4px; /* also 3px */
+	--radius-6: 6px; /* small pills; also 5px, 7px */
+	--radius-8: 8px; /* buttons, inputs, chips; also 9px */
+	--radius-10: 10px; /* boxes inside a box */
+	--radius-12: 12px; /* boxes */
+	--radius-14: 14px; /* large boxes; also 16px */
+	--radius-round: 999px; /* pills and circles */
+
+	--shadow: 0 20px 60px rgb(0 0 0 / .5); /* dialogs */
+}

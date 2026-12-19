@@ -1,0 +1,30 @@
+// Package routes builds the URLs of the user interface. Templates and handlers
+// take every URL from here and never put one together themselves.
+//
+// A builder belongs to a route in internal/web/routes.go, and a test there fails
+// when it does not.
+package routes
+
+import (
+	"net/url"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/static"
+)
+
+// The entries of the sidebar.
+
+func Overview() string    { return "/" }
+func Collections() string { return "/collections" }
+func Tapes() string       { return "/tapes" }
+func Files() string       { return "/files" }
+func Jobs() string        { return "/jobs" }
+func Settings() string    { return "/settings" }
+
+// Setup is the start of the wizard for a fresh install.
+func Setup() string { return "/setup" }
+
+// Static is the URL of a file in internal/web/static, such as "app.css".
+func Static(path string) string {
+	u := url.URL{Path: "/static/" + static.Version + "/" + path}
+	return u.EscapedPath()
+}

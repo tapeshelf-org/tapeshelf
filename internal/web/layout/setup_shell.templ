@@ -1,0 +1,41 @@
+package layout
+
+import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+
+// SetupShell is the frame of the setup wizard. Its children are the page.
+templ SetupShell(title string, current SetupStep) {
+	@wizard(title, copy.SetupSuffix, setupSteps(current)) {
+		{ children... }
+	}
+}
+
+// RecoveryShell is the same frame for recovery, which has no steps.
+templ RecoveryShell(title string) {
+	@wizard(title, copy.RecoverySuffix, nil) {
+		{ children... }
+	}
+}
+
+templ wizard(title, suffix string, steps []step) {
+	@document(title) {
+		<body class="setup">
+			<main class="setup-main stack">
+				<header class="setup-header">
+					@brand(suffix)
+					if len(steps) > 0 {
+						<ol class="steps" aria-label={ copy.SetupSteps }>
+							for _, s := range steps {
+								if s.current {
+									<li class="step step--current" aria-current="step">{ s.label }</li>
+								} else {
+									<li class={ "step", templ.KV("step--done", s.done), templ.KV("step--todo", !s.done) }>{ s.label }</li>
+								}
+							}
+						</ol>
+					}
+				</header>
+				{ children... }
+			</main>
+		</body>
+	}
+}

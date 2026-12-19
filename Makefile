@@ -1,4 +1,4 @@
-.PHONY: gen gen-check lint test build run ci
+.PHONY: gen gen-check golden-update lint test build run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
 
 # Runs tiers within the limits in test/budget.yml. The clock starts before the
@@ -22,12 +22,14 @@ run: build
 	./bin/tapeshelf
 
 # Regenerates all generated code. Generators are registered as //go:generate
-# directives: sqlc in internal/store/store.go. The first run builds sqlc.
-# The old query code goes first, because sqlc leaves the output of a removed
-# query file behind. This cannot be a directive: go generate fails when a file
-# disappears while it runs.
+# directives: sqlc in internal/store/store.go and templ in internal/web/server.go.
+# The first run builds them.
+# The old output goes first, because the output of a removed query file or
+# template would stay behind. This cannot be a directive: go generate fails when a
+# file disappears while it runs.
 gen:
 	find internal/store/gen -name '*.sql.go' -delete
+	find internal/web -name '*_templ.go' -delete
 	go generate ./...
 
 # Fails when `make gen` changes a file that git does not ignore. It compares the
@@ -46,6 +48,11 @@ gen-check:
 		git diff --name-status "$$before" "$$after" >&2; \
 		exit 1; \
 	fi
+
+# Writes what the templates render now to test/golden, and removes files that no
+# test uses. Review the diff before you commit it.
+golden-update: gen
+	UPDATE_GOLDEN=1 go test -count=1 ./internal/web/...
 
 # Hidden directories are skipped because .claude/worktrees holds other checkouts.
 lint:

@@ -1,0 +1,41 @@
+package layout
+
+import (
+	"context"
+	"io"
+	"testing"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
+)
+
+func TestMain(m *testing.M) { golden.Main(m) }
+
+func TestShells(t *testing.T) {
+	page := templ.Raw("<h1>Page</h1>")
+	for name, shell := range map[string]templ.Component{
+		"shell":       Shell(ShellVM{Title: "Overview", Section: Overview, JobBadge: "1"}),
+		"shell-quiet": Shell(ShellVM{Title: "Jobs", Section: Jobs}),
+		"setup-first": SetupShell("Setup", StepDrive),
+		"setup-third": SetupShell("Setup", StepData),
+		"recovery":    RecoveryShell("Recovery"),
+		"escaping":    Shell(ShellVM{Title: `</title><script>alert("1")</script>`}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			golden.Check(t, name, withChildren(shell, page))
+		})
+	}
+}
+
+func TestJobBadge(t *testing.T) {
+	golden.Check(t, "job-badge", JobBadge("2"))
+	golden.Check(t, "job-badge-empty", JobBadge(""))
+}
+
+// withChildren does what @shell { children } does in a template.
+func withChildren(shell, children templ.Component) templ.Component {
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		return shell.Render(templ.WithChildren(ctx, children), w)
+	})
+}

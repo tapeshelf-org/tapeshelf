@@ -1,0 +1,73 @@
+package layout
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+)
+
+// Shell is the frame of every page in everyday use. Its children are the page.
+templ Shell(vm ShellVM) {
+	@document(vm.Title) {
+		// The single SSE connection of a page belongs on this element.
+		<body class="shell">
+			<nav class="sidebar" aria-label={ copy.MainMenu }>
+				@brand("")
+				for _, link := range sidebarLinks(vm.Section) {
+					<a
+						class="sidebar-link"
+						href={ link.url }
+						if link.current {
+							aria-current="page"
+						}
+					>
+						{ link.label }
+						if link.jobs {
+							@JobBadge(vm.JobBadge)
+						}
+					</a>
+				}
+			</nav>
+			<main class="shell-main stack">
+				{ children... }
+			</main>
+		</body>
+	}
+}
+
+// JobBadge is the number next to Jobs. Without a number the element stays in the
+// page, so that a later update finds it.
+templ JobBadge(number string) {
+	<span id="shell-job-badge" class="sidebar-badge" hidden?={ number == "" }>{ number }</span>
+}
+
+// document is the HTML document around a shell. Its children are the body.
+templ document(title string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ copy.PageTitle(title) }</title>
+			<link rel="stylesheet" href={ routes.Static("tokens.css") }/>
+			<link rel="stylesheet" href={ routes.Static("app.css") }/>
+		</head>
+		{ children... }
+	</html>
+}
+
+// brand is the logo and the name. The suffix names the part of the application
+// and may be empty.
+templ brand(suffix string) {
+	<div class="brand">
+		<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+			<rect x="2" y="6" width="24" height="16" rx="3"></rect>
+			<circle cx="9" cy="14" r="3"></circle>
+			<circle cx="19" cy="14" r="3"></circle>
+			<path d="M9 17h10"></path>
+		</svg>
+		<span class="brand-name">{ copy.Brand }</span>
+		if suffix != "" {
+			<span class="muted">{ suffix }</span>
+		}
+	</div>
+}

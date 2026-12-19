@@ -4,7 +4,7 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable skeleton with `/healthz` and a placeholder page. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable server that shows the sidebar and the setup wizard around empty pages. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
@@ -35,7 +35,8 @@ make build   # compile to bin/tapeshelf
 make run     # build, then serve on http://localhost:8420
 make test    # go test -race ./...
 make lint    # gofmt and go vet
-make gen     # regenerate generated code (sqlc); needs no installed tools
+make gen     # regenerate generated code (sqlc, templ); needs no installed tools
+make golden-update   # write the HTML that the templates render now to test/golden
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
@@ -45,6 +46,7 @@ docker compose -f compose.dev.yml up   # the same server in a container, without
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
 - `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
+- A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
 - The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit.
 
@@ -119,9 +121,16 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/config` | `fields.go` declares every `TAPESHELF_*` variable and setting; the `Settings` structs, the checks and the `Secret` type |
 | `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
-| `internal/web` | `routes.go` with every route, `server.go` with start and graceful shutdown, handlers |
+| `internal/web` | `routes.go` with every route, `server.go` with start and graceful shutdown |
+| `internal/web/routes` | a typed builder for every URL; imports only `static`, so everything below `web` can use it |
+| `internal/web/layout` | the two shells: the sidebar, and the wizard for setup and recovery |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. Only `placeholder` exists |
+| `internal/web/render` | writes pages, fragments and error fragments as responses |
+| `internal/web/format`, `internal/web/copy` | all formatting; all wording |
+| `internal/web/static` | `tokens.css`, `app.css` and the fonts, embedded in the binary |
+| `test/golden` | the golden test harness and the expected HTML |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
-| `tools/sqlc` | a separate module without code that pins the sqlc version for `make gen` |
+| `tools/sqlc`, `tools/templ` | separate modules without code that pin the versions of sqlc and templ for `make gen` |
 
 These are planned. Create a package when the task that needs it arrives, with this name and purpose. `docs/implementation-plan.md`, "Repository layout", has the full tree.
 
@@ -139,8 +148,8 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/events` | in-process event bus |
 | `internal/app` | use cases: the only thing `web` and `api` call |
 | `internal/api` | `/api/v1` handlers, token authentication, `openapi.yaml` |
-| `internal/web/...` | `ui/`, `layout/`, `format/`, `copy/`, `sse/`, `pages/<area>/`, `devcatalogue/`, `static/` |
-| `test/` | `golden/` (rendered HTML), `e2e/` (whole jobs on the fake drive), `browser/` (browser tests), `vm/` (mhvtl) |
+| `internal/web/...` | `ui/`, `sse/`, `devcatalogue/`, and the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
+| `test/` | `e2e/` (whole jobs on the fake drive), `browser/` (browser tests), `vm/` (mhvtl) |
 | `tools/lint` | custom lint rules |
 
 ### Import directions
@@ -233,14 +242,83 @@ Rules:
 
 If a merge conflicts in `internal/store/gen`, take either side and run `make gen`.
 
+## User interface
+
+Pages are rendered on the server with [templ](https://templ.guide). `make gen` turns each `.templ` file into Go. How a request flows:
+
+1. `internal/web/routes.go` maps the route to a handler in `internal/web/pages/<area>`.
+2. The handler calls one `app` method, builds a view model, and answers through its `render.Renderer`.
+3. The template lays the view model out inside a shell from `internal/web/layout`.
+
+`pages/placeholder` is the smallest example. It stands in for pages that are not built yet.
+
+### Add a page
+
+1. In `internal/web/pages/<area>`, add the view model to `vm.go`. It has only strings, ints, bools and URLs, and one field `Shell layout.ShellVM`. The function that builds it calls `format` and `routes`.
+2. Write the template in `page.templ`. Put the page inside `@layout.Shell(vm.Shell) { … }`; a wizard uses `@layout.SetupShell(title, step)` or `@layout.RecoveryShell(title)`. Take every word from `web/copy`.
+3. Write the handler in `handler.go`: a method of `Handler` that ends with one call of the renderer (see below).
+4. Register the route in `internal/web/routes.go`, in place of the placeholder. If the URL is new, add a builder to `internal/web/routes/routes.go` and a line to `builders` in `internal/web/routes_test.go`; a test fails without it.
+5. Add a golden test (see below), and table tests for the function that builds the view model.
+6. Run `make gen` and `make golden-update`, then compare the page with the mockup at the same window size: 1440 px wide, or 1280 px for setup and recovery.
+
+### Answers
+
+| Call | Use |
+| --- | --- |
+| `h.render.OK(w, r, Page(vm))` | a page or a fragment |
+| `h.render.Problem(w, r, http.StatusConflict, "jobs-running-card", copy.…)` | an error that the user can understand or act on; the message takes the place of the fragment with that element id |
+| `h.render.Fail(w, r, "jobs-running-card", err)` | any other error: logs it, and shows a general message with status 500 |
+
+### URLs, words and formats
+
+- A URL comes from a builder in `internal/web/routes`: `routes.Jobs()`, `routes.Static("app.css")`. Never write a path in a template or a handler. A builder escapes its arguments.
+- All wording is in `internal/web/copy`, as constants and small functions. A value in a text is an argument that is already formatted.
+- Numbers, sizes and times are formatted only in `internal/web/format`, and only while a view model is built. Do not call `Format` or `fmt` for them elsewhere.
+
+| Function | Examples |
+| --- | --- |
+| `Count`, `CountOf` | `2,046`; `1 tape`, `214 items` |
+| `Bytes` | `1.46 TB`, `11.8 TB`, `74 GB`, `4.2 GB` (decimal units) |
+| `Rate` | `108 MB/s` |
+| `Duration`, for a measured time | `4 h 05 min`, `20 s` |
+| `About`, for an estimate | `about 9 h`, `about 35 min` |
+| `Date` | `Dec 12`, `Dec 9, 2025` |
+| `RelDate` | `3 min ago`, `today 21:05`, `41 days ago`, `in 12 days` |
+
+`Date` and `RelDate` take the current time as the argument `now` and show every time in the zone of `now`. A handler that needs it has a field `now func() time.Time`, which `web.Routes` sets to `time.Now`, so the zone is that of the server (`TZ` in a container). Tests use `golden.Now`.
+
+### Styles
+
+- `internal/web/static/tokens.css` has the colours and sizes of the 35 mockups, and is the only file with colours. To port a colour from a mockup, search the file for its hex value: near-duplicates are listed next to the token that replaces them. Take the nearest token for a size that is not there. A new token is a decision about the design, not part of porting a screen.
+- `internal/web/static/app.css` has the elements, the layout classes `.row`, `.stack` and `.two`, and one block per component. A modifier has two hyphens: `.step--done`. All sizes include padding and border (`border-box`); the mockups mix both models.
+- Fonts and everything else that a page loads are files in `internal/web/static`. The NAS may be offline, so nothing comes from another server.
+- The URL of a static file contains a hash of all of them, so browsers keep them for ever.
+
+### Golden tests
+
+A golden test renders a template from a fixture and compares the HTML with a file in `test/golden`.
+
+```go
+func TestMain(m *testing.M) { golden.Main(m) } // once per package
+
+func TestPages(t *testing.T) {
+	golden.Check(t, "page", Page(fixture)) // test/golden/pages/<area>/page.html
+}
+```
+
+- A test run never writes a golden file. It fails and shows a diff when the HTML differs, and it also fails when the file is missing or when no test uses it.
+- `make golden-update` generates the code, writes all golden files and removes unused ones. Review their diff like code.
+- The files have one element per line. The line breaks and the indentation are not in the HTML; white space that is in the HTML shows as `&#32;`.
+- If a merge conflicts in `test/golden` or in a `_templ.go` file, take either side and run `make golden-update`.
+
 ## Conventions
 
-`make lint` checks only gofmt and `go vet` so far. Follow the rest by hand until the custom lint rules exist. The rules about templates, fragments and CSS apply from the first templ file on.
+`make lint` checks only gofmt and `go vet` so far. Follow the rest by hand until the custom lint rules exist. Format templates with `go -C tools/templ tool templ fmt ../../internal/web`.
 
 - Templates get view models only (strings, ints, bools, URLs). No SQL, no `app` calls, no formatting in templates; formatting lives in `web/format`, wording in `web/copy`.
 - One fragment name in four places: element id, `<hx-partial>` target, templ component, `GET /<area>/frag/<name>`.
 - Actions are `POST /<area>/<id>/<verb>` with an API twin under `/api/v1`; both call one `app` method.
-- Every web route is registered in `internal/web/routes.go`.
+- Every web route is registered in `internal/web/routes.go` and has a builder in `internal/web/routes`.
 - htmx 4, not 2: attributes inherit only with `:inherited`; one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>`; 4xx/5xx responses are swapped, so errors are fragments.
 - CSS: `tokens.css` + one hand-written `app.css`.
 
@@ -291,7 +369,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 ## Open points
 
 - `<hx-partial>`: confirm it accepts `hx-swap="outerHTML"` (fallback: `hx-swap-oob` on the fragment root).
-- Library versions/licences marked *to verify* in the plan: templ, SortableJS, boombuler/barcode, exiftool/libvips/ffmpeg packaging.
+- Library versions/licences marked *to verify* in the plan: SortableJS, boombuler/barcode, exiftool/libvips/ffmpeg packaging.
 - API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
 - Whether reference LTFS works on mhvtl for CI.
 

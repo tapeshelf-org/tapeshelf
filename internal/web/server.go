@@ -1,4 +1,5 @@
-// Package web serves the user interface over HTTP.
+// Package web serves the user interface over HTTP. "User interface" in AGENTS.md
+// explains how to add to it.
 package web
 
 import (
@@ -9,6 +10,10 @@ import (
 	"net/http"
 	"time"
 )
+
+// This covers every .templ file in internal/web and below.
+//
+//go:generate env CGO_ENABLED=0 go -C ../../tools/templ tool templ generate -path ../../internal/web
 
 // shutdownGrace is how long running requests get to finish after a stop
 // signal. It is shorter than the 10 seconds Docker waits before it kills a

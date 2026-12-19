@@ -1,0 +1,185 @@
+// Package format turns numbers, sizes and times into the text that the user
+// sees. View models call it; templates get the finished strings.
+//
+// The functions are pure. One that depends on the current time takes it as the
+// argument now, and shows every time in the zone of now. So a handler decides on
+// the clock and the zone in one place, and a test passes a fixed time.
+package format
+
+import (
+	"strconv"
+	"time"
+)
+
+// Count writes a whole number with separators: "2,046".
+func Count[N int | int64](n N) string {
+	digits := strconv.FormatInt(int64(n), 10)
+	sign := ""
+	if digits[0] == '-' {
+		sign, digits = "-", digits[1:]
+	}
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + "," + digits[i:]
+	}
+	return sign + digits
+}
+
+// CountOf writes a number with its noun: "1 tape", "2,046 items".
+func CountOf[N int | int64](n N, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return Count(n) + " " + many
+}
+
+const (
+	kB = 1000
+	mB = 1000 * kB
+	gB = 1000 * mB
+	tB = 1000 * gB
+)
+
+// Bytes writes a size, which must not be negative, in decimal units like the
+// capacity on a tape. Terabytes have three digits, because tapes are compared by
+// them: "1.46 TB", "11.8 TB". Smaller sizes have fewer: "74 GB", "4.2 GB".
+func Bytes(n int64) string {
+	// A size that rounds up to 1000 of a unit is 1 of the next one.
+	switch {
+	case n < kB:
+		return strconv.FormatInt(n, 10) + " B"
+	case n < mB-kB/2:
+		return twoDigits(n, kB) + " KB"
+	case n < gB-mB/2:
+		return twoDigits(n, mB) + " MB"
+	case n < tB-gB/2:
+		return twoDigits(n, gB) + " GB"
+	case n < 10*tB-tB/200:
+		return decimal(n, tB, 2) + " TB"
+	case n < 100*tB-tB/20:
+		return decimal(n, tB, 1) + " TB"
+	default:
+		return Count(round(n, tB)) + " TB"
+	}
+}
+
+// Rate writes a speed in bytes per second. It stays in megabytes, the unit of
+// tape drives: "108 MB/s", "1850 MB/s".
+func Rate(bytesPerSecond int64) string {
+	if bytesPerSecond >= gB-mB/2 {
+		return strconv.FormatInt(round(bytesPerSecond, mB), 10) + " MB/s"
+	}
+	return Bytes(bytesPerSecond) + "/s"
+}
+
+// twoDigits writes n in unit with one decimal below 10 and none above.
+func twoDigits(n, unit int64) string {
+	if n < 10*unit-unit/20 {
+		return decimal(n, unit, 1)
+	}
+	return strconv.FormatInt(round(n, unit), 10)
+}
+
+func decimal(n, unit int64, places int) string {
+	return strconv.FormatFloat(float64(n)/float64(unit), 'f', places, 64)
+}
+
+// round divides and rounds half up. It does not overflow for any n.
+func round(n, unit int64) int64 {
+	q, rest := n/unit, n%unit
+	if rest >= unit-rest {
+		q++
+	}
+	return q
+}
+
+// Duration writes a measured time: "20 s", "6 min", "4 h 05 min", "3 h". A
+// negative one counts as zero.
+func Duration(d time.Duration) string {
+	d = max(d, 0)
+	if d < time.Minute-time.Second/2 {
+		return strconv.FormatInt(int64(d.Round(time.Second)/time.Second), 10) + " s"
+	}
+	minutes := int64(d.Round(time.Minute) / time.Minute)
+	h, min := minutes/60, minutes%60
+	switch {
+	case h == 0:
+		return strconv.FormatInt(min, 10) + " min"
+	case min == 0:
+		return strconv.FormatInt(h, 10) + " h"
+	case min < 10:
+		return strconv.FormatInt(h, 10) + " h 0" + strconv.FormatInt(min, 10) + " min"
+	default:
+		return strconv.FormatInt(h, 10) + " h " + strconv.FormatInt(min, 10) + " min"
+	}
+}
+
+// About writes an estimate, no more exact than an estimate can be: "about 20 s",
+// "about 35 min", "about 1 h 15 min", "about 9 h".
+func About(d time.Duration) string {
+	step := 10 * time.Second
+	// Each limit is where rounding with the smaller step reaches the next unit.
+	switch {
+	case d >= 2*time.Hour-15*time.Minute/2:
+		step = time.Hour
+	case d >= time.Hour-5*time.Minute/2:
+		step = 15 * time.Minute
+	case d >= 10*time.Minute-time.Minute/2:
+		step = 5 * time.Minute
+	case d >= time.Minute-5*time.Second:
+		step = time.Minute
+	}
+	return "about " + Duration(max(d.Round(step), step))
+}
+
+// Date writes a day, with the year only when it is not the current one:
+// "Dec 12", "Dec 9, 2025".
+func Date(t, now time.Time) string {
+	t = t.In(now.Location())
+	if t.Year() == now.Year() {
+		return t.Format("Jan 2")
+	}
+	return t.Format("Jan 2, 2006")
+}
+
+// relDays is how far RelDate counts days before it falls back to the date.
+const relDays = 90
+
+// RelDate writes a time as seen from now: "3 min ago", "today 21:05",
+// "yesterday 02:00", "41 days ago", "in 12 days", and a date when it is far
+// away.
+func RelDate(t, now time.Time) string {
+	t = t.In(now.Location())
+	minutes := int64(t.Sub(now).Abs() / time.Minute)
+	past := !t.After(now)
+	switch {
+	case past && minutes == 0:
+		return "just now"
+	case past && minutes < 60:
+		return strconv.FormatInt(minutes, 10) + " min ago"
+	case minutes < 60:
+		return "in " + strconv.FormatInt(max(minutes, 1), 10) + " min"
+	}
+	switch days := calendarDays(now, t); {
+	case days == 0:
+		return t.Format("today 15:04")
+	case days == -1:
+		return t.Format("yesterday 15:04")
+	case days == 1:
+		return t.Format("tomorrow 15:04")
+	case -relDays <= days && days < 0:
+		return strconv.Itoa(-days) + " days ago"
+	case 0 < days && days <= relDays:
+		return "in " + strconv.Itoa(days) + " days"
+	}
+	return Date(t, now)
+}
+
+// calendarDays counts the midnights between two times in the same zone. It
+// ignores that a day can have 23 or 25 hours.
+func calendarDays(from, to time.Time) int {
+	midnight := func(t time.Time) time.Time {
+		y, m, d := t.Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	return int(midnight(to).Sub(midnight(from)) / (24 * time.Hour))
+}

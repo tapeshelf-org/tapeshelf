@@ -2,7 +2,7 @@
 
 A self-hosted manager for a home LTO tape archive. One Docker container on your NAS decides what goes on which tape, writes and verifies LTFS tapes, keeps a catalog of every file ever archived, tracks where each copy physically is, and restores files.
 
-The design and the plan are finished. The application is at its start: it runs, answers `/healthz` and shows a placeholder page.
+The design and the plan are finished. The application is at its start: it runs, answers `/healthz` and shows the sidebar and the setup wizard around empty pages.
 
 ```bash
 make run                               # needs Go 1.26+; serves http://localhost:8420

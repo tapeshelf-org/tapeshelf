@@ -4,7 +4,7 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable skeleton with `/healthz` and a placeholder page. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable server that shows the sidebar and the setup wizard around empty pages. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
@@ -53,7 +53,7 @@ They live in `AGENTS.md`, sections "Package map" to "Anti-patterns". `AGENTS.md`
 ## Open points
 
 - `<hx-partial>`: confirm it accepts `hx-swap="outerHTML"` (fallback: `hx-swap-oob` on the fragment root).
-- Library versions/licences marked *to verify* in the plan: templ, SortableJS, boombuler/barcode, exiftool/libvips/ffmpeg packaging.
+- Library versions/licences marked *to verify* in the plan: SortableJS, boombuler/barcode, exiftool/libvips/ffmpeg packaging.
 - API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
 - Whether reference LTFS works on mhvtl for CI.
 
@@ -135,7 +135,8 @@ make build   # compile to bin/tapeshelf
 make run     # build, then serve on http://localhost:8420
 make test    # go test -race ./...
 make lint    # gofmt and go vet
-make gen     # regenerate generated code (sqlc); needs no installed tools
+make gen     # regenerate generated code (sqlc, templ); needs no installed tools
+make golden-update   # write the HTML that the templates render now to test/golden
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
@@ -145,6 +146,7 @@ docker compose -f compose.dev.yml up   # the same server in a container, without
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
 - `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
+- A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
 - The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit.
 
