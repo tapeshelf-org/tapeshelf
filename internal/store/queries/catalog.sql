@@ -175,6 +175,20 @@ WHERE f.dir_id = @dir AND f.name > @after AND f.nas = 0 ORDER BY f.name LIMIT @c
 -- name: ListWaitingItems :many
 SELECT * FROM items WHERE collection_id = @collection AND waiting_files > 0 AND id > @after ORDER BY id LIMIT @count;
 
+-- What the planner of volumes needs of the items that wait, without their paths.
+-- name: ListItemsToPlan :many
+SELECT id, dir_id, waiting_files, waiting_bytes, CAST(name <> '' AS INTEGER) AS single, CAST(written > 0 AS INTEGER) AS on_tape
+FROM items WHERE collection_id = @collection AND waiting_files > 0 AND id > @after ORDER BY id LIMIT @count;
+
+-- name: ListTapesOfDirs :many
+SELECT dir_id, tape_id FROM dir_tapes WHERE dir_id IN (sqlc.slice(dirs));
+
+-- The parts of files that are items by themselves, as the files are now.
+-- name: ListPartsOfItems :many
+SELECT i.id, t.tape_id, t.part_offset, t.size
+FROM items i CROSS JOIN files f ON f.dir_id = i.dir_id AND f.name = i.name CROSS JOIN tape_files t ON t.content_id = f.content_id
+WHERE i.id IN (sqlc.slice(ids)) AND t.readable = 1;
+
 -- name: FindContent :one
 SELECT * FROM contents WHERE sha256 = ? AND collection_id = ?;
 

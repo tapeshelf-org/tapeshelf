@@ -1,0 +1,265 @@
+package collection
+
+import (
+	"cmp"
+	"context"
+	"slices"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// This file collects what the package plan needs to know about a collection. The rules are
+// there.
+
+// Tapes says what can be written now. It follows from the drives.
+type Tapes struct {
+	// New is the generation of a new tape, or 0 if no drive writes one.
+	New tape.Generation
+	// Capacity is that of the volume on a new tape, if somebody has asked the tape. 0 means
+	// that the generation has to do.
+	Capacity int64
+	// Append says whether something can be added to a volume on a tape of a generation. nil
+	// means that nothing can.
+	Append func(tape.Generation) bool
+}
+
+// Planned is a collection with the plan for what waits of it.
+type Planned struct {
+	Collection Collection
+	Plan       plan.Plan
+	// Volumes are those of the collection, with those that are only planned.
+	Volumes []PlannedVolume
+	// TooLarge are the items of Plan.TooLarge with their paths, at most maxTooLarge.
+	TooLarge []TooLargeItem
+}
+
+// PlannedVolume is a volume with what the plan adds to it.
+type PlannedVolume struct {
+	library.Volume
+	Adds    int64 // bytes of content
+	Missing int64 // how much more has to wait before that is written by itself, or 0
+}
+
+// TooLargeItem is an item that no tape has room for.
+type TooLargeItem struct {
+	Path string // absolute
+	plan.TooLarge
+}
+
+const (
+	maxTooLarge = 100
+	// planAtOnce is how many items are read in one transaction. It takes about 30 ms.
+	planAtOnce = 20_000
+)
+
+// Plan says on which volumes everything goes that waits of a collection. With force, a new
+// volume begins however little waits: "Start now anyway".
+//
+// A stopped collection and one of snapshots have nothing to plan, and neither has one for
+// Later without force. A job calls ArrangeFor first, then this, and takes the first volume
+// that starts. Then it asks again for the next one.
+//
+// It reads a row for each item that waits, but no files.
+func (c *Collections) Plan(ctx context.Context, id string, tapes Tapes, force bool) (*Planned, error) {
+	result := &Planned{}
+	var row catalog.Collection
+	var rules ItemRules
+	var in plan.Input
+	var open map[int64]int
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
+		var s *state
+		if s, row, err = c.one(ctx, q, id); err != nil {
+			return err
+		}
+		view, err := s.view(row)
+		if err != nil {
+			return err
+		}
+		result.Collection, rules = *view, view.Settings.Items()
+		in, open, err = s.planInput(row, tapes)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	in.Force = force
+	state, kind := State(row.State), Kind(row.Kind)
+	if kind != Snapshot && (state == Active || state == Later && force) {
+		if err := c.itemsToPlan(ctx, row.ID, rules, open, &in); err != nil {
+			return nil, err
+		}
+	}
+	result.Plan = plan.Make(in)
+	result.Volumes = withPlan(result.Collection, result.Plan)
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		for _, t := range result.Plan.TooLarge[:min(len(result.Plan.TooLarge), maxTooLarge)] {
+			path, err := catalog.In(ctx, q).ItemPath(t.Item)
+			if err != nil {
+				return err
+			}
+			result.TooLarge = append(result.TooLarge, TooLargeItem{join(c.folders.Root, path), t})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, c.withKinds(ctx, result.Collection.Folders)
+}
+
+// planInput returns everything for a plan except the items. open has the numbers of the
+// volumes that can get something, by their tapes.
+func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, open map[int64]int, err error) {
+	settings, err := decode(Kind(row.Kind), row.Settings)
+	if err != nil {
+		return in, nil, err
+	}
+	rules := cmp.Or(settings.Archive, defaults(Archive).Archive)
+	in = plan.Input{
+		Rules: plan.Rules{StartAt: rules.StartVolumeAt, KeepOpenAbove: rules.KeepOpenAbove, FillGaps: rules.FillGaps},
+	}
+	if tapes.New != 0 {
+		in.Capacity = cmp.Or(tapes.Capacity, plan.Capacity(tapes.New))
+	}
+	if settings.Photos != nil {
+		in.PreviewBytes = previewBytes[settings.Photos.PreviewPx]
+	}
+	for _, other := range s.rows {
+		in.CatalogFiles += other.Statistics.Files + other.Statistics.Gone
+	}
+	files, err := s.tx.FilesOnTapes()
+	if err != nil {
+		return in, nil, err
+	}
+	open = map[int64]int{}
+	for _, v := range s.volumes {
+		if v.Collection != row.Slug || v.State == library.VolumePlanned {
+			continue
+		}
+		in.Taken = append(in.Taken, v.Number)
+		// Only the first copy gets files. The others are made from it when it is closed.
+		if settings.Archive != nil && v.State == library.VolumeOpen && v.Copies[0].State == library.CopyWritten &&
+			tapes.Append != nil && tapes.Append(v.Generation) {
+			in.Open = append(in.Open, plan.Open{Number: v.Number, Capacity: v.Usage.Capacity, Free: v.Usage.Free, Files: files[v.Row]})
+			open[v.Row] = v.Number
+		}
+	}
+	return in, open, nil
+}
+
+// previewBytes is about how large a preview is, by its size in pixels. It is from "Photos
+// and previews" in docs/product.md.
+var previewBytes = map[int]int64{96: 2_000, 160: 5_000, 256: 12_000, 400: 30_000}
+
+// itemsToPlan adds the items that wait.
+func (c *Collections) itemsToPlan(ctx context.Context, collection int64, rules ItemRules, open map[int64]int, in *plan.Input) error {
+	in.Begun = map[int64]plan.Begun{}
+	for after := int64(0); ; {
+		var page []catalog.ItemToPlan
+		err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
+			tx := catalog.In(ctx, q)
+			if page, err = tx.ItemsToPlan(collection, after, planAtOnce); err != nil {
+				return err
+			}
+			begun := map[int64]int64{} // items that are folders, by their number as one
+			var files []int64          // items that are files
+			for _, i := range page {
+				single := i.Single
+				if single && in.Capacity > 0 && i.Bytes > in.Capacity/2 {
+					// Only a file that is written under its own name can be split.
+					path, err := tx.ItemPath(i.ID)
+					if err != nil {
+						return err
+					}
+					single = pack.Storable(path)
+				}
+				extra, entries := rules.onTape(i.Files, i.Bytes, i.Single)
+				in.Items = append(in.Items, plan.Item{ID: i.ID, Bytes: i.Bytes, Extra: extra, Files: int32(i.Files), Entries: int32(entries), Single: single})
+				switch {
+				case i.OnTape && i.Single:
+					files = append(files, i.ID)
+				case i.OnTape && len(open) > 0:
+					begun[i.Folder] = i.ID
+				}
+			}
+			parts, err := tx.Begun(files)
+			if err != nil {
+				return err
+			}
+			for item, part := range parts {
+				in.Begun[item] = plan.Begun{Volume: open[part.Tape], From: part.Bytes}
+			}
+			folders := make([]int64, 0, len(begun))
+			for folder := range begun {
+				folders = append(folders, folder)
+			}
+			tapes, err := tx.TapesOfFolders(folders)
+			for folder, list := range tapes {
+				newest := 0
+				for _, t := range list {
+					newest = max(newest, open[t])
+				}
+				if newest > 0 {
+					in.Begun[begun[folder]] = plan.Begun{Volume: newest}
+				}
+			}
+			return err
+		})
+		if err != nil || len(page) < planAtOnce {
+			return err
+		}
+		after = page[len(page)-1].ID
+	}
+}
+
+// onTape estimates what files take on a tape besides their content, and how many files that
+// makes there, without knowing them one by one. It is never less than what Split makes of
+// them, except for files whose names a tape cannot hold and for very long paths. single
+// says that the item is one file.
+func (r ItemRules) onTape(files, bytes int64, single bool) (extra, entries int64) {
+	if single || r.PackBelow == 0 {
+		return 0, files
+	}
+	// The path is not known here. Each one longer than 384 bytes takes 512 bytes more for
+	// every 512, which the reserve at the end of a tape covers.
+	headers := pack.EntrySize("", 0)
+	extra = files * (headers + 512)
+	// A pack is closed when the next file does not fit, so it can be a little smaller than
+	// PackMax.
+	packs := 1 + files/maxMembers + (bytes+extra)/(r.PackMax-r.PackBelow-headers-pack.EndSize)
+	extra += packs * pack.EndSize
+	return extra, min(files, bytes/r.PackBelow+packs)
+}
+
+// withPlan returns the volumes of a collection with what the plan adds, by number.
+func withPlan(c Collection, p plan.Plan) []PlannedVolume {
+	var all []PlannedVolume
+	for _, v := range c.Volumes {
+		all = append(all, PlannedVolume{Volume: v})
+	}
+	for _, v := range p.Volumes {
+		at := slices.IndexFunc(all, func(one PlannedVolume) bool { return one.Number == v.Number })
+		if at < 0 {
+			at = len(all)
+			planned := library.Volume{Collection: c.ID, Number: v.Number, State: library.VolumePlanned}
+			for n := range c.Copies {
+				planned.Copies = append(planned.Copies, library.Copy{Number: n + 1, State: library.CopyPlanned})
+			}
+			all = append(all, PlannedVolume{Volume: planned})
+		}
+		one := &all[at]
+		if v.New {
+			one.Usage = tape.Usage{Capacity: v.Capacity, Free: v.Capacity}
+		}
+		if v.Bytes > 0 || v.New {
+			one.Adds, one.Missing = v.Bytes, v.Missing
+		}
+	}
+	slices.SortFunc(all, func(a, b PlannedVolume) int { return a.Number - b.Number })
+	return all
+}

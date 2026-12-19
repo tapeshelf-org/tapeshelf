@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 )
 
@@ -36,6 +37,8 @@ type Volume struct {
 	State         library.VolumeState `json:"state"`
 	UsedBytes     int64               `json:"used_bytes"`
 	CapacityBytes int64               `json:"capacity_bytes"`
+	PlannedBytes  *int64              `json:"planned_bytes"` // null where nobody makes a plan
+	MissingBytes  *int64              `json:"missing_bytes"` // null where nobody makes a plan
 	Copies        []Copy              `json:"copies"`
 }
 
@@ -65,6 +68,12 @@ func toVolume(v library.Volume) Volume {
 		Collection: v.Collection, Number: v.Number, State: v.State, UsedBytes: v.Usage.Used(), CapacityBytes: v.Usage.Capacity,
 		Copies: each(v.Copies, func(c library.Copy) Copy { return Copy(c) }),
 	}
+}
+
+func toPlannedVolume(v collection.PlannedVolume) Volume {
+	result := toVolume(v.Volume)
+	result.PlannedBytes, result.MissingBytes = &v.Adds, &v.Missing
+	return result
 }
 
 func (a *API) listTapes(r *http.Request) (*response, error) {
@@ -104,5 +113,5 @@ func (a *API) listVolumes(r *http.Request) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ok(each(volumes, toVolume))
+	return ok(each(volumes, toPlannedVolume))
 }

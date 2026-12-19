@@ -115,6 +115,9 @@ type Volume struct {
 	State      VolumeState
 	// Usage is that of the first copy that counts.
 	Usage tape.Usage
+	// Row and Generation are those of the tape of that copy. They are 0 if no copy counts.
+	Row        int64
+	Generation tape.Generation
 	// Copies has every copy that the collection wants, and every one that exists.
 	Copies []Copy
 }

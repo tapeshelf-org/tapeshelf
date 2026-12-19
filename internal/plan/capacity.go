@@ -1,0 +1,90 @@
+package plan
+
+import "github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+
+// This file says how much fits on a tape. A tape holds less than its data sheet says, and
+// not only files. Everything that is assumed here is a constant with its reason. What a
+// measurement or a document confirms says so, and the rest are guesses on the safe side,
+// until the runs of docs/hardware-runs.md replace them.
+//
+// Compression in the drive is not counted, because photos, videos and games are compressed
+// already.
+
+// dataPartition is what LTFS leaves of a tape for files, in bytes: the other partition is
+// for the index, and some tracks between them are lost. It is from table 2-1, "LTFS data
+// partition size", in IBM Spectrum Archive Enterprise Edition V1.3.2.2, SG24-8333. A volume
+// that exists says by itself how large it is.
+var dataPartition = map[tape.Generation]int64{
+	5: 1_425e9,
+	6: 2_408e9,
+	7: 5_731e9,
+	8: 11_711e9,
+	9: 17_549e9,
+}
+
+// Capacity returns how many bytes the volume on a new tape has, or 0 for a generation that
+// is not known here.
+func Capacity(g tape.Generation) int64 { return dataPartition[g] }
+
+const (
+	// endReserveShare is the part of a tape that is never planned: one in 200, which is
+	// 7 GB on LTO-5. Two things need it. The drive reports the end of the tape some way
+	// before it, and what it writes again because of bad spots takes space that nobody
+	// counts. After the end not even /_tapeshelf/ could be written.
+	//
+	// A guess. A run that fills a tape shows how far Usage.Free is from the truth.
+	endReserveShare = 200
+
+	// indexEntry is what a file takes in an index of LTFS, which is XML with the name, five
+	// times, and the place on the tape. The LTFS format gives 600 to 900 bytes for that,
+	// and long names more.
+	//
+	// Calculated, not measured.
+	indexEntry = 1024
+	// Every sync writes the whole index again behind the files, and the old ones are never
+	// freed. The write job decides how often it syncs. Assumed is one for every 10 GB, and
+	// at most 100 on a tape. Then an entry is in half of them, on the average.
+	//
+	// The interval is a guess. Whoever sets that of the write job must change it here.
+	indexEvery    = 10e9
+	maxIndexes    = 100
+	directoryBase = 64 << 10 // README.txt, the page of a photo tape, and an empty catalog
+
+	// catalogRow is what a file takes in the compressed copy of the catalog. Measured:
+	// 43 MB for 300,000 files; see "Backups of the catalog" in docs/product.md.
+	catalogRow = 150
+	// manifestLine is what a file takes in manifest.csv.zst. 32 bytes of it are the hash,
+	// which cannot be compressed. A guess, until the manifest exists.
+	manifestLine = 100
+)
+
+// endReserve is the space at the end of a tape that stays free.
+func endReserve(capacity int64) int64 { return capacity / endReserveShare }
+
+// overhead is what a tape needs besides the files.
+type overhead struct {
+	// fixed is for a write, whatever it adds: /_tapeshelf/ is written again as a whole,
+	// with what it says about the files that the tape has already.
+	fixed             int64
+	perFile, perEntry int64 // see Item
+}
+
+func newOverhead(capacity, files, catalogFiles, previewBytes int64) overhead {
+	perFile := manifestLine + previewBytes
+	indexes := min(max(capacity/indexEvery, 1), maxIndexes)
+	return overhead{
+		fixed:    directoryBase + catalogFiles*catalogRow + files*perFile,
+		perFile:  perFile,
+		perEntry: indexEntry * (indexes + 1) / 2,
+	}
+}
+
+// TapesFor returns how many new tapes a content takes by its size alone, for an estimate
+// when nobody knows the items.
+func (in *Input) TapesFor(bytes int64) int64 {
+	room := in.Capacity - endReserve(in.Capacity) - newOverhead(in.Capacity, 0, in.CatalogFiles, 0).fixed
+	if room <= 0 {
+		return 0
+	}
+	return (bytes + room - 1) / room
+}

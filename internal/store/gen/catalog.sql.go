@@ -1771,6 +1771,57 @@ func (q *Queries) ListItemDirs(ctx context.Context, parentID *int64) ([]ListItem
 	return items, nil
 }
 
+const listItemsToPlan = `-- name: ListItemsToPlan :many
+SELECT id, dir_id, waiting_files, waiting_bytes, CAST(name <> '' AS INTEGER) AS single, CAST(written > 0 AS INTEGER) AS on_tape
+FROM items WHERE collection_id = ?1 AND waiting_files > 0 AND id > ?2 ORDER BY id LIMIT ?3
+`
+
+type ListItemsToPlanParams struct {
+	Collection int64
+	After      int64
+	Count      int64
+}
+
+type ListItemsToPlanRow struct {
+	ID           int64
+	DirID        int64
+	WaitingFiles int64
+	WaitingBytes int64
+	Single       int64
+	OnTape       int64
+}
+
+// What the planner of volumes needs of the items that wait, without their paths.
+func (q *Queries) ListItemsToPlan(ctx context.Context, arg ListItemsToPlanParams) ([]ListItemsToPlanRow, error) {
+	rows, err := q.db.QueryContext(ctx, listItemsToPlan, arg.Collection, arg.After, arg.Count)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemsToPlanRow
+	for rows.Next() {
+		var i ListItemsToPlanRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DirID,
+			&i.WaitingFiles,
+			&i.WaitingBytes,
+			&i.Single,
+			&i.OnTape,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKnownFiles = `-- name: ListKnownFiles :many
 SELECT id, name, nas, size, mtime, content_id FROM files WHERE dir_id = ?1 AND name > ?2 ORDER BY name LIMIT ?3
 `
@@ -1955,6 +2006,58 @@ func (q *Queries) ListPackLocations(ctx context.Context, contents []int64) ([]Li
 			&i.Offset,
 			&i.ContentID,
 			&i.FileID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPartsOfItems = `-- name: ListPartsOfItems :many
+SELECT i.id, t.tape_id, t.part_offset, t.size
+FROM items i CROSS JOIN files f ON f.dir_id = i.dir_id AND f.name = i.name CROSS JOIN tape_files t ON t.content_id = f.content_id
+WHERE i.id IN (/*SLICE:ids*/?) AND t.readable = 1
+`
+
+type ListPartsOfItemsRow struct {
+	ID         int64
+	TapeID     int64
+	PartOffset int64
+	Size       int64
+}
+
+// The parts of files that are items by themselves, as the files are now.
+func (q *Queries) ListPartsOfItems(ctx context.Context, ids []int64) ([]ListPartsOfItemsRow, error) {
+	query := listPartsOfItems
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPartsOfItemsRow
+	for rows.Next() {
+		var i ListPartsOfItemsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TapeID,
+			&i.PartOffset,
+			&i.Size,
 		); err != nil {
 			return nil, err
 		}
@@ -2158,6 +2261,48 @@ func (q *Queries) ListTapeFiles(ctx context.Context, arg ListTapeFilesParams) ([
 			&i.VerifiedAt,
 			&i.Readable,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTapesOfDirs = `-- name: ListTapesOfDirs :many
+SELECT dir_id, tape_id FROM dir_tapes WHERE dir_id IN (/*SLICE:dirs*/?)
+`
+
+type ListTapesOfDirsRow struct {
+	DirID  int64
+	TapeID int64
+}
+
+func (q *Queries) ListTapesOfDirs(ctx context.Context, dirs []int64) ([]ListTapesOfDirsRow, error) {
+	query := listTapesOfDirs
+	var queryParams []interface{}
+	if len(dirs) > 0 {
+		for _, v := range dirs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(dirs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:dirs*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTapesOfDirsRow
+	for rows.Next() {
+		var i ListTapesOfDirsRow
+		if err := rows.Scan(&i.DirID, &i.TapeID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

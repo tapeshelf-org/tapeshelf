@@ -91,7 +91,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 - Packs are called `pack-0001.tar`, `pack-0002.tar` and so on, counted over the whole volume. A file or folder of the user with such a name goes into a pack itself, so one is never in the way of the other.
 - A file that changes while it is read, is gone or cannot be read is left out of its pack, without a trace. The other files of the pack are archived. The same goes for a file that has grown since the last scan. It is written again at the end, in another pack.
 
-**The preview of settings** comes from the last scan and changes nothing. For a folder that is in no collection yet, only the number and the size of its files are known, for the first three levels of the storage folder. Then the numbers are estimates, and nobody knows about markers. The number of tapes goes by size alone.
+**The preview of settings** comes from the last scan and changes nothing. For a folder that is in no collection yet, only the number and the size of its files are known, for the first three levels of the storage folder. Then the numbers are estimates, and nobody knows about markers. The number of tapes follows "Filling tapes", also for what does not start yet, and where the items are not known exactly, it goes by size alone.
 
 ### Filling tapes
 
@@ -99,6 +99,29 @@ A collection is a set of folders under `/storage` that share their own tapes and
 - A volume stays open while it has more than a threshold free (default 50 GB); below that it is closed for good and can be copied.
 - If the next item doesn't fit, smaller items of the same collection fill the gap first (configurable).
 - Duplicates are skipped only inside a collection, so restoring one collection never needs another collection's tapes.
+
+**In which order**
+
+- The oldest item comes first: the one that tapeshelf found first. The gap gets the next items in this order that fit, and not the largest ones. So what was found together stays together.
+- An item that did not fit is the oldest the next time. It is the first one on the next new volume, so smaller items cannot pass it for ever.
+- If several volumes are open, the one with the smallest number is filled first. Only what waits of an item of which an open volume has something goes there before everything else.
+- Without filling gaps, a volume ends at the first item that does not fit, and is closed when the next volume begins.
+
+**When something starts by itself**
+
+- The same amount has to wait before tapeshelf adds to an open volume by itself. Otherwise somebody would have to insert a tape for every new file.
+- Each new volume needs the amount for itself. With 3 TB of photos and a threshold of 200 GB, two LTO-5 tapes are written, and the last 180 GB wait for 20 more.
+
+**What is larger than a tape**
+
+- A single file begins on a new tape and fills it. It continues on the next volume at once, whatever the threshold says. Other items follow its last part, and this volume stays open like any other.
+- An item that is larger than an empty tape, and not a single file, is never written as it is. It is reported, does not count as waiting for the threshold, and everything else is written. What helps is a larger item depth, a `.tapeshelf-item` in the folders inside it, or larger tapes. The same goes for a single file whose name a tape cannot hold, because it has to be in a pack.
+
+**How much fits**
+
+- A tape holds less than its data sheet says: LTFS leaves 1,425 GB of an LTO-5 tape for files, 2,408 GB of LTO-6, 5,731 GB of LTO-7, 11,711 GB of LTO-8 and 17,549 GB of LTO-9.
+- 0.5 % of a tape is never planned, because a drive reports the end early. The index of LTFS, `/_tapeshelf/` with the manifest, the catalog copy and the previews, and the headers in the packs are counted too. All of this is an estimate on the safe side. Compression is not counted.
+- A plan changes with the files on the NAS and with the space that is really left on a tape. So a job makes it again before each volume.
 
 ### Copies, places, trips
 

@@ -254,7 +254,9 @@ paths:
       summary: The volumes of a collection with their copies.
       responses:
         "200":
-          description: The volumes by number. One that no job has begun or is going to write is not there.
+          description: |
+            The volumes by number, also those that are only planned for what waits. The plan is
+            made for this answer and can be another one tomorrow.
           content:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/Volume" } }
@@ -957,7 +959,9 @@ paths:
       description: |
         The data of `job.updated` and `job.progress` is a Job, that of
         `collection.updated` a Collection, that of `tape.updated` a Tape, that of
-        `trip.updated` a Trip and that of `drive.updated` a Drive, each as it is when the event is sent. That of
+        `trip.updated` a Trip and that of `drive.updated` a Drive, each as it is when the
+        event is sent. The Collection is the one of `GET /collections`, without a plan for
+        what waits. That of
         `queue.changed` is a list of the ids of all unfinished jobs in their order.
         Ignore events that you do not know.
 
@@ -1468,7 +1472,7 @@ components:
       enum: [magenta, blue, orange, violet, green, teal, red, gray]
     Collection:
       type: object
-      required: [id, name, kind, state, version, folders, copies, copy_places, label_name, color, archive, snapshot, photos, stats, volumes]
+      required: [id, name, kind, state, version, folders, copies, copy_places, label_name, color, archive, snapshot, photos, stats, volumes, too_large]
       properties:
         id: { type: string, description: Made from the first name. It never changes. }
         name: { type: string }
@@ -1498,7 +1502,25 @@ components:
             items: { type: integer, format: int64 }
             files: { type: integer, format: int64, description: On the NAS. }
             volumes: { type: integer, description: Those with a tape. }
-        volumes: { type: array, items: { $ref: "#/components/schemas/Volume" }, description: By number. }
+        volumes:
+          type: array
+          items: { $ref: "#/components/schemas/Volume" }
+          description: |
+            By number. Only `GET /collections/{id}` also has those that are planned and have no
+            job yet, as `GET /collections/{id}/volumes` does.
+        too_large:
+          type: [array, "null"]
+          maxItems: 100
+          description: |
+            The items that fit on no tape, and so are never written. Only a single file can be
+            split. Null except in `GET /collections/{id}`, and the first 100 there.
+          items:
+            type: object
+            required: [path, size_bytes, room_bytes]
+            properties:
+              path: { type: string, description: "Bytes that are not valid UTF-8 are shown as `\uFFFD`." }
+              size_bytes: { type: integer, format: int64, description: What the files that wait take on a tape. }
+              room_bytes: { type: integer, format: int64, description: What an empty tape has for them. }
     Folder:
       type: object
       required: [id, path, include_subfolders, size_bytes, mount_kind]
@@ -1591,7 +1613,7 @@ components:
     PlanPreview:
       type: object
       description: Every number counts what is on the NAS, also what is on tape already. It is null as long as no scan has found it out.
-      required: [folders, estimated, files, bytes, waiting_bytes, items, marked_items, largest_item_bytes, packed_files, packs, tapes_needed, tape_generation]
+      required: [folders, estimated, files, bytes, waiting_bytes, items, marked_items, largest_item_bytes, packed_files, packs, tapes_needed, tape_generation, too_large_items]
       properties:
         folders:
           type: array
@@ -1618,8 +1640,9 @@ components:
         largest_item_bytes: { type: [integer, "null"], format: int64 }
         packed_files: { type: [integer, "null"], format: int64, description: The files that go into packs. }
         packs: { type: [integer, "null"], format: int64 }
-        tapes_needed: { type: [integer, "null"], format: int64, description: "How many tapes one copy of `waiting_bytes` takes, by its size alone. Always an estimate. Null without a drive that writes." }
+        tapes_needed: { type: [integer, "null"], format: int64, description: "How many new tapes one copy of `waiting_bytes` takes besides the volumes that are open, also if it has to wait for the threshold first. With `estimated` it goes by the size alone. Null without a drive that writes." }
         tape_generation: { type: [string, "null"], description: "The generation of `tapes_needed`.", examples: [lto5] }
+        too_large_items: { type: [integer, "null"], format: int64, description: "The items that fit on no tape and are never written. Null with `estimated` or without a drive that writes." }
     CollectionChanges:
       type: object
       required: [version]
@@ -2273,7 +2296,7 @@ components:
 
     Volume:
       type: object
-      required: [collection, number, state, used_bytes, capacity_bytes, copies]
+      required: [collection, number, state, used_bytes, capacity_bytes, planned_bytes, missing_bytes, copies]
       properties:
         collection: { type: string, examples: [retro-games] }
         number: { type: integer, minimum: 1 }
@@ -2282,7 +2305,9 @@ components:
           enum: [planned, open, closed, replaced]
           description: "`planned` has no tape yet. Nothing is added to `closed`. The files of `replaced` are in another volume, on newer tapes."
         used_bytes: { type: integer, format: int64, description: Of the first copy that counts. }
-        capacity_bytes: { type: integer, format: int64 }
+        capacity_bytes: { type: integer, format: int64, description: "Of the same copy. For `planned`, of a tape that the drives write." }
+        planned_bytes: { type: [integer, "null"], format: int64, description: "The content that waits and goes there. Null except in `GET /collections/{id}` and `GET /collections/{id}/volumes`." }
+        missing_bytes: { type: [integer, "null"], format: int64, description: "How much more has to wait before `planned_bytes` is written by itself, or 0. Null like `planned_bytes`." }
         copies:
           type: array
           description: Every copy that the collection wants, and every one that exists.

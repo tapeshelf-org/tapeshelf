@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 )
 
@@ -23,7 +24,12 @@ func (a *App) EditTape(ctx context.Context, id string, version int64, set librar
 	return a.library.Edit(ctx, id, version, set)
 }
 
-// Volumes returns the volumes of a collection with their copies.
-func (a *App) Volumes(ctx context.Context, collection string) ([]library.Volume, error) {
-	return a.library.Volumes(ctx, collection)
+// Volumes returns the volumes of a collection with their copies, and those that are going
+// to be written.
+func (a *App) Volumes(ctx context.Context, id string) ([]collection.PlannedVolume, error) {
+	planned, err := a.PlannedCollection(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return planned.Volumes, nil
 }

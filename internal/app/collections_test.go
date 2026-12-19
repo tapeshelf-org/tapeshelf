@@ -25,3 +25,13 @@ func TestWritesTo(t *testing.T) {
 		}
 	}
 }
+
+func TestTapesFor(t *testing.T) {
+	t.Parallel()
+	for role, want := range map[drives.Role]bool{drives.RoleAll: true, "": true, drives.RoleNewVolumes: false, drives.RoleReadOnly: false} {
+		tapes := tapesFor([]drives.Drive{{DriveInfo: tape.DriveInfo{Generation: 6}, Role: role, State: drives.StateGone}})
+		if tapes.Append(5) != want || tapes.Append(6) != want || tapes.Append(7) {
+			t.Errorf("a drive with the role %q: what it can add to is wrong", role)
+		}
+	}
+}

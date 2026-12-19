@@ -125,16 +125,19 @@ func TestSplitProperties(t *testing.T) {
 	for range 300 {
 		rules := ItemRules{PackBelow: r.Int64N(20_000), PackMax: 30_000 + r.Int64N(300_000)}
 		var files []ItemFile
+		unit := []int64{1, 512}[r.IntN(2)] // with 512, every file wastes a block in its pack
+		long := r.IntN(2)
 		for i := range r.IntN(300) {
 			path := "i"
 			for range r.IntN(3) {
 				path += fmt.Sprint("/", r.IntN(4))
 			}
-			path += strings.Repeat("/long", r.IntN(2)*r.IntN(300))
-			files = append(files, ItemFile{ID: int64(i), Path: fmt.Sprintf("%s/f%d", path, i), Size: r.Int64N(25_000)})
+			path += strings.Repeat("/long", long*r.IntN(2)*r.IntN(300))
+			files = append(files, ItemFile{ID: int64(i), Path: fmt.Sprintf("%s/f%d", path, i), Size: r.Int64N(25_000)/unit*unit + unit/512})
 		}
 		packs, single := rules.Split("i", files)
 		checkSplit(t, rules, files, packs, single)
+		checkEstimate(t, rules, files, packs, single)
 
 		shuffled := slices.Clone(files)
 		r.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
@@ -142,6 +145,29 @@ func TestSplitProperties(t *testing.T) {
 		if !reflect.DeepEqual(packs, packs2) || !reflect.DeepEqual(single, single2) {
 			t.Fatal("another order gives other packs")
 		}
+	}
+}
+
+// The planner of volumes estimates what Split does, and never too low, as long as no path
+// is longer than 384 bytes.
+func checkEstimate(t *testing.T, rules ItemRules, files []ItemFile, packs [][]ItemFile, single []ItemFile) {
+	t.Helper()
+	if slices.ContainsFunc(files, func(f ItemFile) bool { return len(f.Path) > 384 }) {
+		return
+	}
+	var bytes, actual int64
+	for _, f := range files {
+		bytes += f.Size
+	}
+	for _, members := range packs {
+		actual += pack.EndSize
+		for _, f := range members {
+			actual += pack.EntrySize(f.Path, f.Size) - f.Size
+		}
+	}
+	extra, entries := rules.onTape(int64(len(files)), bytes, false)
+	if made := int64(len(packs) + len(single)); extra < actual || entries < made {
+		t.Fatalf("%d files with %d bytes: the estimate is %d bytes more in %d files, and it is %d in %d", len(files), bytes, extra, entries, actual, made)
 	}
 }
 
@@ -197,7 +223,7 @@ func TestTallyCountsWhatSplitMakes(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(3, 4))
 	rules := ItemRules{Depth: 1, PackBelow: 10_000, PackMax: 100_000}
-	tally, packed, packs := newTally(rules), 0, 0
+	tally, packed, packs, entries := newTally(rules), 0, 0, 0
 	for item := range 20 {
 		var files []ItemFile
 		for i := range 200 {
@@ -210,13 +236,31 @@ func TestTallyCountsWhatSplitMakes(t *testing.T) {
 		slices.SortFunc(files, func(a, b ItemFile) int { return strings.Compare(a.Path, b.Path) })
 		for _, f := range files {
 			_, name, _ := strings.Cut(f.Path, "/")
-			tally.add(int64(item+1), fmt.Sprint(item), catalog.PreviewFile{Name: name, Size: f.Size})
+			tally.add(int64(item+1), fmt.Sprint(item), catalog.PreviewFile{Name: name, Size: f.Size, Waiting: true})
 		}
-		made, _ := rules.Split(fmt.Sprint(item), files)
+		made, single := rules.Split(fmt.Sprint(item), files)
+		entries += len(single)
+		var bytes, size int64
+		for _, f := range files {
+			bytes += f.Size
+			size += f.Size
+		}
+		for _, p := range made {
+			size += pack.EndSize
+			for _, f := range p {
+				size += pack.EntrySize(f.Path, f.Size) - f.Size
+			}
+		}
+		if w := tally.waits[item]; w.Bytes != bytes || w.Bytes+w.Extra != size || int(w.Entries) != len(made)+len(single) || w.Files != 200 || w.Single {
+			t.Errorf("item %d waits as %+v, want %d bytes in %d, and %d files on tape", item, w, bytes, size, len(made)+len(single))
+		}
 		packs += len(made)
 		for _, p := range made {
 			packed += len(p)
 		}
+	}
+	if entries == 0 {
+		t.Error("all files are in packs")
 	}
 	if tally.packs != int64(packs) || tally.packed != int64(packed) || tally.items != 20 {
 		t.Errorf("counted %d files in %d packs of %d items, want %d in %d", tally.packed, tally.packs, tally.items, packed, packs)

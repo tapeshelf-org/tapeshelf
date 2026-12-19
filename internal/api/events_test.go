@@ -117,7 +117,7 @@ func TestCollectionEvents(t *testing.T) {
 			t.Errorf("the event of a new collection is %s, want %s", e.data, created)
 		}
 		w.call("POST", one+"/folders", fmt.Sprintf(`{"path":%q}`, w.storage+"/games"))
-		if e := stream.until("collection.updated"); e.data != w.call("GET", one, "").Body.String() || !strings.Contains(e.data, "/games") {
+		if e := stream.until("collection.updated"); `[`+e.data+`]` != w.call("GET", "/api/v1/collections", "").Body.String() || !strings.Contains(e.data, "/games") {
 			t.Errorf("the event of a new folder is %s", e.data)
 		}
 		w.call("DELETE", one, "")

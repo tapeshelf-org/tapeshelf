@@ -44,7 +44,7 @@ func TestTapes(t *testing.T) {
 			_, err := t.Reserve(1, library.Target{Collection: "ps5", Copy: 1})
 			return err
 		}))
-		planned := `[{"collection":"ps5","number":1,"state":"planned","used_bytes":0,"capacity_bytes":0,"copies":[` +
+		planned := `[{"collection":"ps5","number":1,"state":"planned","used_bytes":0,"capacity_bytes":0,"planned_bytes":0,"missing_bytes":0,"copies":[` +
 			`{"number":1,"tape":"T001","place":"home","state":"queued"},{"number":2,"tape":"","place":"","state":"planned"}]}]`
 		w.want(200, planned, "GET", collection+"/volumes", "")
 		w.want(200, `[]`, "GET", tapesURL, "")
@@ -66,7 +66,7 @@ func TestTapes(t *testing.T) {
 		}
 		volumes := strings.NewReplacer("planned\",\"used_bytes\":0,\"capacity_bytes\":0", "open\",\"used_bytes\":1000000000,\"capacity_bytes\":1400000000000", "queued", "written").Replace(planned)
 		w.want(200, volumes, "GET", collection+"/volumes", "")
-		if e := stream.until("collection.updated"); e.data != w.call("GET", collection, "").Body.String() || !strings.Contains(e.data, `"volumes":1},"volumes":`+volumes) {
+		if e := stream.until("collection.updated"); `[`+e.data+`]` != w.call("GET", "/api/v1/collections", "").Body.String() || !strings.Contains(e.data, `"volumes":1},"volumes":[{"collection":"ps5","number":1`) {
 			t.Errorf("the event of the collection is %s", e.data)
 		}
 

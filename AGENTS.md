@@ -177,6 +177,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack. It has no tables. See "Who a folder belongs to" and "Items and packs" |
+| `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
 | `internal/slug` | makes the ids of collections and places from their names |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
@@ -213,7 +214,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | Path | Will contain |
 | --- | --- |
 | `internal/catalog` | also search and rebuild |
-| `internal/plan` | packing items into volumes, thresholds (pure functions) |
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/notify` | also quiet hours and the weekly summary |
@@ -636,7 +636,6 @@ The settings of a kind are one JSON value in `collections.settings`, because onl
 - **A job that writes a collection** calls `ArrangeFor(ctx, slug, run.ID)` before it makes its list of items, and stops if the answer is `false`: another job of the collection is writing. From then on no file changes its item until the job ends.
 - **`items.written`** counts the entries in `tape_files` with something of the item. Above 0, its files stay in it. Triggers keep it.
 - **Split gets only what waits.** It returns the packs and the files that are written under their own paths. Every path in the second list is one that a tape can hold (`tape.ValidatePath`). One that a tape cannot hold (`pack.Storable`) is always in a pack, even if it is larger than a pack. A job must report such a file if it is larger than a tape, because a pack is not split.
-- **Tapes needed** in the preview goes by size, in `App.PreviewCollection`. The planner of volumes takes that place.
 - Measured on an Apple M-series computer with 415,000 files (`make test-scale`): a preview takes 0.5 s, `Arrange` 0.4 s when no file moves and 4 s when every file does. Another writer waited for 84 ms at most.
 
 ### Packs
@@ -667,6 +666,17 @@ for i, m := range p.Results(r) {
 - **To restore,** use `pack.ReadOne`, which reads only the headers and the bytes of one file, or `pack.Read` for several files of a pack in one pass. Write to a temporary file: the content counts only when the function has returned without an error.
 - **Give the name under which the file was written** (`TapeEntry.File.Path`), not that of a moved file or a duplicate. The header is compared with it. The time is not compared, because the catalog can have a newer one for the same content.
 - Measured with files of 20 kB whose source needs 1 ms for each of 7 steps: 133 files a second one after the other, and 974 with the 8 that a pack reads at the same time. From an SSD: 22,500 and 45,200.
+
+### Planning volumes
+
+`docs/product.md`, "Filling tapes", has the rules, and `plan.Make` is their only implementation. `Collections.Plan` collects what it needs, so a job, a dry run and a screen get the same answer.
+
+- **A job** calls `ArrangeFor`, then `Collections.Plan` with the capacity of the tape that is loaded, and writes the first volume that has `Starts`. Then it plans again for the next one: files, the space that is left and the threshold may have changed. `Volume.Items` are numbers of items in their order. Take the files of one item after the other with `catalog.ItemFiles`, not all at once.
+- **`plan.Closes`** decides after a write whether to call `library.Fill`.
+- **A file that is larger than a tape** comes as `Volume.Part`. After its part is recorded with `WrittenContent` and `PartOffset`, and was read back, the next plan goes on behind it. If the tape with the first part is lost, the file begins again.
+- **Never plan for a list or an event.** A plan reads a row for each item that waits. `App.Collection` and `App.Collections` do without, `App.PlannedCollection` makes one.
+- **What takes space besides the files** is in `capacity.go`, one constant for each assumption, with its reason. Whoever writes something new to a tape, or changes how often a job syncs, changes it there.
+- Measured with `make test-scale`: 2 ms for a collection with 415,000 files in 2,046 items, and 0.7 s for a million items. `Make` itself takes 0.05 s of it.
 
 ### Scans
 

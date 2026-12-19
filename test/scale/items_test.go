@@ -108,6 +108,17 @@ func TestItemsOfManyFiles(t *testing.T) {
 		t.Errorf("the collection has %d items, %v", c.Statistics.Items, err)
 	}
 
+	for _, url := range []string{"/api/v1/collections/retro-games", "/api/v1/collections"} {
+		started = time.Now()
+		rec = httptest.NewRecorder()
+		server.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, "GET", url, nil))
+		took := time.Since(started)
+		t.Logf("%s took %v: %s", url, took, rec.Body)
+		if rec.Code != 200 || took > time.Second {
+			t.Errorf("%s = %d after %v", url, rec.Code, took)
+		}
+	}
+
 	setDepth(2) // the folder media becomes the item
 	arrange("at depth 2")
 	setDepth(3) // each folder in it does

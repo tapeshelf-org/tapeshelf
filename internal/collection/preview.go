@@ -9,6 +9,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -21,6 +22,8 @@ type PreviewRequest struct {
 	Kind       *Kind
 	Folders    *[]NewFolder
 	Archive    *ArchiveChanges
+	// Tapes are for TapesNeeded.
+	Tapes Tapes
 }
 
 // Preview says what items and packs certain settings would make of the files on the NAS,
@@ -38,6 +41,13 @@ type Preview struct {
 	// Packed are the files that go into packs, if everything was written with these
 	// settings.
 	Packed, Packs *int64
+	// TapesNeeded is how many new tapes one copy of what waits takes, besides the open
+	// volumes. It does not matter whether enough waits to begin a volume. It is nil if no
+	// drive writes a new tape.
+	TapesNeeded *int64
+	// TooLarge is how many items no tape has room for. It is nil if the preview is not
+	// Exact or if no drive writes a new tape.
+	TooLarge *int64
 }
 
 // PreviewFolder is what a Preview is based on.
@@ -87,10 +97,11 @@ func (c *Collections) Preview(ctx context.Context, request PreviewRequest) (*Pre
 	}
 	var now Layout
 	var stats []catalog.FolderStats
+	var in plan.Input
 	err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
-		s := &state{tx: catalog.In(ctx, q)}
+		var s *state
 		if request.Collection == "" {
-			s.Layout, err = layoutIn(s.tx)
+			s, err = c.load(ctx, q)
 		} else {
 			s, row, err = c.one(ctx, q, request.Collection)
 		}
@@ -98,14 +109,17 @@ func (c *Collections) Preview(ctx context.Context, request PreviewRequest) (*Pre
 			return err
 		}
 		now = s.Layout
-		stats, err = s.tx.FolderStats()
+		if stats, err = s.tx.FolderStats(); err != nil {
+			return err
+		}
+		// The name is not a part of the request, and apply leaves it alone.
+		if err := apply(&row, Changes{Kind: request.Kind, Archive: request.Archive}); err != nil {
+			return err
+		}
+		in, _, err = s.planInput(row, request.Tapes)
 		return err
 	})
 	if err != nil {
-		return nil, err
-	}
-	// The name is not a part of the request, and apply leaves it alone.
-	if err := apply(&row, Changes{Kind: request.Kind, Archive: request.Archive}); err != nil {
 		return nil, err
 	}
 	settings, err := decode(Kind(row.Kind), row.Settings)
@@ -127,7 +141,18 @@ func (c *Collections) Preview(ctx context.Context, request PreviewRequest) (*Pre
 			}
 		}
 	}
-	return p.result(), nil
+	result := p.result()
+	if in.Capacity > 0 && result.Waiting != nil {
+		if result.Exact() {
+			in.Items, in.Force = p.tally.waits, true
+			made := plan.Make(in)
+			_, tapes := made.NewTapes()
+			result.TapesNeeded, result.TooLarge = new(int64(tapes)), new(int64(len(made.TooLarge)))
+		} else {
+			result.TapesNeeded = new(in.TapesFor(*result.Waiting))
+		}
+	}
+	return result, nil
 }
 
 // withFolders returns the layout in which a collection has other folders. If one belongs
@@ -254,14 +279,15 @@ func (p *previewer) result() *Preview {
 	return result
 }
 
-// tally counts items and packs. It keeps about 100 bytes for each item that is a folder,
-// and nothing for a file.
+// tally counts items and packs. It keeps about 200 bytes for each item that is a folder,
+// and 40 for a file that waits.
 type tally struct {
 	rules                  ItemRules
 	files, bytes, waiting  int64
 	items, marked, largest int64
 	packed, packs          int64
 	folders                map[int64]*itemTally // by number of the folder
+	waits                  []plan.Item          // what waits of each item
 
 	// noItems and noPacks say that the totals of a folder do not tell them.
 	noItems, noPacks bool
@@ -270,6 +296,10 @@ type tally struct {
 type itemTally struct {
 	bytes int64
 	packs packer
+	// waits is the index in tally.waits, if something of the item waits, and waiting are
+	// its packs.
+	waits   int
+	waiting packer
 }
 
 func newTally(rules ItemRules) *tally { return &tally{rules: rules, folders: map[int64]*itemTally{}} }
@@ -298,11 +328,18 @@ func (t *tally) add(item int64, folder string, f catalog.PreviewFile) {
 		if packed {
 			t.packs++
 		}
+		if f.Waiting {
+			one := plan.Item{ID: int64(len(t.waits)), Bytes: f.Size, Files: 1, Entries: 1, Single: !packed}
+			if packed {
+				one.Extra = pack.EntrySize(path, f.Size) - f.Size + pack.EndSize
+			}
+			t.waits = append(t.waits, one)
+		}
 		return
 	}
 	in := t.folders[item]
 	if in == nil {
-		in = &itemTally{packs: packer{max: t.rules.PackMax}}
+		in = &itemTally{packs: packer{max: t.rules.PackMax}, waiting: packer{max: t.rules.PackMax}, waits: -1}
 		t.folders[item] = in
 		t.items++
 	}
@@ -310,6 +347,26 @@ func (t *tally) add(item int64, folder string, f catalog.PreviewFile) {
 	t.largest = max(t.largest, in.bytes)
 	if packed && in.packs.add(path, f.Size) {
 		t.packs++
+	}
+	if !f.Waiting {
+		return
+	}
+	if in.waits < 0 {
+		in.waits = len(t.waits)
+		t.waits = append(t.waits, plan.Item{ID: int64(len(t.waits))})
+	}
+	waits := &t.waits[in.waits]
+	waits.Bytes += f.Size
+	waits.Files++
+	switch {
+	case !packed:
+		waits.Entries++
+	case in.waiting.add(path, f.Size):
+		waits.Entries++
+		waits.Extra += pack.EndSize
+		fallthrough
+	default:
+		waits.Extra += pack.EntrySize(path, f.Size) - f.Size
 	}
 }
 

@@ -29,6 +29,14 @@ type Collection struct {
 	Photos     *PhotoSettings    `json:"photos"`
 	Stats      CollectionStats   `json:"stats"`
 	Volumes    []Volume          `json:"volumes"`
+	TooLarge   *[]TooLargeItem   `json:"too_large"` // null where nobody makes a plan
+}
+
+// TooLargeItem is an item that does not fit on an empty tape, in JSON.
+type TooLargeItem struct {
+	Path      string `json:"path"`
+	SizeBytes int64  `json:"size_bytes"` // on a tape
+	RoomBytes int64  `json:"room_bytes"`
 }
 
 // Folder is a folder of a collection in JSON.
@@ -165,11 +173,16 @@ func (a *API) listCollections(r *http.Request) (*response, error) {
 }
 
 func (a *API) getCollection(r *http.Request) (*response, error) {
-	c, err := a.app.Collection(r.Context(), r.PathValue("id"))
+	c, err := a.app.PlannedCollection(r.Context(), r.PathValue("id"))
 	if err != nil {
 		return nil, err
 	}
-	return ok(toCollection(*c))
+	result := toCollection(c.Collection)
+	result.Volumes = each(c.Volumes, toPlannedVolume)
+	result.TooLarge = new(each(c.TooLarge, func(i collection.TooLargeItem) TooLargeItem {
+		return TooLargeItem{i.Path, i.Size, i.Room}
+	}))
+	return ok(result)
 }
 
 func (a *API) createCollection(r *http.Request) (*response, error) {
@@ -206,6 +219,7 @@ type PlanPreview struct {
 	Packs          *int64          `json:"packs"`
 	TapesNeeded    *int64          `json:"tapes_needed"`
 	TapeGeneration *string         `json:"tape_generation"`
+	TooLargeItems  *int64          `json:"too_large_items"`
 }
 
 // PreviewFolder says how much of a folder a PlanPreview is based on, in JSON.
@@ -221,7 +235,7 @@ func toPlanPreview(p app.CollectionPreview) PlanPreview {
 			return PreviewFolder{f.Path, f.Known, utc(f.ScannedAt)}
 		}),
 		Estimated: !p.Exact(), Files: p.Files, Bytes: p.Bytes, WaitingBytes: p.Waiting, Items: p.Items, MarkedItems: p.Marked,
-		LargestItem: p.LargestItem, PackedFiles: p.Packed, Packs: p.Packs, TapesNeeded: p.TapesNeeded,
+		LargestItem: p.LargestItem, PackedFiles: p.Packed, Packs: p.Packs, TapesNeeded: p.TapesNeeded, TooLargeItems: p.TooLarge,
 	}
 	if p.Generation != 0 {
 		result.TapeGeneration = new(p.Generation.String())

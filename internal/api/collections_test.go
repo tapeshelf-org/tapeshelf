@@ -19,7 +19,7 @@ import (
 const archiveDefaults = `{"item_depth":1,"pack_below_bytes":1048576,"pack_max_bytes":1073741824,` +
 	`"start_volume_at_bytes":50000000000,"keep_open_above_bytes":50000000000,"fill_gaps":true}`
 
-const noStats = `"stats":{"on_tape_bytes":0,"waiting_bytes":0,"items":0,"files":0,"volumes":0},"volumes":[]}`
+const noStats = `"stats":{"on_tape_bytes":0,"waiting_bytes":0,"items":0,"files":0,"volumes":0},"volumes":[],"too_large":null}`
 
 func TestCollections(t *testing.T) {
 	c := newClient(t, app.Versions{})
@@ -34,7 +34,8 @@ func TestCollections(t *testing.T) {
 		`,"snapshot":null,"photos":null,` + noStats
 	c.want(201, created, "POST", all,
 		fmt.Sprintf(`{"name":"Retro Games","kind":"archive","copies":2,"folders":[{"path":%q}],"archive":{"item_depth":2}}`, retro))
-	c.want(200, created, "GET", one, "")
+	planned := func(c string) string { return strings.Replace(c, `"too_large":null`, `"too_large":[]`, 1) }
+	c.want(200, planned(created), "GET", one, "")
 	c.want(200, `[`+created+`]`, "GET", all, "")
 
 	changed := strings.NewReplacer(`"version":1`, `"version":2`, `"name":"Retro Games","kind"`, `"name":"Old games","kind"`,
@@ -47,7 +48,7 @@ func TestCollections(t *testing.T) {
 
 	c.want(204, "", "POST", one+"/stop", "")
 	stopped := strings.NewReplacer(`"version":2`, `"version":3`, `"active"`, `"stopped"`).Replace(changed)
-	c.want(200, stopped, "GET", one, "")
+	c.want(200, planned(stopped), "GET", one, "")
 	c.want(200, strings.NewReplacer(`"version":3`, `"version":4`, `"copy_places":[]`, `"copy_places":["home"]`).Replace(stopped),
 		"PATCH", one, `{"version":3,"copy_places":["home"]}`)
 
@@ -160,7 +161,7 @@ func TestCollectionOnTape(t *testing.T) {
 	c.wantError(409, "kind_immutable", "PATCH", one, `{"version":1,"kind":"photos"}`)
 	c.wantError(409, "conflict", "DELETE", one, "")
 	rec := c.call("GET", one, "")
-	if want := `"stats":{"on_tape_bytes":7,"waiting_bytes":0,"items":0,"files":1,"volumes":1},"volumes":[{"collection":"games","number":1,"state":"open","used_bytes":0,"capacity_bytes":0,"copies":[{"number":1,"tape":"T001","place":"home","state":"written"}]}]}`; !strings.Contains(rec.Body.String(), want) {
+	if want := `"stats":{"on_tape_bytes":7,"waiting_bytes":0,"items":0,"files":1,"volumes":1},"volumes":[{"collection":"games","number":1,"state":"open","used_bytes":0,"capacity_bytes":0,"planned_bytes":0,"missing_bytes":0,"copies":[{"number":1,"tape":"T001","place":"home","state":"written"}]}],"too_large":[]}`; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("%s has not %s", rec.Body, want)
 	}
 }
@@ -206,7 +207,7 @@ func TestCollectionPreview(t *testing.T) {
 		retro := w.storage + "/games/retro"
 		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Retro","kind":"archive","folders":[{"path":%q}]}`, retro))
 		unknown := fmt.Sprintf(`{"folders":[{"path":%q,"known":"nothing","scanned_at":null}],"estimated":true,"files":null,"bytes":null,"waiting_bytes":null,`+
-			`"items":null,"marked_items":null,"largest_item_bytes":null,"packed_files":null,"packs":null,"tapes_needed":null,"tape_generation":"lto5"}`, retro)
+			`"items":null,"marked_items":null,"largest_item_bytes":null,"packed_files":null,"packs":null,"tapes_needed":null,"tape_generation":"lto5","too_large_items":null}`, retro)
 		w.want(200, unknown, "POST", url, `{"collection":"retro"}`)
 
 		cat, ctx := catalog.New(w.store), t.Context()
@@ -220,12 +221,39 @@ func TestCollectionPreview(t *testing.T) {
 		w.must(err)
 		w.must(cat.FinishScan(ctx, scan, catalogtest.Now, []int64{1}))
 		known := fmt.Sprintf(`{"folders":[{"path":%q,"known":"files","scanned_at":"2026-12-18T21:05:00Z"}],"estimated":false,"files":6,"bytes":1600000000605,"waiting_bytes":1600000000605,`+
-			`"items":4,"marked_items":1,"largest_item_bytes":1400000000100,"packed_files":4,"packs":3,"tapes_needed":2,"tape_generation":"lto5"}`, retro)
+			`"items":4,"marked_items":1,"largest_item_bytes":1400000000100,"packed_files":4,"packs":3,"tapes_needed":2,"tape_generation":"lto5","too_large_items":0}`, retro)
 		w.want(200, known, "POST", url, `{"collection":"retro"}`)
 		w.want(200, strings.NewReplacer(`"items":4`, `"items":5`, `1400000000100`, `1400000000000`, `"packed_files":4,"packs":3`, `"packed_files":0,"packs":0`).Replace(known),
 			"POST", url, fmt.Sprintf(`{"kind":"archive","folders":[{"path":%q}],"archive":{"item_depth":2,"pack_below_bytes":0}}`, retro))
 		if rec := w.call("GET", "/api/v1/collections/retro", ""); !strings.Contains(rec.Body.String(), `"item_depth":1`) || !strings.Contains(rec.Body.String(), `"version":1`) {
 			t.Errorf("after a preview, the collection is %s", rec.Body)
+		}
+
+		// What waits does not fit one tape. The test does not know which item is the oldest.
+		volume := func(number int, planned, missing int64) string {
+			return fmt.Sprintf(`{"collection":"retro","number":%d,"state":"planned","used_bytes":0,"capacity_bytes":1425000000000,"planned_bytes":%d,"missing_bytes":%d,`+
+				`"copies":[{"number":1,"tape":"","place":"","state":"planned"}]}`, number, planned, missing)
+		}
+		var volumes [2]struct {
+			Planned int64 `json:"planned_bytes"`
+		}
+		url1 := "/api/v1/collections/retro"
+		w.must(json.Unmarshal(w.call("GET", url1+"/volumes", "").Body.Bytes(), &volumes))
+		all := `[` + volume(1, volumes[0].Planned, 0) + `,` + volume(2, volumes[1].Planned, 0) + `]`
+		w.want(200, all, "GET", url1+"/volumes", "")
+		if a, b := volumes[0].Planned, volumes[1].Planned; a+b != 1600000000605 || max(a, b) < 1.4e12 {
+			t.Errorf("the volumes get %d and %d bytes", a, b)
+		}
+		if body := w.call("GET", url1, "").Body.String(); !strings.HasSuffix(body, `"volumes":0},"volumes":`+all+`,"too_large":[]}`) {
+			t.Errorf("the collection is %s", body)
+		}
+		if body := w.call("GET", "/api/v1/collections", "").Body.String(); !strings.HasSuffix(body, `"volumes":0},"volumes":[],"too_large":null}]`) {
+			t.Errorf("the list of collections has a plan: %s", body)
+		}
+		// With a higher threshold, only the first one begins.
+		w.call("PATCH", url1, `{"version":1,"archive":{"start_volume_at_bytes":1500000000000}}`)
+		if body := w.call("GET", url1+"/volumes", "").Body.String(); strings.Count(body, `"missing_bytes":0`) != 1 || !strings.Contains(body, volume(2, volumes[1].Planned, 1500000000000-volumes[1].Planned)) {
+			t.Errorf("with a higher threshold, the volumes are %s", body)
 		}
 
 		for _, wrong := range []string{`{}`, `{"kind":"archive"}`, `{"folders":[]}`, `{"kind":"snapshot","folders":[],"archive":{"item_depth":2}}`,
@@ -237,6 +265,21 @@ func TestCollectionPreview(t *testing.T) {
 		w.wantError(404, "not_found", "POST", url, `{"collection":"nobody"}`)
 		w.caller = withScope(access.Read)
 		w.want(200, known, "POST", url, `{"collection":"retro"}`)
+
+		// The folder grows, and is larger than a tape.
+		w.caller = withScope(access.Admin)
+		scan, err = cat.StartScan(ctx, catalogtest.Now)
+		w.must(err)
+		_, err = cat.RecordScan(ctx, catalog.Batch{Scan: scan, Collection: 1, Belongs: collection.Owns(1), Found: []catalog.Found{
+			{Path: "games/retro/ff7/cd2", Size: 100e9, ModTime: catalogtest.Now},
+		}})
+		w.must(err)
+		if body := w.call("GET", url1, "").Body.String(); !strings.Contains(body, fmt.Sprintf(`"too_large":[{"path":"%s/ff7","size_bytes":1500`, retro)) {
+			t.Errorf("the collection with an item that fits on no tape is %s", body)
+		}
+		if body := w.call("POST", url, `{"collection":"retro"}`).Body.String(); !strings.HasSuffix(body, `"tapes_needed":1,"tape_generation":"lto5","too_large_items":1}`) {
+			t.Errorf("the preview with an item that fits on no tape is %s", body)
+		}
 	})
 }
 

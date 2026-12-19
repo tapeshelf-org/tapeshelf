@@ -456,7 +456,9 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 	default:
 		result.State = VolumeOpen
 	}
-	if first == nil {
+	if first != nil {
+		result.Row, result.Generation = first.ID, tape.Generation(first.Generation)
+	} else {
 		first = last
 	}
 	result.Usage = tape.Usage{Capacity: first.CapacityBytes, Free: first.CapacityBytes - first.UsedBytes}

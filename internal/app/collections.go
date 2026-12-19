@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -23,6 +24,23 @@ func (a *App) Collection(ctx context.Context, id string) (*collection.Collection
 	return a.collections.Get(ctx, id)
 }
 
+// PlannedCollection returns one collection with the volumes that are going to be written.
+// It takes longer than Collection, because it goes through all items that wait.
+func (a *App) PlannedCollection(ctx context.Context, id string) (*collection.Planned, error) {
+	return a.collections.Plan(ctx, id, tapesFor(a.drives.List()), false)
+}
+
+// tapesFor says what the drives can write. For an open volume, one that is switched off
+// counts too, because a plan says what will happen, and jobs wait for their drives. One that
+// is new and has no role yet counts as in writesTo.
+func tapesFor(all []drives.Drive) collection.Tapes {
+	return collection.Tapes{New: writesTo(all), Append: func(tape tape.Generation) bool {
+		return slices.ContainsFunc(all, func(d drives.Drive) bool {
+			return d.Role != drives.RoleReadOnly && d.Role != drives.RoleNewVolumes && d.Generation.Writes(tape)
+		})
+	}}
+}
+
 // CreateCollection adds a collection. Its id is made from the name.
 func (a *App) CreateCollection(ctx context.Context, set collection.Changes, folders []collection.NewFolder) (*collection.Collection, error) {
 	return a.collections.Create(ctx, set, folders)
@@ -31,25 +49,17 @@ func (a *App) CreateCollection(ctx context.Context, set collection.Changes, fold
 // CollectionPreview is what certain settings would do.
 type CollectionPreview struct {
 	collection.Preview
-	// TapesNeeded is for one copy of what waits. It is nil without a drive that writes,
-	// and if the size is not known.
-	TapesNeeded *int64
-	Generation  tape.Generation // of those tapes; 0 without such a drive
+	Generation tape.Generation // of TapesNeeded; 0 without a drive that writes
 }
 
 // PreviewCollection says what settings that are not stored would do. It changes nothing.
 func (a *App) PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*CollectionPreview, error) {
+	request.Tapes = tapesFor(a.drives.List())
 	preview, err := a.collections.Preview(ctx, request)
 	if err != nil {
 		return nil, err
 	}
-	result := &CollectionPreview{Preview: *preview, Generation: writesTo(a.drives.List())}
-	if capacity, _ := result.Generation.Native(); capacity > 0 && preview.Waiting != nil {
-		// By size only. The planner of volumes (tapeshelf-kys.7) replaces it: it knows
-		// the volume that is open, and that an item stays on one tape.
-		result.TapesNeeded = new((*preview.Waiting + capacity - 1) / capacity)
-	}
-	return result, nil
+	return &CollectionPreview{Preview: *preview, Generation: request.Tapes.New}, nil
 }
 
 // writesTo returns the newest generation of tape that a drive writes, or 0. A drive that is

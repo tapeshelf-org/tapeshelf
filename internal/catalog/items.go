@@ -1,6 +1,11 @@
 package catalog
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+import (
+	"cmp"
+	"slices"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
 
 // This file is what the package collection needs to put the files into their items, and
 // to say what other settings would do. It decides which item a file belongs to.
@@ -115,6 +120,83 @@ func (t Tx) ItemsChanged(collection int64) error { return t.q.SetItemsBehind(t.c
 func (t Tx) ItemsCurrent(collection, behind int64) (bool, error) {
 	n, err := t.q.SetItemsCurrent(t.ctx, gen.SetItemsCurrentParams{ID: collection, ItemsBehind: behind})
 	return n == 1, err
+}
+
+// ItemToPlan is what waits of an item, as far as the planner of volumes needs it.
+type ItemToPlan struct {
+	ID     int64
+	Folder int64 // the item, or the folder in which a Single one lies
+	Files  int64 // that wait
+	Bytes  int64
+	Single bool // the item is a file
+	OnTape bool // something of it was written
+}
+
+// ItemsToPlan returns the items of a collection with files that wait for a tape, by their
+// number, from the first one after a number. The oldest item has the smallest number.
+func (t Tx) ItemsToPlan(collection, after int64, limit int) ([]ItemToPlan, error) {
+	rows, err := t.q.ListItemsToPlan(t.ctx, gen.ListItemsToPlanParams{Collection: collection, After: after, Count: int64(limit)})
+	items := make([]ItemToPlan, len(rows))
+	for i, r := range rows {
+		items[i] = ItemToPlan{r.ID, r.DirID, r.WaitingFiles, r.WaitingBytes, r.Single != 0, r.OnTape != 0}
+	}
+	return items, err
+}
+
+// TapesOfFolders returns for each folder the tapes, by their numbers in the catalog, that
+// have something of what is in it.
+func (t Tx) TapesOfFolders(folders []int64) (map[int64][]int64, error) {
+	tapes := map[int64][]int64{}
+	for part := range slices.Chunk(folders, atOnce) {
+		rows, err := t.q.ListTapesOfDirs(t.ctx, part)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			tapes[r.DirID] = append(tapes[r.DirID], r.TapeID)
+		}
+	}
+	return tapes, nil
+}
+
+// Part is the beginning of a file that readable tapes have.
+type Part struct {
+	Bytes int64
+	Tape  int64 // that has the end of it
+}
+
+// Begun returns how far readable tapes have the files that are items by themselves, as they
+// are now. One of which no tape has the beginning is missing.
+func (t Tx) Begun(items []int64) (map[int64]Part, error) {
+	begun := map[int64]Part{}
+	for some := range slices.Chunk(items, atOnce) {
+		rows, err := t.q.ListPartsOfItems(t.ctx, some)
+		if err != nil {
+			return nil, err
+		}
+		slices.SortFunc(rows, func(a, b gen.ListPartsOfItemsRow) int {
+			return cmp.Or(cmp.Compare(a.PartOffset, b.PartOffset), cmp.Compare(a.TapeID, b.TapeID))
+		})
+		for _, r := range rows {
+			if so := begun[r.ID]; r.PartOffset <= so.Bytes && r.PartOffset+r.Size > so.Bytes {
+				begun[r.ID] = Part{r.PartOffset + r.Size, r.TapeID}
+			}
+		}
+	}
+	return begun, nil
+}
+
+// ItemPath returns the path of an item.
+func (t Tx) ItemPath(id int64) (string, error) {
+	row, err := t.q.GetItem(t.ctx, id)
+	if err != nil {
+		return "", err
+	}
+	items, err := toItems(t.ctx, t.q, []gen.Item{row})
+	if err != nil {
+		return "", err
+	}
+	return items[0].Path, nil
 }
 
 // PreviewFile is a file as far as a preview of other settings needs it.

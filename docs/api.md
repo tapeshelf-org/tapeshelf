@@ -89,7 +89,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `queue.changed` | the IDs of all unfinished jobs, in the order of `GET /jobs` |
 | `drive.updated` | `Drive` (tape in or out, TapeAlert, new drive found) |
 | `tape.updated` | `Tape` |
-| `collection.updated` | `Collection` |
+| `collection.updated` | `Collection`, as in `GET /collections` |
 | `scan.progress`, `scan.done` | `ScanStatus` |
 | `problem.opened`, `problem.resolved` | `Problem` |
 | `trip.updated` | `Trip` (somebody has changed or packed it, or a tape on it has arrived; not for a proposal, which changes with its tapes) |
@@ -134,6 +134,7 @@ type Collection struct {
     Photos   *PhotoSettings    // photos only
     Stats    CollectionStats   // on_tape_bytes, waiting_bytes, items, files, volumes
     Volumes  []Volume
+    TooLarge *[]TooLargeItem   // {path, size_bytes, room_bytes}; only in GET /collections/{id}
 }
 type ArchiveSettings struct {
     ItemDepth          int   // 1..3; .tapeshelf-item markers always win
@@ -159,6 +160,7 @@ type Volume struct {
     Collection string; Number int
     State      string // "planned" | "open" | "closed" | "replaced"
     UsedBytes, CapacityBytes int64
+    PlannedBytes, MissingBytes *int64 // see "Volumes"; null where nobody makes a plan
     Copies     []Copy
 }
 type Copy struct { Number int; Tape string; Place string; State string } // planned|queued|written|lost
@@ -409,8 +411,9 @@ What `docs/product.md`, "Collections", does not say:
 - **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in `docs/product.md`. `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files.
 - **`copy_places`** has the places of copy 2 and copy 3, in this order, whatever `copies` says. `""` is a copy without a place, and what is left out at the end has none. An unknown place is `bad_request`. `next_at` is not there yet and is `null`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
 
-- **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes` and `tapes_needed`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` goes by size and is always an estimate.
-- **Volumes** are those that a job has begun or is going to write, also in `GET /collections`. `stats.volumes` counts only those that have a tape. `used_bytes` and `capacity_bytes` are those of the first copy that counts. A copy is `queued` as soon as a job has a number for its tape, also while the tape that it replaces is lost; `GET /tapes/{id}` still says so. The tape of a `lost` copy is lost, damaged or destroyed.
+- **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes` and `tapes_needed`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` follows the rules of "Filling tapes" in `docs/product.md` for everything that waits, whether enough waits or not, and counts only new tapes. With `estimated` it goes by size. `too_large_items` are the items that fit on no tape.
+- **Volumes** are those that a job has begun or is going to write. `GET /collections/{id}` and `GET /collections/{id}/volumes` also have those that are only planned for what waits, without a job. Their state is `planned`, `capacity_bytes` is that of a tape that the drives write, and the copies are `planned`. `planned_bytes` is what a volume gets, also an open one, and `missing_bytes` is how much more has to wait before that happens by itself: "needs 37 GB more". `too_large` lists the first 100 items that fit on no tape. `GET /collections`, the answers to a change and the event `collection.updated` make no plan, because it goes through all items that wait: there `planned_bytes`, `missing_bytes` and `too_large` are `null`. A plan is made for each answer and stored nowhere. Nothing is planned without a drive that writes, for a collection that is stopped or for later, and for snapshots.
+- `stats.volumes` counts only those that have a tape. `used_bytes` and `capacity_bytes` are those of the first copy that counts. A copy is `queued` as soon as a job has a number for its tape, also while the tape that it replaces is lost; `GET /tapes/{id}` still says so. The tape of a `lost` copy is lost, damaged or destroyed.
 
 ### Scans
 
@@ -636,10 +639,13 @@ A request with a token is always let in, so a script can change everything. If n
   "stats": {"on_tape_bytes": 1470000000000, "waiting_bytes": 630000000000, "items": 2046, "files": 412906, "volumes": 1},
   "volumes": [
     {"collection": "retro-games", "number": 1, "state": "closed", "used_bytes": 1470000000000,
+     "planned_bytes": 0, "missing_bytes": 0,
      "copies": [{"number": 1, "tape": "T007", "place": "home", "state": "written"}]},
     {"collection": "retro-games", "number": 2, "state": "planned", "used_bytes": 0,
+     "planned_bytes": 630000000000, "missing_bytes": 0,
      "copies": [{"number": 1, "tape": "T011", "place": "home", "state": "queued"}]}
-  ]
+  ],
+  "too_large": []
 }
 ```
 
