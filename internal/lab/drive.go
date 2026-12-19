@@ -1,0 +1,271 @@
+package lab
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+)
+
+// drive is a tape drive with all the device files that lead to it. The names come
+// from the kernel, so a user cannot point one of them at a disk.
+type drive struct {
+	SG  string `json:"sg"`            // /dev/sg1
+	NST string `json:"nst,omitempty"` // /dev/nst0
+	BSG string `json:"bsg,omitempty"` // /dev/bsg/1:0:0:0
+	// BSGNumber is the major and minor number of BSG, for device_cgroup_rules.
+	BSGNumber string `json:"bsg_number,omitempty"`
+	// Timeout is how long Linux waits for a command of the st driver.
+	Timeout string `json:"timeout_seconds,omitempty"`
+}
+
+// findDrives lists the devices that the kernel calls tape drives (SCSI type 1).
+// Disks have type 0, and tape libraries type 8.
+func (l *lab) findDrives() ([]drive, error) {
+	types, err := filepath.Glob(filepath.Join(l.sys, "class/scsi_generic/sg*/device/type"))
+	if err != nil {
+		return nil, err
+	}
+	var found []drive
+	for _, file := range types {
+		if content, err := os.ReadFile(file); err != nil || strings.TrimSpace(string(content)) != "1" {
+			continue
+		}
+		device := filepath.Dir(file)
+		d := drive{SG: filepath.Join(l.dev, filepath.Base(filepath.Dir(device)))}
+		// nst0 has siblings such as nst0a, which only differ in the density.
+		if nodes, _ := filepath.Glob(filepath.Join(device, "scsi_tape/nst*[0-9]")); len(nodes) > 0 {
+			d.NST = filepath.Join(l.dev, filepath.Base(nodes[0]))
+		}
+		if nodes, _ := filepath.Glob(filepath.Join(device, "bsg/*")); len(nodes) > 0 {
+			d.BSG = filepath.Join(l.dev, "bsg", filepath.Base(nodes[0]))
+			number, _ := os.ReadFile(filepath.Join(nodes[0], "dev"))
+			d.BSGNumber = strings.TrimSpace(string(number))
+		}
+		timeout, _ := os.ReadFile(filepath.Join(device, "timeout"))
+		d.Timeout = strings.TrimSpace(string(timeout))
+		found = append(found, d)
+	}
+	return found, nil
+}
+
+// pickDrive returns the drive with this /dev/sg* name, or the only one.
+func (l *lab) pickDrive(name string) (drive, error) {
+	all, err := l.findDrives()
+	if err != nil {
+		return drive{}, err
+	}
+	if name == "" {
+		switch len(all) {
+		case 1:
+			return all[0], nil
+		case 0:
+			return drive{}, errors.New("no tape drive found. Switch the drive on, and load the kernel module on the NAS with `modprobe sg`. To try the command without a drive, use --dir")
+		}
+		return drive{}, fmt.Errorf("there are %d tape drives; choose one with --drive, such as --drive %s", len(all), all[0].SG)
+	}
+	for _, d := range all {
+		if d.SG == name {
+			return d, nil
+		}
+	}
+	return drive{}, fmt.Errorf("%s is not a tape drive; `tapeshelf lab probe` lists them", name)
+}
+
+// tapeIdentity says which tape is in the drive and what is on it. Serial and the
+// names are private: they go to the terminal and not into a report.
+type tapeIdentity struct {
+	Drive     scsi.Identity
+	Medium    scsi.Medium
+	Cartridge scsi.Cartridge
+	// Beginning is what the first block on the tape looks like.
+	Beginning string
+}
+
+// readyWithin is how long a drive may take to load a tape, also after it was
+// switched on with a tape inside.
+const readyWithin = 10 * time.Minute
+
+// waitReady waits until the tape can be used. The first commands after an insert
+// or a restart only report that.
+func waitReady(ctx context.Context, d *scsi.Device, say func(string, ...any)) error {
+	said := false
+	for start := time.Now(); ; {
+		err := d.TestUnitReady()
+		switch {
+		case err == nil:
+			return nil
+		case errors.Is(err, scsi.ErrNoMedium):
+			return errors.New("there is no tape in the drive. Insert one and run the command again")
+		case errors.Is(err, scsi.ErrCleaningCartridge):
+			return errors.New("the cartridge in the drive is a cleaning cartridge. Insert a data tape")
+		case errors.Is(err, scsi.ErrUnitAttention): // news, such as a new tape; the next answer counts
+		case !errors.Is(err, scsi.ErrBecomingReady) && !errors.Is(err, scsi.ErrBusy) && !errors.Is(err, scsi.ErrNotLoaded):
+			return fmt.Errorf("the drive is not ready: %w", err)
+		case time.Since(start) > readyWithin:
+			return fmt.Errorf("the tape is still not ready after %s: %w", readyWithin, err)
+		}
+		if !said && !errors.Is(err, scsi.ErrUnitAttention) {
+			say("Waiting for the drive to load the tape.")
+			said = true
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// identifyTape reads who the tape in the drive is and what is on it, without
+// changing it. It leaves the device closed, because LTFS needs it.
+func (l *lab) identifyTape(ctx context.Context, d drive, say func(string, ...any)) (id tapeIdentity, err error) {
+	dev, err := l.openSCSI(d.SG)
+	if err != nil {
+		return id, err
+	}
+	defer func() { err = errors.Join(err, dev.Close()) }()
+	if id.Drive, err = dev.Inquiry(); err != nil {
+		return id, err
+	}
+	if !id.Drive.Tape {
+		return id, fmt.Errorf("%s says that it is not a tape drive", d.SG)
+	}
+	if err := waitReady(ctx, dev, say); err != nil {
+		return id, err
+	}
+	if id.Medium, err = dev.Medium(); err != nil {
+		return id, err
+	}
+	if id.Cartridge, err = dev.Cartridge(0); err != nil {
+		return id, err
+	}
+	id.Beginning = l.readBeginning(d)
+	return id, nil
+}
+
+// readBeginning looks at the first block of the tape. The cartridge memory knows
+// LTFS tapes, but a tape written by tar looks like a new one there.
+func (l *lab) readBeginning(d drive) string {
+	if d.NST == "" {
+		return "not read, because the kernel has no /dev/nst* for the drive (module st)"
+	}
+	node, err := l.openTape(d.NST, false)
+	if err != nil {
+		return fmt.Sprintf("not read: %v", err)
+	}
+	defer node.close()
+	if err := node.rewind(); err != nil {
+		return fmt.Sprintf("not read: %v", err)
+	}
+	b, err := node.read(1 << 20)
+	if rewindErr := node.rewind(); err == nil && rewindErr != nil {
+		return fmt.Sprintf("not read: %v", rewindErr)
+	}
+	return describeBeginning(b, err)
+}
+
+// describeBeginning says what the first block of a tape is, without its content.
+func describeBeginning(b []byte, err error) string {
+	switch {
+	case errors.Is(err, syscall.EIO), errors.Is(err, syscall.ENOSPC), errors.Is(err, errNothingThere):
+		// The st driver reports a blank tape as an input/output error.
+		return "nothing can be read there, as on a blank tape"
+	case errors.Is(err, syscall.ENOMEM), errors.Is(err, syscall.EOVERFLOW):
+		return "data in blocks of more than 1 MiB"
+	case err != nil:
+		return fmt.Sprintf("not read: %v", err)
+	case len(b) == 0:
+		return "a file mark, so there may be data after it"
+	case bytes.HasPrefix(b, []byte("VOL1")) && bytes.Contains(b[:min(len(b), 80)], []byte("LTFS")):
+		return "the label of an LTFS volume"
+	case bytes.HasPrefix(b, []byte("VOL1")):
+		return "the label of a backup program"
+	case len(b) >= 262 && bytes.Equal(b[257:262], []byte("ustar")):
+		return "a tar archive"
+	}
+	return fmt.Sprintf("data of an unknown kind, in a block of %d bytes", len(b))
+}
+
+// describe tells a person what is on the tape.
+func (id tapeIdentity) describe() string {
+	c := id.Cartridge
+	var b strings.Builder
+	line := func(name, value string) {
+		if value != "" {
+			fmt.Fprintf(&b, "  %-22s %s\n", name, value)
+		}
+	}
+	line("cartridge serial", c.Serial)
+	line("type", strings.TrimSpace(fmt.Sprintf("%s %s", c.Generation, c.Kind)))
+	line("name of the volume", c.VolumeName)
+	line("bar code", c.Barcode)
+	line("written by", c.Application)
+	line("beginning of the tape", id.Beginning)
+	if c.CapacityMiB.Known && c.RemainingMiB.Known {
+		line("free", fmt.Sprintf("%s of %s in the first partition", formatSize(int64(c.RemainingMiB.N)<<20/1e8*1e8), formatSize(int64(c.CapacityMiB.N)<<20/1e8*1e8)))
+	}
+	if c.WrittenMiB.Known {
+		line("written in its life", formatSize(int64(c.WrittenMiB.N)<<20/1e8*1e8))
+	}
+	if c.LoadCount.Known {
+		line("loaded", fmt.Sprintf("%d times", c.LoadCount.N))
+	}
+	if id.Medium.WriteProtected {
+		line("write protection", "on")
+	}
+	return b.String()
+}
+
+// noPartitions has the generations that LTFS cannot format, because it needs
+// partitions.
+var noPartitions = map[scsi.Generation]bool{scsi.LTO1: true, scsi.LTO2: true, scsi.LTO3: true, scsi.LTO4: true}
+
+// usable reports why a command must not write to this tape at all, or nil.
+func (id tapeIdentity) usable() error {
+	switch c := id.Cartridge; {
+	case c.Kind != scsi.KindData:
+		return fmt.Errorf("this is not a data tape (%q)", c.Kind)
+	case id.Medium.WriteProtected:
+		return errors.New("the tape is write-protected. If it may be erased, move the red tab on the cartridge")
+	case noPartitions[c.Generation]:
+		return fmt.Errorf("LTFS needs LTO-5 or newer, and this tape is %s", c.Generation)
+	case c.Serial == "":
+		return errors.New("the cartridge memory has no serial number, so the tape cannot be named. Use another tape")
+	}
+	return nil
+}
+
+// allowErase is the only way to the formatting of a tape. serial is what the user
+// gave with --erase.
+func allowErase(id tapeIdentity, serial string) error {
+	if err := id.usable(); err != nil {
+		return err
+	}
+	switch serial {
+	case id.Cartridge.Serial:
+		return nil
+	case "":
+		return fmt.Errorf("this command erases the tape. Nothing was changed. If everything on the tape shown above may go, run the command again with --erase %s", id.Cartridge.Serial)
+	}
+	return fmt.Errorf("the tape in the drive has the serial number %s, not %s. Nothing was changed", id.Cartridge.Serial, serial)
+}
+
+// allowAppend lets a command write to a tape without erasing it, if a lab command
+// has formatted it.
+func allowAppend(id tapeIdentity) error {
+	if err := id.usable(); err != nil {
+		return err
+	}
+	if id.Cartridge.VolumeName != volumeName {
+		return fmt.Errorf("--append is only for a tape that a lab command has formatted, and the name of this one is not %q. Nothing was changed", volumeName)
+	}
+	return nil
+}

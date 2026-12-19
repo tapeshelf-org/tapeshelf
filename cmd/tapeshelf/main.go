@@ -21,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/lab"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -37,6 +38,9 @@ func main() {
 
 // command runs the server or the subcommand that args name.
 func command(args, environ []string, out, logOutput io.Writer) error {
+	if len(args) > 0 && args[0] == "lab" {
+		return lab.Run(args[1:], environ, buildVersion(), out)
+	}
 	switch strings.Join(args, " ") {
 	case "":
 		return run(environ, logOutput)
@@ -45,7 +49,7 @@ func command(args, environ []string, out, logOutput io.Writer) error {
 	case "healthcheck":
 		return healthcheck(environ)
 	default:
-		return fmt.Errorf("unknown arguments %q\nusage: tapeshelf [version | healthcheck]; without arguments, it runs the server", args)
+		return fmt.Errorf("unknown arguments %q\nusage: tapeshelf [version | healthcheck | lab]; without arguments, it runs the server", args)
 	}
 }
 

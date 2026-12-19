@@ -1,0 +1,169 @@
+package lab
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+)
+
+var writingCommands = [][]string{
+	{"roundtrip"}, {"throughput"}, {"throughput", "--raw"}, {"powercut", "write"}, {"sgio"},
+}
+
+// untouched fails if anything on the tape changed.
+func (f *fakeLab) untouched(what string) {
+	f.t.Helper()
+	if len(f.blocks) != 1 || string(f.blocks[0]) != "old data" || f.drive.written != nil || f.drive.memory[scsi.AttrUserLabel].Value[0] != oldName[0] {
+		f.t.Errorf("%s changed the tape", what)
+	}
+}
+
+func TestNothingIsErasedWithoutTheSerialNumber(t *testing.T) {
+	f := newFakeLab(t)
+	f.connect()
+	f.blocks = [][]byte{[]byte("old data")}
+	for _, command := range writingCommands {
+		name := strings.Join(command, " ")
+		for _, tt := range []struct {
+			option []string
+			want   string
+		}{
+			{nil, "--erase " + cartridgeSerial},
+			{[]string{"--erase", "HA9999TEST"}, "not HA9999TEST"},
+			{[]string{"--erase", driveSerial}, "Nothing was changed"},
+			{[]string{"--append"}, "--append"},
+			{[]string{"--append", "--erase", cartridgeSerial}, "--append"},
+		} {
+			f.out.Reset()
+			dir, err := f.do(append(slices.Clone(command), tt.option...)...)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("%s %q = %v, want an error with %q", name, tt.option, err, tt.want)
+			}
+			f.untouched(name)
+			if dir == "" {
+				continue // refused before it looked at the tape
+			}
+			noSecrets(t, dir)
+			for _, want := range []string{cartridgeSerial, oldName, "data of an unknown kind"} {
+				if !strings.Contains(f.out.String(), want) {
+					t.Errorf("%s does not show %q:\n%s", name, want, f.out)
+				}
+			}
+		}
+	}
+}
+
+func TestOnlyTapeDrives(t *testing.T) {
+	f := newFakeLab(t)
+	for _, command := range append(writingCommands, []string{"probe"}) {
+		if _, err := f.do(command...); err == nil || !strings.Contains(err.Error(), "no tape drive found") {
+			t.Errorf("%q without a drive = %v", command, err)
+		}
+	}
+	f.connect()
+	for _, command := range append(writingCommands, []string{"probe"}) {
+		for _, device := range []string{"/dev/sg0", "/dev/sda", "/dev/nst0", "sg1"} {
+			if _, err := f.do(append(slices.Clone(command), "--drive", device)...); err == nil || !strings.Contains(err.Error(), "is not a tape drive") {
+				t.Errorf("%q --drive %s = %v", command, device, err)
+			}
+		}
+	}
+	if f.opened != nil {
+		t.Errorf("the commands opened %q", f.opened)
+	}
+}
+
+func TestUsableTapes(t *testing.T) {
+	good := tapeIdentity{Cartridge: scsi.Cartridge{Kind: scsi.KindData, Generation: scsi.LTO5, Serial: "A1234567", VolumeName: volumeName}}
+	if err := errors.Join(allowErase(good, "A1234567"), allowAppend(good)); err != nil {
+		t.Errorf("a good tape: %v", err)
+	}
+	for name, change := range map[string]func(*tapeIdentity){
+		"write-protected": func(id *tapeIdentity) { id.Medium.WriteProtected = true },
+		"WORM":            func(id *tapeIdentity) { id.Cartridge.Kind = scsi.KindWORM },
+		"cleaning":        func(id *tapeIdentity) { id.Cartridge.Kind = scsi.KindCleaning },
+		"LTO-4":           func(id *tapeIdentity) { id.Cartridge.Generation = scsi.LTO4 },
+		"no serial":       func(id *tapeIdentity) { id.Cartridge.Serial = "" },
+	} {
+		id := good
+		change(&id)
+		if allowErase(id, id.Cartridge.Serial) == nil || allowAppend(id) == nil {
+			t.Errorf("%s: the tape may be written", name)
+		}
+	}
+	other := good
+	other.Cartridge.VolumeName = "Photos Vol. 1"
+	if allowAppend(other) == nil {
+		t.Error("--append is allowed on the tape of somebody else")
+	}
+}
+
+func TestOwnDir(t *testing.T) {
+	root := t.TempDir()
+	full, file, link := filepath.Join(root, "full"), filepath.Join(root, "file"), filepath.Join(root, "link")
+	if err := errors.Join(os.Mkdir(full, 0o755), os.WriteFile(filepath.Join(full, "thesis.txt"), []byte("x"), 0o644),
+		os.WriteFile(file, nil, 0o644), os.Mkdir(filepath.Join(root, "empty"), 0o755), os.Symlink(filepath.Join(root, "empty"), link)); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{full, file, link, "/dev/null", filepath.Join(root, "missing/dir")} {
+		if err := ownDir(path); err == nil {
+			t.Errorf("ownDir(%s) = nil", path)
+		}
+	}
+	if entries, err := os.ReadDir(full); err != nil || len(entries) != 1 {
+		t.Errorf("the refused directory has %v, %v", entries, err)
+	}
+	for _, path := range []string{filepath.Join(root, "empty"), filepath.Join(root, "new"), filepath.Join(root, "new")} {
+		if err := ownDir(path); err != nil {
+			t.Errorf("ownDir(%s) = %v", path, err)
+		}
+	}
+}
+
+func TestDescribeBeginning(t *testing.T) {
+	tar := make([]byte, 10240)
+	copy(tar[257:], "ustar")
+	for _, tt := range []struct {
+		block []byte
+		err   error
+		want  string
+	}{
+		{[]byte("VOL1LAB001L             LTFS"), nil, "LTFS volume"},
+		{[]byte("VOL1ARCH01"), nil, "backup program"},
+		{tar, nil, "tar archive"},
+		{[]byte("secret words"), nil, "unknown kind, in a block of 12 bytes"},
+		{nil, nil, "file mark"},
+		{nil, syscall.EIO, "blank"},
+		{nil, syscall.ENOMEM, "more than 1 MiB"},
+		{nil, syscall.EACCES, "not read"},
+	} {
+		if got := describeBeginning(tt.block, tt.err); !strings.Contains(got, tt.want) {
+			t.Errorf("describeBeginning(%.10q, %v) = %q, want %q in it", tt.block, tt.err, got, tt.want)
+		}
+	}
+}
+
+func TestRedactor(t *testing.T) {
+	var r redactor
+	r.add("", "A", "HU0000TEST", `Jan "1"`, "HU0000")
+	for in, want := range map[string]string{
+		"drive HU0000TEST ":     "drive XXXXXXXXXX ",
+		`"name": "Jan \"1\"",`:  `"name": "XXXXXXXXX",`,
+		"A harmless line":       "A harmless line",
+		"HU0000 and HU0000TEST": "XXXXXX and XXXXXXXXXX",
+	} {
+		if got := string(r.clean([]byte(in))); got != want {
+			t.Errorf("clean(%q) = %q, want %q", in, got, want)
+		}
+	}
+	r.add("target")
+	if got := string(r.cleanJSON([]byte("  \"target\": \"a target\",\n"))); got != "  \"target\": \"a XXXXXX\",\n" {
+		t.Errorf("cleanJSON changed a name: %q", got)
+	}
+}

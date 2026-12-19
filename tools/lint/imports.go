@@ -39,6 +39,7 @@ var groups = map[string]string{
 	"internal/web/ui":           "ui",
 	"internal/api":              "api",
 	"internal/app":              "app",
+	"internal/lab":              "lab",
 	"internal/catalog":          "domain",
 	"internal/collection":       "domain",
 	"internal/idempotency":      "domain",
@@ -66,6 +67,7 @@ var mayImport = map[string][]string{
 	"static":   {},
 	"api":      {"app", "domain", "config", "events", "shared"},
 	"app":      {"domain", "settings", "store", "config", "events", "shared"},
+	"lab":      {"domain", "config", "shared"},
 	"domain":   {"settings", "store", "gen", "config", "events", "shared"},
 	"settings": {"store", "gen", "config", "events", "shared"},
 	"store":    {"gen", "config", "events", "shared"},
@@ -186,6 +188,8 @@ func importProblem(from, to string, test bool) string {
 	switch {
 	case b == "gen":
 		why = "rows from store/gen stay in store, settings and the domains. Turn them into structs of the domain there, and pass those on."
+	case b == "lab":
+		why = "lab measures hardware and will be deleted. Write this for the application, and do not take it from there."
 	case b == "test":
 		why = "only tests may use it. Move what the application needs to a package under internal."
 	case b == "tools":

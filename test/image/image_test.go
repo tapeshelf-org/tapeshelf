@@ -223,6 +223,55 @@ func TestImage(t *testing.T) {
 		}
 	})
 
+	// The commands for the hardware runs, with the directory backend and the report
+	// on the volume for /data.
+	t.Run("lab", func(t *testing.T) {
+		i := installation{t, i.compose}
+		lab := func(args string) string { return i.shell("tapeshelf lab " + args + " --ltfs-dir /data/lab-tape 2>&1") }
+		for args, want := range map[string]string{
+			"roundtrip --total 20MB --file-size 10MB":                         "read back after a new mount and the same as written",
+			"throughput --rates 50 --buffers 8MB --case-size 50MB":            "LTFS compression: true, block size on the tape: 524288",
+			"sgio --phase 1s --interval 250ms --rate 5 --file-size 2MB":       "read back, 0 of them damaged",
+			"powercut write --during sync --file-size 5MB --for 2s --rate 20": "The tape was unmounted properly",
+		} {
+			if out := lab(args); !strings.Contains(out, want) {
+				t.Errorf("lab %s: no %q in\n%s", args, want, out)
+			}
+		}
+		if out := i.shell("tapeshelf lab probe --dir /data/lab-trial"); !strings.Contains(out, "There is no drive in this run") {
+			t.Errorf("lab probe:\n%s", out)
+		}
+		// The limit also holds for what LTFS makes of the files.
+		out := i.shell(`
+			if tapeshelf lab roundtrip --total 100MB --file-size 10MB --limit 30MB --ltfs-dir /data/lab-tape 2>&1; then exit 1; fi
+			test "$(du -sm /data/lab-tape | cut -f1)" -lt 40`)
+		if !strings.Contains(out, "may hold 30MB") {
+			t.Errorf("lab with a limit:\n%s", out)
+		}
+
+		// Both processes die in the middle of a file. The last command changes the
+		// volume change reference in the cartridge memory, as a drive does when it
+		// writes; LTFS would not look for a newer index otherwise.
+		i.shell(`
+			tapeshelf lab powercut write --ltfs-dir /data/lab-tape --sync 1s --file-size 20MB --rate 40 --report /data/lab/cut > /tmp/cut.log 2>&1 &
+			for n in $(seq 100); do
+				test "$(grep -c sync-end /data/lab/cut/powercut.jsonl 2> /dev/null)" = 2 && break
+				sleep 0.1
+			done
+			sleep 0.3
+			kill -9 $!
+			for p in /proc/[0-9]*; do
+				if [ "$(cat $p/comm 2> /dev/null)" = ltfs ]; then kill -9 ${p#/proc/}; fi
+			done
+			printf '\0\0\0\0\0\0\0\143' > /data/lab-tape/tape/attr_0_9`)
+		out = lab("powercut verify --log /data/lab/cut --read all")
+		for _, want := range []string{"At the end of the log: writing", "ltfsck before the repair: needs a repair", "repair (back to the last index): ok", " and 0 LOST", "of them 0 damaged"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("after the kill: no %q in\n%s", want, out)
+			}
+		}
+	})
+
 	t.Run("files of any owner", func(t *testing.T) {
 		installation{t, i.compose}.shell(`
 			cd /staging && touch f && chown 1000:1000 f

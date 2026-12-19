@@ -143,7 +143,7 @@ Packages are organised by domain, not by layer. These exist today:
 
 | Path | Contains |
 | --- | --- |
-| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, app, server, signals); the subcommands `version` and `healthcheck`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
+| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, app, server, signals); the subcommands `version`, `healthcheck` and `lab`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
 | `internal/app` | use cases: the only thing `web` and `api` call. `errors.go` says what the user may know about an error |
 | `internal/app/simulator` | the simulated drive and its tapes for `/dev/drive`: what a person does with the hardware, and the faults |
 | `internal/api` | `/api/v1`: `routes.go` with every endpoint, handlers by area, `openapi.yaml`; `api.go` has what all endpoints share |
@@ -161,6 +161,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
+| `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/tape/ltfs` | runs the LTFS programs: format, mount, sync, check, repair. Its package comment says what can change a tape |
 | `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
@@ -210,6 +211,7 @@ web, api  →  app  →  domains  →  settings  →  store
 - `web` and `api` call only `app`, and do not import each other.
 - `access`, `fault`, `paging` and `requestid` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
+- `lab` is outside too. It uses `tape` and its subpackages, and only `cmd/tapeshelf` imports it.
 - Only `store` touches SQL. Rows from `store/gen` stay in `store`, `settings` and the domains.
 - `cmd/tapeshelf` wires everything together, so it may import any package. Nothing imports it.
 - Tests may import everything to the right, to set up what they test, and the packages under `test/`. Only `store/gen` stays forbidden under `web`.

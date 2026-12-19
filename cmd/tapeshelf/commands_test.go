@@ -66,3 +66,23 @@ func TestLocalAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestLabCommand(t *testing.T) {
+	var out strings.Builder
+	data := t.TempDir()
+	t.Setenv("TMPDIR", t.TempDir())
+	environ := []string{"TAPESHELF_DATA_DIR=" + data}
+	if err := command([]string{"lab", "probe", "--dir", filepath.Join(t.TempDir(), "trial")}, environ, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	reports, err := filepath.Glob(filepath.Join(data, "lab/*-probe/report.json"))
+	if err != nil || len(reports) != 1 {
+		t.Errorf("reports = %q, %v", reports, err)
+	}
+	if strings.Contains(out.String(), "Stopping") {
+		t.Errorf("the command says that it was interrupted:\n%s", &out)
+	}
+	if err := command([]string{"lab", "fly"}, environ, &out, io.Discard); err == nil {
+		t.Error("lab fly = nil, want an error")
+	}
+}

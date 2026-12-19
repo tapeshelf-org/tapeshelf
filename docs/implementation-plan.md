@@ -119,6 +119,7 @@ internal/
   paging/                      # cursors and pages for long lists
   idempotency/                 # answers to requests with an Idempotency-Key
   requestid/                   # connects a response with the log
+  lab/                         # `tapeshelf lab`, the measurements for risks 1 to 4; deleted after them
   web/
     server.go  routes.go       # every route in one file
     routes/                    # typed URL builders
@@ -303,7 +304,7 @@ It is not confirmed that reference LTFS formats and mounts cleanly on mhvtl. The
 
 ## Risks and the first two weeks
 
-The first four risks need the real HP Ultrium 3000 and come first; only the first can change the architecture.
+The first four risks need the real HP Ultrium 3000 and come first; only the first can change the architecture. `docs/hardware-runs.md` describes these runs.
 
 1. **Write throughput through FUSE.** Measure MB/s and repositioning with a slow source and different buffer sizes. If LTFS can't keep the drive streaming, the fallback is writing straight to `/dev/nst` and giving up LTFS.
 2. **Resume after power loss.** What LTFS guarantees at a sync point, how to force a sync from outside, and how long `ltfsck` takes on a full tape.

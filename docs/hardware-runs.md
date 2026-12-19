@@ -1,0 +1,216 @@
+# Hardware runs
+
+Four runs with the real tape drive answer the questions on which the design depends (risks 1 to 4 in `docs/implementation-plan.md`). The commands are in `tapeshelf lab`. This page says what to prepare, what to type and what to send back. `tapeshelf lab <command> --help` says more about each command.
+
+The commands are a tool for these runs only. When the results are in, `internal/lab` and this page can be deleted.
+
+## What you need
+
+- **The NAS** with Docker, the drive switched on, and this repository. At least 4 GB of free memory; 6 GB if you want the `standard` matrix.
+- **One LTO-5 tape that may be erased**, for all runs. It can be new or used, but not write-protected. Have a second one ready in case the first is bad. No other tape is needed, so keep the tapes with data away from the drive.
+- **A folder with large files on a slow network share**, at least 170 GB, for the run with a real source. It is only read.
+- **Time.** About three hours with you nearby, and one night.
+
+| Run | Issue | Time | Tape | You must be there |
+| --- | --- | --- | --- | --- |
+| 0. Look at the drive | | 5 min | nothing is written | yes |
+| 1. LTFS in the container | ebk.5 | 10 to 15 min | erased, 4 GB | at the start |
+| 2. Throughput | ebk.6 | 40 min, 25 min with the share, 30 min raw | 310 GB more; erased by raw | at the start of each |
+| 3. Reading the drive while it writes | ebk.8 | 25 min | 90 GB more | yes, to press eject once |
+| 4. Power cut | ebk.7 | 3 × 20 min, then 3 h and a check of unknown length | erased, up to 1.5 TB | at each cut |
+
+The times are calculated for a drive that writes 140 MB/s. Nobody has measured them yet.
+
+Run 1 comes first: if it fails, the others cannot work. The power cut comes last, because it can leave the tape in a bad state.
+
+## What can go wrong
+
+- **A command erases a tape only if you type its serial number** after `--erase`. Without it, the command shows what is on the tape and stops. Read that before you copy the number.
+- The commands write to tape drives only. The kernel says which devices these are, and a disk is refused.
+- The commands cannot fill the disks of the NAS. With a tape, only the reports go to a disk: a command writes at most 200 MB of them, and it stops when the disk has less than 1 GB free. It then unmounts the tape in order and says why. Generated data is never stored on a disk first.
+- The reports and the log of the power cut go to `/data/lab`, which is in the folder for `/data` on the NAS.
+- Ctrl-C stops a command in order: it writes the index and unmounts the tape, which can take some minutes. Wait for it.
+- If a command is cut off, its report has everything that was measured until then. Send it too.
+
+## Prepare
+
+On the NAS, in the directory of the repository:
+
+```bash
+sudo modprobe -a sg st          # the drivers for tape drives
+ls /dev/sg* /dev/nst*           # both must show something
+make image                      # builds the container with LTFS
+```
+
+Set the folders in `compose.yml`, as for a normal installation. Only `/data` and one folder with files matter here.
+
+Start long commands inside `tmux` or `screen`, so that they go on when your connection ends.
+
+This shortens the commands below:
+
+```bash
+lab() { docker compose run --rm tapeshelf tapeshelf lab "$@"; }
+```
+
+## Run 0: look at the drive
+
+Insert the tape that may be erased.
+
+```bash
+lab probe
+```
+
+1. Compare what it shows with the tape in your hand, and note the **cartridge serial**. Below it is `HA1234567`.
+2. The end of the output has the content of a small file. Save it as `compose.lab.yml` next to `compose.yml`. Run 3 needs it.
+
+## Run 1: LTFS in the container
+
+```bash
+lab roundtrip --erase HA1234567
+```
+
+It must end with "read back after a new mount and the same as written". If it does not, stop here and send the report.
+
+## Run 2: throughput
+
+```bash
+lab throughput --append
+lab throughput --append --source /storage/photos
+```
+
+The first line uses a generated source with different speeds. The second one reads real files; replace `/storage/photos` by your folder on the share. If the share is not in `compose.yml`, add it for this command:
+
+```bash
+docker compose run --rm -v /mnt/nas/games:/source:ro tapeshelf \
+  tapeshelf lab throughput --append --source /source
+```
+
+For finer steps around the slowest speed that still works, choose your own, for example `lab throughput --append --rates 50,45,35 --buffers 2GB`. If you have 2 1/2 hours, `--matrix standard` also compares buffers, write sizes and small files. `--plan` shows the cases and their times without writing.
+
+Do the comparison without LTFS **after run 3**, because the tape is no LTFS tape afterwards:
+
+```bash
+lab throughput --raw --erase HA1234567
+```
+
+## Run 3: reading the drive while it writes
+
+This one needs the file from run 0, which gives the container two more rights:
+
+```bash
+docker compose -f compose.yml -f compose.lab.yml run --rm tapeshelf \
+  tapeshelf lab sgio --append --press-eject
+```
+
+After about 15 minutes it asks you to press the eject button. Press it once and briefly. Holding it can force the tape out.
+
+When it has finished, eject the tape, insert it again, and run `lab probe`. It shows whether the bar code `LAB003L5` is still in the cartridge memory.
+
+Delete `compose.lab.yml` afterwards. The application must work without these rights, or we have to decide about them.
+
+Now is the time for `lab throughput --raw` from run 2.
+
+## Run 4: power cut
+
+**Switching off the NAS is bad for everything else that runs on it.** Stop other programs first, or switch off only the drive: for the tape it is the same. Do at least one cut of the drive alone, and one with the NAS if you dare. The second one shows that the log survives.
+
+The same steps each time:
+
+1. Start the command for writing. Wait until it says "You can cut the power at any time", and then at least five more minutes.
+2. Switch the power off. Do not touch the tape.
+3. Switch it on again, the drive first. Wait until the drive has loaded the tape.
+4. If the command is still running, wait for it to end with an error. Press Ctrl-C if it takes more than 10 minutes.
+5. Run `lab powercut verify`. Let it finish, also if it takes long: that time is one of the results.
+
+| Cut | Command for writing | What it shows |
+| --- | --- | --- |
+| A | `lab powercut write --erase HA1234567` | the normal case |
+| B | `lab powercut write --append --during sync` | a cut while an index is written |
+| C | `lab powercut write --erase HA1234567 --until-free 50GB` | a nearly full tape: how long `ltfsck` takes |
+
+Cut C writes for about 3 hours and then asks for the cut. Start it in the evening, cut the power before you go to bed, and let `verify` run during the night.
+
+Every line of the log is on the disk of the NAS before the step that it describes begins. So after a cut the log can say more than the tape has, but never less. The order of the lines comes from their numbers, not from the clock, which may be wrong after a restart.
+
+## Send back
+
+All directories in `lab` below your folder for `/data`:
+
+```bash
+tar czf lab-reports.tar.gz -C /srv/tapeshelf/data lab
+```
+
+The reports contain no serial numbers, no bar codes and no names of tapes or source files: the commands replace them by `XXXX`. The terminal does show them, so do not send screenshots. To be sure, look for your serial number; this must print nothing:
+
+```bash
+grep -rl HA1234567 /srv/tapeshelf/data/lab
+```
+
+If you find anything private, delete that file and say which one it was. `rm -r /srv/tapeshelf/data/lab` removes everything when the results are in.
+
+## Questions and answers
+
+For the one who reads the reports. "Number" is a field of `report.json`; the CSV files have the details.
+
+### Run 1 (risk 4, ebk.5)
+
+| Question | Number |
+| --- | --- |
+| Does LTFS format, mount, write and read in the container? | `roundtrip`: `error` of each step, `all_files_the_same` |
+| With which rights, kernel, LTFS and firmware? | `environment`, `target.firmware` |
+| Does the drive need special treatment? | `ltfs.log`: warnings |
+| How long do a format, a mount and an unmount take? (for `stop_grace_period`) | `seconds` of each step |
+
+### Run 2 (risk 1, ebk.6)
+
+| Question | Number |
+| --- | --- |
+| How fast is the tape through LTFS? | `to_tape_mb_s` of the unlimited cases. It includes the final sync. `accepted_mb_s` does not, so it counts what is still in LTFS and in the 256 MB memory of the drive |
+| How slow may a source be? (the limit for staging) | the lowest `source_limit_mb_s` with `repositions.mean_per_100mb` near 0 after the buffer was empty |
+| Did the buffer run empty, and what was the speed then? | `buffer_empty_after_seconds`, `mb_s_after_buffer_was_empty`. If it never did, the case says nothing about a slow source |
+| Which buffer, and should the writer wait for a full one again? | cases with the same source and another `buffer_bytes`, or `refill` |
+| Which size of one write? | unlimited cases with another `write_bytes` |
+| What do small files cost? | cases with `file_bytes` below `case_bytes`. Each file waits for a full buffer, as the plan says; `priming_seconds` is the time that this takes |
+| Is LTFS or the processor the limit? | `ltfs_cores` near 1, `pipeline_cores`, and the same case with `path` `raw` |
+| Is the network share fast enough? | `source_alone`: mean, slowest second, longest pause; then the cases with `source` `directory` |
+| Does reading the counters disturb? | the case `quiet` of the `standard` matrix against case 1 |
+
+`repositions_from` says whether the repositions come from the drive (log page 34h) or only from pauses. Pauses show a drive that is fed too fast; a drive that is fed too slowly repositions without one. The case with 20 MB/s is the check: an LTO-5 drive must reposition there. If its counter stays at 0, do not trust the counter.
+
+The manual does not say whether the counter is about the last 100 MB or an average since the tape was loaded. `samples.csv` has every value: if it falls quickly when a fast case follows a slow one, it is about the last 100 MB.
+
+The generated data cannot be compressed. LTFS switches compression on (`ltfs_compression`), and `compression_ratio` in the counters must be about 1.
+
+### Run 3 (risk 3, ebk.8)
+
+| Question | Number |
+| --- | --- |
+| Which route works while LTFS has the drive? | `ok` of `attempts` for each `route` and `state`; `errors` |
+| Does a route disturb the writing? | `speed_compared_to_quiet_percent`, `longest_write_ms`, `ltfs_problems`, `files_damaged` |
+| Does reading TapeAlert clear the flags? | `tape_alert_clearing.verdict`, and the flags before and after. "Inconclusive" means that no flag was set |
+| When can the cartridge memory be written, and does it stay? | `write_attribute`, and `lab_barcode` of the `probe` afterwards |
+
+`scsi-phase-*` has the answers of the drive as files that `internal/tape/scsi` can use for its tests.
+
+### Run 4 (risk 2, ebk.7)
+
+| Question | Number |
+| --- | --- |
+| Is everything safe that was synced? | `synced_files_lost` and `files_damaged` must be 0 |
+| How much is lost? | `lost_bytes`, `seconds_since_last_sync` |
+| How long does a sync take? (for the interval) | `sync_seconds` |
+| Does the tape need a repair, and how long does it take? | `mount_before_repair`, `repair` |
+| How long does `ltfsck` take? | `seconds` of `first_check` and `second_check`, with cut C for a nearly full tape |
+| Did the cut hit an index? | `moment_of_the_cut` |
+
+## Try it without a drive
+
+Every command also works in a directory. `--ltfs-dir` uses the LTFS programs with a directory in place of the tape, and `--dir` uses no LTFS at all:
+
+```bash
+lab roundtrip --ltfs-dir /data/trial --total 100MB --file-size 50MB
+```
+
+The directory must be new, empty or from an earlier trial. It never gets larger than 2 GB (`--limit` changes that), and the command stops earlier if the disk has less than 5 GB free. Delete the directory afterwards.
+
+The numbers mean nothing then, but you see how a command behaves.
