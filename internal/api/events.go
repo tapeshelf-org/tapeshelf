@@ -100,6 +100,9 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 	case events.PlacesChanged:
 		places, err := a.app.Places(ctx)
 		return each(places, toPlace), err
+	case events.BlankTapesChanged:
+		n, err := a.app.BlankTapes(ctx)
+		return BlankTapes{n}, err
 	case events.LabelLayoutUpdated:
 		l, err := a.app.LabelLayout(ctx, label.Kind(e.Kind))
 		return LabelLayout(l), err

@@ -29,6 +29,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -108,6 +109,7 @@ func Run(ctx context.Context, o Options) error {
 	defer runUntilReturn(ctx, func(ctx context.Context) { collections.Run(ctx, log) })()
 	a.UseLibrary(tapes)
 	a.UseLabels(printing.New(st, bus, tapes, current))
+	a.UseSetup(setup.New(st, bus))
 	scanner := scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
 		Nightly: scanTime(current), Busy: a.JobWithFiles,

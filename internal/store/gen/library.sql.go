@@ -107,6 +107,17 @@ func (q *Queries) FreeReservedTapes(ctx context.Context, jobID *int64) error {
 	return err
 }
 
+const getBlankTapes = `-- name: GetBlankTapes :one
+SELECT count FROM blank_tapes
+`
+
+func (q *Queries) GetBlankTapes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getBlankTapes)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const giveUpBegunTapes = `-- name: GiveUpBegunTapes :exec
 UPDATE tapes SET job_id = NULL, volume_id = NULL, replaces = NULL WHERE job_id = ? AND begun_at IS NOT NULL
 `
@@ -342,6 +353,15 @@ func (q *Queries) ReserveTape(ctx context.Context, arg ReserveTapeParams) (Tape,
 	return i, err
 }
 
+const setBlankTapes = `-- name: SetBlankTapes :exec
+INSERT INTO blank_tapes (id, count) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET count = excluded.count
+`
+
+func (q *Queries) SetBlankTapes(ctx context.Context, count int64) error {
+	_, err := q.db.ExecContext(ctx, setBlankTapes, count)
+	return err
+}
+
 const setTape = `-- name: SetTape :exec
 UPDATE tapes SET copy = ?, replaces = ?, used_bytes = ?, capacity_bytes = ?, written_at = ?, checked_at = ?, full_at = ?,
     condition = ?, replaced_by = ?, place = ?, note = ?, version = ?
@@ -382,4 +402,17 @@ func (q *Queries) SetTape(ctx context.Context, arg SetTapeParams) error {
 		arg.ID,
 	)
 	return err
+}
+
+const takeBlankTape = `-- name: TakeBlankTape :execrows
+UPDATE blank_tapes SET count = count - 1 WHERE count > 0
+`
+
+// Nothing changes if nobody has counted them, or if there should be none.
+func (q *Queries) TakeBlankTape(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, takeBlankTape)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

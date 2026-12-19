@@ -285,6 +285,20 @@ func (q *Queries) AddTapeFile(ctx context.Context, arg AddTapeFileParams) (int64
 	return id, err
 }
 
+const addToFirstOrder = `-- name: AddToFirstOrder :exec
+INSERT INTO first_order (collection_id, turn) VALUES (?, ?)
+`
+
+type AddToFirstOrderParams struct {
+	CollectionID int64
+	Turn         int64
+}
+
+func (q *Queries) AddToFirstOrder(ctx context.Context, arg AddToFirstOrderParams) error {
+	_, err := q.db.ExecContext(ctx, addToFirstOrder, arg.CollectionID, arg.Turn)
+	return err
+}
+
 const contentIsRecorded = `-- name: ContentIsRecorded :one
 SELECT CAST(EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = ?1)
     OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = ?1) AS INTEGER) AS recorded
@@ -435,6 +449,15 @@ func (q *Queries) DeleteFilesWithoutTape(ctx context.Context, dirs []int64) ([]D
 		return nil, err
 	}
 	return items, nil
+}
+
+const deleteFirstOrder = `-- name: DeleteFirstOrder :exec
+DELETE FROM first_order
+`
+
+func (q *Queries) DeleteFirstOrder(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteFirstOrder)
+	return err
 }
 
 const deleteFolder = `-- name: DeleteFolder :exec
@@ -1904,6 +1927,33 @@ func (q *Queries) ListFilesWithContent(ctx context.Context, arg ListFilesWithCon
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFirstOrder = `-- name: ListFirstOrder :many
+SELECT collection_id FROM first_order ORDER BY turn
+`
+
+func (q *Queries) ListFirstOrder(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listFirstOrder)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var collection_id int64
+		if err := rows.Scan(&collection_id); err != nil {
+			return nil, err
+		}
+		items = append(items, collection_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

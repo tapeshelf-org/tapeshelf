@@ -62,6 +62,7 @@ var groups = map[string]string{
 	"internal/storage":          "domain",
 	"internal/tape":             "domain",
 	"internal/token":            "domain",
+	"internal/setup":            "domain",
 	"internal/settings":         "settings",
 	"internal/store":            "store",
 	"internal/store/gen":        "gen", // the rows that sqlc generates

@@ -40,6 +40,10 @@ var inCopies = map[string]string{
 	"trips":  "a tape on the way is neither here nor there", "trip_tapes": "a tape on the way is neither here nor there",
 	"copy_places": "they belong to the collections",
 
+	"first_order": "the user has chosen it",
+	"blank_tapes": "the user has counted them, and does not count them again only because the NAS has burned",
+	"setup_state": "a recovered instance must not ask again for what was done or closed",
+
 	"label_layouts":  "the sheets that the user has measured, and how far the one in the drawer is used",
 	"printed_labels": "without them, a recovered instance would want to print the labels of all tapes again",
 

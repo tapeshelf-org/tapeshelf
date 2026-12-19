@@ -19,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
@@ -40,6 +41,7 @@ type App struct {
 	library     *library.Library
 	labels      *printing.Printing
 	scanner     *scan.Scanner
+	setup       *setup.Setup
 }
 
 // New returns the application on top of st. The caller starts and stops the
@@ -54,6 +56,10 @@ func (a *App) UseNotifier(n *notify.Notifier) { a.notifier = n }
 // UseSettings sets what Settings and ChangeSettings use. Call it before anything
 // else.
 func (a *App) UseSettings(s *settings.Service) { a.settings = s }
+
+// UseSetup sets what FirstDay, HideChecklist and TestNotification use. Call it before
+// anything else.
+func (a *App) UseSetup(s *setup.Setup) { a.setup = s }
 
 // Versions are the versions of the installed programs.
 type Versions struct {

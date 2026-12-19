@@ -91,12 +91,13 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `tape.updated` | `Tape` |
 | `label_layout.updated` | `LabelLayout` (changed, or a print has used labels of the sheet) |
 | `places.changed` | `[]Place`, all places as in `GET /places` (one was added, changed or deleted; not when only its number of tapes is another one) |
+| `blank_tapes.changed` | `{count}`, as in `GET /inventory/blank-tapes` (somebody has counted them, or one was formatted) |
 | `collection.updated` | `Collection`, as in `GET /collections` |
 | `scan.progress`, `scan.done` | `ScanStatus` |
 | `problem.opened`, `problem.resolved` | `Problem` |
 | `trip.updated` | `Trip` (somebody has changed or packed it, or a tape on it has arrived; not for a proposal, which changes with its tapes) |
 | `catalog.backed_up` | `CatalogStatus` (a backup has ended, also one that failed) |
-| `setup.updated` | `SetupState` |
+| `setup.updated` | `SetupState` (also after a change of the plan) |
 
 Two more events are not about a resource. Their data are `{}`:
 
@@ -387,8 +388,16 @@ type PlanPreview struct {
     Files, Bytes, WaitingBytes, Items, MarkedItems, LargestItemBytes, PackedFiles, Packs, TapesNeeded *int64
     TapeGeneration *string // "lto5"
 }
-type Plan struct { Order []PlanRow; Later []string; TapesNeeded, BlankTapes int; TotalBytes int64; WriteSeconds int }
-type PlanRow struct { Collection string; SizeBytes int64; FirstTape, LastTape int }
+type Plan struct {
+    Order []PlanRow; Later []string; Suggested bool; Version string
+    TapesNeeded int; TapeGeneration *string // "lto5"; null without a drive that writes, and then nobody knows the numbers
+    BegunTapes, BlankTapes, TapesToBuy int  // TapesToBuy has one to spare
+    TotalBytes int64; WriteSeconds int      // writing and reading back, at the speed of the drive
+}
+type PlanRow struct {
+    Collection string; SizeBytes int64; FirstTape, LastTape int // counted from 1 in the plan; 0 for none
+    MissingBytes int64 // how much more has to wait before the first tape begins by itself
+}
 ```
 
 ## Endpoints
@@ -412,12 +421,20 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | DELETE `/setup/suggestions/{id}/accept` | remove that collection again | none | A | SetupSources · Undo |
 | GET, PUT `/storage/exclusions` | folders left out on purpose; PUT replaces the whole list | `{paths}` → `{paths}` | R / M | SetupSources, Collections · Leave out |
 | GET `/plan` | first-archive plan | → `Plan` | R | SetupPlan, FirstDay |
-| PUT `/plan` | order and "Later" | `{order: [ids], later: [ids]}` → `Plan` | M | SetupPlan · drag, ↑ ↓, Later; FirstDay · Change the order |
+| PUT `/plan` | order and "Later" | `{version, order: [ids], later: [ids]}` → `Plan` | M | SetupPlan · drag, ↑ ↓, Later; FirstDay · Change the order |
 | POST `/plan/reset` | back to the suggested order | → `Plan` | M | SetupPlan · Reset to our order |
 | POST `/setup/complete` | end setup | `{start_first_tape: bool}` → `{job?}` | A | SetupFirstTape · Start writing tape 1, Skip |
 | POST `/setup/checklist/hide` | hide the first-day card | none | M | FirstDay · Hide this |
 
-`PUT /plan` without `/api/v1` takes the form of the page. It has the field `item` for each collection, in the order in which they are shown, and `later` for each one that is ticked. An arrow also sends `move`, such as `up:ps5`. The order is the items that are not ticked, after the move. Every other collection of the plan is for later, because dragging sends only the list of the order.
+In `PUT /plan`, `order` and `later` together have every collection of the plan once; anything else is `bad_request`. A collection in `later` gets the state `later`, and one in `order` the state `active`. Three things are `conflict`, and then nothing has changed:
+
+- The `version` is not the current one; `details.version` has it. The version stands for the collections, what is for later, and the order that the user has chosen. A scan that only changes sizes does not change it. So of two tabs that change the plan at once, the second one is refused.
+- A collection for which a job has not ended goes to `later`; `details.job` has the number.
+- A collection that has a tape number, also one that a job was only promised, gets another place. The order of jobs is changed with `POST /jobs/{id}/move`.
+
+`first_tape` and `last_tape` are places in the plan, not tape numbers. The numbers on the tapes are given to jobs, and the plan never changes one that was given.
+
+`PUT /plan` without `/api/v1` takes the form of the page. It has `version`, the field `item` for each collection, in the order in which they are shown, and `later` for each one that is ticked. An arrow also sends `move`, such as `up:ps5`. The order is the items that are not ticked, after the move. Every other collection of the plan is for later, because dragging sends only the list of the order.
 
 `POST /storage/mounts/check` answers at once with the mounts as they are, and then measures how fast each one can be read, one after the other. There is no Job, because a job belongs to a drive. Every change sends `setup.updated`; without the event stream, ask for `GET /storage/mounts` again until no `speed.state` is `waiting` or `measuring`. A second request starts nothing twice. While a job other than a drive test runs, the answer is `409 conflict` with `details.job`.
 
@@ -545,7 +562,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | --- | --- | --- | --- | --- |
 | GET `/tapes`, GET `/tapes/{id}` | list, one | → `Tape` | R | TapesSimple |
 | PATCH `/tapes/{id}` | note, place | partial + `version` → `Tape` | M | TapesSimple, CopyTape · Change |
-| GET, PUT `/inventory/blank-tapes` | blank tapes on the shelf | `{count}` | M | TapesSimple · − +; Jobs · Change the count |
+| GET, PUT `/inventory/blank-tapes` | blank tapes on the shelf, as somebody has counted them; 0 before that | `{count}` → `{count}` | R / M | TapesSimple · − +; SetupPlan · Blank tapes you have; Jobs · Change the count |
 | POST `/tapes/{id}/check` | read-back check | → Job | Q | Check now |
 | POST `/tapes/{id}/copy` | one extra copy | `{place}` → Job | Q | Copy just this tape |
 | GET `/tapes/{id}/recovery-plan` | where each file still exists | → `RecoveryPlan` | R | TapeLost, Rebuild |

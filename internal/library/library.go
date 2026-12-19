@@ -1,7 +1,7 @@
 // Package library knows the tapes that tapeshelf has written: their numbers, the
 // volumes on them, which copy each one is, where it is, and what has happened to it.
-// It owns the tables tapes, volumes, printed_labels, places, copy_places, trips and
-// trip_tapes. What files are on a tape is in the catalog.
+// It owns the tables tapes, volumes, printed_labels, places, copy_places, trips,
+// trip_tapes and blank_tapes. What files are on a tape is in the catalog.
 //
 // # Numbers
 //
@@ -181,6 +181,9 @@ func (l *Library) Publish(t *Tx) {
 	}
 	if t.changedPlaces {
 		l.bus.Publish(events.PlacesChanged{})
+	}
+	if t.changedBlank {
+		l.bus.Publish(events.BlankTapesChanged{})
 	}
 }
 
@@ -366,7 +369,7 @@ type Tx struct {
 
 	changedTapes, changedCollections []string
 	changedTrips                     []int64
-	changedPlaces                    bool
+	changedPlaces, changedBlank      bool
 }
 
 func in(ctx context.Context, q *gen.Queries, current config.Settings) (*Tx, error) {

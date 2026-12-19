@@ -500,6 +500,15 @@ SELECT t.tape_id, t.files FROM collections
     CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
     CROSS JOIN dir_tapes t ON t.dir_id = d.id;
 
+-- name: ListFirstOrder :many
+SELECT collection_id FROM first_order ORDER BY turn;
+
+-- name: DeleteFirstOrder :exec
+DELETE FROM first_order;
+
+-- name: AddToFirstOrder :exec
+INSERT INTO first_order (collection_id, turn) VALUES (?, ?);
+
 -- name: ListAcceptedSuggestions :many
 SELECT * FROM accepted_suggestions ORDER BY collection_id;
 

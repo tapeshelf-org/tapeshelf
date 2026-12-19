@@ -53,7 +53,8 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.AddFor(jobID, access.Read, h.part(func(d data) templ.Component { return Job(newJob(d)) }),
 		events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.CollectionUpdated{})
 	live.AddFor(planID, access.Read, h.part(func(d data) templ.Component { return Plan(newPlan(d, h.now())) }),
-		events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{}, events.DriveUpdated{})
+		events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{}, events.DriveUpdated{},
+		events.BlankTapesChanged{})
 	return h
 }
 

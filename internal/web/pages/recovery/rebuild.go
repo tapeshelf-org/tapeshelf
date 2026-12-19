@@ -181,7 +181,7 @@ func newTape(d data) NewTapeVM {
 	}
 	if p.Blank != nil {
 		vm.Blank = copy.RebuildNeedsNoBlank
-		if *p.Blank <= p.BlankPlanned {
+		if p.ToBuy() > 0 {
 			vm.Blank = copy.RebuildShelf(format.CountOf(*p.Blank, "blank tape", "blank tapes"), format.Count(p.BlankPlanned))
 		}
 	}

@@ -58,7 +58,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	on := []events.Event{events.TapeUpdated{}, events.CollectionUpdated{}, events.QueueChanged{}, events.DriveUpdated{}, events.PlacesChanged{}, events.ScanDone{}}
 	live.AddFor(lostID, access.Read, h.part(func(d data) templ.Component { return Lost(newLost(d, h.now())) }), on...)
-	live.AddFor(rebuildID, access.Read, h.part(func(d data) templ.Component { return Rebuild(newRebuild(d, h.now())) }), on...)
+	live.AddFor(rebuildID, access.Read, h.part(func(d data) templ.Component { return Rebuild(newRebuild(d, h.now())) }), append(on, events.BlankTapesChanged{})...)
 	return h
 }
 

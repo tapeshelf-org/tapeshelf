@@ -73,6 +73,9 @@ func (a *App) TapeContents(context.Context) (map[string]app.TapeContents, error)
 // BlankTapes returns how many are on the shelf, as the user has counted them.
 func (a *App) BlankTapes(context.Context) (int, error) { return a.home.blank, nil }
 
+// SetBlankTapes is refused, as every other action.
+func (a *App) SetBlankTapes(context.Context, int) (int, error) { return 0, Refused() }
+
 // stagingFree is the room in the staging folder.
 const stagingFree = 1800 * gb
 

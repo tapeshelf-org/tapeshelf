@@ -11,11 +11,12 @@ import (
 // for a new drive.
 func overviewScreens(s *site) {
 	if a, ok := appFor[overview.App](s); ok {
-		s.mux.HandleFunc("GET /{$}", access.Read, overview.New(s.render, s.live, a, s.now).Page)
+		h := overview.New(s.render, s.live, a, s.now)
+		s.mux.HandleFunc("GET /{$}", access.Read, h.Page)
+		s.mux.HandleFunc("POST /setup/checklist/hide", access.Manage, h.HideChecklist)
 	} else {
 		s.mux.HandleFunc("GET /{$}", access.Read, s.soon.Section(layout.Overview, copy.Overview))
 	}
-	s.mux.Later("POST /setup/checklist/hide", access.Manage)
 	s.mux.Later("POST /drives/{id}/adopt", access.Admin)
 	s.mux.Later("POST /drives/{id}/dismiss", access.Admin)
 }

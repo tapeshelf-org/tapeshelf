@@ -72,6 +72,7 @@ templ blankTapes(vm BlankVM) {
 // order sends the same fields however it was changed: "item" for each collection, in the
 // order in which they are shown, and "later" for those that are ticked. An arrow adds
 // "move". Dragging sends only the items of its list; whatever is missing stays for later.
+// So the version of the plan is in every item.
 templ order(vm PlanVM) {
 	if vm.None {
 		<p>{ vm.Empty }</p>
@@ -88,7 +89,7 @@ templ order(vm PlanVM) {
 					@ui.SortableList(ui.SortableProps{Label: copy.PlanOrder, URL: routes.Plan(), Method: "PUT", Target: "#" + planID}) {
 						for _, row := range vm.Rows {
 							@ui.SortableItem(row.ID, row.Collection) {
-								@planRow(row, false)
+								@planRow(row, vm.Version, false)
 							}
 						}
 					}
@@ -101,7 +102,7 @@ templ order(vm PlanVM) {
 					@ui.Rows() {
 						for _, row := range vm.Later {
 							@ui.SortableItem(row.ID, row.Collection) {
-								@planRow(row, true)
+								@planRow(row, vm.Version, true)
 							}
 						}
 					}
@@ -112,7 +113,8 @@ templ order(vm PlanVM) {
 	}
 }
 
-templ planRow(row PlanRowVM, later bool) {
+templ planRow(row PlanRowVM, version string, later bool) {
+	<input type="hidden" name="version" value={ version }/>
 	@ui.Stripe(row.Stripe)
 	if row.Number != "" {
 		<span class="setup-place">{ row.Number }</span>

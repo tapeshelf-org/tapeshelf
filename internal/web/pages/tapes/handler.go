@@ -68,15 +68,14 @@ type Handler struct {
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	live.Add(summaryID, access.Read, h.summary, events.TapeUpdated{})
-	// Nothing says yet that the number of blank tapes has changed.
-	live.Add(blankID, access.Read, h.blank)
+	live.Add(blankID, access.Read, h.blank, events.BlankTapesChanged{})
 
 	// The state of the copies comes from the queue, and where a tape is from the trips
 	// and the drives.
 	live.AddFor(listID, access.Read, h.list, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{},
-		events.DriveUpdated{}, events.QueueChanged{}, events.JobUpdated{})
+		events.DriveUpdated{}, events.QueueChanged{}, events.JobUpdated{}, events.BlankTapesChanged{})
 	live.AddFor(panelID, access.Read, h.panel, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{},
-		events.DriveUpdated{}, events.QueueChanged{}, events.JobUpdated{})
+		events.DriveUpdated{}, events.QueueChanged{}, events.JobUpdated{}, events.BlankTapesChanged{})
 	live.AddFor(editID, access.Read, h.edit) // a form, so without events
 	return h
 }

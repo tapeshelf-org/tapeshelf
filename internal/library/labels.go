@@ -1,6 +1,9 @@
 package library
 
 import (
+	"context"
+	"slices"
+
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
@@ -37,4 +40,18 @@ func (t *Tx) Original(of Tape) string {
 		}
 	}
 	return ""
+}
+
+// HaveLabels says whether the cartridge labels of the next n new tapes are printed, and
+// those of the tapes that exist.
+func (l *Library) HaveLabels(ctx context.Context, n int) (all bool, err error) {
+	err = l.read(ctx, func(t *Tx) error {
+		numbers, err := t.NextNumbers(n)
+		for _, one := range t.Tapes() {
+			numbers = append(numbers, one.ID)
+		}
+		all = !slices.ContainsFunc(numbers, func(number string) bool { return !t.Printed(number, label.Cartridge) })
+		return err
+	})
+	return all, err
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -108,6 +109,7 @@ func newShelf(t *testing.T, source job.Drives) *shelf {
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)
 	a.UseLabels(printing.New(st, bus, tapes, current))
+	a.UseSetup(setup.New(st, bus))
 	return &shelf{web.Routes(log, a, bus, &simulator.Simulator{}), a, jobs, st, tapes}
 }
 

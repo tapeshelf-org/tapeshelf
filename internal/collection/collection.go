@@ -94,6 +94,8 @@ type Collections struct {
 
 	arranging chan struct{} // has a value while the items are arranged
 	wake      chan struct{} // for Run
+
+	first firstPlans // for FirstArchive
 }
 
 // New returns the collections of st. folders is where theirs are. Run keeps their items

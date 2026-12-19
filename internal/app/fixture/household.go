@@ -335,7 +335,7 @@ func (a *App) Totals() Totals {
 			}
 		}
 	}
-	t.ToBuy = max(0, t.Planned+missing-t.Blank)
+	t.ToBuy = app.TapesToBuy(t.Planned+missing, t.Blank, 0)
 	for _, f := range h.undecided {
 		t.UndecidedBytes += f.Totals.Bytes
 	}

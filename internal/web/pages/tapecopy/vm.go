@@ -225,11 +225,10 @@ func newPlan(d data, now time.Time) PlanVM {
 	vm.Steps, vm.Staging = newSteps(d, now), newStaging(p)
 	vm.Blank = BlankVM{Safe: copy.CopyBlankSafe(t.ID)}
 	shelf := copy.CopyBlankShelf
-	needed := p.BlankPlanned + 1
 	if p.Job != nil {
-		shelf, needed = copy.CopyBlankShelfWithThis, p.BlankPlanned
+		shelf = copy.CopyBlankShelfWithThis
 	}
-	if p.Blank < needed {
+	if p.ToBuy() > 0 {
 		vm.Blank.Buy = copy.CopyBlankBuy
 	}
 	vm.Blank.Shelf = shelf(countBlank(p.Blank), format.Count(p.BlankPlanned))

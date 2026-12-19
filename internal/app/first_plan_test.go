@@ -3,6 +3,8 @@ package app
 import (
 	"testing"
 	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 )
 
 func TestFirstPlan(t *testing.T) {
@@ -32,5 +34,55 @@ func TestFirstPlan(t *testing.T) {
 	p.Order = nil
 	if p.ToBuy() != 0 || p.Spare() != 0 || p.Needed() != 0 {
 		t.Errorf("a plan without collections: %d to buy", p.ToBuy())
+	}
+}
+
+// A job that writes has used up a part of the time in the plan.
+func TestPassed(t *testing.T) {
+	const speed = 140_000_000 // of an LTO-5 drive, in bytes per second
+	steps := func(write, verify job.StepState) []job.Step {
+		return []job.Step{{Name: job.StepFormat, State: job.StepDone}, {Name: job.StepWrite, State: write}, {Name: job.StepVerify, State: verify}}
+	}
+	progress := &job.Progress{Done: job.Amount{Bytes: 10 * speed}, Total: job.Amount{Bytes: 100 * speed}}
+	for _, tt := range []struct {
+		name string
+		job  job.Job
+		want time.Duration
+	}{
+		{"waits", job.Job{Steps: steps(job.StepPending, job.StepPending)}, 0},
+		{"loads", job.Job{Progress: progress, Steps: steps(job.StepPending, job.StepPending)}, 0},
+		{"writes", job.Job{Progress: progress, Steps: steps(job.StepRunning, job.StepPending)}, 10 * time.Second},
+		{"reads back", job.Job{Progress: progress, Steps: steps(job.StepDone, job.StepRunning)}, 110 * time.Second},
+		{"is done", job.Job{Progress: progress, Steps: steps(job.StepDone, job.StepDone)}, 200 * time.Second},
+	} {
+		if got := passed(tt.job, 5); got != tt.want {
+			t.Errorf("a job that %s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestTapesToBuy(t *testing.T) {
+	for _, tt := range []struct{ needed, have, spare, want int }{
+		{0, 0, 0, 0}, {0, 0, 1, 0}, {2, 0, 0, 2}, {2, 1, 1, 2}, {2, 2, 0, 0}, {2, 2, 1, 1}, {2, 3, 1, 0}, {2, 9, 1, 0},
+	} {
+		if got := TapesToBuy(tt.needed, tt.have, tt.spare); got != tt.want {
+			t.Errorf("%+v: %d", tt, got)
+		}
+	}
+	// The job that does it already has a number, so its tape is in BlankPlanned.
+	underWay := &job.Job{}
+	for _, tt := range []struct {
+		name      string
+		got, want int
+	}{
+		{"nobody has counted", RecoveryPlan{BlankPlanned: 3}.ToBuy(), 0},
+		{"a rebuild", RecoveryPlan{Blank: new(3), BlankPlanned: 3}.ToBuy(), 1},
+		{"a rebuild that is queued", RecoveryPlan{Blank: new(3), BlankPlanned: 3, Rebuild: underWay}.ToBuy(), 0},
+		{"a copy", TapeCopyPlan{Blank: 3, BlankPlanned: 3}.ToBuy(), 1},
+		{"a copy that is queued", TapeCopyPlan{Blank: 3, BlankPlanned: 3, Job: underWay}.ToBuy(), 0},
+	} {
+		if tt.got != tt.want {
+			t.Errorf("%s: %d to buy, want %d", tt.name, tt.got, tt.want)
+		}
 	}
 }

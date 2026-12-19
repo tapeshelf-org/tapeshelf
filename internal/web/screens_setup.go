@@ -2,10 +2,14 @@ package web
 
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/setup"
 )
+
+// The real application can do everything on this page, so it needs no placeholder.
+var _ setup.App = (*app.App)(nil)
 
 func setupScreens(s *site) {
 	if a, ok := appFor[setup.DriveApp](s); ok {
@@ -33,15 +37,15 @@ func setupScreens(s *site) {
 	}
 
 	if a, ok := appFor[setup.App](s); ok {
-		s.mux.HandleFunc("GET /setup/plan", access.Read, setup.New(s.render, s.live, a).PlanPage)
-	} else {
-		s.mux.HandleFunc("GET /setup/plan", access.Read, s.soon.Setup(layout.StepPlan, copy.SetupPlan))
+		h := setup.New(s.render, s.live, a)
+		s.mux.HandleFunc("GET /setup/plan", access.Read, h.PlanPage)
+		s.mux.HandleFunc("PUT /plan", access.Manage, h.ChangePlan)
+		s.mux.HandleFunc("POST /plan/reset", access.Manage, h.ResetPlan)
+		s.mux.HandleFunc("PUT /inventory/blank-tapes", access.Manage, h.SetBlankTapes) // for Tapes, too
 	}
-	s.mux.Later("PUT /plan", access.Manage)
-	s.mux.Later("POST /plan/reset", access.Manage)
 
-	// app.App has no plan yet, and cannot say which number the next tape gets. The two
-	// buttons at the end only lead to Overview until it can end the setup.
+	// app.App cannot say which number the next tape gets. The two buttons at the end only
+	// lead to Overview until it can end the setup.
 	if a, ok := appFor[setup.FirstTapeApp](s); ok {
 		s.mux.HandleFunc("GET /setup/first-tape", access.Read, setup.NewFirstTape(s.render, s.live, a).Page)
 	} else {

@@ -21,7 +21,6 @@ func tapeScreens(s *site) {
 	} else {
 		s.mux.HandleFunc("GET /tapes", access.Read, s.soon.Section(layout.Tapes, copy.Tapes))
 	}
-	s.mux.Later("PUT /inventory/blank-tapes", access.Manage)
 	s.mux.Later("POST /tapes/{id}/check", access.Queue)
 
 	// The codes on the cases lead here, so this address must never change. The details of

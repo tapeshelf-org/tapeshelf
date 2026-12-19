@@ -110,6 +110,9 @@ func PlanSnapshotGrows(size, every string) string {
 func PlanSnapshotFull(size, every string) string { return size + " full copy now, then one " + every }
 func PlanItems(n string) string                  { return n + ", each whole on one tape" }
 
+// PlanWaitsFor is about a collection that is too small for a volume of its own by now.
+func PlanWaitsFor(size string) string { return "begins by itself when " + size + " more is there" }
+
 const PlanPhotos = "with previews · new months go to the last volume"
 
 // What comes after the plan.

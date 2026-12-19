@@ -12,7 +12,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 )
 
 // internal/notify tests what the details say. The whole way to the servers is in
@@ -50,6 +52,11 @@ func TestNotificationTest(t *testing.T) {
 	c.want(200, `{"ok":false,"detail":"127.0.0.1 has refused the connection. Check the port, and whether the service is running."}`, "POST", url, `{"channel":"email"}`)
 	c.want(200, `{"ok":false,"detail":"No other service is set. Put its shoutrrr URL into TAPESHELF_NOTIFY_URLS, or into a file that TAPESHELF_NOTIFY_URLS_FILE names."}`,
 		"POST", url, `{"channel":"extra"}`)
+
+	// A test message that got through is off the list of what is left to do after the setup.
+	if s, err := setup.New(c.store, events.New()).State(t.Context()); err != nil || s.Tested != notify.Ntfy {
+		t.Errorf("the setup has %+v, %v", s, err)
+	}
 
 	for body, field := range map[string]string{
 		``:                    "channel",

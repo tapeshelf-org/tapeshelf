@@ -63,4 +63,19 @@ func TestPlanOfAMillionItems(t *testing.T) {
 	if items != files || took > 5*time.Second || wait > time.Second {
 		t.Errorf("%d items have a place, and it took %v", items, took)
 	}
+
+	// Overview asks for the first archive with every update, so only the first answer may
+	// take as long as a plan.
+	first := func() (tapes int, took time.Duration) {
+		started := time.Now()
+		p, err := collections.FirstArchive(ctx, collection.Tapes{New: 5})
+		must(err)
+		return p.Order[0].Tapes, time.Since(started)
+	}
+	tapes, took := first()
+	again, quick := first()
+	t.Logf("the first archive takes %d tapes; that took %v, and %v when it was asked again", tapes, took, quick)
+	if tapes != len(p.Volumes) || again != tapes || took > 5*time.Second || quick > 50*time.Millisecond {
+		t.Errorf("the first archive takes %d tapes, then %d, and a plan has %d", tapes, again, len(p.Volumes))
+	}
 }

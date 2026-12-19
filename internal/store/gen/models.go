@@ -10,6 +10,11 @@ type AcceptedSuggestion struct {
 	Details      string
 }
 
+type BlankTape struct {
+	ID    int64
+	Count int64
+}
+
 type CatalogBackup struct {
 	ID       int64
 	Owner    string
@@ -107,6 +112,11 @@ type File struct {
 	ContentID *int64
 	MovedTo   *int64
 	ScanID    int64
+}
+
+type FirstOrder struct {
+	Turn         int64
+	CollectionID int64
 }
 
 type Folder struct {
@@ -302,6 +312,12 @@ type SearchProgress struct {
 type Setting struct {
 	Key   string
 	Value string
+}
+
+type SetupState struct {
+	ID              int64
+	ChecklistHidden int64
+	TestedChannel   string
 }
 
 type Tape struct {

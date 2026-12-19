@@ -43,3 +43,13 @@ SELECT * FROM printed_labels;
 
 -- name: AddPrintedLabel :exec
 INSERT INTO printed_labels (number, kind) VALUES (?, ?) ON CONFLICT DO NOTHING;
+
+-- name: GetBlankTapes :one
+SELECT count FROM blank_tapes;
+
+-- name: SetBlankTapes :exec
+INSERT INTO blank_tapes (id, count) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET count = excluded.count;
+
+-- Nothing changes if nobody has counted them, or if there should be none.
+-- name: TakeBlankTape :execrows
+UPDATE blank_tapes SET count = count - 1 WHERE count > 0;

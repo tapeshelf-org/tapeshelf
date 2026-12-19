@@ -129,6 +129,8 @@ func TestEventsUpdateThePage(t *testing.T) {
 		{events.DriveUpdated{Drive: "HU1"}, []string{collectionsID, drivesID, firstDayID, newDrivesID}},
 		{events.TapeUpdated{Tape: "T001"}, []string{collectionsID, drivesID, firstDayID, nextID, statusID, tilesID}},
 		{events.TripUpdated{}, []string{nextID, tilesID}},
+		{events.BlankTapesChanged{}, []string{firstDayID, nextID, tilesID}},
+		{events.SetupUpdated{}, []string{collectionsID, drivesID, firstDayID, nextID, statusID, tilesID}},
 		{events.ScanDone{}, []string{collectionsID, statusID, tilesID, undecidedID}},
 		{events.CollectionUpdated{}, []string{collectionsID, firstDayID, nextID, statusID, tilesID, undecidedID}},
 	} {
@@ -187,5 +189,26 @@ func TestClassesHaveStyles(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// hiding can close the list of what is left to do.
+type hiding struct {
+	*fixture.App
+	hidden bool
+}
+
+func (a *hiding) HideChecklist(context.Context) error { a.hidden = true; return nil }
+
+func TestHideChecklist(t *testing.T) {
+	a := &hiding{App: fixture.Open(fixture.FreshInstall)}
+	rd := render.New(slog.New(slog.DiscardHandler))
+	h := New(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, func() time.Time { return fixture.Now })
+	r := httptest.NewRequest("POST", routes.HideChecklist(), nil)
+	r.Header.Set("HX-Request", "true")
+	rec := httptest.NewRecorder()
+	accesstest.As(accesstest.Owner, http.HandlerFunc(h.HideChecklist)).ServeHTTP(rec, r)
+	if rec.Code != http.StatusOK || !a.hidden || !strings.Contains(rec.Body.String(), `id="`+firstDayID+`"`) {
+		t.Errorf("hiding the list answers %d %s", rec.Code, rec.Body)
 	}
 }

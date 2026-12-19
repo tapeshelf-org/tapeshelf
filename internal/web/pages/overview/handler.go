@@ -27,14 +27,15 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
-// App is what the page needs. It changes nothing: every button of the page belongs to a
-// collection, a tape or a drive.
+// App is what the page needs. All other buttons of the page belong to a collection, a tape
+// or a drive.
 type App interface {
 	Overview(ctx context.Context) (app.Overview, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Drives() []drives.Drive
 	Scan(ctx context.Context) (scan.Status, error)
+	HideChecklist(ctx context.Context) error
 }
 
 // The fragments. They are the ids of their elements.
@@ -59,19 +60,21 @@ type Handler struct {
 // New registers the fragments of the page. now is time.Now, except in tests.
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
-	live.Add(statusID, access.Read, h.status, events.TapeUpdated{}, events.CollectionUpdated{}, events.ScanDone{})
+	live.Add(statusID, access.Read, h.status, events.TapeUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
 	live.Add(newDrivesID, access.Read, h.newDrives, events.DriveUpdated{})
-	live.Add(tilesID, access.Read, h.tiles, events.TapeUpdated{}, events.TripUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.QueueChanged{}, events.JobUpdated{})
-	live.Add(firstDayID, access.Read, h.firstDay, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.DriveUpdated{}, events.CollectionUpdated{})
+	live.Add(tilesID, access.Read, h.tiles, events.TapeUpdated{}, events.TripUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.QueueChanged{}, events.JobUpdated{},
+		events.SetupUpdated{}, events.BlankTapesChanged{})
+	live.Add(firstDayID, access.Read, h.firstDay, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.DriveUpdated{}, events.CollectionUpdated{},
+		events.SetupUpdated{}, events.BlankTapesChanged{})
 	live.Add(undecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{})
 
 	// These three show how far a job is, so they are loaded every second while one
 	// runs. They must not need anything that takes long.
 	live.Add(collectionsID, access.Read, h.collections, events.JobProgress{}, events.JobUpdated{}, events.QueueChanged{},
-		events.CollectionUpdated{}, events.ScanDone{}, events.TapeUpdated{}, events.DriveUpdated{})
-	live.Add(drivesID, access.Read, h.drives, events.JobProgress{}, events.JobUpdated{}, events.DriveUpdated{}, events.TapeUpdated{})
+		events.CollectionUpdated{}, events.ScanDone{}, events.TapeUpdated{}, events.DriveUpdated{}, events.SetupUpdated{})
+	live.Add(drivesID, access.Read, h.drives, events.JobProgress{}, events.JobUpdated{}, events.DriveUpdated{}, events.TapeUpdated{}, events.SetupUpdated{})
 	live.Add(nextID, access.Read, h.next, events.JobProgress{}, events.JobUpdated{}, events.QueueChanged{},
-		events.TapeUpdated{}, events.TripUpdated{}, events.CollectionUpdated{})
+		events.TapeUpdated{}, events.TripUpdated{}, events.CollectionUpdated{}, events.SetupUpdated{}, events.BlankTapesChanged{})
 	return h
 }
 
@@ -93,6 +96,11 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	}
 	vm.Shell = live.Shell(copy.Overview, layout.Overview)
 	h.render.OK(w, r, Page(vm))
+}
+
+// HideChecklist closes the card "Setup is done" for good.
+func (h *Handler) HideChecklist(w http.ResponseWriter, r *http.Request) {
+	h.live.Answer(w, r, firstDayID, h.app.HideChecklist(r.Context()))
 }
 
 // What the fragments load.

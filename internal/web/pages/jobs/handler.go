@@ -82,7 +82,8 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 
 	// A tape can arrive from a trip while somebody looks at the page.
 	live.AddFor(insertID, access.Read, h.request,
-		events.JobUpdated{}, events.QueueChanged{}, events.DriveUpdated{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{})
+		events.JobUpdated{}, events.QueueChanged{}, events.DriveUpdated{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{},
+		events.BlankTapesChanged{})
 	live.AddFor(insertSideID, access.Read, h.side, events.JobUpdated{}, events.DriveUpdated{})
 	// ScanProgress says that a scan has begun, which takes its questions away.
 	live.Add(problemsID, access.Read, h.problems,

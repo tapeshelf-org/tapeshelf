@@ -206,7 +206,7 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - The list of tapes keeps its filter and the chosen tape in its address (`/tapes?place=home&tape=T007`), so they survive a reload and "back", and a link leads somebody else to the same view. `/tapes/T007` is a page of its own: the one behind the code on the case.
 - See "Lost and damaged tapes" for what happens then.
 - A page about a copy says that the original is only read, which blank tape the copy needs, and where the copy goes. tapeshelf never chooses a tape that has data for a copy.
-- Blank tapes are counted by hand ("Blank tapes on the shelf"); the plan says how many to buy.
+- Blank tapes are counted by hand ("Blank tapes on the shelf"); the plan says how many to buy. There is one number for all generations. It has every tape on which tapeshelf has written nothing, also one that is in a drive already. tapeshelf takes off each tape that it formats for a collection, so nobody has to do that. A drive test leaves its tape blank and changes nothing. If the number is 0 already, somebody has forgotten a tape, and it stays 0.
 
 ### Tape numbers
 
@@ -545,7 +545,11 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 **The plan**
 
 - The plan has the collections of which nothing is on tape yet. Those that are kept for later are in a list of their own below it, and nothing counts them: not the size, not the tapes, not the hours, not what to buy. Who takes one back gets it at the end of the order.
-- The tapes and hours of a collection come from "Filling tapes". Without a drive that writes, nobody can say, and the page shows "–".
+- **The suggested order** is a guess from the kind and the size of what waits: what cannot be got back anywhere else comes first, then the biggest that could be found again. A Snapshot is the user's own work, and photos exist once. An Archive can be anything; one of at most 1 TB goes with them, because it takes little time and nobody can tell. Among all these the smallest comes first, so that most collections are safe soon. Then come the other Archives, the biggest first, because it would be the most work to find again. What has nothing to write yet is at the end.
+- The suggested order follows the sizes, for example while the first scan runs. As soon as the user moves a collection, the order is the user's: it stays as it is when sizes change, and a new collection comes after all others. Whoever only keeps something for later has not chosen an order.
+- A collection that has a tape number already, because a job has begun its first tape or is going to, has a fixed place before all others. Nothing in the plan changes a number that a job was promised. The order of jobs is changed on the page Jobs. While a job of a collection has not ended, the collection cannot be kept for later in the plan.
+- The plan counts its tapes from 1, and each collection begins on a new one, whatever the order. How many there are comes from what LTFS leaves of a tape, 1,425 GB on LTO-5. So there can be more than when the sizes are divided by 1.5 TB, as in the mockup: its 11 tapes are 13. If two tabs change the plan at once, the second one is told to load it again.
+- The tapes and hours of a collection come from "Filling tapes". The hours are those of the drive at full speed, for writing and for reading back. A collection that is smaller than the threshold of a new volume gets no tape yet, and its row says how much more it takes. Without a drive that writes, nobody can say, and the page shows "–".
 - To buy is what is missing for the whole plan, and one tape to spare for new data. A plan that needs no tape needs no spare one.
 - Every change counts at once; there is no button to save. "Reset to our order" brings back the suggested order, with nothing kept for later.
 

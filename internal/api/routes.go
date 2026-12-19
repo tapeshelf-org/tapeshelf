@@ -18,6 +18,10 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/storage/exclusions", scope: access.Read, do: a.getExclusions},
 		{on: "PUT /api/v1/storage/exclusions", scope: access.Manage, do: a.setExclusions},
 		{on: "POST /api/v1/drives/{id}/test", scope: access.Admin, do: a.testDrive},
+		{on: "GET /api/v1/plan", scope: access.Read, do: a.getPlan},
+		{on: "PUT /api/v1/plan", scope: access.Manage, do: a.changePlan},
+		{on: "POST /api/v1/plan/reset", scope: access.Manage, do: a.resetPlan},
+		{on: "POST /api/v1/setup/checklist/hide", scope: access.Manage, do: a.hideChecklist},
 
 		{on: "GET /api/v1/changes", scope: access.Read, do: a.getChanges},
 		{on: "GET /api/v1/changes/files", scope: access.Read, do: a.listChangedFiles},
@@ -48,6 +52,8 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/tapes/{id}/recovery-plan", scope: access.Read, do: a.recoveryPlan},
 		{on: "POST /api/v1/tapes/{id}/lost", scope: access.Manage, do: a.markTape},
 		{on: "POST /api/v1/tapes/{id}/found", scope: access.Manage, do: a.findTape},
+		{on: "GET /api/v1/inventory/blank-tapes", scope: access.Read, do: a.getBlankTapes},
+		{on: "PUT /api/v1/inventory/blank-tapes", scope: access.Manage, do: a.setBlankTapes},
 
 		{on: "GET /api/v1/places", scope: access.Read, do: a.listPlaces},
 		{on: "POST /api/v1/places", scope: access.Manage, do: a.createPlace},

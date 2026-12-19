@@ -184,6 +184,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
+| `internal/setup` | what the setup and the first day have to remember: the list of what is left to do, and whether a test message got through |
 | `internal/slug` | makes the ids of collections and places from their names |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
@@ -230,7 +231,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 web, api  →  app  →  domains  →  settings  →  store
 ```
 
-- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `library`, `scan`, `plan`, `job`, `pack`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `storage` and `token`.
+- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `library`, `scan`, `plan`, `job`, `pack`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `setup`, `storage` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
 - `access`, `eventstream`, `fault`, `paging`, `requestid` and `schedule` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
@@ -581,12 +582,13 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice` and `add_accepted_suggestions`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
 | `collections`, `folders`, `scans` | a collection, a folder of the NAS that belongs to it, a run of the scanner |
 | `exclusions` | a folder that is left out on purpose |
+| `first_order` | a collection in the order that the user has chosen for the first archive |
 | `scanned_mounts` | what was mounted at a path when its files were last seen |
 | `folder_stats` | the totals of a folder near the top of the storage folder, in a collection or not |
 | `dirs` | a directory. Each collection has its own tree, whose root stands for the storage directory |
@@ -615,7 +617,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 
 ### Tape registry
 
-`internal/library` owns the tables `tapes`, `volumes`, `printed_labels`, `places`, `copy_places`, `trips` and `trip_tapes`. Its package comment explains the model, and `docs/product.md`, "Tape numbers" and "States of a tape", has the rules. A job changes the registry in the same transaction as its checkpoint:
+`internal/library` owns the tables `tapes`, `volumes`, `printed_labels`, `places`, `copy_places`, `trips`, `trip_tapes` and `blank_tapes`. Its package comment explains the model, and `docs/product.md`, "Tape numbers" and "States of a tape", has the rules. A job changes the registry in the same transaction as its checkpoint:
 
 ```go
 var changed *library.Tx
@@ -644,6 +646,7 @@ if err == nil {
 - `State` is for people. Code asks for `Condition` and `Full`, because `check_due` hides both.
 - What somebody says about a tape goes through `Library.Mark`, which refuses it while a job needs the tape. `Library.Recovery` says where the files of a tape are without it. It looks at each of them (about 2 s for 400,000), so never call it for a list of tapes.
 - A new change of the condition is a line in the table of actions in `states.go`, with a line in `TestConditions`.
+- `Formatted` also takes the tape off the number of blank ones, so nobody else may do that. `blank.go` says what counts as blank. Only `app.TapesToBuy` says how many to buy.
 - To recognise a tape in a drive, compare the UUID of the volume. `Library.Numbers` does it.
 
 ### Places and trips
@@ -739,6 +742,14 @@ err = folder.Check(ctx)
 - **Never plan for a list or an event.** A plan reads a row for each item that waits. `App.Collection` and `App.Collections` do without, `App.PlannedCollection` makes one.
 - **What takes space besides the files** is in `capacity.go`, one constant for each assumption, with its reason. Whoever writes something new to a tape, or changes how often a job syncs, changes it there.
 - Measured with `make test-scale`: 2 ms for a collection with 415,000 files in 2,046 items, and 0.7 s for a million items. `Make` itself takes 0.05 s of it.
+
+### The first archive
+
+`docs/product.md`, "The plan", has the rules. `internal/collection/first_archive.go` has the order, and `suggest` in it is the only place that guesses one. `App.FirstPlan` adds the hours.
+
+- The order of the user is in `first_order`; without a row there, the order is the suggested one and follows the sizes. "Later" is the state of the collection. Triggers keep the two together, so it does not matter who adds a collection or changes its state.
+- `FirstArchive.Version` is not a number in a column: it is made of who is in the plan, who is for later, and the order of the user.
+- The tapes of each collection are kept until something changes on which they depend (`firstKey`), because Overview asks with every update. Whoever makes the plan depend on something new adds it there. `make test-scale` measures both: 0.9 s for the first plan of a million items, and under a millisecond afterwards.
 
 ### Scans
 

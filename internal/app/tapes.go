@@ -64,6 +64,16 @@ type TapeCopyPlan struct {
 	Read, Write, Check time.Duration
 }
 
+// ToBuy returns how many blank tapes are missing for this copy and for what the jobs in the
+// queue need.
+func (p TapeCopyPlan) ToBuy() int {
+	needed := p.BlankPlanned
+	if p.Job == nil {
+		needed++
+	}
+	return TapesToBuy(needed, p.Blank, 0)
+}
+
 // TapeCopyBlock is a reason why a tape cannot be copied.
 type TapeCopyBlock string
 

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/tapes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
@@ -41,6 +41,14 @@ func (a *changingTapes) BlankTapes(context.Context) (int, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.blank, nil
+}
+
+func (a *changingTapes) SetBlankTapes(_ context.Context, n int) (int, error) {
+	a.mu.Lock()
+	a.blank = n
+	a.mu.Unlock()
+	a.bus.Publish(events.BlankTapesChanged{})
+	return n, nil
 }
 
 func (a *changingTapes) Tapes(ctx context.Context) ([]library.Tape, error) {
@@ -96,12 +104,7 @@ func tapesSite(t *testing.T) (string, *changingTapes) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /tapes", h.Page)
 	mux.HandleFunc("PATCH /tapes/{id}", h.Edit)
-	mux.HandleFunc("PUT /inventory/blank-tapes", func(w http.ResponseWriter, r *http.Request) {
-		a.mu.Lock()
-		a.blank, _ = strconv.Atoi(r.FormValue("count"))
-		a.mu.Unlock()
-		live.Answer(w, r, "tapes-blank", nil)
-	})
+	mux.HandleFunc("PUT /inventory/blank-tapes", setup.New(rd, live, a).SetBlankTapes)
 	mux.HandleFunc("GET /events", live.Events)
 	mux.Handle("/", web.DemoRoutes(log, web.Demo{App: a.App, Now: now, Refusal: fixture.Refused()}))
 	return serve(t, behindGate(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -209,14 +212,21 @@ func TestTapesOnAPhone(t *testing.T) {
 // press.
 func TestBlankTapes(t *testing.T) {
 	t.Parallel()
-	server, _ := tapesSite(t)
+	server, a := tapesSite(t)
 	p := open(t, server+routes.Tapes())
 	p.run(`document.querySelector("#tapes-blank button:last-of-type").focus()`)
 	for _, want := range []string{"4", "5"} {
 		p.press(kb.Enter)
-		p.waitUntil("the counter says "+want, shows(".tapes-count", want))
+		// The event can be faster than the answer, and until then the button does nothing.
+		p.waitUntil("the counter says "+want, shows(".tapes-count", want)+` && !document.querySelector("#tapes-blank .htmx-request")`)
 	}
 	if !value[bool](p, `document.activeElement === document.querySelector("#tapes-blank button:last-of-type")`) {
 		t.Error("the button lost the focus")
 	}
+
+	// A job has formatted one.
+	if _, err := a.SetBlankTapes(t.Context(), 4); err != nil {
+		t.Fatal(err)
+	}
+	p.waitUntil("the counter follows", shows(".tapes-count", "4"))
 }

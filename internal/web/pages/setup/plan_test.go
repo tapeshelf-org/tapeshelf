@@ -1,6 +1,10 @@
 package setup
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
@@ -188,5 +193,87 @@ func TestPhone(t *testing.T) {
 	none.NtfyURL.Value, none.NtfyURL.Source = "", config.FromDefault
 	if got := newPhone(none); got.Title != "Reminders don't go to your phone" || got.Topic != "" || got.Locked {
 		t.Errorf("no topic: %+v", got)
+	}
+}
+
+func TestNewOrder(t *testing.T) {
+	for _, tt := range []struct{ items, later, move, want string }{
+		{"a b c", "", "", "a b c"},
+		{"a b c", "", "up:b", "b a c"},
+		{"a b c", "", "down:b", "a c b"},
+		{"a b c", "", "up:a", "a b c"},
+		{"a b c", "", "down:c", "a b c"},
+		{"a b c", "b", "", "a c"},
+		{"a b c", "b", "up:c", "c a"}, // past the one that is for later
+		{"a b c", "b", "up:b", "a c"},
+		{"a b c", "a b c", "", ""},
+		{"a b c", "", "up:x", "a b c"},
+		{"a b c", "", "sideways:b", "a b c"},
+		{"a b c", "", "up", "a b c"},
+	} {
+		if got := strings.Join(newOrder(strings.Fields(tt.items), strings.Fields(tt.later), tt.move), " "); got != tt.want {
+			t.Errorf("%+v: %s", tt, got)
+		}
+	}
+}
+
+// changing notes what the page asks for.
+type changing struct {
+	*fixture.App
+	asked []string
+	err   error
+}
+
+func (a *changing) ChangePlan(_ context.Context, version string, order []string, later *[]string) (app.FirstPlan, error) {
+	a.asked = append(a.asked, fmt.Sprint("plan ", version, order, later == nil))
+	return app.FirstPlan{}, a.err
+}
+
+func (a *changing) ResetPlan(context.Context) (app.FirstPlan, error) {
+	a.asked = append(a.asked, "reset")
+	return app.FirstPlan{}, a.err
+}
+
+func (a *changing) SetBlankTapes(_ context.Context, n int) (int, error) {
+	a.asked = append(a.asked, fmt.Sprint("blank ", n))
+	return n, a.err
+}
+
+func TestPlanActions(t *testing.T) {
+	a := &changing{App: fixture.Open(fixture.FreshInstall)}
+	rd, live := newLive(a.App)
+	h := New(rd, live, a)
+	do := func(handler http.HandlerFunc, method string, fields url.Values, want, shown string) {
+		t.Helper()
+		a.asked = nil
+		rec := send(handler, method, planID, fields)
+		if got := strings.Join(a.asked, ", "); got != want || rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), shown) {
+			t.Errorf("%s %v asks for %q, want %q, and answers %d %s", method, fields, got, want, rec.Code, rec.Body)
+		}
+	}
+	form := url.Values{"item": {"ps5", "ps4", "photos"}, "version": {"v1", "v1", "v1"}}
+	fragment := `id="` + planID + `"`
+	do(h.ChangePlan, "PUT", form, "plan v1[ps5 ps4 photos] true", fragment)
+	form.Set("move", "up:photos")
+	form.Set("later", "ps5")
+	do(h.ChangePlan, "PUT", form, "plan v1[photos ps4] true", fragment)
+	do(h.ResetPlan, "POST", nil, "reset", fragment)
+	do(h.SetBlankTapes, "PUT", url.Values{"count": {"12"}}, "blank 12", fragment)
+	do(h.SetBlankTapes, "PUT", url.Values{"count": {"many"}}, "blank -1", fragment)
+
+	// A refusal says why.
+	a.err = fault.New(fault.Conflict, "The plan was changed in the meantime.")
+	if rec := send(h.ChangePlan, "PUT", planID, form); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "The plan was changed in the meantime.") {
+		t.Errorf("a refusal answers %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A collection that waits for more has no tape, and its row says how much is missing.
+func TestPlanWaits(t *testing.T) {
+	p, all, s := sample(t)
+	p.Order = slices.Clone(p.Order)
+	p.Order[1].Tapes, p.Order[1].Missing = 0, 30*gb
+	if row := newPlan(p, all, s).Rows[1]; row.Tapes != "" || !strings.Contains(row.Facts, "begins by itself when 30 GB more is there") {
+		t.Errorf("the row is %+v", row)
 	}
 }

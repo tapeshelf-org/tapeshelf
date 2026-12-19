@@ -19,9 +19,16 @@ func (a *App) FirstPlan(context.Context) (app.FirstPlan, error) {
 	return p, nil
 }
 
+// ChangePlan is refused, as every other action.
+func (a *App) ChangePlan(context.Context, string, []string, *[]string) (app.FirstPlan, error) {
+	return app.FirstPlan{}, Refused()
+}
+func (a *App) ResetPlan(context.Context) (app.FirstPlan, error) { return app.FirstPlan{}, Refused() }
+func (a *App) HideChecklist(context.Context) error              { return Refused() }
+
 // firstPlan has the collections of which nothing is on tape yet, in the order of their jobs.
 func (h *household) firstPlan() app.FirstPlan {
-	p := app.FirstPlan{Suggested: true, Generation: h.drives[0].Generation, FullWrite: h.writing(lto5), FullRead: reading(lto5), Blank: h.blank}
+	p := app.FirstPlan{Suggested: true, Version: "demo", Generation: h.drives[0].Generation, FullWrite: h.writing(lto5), FullRead: reading(lto5), Blank: h.blank}
 	turn := map[string]int64{} // the first job of each collection
 	for _, j := range slices.Backward(h.jobs) {
 		turn[j.Collection] = j.ID

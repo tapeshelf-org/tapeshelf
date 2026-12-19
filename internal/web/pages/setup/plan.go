@@ -19,14 +19,15 @@ import (
 type PlanVM struct {
 	// Status has a sentence for each place in the order, so that a screen reader reads out
 	// only the places that have changed.
-	Status []string
-	Tiles  []ui.TileProps
-	Blank  BlankVM
-	Guess  string
-	Reset  ui.Action // without a Label if there is no order to reset
-	Rows   []PlanRowVM
-	Later  []PlanRowVM
-	Empty  string // why there are no Rows
+	Status  []string
+	Tiles   []ui.TileProps
+	Blank   BlankVM
+	Guess   string
+	Reset   ui.Action // without a Label if there is no order to reset
+	Version string    // of the plan, which every change sends
+	Rows    []PlanRowVM
+	Later   []PlanRowVM
+	Empty   string // why there are no Rows
 	// None means that there is no collection at all.
 	None      bool
 	Reminders []ReminderVM
@@ -71,7 +72,7 @@ func countTapes(n int) string  { return format.CountOf(n, "tape", "tapes") }
 func countMonths(n int) string { return format.CountOf(n, "month", "months") }
 
 func newPlan(p app.FirstPlan, all []collection.Collection, s config.Settings) PlanVM {
-	vm := PlanVM{Tiles: []ui.TileProps{toWrite(p, len(all)), tapesNeeded(p), writingTime(p)}, Blank: newBlank(p), Phone: newPhone(s.Notify)}
+	vm := PlanVM{Version: p.Version, Tiles: []ui.TileProps{toWrite(p, len(all)), tapesNeeded(p), writingTime(p)}, Blank: newBlank(p), Phone: newPhone(s.Notify)}
 	var planned []collection.Collection
 	for i, r := range p.Order {
 		c, ok := find(all, r.Collection)
@@ -110,7 +111,7 @@ func newPlan(p app.FirstPlan, all []collection.Collection, s config.Settings) Pl
 		vm.Empty = copy.PlanEmpty
 	}
 	if !vm.None {
-		vm.Reset = ui.Action{Label: copy.PlanReset, URL: routes.PlanReset(), Target: "#" + planID, Size: ui.Size32, Disabled: p.Suggested}
+		vm.Reset = ui.Action{Label: copy.PlanReset, URL: routes.PlanReset(), Target: "#" + planID, Size: ui.Size32, Disabled: p.Suggested && len(p.Later) == 0}
 	}
 	if p.Suggested {
 		vm.Guess = copy.PlanGuess
@@ -234,6 +235,9 @@ func newPlanRow(r app.FirstPlanRow, c collection.Collection) PlanRowVM {
 		if n := c.Statistics.Items; n > 0 && len(c.Folders) <= 1 {
 			facts = append(facts, copy.PlanItems(format.CountOf(n, "item", "items")))
 		}
+	}
+	if r.Missing > 0 {
+		facts = append(facts, copy.PlanWaitsFor(format.Bytes(r.Missing)))
 	}
 	row.Facts = strings.Join(facts, " · ")
 	if r.Bytes == 0 {

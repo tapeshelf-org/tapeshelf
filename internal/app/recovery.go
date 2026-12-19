@@ -27,10 +27,23 @@ type RecoveryPlan struct {
 	// generation.
 	Write, Check time.Duration
 	// Blank are the tapes on the shelf, or nil if nobody has counted them. BlankPlanned is how
-	// many of them the jobs in the queue need.
+	// many of them have a number that a job was promised.
 	Blank        *int
 	BlankPlanned int
 	Rebuild      *job.Job // the unfinished job that rebuilds the volume, or nil
+}
+
+// ToBuy returns how many blank tapes are missing for the new tape and for what the jobs in
+// the queue need. It is 0 if nobody has counted the tapes.
+func (p RecoveryPlan) ToBuy() int {
+	if p.Blank == nil {
+		return 0
+	}
+	needed := p.BlankPlanned
+	if p.Rebuild == nil {
+		needed++
+	}
+	return TapesToBuy(needed, *p.Blank, 0)
 }
 
 // TapeDamage is what could not be read from a tape.
@@ -59,6 +72,11 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (RecoveryPlan, error)
 	}
 	p.Write = TapePass(p.Tape)
 	p.Check = p.Write
+	blank, err := a.library.BlankTapes(ctx)
+	if err != nil {
+		return RecoveryPlan{}, err
+	}
+	p.Blank, p.BlankPlanned = blank.Count, blank.Promised
 	if a.scanner == nil { // as in a test without a storage folder
 		return p, nil
 	}
@@ -74,10 +92,7 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (RecoveryPlan, error)
 // best.
 func TapePass(t library.Tape) time.Duration {
 	_, speed := t.Generation.Native()
-	if speed == 0 {
-		return 0
-	}
-	return time.Duration(t.Usage.Used()/speed) * time.Second
+	return atSpeed(t.Usage.Used(), speed)
 }
 
 // absolute returns a path of the catalog as the user knows it.

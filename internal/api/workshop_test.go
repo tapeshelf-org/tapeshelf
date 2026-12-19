@@ -27,6 +27,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -87,6 +88,7 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		w.app.UseLibrary(w.library)
 		w.app.UseStorage(folders, nil)
 		w.app.UseLabels(printing.New(w.store, w.bus, w.library, current))
+		w.app.UseSetup(setup.New(w.store, w.bus))
 		w.api = New(slog.New(slog.NewTextHandler(w.log, nil)), w.app, w.bus)
 		time.Sleep(6 * time.Second)
 		jobtest.Settle()

@@ -73,6 +73,11 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (TapeRequest, error) {
 	if r.Want, err = a.wantedTape(ctx, *j); err != nil {
 		return r, err
 	}
+	blank, err := a.library.BlankTapes(ctx)
+	if err != nil {
+		return r, err
+	}
+	r.Blank = blank.Count
 	all := a.drives.List()
 	r.SeveralDrives = len(all) > 1
 	if i := slices.IndexFunc(all, func(d drives.Drive) bool { return d.Serial == j.Drive }); i >= 0 && j.HoldsDrive {

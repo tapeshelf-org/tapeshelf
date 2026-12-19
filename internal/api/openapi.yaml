@@ -136,6 +136,108 @@ paths:
               schema: { $ref: "#/components/schemas/Job" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/plan:
+    get:
+      operationId: getPlan
+      security: [{ token: [read] }]
+      summary: The plan for the first archive.
+      description: |
+        Which of the collections that have nothing on tape yet comes first, and how many
+        tapes that takes. It is empty when everything has a tape.
+      responses:
+        "200":
+          description: The plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: changePlan
+      security: [{ token: [manage] }]
+      summary: Changes the order, and what is kept for later.
+      description: |
+        `order` and `later` together have every collection of the plan once. A collection in
+        `later` gets the state `later`, and one in `order` the state `active`. One for which a
+        job has not ended cannot go to `later`, and one that has a tape number keeps its
+        place. Both are refused with `conflict`, and so is a `version` that is not the current
+        one, with `details.version`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, order, later]
+              properties:
+                version: { type: string, description: The one of the plan that you have read. }
+                order: { type: array, items: { type: string }, examples: [[photos, ps5]] }
+                later: { type: array, items: { type: string }, examples: [[retro-games]] }
+      responses:
+        "200":
+          description: The new plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/plan/reset:
+    post:
+      operationId: resetPlan
+      security: [{ token: [manage] }]
+      summary: Brings back the suggested order, with nothing kept for later.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: The new plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/setup/checklist/hide:
+    post:
+      operationId: hideChecklist
+      security: [{ token: [manage] }]
+      summary: Closes the list on Overview of what is left to do after the setup, for good.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "204": { description: It is closed. }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/inventory/blank-tapes:
+    get:
+      operationId: getBlankTapes
+      security: [{ token: [read] }]
+      summary: How many blank tapes there are.
+      responses:
+        "200":
+          description: The number, or 0 if nobody has counted them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BlankTapes" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: setBlankTapes
+      security: [{ token: [manage] }]
+      summary: Records how many blank tapes somebody has counted.
+      description: |
+        Count every tape on which tapeshelf has written nothing, also one that is in a drive.
+        tapeshelf takes off each one that it formats for a collection.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlankTapes" }
+      responses:
+        "200":
+          description: The new number.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BlankTapes" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/collections:
     get:
       operationId: listCollections
@@ -1405,7 +1507,8 @@ paths:
         `collection.updated` a Collection, that of `tape.updated` a Tape, that of
         `trip.updated` a Trip, that of `label_layout.updated` a LabelLayout and that of
         `drive.updated` a Drive, each as it is when the event is sent. That
-        of `places.changed` is the list of `GET /places`. The Collection is the one of
+        of `places.changed` is the list of `GET /places`, and that of
+        `blank_tapes.changed` the answer of `GET /inventory/blank-tapes`. The Collection is the one of
         `GET /collections`, without a plan for what waits. That of
         `queue.changed` is a list of the ids of all unfinished jobs in their order.
         Ignore events that you do not know.
@@ -2248,6 +2351,37 @@ components:
         archive: { $ref: "#/components/schemas/ArchiveChanges" }
         snapshot: { $ref: "#/components/schemas/SnapshotChanges" }
         photos: { $ref: "#/components/schemas/PhotoChanges" }
+    Plan:
+      type: object
+      required: [order, later, suggested, tapes_needed, tape_generation, begun_tapes, blank_tapes, tapes_to_buy, total_bytes, write_seconds, version]
+      properties:
+        order:
+          type: array
+          description: The collections in the order of writing.
+          items:
+            type: object
+            required: [collection, size_bytes, first_tape, last_tape, missing_bytes]
+            properties:
+              collection: { type: string, examples: [ps5] }
+              size_bytes: { type: integer, format: int64, description: What waits to be written. }
+              first_tape: { type: integer, description: "Which tapes of the plan the collection gets, counted from 1. These are not the numbers on the tapes. Both are 0 if it gets none." }
+              last_tape: { type: integer }
+              missing_bytes: { type: integer, format: int64, description: "How much more has to wait before the first tape begins by itself, or 0." }
+        later: { type: array, items: { type: string }, description: "The collections that are kept for later. Nothing here counts them." }
+        suggested: { type: boolean, description: The order is the one that tapeshelf suggests. }
+        tapes_needed: { type: integer, description: With those that have begun. }
+        tape_generation: { type: [string, "null"], description: "Null if no drive writes tapes. Then nobody knows how many it takes, and the numbers are 0.", examples: [lto5] }
+        begun_tapes: { type: integer, description: How many tapes of the plan are formatted already. }
+        blank_tapes: { type: integer, description: The same as `GET /inventory/blank-tapes`. }
+        tapes_to_buy: { type: integer, description: "What is missing for the whole plan, with one tape to spare." }
+        total_bytes: { type: integer, format: int64 }
+        write_seconds: { type: integer, format: int64, description: "How long the drive takes at best to write everything and to read it back." }
+        version: { type: string, description: "Another one after every change of the order, of what is kept for later, or of the collections in the plan. Sizes do not change it." }
+    BlankTapes:
+      type: object
+      required: [count]
+      properties:
+        count: { type: integer, minimum: 0, maximum: 9999 }
     Exclusions:
       type: object
       required: [paths]

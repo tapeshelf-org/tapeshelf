@@ -25,6 +25,9 @@ type (
 	LabelLayoutUpdated struct{ Kind string }
 	// PlacesChanged means that a place was added, changed or deleted.
 	PlacesChanged struct{}
+	// BlankTapesChanged means that there is another number of blank tapes on the shelf:
+	// somebody has counted them, or one of them was formatted.
+	BlankTapesChanged struct{}
 	// CollectionUpdated carries the slug of the collection.
 	CollectionUpdated struct{ Collection string }
 	// ScanProgress is published through a Progress, at most once a second.
@@ -34,7 +37,9 @@ type (
 	ProblemResolved struct{ Problem int64 }
 	TripUpdated     struct{ Trip int64 }
 	CatalogBackedUp struct{}
-	SetupUpdated    struct{}
+	// SetupUpdated means that something changed that the setup shows: a check of the
+	// storage, the order of the first archive, or the list of what is left to do.
+	SetupUpdated struct{}
 )
 
 func (JobUpdated) Name() string         { return "job.updated" }
@@ -44,6 +49,7 @@ func (DriveUpdated) Name() string       { return "drive.updated" }
 func (TapeUpdated) Name() string        { return "tape.updated" }
 func (LabelLayoutUpdated) Name() string { return "label_layout.updated" }
 func (PlacesChanged) Name() string      { return "places.changed" }
+func (BlankTapesChanged) Name() string  { return "blank_tapes.changed" }
 func (CollectionUpdated) Name() string  { return "collection.updated" }
 func (ScanProgress) Name() string       { return "scan.progress" }
 func (ScanDone) Name() string           { return "scan.done" }

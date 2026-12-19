@@ -283,7 +283,7 @@ func (t *Tx) onCartridge(serial string) (last *gen.Tape) {
 }
 
 // Formatted makes a tape of the number that the job has begun. From now on it
-// is in the library, and the job may reserve the next number.
+// is in the library, and the job may reserve the next number. There is one blank tape less.
 func (t *Tx) Formatted(job int64, volume tape.VolumeInfo, usage tape.Usage) (Tape, error) {
 	row := t.ofJob(job)
 	if row == nil || row.BegunAt == nil {
@@ -308,7 +308,7 @@ func (t *Tx) Formatted(job int64, volume tape.VolumeInfo, usage tape.Usage) (Tap
 		return Tape{}, err
 	}
 	t.changed(row)
-	return t.view(row), nil
+	return t.view(row), t.takeBlank()
 }
 
 // Release gives up the number of a job that ends. If the tape was not begun, the

@@ -4,12 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -21,8 +18,10 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -35,11 +34,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
-// planned is the sample data with a plan that can be changed, as the application will do
-// it. The actions do not exist yet, so ServeHTTP answers them in their place.
+// planned is the sample data with a plan that can be changed.
 type planned struct {
 	*fixture.App
-	pages http.Handler
 
 	mu   sync.Mutex
 	plan app.FirstPlan
@@ -51,37 +48,17 @@ func (a *planned) FirstPlan(context.Context) (app.FirstPlan, error) {
 	return a.plan, nil
 }
 
-func (a *planned) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	switch {
-	case r.Method == http.MethodPut && r.URL.Path == routes.Plan():
-		r.ParseForm()
-		a.change(r.PostForm["item"], r.PostForm["later"], r.PostForm.Get("move"))
-	case r.Method == http.MethodPut && r.URL.Path == routes.BlankTapes():
-		a.mu.Lock()
-		a.plan.Blank, _ = strconv.Atoi(r.PostFormValue("count"))
-		a.mu.Unlock()
-	default:
-		a.pages.ServeHTTP(w, r)
-		return
-	}
-	answer := r.Clone(r.Context())
-	answer.Method, answer.URL.Path = http.MethodGet, routes.Fragment("setup-plan")
-	a.pages.ServeHTTP(w, answer)
-}
-
-// change takes the fields of the form: what is ticked or missing is for later.
-func (a *planned) change(items, later []string, move string) {
+// ChangePlan counts the versions, and refuses an old one.
+func (a *planned) ChangePlan(_ context.Context, version string, order []string, _ *[]string) (app.FirstPlan, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	items = slices.DeleteFunc(items, func(id string) bool { return slices.Contains(later, id) })
-	if to, id, ok := strings.Cut(move, ":"); ok {
-		i := slices.Index(items, id)
-		j := i + map[string]int{"up": -1, "down": 1}[to]
-		items[i], items[j] = items[j], items[i]
+	if version != a.plan.Version {
+		return app.FirstPlan{}, fault.New(fault.Conflict, "The plan was changed in the meantime.")
 	}
-	place := func(r app.FirstPlanRow) int { return slices.Index(items, r.Collection) }
+	place := func(r app.FirstPlanRow) int { return slices.Index(order, r.Collection) }
 	all := slices.Concat(a.plan.Order, a.plan.Later)
 	a.plan.Order, a.plan.Later, a.plan.Suggested = nil, nil, false
+	a.plan.Version += "+"
 	for _, r := range all {
 		if place(r) < 0 {
 			a.plan.Later = append(a.plan.Later, r)
@@ -90,6 +67,14 @@ func (a *planned) change(items, later []string, move string) {
 		}
 	}
 	slices.SortFunc(a.plan.Order, func(x, y app.FirstPlanRow) int { return place(x) - place(y) })
+	return a.plan, nil
+}
+
+func (a *planned) SetBlankTapes(_ context.Context, n int) (int, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.plan.Blank = n
+	return n, nil
 }
 
 // TestSetupPlan changes the order with the arrows and with the mouse, keeps a collection
@@ -98,8 +83,7 @@ func TestSetupPlan(t *testing.T) {
 	t.Parallel()
 	a := &planned{App: fixture.Open(fixture.FreshInstall)}
 	a.plan, _ = a.App.FirstPlan(t.Context())
-	a.pages = web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: a, Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused()})
-	app := record(a)
+	app := record(web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: a, Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused()}))
 	p := open(t, serve(t, behindGate(t, app))+routes.SetupPlan())
 
 	const order = `[...document.querySelectorAll("#setup-plan-order ol > li:not(.sortable-fallback)")].map(e => e.id.replace("setup-plan-", "")).join(" ")`
@@ -158,6 +142,47 @@ func TestSetupPlan(t *testing.T) {
 	p.waitUntil("there are enough", shows("#setup-plan-blank-note", "Enough for the whole plan. 9 to spare."))
 	if n := len(app.all("PUT " + routes.Plan())); n != 6 {
 		t.Errorf("there were %d changes of the plan, want 6", n)
+	}
+}
+
+// TestPlanInTwoTabs changes the plan of the real application in one tab, while another one
+// still shows the old plan.
+func TestPlanInTwoTabs(t *testing.T) {
+	t.Parallel()
+	pages, a, root := siteWithSettings(t)
+	for _, name := range []string{"Films", "Music", "Photos"} {
+		folder := filepath.Join(root, name)
+		if err := os.Mkdir(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: new(collection.Archive)}, []collection.NewFolder{{Path: folder, IncludeSubfolders: true}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	url := serve(t, pages) + routes.SetupPlan()
+	first, second := open(t, url), open(t, url)
+	order := func(want string) string {
+		return `[...document.querySelectorAll("#setup-plan-order ol > li")].map(e => e.id.replace("setup-plan-", "")).join(" ") === "` + want + `"`
+	}
+	free := ` && !document.querySelector("#setup-plan .htmx-request")`
+	first.waitUntil("the plan is there", order("films music photos"))
+	first.click("#setup-plan-photos [aria-label^='Move up']")
+	first.waitUntil("Photos has moved", order("films photos music")+free)
+	first.click("#setup-plan-films-later")
+	first.waitUntil("Films is for later", order("photos music")+" && "+shows(".setup-order--later", "Films")+free)
+
+	second.expect("/plan: status 409")
+	second.click("#setup-plan-music [aria-label^='Move up']")
+	second.waitUntil("the second tab hears of it", shows("#setup-plan-error", "The plan was changed in the meantime."))
+	second.do("load the page again", chromedp.Reload())
+	second.waitUntil("the second tab has the plan of the first", order("photos music")+" && "+shows(".setup-order--later", "Films"))
+	second.click("#setup-plan-music [aria-label^='Move up']")
+	second.waitUntil("now it can change it", order("music photos")+free)
+
+	second.run(`[...document.querySelectorAll("#setup-plan button")].find(b => b.textContent.includes("Reset to our order")).click()`)
+	second.waitUntil("everything is as suggested", order("films music photos")+` && !document.querySelector(".setup-order--later")`)
+	if c, err := a.Collection(t.Context(), "films"); err != nil || c.State != collection.Active {
+		t.Errorf("Films is %+v, %v", c, err)
 	}
 }
 

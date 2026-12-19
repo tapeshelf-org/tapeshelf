@@ -687,6 +687,8 @@ func (s *shelf) published() string {
 				ids = append(ids, fmt.Sprint("trip ", e.Trip))
 			case events.PlacesChanged:
 				ids = append(ids, "places")
+			case events.BlankTapesChanged:
+				ids = append(ids, "blank")
 			}
 		default:
 			return strings.Join(ids, " ")
