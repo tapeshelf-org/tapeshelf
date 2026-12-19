@@ -1,0 +1,128 @@
+// Package drives is the registry of the tape drives: which ones there are, what
+// is in them, and who may use one.
+//
+// # Who uses a drive
+//
+// A drive does one thing at a time, so one of three uses it:
+//
+//   - a job, or whatever else needs a tape, inside Registry.Use
+//   - a person who ejects the tape, through Registry.Eject
+//   - the registry itself, which asks every drive for its state every few seconds
+//
+// The first two exclude each other: the second one gets an error and changes
+// nothing. The third one always makes way. It does not ask while somebody uses
+// the drive, because a command to the drive between two steps of a job could
+// keep LTFS from starting, or swallow an error that LTFS has to see. A question
+// that is still open is cancelled, and Use and Eject wait until it is over.
+//
+// So during a job the registry knows only what the job sees: the drive that Use
+// passes on reports what it finds out.
+//
+// # What is stored
+//
+// The catalog has what a drive is (serial number, model, role) and its last
+// known health. The state and the tape are true only now, so they come from the
+// drive. Between the start of the process and the first answer, a drive is busy
+// without a tape. It becomes gone when the first scan does not find it.
+//
+// A drive is identified by its serial number. One that comes back under another
+// device name is the same drive, with its role.
+package drives
+
+import (
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// Drive is what the application knows about a drive at one moment. Do not change
+// what its pointers and slices lead to.
+type Drive struct {
+	tape.DriveInfo
+	// Role is empty for a new drive, until the user has accepted it.
+	Role Role
+	// Version counts the changes of the user, see fault.CheckVersion.
+	Version int64
+	State   State
+	// Loaded is nil without a tape, and while it is not known whether there is one.
+	// While a job writes, it is as old as the start of the writing.
+	Loaded *Loaded
+	// Job is the job that uses the drive right now, or 0. A job that only waits for
+	// a tape does not use it.
+	Job int64
+	// Alerts are the active TapeAlert flags. Like the two counters, they are the
+	// last known ones if the drive is gone.
+	Alerts       []tape.Alert
+	PowerOnHours int
+	Loads        int
+}
+
+// State says whether a drive can be used, in the words of the API. If several
+// are true, the first one in this order counts.
+type State string
+
+const (
+	// StateGone means that the drive is switched off, disconnected or broken.
+	StateGone State = "gone"
+	// StateNew means that the user has not decided yet what to do with the drive.
+	StateNew State = "new"
+	// StateBusy means that a job or another program uses the drive, or that it
+	// moves a tape, cleans itself or has not answered yet.
+	StateBusy          State = "busy"
+	StateNeedsCleaning State = "needs_cleaning"
+	StateIdle          State = "idle"
+)
+
+// Role says which jobs a drive gets.
+type Role string
+
+const (
+	RoleAll        Role = "all"
+	RoleNewVolumes Role = "new_volumes"
+	RoleReadOnly   Role = "read_only"
+)
+
+// Loaded is a short description of the tape in a drive.
+type Loaded struct {
+	// Tape is the number of the tape, such as "T007", or empty if it is not in the
+	// catalog.
+	Tape           string
+	Blank          bool
+	WriteProtected bool
+	// LTFS means that there is a volume that can be mounted.
+	LTFS bool
+	// Foreign means that the tape is not blank and not in the catalog, so it may
+	// hold data that exists nowhere else.
+	Foreign bool
+	// Cartridge is what the drive says about the tape. To find out which tape it
+	// is, compare the UUID of the volume, not the barcode.
+	Cartridge tape.Tape
+}
+
+// describe summarises a tape.
+//
+// The catalog has no tapes yet, so no tape has a number and everything that is
+// not blank is foreign. The tape registry (tapeshelf-89u.2) changes that. It
+// should look the volume up when a Drive is read, in List and Get, and not here:
+// a tape can get its number later than the drive was asked.
+func describe(t *tape.Tape) *Loaded {
+	if t == nil {
+		return nil
+	}
+	return &Loaded{
+		Blank:          t.Content == tape.ContentBlank,
+		WriteProtected: t.WriteProtected,
+		LTFS:           t.Content == tape.ContentVolume,
+		Foreign:        t.Content != tape.ContentBlank,
+		Cartridge:      *t,
+	}
+}
+
+const (
+	// scanEvery is how often the registry looks for drives that were connected or
+	// disconnected.
+	scanEvery = 5 * time.Second
+	// pollEvery is how often it asks a drive that nobody uses. A person who inserts
+	// a tape waits that long for the application to notice.
+	pollEvery = 2 * time.Second
+)

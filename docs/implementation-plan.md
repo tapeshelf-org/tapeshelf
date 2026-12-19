@@ -104,6 +104,7 @@ internal/
   job/                         # queue, state machine, per-drive worker, resume
   tape/
     drive.go                   # Drive and Volume interfaces
+    drives/                    # registry: known drives, their state, who uses one
     ltfs/                      # mkltfs / ltfs / ltfsck subprocess wrappers
     scsi/                      # SG_IO: MAM, TapeAlert, INQUIRY
     fake/                      # directory-backed drive for tests
@@ -113,6 +114,7 @@ internal/
   notify/                      # shoutrrr, quiet hours, weekly summary
   events/                      # in-process bus (job progress, tape inserted)
   app/                         # use cases: the ONLY thing web and api call
+    simulator/                 # the drive of TAPESHELF_DEV=1 and its tapes
   fault/                       # errors that the user can act on, with the codes of the API
   paging/                      # cursors and pages for long lists
   idempotency/                 # answers to requests with an Idempotency-Key
@@ -129,6 +131,7 @@ internal/
     pages/
       home/ jobs/ collections/ tapes/ files/
       photos/ labels/ settings/ setup/ recovery/
+      devdrive/                # /dev/drive, only when TAPESHELF_DEV=1
         # each: handler.go vm.go page.templ fragments.templ handler_test.go
     devcatalogue/              # /dev/ui, only when TAPESHELF_DEV=1
     static/                    # tokens.css app.css fonts/ htmax.min.js sortable.js photogrid.js

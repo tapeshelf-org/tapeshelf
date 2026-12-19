@@ -16,10 +16,13 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 )
 
@@ -69,10 +72,12 @@ func run(environ []string, logOutput io.Writer) error {
 		return errors.Join(err, ln.Close())
 	}
 	err = serveThenClose(func() error {
+		// Start-up fails before ln has an owner.
+		fail := func(err error) error { return errors.Join(err, ln.Close()) }
 		// Nothing reads settings yet. This stops start-up when a stored one is
 		// not valid.
 		if _, err := settings.Open(ctx, cfg, st); err != nil {
-			return errors.Join(err, ln.Close())
+			return fail(err)
 		}
 		// The programs do not change while the process runs, so it looks once.
 		installed, err := ltfsVersion(ctx)
@@ -80,15 +85,48 @@ func run(environ []string, logOutput io.Writer) error {
 			log.Warn("tapes cannot be used", "reason", err)
 		}
 		log.Info("versions", "tapeshelf", buildVersion(), "ltfs", installed)
+
+		// Real drives are not looked for yet. Only TAPESHELF_DEV=1 opens the
+		// directory of the simulated one, so a directory that was left behind means
+		// nothing.
+		var sim *simulator.Simulator
+		var source drives.Source
+		if cfg.Dev.Value {
+			if sim, err = simulator.Open(cfg.DevDriveDir.Value); err != nil {
+				return fail(fmt.Errorf("%s: %w", cfg.DevDriveDir.EnvVar, err))
+			}
+			source = sim.Find
+		}
+		registry, err := drives.Open(ctx, log, st, events.New(), source)
+		if err != nil {
+			return fail(err)
+		}
+		defer runUntilReturn(ctx, registry.Run)()
+
 		log.Info("listening", "addr", ln.Addr().String())
-		a := app.New(log, st, app.Versions{Tapeshelf: buildVersion(), LTFS: installed})
-		return web.Serve(ctx, ln, handler(web.Routes(log, cfg.Dev.Value), api.New(log, a)))
+		a := app.New(log, st, registry, app.Versions{Tapeshelf: buildVersion(), LTFS: installed})
+		return web.Serve(ctx, ln, handler(web.Routes(log, a, sim), api.New(log, a)))
 	}, st)
 	if err != nil {
 		return err
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// runUntilReturn starts run in the background. The returned function stops it and
+// waits for its end.
+func runUntilReturn(ctx context.Context, run func(context.Context)) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		run(ctx)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 // handler combines the user interface and the API into one handler.

@@ -135,11 +135,12 @@ All environment variables:
 | `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
 | `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |
 | `TAPESHELF_LISTEN` | `:8420` | address of the web server |
-| `TAPESHELF_DEV` | `false` | pages and tools for developers |
+| `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
+| `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |
 
 - An empty variable counts as unset.
 - An unknown `TAPESHELF_*` variable or a malformed value stops start-up. The message lists every problem and never shows a value.
-- The last five belong to the process and are not in Settings. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
+- The last six belong to the process and are not in Settings. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
 - shoutrrr URLs usually contain a token, so all of them are treated as secrets: they are never stored in the catalog, and the UI and the API show only the service, such as `gotify://…`.
 
 Docker device access without a restart for new drives:

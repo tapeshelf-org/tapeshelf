@@ -1,0 +1,214 @@
+package devdrive
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+type PageVM struct {
+	Shell       layout.ShellVM
+	Error       string // why the last action was refused; empty for none
+	Drive       DriveVM
+	Power, Slot string
+	PoweredOn   bool
+	Tapes       []TapeVM
+	DriveFaults []DriveFaultVM
+}
+
+// DriveVM is the drive as the application sees it. State is empty as long as it
+// has not found the drive.
+type DriveVM struct {
+	State                                  string
+	Tone                                   ui.Tone
+	Model, Role, Tape, Job, Alerts, Health string
+}
+
+// TapeVM is a row of the table.
+type TapeVM struct {
+	ID, Kind, Content, Where    string
+	InDrive, Protected, Damaged bool
+	CanBeProtected              bool
+}
+
+// DriveFaultVM is one fault with a button. Some need a number or a choice.
+type DriveFaultVM struct {
+	Fault, Title, Note string
+	Number             string // the suggested number; empty if there is none to enter
+	Options            []Option
+}
+
+// Option is an entry of a <select>.
+type Option struct{ Value, Label string }
+
+// The faults that have a button of their own.
+const (
+	powerOff  = string(simulator.FaultPowerOff)
+	powerOn   = string(simulator.FaultPowerOn)
+	pullOut   = string(simulator.FaultPullOut)
+	protect   = string(simulator.FaultProtect)
+	unprotect = string(simulator.FaultUnprotect)
+)
+
+// driveFaults has all faults of the drive except the ones that the box "At the
+// drive" has buttons for.
+var driveFaults = []DriveFaultVM{
+	{Fault: string(simulator.FaultPowerOffAfter), Title: copy.DevDriveCut, Note: copy.DevDriveCutNote, Number: "100000"},
+	{Fault: string(simulator.FaultPowerOffBeforeIndex), Title: copy.DevDriveCutBefore, Note: copy.DevDriveCutBeforeNote, Number: "1"},
+	{Fault: string(simulator.FaultPowerOffAfterIndex), Title: copy.DevDriveCutAfter, Note: copy.DevDriveCutAfterNote, Number: "1"},
+	{Fault: string(simulator.FaultSlow), Title: copy.DevDriveSlow, Note: copy.DevDriveSlowNote, Number: "10"},
+	{Fault: string(simulator.FaultAlert), Title: copy.DevDriveAlert, Note: copy.DevDriveAlertNote, Options: alerts},
+}
+
+// alerts are the flags that the application acts on.
+var alerts = []Option{
+	{alertValue(tape.AlertCleanNow), copy.DevDriveCleanNow},
+	{alertValue(tape.AlertCleanPeriodic), copy.DevDriveCleanPeriodic},
+	{alertValue(tape.AlertCleaningExpired), copy.DevDriveCleaningExpired},
+	{alertValue(tape.AlertReadFailure), copy.DevDriveReadFailure},
+	{alertValue(tape.AlertWriteFailure), copy.DevDriveWriteFailure},
+}
+
+func alertValue(a tape.Alert) string { return strconv.Itoa(int(a)) }
+
+var tapeFaults = []Option{
+	{string(simulator.FaultBadSpot), copy.DevDriveBadSpot},
+	{string(simulator.FaultShort), copy.DevDriveShort},
+	{string(simulator.FaultUnreadable), copy.DevDriveUnreadable},
+	{string(simulator.FaultCorrupt), copy.DevDriveCorrupt},
+	{string(simulator.FaultNone), copy.DevDriveRepair},
+}
+
+var tapeKinds = []Option{
+	{string(simulator.TapeBlank), copy.DevDriveBlank},
+	{string(simulator.TapeVolume), copy.DevDriveForeign},
+	{string(simulator.TapeOther), copy.DevDriveOther},
+	{string(simulator.TapeCleaning), copy.DevDriveCleaning},
+}
+
+var generations = []Option{generationOption(5), generationOption(6), generationOption(7), generationOption(8), generationOption(9), generationOption(4)}
+
+func generationOption(g tape.Generation) Option { return Option{strconv.Itoa(int(g)), generation(g)} }
+
+// newPage builds the page. drive is nil as long as the application has not found
+// it.
+func newPage(drive *drives.Drive, state simulator.State, problem string) PageVM {
+	vm := PageVM{
+		Shell:       layout.ShellVM{Title: copy.DevDrive},
+		Error:       problem,
+		Power:       copy.DevDriveOff,
+		Slot:        copy.DevDriveEmpty,
+		PoweredOn:   state.PoweredOn,
+		DriveFaults: driveFaults,
+	}
+	if state.PoweredOn {
+		vm.Power = copy.DevDriveOn
+	}
+	if drive != nil {
+		vm.Drive = newDrive(*drive)
+	}
+	for _, t := range state.Tapes {
+		row := newTape(t)
+		if row.InDrive {
+			vm.Slot = t.ID
+		}
+		vm.Tapes = append(vm.Tapes, row)
+	}
+	return vm
+}
+
+func newDrive(d drives.Drive) DriveVM {
+	vm := DriveVM{
+		Model:  strings.Join([]string{d.Vendor, d.Model, d.Serial, d.Device}, " · "),
+		Role:   string(d.Role),
+		Tape:   copy.DevDriveNone,
+		Job:    copy.DevDriveNone,
+		Alerts: copy.DevDriveNone,
+		Health: copy.DevDriveHealthOf(format.CountOf(d.PowerOnHours, copy.DevDriveHour, copy.DevDriveHours), format.CountOf(d.Loads, copy.DevDriveLoad, copy.DevDriveLoads)),
+	}
+	switch d.State {
+	case drives.StateIdle:
+		vm.State, vm.Tone = copy.DevDriveIdle, ui.Ok
+	case drives.StateBusy:
+		vm.State, vm.Tone = copy.DevDriveBusy, ui.Info
+	case drives.StateNeedsCleaning:
+		vm.State, vm.Tone = copy.DevDriveDirty, ui.Warn
+	case drives.StateNew:
+		vm.State, vm.Tone = copy.DevDriveNewDrive, ui.Violet
+	case drives.StateGone:
+		vm.State, vm.Tone = copy.DevDriveGone, ui.Bad
+	}
+	if t := d.Loaded; t != nil {
+		vm.Tape = copy.DevDriveLoaded(content(t.Cartridge.Content, t.Cartridge.Volume.Name), generation(t.Cartridge.Generation), t.Cartridge.Cartridge)
+		if t.WriteProtected {
+			vm.Tape += " · " + copy.DevDriveProtected
+		}
+	}
+	if d.Job != 0 {
+		vm.Job = format.Count(d.Job)
+	}
+	if len(d.Alerts) > 0 {
+		var flags []string
+		for _, a := range d.Alerts {
+			label := alertValue(a)
+			for _, known := range alerts {
+				if known.Value == label {
+					label = known.Label
+				}
+			}
+			flags = append(flags, label)
+		}
+		vm.Alerts = strings.Join(flags, ", ")
+	}
+	return vm
+}
+
+func newTape(t fake.TapeState) TapeVM {
+	vm := TapeVM{
+		ID:             t.ID,
+		Kind:           copy.DevDriveTapeRow(generation(t.Generation), format.Bytes(t.Capacity)),
+		Content:        content(t.Content, t.Volume.Name),
+		Where:          copy.DevDriveShelf,
+		InDrive:        t.Drive != "",
+		Protected:      t.WriteProtected,
+		Damaged:        t.Faulty,
+		CanBeProtected: t.Drive == "" && !t.Cleaning,
+	}
+	if t.Cleaning {
+		vm.Kind = copy.DevDriveCleaning
+		vm.Content = copy.DevDriveCleanings(format.CountOf(t.CleaningsLeft, copy.DevDriveCleaningOne, copy.DevDriveCleaningMany))
+	}
+	if t.Ejected {
+		vm.Where = copy.DevDriveEjected
+	} else if vm.InDrive {
+		vm.Where = copy.DevDriveInDrive
+	}
+	return vm
+}
+
+func content(c tape.Content, volume string) string {
+	switch c {
+	case tape.ContentBlank:
+		return copy.DevDriveBlank
+	case tape.ContentVolume:
+		return copy.DevDriveVolume(volume)
+	case tape.ContentOther:
+		return copy.DevDriveOther
+	}
+	return copy.DevDriveNotReadable
+}
+
+func generation(g tape.Generation) string {
+	if g == 0 {
+		return copy.DevDriveAnyGeneration
+	}
+	return copy.DevDriveLTO(strconv.Itoa(int(g)))
+}

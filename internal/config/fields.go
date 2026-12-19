@@ -24,6 +24,14 @@ func (c *Config) processFields() []field {
 	}
 }
 
+// devFields declares the variables of the tools for developers. Load
+// processFields first: the default here depends on them.
+func (c *Config) devFields() []field {
+	return []field{
+		text("", "TAPESHELF_DEV_DRIVE_DIR", &c.DevDriveDir, filepath.Join(c.DataDir.Value, "dev-drive"), absolutePath),
+	}
+}
+
 // settingsFields declares the fields of Settings. A name is the path of the
 // field in the JSON form, and also its key in the settings table, so it must
 // not change. Load processFields first: a default here depends on them.

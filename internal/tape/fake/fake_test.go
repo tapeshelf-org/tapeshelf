@@ -910,3 +910,48 @@ func TestWrongOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestTapeState(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
+		c := insert(t, s, d, TapeOptions{Generation: 5, Content: tape.ContentVolume})
+		must(t, c.EndAt(1000))
+		got := c.State()
+		if got.Volume.UUID == "" {
+			t.Error("the volume is missing")
+		}
+		got.Volume = tape.VolumeInfo{}
+		want := TapeState{ID: "tape-1", Generation: 5, Capacity: 1_500_000, Content: tape.ContentVolume, Drive: "HU1", Faulty: true}
+		if got != want {
+			t.Errorf("State = %+v\nwant %+v", got, want)
+		}
+		must(t, d.Eject())
+		must(t, c.ClearFaults())
+		if got := c.State(); !got.Ejected || got.Faulty {
+			t.Errorf("after Eject and ClearFaults: %+v", got)
+		}
+		must(t, d.TakeOut())
+		if got := c.State(); got.Drive != "" || got.Ejected {
+			t.Errorf("after TakeOut: %+v", got)
+		}
+		d.PowerOff()
+		if d.PoweredOn() {
+			t.Error("the drive is on after PowerOff")
+		}
+	})
+}
+
+// Somebody may have chosen a directory with other things in it.
+func TestNewTapeLeavesOtherDirectoriesAlone(t *testing.T) {
+	dir := t.TempDir()
+	must(t, os.MkdirAll(filepath.Join(dir, "tapes", "tape-1"), 0o755))
+	s, err := Open(dir)
+	must(t, err)
+	c, err := s.AddTape(TapeOptions{Generation: 5})
+	must(t, err)
+	if c.ID() != "tape-2" {
+		t.Errorf("the new tape is %s, want tape-2", c.ID())
+	}
+	if _, err := s.AddTape(TapeOptions{ID: "tape-1", Generation: 5}); err == nil {
+		t.Error("AddTape takes a directory that is something else")
+	}
+}

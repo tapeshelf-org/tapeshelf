@@ -1,0 +1,259 @@
+package simulator
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+)
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantFault(t *testing.T, what string, err error, code fault.Code) {
+	t.Helper()
+	if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != code {
+		t.Errorf("%s: %v, want %s", what, err, code)
+	}
+}
+
+// start opens a shelf with a drive that needs no time.
+func start(t *testing.T, dir string) *Simulator {
+	t.Helper()
+	s, err := open(dir, fake.Instant)
+	must(t, err)
+	return s
+}
+
+// The fake must not get a fault that nobody can trigger in the browser. If this
+// fails, add the method to the Simulator and to the page, or a reason here.
+func TestEveryFaultCanBeTriggered(t *testing.T) {
+	known := map[string]string{
+		"Drive.Insert": "Insert", "Drive.TakeOut": "TakeOut", "Drive.PullOut": "FailDrive",
+		"Drive.PowerOff": "FailDrive", "Drive.PowerOn": "FailDrive", "Drive.PowerOffAfter": "FailDrive",
+		"Drive.PowerOffAtSync": "FailDrive", "Drive.SlowWrites": "FailDrive", "Drive.RaiseAlert": "FailDrive",
+		"Drive.PoweredOn":        "State",
+		"Drive.CrashApp":         "nobody needs a button for it: stop the process",
+		"Drive.OnPowerOff":       "a hook for tests, not a fault",
+		"Tape.SetWriteProtected": "FailTape", "Tape.FailWritesAt": "FailTape", "Tape.EndAt": "FailTape",
+		"Tape.MakeUnreadable": "FailTape", "Tape.Corrupt": "FailTape", "Tape.ClearFaults": "FailTape",
+		"Tape.ID": "State", "Tape.State": "State",
+		"Tape.FilesDir": "for a look at the files, not a fault",
+	}
+	application := reflect.TypeFor[tape.Drive]()
+	for prefix, of := range map[string]reflect.Type{"Drive.": reflect.TypeFor[*fake.Drive](), "Tape.": reflect.TypeFor[*fake.Tape]()} {
+		for m := range of.Methods() {
+			if _, ok := application.MethodByName(m.Name); ok && prefix == "Drive." {
+				continue
+			}
+			if known[prefix+m.Name] == "" {
+				t.Errorf("the simulator does not offer fake.%s%s", prefix, m.Name)
+			}
+		}
+	}
+}
+
+func TestTapesOfEachKind(t *testing.T) {
+	dir := t.TempDir()
+	s := start(t, dir)
+	must(t, s.AddTape(TapeBlank, 5, false))
+	must(t, s.AddTape(TapeVolume, 6, true))
+	must(t, s.AddTape(TapeOther, 4, false))
+	must(t, s.AddTape(TapeCleaning, 0, true))
+	wantFault(t, "unknown kind", s.AddTape("card", 5, false), fault.BadRequest)
+	wantFault(t, "LTO-3", s.AddTape(TapeBlank, 3, false), fault.BadRequest)
+
+	check := func(s *Simulator) {
+		t.Helper()
+		got := s.State().Tapes
+		if len(got) != 4 {
+			t.Fatalf("%d tapes, want 4", len(got))
+		}
+		if got[0].Content != tape.ContentBlank || got[0].Generation != 5 || got[0].WriteProtected {
+			t.Errorf("blank: %+v", got[0])
+		}
+		if got[1].Content != tape.ContentVolume || got[1].Generation != 6 || !got[1].WriteProtected {
+			t.Errorf("volume: %+v", got[1])
+		}
+		if got[2].Content != tape.ContentOther || got[2].Generation != 4 {
+			t.Errorf("other data: %+v", got[2])
+		}
+		if !got[3].Cleaning || got[3].CleaningsLeft == 0 || got[3].WriteProtected {
+			t.Errorf("cleaning cartridge: %+v", got[3])
+		}
+	}
+	check(s)
+	check(start(t, dir)) // after a restart
+}
+
+func TestInsertAndTakeOut(t *testing.T) {
+	dir := t.TempDir()
+	s := start(t, dir)
+	must(t, s.AddTape(TapeBlank, 5, false))
+	must(t, s.AddTape(TapeBlank, 5, false))
+	must(t, s.TakeOut()) // nothing is in the drive
+	must(t, s.Insert("tape-1"))
+	wantFault(t, "insert a second tape", s.Insert("tape-2"), fault.Conflict)
+	wantFault(t, "take out a tape that is not ejected", s.TakeOut(), fault.Conflict)
+	wantFault(t, "move the tab of a tape in the drive", s.FailTape("tape-1", FaultProtect, "", 0), fault.Conflict)
+	wantFault(t, "insert an unknown tape", s.Insert("tape-9"), fault.NotFound)
+
+	// The tape is still in the drive after a restart.
+	s = start(t, dir)
+	if got := s.State().Tapes[0]; got.Drive != Serial || got.Ejected {
+		t.Errorf("after a restart: %+v", got)
+	}
+	must(t, s.drive.Load(t.Context()))
+	must(t, s.drive.Eject())
+	if got := s.State().Tapes[0]; !got.Ejected {
+		t.Errorf("after Eject: %+v", got)
+	}
+	must(t, s.Insert("tape-2")) // takes the other one out
+	must(t, s.FailDrive(FaultPullOut, 0))
+	for _, got := range s.State().Tapes {
+		if got.Drive != "" {
+			t.Errorf("not on the shelf: %+v", got)
+		}
+	}
+}
+
+func TestDriveFaults(t *testing.T) {
+	s := start(t, t.TempDir())
+	must(t, s.FailDrive(FaultPowerOff, 0))
+	if s.State().PoweredOn {
+		t.Error("the drive is on")
+	}
+	must(t, s.FailDrive(FaultPowerOn, 0))
+	if !s.State().PoweredOn {
+		t.Error("the drive is off")
+	}
+	must(t, s.FailDrive(FaultAlert, 21))
+	status, err := s.drive.Status(t.Context())
+	if err != nil || !status.NeedsCleaning() {
+		t.Errorf("Status = %+v, %v", status, err)
+	}
+	must(t, s.FailDrive(FaultSlow, 2))
+	must(t, s.FailDrive(FaultPowerOffAfter, 1000))
+	for _, f := range []DriveFault{FaultPowerOffAfter, FaultPowerOffBeforeIndex, FaultPowerOffAfterIndex, FaultSlow, FaultAlert} {
+		wantFault(t, string(f)+" without a number", s.FailDrive(f, 0), fault.BadRequest)
+	}
+	wantFault(t, "alert 65", s.FailDrive(FaultAlert, 65), fault.BadRequest)
+	wantFault(t, "unknown fault", s.FailDrive("fire", 1), fault.BadRequest)
+
+	// The power goes off in a sync, as ordered.
+	for _, f := range []DriveFault{FaultPowerOffBeforeIndex, FaultPowerOffAfterIndex} {
+		s := start(t, t.TempDir())
+		must(t, s.AddTape(TapeVolume, 5, false))
+		must(t, s.Insert("tape-1"))
+		must(t, s.drive.Load(t.Context()))
+		v, err := s.drive.Mount(t.Context(), tape.ReadWrite)
+		must(t, err)
+		must(t, s.FailDrive(f, 1))
+		must(t, v.SetLabel("changed"))
+		w, err := v.Create(t.Context(), "file", time.Time{})
+		must(t, err)
+		must(t, w.Close())
+		if err := v.Sync(); !errors.Is(err, tape.ErrDriveGone) {
+			t.Errorf("%s: Sync = %v, want %v", f, err, tape.ErrDriveGone)
+		}
+		v.Unmount()
+	}
+}
+
+func TestTapeFaults(t *testing.T) {
+	s := start(t, t.TempDir())
+	must(t, s.AddTape(TapeBlank, 5, false))
+	faulty := func() bool { return s.State().Tapes[0].Faulty }
+	for _, f := range []TapeFault{FaultBadSpot, FaultShort, FaultUnreadable, FaultCorrupt} {
+		must(t, s.FailTape("tape-1", f, "games/a.pkg", 100))
+		if !faulty() {
+			t.Errorf("%s: the tape is not damaged", f)
+		}
+		must(t, s.FailTape("tape-1", FaultNone, "", 0))
+		if faulty() {
+			t.Errorf("%s is still there after the repair", f)
+		}
+	}
+	must(t, s.FailTape("tape-1", FaultProtect, "", 0))
+	if !s.State().Tapes[0].WriteProtected {
+		t.Error("the tape is not write-protected")
+	}
+	must(t, s.FailTape("tape-1", FaultUnprotect, "", 0))
+
+	wantFault(t, "no offset", s.FailTape("tape-1", FaultBadSpot, "", 0), fault.BadRequest)
+	wantFault(t, "no path", s.FailTape("tape-1", FaultCorrupt, "", 1), fault.BadRequest)
+	wantFault(t, "negative offset", s.FailTape("tape-1", FaultCorrupt, "a", -1), fault.BadRequest)
+	wantFault(t, "unknown fault", s.FailTape("tape-1", "mould", "", 1), fault.BadRequest)
+	wantFault(t, "unknown tape", s.FailTape("tape-2", FaultNone, "", 0), fault.NotFound)
+}
+
+// Whatever comes from the browser, nothing outside the directory changes, and
+// nothing in it that is not a simulated tape.
+func TestNothingElseIsTouched(t *testing.T) {
+	outside := t.TempDir()
+	dir := filepath.Join(outside, "dev-drive")
+	write := func(path string) {
+		t.Helper()
+		must(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		must(t, os.WriteFile(path, []byte("precious"), 0o644))
+	}
+	precious := []string{
+		filepath.Join(outside, "data", "000001"), // looks like the data of a tape
+		filepath.Join(outside, "tape.json"),
+		filepath.Join(dir, "tapes", "tape-1", "data", "000001"), // not a tape
+		filepath.Join(dir, "notes.txt"),
+	}
+	for _, path := range precious {
+		write(path)
+	}
+
+	s := start(t, dir)
+	must(t, s.AddTape(TapeVolume, 5, false))
+	if id := s.State().Tapes[0].ID; id != "tape-2" {
+		t.Errorf("the new tape is %s, want tape-2, because tape-1 is something else", id)
+	}
+	for _, id := range []string{"", ".", "..", "../..", "../tapes/tape-2", "tape-1", "/etc", "tape-2/data"} {
+		wantFault(t, "Insert "+id, s.Insert(id), fault.NotFound)
+		for _, f := range []TapeFault{FaultBadSpot, FaultCorrupt, FaultNone, FaultProtect} {
+			wantFault(t, string(f)+" of "+id, s.FailTape(id, f, "a", 1), fault.NotFound)
+		}
+	}
+	for _, path := range []string{"../../../data/000001", "/etc/passwd", ".."} {
+		wantFault(t, "damage "+path, s.FailTape("tape-2", FaultCorrupt, path, 0), fault.BadRequest)
+	}
+	must(t, s.Insert("tape-2"))
+	must(t, s.drive.Load(t.Context()))
+	status, err := s.drive.Status(t.Context())
+	must(t, err)
+	must(t, s.drive.Erase(t.Context(), status.Tape.Cartridge))
+
+	for _, path := range precious {
+		if content, err := os.ReadFile(path); err != nil || string(content) != "precious" {
+			t.Errorf("%s = %q, %v", path, content, err)
+		}
+	}
+	entries, err := os.ReadDir(outside)
+	must(t, err)
+	if len(entries) != 3 {
+		t.Errorf("outside the directory there are now %v", names(entries))
+	}
+}
+
+func names(entries []fs.DirEntry) []string {
+	var list []string
+	for _, e := range entries {
+		list = append(list, e.Name())
+	}
+	return list
+}

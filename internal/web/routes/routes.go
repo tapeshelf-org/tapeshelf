@@ -26,6 +26,16 @@ func Setup() string { return "/setup" }
 // DevUI is the component catalogue. The route exists only with TAPESHELF_DEV=1.
 func DevUI() string { return "/dev/ui" }
 
+// DevDrive is the page with the simulated drive. The functions after it are its
+// actions. The routes exist only with TAPESHELF_DEV=1.
+func DevDrive() string          { return "/dev/drive" }
+func DevDriveTapes() string     { return "/dev/drive/tapes" }
+func DevDriveInsert() string    { return "/dev/drive/insert" }
+func DevDriveTakeOut() string   { return "/dev/drive/take-out" }
+func DevDriveEject() string     { return "/dev/drive/eject" }
+func DevDriveFailDrive() string { return "/dev/drive/fail-drive" }
+func DevDriveFailTape() string  { return "/dev/drive/fail-tape" }
+
 // Static is the URL of a file in internal/web/static, such as "app.css".
 func Static(path string) string {
 	u := url.URL{Path: "/static/" + static.Version + "/" + path}

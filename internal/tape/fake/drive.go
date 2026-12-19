@@ -178,6 +178,13 @@ func (d *Drive) CrashApp() {
 	}
 }
 
+// PoweredOn reports whether the drive is switched on.
+func (d *Drive) PoweredOn() bool {
+	d.shelf.mu.Lock()
+	defer d.shelf.mu.Unlock()
+	return d.on
+}
+
 // SlowWrites makes writing take factor times as long. 1 is normal.
 func (d *Drive) SlowWrites(factor float64) {
 	d.shelf.mu.Lock()

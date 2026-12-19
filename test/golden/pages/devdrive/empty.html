@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Simulated drive · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+  </head>&#32;
+  <body class="shell">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge" hidden></span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main class="shell-main stack">
+      <header class="header">
+        <div class="header-text">
+          <h1>Simulated drive</h1>
+          <p>What a person does with the drive, and what can go wrong. A minute of a real drive takes a second here.&#32;</p>
+        </div>
+        <a class="btn btn--44" href="/dev/drive">
+          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M12 7a5 5 0 1 1-1.5-3.6M12 1.5V4H9.5"></path>
+          </svg>
+          Refresh
+        </a>
+      </header>
+      <div class="error" role="alert">tape-1 is in the drive. Eject it first.</div>&#32;
+      <div class="two two--equal">
+        <div>
+          <div class="box">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>What the application knows</h2>
+              </div>
+            </div>
+            <p>The application has not found the drive yet.</p>&#32;
+            <p class="hint">It asks the drive every two seconds, but not while a job uses it. This page does not update itself.</p>
+          </div>
+        </div>
+        <div>
+          <div class="box">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>At the drive</h2>
+                <span class="caption">by hand, so the application must notice it by itself</span>
+              </div>
+            </div>
+            <dl class="kv">
+              <dt>Power</dt>
+              <dd>off</dd>
+              <dt>In the slot</dt>
+              <dd>nothing</dd>
+            </dl>
+            <div class="row row--tight">
+              <form method="post" action="/dev/drive/take-out">
+                <button class="btn" type="submit">Take the ejected tape out</button>
+              </form>
+              <form method="post" action="/dev/drive/fail-drive">
+                <input type="hidden" name="fault" value="power_on">
+                <button class="btn" type="submit">Switch on</button>
+              </form>
+              <form method="post" action="/dev/drive/fail-drive">
+                <input type="hidden" name="fault" value="pull_out">
+                <button class="btn" type="submit">Pull the tape out by force</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="box box--flush">
+        <div class="box-part">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>Tapes</h2>
+            </div>
+          </div>
+          <p>The shelf is empty. Add a tape below.</p>
+        </div>
+      </div>
+      <div class="two two--equal">
+        <div>
+          <div class="box">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>New tape</h2>
+              </div>
+            </div>
+            <form class="stack" method="post" action="/dev/drive/tapes">
+              <label class="field">
+                Kind
+                <select name="kind">
+                  <option value="blank">Blank</option>
+                  <option value="volume">LTFS volume that tapeshelf did not write</option>
+                  <option value="other">Data of another program</option>
+                  <option value="cleaning">Cleaning cartridge</option>
+                </select>
+              </label>
+              <label class="field">
+                Generation
+                <select name="generation">
+                  <option value="5">LTO-5</option>
+                  <option value="6">LTO-6</option>
+                  <option value="7">LTO-7</option>
+                  <option value="8">LTO-8</option>
+                  <option value="9">LTO-9</option>
+                  <option value="4">LTO-4</option>
+                </select>
+                <span class="hint">The drive is LTO-5. Tapes of other generations are of no use to it.</span>
+              </label>
+              <label class="choice">
+                <input type="checkbox" name="protected" value="1">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Write-protect</span>&#32;
+                </span>
+              </label>
+              <div class="row">
+                <button class="btn btn--primary" type="submit">Add to the shelf</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div>
+          <div class="box">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Damage a tape</h2>
+                <span class="caption">stays with the tape, also after a restart</span>
+              </div>
+            </div>
+            <p>The shelf is empty. Add a tape below.</p>
+          </div>
+        </div>
+      </div>
+      <div class="box box--flush">
+        <div class="box-part">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>Faults of the drive</h2>
+              <span class="caption">also while a job runs</span>
+            </div>
+          </div>
+        </div>
+        <ul class="rows">
+          <li>
+            <div class="grow">
+              <b>Cut the power during a write</b>
+              <div class="caption">after this many more bytes</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="fault" value="power_off_after">
+              &#32;
+              <input type="number" name="number" class="control-36" value="100000" min="1" aria-label="Cut the power during a write">
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Cut the power in a sync, before the index is written</b>
+              <div class="caption">in this sync from now on; the sync is lost</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="fault" value="power_off_before_index">
+              &#32;
+              <input type="number" name="number" class="control-36" value="1" min="1" aria-label="Cut the power in a sync, before the index is written">
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Cut the power in a sync, after the index is written</b>
+              <div class="caption">in this sync from now on; the data is on the tape, but the job does not know it</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="fault" value="power_off_after_index">
+              &#32;
+              <input type="number" name="number" class="control-36" value="1" min="1" aria-label="Cut the power in a sync, after the index is written">
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Write more slowly</b>
+              <div class="caption">takes this many times as long; 1 is normal</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="fault" value="slow">
+              &#32;
+              <input type="number" name="number" class="control-36" value="10" min="1" aria-label="Write more slowly">
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Raise a TapeAlert flag</b>
+              <div class="caption">a request for cleaning stays until a cleaning cartridge has done its work, the others until the next tape is loaded</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="fault" value="alert">
+              &#32;
+              <select name="number" class="control-36" aria-label="Raise a TapeAlert flag">
+                <option value="20">20 · Clean Now</option>
+                <option value="21">21 · Clean Periodic</option>
+                <option value="22">22 · Expired Cleaning Media</option>
+                <option value="5">5 · Read Failure</option>
+                <option value="6">6 · Write Failure</option>
+              </select>
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+        </ul>
+      </div>
+    </main>
+  </body>
+</html>

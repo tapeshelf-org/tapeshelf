@@ -19,6 +19,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
@@ -37,9 +38,18 @@ type exceptions struct {
 	withoutApp map[string]string
 }
 
+const simulated = "a person does this with a real drive, so it exists only with TAPESHELF_DEV=1"
+
 var accepted = exceptions{
-	onlyHTML: map[string]string{},
-	onlyAPI:  map[string]string{},
+	onlyHTML: map[string]string{
+		"POST /dev/drive/tapes":      simulated,
+		"POST /dev/drive/insert":     simulated,
+		"POST /dev/drive/take-out":   simulated,
+		"POST /dev/drive/fail-drive": simulated,
+		"POST /dev/drive/fail-tape":  simulated,
+		"POST /dev/drive/eject":      "the endpoint for every drive is POST /api/v1/drives/{id}/eject",
+	},
+	onlyAPI: map[string]string{},
 	withoutApp: map[string]string{
 		"GET /healthz":             "it says only that the server answers",
 		"GET /api/v1/openapi.yaml": "the document is a part of the API itself",
@@ -51,7 +61,7 @@ type walk func(visit func(pattern string, handlers ...any))
 
 func TestRoutes(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
-	for _, problem := range routeProblems(web.Routes(log, true).Walk, api.New(log, nil).Walk, accepted) {
+	for _, problem := range routeProblems(web.Routes(log, nil, &simulator.Simulator{}).Walk, api.New(log, nil).Walk, accepted) {
 		t.Error(problem)
 	}
 }
@@ -269,7 +279,7 @@ func TestDeliberateViolationsAreFound(t *testing.T) {
 
 func TestHandler(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
-	h := handler(web.Routes(log, false), api.New(log, app.New(log, storetest.New(t), app.Versions{Tapeshelf: "1.2.3"})))
+	h := handler(web.Routes(log, nil, nil), api.New(log, app.New(log, storetest.New(t), nil, app.Versions{Tapeshelf: "1.2.3"})))
 	for _, tt := range []struct {
 		path        string
 		status      int

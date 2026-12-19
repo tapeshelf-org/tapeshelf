@@ -1,0 +1,527 @@
+package drives
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"reflect"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// Source returns the drives that are connected now. The registry calls it every
+// few seconds, also while a job uses a drive, which is how it notices a drive
+// that is plugged in or out.
+//
+//   - It must not open a device that may be in use, and must still list it. On
+//     Linux, sysfs has the serial number without opening the device. A source
+//     can also remember which drive it has found under a device name.
+//   - It returns the same tape.Drive, a pointer, as long as the drive is
+//     attached under the same name, and another one afterwards, because
+//     tape.Drive.Info must not change.
+//   - A drive that is listed may still be switched off. Its Status says so.
+//   - An error means that nothing can be said now. The registry keeps what it
+//     knows and asks again.
+type Source func(ctx context.Context) ([]tape.Drive, error)
+
+// Registry knows all drives. It is safe for concurrent use.
+//
+// Do not call Use or Eject inside store.Store.WriteTx: they may wait for a write
+// of the registry.
+type Registry struct {
+	log     *slog.Logger
+	store   *store.Store
+	bus     *events.Bus
+	source  Source
+	scanned problemLog
+
+	// changing is held by whoever changes a drive, from reading the old facts until
+	// the event is published. So facts and events have the same order.
+	changing sync.Mutex
+
+	mu     sync.Mutex // never held while waiting
+	drives map[string]*drive
+}
+
+// drive is one drive in the registry. The pointer stays the same for ever.
+type drive struct {
+	// These never change.
+	serial    string
+	simulated bool
+	addedAt   int64
+
+	asked, saved problemLog
+	wake         chan struct{} // asks watch to poll at once
+
+	stored gen.Drive // the row in the catalog; guarded by Registry.changing
+
+	facts // written under Registry.changing and Registry.mu; read under either
+	// asking is the poll that runs now, or nil. It needs Registry.mu.
+	asking *poll
+}
+
+// facts are everything that can change about a drive.
+type facts struct {
+	row gen.Drive // what the row should be
+
+	// device is nil while the source does not list the drive.
+	device  tape.Drive
+	contact contact
+	// status is the last answer, without meaning before the first one.
+	status tape.Status
+	loaded *Loaded
+	// user is who uses the drive, or nil. The registry itself does not count.
+	user *user
+}
+
+// contact is what came of the last attempt to ask a drive.
+type contact int
+
+const (
+	notAsked contact = iota
+	answered
+	// occupied means that another program uses the device.
+	occupied
+	lost
+)
+
+// user is a job, or with the number 0 a person who ejects the tape.
+type user struct{ job int64 }
+
+// poll is a question to a drive.
+type poll struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// Open returns the registry with the drives in the catalog. Nothing is known
+// about their state before Run. A nil source means that there are no drives,
+// which is a normal state.
+func Open(ctx context.Context, log *slog.Logger, st *store.Store, bus *events.Bus, source Source) (*Registry, error) {
+	r := &Registry{log: log, store: st, bus: bus, source: source, drives: map[string]*drive{}}
+	if r.source == nil {
+		r.source = func(context.Context) ([]tape.Drive, error) { return nil, nil }
+	}
+	rows, err := st.Read().ListDrives(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the drives: %w", err)
+	}
+	for _, row := range rows {
+		d, err := newDrive(row)
+		if err != nil {
+			return nil, err
+		}
+		r.drives[row.Serial] = d
+	}
+	return r, nil
+}
+
+func newDrive(row gen.Drive) (*drive, error) {
+	d := &drive{serial: row.Serial, simulated: row.Simulated != 0, addedAt: row.AddedAt,
+		wake: make(chan struct{}, 1), stored: row, facts: facts{row: row}}
+	d.status.PowerOnHours, d.status.Loads = int(row.PowerOnHours), int(row.Loads)
+	if err := json.Unmarshal([]byte(row.TapeAlerts), &d.status.Alerts); err != nil {
+		return nil, fmt.Errorf("the alerts of drive %s: %w", row.Serial, err)
+	}
+	return d, nil
+}
+
+// Run looks for drives and asks them for their state until ctx ends. It returns
+// when nothing of it runs any more; what others do with a drive goes on. Call
+// it once.
+func (r *Registry) Run(ctx context.Context) {
+	var watchers sync.WaitGroup
+	defer watchers.Wait()
+	watched := map[*drive]bool{}
+	tick := time.NewTicker(scanEvery)
+	defer tick.Stop()
+	for {
+		r.scan(ctx)
+		for _, d := range r.all() {
+			if !watched[d] {
+				watched[d] = true
+				watchers.Go(func() { r.watch(ctx, d) })
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// List returns all drives, in the order in which they were first connected.
+func (r *Registry) List() []Drive {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var list []Drive
+	for _, d := range slices.SortedFunc(maps.Values(r.drives), byAge) {
+		if v, ok := d.view(); ok {
+			list = append(list, v)
+		}
+	}
+	return list
+}
+
+// Get returns one drive, or a fault.NotFound.
+func (r *Registry) Get(serial string) (Drive, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if d := r.drives[serial]; d != nil {
+		if v, ok := d.view(); ok {
+			return v, nil
+		}
+	}
+	return Drive{}, unknown(serial)
+}
+
+// Status returns the last answer of a drive without asking it, for a job that
+// waits for a tape. It fails with tape.ErrDriveGone, and with tape.ErrBusy when
+// somebody uses the drive or it has not answered yet.
+func (r *Registry) Status(serial string) (tape.Status, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	d := r.drives[serial]
+	switch {
+	case d == nil:
+		return tape.Status{}, unknown(serial)
+	case d.contact == lost:
+		return tape.Status{}, tape.ErrDriveGone
+	case d.user != nil || d.contact != answered:
+		return tape.Status{}, tape.ErrBusy
+	}
+	return d.status, nil
+}
+
+func unknown(serial string) error {
+	return fault.New(fault.NotFound, "There is no drive with the serial number %s.", serial)
+}
+
+// view returns the drive for callers, and false if it does not exist for them: a
+// simulated drive in the catalog of an instance that does not simulate any more.
+func (f *facts) view() (Drive, bool) {
+	if f.row.Simulated != 0 && f.device == nil {
+		return Drive{}, false
+	}
+	v := Drive{
+		DriveInfo: tape.DriveInfo{
+			Serial:     f.row.Serial,
+			Vendor:     f.row.Vendor,
+			Model:      f.row.Model,
+			Firmware:   f.row.Firmware,
+			Device:     f.row.Device,
+			Generation: tape.Generation(f.row.Generation),
+			Simulated:  f.row.Simulated != 0,
+		},
+		Version:      f.row.Version,
+		State:        f.state(),
+		Loaded:       f.loaded,
+		Alerts:       f.status.Alerts,
+		PowerOnHours: f.status.PowerOnHours,
+		Loads:        f.status.Loads,
+	}
+	if f.row.Role != nil {
+		v.Role = Role(*f.row.Role)
+	}
+	if f.user != nil {
+		v.Job = f.user.job
+	}
+	return v, true
+}
+
+func (f *facts) state() State {
+	switch {
+	case f.contact == lost:
+		return StateGone
+	case f.row.Role == nil:
+		return StateNew
+	case f.user != nil || f.contact != answered,
+		f.status.State == tape.StateMoving, f.status.State == tape.StateCleaning:
+		return StateBusy
+	case f.status.NeedsCleaning():
+		return StateNeedsCleaning
+	}
+	return StateIdle
+}
+
+// change lets f change the facts about a drive. It stores what has to survive a
+// restart, makes the change visible and then publishes it, if there is anything
+// to see. When f returns an error, nothing has changed.
+func (r *Registry) change(d *drive, f func(*facts) error) error {
+	r.changing.Lock()
+	defer r.changing.Unlock()
+	next := d.facts
+	if err := f(&next); err != nil {
+		return err
+	}
+	if next.row != d.stored {
+		// What the drive says counts, also if the catalog cannot be written. The
+		// next change tries to store it again.
+		err := r.save(next.row)
+		if err == nil {
+			d.stored = next.row
+		}
+		d.saved.report(r.log, "cannot store the state of a tape drive", err, "serial", d.serial)
+	}
+
+	r.mu.Lock()
+	before, was := d.view()
+	d.facts = next
+	after, is := d.view()
+	r.mu.Unlock()
+	if was != is || !reflect.DeepEqual(before, after) {
+		r.bus.Publish(events.DriveUpdated{Drive: d.serial})
+	}
+	if before.State != after.State && (before.State == StateGone || after.State == StateGone) {
+		r.log.Info("tape drive", "serial", d.serial, "state", after.State, "device", after.Device)
+	}
+	return nil
+}
+
+func (r *Registry) save(row gen.Drive) error {
+	// It takes milliseconds, so it is not interrupted when the server stops.
+	ctx := context.Background()
+	return r.store.WriteTx(ctx, func(q *gen.Queries) error {
+		return q.UpdateDriveFacts(ctx, gen.UpdateDriveFactsParams{
+			Vendor: row.Vendor, Model: row.Model, Firmware: row.Firmware, Device: row.Device, Generation: row.Generation,
+			PowerOnHours: row.PowerOnHours, Loads: row.Loads, TapeAlerts: row.TapeAlerts, Serial: row.Serial,
+		})
+	})
+}
+
+// scan compares the drives that are connected with the known ones.
+func (r *Registry) scan(ctx context.Context) {
+	found, err := r.source(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	problems := []error{err}
+	listed := map[string]bool{}
+	if err == nil {
+		// Without any drive there is nothing to decide about the first ones, so they
+		// are accepted at once. A simulated drive says nothing about real ones.
+		first := map[bool]bool{true: true, false: true}
+		for _, d := range r.all() {
+			first[d.simulated] = false
+		}
+		for _, device := range found {
+			info := device.Info()
+			if info.Serial == "" || listed[info.Serial] {
+				problems = append(problems, fmt.Errorf("%s is ignored, because its serial number %q is empty or used twice", info.Device, info.Serial))
+				continue
+			}
+			listed[info.Serial] = true
+			if d := r.find(info.Serial); d != nil {
+				r.attach(d, device)
+			} else if err := r.add(device, first[info.Simulated]); err != nil {
+				problems = append(problems, err) // the next scan tries again
+			}
+		}
+	}
+	r.scanned.report(r.log, "cannot find all tape drives", errors.Join(problems...))
+	for _, d := range r.all() {
+		r.changeUnlessListed(d, err, listed)
+	}
+}
+
+// changeUnlessListed notes that a drive is gone if the scan did not find it. A
+// scan that failed says nothing about a drive that was found before.
+func (r *Registry) changeUnlessListed(d *drive, scanFailed error, listed map[string]bool) {
+	r.change(d, func(f *facts) error {
+		if listed[d.serial] || scanFailed != nil && f.device != nil {
+			return errNoChange
+		}
+		f.device, f.contact, f.loaded = nil, lost, nil
+		return nil
+	})
+}
+
+// errNoChange ends a change that turns out to be unnecessary.
+var errNoChange = errors.New("no change")
+
+// attach notes where a known drive is connected now.
+func (r *Registry) attach(d *drive, device tape.Drive) {
+	err := r.change(d, func(f *facts) error {
+		if f.device == device {
+			return errNoChange
+		}
+		f.device = device
+		info := device.Info()
+		f.row.Vendor, f.row.Model, f.row.Firmware, f.row.Device = info.Vendor, info.Model, info.Firmware, info.Device
+		f.row.Generation = int64(info.Generation)
+		return nil
+	})
+	if err == nil {
+		d.poke()
+	}
+}
+
+// add stores a drive that was never connected before.
+func (r *Registry) add(device tape.Drive, accepted bool) error {
+	info := device.Info()
+	row := gen.AddDriveParams{
+		Serial: info.Serial, Vendor: info.Vendor, Model: info.Model, Firmware: info.Firmware, Device: info.Device,
+		Generation: int64(info.Generation), AddedAt: time.Now().Unix(),
+	}
+	if info.Simulated {
+		row.Simulated = 1
+	}
+	if accepted {
+		row.Role = new(string(RoleAll))
+	}
+	var d *drive
+	ctx := context.Background()
+	err := r.store.WriteTx(ctx, func(q *gen.Queries) error {
+		stored, err := q.AddDrive(ctx, row)
+		if err != nil {
+			return err
+		}
+		d, err = newDrive(stored)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("store the new drive %s: %w", info.Serial, err)
+	}
+	d.device = device
+	r.mu.Lock()
+	r.drives[info.Serial] = d
+	r.mu.Unlock()
+	r.log.Info("found a new tape drive", "serial", info.Serial, "model", info.Model, "device", info.Device)
+	r.bus.Publish(events.DriveUpdated{Drive: info.Serial})
+	return nil
+}
+
+// watch asks a drive for its state every few seconds.
+func (r *Registry) watch(ctx context.Context, d *drive) {
+	tick := time.NewTicker(pollEvery)
+	defer tick.Stop()
+	for {
+		r.poll(ctx, d)
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		case <-d.wake:
+		}
+	}
+}
+
+// poke makes watch ask at once.
+func (d *drive) poke() {
+	select {
+	case d.wake <- struct{}{}:
+	default: // it will already
+	}
+}
+
+// poll asks a drive for its state, unless somebody uses it.
+func (r *Registry) poll(ctx context.Context, d *drive) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	p := &poll{cancel: cancel, done: make(chan struct{})}
+	r.mu.Lock()
+	device := d.device
+	if d.user != nil || device == nil {
+		r.mu.Unlock()
+		return
+	}
+	d.asking = p
+	r.mu.Unlock()
+
+	status, err := device.Status(ctx)
+	if ctx.Err() == nil {
+		r.note(d, device, status, err)
+	}
+
+	r.mu.Lock()
+	d.asking = nil
+	r.mu.Unlock()
+	close(p.done)
+}
+
+// note takes over the answer of Status.
+func (r *Registry) note(d *drive, device tape.Drive, status tape.Status, err error) {
+	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return
+	case errors.Is(err, tape.ErrDriveGone), errors.Is(err, tape.ErrBusy):
+	case err != nil:
+		// It says nothing about the drive, so what is known stays.
+		d.asked.report(r.log, "cannot read the state of a tape drive", err, "serial", d.serial)
+		return
+	default:
+		d.asked.report(r.log, "", nil)
+	}
+	r.change(d, func(f *facts) error {
+		if f.device != device {
+			return errNoChange // it was attached again in the meantime
+		}
+		switch {
+		case errors.Is(err, tape.ErrDriveGone):
+			f.contact, f.loaded = lost, nil
+		case err != nil:
+			f.contact = occupied
+		default:
+			alerts, err := json.Marshal(append([]tape.Alert{}, status.Alerts...))
+			if err != nil {
+				return err
+			}
+			if len(status.Alerts) == 0 {
+				status.Alerts = nil // so that two answers without alerts are the same
+			}
+			f.contact, f.status, f.loaded = answered, status, describe(status.Tape)
+			f.row.PowerOnHours, f.row.Loads, f.row.TapeAlerts = int64(status.PowerOnHours), int64(status.Loads), string(alerts)
+		}
+		return nil
+	})
+}
+
+func (r *Registry) find(serial string) *drive {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.drives[serial]
+}
+
+func (r *Registry) all() []*drive {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.SortedFunc(maps.Values(r.drives), byAge)
+}
+
+func byAge(a, b *drive) int {
+	return cmp.Or(cmp.Compare(a.addedAt, b.addedAt), cmp.Compare(a.serial, b.serial))
+}
+
+// problemLog writes a problem to the log when it begins or changes, and not each
+// time it is found again.
+type problemLog struct {
+	mu   sync.Mutex
+	last string
+}
+
+// report logs err unless it is the same as in the last call. nil means that the
+// problem is over.
+func (p *problemLog) report(log *slog.Logger, message string, err error, args ...any) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	text := ""
+	if err != nil {
+		text = err.Error()
+	}
+	if text != p.last && err != nil {
+		log.Error(message, append(args, "err", err)...)
+	}
+	p.last = text
+}

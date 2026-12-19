@@ -112,14 +112,14 @@ func (s *Shelf) AddTape(opts TapeOptions) (*Tape, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if opts.ID == "" {
-		for n := 1; opts.ID == "" || s.tapes[opts.ID] != nil; n++ {
+		for n := 1; opts.ID == "" || s.taken(opts.ID); n++ {
 			opts.ID = fmt.Sprintf("tape-%d", n)
 		}
 	}
 	if !idPattern.MatchString(opts.ID) {
 		return nil, fmt.Errorf("tape ID %q must be letters, digits, - and _", opts.ID)
 	}
-	if s.tapes[opts.ID] != nil {
+	if s.taken(opts.ID) {
 		return nil, fmt.Errorf("tape %s exists already", opts.ID)
 	}
 	if opts.Content == tape.ContentUnknown {
@@ -161,6 +161,13 @@ func (s *Shelf) AddTape(opts TapeOptions) (*Tape, error) {
 	}
 	s.tapes[t.id] = t
 	return t, nil
+}
+
+// taken reports whether a tape cannot have the ID. A directory that is not a tape
+// counts too, so that nothing in it is ever overwritten.
+func (s *Shelf) taken(id string) bool {
+	_, err := os.Lstat(filepath.Join(s.dir, "tapes", id))
+	return s.tapes[id] != nil || !errors.Is(err, fs.ErrNotExist)
 }
 
 // Tape returns the tape with an ID, or nil.
@@ -222,6 +229,7 @@ func (s *Shelf) AddDrive(opts DriveOptions) (*Drive, error) {
 			Firmware:   "FAKE",
 			Device:     "fake:" + opts.Serial,
 			Generation: opts.Generation,
+			Simulated:  true,
 		},
 	}
 	err := readJSON(d.path(), &d.saved)

@@ -30,6 +30,8 @@ type Config struct {
 	StagingDir Setting[string]
 	// Dev turns on the pages and tools for developers.
 	Dev Setting[bool]
+	// DevDriveDir holds the simulated drive and its tapes. It is used only with Dev.
+	DevDriveDir Setting[string]
 
 	// Secrets is separate from Settings, so that nothing that returns or stores
 	// settings can include a secret.
@@ -95,6 +97,7 @@ func parse(environ []string) (*Config, []error) {
 		}
 	}
 	load(c.processFields())
+	load(c.devFields())
 	load(c.settingsFields())
 
 	for _, name := range slices.Sorted(maps.Keys(env)) {
@@ -114,7 +117,7 @@ func parse(environ []string) (*Config, []error) {
 func Variables() []string {
 	c := &Config{}
 	var names []string
-	for _, f := range append(c.processFields(), c.settingsFields()...) {
+	for _, f := range slices.Concat(c.processFields(), c.devFields(), c.settingsFields()) {
 		names = append(names, f.envVars...)
 	}
 	return names

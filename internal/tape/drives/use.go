@@ -1,0 +1,182 @@
+package drives
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// ErrGivenBack means that a tape.Drive from Use was called after Use had
+// returned.
+var ErrGivenBack = errors.New("the tape drive was given back")
+
+// Use calls f with a drive that nobody else uses until f returns. This is the
+// only way to get a drive, so nobody can forget to give one back: it happens
+// when f returns, also after a panic, and a volume that is still mounted then is
+// unmounted. The tape.Drive does not work any more afterwards.
+//
+// job is the number of the job that needs the drive. A job that waits for a
+// person must return from f and look with Status, because nobody can eject a
+// tape during f.
+//
+// f is not called if the drive cannot be used. The error is a fault.NotFound, a
+// fault.DriveBusy while somebody else uses the drive, tape.ErrDriveGone if it is
+// not connected, or the error of ctx. Otherwise Use returns the error of f. f
+// must expect that the drive disappears: then its methods fail with
+// tape.ErrDriveGone, and f returns.
+func (r *Registry) Use(ctx context.Context, serial string, job int64, f func(tape.Drive) error) error {
+	l, err := r.take(ctx, serial, user{job})
+	if err != nil {
+		return err
+	}
+	defer l.giveBack()
+	return f(l)
+}
+
+// Eject ejects the tape for a person. It returns when the tape is out, which can
+// take two minutes; it cannot be interrupted. Without a tape it does nothing.
+// While a job uses the drive it fails with fault.DriveBusy.
+func (r *Registry) Eject(ctx context.Context, serial string) error {
+	l, err := r.take(ctx, serial, user{})
+	if err != nil {
+		return err
+	}
+	defer l.giveBack()
+	return l.Eject()
+}
+
+// refusal is the error for everybody else who wants the drive.
+func (u user) refusal() error {
+	if u.job == 0 {
+		return fault.New(fault.DriveBusy, "The drive is ejecting a tape already.")
+	}
+	f := fault.New(fault.DriveBusy, "Job %d is using the drive. Wait until it is done, or cancel it.", u.job)
+	f.Details = map[string]any{"job": u.job}
+	return f
+}
+
+// take reserves a drive. The caller must give the lease back.
+func (r *Registry) take(ctx context.Context, serial string, u user) (*lease, error) {
+	d := r.find(serial)
+	if d == nil {
+		return nil, unknown(serial)
+	}
+	l := &lease{registry: r, drive: d}
+	err := r.change(d, func(f *facts) error {
+		switch _, exists := f.view(); {
+		case !exists:
+			return unknown(serial)
+		case f.user != nil:
+			return f.user.refusal()
+		case f.device == nil:
+			return tape.ErrDriveGone
+		}
+		f.user, l.device = &u, f.device
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	// No poll starts from now on, but one may be running.
+	r.mu.Lock()
+	p := d.asking
+	r.mu.Unlock()
+	if p != nil {
+		p.cancel()
+		select {
+		case <-p.done:
+		case <-ctx.Done():
+			l.giveBack()
+			return nil, ctx.Err()
+		}
+	}
+	return l, nil
+}
+
+// lease is a drive in the hands of one user. After everything that can change
+// what the registry shows, it asks the drive for its state, because nobody else
+// may do so.
+type lease struct {
+	registry *Registry
+	drive    *drive
+	device   tape.Drive
+	over     atomic.Bool
+
+	mu     sync.Mutex
+	volume tape.Volume // the last one that was mounted, or nil
+}
+
+var _ tape.Drive = (*lease)(nil)
+
+func (l *lease) giveBack() {
+	l.mu.Lock()
+	volume := l.volume
+	l.mu.Unlock()
+	if volume != nil {
+		// It does nothing if the volume is unmounted already, which is the rule.
+		if err := volume.Unmount(); err != nil {
+			l.registry.log.Error("a job left its tape mounted, and it cannot be unmounted", "serial", l.drive.serial, "err", err)
+		}
+	}
+	l.over.Store(true)
+	l.registry.change(l.drive, func(f *facts) error {
+		f.user = nil
+		return nil
+	})
+	l.drive.poke()
+}
+
+// do calls f, which is a method of the drive, and takes over what it changed.
+func (l *lease) do(ctx context.Context, f func() error) error {
+	if l.over.Load() {
+		return ErrGivenBack
+	}
+	err := f()
+	status, statusErr := l.device.Status(ctx)
+	l.registry.note(l.drive, l.device, status, statusErr)
+	return err
+}
+
+func (l *lease) Info() tape.DriveInfo { return l.device.Info() }
+
+func (l *lease) Status(ctx context.Context) (tape.Status, error) {
+	if l.over.Load() {
+		return tape.Status{}, ErrGivenBack
+	}
+	status, err := l.device.Status(ctx)
+	l.registry.note(l.drive, l.device, status, err)
+	return status, err
+}
+
+func (l *lease) Load(ctx context.Context) error {
+	return l.do(ctx, func() error { return l.device.Load(ctx) })
+}
+
+func (l *lease) Eject() error {
+	return l.do(context.Background(), l.device.Eject)
+}
+
+func (l *lease) Format(ctx context.Context, opts tape.FormatOptions) error {
+	return l.do(ctx, func() error { return l.device.Format(ctx, opts) })
+}
+
+func (l *lease) Erase(ctx context.Context, cartridge string) error {
+	return l.do(ctx, func() error { return l.device.Erase(ctx, cartridge) })
+}
+
+func (l *lease) Mount(ctx context.Context, mode tape.MountMode) (volume tape.Volume, err error) {
+	err = l.do(ctx, func() error {
+		volume, err = l.device.Mount(ctx, mode)
+		if err == nil {
+			l.mu.Lock()
+			l.volume = volume
+			l.mu.Unlock()
+		}
+		return err
+	})
+	return volume, err
+}

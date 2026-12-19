@@ -99,6 +99,9 @@ type DriveInfo struct {
 	Firmware   string
 	Device     string // where it is attached now, for display only
 	Generation Generation
+	// Simulated is true for the drive of TAPESHELF_DEV=1, which must never show up
+	// in an instance without that variable.
+	Simulated bool
 }
 
 // Status is the state of a drive at one moment.

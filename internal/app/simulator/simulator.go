@@ -1,0 +1,248 @@
+// Package simulator is the hardware of TAPESHELF_DEV=1: a simulated drive and a
+// shelf of tapes in one directory. Only the page /dev/drive uses it.
+//
+// It has what a person does with the hardware, and the faults that can happen to
+// it. Everything that the application does with the drive goes through the
+// package app, as with a real one.
+package simulator
+
+import (
+	"context"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+)
+
+// Serial is the serial number of the simulated drive.
+const Serial = "SIMULATOR"
+
+// speed makes a minute of a real drive take a second. Loading a tape takes a third
+// of a second then, and writing a whole one three minutes.
+const speed = 60
+
+// Simulator is the drive with its shelf. It is safe for concurrent use.
+//
+// It changes nothing outside the directory: tapes are found by their id on the
+// shelf, and no name from outside becomes a part of a path there.
+type Simulator struct {
+	shelf *fake.Shelf
+	drive *fake.Drive
+}
+
+// Open opens the shelf in a directory, which is created if necessary.
+// The tapes are still there after a restart, and one that was in the drive is
+// loaded again. Call it only with TAPESHELF_DEV=1.
+func Open(dir string) (*Simulator, error) { return open(dir, speed) }
+
+func open(dir string, speed float64) (*Simulator, error) {
+	shelf, err := fake.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: Serial, Generation: 5, Speed: speed})
+	if err != nil {
+		return nil, err
+	}
+	return &Simulator{shelf, drive}, nil
+}
+
+// Find is the drives.Source of the simulated drive.
+func (s *Simulator) Find(context.Context) ([]tape.Drive, error) { return []tape.Drive{s.drive}, nil }
+
+// State is what a person would see in the room.
+type State struct {
+	PoweredOn bool
+	Tapes     []fake.TapeState // also the one in the drive
+}
+
+func (s *Simulator) State() State {
+	state := State{PoweredOn: s.drive.PoweredOn()}
+	for _, t := range s.shelf.Tapes() {
+		state.Tapes = append(state.Tapes, t.State())
+	}
+	return state
+}
+
+// TapeKind is what a new tape is.
+type TapeKind string
+
+const (
+	TapeBlank    TapeKind = "blank"
+	TapeVolume   TapeKind = "volume" // an LTFS volume of somebody else
+	TapeOther    TapeKind = "other"  // data of another program
+	TapeCleaning TapeKind = "cleaning"
+)
+
+// AddTape puts a new tape on the shelf. A cleaning cartridge has no generation
+// and cannot be write-protected, so both are ignored then.
+func (s *Simulator) AddTape(kind TapeKind, generation int, writeProtected bool) error {
+	opts := fake.TapeOptions{Generation: tape.Generation(generation), WriteProtected: writeProtected}
+	switch kind {
+	case TapeBlank:
+		opts.Content = tape.ContentBlank
+	case TapeVolume:
+		opts.Content = tape.ContentVolume
+	case TapeOther:
+		opts.Content = tape.ContentOther
+	case TapeCleaning:
+		opts = fake.TapeOptions{Cleaning: true}
+	default:
+		return fault.Invalid("kind", "must be one of the kinds in the list.")
+	}
+	if kind != TapeCleaning && (generation < 4 || generation > 9) {
+		return fault.Invalid("generation", "must be from 4 to 9.")
+	}
+	_, err := s.shelf.AddTape(opts)
+	return err
+}
+
+// Insert puts a tape from the shelf into the drive, in place of an ejected one.
+func (s *Simulator) Insert(id string) error {
+	t, err := s.tape(id)
+	if err != nil {
+		return err
+	}
+	for _, other := range s.shelf.Tapes() {
+		if o := other.State(); o.Drive != "" && !o.Ejected {
+			return fault.New(fault.Conflict, "%s is in the drive. Eject it first.", o.ID)
+		}
+	}
+	return s.drive.Insert(t)
+}
+
+// TakeOut puts the ejected tape back on the shelf.
+func (s *Simulator) TakeOut() error {
+	for _, t := range s.shelf.Tapes() {
+		if o := t.State(); o.Drive != "" && !o.Ejected {
+			return fault.New(fault.Conflict, "%s is not ejected. Eject it first, or pull it out by force.", o.ID)
+		}
+	}
+	return s.drive.TakeOut()
+}
+
+// DriveFault is something that happens to the drive. Some have a number.
+type DriveFault string
+
+const (
+	FaultPowerOff DriveFault = "power_off"
+	FaultPowerOn  DriveFault = "power_on" // the end of a power cut
+	// FaultPowerOffAfter cuts the power after a number of bytes was written.
+	FaultPowerOffAfter DriveFault = "power_off_after"
+	// These two cut the power in a certain sync, before or after the index is on
+	// the tape.
+	FaultPowerOffBeforeIndex DriveFault = "power_off_before_index"
+	FaultPowerOffAfterIndex  DriveFault = "power_off_after_index"
+	FaultPullOut             DriveFault = "pull_out"
+	// FaultSlow makes writing take that many times as long.
+	FaultSlow DriveFault = "slow"
+	// FaultAlert raises the TapeAlert flag with that number.
+	FaultAlert DriveFault = "alert"
+)
+
+// FailDrive makes a fault happen, also while a job uses the drive.
+func (s *Simulator) FailDrive(f DriveFault, n int64) error {
+	switch f {
+	case FaultPowerOffAfter, FaultPowerOffBeforeIndex, FaultPowerOffAfterIndex, FaultSlow, FaultAlert:
+		if n < 1 || f == FaultAlert && n > 64 {
+			return badNumber(f == FaultAlert)
+		}
+	}
+	switch f {
+	case FaultPowerOff:
+		s.drive.PowerOff()
+	case FaultPowerOn:
+		s.drive.PowerOn()
+	case FaultPowerOffAfter:
+		s.drive.PowerOffAfter(n)
+	case FaultPowerOffBeforeIndex:
+		s.drive.PowerOffAtSync(int(n), fake.BeforeIndex)
+	case FaultPowerOffAfterIndex:
+		s.drive.PowerOffAtSync(int(n), fake.AfterIndex)
+	case FaultPullOut:
+		return s.drive.PullOut()
+	case FaultSlow:
+		s.drive.SlowWrites(float64(n))
+	case FaultAlert:
+		s.drive.RaiseAlert(tape.Alert(n))
+	default:
+		return unknownFault()
+	}
+	return nil
+}
+
+// TapeFault is something that is wrong with a tape. It stays with the tape.
+type TapeFault string
+
+const (
+	// FaultBadSpot makes writing fail from an offset on.
+	FaultBadSpot TapeFault = "bad_spot"
+	// FaultShort makes the tape end at an offset.
+	FaultShort TapeFault = "short"
+	// FaultUnreadable makes a file unreadable from an offset on.
+	FaultUnreadable TapeFault = "unreadable"
+	// FaultCorrupt changes the byte at an offset of a file.
+	FaultCorrupt TapeFault = "corrupt"
+	// FaultNone removes all of them.
+	FaultNone TapeFault = "none"
+	// These two move the write-protect tab.
+	FaultProtect   TapeFault = "protect"
+	FaultUnprotect TapeFault = "unprotect"
+)
+
+// FailTape damages a tape, on the shelf or in the drive. path is the file on the
+// tape for the faults of a file; it need not exist yet.
+func (s *Simulator) FailTape(id string, f TapeFault, path string, n int64) error {
+	t, err := s.tape(id)
+	if err != nil {
+		return err
+	}
+	switch f {
+	case FaultBadSpot, FaultShort:
+		if n < 1 {
+			return badNumber(false)
+		}
+	case FaultUnreadable, FaultCorrupt:
+		if tape.ValidatePath(path) != nil {
+			return fault.Invalid("path", "must be the path of a file on the tape, such as _tapeshelf/README.txt.")
+		}
+		if n < 0 {
+			return fault.Invalid("number", "must not be negative.")
+		}
+	case FaultProtect, FaultUnprotect:
+		if t.State().Drive != "" {
+			return fault.New(fault.Conflict, "%s is in the drive. Take it out first.", id)
+		}
+	}
+	switch f {
+	case FaultBadSpot:
+		return t.FailWritesAt(n)
+	case FaultShort:
+		return t.EndAt(n)
+	case FaultUnreadable:
+		return t.MakeUnreadable(path, n)
+	case FaultCorrupt:
+		return t.Corrupt(path, n)
+	case FaultNone:
+		return t.ClearFaults()
+	case FaultProtect, FaultUnprotect:
+		return t.SetWriteProtected(f == FaultProtect)
+	}
+	return unknownFault()
+}
+
+func (s *Simulator) tape(id string) (*fake.Tape, error) {
+	if t := s.shelf.Tape(id); t != nil {
+		return t, nil
+	}
+	return nil, fault.New(fault.NotFound, "There is no such tape on the shelf.")
+}
+
+func badNumber(alert bool) error {
+	if alert {
+		return fault.Invalid("number", "must be a TapeAlert flag, from 1 to 64.")
+	}
+	return fault.Invalid("number", "must be 1 or more.")
+}
+
+func unknownFault() error { return fault.Invalid("fault", "must be one of the faults in the list.") }

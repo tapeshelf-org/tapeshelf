@@ -4,6 +4,22 @@
 
 package gen
 
+type Drive struct {
+	Serial       string
+	Vendor       string
+	Model        string
+	Firmware     string
+	Device       string
+	Generation   int64
+	Simulated    int64
+	Role         *string
+	Version      int64
+	PowerOnHours int64
+	Loads        int64
+	TapeAlerts   string
+	AddedAt      int64
+}
+
 type IdempotencyKey struct {
 	Caller      string
 	Key         string

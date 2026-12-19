@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -16,8 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // environment returns the variables for a server on addr with its data in dir.
@@ -99,23 +103,88 @@ func TestRunServesUntilSIGTERM(t *testing.T) {
 	}
 }
 
-func TestComponentCatalogueIsOnlyForDevelopers(t *testing.T) {
-	for setting, want := range map[string]int{"": http.StatusNotFound, "TAPESHELF_DEV=1": http.StatusOK} {
-		environ := environment("127.0.0.1:0", t.TempDir())
-		if setting != "" {
-			environ = append(environ, setting)
+func status(t *testing.T, url string) int {
+	t.Helper()
+	res, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	return res.StatusCode
+}
+
+// The first run leaves the simulated drive in the directory and in the catalog.
+// The second one must not take notice of either.
+func TestToolsForDevelopersNeedTheVariable(t *testing.T) {
+	dir := t.TempDir()
+	simulated := filepath.Join(dir, "dev-drive", "drives", simulator.Serial+".json")
+	development := append(environment("127.0.0.1:0", dir), "TAPESHELF_DEV=1")
+	runUntilSIGTERM(t, development, func(addr string) {
+		for _, path := range []string{"/dev/ui", "/dev/drive"} {
+			if got := status(t, "http://"+addr+path); got != http.StatusOK {
+				t.Errorf("GET %s with TAPESHELF_DEV=1: status = %d, want 200", path, got)
+			}
 		}
-		runUntilSIGTERM(t, environ, func(addr string) {
-			res, err := http.Get("http://" + addr + "/dev/ui")
+		// The page has the state of the drive once the registry has found it.
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			res, err := http.Get("http://" + addr + "/dev/drive")
 			if err != nil {
 				t.Fatal(err)
 			}
+			body, err := io.ReadAll(res.Body)
 			res.Body.Close()
-			if res.StatusCode != want {
-				t.Errorf("GET /dev/ui with %q: status = %d, want %d", setting, res.StatusCode, want)
+			if err != nil {
+				t.Fatal(err)
 			}
-		})
+			if strings.Contains(string(body), ">Idle<") {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the simulated drive did not become idle:\n%s", body)
+			}
+		}
+	})
+	before, err := os.Stat(simulated)
+	if err != nil {
+		t.Fatalf("the simulated drive is not in the data directory: %v", err)
 	}
+
+	runUntilSIGTERM(t, environment("127.0.0.1:0", dir), func(addr string) {
+		for _, path := range []string{"/dev/ui", "/dev/drive"} {
+			if got := status(t, "http://"+addr+path); got != http.StatusNotFound {
+				t.Errorf("GET %s in production: status = %d, want 404", path, got)
+			}
+		}
+	})
+	if after, err := os.Stat(simulated); err != nil || !after.ModTime().Equal(before.ModTime()) {
+		t.Errorf("production has opened the simulated drive: %v", err)
+	}
+	st, err := store.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	registry, err := drives.Open(t.Context(), slog.New(slog.DiscardHandler), st, events.New(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := registry.List(); len(list) != 0 {
+		t.Errorf("production has the drives %+v, want none", list)
+	}
+}
+
+func TestRunReportsAProblemWithTheSimulatedDrive(t *testing.T) {
+	dir := t.TempDir()
+	occupied := filepath.Join(dir, "file")
+	if err := os.WriteFile(occupied, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	environ := append(environment("127.0.0.1:0", dir), "TAPESHELF_DEV_DRIVE_DIR="+occupied)
+	if err := run(append(environ, "TAPESHELF_DEV=1"), io.Discard); err == nil || !strings.Contains(err.Error(), "TAPESHELF_DEV_DRIVE_DIR") {
+		t.Errorf("run = %v, want an error that names TAPESHELF_DEV_DRIVE_DIR", err)
+	}
+	// In production nothing looks at it.
+	runUntilSIGTERM(t, environ, func(string) {})
 }
 
 func TestRunReportsAllConfigurationProblems(t *testing.T) {

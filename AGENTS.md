@@ -46,7 +46,7 @@ make image                             # the production image, with LTFS; compos
 ```
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
-- `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. That turns on the component catalogue at http://localhost:8420/dev/ui. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
+- `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. That turns on the component catalogue at http://localhost:8420/dev/ui and the simulated drive at http://localhost:8420/dev/drive. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/product.md`, "Notifications", lists all variables.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - The browser tests start a browser of their own without a window; they never touch one that is open. `CHROME_PATH` names the program if it is not found or if you want another one. Without a browser, `make ci` fails.
@@ -144,6 +144,7 @@ Packages are organised by domain, not by layer. These exist today:
 | --- | --- |
 | `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, app, server, signals); the subcommands `version` and `healthcheck`; `routes_test.go` compares the user interface with the API |
 | `internal/app` | use cases: the only thing `web` and `api` call. `errors.go` says what the user may know about an error |
+| `internal/app/simulator` | the simulated drive and its tapes for `/dev/drive`: what a person does with the hardware, and the faults |
 | `internal/api` | `/api/v1`: `routes.go` with every endpoint, handlers by area, `openapi.yaml`; `api.go` has what all endpoints share |
 | `internal/fault` | the error type for everything that the user can act on, with the codes of the API |
 | `internal/paging` | cursors and pages for long lists |
@@ -153,6 +154,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
+| `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
@@ -163,7 +165,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the two shells: the sidebar, and the wizard for setup and recovery |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. Only `placeholder` exists |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. So far `placeholder`, and `devdrive` for `/dev/drive` |
 | `internal/web/render` | writes pages, fragments and error fragments as responses |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
 | `internal/web/static` | `tokens.css`, `app.css`, the fonts and the icon, embedded in the binary |
@@ -227,7 +229,7 @@ A setting gets its value from the environment, else from the user interface, els
 ### Add a setting
 
 1. Add a `config.Setting[T]` with a JSON name to its group in `internal/config/settings.go`.
-2. Declare it in `settingsFields` in `internal/config/fields.go`: name, variable, default and check in one line. Use `processFields` and a field of `Config` for something that the UI must not change.
+2. Declare it in `settingsFields` in `internal/config/fields.go`: name, variable, default and check in one line. Use `processFields` and a field of `Config` for something that the UI must not change, and `devFields` if only tools for developers need it.
 3. Add a line to `settingCases` and a malformed value in `internal/config/config_test.go`, and the variable to the table in `docs/product.md`. Tests fail when one of these is missing.
 
 Rules:
@@ -258,6 +260,28 @@ drive.PowerOffAfter(5000)
 ```
 
 A change of the contract needs a check in `internal/tape/tapetest`, which also runs against real drives.
+
+### Get a drive
+
+Application code gets a `tape.Drive` only from the registry in `internal/tape/drives`, and only for the time of one call:
+
+```go
+err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
+	if err := drive.Load(ctx); err != nil {
+		return err
+	}
+	// … nobody else uses the drive until this function returns
+})
+```
+
+- `Use` does not wait for another user. It fails with `fault.DriveBusy`, or with `tape.ErrDriveGone` when the drive is not connected; the function was not called then. Do not call it inside `WriteTx`.
+- The registry asks every drive for its state every two seconds, but never during `Use`: a question to the drive could disturb LTFS. What `drive` does and learns in the function shows up in the registry.
+- Code that waits for a person, for example for another tape, must return from the function first. Otherwise nobody can eject the tape. `registry.Status(serial)` has the last answer of the drive without asking it; look there every few seconds, because events can be lost.
+- `List` and `Get` return a `drives.Drive` with the state and the loaded tape in the words of the API. A busy drive is not a lost one: check for `drives.StateGone`.
+- The first drive of an instance gets the role `all`. One that is connected later has the state `new` and no role until the user accepts it, so it must not get jobs by itself.
+- There may be no drive at all. That is a normal state.
+
+`TAPESHELF_DEV=1` connects one simulated LTO-5 drive, 60 times as fast as a real one. `/dev/drive` creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
 
 ## Events
 
@@ -496,12 +520,13 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | --- | --- |
 | `h.render.OK(w, r, Page(vm))` | a page or a fragment |
 | `h.render.Fail(w, r, "jobs-running-card", err)` | every error of `app`, with the same status and message as in the API; the message takes the place of the fragment with that element id. See "Errors" |
+| `h.render.FailPage(w, r, err, page)` | `Fail` for a plain form, which loads a whole page: `page(message)` returns that page with the message. After a success, redirect with `http.StatusSeeOther` |
 | `h.render.Problem(w, r, http.StatusConflict, "jobs-running-card", copy.…)` | the same with a message that only this page has |
 
 ### URLs, words and formats
 
 - A URL comes from a builder in `internal/web/routes`: `routes.Jobs()`, `routes.Static("app.css")`. Never write a path in a template or a handler. A builder escapes its arguments.
-- A route for developers is under `/dev/` and is registered only if `web.Routes` is called with `dev`. It has a builder like any other; `TestDevRoutes` checks that it does not exist without `TAPESHELF_DEV=1`. Pages never link to it.
+- A route for developers is under `/dev/` and is registered only if `web.Routes` gets a simulator, which `main.go` opens with `TAPESHELF_DEV=1`. It has a builder like any other; `TestDevRoutes` checks that it does not exist without `TAPESHELF_DEV=1`. Pages never link to it.
 - All wording is in `internal/web/copy`, as constants and small functions. A value in a text is an argument that is already formatted.
 - Numbers, sizes and times are formatted only in `internal/web/format`, and only while a view model is built. Do not call `Format` or `fmt` for them elsewhere.
 

@@ -12,18 +12,38 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
 // request asks the application as users run it, without the routes for developers.
 func request(method, path string) *httptest.ResponseRecorder {
-	return requestIn(false, method, path)
+	return ask(Routes(slog.New(slog.DiscardHandler), nil, nil), method, path)
 }
 
-func requestIn(dev bool, method, path string) *httptest.ResponseRecorder {
+func ask(h http.Handler, method, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	Routes(slog.New(slog.DiscardHandler), dev).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return rec
+}
+
+// developerRoutes returns the routes with TAPESHELF_DEV=1.
+func developerRoutes(t *testing.T) *Mux {
+	t.Helper()
+	log, st := slog.New(slog.DiscardHandler), storetest.New(t)
+	sim, err := simulator.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := drives.Open(t.Context(), log, st, events.New(), sim.Find)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Routes(log, app.New(log, st, registry, app.Versions{}), sim)
 }
 
 func TestUnmatchedRequests(t *testing.T) {
@@ -53,11 +73,20 @@ var builders = map[string]struct{ method, url, pattern string }{
 	"Settings":    {"GET", routes.Settings(), "GET /settings"},
 	"Setup":       {"GET", routes.Setup(), "GET /setup"},
 	"DevUI":       {"GET", routes.DevUI(), "GET /dev/ui"},
-	"Static":      {"GET", routes.Static("a b?c/d.css"), "GET /static/{version}/{path...}"},
+
+	"DevDrive":          {"GET", routes.DevDrive(), "GET /dev/drive"},
+	"DevDriveTapes":     {"POST", routes.DevDriveTapes(), "POST /dev/drive/tapes"},
+	"DevDriveInsert":    {"POST", routes.DevDriveInsert(), "POST /dev/drive/insert"},
+	"DevDriveTakeOut":   {"POST", routes.DevDriveTakeOut(), "POST /dev/drive/take-out"},
+	"DevDriveEject":     {"POST", routes.DevDriveEject(), "POST /dev/drive/eject"},
+	"DevDriveFailDrive": {"POST", routes.DevDriveFailDrive(), "POST /dev/drive/fail-drive"},
+	"DevDriveFailTape":  {"POST", routes.DevDriveFailTape(), "POST /dev/drive/fail-tape"},
+
+	"Static": {"GET", routes.Static("a b?c/d.css"), "GET /static/{version}/{path...}"},
 }
 
 func TestEveryURLBuilderResolvesToItsRoute(t *testing.T) {
-	mux := Routes(slog.New(slog.DiscardHandler), true)
+	mux := developerRoutes(t)
 	for name, b := range builders {
 		if _, pattern := mux.Handler(httptest.NewRequest(b.method, b.url, nil)); pattern != b.pattern {
 			t.Errorf("routes.%s builds %s, which the route %q answers, want %q", name, b.url, pattern, b.pattern)
@@ -67,16 +96,19 @@ func TestEveryURLBuilderResolvesToItsRoute(t *testing.T) {
 
 // The routes for developers are the ones under /dev/.
 func TestDevRoutes(t *testing.T) {
+	mux := developerRoutes(t)
 	found := 0
 	for name, b := range builders {
 		if !strings.HasPrefix(b.url, "/dev/") {
 			continue
 		}
 		found++
-		if got := requestIn(true, b.method, b.url).Code; got != http.StatusOK {
+		// An action without its form is refused, but TestEveryURLBuilderResolvesToItsRoute
+		// shows that it exists.
+		if got := ask(mux, b.method, b.url).Code; b.method == http.MethodGet && got != http.StatusOK {
 			t.Errorf("routes.%s with TAPESHELF_DEV=1: status = %d, want 200", name, got)
 		}
-		if got := requestIn(false, b.method, b.url).Code; got != http.StatusNotFound {
+		if got := request(b.method, b.url).Code; got != http.StatusNotFound {
 			t.Errorf("routes.%s without TAPESHELF_DEV=1: status = %d, want 404", name, got)
 		}
 	}

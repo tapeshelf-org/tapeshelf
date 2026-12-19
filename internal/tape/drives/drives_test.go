@@ -1,0 +1,644 @@
+package drives
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+)
+
+// room is a computer with simulated drives and a registry.
+type room struct {
+	*testing.T
+	store *store.Store
+	bus   *events.Bus
+	log   *lockedBuffer
+	shelf *fake.Shelf
+	*Registry
+	events *events.Subscription
+	stop   func()
+
+	mu        sync.Mutex
+	connected []tape.Drive
+	scanError error
+}
+
+// lockedBuffer keeps the log.
+type lockedBuffer struct {
+	mu sync.Mutex
+	bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.Buffer.Write(p)
+}
+
+func (b *lockedBuffer) count(text string) int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return strings.Count(b.String(), text)
+}
+
+// bubble runs a test on the fake clock, in a room where the given drives are
+// connected and the registry does not run yet.
+func bubble(t *testing.T, test func(t *testing.T, r *room)) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) { test(t, newRoom(t)) })
+}
+
+func newRoom(t *testing.T) *room {
+	shelf, err := fake.Open(t.TempDir())
+	must(t, err)
+	r := &room{T: t, store: storetest.New(t), log: &lockedBuffer{}, shelf: shelf}
+	r.open(r.source)
+	return r
+}
+
+func (r *room) source(context.Context) ([]tape.Drive, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.connected), r.scanError
+}
+
+// open starts the application again: a new registry with the old catalog.
+func (r *room) open(source Source) {
+	r.Helper()
+	r.bus = events.New()
+	registry, err := Open(r.Context(), slog.New(slog.NewTextHandler(r.log, nil)), r.store, r.bus, source)
+	must(r.T, err)
+	r.Registry = registry
+	r.events = r.bus.Subscribe()
+}
+
+// run starts the registry and returns after its first scan and the first answers.
+func (r *room) run() {
+	ctx, cancel := context.WithCancel(r.Context())
+	done := make(chan struct{})
+	go func() {
+		r.Registry.Run(ctx)
+		close(done)
+	}()
+	r.stop = sync.OnceFunc(func() { cancel(); <-done; r.events.Close() })
+	r.Cleanup(r.stop)
+	synctest.Wait()
+}
+
+// connect makes exactly these drives visible to the source.
+func (r *room) connect(drives ...tape.Drive) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.connected = drives
+}
+
+func (r *room) failScans(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.scanError = err
+}
+
+func (r *room) addDrive(serial string) *fake.Drive {
+	r.Helper()
+	d, err := r.shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: 5})
+	must(r.T, err)
+	return d
+}
+
+// withDrive connects one LTO-5 drive and starts the registry.
+func (r *room) withDrive() *fake.Drive {
+	r.Helper()
+	d := r.addDrive("HU1")
+	r.connect(deviceOf(d))
+	r.run()
+	r.forget()
+	return d
+}
+
+func (r *room) insert(d *fake.Drive, opts fake.TapeOptions) *fake.Tape {
+	r.Helper()
+	if opts.Generation == 0 {
+		opts.Generation = 5
+	}
+	t, err := r.shelf.AddTape(opts)
+	must(r.T, err)
+	must(r.T, d.Insert(t))
+	return t
+}
+
+// insertBlank puts in a blank tape and waits until the registry knows it.
+func (r *room) insertBlank(d *fake.Drive) {
+	r.Helper()
+	r.insert(d, fake.TapeOptions{})
+	settle(time.Minute)
+	if got := r.get("HU1"); got.State != StateIdle || got.Loaded == nil || !got.Loaded.Blank {
+		r.Fatalf("after inserting a blank tape: %+v", got)
+	}
+	r.forget()
+}
+
+func (r *room) get(serial string) Drive {
+	r.Helper()
+	d, err := r.Get(serial)
+	must(r.T, err)
+	return d
+}
+
+func (r *room) wantState(serial string, want State) Drive {
+	r.Helper()
+	d := r.get(serial)
+	if d.State != want {
+		r.Errorf("drive %s is %s, want %s", serial, d.State, want)
+	}
+	return d
+}
+
+// published returns the events since the last call.
+func (r *room) published() []events.Event {
+	var list []events.Event
+	for {
+		select {
+		case m := <-r.events.C:
+			list = append(list, m.Event)
+		default:
+			return list
+		}
+	}
+}
+
+func (r *room) forget() { r.published() }
+
+func (r *room) wantEvents(what string, want ...string) {
+	r.Helper()
+	var got []string
+	for _, e := range r.published() {
+		got = append(got, e.(events.DriveUpdated).Drive)
+	}
+	if !slices.Equal(got, want) {
+		r.Errorf("%s: drive.updated for %v, want %v", what, got, want)
+	}
+}
+
+func settle(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantFault(t *testing.T, what string, err error, code fault.Code) {
+	t.Helper()
+	if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != code {
+		t.Errorf("%s: %v, want %s", what, err, code)
+	}
+}
+
+func wantError(t *testing.T, what string, err, want error) {
+	t.Helper()
+	if !errors.Is(err, want) {
+		t.Errorf("%s: %v, want %v", what, err, want)
+	}
+}
+
+// device is a drive that counts as a real one, and whose details a test can
+// change.
+type device struct {
+	tape.Drive
+	info   tape.DriveInfo
+	status func(context.Context) (tape.Status, error) // nil: ask the drive
+	asked  atomic.Int32
+}
+
+func deviceOf(d tape.Drive) *device {
+	info := d.Info()
+	info.Simulated = false
+	return &device{Drive: d, info: info}
+}
+
+func (d *device) Info() tape.DriveInfo { return d.info }
+
+func (d *device) Status(ctx context.Context) (tape.Status, error) {
+	d.asked.Add(1)
+	if d.status != nil {
+		return d.status(ctx)
+	}
+	return d.Drive.Status(ctx)
+}
+
+func TestFirstDriveIsIdleAfterStartUp(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		r.connect(r.addDrive("HU1"))
+		if list := r.List(); len(list) != 0 {
+			t.Errorf("before the first scan: %+v", list)
+		}
+		r.run()
+		want := Drive{
+			DriveInfo: tape.DriveInfo{Serial: "HU1", Vendor: "HP", Model: "Ultrium 5-SCSI", Firmware: "FAKE",
+				Device: "fake:HU1", Generation: 5, Simulated: true},
+			Role: RoleAll, Version: 1, State: StateIdle,
+		}
+		if list := r.List(); len(list) != 1 || !reflect.DeepEqual(list[0], want) {
+			t.Errorf("List = %+v\nwant %+v", list, want)
+		}
+		r.wantEvents("found, and then its first answer", "HU1", "HU1")
+
+		settle(50 * time.Minute)
+		r.wantEvents("nothing happened")
+		_, err := r.Get("HU2")
+		wantFault(t, "Get of an unknown drive", err, fault.NotFound)
+	})
+}
+
+func TestNoDrive(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		r.open(nil)
+		r.run()
+		settle(time.Hour)
+		if list := r.List(); len(list) != 0 {
+			t.Errorf("List = %+v, want none", list)
+		}
+		if r.log.Len() > 0 {
+			t.Errorf("log:\n%s", r.log)
+		}
+		wantFault(t, "Eject", r.Eject(t.Context(), "HU1"), fault.NotFound)
+	})
+}
+
+// After a restart only what is in the catalog is known, until the drive answers.
+func TestRestart(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		d := deviceOf(r.addDrive("HU1"))
+		r.connect(d)
+		r.run()
+		r.insert(d.Drive.(*fake.Drive), fake.TapeOptions{})
+		d.Drive.(*fake.Drive).RaiseAlert(tape.AlertCleanNow)
+		settle(2 * time.Hour)
+		if got := r.wantState("HU1", StateNeedsCleaning); got.PowerOnHours != 2 || got.Loads != 1 {
+			t.Errorf("health = %+v", got)
+		}
+		r.stop()
+
+		check := func(when string, want State) {
+			t.Helper()
+			got := r.wantState("HU1", want)
+			if got.Loaded != nil || got.Role != RoleAll || got.PowerOnHours != 2 || got.Loads != 1 || !slices.Equal(got.Alerts, []tape.Alert{tape.AlertCleanNow}) {
+				t.Errorf("%s: %+v", when, got)
+			}
+		}
+		r.open(r.source)
+		check("before the first scan", StateBusy)
+		wantError(t, "Use before the first scan", r.Use(t.Context(), "HU1", 1, nil), tape.ErrDriveGone)
+		_, err := r.Status("HU1")
+		wantError(t, "Status before the first answer", err, tape.ErrBusy)
+		r.connect()
+		r.run()
+		check("not connected", StateGone)
+		_, err = r.Status("HU1")
+		wantError(t, "Status without the drive", err, tape.ErrDriveGone)
+
+		r.connect(d)
+		settle(scanEvery)
+		if got := r.wantState("HU1", StateNeedsCleaning); got.Loaded == nil {
+			t.Error("the tape is not known after the first answer")
+		}
+	})
+}
+
+func TestLaterDriveIsNew(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		r.withDrive()
+		r.connect(r.connected[0], deviceOf(r.addDrive("HU2")))
+		settle(scanEvery)
+		if got := r.wantState("HU2", StateNew); got.Role != "" {
+			t.Errorf("the role is %q, want none", got.Role)
+		}
+		r.wantState("HU1", StateIdle)
+
+		// Real drives do not make the first simulated one a later one, and the other
+		// way round.
+		r.connect(append(r.connected, r.addDrive("HU3"))...)
+		settle(scanEvery)
+		r.wantState("HU3", StateIdle)
+
+		var order []string
+		for _, d := range r.List() {
+			order = append(order, d.Serial)
+		}
+		if want := []string{"HU1", "HU2", "HU3"}; !slices.Equal(order, want) {
+			t.Errorf("List has the order %v, want %v", order, want)
+		}
+	})
+}
+
+func TestTwoDrivesOfAFreshInstallAreBothAccepted(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		r.connect(r.addDrive("HU1"), r.addDrive("HU2"))
+		r.run()
+		r.wantState("HU1", StateIdle)
+		r.wantState("HU2", StateIdle)
+	})
+}
+
+// A catalog from development must not bring a simulated drive into production.
+func TestSimulatedDriveExistsOnlyWhileItIsSimulated(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		r.connect(r.addDrive("HU1"))
+		r.run()
+		r.wantState("HU1", StateIdle)
+		r.stop()
+		r.open(nil)
+		check := func() {
+			t.Helper()
+			if list := r.List(); len(list) != 0 {
+				t.Errorf("List = %+v, want none", list)
+			}
+			_, err := r.Get("HU1")
+			wantFault(t, "Get", err, fault.NotFound)
+			wantFault(t, "Eject", r.Eject(t.Context(), "HU1"), fault.NotFound)
+		}
+		check()
+		r.run()
+		settle(time.Minute)
+		check()
+		r.wantEvents("in production")
+	})
+}
+
+func TestTapeInAndOut(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		d := r.withDrive()
+		blank := r.insert(d, fake.TapeOptions{})
+		settle(pollEvery)
+		if got := r.wantState("HU1", StateBusy); got.Loaded != nil {
+			t.Errorf("while the tape is moving: Loaded = %+v", got.Loaded)
+		}
+		r.wantEvents("the tape is moving", "HU1")
+		settle(time.Minute)
+		got := r.wantState("HU1", StateIdle)
+		if got.Loaded == nil || !got.Loaded.Blank || got.Loaded.Cartridge.Cartridge == "" || got.Loads != 1 {
+			t.Errorf("with a blank tape: %+v, %+v", got, got.Loaded)
+		}
+		status, err := r.Status("HU1")
+		if err != nil || status.State != tape.StateLoaded || status.Tape == nil {
+			t.Errorf("Status = %+v, %v", status, err)
+		}
+		r.wantEvents("the tape is ready", "HU1")
+
+		must(t, d.Eject()) // the button on the drive
+		settle(pollEvery)
+		if got := r.wantState("HU1", StateIdle); got.Loaded != nil {
+			t.Errorf("after the tape was ejected: Loaded = %+v", got.Loaded)
+		}
+		r.forget()
+
+		must(t, d.Insert(blank))
+		settle(time.Minute)
+		r.forget()
+		must(t, d.PullOut())
+		settle(pollEvery)
+		if got := r.wantState("HU1", StateIdle); got.Loaded != nil {
+			t.Errorf("after the tape was pulled out: Loaded = %+v", got.Loaded)
+		}
+		r.wantEvents("pulled out", "HU1")
+	})
+}
+
+func TestLoadedTape(t *testing.T) {
+	for name, tt := range map[string]struct {
+		opts fake.TapeOptions
+		want Loaded
+	}{
+		"blank":           {fake.TapeOptions{}, Loaded{Blank: true}},
+		"write-protected": {fake.TapeOptions{WriteProtected: true}, Loaded{Blank: true, WriteProtected: true}},
+		"LTFS":            {fake.TapeOptions{Content: tape.ContentVolume}, Loaded{LTFS: true, Foreign: true}},
+		"other data":      {fake.TapeOptions{Content: tape.ContentOther}, Loaded{Foreign: true}},
+		// What cannot be read may be data. It must never look blank.
+		"too new to read": {fake.TapeOptions{Generation: 8}, Loaded{Foreign: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bubble(t, func(t *testing.T, r *room) {
+				d := r.withDrive()
+				r.insert(d, tt.opts)
+				settle(time.Minute)
+				got := r.get("HU1").Loaded
+				if got == nil {
+					t.Fatal("no tape is loaded")
+				}
+				if got.Cartridge.Cartridge == "" {
+					t.Error("the serial number of the cartridge is missing")
+				}
+				summary := *got
+				summary.Cartridge = tape.Tape{}
+				if summary != tt.want {
+					t.Errorf("Loaded = %+v\nwant %+v", summary, tt.want)
+				}
+			})
+		})
+	}
+}
+
+func TestCleaning(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		d := r.withDrive()
+		d.RaiseAlert(tape.AlertCleanPeriodic)
+		settle(pollEvery)
+		r.wantState("HU1", StateNeedsCleaning)
+		r.wantEvents("asks for cleaning", "HU1")
+
+		r.insert(d, fake.TapeOptions{Cleaning: true})
+		settle(time.Minute)
+		r.wantState("HU1", StateBusy)
+		wantError(t, "Eject", r.Eject(t.Context(), "HU1"), tape.ErrBusy)
+		settle(5 * time.Minute)
+		r.wantState("HU1", StateIdle)
+	})
+}
+
+func TestDriveComesBackUnderAnotherName(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		d := r.withDrive()
+		r.insertBlank(d)
+
+		r.connect()
+		settle(scanEvery)
+		if got := r.wantState("HU1", StateGone); got.Loaded != nil || got.Device != "fake:HU1" {
+			t.Errorf("disconnected: %+v", got)
+		}
+		r.wantEvents("disconnected", "HU1")
+		wantError(t, "Eject", r.Eject(t.Context(), "HU1"), tape.ErrDriveGone)
+		settle(time.Hour)
+		r.wantEvents("still disconnected")
+
+		back := deviceOf(d)
+		back.info.Device = "/dev/nst1"
+		r.connect(back)
+		settle(scanEvery)
+		got := r.wantState("HU1", StateIdle)
+		if got.Device != "/dev/nst1" || got.Role != RoleAll || got.Loaded == nil || len(r.List()) != 1 {
+			t.Errorf("after it came back: %+v of %d drives", got, len(r.List()))
+		}
+
+		// Two drives can swap names between two scans, so it was never missing.
+		swapped := deviceOf(d)
+		swapped.info.Device = "/dev/nst0"
+		r.forget()
+		r.connect(swapped)
+		settle(scanEvery)
+		if got := r.wantState("HU1", StateIdle); got.Device != "/dev/nst0" || swapped.asked.Load() == 0 {
+			t.Errorf("after the swap: %+v", got)
+		}
+		r.wantEvents("swapped", "HU1")
+
+		// The name is in the catalog too.
+		r.stop()
+		r.open(nil)
+		if rows, err := r.store.Read().ListDrives(t.Context()); err != nil || len(rows) != 1 || rows[0].Device != "/dev/nst0" {
+			t.Errorf("rows = %+v, %v", rows, err)
+		}
+	})
+}
+
+func TestDriveIsSwitchedOff(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		d := r.withDrive()
+		r.insertBlank(d)
+		d.PowerOff()
+		settle(pollEvery)
+		if got := r.wantState("HU1", StateGone); got.Loaded != nil {
+			t.Errorf("Loaded = %+v", got.Loaded)
+		}
+		r.wantEvents("switched off", "HU1")
+		settle(time.Hour)
+		r.wantEvents("still off")
+		d.PowerOn()
+		settle(time.Minute)
+		if got := r.wantState("HU1", StateIdle); got.Loaded == nil {
+			t.Error("the tape that stayed inside is not known")
+		}
+	})
+}
+
+func TestFailedScan(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		r.withDrive()
+		r.failScans(errors.New("read /sys: too many open files"))
+		settle(time.Minute)
+		r.wantState("HU1", StateIdle)
+		r.wantEvents("a failed scan says nothing")
+		if n := r.log.count("too many open files"); n != 1 {
+			t.Errorf("the problem is %d times in the log, want once", n)
+		}
+	})
+}
+
+func TestUselessDrivesAreIgnored(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		first, nameless := r.addDrive("HU1"), deviceOf(r.addDrive("HU2"))
+		second := deviceOf(first)
+		second.info.Device = "/dev/nst7"
+		nameless.info.Serial = ""
+		r.connect(first, second, nameless)
+		r.run()
+		if list := r.List(); len(list) != 1 || list[0].Device != "fake:HU1" {
+			t.Errorf("List = %+v, want only the first one", list)
+		}
+		settle(time.Minute)
+		if n := r.log.count("cannot find all tape drives"); n != 1 {
+			t.Errorf("the problem is in %d lines of the log, want one", n)
+		}
+	})
+}
+
+// LTFS or another program can hold the device without the registry knowing.
+func TestDriveThatAnotherProgramUsesIsBusyAndNotGone(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		f := r.addDrive("HU1")
+		d := deviceOf(f)
+		var answer atomic.Value
+		answer.Store(errors.New(""))
+		d.status = func(ctx context.Context) (tape.Status, error) {
+			if err := answer.Load().(error); err.Error() != "" {
+				return tape.Status{}, err
+			}
+			return f.Status(ctx)
+		}
+		r.connect(d)
+		r.run()
+		r.insertBlank(f)
+
+		// All values in an atomic.Value must have the same type.
+		answer.Store(errors.New("i/o error"))
+		settle(time.Minute)
+		if got := r.wantState("HU1", StateIdle); got.Loaded == nil {
+			t.Error("an unknown error made the registry forget the tape")
+		}
+		r.wantEvents("an unknown error")
+		if n := r.log.count("i/o error"); n != 1 {
+			t.Errorf("the problem is %d times in the log, want once", n)
+		}
+
+		d2 := deviceOf(f)
+		d2.status = func(context.Context) (tape.Status, error) { return tape.Status{}, tape.ErrBusy }
+		r.connect(d2)
+		settle(time.Minute)
+		if got := r.wantState("HU1", StateBusy); got.Loaded == nil {
+			t.Error("a busy drive made the registry forget the tape")
+		}
+		_, err := r.Status("HU1")
+		wantError(t, "Status", err, tape.ErrBusy)
+	})
+}
+
+func TestNewDriveWaitsForTheCatalog(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		must(t, r.store.Close())
+		r.connect(r.addDrive("HU1"))
+		r.run()
+		settle(time.Minute)
+		if list := r.List(); len(list) != 0 {
+			t.Errorf("List = %+v, but a drive without a row would lose its role", list)
+		}
+		r.wantEvents("nothing is stored")
+		if n := r.log.count("store the new drive HU1"); n != 1 {
+			t.Errorf("the problem is %d times in the log, want once", n)
+		}
+	})
+}
+
+// The state is true even when the catalog cannot be written, for example because
+// the disk is full.
+func TestStateDoesNotNeedTheCatalog(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		d := r.withDrive()
+		must(t, r.store.Close())
+		r.insert(d, fake.TapeOptions{})
+		settle(time.Minute)
+		if got := r.wantState("HU1", StateIdle); got.Loaded == nil {
+			t.Error("the tape is not known")
+		}
+		r.wantEvents("inserted and ready", "HU1", "HU1")
+		if n := r.log.count("cannot store the state"); n != 1 {
+			t.Errorf("the problem is %d times in the log, want once", n)
+		}
+	})
+}

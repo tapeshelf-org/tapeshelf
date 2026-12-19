@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/screenshots"
@@ -24,7 +25,8 @@ func main() {
 
 func run() (err error) {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	server := httptest.NewServer(web.Routes(log, true))
+	// The screens need neither the application nor the simulated drive yet.
+	server := httptest.NewServer(web.Routes(log, nil, &simulator.Simulator{}))
 	defer server.Close()
 	browser, err := chromium.Start()
 	if err != nil {

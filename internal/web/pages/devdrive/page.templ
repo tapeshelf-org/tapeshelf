@@ -1,0 +1,279 @@
+package devdrive
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page is the simulated drive. All its actions are plain forms that load the page
+// again, because htmx is not part of the pages yet.
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Title: copy.DevDrive, Sub: copy.DevDriveIntro}) {
+			@ui.Btn(ui.BtnProps{Label: copy.DevDriveRefresh, Icon: ui.IconRefresh, Href: routes.DevDrive(), Size: ui.Size44})
+		}
+		if vm.Error != "" {
+			<div class="error" role="alert">{ vm.Error }</div>
+		}
+		@ui.Two(ui.RatioEqual) {
+			<div>
+				@seen(vm.Drive)
+			</div>
+			<div>
+				@room(vm)
+			</div>
+		}
+		@tapes(vm.Tapes)
+		@ui.Two(ui.RatioEqual) {
+			<div>
+				@newTapeForm()
+			</div>
+			<div>
+				@damageForm(vm.Tapes)
+			</div>
+		}
+		@driveFaultList(vm.DriveFaults)
+	}
+}
+
+templ seen(d DriveVM) {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(copy.DevDriveSeen, "") {
+			if d.State != "" {
+				@ui.Pill(d.State, d.Tone)
+			}
+		}
+		if d.State == "" {
+			<p>{ copy.DevDriveNotFound }</p>
+		} else {
+			@ui.KV() {
+				@ui.KVRow(copy.DevDriveModel) {
+					{ d.Model }
+				}
+				@ui.KVRow(copy.DevDriveRole) {
+					{ d.Role }
+				}
+				@ui.KVRow(copy.DevDriveTape) {
+					{ d.Tape }
+				}
+				@ui.KVRow(copy.DevDriveJob) {
+					{ d.Job }
+				}
+				@ui.KVRow(copy.DevDriveAlerts) {
+					{ d.Alerts }
+				}
+				@ui.KVRow(copy.DevDriveHealth) {
+					{ d.Health }
+				}
+			}
+			<form class="row" method="post" action={ templ.SafeURL(routes.DevDriveEject()) }>
+				@ui.Btn(ui.BtnProps{Label: copy.DevDriveEject, Submit: true})
+				<span class="grow hint">{ copy.DevDriveEjectNote }</span>
+			</form>
+		}
+		<p class="hint">{ copy.DevDriveSeenNote }</p>
+	}
+}
+
+templ room(vm PageVM) {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(copy.DevDriveRoom, copy.DevDriveRoomNote)
+		@ui.KV() {
+			@ui.KVRow(copy.DevDrivePower) {
+				{ vm.Power }
+			}
+			@ui.KVRow(copy.DevDriveSlot) {
+				{ vm.Slot }
+			}
+		}
+		<div class="row row--tight">
+			<form method="post" action={ templ.SafeURL(routes.DevDriveTakeOut()) }>
+				@ui.Btn(ui.BtnProps{Label: copy.DevDriveTakeOut, Submit: true})
+			</form>
+			if vm.PoweredOn {
+				@driveButton(powerOff, copy.DevDriveSwitchOff)
+			} else {
+				@driveButton(powerOn, copy.DevDriveSwitchOn)
+			}
+			@driveButton(pullOut, copy.DevDrivePullOut)
+		</div>
+	}
+}
+
+// driveButton triggers a fault that needs no number.
+templ driveButton(fault, label string) {
+	<form method="post" action={ templ.SafeURL(routes.DevDriveFailDrive()) }>
+		<input type="hidden" name="fault" value={ fault }/>
+		@ui.Btn(ui.BtnProps{Label: label, Submit: true})
+	</form>
+}
+
+templ tapes(list []TapeVM) {
+	@ui.Box(ui.BoxProps{Flush: true}) {
+		@ui.BoxPart() {
+			@ui.H2(copy.DevDriveTapes, "")
+			if len(list) == 0 {
+				<p>{ copy.DevDriveNoTapes }</p>
+			}
+		}
+		if len(list) > 0 {
+			@ui.Table(ui.TableProps{Label: copy.DevDriveTapes}) {
+				<thead>
+					<tr>
+						<th scope="col">{ copy.DevDriveTape }</th>
+						<th scope="col">{ copy.DevDriveKind }</th>
+						<th scope="col">{ copy.DevDriveContent }</th>
+						<th scope="col">{ copy.DevDriveWhere }</th>
+						<th scope="col"><span class="visually-hidden">{ copy.DevDriveInsert }</span></th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, t := range list {
+						@tapeRow(t)
+					}
+				</tbody>
+			}
+		}
+	}
+}
+
+templ tapeRow(t TapeVM) {
+	<tr
+		if t.InDrive {
+			aria-current="true"
+		}
+	>
+		<td><code>{ t.ID }</code></td>
+		<td>{ t.Kind }</td>
+		<td>
+			<div class="row row--tight">
+				{ t.Content }
+				if t.Protected {
+					@ui.PillSmall(copy.DevDriveProtected, ui.Warn)
+				}
+				if t.Damaged {
+					@ui.PillSmall(copy.DevDriveDamaged, ui.Bad)
+				}
+			</div>
+		</td>
+		<td>{ t.Where }</td>
+		<td>
+			<div class="row row--tight">
+				<form method="post" action={ templ.SafeURL(routes.DevDriveInsert()) }>
+					<input type="hidden" name="tape" value={ t.ID }/>
+					@ui.Btn(ui.BtnProps{Label: copy.DevDriveInsert, Size: ui.Size32, Submit: true})
+				</form>
+				if t.CanBeProtected {
+					if t.Protected {
+						@tapeButton(t.ID, unprotect, copy.DevDriveUnprotect)
+					} else {
+						@tapeButton(t.ID, protect, copy.DevDriveProtect)
+					}
+				}
+			</div>
+		</td>
+	</tr>
+}
+
+// tapeButton changes a tape in a way that needs no more details.
+templ tapeButton(id, fault, label string) {
+	<form method="post" action={ templ.SafeURL(routes.DevDriveFailTape()) }>
+		<input type="hidden" name="tape" value={ id }/>
+		<input type="hidden" name="fault" value={ fault }/>
+		@ui.Btn(ui.BtnProps{Label: label, Size: ui.Size32, Submit: true})
+	</form>
+}
+
+templ newTapeForm() {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(copy.DevDriveNew, "")
+		<form class="stack" method="post" action={ templ.SafeURL(routes.DevDriveTapes()) }>
+			@ui.Field(copy.DevDriveKind, "") {
+				@choices("kind", tapeKinds)
+			}
+			@ui.Field(copy.DevDriveGeneration, copy.DevDriveGenerationTip) {
+				@choices("generation", generations)
+			}
+			@ui.Choice(ui.ChoiceProps{Name: "protected", Value: "1", Title: copy.DevDriveProtect})
+			<div class="row">
+				@ui.Btn(ui.BtnProps{Label: copy.DevDriveAdd, Kind: ui.BtnPrimary, Submit: true})
+			</div>
+		</form>
+	}
+}
+
+templ damageForm(list []TapeVM) {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(copy.DevDriveDamage, copy.DevDriveDamageNote)
+		if len(list) == 0 {
+			<p>{ copy.DevDriveNoTapes }</p>
+		} else {
+			<form class="stack" method="post" action={ templ.SafeURL(routes.DevDriveFailTape()) }>
+				<div class="row row--end">
+					@ui.Field(copy.DevDriveTape, "") {
+						<select name="tape">
+							for _, t := range list {
+								<option value={ t.ID }>{ t.ID }</option>
+							}
+						</select>
+					}
+					@ui.Field(copy.DevDriveFault, "") {
+						@choices("fault", tapeFaults)
+					}
+				</div>
+				@ui.Field(copy.DevDrivePath, copy.DevDrivePathTip) {
+					<input type="text" class="mono" name="path" value="_tapeshelf/README.txt"/>
+				}
+				@ui.Field(copy.DevDriveOffset, copy.DevDriveOffsetTip) {
+					<input type="number" name="number" value="1000" min="0"/>
+				}
+				<div class="row">
+					@ui.Btn(ui.BtnProps{Label: copy.DevDriveTrigger, Submit: true})
+				</div>
+			</form>
+		}
+	}
+}
+
+templ driveFaultList(faults []DriveFaultVM) {
+	@ui.Box(ui.BoxProps{Flush: true}) {
+		@ui.BoxPart() {
+			@ui.H2(copy.DevDriveFaults, copy.DevDriveFaultsNote)
+		}
+		@ui.Rows() {
+			for _, f := range faults {
+				<li>
+					<div class="grow">
+						<b>{ f.Title }</b>
+						<div class="caption">{ f.Note }</div>
+					</div>
+					<form class="row row--tight" method="post" action={ templ.SafeURL(routes.DevDriveFailDrive()) }>
+						<input type="hidden" name="fault" value={ f.Fault }/>
+						if len(f.Options) > 0 {
+							<select name="number" class="control-36" aria-label={ f.Title }>
+								@options(f.Options)
+							</select>
+						} else {
+							<input type="number" name="number" class="control-36" value={ f.Number } min="1" aria-label={ f.Title }/>
+						}
+						@ui.Btn(ui.BtnProps{Label: copy.DevDriveTrigger, Submit: true})
+					</form>
+				</li>
+			}
+		}
+	}
+}
+
+templ choices(name string, list []Option) {
+	<select name={ name }>
+		@options(list)
+	</select>
+}
+
+templ options(list []Option) {
+	for _, o := range list {
+		<option value={ o.Value }>{ o.Label }</option>
+	}
+}

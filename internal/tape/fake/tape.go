@@ -99,6 +99,37 @@ func (t *Tape) ID() string { return t.id }
 // only in case one is missing.
 func (t *Tape) FilesDir() string { return t.path("files") }
 
+// TapeState is what a person could know about a tape.
+type TapeState struct {
+	ID             string
+	Generation     tape.Generation // 0 for a cleaning cartridge
+	Capacity       int64
+	Content        tape.Content
+	Volume         tape.VolumeInfo
+	WriteProtected bool
+	Cleaning       bool
+	CleaningsLeft  int
+	Drive          string // serial number of the drive that it is in, or ""
+	Ejected        bool   // it only has to be taken out of that drive
+	Faulty         bool   // ClearFaults would change it
+}
+
+// State describes the tape, for a page that shows the shelf.
+func (t *Tape) State() TapeState {
+	t.shelf.mu.Lock()
+	defer t.shelf.mu.Unlock()
+	m := t.meta
+	s := TapeState{
+		ID: t.id, Generation: m.Generation, Capacity: m.Capacity, Content: m.Content, Volume: m.Volume,
+		WriteProtected: m.WriteProtected, Cleaning: m.Cleaning, CleaningsLeft: m.CleaningsLeft,
+		Faulty: m.BadSpot > 0 || m.End > 0 || len(m.Damage) > 0,
+	}
+	if t.drive != nil {
+		s.Drive, s.Ejected = t.drive.info.Serial, t.drive.saved.Ejected
+	}
+	return s
+}
+
 // SetWriteProtected moves the write-protect tab, which is possible only while
 // the tape is not in a drive.
 func (t *Tape) SetWriteProtected(on bool) error {

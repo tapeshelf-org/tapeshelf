@@ -35,8 +35,21 @@ func (rd Renderer) OK(w http.ResponseWriter, r *http.Request, c templ.Component)
 // cannot act on gets a general message, because its text may contain internal
 // details, and goes to the log.
 func (rd Renderer) Fail(w http.ResponseWriter, r *http.Request, id string, err error) {
+	status, message := rd.explain(r, err)
+	rd.Problem(w, r, status, id, message)
+}
+
+// FailPage is Fail for a form that loads a whole page. page returns that page with
+// the message on it.
+func (rd Renderer) FailPage(w http.ResponseWriter, r *http.Request, err error, page func(message string) templ.Component) {
+	status, message := rd.explain(r, err)
+	rd.write(w, r, status, page(message))
+}
+
+// explain returns what the user may know about an error, and logs the rest.
+func (rd Renderer) explain(r *http.Request, err error) (status int, message string) {
 	f := app.Explain(err)
-	message := f.Message
+	message = f.Message
 	requestID := requestid.From(r.Context())
 	level := slog.LevelWarn
 	if f.Code == fault.Internal {
@@ -46,7 +59,7 @@ func (rd Renderer) Fail(w http.ResponseWriter, r *http.Request, id string, err e
 	if f.Cause != nil && r.Context().Err() == nil {
 		rd.log.Log(r.Context(), level, "request failed", "request_id", requestID, "method", r.Method, "path", r.URL.Path, "code", f.Code, "err", f.Cause)
 	}
-	rd.Problem(w, r, f.Code.Status(), id, message)
+	return f.Code.Status(), message
 }
 
 // Problem is Fail for a message that only the user interface has.

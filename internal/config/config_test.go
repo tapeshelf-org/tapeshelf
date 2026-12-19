@@ -27,8 +27,11 @@ func TestProcessSettings(t *testing.T) {
 	type values struct {
 		listen, data, storage, staging Setting[string]
 		dev                            Setting[bool]
+		devDrive                       Setting[string]
 	}
-	get := func(c *Config) values { return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev} }
+	get := func(c *Config) values {
+		return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev, c.DevDriveDir}
+	}
 
 	want := values{
 		Setting[string]{":8420", FromDefault, "TAPESHELF_LISTEN"},
@@ -36,6 +39,7 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"/storage", FromDefault, "TAPESHELF_STORAGE_DIR"},
 		Setting[string]{"/staging", FromDefault, "TAPESHELF_STAGING_DIR"},
 		Setting[bool]{false, FromDefault, "TAPESHELF_DEV"},
+		Setting[string]{"/data/dev-drive", FromDefault, "TAPESHELF_DEV_DRIVE_DIR"},
 	}
 	if got := get(mustParse(t, "PATH=/bin", "TAPESHELF_LISTEN=", "TAPESHELF_DEV= ")); got != want {
 		t.Errorf("defaults = %+v\nwant %+v", got, want)
@@ -47,11 +51,17 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"/mnt/nas", FromEnv, "TAPESHELF_STORAGE_DIR"},
 		Setting[string]{"/srv/staging", FromEnv, "TAPESHELF_STAGING_DIR"},
 		Setting[bool]{true, FromEnv, "TAPESHELF_DEV"},
+		Setting[string]{"/srv/data/dev-drive", FromDefault, "TAPESHELF_DEV_DRIVE_DIR"},
 	}
 	got := get(mustParse(t, "TAPESHELF_LISTEN=127.0.0.1:9000", "TAPESHELF_DATA_DIR=/srv/data/",
 		"TAPESHELF_STORAGE_DIR=/mnt/nas", "TAPESHELF_STAGING_DIR=/srv/staging", "TAPESHELF_DEV=1"))
 	if got != want {
 		t.Errorf("from the environment = %+v\nwant %+v", got, want)
+	}
+
+	c := mustParse(t, "TAPESHELF_DEV_DRIVE_DIR=/tmp/drive/")
+	if got, want := c.DevDriveDir, (Setting[string]{"/tmp/drive", FromEnv, "TAPESHELF_DEV_DRIVE_DIR"}); got != want {
+		t.Errorf("DevDriveDir = %+v, want %+v", got, want)
 	}
 }
 
@@ -269,6 +279,7 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_STORAGE_DIR", "hunter2"},
 		{"TAPESHELF_STAGING_DIR", "hunter2"},
 		{"TAPESHELF_DEV", "hunter2"},
+		{"TAPESHELF_DEV_DRIVE_DIR", "hunter2"},
 		{"TAPESHELF_TRUSTED_PROXY", "hunter2"},
 		{"TAPESHELF_TRUSTED_PROXY", "172.20.0.0/hunter2"},
 		{"TAPESHELF_USER_HEADER", "hunter2: x"},

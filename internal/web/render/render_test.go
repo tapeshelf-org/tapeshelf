@@ -134,3 +134,22 @@ func TestNoErrorIsLoggedWhenTheBrowserIsGone(t *testing.T) {
 		t.Errorf("logged %q", log)
 	}
 }
+
+func TestFailPage(t *testing.T) {
+	page := func(message string) templ.Component { return templ.Raw("<html>" + message + "</html>") }
+	rec, log := answer(func(rd Renderer, w http.ResponseWriter, r *http.Request) {
+		rd.FailPage(w, r, fault.New(fault.Conflict, "The tape is in the drive."), page)
+	})
+	wantResponse(t, rec, http.StatusConflict, "<html>The tape is in the drive.</html>")
+	if log != "" {
+		t.Errorf("logged %q", log)
+	}
+
+	rec, log = answer(func(rd Renderer, w http.ResponseWriter, r *http.Request) {
+		rd.FailPage(w, r, errors.New("open /data/x: token ts_secret"), page)
+	})
+	wantResponse(t, rec, http.StatusInternalServerError, "<html>"+copy.UnexpectedError(rec.Header().Get(requestid.Header))+"</html>")
+	if !strings.Contains(log, "ts_secret") {
+		t.Errorf("the log does not have the reason: %q", log)
+	}
+}

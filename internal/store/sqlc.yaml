@@ -10,3 +10,6 @@ sql:
         out: gen
         # Nullable columns become pointers, so domains need no database/sql.
         emit_pointers_for_null_types: true
+        # sqlc takes "drife" for the singular of "drives".
+        rename:
+          drife: Drive

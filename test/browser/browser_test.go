@@ -14,6 +14,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
 )
@@ -46,9 +47,10 @@ func serve(t *testing.T, h http.Handler) string {
 	return server.URL
 }
 
-// application is tapeshelf with the routes for developers.
+// application is tapeshelf with the routes for developers. /dev/drive does not
+// work: it needs an app.App and a simulator from simulator.Open.
 func application(t *testing.T) http.Handler {
-	return web.Routes(slog.New(slog.NewTextHandler(t.Output(), nil)), true)
+	return web.Routes(slog.New(slog.NewTextHandler(t.Output(), nil)), nil, &simulator.Simulator{})
 }
 
 // page is a tab with a page of tapeshelf. Its methods end the test when
