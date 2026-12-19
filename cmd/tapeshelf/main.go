@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
@@ -19,9 +20,23 @@ import (
 )
 
 func main() {
-	if err := run(os.Environ(), os.Stderr); err != nil {
+	if err := command(os.Args[1:], os.Environ(), os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "tapeshelf:", err)
 		os.Exit(1)
+	}
+}
+
+// command runs the server or the subcommand that args name.
+func command(args, environ []string, out, logOutput io.Writer) error {
+	switch strings.Join(args, " ") {
+	case "":
+		return run(environ, logOutput)
+	case "version":
+		return printVersion(context.Background(), out)
+	case "healthcheck":
+		return healthcheck(environ)
+	default:
+		return fmt.Errorf("unknown arguments %q\nusage: tapeshelf [version | healthcheck]; without arguments, it runs the server", args)
 	}
 }
 
@@ -55,8 +70,14 @@ func run(environ []string, logOutput io.Writer) error {
 		if _, err := settings.Open(ctx, cfg, st); err != nil {
 			return errors.Join(err, ln.Close())
 		}
+		// The programs do not change while the process runs, so it looks once.
+		installed, err := ltfsVersion(ctx)
+		if err != nil {
+			log.Warn("tapes cannot be used", "reason", err)
+		}
+		log.Info("versions", "tapeshelf", buildVersion(), "ltfs", installed)
 		log.Info("listening", "addr", ln.Addr().String())
-		return web.Serve(ctx, ln, web.Routes(log))
+		return web.Serve(ctx, ln, web.Routes(log, web.Versions{Tapeshelf: buildVersion(), LTFS: installed}))
 	}, st)
 	if err != nil {
 		return err

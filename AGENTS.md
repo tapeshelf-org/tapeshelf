@@ -41,6 +41,7 @@ make ci      # the gating suite: gen check, lint and all tests; must pass before
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
 docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
+make image                             # the production image, with LTFS; compose.yml runs it
 ```
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
@@ -138,13 +139,14 @@ Packages are organised by domain, not by layer. These exist today:
 
 | Path | Contains |
 | --- | --- |
-| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, server, signals) |
+| `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, server, signals); the subcommands `version` and `healthcheck` |
 | `internal/config` | `fields.go` declares every `TAPESHELF_*` variable and setting; the `Settings` structs, the checks and the `Secret` type |
 | `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
+| `internal/tape/ltfs` | running the LTFS programs; so far only `ltfs --version` |
 | `internal/web` | `routes.go` with every route, `server.go` with start and graceful shutdown |
 | `internal/web/routes` | a typed builder for every URL; imports only `static`, so everything below `web` can use it |
 | `internal/web/layout` | the two shells: the sidebar, and the wizard for setup and recovery |
@@ -153,6 +155,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
 | `internal/web/static` | `tokens.css`, `app.css` and the fonts, embedded in the binary |
 | `test/golden` | the golden test harness and the expected HTML |
+| `test/image` | the `image` tier: builds the production image and runs it with `compose.yml` |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
 | `tools/sqlc`, `tools/templ` | separate modules without code that pin the versions of sqlc and templ for `make gen` |
 

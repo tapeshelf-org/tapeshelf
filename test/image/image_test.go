@@ -1,0 +1,268 @@
+//go:build image
+
+// Package image builds the production image and runs it with the settings of
+// compose.yml. It needs Docker with Compose, and no tape drive.
+package image
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+const root = "../.."
+
+// docker runs a command in the repository and returns its output.
+func docker(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := execute("docker", args...)
+	if err != nil {
+		t.Fatalf("docker %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return out
+}
+
+func execute(name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+// installation is a running container with the settings of compose.yml.
+type installation struct {
+	t       *testing.T
+	compose []string // the start of every Compose command line
+}
+
+func (i installation) run(args ...string) string {
+	i.t.Helper()
+	return docker(i.t, append(i.compose, args...)...)
+}
+
+// shell runs a script in the container and fails the test when it fails.
+func (i installation) shell(script string) string {
+	i.t.Helper()
+	return i.run("exec", "-T", "tapeshelf", "sh", "-euc", script)
+}
+
+func (i installation) container() string {
+	i.t.Helper()
+	return i.run("ps", "--all", "--quiet", "tapeshelf")
+}
+
+// install builds the image and starts it.
+func install(t *testing.T) installation {
+	// One name per checkout, so that two of them do not disturb each other and a
+	// run cleans up after one that was killed.
+	checkout, err := filepath.Abs(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "tapeshelf-image-test-" + regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(filepath.Base(checkout)), "-")
+
+	start := time.Now()
+	if out, err := execute("make", "image", "IMAGE="+name, "PLATFORM=linux/amd64"); err != nil {
+		t.Fatalf("make image: %v\n%s", err, out)
+	}
+	t.Logf("the build took %s", time.Since(start).Round(time.Second))
+
+	i := installation{t, []string{"compose", "--project-name", name, "--file", composeFile(t, name)}}
+	i.run("down", "--volumes")
+	t.Cleanup(func() {
+		i.run("down", "--volumes")
+		docker(t, "image", "rm", name)
+	})
+	if out, err := execute("docker", append(i.compose, "up", "--detach", "--wait", "--wait-timeout", "120")...); err != nil {
+		t.Fatalf("the container did not become healthy: %v\n%s\n%s", err, out, i.run("logs"))
+	}
+	return i
+}
+
+// composeFile returns a copy of compose.yml for this machine: with the image
+// under test, any free port, and an empty volume for every folder of the NAS.
+// Everything else stays, because the test is about those settings too.
+func composeFile(t *testing.T, image string) string {
+	var project map[string]any
+	config := docker(t, "compose", "--file", "compose.yml", "config", "--format", "json")
+	if err := json.Unmarshal([]byte(config), &project); err != nil {
+		t.Fatalf("docker compose config: %v\n%s", err, config)
+	}
+	delete(project, "name")
+	service := project["services"].(map[string]any)["tapeshelf"].(map[string]any)
+	service["image"] = image
+	service["platform"] = "linux/amd64"
+	service["pull_policy"] = "never"
+	service["ports"] = []string{"127.0.0.1::8420"}
+	var volumes []any
+	for _, v := range service["volumes"].([]any) {
+		volume := v.(map[string]any)
+		if volume["source"] != "/dev" {
+			volume = map[string]any{"type": "volume", "target": volume["target"], "read_only": volume["read_only"] == true}
+		}
+		volumes = append(volumes, volume)
+	}
+	service["volumes"] = volumes
+
+	content, err := json.Marshal(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "compose.json")
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestImage(t *testing.T) {
+	i := install(t)
+
+	t.Run("tools", func(t *testing.T) {
+		i := installation{t, i.compose}
+		for command, want := range map[string]string{
+			"ltfs --version":               "LTFS version 2.4.9.0",
+			"mkltfs --version":             "mkltfs version 2.4.9.0",
+			"ltfsck --version":             "ltfsck version 2.4.9.0",
+			"exiftool -ver":                "13.",
+			"vipsthumbnail --vips-version": "libvips 8.",
+			"ffmpeg -version":              "ffmpeg version 7.",
+			"tapeshelf version":            "LTFS 2.4.9.0",
+			// Loads the plugin for real drives and looks for them in /dev.
+			"ltfs -o device_list": "Tape Device list",
+		} {
+			if got := i.shell(command + " 2>&1"); !strings.Contains(got, want) {
+				t.Errorf("%s printed %q, want %q in it", command, got, want)
+			}
+		}
+	})
+
+	t.Run("no build tools", func(t *testing.T) {
+		i := installation{t, i.compose}
+		found := i.shell("for c in cc gcc g++ c++ cpp clang as ld make cmake go rustc node npm; do command -v $c || true; done")
+		if found != "" {
+			t.Errorf("the image contains:\n%s", found)
+		}
+		packages := i.shell("dpkg-query --show --showformat '${Package}\\n'")
+		toolchain := regexp.MustCompile(`(?m)^(gcc(-\d+)?|g\+\+.*|cpp.*|clang.*|binutils.*|make|npm|nodejs|golang.*|.*-dev)$`)
+		if found := toolchain.FindAllString(packages, -1); found != nil {
+			t.Errorf("the image contains the packages %q", found)
+		}
+	})
+
+	t.Run("licences of LTFS", func(t *testing.T) {
+		installation{t, i.compose}.shell("cd /usr/local/share/doc/ltfs && grep -q 'IBM Corp' LICENSE && test -s NOTICES && test -s LICENSE.uthash")
+	})
+
+	t.Run("server", func(t *testing.T) {
+		i := installation{t, i.compose}
+		address := "http://" + i.run("port", "tapeshelf", "8420")
+		if got := get(t, address+"/healthz"); got != `{"ok":true}` {
+			t.Errorf("/healthz = %s", got)
+		}
+		var versions struct {
+			Version     string `json:"version"`
+			LTFSVersion string `json:"ltfs_version"`
+		}
+		body := get(t, address+"/api/v1/version")
+		if err := json.Unmarshal([]byte(body), &versions); err != nil {
+			t.Fatalf("%v: %s", err, body)
+		}
+		if versions.LTFSVersion != "2.4.9.0" {
+			t.Errorf("ltfs_version = %q, want 2.4.9.0", versions.LTFSVersion)
+		}
+		commit, err := execute("git", "rev-parse", "--short=7", "HEAD")
+		if err != nil || !strings.Contains(versions.Version, commit) {
+			t.Errorf("version = %q, want one with the commit %q, %v", versions.Version, commit, err)
+		}
+	})
+
+	// The directory backend of LTFS replaces the drive. The rest is real: the
+	// format, the FUSE mount and the privileges that compose.yml grants.
+	t.Run("tape", func(t *testing.T) {
+		i := installation{t, i.compose}
+		i.shell(`
+			mkdir -p /tmp/tape /tmp/mnt
+			mkltfs --backend=file --device=/tmp/tape --tape-serial=TEST01 --volume-name='Próba' 2>&1`)
+		mount := "ltfs -o tape_backend=file -o devname=/tmp/tape /tmp/mnt 2>&1"
+		i.shell(mount)
+		i.shell("echo hello > '/tmp/mnt/zażółć.txt' && umount /tmp/mnt")
+		i.waitForLTFS()
+		i.shell(mount)
+		if got := i.shell("cat '/tmp/mnt/zażółć.txt' && umount /tmp/mnt"); got != "hello" {
+			t.Errorf("the file on the tape contains %q, want hello", got)
+		}
+		i.waitForLTFS()
+	})
+
+	t.Run("files of any owner", func(t *testing.T) {
+		installation{t, i.compose}.shell(`
+			cd /staging && touch f && chown 1000:1000 f
+			chmod 600 f && touch -d 2020-01-01 f && cat f`)
+	})
+
+	t.Run("disks of the host are out of reach", func(t *testing.T) {
+		i := installation{t, i.compose}
+		// Opens every block device in /dev and expects to be refused.
+		opened := i.shell(`for d in $(find /dev -maxdepth 1 -type b); do if head -c 1 $d > /dev/null 2>&1; then echo $d; fi; done`)
+		if opened != "" {
+			t.Errorf("the container can read:\n%s", opened)
+		}
+	})
+
+	// Last, because it stops the container.
+	t.Run("stop", func(t *testing.T) {
+		i := installation{t, i.compose}
+		id := i.container()
+		i.run("stop")
+		if code := docker(t, "inspect", "--format", "{{.State.ExitCode}}", id); code != "0" {
+			t.Errorf("exit code = %s, want 0", code)
+		}
+		if logs := i.run("logs", "--no-color"); !strings.Contains(logs, "msg=stopped") {
+			t.Errorf("the server did not shut down by itself:\n%s", logs)
+		}
+	})
+}
+
+// waitForLTFS waits until the ltfs process has written the index and is gone.
+// It moved to the background, so a process that stays as a zombie means that
+// the container has no working init.
+func (i installation) waitForLTFS() {
+	i.t.Helper()
+	i.shell(`
+		for n in $(seq 100); do
+			grep -qx ltfs /proc/[0-9]*/comm 2> /dev/null || exit 0
+			sleep 0.1
+		done
+		echo 'ltfs is still there:'
+		grep -l -x ltfs /proc/[0-9]*/comm | while read f; do grep State "$(dirname "$f")/status"; done
+		exit 1`)
+}
+
+func get(t *testing.T, url string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s = %s, %v", url, res.Status, err)
+	}
+	return strings.TrimSpace(string(body))
+}

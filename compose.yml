@@ -1,0 +1,79 @@
+# An example for a NAS with an LTO drive. Change the paths on the left of each
+# volume, then run `docker compose up -d` and open http://<nas>:8420.
+# "Runtime requirements" in README.md says what the host needs.
+services:
+  tapeshelf:
+    # Not published yet: `make image` builds it.
+    image: tapeshelf/tapeshelf
+    restart: unless-stopped
+    ports:
+      - "8420:8420"
+
+    # When it stops, LTFS still writes the index to the tape, which can take
+    # minutes. Docker would kill it after 10 seconds.
+    stop_grace_period: 10m
+
+    # Root in the container, with these capabilities only.
+    cap_drop: [ALL]
+    cap_add:
+      - SYS_ADMIN      # mount tapes
+      - DAC_OVERRIDE   # read and restore files of any owner
+      - CHOWN          # give restored files back to their owner
+      - FOWNER         # and their permissions and times
+    security_opt:
+      - apparmor:unconfined   # Docker's AppArmor profile forbids every mount
+
+    # /dev is a volume, not a device, so that a new drive appears without a
+    # restart. The rules let the container open tape drives and nothing else in
+    # /dev, such as the disks.
+    devices:
+      - /dev/fuse
+    device_cgroup_rules:
+      - "c 9:* rmw"    # st / nst tape devices
+      - "c 21:* rmw"   # sg: LTFS and drive logs
+
+    volumes:
+      - /dev:/dev
+      - /srv/tapeshelf/data:/data          # the catalog and the previews
+      - /srv/tapeshelf/staging:/staging    # room to copy tapes and slow sources
+      # What can be archived: one line for each folder, read-only.
+      - /mnt/nas/photos:/storage/photos:ro
+      - /mnt/nas/projects:/storage/projects:ro
+      # The nightly backup of the catalog. Use another disk than for /data.
+      - /mnt/nas/backup/tapeshelf:/storage/backup/tapeshelf
+
+    # All of these are optional. A value set here is locked in the user interface.
+    # docs/product.md, "Notifications", explains them.
+    environment:
+      TZ: Europe/Warsaw   # for quiet hours and the nightly backup
+      # TAPESHELF_TRUSTED_PROXY: 172.20.0.0/16
+      # TAPESHELF_USER_HEADER: Remote-User
+      # TAPESHELF_PROXY_ONLY: "true"
+      # TAPESHELF_NTFY_URL: https://ntfy.sh/ts-7f3a
+      # TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy_token
+      # TAPESHELF_SMTP_URL: smtps://me@smtp.example.org:465
+      # TAPESHELF_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      # TAPESHELF_MAIL_TO: me@example.org
+      # TAPESHELF_NOTIFY_URLS_FILE: /run/secrets/notify_urls
+      # TAPESHELF_QUIET_FROM: "23:00"
+      # TAPESHELF_QUIET_TO: "07:00"
+      # TAPESHELF_WEEKLY_SUMMARY: "true"
+      # TAPESHELF_TAPE_PREFIX: T
+      # TAPESHELF_TAPE_DIGITS: "3"
+      # TAPESHELF_COPY_SCHEME: plus_100
+      # TAPESHELF_BACKUP_DIR: /storage/backup/tapeshelf
+      # TAPESHELF_BACKUP_KEEP: "30"
+      # TAPESHELF_KEEP_OWNER: "true"
+      # TAPESHELF_KEEP_MIME: "true"
+      # TAPESHELF_KEEP_XATTRS: "false"
+      # TAPESHELF_CHECK_EVERY_MONTHS: "12"
+
+    # secrets: [ntfy_token, smtp_password, notify_urls]
+
+# secrets:
+#   ntfy_token:
+#     file: ./secrets/ntfy_token
+#   smtp_password:
+#     file: ./secrets/smtp_password
+#   notify_urls:
+#     file: ./secrets/notify_urls

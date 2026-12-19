@@ -441,8 +441,8 @@ func TestServiceURLs(t *testing.T) {
 	}
 }
 
-// The variables in the specification and in the mockups are the ones that the
-// code knows. The specification lists all of them.
+// The variables in the specification, the mockups and compose.yml are the ones
+// that the code knows. The specification lists all of them.
 func TestVariablesMatchTheDocuments(t *testing.T) {
 	pattern := regexp.MustCompile(`TAPESHELF_[A-Z0-9_]+`)
 	read := func(path string) []string {
@@ -463,7 +463,8 @@ func TestVariablesMatchTheDocuments(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no mockups found: %v", err)
 	}
-	for _, file := range append(files, spec) {
+	files = append(files, spec, filepath.Join("..", "..", "compose.yml"))
+	for _, file := range files {
 		for _, name := range read(file) {
 			if !slices.Contains(Variables(), name) {
 				t.Errorf("%s names %s, which is not declared", filepath.Base(file), name)

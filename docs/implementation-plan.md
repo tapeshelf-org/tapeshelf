@@ -19,7 +19,7 @@ Library facts were checked on the web on 2026-12-18. Items marked *to verify* we
 | Previews | `exiftool` (embedded JPEG from RAW, EXIF), `vipsthumbnail`, `ffmpeg` for video frames, all subprocesses | licences *to verify* |
 | Label PDF | [signintech/gopdf](https://github.com/signintech/gopdf), bars and QR modules drawn as vector rectangles; QR matrix from boombuler/barcode | gopdf MIT; boombuler *to verify* |
 | Notifications | [nicholas-fedor/shoutrrr](https://github.com/nicholas-fedor/shoutrrr) as a library | MIT |
-| Container | multi-stage build: LTFS compiled from source, runtime `debian:stable-slim` | needs `/dev/fuse`, `SYS_ADMIN`, device cgroup rules |
+| Container | multi-stage build: LTFS compiled from source, runtime `debian:stable-slim` | needs `/dev/fuse`, `SYS_ADMIN`, device cgroup rules, and no AppArmor profile that forbids mounts |
 
 Reasons for the less obvious choices:
 

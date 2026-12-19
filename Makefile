@@ -1,4 +1,4 @@
-.PHONY: gen gen-check golden-update lint test build run ci
+.PHONY: gen gen-check golden-update lint test build image run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
 
 # Runs tiers within the limits in test/budget.yml. The clock starts before the
@@ -10,6 +10,14 @@ testbudget = @started=$$(date +%s); go build -buildvcs=false -o bin/testbudget .
 
 build:
 	CGO_ENABLED=0 go build -o bin/tapeshelf ./cmd/tapeshelf
+
+# The production image, with LTFS and the media tools. The first build compiles
+# LTFS. IMAGE and PLATFORM may be set on the command line.
+image: IMAGE ?= tapeshelf/tapeshelf
+image: PLATFORM ?= linux/amd64
+image:
+	docker build --platform $(PLATFORM) --tag $(IMAGE) \
+		--build-arg VERSION=$$(git describe --always --dirty --abbrev=12) .
 
 # Development data stays in .dev, which git ignores. Variables that are already
 # set win.

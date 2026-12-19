@@ -141,6 +141,7 @@ make ci      # the gating suite: gen check, lint and all tests; must pass before
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
 docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
+make image                             # the production image, with LTFS; compose.yml runs it
 ```
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.

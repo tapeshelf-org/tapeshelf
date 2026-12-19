@@ -17,7 +17,7 @@ import (
 
 func request(method, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	Routes(slog.New(slog.DiscardHandler)).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	Routes(slog.New(slog.DiscardHandler), Versions{}).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return rec
 }
 
@@ -64,7 +64,7 @@ var builders = map[string]struct{ method, url, pattern string }{
 }
 
 func TestEveryURLBuilderResolvesToItsRoute(t *testing.T) {
-	mux := Routes(slog.New(slog.DiscardHandler))
+	mux := Routes(slog.New(slog.DiscardHandler), Versions{})
 	for name, b := range builders {
 		if _, pattern := mux.Handler(httptest.NewRequest(b.method, b.url, nil)); pattern != b.pattern {
 			t.Errorf("routes.%s builds %s, which the route %q answers, want %q", name, b.url, pattern, b.pattern)

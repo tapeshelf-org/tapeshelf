@@ -145,12 +145,14 @@ All environment variables:
 Docker device access without a restart for new drives:
 
 ```yaml
-devices:
+volumes:
   - /dev:/dev
 device_cgroup_rules:
   - "c 9:* rmw"    # st / nst tape devices
-  - "c 21:* rmw"   # sg, for drive logs
+  - "c 21:* rmw"   # sg, for LTFS and drive logs
 ```
+
+`/dev` is a volume on purpose. Under `devices:` it would give the container access to every disk of the host, and only to devices that exist when it starts. `compose.yml` is the complete example.
 
 ## Setup and first day
 

@@ -54,7 +54,6 @@ extended:
   - name: image
     tag: image
     limit: 20m
-    no_checks_yet: true
   # The mhvtl virtual tape library in a VM.
   - name: vtl
     tag: vtl

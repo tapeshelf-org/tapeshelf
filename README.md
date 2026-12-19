@@ -7,7 +7,31 @@ The design and the plan are finished. The application is at its start: it runs, 
 ```bash
 make run                               # needs Go 1.26+; serves http://localhost:8420
 docker compose -f compose.dev.yml up   # the same in a container, without LTFS
+make image                             # the production image, with LTFS and the media tools
 ```
+
+## Runtime requirements
+
+`compose.yml` is an example of how to run the production image on a NAS. It contains everything below that Docker can set.
+
+| The host needs | Why |
+| --- | --- |
+| an x86-64 CPU and Docker with Compose | the image is built for `linux/amd64` only |
+| the kernel modules `sg` and `fuse` | LTFS reaches the drive through `/dev/sg*`, not `/dev/st*`, and mounts a tape with FUSE. Not every system loads `sg` by itself: check that `/dev/sg*` exists, or run `modprobe sg`. |
+| a drive that LTFS supports | LTO-5 or newer, on SAS or Fibre Channel, from HP, HPE, IBM or Quantum |
+
+| The container needs | Why |
+| --- | --- |
+| `/dev/fuse` and the capability `SYS_ADMIN` | mounting a tape |
+| `apparmor:unconfined` | Docker's AppArmor profile forbids mounts, also with `SYS_ADMIN`. The option does nothing on a host without AppArmor. |
+| `/dev` as a volume, with the rules `c 9:* rmw` and `c 21:* rmw` | tape drives, also one that is connected later. The rules keep the disks of the host out of reach. |
+| root as the user, with `DAC_OVERRIDE`, `CHOWN` and `FOWNER` | Docker gives capabilities only to root. The files to archive have any owner, and restored files get theirs back. |
+| a `stop_grace_period` of minutes | LTFS writes its index to the tape when it stops; being killed at that moment costs a long check of the tape |
+| `/data`, `/staging` and folders under `/storage` | see `docs/product.md` |
+
+The image contains LTFS 2.4.9.0, built from its source without changes, and the packages `ffmpeg`, `libimage-exiftool-perl` and `libvips-tools` from Debian. The licence texts are in `/usr/local/share/doc/ltfs` and `/usr/share/doc/<package>/copyright` in the image. `tapeshelf version` prints the versions.
+
+## Contents
 
 | Path | What |
 | --- | --- |

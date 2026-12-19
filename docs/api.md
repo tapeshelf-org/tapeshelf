@@ -349,7 +349,8 @@ Erasing a tape that holds foreign data has no endpoint of its own: the job stops
 | GET `/me` | caller and scopes | → `{user, via, scopes}` | R | SettingsAccess |
 | GET `/events` | SSE stream | | R | everywhere |
 | GET `/healthz` | liveness, no auth | `{ok}` | none | Docker healthcheck |
-| GET `/version`, GET `/openapi.yaml` | build, LTFS version, spec | | R | SetupDrive |
+| GET `/version` | the build of tapeshelf and the LTFS version, `null` when LTFS is not installed or does not answer | → `{version, ltfs_version}` | R | SetupDrive |
+| GET `/openapi.yaml` | spec | | R | none |
 
 ## Worked examples
 

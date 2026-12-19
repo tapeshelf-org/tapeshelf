@@ -13,11 +13,12 @@ import (
 
 // Routes returns the handler for the whole application. Every route is
 // registered in this file, and has a URL builder in the package routes.
-func Routes(log *slog.Logger) *http.ServeMux {
+func Routes(log *slog.Logger, versions Versions) *http.ServeMux {
 	rd := render.New(log)
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", healthz)
+	mux.HandleFunc("GET /api/v1/version", versions.serve)
 	mux.HandleFunc("GET /static/{version}/{path...}", static.Serve)
 
 	soon := placeholder.New(rd)
