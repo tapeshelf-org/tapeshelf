@@ -297,6 +297,33 @@ func TestOldCollectionsGetColours(t *testing.T) {
 	}
 }
 
+// The files that were gone before gone_totals existed are counted as the triggers
+// count them.
+func TestOldCatalogsGetGoneTotals(t *testing.T) {
+	s := smallCatalog(t) // the file 1 is on a tape
+	mustExec(t, s, `INSERT INTO scans (id, started_at) VALUES (2, 0);
+		INSERT INTO files (dir_id, name, size, mtime, n, nas, scan_id) VALUES (2, 'g', 7, 0, 1, 0, 1), (2, 'h', 5, 0, 1, 0, 1), (1, 'i', 3, 0, 1, 0, 1);
+		UPDATE files SET nas = 1, scan_id = 2 WHERE name IN ('f', 'g');
+		UPDATE files SET nas = 2, scan_id = 2, moved_to = 1 WHERE name = 'h'`)
+	totals := func() string {
+		return query[string](t, s.readers, `SELECT group_concat(concat_ws(' ', scan_id, nas, files, bytes, saved_files, saved_bytes), ', ')
+			FROM (SELECT * FROM gone_totals WHERE collection_id = 1 ORDER BY scan_id, nas)`)
+	}
+	const want = "2 1 2 107 1 100, 2 2 1 5 0 0"
+	if got := totals(); got != want {
+		t.Fatalf("the triggers have counted %s, want %s", got, want)
+	}
+	migration, err := embedded.ReadFile("migrations/202612191319_add_gone_totals.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, s, `DROP TRIGGER files_added_gone; DROP TRIGGER files_changed_gone; DROP TRIGGER files_removed_gone; DROP TRIGGER contents_archived_gone;
+		DROP INDEX files_gone; DROP TABLE gone_totals; `+string(migration))
+	if got := totals(); got != want {
+		t.Errorf("the migration has counted %s, want %s", got, want)
+	}
+}
+
 func TestLoadMigrationsRefusesOtherNames(t *testing.T) {
 	for _, name := range []string{"0002_tapes.sql", "202612312359.sql", "202612312359_Tapes.sql", "notes.txt"} {
 		if _, err := loadMigrations(fstest.MapFS{name: &fstest.MapFile{}}); err == nil {

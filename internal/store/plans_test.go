@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -179,8 +180,15 @@ func TestCatalogQueryPlans(t *testing.T) {
 			"SEARCH t USING INDEX tape_files_by_pack (pack_id=?)",
 		},
 	}
+	want["CountWaitingItems"] = []string{"items_waiting (collection_id=?)"}
+	want["GetLastScanBefore"] = []string{}
+	want["ListGoneTotals"] = []string{"PRIMARY KEY (collection_id=? AND scan_id>?)"}
+	want["ListGoneFiles"] = []string{"files_gone (scan_id=? AND nas=? AND rowid>?)", "SEARCH d " + byID}
+	want["ListScansByID"] = []string{byID}
 	s := mustOpen(t, t.TempDir(), nil)
-	for name, query := range generated(t, "catalog") {
+	queries := generated(t, "catalog")
+	maps.Copy(queries, generated(t, "changes"))
+	for name, query := range queries {
 		if strings.Contains(query, "\nINSERT ") {
 			// An insert looks for nothing, except the rows that its foreign keys and
 			// triggers name. The plan also has the search for rows that refer to the
@@ -240,6 +248,12 @@ func TestCatalogTriggerPlans(t *testing.T) {
 				t.Errorf("trigger %s: %s in\n%s", name, step, statement)
 			}
 		}
+	}
+	// It must not go through all files that are gone for each content on a tape.
+	body, _, _ := strings.Cut(triggers["contents_archived_gone"], "\nEND")
+	_, body, _ = strings.Cut(body, " BEGIN\n")
+	if steps := plan(t, s, row.ReplaceAllString(body, "?")); !slices.ContainsFunc(steps, func(step string) bool { return strings.Contains(step, "files_by_content (content_id=?)") }) {
+		t.Errorf("contents_archived_gone does not use files_by_content:\n%s", strings.Join(steps, "\n"))
 	}
 	for _, query := range totalsQueries {
 		if step := scan(plan(t, s, query)); step != "" {

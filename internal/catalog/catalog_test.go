@@ -857,6 +857,9 @@ func (l *library) randomSteps(steps int) {
 	var written []int64
 	var files []catalog.File
 	for step := range steps {
+		if step%6 == 5 {
+			l.nextScan()
+		}
 		text := strings.Repeat("x", r.IntN(9)) // few contents, so that files share them
 		path := fmt.Sprintf("%c/%c/%d", 'a'+r.IntN(3), 'a'+r.IntN(3), r.IntN(4))
 		f := found(path, text, r.IntN(3))
@@ -984,9 +987,11 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 	if got, err := l.Statistics(ctx, l.collection); err != nil || got.OnTapeBytes != bytes || got.Totals != sum {
 		t.Errorf("statistics = %+v, %v, want %d bytes on tape and %+v", got, err, bytes, sum)
 	}
+	l.checkGone(files)
 	if !everything {
 		return files
 	}
+	l.checkChanges(files)
 	var withFiles int64
 	for id, want := range items {
 		if got, err := l.Item(ctx, id); err != nil || got.Totals != want {

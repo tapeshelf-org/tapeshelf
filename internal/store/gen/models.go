@@ -108,6 +108,16 @@ type FolderStat struct {
 	Details string
 }
 
+type GoneTotal struct {
+	CollectionID int64
+	ScanID       int64
+	Nas          int64
+	Files        int64
+	Bytes        int64
+	SavedFiles   int64
+	SavedBytes   int64
+}
+
 type IdempotencyKey struct {
 	Caller      string
 	Key         string

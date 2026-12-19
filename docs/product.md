@@ -341,6 +341,39 @@ A scan compares the files in `/storage` with the catalog. It runs every night at
 - **Folders in no collection:** only their totals are stored, down to three levels below `/storage`, by age, size and kind of file.
 - **What it cannot see:** a file that was changed without another size or time. A disk that is missing in a pool such as mergerfs looks like deleted files, if others of the same folder are still there; they count as back when the disk is back.
 
+### What changed
+
+The page compares the NAS, as the last scan saw it, with the tapes. It answers two questions: what would the next tapes get, and what is not on the NAS any more where a tape has it? So everything counts from the last tape and not from the last scan. Otherwise the list would be empty after every second scan.
+
+| Number | What it counts |
+| --- | --- |
+| New or changed | files on the NAS whose content no tape has as a copy, whenever they appeared. This is the same as "waiting" of a collection. Items are counted as soon as one of their files is among them |
+| Moved or renamed | files that a scan found at another path, with the same content, since a tape of the collection was written the last time |
+| Deleted from the NAS | files that a scan found missing since that time. Those that no tape has in their last version are counted once more on their own, because they cannot be restored as they were |
+| Not in a collection | folders that belong to nobody and are not left out on purpose, with what the last scan saw there |
+
+- "Since a tape was written" means: found by a scan that had not ended when a tape of the collection was written the last time. For a snapshot, this is what the next one will record. Of a volume with several copies, the first one that counts decides, because the others are made from it. Without such a tape, everything counts since the beginning.
+- The numbers count files. A moved folder is as many moves as it has files, and a duplicate that waits counts each time, as in "waiting".
+
+| What happened to a file | How it counts |
+| --- | --- |
+| new, then changed before it was ever written | new. Nobody keeps the version in between |
+| changed, with an earlier version on a tape | changed, with the number of the version |
+| changed and then changed back | not at all, because a tape has it |
+| new or changed, then written but not read back yet | still new or changed. "Unverified" says so |
+| its only tape was lost | new or changed again, because it has to be written once more. "Lost" says so |
+| moved, not changed | moved. The new path waits for nothing if a tape has the content |
+| moved before it was ever written | moved at the old path, new at the new one |
+| moved and changed between two scans | deleted at the old path, new at the new one. Nobody can know that it is the same |
+| moved twice | two moves, each with the path to which it went |
+| deleted, then back with the same content | not at all, or new if no tape has it |
+| deleted, then back with another content | changed, or new if no tape had it |
+| in a folder that was taken out of its collection | not at all. It counts as "not in a collection", if the folder belongs to nobody else |
+
+- **Scans that did not see everything.** Files on a share that did not answer, or in a folder that is suddenly empty, are not deleted; they stay as they were, and the scan has a problem that says so. Each collection has the time at which all its folders were seen the last time. If it is older than the last scan, the page says so and leads to the problems. What a cancelled or interrupted scan has recorded counts.
+- **What is not known about folders in no collection:** which files are new there. The number for a cloud mount is missing until a scan has listed it, and for a share that did not answer it is an old one, with its date. Folders more than three levels below `/storage` count for the one above. If a part of such a folder is left out on purpose, its files are still in the number.
+- A collection that is stopped still has its line. Its files are in the sums, although nobody is going to write them.
+
 ### Drive test
 
 - It uses only a tape that is certainly blank. Any other one is ejected unchanged, with the reason, and the test waits for the next.

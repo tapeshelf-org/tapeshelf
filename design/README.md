@@ -30,7 +30,7 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 11 | `NewCollection.html` | New collection | kind (Archive / Snapshot / Photos), folders, preview size |
 | 12 | `TapesSimple.html` | Tapes | all tapes, copies, place, status; side panel for one tape |
 | 13 | `JobsSimple.html` | Jobs | running job with steps, queue with reorder, not queued yet, done |
-| 14 | `Changes.html` | What changed | new / moved / deleted since the last scan, per collection |
+| 14 | `Changes.html` | What changed | new / moved / deleted compared with the tapes, per collection |
 
 ## Browse files, photos, restore, copies and places
 

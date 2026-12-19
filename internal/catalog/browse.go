@@ -205,28 +205,10 @@ func (c *Catalog) walk(ctx context.Context, folder int64, filter gen.ListFilesPa
 	}
 	var rows []row
 	var files []File
-	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		filter.Dir, filter.After = at.Dir, string(at.File)
-		for {
-			filter.Count = int64(page.Limit + 1 - len(rows))
-			found, err := q.ListFiles(ctx, filter)
-			if err != nil {
-				return err
-			}
-			rows = append(rows, toRows(found, func(r gen.ListFilesRow) row { return row(r) })...)
-			if len(rows) > page.Limit {
-				break
-			}
-			filter.Dir, err = nextDir(ctx, q, folder, filter)
-			if errors.Is(err, sql.ErrNoRows) {
-				break
-			}
-			if err != nil {
-				return err
-			}
-			filter.After = ""
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
+		if rows, err = walkFrom(ctx, q, folder, at, filter, page.Limit+1); err != nil {
+			return err
 		}
-		var err error
 		files, err = load(ctx, q, rows)
 		return err
 	})
@@ -241,6 +223,30 @@ func (c *Catalog) walk(ctx context.Context, folder int64, filter gen.ListFilesPa
 		_, name := split(f.Path)
 		return afterPath{Dir: dirs[f.ID], File: []byte(name)}
 	}), nil
+}
+
+// walkFrom returns the first files of a walk below top that come after a place.
+func walkFrom(ctx context.Context, q *gen.Queries, top int64, after afterPath, filter gen.ListFilesParams, count int) (rows []row, err error) {
+	filter.Dir, filter.After = after.Dir, string(after.File)
+	for {
+		filter.Count = int64(count - len(rows))
+		found, err := q.ListFiles(ctx, filter)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, toRows(found, func(r gen.ListFilesRow) row { return row(r) })...)
+		if len(rows) >= count {
+			return rows, nil
+		}
+		filter.Dir, err = nextDir(ctx, q, top, filter)
+		if errors.Is(err, sql.ErrNoRows) {
+			return rows, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		filter.After = ""
+	}
 }
 
 // nextDir returns the directory below top that comes after filter.Dir in the

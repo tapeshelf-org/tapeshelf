@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
@@ -100,4 +101,14 @@ func (a *App) Exclusions(ctx context.Context) ([]string, error) { return a.colle
 // SetExclusions replaces the folders that are left out on purpose.
 func (a *App) SetExclusions(ctx context.Context, paths []string) ([]string, error) {
 	return a.collections.SetExclusions(ctx, paths)
+}
+
+// Changes returns what the NAS has and the tapes do not know yet, as of the last scan.
+func (a *App) Changes(ctx context.Context) (*collection.NASChanges, error) {
+	return a.collections.Changes(ctx)
+}
+
+// ChangedFiles returns a page of the files behind Changes.
+func (a *App) ChangedFiles(ctx context.Context, filter collection.ChangeFilter, page paging.Request) (paging.Page[collection.ChangedFile], error) {
+	return a.collections.ChangedFiles(ctx, filter, page)
 }

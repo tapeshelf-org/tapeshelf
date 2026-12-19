@@ -13,7 +13,7 @@ API v1 covers every button in the 35 mockups. HTML action routes are the same pa
 | JSON naming | `snake_case`; unknown request fields → 400. A missing body is the same as `{}` |
 | Responses | every field is always there (the examples below leave some out): `null` where the struct has a pointer without a value, `""` and `[]` for an empty string or list. 201 for something new, 204 where the tables say "none" |
 | Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings (formatting belongs to `web/format`) |
-| Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. Only file, photo, search and job-history lists paginate |
+| Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. Only lists of files and photos, the search and the job history paginate |
 | Errors | `{"error": {"code", "message", "details", "request_id"}}` with stable machine codes. `details` is `{}` when there is nothing to say; `details.field` names a wrong field or parameter. If several settings are wrong, `details.problems` has all of them; see "Changing settings". `request_id` is also in the header `X-Request-Id` of every response, and leads to the server log |
 | Idempotency | `Idempotency-Key` header on any POST; the first response is replayed for 24 h, with the header `Idempotency-Replayed: true`. See "Repeating a request" |
 | Long actions | `202` with a `Job`; `?dry_run=true` returns the plan (tapes needed, sizes, estimates) with `200` and without queueing. An endpoint without a dry run answers `400`, and so does any other query parameter on a request that changes something, so that a typing error never starts the real action |
@@ -241,6 +241,29 @@ type ScanStatus struct {
     Unread Amount     // files in collections that nobody has read yet
     NextAt *time.Time // the next scan by itself; null if it is switched off
 }
+type Changes struct {
+    ScannedAt *time.Time
+    ChangeAmounts
+    NotInCollection struct {
+        Files int; Bytes int64
+        Folders []UnassignedFolder // {path, whole, files, bytes, scanned_at}; at most 100
+        MoreFolders int
+    }
+    Collections []CollectionChanges // {collection, name, kind, state, copies, scanned_at, since, volumes} and ChangeAmounts
+}
+type ChangeAmounts struct {
+    NewOrChanged struct{ Items, Files int; Bytes int64 }
+    Moved, Deleted, DeletedNotOnTape Amount // {files, bytes}
+}
+type ChangedFile struct {
+    ID int; Collection, Path string
+    Change  string    // "new" | "changed" | "moved" | "deleted"
+    FoundAt time.Time // when the scan began that found the last change
+    MovedTo string
+    SizeBytes int64; ModifiedAt time.Time; Version int
+    TapeState string  // "saved" | "copies_missing" | "unverified" | "older_version" | "lost" | "never"
+    OnTapes []OnTape  // {version, tape, copy_number, condition, written_at, verified}
+}
 type Problem struct {
     ID int; Kind string // power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty
     Job *int; Tape string; Message string
@@ -335,8 +358,18 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 | Method and path | Purpose | Response | Scope | Screen |
 | --- | --- | --- | --- | --- |
 | GET `/overview` | tiles, per-collection rows, advice | `Overview` | R | Home, HomeDrive, FirstDay |
-| GET `/changes` | new, moved, deleted, unassigned since the last scan | `Changes` | R | Changes |
+| GET `/changes` | what the NAS has and the tapes do not know yet: new, moved, deleted, unassigned | `Changes` | R | Changes |
+| GET `/changes/files?change=new_or_changed\|moved\|deleted&collection=&path=&cursor=` | the files behind it | page of `ChangedFile` | R | Changes · Files, Filter by path |
 | GET `/exposure` | bytes with every copy in one place | `Exposure` | R | Home, Transfers |
+
+`docs/product.md`, "What changed", says what each number of `GET /changes` counts and from when on. What it does not say:
+
+- **Scans.** Everything is as of the last scan. `scanned_at` at the top is the newest one that went to its end, and `scanned_at` of a collection the last one that saw all its folders. If that is older or `null`, `GET /scan` has the reason in `problems`, or the folder is new.
+- **`since`** is when a tape of the collection was written the last time, or `null`. `moved` and `deleted` count from there.
+- **What waits for a job** is in `volumes`: a copy with the state `queued` has the number that its tape gets. A copy 2 that is `planned` is missing, and nobody makes it yet. Which job writes is in `GET /jobs`.
+- **`not_in_collection.folders`** has the topmost folders, at most 100, the largest first. One with `whole: false` is above a folder of a collection or one that is left out, and has only the rest. `files` and `bytes` are `null` for a mount that no scan has listed; `POST /scan` with `include_cloud` does it.
+- **The list of files** has new and changed files first, by collection and folder, then moved ones, then deleted ones, the newest scan first. `path` is a folder with everything below; a part of a name is for `GET /search`. A cursor is for the same `change` and `path`.
+- **`tape_state`** is the first of these that fits: `saved` (as many copies as the collection wants), `copies_missing` (at least one), `unverified` (written but not read back completely), `older_version` (only an earlier version is on a tape), `lost` (only on tapes that do not count any more), `never`.
 
 ### Collections
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -42,6 +43,20 @@ func (l *Layout) Owner(folder string) (catalog.Source, bool) {
 		return *s, true
 	}
 	return catalog.Source{}, false
+}
+
+// LeftOut says whether the files directly in a folder are left out on purpose: no
+// collection has them, because the nearest of the folders that count is an exclusion.
+func (l *Layout) LeftOut(folder string) bool {
+	for path := folder; path != ""; path = path[:max(strings.LastIndexByte(path, '/'), 0)] {
+		if f := l.at(path); f != nil && (path == folder || f.IncludeSubfolders) {
+			return false
+		}
+		if slices.Contains(l.excluded, path) {
+			return true
+		}
+	}
+	return false
 }
 
 // SameIn says whether a folder and everything inside it belong to the same

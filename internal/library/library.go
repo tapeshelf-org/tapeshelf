@@ -219,6 +219,20 @@ func Volumes(ctx context.Context, q *gen.Queries) ([]Volume, error) {
 	return t.volumesOf(0), nil
 }
 
+// Tapes returns all tapes that were ever formatted, in a transaction of somebody
+// else. State and NextCheckAt depend on the settings, so they are empty.
+func Tapes(ctx context.Context, q *gen.Queries) ([]Tape, error) {
+	t, err := in(ctx, q, config.Settings{})
+	if err != nil {
+		return nil, err
+	}
+	all := t.Tapes()
+	for i := range all {
+		all[i].State, all[i].NextCheckAt = "", nil
+	}
+	return all, nil
+}
+
 // NextNumbers returns the numbers that the next n new tapes get, for labels that
 // are printed in advance. Those that wait for a job are among them, because their
 // tapes need labels too.

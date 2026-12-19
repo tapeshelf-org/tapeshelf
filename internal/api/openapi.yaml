@@ -879,6 +879,63 @@ paths:
               schema: { $ref: "#/components/schemas/ScanStatus" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/changes:
+    get:
+      operationId: getChanges
+      security: [{ token: [read] }]
+      summary: What the storage folder has and the tapes do not know yet.
+      description: |
+        Everything is as of the last scan. A file is new or changed until a tape has it as
+        it is now, whenever that was. Files that were moved or deleted count until the
+        next time that a tape of their collection is written. `GET /scan` says what the
+        last scan could not judge; nothing there counts as deleted.
+      responses:
+        "200":
+          description: The sums, for all collections and for each.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Changes" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/changes/files:
+    get:
+      operationId: listChangedFiles
+      security: [{ token: [read] }]
+      summary: The files behind `GET /changes`.
+      description: |
+        First what is new or changed, by collection and in the order of the folders. Then
+        what was moved, then what was deleted, each from the newest scan to the oldest. A
+        cursor is for the same `change` and `path`.
+      parameters:
+        - name: change
+          in: query
+          description: Only one part of the list.
+          schema: { type: string, enum: [new_or_changed, moved, deleted] }
+        - name: collection
+          in: query
+          description: The id of a collection.
+          schema: { type: string, examples: [retro-games] }
+        - name: path
+          in: query
+          description: |
+            The absolute path of a folder, for the files in it and in all folders below. A
+            moved file is where it was.
+          schema: { type: string, examples: [/storage/projects] }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/ChangedFile" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/storage/tree:
     get:
       operationId: storageTree
@@ -1772,6 +1829,136 @@ components:
       properties:
         files: { type: integer }
         bytes: { type: integer, format: int64 }
+
+    Changes:
+      type: object
+      required: [scanned_at, new_or_changed, moved, deleted, deleted_not_on_tape, not_in_collection, collections]
+      properties:
+        scanned_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the newest scan began that went to its end. null before the first one.
+        new_or_changed:
+          type: object
+          description: Files that no tape has as they are now. The same as `stats.waiting_bytes` of a collection.
+          required: [items, files, bytes]
+          properties:
+            items: { type: integer, description: The items with such files. }
+            files: { type: integer }
+            bytes: { type: integer, format: int64 }
+        moved: { description: Files that have another path now. Their content is the same., $ref: "#/components/schemas/Amount" }
+        deleted: { $ref: "#/components/schemas/Amount" }
+        deleted_not_on_tape:
+          description: Those of `deleted` whose last version is on no tape that counts. They cannot be restored as they were.
+          $ref: "#/components/schemas/Amount"
+        not_in_collection:
+          type: object
+          description: What no collection has and what is not left out on purpose.
+          required: [files, bytes, folders, more_folders]
+          properties:
+            files: { type: integer, description: In all folders together, as far as it is known. }
+            bytes: { type: integer, format: int64 }
+            folders:
+              type: array
+              description: The topmost folders, at most 100, the largest first.
+              items:
+                type: object
+                required: [path, whole, files, bytes, scanned_at]
+                properties:
+                  path: { type: string, examples: [/storage/downloads] }
+                  whole:
+                    type: boolean
+                    description: |
+                      true if nothing in the folder belongs to a collection or is left out. Otherwise
+                      the numbers are for the rest, such as the files directly in it.
+                  files: { type: [integer, "null"], description: "null if no scan has looked into it, as on a cloud mount." }
+                  bytes: { type: [integer, "null"], format: int64 }
+                  scanned_at: { type: [string, "null"], format: date-time, description: Older than the last scan if that one could not look into it. }
+            more_folders: { type: integer, description: How many folders are not in the list. }
+        collections:
+          type: array
+          description: All collections, the oldest first.
+          items:
+            type: object
+            required: [collection, name, kind, state, copies, scanned_at, since, new_or_changed, moved, deleted, deleted_not_on_tape, volumes]
+            properties:
+              collection: { type: string, description: Its id., examples: [retro-games] }
+              name: { type: string }
+              kind: { type: string, enum: [archive, snapshot, photos] }
+              state: { type: string, enum: [active, later, stopped] }
+              copies: { type: integer, minimum: 1, maximum: 3, description: How many copies it wants. }
+              scanned_at:
+                type: [string, "null"]
+                format: date-time
+                description: |
+                  The time of the last scan that has seen all its folders. Before the `scanned_at`
+                  of everything, if a later one could not judge one of them. null if one was never
+                  seen.
+              since:
+                type: [string, "null"]
+                format: date-time
+                description: |
+                  When a tape of it was written the last time. `moved` and `deleted` have what no scan
+                  had seen by then. null if there is no such tape, and then they have everything.
+              new_or_changed:
+                type: object
+                description: Files that no tape has as they are now. The same as `stats.waiting_bytes` of a collection.
+                required: [items, files, bytes]
+                properties:
+                  items: { type: integer, description: The items with such files. }
+                  files: { type: integer }
+                  bytes: { type: integer, format: int64 }
+              moved: { description: Files that have another path now. Their content is the same., $ref: "#/components/schemas/Amount" }
+              deleted: { $ref: "#/components/schemas/Amount" }
+              deleted_not_on_tape:
+                description: Those of `deleted` whose last version is on no tape that counts. They cannot be restored as they were.
+                $ref: "#/components/schemas/Amount"
+              volumes:
+                type: array
+                description: As in the collection. They say which volume waits for a copy, and which number a queued tape gets.
+                items: { $ref: "#/components/schemas/Volume" }
+
+    ChangedFile:
+      type: object
+      required: [id, collection, path, change, found_at, moved_to, size_bytes, modified_at, version, tape_state, on_tapes]
+      properties:
+        id: { type: integer, format: int64 }
+        collection: { type: string, examples: [retro-games] }
+        path: { type: string, description: Of a moved file the old path., examples: [/storage/projects/mesa/radv.tar] }
+        change:
+          type: string
+          enum: [new, changed, moved, deleted]
+          description: "`changed` means that an earlier version was written to a tape."
+        found_at: { type: string, format: date-time, description: When the scan began that found the last change. }
+        moved_to: { type: string, description: "The new path, or empty." }
+        size_bytes: { type: integer, format: int64, description: Of a file that is gone the last known size. }
+        modified_at: { type: string, format: date-time }
+        version: { type: integer, minimum: 1, description: The number of the last version. }
+        tape_state:
+          type: string
+          enum: [saved, copies_missing, unverified, older_version, lost, never]
+          description: |
+            What tapes have of the file. `saved`: as many copies of the last version as the
+            collection wants. `copies_missing`: fewer, but at least one. `unverified`: it was
+            written, but not read back completely, so it does not count. `older_version`: only
+            a version before it. `lost`: only tapes that do not count any more had it.
+            `never`: nothing was ever written.
+        on_tapes:
+          type: array
+          description: Where each version is, the oldest first.
+          items:
+            type: object
+            required: [version, tape, copy_number, condition, written_at, verified]
+            properties:
+              version: { type: integer, minimum: 1 }
+              tape: { type: string, examples: [T007] }
+              copy_number: { type: integer, minimum: 1, maximum: 3 }
+              condition:
+                type: string
+                enum: [ok, lost, damaged, destroyed, replaced, retired]
+                description: Of the tape. Only `ok` counts.
+              written_at: { type: string, format: date-time }
+              verified: { type: boolean, description: Whether it was read back. }
 
     TreeNode:
       type: object

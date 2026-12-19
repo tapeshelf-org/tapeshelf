@@ -15,6 +15,9 @@ func (a *API) table() []route {
 		{on: "PUT /api/v1/storage/exclusions", scope: access.Manage, do: a.setExclusions},
 		{on: "POST /api/v1/drives/{id}/test", scope: access.Admin, do: a.testDrive},
 
+		{on: "GET /api/v1/changes", scope: access.Read, do: a.getChanges},
+		{on: "GET /api/v1/changes/files", scope: access.Read, do: a.listChangedFiles},
+
 		{on: "GET /api/v1/collections", scope: access.Read, do: a.listCollections},
 		{on: "POST /api/v1/collections", scope: access.Manage, do: a.createCollection},
 		{on: "POST /api/v1/collections/preview", scope: access.Read, do: a.previewCollection},

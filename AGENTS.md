@@ -548,7 +548,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results` and `add_item_rules`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules` and `add_gone_totals`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -564,6 +564,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `packs`, `pack_members` | a tar file, and a content in it with its offset |
 | `tape_files` | what lies in one place on a tape: a pack, a content, or a part of one |
 | `dir_tapes` | how much of a directory is on a tape |
+| `gone_totals` | what one scan found moved or deleted in a collection, as long as it is gone |
 | `total_changes` | always empty outside a write transaction, see below |
 
 - **Tapes hold contents, not paths.** Files and versions refer to contents. So a moved file, a duplicate in the same collection and a file that comes back are on tape without another write. Data that depends only on the bytes, such as the metadata of a photo, belongs to `contents`.
@@ -631,6 +632,7 @@ The settings of a kind are one JSON value in `collections.settings`, because onl
 `server.Run` creates one `scan.Scanner`, and `app` has `Scan`, `StartScan` and `CancelScan`.
 
 - **What follows a scan** subscribes to `events.ScanDone`. `scan_id` of a file is the scan that found its last change, so `files.scan_id = scans.id` finds what is new, changed, back or gone. Files of which only the hash was filled in later do not count.
+- **What changed** is `Collections.Changes` and `Collections.ChangedFiles`. `docs/product.md`, "What changed", says what counts: what no tape has, and what moved or went since a tape of the collection was written. Every file that is gone is in `files_gone`, an index by scan, and triggers keep `gone_totals`. So both the sums and the pages are quick, however many files there are. A job that writes files of the NAS must call `library.Tx.Written`, or the count begins too early.
 - **Folders outside of collections** have no files in the catalog. `catalog.FolderStats` has their totals by age, size and extension, down to the third level. Suggestions are made from that.
 - **The hash of a new file** can be missing for a while (`File.SHA256` is nil), and on a cloud mount for good. Whoever reads the file anyway records its hash: `RecordWritten` does.
 - **The disk belongs to jobs.** The scanner asks `App.JobWithFiles` every two seconds, so a job need not tell it anything.
@@ -640,7 +642,7 @@ The settings of a kind are one JSON value in `collections.settings`, because onl
 
 Width matters: five million files make 1.5 GB at 300 bytes each. `TestBytesPerFile` prints what every table and index takes, and fails above 320 bytes. Before you add a column or an index to `files`, `contents` or `pack_members`, look for a place with fewer rows. An index needs a query that uses it.
 
-After you add or change a query in `queries/catalog.sql`, add the index that it must use to `TestCatalogQueryPlans` in `internal/store`. The test fails for a query without a line, for a scan of a large table, and for a sort. SQLite may start a join from the wrong table, because it has no statistics; `CROSS JOIN` fixes the order.
+After you add or change a query in `queries/catalog.sql` or `queries/changes.sql`, add the index that it must use to `TestCatalogQueryPlans` in `internal/store`. The test fails for a query without a line, for a scan of a large table, and for a sort. SQLite may start a join from the wrong table, because it has no statistics; `CROSS JOIN` fixes the order.
 
 `EXPLAIN` shows a plan, not a speed. `catalogtest.Fill` makes a catalog of any size to measure.
 
