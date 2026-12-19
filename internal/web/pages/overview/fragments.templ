@@ -1,0 +1,221 @@
+package overview
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Status is the line under the title.
+templ Status(vm StatusVM) {
+	<p id="overview-status">{ vm.Text } · <a href={ routes.Changes() }>{ copy.Changes }</a></p>
+}
+
+// NewDrives is the banner for a drive that was connected for the first time. It is
+// hidden without one, so that an update can bring it.
+templ NewDrives(vm NewDrivesVM) {
+	<section id="overview-new-drives" class="stack" aria-label={ copy.OverviewNewDrive } hidden?={ len(vm.Drives) == 0 }>
+		for _, d := range vm.Drives {
+			<article id={ d.ID } aria-label={ d.Title }>
+				@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+					<div class="overview-new-drive">
+						<svg class="icon text-info" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+							<rect x="3" y="9" width="30" height="18" rx="3" stroke="currentColor" stroke-width="2"></rect>
+							<rect x="8" y="15" width="14" height="4" rx="1" fill="currentColor"></rect>
+							<circle class="text-ok" cx="27" cy="17" r="1.6" fill="currentColor"></circle>
+						</svg>
+						<div class="grow">
+							<h2>{ d.Title }</h2>
+							<p>{ copy.OverviewNewDriveSerial } <code>{ d.Serial }</code> · { d.Text }</p>
+						</div>
+						<div class="row">
+							@ui.Btn(ui.BtnProps{Label: copy.OverviewNewDriveSee, Href: d.SeeURL, Kind: ui.BtnPrimary, Size: ui.Size40})
+							for _, a := range d.Actions {
+								@ui.ActionBtn(a)
+							}
+						</div>
+					</div>
+				}
+			</article>
+		}
+	</section>
+}
+
+// Tiles are the numbers of the whole library.
+templ Tiles(vm TilesVM) {
+	<div id="overview-tiles">
+		@ui.Tiles(copy.OverviewSummary) {
+			for _, t := range vm.Tiles {
+				@ui.Tile(t)
+			}
+		}
+	</div>
+}
+
+// Collections has a row for each collection, with its volumes and what it is doing.
+templ Collections(vm CollectionsVM) {
+	<section id="overview-collections" aria-label={ copy.Collections }>
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				@ui.H2Large(copy.Collections, copy.OverviewCollectionsNote) {
+					<a class="small" href={ routes.Collections() }>{ copy.OverviewManage }</a>
+				}
+				if len(vm.Rows) == 0 {
+					<p>{ copy.OverviewCollectionsNone }</p>
+					<div class="row">
+						@ui.Btn(ui.BtnProps{Label: copy.CollectionNew, Href: routes.CollectionNew()})
+					</div>
+				}
+			}
+			if len(vm.Rows) > 0 {
+				@ui.Rows() {
+					for _, row := range vm.Rows {
+						<li id={ row.ID }>
+							@collectionRow(row)
+						</li>
+					}
+				}
+			}
+		}
+	</section>
+}
+
+templ collectionRow(row RowVM) {
+	<div class="overview-name">
+		@ui.Stripe(row.Stripe)
+		<div>
+			<a href={ row.URL }>{ row.Name }</a>
+			<div class="hint overview-facts">
+				@ui.PillSmall(row.Kind, row.KindTone)
+				<span>{ row.Facts }</span>
+			</div>
+		</div>
+	</div>
+	<div class="overview-volumes">
+		if len(row.Volumes) > 0 {
+			@ui.Volumes(row.VolumesLabel) {
+				for _, v := range row.Volumes {
+					@ui.VolumeChip(v)
+				}
+			}
+		}
+	</div>
+	<div class="overview-state stack stack--tight">
+		<div>
+			<b class={ toneClass(row.Tone) }>{ row.State }</b>
+			if row.Note != "" {
+				<div class="hint">{ row.Note }</div>
+			}
+		</div>
+		if row.Pill != "" {
+			@ui.Pill(row.Pill, ui.Info)
+		}
+		if row.Link.Href != "" {
+			@ui.Btn(ui.BtnProps{Label: row.Link.Label, Href: row.Link.Href})
+		}
+		if row.Action.Label != "" {
+			@ui.ActionBtn(row.Action)
+		}
+	</div>
+}
+
+// Undecided are the folders that somebody should put into a collection or leave out. It
+// is hidden if there is none.
+templ Undecided(vm UndecidedVM) {
+	<section id="overview-undecided" aria-label={ copy.OverviewUndecided } hidden?={ vm.Title == "" }>
+		if vm.Title != "" {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+				<div class="row">
+					<p class="grow"><b>{ vm.Title }</b> · { vm.Facts }</p>
+					<a class="small" href={ routes.Collections() }>{ copy.OverviewDecide }</a>
+				</div>
+			}
+		}
+	</section>
+}
+
+// Drives has all drives in one box. Its status line is the only part that screen readers
+// announce: a state is news, a percentage is not.
+templ Drives(vm DrivesVM) {
+	<section id="overview-drives" aria-label={ copy.OverviewDrives }>
+		<p class="visually-hidden" role="status">{ vm.Status }</p>
+		@ui.Box(ui.BoxProps{}) {
+			if len(vm.Drives) == 1 {
+				@ui.H2(copy.OverviewDrive, "") {
+					@ui.Pill(vm.Drives[0].State, vm.Drives[0].Tone)
+				}
+				<div>
+					<p>{ vm.Drives[0].Model }</p>
+					@inDrive(vm.Drives[0])
+				</div>
+				@ui.Btn(ui.BtnProps{Label: copy.OverviewOpenJobs, Href: routes.Jobs(), Kind: ui.BtnSolid, Size: ui.Size40})
+			} else {
+				@ui.H2(copy.OverviewDrives, "") {
+					<a class="small" href={ routes.SettingsDrives() }>{ copy.OverviewManageDrives }</a>
+				}
+				for _, d := range vm.Drives {
+					<div>
+						<div class="row">
+							<b class="grow">{ d.Model }</b>
+							@ui.Pill(d.State, d.Tone)
+						</div>
+						@inDrive(d)
+					</div>
+				}
+				if len(vm.Drives) == 0 {
+					<p>{ copy.JobDriveNone }</p>
+				}
+			}
+		}
+	</section>
+}
+
+templ inDrive(d DriveVM) {
+	<p class="overview-drive">
+		if d.Code != "" {
+			<b>{ d.Tape }</b> <code>{ d.Code }</code>
+		} else {
+			{ d.Tape }
+		}
+		if d.Job != "" {
+			if d.Tape != "" {
+				·
+			}
+			{ d.Job }
+		}
+	</p>
+}
+
+// Next is what somebody has to do, the most urgent first.
+templ Next(vm NextVM) {
+	<section id="overview-next" aria-label={ copy.OverviewNextUp }>
+		@ui.Box(ui.BoxProps{}) {
+			@ui.H2(copy.OverviewNextUp, "")
+			if len(vm.Entries) == 0 {
+				<p>{ copy.OverviewNextNone }</p>
+			} else {
+				<ol class="list">
+					for _, e := range vm.Entries {
+						<li id={ e.ID }>
+							<b>{ e.Title }</b>
+							if e.Text != "" {
+								· { e.Text }
+							}
+							if e.Link.Href != "" {
+								· <a href={ e.Link.Href }>{ e.Link.Label }</a>
+							}
+							if e.Action.Label != "" {
+								<div class="row">
+									@ui.ActionBtn(e.Action)
+								</div>
+							}
+						</li>
+					}
+				</ol>
+			}
+			if vm.More != "" {
+				<p>{ vm.More } <a href={ routes.Jobs() }>{ copy.OverviewAllInJobs }</a></p>
+			}
+		}
+	</section>
+}

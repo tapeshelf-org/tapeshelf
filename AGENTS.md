@@ -189,7 +189,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant, and a demo of live updates; only with `TAPESHELF_DEV=1` |
 | `internal/web/layout` | the shells: the sidebar, the wizard for setup and recovery, and `LightShell` without scripts for a phone |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, and `tapecase` for the code on the case of a tape |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, and `tapecase` for the code on the case of a tape |
 | `internal/web/render` | writes pages, fragments and the messages of errors as responses |
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
@@ -217,7 +217,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/notify` | also quiet hours and the weekly summary |
-| `internal/web/...` | the areas `home`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
+| `internal/web/...` | the areas `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
 | `test/` | `vm/` (mhvtl) |
 
 ### Import directions
@@ -1080,6 +1080,7 @@ All of them give the same status and message as the API; see "Errors". Where a m
 | Function | Examples |
 | --- | --- |
 | `Count`, `CountOf` | `2,046`; `1 tape`, `214 items` |
+| `Ordinal` | `2nd`, `11th` |
 | `BytesOf` | `60 of 96 GB`, `900 MB of 1.20 TB` |
 | `Percent` | `62`, rounded down, so 100 means done |
 | `Generation` | `LTO-5` |

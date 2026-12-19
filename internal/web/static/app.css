@@ -1089,6 +1089,49 @@ a.small { color: var(--info); }
 /* Setup. */
 
 /* Overview. */
+.overview-search {
+	display: flex;
+	flex: 0 1 380px;
+	align-self: center;
+	gap: var(--space-8);
+	min-width: 240px;
+}
+.overview-search input {
+	flex: 1;
+	min-width: 0;
+}
+.overview-new-drive {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-12) var(--space-16);
+}
+/* A row has three columns, which are below each other in a narrow window. */
+.overview-name {
+	display: flex;
+	flex: 1 1 160px;
+	gap: var(--space-10);
+	min-width: 0;
+}
+.overview-name a {
+	color: var(--text);
+	font-size: var(--text-15);
+	font-weight: 600;
+}
+/* The facts go to the next line as a whole if they do not fit next to the kind. */
+.overview-facts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--space-6);
+}
+.overview-volumes {
+	flex: 999 1 300px;
+	min-width: 0;
+}
+.overview-state { flex: 1 1 200px; }
+.overview-state,
+.overview-drive { font-variant-numeric: tabular-nums; }
 
 /* Collections, and what changed. */
 

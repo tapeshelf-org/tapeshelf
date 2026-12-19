@@ -4,10 +4,17 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/overview"
 )
 
 // The page has three forms: everyday use, the first day after the setup, and a banner
 // for a new drive.
 func overviewScreens(s *site) {
-	s.mux.HandleFunc("GET /{$}", access.Read, s.soon.Section(layout.Overview, copy.Overview))
+	if a, ok := appFor[overview.App](s); ok {
+		s.mux.HandleFunc("GET /{$}", access.Read, overview.New(s.render, s.live, a, s.now).Page)
+	} else {
+		s.mux.HandleFunc("GET /{$}", access.Read, s.soon.Section(layout.Overview, copy.Overview))
+	}
+	s.mux.Later("POST /drives/{id}/adopt", access.Admin)
+	s.mux.Later("POST /drives/{id}/dismiss", access.Admin)
 }

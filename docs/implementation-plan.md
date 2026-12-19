@@ -140,7 +140,7 @@ internal/
     copy/                      # all user-facing wording
     sse/                       # the live fragments: page, action and stream use one function
     pages/
-      home/ jobs/ collections/ tapes/ files/
+      overview/ jobs/ collections/ tapes/ files/
       photos/ labels/ settings/ setup/ recovery/
       devdrive/                # /dev/drive, only when TAPESHELF_DEV=1
         # each: handler.go vm.go page.templ fragments.templ handler_test.go

@@ -23,4 +23,6 @@ func tapeScreens(s *site) {
 	}
 
 	s.mux.HandleFunc("GET /tapes/{id}/copy", access.Read, s.soon.Section(layout.Tapes, copy.TapeCopy))
+
+	s.mux.Later("POST /tapes/{id}/check", access.Queue)
 }

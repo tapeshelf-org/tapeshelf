@@ -12,3 +12,6 @@ func Tape(id string) string { return "/tapes/" + url.PathEscape(id) }
 func TapeArrive(id string) string { return Tape(id) + "/arrive" }
 
 func TapeCopy(id string) string { return Tape(id) + "/copy" }
+
+// TapeCheck queues a job that reads the whole tape back.
+func TapeCheck(id string) string { return Tape(id) + "/check" }

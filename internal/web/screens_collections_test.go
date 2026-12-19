@@ -9,5 +9,7 @@ var collectionsBuilders = map[string]builder{
 
 	"CollectionSettings": {"GET", routes.CollectionSettings("a b/c"), "GET /collections/{id}/settings"},
 
+	"CollectionArchive": {"POST", routes.CollectionArchive("a b/c"), "POST /collections/{id}/archive"},
+
 	"Changes": {"GET", routes.Changes(), "GET /changes"},
 }

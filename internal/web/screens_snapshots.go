@@ -8,4 +8,6 @@ import (
 
 func snapshotScreens(s *site) {
 	s.mux.HandleFunc("GET /collections/{id}/snapshots", access.Read, s.soon.Section(layout.Collections, copy.Snapshots))
+
+	s.mux.Later("POST /collections/{id}/snapshot", access.Queue)
 }

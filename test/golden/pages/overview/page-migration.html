@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Overview · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=overview-status,overview-new-drives,overview-tiles,overview-collections,overview-undecided,overview-drives,overview-next,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/" aria-current="page">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Overview</h1>
+          <p id="overview-status">
+            11 tapes · 6 collections · catalog synced Dec 18, 21:21 ·&#32;
+            <a href="/changes">What changed</a>
+          </p>
+          <div id="overview-status-error" class="error action-error" role="alert"></div>
+        </div>
+        <form class="overview-search" role="search" action="/restore">
+          <input class="control-44" type="search" name="q" aria-label="Find a file on your tapes" placeholder="Find a file to restore…">
+          <button class="btn btn--44" type="submit">Find</button>
+        </form>
+      </header>
+      <section id="overview-new-drives" class="stack" aria-label="New drive">
+        <article id="overview-new-drives-CZ17HK2041" aria-label="New drive found: HP Ultrium 15000 · LTO-7">
+          <div class="box box--info">
+            <div class="overview-new-drive">
+              <svg class="icon text-info" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                <rect x="3" y="9" width="30" height="18" rx="3" stroke="currentColor" stroke-width="2"></rect>&#32;
+                <rect x="8" y="15" width="14" height="4" rx="1" fill="currentColor"></rect>&#32;
+                <circle class="text-ok" cx="27" cy="17" r="1.6" fill="currentColor"></circle>
+              </svg>
+              <div class="grow">
+                <h2>New drive found: HP Ultrium 15000 · LTO-7</h2>
+                <p>
+                  Serial&#32;
+                  <code>CZ17HK2041</code>
+                  &#32;· connected next to your LTO-5 drive. It reads all your LTO-5 tapes but can&#39;t add to them, so a few collections will change how they grow.
+                </p>
+              </div>
+              <div class="row">
+                <a class="btn btn--primary btn--40" href="/migration">See what changes</a>
+                <button type="button" id="overview-new-drives:post:/drives/CZ17HK2041/adopt:replace" class="btn btn--40" hx-action="/drives/CZ17HK2041/adopt" hx-method="post" hx-target="#overview-new-drives" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;replace&#34;}" aria-label="It replaces the old drive, Ultrium 15000">It replaces the old drive</button>
+                <button type="button" id="overview-new-drives:post:/drives/CZ17HK2041/dismiss" class="btn btn--40" hx-action="/drives/CZ17HK2041/dismiss" hx-method="post" hx-target="#overview-new-drives" hx-swap="outerMorph" hx-sync="drop" aria-label="Later, Ultrium 15000">Later</button>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+      <div id="overview-new-drives-error" class="error action-error" role="alert"></div>&#32;
+      <div id="overview-tiles">
+        <section class="tiles" aria-label="Summary">
+          <div class="tile">
+            <div class="caption">On tape</div>
+            <div class="tile-value">11.8 TB</div>
+            <div class="hint">9 volumes, plus 2 copies at Family house</div>
+          </div>
+          <div class="tile tile--warn">
+            <div class="caption">Waiting to be written</div>
+            <div class="tile-value">1.30 TB</div>
+            <div class="hint">in 5 collections · 2 new volumes queued</div>
+          </div>
+          <div class="tile">
+            <div class="caption">Only one copy</div>
+            <div class="tile-value">7 of 9 volumes</div>
+            <div class="hint">3 of them in collections that keep more · 8.89 TB has every copy in one place</div>
+          </div>
+          <div class="tile">
+            <div class="caption">Blank tapes</div>
+            <div class="tile-value">3</div>
+            <div class="hint">all 3 planned · buy 1 more for the copy of PS4 Vol. 2</div>
+          </div>
+        </section>
+      </div>
+      <div id="overview-tiles-error" class="error action-error" role="alert"></div>
+      <div class="two two--side">
+        <div>
+          <section id="overview-collections" aria-label="Collections">
+            <div class="box box--flush">
+              <div class="box-part">
+                <div class="heading heading--large">
+                  <div class="heading-text">
+                    <h2>Collections</h2>
+                    <span class="caption">Each row is one collection and its tapes, newest volume on the right</span>
+                  </div>
+                  <a class="small" href="/collections">Manage collections</a>
+                </div>
+              </div>
+              <ul class="rows">
+                <li id="overview-collections-ps5">
+                  <div class="overview-name">
+                    <span class="stripe fill--green" aria-hidden="true"></span>
+                    <div>
+                      <a href="/collections">PS5</a>
+                      <div class="hint overview-facts">
+                        <span class="pill pill--small pill--ok">Archive</span>
+                        <span>3 volumes · 4.20 TB · keeps 2 copies</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="overview-volumes">
+                    <ul class="volumes" aria-label="Volumes of PS5">
+                      <li class="volume">
+                        <div class="volume-head">
+                          <b>Vol. 1</b>&#32;
+                          <code>T001</code>
+                        </div>
+                        <progress class="bar fill--grey" max="100" value="97" aria-label="97% full"></progress>
+                        <div class="volume-foot">
+                          <span>1.46 TB · full&#32;</span>&#32;
+                          <span class="pill pill--ok" title="2 of 2 copies">
+                            <span aria-hidden="true">2/2</span>&#32;
+                            <span class="visually-hidden">2 of 2 copies</span>
+                          </span>
+                        </div>
+                      </li>
+                      <li class="volume">
+                        <div class="volume-head">
+                          <b>Vol. 2</b>&#32;
+                          <code>T006</code>
+                        </div>
+                        <progress class="bar fill--grey" max="100" value="99" aria-label="99% full"></progress>
+                        <div class="volume-foot">
+                          <span>1.49 TB · full&#32;</span>&#32;
+                          <span class="pill pill--bad" title="1 of 2 copies, the next one is queued">
+                            <span aria-hidden="true">1/2</span>&#32;
+                            <span class="visually-hidden">1 of 2 copies, the next one is queued</span>
+                          </span>
+                        </div>
+                      </li>
+                      <li class="volume volume--current">
+                        <div class="volume-head">
+                          <b>Vol. 3</b>&#32;
+                          <code>T008</code>
+                        </div>
+                        <progress class="bar" max="100" value="76" aria-label="76% full"></progress>
+                        <div class="volume-foot">
+                          <span>
+                            1.15 TB ·&#32;
+                            <b class="text-info">in drive</b>
+                          </span>&#32;
+                          <span class="pill" title="1 of 2 copies, the others follow when it is full">
+                            <span aria-hidden="true">1/2</span>&#32;
+                            <span class="visually-hidden">1 of 2 copies, the others follow when it is full</span>
+                          </span>
+                        </div>
+                      </li>
+                    </ul>
+                  </div>
+                  <div class="overview-state stack stack--tight">
+                    <div>
+                      <b class="text-info">Writing now · 62%</b>&#32;
+                      <div class="hint">PS5: 2 new items → Vol. 3 · about 6 min left, then read-back · Vol. 2 copy queued</div>
+                    </div>
+                    <a class="btn" href="/jobs">Open job</a>
+                  </div>
+                </li>
+                <li id="overview-collections-ps4">
+                  <div class="overview-name">
+                    <span class="stripe fill--green" aria-hidden="true"></span>
+                    <div>
+                      <a href="/collections">PS4</a>
+                      <div class="hint overview-facts">
+                        <span class="pill pill--small pill--ok">Archive</span>
+                        <span>2 volumes · 2.90 TB · keeps 2 copies</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="overview-volumes">
+                    <ul class="volumes" aria-label="Volumes of PS4">
+                      <li class="volume">
+                        <div class="volume-head">
+                          <b>Vol. 1</b>&#32;
+                          <code>T002</code>
+                        </div>
+                        <progress class="bar fill--grey" max="100" value="96" aria-label="96% full"></progress>
+                        <div class="volume-foot">
+                          <span>1.45 TB · full&#32;</span>&#32;
+                          <span class="pill pill--ok" title="2 of 2 copies">
+                            <span aria-hidden="true">2/2</span>&#32;
+                            <span class="visually-hidden">2 of 2 copies</span>
+                          </span>
+                        </div>
+                      </li>
+                      <li class="volume">
+                        <div class="volume-head">
+                          <b>Vol. 2</b>&#32;
+                          <code>T004</code>
+                        </div>
+                        <progress class="bar fill--grey" max="100" value="96" aria-label="96% full"></progress>
+                        <div class="volume-foot">
+                          <span>1.45 TB · full&#32;</span>&#32;
+                          <span class="pill pill--bad" title="1 of 2 copies">
+                            <span aria-hidden="true">1/2</span>&#32;
+                            <span class="visually-hidden">1 of 2 copies</span>
+                          </span>
+                        </div>
+                      </li>
+                    </ul>
+                  </div>
+                  <div class="overview-state stack stack--tight">
+                    <div>
+                      <b class="text-ok">Nothing to add</b>&#32;
+                      <div class="hint">Vol. 2 still needs copy 2</div>
+                    </div>
+                  </div>
+                </li>
+                <li id="overview-collections-retro-games">
+                  <div class="overview-name">
+                    <span class="stripe fill--green" aria-hidden="true"></span>
+                    <div>
+                      <a href="/collections">Retro Games</a>
+                      <div class="hint overview-facts">
+                        <span class="pill pill--small pill--ok">Archive</span>
+                        <span>1 volume · 2.10 TB</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="overview-volumes">
+                    <ul class="volumes" aria-label="Volumes of Retro Games">
+                      <li class="volume">
+                        <div class="volume-head">
+                          <b>Vol. 1</b>&#32;
+                          <code>T007</code>
+                        </div>
+                        <progress class="bar fill--grey" max="100" value="98" aria-label="98% full"></progress>
+                        <div class="volume-foot">
+                          <span>1.47 TB · full&#32;</span>&#32;
+                          <span class="pill" title="1 of 1 copy">
+                            <span aria-hidden="true">1/1</span>&#32;
+                            <span class="visually-hidden">1 of 1 copy</span>
+                          </span>
+                        </div>
+                      </li>
+                      <li class="volume volume--planned">
+                        <div class="volume-head">
+                          <b>Vol. 2</b>&#32;
+                        </div>
+                        <div class="volume-foot">
+                          <span>queued · T011&#32;</span>&#32;
+                        </div>
+                      </li>
+                    </ul>
+                  </div>
+                  <div class="overview-state stack stack--tight">
+                    <div>
+                      <b class="text-warn">630 GB to add</b>&#32;
+                      <div class="hint">over the 200 GB threshold, so queued</div>
+                    </div>
+                    <span class="pill pill--info">Queued · 2nd</span>
+                  </div>
+                </li>
+                <li id="overview-collections-photos">
+                  <div class="overview-name">
+                    <span class="stripe fill--violet" aria-hidden="true"></span>
+                    <div>
+                      <a href="/collections/photos/photos">Photos</a>
+                      <div class="hint overview-facts">
+                        <span class="pill pill--small pill--violet">Photos</span>
+                        <span>2 volumes · 3.02 TB</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="overview-volumes">
+                    <ul class="volumes" aria-label="Volumes of Photos">
+                      <li class="volume">
+                        <div class="volume-head">
+                          <b>Vol. 1</b>&#32;
+                          <code>T003</code>
+                        </div>
+                        <progress class="bar fill--grey" max="100" value="98" aria-label="98% full"></progress>
+                        <div class="volume-foot">
+                          <span>1.47 TB · full&#32;</span>&#32;
+                          <span class="pill" title="1 of 1 copy">
+                            <span aria-hidden="true">1/1</span>&#32;
+                            <span class="visually-hidden">1 of 1 copy</span>
+                          </span>
+                        </div>
+                      </li>
+                      <li class="volume">
+                        <div class="volume-head">
+                          <b>Vol. 2</b>&#32;
+                          <code>T005</code>
+                        </div>
+                        <progress class="bar fill--grey" max="100" value="98" aria-label="98% full"></progress>
+                        <div class="volume-foot">
+                          <span>1.48 TB · full&#32;</span>&#32;
+                          <span class="pill" title="1 of 1 copy">
+                            <span aria-hidden="true">1/1</span>&#32;
+                            <span class="visually-hidden">1 of 1 copy</span>
+                          </span>
+                        </div>
+                      </li>
+                      <li class="volume volume--planned">
+                        <div class="volume-head">
+                          <b>Vol. 3</b>&#32;
+                        </div>
+                        <div class="volume-foot">
+                          <span>starts at 200 GB&#32;</span>&#32;
+                        </div>
+                      </li>
+                    </ul>
+                  </div>
+                  <div class="overview-state stack stack--tight">
+                    <div>
+                      <b class="">74 GB to add</b>&#32;
+                      <div class="hint">waits for 200 GB · 126 GB to go</div>
+                    </div>
+                    <button type="button" id="overview-collections:post:/collections/photos/archive:true" class="btn" hx-action="/collections/photos/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Start now anyway, Photos">Start now anyway</button>
+                  </div>
+                </li>
+                <li id="overview-collections-family-archive">
+                  <div class="overview-name">
+                    <span class="stripe fill--green" aria-hidden="true"></span>
+                    <div>
+                      <a href="/collections">Family archive</a>
+                      <div class="hint overview-facts">
+                        <span class="pill pill--small pill--ok">Archive</span>
+                        <span>new · 474 GB</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="overview-volumes">
+                    <ul class="volumes" aria-label="Volumes of Family archive">
+                      <li class="volume volume--planned">
+                        <div class="volume-head">
+                          <b>Vol. 1</b>&#32;
+                        </div>
+                        <div class="volume-foot">
+                          <span>queued · T010&#32;</span>&#32;
+                        </div>
+                      </li>
+                    </ul>
+                  </div>
+                  <div class="overview-state stack stack--tight">
+                    <div>
+                      <b class="text-warn">474 GB to add</b>&#32;
+                      <div class="hint">starts when PS5 is done</div>
+                    </div>
+                    <span class="pill pill--info">Queued · next</span>
+                  </div>
+                </li>
+                <li id="overview-collections-projects-docs">
+                  <div class="overview-name">
+                    <span class="stripe" aria-hidden="true"></span>
+                    <div>
+                      <a href="/collections/projects-docs/snapshots">Projects &amp; docs</a>
+                      <div class="hint overview-facts">
+                        <span class="pill pill--small pill--warn">Snapshot</span>
+                        <span>every 3 months · 322 GB</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="overview-volumes">
+                    <ul class="volumes" aria-label="Volumes of Projects &amp; docs">
+                      <li class="volume">
+                        <div class="volume-head">
+                          <b>Vol. 1</b>&#32;
+                          <code>T009</code>
+                        </div>
+                        <progress class="bar" max="100" value="25" aria-label="25% full"></progress>
+                        <div class="volume-foot">
+                          <span>381 GB · open&#32;</span>&#32;
+                          <span class="pill" title="1 of 1 copy">
+                            <span aria-hidden="true">1/1</span>&#32;
+                            <span class="visually-hidden">1 of 1 copy</span>
+                          </span>
+                        </div>
+                      </li>
+                    </ul>
+                  </div>
+                  <div class="overview-state stack stack--tight">
+                    <div>
+                      <b class="">31 GB changed</b>&#32;
+                      <div class="hint">next snapshot Dec 30, in 12 days</div>
+                    </div>
+                    <button type="button" id="overview-collections:post:/collections/projects-docs/snapshot" class="btn" hx-action="/collections/projects-docs/snapshot" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" aria-label="Snapshot now, Projects &amp; docs">Snapshot now</button>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </section>
+          <div id="overview-collections-error" class="error action-error" role="alert"></div>
+          <section id="overview-undecided" aria-label="Folders without a collection">
+            <div class="box box--warn">
+              <div class="row">
+                <p class="grow">
+                  <b>4 folders aren&#39;t in any collection</b>
+                  &#32;· Downloads, recordings, shared, cloud · 1.27 TB
+                </p>
+                <a class="small" href="/collections">Decide</a>
+              </div>
+            </div>
+          </section>
+          <div id="overview-undecided-error" class="error action-error" role="alert"></div>
+        </div>
+        <aside>
+          <section id="overview-drives" aria-label="Drives">
+            <p class="visually-hidden" role="status">PS5: 2 new items → Vol. 3: Writing.</p>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Drives</h2>
+                </div>
+                <a class="small" href="/settings/drives">Manage</a>
+              </div>
+              <div>
+                <div class="row">
+                  <b class="grow">LTO-5 · Ultrium 3000</b>
+                  <span class="pill pill--info">Writing</span>
+                </div>
+                <p class="overview-drive">
+                  <b>PS5 Vol. 3</b>&#32;
+                  <code>T008</code>
+                  &#32;· job #57, 62%
+                </p>
+              </div>
+              <div>
+                <div class="row">
+                  <b class="grow">LTO-7 · Ultrium 15000</b>
+                  <span class="pill pill--violet">New</span>
+                </div>
+                <p class="overview-drive">&#32;not set up yet</p>
+              </div>&#32;
+            </div>
+          </section>
+          <div id="overview-drives-error" class="error action-error" role="alert"></div>
+          <section id="overview-next" aria-label="Next up">
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Next up</h2>
+                </div>
+              </div>
+              <ol class="list">
+                <li id="overview-next-job-58">
+                  <b>In about 15 min: insert a blank tape</b>
+                  &#32;· it becomes T010, Family archive Vol. 1. You&#39;ll get a notification.&#32;
+                </li>
+                <li id="overview-next-job-59">
+                  <b>Then, about 2 h later: another blank tape</b>
+                  &#32;· it becomes T011, Retro Games Vol. 2&#32;
+                </li>
+                <li id="overview-next-job-60">
+                  <b>Then, about 3 h later: T006 and a blank tape</b>
+                  &#32;· it becomes T106, copy 2 of PS5 Vol. 2, for the trip on Dec 24&#32;
+                </li>
+                <li id="overview-next-buy">
+                  <b>Buy 1 blank tape</b>
+                  &#32;· PS4 Vol. 2 still needs its copy 2&#32;
+                </li>
+                <li id="overview-next-check-T001">
+                  <b>Check PS5 Vol. 1</b>
+                  &#32;· T001 was last read back on Dec 9, 2025&#32;
+                  <div class="row">
+                    <button type="button" id="overview-next:post:/tapes/T001/check" class="btn btn--32" hx-action="/tapes/T001/check" hx-method="post" hx-target="#overview-next" hx-swap="outerMorph" hx-sync="drop" aria-label="Add to queue, T001">Add to queue</button>
+                  </div>
+                </li>
+              </ol>&#32;
+            </div>
+          </section>
+          <div id="overview-next-error" class="error action-error" role="alert"></div>
+          <div class="box box--dashed">Tape is your long-term layer. Files you change every day also need a daily backup on a disk or in the cloud: tape is too slow for that.</div>
+        </aside>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -282,25 +283,7 @@ func (h *household) copyOf(collection string, volume, number int) library.Copy {
 }
 
 // Totals are the numbers that several screens show, such as the tiles of Overview.
-type Totals struct {
-	Volumes, Copies int   // tapes with the first copy of a volume, and with another one
-	OnTape          int64 // bytes, every volume once
-	Waiting         int64 // bytes, also what a job is writing now
-	WaitingIn       int   // collections
-	NewVolumes      int   // that are in the queue
-	// OneCopy are the volumes with a single tape, and ShouldHaveMore those of them
-	// whose collection keeps more copies.
-	OneCopy, ShouldHaveMore int
-	// Blank are the tapes on the shelf, Planned how many of them the jobs in the queue
-	// need, and ToBuy how many are missing for these jobs and for copies of full
-	// volumes that no job makes yet.
-	Blank, Planned, ToBuy int
-	// OnlyAtHome are the bytes of the volumes that have no copy in another place.
-	OnlyAtHome      int64
-	OnlyAtHomeTapes int
-	Undecided       int // folders
-	UndecidedBytes  int64
-}
+type Totals = app.Totals
 
 // Totals computes the numbers of the scenario.
 func (a *App) Totals() Totals {

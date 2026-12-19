@@ -71,7 +71,7 @@ func TestFragments(t *testing.T) {
 	golden.Check(t, "running-card-none", RunningCard(newRunningCard(nil, golden.Now)))
 	golden.Check(t, "queue-empty", Queue(newQueue(nil, golden.Now)))
 	golden.Check(t, "done-empty", Done(newDone(paging.Page[job.Job]{}, golden.Now)))
-	golden.Check(t, "drives-none", Drives(newDrives(nil, nil)))
+	golden.Check(t, "drives-none", Drives(NewDrives(nil, nil)))
 }
 
 func TestCardStates(t *testing.T) {
@@ -267,7 +267,7 @@ func TestDrives(t *testing.T) {
 func TestDriveOfAPausedJob(t *testing.T) {
 	list := []drives.Drive{{DriveInfo: tape.DriveInfo{Serial: "HU1"}, State: drives.StateIdle}, {DriveInfo: tape.DriveInfo{Serial: "HU2"}, State: drives.StateIdle}}
 	jobs := []job.Job{{ID: 7, State: job.Paused, Drive: "HU1", HoldsDrive: true}, {ID: 8, State: job.Paused, Drive: "HU2"}}
-	vm := newDrives(list, jobs)
+	vm := NewDrives(list, jobs)
 	if d := vm.Drives[0]; d.State != "Busy" || d.Job != "kept for job #7" {
 		t.Errorf("the drive of a paused job: %+v", d)
 	}

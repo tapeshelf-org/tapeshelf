@@ -17,6 +17,8 @@ var tapesBuilders = map[string]builder{
 	"TapeArrive": {"POST", routes.TapeArrive("a b/c"), "POST /tapes/{id}/arrive"},
 
 	"TapeCopy": {"GET", routes.TapeCopy("a b/c"), "GET /tapes/{id}/copy"},
+
+	"TapeCheck": {"POST", routes.TapeCheck("a b/c"), "POST /tapes/{id}/check"},
 }
 
 // The page behind the code on a case has plain forms, which TestButtonsThatAreAllowed

@@ -128,7 +128,7 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Drives(newDrives(h.app.Drives(), page.Items)), nil
+	return Drives(NewDrives(h.app.Drives(), page.Items)), nil
 }
 
 // The actions. Each has a twin in the API that calls the same method of app.

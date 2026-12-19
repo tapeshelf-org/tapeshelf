@@ -103,6 +103,16 @@ func TestDuration(t *testing.T) {
 	}
 }
 
+func TestOrdinal(t *testing.T) {
+	for n, want := range map[int]string{
+		1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 10: "10th", 11: "11th", 12: "12th", 13: "13th", 21: "21st", 22: "22nd", 111: "111th", 1023: "1,023rd",
+	} {
+		if got := Ordinal(n); got != want {
+			t.Errorf("Ordinal(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
 func TestAbout(t *testing.T) {
 	for d, want := range map[string]string{
 		"-5s": "about 10 s", "0s": "about 10 s", "18s": "about 20 s", "54.9s": "about 50 s", "55s": "about 1 min",

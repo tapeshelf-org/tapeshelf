@@ -33,6 +33,22 @@ func CountOf[N int | int64](n N, one, many string) string {
 	return Count(n) + " " + many
 }
 
+// Ordinal writes a place in an order: "1st", "2nd", "11th", "23rd".
+func Ordinal(n int) string {
+	suffix := "th"
+	if tens := n / 10 % 10; tens != 1 {
+		switch n % 10 {
+		case 1:
+			suffix = "st"
+		case 2:
+			suffix = "nd"
+		case 3:
+			suffix = "rd"
+		}
+	}
+	return Count(n) + suffix
+}
+
 const (
 	kB = 1000
 	mB = 1000 * kB

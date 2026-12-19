@@ -124,51 +124,53 @@ func newCard(j job.Job, now time.Time) CardVM {
 	cancel := act(copy.JobCancel, routes.JobCancel(j.ID))
 	cancel.Confirm = copy.JobCancelAsk(j.Title)
 
+	c.State, c.Tone = StateOf(j)
+
 	moving := false // the amounts change
 	switch j.State {
 	case job.Running:
-		c.State, c.Tone, moving = copy.JobRunning, ui.Info, true
+		moving = true
 		if j.StartedAt != nil {
 			c.Note = copy.JobStarted(format.DateTime(*j.StartedAt, now))
 		}
 		c.Actions = []ui.Action{pause, cancel}
 	case job.Pausing:
-		c.State, c.Tone, moving = copy.JobPausing, ui.Info, true
+		moving = true
 		c.Note = copy.JobPausesSoon
 		pause.Label, pause.Busy = copy.JobPauseBusy, true
 		resume.Label = copy.JobKeepRunning
 		c.Actions = []ui.Action{pause, resume, cancel}
 	case job.Waiting:
-		c.State, c.Instruction = waitingFor(j)
-		c.Tone, c.Box, c.Fill = ui.Warn, ui.BoxWarn, ui.FillGrey
+		_, c.Instruction = waitingFor(j)
+		c.Box, c.Fill = ui.BoxWarn, ui.FillGrey
 		c.Note = waitNote(j, now)
 		c.Actions = []ui.Action{cancel}
 	case job.Paused:
-		c.State, c.Fill = copy.JobPaused, ui.FillGrey
+		c.Fill = ui.FillGrey
 		c.Note = driveNote(j)
 		resume.Kind = ui.BtnPrimary
 		c.Actions = []ui.Action{resume, cancel}
 	default: // job.Stopped
-		c.State, c.Tone, c.Box, c.Fill = copy.JobStopped, ui.Bad, ui.BoxBad, ui.FillGrey
+		c.Box, c.Fill = ui.BoxBad, ui.FillGrey
 		c.Instruction = currentDetail(j)
 		c.Note = copy.JobLeftDrive
 		c.Actions = []ui.Action{resume, cancel}
 	}
 	if j.Cancelling {
-		c.State, c.Tone, c.Note = copy.JobCancelling, ui.Warn, copy.JobEndsSoon
+		c.Note = copy.JobEndsSoon
 		cancel.Label, cancel.Busy = copy.JobCancelBusy, true
 		c.Actions = []ui.Action{cancel}
 	}
 
 	// Between two steps, the progress is still that of the step before.
-	if p := j.Progress; p != nil && p.Total.Bytes > 0 && current(j).Name != "" {
+	if p := j.Progress; p != nil && p.Total.Bytes > 0 && CurrentStep(j).Name != "" {
 		c.HasProgress = true
 		c.Pct = format.Percent(p.Done.Bytes, p.Total.Bytes)
 		c.Percent = strconv.Itoa(c.Pct) + "%"
 		amounts := []string{format.BytesOf(p.Done.Bytes, p.Total.Bytes)}
 		if moving && p.Rate > 0 {
 			rate := format.Rate(p.Rate)
-			if current(j).Name == job.StepWrite && j.Collection != "" {
+			if CurrentStep(j).Name == job.StepWrite && j.Collection != "" {
 				rate = copy.JobRateFromNAS(rate)
 			}
 			amounts = append(amounts, rate)
@@ -191,8 +193,28 @@ func newCard(j job.Job, now time.Time) CardVM {
 	return c
 }
 
-// current returns the step that has begun and is not over.
-func current(j job.Job) job.Step {
+// StateOf returns the state of a job that has begun and not ended, in words.
+func StateOf(j job.Job) (state string, tone ui.Tone) {
+	if j.Cancelling {
+		return copy.JobCancelling, ui.Warn
+	}
+	switch j.State {
+	case job.Running:
+		return copy.JobRunning, ui.Info
+	case job.Pausing:
+		return copy.JobPausing, ui.Info
+	case job.Waiting:
+		state, _ = waitingFor(j)
+		return state, ui.Warn
+	case job.Paused:
+		return copy.JobPaused, ""
+	default: // job.Stopped
+		return copy.JobStopped, ui.Bad
+	}
+}
+
+// CurrentStep returns the step that has begun and is not over, or an empty one.
+func CurrentStep(j job.Job) job.Step {
 	i := slices.IndexFunc(j.Steps, func(s job.Step) bool { return s.State == job.StepRunning })
 	if i < 0 {
 		return job.Step{}
@@ -200,7 +222,7 @@ func current(j job.Job) job.Step {
 	return j.Steps[i]
 }
 
-func currentDetail(j job.Job) string { return current(j).Detail }
+func currentDetail(j job.Job) string { return CurrentStep(j).Detail }
 
 // waitingFor returns the state in words and what the user has to do. The step knows
 // that best, such as which cartridge it needs.
@@ -418,9 +440,9 @@ func lastDetail(j job.Job) string {
 	return ""
 }
 
-// newDrives gets the jobs that are under way too, because a drive is idle for the
+// NewDrives gets the jobs that are under way too, because a drive is idle for the
 // registry while its job is paused.
-func newDrives(list []drives.Drive, jobs []job.Job) DrivesVM {
+func NewDrives(list []drives.Drive, jobs []job.Job) DrivesVM {
 	var vm DrivesVM
 	for _, d := range list {
 		i := slices.IndexFunc(jobs, func(j job.Job) bool { return j.HoldsDrive && j.Drive == d.Serial })

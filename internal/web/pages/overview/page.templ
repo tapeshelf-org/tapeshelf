@@ -1,0 +1,46 @@
+package overview
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page is the whole page. Everything on it that changes is a fragment.
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@header(vm)
+		@vm.NewDrives
+		// The card "Setup is done" of the first day goes here, as a fragment that is hidden
+		// on all other days, like the banner above.
+		@vm.Tiles
+		@ui.Two(ui.RatioSide) {
+			<div>
+				@vm.Collections
+				@vm.Undecided
+			</div>
+			<aside>
+				@vm.Drives
+				@vm.Next
+				@ui.Box(ui.BoxProps{Kind: ui.BoxDashed}) {
+					{ copy.OverviewAdvice }
+				}
+			</aside>
+		}
+	}
+}
+
+// header is ui.Header with a line that stays current and with the search.
+templ header(vm PageVM) {
+	<header class="header">
+		<div class="header-text">
+			<h1>{ copy.Overview }</h1>
+			@vm.Status
+		</div>
+		<form class="overview-search" role="search" action={ routes.Restore() }>
+			<input class="control-44" type="search" name="q" aria-label={ copy.OverviewFindLabel } placeholder={ copy.OverviewFindSample }/>
+			@ui.Btn(ui.BtnProps{Label: copy.OverviewFind, Submit: true, Size: ui.Size44})
+		</form>
+	</header>
+}
