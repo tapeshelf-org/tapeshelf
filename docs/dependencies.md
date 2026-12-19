@@ -101,9 +101,10 @@ Nothing here is in the image. The modules of `sqlc`, `templ` and `staticcheck` a
 | --- | --- | --- | --- | --- |
 | [Go](https://go.dev) | 1.26.12 in the containers, by digest; any version from 1.26.0 on elsewhere | BSD-3-Clause | compiles everything. `gofmt` and `go vet` come with it | 2026-12-19 |
 | [OpenAPI schema](https://spec.openapis.org/oas/3.1/schema/2025-11-23) | 3.1, 2025-11-23 | Apache-2.0 | `internal/api/testdata/openapi-3.1-schema.json`, an exact copy, only in a test | 2026-12-19 |
-| [mhvtl](https://github.com/markh794/mhvtl) | 1.8-0, commit `469d79dc5b518d9eead9a18e6d3272b89350118e` | GPL-2 for the kernel module, GPL-2+ for the programs | not used yet: the virtual tape library for `make test-vtl`. Use this commit | 2026-12-19 |
+| [mhvtl](https://github.com/markh794/mhvtl) | commit `6b22cc8b796e1c9cad9793ce8b85e12d8d634428` of 2026-12-19, after 1.8-0, which crashes with an HP LTO-5 drive | GPL-2 for the kernel module, GPL-2+ for the programs | the virtual tape drives for `make test-vtl`. `test/vm/guest.sh` compiles it inside the VM; nothing of it is in our code or in the image | 2026-12-19 |
+| [Debian](https://cloud.debian.org/images/cloud/) `generic` cloud image | 13 (trixie), build 20261217-2695, by SHA-512 | many, mostly GPL, LGPL, BSD and MIT | the system of the VM for `make test-vtl`, with Docker and a compiler from its packages. It stays on the computer that runs the test | 2026-12-19 |
 
-Not pinned, because the machine provides them: `npm`, Node.js and Python 3 for one check of `make lint`, `zstd` and `sqlite3` for the test that follows the README of a tape, `curl` for the test of the example for API tokens, `exiftool`, `vipsthumbnail` and `ffmpeg` for the tests of the previews, Chrome or Chromium from version 132 on, Docker and git. `test/linux/Dockerfile` takes them from Debian. The packages that compile LTFS come from Debian, as those in the image do.
+Not pinned, because the machine provides them: `npm`, Node.js and Python 3 for one check of `make lint`, `zstd` and `sqlite3` for the test that follows the README of a tape, `curl` for the test of the example for API tokens, `exiftool`, `vipsthumbnail` and `ffmpeg` for the tests of the previews, Chrome or Chromium from version 132 on, QEMU for `make test-vtl`, Docker and git. `test/linux/Dockerfile` takes them from Debian. The packages that compile LTFS come from Debian, as those in the image do.
 
 ### sqlc (`tools/sqlc/go.mod`)
 

@@ -130,11 +130,22 @@ They are outside the gating suite on purpose. Each has its own build tag and its
 | --- | --- | --- | --- |
 | `make test-scale` | `scale` | 30 minutes | the 5-million-row catalog and other checks of volume and speed |
 | `make test-image` | `image` | 20 minutes | building the container image and a smoke test of it |
-| `make test-vtl` | `vtl` | 2 hours | SCSI and LTFS on the mhvtl virtual tape library in a VM, nightly |
+| `make test-vtl` | `vtl` | 2 hours | the production image with the real LTFS on virtual drives in a VM; see "Virtual drives" |
 | `make test-hw` | `hw` | 12 hours | the real drive: the manual checklist before a release |
 | `make test-extended` | | | all of the above except `hw`, which needs hardware |
 
 A tier without tests prints "no checks yet" and does not claim to have passed.
+
+### Virtual drives
+
+`make test-vtl` starts a throwaway Debian in QEMU with two LTO-5 drives of [mhvtl](https://github.com/markh794/mhvtl), builds the production image there, and runs it with `compose.yml`. Only `TAPESHELF_DRIVE_DEVICE` is added. The tests are in `test/vm/vtl_test.go`: what a drive says, the conformance suite with a full tape, reading the drive while LTFS writes, a write job that is killed with `SIGKILL` and goes on by itself, a write-protected tape, and a tape that is full too early. What the jobs wrote is read back without tapeshelf and compared by checksum.
+
+- **Where it runs:** on an ARM Mac and on Linux x86-64 with KVM. Only the Mac was tried; the Linux VM was started once under emulation, without the tests. On any other computer, and without QEMU or KVM, the tier fails and says what is missing. It needs no root, 20 GB of free disk and 4 GB of memory.
+- **The VM** is `test/vm/vm.sh`, with `up`, `ssh`, `down` and `clean`; `guest.sh` sets it up from inside. Its disk and the download stay in `test/vm/.cache` for the next run; `TAPESHELF_VM_DIR` names another folder. The tests use a VM that runs already and leave it on, so start it with `test/vm/vm.sh up` while you work on them.
+- **The hand of the user** is mhvtl: `mktape` buys a tape, `vtlcmd 11 load` and `unload` insert and eject it, and `edit_tape -w on` moves its write protection. `vtlcmd` can also damage what is read or written (`inject`), which no test uses yet.
+- **Pinned** are the build of Debian and the commit of mhvtl. Debian deletes old builds; `vm.sh` then says so, and the top of it says where the newer ones are. The release 1.8-0 of mhvtl crashes with an HP LTO-5 drive.
+
+What differs from a real drive: a tape has 393 MB, so tapeshelf finds each one full too early. No virtual drive has the log pages for TapeAlert flags (12h) and repositions (34h), so `TestRealDrives` of `internal/tape/scsi` cannot pass, and tapeshelf goes on without them. The HP drive gives no early warning before the end of a tape; then LTFS refuses every change of a full tape, also a removal. The IBM one gives it. Speed, wear, firmware and what a power cut does to the drive itself need the real one; see `docs/hardware-runs.md`.
 
 ### Adding to a tier
 
@@ -218,6 +229,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `test/golden` | the golden test harness and the expected HTML |
 | `test/scale` | the `scale` tier: what a catalog with hundreds of thousands of files must still do |
 | `test/image` | the `image` tier: builds the production image and runs it with `compose.yml` |
+| `test/vm` | the `vtl` tier: the VM with virtual tape drives, and the tests that run the production image in it |
 | `tools/screenshots` | the command behind `make screenshots` |
 | `tools/scsiredact` | removes serial numbers and names from recorded SCSI commands before they become fixtures |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
@@ -231,7 +243,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | --- | --- |
 | `internal/catalog` | also rebuild |
 | `internal/notify` | also quiet hours and the weekly summary |
-| `test/` | `vm/` (mhvtl) |
 
 ### Import directions
 
@@ -302,7 +313,7 @@ err = drive.Load(ctx) // waits until the tape is ready
 drive.PowerOffAfter(5000)
 ```
 
-A change of the contract needs a check in `internal/tape/tapetest`. `internal/tape/ltfs` runs that suite three times: in `make ci` on fakes of LTFS and of the SCSI commands, in `make test-image` with the real LTFS programs and a directory as the tape, and in `make test-hw` with a real drive, which nobody has done yet.
+A change of the contract needs a check in `internal/tape/tapetest`. `internal/tape/ltfs` runs that suite four times: in `make ci` on fakes of LTFS and of the SCSI commands, in `make test-image` with the real LTFS programs and a directory as the tape, in `make test-vtl` on virtual drives of two makers, and in `make test-hw` with a real drive, which nobody has done yet.
 
 Rules for `internal/tape/ltfs`:
 
@@ -1489,7 +1500,7 @@ To add a rule:
 
 - Answered: versions and licences are checked and listed in `docs/dependencies.md`. Open: before an image is published, it needs licence texts and an offer of the source; see "Passing on the image" there.
 - API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
-- Whether reference LTFS works on mhvtl for CI.
+- Answered: reference LTFS works on mhvtl, with a fixed commit and not with its release 1.8-0. `make test-vtl` uses it; see "Virtual drives" in `AGENTS.md`. Open: on which machine it runs every night.
 
 ## First two weeks (when implementation starts)
 

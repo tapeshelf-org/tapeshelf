@@ -21,5 +21,8 @@
 # The htmx upgrade check, installed by `make lint`
 /tools/htmx/node_modules/
 
+# The VM of `make test-vtl`
+/test/vm/.cache/
+
 # Written by `make screenshots`
 /test/screenshots/

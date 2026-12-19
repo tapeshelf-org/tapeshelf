@@ -374,7 +374,14 @@ func (run *sgioRun) phase(ctx context.Context, state, route string, lasting time
 	start := time.Now()
 	var dev *scsi.Device
 	if route != routeNone {
+		// /dev/nst* can be open only once, so the two do not overlap.
 		d, openErr := run.device(route)
+		if openErr == nil {
+			if err := run.recordedRound(p, d, start); err != nil {
+				return err
+			}
+			d, openErr = run.device(route)
+		}
 		if openErr != nil {
 			run.r.change(func() { p.OpenErr = openErr.Error() })
 			if err := run.reads.add(p.Number, state, route, 0, "open", false, 0, nil, openErr); err != nil {
@@ -385,9 +392,6 @@ func (run *sgioRun) phase(ctx context.Context, state, route string, lasting time
 		}
 		dev = d
 		defer func() { err = errors.Join(err, dev.Close()) }()
-		if err := run.recordedRound(p, start); err != nil {
-			return err
-		}
 	}
 	if run.writing != nil {
 		run.writing.watch(p.Number, state, route)
@@ -443,17 +447,13 @@ loop:
 const settle = 300 * time.Millisecond
 
 // recordedRound is the first round of a phase. The commands and their answers go
-// into files that can become test fixtures.
-func (run *sgioRun) recordedRound(p *phase, start time.Time) error {
+// into files that can become test fixtures. It closes the device.
+func (run *sgioRun) recordedRound(p *phase, dev *scsi.Device, start time.Time) error {
 	raw, err := os.MkdirTemp("", "tapeshelf-lab-")
 	if err != nil {
-		return err
+		return errors.Join(err, dev.Close())
 	}
 	defer os.RemoveAll(raw)
-	dev, err := run.device(p.Route)
-	if err != nil {
-		return err
-	}
 	err = errors.Join(dev.Record(raw), run.round(p, dev, start), dev.Close())
 	_, saveErr := run.r.saveRecordings(raw, filepath.Join(run.r.dir, fmt.Sprintf("scsi-phase-%02d-%s", p.Number, p.Route)))
 	return errors.Join(err, saveErr)

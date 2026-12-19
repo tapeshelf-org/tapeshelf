@@ -97,6 +97,9 @@ type Volume interface {
 	// Remove takes a file out of the index. It is for files that do not belong on
 	// the tape, such as those of an item that did not fit, and for replacing a
 	// file.
+	//
+	// After ErrNoSpace it can fail with ErrNoSpace, too, and so can Rename: LTFS takes no
+	// change when the drive gives no warning before its end. The file stays then.
 	Remove(path string) error
 
 	// Rename gives a file another name, and replaces the file that has it. That is one

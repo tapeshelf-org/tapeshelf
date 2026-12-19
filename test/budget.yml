@@ -55,11 +55,10 @@ extended:
   - name: image
     tag: image
     limit: 20m
-  # The mhvtl virtual tape library in a VM.
+  # The production image on virtual tape drives (mhvtl) in a VM.
   - name: vtl
     tag: vtl
     limit: 2h
-    no_checks_yet: true
   # The real drive, before a release. Writing and reading back one full LTO-5
   # tape takes about seven hours.
   - name: hw

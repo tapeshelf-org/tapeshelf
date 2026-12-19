@@ -266,7 +266,8 @@ func testWriteAndReadBack(t *testing.T, b Bench) {
 		last = f.Position
 	}
 	check(t, v, want)
-	if u := usage(t, v); u.Capacity <= 0 || u.Free < 0 || u.Free >= empty.Free {
+	// A drive counts in whole megabytes, so less than one can leave Free as it was.
+	if u := usage(t, v); u.Capacity <= 0 || u.Free < 0 || u.Free > empty.Free {
 		t.Errorf("usage = %+v after writing, %+v before", u, empty)
 	}
 	unmount(t, v)
@@ -922,8 +923,11 @@ func testFullTape(t *testing.T, b Bench) {
 		t.Errorf("usage = %+v, want nothing free", u)
 	}
 	check(t, v, want)
-	// Removing a file gives no space back, but the index still fits.
-	if err := v.Remove("first"); err != nil {
+	// Removing a file gives no space back, but the index still fits. Where the drive does
+	// not warn early enough, LTFS refuses every change.
+	if err := v.Remove("first"); err == nil {
+		want = nil
+	} else if !errors.Is(err, tape.ErrNoSpace) {
 		t.Fatal(err)
 	}
 	if _, err := v.Create(t.Context(), "next", time.Time{}); !errors.Is(err, tape.ErrNoSpace) {
@@ -932,7 +936,7 @@ func testFullTape(t *testing.T, b Bench) {
 	sync(t, v)
 	unmount(t, v)
 	v = mount(t, b.Drive, tape.ReadOnly)
-	check(t, v, nil)
+	check(t, v, want)
 	unmount(t, v)
 }
 

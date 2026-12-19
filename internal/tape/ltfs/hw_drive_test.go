@@ -32,6 +32,8 @@ import (
 //	TAPESHELF_HW_DEVICE     the SCSI generic device, such as /dev/sg1
 //	TAPESHELF_HW_CARTRIDGE  the serial number in the chip of the cartridge, as
 //	                        "tapeshelf lab probe" shows it. The test refuses any other.
+//	TAPESHELF_HW_FILL       set it to write the whole tape once, which takes hours on a
+//	                        real one. The vtl tier does, because its tapes are small.
 func TestRealDrive(t *testing.T) {
 	if os.Getenv("TAPESHELF_HW_BACKEND") == "file" {
 		tapetest.Run(t, func(t *testing.T) tapetest.Bench {
@@ -81,8 +83,23 @@ func realSuite(t *testing.T, d *Drive, serial string) {
 				t.Fatal(err)
 			}
 		}
-		return tapetest.Bench{Drive: d}
+		return tapetest.Bench{Drive: d, FillTape: os.Getenv("TAPESHELF_HW_FILL") != "", CutPower: func(t *testing.T) {
+			// Nobody can switch off a drive from here. For LTFS it is the same when it
+			// dies itself, and what it has sent to the drive stays there.
+			killLTFS(d)
+		}}
 	})
+}
+
+// killLTFS ends LTFS without a chance to write anything more.
+func killLTFS(d *Drive) {
+	d.mu.Lock()
+	v := d.volume
+	d.mu.Unlock()
+	if v != nil {
+		v.s.kill()
+		<-v.s.Done()
+	}
 }
 
 // dirRig is a Drive with the real programs and a tape in a directory.

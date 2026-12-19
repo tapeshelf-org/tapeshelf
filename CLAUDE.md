@@ -55,7 +55,7 @@ They live in `AGENTS.md`, sections "Package map" to "Anti-patterns". `AGENTS.md`
 - Answered: `<hx-partial>` accepts `hx-swap`, also `outerHTML`. We use `outerMorph`, which keeps focus and typed text. See "htmx" in `AGENTS.md`.
 - Answered: versions and licences are checked and listed in `docs/dependencies.md`. Open: before an image is published, it needs licence texts and an offer of the source; see "Passing on the image" there.
 - API choices to confirm with the owner: restore only via `POST /jobs`; scope names `read`/`queue`/`manage`/`admin`; `GET /previews/{id}` returns an image.
-- Whether reference LTFS works on mhvtl for CI.
+- Answered: reference LTFS works on mhvtl, with a fixed commit and not with its release 1.8-0. `make test-vtl` uses it; see "Virtual drives" in `AGENTS.md`. Open: on which machine it runs every night.
 
 ## First two weeks (when implementation starts)
 

@@ -1,0 +1,525 @@
+//go:build vtl
+
+// Package vm runs the production image on virtual tape drives: with the real LTFS, the
+// real SCSI layer of Linux and the settings of compose.yml, in the VM of vm.sh. The drives
+// are from mhvtl, so this says nothing about speed, wear or the firmware of a real drive;
+// docs/hardware-runs.md has what only a real one can answer.
+//
+// A VM that runs already is used and stays on, which makes it quicker to try something:
+// start it with `test/vm/vm.sh up`.
+package vm
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const root = "../.."
+
+// The drives of guest.sh.
+const (
+	hp  = "11" // /dev/sg0
+	ibm = "12" // /dev/sg1
+)
+
+var devices = map[string]string{hp: "/dev/sg0", ibm: "/dev/sg1"}
+
+func TestVirtualDrives(t *testing.T) {
+	m := start(t)
+	m.install()
+
+	t.Run("recognised", func(t *testing.T) { m.with(t).recognised() })
+	t.Run("ltfs package", func(t *testing.T) {
+		// HP comes first, because it resembles the drive that tapeshelf is made for.
+		for _, drive := range []string{hp, ibm} {
+			t.Run(devices[drive][len("/dev/"):], func(t *testing.T) { m.with(t).conformance(drive) })
+		}
+	})
+	t.Run("reading the drive while LTFS writes", func(t *testing.T) { m.with(t).readWhileWriting() })
+	t.Run("killed in the middle of a write", func(t *testing.T) { m.with(t).killed() })
+	t.Run("full tape", func(t *testing.T) { m.with(t).full() })
+}
+
+// machine is the VM.
+type machine struct {
+	t *testing.T
+	// compose is the start of every command line of Docker Compose.
+	compose string
+}
+
+func (m machine) with(t *testing.T) machine {
+	m.t = t
+	return m
+}
+
+func start(t *testing.T) machine {
+	m := machine{t: t, compose: "cd /srv/repo && docker-compose -f compose.yml -f compose.vtl.yml "}
+	if exec.Command("./vm.sh", "ssh", "true").Run() != nil {
+		t.Cleanup(func() {
+			if out, err := exec.Command("./vm.sh", "down").CombinedOutput(); err != nil {
+				t.Errorf("vm.sh down: %v\n%s", err, out)
+			}
+		})
+	}
+	began := time.Now()
+	if out, err := exec.Command("./vm.sh", "up").CombinedOutput(); err != nil {
+		t.Fatalf("the VM for the virtual drives cannot run on this computer, so nothing was tested:\n%s", out)
+	}
+	t.Logf("the VM was ready after %s", time.Since(began).Round(time.Second))
+	return m
+}
+
+// try runs a script in the VM as root.
+func (m machine) try(script, stdin string) (string, error) {
+	cmd := exec.CommandContext(m.t.Context(), "./vm.sh", "ssh", "set -eu\n"+script)
+	cmd.Stdin = strings.NewReader(stdin)
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+func (m machine) run(script string) string {
+	m.t.Helper()
+	out, err := m.try(script, "")
+	if err != nil {
+		m.t.Fatalf("in the VM: %v\n%s\n%s", err, script, out)
+	}
+	return out
+}
+
+// contain runs a command in a new container of tapeshelf.
+func (m machine) contain(options, command string) (string, error) {
+	return m.try(m.compose+"run --rm -T "+options+" tapeshelf "+command+" 2>&1", "")
+}
+
+// install builds the production image of this checkout and prepares the folders that
+// compose.yml names. Nothing is left of the run before.
+func (m machine) install() {
+	began := time.Now()
+	host := func(script string) {
+		cmd := exec.CommandContext(m.t.Context(), "sh", "-euc", script)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			m.t.Fatalf("%s: %v\n%s", script, err, out)
+		}
+	}
+	m.run(`
+		if [ -d /srv/repo ]; then cd /srv/repo && docker-compose down --timeout 60 > /dev/null 2>&1; fi
+		rm -rf /srv/repo /srv/tapeshelf /srv/bin /mnt/nas
+		mkdir -p /srv/repo /srv/bin /srv/tapeshelf/data /srv/tapeshelf/staging
+		mkdir -p /mnt/nas/photos /mnt/nas/projects /mnt/nas/backup/tapeshelf
+		# With the daemons, the tapes leave the drives.
+		systemctl restart vtltape@11
+		systemctl restart vtltape@12
+		rm -rf /var/lib/mhvtl/*L5`)
+	host(`COPYFILE_DISABLE=1 tar cz Dockerfile .dockerignore Makefile compose.yml go.mod go.sum cmd internal |
+		test/vm/vm.sh ssh tar xz -C /srv/repo`)
+
+	binary := filepath.Join(m.t.TempDir(), "ltfs.test")
+	build := exec.CommandContext(m.t.Context(), "go", "test", "-c", "-tags", "hw", "-o", binary, "./internal/tape/ltfs")
+	build.Dir = root
+	build.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+m.run("dpkg --print-architecture"), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		m.t.Fatalf("go test -c: %v\n%s", err, out)
+	}
+	host("test/vm/vm.sh ssh 'cat > /srv/bin/ltfs.test && chmod +x /srv/bin/ltfs.test' < '" + binary + "'")
+
+	m.run(`
+		cat > /srv/repo/compose.vtl.yml <<- END
+		services:
+		  tapeshelf:
+		    environment:
+		      TAPESHELF_DRIVE_DEVICE: auto
+		END
+		docker build --quiet --tag tapeshelf/tapeshelf --build-arg VERSION=vtl /srv/repo
+		# The images of earlier runs would fill the disk.
+		docker image prune --force
+		docker builder prune --force --keep-storage 3GB`)
+	m.t.Logf("the image was ready after %s", time.Since(began).Round(time.Second))
+}
+
+// blank makes a new tape with 1.5 GB, half of it for each partition. LTFS calls it an
+// LTO-5 tape of 393 MB.
+func (m machine) blank(name string) {
+	m.t.Helper()
+	m.run("mktape -l 10 -m " + name + " -s 1500 -t data -d LTO5")
+}
+
+// insert and eject are the hand of the user.
+func (m machine) insert(drive, name string) {
+	m.t.Helper()
+	m.run("vtlcmd " + drive + " load " + name)
+}
+
+func (m machine) eject(drive, name string) {
+	m.t.Helper()
+	if out := m.run("vtlcmd " + drive + " unload " + name); !strings.Contains(out, "Unloaded OK") {
+		m.t.Fatalf("eject %s: %s", name, out)
+	}
+}
+
+var cartridge = regexp.MustCompile(`cartridge serial +(\S+)`)
+
+// serial is the number in the chip of the tape in a drive.
+func (m machine) serial(drive string) string {
+	m.t.Helper()
+	out, err := m.contain("", "tapeshelf lab probe --drive "+devices[drive])
+	found := cartridge.FindStringSubmatch(out)
+	if err != nil || found == nil {
+		m.t.Fatalf("lab probe: %v\n%s", err, out)
+	}
+	return found[1]
+}
+
+// recognised reads what a drive and the chip of a tape say, through SG_IO.
+func (m machine) recognised() {
+	for drive, want := range map[string]string{
+		hp:  "HP Ultrium 5-SCSI, firmware Z64D, serial number VTLDRIVE01",
+		ibm: "IBM ULT3580-TD5, firmware G360, serial number VTLDRIVE02",
+	} {
+		name := "P000" + drive + "L5"
+		m.blank(name)
+		m.insert(drive, name)
+		out, err := m.contain("", "tapeshelf lab probe --drive "+devices[drive])
+		for _, want := range []string{want, name + "_", "LTO-5 data", "tape ready: ok"} {
+			if err != nil || !strings.Contains(out, want) {
+				m.t.Errorf("lab probe does not say %q: %v\n%s", want, err, out)
+			}
+		}
+		m.eject(drive, name)
+	}
+}
+
+// conformance runs the tests that a real drive has to pass, too. They fill the tape, and
+// they kill LTFS in the middle of a write.
+func (m machine) conformance(drive string) {
+	name := "S000" + drive + "L5"
+	m.blank(name)
+	m.insert(drive, name)
+	out, err := m.contain(fmt.Sprintf("-v /srv/bin:/srv/bin:ro -e TAPESHELF_HW_FILL=1 -e TAPESHELF_HW_ERASE=T00007 -e TAPESHELF_HW_DEVICE=%s -e TAPESHELF_HW_CARTRIDGE=%s", devices[drive], m.serial(drive)),
+		"/srv/bin/ltfs.test -test.v -test.run '^(TestRealPrograms|TestRealDrive)$'")
+	if err != nil {
+		m.t.Errorf("the tests have failed: %v\n%s", err, out)
+	}
+	// Without its settings, a test is skipped and says nothing about it.
+	for _, name := range []string{"TestRealPrograms", "TestRealDrive", "TestRealDrive/suite/full_tape", "TestRealDrive/suite/power_cut"} {
+		if err == nil && !strings.Contains(out, "--- PASS: "+name+" ") {
+			m.t.Errorf("%s did not run:\n%s", name, out)
+		}
+	}
+	m.eject(drive, name)
+}
+
+// readWhileWriting shows that LTFS keeps /dev/sg* for itself, and that reading the drive
+// by another way does not harm what is written.
+func (m machine) readWhileWriting() {
+	name := "R00001L5"
+	m.blank(name)
+	m.insert(hp, name)
+	// With the rights that lab probe asks for.
+	m.run(m.compose + `run --rm -T tapeshelf tapeshelf lab probe --drive /dev/sg0 | sed -n '/^services:/,/^$/p' > compose.lab.yml`)
+	out, err := m.contain("", "true")
+	if err != nil {
+		m.t.Fatalf("%v\n%s", err, out)
+	}
+	m.compose += "-f compose.lab.yml "
+	out, err = m.contain("", "tapeshelf lab sgio --drive /dev/sg0 --erase "+m.serial(hp)+" --phase 3s --interval 250ms --rate 10 --file-size 5MB --buffer 16MB")
+	for _, want := range []string{
+		`mounted, writing  attributes .* works`,
+		`mounted, writing  sg +cannot be opened: .* LTFS holds it`,
+		`mounted, writing  bsg .* 0 LTFS problems  works`,
+		`mounted, writing  nst .* 0 LTFS problems  works`,
+		`[1-9]\d* files that were written meanwhile were read back, 0 of them damaged`,
+	} {
+		if err != nil || !regexp.MustCompile(want).MatchString(out) {
+			m.t.Errorf("lab sgio does not say %q: %v\n%s", want, err, out)
+		}
+	}
+	m.eject(hp, name)
+}
+
+// killed ends the whole container with SIGKILL while the real program writes a tape.
+// Docker starts it again, and the job has to go on by itself and lose nothing.
+func (m machine) killed() {
+	// Files of 20 MB, and small ones for the packs.
+	m.run(`
+		cd /mnt/nas/photos
+		mkdir 'Zażółć gęślą'
+		for i in $(seq 15); do head -c $((20000000 + i * 777)) /dev/urandom > "Zażółć gęślą/$i.raw"; done
+		for i in $(seq 200); do head -c $((i * 91)) /dev/urandom > "note $i.txt"; done`)
+	m.begin()
+	m.blank("K00001L5")
+	m.insert(hp, "K00001L5")
+	m.await("the blank tape", func() bool { return m.loaded().Blank })
+	m.collect("photos")
+	// The whole job can take less than two seconds, so the VM itself looks how much is on
+	// the tape. It does that a hundred times in a second.
+	m.run(`
+		pid=$(docker inspect --format '{{.State.Pid}}' $(` + m.compose + `ps --quiet tapeshelf))
+		(
+			for _ in $(seq 6000); do
+				if [ "$(du -sb /var/lib/mhvtl/K00001L5 | cut -f 1)" -gt 100000000 ]; then kill -9 $pid; break; fi
+				sleep 0.01
+			done
+		) > /dev/null 2>&1 < /dev/null &`)
+	id := m.write("photos")
+	m.finished(id)
+	if log := m.log(id); !strings.Contains(log, "tapeshelf was stopped while this job ran.") {
+		m.t.Errorf("the job was not interrupted:\n%s", log)
+	}
+	left := regexp.MustCompile("LTFS has completed the last session|the volume was not unmounted properly")
+	if log := m.run(m.compose + "logs --no-color 2>&1"); !left.MatchString(log) {
+		m.t.Errorf("the tape was not left open, so the kill did not hit the write:\n%s", tail(log))
+	}
+	if n := m.waiting("photos"); n != 0 {
+		m.t.Errorf("%d bytes wait for a tape after the job", n)
+	}
+	m.end()
+	m.eject(hp, "K00001L5")
+	m.compare("photos", "K00001L5")
+}
+
+// full writes more than a tape holds. tapeshelf takes a new one for what it is sold with,
+// 1.4 TB, so the end comes much too early.
+func (m machine) full() {
+	m.run(`cd /mnt/nas/projects; for i in $(seq 30); do head -c $((20000000 + i * 333)) /dev/urandom > "$i.iso"; done`)
+	m.begin()
+	m.collect("projects")
+	m.blank("F00000L5")
+	m.protect("F00000L5")
+	m.insert(hp, "F00000L5")
+	m.await("the write protection", func() bool { l := m.loaded(); return l.Blank && l.WriteProtected })
+	id := m.write("projects")
+	m.await("the job to wait, because it cannot write this tape", func() bool { return m.job(id).State == "waiting" })
+	m.eject(hp, "F00000L5")
+
+	m.blank("F00001L5")
+	m.insert(hp, "F00001L5")
+	m.finished(id)
+	rest := m.waiting("projects")
+	if rest < 100e6 || rest > 500e6 {
+		m.t.Errorf("%d bytes wait for another tape, so the first one was not full", rest)
+	}
+	m.eject(hp, "F00001L5")
+
+	m.blank("F00002L5")
+	m.insert(hp, "F00002L5")
+	m.await("the second tape", func() bool { return m.loaded().Blank })
+	m.finished(m.write("projects"))
+	if rest := m.waiting("projects"); rest != 0 {
+		m.t.Errorf("%d bytes wait for a tape after both", rest)
+	}
+	m.end()
+	m.eject(hp, "F00002L5")
+	m.compare("projects", "F00001L5", "F00002L5")
+}
+
+// protect moves the switch in the corner of a cartridge, which must not be in a drive.
+func (m machine) protect(name string) {
+	m.t.Helper()
+	m.run("edit_tape -l 10 -m " + name + " -w on")
+}
+
+// compare reads tapes without tapeshelf, as somebody does who has nothing else, and looks
+// for every file of a folder of the NAS by its checksum. Small files are in tars.
+func (m machine) compare(folder string, tapes ...string) {
+	m.t.Helper()
+	found := map[string]bool{}
+	for _, name := range tapes {
+		m.protect(name)
+		m.insert(hp, name)
+		m.run(`cat > /srv/bin/sums <<- 'END'
+			#!/bin/sh
+			set -eu
+			mkdir /tmp/tape
+			ltfs -o devname=/dev/sg0 /tmp/tape
+			cd /tmp/tape
+			if touch new 2> /dev/null; then echo 'the write protection does not work'; exit 1; fi
+			find . -type f ! -path './_tapeshelf/*' -exec sha256sum {} +
+			find . -name '*.tar' -exec tar --extract --to-command=sha256sum --file {} \;
+			cd / && umount /tmp/tape
+			while grep -qx ltfs /proc/[0-9]*/comm 2> /dev/null; do sleep 0.1; done
+			END
+			chmod +x /srv/bin/sums`)
+		out, err := m.contain("-v /srv/bin:/srv/bin:ro", "/srv/bin/sums")
+		if err != nil {
+			m.t.Fatalf("reading %s: %v\n%s", name, err, out)
+		}
+		for line := range strings.Lines(out) {
+			if sum, _, ok := strings.Cut(line, " "); ok {
+				found[strings.TrimPrefix(sum, `\`)] = true
+			}
+		}
+		m.eject(hp, name)
+	}
+	files := 0
+	for line := range strings.Lines(m.run("cd /mnt/nas/" + folder + " && find . -type f -exec sha256sum {} +")) {
+		sum, name, _ := strings.Cut(strings.TrimSpace(line), " ")
+		files++
+		if !found[sum] {
+			m.t.Errorf("%s is not on the tapes %q, or it is damaged", name, tapes)
+		}
+	}
+	if files < 30 {
+		m.t.Errorf("only %d files were compared", files)
+	}
+	m.t.Logf("compared %d files with those on %q", files, tapes)
+}
+
+// begin starts the application with an empty catalog and the first drive alone, so that it
+// is known which drive a job takes. A test that failed can have left a container and a tape
+// in the drive.
+func (m machine) begin() {
+	m.t.Helper()
+	m.run(m.compose + `down 2>&1
+		systemctl stop vtltape@12
+		systemctl restart vtltape@11
+		rm -rf /srv/tapeshelf/data/*`)
+	m.t.Cleanup(func() {
+		if m.t.Failed() {
+			log, _ := m.try(m.compose+"logs --no-color 2>&1", "")
+			m.t.Logf("the end of the log of tapeshelf:\n%s", tail(log))
+		}
+	})
+	m.run(m.compose + "up --detach --wait --wait-timeout 60 2>&1")
+}
+
+func (m machine) end() {
+	m.t.Helper()
+	m.run(m.compose + "down 2>&1")
+}
+
+func tail(log string) string {
+	lines := strings.Split(log, "\n")
+	lines = slices.DeleteFunc(lines, func(l string) bool { return strings.Contains(l, "level=INFO") && strings.Contains(l, "ltfs_message") })
+	return strings.Join(lines[max(0, len(lines)-60):], "\n")
+}
+
+// ask sends a request to the API. The answer goes into to, unless it is nil.
+func (m machine) ask(method, path string, body, to any) error {
+	m.t.Helper()
+	content, err := json.Marshal(body)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	out, err := m.try(fmt.Sprintf("curl --silent --show-error --fail-with-body --max-time 10 -X %s -H 'Content-Type: application/json' --data-binary @- 'http://localhost:8420/api/v1%s'", method, path), string(content))
+	if err == nil && to != nil {
+		err = json.Unmarshal([]byte(out), to)
+	}
+	if err != nil {
+		return fmt.Errorf("%s %s: %w: %s", method, path, err, out)
+	}
+	return nil
+}
+
+func (m machine) must(err error) {
+	m.t.Helper()
+	if err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+// await asks every second until something has happened.
+func (m machine) await(what string, happened func() bool) {
+	m.t.Helper()
+	for end := time.Now().Add(5 * time.Minute); !happened(); time.Sleep(time.Second) {
+		if time.Now().After(end) {
+			m.t.Fatalf("still no sign of this after 5 minutes: %s", what)
+		}
+	}
+}
+
+type loaded struct {
+	Blank          bool `json:"blank"`
+	WriteProtected bool `json:"write_protected"`
+}
+
+func (m machine) loaded() loaded {
+	m.t.Helper()
+	var drives []struct {
+		ID     string  `json:"id"`
+		Loaded *loaded `json:"loaded"`
+	}
+	m.must(m.ask("GET", "/drives", nil, &drives))
+	for _, d := range drives {
+		if d.ID == "VTLDRIVE01" && d.Loaded != nil {
+			return *d.Loaded
+		}
+	}
+	return loaded{}
+}
+
+// collect makes a collection of a folder of the NAS, and waits until tapeshelf knows all
+// files in it.
+func (m machine) collect(folder string) {
+	m.t.Helper()
+	m.must(m.ask("POST", "/collections", map[string]any{
+		"name": folder, "kind": "archive", "folders": []any{map[string]any{"path": "/storage/" + folder}},
+	}, nil))
+	m.must(m.ask("POST", "/scan", struct{}{}, nil))
+	var size int64
+	_, err := fmt.Sscan(m.run("find /mnt/nas/"+folder+" -type f -printf '%s\\n' | awk '{ n += $1 } END { printf \"%d\", n }'"), &size)
+	m.must(err)
+	m.await("all files of "+folder, func() bool { return m.waiting(folder) == size })
+}
+
+// waiting is how many bytes of a collection are not on a tape.
+func (m machine) waiting(collection string) int64 {
+	m.t.Helper()
+	var c struct {
+		Stats struct {
+			Waiting int64 `json:"waiting_bytes"`
+		} `json:"stats"`
+	}
+	m.must(m.ask("GET", "/collections/"+collection, nil, &c))
+	return c.Stats.Waiting
+}
+
+type job struct {
+	ID    int64  `json:"id"`
+	State string `json:"state"`
+}
+
+func (m machine) write(collection string) int64 {
+	m.t.Helper()
+	var j job
+	m.must(m.ask("POST", "/jobs", map[string]any{"kind": "write", "collection": collection, "force": true}, &j))
+	return j.ID
+}
+
+func (m machine) job(id int64) job {
+	m.t.Helper()
+	var j job
+	m.must(m.ask("GET", fmt.Sprintf("/jobs/%d", id), nil, &j))
+	return j
+}
+
+func (m machine) log(id int64) string {
+	m.t.Helper()
+	var log json.RawMessage
+	m.must(m.ask("GET", fmt.Sprintf("/jobs/%d/log", id), nil, &log))
+	return string(log)
+}
+
+// finished waits for the end of a job. After a kill, the application does not answer for
+// some seconds.
+func (m machine) finished(id int64) {
+	m.t.Helper()
+	var j job
+	m.await(fmt.Sprintf("the end of job %d", id), func() bool {
+		if m.ask("GET", fmt.Sprintf("/jobs/%d", id), nil, &j) != nil {
+			return false
+		}
+		return slices.Contains([]string{"done", "failed", "cancelled", "stopped", "paused"}, j.State)
+	})
+	if j.State != "done" {
+		m.t.Fatalf("job %d is %s:\n%s", id, j.State, m.log(id))
+	}
+}

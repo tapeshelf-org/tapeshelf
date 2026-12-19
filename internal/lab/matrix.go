@@ -146,7 +146,7 @@ func prepared(name string) (matrix, error) {
 		add(0, 2*gb, defaultWrite, refill)
 	case "raw":
 		for _, rate := range []float64{0, 60, 40, 20} {
-			add(rate, 2*gb, defaultWrite, nil)
+			add(rate, 2*gb, largestBlock, nil)
 		}
 	case "tiny": // only shows that the command works
 		for _, rate := range []float64{0, 50} {

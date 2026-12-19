@@ -151,6 +151,11 @@ func (l *lab) identifyTape(ctx context.Context, d drive, say func(string, ...any
 	return id, nil
 }
 
+// largestBlock is how much one command for /dev/nst* can carry on every computer. Many
+// host adapters take 128 pieces of 4 KiB, and Linux refuses more with "device or resource
+// busy". LTFS writes blocks of this size.
+const largestBlock = 512 << 10
+
 // readBeginning looks at the first block of the tape. The cartridge memory knows
 // LTFS tapes, but a tape written by tar looks like a new one there.
 func (l *lab) readBeginning(d drive) string {
@@ -165,7 +170,7 @@ func (l *lab) readBeginning(d drive) string {
 	if err := node.rewind(); err != nil {
 		return fmt.Sprintf("not read: %v", err)
 	}
-	b, err := node.read(1 << 20)
+	b, err := node.read(largestBlock)
 	if rewindErr := node.rewind(); err == nil && rewindErr != nil {
 		return fmt.Sprintf("not read: %v", rewindErr)
 	}
@@ -179,7 +184,7 @@ func describeBeginning(b []byte, err error) string {
 		// The st driver reports a blank tape as an input/output error.
 		return "nothing can be read there, as on a blank tape"
 	case errors.Is(err, syscall.ENOMEM), errors.Is(err, syscall.EOVERFLOW):
-		return "data in blocks of more than 1 MiB"
+		return "data in blocks of more than 512 KiB"
 	case err != nil:
 		return fmt.Sprintf("not read: %v", err)
 	case len(b) == 0:

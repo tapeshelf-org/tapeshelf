@@ -140,7 +140,7 @@ func TestDescribeBeginning(t *testing.T) {
 		{[]byte("secret words"), nil, "unknown kind, in a block of 12 bytes"},
 		{nil, nil, "file mark"},
 		{nil, syscall.EIO, "blank"},
-		{nil, syscall.ENOMEM, "more than 1 MiB"},
+		{nil, syscall.ENOMEM, "more than 512 KiB"},
 		{nil, syscall.EACCES, "not read"},
 	} {
 		if got := describeBeginning(tt.block, tt.err); !strings.Contains(got, tt.want) {

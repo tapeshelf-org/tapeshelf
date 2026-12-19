@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -49,7 +50,8 @@ type fakeDrive struct {
 	noCount bool   // a drive without log page 34h
 	// held is true while LTFS has the drive, so that /dev/sg* is busy.
 	held    bool
-	written []byte // the last WRITE ATTRIBUTE
+	door    atomic.Bool // true while a route other than /dev/sg* is open
+	written []byte      // the last WRITE ATTRIBUTE
 }
 
 func newFakeDrive(t *testing.T) *fakeDrive {
@@ -114,6 +116,14 @@ func (d *fakeDrive) Do(r scsi.Request) (scsi.Response, error) {
 }
 
 func (d *fakeDrive) Close() error { return nil }
+
+// onceOpen is a device that can be open only once at a time, as /dev/nst* is.
+type onceOpen struct{ *fakeDrive }
+
+func (d *onceOpen) Close() error {
+	d.door.Store(false)
+	return nil
+}
 
 func (d *fakeDrive) attributes() []byte {
 	b := make([]byte, 4)
@@ -278,7 +288,10 @@ func newFakeLab(t *testing.T) *fakeLab {
 			if route == routeNST {
 				return nil, syscall.EPERM
 			}
-			return scsi.New(f.drive), nil
+			if !f.drive.door.CompareAndSwap(false, true) {
+				return nil, syscall.EBUSY
+			}
+			return scsi.New(&onceOpen{f.drive}), nil
 		},
 		newLTFS: func(c ltfs.Config) (ltfsDevice, error) {
 			d, err := ltfs.New(c)

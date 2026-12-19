@@ -23,6 +23,14 @@ The commands are a tool for these runs only. When the results are in, `internal/
 
 The times are calculated for a drive that writes 140 MB/s. Nobody has measured them yet.
 
+All commands except the previews were tried on a virtual LTO-5 drive, with the real LTFS and tapes of 1.5 GB; see "Virtual drives" in `AGENTS.md`. That found two faults of the commands, which are corrected. It cannot answer these questions:
+
+- **Speed, buffers and repositions** (run 2), and every time in the tables above.
+- **TapeAlert flags and log page 34h** (run 3): no virtual drive has them.
+- **Which way works while LTFS writes** (run 3). With the virtual drive all do: the attributes of LTFS, and `bsg` and `nst` with more rights; `/dev/sg*` is busy, as expected. None disturbed the writing. The firmware of the real drive may think otherwise.
+- **The end of a tape.** The virtual drives of HP and IBM differ there: without an early warning, LTFS refuses every change of a full tape, also a removal. No run here shows what the real drive does; `make test-hw` does, if it is told to write the whole tape; see the top of `internal/tape/ltfs/hw_drive_test.go`.
+- **The power cut** (run 4). There, the programs were killed and the drive stayed on, so nothing in its memory was lost. Everything that was synced was there afterwards.
+
 Run 1 comes first: if it fails, the others cannot work. The power cut comes last, because it can leave the tape in a bad state.
 
 ## What can go wrong
