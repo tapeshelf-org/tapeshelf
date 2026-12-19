@@ -103,7 +103,7 @@ Nothing here is in the image. The modules of `sqlc`, `templ` and `staticcheck` a
 | [OpenAPI schema](https://spec.openapis.org/oas/3.1/schema/2025-11-23) | 3.1, 2025-11-23 | Apache-2.0 | `internal/api/testdata/openapi-3.1-schema.json`, an exact copy, only in a test | 2026-12-19 |
 | [mhvtl](https://github.com/markh794/mhvtl) | 1.8-0, commit `469d79dc5b518d9eead9a18e6d3272b89350118e` | GPL-2 for the kernel module, GPL-2+ for the programs | not used yet: the virtual tape library for `make test-vtl`. Use this commit | 2026-12-19 |
 
-Not pinned, because the machine provides them: `npm`, Node.js and Python 3 for one check of `make lint`, `zstd` and `sqlite3` for the test that follows the README of a tape, `exiftool`, `vipsthumbnail` and `ffmpeg` for the tests of the previews, Chrome or Chromium from version 132 on, Docker and git. The packages that compile LTFS come from Debian, as those in the image do.
+Not pinned, because the machine provides them: `npm`, Node.js and Python 3 for one check of `make lint`, `zstd` and `sqlite3` for the test that follows the README of a tape, `curl` for the test of the example for API tokens, `exiftool`, `vipsthumbnail` and `ffmpeg` for the tests of the previews, Chrome or Chromium from version 132 on, Docker and git. `test/linux/Dockerfile` takes them from Debian. The packages that compile LTFS come from Debian, as those in the image do.
 
 ### sqlc (`tools/sqlc/go.mod`)
 

@@ -128,7 +128,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check, and `zstd` and `sqlite3`, because a test follows the README of a tape. The tests of the previews need `exiftool`, `vipsthumbnail` and `ffmpeg`: `brew install exiftool vips ffmpeg` on macOS, `apt install libimage-exiftool-perl libvips-tools ffmpeg` on Debian. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check, `zstd` and `sqlite3`, because a test follows the README of a tape, and `curl`, because a test runs the example of the page for API tokens. The tests of the previews need `exiftool`, `vipsthumbnail` and `ffmpeg`: `brew install exiftool vips ffmpeg` on macOS, `apt install libimage-exiftool-perl libvips-tools ffmpeg` on Debian. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
@@ -139,6 +139,7 @@ make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden
 make screenshots     # render screens next to their mockups in test/screenshots/index.html
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
+make ci-linux   # the same on Debian, in a container
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
 docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
@@ -150,6 +151,7 @@ make image                             # the production image, with LTFS; compos
 - `TAPESHELF_DEMO=1 make run` serves the screens with the sample data of the mockups and touches nothing real. `docs/product.md`, "Demo mode", describes the three scenarios.
 - `make run` has no sign-in and warns about it. To try tokens, create one: `curl -d '{"name":"test","scopes":["read"]}' localhost:8420/api/v1/tokens`, then send `-H "Authorization: Bearer ts_…"`.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
+- `make ci-linux` needs only Docker, git and `make`. Run it when a change starts programs, or depends on files, rights or time zones, because macOS and Linux differ there. The `Makefile` says how to run a single test that way, or as root.
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - The browser tests start a browser of their own without a window; they never touch one that is open. `CHROME_PATH` names the program if it is not found or if you want another one. Without a browser, `make ci` fails.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.

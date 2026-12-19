@@ -193,7 +193,7 @@ archived. It prints only what is wrong. On a Mac without sha256sum, use
 "shasum -a 256" instead.
 
     awk -F'"' '{ split($1, n, ","); if (n[1] != "unknown" && n[5] == n[6] && n[13] == "0" && n[14] == "0") print n[8] "  " $4 }' ../manifest.csv > ../SHA256SUMS
-    sha256sum -c ../SHA256SUMS | grep -v ': OK$'
+    test -s ../SHA256SUMS && sha256sum -c ../SHA256SUMS | grep -v ': OK$'
 
 Get a file that is missing or wrong there once more, as in step 3. That can happen
 without any damage, if a file was changed and later changed back.

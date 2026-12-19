@@ -35,4 +35,5 @@ func TestOnlyOurOwnPagesCanSendForms(t *testing.T) {
 
 	framed := open(t, serve(t, document(`<iframe src="`+tapeshelf+`"></iframe>`, http.NotFound)))
 	framed.expect("net::ERR_BLOCKED_BY_RESPONSE")
+	framed.allow("X-Frame-Options") // the reason; Chromium 156 of Debian writes it, Chrome 159 of macOS does not
 }

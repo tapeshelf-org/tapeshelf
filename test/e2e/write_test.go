@@ -397,18 +397,24 @@ func TestSourceChangesDuringTheJob(t *testing.T) {
 		s.must(os.Remove(s.nas.path("games/Game 03 (Europe)/disc.iso")))
 		s.must(os.Remove(s.nas.path("games/Game 03 (Europe)/media/screenshot-07.png")))
 		s.must(os.Chmod(s.nas.path("games/Game 04 (Europe)/media/screenshot-05.png"), 0))
+		closed := []string{"games/Game 04 (Europe)/media/screenshot-05.png"}
+		if os.Getuid() == 0 { // root may read everything
+			closed = nil
+		}
 		s.insert(s.blank())
 		job := s.archive(games)
 		s.wait(job, "done")
 		s.wantLog(job, "“games/Game 03 (Europe)/disc.iso” was not written and goes on waiting. It is not there any more.",
-			"screenshot-07.png” was not written", "“games/Game 04 (Europe)/media/screenshot-05.png” was not written and goes on waiting. tapeshelf may not read it.",
-			"3 files could not be read and go on waiting.")
+			"screenshot-07.png” was not written", fmt.Sprintf("%d files could not be read and go on waiting.", 2+len(closed)))
+		for _, path := range closed {
+			s.wantLog(job, "“"+path+"” was not written and goes on waiting. tapeshelf may not read it.")
+		}
 		s.checkTapes()
 		s.checkDescribed()
 		// The next scan finds out that the tape has the new versions already.
 		s.must(os.Chmod(s.nas.path("games/Game 04 (Europe)/media/screenshot-05.png"), 0o600))
 		s.scan()
-		if got := s.waiting(games); !slices.Equal(got, []string{"games/Game 04 (Europe)/media/screenshot-05.png"}) {
+		if got := s.waiting(games); !slices.Equal(got, closed) {
 			t.Errorf("after the scan, these wait: %q", got)
 		}
 	})

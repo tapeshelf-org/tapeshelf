@@ -45,8 +45,18 @@ func commands(t *testing.T, text, tape, out string) string {
 }
 
 // follow does what the README of a tape says, with nothing but its files. It returns the
-// output of each step.
+// output of each step. The commands must not complain about anything.
 func follow(t *testing.T, w *written, out string) map[string]string {
+	t.Helper()
+	steps, problems := try(t, w, out)
+	if problems != "" {
+		t.Errorf("the commands complain: %s", problems)
+	}
+	return steps
+}
+
+// try is follow for a tape that may be damaged. It also returns the error messages.
+func try(t *testing.T, w *written, out string) (steps map[string]string, complaints string) {
 	t.Helper()
 	for _, tool := range []string{"sh", "zstd", "tar", "dd", "awk", "sqlite3", "sha256sum"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -65,16 +75,14 @@ func follow(t *testing.T, w *written, out string) map[string]string {
 	if err := cmd.Run(); err != nil && !strings.Contains(err.Error(), "exit status 1") {
 		t.Errorf("%v", err) // 1 is from a grep that finds nothing
 	}
-	if problems.Len() > 0 || t.Failed() {
-		t.Errorf("the commands\n%s\nprint\n%s\n%s", script, &output, &problems)
-	}
-	steps := map[string]string{}
+	t.Logf("the commands\n%s\nprint\n%s\n%s", script, &output, &problems)
+	steps = map[string]string{}
 	for part := range strings.SplitSeq(output.String(), "=== ") {
 		if part != "" {
 			steps[part[:1]] = part[2:]
 		}
 	}
-	return steps
+	return steps, problems.String()
 }
 
 // readTree returns the content of all files below a folder by their paths.
@@ -209,6 +217,20 @@ func TestReadme(t *testing.T) {
 	}
 	if !strings.Contains(steps["6"], big+"|T001|0\n"+big+"|T002|500000\n") {
 		t.Errorf("step 6 does not say where the parts are: %s", steps["6"])
+	}
+}
+
+// Step 5 prints nothing when all is well, so it must be seen to print something too.
+func TestReadmeFindsDamage(t *testing.T) {
+	h := newHousehold(t)
+	h.scan(map[string]string{"good.txt": "good", "bad.txt": "bad"})
+	w := h.newTape()
+	w.add("good.txt", "bad.txt")
+	w.finish()
+	h.ok(os.WriteFile(filepath.Join(w.tape.FilesDir(), "bad.txt"), []byte("odd"), 0o644))
+	steps, _ := try(t, w, t.TempDir())
+	if steps["5"] != "bad.txt: FAILED\n" {
+		t.Errorf("step 5 prints %q", steps["5"])
 	}
 }
 

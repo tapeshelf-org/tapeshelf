@@ -9,7 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -719,7 +719,11 @@ func TestLookAtATapeWithoutADrive(t *testing.T) {
 		want, err := v.List(t.Context())
 		must(t, err)
 		must(t, writeFile(t.Context(), v, "late", data(10))) // not synced
-		if got, err := c.Files(); err != nil || !reflect.DeepEqual(got, want) {
+		same := func(a, b tape.File) bool {
+			a.ModTime, b.ModTime = a.ModTime.UTC(), b.ModTime.UTC() // one may be in the local zone
+			return a == b
+		}
+		if got, err := c.Files(); err != nil || !slices.EqualFunc(got, want, same) {
 			t.Errorf("the tape has %+v, %v, and List says %+v", got, err, want)
 		}
 

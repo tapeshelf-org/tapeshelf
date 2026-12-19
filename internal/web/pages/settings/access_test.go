@@ -316,7 +316,7 @@ func TestAddress(t *testing.T) {
 // TestExampleCall carries out the example as it is on the page, in a shell.
 func TestExampleCall(t *testing.T) {
 	if _, err := exec.LookPath("curl"); err != nil {
-		t.Skip("there is no curl")
+		t.Fatal("this test runs the example of the page, which needs curl: install it")
 	}
 	type request struct{ method, path, authorization string }
 	got := make(chan request, 1)

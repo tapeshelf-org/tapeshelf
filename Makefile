@@ -1,6 +1,6 @@
 .PHONY: gen gen-check golden-update lint lint-tools lint-rules test build image run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
-.PHONY: screenshots
+.PHONY: screenshots ci-linux
 
 # Runs tiers within the limits in test/budget.yml. The clock starts before the
 # tool is compiled, so that counts too. `exec` lets the tool receive the signals
@@ -93,6 +93,22 @@ test:
 # another. They include gen-check and lint.
 ci:
 	$(testbudget) gating
+
+# `make ci` on Debian, in a container. It tests the files of the working tree, also
+# those that are not committed, and changes none of them: the sources go in through
+# a pipe, and the caches stay in a Docker volume. LINUX_RUN can be another command,
+# such as 'go test ./internal/ontape', and LINUX_USER can be root. LINUX_FLAGS are
+# for `docker run`, such as '--cpus 6 --memory 5g'.
+ci-linux: LINUX_RUN ?= make ci
+ci-linux: LINUX_USER ?= ci
+ci-linux: export GIT_INDEX_FILE := $(CURDIR)/bin/ci-linux-index
+ci-linux:
+	docker build --tag tapeshelf-ci test/linux
+	@set -e; mkdir -p bin; \
+	cp "$$(env -u GIT_INDEX_FILE git rev-parse --git-path index)" "$$GIT_INDEX_FILE"; \
+	git add -A; tree=$$(git write-tree); \
+	git archive "$$tree" | docker run --rm --interactive --init --user $(LINUX_USER) \
+		--volume tapeshelf-ci-$(LINUX_USER):/cache $(LINUX_FLAGS) tapeshelf-ci $(LINUX_RUN)
 
 # Checks that do not fit into the gating suite. "Test budget" in AGENTS.md says
 # what belongs in each.

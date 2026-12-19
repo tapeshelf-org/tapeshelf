@@ -28,7 +28,7 @@ The package map, conventions, forbidden list and anti-patterns are only in this 
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check, and `zstd` and `sqlite3`, because a test follows the README of a tape. The tests of the previews need `exiftool`, `vipsthumbnail` and `ffmpeg`: `brew install exiftool vips ffmpeg` on macOS, `apt install libimage-exiftool-perl libvips-tools ffmpeg` on Debian. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check, `zstd` and `sqlite3`, because a test follows the README of a tape, and `curl`, because a test runs the example of the page for API tokens. The tests of the previews need `exiftool`, `vipsthumbnail` and `ffmpeg`: `brew install exiftool vips ffmpeg` on macOS, `apt install libimage-exiftool-perl libvips-tools ffmpeg` on Debian. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
@@ -39,6 +39,7 @@ make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden
 make screenshots     # render screens next to their mockups in test/screenshots/index.html
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
+make ci-linux   # the same on Debian, in a container
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
 
 docker compose -f compose.dev.yml up   # the same server in a container, without LTFS
@@ -50,6 +51,7 @@ make image                             # the production image, with LTFS; compos
 - `TAPESHELF_DEMO=1 make run` serves the screens with the sample data of the mockups and touches nothing real. `docs/product.md`, "Demo mode", describes the three scenarios.
 - `make run` has no sign-in and warns about it. To try tokens, create one: `curl -d '{"name":"test","scopes":["read"]}' localhost:8420/api/v1/tokens`, then send `-H "Authorization: Bearer ts_…"`.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
+- `make ci-linux` needs only Docker, git and `make`. Run it when a change starts programs, or depends on files, rights or time zones, because macOS and Linux differ there. The `Makefile` says how to run a single test that way, or as root.
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - The browser tests start a browser of their own without a window; they never touch one that is open. `CHROME_PATH` names the program if it is not found or if you want another one. Without a browser, `make ci` fails.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
@@ -1367,7 +1369,7 @@ func TestPauseChangesTheCard(t *testing.T) {
 - `open` waits until the page, its requests and its fonts are complete. `value[int](p, "scrollY")` returns the value of a JavaScript expression; `p.run` runs a script to prepare something, and `p.click` clicks.
 - `application` has an empty catalog, no drive, and the gate of an instance without sign-in, so requests from other websites are refused as in the program. Its pages have the header `Content-Security-Policy: default-src 'self'`, so an inline script, an inline style or `eval` fails the test.
 - `p.tab.OnDialog` answers the question of `hx-confirm`; a question that no test expects is a problem. `serveRestartable` starts a server that can stop, start again and cut its connections, `hold` keeps an answer back, and `record` writes the requests down. `openJobsSite` in `jobs_test.go` has a real queue whose jobs do what the test says.
-- A console error, an uncaught exception, a request that failed and an answer with a status of 400 or more fail the test. If the test causes one on purpose, say so with a part of its text: `p.expect("/jobs/57/pause: status 409")`. It then fails if the problem does not occur.
+- A console error, an uncaught exception, a request that failed and an answer with a status of 400 or more fail the test. If the test causes one on purpose, say so with a part of its text: `p.expect("/jobs/57/pause: status 409")`. It then fails if the problem does not occur. `p.allow` is for one that only some versions of the browser report.
 - Never wait for a time. Wait for what the user would see, with `waitUntil`. Every step has a limit of 20 seconds, and the message contains the text that you gave it.
 - The browser reaches only `127.0.0.1`, so a page that needs the internet fails.
 - Start every test with `t.Parallel()`. All of them together must stay below 90 seconds, the limit for one package.

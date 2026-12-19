@@ -141,6 +141,7 @@ type page struct {
 	t        *testing.T
 	tab      *chromium.Tab
 	expected []string
+	allowed  []string
 }
 
 // open loads a page in a tab of its own, 1440 px wide. At the end, the test fails
@@ -167,7 +168,10 @@ func openSized(t *testing.T, url string, width, height int) *page {
 				t.Error(err)
 			}
 		}
-		for _, text := range unexpected(tab.Problems(), p.expected) {
+		problems := slices.DeleteFunc(tab.Problems(), func(problem string) bool {
+			return slices.ContainsFunc(p.allowed, func(text string) bool { return strings.Contains(problem, text) })
+		})
+		for _, text := range unexpected(problems, p.expected) {
 			t.Error(text)
 		}
 	})
@@ -180,6 +184,9 @@ func openSized(t *testing.T, url string, width, height int) *page {
 // expect says that the page will have a problem whose text contains the given
 // one, such as "/jobs/57/pause: status 409". The test fails if it does not.
 func (p *page) expect(text string) { p.expected = append(p.expected, text) }
+
+// allow is expect for a problem that only some versions of the browser report.
+func (p *page) allow(text string) { p.allowed = append(p.allowed, text) }
 
 // unexpected compares the problems of a page with the expected ones. It returns
 // a message for each difference.
