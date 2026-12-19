@@ -28,6 +28,10 @@ type Setting[T any] struct {
 // Settings is everything that the Settings screens show. docs/api.md describes
 // its JSON form. It never contains a secret.
 type Settings struct {
+	// Version starts at 1 and changes with every change in the user interface, but
+	// not with the environment. The settings package sets it.
+	Version int64 `json:"version"`
+
 	Access    AccessSettings       `json:"access"`
 	Notify    NotificationSettings `json:"notify"`
 	Numbering NumberingSettings    `json:"numbering"`
@@ -123,7 +127,8 @@ type NotifyRule struct {
 	MinJobSeconds int `json:"min_job_seconds"`
 }
 
-// NumberingSettings control the numbers of new tapes.
+// NumberingSettings control the numbers of new tapes. A tape that has a number
+// keeps it, so never compute the number of an existing tape from these.
 type NumberingSettings struct {
 	Prefix     Setting[string] `json:"prefix"`
 	Digits     Setting[int]    `json:"digits"`

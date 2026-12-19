@@ -57,6 +57,7 @@ func newInstance(t *testing.T, environ ...string) *instance {
 	must(err)
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	i.app = app.New(log, st, registry, jobs, app.Versions{Tapeshelf: "1.2.3"})
+	i.app.UseSettings(current)
 	i.app.UseStorage(storage.New(storage.Config{Root: t.TempDir(), Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus}), current.Get)
 	gate := access.NewGate(current.Get, i.app.CallerWithToken, cfg.Hosts.Value)
 	i.handler = handler(gate, web.Routes(log, i.app, bus, sim), api.New(log, i.app, bus))

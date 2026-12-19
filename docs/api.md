@@ -14,7 +14,7 @@ API v1 covers every button in the 35 mockups. HTML action routes are the same pa
 | Responses | every field is always there (the examples below leave some out): `null` where the struct has a pointer without a value, `""` and `[]` for an empty string or list. 201 for something new, 204 where the tables say "none" |
 | Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings (formatting belongs to `web/format`) |
 | Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. Only file, photo, search and job-history lists paginate |
-| Errors | `{"error": {"code", "message", "details", "request_id"}}` with stable machine codes. `details` is `{}` when there is nothing to say; `details.field` names a wrong field or parameter. `request_id` is also in the header `X-Request-Id` of every response, and leads to the server log |
+| Errors | `{"error": {"code", "message", "details", "request_id"}}` with stable machine codes. `details` is `{}` when there is nothing to say; `details.field` names a wrong field or parameter. If several settings are wrong, `details.problems` has all of them; see "Changing settings". `request_id` is also in the header `X-Request-Id` of every response, and leads to the server log |
 | Idempotency | `Idempotency-Key` header on any POST; the first response is replayed for 24 h, with the header `Idempotency-Replayed: true`. See "Repeating a request" |
 | Long actions | `202` with a `Job`; `?dry_run=true` returns the plan (tapes needed, sizes, estimates) with `200` and without queueing. An endpoint without a dry run answers `400`, and so does any other query parameter on a request that changes something, so that a typing error never starts the real action |
 | Concurrency | editable resources carry `version`; PATCH with a stale `version` → `409 conflict` with the current one in `details.version`, and without a `version` → `400`. Versions start at 1 |
@@ -58,7 +58,7 @@ The answer is `401 unauthorized` if the row says so, and `403 forbidden_scope` i
 - In the rows 7 and 8, every request must also use a name in `Host` that no website can have: an IP address, a name without a dot, a name that ends in `.local`, `.lan`, `.home`, `.home.arpa`, `.internal` or another private ending, or one from `TAPESHELF_HOSTS`. Otherwise a website could give its own name the address of tapeshelf and then read and do everything (DNS rebinding).
 - No website may show tapeshelf in a frame.
 
-**Tokens.** The secret is shown once, when the token is created. A scope includes the smaller ones, so `["queue"]` becomes `["read", "queue"]`. Names are unique. `last_used_at` is up to a minute old. A revoked token stops working with the next request, and an open event stream ends with its next heartbeat.
+**Tokens.** The secret is shown once, when the token is created. A scope includes the smaller ones, so `["queue"]` becomes `["read", "queue"]`. Names are unique. `last_used_at` is up to a minute old. A revoked token stops working with the next request, and an open event stream ends with its next heartbeat. The same goes for everybody whom a change of the sign-in shuts out.
 
 **Who did it.** `added_by` of a job is the user or the name of the token. It is empty for an open instance, and for a job that tapeshelf added by itself, which has `automatic`.
 
@@ -234,6 +234,7 @@ type Problem struct {
 
 type Setting[T any] struct { Value T; Source string; EnvVar string } // source: "env" | "ui" | "default"
 type Settings struct {
+    Version   int // for PATCH; one for all settings together
     Access    struct{ TrustedProxy, UserHeader Setting[string]; ProxyOnly Setting[bool] }
     Notify    NotificationSettings
     Numbering struct{ Prefix Setting[string]; Digits Setting[int]; CopyScheme Setting[string] } // "plus_100" | "next_free"
@@ -454,7 +455,7 @@ Erasing a tape that holds foreign data has no endpoint of its own: the job stops
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
 | GET `/settings` | everything, with `source` per field | → `Settings` | R | all Settings screens |
-| PATCH `/settings` | change UI-owned fields; an env-owned field → `409 locked_by_env` | partial | A | SettingsNotify, SettingsCatalog · Prefix, Digits, Copies, keep |
+| PATCH `/settings` | change UI-owned fields; an env-owned field → `409 locked_by_env`. See "Changing settings" | partial + `version` → `Settings` | A | SettingsNotify, SettingsCatalog · Prefix, Digits, Copies, keep |
 | POST `/settings/notifications/test` | send a test | `{channel: "ntfy" \| "email" \| "extra"}` → `{ok, detail}` | A | Send a test (also SetupPlan) |
 | GET `/tokens` | list, no secrets | → `[]Token` | A | SettingsAccess |
 | POST `/tokens` | create; secret shown once | `{name, scopes}` → `Token` | A | New token |
@@ -464,6 +465,30 @@ Erasing a tape that holds foreign data has no endpoint of its own: the job stops
 | GET `/healthz` | liveness, no auth, not under `/api/v1` | `{ok}` | none | Docker healthcheck |
 | GET `/version` | the build of tapeshelf and the LTFS version, `null` when LTFS is not installed or does not answer | → `{version, ltfs_version}` | R | SetupDrive |
 | GET `/openapi.yaml` | spec | | R | none |
+
+#### Changing settings
+
+A PATCH has the settings to change in their groups, with the plain values, and the `version` that `GET /settings` returned. The answer is all settings with the new version.
+
+```json
+{"version": 3, "numbering": {"digits": 4}, "notify": {"mail_to": "you@example.org", "quiet_from": null}}
+```
+
+- What is not there stays as it is. Either everything in the request is stored or nothing.
+- `null` returns a setting to its default. `""` is a value like any other: it switches off `trusted_proxy`, `ntfy_url`, `smtp_url` and `mail_to`, and all others refuse it.
+- An unknown setting, one in the wrong group, and a group that is not an object or is empty are `bad_request` with the name in `details.field`, such as `notify.sms` or `notify`. A PATCH with nothing but the `version` changes nothing and answers `200`.
+- If several settings are wrong, `message` has a sentence for each, and `details.problems` is a list with `field`, `message` and, for a locked one, `env_var`. The code is `locked_by_env` if one of them is locked, and `details.field` names that one.
+- All settings have one `version` together. It changes with every PATCH that changes something, and not when a variable changes.
+- A setting is locked while its variable is set. A value from before comes back when the variable is gone.
+
+A new value counts from the next time that tapeshelf needs it, without a restart. Three things do not change afterwards: the number of a tape that has one, the memory and the detour through `/staging` of a file transfer that is under way, and an event stream, which is checked again with its next heartbeat. There is no event for a change of the settings.
+
+**Nobody can lock themselves out.** A change of `access` is refused with `bad_request` if the same request would not be let in after it. Without this, the owner of a fresh install who opens tapeshelf directly and sets a trusted proxy would get nothing but `401` from then on. There are two ways to turn the sign-in on:
+
+- Open tapeshelf through the proxy and set `trusted_proxy` there. The request then proves that the proxy works.
+- If tapeshelf does not know the name that the proxy uses yet, or if you are connected directly: send `"access": {"trusted_proxy": "172.20.0.5", "proxy_only": false}`, open tapeshelf through the proxy, and set `proxy_only` to `true` there.
+
+A request with a token is always let in, so a script can change everything. If nothing else helps, the variables win over every stored value.
 
 ## Worked examples
 

@@ -27,6 +27,8 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/drives/{id}", scope: access.Read, do: a.getDrive},
 		{on: "POST /api/v1/drives/{id}/eject", scope: access.Queue, do: a.ejectDrive},
 
+		{on: "GET /api/v1/settings", scope: access.Read, do: a.getSettings},
+		{on: "PATCH /api/v1/settings", scope: access.Admin, do: a.changeSettings},
 		{on: "POST /api/v1/settings/notifications/test", scope: access.Admin, do: a.testNotification},
 		{on: "GET /api/v1/tokens", scope: access.Admin, do: a.listTokens},
 		{on: "POST /api/v1/tokens", scope: access.Admin, do: a.createToken},

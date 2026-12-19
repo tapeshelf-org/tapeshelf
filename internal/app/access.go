@@ -16,11 +16,14 @@ func (a *App) Me(ctx context.Context) (access.Caller, error) { return access.Fro
 // StillAllowed is for a response that stays open, such as an event stream. A
 // request is checked only when it starts, so the stream calls this with every
 // heartbeat and ends when it returns an error, such as after the token was
-// revoked.
+// revoked, or after a change of the settings that closes an open instance.
 func (a *App) StillAllowed(ctx context.Context) error {
 	caller, err := access.From(ctx)
-	if err != nil || caller.Token == "" {
+	if err != nil {
 		return err
+	}
+	if caller.Token == "" {
+		return access.Recheck(ctx)
 	}
 	return a.tokens.StillValid(ctx, caller.Token)
 }

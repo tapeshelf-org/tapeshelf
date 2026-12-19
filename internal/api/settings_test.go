@@ -1,0 +1,323 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+)
+
+const settingsURL = "/api/v1/settings"
+
+// newSettingsClient returns a client for an instance with these variables. There is
+// no gate, so a change of the sign-in locks nobody out; cmd/tapeshelf tests that.
+func newSettingsClient(t *testing.T, st *store.Store, environ ...string) *client {
+	t.Helper()
+	cfg, err := config.Load(append(environ, "TAPESHELF_DATA_DIR="+t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := settings.Open(t.Context(), cfg, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, app.Versions{})
+	log := slog.New(slog.NewTextHandler(c.log, nil))
+	a := app.New(log, st, nil, nil, app.Versions{})
+	a.UseSettings(current)
+	c.api = New(log, a, events.New())
+	return c
+}
+
+// groups is the JSON of the settings without the version.
+type groups map[string]map[string]json.RawMessage
+
+// settings sends a request whose answer is the settings.
+func (c *client) settings(method, body string) (version int64, g groups) {
+	c.t.Helper()
+	rec := c.call(method, settingsURL, body)
+	var all map[string]json.RawMessage
+	err := json.Unmarshal(rec.Body.Bytes(), &all)
+	if err == nil && rec.Code == 200 {
+		err = json.Unmarshal(all["version"], &version)
+	}
+	delete(all, "version")
+	g = groups{}
+	for name, content := range all {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(content, &fields) == nil {
+			g[name] = fields
+		}
+	}
+	if err != nil || rec.Code != 200 {
+		c.t.Fatalf("%s %s %s = %d %s, want the settings", method, settingsURL, body, rec.Code, rec.Body)
+	}
+	return version, g
+}
+
+func (g groups) want(t *testing.T, name, value string) {
+	t.Helper()
+	group, field, _ := strings.Cut(name, ".")
+	if got := string(g[group][field]); got != value {
+		t.Errorf("%s = %s, want %s", name, got, value)
+	}
+}
+
+func TestGetSettings(t *testing.T) {
+	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a", "TAPESHELF_NOTIFY_URLS=gotify://host/hunter2")
+	c.caller = withScope(access.Read)
+	c.want(200, `{"version":1,`+
+		`"access":{"trusted_proxy":{"value":"","source":"default","env_var":"TAPESHELF_TRUSTED_PROXY"},`+
+		`"user_header":{"value":"Remote-User","source":"default","env_var":"TAPESHELF_USER_HEADER"},`+
+		`"proxy_only":{"value":true,"source":"default","env_var":"TAPESHELF_PROXY_ONLY"}},`+
+		`"notify":{"ntfy_url":{"value":"https://ntfy.sh/ts-7f3a","source":"env","env_var":"TAPESHELF_NTFY_URL"},`+
+		`"smtp_url":{"value":"","source":"default","env_var":"TAPESHELF_SMTP_URL"},`+
+		`"mail_to":{"value":"","source":"default","env_var":"TAPESHELF_MAIL_TO"},`+
+		`"extra_urls":{"value":["gotify://…"],"source":"env","env_var":"TAPESHELF_NOTIFY_URLS"},`+
+		`"quiet_from":{"value":"23:00","source":"default","env_var":"TAPESHELF_QUIET_FROM"},`+
+		`"quiet_to":{"value":"07:00","source":"default","env_var":"TAPESHELF_QUIET_TO"},`+
+		`"rules":[{"event":"tape_needed","phone":true,"email":false,"min_job_seconds":0},`+
+		`{"event":"problem","phone":true,"email":true,"min_job_seconds":0},`+
+		`{"event":"job_finished","phone":true,"email":false,"min_job_seconds":600},`+
+		`{"event":"check_or_copy_due","phone":false,"email":true,"min_job_seconds":0},`+
+		`{"event":"weekly_summary","phone":false,"email":true,"min_job_seconds":0}],`+
+		`"weekly_summary":{"value":true,"source":"default","env_var":"TAPESHELF_WEEKLY_SUMMARY"}},`+
+		`"numbering":{"prefix":{"value":"T","source":"default","env_var":"TAPESHELF_TAPE_PREFIX"},`+
+		`"digits":{"value":3,"source":"default","env_var":"TAPESHELF_TAPE_DIGITS"},`+
+		`"copy_scheme":{"value":"plus_100","source":"default","env_var":"TAPESHELF_COPY_SCHEME"}},`+
+		`"catalog":{"backup_dir":{"value":"/storage/backup/tapeshelf","source":"default","env_var":"TAPESHELF_BACKUP_DIR"},`+
+		`"backup_keep":{"value":30,"source":"default","env_var":"TAPESHELF_BACKUP_KEEP"},`+
+		`"keep_owner":{"value":true,"source":"default","env_var":"TAPESHELF_KEEP_OWNER"},`+
+		`"keep_mime":{"value":true,"source":"default","env_var":"TAPESHELF_KEEP_MIME"},`+
+		`"keep_xattrs":{"value":false,"source":"default","env_var":"TAPESHELF_KEEP_XATTRS"}},`+
+		`"checks":{"every_months":{"value":12,"source":"default","env_var":"TAPESHELF_CHECK_EVERY_MONTHS"}},`+
+		`"writing":{"buffer_mb":{"value":2000,"source":"default","env_var":"TAPESHELF_BUFFER_MB"},`+
+		`"stage_below_mb_s":{"value":47,"source":"default","env_var":"TAPESHELF_STAGE_BELOW_MB_S"}}}`,
+		"GET", settingsURL, "")
+}
+
+// One setting of each group, and everything else stays.
+func TestChangeSettings(t *testing.T) {
+	st := storetest.New(t)
+	c := newSettingsClient(t, st)
+	_, want := c.settings("GET", "")
+	version := int64(1)
+	for _, tt := range []struct{ group, field, value, envVar string }{
+		{"access", "trusted_proxy", `"172.20.0.5"`, "TAPESHELF_TRUSTED_PROXY"},
+		{"notify", "mail_to", `"you@example.org"`, "TAPESHELF_MAIL_TO"},
+		{"numbering", "prefix", `"K"`, "TAPESHELF_TAPE_PREFIX"},
+		{"catalog", "keep_mime", `false`, "TAPESHELF_KEEP_MIME"},
+		{"checks", "every_months", `6`, "TAPESHELF_CHECK_EVERY_MONTHS"},
+		{"writing", "buffer_mb", `1000`, "TAPESHELF_BUFFER_MB"},
+	} {
+		got, after := c.settings("PATCH", fmt.Sprintf(`{"version":%d,%q:{%q:%s}}`, version, tt.group, tt.field, tt.value))
+		if version++; got != version {
+			t.Errorf("after the change of %s.%s, the version is %d, want %d", tt.group, tt.field, got, version)
+		}
+		want[tt.group][tt.field] = json.RawMessage(`{"value":` + tt.value + `,"source":"ui","env_var":"` + tt.envVar + `"}`)
+		if fmt.Sprintf("%s", after) != fmt.Sprintf("%s", want) {
+			t.Errorf("after the change of %s.%s:\n%s\nwant\n%s", tt.group, tt.field, after, want)
+		}
+	}
+
+	// null returns to the default. The rules are replaced as a whole.
+	_, after := c.settings("PATCH", `{"version":7,"numbering":{"prefix":null},"notify":{"mail_to":"","rules":[{"event":"problem","phone":true}]}}`)
+	after.want(t, "numbering.prefix", `{"value":"T","source":"default","env_var":"TAPESHELF_TAPE_PREFIX"}`)
+	after.want(t, "notify.mail_to", `{"value":"","source":"ui","env_var":"TAPESHELF_MAIL_TO"}`)
+	if rules := string(after["notify"]["rules"]); !strings.Contains(rules, `{"event":"problem","phone":true,"email":false,"min_job_seconds":0}`) ||
+		!strings.Contains(rules, `{"event":"tape_needed","phone":true,`) {
+		t.Errorf("the rules are %s, want the new one and the defaults", rules)
+	}
+
+	// Without any setting, nothing changes.
+	if version, _ := c.settings("PATCH", `{"version":8}`); version != 8 {
+		t.Errorf("a PATCH without settings gives the version %d, want 8", version)
+	}
+
+	// A variable hides the value, and it is back when the variable is gone.
+	locked := newSettingsClient(t, st, "TAPESHELF_CHECK_EVERY_MONTHS=3")
+	_, during := locked.settings("GET", "")
+	during.want(t, "checks.every_months", `{"value":3,"source":"env","env_var":"TAPESHELF_CHECK_EVERY_MONTHS"}`)
+	_, later := newSettingsClient(t, st).settings("GET", "")
+	later.want(t, "checks.every_months", `{"value":6,"source":"ui","env_var":"TAPESHELF_CHECK_EVERY_MONTHS"}`)
+}
+
+// A setting that is declared in internal/config must be in both schemas in
+// openapi.yaml. The client compares the request and the answer with them. The
+// limits there must be those of the checks.
+func TestEverySettingIsInTheDocument(t *testing.T) {
+	c := newSettingsClient(t, storetest.New(t))
+	_, current := c.settings("GET", "")
+	current["access"]["trusted_proxy"] = json.RawMessage(`{"value":"172.20.0.5"}`) // proxy_only needs it
+	delete(current["notify"], "extra_urls")                                        // has no place in a request
+	change := groups{}
+	for group, fields := range current {
+		change[group] = map[string]json.RawMessage{}
+		for name, content := range fields {
+			var setting struct{ Value json.RawMessage }
+			if json.Unmarshal(content, &setting) != nil { // the rules, which have no source
+				setting.Value = content
+			}
+			change[group][name] = setting.Value
+		}
+	}
+	body, err := json.Marshal(change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, after := c.settings("PATCH", `{"version":1,`+string(body[1:]))
+	schema := c.spec.at(node{c.spec.doc, "#"}, "components", "schemas", "SettingsChange", "properties")
+	for group, fields := range after {
+		delete(fields, "extra_urls")
+		documented := c.spec.at(schema, group, "properties")
+		if names := slices.Sorted(maps.Keys(fields)); !slices.Equal(names, documented.keys()) {
+			t.Errorf("SettingsChange has %v in %s, want %v", documented.keys(), group, names)
+		}
+		for name, content := range fields {
+			if name != "rules" && !strings.Contains(string(content), `"source":"ui"`) {
+				t.Errorf("%s.%s = %s, want the source ui", group, name, content)
+			}
+			limits, _ := documented.child(name).value.(map[string]any)
+			low, isNumber := limits["minimum"].(json.Number)
+			high, _ := limits["maximum"].(json.Number)
+			if !isNumber {
+				continue
+			}
+			least, _ := low.Int64()
+			most, _ := high.Int64()
+			for value, valid := range map[int64]bool{least - 1: false, least: true, most: true, most + 1: false} {
+				body := fmt.Sprintf(`{"version":%d,%q:{%q:%d}}`, version, group, name, value)
+				if valid {
+					version, _ = c.settings("PATCH", body)
+				} else if details := c.wantError(400, "bad_request", "PATCH", settingsURL, body); details["field"] != group+"."+name {
+					t.Errorf("%s: details = %v", body, details)
+				}
+			}
+		}
+	}
+}
+
+func TestRefusedChangesOfSettings(t *testing.T) {
+	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a", "TAPESHELF_TAPE_DIGITS=3")
+	c.settings("PATCH", `{"version":1,"numbering":{"prefix":"K"}}`)
+	before := c.call("GET", settingsURL, "").Body.String()
+
+	// Each body also has a valid change, which must not be stored.
+	for change, field := range map[string]string{
+		`"numbering":{"prefix":"k"}`:                                  "numbering.prefix",
+		`"numbering":{"prefix":"ABC"}`:                                "numbering.prefix",
+		`"numbering":{"prefix":""}`:                                   "numbering.prefix",
+		`"numbering":{"prefix":5}`:                                    "numbering.prefix",
+		`"numbering":{"prefix":{"value":"A"}}`:                        "numbering.prefix",
+		`"numbering":{"copy_scheme":"plus_200"}`:                      "numbering.copy_scheme",
+		`"notify":{"quiet_from":"24:00"}`:                             "notify.quiet_from",
+		`"notify":{"quiet_to":""}`:                                    "notify.quiet_to",
+		`"notify":{"mail_to":"hunter2"}`:                              "notify.mail_to",
+		`"notify":{"extra_urls":["a://hunter2"]}`:                     "notify.extra_urls",
+		`"notify":{"extra_urls":null}`:                                "notify.extra_urls",
+		`"notify":{"rules":[{"event":"hunter2"}]}`:                    "notify.rules",
+		`"notify":{"smtp_url":"smtps://me:hunter2@smtp.example.org"}`: "notify.smtp_url",
+		`"notify":{"ntfy_token":"hunter2"}`:                           "notify.ntfy_token",
+		`"catalog":{"backup_dir":"backup"}`:                           "catalog.backup_dir",
+		`"catalog":{"keep_mime":"yes"}`:                               "catalog.keep_mime",
+		`"writing":{"buffer_mb":1.5}`:                                 "writing.buffer_mb",
+		`"access":{"user_header":""}`:                                 "access.user_header",
+		`"access":{"proxy_only":true}`:                                "access.proxy_only", // without a proxy
+		`"access":{"trusted_proxy":"0.0.0.0/0"}`:                      "access.trusted_proxy",
+		`"catalog":{"digits":4}`:                                      "catalog.digits", // in the wrong group
+		`"digits":4`:                                                  "digits",
+		`"numbering.prefix":"A"`:                                      "numbering.prefix",
+		`"notify":null`:                                               "notify",
+		`"notify":{}`:                                                 "notify",
+		`"notify":[]`:                                                 "notify",
+		`"process":{"listen":":80"}`:                                  "process.listen",
+	} {
+		body := `{"version":2,"checks":{"every_months":1},` + change + `}`
+		details := c.wantError(400, "bad_request", "PATCH", settingsURL, body)
+		if details["field"] != field || details["problems"] != nil {
+			t.Errorf("%s: details = %v, want only the field %s", change, details, field)
+		}
+	}
+	for _, body := range []string{``, `{}`, `{"checks":{"every_months":1}}`, `{"version":null,"checks":{"every_months":1}}`,
+		`{"version":"2","checks":{"every_months":1}}`} {
+		if details := c.wantError(400, "bad_request", "PATCH", settingsURL, body); details["field"] != "version" {
+			t.Errorf("%s: details = %v, want the field version", body, details)
+		}
+	}
+	for _, body := range []string{`null`, `[]`, `{"version":2,`} {
+		c.wantError(400, "bad_request", "PATCH", settingsURL, body)
+	}
+	if details := c.wantError(409, "conflict", "PATCH", settingsURL, `{"version":1,"checks":{"every_months":1}}`); details["version"] != 2.0 {
+		t.Errorf("details = %v, want the version 2", details)
+	}
+
+	// The example in docs/api.md. null is a change too.
+	for _, value := range []string{`"https://ntfy.sh/new"`, `"https://ntfy.sh/ts-7f3a"`, `null`} {
+		rec := c.call("PATCH", settingsURL, `{"version":2,"checks":{"every_months":1},"notify":{"ntfy_url":`+value+`}}`)
+		if want := `{"error":{"code":"locked_by_env","message":"notify.ntfy_url is set by TAPESHELF_NTFY_URL and cannot be changed here.",` +
+			`"details":{"env_var":"TAPESHELF_NTFY_URL","field":"notify.ntfy_url"},`; rec.Code != 409 || !strings.HasPrefix(rec.Body.String(), want) {
+			t.Errorf("got %d %s, want 409 %s…", rec.Code, rec.Body, want)
+		}
+	}
+
+	// All wrong settings are named. The lock decides the code.
+	details := c.wantError(409, "locked_by_env", "PATCH", settingsURL,
+		`{"version":2,"checks":{"every_months":0},"numbering":{"digits":4,"prefix":"A"},"notify":{"sms":"hunter2"}}`)
+	got, _ := json.Marshal(details)
+	if want := `{"env_var":"TAPESHELF_TAPE_DIGITS","field":"numbering.digits","problems":[` +
+		`{"field":"checks.every_months","message":"checks.every_months must be a whole number from 1 to 120."},` +
+		`{"field":"notify.sms","message":"notify.sms is not a setting."},` +
+		`{"env_var":"TAPESHELF_TAPE_DIGITS","field":"numbering.digits","message":"numbering.digits is set by TAPESHELF_TAPE_DIGITS and cannot be changed here."}]}`; string(got) != want {
+		t.Errorf("details = %s\nwant %s", got, want)
+	}
+
+	for _, scope := range []access.Scope{access.Read, access.Queue, access.Manage} {
+		c.caller = withScope(scope)
+		c.wantError(403, "forbidden_scope", "PATCH", settingsURL, `{"version":2,"access":{"proxy_only":false}}`)
+	}
+	if after := c.call("GET", settingsURL, "").Body.String(); after != before {
+		t.Errorf("a refused request has changed the settings:\n%s\nwant\n%s", after, before)
+	}
+	if strings.Contains(c.log.String(), "hunter2") {
+		t.Errorf("the log has a refused value: %s", c.log)
+	}
+}
+
+// No answer has a secret, wherever it comes from.
+func TestSettingsContainNoSecret(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(file, []byte("gotify://host/hunter2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Without the two credentials, the answer is the same.
+	var answers []string
+	for _, environ := range [][]string{nil, {"TAPESHELF_NTFY_TOKEN_FILE=" + file, "TAPESHELF_SMTP_PASSWORD_FILE=" + file}} {
+		c := newSettingsClient(t, storetest.New(t), append(environ, "TAPESHELF_NOTIFY_URLS_FILE="+file)...)
+		answers = append(answers, c.call("GET", settingsURL, "").Body.String(),
+			c.call("PATCH", settingsURL, `{"version":1}`).Body.String())
+		for _, value := range []string{`{"smtp_url":"smtp://me:hunter2@host"}`, `{"ntfy_url":"https://hunter2@ntfy.sh/a"}`, `{"mail_to":"hunter2"}`} {
+			if body := c.call("PATCH", settingsURL, `{"version":1,"notify":`+value+`}`).Body.String(); strings.Contains(body, "hunter2") {
+				t.Errorf("%s: the answer repeats the value: %s", value, body)
+			}
+		}
+	}
+	if len(slices.Compact(answers)) != 1 {
+		t.Errorf("the answers say which credentials are set: %q", answers)
+	}
+	if strings.Contains(answers[0], "hunter2") || strings.Contains(answers[0], file) || !strings.Contains(answers[0], `["gotify://…"]`) {
+		t.Errorf("the settings are %s, want only the service", answers[0])
+	}
+}

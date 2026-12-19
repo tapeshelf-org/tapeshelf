@@ -34,7 +34,7 @@ func NewGate(settings func(context.Context) (config.Settings, error), token func
 
 // Middleware puts the caller into the context of every request that reaches next.
 // It removes the credentials, so that nothing after it can read, believe or log
-// them.
+// them. Only Recheck looks at the original request again.
 func (g *Gate) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Another website must not show tapeshelf in a frame, invisible under
@@ -46,7 +46,7 @@ func (g *Gate) Middleware(next http.Handler) http.Handler {
 		if err == nil {
 			caller, err = g.identify(r, s.Access)
 		}
-		r = r.WithContext(context.WithValue(r.Context(), contextKey{}, result{caller, err}))
+		r = r.WithContext(context.WithValue(r.Context(), contextKey{}, result{caller, err, g, r}))
 		r.Header = withoutCredentials(r.Header, s.Access.UserHeader.Value)
 		next.ServeHTTP(w, r)
 	})

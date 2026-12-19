@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -20,13 +19,8 @@ func Explain(err error) *fault.Error {
 	}
 	// The errors of packages that do not use fault, because they are useful
 	// without a user.
-	if locked, ok := errors.AsType[*config.LockedError](err); ok {
-		f := fault.New(fault.LockedByEnv, "%s", locked.Error())
-		f.Details = map[string]any{"field": locked.Field, "env_var": locked.EnvVar}
+	if f := explainSettings(err); f != nil {
 		return f
-	}
-	if invalid, ok := errors.AsType[*config.InvalidError](err); ok {
-		return fault.Invalid(invalid.Field, invalid.Reason)
 	}
 	for _, t := range tapeErrors {
 		if errors.Is(err, t.err) {

@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
@@ -29,6 +30,7 @@ type App struct {
 	tokens   *token.Tokens
 	storage  *storageUse // nil without UseStorage
 	notifier *notify.Notifier
+	settings *settings.Service
 }
 
 // New returns the application on top of st. The caller starts and stops the
@@ -39,6 +41,10 @@ func New(log *slog.Logger, st *store.Store, registry *drives.Registry, jobs *job
 
 // UseNotifier sets what TestNotification uses. Call it before anything else.
 func (a *App) UseNotifier(n *notify.Notifier) { a.notifier = n }
+
+// UseSettings sets what Settings and ChangeSettings use. Call it before anything
+// else.
+func (a *App) UseSettings(s *settings.Service) { a.settings = s }
 
 // Versions are the versions of the installed programs.
 type Versions struct {

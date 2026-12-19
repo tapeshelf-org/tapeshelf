@@ -7,9 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -37,6 +40,13 @@ func get(t *testing.T, s *Service) config.Settings {
 	return settings
 }
 
+// update changes the settings as they are now.
+func update(t *testing.T, s *Service, changes Changes) error {
+	t.Helper()
+	_, err := s.Update(t.Context(), get(t, s).Version, changes, nil)
+	return err
+}
+
 func rows(t *testing.T, st *store.Store) map[string]string {
 	t.Helper()
 	list, err := st.Read().ListSettings(t.Context())
@@ -53,7 +63,7 @@ func rows(t *testing.T, st *store.Store) map[string]string {
 func TestUpdateStoresValuesAndResetsThem(t *testing.T) {
 	st := storetest.New(t)
 	s := open(t, st)
-	err := s.Update(t.Context(), Changes{
+	err := update(t, s, Changes{
 		"numbering.prefix":    "K",
 		"numbering.digits":    4,
 		"catalog.keep_xattrs": json.RawMessage(`true`),
@@ -79,7 +89,7 @@ func TestUpdateStoresValuesAndResetsThem(t *testing.T) {
 		t.Errorf("BackupKeep = %+v, want the default", got.Catalog.BackupKeep)
 	}
 
-	err = s.Update(t.Context(), Changes{"numbering.prefix": nil, "numbering.digits": json.RawMessage("null")})
+	err = update(t, s, Changes{"numbering.prefix": nil, "numbering.digits": json.RawMessage("null")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,14 +104,14 @@ func TestUpdateStoresValuesAndResetsThem(t *testing.T) {
 
 func TestUpdateOfALockedSettingChangesNothing(t *testing.T) {
 	st := storetest.New(t)
-	if err := open(t, st).Update(t.Context(), Changes{"notify.ntfy_url": "https://ntfy.sh/old"}); err != nil {
+	if err := update(t, open(t, st), Changes{"notify.ntfy_url": "https://ntfy.sh/old"}); err != nil {
 		t.Fatal(err)
 	}
 	before := rows(t, st)
 
 	s := open(t, st, "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a")
 	for _, value := range []any{"https://ntfy.sh/new", nil} {
-		err := s.Update(t.Context(), Changes{"notify.ntfy_url": value, "numbering.digits": 4})
+		err := update(t, s, Changes{"notify.ntfy_url": value, "numbering.digits": 4})
 		var locked *config.LockedError
 		if !errors.As(err, &locked) || *locked != (config.LockedError{Field: "notify.ntfy_url", EnvVar: "TAPESHELF_NTFY_URL"}) {
 			t.Errorf("Update = %v, want a LockedError", err)
@@ -126,7 +136,7 @@ func TestUpdateOfALockedSettingChangesNothing(t *testing.T) {
 
 func TestUpdateReportsEveryProblemAndStoresNothing(t *testing.T) {
 	st := storetest.New(t)
-	err := open(t, st).Update(t.Context(), Changes{
+	err := update(t, open(t, st), Changes{
 		"numbering.prefix":  "K",
 		"numbering.digits":  99,
 		"numbering.unknown": 1,
@@ -150,26 +160,26 @@ func TestUpdateReportsEveryProblemAndStoresNothing(t *testing.T) {
 func TestUpdateRefusesValuesThatDoNotGoTogether(t *testing.T) {
 	st := storetest.New(t)
 	s := open(t, st)
-	update := func(changes Changes) bool {
-		err := s.Update(t.Context(), changes)
+	accepts := func(changes Changes) bool {
+		err := update(t, s, changes)
 		if _, ok := errors.AsType[*config.InvalidError](err); err != nil && !ok {
 			t.Errorf("Update(%v) = %v, want an InvalidError", changes, err)
 		}
 		return err == nil
 	}
-	if update(Changes{"access.proxy_only": true, "numbering.digits": 4}) {
+	if accepts(Changes{"access.proxy_only": true, "numbering.digits": 4}) {
 		t.Error("proxy_only can be true without a proxy")
 	}
 	if got := rows(t, st); len(got) != 0 {
 		t.Errorf("the refused change is in the database: %v", got)
 	}
-	if !update(Changes{"access.proxy_only": true, "access.trusted_proxy": "172.20.0.5"}) {
+	if !accepts(Changes{"access.proxy_only": true, "access.trusted_proxy": "172.20.0.5"}) {
 		t.Error("proxy_only cannot be true with a proxy")
 	}
-	if update(Changes{"access.trusted_proxy": nil}) {
+	if accepts(Changes{"access.trusted_proxy": nil}) {
 		t.Error("the proxy can be removed while proxy_only is true")
 	}
-	if !update(Changes{"access.trusted_proxy": nil, "access.proxy_only": nil}) {
+	if !accepts(Changes{"access.trusted_proxy": nil, "access.proxy_only": nil}) {
 		t.Error("both cannot be reset")
 	}
 }
@@ -189,7 +199,7 @@ func TestSecretsCannotBeStoredOrReturned(t *testing.T) {
 		"notify.smtp_password": "hunter2",
 		"notify.mail_to":       s.cfg.Secrets.SMTPPassword,
 	} {
-		err := s.Update(t.Context(), Changes{name: value})
+		err := update(t, s, Changes{name: value})
 		var invalid *config.InvalidError
 		if !errors.As(err, &invalid) || strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("Update(%s) = %v, want an InvalidError without the value", name, err)
@@ -227,5 +237,82 @@ func TestInvalidStoredValue(t *testing.T) {
 	// The error says that the variable helps.
 	if got := get(t, open(t, st, "TAPESHELF_TAPE_DIGITS=4")).Numbering.Digits.Value; got != 4 {
 		t.Errorf("Digits = %d, want 4", got)
+	}
+}
+
+func TestVersion(t *testing.T) {
+	st := storetest.New(t)
+	s := open(t, st)
+	if got := get(t, s).Version; got != 1 {
+		t.Errorf("the version of a new catalog is %d, want 1", got)
+	}
+	after, err := s.Update(t.Context(), 1, Changes{"numbering.digits": 4}, nil)
+	if err != nil || after.Version != 2 || after.Numbering.Digits.Value != 4 {
+		t.Errorf("Update = %+v, %v, want the new settings with the version 2", after, err)
+	}
+	before := rows(t, st)
+	for _, changes := range []Changes{{"numbering.digits": 3}, {}} {
+		for _, stale := range []int64{0, 1, 3} {
+			if _, err := s.Update(t.Context(), stale, changes, nil); err == nil {
+				t.Errorf("Update(%v) accepts the version %d", changes, stale)
+			}
+		}
+	}
+	if same, err := s.Update(t.Context(), 2, nil, nil); err != nil || same.Version != 2 {
+		t.Errorf("without a change: the version %d, %v, want 2", same.Version, err)
+	}
+	refusal := errors.New("no")
+	_, err = s.Update(t.Context(), 2, Changes{"numbering.digits": 3}, func(after config.Settings) error {
+		if after.Numbering.Digits.Value != 3 || after.Version != 3 {
+			t.Errorf("allow gets %+v, want the settings after the change", after)
+		}
+		return refusal
+	})
+	if !errors.Is(err, refusal) {
+		t.Errorf("Update = %v, want the error of allow", err)
+	}
+	if after := rows(t, st); !maps.Equal(before, after) {
+		t.Errorf("the database has %v, want %v as before", after, before)
+	}
+}
+
+// Everybody starts from the same version, so every change but one must be repeated,
+// and none gets lost.
+func TestChangesAtTheSameTime(t *testing.T) {
+	s := open(t, storetest.New(t))
+	var conflicts atomic.Int32
+	var all sync.WaitGroup
+	read := make(chan struct{})
+	names := []string{"checks.every_months", "catalog.backup_keep", "writing.buffer_mb", "writing.stage_below_mb_s"}
+	var haveRead sync.WaitGroup
+	haveRead.Add(len(names))
+	for _, name := range names {
+		all.Go(func() {
+			version := get(t, s).Version
+			haveRead.Done()
+			<-read
+			for {
+				_, err := s.Update(t.Context(), version, Changes{name: 99}, nil)
+				f, ok := errors.AsType[*fault.Error](err)
+				if !ok {
+					if err != nil {
+						t.Error(err)
+					}
+					return
+				}
+				conflicts.Add(1)
+				version = f.Details["version"].(int64)
+			}
+		})
+	}
+	haveRead.Wait()
+	close(read)
+	all.Wait()
+	got := get(t, s)
+	if got.Checks.EveryMonths.Value != 99 || got.Catalog.BackupKeep.Value != 99 || got.Writing.BufferMB.Value != 99 || got.Writing.StageBelowMBps.Value != 99 {
+		t.Errorf("a change is lost: %+v", got)
+	}
+	if conflicts.Load() < int32(len(names)-1) || got.Version != int64(len(names)+1) {
+		t.Errorf("%d conflicts and the version %d", conflicts.Load(), got.Version)
 	}
 }

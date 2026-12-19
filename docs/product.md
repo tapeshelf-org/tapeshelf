@@ -8,6 +8,7 @@ tapeshelf is a self-hosted manager for a home LTO tape archive. It runs as one D
 - Sign-in is handled by an external reverse proxy (Authelia, Authentik, oauth2-proxy) that passes `Remote-User`. tapeshelf only trusts that header from `TAPESHELF_TRUSTED_PROXY`.
 - Scripts and home automation use API tokens with scopes.
 - Without `TAPESHELF_TRUSTED_PROXY`, as on a fresh install, there is no sign-in: everybody who can reach the address can do everything. The server log warns about it at every start, and Settings › Access says so. Websites that the owner visits are still kept out. `docs/api.md`, "Access", has the table of all decisions.
+- A change of the sign-in in Settings is refused if it would lock out whoever makes it. `docs/api.md`, "Changing settings", says how to turn the sign-in on.
 - Someone who wants two separate libraries runs two instances at different addresses, each with its own tape-number prefix so their tapes never share a number.
 - The tool is generic. It never assumes what the files are (games, photos, documents); the sample data in the mockups is only sample data.
 
@@ -52,7 +53,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 
 ## Tapes
 
-- Tape numbers are assigned when a tape is first written, never reused: prefix + digits, default `T` + 3 (`T007`). Barcode/VOLSER is `T00007L5` (media ID per generation: L5, L6, L7, M8, L8).
+- Tape numbers are assigned when a tape is first written, never reused: prefix + digits, default `T` + 3 (`T007`). Barcode/VOLSER is `T00007L5` (media ID per generation: L5, L6, L7, M8, L8). Another prefix or another count of digits is only for tapes that get their number later.
 - States: open, full, check due, lost, damaged, destroyed, replaced, retired.
 - Every tape is checked (read back) once a year by default.
 - A tape can be marked lost, damaged (tapeshelf reads what it still can) or destroyed. tapeshelf then shows where every file still exists (NAS, other copy, nowhere) and can rebuild the volume onto a new tape with the same name.

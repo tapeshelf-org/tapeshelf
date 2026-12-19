@@ -127,6 +127,7 @@ func run(environ []string, logOutput io.Writer) error {
 
 		log.Info("listening", "addr", ln.Addr().String())
 		a := app.New(log, st, registry, jobs, app.Versions{Tapeshelf: buildVersion(), LTFS: installed})
+		a.UseSettings(current)
 		folders := storage.New(storage.Config{
 			Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,
 		})

@@ -233,7 +233,7 @@ A setting gets its value from the environment, else from the user interface, els
 | Call | Use |
 | --- | --- |
 | `settings.Get(ctx)` | the settings in effect, each a `config.Setting` with `Value`, `Source` and `EnvVar`. Call it when you need a value and do not keep the result, because the user can change settings. |
-| `settings.Update(ctx, settings.Changes{"numbering.digits": 4})` | stores changes from the UI or the API, all or none; `nil` returns a setting to its default. Errors: `*config.LockedError` and `*config.InvalidError`. |
+| `settings.Update(ctx, version, settings.Changes{"numbering.digits": 4}, nil)` | stores changes, all or none; `nil` as a value returns a setting to its default. `version` is the one from `Get`. Errors: `*config.LockedError`, `*config.InvalidError` and the conflict of a stale version. The UI and the API go through `app.ChangeSettings`, which also keeps the user from locking themselves out. |
 | `cfg.DataDir.Value`, `cfg.StorageDir.Value`, … | what cannot change while the process runs |
 | `cfg.Secrets.NtfyToken.Reveal()` | a secret, only where it is sent to its service |
 
@@ -244,6 +244,7 @@ A setting gets its value from the environment, else from the user interface, els
 1. Add a `config.Setting[T]` with a JSON name to its group in `internal/config/settings.go`.
 2. Declare it in `settingsFields` in `internal/config/fields.go`: name, variable, default and check in one line. Use `processFields` and a field of `Config` for something that the UI must not change, and `devFields` if only tools for developers need it.
 3. Add a line to `settingCases` and a malformed value in `internal/config/config_test.go`, and the variable to the table in `docs/product.md`. Tests fail when one of these is missing.
+4. Add it to the schemas `Settings` and `SettingsChange` in `internal/api/openapi.yaml`, with the limits of its check, to `TestGetSettings` in `internal/api`, and to the struct in `docs/api.md`. The handlers need no change. Tests fail without the schemas.
 
 Rules:
 
@@ -631,7 +632,7 @@ A handler of an action must be a method of a type, and call `app` through a fiel
 - Every route declares a scope next to its pattern, in `internal/api/routes.go` and `internal/web/routes.go`. It is checked before the handler runs. A route without a scope refuses everybody, and `TestRoutes` fails. `access.None` opens a route to everybody and needs a reason in `accepted` in `cmd/tapeshelf/routes_test.go`.
 - A GET request must never change anything, because the check for requests from other websites lets it pass.
 - `caller, err := access.From(ctx)` returns who sent the request. `caller.Name` is for people, such as in `added_by`; `caller.Key()` is unique. Work that nobody asked for has no caller.
-- A response that stays open, such as an event stream, is checked only when it starts. It must call `app.StillAllowed(ctx)` with every heartbeat and end when that returns an error. `internal/eventstream` does that. What a stream sends may need other scopes than the stream itself: `/events` checks the scope of each fragment.
+- A response that stays open, such as an event stream, is checked only when it starts. It must call `app.StillAllowed(ctx)` with every heartbeat and end when that returns an error, because a token can be revoked and the settings for the sign-in can change. `internal/eventstream` does that. What a stream sends may need other scopes than the stream itself: `/events` checks the scope of each fragment.
 - `newClient(t, …)` sends requests as the owner; set `c.caller` for another one. Other tests wrap a handler with `accesstest.As(accesstest.Owner, h)`.
 
 ## User interface

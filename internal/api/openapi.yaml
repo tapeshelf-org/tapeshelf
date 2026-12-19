@@ -436,6 +436,46 @@ paths:
               schema: { type: array, items: { $ref: "#/components/schemas/TreeNode" } }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/settings:
+    get:
+      operationId: getSettings
+      security: [{ token: [read] }]
+      summary: All settings, each with its source.
+      responses:
+        "200":
+          description: The settings in effect.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: changeSettings
+      security: [{ token: [admin] }]
+      summary: Changes some settings, either all that are in the request or none.
+      description: |
+        Send the settings to change in their groups, with the plain values, and the
+        `version` that you read. What is not there stays as it is. `null` returns a
+        setting to its default.
+
+        A setting whose source is `env` is refused with `locked_by_env`. If several
+        settings are refused, `details.problems` has all of them.
+
+        A change of `access` is refused with `bad_request` if the same request would not
+        be let in after it, so nobody can lock themselves out. A request with a token is
+        always let in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SettingsChange" }
+      responses:
+        "200":
+          description: All settings after the change, with the new version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/settings/notifications/test:
     post:
       operationId: testNotification
@@ -675,8 +715,11 @@ components:
               type: object
               description: |
                 Depends on the code. `field` names the field or parameter that is
-                wrong, `version` is the current version after a conflict, and
-                `scope` is the one that the token lacks.
+                wrong, `version` is the current version after a conflict,
+                `scope` is the one that the token lacks, and `env_var` is the
+                variable that locks a setting. `problems` is there only if several
+                settings are wrong, and has `field`, `message` and, for a locked
+                one, `env_var` of each.
               additionalProperties: true
             request_id:
               type: string
@@ -698,6 +741,169 @@ components:
           type: [string, "null"]
           format: date-time
           description: Up to a minute old. null before the first use.
+
+    Settings:
+      type: object
+      required: [version, access, notify, numbering, catalog, checks, writing]
+      properties:
+        version: { type: integer, description: "Starts at 1 and changes with every PATCH that changes something." }
+        access:
+          type: object
+          required: [trusted_proxy, user_header, proxy_only]
+          properties:
+            trusted_proxy: { $ref: "#/components/schemas/TextSetting" }
+            user_header: { $ref: "#/components/schemas/TextSetting" }
+            proxy_only: { $ref: "#/components/schemas/ToggleSetting" }
+        notify:
+          type: object
+          required: [ntfy_url, smtp_url, mail_to, extra_urls, quiet_from, quiet_to, rules, weekly_summary]
+          properties:
+            ntfy_url: { $ref: "#/components/schemas/TextSetting" }
+            smtp_url: { $ref: "#/components/schemas/TextSetting" }
+            mail_to: { $ref: "#/components/schemas/TextSetting" }
+            extra_urls:
+              type: object
+              description: Only a variable can set it, because the URLs contain tokens.
+              required: [value, source, env_var]
+              properties:
+                value:
+                  type: array
+                  items: { type: string }
+                  description: Only the service of each URL.
+                  examples: [["gotify://…"]]
+                source: { $ref: "#/components/schemas/SettingSource" }
+                env_var: { type: string }
+            quiet_from: { $ref: "#/components/schemas/TextSetting" }
+            quiet_to: { $ref: "#/components/schemas/TextSetting" }
+            rules:
+              type: array
+              description: One rule for each event. It has no variable, so it has no source.
+              items:
+                type: object
+                required: [event, phone, email, min_job_seconds]
+                properties:
+                  event: { $ref: "#/components/schemas/NotifyEvent" }
+                  phone: { type: boolean }
+                  email: { type: boolean }
+                  min_job_seconds: { type: integer, description: "For `job_finished`: shorter jobs are not reported." }
+            weekly_summary: { $ref: "#/components/schemas/ToggleSetting" }
+        numbering:
+          type: object
+          required: [prefix, digits, copy_scheme]
+          properties:
+            prefix: { $ref: "#/components/schemas/TextSetting" }
+            digits: { $ref: "#/components/schemas/NumberSetting" }
+            copy_scheme: { $ref: "#/components/schemas/TextSetting" }
+        catalog:
+          type: object
+          required: [backup_dir, backup_keep, keep_owner, keep_mime, keep_xattrs]
+          properties:
+            backup_dir: { $ref: "#/components/schemas/TextSetting" }
+            backup_keep: { $ref: "#/components/schemas/NumberSetting" }
+            keep_owner: { $ref: "#/components/schemas/ToggleSetting" }
+            keep_mime: { $ref: "#/components/schemas/ToggleSetting" }
+            keep_xattrs: { $ref: "#/components/schemas/ToggleSetting" }
+        checks:
+          type: object
+          required: [every_months]
+          properties:
+            every_months: { $ref: "#/components/schemas/NumberSetting" }
+        writing:
+          type: object
+          required: [buffer_mb, stage_below_mb_s]
+          properties:
+            buffer_mb: { $ref: "#/components/schemas/NumberSetting" }
+            stage_below_mb_s: { $ref: "#/components/schemas/NumberSetting" }
+    SettingSource:
+      type: string
+      enum: [env, ui, default]
+      description: "`env` means that the variable in `env_var` sets the value, so it cannot be changed here."
+    TextSetting:
+      type: object
+      required: [value, source, env_var]
+      properties:
+        value: { type: string }
+        source: { $ref: "#/components/schemas/SettingSource" }
+        env_var: { type: string, description: The variable that sets the value or could set it. }
+    NumberSetting:
+      type: object
+      required: [value, source, env_var]
+      properties:
+        value: { type: integer }
+        source: { $ref: "#/components/schemas/SettingSource" }
+        env_var: { type: string }
+    ToggleSetting:
+      type: object
+      required: [value, source, env_var]
+      properties:
+        value: { type: boolean }
+        source: { $ref: "#/components/schemas/SettingSource" }
+        env_var: { type: string }
+    NotifyEvent:
+      type: string
+      enum: [tape_needed, problem, job_finished, check_or_copy_due, weekly_summary]
+    # A group that is there has at least one setting.
+    SettingsChange:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, description: The version of the settings that you read. }
+        access:
+          type: object
+          minProperties: 1
+          properties:
+            trusted_proxy: { type: [string, "null"], description: "The address or network of the reverse proxy. Empty means that there is none.", examples: [172.20.0.5] }
+            user_header: { type: [string, "null"] }
+            proxy_only: { type: [boolean, "null"], description: "true needs a trusted proxy." }
+        notify:
+          type: object
+          minProperties: 1
+          properties:
+            ntfy_url: { type: [string, "null"], description: "Without a user, a password or parameters. Empty means that ntfy is not used.", examples: [https://ntfy.sh/ts-7f3a] }
+            smtp_url: { type: [string, "null"], description: "Without a password. Empty means that email is not used.", examples: ["smtps://me@smtp.example.org:465"] }
+            mail_to: { type: [string, "null"], examples: [you@example.org] }
+            quiet_from: { type: [string, "null"], examples: ["23:00"] }
+            quiet_to: { type: [string, "null"], examples: ["07:00"] }
+            rules:
+              type: [array, "null"]
+              description: Replaces all rules. An event that is missing returns to its default rule.
+              items:
+                type: object
+                required: [event]
+                properties:
+                  event: { $ref: "#/components/schemas/NotifyEvent" }
+                  phone: { type: boolean, default: false }
+                  email: { type: boolean, default: false }
+                  min_job_seconds: { type: integer, minimum: 0, default: 0 }
+            weekly_summary: { type: [boolean, "null"] }
+        numbering:
+          type: object
+          minProperties: 1
+          description: Only for tapes that get their number later.
+          properties:
+            prefix: { type: [string, "null"], pattern: "^[A-Z]{1,2}$" }
+            digits: { type: [integer, "null"], minimum: 3, maximum: 4 }
+            copy_scheme: { type: [string, "null"], enum: [plus_100, next_free, null] }
+        catalog:
+          type: object
+          minProperties: 1
+          properties:
+            backup_dir: { type: [string, "null"], description: An absolute path. }
+            backup_keep: { type: [integer, "null"], minimum: 1, maximum: 365 }
+            keep_owner: { type: [boolean, "null"] }
+            keep_mime: { type: [boolean, "null"] }
+            keep_xattrs: { type: [boolean, "null"] }
+        checks:
+          type: object
+          minProperties: 1
+          properties:
+            every_months: { type: [integer, "null"], minimum: 1, maximum: 120 }
+        writing:
+          type: object
+          minProperties: 1
+          properties:
+            buffer_mb: { type: [integer, "null"], minimum: 64, maximum: 64000 }
+            stage_below_mb_s: { type: [integer, "null"], minimum: 0, maximum: 1000, description: 0 means never. }
 
     Mount:
       type: object

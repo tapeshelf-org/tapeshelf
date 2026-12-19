@@ -105,6 +105,11 @@ func flatten(t *testing.T, s Settings) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if version := `{"version":0,`; !strings.HasPrefix(string(content), version) {
+		t.Fatalf("the settings are %s, want the version first", content)
+	} else {
+		content = []byte("{" + string(content[len(version):]))
+	}
 	var groups map[string]map[string]json.RawMessage
 	if err := json.Unmarshal(content, &groups); err != nil {
 		t.Fatal(err)

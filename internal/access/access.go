@@ -14,8 +14,10 @@ package access
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 )
 
@@ -81,6 +83,10 @@ type contextKey struct{}
 type result struct {
 	caller Caller
 	err    error
+	// The gate that has decided, and the request as it arrived. Both are nil without
+	// a gate, as in tests.
+	gate    *Gate
+	request *http.Request
 }
 
 // With returns a context for requests of caller.
@@ -103,6 +109,32 @@ func From(ctx context.Context) (Caller, error) {
 		return Caller{}, fault.New(fault.Unauthorized, "Nobody has checked who sent this request.")
 	}
 	return r.caller, r.err
+}
+
+// Recheck judges the request of ctx once more, with the settings as they are now.
+// It is for a response that stays open. It does not look at a token again, because
+// tokens do not depend on settings.
+func Recheck(ctx context.Context) error {
+	r, _ := ctx.Value(contextKey{}).(result)
+	if r.gate == nil {
+		return r.err
+	}
+	s, err := r.gate.settings(ctx)
+	if err != nil {
+		return err
+	}
+	return RecheckWith(ctx, s.Access)
+}
+
+// RecheckWith is Recheck with settings that are not in effect yet. It says whether
+// a change would lock out whoever makes it.
+func RecheckWith(ctx context.Context, settings config.AccessSettings) error {
+	r, _ := ctx.Value(contextKey{}).(result)
+	if r.gate == nil || r.err != nil || r.caller.Via == ViaToken {
+		return r.err
+	}
+	_, err := r.gate.identify(r.request, settings)
+	return err
 }
 
 // Check returns an error when the caller of ctx may not use a route with the given
