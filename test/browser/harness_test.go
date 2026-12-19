@@ -59,7 +59,7 @@ func TestProblemsAreNoticed(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			tab, err := shared.OpenTab(800, 600)
+			tab, err := browser().OpenTab(800, 600)
 			if err != nil {
 				t.Fatal(err)
 			}

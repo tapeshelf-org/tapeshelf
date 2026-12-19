@@ -15,6 +15,7 @@ package fixture
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
@@ -51,10 +52,19 @@ var households = map[Scenario]func() *household{
 type App struct {
 	scenario Scenario
 	home     *household
+	// changed returns all changes in the order of the list. They are made up only once,
+	// because that takes most of the time of the page What changed.
+	changed func() ([]changedRun, error)
 }
 
 // Open returns the application in a scenario.
-func Open(s Scenario) *App { return &App{s, households[s]()} }
+func Open(s Scenario) *App { return with(s, households[s]()) }
+
+func with(s Scenario, h *household) *App {
+	a := &App{scenario: s, home: h}
+	a.changed = sync.OnceValues(a.allChanges)
+	return a
+}
 
 // Refused is the answer to every action.
 func Refused() error {

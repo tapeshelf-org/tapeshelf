@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/a-h/templ"
@@ -50,9 +52,25 @@ func TestJobs(t *testing.T) {
 	golden.Check(t, "jobs", templ.Raw(dropStream.ReplaceAllString(body, "")))
 }
 
+// localAttributes returns the name and the value of every attribute with an address on this
+// server. It finds what the regular expression ` ([\w:-]+)="(/[^"]*)"` would find, which is
+// so slow under the race detector that it took most of the time of the next test.
+func localAttributes(body string) (all [][2]string) {
+	for {
+		before, rest, found := strings.Cut(body, `="/`)
+		value, after, closed := strings.Cut(rest, `"`)
+		if !found || !closed {
+			return all
+		}
+		if space := strings.LastIndexByte(before, ' '); space >= 0 && attributeName.MatchString(before[space+1:]) {
+			all = append(all, [2]string{before[space+1:], "/" + value})
+		}
+		body = after
+	}
+}
+
 var (
-	// local is any attribute with an address on this server.
-	local = regexp.MustCompile(` ([\w:-]+)="(/[^"]*)"`)
+	attributeName = regexp.MustCompile(`^[\w:-]+$`)
 	// plain is a form that works without a script.
 	plain  = regexp.MustCompile(`method="post" action="([^"]+)"`)
 	button = regexp.MustCompile(`hx-action="([^"]+)" hx-method="(\w+)" hx-target="#([\w-]+)"`)
@@ -72,105 +90,165 @@ const mostAlike = 4
 // TestEveryLinkStaysInItsScenario opens every page that has a fixed address, and
 // everything to which the pages lead. It also presses every button.
 func TestEveryLinkStaysInItsScenario(t *testing.T) {
-	h := server()
+	// The scenarios ask each other for the same pages.
+	answers := &answers{h: server(), known: map[string]func() *httptest.ResponseRecorder{}}
 	for _, s := range fixture.Scenarios {
-		seen, alike := map[string]bool{}, map[string]int{}
-		var pages []string
-		visit := func(url string) {
-			if seen[url] {
+		t.Run(string(s), func(t *testing.T) {
+			t.Parallel()
+			walk(t, answers, s)
+		})
+	}
+}
+
+// answers keeps every answer, because thousands of links and buttons lead to the same one,
+// and the server remembers nothing that could change it.
+type answers struct {
+	h     http.Handler
+	mu    sync.Mutex
+	known map[string]func() *httptest.ResponseRecorder
+}
+
+func (a *answers) to(method, url string, headers ...string) *httptest.ResponseRecorder {
+	request := strings.Join(append([]string{method, url}, headers...), "\n")
+	a.mu.Lock()
+	answer := a.known[request]
+	if answer == nil {
+		answer = sync.OnceValue(func() *httptest.ResponseRecorder { return ask(a.h, method, url, headers...) })
+		a.known[request] = answer
+	}
+	a.mu.Unlock()
+	return answer()
+}
+
+// walk opens the pages of one scenario in rounds: first those with a fixed address, then
+// those to which they lead, and so on. The pages of a round are opened at the same time,
+// and what they lead to is looked at in their order, so every run visits the same pages.
+func walk(t *testing.T, answers *answers, s fixture.Scenario) {
+	seen, alike := map[string]bool{}, map[string]int{}
+	var pages []string
+	visit := func(url string) {
+		if seen[url] {
+			return
+		}
+		seen[url] = true
+		// A collection has thousands of folders and files with a page each, and all of
+		// these pages are alike. Some of each kind stand for the others.
+		if ofFiles.MatchString(url) {
+			kind := oneOf.ReplaceAllString(url, "=")
+			if alike[kind]++; alike[kind] > mostAlike {
 				return
 			}
-			seen[url] = true
-			// A collection has thousands of folders and files with a page each, and all of
-			// these pages are alike. Some of each kind stand for the others.
-			if ofFiles.MatchString(url) {
-				kind := oneOf.ReplaceAllString(url, "=")
-				if alike[kind]++; alike[kind] > mostAlike {
-					return
-				}
-			}
-			pages = append(pages, url)
 		}
-		web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: fixture.Open(s)}).Walk(func(pattern string, _ access.Scope, _ ...any) {
-			if path, isPage := strings.CutPrefix(pattern, "GET "); isPage && !strings.Contains(path, "{") {
-				visit(URL(s, path))
-			}
-		})
-		visit(URL(s, routes.Overview()))
-		visit(URL(s, routes.DevUI()))
-		buttons := 0
-		for len(pages) > 0 {
-			url := pages[0]
-			pages = pages[1:]
-			if strings.HasPrefix(url, URL(s, routes.Events())) || strings.HasPrefix(url, URL(s, "/events")) {
-				continue // it never ends
-			}
-			rec := ask(h, "GET", url)
-			if rec.Code != http.StatusOK {
-				t.Errorf("%s: status %d", url, rec.Code)
-			}
-			if !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
-				continue
-			}
-			body := rec.Body.String()
-			if strings.Contains(body, "<html") && strings.Count(body, copy.DemoData) != 1 {
-				t.Errorf("%s does not say that this is demo data", url)
-			}
-			plainForms := map[string]bool{}
-			for _, m := range plain.FindAllStringSubmatch(body, -1) {
-				plainForms[m[1]] = true
-			}
-			for _, m := range local.FindAllStringSubmatch(body, -1) {
-				address := html.UnescapeString(m[2])
-				switch {
-				case m[1] == "value": // a folder on the NAS, in a form
-				case m[1] == "action" && plainForms[m[2]]:
-					rec := ask(h, "POST", address)
-					refused := rec.Code == http.StatusConflict && strings.Contains(rec.Body.String(), fixture.Refused().Error())
-					file := strings.HasPrefix(rec.Header().Get("Content-Disposition"), "attachment")
-					if !strings.HasPrefix(address, URL(s, "/")) || !refused && !file {
-						t.Errorf("%s: the form to %s answers %d, want a file or that nothing happens", url, address, rec.Code)
-					}
-				case m[1] == "hx-action" || m[1] == "hx-post" || m[1] == "hx-put" || m[1] == "hx-patch" || m[1] == "hx-delete":
-					if !strings.HasPrefix(address, URL(s, "/")) {
-						t.Errorf("%s: the action %s leads out of the scenario", url, address)
-					}
-				case strings.Contains(url, "cursor=") && strings.Contains(address, "cursor="):
-					// The second page of a list stands for all that follow.
-				case strings.HasPrefix(address, URL(s, "/")):
-					visit(address)
-				case !strings.HasPrefix(address, root):
-					t.Errorf("%s: %s=%q leads out of demo mode. Add the attribute to link in rewrite.go", url, m[1], address)
-				default:
-					if got := ask(h, "GET", address).Code; got != http.StatusOK {
-						t.Errorf("%s: the link %s to another scenario answers %d", url, address, got)
-					}
-				}
-			}
-			if strings.HasPrefix(url, URL(s, "/dev/")) {
-				continue // the catalogue shows buttons that really do something, to itself
-			}
-			for _, m := range button.FindAllStringSubmatch(body, -1) {
-				if m[2] == "get" {
-					continue
-				}
-				buttons++
-				if strings.Contains(m[1], routes.CollectionPreview()) || strings.HasSuffix(m[1], "/items") { // it only computes something
-					if rec := ask(h, "POST", m[1], "HX-Request", "true"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="`+m[3]+`"`) {
-						t.Errorf("%s: %s answers %d %s, want %s", url, m[1], rec.Code, rec.Body, m[3])
-					}
-					continue
-				}
-				rec := ask(h, strings.ToUpper(m[2]), html.UnescapeString(m[1]), "HX-Request", "true", "HX-Target", "section#"+m[3])
-				if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), fixture.Refused().Error()) || !strings.Contains(rec.Body.String(), `hx-target="#`+m[3]) {
-					t.Errorf("%s: %s %s answers %d %s, want that nothing happens, next to %s", url, m[2], m[1], rec.Code, rec.Body, m[3])
-				}
-			}
+		pages = append(pages, url)
+	}
+	web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: fixture.Open(s)}).Walk(func(pattern string, _ access.Scope, _ ...any) {
+		if path, isPage := strings.CutPrefix(pattern, "GET "); isPage && !strings.Contains(path, "{") {
+			visit(URL(s, path))
 		}
-		if buttons == 0 {
-			t.Errorf("%s has no button", s)
+	})
+	visit(URL(s, routes.Overview()))
+	visit(URL(s, routes.DevUI()))
+	buttons := 0
+	for len(pages) > 0 {
+		round := pages
+		pages = nil
+		found := make([]content, len(round))
+		turn := make(chan struct{}, runtime.GOMAXPROCS(0))
+		var all sync.WaitGroup
+		for i, url := range round {
+			turn <- struct{}{}
+			all.Go(func() {
+				defer func() { <-turn }()
+				found[i] = check(t, answers, s, url)
+			})
+		}
+		all.Wait()
+		for _, c := range found {
+			buttons += c.buttons
+			for _, address := range c.links {
+				visit(address)
+			}
 		}
 	}
+	if buttons == 0 {
+		t.Errorf("%s has no button", s)
+	}
+}
+
+// content is what the walk needs to know about a page.
+type content struct {
+	links   []string // to the same scenario
+	buttons int
+}
+
+// check opens a page, asks for what it leads to outside the scenario, and presses its
+// buttons.
+func check(t *testing.T, answers *answers, s fixture.Scenario, url string) (found content) {
+	if strings.HasPrefix(url, URL(s, routes.Events())) || strings.HasPrefix(url, URL(s, "/events")) {
+		return found // it never ends
+	}
+	rec := answers.to("GET", url)
+	if rec.Code != http.StatusOK {
+		t.Errorf("%s: status %d", url, rec.Code)
+	}
+	if !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
+		return found
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, "<html") && strings.Count(body, copy.DemoData) != 1 {
+		t.Errorf("%s does not say that this is demo data", url)
+	}
+	plainForms := map[string]bool{}
+	for _, m := range plain.FindAllStringSubmatch(body, -1) {
+		plainForms[m[1]] = true
+	}
+	for _, m := range localAttributes(body) {
+		name, address := m[0], html.UnescapeString(m[1])
+		switch {
+		case name == "value": // a folder on the NAS, in a form
+		case name == "action" && plainForms[m[1]]:
+			rec := answers.to("POST", address)
+			refused := rec.Code == http.StatusConflict && strings.Contains(rec.Body.String(), fixture.Refused().Error())
+			file := strings.HasPrefix(rec.Header().Get("Content-Disposition"), "attachment")
+			if !strings.HasPrefix(address, URL(s, "/")) || !refused && !file {
+				t.Errorf("%s: the form to %s answers %d, want a file or that nothing happens", url, address, rec.Code)
+			}
+		case name == "hx-action" || name == "hx-post" || name == "hx-put" || name == "hx-patch" || name == "hx-delete":
+			if !strings.HasPrefix(address, URL(s, "/")) {
+				t.Errorf("%s: the action %s leads out of the scenario", url, address)
+			}
+		case strings.Contains(url, "cursor=") && strings.Contains(address, "cursor="):
+			// The second page of a list stands for all that follow.
+		case strings.HasPrefix(address, URL(s, "/")):
+			found.links = append(found.links, address)
+		case !strings.HasPrefix(address, root):
+			t.Errorf("%s: %s=%q leads out of demo mode. Add the attribute to withURL in rewrite.go", url, name, address)
+		default:
+			if got := answers.to("GET", address).Code; got != http.StatusOK {
+				t.Errorf("%s: the link %s to another scenario answers %d", url, address, got)
+			}
+		}
+	}
+	if strings.HasPrefix(url, URL(s, "/dev/")) {
+		return found // the catalogue shows buttons that really do something, to itself
+	}
+	for _, m := range button.FindAllStringSubmatch(body, -1) {
+		if m[2] == "get" {
+			continue
+		}
+		found.buttons++
+		if strings.Contains(m[1], routes.CollectionPreview()) || strings.HasSuffix(m[1], "/items") { // it only computes something
+			if rec := answers.to("POST", m[1], "HX-Request", "true"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="`+m[3]+`"`) {
+				t.Errorf("%s: %s answers %d %s, want %s", url, m[1], rec.Code, rec.Body, m[3])
+			}
+			continue
+		}
+		rec := answers.to(strings.ToUpper(m[2]), html.UnescapeString(m[1]), "HX-Request", "true", "HX-Target", "section#"+m[3])
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), fixture.Refused().Error()) || !strings.Contains(rec.Body.String(), `hx-target="#`+m[3]) {
+			t.Errorf("%s: %s %s answers %d %s, want that nothing happens, next to %s", url, m[2], m[1], rec.Code, rec.Body, m[3])
+		}
+	}
+	return found
 }
 
 func TestOtherAddresses(t *testing.T) {

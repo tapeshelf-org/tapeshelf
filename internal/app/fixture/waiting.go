@@ -28,7 +28,7 @@ import (
 func (a *App) TapeRequest(ctx context.Context, id int64) (app.TapeRequest, error) {
 	// A household of its own, because the time goes on in it.
 	h := households[a.scenario]()
-	later := &App{a.scenario, h}
+	later := with(a.scenario, h)
 	i := slices.IndexFunc(h.jobs, func(j job.Job) bool { return j.ID == id })
 	if i < 0 {
 		_, err := a.Job(ctx, id)

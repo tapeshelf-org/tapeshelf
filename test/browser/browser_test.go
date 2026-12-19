@@ -4,6 +4,7 @@ package browser
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/chromedp/chromedp"
@@ -34,24 +37,40 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
 )
 
-// shared is the browser of all tests. Each test has its own tab.
-var shared *chromium.Browser
+// browsers are shared by all tests, each of which has its own tabs. There are two because
+// the process that manages the tabs of a browser does nearly everything in one thread, and
+// the tests keep more than one busy. A third one would only need more memory.
+var browsers [2]*chromium.Browser
+
+var opened atomic.Uint32
+
+// browser returns one of them, in turns.
+func browser() *chromium.Browser { return browsers[opened.Add(1)%uint32(len(browsers))] }
 
 func TestMain(m *testing.M) { os.Exit(run(m)) }
 
 func run(m *testing.M) (code int) {
-	b, err := chromium.Start()
-	if err != nil {
+	var started sync.WaitGroup
+	errs := make([]error, len(browsers))
+	for i := range browsers {
+		started.Go(func() { browsers[i], errs[i] = chromium.Start() })
+	}
+	started.Wait()
+	defer func() {
+		for _, b := range browsers {
+			if b == nil {
+				continue
+			}
+			if err := b.Close(); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				code = 1
+			}
+		}
+	}()
+	if err := errors.Join(errs...); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	defer func() {
-		if err := b.Close(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			code = 1
-		}
-	}()
-	shared = b
 	return m.Run()
 }
 
@@ -155,7 +174,7 @@ func open(t *testing.T, url string) *page {
 // openSized is open in a window of another size, such as that of a phone.
 func openSized(t *testing.T, url string, width, height int) *page {
 	t.Helper()
-	tab, err := shared.OpenTab(width, height)
+	tab, err := browser().OpenTab(width, height)
 	if err != nil {
 		t.Fatal(err)
 	}

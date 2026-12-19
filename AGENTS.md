@@ -77,6 +77,8 @@ Rules:
 - A check that cannot fit moves to an extended tier and leaves a fast stand-in in the gating suite. Example: the 5-million-row catalog run is in `scale`, and the gating suite asserts that the queries use their indexes.
 - A test file uses no build tags except those of the tiers in `test/budget.yml` and the platform ones (`linux`, `darwin`, `unix`, `amd64`, `arm64`). Another tag would mean that no tier runs the file.
 - `t.Skip` is not a way around a missing tool. Fail with a message that names the tool.
+- Outside `internal/store`, open every database in a test through `storetest`, and start the test with `t.Parallel()`. `storetest` gives SQLite memory with several locks instead of one (`memory.go` has the reason); without it, parallel tests with databases wait for each other most of the time. If a package is slow although its tests are parallel, look at `go test -mutexprofile` before you make the tests smaller.
+- Ask for the same thing only once. A test that visits many pages keeps the answers, as `TestEveryLinkStaysInItsScenario` does. A regular expression over a whole page takes longer under the race detector than making the page, unless it begins with a longer fixed text.
 
 `tools/testbudget/testfiles_test.go` checks the sleep and build tag rules.
 
@@ -208,7 +210,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/setup` | what the setup and the first day have to remember: whether the setup has ended, the list of what is left to do, and whether a test message got through. `StepOf` says where it goes on, from what the user has done. `setuptest` ends it for tests |
 | `internal/slug` | makes the ids of collections and places from their names |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
-| `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
+| `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database, and SQLite memory without a lock that all of them share |
 | `internal/tape/ltfs` | the real tape drive: `Device` runs the LTFS programs, `Drive` and the mounted volume implement the contract of `internal/tape` with them and with `scsi`, `Discover` finds the drives in sysfs by their serial numbers. Its package comment says what can change a tape; `defaults.go` has every value that only a measurement can settle |
 | `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
 | `internal/web` | the routes of the user interface: `routes.go` with what all pages share, `screens_<area>.go` with the pages of each area; `server.go` with start and graceful shutdown |
@@ -1389,7 +1391,7 @@ A browser test is justified only for behaviour that does not exist without a bro
 | the status and the fragment that an action answers with | a handler test |
 | how a page looks | `make screenshots` and your eyes; no test compares pictures |
 
-Put the test into the package `test/browser`, in one file per area. One package means one browser; each test has its own tab in it, with its own cookies and storage.
+Put the test into the package `test/browser`, in one file per area. The package shares two browsers among all tests, because the main thread of one is not enough for them; each test has its own tab, with its own cookies and storage.
 
 ```go
 func TestPauseChangesTheCard(t *testing.T) {
@@ -1406,7 +1408,7 @@ func TestPauseChangesTheCard(t *testing.T) {
 - `application` has an empty catalog, no drive, and the gate of an instance without sign-in, so requests from other websites are refused as in the program. Its pages have the header `Content-Security-Policy: default-src 'self'`, so an inline script, an inline style or `eval` fails the test.
 - `p.tab.OnDialog` answers the question of `hx-confirm`; a question that no test expects is a problem. `serveRestartable` starts a server that can stop, start again and cut its connections, `hold` keeps an answer back, and `record` writes the requests down. `openJobsSite` in `jobs_test.go` has a real queue whose jobs do what the test says.
 - A console error, an uncaught exception, a request that failed and an answer with a status of 400 or more fail the test. If the test causes one on purpose, say so with a part of its text: `p.expect("/jobs/57/pause: status 409")`. It then fails if the problem does not occur. `p.allow` is for one that only some versions of the browser report.
-- Never wait for a time. Wait for what the user would see, with `waitUntil`. Every step has a limit of 20 seconds, and the message contains the text that you gave it.
+- Never wait for a time. Wait for what the user would see, with `waitUntil`. If the page itself waits for seconds, shorten that: `p.hurry` does it for the pauses after a lost connection, and `TestLazySection` for the first requests. Every step has a limit of 20 seconds, and the message contains the text that you gave it.
 - The browser reaches only `127.0.0.1`, so a page that needs the internet fails.
 - Start every test with `t.Parallel()`. All of them together must stay below 90 seconds, the limit for one package.
 - To repeat a test that failed once: `go test -race -count=50 -run TestPause ./test/browser`. Find the cause of a test that fails now and then; do not run it again until it passes.

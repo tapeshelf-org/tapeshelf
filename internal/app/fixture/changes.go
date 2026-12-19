@@ -118,8 +118,8 @@ var newFolders = map[string]struct {
 	}},
 }
 
-// changed returns all changes in the order of the list.
-func (a *App) changed() ([]changedRun, error) {
+// allChanges makes the list for App.changed. Nobody may change a run in it.
+func (a *App) allChanges() ([]changedRun, error) {
 	h := a.home
 	var all, moved, deleted []changedRun
 	for _, c := range h.collections {

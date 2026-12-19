@@ -66,6 +66,10 @@ func Start() (*Browser, error) {
 		chromedp.Flag("force-device-scale-factor", "1"),
 		chromedp.Flag("font-render-hinting", "none"),
 		chromedp.Flag("disable-lcd-text", true),
+		// Without the last one, the browser starts a process in advance for every page that
+		// somebody may open next, which is a fifth of its work in the tests. The others are
+		// those of chromedp.DefaultExecAllocatorOptions, which this replaces.
+		chromedp.Flag("disable-features", "Translate,BlinkGenPropertyTrees,SpareRendererForSitePerProcess"),
 	)
 	if runtime.GOOS == "linux" {
 		// The sandbox needs privileges that containers and some distributions do

@@ -3,7 +3,10 @@ package browser
 import (
 	"context"
 	"fmt"
+	"io"
+	"maps"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -243,7 +246,8 @@ func TestLazySection(t *testing.T) {
 	t.Parallel()
 	lazy := "GET " + routes.Fragment("dev-lazy")
 	// start opens the catalogue on a server that answers the lazy section with
-	// broken until repair is called.
+	// broken until repair is called. The page tries every half second and not every
+	// five, so that the test does not wait for ten. A golden test of ui has the five.
 	start := func(t *testing.T, broken http.HandlerFunc) (p *page, repair func(), requests *atomic.Int32) {
 		app := application(t)
 		var repaired atomic.Bool
@@ -255,6 +259,17 @@ func TestLazySection(t *testing.T) {
 					broken(w, r)
 					return
 				}
+			}
+			if r.URL.Path == routes.DevUI() {
+				page := httptest.NewRecorder()
+				app.ServeHTTP(page, r)
+				const trigger = `hx-trigger="load, every `
+				if !strings.Contains(page.Body.String(), trigger+`5s"`) {
+					t.Error("the section does not try every 5 seconds")
+				}
+				maps.Copy(w.Header(), page.Header())
+				io.WriteString(w, strings.ReplaceAll(page.Body.String(), trigger+`5s"`, trigger+`500ms"`))
+				return
 			}
 			app.ServeHTTP(w, r)
 		}))

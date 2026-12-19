@@ -30,9 +30,9 @@ Indirect modules have a row like the direct ones, because they are in the binary
 | golang.org/x/sys | v0.50.0 | BSD-3-Clause | system calls: tape drives, mounts, free space | 2026-12-19 |
 | golang.org/x/term | v0.47.0 | BSD-3-Clause | through shoutrrr | 2026-12-19 |
 | golang.org/x/text | v0.43.0 | BSD-3-Clause | `internal/label` joins letters and accents with `unicode/norm` | 2026-12-19 |
-| modernc.org/libc | v1.80.1 | BSD-3-Clause; contains musl (MIT) and others, listed in its `LICENSE-3RD-PARTY.md` | through `modernc.org/sqlite`, which needs exactly this version | 2026-12-19 |
+| modernc.org/libc | v1.80.1 | BSD-3-Clause; contains musl (MIT) and others, listed in its `LICENSE-3RD-PARTY.md` | through `modernc.org/sqlite`, which needs exactly this version. Tests also use it to give SQLite its memory | 2026-12-19 |
 | modernc.org/mathutil | v1.7.1 | BSD-3-Clause | through `modernc.org/libc` | 2026-12-19 |
-| modernc.org/memory | v1.12.1 | BSD-3-Clause, also the parts from Go and mmap-go | through `modernc.org/libc` | 2026-12-19 |
+| modernc.org/memory | v1.12.1 | BSD-3-Clause, also the parts from Go and mmap-go | through `modernc.org/libc`, and in tests for the memory of SQLite | 2026-12-19 |
 | modernc.org/sqlite | v1.64.0 | BSD-3-Clause; SQLite itself is in the public domain. `vec`, which is MIT, is not compiled | the database. `LICENSE-3RD-PARTY.md` has the texts of everything that it brings into the binary | 2026-12-19 |
 
 The binary also contains the runtime and the standard library of Go, which are BSD-3-Clause. Their version is the one of the `golang` image in `Dockerfile`, 1.26.12.

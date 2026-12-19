@@ -28,7 +28,7 @@ func TestScreenshots(t *testing.T) {
 	var pictures [2][]byte
 	out := filepath.Join(t.TempDir(), "out")
 	for i := range pictures {
-		if err := screenshots.Write(shared, server, screens, mockups, out); err != nil {
+		if err := screenshots.Write(browser(), server, screens, mockups, out); err != nil {
 			t.Fatal(err)
 		}
 		if pictures[i], err = os.ReadFile(filepath.Join(out, "01-SetupDrive.png")); err != nil {

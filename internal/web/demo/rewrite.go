@@ -1,8 +1,8 @@
 package demo
 
 import (
+	"bytes"
 	"net/http"
-	"regexp"
 	"strings"
 )
 
@@ -17,12 +17,15 @@ type rewriter struct {
 	json   bool
 }
 
-// link matches the attributes with a URL of this server. In a text, templ escapes the
-// quotation mark.
-var link = regexp.MustCompile(`( (?:href|src|action|formaction|data-months|data-photos|data-page|hx-(?:action|get|post|put|patch|delete)|hx-sse:connect)=")(/[^"]*)`)
-
-// linkInJSON matches the addresses of the pictures in the lists of photos.
-var linkInJSON = regexp.MustCompile(`("url":")(/[^"]*)`)
+// withURL has the attributes with a URL of this server.
+var withURL = func() map[string]bool {
+	names := map[string]bool{}
+	for _, name := range strings.Fields(`href src action formaction data-months data-photos data-page
+		hx-action hx-get hx-post hx-put hx-patch hx-delete hx-sse:connect`) {
+		names[name] = true
+	}
+	return names
+}()
 
 func (w *rewriter) WriteHeader(status int) {
 	w.begin()
@@ -45,21 +48,42 @@ func (w *rewriter) begin() {
 
 func (w *rewriter) Write(p []byte) (int, error) {
 	w.begin()
-	link := link
+	changed := p
 	switch {
 	case w.json:
-		link = linkInJSON
-	case !w.html:
-		return w.ResponseWriter.Write(p)
+		// The addresses of the pictures in the lists of photos.
+		changed = w.places(p, `"url":"`, func([]byte) bool { return true })
+	case w.html:
+		// In a text, templ escapes the quotation mark.
+		changed = w.places(p, `="`, func(before []byte) bool {
+			space := bytes.LastIndexByte(before, ' ')
+			return space >= 0 && withURL[string(before[space+1:])]
+		})
 	}
-	changed := link.ReplaceAllStringFunc(string(p), func(attribute string) string {
-		m := link.FindStringSubmatch(attribute)
-		return m[1] + w.place(m[2])
-	})
-	if _, err := w.ResponseWriter.Write([]byte(changed)); err != nil {
+	if _, err := w.ResponseWriter.Write(changed); err != nil {
 		return 0, err
 	}
 	return len(p), nil
+}
+
+// places returns a text with the prefix in every URL of this server that follows after
+// opening, if is agrees with what is in front of that. It does not use a regular
+// expression, which would take longer than making the page.
+func (w *rewriter) places(p []byte, opening string, is func(before []byte) bool) []byte {
+	from := []byte(opening + "/")
+	changed := make([]byte, 0, len(p)+len(p)/8)
+	for {
+		i := bytes.Index(p, from)
+		if i < 0 {
+			return append(changed, p...)
+		}
+		url := i + len(opening)
+		changed = append(changed, p[:url]...)
+		if is(p[:i]) && !bytes.HasPrefix(p[url:], []byte(root)) {
+			changed = append(changed, w.prefix...)
+		}
+		changed, p = append(changed, '/'), p[url+1:]
+	}
 }
 
 // place puts a URL into the scenario, except for the links to the others.
