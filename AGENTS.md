@@ -165,6 +165,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/selftest` | the job kind `drive_test`; its package comment says when it may erase a tape |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |
+| `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape. `catalogtest/` fills a catalog with realistic files. See "Catalog" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/tape/ltfs` | runs the LTFS programs: format, mount, sync, check, repair. Its package comment says what can change a tape |
 | `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
@@ -194,7 +195,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 
 | Path | Will contain |
 | --- | --- |
-| `internal/catalog` | files, versions, items, search, export and rebuild |
+| `internal/catalog` | also search, export and rebuild |
 | `internal/collection` | Archive, Snapshot and Photos rules, item depth |
 | `internal/scan` | walking the NAS, change detection, hashing |
 | `internal/plan` | packing items into volumes, thresholds (pure functions) |
@@ -435,6 +436,7 @@ The catalog is the SQLite file `catalog.db` in the data directory. `store.Open` 
 | `s.ReadTx(ctx, func(q *gen.Queries) error { … })` | several queries that must see the same state |
 | `s.WriteTx(ctx, func(q *gen.Queries) error { … })` | every write; commits when the function returns nil |
 
+- Inside a transaction, a query that runs more than once is prepared, so a loop of single-row queries is fast.
 - Only one write transaction runs at a time, and readers never wait for it. Do not read files, wait or call `WriteTx` inside `WriteTx`.
 - A commit survives a power cut, because it is synced to disk, and that sync takes time. Write many rows in one transaction, for example a few thousand in a scan, but not so many that other writers wait long.
 - In tests, `storetest.New(t)` returns an empty database with all migrations in a few milliseconds.
@@ -476,6 +478,37 @@ Rules:
 3. Call it from the domain package, and turn the generated rows into domain structs there.
 
 If a merge conflicts in `internal/store/gen`, take either side and run `make gen`.
+
+## Catalog
+
+The tables are in the migration `add_catalog`, which has a comment for each. `internal/catalog` is the only package that uses them.
+
+| Table | One row for |
+| --- | --- |
+| `collections`, `folders`, `scans` | a collection, a folder of the NAS that belongs to it, a run of the scanner |
+| `dirs` | a directory. Each collection has its own tree, whose root stands for the storage directory |
+| `items` | what stays together on one tape: a directory or a single file |
+| `files` | a path, with its current version |
+| `past_versions` | an earlier version that a tape has |
+| `contents` | a SHA-256 in a collection |
+| `packs`, `pack_members` | a tar file, and a content in it with its offset |
+| `tape_files` | what lies in one place on a tape: a pack, a content, or a part of one |
+| `dir_tapes` | how much of a directory is on a tape |
+| `total_changes` | always empty outside a write transaction, see below |
+
+- **Tapes hold contents, not paths.** Files and versions refer to contents. So a moved file, a duplicate in the same collection and a file that comes back are on tape without another write. Data that depends only on the bytes, such as the metadata of a photo, belongs to `contents`.
+- **A row in `files` or `dirs` keeps its path for ever.** A move is a new row, and the old one gets `moved_to`. A tape may know the old path.
+- **A copy of a tape has the same packs.** It adds one row to `tape_files` for each pack, not one for each file.
+- **Status is derived, not stored.** `catalog.Facts.TapeStatus` and `catalog.Copies` are pure functions. Only `contents.archived` is stored, because lists filter by it.
+- **`tape_files.readable` says whether a copy counts.** It is 0 until the copy was read back, and again while the tape is lost or replaced (`Catalog.SetReadable`). Nothing is deleted for a lost tape.
+- **Totals are stored and cannot drift.** Triggers write every difference to `total_changes`, and `store.WriteTx` adds it to all directories above before it commits. Never write to a total yourself.
+- **Not every file has a "last seen".** A scan without changes writes nothing for a file. Whoever is present was seen at `Source.ScannedAt` or later.
+
+Width matters: five million files make 1.5 GB at 300 bytes each. `TestBytesPerFile` prints what every table and index takes, and fails above 320 bytes. Before you add a column or an index to `files`, `contents` or `pack_members`, look for a place with fewer rows. An index needs a query that uses it.
+
+After you add or change a query in `queries/catalog.sql`, add the index that it must use to `TestCatalogQueryPlans` in `internal/store`. The test fails for a query without a line, for a scan of a large table, and for a sort. SQLite may start a join from the wrong table, because it has no statistics; `CROSS JOIN` fixes the order.
+
+`EXPLAIN` shows a plan, not a speed. `catalogtest.Fill` makes a catalog of any size to measure.
 
 ## Errors
 

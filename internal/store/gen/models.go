@@ -4,6 +4,47 @@
 
 package gen
 
+type Collection struct {
+	ID          int64
+	Slug        string
+	Name        string
+	Kind        string
+	State       string
+	LabelName   string
+	Copies      int64
+	Version     int64
+	CreatedAt   int64
+	Items       int64
+	OnTapeBytes int64
+}
+
+type Content struct {
+	ID           int64
+	CollectionID int64
+	Sha256       []byte
+	Size         int64
+	Archived     int64
+}
+
+type Dir struct {
+	ID           int64
+	ParentID     *int64
+	CollectionID int64
+	Name         string
+	Files        int64
+	Bytes        int64
+	WaitingFiles int64
+	WaitingBytes int64
+	GoneFiles    int64
+}
+
+type DirTape struct {
+	DirID  int64
+	TapeID int64
+	Files  int64
+	Bytes  int64
+}
+
 type Drive struct {
 	Serial       string
 	Vendor       string
@@ -20,6 +61,28 @@ type Drive struct {
 	AddedAt      int64
 }
 
+type File struct {
+	ID        int64
+	DirID     int64
+	Name      string
+	ItemID    *int64
+	Nas       int64
+	N         int64
+	Size      int64
+	Mtime     int64
+	ContentID *int64
+	MovedTo   *int64
+	ScanID    int64
+}
+
+type Folder struct {
+	ID                int64
+	CollectionID      int64
+	Path              string
+	IncludeSubfolders int64
+	ScanID            *int64
+}
+
 type IdempotencyKey struct {
 	Caller      string
 	Key         string
@@ -28,6 +91,18 @@ type IdempotencyKey struct {
 	Status      *int64
 	ContentType string
 	Body        []byte
+}
+
+type Item struct {
+	ID           int64
+	CollectionID int64
+	DirID        int64
+	Name         string
+	Files        int64
+	Bytes        int64
+	WaitingFiles int64
+	WaitingBytes int64
+	GoneFiles    int64
 }
 
 type Job struct {
@@ -79,6 +154,32 @@ type JobStep struct {
 	Rate       int64
 }
 
+type Pack struct {
+	ID     int64
+	ItemID int64
+}
+
+type PackMember struct {
+	PackID    int64
+	Offset    int64
+	ContentID int64
+	FileID    int64
+}
+
+type PastVersion struct {
+	FileID    int64
+	N         int64
+	Size      int64
+	Mtime     int64
+	ContentID int64
+}
+
+type Scan struct {
+	ID         int64
+	StartedAt  int64
+	FinishedAt *int64
+}
+
 type SchemaMigration struct {
 	Name      string
 	Checksum  string
@@ -90,6 +191,22 @@ type Setting struct {
 	Value string
 }
 
+type TapeFile struct {
+	ID         int64
+	TapeID     int64
+	Partition  string
+	StartBlock int64
+	Size       int64
+	PackID     *int64
+	ContentID  *int64
+	FileID     *int64
+	PartOffset int64
+	JobID      *int64
+	WrittenAt  int64
+	VerifiedAt *int64
+	Readable   int64
+}
+
 type Token struct {
 	ID         string
 	Name       string
@@ -97,4 +214,14 @@ type Token struct {
 	Hash       []byte
 	CreatedAt  int64
 	LastUsedAt *int64
+}
+
+type TotalChange struct {
+	ItemID       int64
+	DirID        int64
+	Files        int64
+	Bytes        int64
+	WaitingFiles int64
+	WaitingBytes int64
+	GoneFiles    int64
 }

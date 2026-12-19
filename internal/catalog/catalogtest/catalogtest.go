@@ -1,0 +1,231 @@
+// Package catalogtest fills a catalog with files as a household has them, for
+// tests and measurements. The same arguments always give the same files.
+package catalogtest
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"iter"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+)
+
+var (
+	titles = strings.Fields("Final Fantasy Castlevania Symphony Night Metal Gear Solid Vagrant Story Ape Escape Tomba Legend Dragon Quest Mega Man Street Fighter Alpha Silent Hill Gran Turismo Crash Spyro Chrono Cross Suikoden Wild Arms Parasite Eve Tekken Ridge Racer Wipeout Rayman Klonoa Soul Reaver")
+	parts  = strings.Fields("index utils client server config handler parser lexer model view store cache router types schema query buffer stream writer reader test main helper format layout render state event queue worker")
+	exts   = strings.Fields(".go .ts .d.ts .js .json .c .h .py .md .css .html .yaml .map .txt")
+	papers = strings.Fields("umowa najmu faktura rachunek polisa ubezpieczenie deklaracja podatkowa wyciąg bankowy gwarancja paszport zaświadczenie skan list notatka protokół")
+)
+
+// Files returns n files with their items, folder by folder: 45 % games with
+// long names, 25 % photos with a small file next to each, 22 % source code in
+// deep folders, and 8 % documents. Every content is different. The hash is nil,
+// as after the first scan; use Hash.
+func Files(n int) iter.Seq[catalog.Found] {
+	return func(yield func(catalog.Found) bool) {
+		r := rand.New(rand.NewPCG(1, 2))
+		pick := func(from []string) string { return from[r.IntN(len(from))] }
+		made, stopped := 0, false
+		add := func(item, folder, name string, size int64) {
+			if made == n || stopped {
+				return
+			}
+			made++
+			stopped = !yield(catalog.Found{
+				Path: folder + "/" + name, Item: item, Size: size,
+				ModTime: time.Unix(1_400_000_000+int64(r.IntN(380_000_000)), int64(r.IntN(1e9))),
+			})
+		}
+		until := func(percent int) bool { return made < n*percent/100 && !stopped }
+
+		for i := 0; until(45); i++ {
+			title := fmt.Sprintf("%s %s %s %d (USA)", pick(titles), pick(titles), pick(titles), i)
+			item := "games/retro/" + pick([]string{"nes", "snes", "gba", "psx", "n64"}) + "/" + title
+			for track := 1 + r.IntN(8); track > 0; track-- {
+				add(item, item, fmt.Sprintf("%s (Track %02d).bin", title, track), 1<<20+r.Int64N(700<<20))
+			}
+			add(item, item, title+".cue", 100+r.Int64N(4000))
+			for shot := r.IntN(60); shot > 0; shot-- {
+				add(item, item+"/media/screenshots", fmt.Sprintf("%s-%04d.png", strings.ToLower(pick(titles)), shot), 2000+r.Int64N(400_000))
+			}
+		}
+		for i := 0; until(70); i++ {
+			item := fmt.Sprintf("photos/%d/%02d-%s", 1990+i/12, 1+i%12, strings.ToLower(pick(titles)))
+			for photo := 50 + r.IntN(300); photo > 0; photo-- {
+				add(item, item, fmt.Sprintf("DSC_%04d.NEF", photo), 20<<20+r.Int64N(30<<20))
+				add(item, item, fmt.Sprintf("DSC_%04d.xmp", photo), 8000+r.Int64N(8000))
+			}
+		}
+		for i := 0; until(92); i++ {
+			item := fmt.Sprintf("projects/%s-%s-%d", pick(parts), pick(parts), i)
+			for module := 10 + r.IntN(80); module > 0; module-- {
+				folder := item
+				for depth := r.IntN(6); depth > 0; depth-- {
+					folder += "/" + pick(parts)
+				}
+				folder += fmt.Sprintf("/%s%d", pick(parts), module)
+				for file := 1 + r.IntN(16); file > 0; file-- {
+					add(item, folder, fmt.Sprintf("%s_%s%d%s", pick(parts), pick(parts), file, pick(exts)), 50+r.Int64N(30_000))
+				}
+			}
+		}
+		for i := 0; until(100); i++ {
+			item := fmt.Sprintf("docs/%d/%s-%d", 1990+i%30, pick(papers), i)
+			for paper := 5 + r.IntN(50); paper > 0; paper-- {
+				add(item, item, fmt.Sprintf("%s-%s-%s-%d.pdf", pick(papers), pick(papers), pick(papers), paper), 20_000+r.Int64N(3_000_000))
+			}
+		}
+	}
+}
+
+// Hash returns a hash that is different for every path.
+func Hash(path string) *catalog.SHA256 {
+	hash := catalog.SHA256(sha256.Sum256([]byte(path)))
+	return &hash
+}
+
+// Now is the time of everything that Fill records.
+var Now = time.Date(2026, 12, 18, 21, 5, 0, 0, time.UTC)
+
+// Catalog is what Fill made.
+type Catalog struct {
+	Collection int64
+	Scan       int64
+	// Tapes have every file. The last one is a copy of the others.
+	Tapes []int64
+	// Scanning and Writing are how long RecordScan and RecordWritten took, and
+	// LongestScan is the slowest batch.
+	Scanning, Writing, Verifying, LongestScan time.Duration
+}
+
+const (
+	batch    = 2000 // files in a transaction
+	packed   = 1 << 20
+	packSize = 1 << 30
+)
+
+// Fill scans n files into a new collection, writes all of them to tapes, with
+// those below 1 MB in packs, reads them back, and copies the tapes to another
+// one. Each tape has a tenth of the files, at least 5000.
+func Fill(t testing.TB, c *catalog.Catalog, n int) Catalog {
+	t.Helper()
+	ctx := t.Context()
+	must := func(err error) {
+		if err != nil {
+			t.Helper()
+			t.Fatal(err)
+		}
+	}
+	var result Catalog
+	var err error
+	result.Collection, err = c.AddCollection(ctx, catalog.Collection{Slug: "all", Name: "All", Kind: "archive", LabelName: "All", CreatedAt: Now})
+	must(err)
+	result.Scan, err = c.StartScan(ctx, Now)
+	must(err)
+	for found := range slices.Chunk(slices.Collect(Files(n)), batch) {
+		started := time.Now()
+		_, err := c.RecordScan(ctx, catalog.Batch{Scan: result.Scan, Collection: result.Collection, Found: found})
+		must(err)
+		result.LongestScan = max(result.LongestScan, time.Since(started))
+		result.Scanning += time.Since(started)
+	}
+	must(c.FinishScan(ctx, result.Scan, Now, nil))
+
+	perTape := max(n/10, 5000)
+	var onTape, copies []catalog.Written
+	var block int64
+	files, waiting := 0, 0
+	flush := func() {
+		if len(onTape) == 0 {
+			return
+		}
+		if files > perTape*len(result.Tapes) {
+			result.Tapes = append(result.Tapes, int64(len(result.Tapes)+1))
+		}
+		started := time.Now()
+		ids, err := c.RecordWritten(ctx, result.Tapes[len(result.Tapes)-1], 1, Now, onTape)
+		must(err)
+		result.Writing += time.Since(started)
+		started = time.Now()
+		must(c.Verified(ctx, ids, Now))
+		result.Verifying += time.Since(started)
+		for i, id := range ids {
+			copies = append(copies, catalog.Written{Partition: "b", Block: onTape[i].Block, CopyOf: id})
+		}
+		onTape = nil
+	}
+	items := All(t, 1000, func(page paging.Request) (paging.Page[catalog.Item], error) {
+		return c.WaitingItems(ctx, result.Collection, page)
+	})
+	for _, item := range items {
+		content := All(t, 1000, func(page paging.Request) (paging.Page[catalog.File], error) {
+			return c.ItemFiles(ctx, item.ID, page)
+		})
+		entries := Pack(item.ID, content)
+		for i := range entries {
+			entries[i].Partition, entries[i].Block = "b", block
+			block += 1 + entries[i].Size/(512<<10)
+		}
+		onTape = append(onTape, entries...)
+		files += len(content)
+		if waiting += len(content); waiting >= batch {
+			flush()
+			waiting = 0
+		}
+	}
+	flush()
+
+	last := int64(len(result.Tapes) + 1)
+	for part := range slices.Chunk(copies, batch) {
+		ids, err := c.RecordWritten(ctx, last, 2, Now, part)
+		must(err)
+		must(c.Verified(ctx, ids, Now))
+	}
+	result.Tapes = append(result.Tapes, last)
+	return result
+}
+
+// Pack returns what a job writes for an item: large files as they are, and the
+// small ones in packs, with the hashes from Hash and without places on the tape.
+func Pack(item int64, files []catalog.File) []catalog.Written {
+	var large, packs []catalog.Written
+	for _, f := range files {
+		content := catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *Hash(f.Path)}
+		if f.Size >= packed {
+			large = append(large, catalog.Written{Size: f.Size, Content: &content})
+			continue
+		}
+		if len(packs) == 0 || packs[len(packs)-1].Size > packSize {
+			packs = append(packs, catalog.Written{Pack: &catalog.WrittenPack{Item: item}})
+		}
+		last := &packs[len(packs)-1]
+		// A header of 512 bytes, then the content in whole blocks.
+		last.Pack.Members = append(last.Pack.Members, catalog.PackMember{WrittenContent: content, Offset: last.Size + 512})
+		last.Size += 512 + (f.Size+511)/512*512
+	}
+	return append(large, packs...)
+}
+
+// All returns all entries of a list that comes in pages.
+func All[T any](t testing.TB, limit int, list func(paging.Request) (paging.Page[T], error)) []T {
+	t.Helper()
+	var all []T
+	request := paging.Request{Limit: limit}
+	for {
+		page, err := list(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, page.Items...)
+		if page.Next == "" {
+			return all
+		}
+		request.Cursor = page.Next
+	}
+}

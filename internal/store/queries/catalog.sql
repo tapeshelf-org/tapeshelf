@@ -1,0 +1,207 @@
+-- name: AddCollection :one
+INSERT INTO collections (slug, name, kind, label_name, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id;
+
+-- name: GetCollectionTotals :one
+SELECT d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, c.items, c.on_tape_bytes
+FROM collections c JOIN dirs d ON d.collection_id = c.id AND d.parent_id IS NULL
+WHERE c.id = ?;
+
+-- name: AddFolder :one
+INSERT INTO folders (collection_id, path, include_subfolders) VALUES (?, ?, ?) RETURNING id;
+
+-- name: ListFolders :many
+SELECT f.*, s.started_at AS scanned_at
+FROM folders f LEFT JOIN scans s ON s.id = f.scan_id
+WHERE f.collection_id = ? ORDER BY f.id;
+
+-- name: SetFolderScan :exec
+UPDATE folders SET scan_id = ? WHERE id = ?;
+
+-- name: AddScan :one
+INSERT INTO scans (started_at) VALUES (?) RETURNING id;
+
+-- name: FinishScan :exec
+UPDATE scans SET finished_at = ? WHERE id = ?;
+
+-- name: AddRootDir :exec
+INSERT INTO dirs (collection_id, name) VALUES (?, '');
+
+-- name: GetRootDir :one
+SELECT * FROM dirs WHERE collection_id = ? AND parent_id IS NULL;
+
+-- name: GetDir :one
+SELECT * FROM dirs WHERE id = ?;
+
+-- name: FindDir :one
+SELECT * FROM dirs WHERE parent_id = ? AND name = ?;
+
+-- name: AddDir :one
+INSERT INTO dirs (parent_id, collection_id, name) VALUES (?, ?, ?) RETURNING id;
+
+-- name: ListDirs :many
+SELECT * FROM dirs WHERE parent_id = @parent AND name > @after ORDER BY name LIMIT @count;
+
+-- The next directory with something that a walk looks for; see catalog.walk.
+-- name: NextDir :one
+SELECT d.id FROM dirs d
+WHERE d.parent_id = @parent AND d.name > @after
+    AND (CAST(@present AS INTEGER) = 0 OR d.files > 0)
+    AND (CAST(@waiting AS INTEGER) = 0 OR d.waiting_files > 0)
+    AND (CAST(@tape AS INTEGER) = 0 OR EXISTS (SELECT 1 FROM dir_tapes t WHERE t.dir_id = d.id AND t.tape_id = @tape))
+ORDER BY d.name LIMIT 1;
+
+-- The names from each directory up to the root, for its path.
+-- name: ListDirNames :many
+WITH RECURSIVE up (start, depth, parent_id, name) AS (
+    SELECT d.id, 0, d.parent_id, d.name FROM dirs d WHERE d.id IN (sqlc.slice(ids))
+    UNION ALL
+    SELECT up.start, up.depth + 1, p.parent_id, p.name FROM up JOIN dirs p ON p.id = up.parent_id
+)
+SELECT CAST(start AS INTEGER) AS dir_id, CAST(depth AS INTEGER) AS depth, CAST(name AS TEXT) AS name
+FROM up WHERE parent_id IS NOT NULL;
+
+-- name: AddItem :one
+INSERT INTO items (collection_id, dir_id, name) VALUES (?, ?, ?) RETURNING id;
+
+-- name: GetItem :one
+SELECT * FROM items WHERE id = ?;
+
+-- name: FindItem :one
+SELECT * FROM items WHERE dir_id = ? AND name = ?;
+
+-- name: ListWaitingItems :many
+SELECT * FROM items WHERE collection_id = @collection AND waiting_files > 0 AND id > @after ORDER BY id LIMIT @count;
+
+-- name: FindContent :one
+SELECT * FROM contents WHERE sha256 = ? AND collection_id = ?;
+
+-- name: ListContents :many
+SELECT sqlc.embed(c), CAST(EXISTS (SELECT 1 FROM files f WHERE f.content_id = c.id AND f.nas = 0) AS INTEGER) AS on_nas
+FROM contents c WHERE c.id IN (sqlc.slice(ids));
+
+-- name: AddContent :one
+INSERT INTO contents (collection_id, sha256, size) VALUES (?, ?, ?) RETURNING id;
+
+-- A content that no tape has and no file refers to any more is only a hash.
+-- name: DeleteUnusedContent :exec
+DELETE FROM contents WHERE contents.id = ?
+    AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = contents.id)
+    AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.content_id = contents.id)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = contents.id)
+    AND NOT EXISTS (SELECT 1 FROM pack_members m WHERE m.content_id = contents.id);
+
+-- Whether a tape has the content, also one that was not read back yet or is
+-- lost.
+-- name: ContentIsRecorded :one
+SELECT CAST(EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = @content)
+    OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = @content) AS INTEGER) AS recorded;
+
+-- name: GetFile :one
+SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.id = ?;
+
+-- name: FindFile :one
+SELECT * FROM files WHERE dir_id = ? AND name = ?;
+
+-- name: AddFile :one
+INSERT INTO files (dir_id, name, item_id, size, mtime, content_id, scan_id) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id;
+
+-- name: SetFile :exec
+UPDATE files SET item_id = ?, nas = ?, n = ?, size = ?, mtime = ?, content_id = ?, moved_to = ?, scan_id = ? WHERE id = ?;
+
+-- name: ListFilesByID :many
+SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.id IN (sqlc.slice(ids));
+
+-- The files of one directory. The arguments from item on are 0 when they do not
+-- matter; see catalog.walk. CROSS JOIN keeps SQLite from reading the whole tape
+-- for every file.
+-- name: ListFiles :many
+SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
+WHERE f.dir_id = @dir AND f.name > @after
+    AND (CAST(@item AS INTEGER) = 0 OR f.item_id = @item)
+    AND (CAST(@present AS INTEGER) = 0 OR f.nas = 0)
+    AND (CAST(@waiting AS INTEGER) = 0
+        OR f.nas = 0 AND NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0))
+    AND (CAST(@tape AS INTEGER) = 0
+        OR EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id AND t.file_id = f.id AND t.tape_id = @tape)
+        OR EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+            WHERE m.content_id = f.content_id AND m.file_id = f.id AND t.tape_id = @tape)
+        OR EXISTS (SELECT 1 FROM past_versions v CROSS JOIN tape_files t ON t.content_id = v.content_id
+            WHERE v.file_id = f.id AND t.file_id = f.id AND t.tape_id = @tape)
+        OR EXISTS (SELECT 1 FROM past_versions v CROSS JOIN pack_members m ON m.content_id = v.content_id
+                CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+            WHERE v.file_id = f.id AND m.file_id = f.id AND t.tape_id = @tape))
+ORDER BY f.name LIMIT @count;
+
+-- name: ListFilesWithContent :many
+SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
+WHERE f.id IN (
+    SELECT found.id FROM (
+        SELECT a.id FROM files a WHERE a.content_id = @content AND a.id > @after
+        UNION
+        SELECT v.file_id FROM past_versions v WHERE v.content_id = @content AND v.file_id > @after
+        ORDER BY 1 LIMIT @count) found)
+ORDER BY f.id;
+
+-- name: ListPastVersions :many
+SELECT * FROM past_versions WHERE file_id IN (sqlc.slice(files)) ORDER BY file_id, n;
+
+-- name: GetNewestPastVersion :one
+SELECT * FROM past_versions WHERE file_id = ? ORDER BY n DESC LIMIT 1;
+
+-- name: AddPastVersion :exec
+INSERT INTO past_versions (file_id, n, size, mtime, content_id) VALUES (?, ?, ?, ?, ?);
+
+-- name: DeletePastVersion :exec
+DELETE FROM past_versions WHERE file_id = ? AND n = ?;
+
+-- name: AddPack :one
+INSERT INTO packs (item_id) VALUES (?) RETURNING id;
+
+-- name: AddPackMember :exec
+INSERT INTO pack_members (pack_id, offset, content_id, file_id) VALUES (?, ?, ?, ?);
+
+-- name: DeletePackWithoutTape :exec
+DELETE FROM packs WHERE packs.id = ? AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.pack_id = packs.id);
+
+-- name: AddTapeFile :one
+INSERT INTO tape_files (tape_id, partition, start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
+
+-- name: GetTapeFile :one
+SELECT * FROM tape_files WHERE id = ?;
+
+-- name: SetTapeFileVerified :exec
+UPDATE tape_files SET verified_at = coalesce(verified_at, ?), readable = 1 WHERE id = ?;
+
+-- name: SetTapeFileReadable :exec
+UPDATE tape_files SET readable = ? WHERE id = ?;
+
+-- name: DeleteTapeFile :exec
+DELETE FROM tape_files WHERE id = ?;
+
+-- The first line of the condition follows from the second. It tells sqlc the types
+-- of the parameters; a CAST in the second would keep SQLite from using the index.
+-- name: ListTapeFiles :many
+SELECT * FROM tape_files
+WHERE tape_id = @tape AND (partition <> @partition OR start_block >= @start_block) AND id <> @id
+    AND (partition, start_block, id) > (@partition, @start_block, @id)
+ORDER BY partition, start_block, id LIMIT @count;
+
+-- What a tape has in the order in which it was written, with the members of
+-- packs. A page goes on after the entry with the id and, in a pack, the offset.
+-- name: ListWritten :many
+SELECT sqlc.embed(t), m.offset AS member_offset, m.content_id AS member_content, m.file_id AS member_file
+FROM tape_files t
+LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset > CASE WHEN t.id = @id THEN CAST(@offset AS INTEGER) ELSE -1 END
+WHERE t.tape_id = @tape AND (t.partition <> @partition OR t.start_block >= @start_block) -- as in ListTapeFiles
+    AND (t.partition, t.start_block, t.id) >= (@partition, @start_block, @id)
+    AND (m.pack_id IS NOT NULL OR t.pack_id IS NULL AND t.id <> @id)
+ORDER BY t.partition, t.start_block, t.id, m.offset LIMIT @count;
+
+-- Where contents are on tape: on their own, and in packs.
+-- name: ListDirectLocations :many
+SELECT * FROM tape_files WHERE content_id IN (sqlc.slice(contents));
+
+-- name: ListPackLocations :many
+SELECT sqlc.embed(t), m.offset, m.content_id, m.file_id FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id
+WHERE m.content_id IN (sqlc.slice(contents));

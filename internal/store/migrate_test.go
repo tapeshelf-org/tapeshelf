@@ -195,12 +195,12 @@ func TestAMigrationThatArrivesLateIsApplied(t *testing.T) {
 }
 
 func TestAFailedMigrationChangesNothing(t *testing.T) {
-	existing := map[string]string{"900001010000_items.sql": "CREATE TABLE items (a INTEGER PRIMARY KEY) STRICT; INSERT INTO items VALUES (7);"}
+	existing := map[string]string{"900001010000_probe.sql": "CREATE TABLE probe (a INTEGER PRIMARY KEY) STRICT; INSERT INTO probe VALUES (7);"}
 	for name, broken := range map[string]string{
-		"SQL error":           "UPDATE items SET a = 8; CREATE TABLE half (a INTEGER); SELECT no_such_function();",
-		"missing row":         "CREATE TABLE half (a INTEGER REFERENCES items (a)) STRICT; INSERT INTO half VALUES (99);",
-		"misspelt column":     `UPDATE items SET a = 8; DELETE FROM items WHERE "aa" = 'aa';`,
-		"constraint violated": "UPDATE items SET a = 8; CREATE TABLE half (a INTEGER NOT NULL); INSERT INTO half VALUES (NULL);",
+		"SQL error":           "UPDATE probe SET a = 8; CREATE TABLE half (a INTEGER); SELECT no_such_function();",
+		"missing row":         "CREATE TABLE half (a INTEGER REFERENCES probe (a)) STRICT; INSERT INTO half VALUES (99);",
+		"misspelt column":     `UPDATE probe SET a = 8; DELETE FROM probe WHERE "aa" = 'aa';`,
+		"constraint violated": "UPDATE probe SET a = 8; CREATE TABLE half (a INTEGER NOT NULL); INSERT INTO half VALUES (NULL);",
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -214,14 +214,14 @@ func TestAFailedMigrationChangesNothing(t *testing.T) {
 			err := mustFail(t, dir, upgrade)
 			want := "900003030000_broken"
 			if name == "missing row" {
-				want = "rows in half that refer to missing rows in items" // found at the end
+				want = "rows in half that refer to missing rows in probe" // found at the end
 			}
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error = %v, want %q in it", err, want)
 			}
 
 			s := mustOpen(t, dir, existing)
-			if got := query[int](t, s.readers, "SELECT a FROM items"); got != 7 {
+			if got := query[int](t, s.readers, "SELECT a FROM probe"); got != 7 {
 				t.Errorf("row = %d, want 7 as before the upgrade", got)
 			}
 			if got := query[int](t, s.readers, "SELECT count(*) FROM sqlite_schema WHERE name IN ('good', 'half')"); got != 0 {
@@ -232,11 +232,11 @@ func TestAFailedMigrationChangesNothing(t *testing.T) {
 }
 
 func TestOpenRefusesAChangedMigration(t *testing.T) {
-	const name = "900001010000_items.sql"
+	const name = "900001010000_probe.sql"
 	dir := t.TempDir()
-	mustClose(t, mustOpen(t, dir, map[string]string{name: "CREATE TABLE items (a INTEGER) STRICT;"}))
-	err := mustFail(t, dir, map[string]string{name: "CREATE TABLE items (a INTEGER, b INTEGER) STRICT;"})
-	if !strings.Contains(err.Error(), "900001010000_items was changed") {
+	mustClose(t, mustOpen(t, dir, map[string]string{name: "CREATE TABLE probe (a INTEGER) STRICT;"}))
+	err := mustFail(t, dir, map[string]string{name: "CREATE TABLE probe (a INTEGER, b INTEGER) STRICT;"})
+	if !strings.Contains(err.Error(), "900001010000_probe was changed") {
 		t.Errorf("error = %v, want one that names the changed migration", err)
 	}
 }
@@ -332,7 +332,7 @@ func TestRequireWALRefusesAnotherMode(t *testing.T) {
 func TestOverlappingOpensApplyAMigrationOnce(t *testing.T) {
 	dir := t.TempDir()
 	mustClose(t, mustOpen(t, dir, nil))
-	migrations := map[string]string{"900001010000_items.sql": "CREATE TABLE items (a INTEGER) STRICT;"}
+	migrations := map[string]string{"900001010000_probe.sql": "CREATE TABLE probe (a INTEGER) STRICT;"}
 	files := testMigrations(t, migrations)
 	results := make(chan error)
 	for range 4 {

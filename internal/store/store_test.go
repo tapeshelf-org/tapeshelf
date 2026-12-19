@@ -47,7 +47,7 @@ func TestEveryConnectionHasTheSettings(t *testing.T) {
 		"synchronous":        "2", // FULL
 		"foreign_keys":       "1",
 		"busy_timeout":       "5000",
-		"wal_autocheckpoint": "1000",
+		"wal_autocheckpoint": "10000",
 		"journal_size_limit": "67108864",
 	}
 	for name, pool := range map[string]*sql.DB{"writer": s.writer, "readers": s.readers} {
@@ -67,6 +67,9 @@ func TestEveryConnectionHasTheSettings(t *testing.T) {
 						if got := query[string](t, conn, "PRAGMA "+pragma); got != want {
 							t.Errorf("round %d, connection %d: %s = %s, want %s", round, len(conns), pragma, got, want)
 						}
+					}
+					if got := query[int](t, conn, "PRAGMA cache_size"); (got == -65536) != (name == "writer") {
+						t.Errorf("round %d, connection %d: cache_size = %d", round, len(conns), got)
 					}
 					if got := query[bool](t, conn, "PRAGMA query_only"); got != (name == "readers") {
 						t.Errorf("round %d, connection %d: query_only = %t", round, len(conns), got)
@@ -278,8 +281,9 @@ func writeUntilKilled(t *testing.T, dir string) {
 	if err := s.WriteTx(t.Context(), func(q *gen.Queries) error { return set(t.Context(), q, "committed", "v") }); err != nil {
 		t.Fatal(err)
 	}
+	mustExec(t, s, "PRAGMA cache_size = -2000")
 	err := s.WriteTx(t.Context(), func(q *gen.Queries) error {
-		// More than the page cache holds, so that a part reaches the log.
+		// More than the page cache now holds, so that a part reaches the log.
 		for i := range 400 {
 			if err := set(t.Context(), q, fmt.Sprint(i), string(make([]byte, 10_000))); err != nil {
 				return err

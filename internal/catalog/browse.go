@@ -1,0 +1,611 @@
+package catalog
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// Folder is a directory in the tree of a collection.
+type Folder struct {
+	ID         int64
+	Collection int64
+	Path       string // "" for the storage directory, the root of the tree
+	Name       string
+	Totals     // of everything below it
+}
+
+// File is a path in a collection, with its current version.
+type File struct {
+	ID         int64
+	Collection int64
+	Item       int64 // 0 until it is assigned
+	Path       string
+	NAS        NASStatus
+	MovedTo    int64 // the File that has the content now, if NAS is Moved
+	// ChangedBy is the scan that found the file new, changed, deleted, moved or
+	// back.
+	ChangedBy int64
+	// Version is the current one. It is the last of Versions.
+	Version
+	Versions []Version
+
+	contentOnNAS bool
+}
+
+// TapeStatus returns the status of the current version. queued says whether a
+// job is going to write it.
+func (f File) TapeStatus(queued bool) TapeStatus {
+	return Facts{OnNAS: f.contentOnNAS, Copies: Copies(f.Size, f.Locations), Queued: queued}.TapeStatus()
+}
+
+// Version is one content of a file. The catalog keeps the version before a
+// change if a tape has it.
+type Version struct {
+	N         int64 // from 1 on
+	Size      int64
+	ModTime   time.Time // the last one that was seen with this content
+	SHA256    *SHA256   // nil while nobody has read the file
+	Locations []Location
+}
+
+// Folder returns the folder with a path, "" for the root.
+func (c *Catalog) Folder(ctx context.Context, collection int64, path string) (folder Folder, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		row, err := q.GetRootDir(ctx, collection)
+		if path != "" {
+			for name := range strings.SplitSeq(path, "/") {
+				if err != nil {
+					break
+				}
+				row, err = q.FindDir(ctx, gen.FindDirParams{ParentID: &row.ID, Name: name})
+			}
+		}
+		folder = toFolder(row, path)
+		return unlessMissing(err, "There is no such folder in the catalog.")
+	})
+	return folder, err
+}
+
+func toFolder(r gen.Dir, path string) Folder {
+	return Folder{
+		ID: r.ID, Collection: r.CollectionID, Path: path, Name: r.Name,
+		Totals: Totals{r.Files, r.Bytes, r.WaitingFiles, r.WaitingBytes, r.GoneFiles},
+	}
+}
+
+// Names in a cursor are []byte, because JSON replaces bytes that are not valid
+// UTF-8 in a string. Each list has other field names, so that the cursor of one
+// is refused by the others.
+type (
+	afterFolder struct {
+		Folder []byte `json:"folder"`
+	}
+	afterName struct {
+		Name []byte `json:"name"`
+	}
+	afterPath struct {
+		Dir  int64  `json:"dir"`
+		File []byte `json:"file"`
+	}
+	afterBlock struct {
+		Partition string `json:"partition"`
+		Block     int64  `json:"block"`
+		TapeFile  int64  `json:"tape_file"`
+		Offset    int64  `json:"offset"`
+	}
+	afterID struct {
+		ID int64 `json:"id"`
+	}
+	afterItem struct {
+		Item int64 `json:"item"`
+	}
+)
+
+// Subfolders returns the folders directly in a folder, by name.
+func (c *Catalog) Subfolders(ctx context.Context, folder int64, page paging.Request) (paging.Page[Folder], error) {
+	var after afterFolder
+	if err := page.After(&after); err != nil {
+		return paging.Page[Folder]{}, err
+	}
+	var folders []Folder
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		rows, err := q.ListDirs(ctx, gen.ListDirsParams{Parent: &folder, After: string(after.Folder), Count: int64(page.Limit) + 1})
+		if err != nil {
+			return err
+		}
+		paths, err := folderPaths(ctx, q, []int64{folder})
+		for _, r := range rows {
+			folders = append(folders, toFolder(r, join(paths[folder], r.Name)))
+		}
+		return err
+	})
+	if err != nil {
+		return paging.Page[Folder]{}, err
+	}
+	return paging.Cut(folders, page.Limit, func(f Folder) any { return afterFolder{[]byte(f.Name)} }), nil
+}
+
+// Files returns the files directly in a folder, by name.
+func (c *Catalog) Files(ctx context.Context, folder int64, page paging.Request) (paging.Page[File], error) {
+	var after afterName
+	if err := page.After(&after); err != nil {
+		return paging.Page[File]{}, err
+	}
+	var files []File
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		rows, err := q.ListFiles(ctx, gen.ListFilesParams{Dir: folder, After: string(after.Name), Count: int64(page.Limit) + 1})
+		if err != nil {
+			return err
+		}
+		files, err = load(ctx, q, toRows(rows, func(r gen.ListFilesRow) row { return row(r) }))
+		return err
+	})
+	if err != nil {
+		return paging.Page[File]{}, err
+	}
+	return paging.Cut(files, page.Limit, func(f File) any {
+		_, name := split(f.Path)
+		return afterName{[]byte(name)}
+	}), nil
+}
+
+// ItemFiles returns the files of an item in the order of folders.
+func (c *Catalog) ItemFiles(ctx context.Context, item int64, page paging.Request) (paging.Page[File], error) {
+	r, err := c.store.Read().GetItem(ctx, item)
+	if err != nil {
+		return paging.Page[File]{}, unlessMissing(err, "There is no such item.")
+	}
+	if r.Name == "" {
+		return c.walk(ctx, r.DirID, gen.ListFilesParams{Item: item}, page)
+	}
+	var files []File
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		f, err := q.FindFile(ctx, gen.FindFileParams{DirID: r.DirID, Name: r.Name})
+		if err != nil || value(f.ItemID) != item {
+			return ignoreMissing(err)
+		}
+		files, err = load(ctx, q, []row{{f, r.CollectionID}})
+		return err
+	})
+	return paging.Page[File]{Items: files}, err
+}
+
+func ignoreMissing(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
+}
+
+// WaitingFiles returns the files below a folder that are on the NAS and on no
+// readable tape, in the order of folders.
+func (c *Catalog) WaitingFiles(ctx context.Context, folder int64, page paging.Request) (paging.Page[File], error) {
+	return c.walk(ctx, folder, gen.ListFilesParams{Waiting: 1}, page)
+}
+
+// PresentFiles returns the files below a folder that are on the NAS, in the order
+// of folders.
+func (c *Catalog) PresentFiles(ctx context.Context, folder int64, page paging.Request) (paging.Page[File], error) {
+	return c.walk(ctx, folder, gen.ListFilesParams{Present: 1}, page)
+}
+
+// TapeFiles returns the files below a folder that were written to a tape, in the
+// order of folders. Locations says which versions are there.
+func (c *Catalog) TapeFiles(ctx context.Context, tape, folder int64, page paging.Request) (paging.Page[File], error) {
+	return c.walk(ctx, folder, gen.ListFilesParams{Tape: tape}, page)
+}
+
+// walk returns the files below a folder that filter selects, in the order of
+// folders. It goes from directory to directory, each with a lookup in an index,
+// and skips those whose totals say that there is nothing to find.
+func (c *Catalog) walk(ctx context.Context, folder int64, filter gen.ListFilesParams, page paging.Request) (paging.Page[File], error) {
+	at := afterPath{Dir: folder}
+	if err := page.After(&at); err != nil {
+		return paging.Page[File]{}, err
+	}
+	var rows []row
+	var files []File
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		filter.Dir, filter.After = at.Dir, string(at.File)
+		for {
+			filter.Count = int64(page.Limit + 1 - len(rows))
+			found, err := q.ListFiles(ctx, filter)
+			if err != nil {
+				return err
+			}
+			rows = append(rows, toRows(found, func(r gen.ListFilesRow) row { return row(r) })...)
+			if len(rows) > page.Limit {
+				break
+			}
+			filter.Dir, err = nextDir(ctx, q, folder, filter)
+			if errors.Is(err, sql.ErrNoRows) {
+				break
+			}
+			if err != nil {
+				return err
+			}
+			filter.After = ""
+		}
+		var err error
+		files, err = load(ctx, q, rows)
+		return err
+	})
+	if err != nil {
+		return paging.Page[File]{}, err
+	}
+	dirs := make(map[int64]int64, len(rows))
+	for _, r := range rows {
+		dirs[r.File.ID] = r.File.DirID
+	}
+	return paging.Cut(files, page.Limit, func(f File) any {
+		_, name := split(f.Path)
+		return afterPath{Dir: dirs[f.ID], File: []byte(name)}
+	}), nil
+}
+
+// nextDir returns the directory below top that comes after filter.Dir in the
+// order of folders, or sql.ErrNoRows.
+func nextDir(ctx context.Context, q *gen.Queries, top int64, filter gen.ListFilesParams) (int64, error) {
+	dir, after := filter.Dir, ""
+	for {
+		next, err := q.NextDir(ctx, gen.NextDirParams{
+			Parent: &dir, After: after, Present: filter.Present, Waiting: filter.Waiting, Tape: filter.Tape,
+		})
+		if !errors.Is(err, sql.ErrNoRows) || dir == top {
+			return next, err
+		}
+		// Nothing below dir is left, so go on behind it.
+		r, err := q.GetDir(ctx, dir)
+		if err != nil {
+			return 0, err
+		}
+		if r.ParentID == nil {
+			return 0, sql.ErrNoRows // a cursor from elsewhere
+		}
+		dir, after = *r.ParentID, r.Name
+	}
+}
+
+// TapeEntry is one version of a file on a tape.
+type TapeEntry struct {
+	File     File
+	N        int64 // the version
+	Location Location
+}
+
+// TapeEntries returns what was written to a tape, in the order of its place
+// there. The members of a pack follow each other.
+func (c *Catalog) TapeEntries(ctx context.Context, tape int64, page paging.Request) (paging.Page[TapeEntry], error) {
+	var after afterBlock
+	if err := page.After(&after); err != nil {
+		return paging.Page[TapeEntry]{}, err
+	}
+	var entries []TapeEntry
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		written, err := q.ListWritten(ctx, gen.ListWrittenParams{
+			Tape: tape, Partition: after.Partition, StartBlock: after.Block, ID: after.TapeFile, Offset: after.Offset,
+			Count: int64(page.Limit) + 1,
+		})
+		if err != nil {
+			return err
+		}
+		ids := make([]int64, len(written))
+		for i, w := range written {
+			ids[i] = value(w.TapeFile.FileID) + value(w.MemberFile) // one of them is 0
+		}
+		rows, err := q.ListFilesByID(ctx, ids)
+		if err != nil {
+			return err
+		}
+		files, err := load(ctx, q, toRows(rows, func(r gen.ListFilesByIDRow) row { return row(r) }))
+		if err != nil {
+			return err
+		}
+		byID := make(map[int64]File, len(files))
+		for _, f := range files {
+			byID[f.ID] = f
+		}
+		for i, w := range written {
+			l := toLocation(w.TapeFile, value(w.MemberOffset), ids[i])
+			e := TapeEntry{File: byID[ids[i]], Location: l}
+			for _, v := range e.File.Versions {
+				at := slices.IndexFunc(v.Locations, func(o Location) bool { return o.TapeFile == l.TapeFile && o.Offset == l.Offset })
+				if at >= 0 {
+					e.N, e.Location = v.N, v.Locations[at]
+				}
+			}
+			entries = append(entries, e)
+		}
+		return nil
+	})
+	if err != nil {
+		return paging.Page[TapeEntry]{}, err
+	}
+	return paging.Cut(entries, page.Limit, func(e TapeEntry) any {
+		return afterBlock{e.Location.Partition, e.Location.Block, e.Location.TapeFile, e.Location.Offset}
+	}), nil
+}
+
+// File returns a file with all its versions.
+func (c *Catalog) File(ctx context.Context, id int64) (file File, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		r, err := q.GetFile(ctx, id)
+		if err != nil {
+			return unlessMissing(err, "There is no such file in the catalog.")
+		}
+		files, err := load(ctx, q, []row{row(r)})
+		if err == nil {
+			file = files[0]
+		}
+		return err
+	})
+	return file, err
+}
+
+// FindSHA256 returns the files of a collection that have a content now or had it
+// in a version that is on tape, the oldest entry first.
+func (c *Catalog) FindSHA256(ctx context.Context, collection int64, hash SHA256, page paging.Request) (paging.Page[File], error) {
+	var after afterID
+	if err := page.After(&after); err != nil {
+		return paging.Page[File]{}, err
+	}
+	var files []File
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		content, err := q.FindContent(ctx, gen.FindContentParams{CollectionID: collection, Sha256: hash[:]})
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		rows, err := q.ListFilesWithContent(ctx, gen.ListFilesWithContentParams{Content: &content.ID, After: after.ID, Count: int64(page.Limit) + 1})
+		if err != nil {
+			return err
+		}
+		files, err = load(ctx, q, toRows(rows, func(r gen.ListFilesWithContentRow) row { return row(r) }))
+		return err
+	})
+	if err != nil {
+		return paging.Page[File]{}, err
+	}
+	return paging.Cut(files, page.Limit, func(f File) any { return afterID{f.ID} }), nil
+}
+
+// Item is what is never split across tapes: a folder with everything below it,
+// or a single file. A folder that is an item of its own does not belong to the
+// item around it.
+type Item struct {
+	ID         int64
+	Collection int64
+	Path       string
+	Totals
+}
+
+// Item returns an item.
+func (c *Catalog) Item(ctx context.Context, id int64) (item Item, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		r, err := q.GetItem(ctx, id)
+		if err != nil {
+			return unlessMissing(err, "There is no such item.")
+		}
+		items, err := toItems(ctx, q, []gen.Item{r})
+		if err == nil {
+			item = items[0]
+		}
+		return err
+	})
+	return item, err
+}
+
+// WaitingItems returns the items of a collection with files that wait for a tape,
+// the oldest first.
+func (c *Catalog) WaitingItems(ctx context.Context, collection int64, page paging.Request) (paging.Page[Item], error) {
+	var after afterItem
+	if err := page.After(&after); err != nil {
+		return paging.Page[Item]{}, err
+	}
+	var items []Item
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		rows, err := q.ListWaitingItems(ctx, gen.ListWaitingItemsParams{Collection: collection, After: after.Item, Count: int64(page.Limit) + 1})
+		if err != nil {
+			return err
+		}
+		items, err = toItems(ctx, q, rows)
+		return err
+	})
+	if err != nil {
+		return paging.Page[Item]{}, err
+	}
+	return paging.Cut(items, page.Limit, func(i Item) any { return afterItem{i.ID} }), nil
+}
+
+func toItems(ctx context.Context, q *gen.Queries, rows []gen.Item) ([]Item, error) {
+	dirs := make([]int64, len(rows))
+	for i, r := range rows {
+		dirs[i] = r.DirID
+	}
+	paths, err := folderPaths(ctx, q, dirs)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Item, len(rows))
+	for i, r := range rows {
+		path := paths[r.DirID]
+		if r.Name != "" {
+			path = join(path, r.Name)
+		}
+		items[i] = Item{
+			ID: r.ID, Collection: r.CollectionID, Path: path,
+			Totals: Totals{r.Files, r.Bytes, r.WaitingFiles, r.WaitingBytes, r.GoneFiles},
+		}
+	}
+	return items, nil
+}
+
+// row is a file as every query returns it.
+type row struct {
+	File         gen.File
+	CollectionID int64
+}
+
+func toRows[T any](rows []T, convert func(T) row) []row {
+	result := make([]row, len(rows))
+	for i, r := range rows {
+		result[i] = convert(r)
+	}
+	return result
+}
+
+// load completes files with their paths, versions and locations. The number of
+// queries does not depend on the number of files.
+func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
+	var dirs, changed, contents []int64
+	for _, r := range rows {
+		dirs = append(dirs, r.File.DirID)
+		if r.File.N > 1 {
+			changed = append(changed, r.File.ID)
+		}
+		if r.File.ContentID != nil {
+			contents = append(contents, *r.File.ContentID)
+		}
+	}
+	paths, err := folderPaths(ctx, q, dirs)
+	if err != nil {
+		return nil, err
+	}
+	past := map[int64][]gen.PastVersion{}
+	if len(changed) > 0 {
+		versions, err := q.ListPastVersions(ctx, changed)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range versions {
+			past[v.FileID] = append(past[v.FileID], v)
+			contents = append(contents, v.ContentID)
+		}
+	}
+	known, err := loadContents(ctx, q, contents)
+	if err != nil {
+		return nil, err
+	}
+
+	files := make([]File, len(rows))
+	for i, r := range rows {
+		f := r.File
+		file := File{
+			ID: f.ID, Collection: r.CollectionID, Item: value(f.ItemID), Path: join(paths[f.DirID], f.Name),
+			NAS: nasStatuses[f.Nas], MovedTo: value(f.MovedTo), ChangedBy: f.ScanID,
+		}
+		for _, v := range past[f.ID] {
+			file.Versions = append(file.Versions, known[v.ContentID].version(v.N, v.Size, v.Mtime))
+		}
+		current := known[value(f.ContentID)]
+		file.Version = current.version(f.N, f.Size, f.Mtime)
+		file.Versions = append(file.Versions, file.Version)
+		file.contentOnNAS = file.NAS == Present || current.onNAS
+		files[i] = file
+	}
+	return files, nil
+}
+
+// content is what the catalog knows about a content. The zero value stands for
+// one that nobody has read.
+type content struct {
+	hash      *SHA256
+	size      int64
+	onNAS     bool
+	locations []Location
+}
+
+func (c content) version(n, size, mtime int64) Version {
+	return Version{N: n, Size: size, ModTime: time.Unix(0, mtime), SHA256: c.hash, Locations: c.locations}
+}
+
+func loadContents(ctx context.Context, q *gen.Queries, ids []int64) (map[int64]content, error) {
+	known := map[int64]content{}
+	ids = distinct(ids)
+	if len(ids) == 0 {
+		return known, nil
+	}
+	nullable := make([]*int64, len(ids))
+	for i := range ids {
+		nullable[i] = &ids[i]
+	}
+	rows, err := q.ListContents(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		hash := SHA256(r.Content.Sha256)
+		known[r.Content.ID] = content{hash: &hash, size: r.Content.Size, onNAS: r.OnNas != 0}
+	}
+	add := func(id int64, l Location) {
+		c := known[id]
+		c.locations = append(c.locations, l)
+		known[id] = c
+	}
+	direct, err := q.ListDirectLocations(ctx, nullable)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range direct {
+		add(value(t.ContentID), toLocation(t, 0, value(t.FileID)))
+	}
+	packed, err := q.ListPackLocations(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range packed {
+		add(p.ContentID, toLocation(p.TapeFile, p.Offset, p.FileID))
+	}
+	for _, c := range known {
+		for i, l := range c.locations {
+			if l.Pack != 0 {
+				c.locations[i].Size = c.size // and not that of the pack
+			}
+		}
+		slices.SortFunc(c.locations, func(a, b Location) int { return cmp.Compare(a.TapeFile, b.TapeFile) })
+	}
+	return known, nil
+}
+
+func toLocation(t gen.TapeFile, offset, file int64) Location {
+	return Location{
+		TapeFile: t.ID, Tape: t.TapeID, Partition: t.Partition, Block: t.StartBlock,
+		Pack: value(t.PackID), Offset: offset, PartOffset: t.PartOffset, Size: t.Size,
+		WrittenAs: file, Job: value(t.JobID), WrittenAt: time.Unix(t.WrittenAt, 0), VerifiedAt: unixOrNil(t.VerifiedAt),
+		Readable: t.Readable != 0,
+	}
+}
+
+// folderPaths returns the paths of directories.
+func folderPaths(ctx context.Context, q *gen.Queries, dirs []int64) (map[int64]string, error) {
+	names, err := q.ListDirNames(ctx, distinct(dirs))
+	if err != nil {
+		return nil, err
+	}
+	// The names further up are in front.
+	slices.SortFunc(names, func(a, b gen.ListDirNamesRow) int { return cmp.Compare(b.Depth, a.Depth) })
+	paths := map[int64]string{}
+	for _, n := range names {
+		paths[n.DirID] = join(paths[n.DirID], n.Name)
+	}
+	return paths, nil
+}
+
+func distinct(ids []int64) []int64 {
+	ids = slices.Clone(ids)
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+var errNoSuchFile = fault.New(fault.NotFound, "There is no such file in the catalog.")

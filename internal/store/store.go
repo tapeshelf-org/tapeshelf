@@ -64,7 +64,13 @@ func open(ctx context.Context, dir string, migrations fs.FS) (*Store, error) {
 	}
 
 	s := &Store{}
-	if s.writer, err = openPool(path, 1, url.Values{"_txlock": {"immediate"}}); err != nil {
+	if s.writer, err = openPool(path, 1, url.Values{
+		"_txlock": {"immediate"},
+		// 64 MB instead of 2 MB. Hashes go to random places of their index, and
+		// without this, writing becomes slower as soon as the index is larger than
+		// the cache. SQLite takes the memory only when it needs it.
+		"_pragma": {"cache_size(-65536)"},
+	}); err != nil {
 		return nil, err
 	}
 	// A few more than a small NAS has cores, because a long export may keep one.
@@ -76,7 +82,7 @@ func open(ctx context.Context, dir string, migrations fs.FS) (*Store, error) {
 
 // openPool returns a pool of at most size connections. The settings are part of
 // the data source name, so the driver applies them to every connection that the
-// pool opens, at any time. Values in extra override them.
+// pool opens, at any time. Values in extra override them, but pragmas are added.
 func openPool(path string, size int, extra url.Values) (*sql.DB, error) {
 	settings := url.Values{
 		"_journal_mode": {"WAL"},
@@ -88,16 +94,20 @@ func openPool(path string, size int, extra url.Values) (*sql.DB, error) {
 		// Connections of this process do not block each other. This is for other
 		// processes, such as the sqlite3 shell.
 		"_busy_timeout": {"5000"},
-		// SQLite checkpoints the log into the database once it has 1000 pages
-		// (4 MB), but a large transaction or a long read lets it grow further.
-		// This shrinks the file again afterwards.
-		"_pragma": {"journal_size_limit(67108864)"},
+		// SQLite moves the log into the database once it has this many pages (40 MB
+		// instead of 4). A page that several transactions changed is then written
+		// once. A large transaction or a long read lets the log grow further, and
+		// the limit shrinks the file again afterwards.
+		"_pragma": {"wal_autocheckpoint(10000)", "journal_size_limit(67108864)"},
 		// Without this, SQLite reads a misspelt "column" as a string.
 		"_dqs": {"0"},
 		// Without this, a file that cannot be opened is reported as "out of memory".
 		"_error_rc": {"1"},
 	}
 	for key, values := range extra {
+		if key == "_pragma" {
+			values = append(settings[key], values...)
+		}
 		settings[key] = values
 	}
 	dsn := url.URL{Scheme: "file", Path: path, RawQuery: settings.Encode()}
@@ -127,7 +137,7 @@ func (s *Store) Read() *gen.Queries {
 // ReadTx runs fn with queries that all see the same state of the database. Keep
 // it short: the log cannot be reused while a read transaction is open.
 func (s *Store) ReadTx(ctx context.Context, fn func(*gen.Queries) error) error {
-	return inTx(ctx, s.readers, fn)
+	return inTx(ctx, s.readers, func(tx *sql.Tx) error { return fn(gen.New(prepare(tx, false))) })
 }
 
 // WriteTx runs fn in the write transaction and commits if fn returns nil.
@@ -137,17 +147,22 @@ func (s *Store) ReadTx(ctx context.Context, fn func(*gen.Queries) error) error {
 // call WriteTx, which would wait for itself, and must not do slow work such as
 // reading files.
 func (s *Store) WriteTx(ctx context.Context, fn func(*gen.Queries) error) error {
-	return inTx(ctx, s.writer, fn)
+	return inTx(ctx, s.writer, func(tx *sql.Tx) error {
+		if err := fn(gen.New(prepare(tx, true))); err != nil {
+			return err
+		}
+		return addTotals(ctx, tx)
+	})
 }
 
-func inTx(ctx context.Context, db *sql.DB, fn func(*gen.Queries) error) error {
+func inTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
 	// This does nothing after a commit.
 	defer tx.Rollback()
-	if err := fn(gen.New(tx)); err != nil {
+	if err := fn(tx); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

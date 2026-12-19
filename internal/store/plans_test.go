@@ -1,0 +1,207 @@
+package store
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// generated returns the SQL of the queries in gen/<file>.sql.go by name, as it
+// runs.
+func generated(t *testing.T, file string) map[string]string {
+	t.Helper()
+	parsed, err := parser.ParseFile(token.NewFileSet(), "gen/"+file+".sql.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queries := map[string]string{}
+	ast.Inspect(parsed, func(n ast.Node) bool {
+		constant, ok := n.(*ast.ValueSpec)
+		if !ok || len(constant.Values) != 1 {
+			return true
+		}
+		if literal, ok := constant.Values[0].(*ast.BasicLit); ok {
+			text, err := strconv.Unquote(literal.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			name, _, _ := strings.Cut(strings.TrimPrefix(text, "-- name: "), " ")
+			queries[name] = text
+		}
+		return true
+	})
+	return queries
+}
+
+var parameter = regexp.MustCompile(`\?\d*`)
+
+// plan returns the steps in which SQLite runs a query.
+func plan(t *testing.T, s *Store, query string) []string {
+	t.Helper()
+	// Either all parameters have a number or none has.
+	args := 0
+	for _, p := range parameter.FindAllString(query, -1) {
+		n, err := strconv.Atoi(p[1:])
+		if err != nil {
+			n = args + 1
+		}
+		args = max(args, n)
+	}
+	rows, err := s.writer.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, make([]any, args)...)
+	if err != nil {
+		t.Fatalf("%v in %s", err, query)
+	}
+	defer rows.Close()
+	var steps []string
+	for rows.Next() {
+		var id, parent, unused int
+		var step string
+		if err := rows.Scan(&id, &parent, &unused, &step); err != nil {
+			t.Fatal(err)
+		}
+		steps = append(steps, step)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return steps
+}
+
+// scan returns a step that reads a whole table or index that grows with the
+// number of files, or "".
+func scan(steps []string) string {
+	for _, step := range steps {
+		if _, scanned, ok := strings.Cut(step, "SCAN "); ok && large[strings.Fields(scanned)[0]] {
+			return step
+		}
+	}
+	return ""
+}
+
+// large has the tables that grow with the number of files, under their names in
+// the queries.
+var large = map[string]bool{
+	"dirs": true, "d": true, "p": true, "items": true, "contents": true, "c": true, "files": true, "f": true, "a": true,
+	"past_versions": true, "v": true, "packs": true, "pack_members": true, "m": true, "tape_files": true, "t": true, "u": true,
+	"dir_tapes": true,
+}
+
+// These are the stand-ins for the benchmark with five million files.
+func TestCatalogQueryPlans(t *testing.T) {
+	const byID = "USING INTEGER PRIMARY KEY (rowid=?)"
+	want := map[string][]string{
+		"GetCollectionTotals":   {"dirs_roots (collection_id=?)", byID},
+		"ListFolders":           {"folders_by_collection (collection_id=?)"},
+		"SetFolderScan":         {byID},
+		"FinishScan":            {byID},
+		"GetRootDir":            {"dirs_roots (collection_id=?)"},
+		"GetDir":                {byID},
+		"FindDir":               {"dirs_by_name (parent_id=? AND name=?)"},
+		"ListDirs":              {"dirs_by_name (parent_id=? AND name>?)"},
+		"NextDir":               {"dirs_by_name (parent_id=? AND name>?)", "PRIMARY KEY (dir_id=? AND tape_id=?)"},
+		"ListDirNames":          {"SEARCH d " + byID, "SEARCH p " + byID},
+		"GetItem":               {byID},
+		"FindItem":              {"(dir_id=? AND name=?)"},
+		"ListWaitingItems":      {"items_waiting (collection_id=? AND rowid>?)"},
+		"FindContent":           {"contents_by_sha256 (sha256=? AND collection_id=?)"},
+		"ListContents":          {byID, "files_by_content (content_id=?)"},
+		"ContentIsRecorded":     {"tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
+		"DeleteUnusedContent":   {byID, "files_by_content", "past_versions_by_content", "tape_files_by_content", "pack_members_by_content"},
+		"GetFile":               {"SEARCH f " + byID},
+		"FindFile":              {"files_by_name (dir_id=? AND name=?)"},
+		"SetFile":               {byID},
+		"ListFilesByID":         {"SEARCH f " + byID},
+		"ListFilesWithContent":  {"files_by_content (content_id=? AND rowid>?)", "past_versions_by_content (content_id=? AND file_id>?)"},
+		"ListPastVersions":      {"PRIMARY KEY (file_id=?)"},
+		"GetNewestPastVersion":  {"PRIMARY KEY (file_id=?)"},
+		"DeletePastVersion":     {"PRIMARY KEY (file_id=? AND n=?)"},
+		"DeletePackWithoutTape": {byID, "tape_files_by_pack (pack_id=?)"},
+		"GetTapeFile":           {byID},
+		"SetTapeFileVerified":   {byID},
+		"SetTapeFileReadable":   {byID},
+		"DeleteTapeFile":        {byID},
+		"ListTapeFiles":         {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))"},
+		"ListWritten":           {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))", "PRIMARY KEY (pack_id=? AND offset>?)"},
+		"ListDirectLocations":   {"tape_files_by_content (content_id=?)"},
+		"ListPackLocations":     {"pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
+		"ListFiles": {
+			"files_by_name (dir_id=? AND name>?)",
+			"SEARCH t USING INDEX tape_files_by_content (content_id=?)",
+			"SEARCH m USING INDEX pack_members_by_content (content_id=?)",
+			"SEARCH v USING PRIMARY KEY (file_id=?)",
+			"SEARCH t USING INDEX tape_files_by_pack (pack_id=?)",
+		},
+	}
+	s := mustOpen(t, t.TempDir(), nil)
+	for name, query := range generated(t, "catalog") {
+		if strings.Contains(query, "\nINSERT ") {
+			// An insert looks for nothing, except the rows that its foreign keys and
+			// triggers name. The plan also has the search for rows that refer to the
+			// new one, which SQLite only runs when a key is violated.
+			continue
+		}
+		steps := plan(t, s, query)
+		indexes, ok := want[name]
+		if !ok {
+			t.Errorf("%s has no line in this test. Its plan:\n%s", name, strings.Join(steps, "\n"))
+		}
+		delete(want, name)
+		for _, index := range indexes {
+			if !slices.ContainsFunc(steps, func(step string) bool { return strings.Contains(step, index) }) {
+				t.Errorf("%s does not use %s:\n%s", name, index, strings.Join(steps, "\n"))
+			}
+		}
+		if step := scan(steps); step != "" {
+			t.Errorf("%s: %s", name, step)
+		}
+		if slices.ContainsFunc(steps, func(step string) bool { return strings.Contains(step, "TEMP B-TREE") }) {
+			t.Errorf("%s sorts:\n%s", name, strings.Join(steps, "\n"))
+		}
+	}
+	for name := range want {
+		t.Errorf("there is no query %s", name)
+	}
+}
+
+// EXPLAIN QUERY PLAN leaves triggers out, so this looks at their statements one
+// by one. They may sort, because they sort only the files of one change.
+func TestCatalogTriggerPlans(t *testing.T) {
+	s := mustOpen(t, t.TempDir(), nil)
+	rows, err := s.writer.QueryContext(t.Context(), "SELECT name, sql FROM sqlite_schema WHERE type = 'trigger'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	triggers := map[string]string{}
+	for rows.Next() {
+		var name, text string
+		if err := rows.Scan(&name, &text); err != nil {
+			t.Fatal(err)
+		}
+		triggers[name] = text
+	}
+	if err := rows.Close(); err != nil || len(triggers) == 0 {
+		t.Fatalf("%d triggers, error %v", len(triggers), err)
+	}
+	row := regexp.MustCompile(`\b(NEW|OLD)\.\w+`)
+	for name, text := range triggers {
+		_, body, _ := strings.Cut(text, " BEGIN\n")
+		for statement := range strings.SplitSeq(strings.TrimSuffix(body, "END"), ";\n") {
+			if strings.Contains(statement, "RAISE(") || strings.TrimSpace(statement) == "" {
+				continue
+			}
+			if step := scan(plan(t, s, row.ReplaceAllString(statement, "?"))); step != "" {
+				t.Errorf("trigger %s: %s in\n%s", name, step, statement)
+			}
+		}
+	}
+	for _, query := range totalsQueries {
+		if step := scan(plan(t, s, query)); step != "" {
+			t.Errorf("%s in\n%s", step, query)
+		}
+	}
+}
