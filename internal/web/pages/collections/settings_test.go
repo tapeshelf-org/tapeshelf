@@ -260,6 +260,43 @@ func TestSaveAfterSomebodyElse(t *testing.T) {
 	}
 }
 
+// The first tape came after the page was loaded, so the kind is fixed. The form comes back
+// with the kind as it is, and with everything else that was typed.
+func TestKindThatCanNoLongerChange(t *testing.T) {
+	a := newRecorder()
+	h := settingsHandler(a)
+	form := fieldsOf(t, settingsPage(t, a, "family-archive"), sse.ID(settingsID, "family-archive"))
+	form.Set(fieldKind, "snapshot")
+	form.Set(fieldLabelName, "Mine")
+	a.err = fault.New(fault.KindImmutable, "Family archive has a tape, so its kind cannot change.")
+	rec := save(h, "family-archive", form)
+	body := rec.Body.String()
+	if rec.Code != a.err.(*fault.Error).Code.Status() || !strings.Contains(body, "its kind cannot change. It is still Archive, and nothing is saved yet.") {
+		t.Errorf("%d %s", rec.Code, body)
+	}
+	again := fieldsOf(t, body, sse.ID(settingsID, "family-archive"))
+	if again.Get(fieldKind) != "archive" || again.Get(fieldLabelName) != "Mine" {
+		t.Errorf("the form has %v", again)
+	}
+}
+
+// How the second copy is made depends on the kind that is chosen, and not on the one that is
+// saved. The style sheet shows the right one of the two.
+func TestNoteAboutCopies(t *testing.T) {
+	for id, want := range map[string]string{"family-archive": "archive snapshot", "projects-docs": "snapshot", "ps5": "archive"} {
+		page := settingsPage(t, newRecorder(), id)
+		got := ""
+		for _, kind := range []string{"archive", "snapshot"} {
+			if strings.Contains(page, `<span class="for-`+kind+`">`) {
+				got = strings.TrimSpace(got + " " + kind)
+			}
+		}
+		if got != want {
+			t.Errorf("%s has the notes for %q, want %q", id, got, want)
+		}
+	}
+}
+
 func TestSettingsActions(t *testing.T) {
 	a := newRecorder()
 	h := settingsHandler(a)

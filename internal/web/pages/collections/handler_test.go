@@ -79,6 +79,19 @@ func (a *recorder) Collection(ctx context.Context, id string) (*collection.Colle
 	return c, err
 }
 
+func (a *recorder) Changes(ctx context.Context) (*collection.NASChanges, error) {
+	n, err := a.App.Changes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range n.Collections {
+		c := *n.Collections[i].Collection
+		a.changed(&c)
+		n.Collections[i].Collection = &c
+	}
+	return n, nil
+}
+
 func (a *recorder) changed(c *collection.Collection) {
 	c.Version = 7
 	if a.change != nil {
@@ -218,9 +231,38 @@ func TestNewPageForReaders(t *testing.T) {
 	}
 }
 
+// The lists have no button for somebody who may only read, also not the one that the notice
+// about a missing scan has.
+func TestListsForReaders(t *testing.T) {
+	a := newRecorder()
+	a.change = func(c *collection.Collection) {
+		c.Folders = append(slices.Clone(c.Folders), collection.Folder{Path: "/storage/new"})
+	}
+	for name, page := range map[string]http.HandlerFunc{"Collections": handler(a).Page, "What changed": changesHandler(a).Page} {
+		for _, reader := range []bool{false, true} {
+			rec := ask(func(w http.ResponseWriter, r *http.Request) {
+				page(w, r.WithContext(ui.WithMay(r.Context(), func(method, _ string) bool { return method == "GET" || !reader })))
+			}, "GET", "/", "/", nil)
+			body := rec.Body.String()
+			if rec.Code != http.StatusOK || strings.Contains(body, `hx-method="p`) == reader {
+				t.Errorf("%s, reader %t: %d %s", name, reader, rec.Code, body)
+			}
+			if !strings.Contains(body, "No scan has gone through all folders of") {
+				t.Errorf("%s, reader %t: the notice is not there", name, reader)
+			}
+		}
+	}
+}
+
+// The buttons name one folder. The rest of the list is the one of now, so a page that was
+// loaded long ago undoes nothing.
 func TestFolderActions(t *testing.T) {
 	a := newRecorder()
 	h := handler(a)
+	out, err := a.Exclusions(t.Context())
+	if err != nil || len(out) < 2 {
+		t.Fatalf("left out are %v, %v", out, err)
+	}
 	for _, tt := range []struct {
 		handler               http.HandlerFunc
 		method, pattern, path string
@@ -229,9 +271,11 @@ func TestFolderActions(t *testing.T) {
 	}{
 		{h.AddFolder, "POST", "/collections/{id}/folders", "/collections/ps5/folders", url.Values{fieldFolder: {"/storage/cloud"}}, "add ps5{/storage/cloud true}"},
 		{h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions",
-			url.Values{fieldExcluded: {"/storage/movies", "/storage/tmp"}, fieldLeaveOut: {"/storage/cloud"}}, "leave out [/storage/movies /storage/tmp /storage/cloud]"},
+			url.Values{fieldLeaveOut: {"/storage/cloud"}}, fmt.Sprint("leave out ", append(slices.Clone(out), "/storage/cloud"))},
 		{h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions",
-			url.Values{fieldExcluded: {"/storage/movies", "/storage/tmp"}, fieldPutBack: {"/storage/movies"}}, "leave out [/storage/tmp]"},
+			url.Values{fieldLeaveOut: out[:1]}, fmt.Sprint("leave out ", out)},
+		{h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions",
+			url.Values{fieldPutBack: out[:1]}, fmt.Sprint("leave out ", out[1:])},
 	} {
 		a.did, a.err = nil, nil
 		rec := ask(tt.handler, tt.method, tt.pattern, tt.path, tt.form)

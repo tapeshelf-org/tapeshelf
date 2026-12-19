@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -37,11 +38,13 @@ type NumbersVM struct {
 	UndecidedNote       string
 	UndecidedURL        string
 	Rows                []ChangesRowVM
+	Unscanned           UnscannedVM
 }
 
 type ChangesRowVM struct {
 	Name, URL           string
-	Seen, ProblemsURL   string // set if the last scan did not see all of it
+	Seen                string // set if the last scan did not see all of it
+	ProblemsURL         string // set if it also says why
 	New, Moved, Deleted string
 	Unsaved             string
 	Waits               string
@@ -55,7 +58,7 @@ type ChangesRowVM struct {
 // shownNames is how many folders a tile names.
 const shownNames = 4
 
-func newNumbers(n *collection.NASChanges, jobs []job.Job, choices map[string]app.ItemChoice, now time.Time) NumbersVM {
+func newNumbers(n *collection.NASChanges, last scan.Status, jobs []job.Job, choices map[string]app.ItemChoice, now time.Time) NumbersVM {
 	scanned := copy.ChangesNeverRead
 	if n.ScannedAt != nil {
 		scanned = copy.ChangesScanned(format.RelDate(*n.ScannedAt, now))
@@ -63,14 +66,21 @@ func newNumbers(n *collection.NASChanges, jobs []job.Job, choices map[string]app
 	vm := NumbersVM{Intro: copy.ChangesIntro + " · " + scanned + ". " + copy.ChangesIntroEnd, BackURL: routes.Overview(), UndecidedURL: routes.Collections()}
 
 	var items, files int64
+	var all []collection.Collection
 	for _, c := range n.Collections {
+		all = append(all, *c.Collection)
 		if c.Collection.Kind == collection.Snapshot {
 			files += c.NewOrChanged.Files
 		} else {
 			items += c.Items
 		}
-		vm.Rows = append(vm.Rows, newChangesRow(n, c, jobs, choices[c.Collection.ID], now))
+		row := newChangesRow(n, c, jobs, choices[c.Collection.ID], now)
+		if row.Seen != "" && len(last.Problems) > 0 {
+			row.ProblemsURL = routes.Problems()
+		}
+		vm.Rows = append(vm.Rows, row)
 	}
+	vm.Unscanned = NewUnscanned(all, last, changesNumbersID)
 	vm.New = ui.TileProps{Label: copy.ChangesNew, Value: format.Bytes(n.NewOrChanged.Bytes), Note: copy.ChangesNewNone}
 	switch {
 	case len(n.Collections) == 0:
@@ -114,7 +124,7 @@ func countFiles(n int64) string {
 func newUndecidedTile(u collection.Unassigned) ui.TileProps {
 	count := len(u.Folders) + u.More
 	tile := ui.TileProps{Label: copy.ChangesUndecided, Value: format.CountOf(count, copy.ChangesFolderWord, copy.ChangesFolderWords), Note: copy.ChangesUndecidedNone}
-	if count == 0 {
+	if count == 0 && u.Loose.Files == 0 {
 		return tile
 	}
 	tile.Warn = true
@@ -126,7 +136,10 @@ func newUndecidedTile(u collection.Unassigned) ui.TileProps {
 		}
 		unknown = unknown || f.Amount == nil
 	}
-	if more := count - len(names); more > 0 {
+	if u.Loose.Files > 0 {
+		names = append(names, copy.ChangesLoose(countFiles(u.Loose.Files)))
+	}
+	if more := count - min(len(u.Folders), shownNames); more > 0 {
 		names = append(names, copy.ChangesAndMore(format.Count(more)))
 	}
 	size := format.Bytes(u.Bytes)
@@ -143,9 +156,9 @@ func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, job
 	switch {
 	case len(col.Folders) == 0:
 	case c.ScannedAt == nil:
-		row.Seen, row.ProblemsURL = copy.ChangesNotScanned, routes.Problems()
+		row.Seen = copy.ChangesNotScanned
 	case n.ScannedAt != nil && c.ScannedAt.Before(*n.ScannedAt):
-		row.Seen, row.ProblemsURL = copy.ChangesLastSeen(format.RelDate(*c.ScannedAt, now)), routes.Problems()
+		row.Seen = copy.ChangesLastSeen(format.RelDate(*c.ScannedAt, now))
 	}
 	if c.NewOrChanged.Files > 0 {
 		amount := countFiles(c.NewOrChanged.Files)

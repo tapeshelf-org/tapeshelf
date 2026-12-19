@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 )
@@ -32,16 +31,6 @@ func LabelColourNamed(name string) *label.Colour { return new(label.Colour(name)
 
 // DefaultSettings returns what a new collection of a kind has if nobody says otherwise.
 func DefaultSettings(kind collection.Kind) collection.Settings { return collection.Defaults(kind) }
-
-// UnassignedFolder is a folder that belongs to no collection and is not left out on
-// purpose either.
-type UnassignedFolder struct {
-	Path string // absolute
-	// Whole means that nothing in the folder belongs to a collection or is left out.
-	// Otherwise this is only what is left over there, such as the files directly in it.
-	Whole  bool
-	Amount *catalog.Amount // nil if no scan has looked into the folder
-}
 
 // ItemChoice is what is known about the items of a collection that no tape has completely.
 // See "Choosing what goes on tape" in docs/product.md.

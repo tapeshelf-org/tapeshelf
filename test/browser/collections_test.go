@@ -10,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
@@ -64,6 +67,7 @@ func newNAS(t *testing.T) *nas {
 		t.Fatal(err)
 	}
 	a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{})
+	a.UseSettings(current)
 	a.UseLibrary(library.New(st, bus, current))
 	files := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
 	a.UseStorage(files, current.Get)
@@ -82,8 +86,8 @@ func newNAS(t *testing.T) *nas {
 	return &nas{t, a, log, bus, root}
 }
 
-// write adds files to the storage folder and starts a scan, which publishes its end.
-func (n *nas) write(files ...string) {
+// put adds files to the storage folder. Each has its path as its content.
+func (n *nas) put(files ...string) {
 	n.t.Helper()
 	for _, f := range files {
 		name := filepath.Join(n.root, f)
@@ -91,6 +95,12 @@ func (n *nas) write(files ...string) {
 			n.t.Fatal(err)
 		}
 	}
+}
+
+// write adds files and starts a scan, which publishes its end.
+func (n *nas) write(files ...string) {
+	n.t.Helper()
+	n.put(files...)
 	if _, err := n.app.StartScan(n.t.Context(), scan.Options{}); err != nil {
 		n.t.Fatal(err)
 	}
@@ -118,10 +128,11 @@ func TestNewCollection(t *testing.T) {
 	p.click(`[name="kind"][value="snapshot"]`)
 
 	// A folder that was typed gets a line, and the field is empty for the next one.
+	// The key Enter is for the button next to the field, and does not create anything.
 	p.click("#collections-new-more > summary")
 	p.click("#collections-new-more input.mono")
 	p.press(work)
-	p.click("#collections-new-more button")
+	p.press("\r")
 	p.waitUntil("the folder has a line and the field is empty",
 		`document.querySelector('[name="folder"]:checked')?.value === "`+work+`" && document.querySelector("#collections-new-more input.mono").value === ""`)
 
@@ -209,6 +220,33 @@ func TestCollectionSettings(t *testing.T) {
 		t.Errorf("after both, stored %+v", c)
 	}
 
+	// The key Enter in the field for another folder adds it, and nothing that is not saved
+	// yet is lost.
+	n.put("more/b/1")
+	p.run(`document.querySelector('` + field("label_name") + `').value = "Mine"`)
+	p.click("#collections-folders-work summary")
+	p.click("#collections-folders-work input.mono")
+	p.press(filepath.Join(n.root, "more"))
+	enter := kb.Encode('\r')
+	send := func(key *input.DispatchKeyEventParams) {
+		p.do("send a part of Enter", chromedp.Func(func(ctx context.Context, tab *chromedp.Target) error {
+			_, err := cdp.Call(ctx, tab, input.DispatchKeyEvent, *key)
+			return err
+		}))
+	}
+	send(enter[0])
+	p.waitUntil("the folder is there", `document.querySelector("#collections-folders-work").textContent.includes("/more") && document.querySelector("#collections-folders-work input.mono").value === ""`)
+	// The key is still down. It must not press the button again, which has the focus now.
+	for _, key := range enter[1:] {
+		send(key)
+	}
+	if got := value[string](p, `document.querySelector('`+field("label_name")+`').value + " " + location.search`); got != "Mine " {
+		t.Errorf("after a folder was added, the page has %q", got)
+	}
+	if c := stored(); len(c.Folders) != 2 || c.LabelName != "Work box" {
+		t.Errorf("after a folder was added, stored %+v", c)
+	}
+
 	// Stopping asks first. The other tab follows by itself.
 	var question string
 	answer := false
@@ -229,12 +267,25 @@ func TestCollectionSettings(t *testing.T) {
 	q := open(t, base+routes.Changes())
 	q.waitUntil("the files are new", `document.querySelector("main").textContent.includes("/work/a/2")`)
 	n.write("work/a/3", "work/b/4")
-	q.waitUntil("the new files are there", `document.querySelector("#changes-numbers").textContent.includes("4 items") && document.querySelector("main").textContent.includes("/work/b/4")`)
+	q.waitUntil("the new files are there", `document.querySelector("#changes-numbers").textContent.includes("5 items") && document.querySelector("main").textContent.includes("/work/b/4")`)
 	q.click(`input[name="path"]`)
 	q.press(n.root + "/work/b\r")
 	q.do("wait for the page of the folder", chromedp.WaitVisible(chromedp.CSS(`input[name="path"][value$="/work/b"]`)))
 	if text := value[string](q, `document.querySelector("main").textContent`); !strings.Contains(text, "/work/b/4") || strings.Contains(text, "/work/a/") {
 		t.Errorf("the page of one folder is %s", text)
+	}
+}
+
+// TestLongPathOfAMovedFile looks at a desktop, where a path must not leave its column.
+func TestLongPathOfAMovedFile(t *testing.T) {
+	t.Parallel()
+	base := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
+	p := openSized(t, base+demo.URL(fixture.Everyday, routes.Changes()), 1440, 900)
+	const cell = `[...document.querySelectorAll("td.changes-wide")].find(e => e.textContent.includes("now /storage"))`
+	p.waitUntil("there is a moved file", cell+` !== undefined`)
+	p.run(cell + `.textContent = "now /storage/` + strings.Repeat("a", 200) + `"`)
+	if !value[bool](p, `[...document.querySelectorAll("table")].every(t => t.scrollWidth <= t.parentElement.clientWidth)`) {
+		t.Error("a long path makes the table wider than its box")
 	}
 }
 

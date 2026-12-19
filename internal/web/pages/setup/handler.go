@@ -17,6 +17,12 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
@@ -29,6 +35,7 @@ type App interface {
 	SetBlankTapes(ctx context.Context, n int) (int, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Settings(ctx context.Context) (config.Settings, error)
+	Scan(ctx context.Context) (scan.Status, error)
 }
 
 // planID is the fragment with everything that depends on the plan, and the id of its
@@ -44,15 +51,19 @@ type Handler struct {
 // New registers the fragments of the pages.
 func New(rd render.Renderer, live *sse.Live, a App) *Handler {
 	h := &Handler{render: rd, live: live, app: a}
-	// It has a field, so no event replaces it.
-	live.Add(planID, access.Read, h.plan)
+	// Its only field is the number of blank tapes. An event does not touch what somebody is
+	// typing there; see app.js.
+	live.Add(planID, access.Read, h.plan, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{}, events.BlankTapesChanged{},
+		events.DriveUpdated{}, events.TapeUpdated{})
 	return h
 }
 
-// PlanPage is the step in which the user puts the collections into order. The wizard has
-// no event stream.
+// PlanPage is the step in which the user puts the collections into order.
 func (h *Handler) PlanPage(w http.ResponseWriter, r *http.Request) {
-	h.render.OK(w, r, PlanPage(h.live.Page(r).Fragment(planID)))
+	p := h.live.Page(r)
+	vm := PlanPageVM{Plan: p.Fragment(planID)}
+	vm.Shell = p.Setup(copy.SetupPlan, layout.StepPlan)
+	h.render.OK(w, r, PlanPage(vm))
 }
 
 func (h *Handler) plan(ctx context.Context) (templ.Component, error) {
@@ -68,7 +79,13 @@ func (h *Handler) plan(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Plan(newPlan(p, all, settings)), nil
+	status, err := h.app.Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	vm := newPlan(p, all, settings)
+	vm.Unscanned = collections.NewUnscanned(all, status, planID)
+	return Plan(vm), nil
 }
 
 // ChangePlan takes the fields of the form; see "Setup" in docs/api.md.
@@ -77,6 +94,11 @@ func (h *Handler) ChangePlan(w http.ResponseWriter, r *http.Request) {
 	order := newOrder(r.PostForm["item"], r.PostForm["later"], r.PostForm.Get("move"))
 	// What is not in the order is for later, because dragging sends only the list.
 	_, err := h.app.ChangePlan(r.Context(), r.PostForm.Get("version"), order, nil)
+	if err != nil && app.IsStale(err) {
+		stale := fault.New(fault.Conflict, "%s", copy.PlanStale)
+		h.live.AnswerStale(w, r, planID, stale)
+		return
+	}
 	h.live.Answer(w, r, planID, err)
 }
 

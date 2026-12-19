@@ -9,6 +9,7 @@ import (
 templ List(vm ListVM) {
 	<section id="collections-list" class="stack" aria-label={ copy.CollectionsList }>
 		<p class="visually-hidden" role="status">{ vm.Status }</p>
+		@UnscannedNote(vm.Unscanned)
 		for _, c := range vm.Cards {
 			@card(c)
 		}
@@ -19,6 +20,20 @@ templ List(vm ListVM) {
 			}
 		}
 	</section>
+}
+
+// UnscannedNote is nothing if no number is missing.
+templ UnscannedNote(vm UnscannedVM) {
+	if vm.Text != "" {
+		@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+			<div class="row">
+				<p class="grow">{ vm.Text }</p>
+				if vm.Scan != nil {
+					@ui.ActionBtn(*vm.Scan)
+				}
+			</div>
+		}
+	}
 }
 
 templ card(c CardVM) {
@@ -98,36 +113,37 @@ templ volumes(label string, all []ui.VolumeProps) {
 	}
 }
 
-// Undecided has the folders that belong to nobody. Its inner form has the list that the
-// buttons send.
+// Undecided has the folders that belong to nobody.
 templ Undecided(vm UndecidedVM) {
 	<section id={ vm.ID } aria-label={ copy.CollectionUndecidedTitle }>
-		<form>
-			for _, path := range vm.Excluded {
-				<input type="hidden" name="excluded" value={ path }/>
-			}
-			if len(vm.Rows) > 0 {
-				@ui.Box(ui.BoxProps{Kind: ui.BoxWarn, Flush: true}) {
-					@ui.BoxPart() {
-						@ui.H2(copy.CollectionUndecidedTitle, copy.CollectionUndecidedNote)
-					}
-					@ui.Rows() {
-						for _, row := range vm.Rows {
-							@undecidedRow(row)
-						}
-					}
-					@leftOut(vm)
+		if len(vm.Rows) > 0 {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn, Flush: true}) {
+				@ui.BoxPart() {
+					@ui.H2(copy.CollectionUndecidedTitle, copy.CollectionUndecidedNote)
 				}
-			} else {
-				@ui.Box(ui.BoxProps{Flush: true}) {
-					@ui.BoxPart() {
-						@ui.H2(copy.CollectionUndecidedTitle, "")
-						<p>{ vm.None }</p>
+				@ui.Rows() {
+					for _, row := range vm.Rows {
+						@undecidedRow(row)
 					}
-					@leftOut(vm)
 				}
+				if vm.More != "" {
+					@ui.BoxPart() {
+						<p class="small">{ vm.More }</p>
+					}
+				}
+				@loose(vm)
+				@leftOut(vm)
 			}
-		</form>
+		} else {
+			@ui.Box(ui.BoxProps{Flush: true}) {
+				@ui.BoxPart() {
+					@ui.H2(copy.CollectionUndecidedTitle, "")
+					<p>{ vm.None }</p>
+				}
+				@loose(vm)
+				@leftOut(vm)
+			}
+		}
 	</section>
 }
 
@@ -163,6 +179,14 @@ templ undecidedRow(row UndecidedRowVM) {
 		}
 		@ui.ActionBtn(row.LeaveOut)
 	</li>
+}
+
+templ loose(vm UndecidedVM) {
+	if vm.Loose != "" {
+		@ui.BoxPart() {
+			<p class="small text-warn">{ vm.Loose }</p>
+		}
+	}
 }
 
 templ leftOut(vm UndecidedVM) {
@@ -293,7 +317,7 @@ templ folders(vm NewVM) {
 				<div class="row row--end">
 					<div class="grow">
 						@ui.Field(copy.CollectionNewOther, "") {
-							<input id={ vm.OtherID } class="mono" name="folder" autocomplete="off" spellcheck="false"/>
+							<input id={ vm.OtherID } class="mono" name="folder" autocomplete="off" spellcheck="false" data-enter={ vm.Add.ID() }/>
 						}
 					</div>
 					@ui.ActionBtn(vm.Add)

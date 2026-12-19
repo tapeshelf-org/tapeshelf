@@ -83,7 +83,11 @@ func ChangesDeletedUnsaved(size string) string {
 	return size + " · no tape has the last version of them"
 }
 func ChangesFolders(sizes, names string) string { return sizes + " · " + names }
-func ChangesAndMore(count string) string        { return "and " + count + " more" }
+
+// ChangesLoose is about files that are in no folder. It is one of the names in ChangesFolders.
+func ChangesLoose(files string) string { return files + " directly in /storage" }
+
+func ChangesAndMore(count string) string { return "and " + count + " more" }
 
 func ChangesAmount(amount, size string) string  { return amount + " · " + size }
 func ChangesWaits(size, how string) string      { return size + " · " + how }

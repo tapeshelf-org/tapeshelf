@@ -510,8 +510,10 @@ func apply(row *catalog.Collection, set Changes) error {
 }
 
 func checkName(field, name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || len(name) > maxName || !utf8.ValidString(name) ||
+	if name = strings.TrimSpace(name); name == "" {
+		return "", fault.Invalid(field, "is required.")
+	}
+	if len(name) > maxName || !utf8.ValidString(name) ||
 		strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return "", fault.Invalid(field, "must be one line with 1 to 120 bytes. A letter such as ę has 2.")
 	}

@@ -215,6 +215,27 @@ func (l *Live) Answer(w http.ResponseWriter, r *http.Request, id string, err err
 	l.answer(w, r, f)
 }
 
+// AnswerStale is Answer for an action that was refused because somebody else has changed the
+// same thing in the meantime. The answer has the fragment as it is now, and the message next
+// to it, so nobody has to load the page again. It must not be used for a form with a button
+// to save, because what was typed there would be gone.
+func (l *Live) AnswerStale(w http.ResponseWriter, r *http.Request, id string, err error) {
+	f := l.mustFind(id)
+	if target := l.target(r); target != nil {
+		f = target
+	}
+	w.Header().Set(stateHeader, strconv.FormatUint(l.streams.LastID(), 10))
+	html, failed := f.make(r.Context())
+	if failed != nil {
+		w.Header().Del(stateHeader)
+		l.render.FailAction(w, r, f.id, err)
+		return
+	}
+	l.render.FailPage(w, r, err, func(message string) templ.Component {
+		return templ.Join(templ.Raw(html), render.Partial(ui.ErrorID(f.id), ui.ActionError(f.id, message)))
+	})
+}
+
 // OnAnotherPage says that a button on a page without the fragment id has sent the request,
 // for an action that has more than one answer. Answer then has the right one for that page.
 func (l *Live) OnAnotherPage(r *http.Request, id string) bool {

@@ -69,7 +69,7 @@ templ Folders(vm FolderListVM) {
 						<div class="row row--end">
 							<div class="grow">
 								@ui.Field(copy.CollectionNewOther, "") {
-									<input id={ vm.OtherID } class="mono" name="folder" autocomplete="off" spellcheck="false"/>
+									<input id={ vm.OtherID } class="mono" name="folder" autocomplete="off" spellcheck="false" data-enter={ vm.Add.ID() }/>
 								}
 							</div>
 							@ui.ActionBtn(vm.Add)
@@ -272,9 +272,14 @@ templ copySettings(vm SettingsVM) {
 			}
 		}
 		<p class="caption">
-			for _, note := range vm.CopyPlaces {
-				{ note + " " }
+			{ vm.CopyWhy }
+			if vm.Archive {
+				<span class="for-archive">{ copy.CollectionSettingsCopiesHow }</span>
 			}
+			if vm.Snapshot {
+				<span class="for-snapshot">{ copy.CollectionSettingsCopiesChain }</span>
+			}
+			{ vm.CopyFewer }
 		</p>
 	}
 }

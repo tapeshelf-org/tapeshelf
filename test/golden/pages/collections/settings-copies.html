@@ -82,7 +82,7 @@
                     <div class="grow">
                       <label class="field">
                         Another folder, with its whole path, such as /storage/photos/2024
-                        <input id="collections-folders-ps4-other-1" class="mono" name="folder" autocomplete="off" spellcheck="false">
+                        <input id="collections-folders-ps4-other-1" class="mono" name="folder" autocomplete="off" spellcheck="false" data-enter="collections-folders-ps4:post:/collections/ps4/folders">
                       </label>
                     </div>
                     <button type="button" id="collections-folders-ps4:post:/collections/ps4/folders" class="btn" hx-action="/collections/ps4/folders" hx-method="post" hx-target="#collections-folders-ps4" hx-swap="outerMorph" hx-sync="drop">Add</button>
@@ -281,7 +281,11 @@
                 </div>
                 <p>Still without a second copy: Vol. 2, 1.45 TB.</p>
               </div>
-              <p class="caption">Full volumes are copied from tape to tape, and an open one when it is full. With 1 copy, tapes that exist stay and still count. Only missing copies are no longer made.&#32;</p>
+              <p class="caption">
+                &#32;
+                <span class="for-archive">Full volumes are copied from tape to tape, and an open one when it is full.</span>
+                &#32;With 1 copy, tapes that exist stay and still count. Only missing copies are no longer made.
+              </p>
             </div>
             <div class="box">
               <div class="heading">

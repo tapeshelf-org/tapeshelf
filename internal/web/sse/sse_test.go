@@ -334,6 +334,25 @@ func TestAnswerWithAnError(t *testing.T) {
 	}
 }
 
+// TestAnswerStale checks that an old page gets the fragment of now together with the message.
+func TestAnswerStale(t *testing.T) {
+	s := newSite(t)
+	answer := func() *httptest.ResponseRecorder {
+		return ask(reader, func(w http.ResponseWriter, r *http.Request) {
+			s.AnswerStale(w, r, "tapes-list", fault.New(fault.Conflict, "Somebody was faster."))
+		})
+	}
+	message := partialOf("tapes-list-error", `<div id="tapes-list-error" class="error action-error" role="alert">Somebody was faster.</div>`)
+	got := answer()
+	if want := `<p id="tapes-list">loaded 1</p>` + message; got.Code != http.StatusConflict || got.Body.String() != want {
+		t.Errorf("got %d %s, want 409 %s", got.Code, got.Body, want)
+	}
+	s.err = errors.New("disk I/O error")
+	if got = answer(); got.Code != http.StatusConflict || got.Body.String() != message {
+		t.Errorf("without the fragment: %d %s", got.Code, got.Body)
+	}
+}
+
 // TestPageFail has a page about something that does not exist, and one that cannot be
 // loaded.
 func TestPageFail(t *testing.T) {

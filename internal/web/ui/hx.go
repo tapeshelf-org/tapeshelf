@@ -55,10 +55,10 @@ func (a Action) name() string {
 	return ""
 }
 
-// id tells htmx which button is which when a fragment changes. Without it, a
-// button that has the focus could turn into the one that takes its place, and the
-// next key press would start the other action.
-func (a Action) id() string {
+// ID is the id of the button in the page. It tells htmx which button is which when a
+// fragment changes. Without it, a button that has the focus could turn into the one that
+// takes its place, and the next key press would start the other action.
+func (a Action) ID() string {
 	id := strings.TrimPrefix(a.Target, "#") + ":" + a.method() + ":" + a.URL
 	if key := cmp.Or(a.Key, a.Value); key != "" {
 		id += ":" + key

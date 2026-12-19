@@ -82,7 +82,7 @@
                     <div class="grow">
                       <label class="field">
                         Another folder, with its whole path, such as /storage/photos/2024
-                        <input id="collections-folders-_cmV0cm8tZ2FtZXM-other-1" class="mono" name="folder" autocomplete="off" spellcheck="false">
+                        <input id="collections-folders-_cmV0cm8tZ2FtZXM-other-1" class="mono" name="folder" autocomplete="off" spellcheck="false" data-enter="collections-folders-_cmV0cm8tZ2FtZXM:post:/collections/retro-games/folders">
                       </label>
                     </div>
                     <button type="button" id="collections-folders-_cmV0cm8tZ2FtZXM:post:/collections/retro-games/folders" class="btn" hx-action="/collections/retro-games/folders" hx-method="post" hx-target="#collections-folders-_cmV0cm8tZ2FtZXM" hx-swap="outerMorph" hx-sync="drop">Add</button>
@@ -281,7 +281,10 @@
                 </div>
                 <p>With 2 copies, the volume that is full already needs a second tape too: Vol. 1, 1.47 TB.</p>
               </div>
-              <p class="caption">A second copy in another place protects against fire or theft. Full volumes are copied from tape to tape, and an open one when it is full.&#32;</p>
+              <p class="caption">
+                A second copy in another place protects against fire or theft.&#32;
+                <span class="for-archive">Full volumes are copied from tape to tape, and an open one when it is full.</span>&#32;
+              </p>
             </div>
             <div class="box">
               <div class="heading">

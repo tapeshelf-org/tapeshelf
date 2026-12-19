@@ -14,10 +14,12 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
 func TestNumbers(t *testing.T) {
+	var problems []scan.Problem
 	numbers := func(change func(n *collection.NASChanges)) NumbersVM {
 		t.Helper()
 		n, err := fixture.Open(fixture.Everyday).Changes(t.Context())
@@ -25,7 +27,7 @@ func TestNumbers(t *testing.T) {
 			t.Fatal(err)
 		}
 		change(n)
-		return newNumbers(n, nil, nil, now())
+		return newNumbers(n, scan.Status{State: scan.Idle, Report: scan.Report{Problems: problems}}, nil, nil, now())
 	}
 	// What the sentences below the numbers say.
 	for _, tt := range []struct {
@@ -52,7 +54,7 @@ func TestNumbers(t *testing.T) {
 			return vm.Undecided.Value + " " + vm.UndecidedNote
 		}, "7 folders 1.27 TB · Downloads, cloud, shared, recordings, and 3 more"},
 		{"not all folders counted", func(n *collection.NASChanges) { n.NotInCollection.Folders[0].Amount = nil }, func(vm NumbersVM) string { return vm.UndecidedNote }, "not all of them were scanned"},
-		{"never scanned whole", func(n *collection.NASChanges) { n.Collections[0].ScannedAt = nil }, func(vm NumbersVM) string { return vm.Rows[0].Seen + vm.Rows[0].ProblemsURL }, "Not all of its folders were scanned yet./problems"},
+		{"never scanned whole", func(n *collection.NASChanges) { n.Collections[0].ScannedAt = nil }, func(vm NumbersVM) string { return vm.Rows[0].Seen + vm.Rows[0].ProblemsURL + "." }, "Not all of its folders were scanned yet.."},
 		{"not seen by the last scan", func(n *collection.NASChanges) { n.Collections[0].ScannedAt = new(n.ScannedAt.AddDate(0, 0, -2)) }, func(vm NumbersVM) string { return vm.Rows[0].Seen }, "All its folders were last seen "},
 		{"unsaved in a collection", func(n *collection.NASChanges) { n.Collections[0].Unsaved.Files = 1 }, func(vm NumbersVM) string { return vm.Rows[0].Unsaved }, "1 of them on no tape"},
 	} {
@@ -61,12 +63,26 @@ func TestNumbers(t *testing.T) {
 		}
 	}
 
+	// "See why" is there only if the last scan has reported something.
+	problems = []scan.Problem{{Path: "/storage/games"}}
+	if row := numbers(func(n *collection.NASChanges) { n.Collections[0].ScannedAt = nil }).Rows[0]; row.ProblemsURL != "/problems" {
+		t.Errorf("with a problem, the row is %+v", row)
+	}
+	added := numbers(func(n *collection.NASChanges) {
+		c := *n.Collections[0].Collection
+		c.Folders = append(slices.Clone(c.Folders), collection.Folder{Path: "/storage/new"})
+		n.Collections[0].Collection = &c
+	})
+	if added.Unscanned.Scan == nil || added.Unscanned.Scan.Target != "#"+changesNumbersID {
+		t.Errorf("after a folder was added, the page says %+v", added.Unscanned)
+	}
+
 	// An item for later is no number of what is new.
 	n, err := fixture.Open(fixture.Everyday).Changes(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	vm := newNumbers(n, nil, map[string]app.ItemChoice{"ps4": {Later: 1, LaterBytes: 38e9}}, now())
+	vm := newNumbers(n, scan.Status{}, nil, map[string]app.ItemChoice{"ps4": {Later: 1, LaterBytes: 38e9}}, now())
 	i := slices.IndexFunc(vm.Rows, func(r ChangesRowVM) bool { return r.Name == "PS4" })
 	if r := vm.Rows[i]; r.New != "0" || r.Waits != "none" || r.Later != "1 item for later" || r.LaterSize != "38 GB" || r.LaterURL != "/collections/ps4/items" {
 		t.Errorf("%+v", r)
@@ -136,6 +152,26 @@ func TestSecondCopies(t *testing.T) {
 		text, tone := secondCopies(collection.Collection{Copies: tt.copies, Volumes: tt.volumes})
 		if got := string(tone) + " " + text; got != tt.want {
 			t.Errorf("%d copies: %q, want %q", tt.copies, got, tt.want)
+		}
+	}
+}
+
+// Files that are in no folder are named after the folders, and are a reason to look even if
+// every folder has a place.
+func TestUndecidedTile(t *testing.T) {
+	folders := []collection.UnassignedFolder{{Path: "/storage/a"}, {Path: "/storage/b"}}
+	for _, tt := range []struct {
+		u    collection.Unassigned
+		want string
+		warn bool
+	}{
+		{collection.Unassigned{}, "", false},
+		{collection.Unassigned{Loose: catalog.Amount{Files: 1}}, "1 file directly in /storage", true},
+		{collection.Unassigned{Folders: folders, Loose: catalog.Amount{Files: 2}}, "a, b, 2 files directly in /storage", true},
+	} {
+		tile := newUndecidedTile(tt.u)
+		if !strings.Contains(tile.Note, tt.want) || tile.Warn != tt.warn {
+			t.Errorf("%+v: %+v, want %q", tt.u, tile, tt.want)
 		}
 	}
 }

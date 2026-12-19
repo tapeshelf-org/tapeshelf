@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -21,19 +20,6 @@ const storageDir = "/storage"
 var scans = storage.Node{
 	Name: "scans-1990s", Path: "/storage/home/shared/scans-1990s",
 	Facts: storage.Facts{Totals: &storage.Totals{Bytes: 48 * gb, Files: 2_140}},
-}
-
-// UnassignedFolders returns the folders that belong to no collection, the largest first.
-func (a *App) UnassignedFolders(context.Context) ([]app.UnassignedFolder, error) {
-	var all []app.UnassignedFolder
-	for _, f := range a.home.unassigned() {
-		one := app.UnassignedFolder{Path: f.Path, Whole: true}
-		if f.Totals != nil {
-			one.Amount = &catalog.Amount{Bytes: f.Totals.Bytes, Files: f.Totals.Files}
-		}
-		all = append(all, one)
-	}
-	return all, nil
 }
 
 // unassigned returns the undecided folders, the largest first, as the last scan has seen

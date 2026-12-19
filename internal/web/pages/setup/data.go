@@ -70,7 +70,7 @@ type DataHandler struct {
 // NewData registers the fragments of the step. now is time.Now, except in tests.
 func NewData(rd render.Renderer, live *sse.Live, a DataApp, now func() time.Time) *DataHandler {
 	h := &DataHandler{render: rd, live: live, app: a, now: now}
-	live.Add(scanID, access.Read, h.scan, events.ScanProgress{}, events.ScanDone{}, events.SetupUpdated{})
+	live.Add(scanID, access.Read, h.scan, events.ScanProgress{}, events.ScanDone{}, events.SetupUpdated{}, events.CollectionUpdated{})
 	live.Add(collectionsID, access.Read, h.collections, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.SetupUpdated{}, events.PlacesChanged{})
 	live.Add(dataUndecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
 	live.Add(leftID, access.Read, h.left, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
@@ -129,7 +129,13 @@ func (h *DataHandler) scan(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return DataScan(newDataScan(status, s.Mounts, h.now())), nil
+	all, err := h.app.Collections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	vm := newDataScan(status, s.Mounts, h.now())
+	vm.missing(collections.NewUnscanned(all, status, scanID))
+	return DataScan(vm), nil
 }
 
 func (h *DataHandler) collections(ctx context.Context) (templ.Component, error) {
@@ -294,6 +300,14 @@ func newDataScan(s scan.Status, mounts []storage.Mount, now time.Time) DataScanV
 	return vm
 }
 
+// missing says that the last scan did not know all folders of the collections.
+func (vm *DataScanVM) missing(u collections.UnscannedVM) {
+	if u.Scan != nil && vm.Start != nil && vm.Start.Label != copy.DataScanNow {
+		vm.Notes = append(vm.Notes, u.Text)
+		vm.Start.Label, vm.Start.Kind = copy.DataScanNow, ui.BtnPrimary
+	}
+}
+
 // DataCollectionsVM has a card for each collection, and one for each suggestion.
 type DataCollectionsVM struct {
 	Summary string
@@ -364,16 +378,12 @@ func suggestNote(s *collection.Suggestions, status scan.Status, some bool) strin
 }
 
 func newDataUndecided(changes *collection.NASChanges, all []collection.Collection, excluded []string, s *collection.Suggestions, mounts []storage.Mount) collections.UndecidedVM {
-	var folders []app.UnassignedFolder
-	for _, f := range changes.NotInCollection.Folders {
-		folders = append(folders, app.UnassignedFolder{Path: f.Path, Whole: f.Whole, Amount: f.Amount})
-	}
-	vm := collections.UndecidedOn(dataUndecidedID, folders, all, excluded)
+	vm := collections.UndecidedOn(dataUndecidedID, changes.NotInCollection, all, excluded)
 	if changes.ScannedAt == nil {
 		vm.None = copy.DataUnfinished
 	}
 	for i := range vm.Rows {
-		row, f := &vm.Rows[i], folders[i]
+		row, f := &vm.Rows[i], changes.NotInCollection.Folders[i]
 		row.Guess = collections.Guess(f.Path, s, all)
 		row.Choose = &ui.DialogBtnProps{Label: copy.DataAddTo, Of: f.Path, URL: routes.SetupFoldersWith(routes.FoldersView{Folder: f.Path}), Place: foldersPlaceID}
 		if f.Amount == nil && kindAt(mounts, f.Path) == storage.Cloud {
@@ -402,7 +412,7 @@ type DataLeftVM struct {
 }
 
 func newDataLeft(changes *collection.NASChanges) DataLeftVM {
-	n := len(changes.NotInCollection.Folders)
+	n := len(changes.NotInCollection.Folders) + changes.NotInCollection.More
 	switch {
 	case n > 0:
 		return DataLeftVM{copy.DataUndecided(format.Count(n), n == 1), true}

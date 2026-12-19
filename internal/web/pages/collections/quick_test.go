@@ -1,13 +1,17 @@
 package collections
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -50,6 +54,62 @@ func TestQuickChangesOnlyWhatItShows(t *testing.T) {
 		if (s.Archive == nil) != (c.Kind == collection.Snapshot) || (s.Photos == nil) != (c.Kind != collection.Photos) {
 			t.Errorf("%s: the settings are those of another kind", c.ID)
 		}
+	}
+}
+
+// A card saves every change at once, so nobody can look at a conflict before it is saved. A
+// change of another field by somebody else is none. If both have changed the same one, the
+// answer has the card as it is now, and the message what was typed.
+func TestQuickAfterSomebodyElse(t *testing.T) {
+	a := newRecorder()
+	all, err := a.Collections(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps5 := all[slices.IndexFunc(all, func(c collection.Collection) bool { return c.ID == "ps5" })]
+	old := NewQuick(ps5, quickContext(all))
+	form := func(change url.Values) url.Values {
+		v := url.Values{fieldVersion: {old.Settings.Version}, fieldKind: {string(ps5.Kind)}, fieldName: {ps5.Name}, fieldCopies: {strconv.Itoa(ps5.Copies)}, fieldDepth: {strconv.Itoa(ps5.Settings.Archive.ItemDepth)}}
+		for _, was := range old.Settings.Was {
+			v.Set(was.Name, was.Value)
+		}
+		maps.Copy(v, change)
+		return v
+	}
+	rd, live := parts(a)
+	New(rd, live, a, now) // has the fragment that the request names
+	h := NewSettings(rd, live, a, now)
+	send := func(v url.Values) *httptest.ResponseRecorder {
+		a.did, a.set = nil, collection.Changes{}
+		return ask(func(w http.ResponseWriter, r *http.Request) {
+			r.Header.Set("HX-Target", "div#"+listID)
+			h.Save(w, r)
+		}, "PATCH", "/collections/{id}", "/collections/ps5", v)
+	}
+
+	a.change = func(c *collection.Collection) {
+		c.Version = 9
+		if c.ID == "ps5" {
+			c.Name = "Classics"
+		}
+	}
+	rec := send(form(url.Values{fieldDepth: {"4"}}))
+	if rec.Code != http.StatusOK || a.version != 9 || *a.set.Archive.ItemDepth != 4 || *a.set.Name != "Classics" || a.set.LabelName != nil {
+		t.Errorf("another field: %d with version %d: %+v", rec.Code, a.version, a.set)
+	}
+	rec = send(form(url.Values{fieldName: {"Mine"}}))
+	body := rec.Body.String()
+	if rec.Code != http.StatusConflict || len(a.did) != 0 || !strings.HasPrefix(body, `<section id="`+listID+`"`) || !strings.Contains(body, "Classics") || !strings.Contains(body, "in the meantime: Name.") || !strings.Contains(body, "You had typed “Mine”.") {
+		t.Errorf("the same field: %d, did %q: %s", rec.Code, a.did, body)
+	}
+
+	a.change = func(c *collection.Collection) {
+		c.Version, c.Kind = 9, collection.Snapshot
+		c.Settings = app.DefaultSettings(collection.Snapshot)
+	}
+	rec = send(form(url.Values{fieldDepth: {"4"}}))
+	if rec.Code != http.StatusConflict || len(a.did) != 0 || !strings.Contains(rec.Body.String(), "in the meantime: Kind.") {
+		t.Errorf("another kind: %d, did %q: %s", rec.Code, a.did, rec.Body)
 	}
 }
 

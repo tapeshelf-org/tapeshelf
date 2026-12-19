@@ -1,78 +1,80 @@
 <section id="collections-undecided" aria-label="Not in a collection">
-  <form>
-    <input type="hidden" name="excluded" value="/storage/movies">
-    &#32;
-    <div class="box box--warn box--flush">
-      <div class="box-part">
-        <div class="heading">
-          <div class="heading-text">
-            <h2>Not in a collection</h2>
-            <span class="caption">nothing in these folders is archived until you decide</span>
-          </div>
+  <div class="box box--warn box--flush">
+    <div class="box-part">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>Not in a collection</h2>
+          <span class="caption">nothing in these folders is archived until you decide</span>
         </div>
       </div>
-      <ul class="rows">
-        <li id="collections-undecided-%2Fstorage%2Fa%20b">
-          <div class="grow">
-            <code>
-              <b>/storage/a b</b>
-            </code>&#32;
-            <span class="caption">5.0 GB · 1 file</span>&#32;
-          </div>
-          <details class="collection-add">
-            <summary class="btn" aria-label="Add to collection…, /storage/a b">Add to collection…</summary>
-            <div class="row">
-              <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/a b" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/a b&#34;}" aria-label="PS5, /storage/a b">PS5</button>
-              <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fa+b">New collection…</a>
-            </div>
-          </details>
-          <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/a b" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/a b&#34;}" aria-label="Leave out, /storage/a b">Leave out</button>
-        </li>
-        <li id="collections-undecided-%2Fstorage%2Fcloud">
-          <div class="grow">
-            <code>
-              <b>/storage/cloud</b>
-            </code>&#32;
-            <span class="caption">not scanned yet</span>&#32;
-          </div>
-          <details class="collection-add">
-            <summary class="btn" aria-label="Add to collection…, /storage/cloud">Add to collection…</summary>
-            <div class="row">
-              <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/cloud" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/cloud&#34;}" aria-label="PS5, /storage/cloud">PS5</button>
-              <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fcloud">New collection…</a>
-            </div>
-          </details>
-          <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/cloud" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/cloud&#34;}" aria-label="Leave out, /storage/cloud">Leave out</button>
-        </li>
-        <li id="collections-undecided-%2Fstorage%2Fhome">
-          <div class="grow">
-            <code>
-              <b>/storage/home</b>
-            </code>&#32;
-            <span class="caption">5.0 MB · 2,000 files</span>&#32;
-            <div class="caption">only what no collection has of it</div>
-          </div>
-          <details class="collection-add">
-            <summary class="btn" aria-label="Add to collection…, /storage/home">Add to collection…</summary>
-            <div class="row">
-              <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/home" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home&#34;}" aria-label="PS5, /storage/home">PS5</button>
-              <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fhome">New collection…</a>
-            </div>
-          </details>
-          <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/home" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home&#34;}" aria-label="Leave out, /storage/home">Leave out</button>
-        </li>
-      </ul>
-      <div class="box-part">
-        <details>
-          <summary class="small">1 folder left out on purpose</summary>
-          <ul class="rows">
-            <li id="collections-undecided-out-%2Fstorage%2Fmovies">
-              <code class="grow">/storage/movies</code>
-              <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/movies" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/movies&#34;}" aria-label="Put back, /storage/movies">Put back</button>
-            </li>
-          </ul>
-        </details>
-      </div>
     </div>
-  </form>
+    <ul class="rows">
+      <li id="collections-undecided-%2Fstorage%2Fa%20b">
+        <div class="grow">
+          <code>
+            <b>/storage/a b</b>
+          </code>&#32;
+          <span class="caption">5.0 GB · 1 file</span>&#32;
+        </div>
+        <details class="collection-add">
+          <summary class="btn" aria-label="Add to collection…, /storage/a b">Add to collection…</summary>
+          <div class="row">
+            <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/a b" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/a b&#34;}" aria-label="PS5, /storage/a b">PS5</button>
+            <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fa+b">New collection…</a>
+          </div>
+        </details>
+        <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/a b" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/a b&#34;}" aria-label="Leave out, /storage/a b">Leave out</button>
+      </li>
+      <li id="collections-undecided-%2Fstorage%2Fcloud">
+        <div class="grow">
+          <code>
+            <b>/storage/cloud</b>
+          </code>&#32;
+          <span class="caption">not scanned yet</span>&#32;
+        </div>
+        <details class="collection-add">
+          <summary class="btn" aria-label="Add to collection…, /storage/cloud">Add to collection…</summary>
+          <div class="row">
+            <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/cloud" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/cloud&#34;}" aria-label="PS5, /storage/cloud">PS5</button>
+            <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fcloud">New collection…</a>
+          </div>
+        </details>
+        <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/cloud" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/cloud&#34;}" aria-label="Leave out, /storage/cloud">Leave out</button>
+      </li>
+      <li id="collections-undecided-%2Fstorage%2Fhome">
+        <div class="grow">
+          <code>
+            <b>/storage/home</b>
+          </code>&#32;
+          <span class="caption">5.0 MB · 2,000 files</span>&#32;
+          <div class="caption">only what no collection has of it</div>
+        </div>
+        <details class="collection-add">
+          <summary class="btn" aria-label="Add to collection…, /storage/home">Add to collection…</summary>
+          <div class="row">
+            <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/home" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home&#34;}" aria-label="PS5, /storage/home">PS5</button>
+            <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fhome">New collection…</a>
+          </div>
+        </details>
+        <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/home" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home&#34;}" aria-label="Leave out, /storage/home">Leave out</button>
+      </li>
+    </ul>
+    <div class="box-part">
+      <p class="small">And 3 smaller folders, which appear here when some of these have a place.</p>
+    </div>&#32;
+    <div class="box-part">
+      <p class="small text-warn">4.0 GB · 2 files directly in /storage, next to the folders. No collection can have them there. Move them into a folder to archive them.</p>
+    </div>
+    <div class="box-part">
+      <details>
+        <summary class="small">1 folder left out on purpose</summary>
+        <ul class="rows">
+          <li id="collections-undecided-out-%2Fstorage%2Fmovies">
+            <code class="grow">/storage/movies</code>
+            <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/movies" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/movies&#34;}" aria-label="Put back, /storage/movies">Put back</button>
+          </li>
+        </ul>
+      </details>
+    </div>
+  </div>
 </section>

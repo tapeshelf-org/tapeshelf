@@ -15,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
@@ -261,10 +262,75 @@ func TestPlanActions(t *testing.T) {
 	do(h.SetBlankTapes, "PUT", url.Values{"count": {"12"}}, "blank 12", fragment)
 	do(h.SetBlankTapes, "PUT", url.Values{"count": {"many"}}, "blank -1", fragment)
 
+	// Somebody else was faster. The answer has the new plan, and says what has happened.
+	a.err = fault.CheckVersion(2, 1)
+	if rec, body := send(h.ChangePlan, "PUT", planID, form), ""; true {
+		if body = rec.Body.String(); rec.Code != http.StatusConflict || !strings.Contains(body, fragment) || !strings.Contains(body, copy.PlanStale) || !strings.Contains(body, "Retro Games") {
+			t.Errorf("an old plan answers %d %s", rec.Code, body)
+		}
+	}
+
 	// A refusal says why.
 	a.err = fault.New(fault.Conflict, "The plan was changed in the meantime.")
 	if rec := send(h.ChangePlan, "PUT", planID, form); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "The plan was changed in the meantime.") {
 		t.Errorf("a refusal answers %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The row says what is true for its items: a file that is larger than a tape is on several.
+func TestPlanItems(t *testing.T) {
+	p, all, s := sample(t)
+	p.Order = slices.Clone(p.Order)
+	i := slices.IndexFunc(p.Order, func(r app.FirstPlanRow) bool { return r.Collection == "ps5" })
+	if row := newPlan(p, all, s).Rows[i]; !strings.Contains(row.Facts, "each whole on one tape") {
+		t.Errorf("the row is %+v", row)
+	}
+	p.Order[i].Split = true
+	p.Order[i].TooLarge = 2
+	if row := newPlan(p, all, s).Rows[i]; row.Problem.Label != "2 items are too large for every tape and are left out." {
+		t.Errorf("with items that are too large, the problem is %+v", row.Problem)
+	}
+	if row := newPlan(p, all, s).Rows[i]; !strings.Contains(row.Facts, "split only where a file is bigger than a tape") || strings.Contains(row.Facts, "each whole") {
+		t.Errorf("with a large file, the row is %+v", row)
+	}
+}
+
+// What is not scanned yet is not empty.
+func TestPlanWithoutAScan(t *testing.T) {
+	p, all, s := sample(t)
+	p.Order = slices.Clone(p.Order)
+	p.Order[0].Bytes = 0
+	if row := newPlan(p, all, s).Rows[0]; row.Facts != copy.PlanEmptyRow {
+		t.Errorf("an empty collection says %q", row.Facts)
+	}
+	for i := range all {
+		if all[i].ID == p.Order[0].Collection {
+			all[i].Folders = []collection.Folder{{Path: "/storage/new"}}
+		}
+	}
+	if row := newPlan(p, all, s).Rows[0]; row.Facts != copy.CollectionNewUnscanned {
+		t.Errorf("a collection without a scan says %q", row.Facts)
+	}
+}
+
+// 0 as the amount means that nothing waits.
+func TestPiledUp(t *testing.T) {
+	for _, tt := range []struct {
+		sizes []int64
+		want  string
+	}{
+		{[]int64{50 * gb, 50 * gb}, "50 GB"},
+		{[]int64{50 * gb, 200 * gb}, "50 GB to 200 GB"},
+		{[]int64{0, 0}, "as soon as there are some"},
+		{[]int64{0, 50 * gb}, "as soon as there are some, or when up to 50 GB has piled up"},
+	} {
+		var all []collection.Collection
+		for _, size := range tt.sizes {
+			all = append(all, collection.Collection{Settings: collection.Settings{Archive: &collection.ArchiveSettings{StartVolumeAt: size}}})
+		}
+		if got := piledUp(all); !strings.Contains(got, tt.want) {
+			t.Errorf("%v: %q, want %q", tt.sizes, got, tt.want)
+		}
 	}
 }
 

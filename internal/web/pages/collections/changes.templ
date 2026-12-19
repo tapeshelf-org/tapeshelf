@@ -20,6 +20,7 @@ templ Numbers(vm NumbersVM) {
 		@ui.Header(ui.HeaderProps{Title: copy.Changes, Sub: vm.Intro}) {
 			@ui.Btn(ui.BtnProps{Label: copy.ChangesBack, Href: vm.BackURL, Size: ui.Size44})
 		}
+		@UnscannedNote(vm.Unscanned)
 		@ui.Tiles(copy.ChangesNumbers) {
 			@ui.Tile(vm.New)
 			@ui.Tile(vm.Moved)
@@ -69,7 +70,12 @@ templ changesRow(row ChangesRowVM) {
 		<th scope="row">
 			<a href={ row.URL }>{ row.Name }</a>
 			if row.Seen != "" {
-				<div class="hint">{ row.Seen } <a href={ row.ProblemsURL }>{ copy.ChangesProblems }</a></div>
+				<div class="hint">
+					{ row.Seen }
+					if row.ProblemsURL != "" {
+						<a href={ row.ProblemsURL }>{ copy.ChangesProblems }</a>
+					}
+				</div>
 			}
 		</th>
 		<td class="nowrap">{ row.New }</td>

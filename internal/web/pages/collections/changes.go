@@ -17,6 +17,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
@@ -32,6 +33,7 @@ type ChangesApp interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	ItemChoices(ctx context.Context) (map[string]app.ItemChoice, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
+	Scan(ctx context.Context) (scan.Status, error)
 }
 
 const (
@@ -95,7 +97,11 @@ func (h *ChangesHandler) numbers(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Numbers(newNumbers(changes, jobs.Items, choices, h.now())), nil
+	last, err := h.app.Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return Numbers(newNumbers(changes, last, jobs.Items, choices, h.now())), nil
 }
 
 func (h *ChangesHandler) files(ctx context.Context, query string) (templ.Component, error) {

@@ -32,7 +32,7 @@ type App interface {
 	ItemChoices(ctx context.Context) (map[string]app.ItemChoice, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Scan(ctx context.Context) (scan.Status, error)
-	UnassignedFolders(ctx context.Context) ([]app.UnassignedFolder, error)
+	Changes(ctx context.Context) (*collection.NASChanges, error)
 	Suggestions(ctx context.Context) (*collection.Suggestions, error)
 	Exclusions(ctx context.Context) ([]string, error)
 	StorageTree(ctx context.Context, path string) ([]storage.Node, error)
@@ -112,11 +112,13 @@ func (h *Handler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return List(newList(all, choices, jobs.Items, last.Problems, h.now())), nil
+	vm := newList(all, choices, jobs.Items, last.Problems, h.now())
+	vm.Unscanned = NewUnscanned(all, last, listID)
+	return List(vm), nil
 }
 
 func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
-	folders, err := h.app.UnassignedFolders(ctx)
+	changes, err := h.app.Changes(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +134,7 @@ func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newUndecided(folders, all, excluded)
+	vm := UndecidedOn(undecidedID, changes.NotInCollection, all, excluded)
 	for i := range vm.Rows {
 		vm.Rows[i].Guess = Guess(vm.Rows[i].Path, s, all)
 	}
@@ -164,7 +166,7 @@ func (h *Handler) previewOf(ctx context.Context, v url.Values) (*app.CollectionP
 
 // form builds the form from its fields.
 func (h *Handler) form(ctx context.Context, v url.Values, preview *app.CollectionPreview, wrong problem) (templ.Component, error) {
-	undecided, err := h.app.UnassignedFolders(ctx)
+	changes, err := h.app.Changes(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +178,7 @@ func (h *Handler) form(ctx context.Context, v url.Values, preview *app.Collectio
 	for _, path := range foldersOf(v) {
 		chosen = append(chosen, h.lookUp(ctx, path))
 	}
-	return NewForm(newNew(v, chosen, undecided, all, preview, wrong)), nil
+	return NewForm(newNew(v, chosen, changes.NotInCollection.Folders, all, preview, wrong)), nil
 }
 
 // lookUp finds out about a folder. A path that is not in the storage folder, or a share
@@ -205,16 +207,29 @@ func (h *Handler) AddFolder(w http.ResponseWriter, r *http.Request) {
 	h.live.Answer(w, r, undecidedID, err)
 }
 
-// LeaveOut takes a folder to the list of those that are left out on purpose, or off it.
+// LeaveOut takes a folder to the list of those that are left out on purpose, or off it. The
+// list is the one of now and not that of the page, which can be old: otherwise the button
+// would undo what somebody has done in another tab.
 func (h *Handler) LeaveOut(w http.ResponseWriter, r *http.Request) {
-	_, err := h.app.SetExclusions(r.Context(), exclusions(r))
+	all, err := h.exclusions(r)
+	if err == nil {
+		_, err = h.app.SetExclusions(r.Context(), all)
+	}
 	h.live.Answer(w, r, undecidedID, err)
 }
 
-func exclusions(r *http.Request) []string {
-	v := fields(r)
-	all := append(slices.Clone(v[fieldExcluded]), v[fieldLeaveOut]...)
-	return slices.DeleteFunc(all, func(path string) bool { return slices.Contains(v[fieldPutBack], path) })
+func (h *Handler) exclusions(r *http.Request) ([]string, error) {
+	all, err := h.app.Exclusions(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	out, v := slices.Clone(all), fields(r)
+	for _, path := range v[fieldLeaveOut] {
+		if !slices.Contains(out, path) {
+			out = append(out, path)
+		}
+	}
+	return slices.DeleteFunc(out, func(path string) bool { return slices.Contains(v[fieldPutBack], path) }), nil
 }
 
 // Preview returns the form with what it would do, and with the lines of folders that

@@ -89,13 +89,22 @@ document.addEventListener("htmx:before:history:restore", (e) => {
 // used a control. Such a tick would stay when another tab removes it, and the next change
 // here would put it back. So the control follows the attribute when an update changes it,
 // except while the change of the user still waits for its request.
+//
+// The same goes for what somebody has typed into a field. If the page still has what the
+// server has sent before, the user has not changed it since, and it follows. Otherwise it is
+// what they are typing, and stays.
 const touched = new WeakSet(); // controls whose change no request has sent yet
 document.addEventListener("change", (e) => touched.add(e.target), true);
 new MutationObserver((changes) => {
-	for (const { target, attributeName } of changes) {
-		if (!touched.has(target.closest("select") ?? target)) target[attributeName] = target.hasAttribute(attributeName);
+	for (const { target, attributeName, oldValue } of changes) {
+		if (attributeName === "value") {
+			// A hidden field always has the value of its attribute. Setting it would come back here
+			// without end, so nothing is set that is the same already.
+			const now = target.getAttribute("value") ?? "";
+			if (target.matches("input") && target.value === oldValue && now !== oldValue) target.value = now;
+		} else if (!touched.has(target.closest("select") ?? target)) target[attributeName] = target.hasAttribute(attributeName);
 	}
-}).observe(document, { subtree: true, attributes: true, attributeFilter: ["checked", "selected"] });
+}).observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["checked", "selected", "value"] });
 
 // The event stream. A proxy can answer it with its login page, too, and htmx then
 // takes the end of that page for a lost connection and asks again after half a
@@ -257,6 +266,24 @@ document.addEventListener("htmx:after:process", () => {
 			});
 		}
 	}
+});
+
+// The key Enter in a field with a button of its own presses that button, and not the one that
+// sends the whole form. The button gets the focus, because the field is another one afterwards.
+// Until the key is up, it must not press the button again.
+let enterIsDown = false;
+document.addEventListener("keyup", (e) => { if (e.key === "Enter") enterIsDown = false; });
+document.addEventListener("keypress", (e) => { if (enterIsDown && e.key === "Enter") e.preventDefault(); });
+document.addEventListener("keydown", (e) => {
+	if (e.key !== "Enter" || e.isComposing) return;
+	enterIsDown &&= e.repeat; // the key can come up in another window
+	if (enterIsDown) e.preventDefault();
+	if (enterIsDown || !e.target.matches("[data-enter]")) return;
+	enterIsDown = true;
+	e.preventDefault();
+	const button = document.getElementById(e.target.dataset.enter);
+	button?.focus();
+	button?.click();
 });
 
 // The key Enter in an InstantForm is a change, which is sent, and then a submit, which

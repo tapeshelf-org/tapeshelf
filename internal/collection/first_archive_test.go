@@ -99,6 +99,25 @@ func (l *library) changes() string {
 	}
 }
 
+// A file that is larger than a tape is on several, and the plan says so. A folder that is
+// too large as an item is not written, and the plan says that too.
+func TestPlanWithAFileLargerThanATape(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "disks", "films", "games")
+	for _, name := range []string{"Disks", "Films", "Games"} {
+		l.create(name, collection.Archive, strings.ToLower(name))
+	}
+	l.find("disks", "disks/image", 3000)
+	l.sizes("films", 1300, 1300)
+	l.sizes("games", 3000, 1300)
+	want := map[string]string{"disks": "3 true 0", "films": "2 false 0", "games": "1 false 1"}
+	for _, r := range l.first().Order {
+		if got := fmt.Sprint(r.Tapes, r.Split, r.TooLarge); got != want[r.Collection] {
+			t.Errorf("%s: %s, want %s", r.Collection, got, want[r.Collection])
+		}
+	}
+}
+
 func TestFirstArchive(t *testing.T) {
 	t.Parallel()
 	l := planned(t)

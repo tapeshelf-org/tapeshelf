@@ -172,7 +172,7 @@
                       <div class="grow">
                         <label class="field">
                           Another folder, with its whole path, such as /storage/photos/2024
-                          <input id="collections-new-other-1" class="mono" name="folder" autocomplete="off" spellcheck="false">
+                          <input id="collections-new-other-1" class="mono" name="folder" autocomplete="off" spellcheck="false" data-enter="collections-new:post:/collections/preview:add">
                         </label>
                       </div>
                       <button type="button" id="collections-new:post:/collections/preview:add" class="btn" hx-action="/collections/preview" hx-method="post" hx-target="#collections-new" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;button&#34;:&#34;add&#34;}">Add</button>

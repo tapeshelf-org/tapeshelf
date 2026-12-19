@@ -21,7 +21,7 @@ templ ActionBtn(a Action) {
 templ actionBtn(a Action) {
 	<button
 		type="button"
-		id={ a.id() }
+		id={ a.ID() }
 		class={ btnClass(a.Kind, a.Size, a.Glyph) }
 		hx-action={ a.URL }
 		hx-method={ a.method() }

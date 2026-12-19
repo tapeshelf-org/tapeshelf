@@ -104,6 +104,23 @@ const (
 	CollectionEnough        = "enough for a new volume"
 )
 
+// CollectionsUnscanned and CollectionsScanning say why numbers are missing. names are those of
+// collections.
+func CollectionsUnscanned(names string) string {
+	return "No scan has gone through all folders of " + names + " yet, so some numbers here are missing."
+}
+func CollectionsScanning(names string) string {
+	return "A scan goes through the folders of " + names + " now. The numbers here are complete when it ends."
+}
+
+// CollectionsOthers comes after the names of some collections.
+func CollectionsOthers(count string, one bool) string {
+	if one {
+		return "1 other"
+	}
+	return count + " others"
+}
+
 // CollectionForLater is a link to the choice of the items.
 func CollectionForLater(items string) string      { return items + " for later" }
 func CollectionNewSince(size, date string) string { return size + ", new since " + date }
@@ -172,8 +189,23 @@ const (
 	CollectionUndecidedRest     = "only what no collection has of it"
 )
 
-func CollectionUndecidedAddTo(collection string) string { return "Add to " + collection }
-func CollectionUndecidedNew() string                    { return CollectionNew + "…" }
+func CollectionUndecidedMore(count string, one bool) string {
+	if one {
+		return "And 1 smaller folder, which appears here when one of these has a place."
+	}
+	return "And " + count + " smaller folders, which appear here when some of these have a place."
+}
+
+// CollectionUndecidedLoose is about files next to the folders. amount is such as
+// "4.0 GB · 1 file".
+func CollectionUndecidedLoose(amount string, one bool) string {
+	if one {
+		return amount + " directly in /storage, next to the folders. No collection can have it there. Move it into a folder to archive it."
+	}
+	return amount + " directly in /storage, next to the folders. No collection can have them there. Move them into a folder to archive them."
+}
+
+func CollectionUndecidedNew() string { return CollectionNew + "…" }
 func CollectionUndecidedLeftOut(count string, one bool) string {
 	if one {
 		return count + " folder left out on purpose"

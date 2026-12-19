@@ -62,6 +62,10 @@ type FirstRow struct {
 	// Missing is how much more has to wait before tapeshelf begins the first tape by itself,
 	// or 0.
 	Missing int64
+	// Split means that a file is larger than a tape, so it is on several.
+	Split bool
+	// TooLarge is how many items no tape has room for. They are never written as they are.
+	TooLarge int
 }
 
 // smallArchive is up to which size an Archive counts among what nobody can get back. It is
@@ -244,7 +248,7 @@ func (c *Collections) FirstArchive(ctx context.Context, tapes Tapes) (*FirstArch
 		}
 		result.Order = append(result.Order, FirstRow{
 			Collection: in.key.row.Slug, Bytes: in.key.row.Statistics.WaitingBytes,
-			Tapes: max(t.tapes, in.begun), Begun: in.begun, Writes: t.writes, Missing: t.missing,
+			Tapes: max(t.tapes, in.begun), Begun: in.begun, Writes: t.writes, Missing: t.missing, Split: t.split, TooLarge: t.tooLarge,
 		})
 	}
 	return result, nil
@@ -275,6 +279,8 @@ type firstInput struct {
 type firstTapes struct {
 	tapes           int
 	writes, missing int64
+	split           bool
+	tooLarge        int
 }
 
 // firstPlans has the last plan for each collection, by its number in the catalog.
@@ -330,12 +336,13 @@ func (c *Collections) firstTapes(ctx context.Context, in firstInput) (firstTapes
 		return firstTapes{}, err
 	}
 	p := plan.Make(in.plan)
-	t := firstTapes{missing: p.Missing}
+	t := firstTapes{missing: p.Missing, tooLarge: len(p.TooLarge)}
 	t.tapes, _ = p.NewTapes()
 	for _, v := range p.Volumes {
 		if v.Starts {
 			t.writes += v.Size
 		}
+		t.split = t.split || v.Part != nil
 	}
 	if c.first.made == nil {
 		c.first.made = map[int64]madeFirst{}

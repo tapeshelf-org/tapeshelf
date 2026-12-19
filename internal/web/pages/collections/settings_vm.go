@@ -2,6 +2,7 @@ package collections
 
 import (
 	"cmp"
+	"maps"
 	"net/url"
 	"path"
 	"slices"
@@ -137,10 +138,12 @@ type SettingsVM struct {
 	ItemsNote string
 	ChooseURL string
 
-	CopiesAt   string   // where the tapes are
-	CopyWork   string   // what the second copy means for volumes that are full
-	CopyPlaces []string // the notes below
-	Places     []FieldVM
+	CopiesAt string // where the tapes are
+	CopyWork string // what the second copy means for volumes that are full
+	// CopyWhy and CopyFewer are notes for one copy and for more. Between them is how a copy
+	// is made, which depends on the kind that is chosen.
+	CopyWhy, CopyFewer string
+	Places             []FieldVM
 
 	NextLabel, NextTape string
 }
@@ -229,6 +232,39 @@ func merge(typed url.Values, k known) url.Values {
 			v[f.Href] = typed[f.Href]
 		}
 	}
+	return v
+}
+
+// changedByBoth returns the labels of the fields that the user and somebody else have
+// changed, each to another value. Another kind has other settings, so it is among them even
+// if the user has changed only one of those.
+func changedByBoth(typed url.Values, k known) []string {
+	now := valuesOfCollection(k)
+	var both []string
+	if was := typed.Get(wasPrefix + fieldKind); was != "" && was != now.Get(fieldKind) && typed.Get(fieldKind) == was {
+		both = append(both, copy.CollectionFieldKind)
+	}
+	for _, f := range settingFields() {
+		was, mine, theirs := typed.Get(wasPrefix+f.Href), valueOf(typed, f.Href), valueOf(now, f.Href)
+		if typed.Has(f.Href) && typed.Has(wasPrefix+f.Href) && now.Has(f.Href) && mine != was && theirs != was && mine != theirs {
+			both = append(both, f.Label)
+		}
+	}
+	return both
+}
+
+// lostName returns the name that the user has typed if somebody else has changed it too, or
+// "". It is the only field of such a form that takes some work to fill in again.
+func lostName(typed url.Values, k known) string {
+	if slices.Contains(changedByBoth(typed, k), copy.CollectionFieldName) {
+		return typed.Get(fieldName)
+	}
+	return ""
+}
+
+// onlySent leaves out the fields that the form does not have.
+func onlySent(v, typed url.Values) url.Values {
+	maps.DeleteFunc(v, func(field string, _ []string) bool { return !typed.Has(field) })
 	return v
 }
 
@@ -387,15 +423,9 @@ func (vm *SettingsVM) copies(k known, v url.Values, wrong problem) {
 		}
 	}
 	if c.Copies == 1 {
-		vm.CopyPlaces = append(vm.CopyPlaces, copy.CollectionSettingsProtects)
-	}
-	if c.Kind == collection.Snapshot {
-		vm.CopyPlaces = append(vm.CopyPlaces, copy.CollectionSettingsCopiesChain)
+		vm.CopyWhy = copy.CollectionSettingsProtects
 	} else {
-		vm.CopyPlaces = append(vm.CopyPlaces, copy.CollectionSettingsCopiesHow)
-	}
-	if c.Copies > 1 {
-		vm.CopyPlaces = append(vm.CopyPlaces, copy.CollectionSettingsCopiesFewer)
+		vm.CopyFewer = copy.CollectionSettingsCopiesFewer
 	}
 
 	chosen := v[fieldCopyPlaces]

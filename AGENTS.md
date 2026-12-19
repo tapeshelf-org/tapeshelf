@@ -1103,7 +1103,8 @@ Forms that save every change at once are for a page where somebody works through
 ```
 
 - `app.js` reads the fields again when the turn of a request comes, because the answer before it has brought a new `version`. So two quick ticks are no conflict, but a change in another tab is.
-- A tick and a choice follow the server when another tab changes them. Without `app.js`, the browser would ignore the attribute as soon as somebody has used the control, and the next change would put the old value back.
+- A tick and a choice follow the server when another tab changes them. Without `app.js`, the browser would ignore the attribute as soon as somebody has used the control, and the next change would put the old value back. The same goes for the value of a text field, unless somebody is typing another one.
+- `data-enter` on a field names the button that the key Enter presses there, with `Action.ID()`, if that is not the one that sends the form. "Another folder" has it.
 - `data-reset` on a form that adds an entry empties it after a success. `hx-morph-skip` on a form whose `id` contains the version keeps what somebody types until the thing itself has changed; see `pages/trips`.
 - `data-choose` is on the form of `pages/itemchoice`, the only one whose boxes can be in between, or ticked as a range with Shift. A wrapper with `hx-morph-skip` keeps it when `<main>` loads the page again, and the form sends itself on `stale` instead.
 
@@ -1244,6 +1245,7 @@ htmx connects again after about 0.5, 1, 2, 4 and 8 seconds and then every 10, ea
 | --- | --- |
 | `h.render.OK(w, r, Page(vm))` | a page |
 | `h.live.Answer(w, r, queueID, err)` | every action on a live fragment, after a success and after an error |
+| `h.live.AnswerStale(w, r, planID, err)` | an action that is refused because the page was too old (`app.IsStale(err)`), if nothing that was typed is lost with the fragment: the message, and the fragment as it is now |
 | `live.Fail(w, layout.Tapes, err)` | a page whose data cannot be loaded, or that does not exist: the message inside the shell, with the menu. `live` is `h.live.Page(r)` |
 | `h.render.FailPage(w, r, err, page)` | a plain form without htmx, which loads a whole page: `page(message)` returns that page with the message. After a success, redirect with `http.StatusSeeOther` |
 

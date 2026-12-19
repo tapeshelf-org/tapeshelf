@@ -2865,9 +2865,9 @@ components:
         not_in_collection:
           type: object
           description: What no collection has and what is not left out on purpose.
-          required: [files, bytes, folders, more_folders]
+          required: [files, bytes, folders, more_folders, loose]
           properties:
-            files: { type: integer, description: In all folders together, as far as it is known. }
+            files: { type: integer, description: "In all folders together and in `loose`, as far as it is known." }
             bytes: { type: integer, format: int64 }
             folders:
               type: array
@@ -2886,6 +2886,9 @@ components:
                   bytes: { type: [integer, "null"], format: int64 }
                   scanned_at: { type: [string, "null"], format: date-time, description: Older than the last scan if that one could not look into it. }
             more_folders: { type: integer, description: How many folders are not in the list. }
+            loose:
+              description: The files directly in the storage folder. No collection can have them there, and they cannot be left out.
+              $ref: "#/components/schemas/Amount"
         collections:
           type: array
           description: All collections, the oldest first.

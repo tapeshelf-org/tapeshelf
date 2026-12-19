@@ -34,6 +34,8 @@ type PageVM struct {
 type ListVM struct {
 	Status string // of those that a job works for, read out when it changes
 	Cards  []CardVM
+	// Unscanned is above them.
+	Unscanned UnscannedVM
 }
 
 type CardVM struct {
@@ -432,10 +434,9 @@ type UndecidedVM struct {
 	Rows         []UndecidedRowVM
 	LeftOut      []LeftOutVM
 	LeftOutLabel string
-	// Excluded are the paths of LeftOut. The buttons send the whole list, with one folder
-	// more or less.
-	Excluded []string
-	URL      string // where they send it
+	More         string // how many folders are not in Rows
+	// Loose is about the files directly in the storage folder, for which there is no button.
+	Loose string
 }
 
 type UndecidedRowVM struct {
@@ -457,23 +458,24 @@ type LeftOutVM struct {
 
 // The fields of the list of folders that are left out.
 const (
-	fieldExcluded = "excluded"
 	fieldLeaveOut = "leave_out"
 	fieldPutBack  = "put_back"
 )
 
-func newUndecided(folders []app.UnassignedFolder, all []collection.Collection, excluded []string) UndecidedVM {
-	return UndecidedOn(undecidedID, folders, all, excluded)
-}
-
-// UndecidedOn is for another page. id is the name of its fragment, which the buttons
+// UndecidedOn makes the list for a page. id is the name of its fragment, which the buttons
 // change. The page can then add to the rows what only it has.
-func UndecidedOn(id string, folders []app.UnassignedFolder, all []collection.Collection, excluded []string) UndecidedVM {
-	vm := UndecidedVM{ID: id, None: copy.CollectionUndecidedNone, Excluded: excluded, URL: routes.Exclusions()}
+func UndecidedOn(id string, u collection.Unassigned, all []collection.Collection, excluded []string) UndecidedVM {
+	vm := UndecidedVM{ID: id, None: copy.CollectionUndecidedNone}
+	if u.More > 0 {
+		vm.More = copy.CollectionUndecidedMore(format.Count(u.More), u.More == 1)
+	}
+	if n := u.Loose.Files; n > 0 {
+		vm.Loose = copy.CollectionUndecidedLoose(folderAmounts(n, u.Loose.Bytes), n == 1)
+	}
 	change := func(label, field, path string) ui.Action {
 		return ui.Action{Label: label, Of: path, URL: routes.Exclusions(), Method: "PUT", Name: field, Value: path, Target: "#" + id}
 	}
-	for _, f := range folders {
+	for _, f := range u.Folders {
 		row := UndecidedRowVM{
 			ID: id + "-" + url.PathEscape(f.Path), Path: f.Path, Amounts: copy.CollectionNewUnscanned,
 			NewURL:   routes.CollectionNewWith(f.Path),
@@ -555,7 +557,7 @@ type folder struct {
 	missing bool
 }
 
-func newNew(v url.Values, chosen []folder, undecided []app.UnassignedFolder, all []collection.Collection, preview *app.CollectionPreview, wrong problem) NewVM {
+func newNew(v url.Values, chosen []folder, undecided []collection.UnassignedFolder, all []collection.Collection, preview *app.CollectionPreview, wrong problem) NewVM {
 	used, names := map[string][]string{}, map[string]string{}
 	for _, c := range all {
 		used[string(c.Colour)] = append(used[string(c.Colour)], c.Name)

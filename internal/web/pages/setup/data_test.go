@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 // dataApp is the sample household, in which a test changes what it is about.
@@ -28,7 +29,9 @@ type dataApp struct {
 	nodes  map[string][]storage.Node // in place of the tree
 	listed error
 	none   bool // no collection, no mount and no scan
-	status *scan.Status
+	// unscanned means that PS5 is newer than the last scan.
+	unscanned bool
+	status    *scan.Status
 	// suggested and refuses are what the methods about suggestions answer, and asked is
 	// what they were called with.
 	suggested *collection.Suggestions
@@ -61,7 +64,13 @@ func (a *dataApp) Collections(ctx context.Context) ([]collection.Collection, err
 	if a.none {
 		return nil, nil
 	}
-	return a.App.Collections(ctx)
+	all, err := a.App.Collections(ctx)
+	for i := range all {
+		if a.unscanned && all[i].ID == "ps5" {
+			all[i].Folders = []collection.Folder{{Path: "/storage/games/ps5"}}
+		}
+	}
+	return all, err
 }
 
 func (a *dataApp) Changes(ctx context.Context) (*collection.NASChanges, error) {
@@ -156,6 +165,56 @@ func TestDataScan(t *testing.T) {
 		if tt.status.State != scan.Idle && strings.Contains(strings.SplitAfter(html, "</p>")[0], "120,000") {
 			t.Errorf("%s: a screen reader reads out a number that changes every second", tt.name)
 		}
+	}
+}
+
+// Who may only look sees the same as everybody, and nothing to press that would be refused.
+// The controls of a collection are in a fieldset that is disabled as a whole.
+func TestDataForReaders(t *testing.T) {
+	h := newDataHandler(&dataApp{App: fixture.Open(fixture.FreshInstall), unscanned: true, suggested: suggested()})
+	for name, page := range map[string]http.HandlerFunc{"page": h.Page, "dialog": h.Folders} {
+		rec := ask(func(w http.ResponseWriter, r *http.Request) {
+			page(w, r.WithContext(ui.WithMay(r.Context(), func(method, _ string) bool { return method == "GET" })))
+		}, "GET", routes.SetupFoldersWith(routes.FoldersView{Collection: routes.FoldersToNew}))
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || !strings.Contains(body, "PS5") || !strings.Contains(body, "Films &amp; games") {
+			t.Fatalf("%s: %d %s", name, rec.Code, body)
+		}
+		for _, action := range []string{`hx-method="p`, `hx-method="d`, "hx-post", "hx-put", "hx-patch", "hx-delete", copy.DataScanNow} {
+			if strings.Contains(body, action) {
+				t.Errorf("%s: the page has %s", name, action)
+			}
+		}
+		if forms, off := strings.Count(body, `<fieldset class="quick"`), strings.Count(body, `<fieldset class="quick" disabled>`); forms == 0 || forms != off {
+			t.Errorf("%s: %d of %d cards can be changed", name, forms-off, forms)
+		}
+	}
+}
+
+// A collection that was made after the scan has no numbers. Then the button is the way to get
+// them, and not only a repetition.
+func TestDataScanWithoutAFolder(t *testing.T) {
+	a := &dataApp{App: fixture.Open(fixture.FreshInstall)}
+	ended := evening()
+	a.status = &scan.Status{State: scan.Idle, StartedAt: &ended, FinishedAt: &ended, Report: scan.Report{Result: scan.Complete}}
+	page := func() string {
+		t.Helper()
+		c, err := newDataHandler(a).scan(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var html strings.Builder
+		if err := c.Render(t.Context(), &html); err != nil {
+			t.Fatal(err)
+		}
+		return html.String()
+	}
+	if got := page(); strings.Contains(got, "No scan has gone through") || strings.Contains(got, copy.DataScanNow) {
+		t.Errorf("with a complete scan it says\n%s", got)
+	}
+	a.unscanned = true
+	if got := page(); !strings.Contains(got, "No scan has gone through all folders of PS5") || !strings.Contains(got, copy.DataScanNow) {
+		t.Errorf("with a new folder it says\n%s", got)
 	}
 }
 
@@ -314,6 +373,9 @@ func TestLeftOver(t *testing.T) {
 		{collection.NASChanges{ScannedAt: &at}, DataLeftVM{Text: "Every folder has a place"}},
 		{collection.NASChanges{ScannedAt: &at, NotInCollection: folders(1)}, DataLeftVM{"1 folder still undecided", true}},
 		{collection.NASChanges{ScannedAt: &at, NotInCollection: folders(4)}, DataLeftVM{"4 folders still undecided", true}},
+		{collection.NASChanges{ScannedAt: &at, NotInCollection: collection.Unassigned{Folders: make([]collection.UnassignedFolder, 2), More: 40}}, DataLeftVM{"42 folders still undecided", true}},
+		// Nobody can decide anything about files that are in no folder.
+		{collection.NASChanges{ScannedAt: &at, NotInCollection: collection.Unassigned{Loose: catalog.Amount{Files: 3}}}, DataLeftVM{Text: "Every folder has a place"}},
 	} {
 		if got := newDataLeft(&tt.changes); got != tt.want {
 			t.Errorf("%+v, want %+v", got, tt.want)

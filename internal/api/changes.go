@@ -33,6 +33,7 @@ type NotInCollection struct {
 	catalog.Amount
 	Folders     []UnassignedFolder `json:"folders"`
 	MoreFolders int                `json:"more_folders"`
+	Loose       catalog.Amount     `json:"loose"`
 }
 
 // UnassignedFolder is a folder that belongs to no collection, in JSON.
@@ -133,6 +134,7 @@ func (a *API) getChanges(r *http.Request) (*response, error) {
 		ScannedAt: utc(c.ScannedAt), ChangeAmounts: toChangeAmounts(c.Amounts),
 		NotInCollection: NotInCollection{
 			Amount: c.NotInCollection.Amount, Folders: each(c.NotInCollection.Folders, toUnassignedFolder), MoreFolders: c.NotInCollection.More,
+			Loose: c.NotInCollection.Loose,
 		},
 		Collections: each(c.Collections, toCollectionChanges),
 	})

@@ -32,6 +32,14 @@ func Explain(err error) *fault.Error {
 	return &fault.Error{Code: fault.Internal, Message: "Something went wrong. The server log says what, under this request id.", Cause: err}
 }
 
+// IsStale says whether an error means that somebody else has changed the thing since the
+// caller read it. Such an error has the current version in its details; see
+// fault.CheckVersion.
+func IsStale(err error) bool {
+	f := Explain(err)
+	return f.Code == fault.Conflict && f.Details["version"] != nil
+}
+
 var tapeErrors = []struct {
 	err     error
 	code    fault.Code

@@ -57,10 +57,11 @@ func TestSuggestionsAreAboutTheHousehold(t *testing.T) {
 				t.Errorf("%s: %s has %d files, and its suggestion says %+v", scenario, c.ID, c.Statistics.Files, s.Facts)
 			}
 		}
-		folders, err := a.UnassignedFolders(t.Context())
+		changes, err := a.Changes(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
+		folders := changes.NotInCollection.Folders
 		if len(folders) != len(all.Folders) {
 			t.Fatalf("%s: %d guesses for %d folders", scenario, len(all.Folders), len(folders))
 		}

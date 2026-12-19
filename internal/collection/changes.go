@@ -63,6 +63,9 @@ type Unassigned struct {
 	// there are.
 	Folders []UnassignedFolder
 	More    int
+	// Loose are the files directly in the storage folder. No collection can have them
+	// there, and nobody can leave them out, so there is nothing to decide about them.
+	Loose catalog.Amount
 }
 
 const maxUnassigned = 100
@@ -245,7 +248,7 @@ func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) 
 	add := func(path string, whole bool, a catalog.Amount) {
 		if a.Files > 0 {
 			at := known[path].ScannedAt
-			all = append(all, UnassignedFolder{Path: strings.TrimSuffix(s.absolute(path), "/"), Whole: whole, Amount: &a, ScannedAt: &at})
+			all = append(all, UnassignedFolder{Path: s.absolute(path), Whole: whole, Amount: &a, ScannedAt: &at})
 		}
 	}
 	var visit func(path string) error
@@ -278,8 +281,11 @@ func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) 
 			f := s.at(path)
 			free = free || f != nil && !f.IncludeSubfolders
 		}
-		if free {
-			add(path, false, catalog.Amount{Files: rest.Files, Bytes: max(rest.Bytes, 0)})
+		switch left := (catalog.Amount{Files: rest.Files, Bytes: max(rest.Bytes, 0)}); {
+		case path == "" && left.Files > 0:
+			result.Loose = left
+		case path != "" && free:
+			add(path, false, left)
 		}
 		return nil
 	}
@@ -294,6 +300,7 @@ func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) 
 		}
 	}
 
+	result.Add(result.Loose)
 	for _, f := range all {
 		if f.Amount != nil {
 			result.Add(*f.Amount)

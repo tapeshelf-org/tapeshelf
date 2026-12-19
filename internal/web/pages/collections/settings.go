@@ -2,9 +2,11 @@ package collections
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -17,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
@@ -170,9 +173,9 @@ func (h *SettingsHandler) side(ctx context.Context, id string) (templ.Component,
 func (h *SettingsHandler) Save(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	r.ParseForm() // what cannot be read is missing, and app says so
-	s, err := h.read(r.Context(), id, r.Form)
+	s, err := h.read(r.Context(), id, r.Form, h.live.OnAnotherPage(r, sse.ID(settingsID, id)))
 	if err != nil {
-		h.live.Answer(w, r, sse.ID(settingsID, id), err)
+		h.answerOther(w, r, id, err)
 		return
 	}
 	_, err = h.app.UpdateCollection(r.Context(), id, s.version, s.set)
@@ -187,7 +190,10 @@ type submitted struct {
 	version int64
 }
 
-func (h *SettingsHandler) read(ctx context.Context, id string, typed url.Values) (s submitted, err error) {
+// read gets atOnce for a form that sends each change by itself, as in the setup. Nobody can
+// look at such a form before it is saved. So it changes only what the user has changed, and
+// is refused if somebody else has changed the same.
+func (h *SettingsHandler) read(ctx context.Context, id string, typed url.Values, atOnce bool) (s submitted, err error) {
 	s.typed = typed
 	s.version, _ = strconv.ParseInt(typed.Get(fieldVersion), 10, 64) // no collection has version 0
 	if typed.Has(fieldState) {
@@ -196,6 +202,15 @@ func (h *SettingsHandler) read(ctx context.Context, id string, typed url.Values)
 	}
 	if s.known, err = h.load(ctx, id); err != nil {
 		return s, err
+	}
+	if atOnce {
+		if both := changedByBoth(typed, s.known); len(both) > 0 {
+			stale := fault.New(fault.Conflict, "%s", copy.QuickClash(strings.Join(both, ", "), lostName(typed, s.known)))
+			stale.Details = map[string]any{"version": s.collection.Version}
+			return s, stale
+		}
+		s.set, s.version = settingsChanges(onlySent(merge(typed, s.known), typed)), s.collection.Version
+		return s, nil
 	}
 	s.set = settingsChanges(typed)
 	if len(changedSince(typed, s.known)) == 0 {
@@ -216,7 +231,7 @@ func (h *SettingsHandler) saved(w http.ResponseWriter, r *http.Request, s submit
 		return
 	}
 	if h.live.OnAnotherPage(r, fragment) {
-		h.live.Answer(w, r, fragment, err)
+		h.answerOther(w, r, id, err)
 		return
 	}
 	now, failed := h.load(r.Context(), id)
@@ -236,9 +251,16 @@ func (h *SettingsHandler) saved(w http.ResponseWriter, r *http.Request, s submit
 	switch {
 	case ok:
 		vm = newSettings(now, s.typed, wrong)
-	case isStale(err) && len(clash) > 0:
+	case app.IsStale(err) && len(clash) > 0:
 		vm = newSettings(now, s.typed, problem{})
 		vm.Clash = clashOf(clash)
+	case app.Explain(err).Code == fault.KindImmutable:
+		// The first tape came after the page. The form has the kind of now, and everything
+		// else that was typed.
+		typed := maps.Clone(s.typed)
+		typed.Del(fieldKind)
+		vm = newSettings(now, typed, problem{})
+		vm.Clash = copy.CollectionSettingsKindFixed(app.Explain(err).Message, copy.CollectionKind(string(now.collection.Kind)))
 	default:
 		h.live.Answer(w, r, fragment, err)
 		return
@@ -246,10 +268,14 @@ func (h *SettingsHandler) saved(w http.ResponseWriter, r *http.Request, s submit
 	h.render.FailPage(w, r, err, func(string) templ.Component { return SettingsForm(vm) })
 }
 
-// isStale says whether an error is that of fault.CheckVersion.
-func isStale(err error) bool {
-	f := app.Explain(err)
-	return f.Code == fault.Conflict && f.Details["version"] != nil
+// answerOther answers a form that does not have the page for itself.
+func (h *SettingsHandler) answerOther(w http.ResponseWriter, r *http.Request, id string, err error) {
+	fragment := sse.ID(settingsID, id)
+	if err != nil && app.IsStale(err) && h.live.OnAnotherPage(r, fragment) {
+		h.live.AnswerStale(w, r, fragment, err)
+		return
+	}
+	h.live.Answer(w, r, fragment, err)
 }
 
 // Preview says what the settings in the form would make of the files. It leaves the form

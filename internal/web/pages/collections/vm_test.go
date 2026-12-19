@@ -294,11 +294,11 @@ func TestUndecided(t *testing.T) {
 	}
 	all = all[:2]
 	all[1].State = collection.Stopped
-	vm := newUndecided([]app.UnassignedFolder{
+	vm := UndecidedOn(undecidedID, collection.Unassigned{More: 3, Loose: catalog.Amount{Files: 2, Bytes: 4e9}, Folders: []collection.UnassignedFolder{
 		{Path: "/storage/a b", Whole: true, Amount: &catalog.Amount{Files: 1, Bytes: 5e9}},
 		{Path: "/storage/cloud", Whole: true},
 		{Path: "/storage/home", Amount: &catalog.Amount{Files: 2000, Bytes: 5e6}},
-	}, all, []string{"/storage/movies"})
+	}}, all, []string{"/storage/movies"})
 	if n := len(vm.Rows[0].Add); n != 1 || vm.Rows[0].Add[0].Label != "PS5" {
 		t.Errorf("a folder can go to %d collections, want only to the one that is not stopped", n)
 	}
@@ -307,8 +307,16 @@ func TestUndecided(t *testing.T) {
 			t.Errorf("%s: %s, want %s", vm.Rows[i].Path, got, want)
 		}
 	}
+	if want := "4.0 GB · 2 files directly in /storage, next to the folders. No collection can have them there."; !strings.HasPrefix(vm.Loose, want) {
+		t.Errorf("the loose files are %q, want %q", vm.Loose, want)
+	}
+	if want := "And 3 smaller folders, "; !strings.HasPrefix(vm.More, want) {
+		t.Errorf("the rest is %q, want %q", vm.More, want)
+	}
 	golden.Check(t, "undecided", Undecided(vm))
-	golden.Check(t, "undecided-none", Undecided(newUndecided(nil, all, nil)))
+	loose := UndecidedOn(undecidedID, collection.Unassigned{Loose: catalog.Amount{Files: 1, Bytes: 5}}, all, nil)
+	golden.Check(t, "undecided-loose", Undecided(loose))
+	golden.Check(t, "undecided-none", Undecided(UndecidedOn(undecidedID, collection.Unassigned{}, all, nil)))
 }
 
 // Every setting that a collection can have is in the form, also one that the API has set

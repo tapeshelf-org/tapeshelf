@@ -49,6 +49,9 @@ type FirstPlanRow struct {
 	Missing int64
 	Write   time.Duration
 	Read    time.Duration // to compare everything with its checksum afterwards
+	Split   bool          // a file is larger than a tape, so it is on several
+	// TooLarge is how many items no tape has room for, and that are not written.
+	TooLarge int
 }
 
 // spareTapes is how many blank tapes there should be when everything is written: what is
@@ -133,7 +136,7 @@ func (a *App) FirstPlan(ctx context.Context) (FirstPlan, error) {
 	}
 	row := func(r collection.FirstRow) FirstPlanRow {
 		pass := atSpeed(r.Writes, speed)
-		return FirstPlanRow{Collection: r.Collection, Bytes: r.Bytes, Tapes: r.Tapes, Missing: r.Missing, Write: pass, Read: pass}
+		return FirstPlanRow{Collection: r.Collection, Bytes: r.Bytes, Tapes: r.Tapes, Missing: r.Missing, Write: pass, Read: pass, Split: r.Split, TooLarge: r.TooLarge}
 	}
 	for _, r := range first.Order {
 		p.Order = append(p.Order, row(r))

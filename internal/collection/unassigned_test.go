@@ -26,8 +26,8 @@ func TestUnassigned(t *testing.T) {
 	}{
 		{name: "before the first scan"},
 		{name: "nothing is in a collection", stats: "=10/100 a=4/60 a/b=4/60 c=6/40", want: "/storage/a=4/60 /storage/c=6/40"},
-		{name: "files directly in the storage folder", stats: "=10/100 a=4/60", want: "/storage/a=4/60 ~/storage=6/40"},
-		{name: "only files", stats: "=10/100", want: "~/storage=10/100"},
+		{name: "files directly in the storage folder", stats: "=10/100 a=4/60", want: "/storage/a=4/60 loose=6/40"},
+		{name: "only files", stats: "=10/100", want: "loose=10/100"},
 		{name: "empty folders", stats: "=0/0 a=0/0"},
 		{name: "above a collection", stats: "=10/100 a=10/100 a/b=3/30 a/c=5/50 a/c/d=5/50", sources: "a/b", want: "/storage/a/c=5/50 ~/storage/a=2/20"},
 		{name: "everything in a collection", stats: "=10/100 a=10/100 a/b=3/30", sources: "a"},
@@ -86,6 +86,9 @@ func describe(u Unassigned, now time.Time) string {
 			text = "~" + text
 		}
 		all = append(all, text)
+	}
+	if u.Loose.Files > 0 {
+		all = append(all, fmt.Sprintf("loose=%d/%d", u.Loose.Files, u.Loose.Bytes))
 	}
 	return strings.Join(all, " ")
 }

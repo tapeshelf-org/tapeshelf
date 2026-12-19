@@ -6,14 +6,24 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/a-h/templ"
+
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
+
+// PlanPageVM is the step. Its fragment loads itself.
+type PlanPageVM struct {
+	Shell layout.SetupVM
+	Plan  templ.Component
+}
 
 // PlanVM is the plan for the first archive.
 type PlanVM struct {
@@ -32,6 +42,7 @@ type PlanVM struct {
 	None      bool
 	Reminders []ReminderVM
 	Phone     PhoneVM
+	Unscanned collections.UnscannedVM
 }
 
 // BlankVM is the tile with the number of blank tapes, which the user counts.
@@ -49,7 +60,8 @@ type PlanRowVM struct {
 	KindTone       ui.Tone
 	Stripe         ui.Fill
 	Facts          string
-	Tapes          string // "tapes 3–4"
+	Problem        ui.Link // where somebody can change what no tape has room for
+	Tapes          string  // "tapes 3–4"
 	Up, Down       ui.Action
 }
 
@@ -233,15 +245,26 @@ func newPlanRow(r app.FirstPlanRow, c collection.Collection) PlanRowVM {
 			facts = append(facts, strings.Join(names, ", "))
 		}
 		if n := c.Statistics.Items; n > 0 && len(c.Folders) <= 1 {
-			facts = append(facts, copy.PlanItems(format.CountOf(n, "item", "items")))
+			items := format.CountOf(n, "item", "items")
+			if r.Split {
+				facts = append(facts, copy.PlanItemsSplit(items))
+			} else {
+				facts = append(facts, copy.PlanItems(items))
+			}
 		}
 	}
 	if r.Missing > 0 {
 		facts = append(facts, copy.PlanWaitsFor(format.Bytes(r.Missing)))
 	}
 	row.Facts = strings.Join(facts, " · ")
+	if n := r.TooLarge; n > 0 {
+		row.Problem = ui.Link{Label: copy.CollectionCountsTooBig(format.CountOf(n, "item", "items"), n == 1), Href: routes.CollectionSettings(c.ID)}
+	}
 	if r.Bytes == 0 {
 		row.Facts = copy.PlanEmptyRow
+		if collections.Unscanned(c) {
+			row.Facts = copy.CollectionNewUnscanned
+		}
 	}
 	return row
 }
@@ -312,7 +335,12 @@ func piledUp(all []collection.Collection) string {
 		return ""
 	}
 	least, most := slices.Min(sizes), slices.Max(sizes)
-	if least == most {
+	switch {
+	case most == 0:
+		return copy.PlanAnyAmount
+	case least == 0:
+		return copy.PlanPiledUpTo(format.Bytes(most)) + copy.PlanArchivePerEach
+	case least == most:
 		return copy.PlanPiledUp(format.Bytes(least))
 	}
 	return copy.PlanPiledUp(copy.PlanFromTo(format.Bytes(least), format.Bytes(most))) + copy.PlanArchivePerEach

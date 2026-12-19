@@ -248,13 +248,16 @@ func TestChangesSayWhatIsOutOfDate(t *testing.T) {
 		for _, f := range c.NotInCollection.Folders {
 			free = append(free, fmt.Sprintf("%s=%d", strings.TrimPrefix(f.Path, r.root), f.Amount.Bytes))
 		}
-		if want := []string{"/free=5", "=1"}; !slices.Equal(free, want) {
+		if want := []string{"/free=5"}; !slices.Equal(free, want) {
 			t.Errorf("not in a collection: %q, want %q", free, want)
+		}
+		if loose := c.NotInCollection.Loose; loose != (catalog.Amount{Files: 1, Bytes: 1}) {
+			t.Errorf("directly in the storage folder: %+v", loose)
 		}
 		_, err := r.Start(r.t.Context(), Options{IncludeCloud: true})
 		r.must(err)
 		settle()
-		if c = changes(); c.NotInCollection.Amount != (catalog.Amount{Files: 3, Bytes: 7}) || len(c.NotInCollection.Folders) != 2 {
+		if c = changes(); c.NotInCollection.Amount != (catalog.Amount{Files: 3, Bytes: 7}) || len(c.NotInCollection.Folders) != 1 {
 			t.Errorf("with the cloud mount: %+v", c.NotInCollection)
 		}
 	})

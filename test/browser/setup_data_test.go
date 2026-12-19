@@ -10,6 +10,7 @@ import (
 	"github.com/chromedp/chromedp/kb"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
@@ -171,4 +172,53 @@ func TestYourData(t *testing.T) {
 	if out, err := n.app.Exclusions(t.Context()); err != nil || len(out) != 1 || out[0] != music {
 		t.Errorf("left out are %v, %v", out, err)
 	}
+}
+
+// TestCardInTwoTabs changes a collection in two tabs whose cards save every change at once.
+func TestCardInTwoTabs(t *testing.T) {
+	t.Parallel()
+	n := newNAS(t)
+	name := "Work"
+	if _, err := n.app.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: new(collection.Archive)}, []collection.NewFolder{{Path: n.root + "/work", IncludeSubfolders: true}}); err != nil {
+		t.Fatal(err)
+	}
+	url := serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil))) + routes.SetupData()
+	first, second := open(t, url), open(t, url)
+	const card = "#setup-data-collections-work"
+	field := func(name string) string { return `document.querySelector('` + card + ` [name="` + name + `"]')` }
+	choose := func(p *page, name, value string) {
+		t.Helper()
+		p.run(`{ const e = ` + field(name) + `; e.value = "` + value + `"; e.dispatchEvent(new Event("change", {bubbles: true})); }`)
+	}
+
+	// The note about a collection without numbers is in the box about the scan, and its
+	// button is the way to get them. Somebody has used the field in the first tab before.
+	first.waitUntil("the numbers are missing", shows("#setup-data-scan", "Scan now"))
+	first.run(field("name") + `.select()`)
+	first.press("Films" + kb.Tab)
+	second.waitUntil("the second tab has the new name", field("name")+`.value === "Films"`)
+	second.run(field("name") + `.select()`)
+	second.press("Movies" + kb.Tab)
+	first.waitUntil("the first tab follows, though somebody has typed there", field("name")+`.value === "Movies"`)
+
+	// A name that somebody is typing stays, and nobody undoes the change of the other.
+	first.run(field("name") + `.select()`)
+	first.press("Cinema")
+	choose(second, "archive.item_depth", "2")
+	first.waitUntil("the first tab has the new depth", field("archive.item_depth")+`.value === "2"`)
+	if got := value[string](first, field("name")+`.value`); got != "Cinema" {
+		t.Errorf("what somebody is typing has become %q", got)
+	}
+	first.press(kb.Tab)
+	second.waitUntil("the second tab has the name of the first", field("name")+`.value === "Cinema"`)
+	c, err := n.app.Collection(t.Context(), "work")
+	if err != nil || c.Name != "Cinema" || c.Settings.Archive.ItemDepth != 2 {
+		t.Errorf("stored %+v, %v", c, err)
+	}
+
+	// Both change the same before the first tab hears of it.
+	first.expect("/collections/work: status 409")
+	first.run(field("version") + `.value = "1"; ` + field("was.name") + `.value = "Work"`)
+	choose(first, "name", "Mine")
+	first.waitUntil("the first tab has what is stored, and the message has what was typed", shows("#setup-data-collections-error", "You had typed “Mine”.")+" && "+field("name")+`.value === "Cinema"`)
 }

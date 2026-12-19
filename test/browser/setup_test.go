@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -109,18 +110,9 @@ func TestSetupPlan(t *testing.T) {
 	}
 
 	// The mouse takes it back to the third place.
-	x, y := p.center("#setup-plan-photos .sortable-handle")
-	_, down := p.center("#setup-plan-family-archive .sortable-handle")
-	mouse := func(typ input.DispatchMouseEventType, y float64) {
-		t.Helper()
-		p.do("move the mouse", chromedp.MouseEvent(typ, x, y, chromedp.ButtonLeft, chromedp.ClickCount(1)))
-	}
-	mouse(chromedp.MousePressed, y)
-	for i := range 10 {
-		mouse(chromedp.MouseMoved, y+(down-y+10)*float64(i+1)/10)
-	}
+	drop := p.drag("#setup-plan-photos .sortable-handle", "#setup-plan-family-archive .sortable-handle")
 	p.waitUntil("the list shows the new order", order+` === "projects-docs family-archive photos ps5 ps4 retro-games"`)
-	mouse(chromedp.MouseReleased, down+10)
+	drop()
 	p.waitUntil("Photos is where it was", order+` === "projects-docs family-archive photos ps5 ps4 retro-games" && `+tapes("photos")+` === "tapes 3–4"`)
 
 	// Later takes PS5 out of the numbers, and the focus goes with it.
@@ -145,43 +137,84 @@ func TestSetupPlan(t *testing.T) {
 	}
 }
 
-// TestPlanInTwoTabs changes the plan of the real application in one tab, while another one
-// still shows the old plan.
+// drag takes an element of a list by its handle to the place of one below it. The returned
+// function lets it go.
+func (p *page) drag(handle, below string) (drop func()) {
+	p.t.Helper()
+	x, y := p.center(handle)
+	_, down := p.center(below)
+	mouse := func(typ input.DispatchMouseEventType, y float64) {
+		p.t.Helper()
+		p.do("move the mouse", chromedp.MouseEvent(typ, x, y, chromedp.ButtonLeft, chromedp.ClickCount(1)))
+	}
+	mouse(chromedp.MousePressed, y)
+	for i := range 10 {
+		mouse(chromedp.MouseMoved, y+(down-y+10)*float64(i+1)/10)
+	}
+	return func() { mouse(chromedp.MouseReleased, down+10) }
+}
+
+// TestPlanInTwoTabs changes the plan of the real application in one tab. Another one follows
+// by itself. A third one, whose stream is silent, still shows the old plan: its change is
+// refused, and it gets the new plan without being loaded again.
 func TestPlanInTwoTabs(t *testing.T) {
 	t.Parallel()
-	pages, a, root := siteWithSettings(t)
+	n := newNAS(t)
 	for _, name := range []string{"Films", "Music", "Photos"} {
-		folder := filepath.Join(root, name)
-		if err := os.Mkdir(folder, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := a.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: new(collection.Archive)}, []collection.NewFolder{{Path: folder, IncludeSubfolders: true}}); err != nil {
+		n.put(name + "/a")
+		if _, err := n.app.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: new(collection.Archive)}, []collection.NewFolder{{Path: filepath.Join(n.root, name), IncludeSubfolders: true}}); err != nil {
 			t.Fatal(err)
 		}
 	}
+	pages := behindGate(t, web.Routes(n.log, n.app, n.bus, nil))
 	url := serve(t, pages) + routes.SetupPlan()
-	first, second := open(t, url), open(t, url)
+	silent := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/events" {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			return
+		}
+		pages.ServeHTTP(w, r)
+	})) + routes.SetupPlan()
+	first, second, third := open(t, url), open(t, url), open(t, silent)
 	order := func(want string) string {
-		return `[...document.querySelectorAll("#setup-plan-order ol > li")].map(e => e.id.replace("setup-plan-", "")).join(" ") === "` + want + `"`
+		return `[...document.querySelectorAll("#setup-plan-order ol > li:not(.sortable-fallback)")].map(e => e.id.replace("setup-plan-", "")).join(" ") === "` + want + `"`
 	}
 	free := ` && !document.querySelector("#setup-plan .htmx-request")`
-	first.waitUntil("the plan is there", order("films music photos"))
-	first.click("#setup-plan-photos [aria-label^='Move up']")
-	first.waitUntil("Photos has moved", order("films photos music")+free)
+
+	// Nobody has counted the files yet. The button is on the page.
+	first.waitUntil("the plan is there", order("films music photos")+" && "+shows("#setup-plan .box--info", "Films, Music and Photos"))
+	second.run(`document.querySelector("#setup-plan [name=count]").select()`)
+	second.press("1")
+	first.click("#setup-plan .box--info button")
+	const scanned = `!document.querySelector("#setup-plan .box--info") && document.querySelector("#setup-plan-films .hint").textContent.startsWith("7 B")`
+	first.waitUntil("the files are counted", scanned)
+	second.waitUntil("the second tab has the numbers too", scanned)
+	if got := value[string](second, `document.activeElement.name + document.activeElement.value`); got != "count1" {
+		t.Errorf("the number that somebody types is %q after a scan", got)
+	}
+
+	drop := first.drag("#setup-plan-music .sortable-handle", "#setup-plan-photos .sortable-handle")
+	first.waitUntil("the list shows the new order", order("films photos music"))
+	drop()
+	first.waitUntil("Music has moved", order("films photos music")+` && document.querySelector("#setup-plan-music .setup-place").textContent === "3"`+free)
 	first.click("#setup-plan-films-later")
 	first.waitUntil("Films is for later", order("photos music")+" && "+shows(".setup-order--later", "Films")+free)
+	second.waitUntil("the second tab follows", order("photos music")+" && "+shows(".setup-order--later", "Films"))
 
-	second.expect("/plan: status 409")
-	second.click("#setup-plan-music [aria-label^='Move up']")
-	second.waitUntil("the second tab hears of it", shows("#setup-plan-error", "The plan was changed in the meantime."))
-	second.do("load the page again", chromedp.Reload())
-	second.waitUntil("the second tab has the plan of the first", order("photos music")+" && "+shows(".setup-order--later", "Films"))
-	second.click("#setup-plan-music [aria-label^='Move up']")
-	second.waitUntil("now it can change it", order("music photos")+free)
+	third.expect("/plan: status 409")
+	third.waitUntil("the third tab knows nothing of it", order("films music photos"))
+	third.click("#setup-plan-music [aria-label^='Move up']")
+	third.waitUntil("it gets the new plan, and the reason", order("photos music")+" && "+shows("#setup-plan-error", "Somebody else has changed the plan in the meantime")+free)
+	third.click("#setup-plan-music [aria-label^='Move up']")
+	third.waitUntil("now it can change it", order("music photos")+` && document.querySelector("#setup-plan-error").textContent === ""`+free)
+	third.do("load the page again", chromedp.Reload())
+	third.waitUntil("the order is stored", order("music photos")+" && "+shows(".setup-order--later", "Films"))
 
 	second.run(`[...document.querySelectorAll("#setup-plan button")].find(b => b.textContent.includes("Reset to our order")).click()`)
 	second.waitUntil("everything is as suggested", order("films music photos")+` && !document.querySelector(".setup-order--later")`)
-	if c, err := a.Collection(t.Context(), "films"); err != nil || c.State != collection.Active {
+	if c, err := n.app.Collection(t.Context(), "films"); err != nil || c.State != collection.Active {
 		t.Errorf("Films is %+v, %v", c, err)
 	}
 }

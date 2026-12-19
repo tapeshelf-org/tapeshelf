@@ -124,7 +124,7 @@ func TestChanges(t *testing.T) {
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
 		w.want(200, `{"scanned_at":null,"new_or_changed":{"items":0,"files":0,"bytes":0},"moved":{"files":0,"bytes":0},"deleted":{"files":0,"bytes":0},`+
-			`"deleted_not_on_tape":{"files":0,"bytes":0},"not_in_collection":{"files":0,"bytes":0,"folders":[],"more_folders":0},"collections":[]}`,
+			`"deleted_not_on_tape":{"files":0,"bytes":0},"not_in_collection":{"files":0,"bytes":0,"folders":[],"more_folders":0,"loose":{"files":0,"bytes":0}},"collections":[]}`,
 			"GET", changesURL, "")
 		w.want(200, `{"items":[],"next_cursor":null}`, "GET", changesURL+"/files", "")
 
@@ -162,7 +162,7 @@ func TestChanges(t *testing.T) {
 			"moved": {"files": 1, "bytes": 2},
 			"deleted": {"files": 2, "bytes": 8},
 			"deleted_not_on_tape": {"files": 1, "bytes": 5},
-			"not_in_collection": {"files": 10, "bytes": 50, "more_folders": 0, "folders": [
+			"not_in_collection": {"files": 10, "bytes": 50, "more_folders": 0, "loose": {"files": 0, "bytes": 0}, "folders": [
 				{"path": "$/downloads", "whole": true, "files": 10, "bytes": 50, "scanned_at": "SCANNED"}
 			]},
 			"collections": [{

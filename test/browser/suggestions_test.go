@@ -21,11 +21,14 @@ func TestSuggestions(t *testing.T) {
 	t.Parallel()
 	n := newNAS(t)
 	films, long := filepath.Join(n.root, "films"), time.Now().AddDate(-2, 0, 0)
-	if err := os.Mkdir(films, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(films, "series"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for i := range 12 {
+	for i := range 14 {
 		name := filepath.Join(films, fmt.Sprintf("%02d.avi", i))
+		if i >= 12 {
+			name = filepath.Join(films, "series", fmt.Sprintf("%02d.avi", i))
+		}
 		if err := errors.Join(os.WriteFile(name, []byte("film"), 0o600), os.Chtimes(name, long, long)); err != nil {
 			t.Fatal(err)
 		}
@@ -64,5 +67,19 @@ func TestSuggestions(t *testing.T) {
 	}
 	if all, err := n.app.Collections(t.Context()); err != nil || len(all) != 0 {
 		t.Errorf("after undo there are %+v, %v", all, err)
+	}
+
+	// With another depth, the items are counted again at once.
+	p.click(add)
+	const card = list + "-films"
+	p.waitUntil("the folder with two files is one item", shows(card+" .collection-counts", "13 items"))
+	p.run(`{
+		const depth = document.querySelector('` + card + ` [name="archive.item_depth"]');
+		depth.value = "2";
+		depth.dispatchEvent(new Event("change", {bubbles: true}));
+	}`)
+	p.waitUntil("now each file is one", shows(card+" .collection-counts", "14 items"))
+	if c, err := n.app.Collection(t.Context(), "films"); err != nil || c.Settings.Archive.ItemDepth != 2 {
+		t.Errorf("stored %+v, %v", c, err)
 	}
 }

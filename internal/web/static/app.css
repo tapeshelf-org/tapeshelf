@@ -1788,7 +1788,10 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 	overflow-wrap: anywhere;
 }
 .changes-path { min-width: 260px; }
-.changes-wide { min-width: 220px; }
+.changes-wide {
+	min-width: 220px;
+	overflow-wrap: anywhere; /* it can have a path, too */
+}
 
 /* Choose items: the folders, the items of one, and what the choice gives. */
 .choose {

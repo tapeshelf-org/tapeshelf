@@ -205,6 +205,22 @@ func CollectionSideDeleteAsk(collection string) string {
 // CollectionSettingsSaved is next to the form after it was saved.
 func CollectionSettingsSaved(time string) string { return "Saved at " + time + "." }
 
+// CollectionSettingsKindFixed is for a page that is older than the first tape. reason is a
+// sentence.
+func CollectionSettingsKindFixed(reason, kind string) string {
+	return reason + " It is still " + kind + ", and nothing is saved yet. Your other changes are in the form below. Look at them and press Save again."
+}
+
+// QuickClash says that two people have changed the same fields of a form that saves each
+// change at once. name is the one that the user has typed, or "".
+func QuickClash(fields, name string) string {
+	text := "Somebody else has changed this in the meantime: " + fields + ". Your change was not saved, and the page shows theirs."
+	if name != "" {
+		text += " You had typed “" + name + "”."
+	}
+	return text + " Change it again if yours is the right one."
+}
+
 // CollectionSettingsClash says that somebody has saved other settings since the page was
 // loaded. fields are those that are different there.
 func CollectionSettingsClash(fields string) string {

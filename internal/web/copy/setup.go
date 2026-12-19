@@ -88,6 +88,7 @@ const (
 	PlanNone      = "There is no collection, so there is nothing to write. Go back and pick your folders first."
 	PlanPick      = "Pick folders"
 	PlanEmptyRow  = "nothing to write yet"
+	PlanStale     = "Somebody else has changed the plan in the meantime, so your change was not saved. This is the plan as it is now. Change it again if you still want to."
 )
 
 // PlanPlace is read out when the place of a collection has changed. tapes may be "".
@@ -109,6 +110,7 @@ func PlanSnapshotGrows(size, every string) string {
 }
 func PlanSnapshotFull(size, every string) string { return size + " full copy now, then one " + every }
 func PlanItems(n string) string                  { return n + ", each whole on one tape" }
+func PlanItemsSplit(n string) string             { return n + ", split only where a file is bigger than a tape" }
 
 // PlanWaitsFor is about a collection that is too small for a volume of its own by now.
 func PlanWaitsFor(size string) string { return "begins by itself when " + size + " more is there" }
@@ -118,6 +120,7 @@ const PlanPhotos = "with previews · new months go to the last volume"
 // What comes after the plan.
 const (
 	PlanReminders      = "After that, tapeshelf will remind you to"
+	PlanAnyAmount      = "as soon as there are some"
 	PlanArchivePerEach = ", as set per collection"
 	PlanCheckTapes     = "Check each tape"
 	PlanOnceAYear      = "once a year"
@@ -127,9 +130,12 @@ func PlanAddPhotos(collections string) string   { return "Add new files to " + c
 func PlanAddSnapshot(collections string) string { return "Add a snapshot of " + collections }
 func PlanAddItems(collections string) string    { return "Archive new items in " + collections }
 func PlanPiledUp(size string) string            { return "when " + size + " has piled up" }
-func PlanFromTo(least, most string) string      { return least + " to " + most }
-func PlanEvery(months string) string            { return "every " + months }
-func PlanSnapshotHow(every string) string       { return every + ", only what changed, same tape" }
+func PlanPiledUpTo(size string) string {
+	return "as soon as there are some, or when up to " + size + " has piled up"
+}
+func PlanFromTo(least, most string) string { return least + " to " + most }
+func PlanEvery(months string) string       { return "every " + months }
+func PlanSnapshotHow(every string) string  { return every + ", only what changed, same tape" }
 
 // PlanAnd joins names: "PS5, PS4 and Retro Games".
 func PlanAnd(names, last string) string { return names + " and " + last }

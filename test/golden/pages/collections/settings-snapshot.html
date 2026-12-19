@@ -92,7 +92,7 @@
                     <div class="grow">
                       <label class="field">
                         Another folder, with its whole path, such as /storage/photos/2024
-                        <input id="collections-folders-_cHJvamVjdHMtZG9jcw-other-2" class="mono" name="folder" autocomplete="off" spellcheck="false">
+                        <input id="collections-folders-_cHJvamVjdHMtZG9jcw-other-2" class="mono" name="folder" autocomplete="off" spellcheck="false" data-enter="collections-folders-_cHJvamVjdHMtZG9jcw:post:/collections/projects-docs/folders">
                       </label>
                     </div>
                     <button type="button" id="collections-folders-_cHJvamVjdHMtZG9jcw:post:/collections/projects-docs/folders" class="btn" hx-action="/collections/projects-docs/folders" hx-method="post" hx-target="#collections-folders-_cHJvamVjdHMtZG9jcw" hx-swap="outerMorph" hx-sync="drop">Add</button>
@@ -209,7 +209,10 @@
                   </div>
                 </div>
               </div>
-              <p class="caption">A second copy in another place protects against fire or theft. The second copy of a snapshot collection is a chain of its own, written from the NAS.&#32;</p>
+              <p class="caption">
+                A second copy in another place protects against fire or theft.&#32;
+                <span class="for-snapshot">The second copy of a snapshot collection is a chain of its own, written from the NAS.</span>&#32;
+              </p>
             </div>
             <div class="box">
               <div class="heading">

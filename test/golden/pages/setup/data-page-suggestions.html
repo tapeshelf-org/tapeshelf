@@ -1000,81 +1000,75 @@
           </section>
           <div id="setup-data-collections-error" class="error action-error" role="alert"></div>
           <section id="setup-data-undecided" aria-label="Not in a collection">
-            <form>
-              <input type="hidden" name="excluded" value="/storage/movies">
-              &#32;
-              <input type="hidden" name="excluded" value="/storage/projects/vm-images">
-              &#32;
-              <div class="box box--warn box--flush">
-                <div class="box-part">
-                  <div class="heading">
-                    <div class="heading-text">
-                      <h2>Not in a collection</h2>
-                      <span class="caption">nothing in these folders is archived until you decide</span>
-                    </div>
+            <div class="box box--warn box--flush">
+              <div class="box-part">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Not in a collection</h2>
+                    <span class="caption">nothing in these folders is archived until you decide</span>
                   </div>
                 </div>
-                <ul class="rows">
-                  <li id="setup-data-undecided-%2Fstorage%2Fhome%2Fmikolaj%2FDownloads">
-                    <div class="grow">
-                      <code>
-                        <b>/storage/home/mikolaj/Downloads</b>
-                      </code>&#32;
-                      <span class="caption">620 GB · 9,412 files</span>&#32;
-                    </div>
-                    <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/mikolaj/Downloads">Add to collection…</a>
-                    <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/mikolaj/Downloads" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}" aria-label="Leave out, /storage/home/mikolaj/Downloads">Leave out</button>
-                  </li>
-                  <li id="setup-data-undecided-%2Fstorage%2Fhome%2Fshared">
-                    <div class="grow">
-                      <code>
-                        <b>/storage/home/shared</b>
-                      </code>&#32;
-                      <span class="caption">300 GB · 12,880 files</span>&#32;
-                    </div>
-                    <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/shared">Add to collection…</a>
-                    <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/shared" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/shared&#34;}" aria-label="Leave out, /storage/home/shared">Leave out</button>
-                  </li>
-                  <li id="setup-data-undecided-%2Fstorage%2Fhome%2Fmikolaj%2Frecordings">
-                    <div class="grow">
-                      <code>
-                        <b>/storage/home/mikolaj/recordings</b>
-                      </code>&#32;
-                      <span class="caption">38 GB · 214 files</span>&#32;
-                    </div>
-                    <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/mikolaj/recordings">Add to collection…</a>
-                    <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/mikolaj/recordings" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/mikolaj/recordings&#34;}" aria-label="Leave out, /storage/home/mikolaj/recordings">Leave out</button>
-                  </li>
-                  <li id="setup-data-undecided-%2Fstorage%2Fcloud">
-                    <div class="grow">
-                      <code>
-                        <b>/storage/cloud</b>
-                      </code>&#32;
-                      <span class="caption">not scanned yet</span>&#32;
-                      <div class="hint">On a cloud mount, not scanned yet: reading it is slow.</div>
-                    </div>
-                    <button type="button" id="setup-data-undecided:post:/scan:true" class="btn" hx-action="/scan" hx-method="post" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;include_cloud&#34;:&#34;true&#34;}" aria-label="Scan now, /storage/cloud">Scan now</button>
-                    <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fcloud" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fcloud" hx-get="/setup/data/folders?folder=%2Fstorage%2Fcloud" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/cloud">Add to collection…</a>
-                    <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/cloud" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/cloud&#34;}" aria-label="Leave out, /storage/cloud">Leave out</button>
-                  </li>
-                </ul>
-                <div class="box-part">
-                  <details>
-                    <summary class="small">2 folders left out on purpose</summary>
-                    <ul class="rows">
-                      <li id="setup-data-undecided-out-%2Fstorage%2Fmovies">
-                        <code class="grow">/storage/movies</code>
-                        <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/movies" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/movies&#34;}" aria-label="Put back, /storage/movies">Put back</button>
-                      </li>
-                      <li id="setup-data-undecided-out-%2Fstorage%2Fprojects%2Fvm-images">
-                        <code class="grow">/storage/projects/vm-images</code>
-                        <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/projects/vm-images" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/projects/vm-images&#34;}" aria-label="Put back, /storage/projects/vm-images">Put back</button>
-                      </li>
-                    </ul>
-                  </details>
-                </div>
               </div>
-            </form>
+              <ul class="rows">
+                <li id="setup-data-undecided-%2Fstorage%2Fhome%2Fmikolaj%2FDownloads">
+                  <div class="grow">
+                    <code>
+                      <b>/storage/home/mikolaj/Downloads</b>
+                    </code>&#32;
+                    <span class="caption">620 GB · 9,412 files</span>&#32;
+                  </div>
+                  <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2FDownloads" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/mikolaj/Downloads">Add to collection…</a>
+                  <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/mikolaj/Downloads" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}" aria-label="Leave out, /storage/home/mikolaj/Downloads">Leave out</button>
+                </li>
+                <li id="setup-data-undecided-%2Fstorage%2Fhome%2Fshared">
+                  <div class="grow">
+                    <code>
+                      <b>/storage/home/shared</b>
+                    </code>&#32;
+                    <span class="caption">300 GB · 12,880 files</span>&#32;
+                  </div>
+                  <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fshared" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/shared">Add to collection…</a>
+                  <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/shared" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/shared&#34;}" aria-label="Leave out, /storage/home/shared">Leave out</button>
+                </li>
+                <li id="setup-data-undecided-%2Fstorage%2Fhome%2Fmikolaj%2Frecordings">
+                  <div class="grow">
+                    <code>
+                      <b>/storage/home/mikolaj/recordings</b>
+                    </code>&#32;
+                    <span class="caption">38 GB · 214 files</span>&#32;
+                  </div>
+                  <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" hx-get="/setup/data/folders?folder=%2Fstorage%2Fhome%2Fmikolaj%2Frecordings" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home/mikolaj/recordings">Add to collection…</a>
+                  <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/home/mikolaj/recordings" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home/mikolaj/recordings&#34;}" aria-label="Leave out, /storage/home/mikolaj/recordings">Leave out</button>
+                </li>
+                <li id="setup-data-undecided-%2Fstorage%2Fcloud">
+                  <div class="grow">
+                    <code>
+                      <b>/storage/cloud</b>
+                    </code>&#32;
+                    <span class="caption">not scanned yet</span>&#32;
+                    <div class="hint">On a cloud mount, not scanned yet: reading it is slow.</div>
+                  </div>
+                  <button type="button" id="setup-data-undecided:post:/scan:true" class="btn" hx-action="/scan" hx-method="post" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;include_cloud&#34;:&#34;true&#34;}" aria-label="Scan now, /storage/cloud">Scan now</button>
+                  <a id="dialog:/setup/data/folders?folder=%2Fstorage%2Fcloud" class="btn" href="/setup/data/folders?folder=%2Fstorage%2Fcloud" hx-get="/setup/data/folders?folder=%2Fstorage%2Fcloud" hx-target="#setup-folders-place" hx-swap="innerHTML" hx-sync="drop" aria-haspopup="dialog" aria-label="Add to collection…, /storage/cloud">Add to collection…</a>
+                  <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/cloud" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/cloud&#34;}" aria-label="Leave out, /storage/cloud">Leave out</button>
+                </li>
+              </ul>&#32;
+              <div class="box-part">
+                <details>
+                  <summary class="small">2 folders left out on purpose</summary>
+                  <ul class="rows">
+                    <li id="setup-data-undecided-out-%2Fstorage%2Fmovies">
+                      <code class="grow">/storage/movies</code>
+                      <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/movies" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/movies&#34;}" aria-label="Put back, /storage/movies">Put back</button>
+                    </li>
+                    <li id="setup-data-undecided-out-%2Fstorage%2Fprojects%2Fvm-images">
+                      <code class="grow">/storage/projects/vm-images</code>
+                      <button type="button" id="setup-data-undecided:put:/storage/exclusions:/storage/projects/vm-images" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-data-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;put_back&#34;:&#34;/storage/projects/vm-images&#34;}" aria-label="Put back, /storage/projects/vm-images">Put back</button>
+                    </li>
+                  </ul>
+                </details>
+              </div>
+            </div>
           </section>
           <div id="setup-data-undecided-error" class="error action-error" role="alert"></div>
         </div>
