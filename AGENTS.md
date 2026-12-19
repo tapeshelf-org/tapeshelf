@@ -431,6 +431,8 @@ Rules:
 
 Run the engine on the fake clock with `storetest.New(t)`, a fake drive in a `jobtest.Drives`, and `events.New()`. `jobtest.Drives` answers at once; `internal/job/registry_test.go` shows how to use the real registry instead. Wait with `jobtest.Settle()` and not with `synctest.Wait()`, which can return while SQLite sleeps for a moment between two tries. `storetest.AfterCrash(t, st)` returns the database as the next process would find it; start a second engine on it. `drive.OnPowerOff` is the place to call it for a power cut in the middle of a sync.
 
+SQLite is about 20 times slower under the race detector: a query takes a millisecond, and opening a store takes 50 to 100. So do not ask for the state of a job every second, but wait for `events.JobUpdated`, and give a simulated drive a `Speed` of 10 or more if the test does not measure time. Otherwise the engine also looks at its queue hundreds of times. `follow` and `with` in `internal/tape/selftest/rig_test.go` show both.
+
 A kind that formats or erases also needs a wrapper around the fake drive that checks every `Format` and `Erase`, and tests with a foreign tape and with interruptions at every moment. `internal/tape/selftest/rig_test.go` has both.
 
 ## Notifications

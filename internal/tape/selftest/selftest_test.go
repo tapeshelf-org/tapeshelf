@@ -61,6 +61,10 @@ func TestADriveThatWorks(t *testing.T) {
 		if took := time.Since(started); took > 12*time.Minute {
 			t.Errorf("the test takes %s", took)
 		}
+		// The tape was loaded while the job waited for it.
+		if got := r.drive.operations(); "load "+got != operations {
+			t.Errorf("the drive does %s, want %s without load", got, operations)
+		}
 		if r.drive.formats != 1 || r.drive.erases != 1 {
 			t.Errorf("%d formats and %d erases", r.drive.formats, r.drive.erases)
 		}
@@ -94,7 +98,7 @@ func TestATapeThatIsNotBlank(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			with(t, cmp.Or(tt.drive, 5), 10, func(t *testing.T, r *rig) {
+			with(t, cmp.Or(tt.drive, 5), 60, func(t *testing.T, r *rig) {
 				tt.tape.ID = "wrong"
 				tt.tape.Generation = cmp.Or(tt.tape.Generation, 5)
 				wrong := r.add(tt.tape)
@@ -183,7 +187,7 @@ func TestADriveThatDoesNotWork(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			with(t, 5, 10, func(t *testing.T, r *rig) {
+			with(t, 5, 60, func(t *testing.T, r *rig) {
 				tp := r.blank("tape")
 				r.must(tt.fault(tp))
 				r.insert(tp)
@@ -210,13 +214,13 @@ func TestCancel(t *testing.T) {
 	for i, step := range []string{"format", "write", "verify", "finalize"} {
 		t.Run(step, func(t *testing.T) {
 			t.Parallel()
-			with(t, 5, 1, func(t *testing.T, r *rig) {
+			with(t, 5, 10, func(t *testing.T, r *rig) {
 				tp := r.blank("tape")
 				r.insert(tp)
 				id := r.queue()
 				r.until(id, step)
 				// Into the middle: of the format, the transfer, or the erasing.
-				time.Sleep([]time.Duration{time.Minute, 40 * time.Second, 45 * time.Second, 2 * time.Minute}[i])
+				time.Sleep([]time.Duration{6 * time.Second, 4 * time.Second, 4500 * time.Millisecond, 12 * time.Second}[i])
 				_, err := r.engine.Cancel(t.Context(), id)
 				r.must(err)
 				r.until(id, "cancelled")
@@ -284,7 +288,7 @@ func TestAnotherTapeDuringAPause(t *testing.T) {
 		for _, content := range []tape.Content{tape.ContentBlank, tape.ContentVolume} {
 			t.Run(fmt.Sprint(step, " ", content), func(t *testing.T) {
 				t.Parallel()
-				with(t, 5, 10, func(t *testing.T, r *rig) {
+				with(t, 5, 60, func(t *testing.T, r *rig) {
 					own := r.blank("own")
 					other := r.add(fake.TapeOptions{ID: "other", Generation: 5, Content: content})
 					before := r.print(other)
@@ -292,7 +296,7 @@ func TestAnotherTapeDuringAPause(t *testing.T) {
 					id := r.queue()
 					r.pauseAfter(id, step)
 					r.swap(other)
-					time.Sleep(time.Minute)
+					time.Sleep(10 * time.Second)
 					r.resume(id)
 					j := r.until(id, "waiting")
 					if j.Wait.Reason != job.ReasonTape || !strings.HasPrefix(current(j).Detail,
@@ -301,7 +305,7 @@ func TestAnotherTapeDuringAPause(t *testing.T) {
 					}
 					// It is ejected also when the job waits already.
 					r.insert(other)
-					time.Sleep(2 * time.Minute)
+					time.Sleep(30 * time.Second)
 					if !other.State().Ejected || r.get(id).State != job.Waiting {
 						t.Errorf("the tape is %+v, and the job is %s", other.State(), summary(r.get(id)))
 					}
@@ -309,7 +313,7 @@ func TestAnotherTapeDuringAPause(t *testing.T) {
 					r.must(r.drive.TakeOut())
 					r.must(own.SetWriteProtected(true))
 					r.insert(own)
-					time.Sleep(2 * time.Minute)
+					time.Sleep(30 * time.Second)
 					if j := r.get(id); j.State != job.Waiting || !strings.Contains(current(j).Detail, "The tape is write-protected now.") {
 						t.Errorf("with a write-protected tape, the job is %s", summary(j))
 					}
@@ -339,14 +343,14 @@ func TestTheTapeIsUsedElsewhereDuringAPause(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
-				with(t, 5, 10, func(t *testing.T, r *rig) {
+				with(t, 5, 60, func(t *testing.T, r *rig) {
 					tp := r.blank("tape")
 					r.insert(tp)
 					id := r.queue()
 					r.pauseAfter(id, step)
 					foreign := r.useElsewhere(tp, add)
 					r.insert(tp)
-					time.Sleep(time.Minute)
+					time.Sleep(10 * time.Second)
 					r.resume(id)
 					j := r.until(id, "failed")
 					if detail := current(j).Detail; !strings.Contains(detail, "so tapeshelf has left it as it is.") {
@@ -361,30 +365,37 @@ func TestTheTapeIsUsedElsewhereDuringAPause(t *testing.T) {
 	}
 }
 
-// The job is called again after an interruption at every moment: the drive loses
-// its power, the server stops, or both at once. In the second half of the tests,
-// somebody uses the tape for something else before the job goes on.
+// operations is what the drive does for a job that nothing interrupts.
+const operations = "load format mount write sync unmount mount read unmount mount unmount erase"
+
+// The job is called again after an interruption of each operation of the drive: the
+// drive loses its power, the server stops, or both at once. In the second half of
+// the tests, somebody uses the tape for something else before the job goes on.
 func TestInterruptedAtEveryMoment(t *testing.T) {
-	// A moment every 17 seconds of a real drive, because this one is ten times as
-	// fast.
-	const every = 1700 * time.Millisecond
 	for _, how := range []string{"drive gone", "server stops", "server killed", "power cut"} {
 		for _, foreign := range []bool{false, true} {
 			t.Run(fmt.Sprint(how, ", foreign ", foreign), func(t *testing.T) {
 				t.Parallel()
-				every := every
-				if foreign {
-					every *= 2
+				speed := 60.0
+				if strings.HasPrefix(how, "server") {
+					// Now an interrupted write takes longer to end than the engine waits for
+					// it when it stops.
+					speed = 10
 				}
 				results := map[string]int{}
-				for at := every; ; at += every {
-					result := ""
-					with(t, 5, 10, func(t *testing.T, r *rig) { result = r.interrupt(at, how, foreign) })
-					if result == "" {
-						break // the job was over before
+				// All interruptions share a database, because opening one takes as long as a
+				// whole job. Each has a job and a tape of its own.
+				with(t, 5, speed, func(t *testing.T, r *rig) {
+					// While an operation of the simulated drive runs, only the time that is
+					// left changes, so one moment in each is enough. The shortest takes a real
+					// drive more than 10 seconds.
+					after := time.Duration(8 / speed * float64(time.Second))
+					for i := range strings.Fields(operations) {
+						if results[r.interrupt(i, after, how, foreign)]++; results["wrong"] > 0 {
+							return
+						}
 					}
-					results[result]++
-				}
+				})
 				if len(results) < 2 {
 					t.Errorf("the interruptions had only the results %v", results)
 				}
@@ -394,16 +405,34 @@ func TestInterruptedAtEveryMoment(t *testing.T) {
 	}
 }
 
-// interrupt runs a job that is interrupted at a moment, and returns how it has
-// ended, or "" if it was over before that.
-func (r *rig) interrupt(at time.Duration, how string, foreign bool) string {
+// insertNext puts a new blank tape into the drive, in place of the one before.
+func (r *rig) insertNext() *fake.Tape {
+	r.t.Helper()
+	tp := r.blank("")
+	if r.drive.inside() == nil {
+		r.insert(tp)
+	} else {
+		r.swap(tp)
+	}
+	return tp
+}
+
+// interrupt runs a job that is interrupted some time after the operation with the
+// index i has begun, and returns how it has ended.
+func (r *rig) interrupt(i int, after time.Duration, how string, foreign bool) string {
 	t := r.t
-	tp := r.blank("tape")
-	r.insert(tp)
+	tp := r.insertNext()
+	reached := r.drive.reach(i + 1)
 	id := r.queue()
-	r.wait(at)
-	if r.get(id).State.Finished() {
-		return ""
+	select {
+	case <-reached:
+	case <-time.After(time.Hour):
+		t.Fatalf("the drive does only %v: %s", r.drive.operations(), summary(r.get(id)))
+	}
+	r.wait(after)
+	at := strings.Join(strings.Fields(operations)[:i+1], " ")
+	if got := r.drive.operations(); got != at {
+		t.Fatalf("the drive has done %s, want %s", got, at)
 	}
 	where := current(r.get(id)).Name
 
@@ -424,10 +453,10 @@ func (r *rig) interrupt(at time.Duration, how string, foreign bool) string {
 		r.stop()
 		r.drive.OnPowerOff(nil)
 	}
-	r.wait(time.Minute)
-	after := ""
+	r.wait(15 * time.Second)
+	left := ""
 	if foreign {
-		after = r.useElsewhere(tp, false)
+		left = r.useElsewhere(tp, false)
 	}
 	r.drive.PowerOn()
 	if foreign {
@@ -439,23 +468,17 @@ func (r *rig) interrupt(at time.Duration, how string, foreign bool) string {
 
 	// Help until the job has ended.
 	second := (*fake.Tape)(nil)
-	for range 500 {
-		jobtest.Settle()
-		j := r.get(id)
-		if j.State.Finished() {
-			break
-		}
+	j := r.follow(id, func(j *job.Job) bool {
 		if j.State == job.Waiting && j.Wait.Reason == job.ReasonBlankTape && second == nil && tp.State().Ejected {
-			second = r.blank("second")
+			second = r.blank("")
 			r.insert(second)
 		}
-		r.wait(5 * time.Second)
-	}
-	j := r.get(id)
+		return j.State.Finished()
+	})
 	detail := current(j).Detail
 	content := tp.State().Content
 	switch {
-	case foreign && r.print(tp) != after:
+	case foreign && r.print(tp) != left:
 		t.Errorf("%s after %s in %s: the job has changed a foreign tape: %s", how, at, where, summary(j))
 	case foreign && j.State == job.Failed && where != "format" && strings.Contains(detail, "so tapeshelf has left it as it is"):
 		return "left alone"
@@ -480,7 +503,7 @@ func TestTheVolumeNeedsARepair(t *testing.T) {
 	for _, step := range []string{"write", "verify"} { // so that the next one finds it
 		t.Run(step, func(t *testing.T) {
 			t.Parallel()
-			with(t, 5, 10, func(t *testing.T, r *rig) {
+			with(t, 5, 60, func(t *testing.T, r *rig) {
 				tp := r.blank("tape")
 				r.insert(tp)
 				id := r.queue()
@@ -501,12 +524,12 @@ func TestTheTapeLeavesTheDrive(t *testing.T) {
 	for _, step := range []string{"format", "write", "verify", "finalize"} {
 		t.Run(step, func(t *testing.T) {
 			t.Parallel()
-			with(t, 5, 1, func(t *testing.T, r *rig) {
+			with(t, 5, 10, func(t *testing.T, r *rig) {
 				tp := r.blank("tape")
 				r.insert(tp)
 				id := r.queue()
 				r.until(id, step)
-				time.Sleep(40 * time.Second)
+				time.Sleep(4 * time.Second)
 				r.must(r.drive.PullOut())
 				j := r.until(id, "waiting")
 				if !strings.HasPrefix(current(j).Detail, "The tape left the drive. Insert ") {

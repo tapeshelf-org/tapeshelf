@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -42,12 +43,81 @@ type guard struct {
 	erases  int
 	// answer changes what the drive says, if it is set.
 	answer func(*tape.Status)
+	// begun has the operations since the last call of reach. reached is closed when
+	// there are wanted ones.
+	begun   []string
+	wanted  int
+	reached chan struct{}
 	// broken means that the volume needs a repair, which the simulated drive never
 	// says after an interrupted ReadOnly mount. The contract allows it.
 	broken bool
 }
 
+// begin notes an operation, which is everything that takes the drive time.
+func (g *guard) begin(operation string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.begun = append(g.begun, operation)
+	if len(g.begun) == g.wanted {
+		close(g.reached)
+	}
+}
+
+// reach forgets the operations so far. The result is closed when the nth one from
+// now on begins.
+func (g *guard) reach(n int) <-chan struct{} {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.begun, g.wanted, g.reached = nil, n, make(chan struct{})
+	return g.reached
+}
+
+// operations returns those since the last call of reach.
+func (g *guard) operations() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return strings.Join(g.begun, " ")
+}
+
+// watched is a mounted volume that tells the guard what it does.
+type watched struct {
+	tape.Volume
+	g *guard
+	// unmounted means that another Unmount does nothing. The registry of the drives
+	// calls it once more when the job is over.
+	unmounted bool
+}
+
+func (v *watched) Create(ctx context.Context, path string, modTime time.Time) (tape.FileWriter, error) {
+	v.g.begin("write")
+	return v.Volume.Create(ctx, path, modTime)
+}
+
+func (v *watched) Open(ctx context.Context, path string, offset, length int64) (io.ReadCloser, error) {
+	v.g.begin("read")
+	return v.Volume.Open(ctx, path, offset, length)
+}
+
+func (v *watched) Sync() error {
+	v.g.begin("sync")
+	return v.Volume.Sync()
+}
+
+func (v *watched) Unmount() error {
+	if !v.unmounted {
+		v.g.begin("unmount")
+		v.unmounted = true
+	}
+	return v.Volume.Unmount()
+}
+
+func (g *guard) Load(ctx context.Context) error {
+	g.begin("load")
+	return g.Drive.Load(ctx)
+}
+
 func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
+	g.begin("mount")
 	g.mu.Lock()
 	broken := g.broken
 	g.broken = broken && mode == tape.ReadOnly
@@ -55,7 +125,11 @@ func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	if broken && mode == tape.ReadOnly {
 		return nil, tape.ErrNeedsRepair
 	}
-	return g.Drive.Mount(ctx, mode)
+	v, err := g.Drive.Mount(ctx, mode)
+	if err != nil {
+		return nil, err
+	}
+	return &watched{Volume: v, g: g}, nil
 }
 
 func (g *guard) Status(ctx context.Context) (tape.Status, error) {
@@ -85,6 +159,7 @@ func (g *guard) inside() *tape.Tape {
 }
 
 func (g *guard) Format(ctx context.Context, opts tape.FormatOptions) error {
+	g.begin("format")
 	if in := g.inside(); in != nil && in.Content != tape.ContentBlank {
 		g.t.Errorf("the job formats a tape with the content %q", in.Content)
 	}
@@ -99,6 +174,7 @@ func (g *guard) Format(ctx context.Context, opts tape.FormatOptions) error {
 }
 
 func (g *guard) Erase(ctx context.Context, cartridge string) error {
+	g.begin("erase")
 	if in := g.inside(); in != nil {
 		g.mu.Lock()
 		made := g.made[in.Volume.UUID]
@@ -137,6 +213,7 @@ type rig struct {
 // server is one process. A test can stop it and start another one.
 type server struct {
 	engine   *job.Engine
+	bus      *events.Bus
 	registry *drives.Registry
 	store    *store.Store
 	stop     func()
@@ -171,6 +248,9 @@ func (r *rig) must(err error) {
 // start starts a server on st and waits until it knows the drive.
 func (r *rig) start(st *store.Store) {
 	r.t.Helper()
+	if r.server != nil && r.store != st { // after a crash
+		r.must(r.store.Close())
+	}
 	log, bus := slog.New(slog.DiscardHandler), events.New()
 	registry, err := drives.Open(r.t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{r.drive}, nil })
 	r.must(err)
@@ -180,7 +260,7 @@ func (r *rig) start(st *store.Store) {
 	engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: explain})
 	engine.Register(Name, New(registry))
 	r.must(engine.Start(ctx))
-	r.server = &server{engine: engine, registry: registry, store: st, stop: func() { engine.Stop(); cancel(); <-done }}
+	r.server = &server{engine: engine, bus: bus, registry: registry, store: st, stop: func() { engine.Stop(); cancel(); <-done }}
 	r.wait(5 * time.Second)
 }
 
@@ -239,22 +319,45 @@ func (r *rig) get(id int64) *job.Job {
 	return j
 }
 
+// follow calls done with the job now and after every change of its state or step,
+// until done returns true or 40 minutes are over. It returns the last job. It waits
+// for events and does not ask every second, because each query takes about a
+// millisecond under the race detector.
+func (r *rig) follow(id int64, done func(*job.Job) bool) *job.Job {
+	r.t.Helper()
+	changes := r.bus.Subscribe() // before the first look, so that nothing is missed
+	defer changes.Close()
+	limit := time.After(40 * time.Minute)
+	for {
+		jobtest.Settle()
+		if j := r.get(id); done(j) {
+			return j
+		}
+		for changed := false; !changed; {
+			select {
+			case m, ok := <-changes.C:
+				if !ok {
+					r.t.Fatal("events were lost")
+				}
+				changed = m.Event == events.JobUpdated{Job: id}
+			case <-limit:
+				return r.get(id)
+			}
+		}
+	}
+}
+
 // until waits for a state, or for the step that is called by that name to run.
 func (r *rig) until(id int64, what string) *job.Job {
 	r.t.Helper()
-	for range 2000 {
-		jobtest.Settle()
-		j := r.get(id)
-		if string(j.State) == what || j.State == job.Running && current(j).Name == what {
-			return j
-		}
-		if j.State.Finished() {
-			break
-		}
-		r.wait(time.Second)
+	there := func(j *job.Job) bool {
+		return string(j.State) == what || j.State == job.Running && current(j).Name == what
 	}
-	r.t.Fatalf("the job does not reach %q: %s\n%s", what, summary(r.get(id)), r.lines(id))
-	return nil
+	j := r.follow(id, func(j *job.Job) bool { return there(j) || j.State.Finished() })
+	if !there(j) {
+		r.t.Fatalf("the job does not reach %q: %s\n%s", what, summary(j), r.lines(id))
+	}
+	return j
 }
 
 // current is the first step that is not done, or the last one.
