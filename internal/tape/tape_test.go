@@ -1,0 +1,102 @@
+package tape
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestGenerationCompatibility(t *testing.T) {
+	// The columns are tapes from LTO-4 to LTO-9: w can be written, r only read.
+	for drive, want := range map[Generation]string{
+		5: ".w....",
+		6: ".ww...",
+		7: ".rww..",
+		8: "...ww.",
+		9: "....ww",
+	} {
+		var got strings.Builder
+		for tape := Generation(4); tape <= 9; tape++ {
+			switch {
+			case drive.Writes(tape) && drive.Reads(tape):
+				got.WriteByte('w')
+			case drive.Writes(tape):
+				got.WriteByte('?')
+			case drive.Reads(tape):
+				got.WriteByte('r')
+			default:
+				got.WriteByte('.')
+			}
+		}
+		if got.String() != want {
+			t.Errorf("%s drive: %s, want %s", drive, got.String(), want)
+		}
+	}
+	if Generation(0).Reads(0) || Generation(5).Reads(0) {
+		t.Error("a tape of unknown generation is readable")
+	}
+}
+
+func TestGenerationString(t *testing.T) {
+	if got := Generation(5).String() + " " + Generation(0).String(); got != "lto5 unknown" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestFormatOptionsValidate(t *testing.T) {
+	for _, ok := range []FormatOptions{{"Photos Vol. 1", "T00003L5"}, {"Zdjęcia", "AB1234M8"}} {
+		if err := ok.Validate(); err != nil {
+			t.Errorf("%+v: %v", ok, err)
+		}
+	}
+	for _, bad := range []FormatOptions{
+		{"", "T00003L5"}, {"a\tb", "T00003L5"}, {"\xff", "T00003L5"},
+		{"x", ""}, {"x", "T003"}, {"x", "T003L5"}, {"x", "t00003L5"}, {"x", "T00003L4"}, {"x", "T00003L5\n"},
+	} {
+		if bad.Validate() == nil {
+			t.Errorf("%+v is accepted", bad)
+		}
+	}
+}
+
+func TestFitLabel(t *testing.T) {
+	for _, tt := range []struct{ text, want string }{
+		{"", ""},
+		{strings.Repeat("a", 160), strings.Repeat("a", 160)},
+		{strings.Repeat("a", 161), strings.Repeat("a", 160)},
+		{"a" + strings.Repeat("ż", 80), "a" + strings.Repeat("ż", 79)},
+	} {
+		if got := FitLabel(tt.text); got != tt.want {
+			t.Errorf("FitLabel(%q) = %q, want %q", tt.text, got, tt.want)
+		}
+	}
+}
+
+func TestValidatePath(t *testing.T) {
+	for _, ok := range []string{"a", "_tapeshelf/README.txt", "a b/ż", ".hidden", "...", strings.Repeat("x", 255)} {
+		if err := ValidatePath(ok); err != nil {
+			t.Error(err)
+		}
+	}
+	for _, bad := range []string{"", ".", "..", "/a", "a/", "a//b", "a/./b", "a/../b", "\xff", "a\tb", "a\x7f", "d/" + strings.Repeat("x", 256)} {
+		if err := ValidatePath(bad); !errors.Is(err, ErrInvalidPath) {
+			t.Errorf("%q: %v, want ErrInvalidPath", bad, err)
+		}
+	}
+}
+
+func TestNeedsCleaning(t *testing.T) {
+	for _, tt := range []struct {
+		alerts []Alert
+		want   bool
+	}{
+		{nil, false},
+		{[]Alert{AlertReadFailure, AlertWriteFailure, AlertCleaningExpired}, false},
+		{[]Alert{AlertReadFailure, AlertCleanNow}, true},
+		{[]Alert{AlertCleanPeriodic}, true},
+	} {
+		if got := (Status{Alerts: tt.alerts}).NeedsCleaning(); got != tt.want {
+			t.Errorf("alerts %v: %v, want %v", tt.alerts, got, tt.want)
+		}
+	}
+}

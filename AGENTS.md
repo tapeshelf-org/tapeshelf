@@ -66,12 +66,33 @@ All limits are in `test/budget.yml`. `make ci` fails when one is exceeded, even 
 Rules:
 
 - Raising a limit in `test/budget.yml` is the owner's decision, never a side effect of another change. If your change does not fit, make it faster or ask.
-- A test that needs more than a few seconds uses the fake clock or smaller data. It does not sleep: the `time.Sleep` calls with constant arguments in one test file may add up to 100 ms.
+- A test that needs more than a few seconds uses the fake clock ("Time in tests" below) or smaller data. It does not sleep: the `time.Sleep` calls with constant arguments in one test file may add up to 100 ms, not counting those on the fake clock.
 - A check that cannot fit moves to an extended tier and leaves a fast stand-in in the gating suite. Example: the 5-million-row catalog run is in `scale`, and the gating suite asserts that the queries use their indexes.
 - A test file uses no build tags except those of the tiers in `test/budget.yml` and the platform ones (`linux`, `darwin`, `unix`, `amd64`, `arm64`). Another tag would mean that no tier runs the file.
 - `t.Skip` is not a way around a missing tool. Fail with a message that names the tool.
 
 `tools/testbudget/testfiles_test.go` checks the sleep and build tag rules.
+
+### Time in tests
+
+The fake clock of this project is [`testing/synctest`](https://pkg.go.dev/testing/synctest). Application code uses the `time` package directly: `time.Now`, `time.Sleep`, timers, tickers and `context.WithTimeout`. There is no clock interface, so do not add one. Code that only formats or compares a date takes the current time as an argument, which needs no fake clock.
+
+```go
+func TestRetriesEvery15Minutes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Create everything in here. Time stands still while code runs.
+		start(t)
+		time.Sleep(15 * time.Minute) // returns at once; timers that are due have fired
+		synctest.Wait()              // until every goroutine waits for something
+	})
+}
+```
+
+- In such a bubble it is 2000-01-01 UTC. To test a certain date, `time.Sleep` until then before you start anything.
+- Time moves only when every goroutine of the bubble waits for a timer, a channel, a `sync.WaitGroup` or a `sync.Cond`. Waiting for a mutex, a socket or a process does not count. So never hold a mutex while you wait for something, and call handlers directly or through `net.Pipe`; a server on a real port stops the clock.
+- Create stores, drives and workers inside the bubble, and stop every goroutine before the test ends. The test fails if one is left.
+- `t.Run` and `t.Parallel` do not work inside a bubble. Call them outside, with one bubble for each subtest.
+- A ticker runs for the whole jump, so a jump over a year with a 5-second ticker takes 6 million rounds. Leave pollers out of such a test, or start it shortly before the date.
 
 ### Gating tiers
 
@@ -120,6 +141,9 @@ Packages are organised by domain, not by layer. These exist today:
 | `cmd/tapeshelf` | `main.go`: wiring only (config, listener, store, settings, server, signals) |
 | `internal/config` | `fields.go` declares every `TAPESHELF_*` variable and setting; the `Settings` structs, the checks and the `Secret` type |
 | `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
+| `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
+| `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
+| `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/web` | `routes.go` with every route, `server.go` with start and graceful shutdown |
 | `internal/web/routes` | a typed builder for every URL; imports only `static`, so everything below `web` can use it |
@@ -141,7 +165,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/scan` | walking the NAS, change detection, hashing |
 | `internal/plan` | packing items into volumes, thresholds (pure functions) |
 | `internal/job` | queue, state machine, one worker per drive, resume |
-| `internal/tape` | `Drive` and `Volume` interfaces; `ltfs/`, `scsi/` and the `fake/` drive |
+| `internal/tape/...` | `ltfs/` and `scsi/` for real drives |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/label` | one layout function that produces SVG and PDF |
 | `internal/notify` | notifications, quiet hours, weekly summary |
@@ -189,6 +213,28 @@ Rules:
 - A check must accept everything that an earlier version accepted. A stored value that fails its check stops start-up.
 - The error of a check says what is expected and never quotes the value or the error of a parser: the value may be a secret in the wrong place.
 - A secret comes from a `*_FILE` variable (`secretFile`) and goes into `Config.Secrets` as a `config.Secret`, which refuses to be printed or serialised. Never put a revealed secret into a log, an error or the database.
+
+## Tape drives
+
+Code that uses a tape works with `tape.Drive` and `tape.Volume` only. Their comments are the contract; read "What is on the tape" and "Failures" in `internal/tape/volume.go` before you write to one. The rules that are easy to miss:
+
+- Nothing counts as written before `Volume.Sync` returned nil, even if `Write` and `Close` succeeded. After a failed `Sync` or a power cut, compare `List` with the catalog: the tape can be ahead of it.
+- `Unmount` after every successful `Mount`, also after an error. `Abort` a file that you do not `Close`.
+- Space is never regained. After `ErrNoSpace` not even `/_tapeshelf/` fits any more, so keep room for it.
+- `Erase` is the only call that destroys data.
+
+Tests and `TAPESHELF_DEV=1` use `internal/tape/fake`, which takes as long as a real drive: writing a tape of 1 MB takes three hours. Use it on the fake clock, or set `DriveOptions.Speed`.
+
+```go
+shelf, err := fake.Open(t.TempDir())
+drive, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5})
+blank, err := shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: 1_000_000})
+err = drive.Insert(blank)
+err = drive.Load(ctx) // waits until the tape is ready
+drive.PowerOffAfter(5000)
+```
+
+A change of the contract needs a check in `internal/tape/tapetest`, which also runs against real drives.
 
 ## Database
 

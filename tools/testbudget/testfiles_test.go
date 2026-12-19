@@ -188,7 +188,8 @@ func tiersOf(path, rel string, cfg config) (gating, extended bool, err error) {
 // literalSleeps adds up the constant arguments of time.Sleep in each file. The
 // type checker evaluates them, so named constants, expressions and renamed
 // imports count too. It knows no package except time; the errors this causes
-// do not matter here.
+// do not matter here. Sleeps in a bubble of testing/synctest do not count,
+// because time is fake there.
 func literalSleeps(paths []string) (map[string]time.Duration, error) {
 	fset := token.NewFileSet()
 	packages := map[string][]*ast.File{}
@@ -202,11 +203,15 @@ func literalSleeps(paths []string) (map[string]time.Duration, error) {
 
 	total := map[string]time.Duration{}
 	for name, files := range packages {
-		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}}
+		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
 		conf := types.Config{Importer: onlyTime{}, Error: func(error) {}}
 		conf.Check(name, fset, files, info)
+		bubbles := bubbleFuncs(files, info)
 		for _, file := range files {
 			ast.Inspect(file, func(n ast.Node) bool {
+				if fn, ok := n.(*ast.FuncLit); ok && bubbles[fn] {
+					return false
+				}
 				call, ok := n.(*ast.CallExpr)
 				if !ok || len(call.Args) != 1 || !isTimeSleep(call.Fun, info) {
 					return true
@@ -220,6 +225,59 @@ func literalSleeps(paths []string) (map[string]time.Duration, error) {
 		}
 	}
 	return total, nil
+}
+
+// bubbleFuncs finds the function literals that run in a bubble: arguments of
+// synctest.Test, or of a function in the same package that calls synctest.Test.
+func bubbleFuncs(files []*ast.File, info *types.Info) map[*ast.FuncLit]bool {
+	isTest := func(call *ast.CallExpr) bool {
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Test" {
+			return false
+		}
+		id, ok := sel.X.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		pkg, ok := info.Uses[id].(*types.PkgName)
+		return ok && pkg.Imported().Path() == "testing/synctest"
+	}
+	calls := func(root ast.Node, f func(*ast.CallExpr)) {
+		ast.Inspect(root, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				f(call)
+			}
+			return true
+		})
+	}
+
+	helpers := map[types.Object]bool{}
+	for _, file := range files {
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok {
+				calls(fn, func(call *ast.CallExpr) {
+					if isTest(call) {
+						helpers[info.Defs[fn.Name]] = true
+					}
+				})
+			}
+		}
+	}
+	bubbles := map[*ast.FuncLit]bool{}
+	for _, file := range files {
+		calls(file, func(call *ast.CallExpr) {
+			id, ok := call.Fun.(*ast.Ident)
+			if !isTest(call) && !(ok && helpers[info.Uses[id]]) {
+				return
+			}
+			for _, arg := range call.Args {
+				if fn, ok := arg.(*ast.FuncLit); ok {
+					bubbles[fn] = true
+				}
+			}
+		})
+	}
+	return bubbles
 }
 
 func isTimeSleep(fun ast.Expr, info *types.Info) bool {
@@ -272,6 +330,11 @@ func TestCheckTestFilesReportsProblems(t *testing.T) {
 	sleeper := func(body string) string {
 		return "package p\n\nimport (\n\"testing\"\n\"time\"\n)\n\nfunc TestX(t *testing.T) { " + body + " }\n"
 	}
+	// bubble is the same with a helper that calls synctest.Test.
+	bubble := func(body string) string {
+		return strings.Replace(sleeper(body), "\"time\"\n)\n", "\"time\"\n\"testing/synctest\"\n)\n\n"+
+			"func inBubble(t *testing.T, f func()) { synctest.Test(t, func(t *testing.T) { f() }) }\n", 1)
+	}
 	tests := []struct {
 		name  string
 		files map[string]string
@@ -289,6 +352,10 @@ func TestCheckTestFilesReportsProblems(t *testing.T) {
 		{"dot import", map[string]string{"a_test.go": "package p\n\nimport . \"time\"\n\nfunc init() { Sleep(Second) }\n"}, "sleeps for 1s"},
 		{"other Sleep", map[string]string{"a_test.go": "package p\n\nimport \"fake/clock\"\n\nfunc init() { clock.Sleep(5000000000) }\n"}, ""},
 		{"sleep outside tests", map[string]string{"a.go": "package p\n\nimport \"time\"\n\nfunc wait() { time.Sleep(time.Second) }\n", "a_test.go": passingTest}, ""},
+		{"sleep in a synctest bubble", map[string]string{"a_test.go": bubble("synctest.Test(t, func(t *testing.T) { time.Sleep(time.Hour) })")}, ""},
+		{"sleep in a bubble of a helper", map[string]string{"a_test.go": bubble("inBubble(t, func() { time.Sleep(time.Hour) })")}, ""},
+		{"sleep next to a bubble", map[string]string{"a_test.go": bubble("synctest.Test(t, func(t *testing.T) {}); time.Sleep(time.Second)")}, "sleeps for 1s"},
+		{"sleep in another function literal", map[string]string{"a_test.go": bubble("func() { time.Sleep(time.Second) }()")}, "sleeps for 1s"},
 		{"sleep in an extended tier", map[string]string{"a_test.go": "//go:build scale\n\n" + sleeper("time.Sleep(time.Minute)")}, ""},
 		{"sleep in a tagged gating tier", map[string]string{"a_test.go": "//go:build browser\n\n" + sleeper("time.Sleep(time.Minute)")}, "sleeps for 1m0s"},
 		{"unknown tag", map[string]string{"a_test.go": "//go:build integration\n\n" + passingTest}, `build tag "integration"`},

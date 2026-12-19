@@ -105,6 +105,7 @@ internal/
     ltfs/                      # mkltfs / ltfs / ltfsck subprocess wrappers
     scsi/                      # SG_IO: MAM, TapeAlert, INQUIRY
     fake/                      # directory-backed drive for tests
+    tapetest/                  # conformance suite for every implementation
   preview/                     # exiftool / vipsthumbnail / ffmpeg, previews DB
   label/                       # sheet layout -> SVG and PDF from one function
   notify/                      # shoutrrr, quiet hours, weekly summary
