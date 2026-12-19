@@ -11,11 +11,7 @@ import (
 templ Page(vm PageVM) {
 	@layout.Shell(vm.Shell) {
 		@ui.Header(ui.HeaderProps{Title: copy.Tapes, Sub: copy.LabelsIntro})
-		@ui.Tabs(copy.LabelsGroup, []ui.Tab{
-			{Link: ui.Link{Label: copy.LabelsAll, Href: routes.Tapes()}},
-			{Link: ui.Link{Label: copy.Trips, Href: routes.Trips()}},
-			{Link: ui.Link{Label: copy.Labels, Href: routes.Labels()}, Current: true},
-		})
+		@layout.TapeTabs(routes.Labels())
 		if vm.Error != "" {
 			<div class="error" role="alert">{ vm.Error }</div>
 		}

@@ -1,0 +1,369 @@
+package trips
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Next has the trips that are on the way, and the one that comes next.
+//
+// Its forms save every change at once, and all of them wait for each other: see "Forms
+// that save every change" in AGENTS.md.
+templ Next(vm NextVM) {
+	<section id="trips-next" class="trips stack" aria-label={ copy.TripNext }>
+		for _, trip := range vm.OnTheWay {
+			@packed(trip)
+		}
+		@ui.Box(ui.BoxProps{}) {
+			@ui.H2(copy.TripNext, vm.Planned.Note)
+			if vm.Planned.OnePlace {
+				<p>{ copy.TripOnePlace }</p>
+			} else {
+				@planned(vm.Planned)
+			}
+		}
+	</section>
+}
+
+templ planned(vm PlannedVM) {
+	if ui.May(ctx, "PATCH", vm.From.URL) {
+		<div class="trip-route">
+			@end(vm.From)
+			@end(vm.To)
+			@day(vm.Date)
+		</div>
+	} else {
+		<p>
+			{ vm.Route }
+			if vm.Day != "" {
+				· { vm.Day }
+			}
+		</p>
+	}
+	<h3 class="trip-part">{ copy.TripTake }</h3>
+	if len(vm.List.Tapes) == 0 {
+		<p>{ copy.TripNothing }</p>
+	}
+	if ui.May(ctx, "PATCH", vm.List.URL) {
+		@tapeForm(vm.List)
+	} else {
+		@tapeRows(vm.List.Tapes, false)
+	}
+	if len(vm.Missing) > 0 {
+		<ul class="trip-tapes">
+			for _, m := range vm.Missing {
+				<li class="trip-tape">
+					<span class="trip-tape-main">
+						<span>{ m.Name }</span>
+						<span class="caption">{ copy.TripNotMade } <a href={ m.URL }>{ copy.TripMakeCopy }</a></span>
+					</span>
+				</li>
+			}
+		</ul>
+	}
+	if ui.May(ctx, "PATCH", vm.List.URL) {
+		@otherTape(vm.List)
+	}
+	<h3 class="trip-part">{ copy.TripBack }</h3>
+	if len(vm.Back) > 0 {
+		<ul class="trip-tapes">
+			for _, b := range vm.Back {
+				<li class="trip-tape">
+					<span class="trip-tape-main">
+						<span><code class="trip-number">{ b.Number }</code> · { b.Name }</span>
+					</span>
+				</li>
+			}
+		</ul>
+	}
+	<p>{ vm.BackNote }</p>
+	if len(vm.Back) > 0 {
+		<div class="row trip-buttons">
+			@ui.ActionBtn(vm.Turn)
+		</div>
+	}
+	<p>{ copy.TripHowTo }</p>
+	if vm.PackNote != "" {
+		<p><b>{ vm.PackNote }</b></p>
+	}
+	<div class="row trip-buttons">
+		@ui.ActionBtn(vm.Pack)
+		@ui.ActionBtn(vm.ArriveHint)
+	</div>
+}
+
+// end is where the trip begins or ends.
+templ end(vm EndVM) {
+	<form
+		id={ vm.ID }
+		hx-patch={ vm.URL }
+		hx-trigger="change, submit"
+		hx-target="#trips-next"
+		hx-swap="outerMorph"
+		hx-sync="#trips-next:queue all"
+	>
+		<input type="hidden" name="version" value={ vm.Version }/>
+		@ui.Field(vm.Label, "") {
+			<select id={ vm.ID + "-place" } name={ vm.Name } autocomplete="off">
+				for _, c := range vm.Choices {
+					<option value={ c.Value } selected?={ c.Selected }>{ c.Label }</option>
+				}
+			</select>
+		}
+	</form>
+}
+
+// day is when the trip begins. A day that is over is refused by the browser, so the
+// request does not begin while somebody types a year.
+templ day(vm DateVM) {
+	<form
+		id={ vm.ID }
+		hx-patch={ vm.URL }
+		hx-trigger="change delay:400ms, submit"
+		hx-target="#trips-next"
+		hx-swap="outerMorph"
+		hx-sync="#trips-next:queue all"
+	>
+		<input type="hidden" name="version" value={ vm.Version }/>
+		@ui.Field(copy.TripWhen, vm.Hint) {
+			<input id={ vm.ID + "-day" } type="date" name="date" value={ vm.Value } min={ vm.Min } autocomplete="off"/>
+		}
+	</form>
+}
+
+// tapeForm saves the whole list when one tick changes. The list on the server must be
+// the one that somebody sees, because tapeshelf adds nothing to it any more.
+templ tapeForm(vm ListVM) {
+	<form
+		id={ vm.ID }
+		hx-patch={ vm.URL }
+		hx-trigger="change, submit"
+		hx-target="#trips-next"
+		hx-swap="outerMorph"
+		hx-sync="#trips-next:queue all"
+	>
+		<input type="hidden" name="version" value={ vm.Version }/>
+		<input type="hidden" name="list" value="all"/>
+		@tapeRows(vm.Tapes, true)
+	</form>
+}
+
+templ tapeRows(tapes []TapeVM, may bool) {
+	<ul class="trip-tapes">
+		for _, t := range tapes {
+			<li id={ t.ID } class="trip-tape">
+				<label class="trip-tape-main trip-tape-main--tick">
+					<input id={ t.ID + "-tick" } type="checkbox" name={ t.Field } value={ t.Number } checked?={ t.On } disabled?={ !may } autocomplete="off"/>
+					<span><code class="trip-number">{ t.Number }</code> · { t.Name }</span>
+					if t.Note != "" {
+						<span class="caption">{ t.Note }</span>
+					}
+				</label>
+				if t.Details != "" {
+					<a class="trip-tape-link" href={ t.Details }>{ copy.TripDetails }</a>
+				}
+			</li>
+		}
+	</ul>
+}
+
+// otherTape puts a tape on the list that tapeshelf has not thought of. It sends the
+// list with it, as the tape form does.
+templ otherTape(vm ListVM) {
+	<form
+		id={ vm.Add.ID }
+		class="trip-add"
+		hx-patch={ vm.URL }
+		hx-target="#trips-next"
+		hx-swap="outerMorph"
+		hx-sync="#trips-next:queue all"
+		data-reset
+	>
+		<input type="hidden" name="version" value={ vm.Version }/>
+		<input type="hidden" name="list" value="all"/>
+		for _, t := range vm.Tapes {
+			if t.On {
+				<input type="hidden" name="tapes" value={ t.Number }/>
+			}
+		}
+		<input
+			id={ vm.Add.ID + "-number" }
+			class="mono grow"
+			name="tapes"
+			required
+			maxlength="8"
+			autocomplete="off"
+			autocapitalize="characters"
+			placeholder={ copy.TripOtherExample }
+			aria-label={ copy.TripOtherTape }
+		/>
+		@ui.Btn(ui.BtnProps{Label: copy.TripPut, Submit: true, Size: ui.Size40})
+	</form>
+}
+
+// packed is a trip whose tapes have left. Somebody stands next to the box and takes one
+// tape after the other.
+templ packed(vm PackedVM) {
+	<article id={ vm.ID } aria-label={ vm.Title }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+			@ui.H2Large(vm.Title, vm.Note)
+			<ul class="trip-tapes">
+				for _, t := range vm.Tapes {
+					<li id={ t.ID } class="trip-tape">
+						<span class="trip-tape-main">
+							<code class="trip-number">{ t.Number }</code>
+							<span class="soft">{ t.Name }</span>
+						</span>
+						if t.Arrived != "" {
+							<span class="trip-arrived">✓ { t.Arrived }</span>
+						} else {
+							@ui.ActionBtn(t.Here)
+						}
+					</li>
+				}
+			</ul>
+			<p>{ copy.TripScan }</p>
+			if vm.All.URL != "" {
+				<div class="row trip-buttons">
+					@ui.ActionBtn(vm.All)
+				</div>
+			}
+			if ui.May(ctx, "PATCH", vm.List.URL) {
+				<details>
+					<summary>{ copy.TripCorrect }</summary>
+					<div class="stack trip-correct">
+						<p>{ copy.TripCorrectHow }</p>
+						@tapeForm(vm.List)
+						@otherTape(vm.List)
+					</div>
+				</details>
+			}
+		}
+	</article>
+}
+
+// Exposure is what one fire would take.
+templ Exposure(vm ExposureVM) {
+	<section id="trips-exposure" aria-label={ vm.Title }>
+		@ui.Box(ui.BoxProps{Kind: vm.Box}) {
+			@ui.H2(vm.Title, "")
+			if vm.Size != "" {
+				<div class="figure">{ vm.Size }</div>
+			}
+			<p>{ vm.Text }</p>
+			if len(vm.ByPlace) > 0 || vm.After != "" || vm.Next != "" {
+				@ui.KV() {
+					for _, p := range vm.ByPlace {
+						@ui.KVRow(p.Label) {
+							{ p.Text }
+						}
+					}
+					if vm.After != "" {
+						@ui.KVRow(copy.TripRiskAfter) {
+							{ vm.After }
+						}
+					}
+					if vm.Next != "" {
+						@ui.KVRow(copy.TripRiskNext) {
+							<a href={ vm.NextTo }>{ vm.Next }</a>
+						}
+					}
+				}
+			}
+		}
+	</section>
+}
+
+// Places has every place. For somebody who may change one, it opens to a form.
+templ Places(vm PlacesVM) {
+	<div id="trips-places">
+		for _, p := range vm.Places {
+			if ui.May(ctx, "PATCH", p.URL) {
+				<details id={ p.RowID } class="place">
+					<summary>
+						@placeLine(p)
+					</summary>
+					@placeForm(p)
+				</details>
+			} else {
+				<div class="place">
+					@placeLine(p)
+				</div>
+			}
+		}
+	</div>
+}
+
+templ placeLine(p PlaceVM) {
+	<span class="place-line">
+		@ui.Dot(p.Fill) {
+			{ p.Name }
+		}
+		<span class="caption">{ p.Facts }</span>
+	</span>
+}
+
+// placeForm keeps what somebody types until the place itself changes: then it has
+// another id, because the version is in it.
+templ placeForm(p PlaceVM) {
+	<form
+		id={ p.ID }
+		class="place-form"
+		hx-patch={ p.URL }
+		hx-target="#trips-places"
+		hx-swap="outerMorph"
+		hx-sync="drop"
+		hx-morph-skip
+	>
+		<input type="hidden" name="version" value={ p.Version }/>
+		<div class="row row--end">
+			@ui.Field(copy.PlaceName, "") {
+				<input name="name" value={ p.Name } required maxlength="60" autocomplete="off"/>
+			}
+			@ui.Field(copy.PlaceDistance, "") {
+				<input class="place-km" type="number" name="distance_km" value={ p.Km } min="0" max="20000" autocomplete="off"/>
+			}
+		</div>
+		<div class="row">
+			@ui.Btn(ui.BtnProps{Label: copy.PlaceSave, Kind: ui.BtnSolid, Submit: true, Size: ui.Size44})
+			if p.MoveDrive.URL != "" {
+				@ui.ActionBtn(p.MoveDrive)
+				@ui.ActionBtn(p.Delete)
+			}
+		</div>
+	</form>
+}
+
+// History has the trips that are over.
+templ History(vm HistoryVM) {
+	<section id="trips-history" aria-label={ copy.TripHistory }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised, Flush: true}) {
+			@ui.BoxPart() {
+				@ui.H2(copy.TripHistory, "")
+				if len(vm.Rows) == 0 {
+					<p>{ copy.TripHistoryNone }</p>
+				}
+			}
+			if len(vm.Rows) > 0 {
+				@ui.Table(ui.TableProps{Label: copy.TripHistory, Compact: true}) {
+					<thead>
+						<tr>
+							<th scope="col">{ copy.TripDate }</th>
+							<th scope="col">{ copy.TripWay }</th>
+							<th scope="col">{ copy.TripTapes }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range vm.Rows {
+							<tr id={ row.ID }>
+								<td class="nowrap">{ row.Date }</td>
+								<td>{ row.Route }</td>
+								<td><code class="small">{ row.Tapes }</code></td>
+							</tr>
+						}
+					</tbody>
+				}
+			}
+		}
+	</section>
+}

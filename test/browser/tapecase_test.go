@@ -49,7 +49,7 @@ func TestATapeArrivesByPhone(t *testing.T) {
 		_, err4 := tx.Formatted(1, tape.VolumeInfo{UUID: "u", Barcode: begun.Barcode}, tape.Usage{Capacity: 1500, Free: 100})
 		next, err5 := tx.NextTrip()
 		return errors.Join(err1, err2, err3, err4, err5, tx.Written("T001", tape.Usage{Capacity: 1500, Free: 100}), tx.Fill("T001"), func() error {
-			_, err := tx.Pack(next.ID, &[]string{"T001"})
+			_, err := tx.Pack(next.ID, 0, &[]string{"T001"})
 			return err
 		}())
 	}))

@@ -67,10 +67,12 @@ func TestTheDriveMoves(t *testing.T) {
 	t.Parallel()
 	s := newShelfWithPlaces(t)
 	s.want("a tape", s.tape(s.write(ps5(0, 1))).Place, "home")
+	s.published()
 	_, err := s.EditPlace(t.Context(), "home", 1, library.PlaceChanges{HasDrive: new(false)})
 	wantFault(t, err, fault.BadRequest, "has_drive cannot be taken away")
 	_, err = s.EditPlace(t.Context(), "office", 1, library.PlaceChanges{HasDrive: new(true)})
 	s.must(err)
+	s.want("events", s.published(), "places")
 	all, err := s.Places(t.Context())
 	s.must(err)
 	var with []string
@@ -99,7 +101,9 @@ func TestDeletePlace(t *testing.T) {
 
 	p := s.next("1 proposed home>family-house")
 	s.edit(p, library.TripChanges{To: new("office"), Tapes: &[]string{"T102"}})
+	s.published()
 	s.must(s.DeletePlace(t.Context(), "office"))
+	s.want("events", s.published(), "trip 1 places")
 	s.places("home=4 family-house=0")
 	s.next("1 proposed home>family-house") // nobody can go there any more
 
@@ -122,7 +126,7 @@ func TestDeletePlace(t *testing.T) {
 	}
 	s.places("home=3")
 	s.next("2 proposed home>") // there is only one place now
-	_, err = s.Pack(t.Context(), 2, nil)
+	_, err = s.Pack(t.Context(), 2, 0, nil)
 	wantFault(t, err, fault.Conflict, "no tape")
 }
 

@@ -189,7 +189,7 @@ func newChoiceForm(c choice, tapes []library.Tape, prints []sheets, unprinted *i
 	}
 	vm := ChoiceVM{
 		Unprinted: Option{Value: string(printing.Unprinted), Title: copy.LabelsUnprinted(n)},
-		All:       Option{Value: string(printing.All), Title: copy.LabelsAll},
+		All:       Option{Value: string(printing.All), Title: copy.TapesAll},
 		Picked:    Option{Value: string(printing.Chosen), Title: copy.LabelsPick},
 		NextBlank: Option{Value: string(printing.NextBlank), Title: copy.LabelsNextBlank, Note: copy.LabelsNextFrom(next)},
 		Count:     c.Count,

@@ -28,6 +28,18 @@ type Action struct {
 	Size     BtnSize
 	Disabled bool
 	Busy     bool
+	// Form is the id of a form that the button sends, if it is not in one. It is for forms
+	// that save every change at once: the button waits for their requests, and then sends
+	// the form as it is at that time.
+	Form string
+}
+
+// sync is the attribute hx-sync. The requests of one fragment wait for each other.
+func (a Action) sync() string {
+	if a.Form != "" {
+		return a.Target + ":queue all"
+	}
+	return "drop"
 }
 
 func (a Action) method() string { return strings.ToLower(cmp.Or(a.Method, "POST")) }

@@ -149,7 +149,7 @@ func (s *shelf) pack(id int64, tapes ...string) library.Trip {
 	if tapes == nil {
 		list = nil
 	}
-	t, err := s.Pack(s.Context(), id, list)
+	t, err := s.Pack(s.Context(), id, 0, list)
 	s.must(err)
 	return t
 }
@@ -237,20 +237,20 @@ func TestWhatCanTravel(t *testing.T) {
 	for id, message := range map[string]string{
 		"T101": "T101 is in the drive", "T102": "T102 is needed by job #", "T104": "T104 is not complete", "T106": "T106 has not been written yet",
 	} {
-		_, err := s.Pack(t.Context(), 1, &[]string{"T103", id})
+		_, err := s.Pack(t.Context(), 1, 0, &[]string{"T103", id})
 		wantFault(t, err, fault.Conflict, message)
 	}
-	_, err := s.Pack(t.Context(), 1, &[]string{"T999"})
+	_, err := s.Pack(t.Context(), 1, 0, &[]string{"T999"})
 	wantFault(t, err, fault.BadRequest, `"T999", which is not a tape`)
-	_, err = s.Pack(t.Context(), 7, nil)
+	_, err = s.Pack(t.Context(), 7, 0, nil)
 	wantFault(t, err, fault.NotFound, "no trip 7")
 	s.trips()
 
 	s.want("without a list", describe(s.pack(1)), "1 packed home>family-house "+time.Now().Format(time.DateOnly)+" T103")
-	_, err = s.Pack(t.Context(), 1, nil)
+	_, err = s.Pack(t.Context(), 1, 0, nil)
 	wantFault(t, err, fault.Conflict, "was packed already")
 	s.next("2 proposed home>family-house T101(not ready) T104(not ready) T106(not ready)")
-	_, err = s.Pack(t.Context(), 2, nil)
+	_, err = s.Pack(t.Context(), 2, 0, nil)
 	wantFault(t, err, fault.Conflict, "no tape on trip 2")
 
 	// The user may also take tapes that belong nowhere else.
@@ -300,7 +300,7 @@ func TestAStoredTripChangesOnlyByHand(t *testing.T) {
 	s.want("on another way", describe(p), "1 planned office>family-house T103")
 
 	for _, wrong := range []library.TripChanges{
-		{Date: new("24.12.2026")}, {Date: new("2026-02-30")}, {To: new("office")}, {To: new("nowhere")}, {To: new("")}, {Tapes: &[]string{"T1"}},
+		{Date: new("24.12.2026")}, {Date: new("2026-02-30")}, {From: new("office"), To: new("office")}, {To: new("nowhere")}, {To: new("")}, {Tapes: &[]string{"T1"}},
 	} {
 		_, err := s.EditTrip(t.Context(), 1, p.Version, wrong)
 		wantFault(t, err, fault.BadRequest, "")
@@ -311,6 +311,37 @@ func TestAStoredTripChangesOnlyByHand(t *testing.T) {
 	// Nobody has to empty a trip to get rid of it.
 	p = s.edit(p, library.TripChanges{Tapes: &[]string{}})
 	s.want("without tapes", describe(p), "1 planned office>family-house +T103")
+}
+
+// With two places, every other trip is the way back.
+func TestTurnATripAround(t *testing.T) {
+	t.Parallel()
+	s := newShelfWithPlaces(t)
+	s.pairs(2)
+	s.must(func() error { _, err := s.Arrive(t.Context(), "T102", "family-house"); return err }())
+	p := s.next("1 proposed home>family-house T101")
+	p = s.edit(p, library.TripChanges{Tapes: &[]string{"T001"}})
+	p = s.edit(p, library.TripChanges{From: new("home"), To: new("family-house")})
+	s.want("the same way", describe(p), "1 planned home>family-house T001 +T101")
+	p = s.edit(p, library.TripChanges{From: new("family-house")})
+	s.want("from where it went", describe(p), "1 planned family-house>home <T101")
+	p = s.edit(p, library.TripChanges{To: new("family-house")})
+	s.want("to where it began", describe(p), "1 planned home>family-house T101")
+}
+
+// Somebody has changed the trip while another one looked at the old list.
+func TestPackWhatSomebodyHasSeen(t *testing.T) {
+	t.Parallel()
+	s := newShelfWithPlaces(t)
+	s.pairs(2)
+	p := s.next("1 proposed home>family-house T101 T102")
+	s.edit(p, library.TripChanges{To: new("office"), Tapes: &[]string{"T101"}})
+	_, err := s.Pack(t.Context(), 1, p.Version, &[]string{"T101", "T102"})
+	wantFault(t, err, fault.Conflict, "changed in the meantime")
+	s.next("1 planned home>office T101")
+	got, err := s.Pack(t.Context(), 1, p.Version+1, &[]string{"T101"})
+	s.must(err)
+	s.want("with the right version", describe(got), "1 packed home>office "+time.Now().Format(time.DateOnly)+" T101")
 }
 
 func TestThreePlaces(t *testing.T) {

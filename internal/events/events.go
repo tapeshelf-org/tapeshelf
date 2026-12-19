@@ -23,6 +23,8 @@ type (
 	// LabelLayoutUpdated carries the kind of label, "cartridge" or "case". A print
 	// changes the layout too: it uses labels of the sheet.
 	LabelLayoutUpdated struct{ Kind string }
+	// PlacesChanged means that a place was added, changed or deleted.
+	PlacesChanged struct{}
 	// CollectionUpdated carries the slug of the collection.
 	CollectionUpdated struct{ Collection string }
 	// ScanProgress is published through a Progress, at most once a second.
@@ -41,6 +43,7 @@ func (QueueChanged) Name() string       { return "queue.changed" }
 func (DriveUpdated) Name() string       { return "drive.updated" }
 func (TapeUpdated) Name() string        { return "tape.updated" }
 func (LabelLayoutUpdated) Name() string { return "label_layout.updated" }
+func (PlacesChanged) Name() string      { return "places.changed" }
 func (CollectionUpdated) Name() string  { return "collection.updated" }
 func (ScanProgress) Name() string       { return "scan.progress" }
 func (ScanDone) Name() string           { return "scan.done" }

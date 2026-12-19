@@ -164,6 +164,19 @@ func TestLabelsPreviewFollows(t *testing.T) {
 	}
 }
 
+// TestQuickChangesOfTheSheets changes a second field before the first one is saved. Both
+// are in one form with one version, so the second request must have the new one.
+func TestQuickChangesOfTheSheets(t *testing.T) {
+	t.Parallel()
+	s := openLabels(t)
+	s.run(`for (const [axis, value] of [["x", "2"], ["y", "3"]]) {
+		const field = document.querySelector(` + "`#labels-cartridge-shift_${axis}_mm`" + `);
+		field.value = value;
+		field.dispatchEvent(new Event("change", {bubbles: true}));
+	}`)
+	s.waitUntil("both are saved", `document.querySelector("#labels-cartridge-shift_x_mm").value === "+2 mm" && document.querySelector("#labels-cartridge-shift_y_mm").value === "+3 mm"`)
+}
+
 // TestLabelsPDF presses the button as somebody who double-clicks everything. The second
 // request would take the first PDF away, and find nothing left to print.
 func TestLabelsPDF(t *testing.T) {

@@ -170,6 +170,9 @@ func TestOneFunction(t *testing.T) {
 		}
 	})
 	answer := ask(reader, func(w http.ResponseWriter, r *http.Request) { s.Answer(w, r, "tapes-list", nil) })
+	if got := answer.Header().Get(stateHeader); got != fmt.Sprint(s.bus.LastID()) {
+		t.Errorf("the answer knows the event %s, want %d", got, s.bus.LastID())
+	}
 	if answer.Code != 200 || answer.Body.String() != fmt.Sprintf(want, 2) {
 		t.Errorf("an action answers with %d %s", answer.Code, answer.Body)
 	}

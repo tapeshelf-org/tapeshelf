@@ -52,7 +52,9 @@ func TestJobs(t *testing.T) {
 
 var (
 	// local is any attribute with an address on this server.
-	local  = regexp.MustCompile(` ([\w:-]+)="(/[^"]*)"`)
+	local = regexp.MustCompile(` ([\w:-]+)="(/[^"]*)"`)
+	// plain is a form that works without a script.
+	plain  = regexp.MustCompile(`method="post" action="([^"]+)"`)
 	button = regexp.MustCompile(`hx-action="([^"]+)" hx-method="(\w+)" hx-target="#([\w-]+)"`)
 )
 
@@ -94,10 +96,21 @@ func TestEveryLinkStaysInItsScenario(t *testing.T) {
 			if strings.Contains(body, "<html") && strings.Count(body, copy.DemoData) != 1 {
 				t.Errorf("%s does not say that this is demo data", url)
 			}
+			plainForms := map[string]bool{}
+			for _, m := range plain.FindAllStringSubmatch(body, -1) {
+				plainForms[m[1]] = true
+			}
 			for _, m := range local.FindAllStringSubmatch(body, -1) {
 				address := html.UnescapeString(m[2])
 				switch {
 				case m[1] == "value": // a folder on the NAS, in a form
+				case m[1] == "action" && plainForms[m[2]]:
+					rec := ask(h, "POST", address)
+					refused := rec.Code == http.StatusConflict && strings.Contains(rec.Body.String(), fixture.Refused().Error())
+					file := strings.HasPrefix(rec.Header().Get("Content-Disposition"), "attachment")
+					if !strings.HasPrefix(address, URL(s, "/")) || !refused && !file {
+						t.Errorf("%s: the form to %s answers %d, want a file or that nothing happens", url, address, rec.Code)
+					}
 				case m[1] == "hx-action" || m[1] == "hx-post" || m[1] == "hx-put" || m[1] == "hx-patch" || m[1] == "hx-delete":
 					if !strings.HasPrefix(address, URL(s, "/")) {
 						t.Errorf("%s: the action %s leads out of the scenario", url, address)

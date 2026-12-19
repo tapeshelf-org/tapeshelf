@@ -70,7 +70,8 @@ type collected struct {
 	gone int64
 	// onNAS is for a snapshot collection, whose tapes have old versions too. Of the
 	// other kinds, the NAS has what is on tape and what waits.
-	onNAS contents
+	onNAS     contents
+	snapshots []app.Snapshot // the newest first
 }
 
 type contents struct{ bytes, items, files int64 }

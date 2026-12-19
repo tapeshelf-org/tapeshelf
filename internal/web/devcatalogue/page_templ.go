@@ -3179,6 +3179,10 @@ func actions() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
+			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "With a form", URL: routes.DevUIAction("64", "refresh"), Target: "#" + jobID, Form: "dev-ui-note"}).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
 			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "One more", Glyph: "+", URL: routes.DevUIAction("64", "refresh"), Name: "count", Value: "4", Key: "more", Target: "#" + jobID}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

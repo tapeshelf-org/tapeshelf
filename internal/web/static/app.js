@@ -31,28 +31,60 @@ document.addEventListener("htmx:after:request", (e) => {
 	// bring a new one. GET is not an action: pages load fragments with it.
 	else if (e.detail.ctx.request.method !== "GET") {
 		for (const place of document.querySelectorAll(".action-error")) place.replaceChildren();
+		// A form that adds an entry is empty again for the next one.
+		const form = e.detail.ctx.sourceElement;
+		if (e.detail.ctx.response.status < 400 && form.matches("form[data-reset]")) form.reset();
 	}
 });
 
 // An answer can be older than what the page shows: a job is pausing when the server
-// answers, and paused when the answer arrives, after the event stream has said so. So
-// an answer does not replace a fragment that the stream has changed since the request
-// began. Nothing is lost, because the stream also has the event of the action itself.
-const changed = new Map(); // when the stream has changed a fragment, by its id
-document.addEventListener("htmx:before:request", (e) => {
-	e.detail.ctx.began = performance.now();
+// answers, and paused when the answer arrives, after the event stream has said so. The
+// stream can be late, too. Both name the newest event that they know, and neither
+// replaces a fragment that knows a newer one. Nothing is lost, because the stream has
+// every event.
+const shown = new Map(); // the newest event that a fragment knows, by the id of the fragment
+let message = 0; // the id of the last message in the stream
+document.addEventListener("htmx:sse:before:message", (e) => {
+	message = Number(e.detail.message.id);
+	// After a restart, the server may count from the beginning.
+	if (e.detail.message.event === "stale") shown.clear();
 });
 document.addEventListener("htmx:before:swap", (e) => {
 	const { ctx, tasks } = e.detail;
-	const id = (task) => (typeof task.target === "string" ? task.target.slice(1) : task.target?.id);
-	if (ctx.sourceElement === document.body) {
-		for (const task of tasks) changed.set(id(task), performance.now());
-		return;
-	}
+	const state = ctx.sourceElement === document.body ? message : Number(ctx.response.headers.get("X-Tapeshelf-State"));
+	if (!state) return; // a whole page, or the message of an error
 	for (const task of [...tasks]) {
-		if (changed.get(id(task)) >= ctx.began) tasks.splice(tasks.indexOf(task), 1);
+		const id = typeof task.target === "string" ? task.target.slice(1) : task.target?.id;
+		if (shown.get(id) > state) tasks.splice(tasks.indexOf(task), 1);
+		else shown.set(id, state);
 	}
 });
+
+document.addEventListener("htmx:before:request", (e) => {
+	const ctx = e.detail.ctx;
+	// A form that saves every change at once. Its requests wait for each other, and htmx
+	// has read the fields before that. So the second one would send the version from
+	// before the first one, and the server would refuse it. Read them again.
+	const form = ctx.request.form;
+	if (form?.isConnected && ctx.request.body && ctx.sourceElement.getAttribute("hx-sync")?.includes("queue")) {
+		const fields = new FormData(form);
+		for (const name in ctx.vals ?? {}) fields.set(name, ctx.vals[name]);
+		ctx.request.body = new URLSearchParams(fields);
+		for (const control of form.elements) touched.delete(control);
+	}
+});
+
+// The browser ignores the attributes "checked" and "selected" as soon as somebody has
+// used a control. Such a tick would stay when another tab removes it, and the next change
+// here would put it back. So the control follows the attribute when an update changes it,
+// except while the change of the user still waits for its request.
+const touched = new WeakSet(); // controls whose change no request has sent yet
+document.addEventListener("change", (e) => touched.add(e.target), true);
+new MutationObserver((changes) => {
+	for (const { target, attributeName } of changes) {
+		if (!touched.has(target.closest("select") ?? target)) target[attributeName] = target.hasAttribute(attributeName);
+	}
+}).observe(document, { subtree: true, attributes: true, attributeFilter: ["checked", "selected"] });
 
 // The event stream. A proxy can answer it with its login page, too, and htmx then
 // takes the end of that page for a lost connection and asks again after half a

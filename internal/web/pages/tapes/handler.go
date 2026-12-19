@@ -29,7 +29,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 // App is what the page needs. fixture.App has it with the sample data, and app.App will
@@ -104,7 +103,6 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 		Blank:   live.Fragment(blankID),
 		List:    live.Fragment(listOf(v)),
 		Panel:   live.Fragment(sse.ID(panelID, v.Tape)),
-		Tabs:    newTabs(),
 		Filter:  newFilter(d, v),
 		Chosen:  v.Tape != "",
 	}
@@ -115,15 +113,6 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	vm.BackURL = routes.TapesWith(v)
 	vm.Shell = live.Shell(copy.Tapes, layout.Tapes)
 	h.render.OK(w, r, Page(vm))
-}
-
-// newTabs are the pages of the group. Each of them has the same ones.
-func newTabs() []ui.Tab {
-	return []ui.Tab{
-		{Link: ui.Link{Label: copy.TapesAll, Href: routes.Tapes()}, Current: true},
-		{Link: ui.Link{Label: copy.Trips, Href: routes.Trips()}},
-		{Link: ui.Link{Label: copy.Labels, Href: routes.Labels()}},
-	}
 }
 
 // What the fragments load.

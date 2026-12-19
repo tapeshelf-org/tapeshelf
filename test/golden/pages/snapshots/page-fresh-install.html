@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Projects &amp; docs · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=snapshots-changed,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections" aria-current="page">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <a class="header-back" href="/collections">← Collections</a>
+          <h1>Projects &amp; docs</h1>
+          <p>Snapshot collection, frozen every 3 months. Each tape starts with one full copy; later snapshots add only what changed, on the same tape.&#32;</p>
+        </div>
+        <button type="button" id="snapshots-changed:post:/collections/projects-docs/snapshot" class="btn btn--primary btn--44" hx-action="/collections/projects-docs/snapshot" hx-method="post" hx-target="#snapshots-changed" hx-swap="outerMorph" hx-sync="drop">Take a snapshot now</button>
+      </header>
+      <div id="snapshots-changed" hidden></div>
+      <div id="snapshots-changed-error" class="error action-error" role="alert"></div>
+      <div id="snapshots-content" hx-get="/collections/projects-docs/snapshots" hx-trigger="htmx:after:settle from:#snapshots-changed delay:50ms" hx-select="#snapshots-content" hx-target="#snapshots-content" hx-swap="outerMorph" hx-sync="replace">
+        <div class="two">
+          <div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>No snapshot is complete yet</h2>
+                </div>
+              </div>
+              <p>The first one is a full copy. It appears here when it was written and read back.</p>
+              <div class="row">
+                <a class="btn" href="/jobs">Open Jobs</a>
+              </div>
+            </div>
+          </div>
+          <aside>
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Settings</h2>
+                </div>
+                <a class="small" href="/collections/projects-docs/settings">
+                  Change
+                  <span class="visually-hidden">&#32;Settings</span>
+                </a>
+              </div>
+              <dl class="kv">
+                <dt>Folders</dt>
+                <dd>
+                  <div>
+                    <code class="snapshots-folder">/storage/projects</code>
+                  </div>
+                  <div>
+                    <code class="snapshots-folder">/storage/docs</code>
+                  </div>
+                </dd>
+                <dt>How often</dt>
+                <dd>every 3 months</dd>
+                <dt>Write</dt>
+                <dd>only changes</dd>
+                <dt>Copies</dt>
+                <dd>1 · only at Home</dd>
+                <dt>Run before each</dt>
+                <dd>
+                  <code class="snapshots-folder">forgejo dump</code>
+                </dd>
+              </dl>
+              <p class="hint">A full tape is kept. It is history that you can still open in 10 years.</p>
+            </div>
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>How changes are found</h2>
+                </div>
+              </div>
+              <p>Each snapshot stores a full list of all folders at that moment. Files with the same content are not written again, even if they were renamed or moved. Anything that changes while it is read, like a live database, should be dumped first by a command that runs before each snapshot.</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

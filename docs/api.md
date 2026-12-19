@@ -90,6 +90,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `drive.updated` | `Drive` (tape in or out, TapeAlert, new drive found) |
 | `tape.updated` | `Tape` |
 | `label_layout.updated` | `LabelLayout` (changed, or a print has used labels of the sheet) |
+| `places.changed` | `[]Place`, all places as in `GET /places` (one was added, changed or deleted; not when only its number of tapes is another one) |
 | `collection.updated` | `Collection`, as in `GET /collections` |
 | `scan.progress`, `scan.done` | `ScanStatus` |
 | `problem.opened`, `problem.resolved` | `Problem` |
@@ -501,7 +502,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | GET, POST `/places`; PATCH, DELETE `/places/{id}` | places (names only) | `{name, distance_km}`; PATCH also `has_drive`, with `version` → `Place` | R / M | Transfers · Add; SetupSources · + Add a place |
 | GET `/trips`, GET `/trips/next` | history, next trip | → `[]Trip`, `Trip` | R | Transfers |
 | PATCH `/trips/{id}` | from, to, date, tapes | partial + `version` → `Trip` | M | From, To, When |
-| POST `/trips/{id}/pack` | tapes left the house | `{tapes?}` → `Trip` | M | Mark as packed |
+| POST `/trips/{id}/pack` | tapes left the house | `{tapes?, version?}` → `Trip` | M | Mark as packed |
 | POST `/trips/{id}/arrive` | confirm all, or some | `{tapes?}` → `Trip` | M | Confirm arrival |
 | POST `/tapes/{id}/arrive` | the tape is here | `{place?}` → `Tape` | M | phone scan |
 
@@ -509,8 +510,8 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 
 - **Places.** The id is made from the first name, as for collections, and never changes. Names are different from each other, also without regard to capital letters, and have at most 60 bytes. `distance_km` is 0 to 20000, or `null` if it is not known. `"has_drive": true` takes the drive away from the other place; `false` is refused. `409 conflict` for a DELETE says what is still there, and `details.tapes` has the tapes.
 - **`GET /trips`** has every trip that somebody has changed or packed, the newest first. `GET /trips/next` is the planned one, or a proposal (`"proposed": true`) with the id that it will have. The first PATCH or pack stores it. Without a second place, `to` is `""`.
-- **PATCH** with another `from` or `to` gives the trip a new proposal of tapes, unless `tapes` is there too. `tapes` replaces the list. After packing, only `tapes` can change, and an empty list undoes the packing: the answer is then the next trip.
-- **pack** without `tapes` takes those that are ready, and is refused if there are none. With `tapes`, each of them must be ready, or nothing changes.
+- **PATCH** with another `from` or `to` gives the trip a new proposal of tapes, unless `tapes` is there too. `tapes` replaces the list. A new `from` that is the `to` of the trip, without a new `to`, turns the trip around, and so does a new `to` in the same way. After packing, only `tapes` can change, and an empty list undoes the packing: the answer is then the next trip.
+- **pack** without `tapes` takes those that are ready, and is refused if there are none. With `tapes`, each of them must be ready, or nothing changes. Send the `version` that you have shown to a person: if somebody has changed the trip since, the answer is `409 conflict`.
 - **arrive** without `tapes` confirms everything that is still on the way. A tape that has arrived already is not an error; one that is not on the trip is.
 - **`POST /tapes/{id}/arrive`** without `place` means where the trip of the tape goes, or else where the tape belongs, or else where it is already. Send the place if you know it, as the page `/tapes/{id}` behind the code on the case does.
 - **Exposure** has `places` only for places where something has its only copies.

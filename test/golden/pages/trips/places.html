@@ -1,0 +1,87 @@
+<div id="trips-places">
+  <details id="trips-places-home" class="place">
+    <summary>
+      <span class="place-line">
+        <span class="dot">
+          <span class="dot-mark fill--blue" aria-hidden="true"></span>&#32;
+          <span>Home</span>
+        </span>
+        <span class="caption">9 tapes · the drive is here</span>
+      </span>
+    </summary>
+    <form id="trips-places-edit-home-1" class="place-form" hx-patch="/places/home" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+      <input type="hidden" name="version" value="1">
+      <div class="row row--end">
+        <label class="field">
+          Name
+          <input name="name" value="Home" required maxlength="60" autocomplete="off">
+        </label>
+        <label class="field">
+          Distance in km
+          <input class="place-km" type="number" name="distance_km" value="" min="0" max="20000" autocomplete="off">
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn btn--solid btn--44" type="submit">Save</button>
+      </div>
+    </form>
+  </details>
+  <details id="trips-places-family-house" class="place">
+    <summary>
+      <span class="place-line">
+        <span class="dot">
+          <span class="dot-mark fill--green" aria-hidden="true"></span>&#32;
+          <span>Family house</span>
+        </span>
+        <span class="caption">2 tapes · 102 km</span>
+      </span>
+    </summary>
+    <form id="trips-places-edit-family-house-1" class="place-form" hx-patch="/places/family-house" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+      <input type="hidden" name="version" value="1">
+      <div class="row row--end">
+        <label class="field">
+          Name
+          <input name="name" value="Family house" required maxlength="60" autocomplete="off">
+        </label>
+        <label class="field">
+          Distance in km
+          <input class="place-km" type="number" name="distance_km" value="102" min="0" max="20000" autocomplete="off">
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn btn--solid btn--44" type="submit">Save</button>
+        <button type="button" id="trips-places:patch:/places/family-house:true" class="btn btn--44" hx-action="/places/family-house" hx-method="patch" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;has_drive&#34;:&#34;true&#34;}" hx-confirm="Is the drive at Family house now? New tapes then begin there. Tapes stay where they are until you say something else." aria-label="The drive is here now, Family house">The drive is here now</button>
+        <button type="button" id="trips-places:delete:/places/family-house" class="btn btn--44" hx-action="/places/family-house" hx-method="delete" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the place Family house?" aria-label="Delete, Family house">Delete</button>
+      </div>
+    </form>
+  </details>
+  <details id="trips-places-office" class="place">
+    <summary>
+      <span class="place-line">
+        <span class="dot">
+          <span class="dot-mark fill--green" aria-hidden="true"></span>&#32;
+          <span>Office</span>
+        </span>
+        <span class="caption">0 tapes</span>
+      </span>
+    </summary>
+    <form id="trips-places-edit-office-3" class="place-form" hx-patch="/places/office" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+      <input type="hidden" name="version" value="3">
+      <div class="row row--end">
+        <label class="field">
+          Name
+          <input name="name" value="Office" required maxlength="60" autocomplete="off">
+        </label>
+        <label class="field">
+          Distance in km
+          <input class="place-km" type="number" name="distance_km" value="" min="0" max="20000" autocomplete="off">
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn btn--solid btn--44" type="submit">Save</button>
+        <button type="button" id="trips-places:patch:/places/office:true" class="btn btn--44" hx-action="/places/office" hx-method="patch" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;has_drive&#34;:&#34;true&#34;}" hx-confirm="Is the drive at Office now? New tapes then begin there. Tapes stay where they are until you say something else." aria-label="The drive is here now, Office">The drive is here now</button>
+        <button type="button" id="trips-places:delete:/places/office" class="btn btn--44" hx-action="/places/office" hx-method="delete" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the place Office?" aria-label="Delete, Office">Delete</button>
+      </div>
+    </form>
+  </details>
+</div>

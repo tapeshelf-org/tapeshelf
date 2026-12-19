@@ -326,6 +326,23 @@ func TestAnswerAndUpdate(t *testing.T) {
 			t.Error("the card does not say that the job is paused")
 		}
 	})
+	// The message still says that the job is paused, but the user has resumed it.
+	t.Run("the update is older than the answer", func(t *testing.T) {
+		t.Parallel()
+		p := openDemo(t, serve(t, application(t)))
+		p.run(`document.addEventListener("htmx:sse:before:message", (e) =>
+			e.detail.waitUntil(new Promise((done) => { window.update = done })), {once: true})`)
+		p.click(button(pause))
+		p.waitUntil("the card says paused", shows(card, "Resume"))
+		p.waitUntil("the update waits", `window.update`)
+		p.click(button(resume))
+		p.waitUntil("the card says running", shows(card, "Pause"))
+		p.run(`document.addEventListener("htmx:sse:after:message", () => window.after ??= ` + shows(card, "Pause") + `); update()`)
+		p.waitUntil("the update is there", `window.after !== undefined`)
+		if !value[bool](p, `window.after`) {
+			t.Error("the update has replaced a newer state of the card")
+		}
+	})
 	t.Run("an error after an update", func(t *testing.T) {
 		t.Parallel()
 		h := hold(application(t), "POST "+fail)

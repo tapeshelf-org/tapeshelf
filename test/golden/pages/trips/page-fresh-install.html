@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Places &amp; trips · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=trips-next,trips-exposure,trips-places,trips-history,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes" aria-current="page">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Tapes</h1>
+          <p>Copies only protect you when they live somewhere else. Plan the trip here and confirm when the tapes arrive.&#32;</p>
+        </div>
+      </header>
+      <nav class="tabs" aria-label="Tapes and labels">
+        <a class="tab" href="/tapes">All tapes</a>
+        <a class="tab" href="/trips" aria-current="page">Places &amp; trips</a>
+        <a class="tab" href="/labels">Print labels</a>
+      </nav>
+      <div class="two two--32">
+        <div>
+          <section id="trips-next" class="trips stack" aria-label="Next trip">
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Next trip</h2>
+                  <span class="caption">A proposal. It is kept as soon as you change something.</span>
+                </div>
+              </div>
+              <div class="trip-route">
+                <form id="trips-next-from-1" hx-patch="/trips/1" hx-trigger="change, submit" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all">
+                  <input type="hidden" name="version" value="1">
+                  <label class="field">
+                    From
+                    <select id="trips-next-from-1-place" name="from" autocomplete="off">
+                      <option value="home" selected>Home</option>
+                      <option value="family-house">Family house</option>
+                    </select>
+                  </label>
+                </form>
+                <form id="trips-next-to-1" hx-patch="/trips/1" hx-trigger="change, submit" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all">
+                  <input type="hidden" name="version" value="1">
+                  <label class="field">
+                    To
+                    <select id="trips-next-to-1-place" name="to" autocomplete="off">
+                      <option value="home">Home</option>
+                      <option value="family-house" selected>Family house</option>
+                    </select>
+                  </label>
+                </form>
+                <form id="trips-next-date-1" hx-patch="/trips/1" hx-trigger="change delay:400ms, submit" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all">
+                  <input type="hidden" name="version" value="1">
+                  <label class="field">
+                    When
+                    <input id="trips-next-date-1-day" type="date" name="date" value="" min="2026-12-18" autocomplete="off">
+                  </label>
+                </form>
+              </div>
+              <h3 class="trip-part">Take with you</h3>
+              <p>No tape has to go there now.</p>
+              <form id="trips-next-tapes-1" hx-patch="/trips/1" hx-trigger="change, submit" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all">
+                <input type="hidden" name="version" value="1">
+                &#32;
+                <input type="hidden" name="list" value="all">
+                <ul class="trip-tapes"></ul>
+              </form>
+              <form id="trips-next-add-1" class="trip-add" hx-patch="/trips/1" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all" data-reset>
+                <input type="hidden" name="version" value="1">
+                &#32;
+                <input type="hidden" name="list" value="all">
+                &#32;
+                <input id="trips-next-add-1-number" class="mono grow" name="tapes" required maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="such as T005" aria-label="Another tape">
+                <button class="btn btn--40" type="submit">Put on the list</button>
+              </form>
+              <h3 class="trip-part">Bring back</h3>
+              <p>Nothing is due.</p>
+              <p>“Mark as packed” records which tapes left. On arrival, scan the QR code on each case with your phone, or confirm here. Tapes are not encrypted, so any LTFS drive can read them; encrypt anything private before it goes to tape.</p>
+              <p>
+                <b>Nothing on the list can be packed yet.</b>
+              </p>
+              <div class="row trip-buttons">
+                <button type="button" id="trips-next:post:/trips/1/pack" class="btn btn--primary btn--48" hx-action="/trips/1/pack" hx-method="post" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all" form="trips-next-tapes-1" aria-disabled="true">Mark as packed</button>
+                <button type="button" id="trips-next:post:/trips/1/arrive" class="btn btn--48" hx-action="/trips/1/arrive" hx-method="post" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Confirm arrival</button>
+              </div>
+            </div>
+          </section>
+          <div id="trips-next-error" class="error action-error" role="alert"></div>
+        </div>
+        <aside>
+          <section id="trips-exposure" aria-label="Nothing is on tape yet">
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Nothing is on tape yet</h2>
+                </div>
+              </div>&#32;
+              <p>When it is, this says how much has every copy in one place.</p>
+            </div>
+          </section>
+          <div id="trips-exposure-error" class="error action-error" role="alert"></div>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Places</h2>
+              </div>
+            </div>
+            <div id="trips-places">
+              <details id="trips-places-home" class="place">
+                <summary>
+                  <span class="place-line">
+                    <span class="dot">
+                      <span class="dot-mark fill--blue" aria-hidden="true"></span>&#32;
+                      <span>Home</span>
+                    </span>
+                    <span class="caption">1 tape · the drive is here</span>
+                  </span>
+                </summary>
+                <form id="trips-places-edit-home-1" class="place-form" hx-patch="/places/home" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+                  <input type="hidden" name="version" value="1">
+                  <div class="row row--end">
+                    <label class="field">
+                      Name
+                      <input name="name" value="Home" required maxlength="60" autocomplete="off">
+                    </label>
+                    <label class="field">
+                      Distance in km
+                      <input class="place-km" type="number" name="distance_km" value="" min="0" max="20000" autocomplete="off">
+                    </label>
+                  </div>
+                  <div class="row">
+                    <button class="btn btn--solid btn--44" type="submit">Save</button>
+                  </div>
+                </form>
+              </details>
+              <details id="trips-places-family-house" class="place">
+                <summary>
+                  <span class="place-line">
+                    <span class="dot">
+                      <span class="dot-mark fill--green" aria-hidden="true"></span>&#32;
+                      <span>Family house</span>
+                    </span>
+                    <span class="caption">0 tapes · 102 km</span>
+                  </span>
+                </summary>
+                <form id="trips-places-edit-family-house-1" class="place-form" hx-patch="/places/family-house" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+                  <input type="hidden" name="version" value="1">
+                  <div class="row row--end">
+                    <label class="field">
+                      Name
+                      <input name="name" value="Family house" required maxlength="60" autocomplete="off">
+                    </label>
+                    <label class="field">
+                      Distance in km
+                      <input class="place-km" type="number" name="distance_km" value="102" min="0" max="20000" autocomplete="off">
+                    </label>
+                  </div>
+                  <div class="row">
+                    <button class="btn btn--solid btn--44" type="submit">Save</button>
+                    <button type="button" id="trips-places:patch:/places/family-house:true" class="btn btn--44" hx-action="/places/family-house" hx-method="patch" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;has_drive&#34;:&#34;true&#34;}" hx-confirm="Is the drive at Family house now? New tapes then begin there. Tapes stay where they are until you say something else." aria-label="The drive is here now, Family house">The drive is here now</button>
+                    <button type="button" id="trips-places:delete:/places/family-house" class="btn btn--44" hx-action="/places/family-house" hx-method="delete" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the place Family house?" aria-label="Delete, Family house">Delete</button>
+                  </div>
+                </form>
+              </details>
+            </div>
+            <div id="trips-places-error" class="error action-error" role="alert"></div>
+            <form id="trips-add-place" class="trip-add" hx-post="/places" hx-target="#trips-places" hx-swap="outerMorph" hx-sync="drop" data-reset>
+              <input class="grow" name="name" required maxlength="60" autocomplete="off" placeholder="Add a place, e.g. Office" aria-label="Add a place">
+              <button class="btn btn--40" type="submit">Add</button>
+            </form>&#32;
+            <p class="hint">Names only, no addresses. Each collection&#39;s settings say where its copy 2 lives.</p>
+          </div>
+          <section id="trips-history" aria-label="History">
+            <div class="box box--raised box--flush">
+              <div class="box-part">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>History</h2>
+                  </div>
+                </div>
+                <p>No trip has ended yet.</p>
+              </div>
+            </div>
+          </section>
+          <div id="trips-history-error" class="error action-error" role="alert"></div>
+        </aside>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

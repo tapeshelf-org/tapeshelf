@@ -1,0 +1,205 @@
+package snapshots
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page is the whole page.
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Collections, Href: routes.Collections()}, Title: vm.Name, Sub: vm.Intro}) {
+			@ui.ActionBtn(vm.Take)
+		}
+		@vm.Changed
+		@Content(vm)
+	}
+}
+
+// Changed is empty. It only arrives when something has changed; see changedID.
+templ Changed() {
+	<div id="snapshots-changed" hidden></div>
+}
+
+// Content loads the page again when Changed arrives, and takes itself out of it. What
+// somebody types into the form stays.
+templ Content(vm PageVM) {
+	<div
+		id="snapshots-content"
+		hx-get={ vm.URL }
+		hx-trigger="htmx:after:settle from:#snapshots-changed delay:50ms"
+		hx-select="#snapshots-content"
+		hx-target="#snapshots-content"
+		hx-swap="outerMorph"
+		hx-sync="replace"
+	>
+		@ui.Two(ui.Ratio31) {
+			<div>
+				if vm.Empty != "" {
+					@ui.Box(ui.BoxProps{}) {
+						@ui.H2(copy.SnapshotsNone, "")
+						<p>{ vm.Empty }</p>
+						if vm.EmptyJobs {
+							<div class="row">
+								@ui.Btn(ui.BtnProps{Label: copy.SnapshotsJobs, Href: routes.Jobs()})
+							</div>
+						}
+					}
+				}
+				for _, chain := range vm.Chains {
+					@Chain(chain)
+				}
+				if len(vm.Restore.AsOf) > 0 {
+					@Restore(vm.Restore)
+				}
+			</div>
+			<aside>
+				@settings(vm.Settings)
+				if vm.Risk != "" {
+					@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+						@ui.H2(copy.SnapshotsOneTape, "")
+						<p>{ vm.Risk }</p>
+					}
+				}
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.SnapshotsHowFound, "")
+					<p>{ copy.SnapshotsHowFoundText }</p>
+				}
+			</aside>
+		}
+	</div>
+}
+
+// Chain is the snapshots on one tape: how much of it each one takes, and what it has.
+templ Chain(vm ChainVM) {
+	<section id={ vm.ID } class="stack" aria-label={ vm.Name }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+			<div class="row snapshots-head">
+				<h2>{ vm.Name }</h2>
+				<a href={ vm.URL }><code>{ vm.Tape }</code></a>
+				<span class="snapshots-used">{ vm.Used }</span>
+			</div>
+			<svg class="snapshots-bar" width="100%" height="28" role="img" aria-label={ vm.PartsLabel }>
+				for _, p := range vm.Parts {
+					<rect class={ "snapshots-" + string(p.Kind) } x={ p.X } width={ p.Width } height="100%"><title>{ p.Title }</title></rect>
+				}
+			</svg>
+			<ul class="snapshots-legend">
+				for _, l := range vm.Legend {
+					<li>
+						<svg width="10" height="10" aria-hidden="true"><rect class={ "snapshots-" + string(l.Kind) } width="10" height="10" rx="2"></rect></svg>
+						{ l.Text }
+					</li>
+				}
+			</ul>
+			if vm.Pace != "" {
+				<p>{ vm.Pace } <b>{ vm.NextVolume }</b> { copy.SnapshotsNewTape }</p>
+			}
+		}
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.Table(ui.TableProps{Label: copy.SnapshotsOn(vm.Tape)}) {
+				<thead>
+					<tr>
+						<th scope="col">{ copy.SnapshotsTakenAt }</th>
+						<th scope="col">{ copy.SnapshotsKind }</th>
+						<th scope="col">{ copy.SnapshotsWritten }</th>
+						<th scope="col">{ copy.SnapshotsChanged }</th>
+						<th scope="col">{ copy.SnapshotsDeleted }</th>
+						<th scope="col">{ copy.SnapshotsState }</th>
+						<th scope="col"><span class="visually-hidden">{ copy.SnapshotsRestore }</span></th>
+					</tr>
+				</thead>
+				<tbody class="snapshots-rows">
+					for _, row := range vm.Rows {
+						<tr id={ row.ID }>
+							<th scope="row">{ row.Day }</th>
+							<td>
+								if row.Full {
+									@ui.PillSmall(copy.SnapshotsFull, ui.Warn)
+								} else {
+									@ui.PillSmall(copy.SnapshotsChanges, ui.Muted)
+								}
+							</td>
+							<td><code>{ row.Written }</code></td>
+							<td class="snapshots-wrap">{ row.Changed }</td>
+							<td>{ row.Deleted }</td>
+							<td>{ row.Files }</td>
+							<td class="num">
+								<a href={ row.Restore }>{ copy.SnapshotsRestore }<span class="visually-hidden">{ " " + row.Day }</span></a>
+							</td>
+						</tr>
+					}
+				</tbody>
+			}
+		}
+	</section>
+}
+
+// Restore leads to the page Restore with what was chosen here.
+templ Restore(vm RestoreVM) {
+	<section id="snapshots-restore" aria-label={ copy.SnapshotsAsOf }>
+		@ui.Box(ui.BoxProps{}) {
+			<form class="snapshots-restore" action={ templ.SafeURL(routes.Restore()) }>
+				<input type="hidden" name="collection" value={ vm.Collection }/>
+				@ui.Field(copy.SnapshotsAsOf, "") {
+					<select name="as_of" autocomplete="off">
+						for _, one := range vm.AsOf {
+							<option value={ one.Value } selected?={ one.Selected }>{ one.Label }</option>
+						}
+					</select>
+				}
+				<div class="snapshots-path">
+					@ui.Field(copy.SnapshotsWhat, "") {
+						<input id="snapshots-restore-path" class="mono" name="path" value={ vm.Folders[0] } required list="snapshots-restore-folders" autocomplete="off" spellcheck="false"/>
+					}
+					<datalist id="snapshots-restore-folders">
+						for _, folder := range vm.Folders {
+							<option value={ folder }></option>
+						}
+					</datalist>
+				</div>
+				<div class="snapshots-path">
+					@ui.Field(copy.SnapshotsTo, "") {
+						<input id="snapshots-restore-to" class="mono" name="to" value={ copy.SnapshotsToDefault } required autocomplete="off" spellcheck="false"/>
+					}
+				</div>
+				@ui.Btn(ui.BtnProps{Label: vm.Button, Kind: ui.BtnSolid, Size: ui.Size40, Submit: true})
+			</form>
+			<p class="hint">{ copy.SnapshotsRestoreHow }</p>
+		}
+	</section>
+}
+
+templ settings(vm SettingsVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.SnapshotsSettings, "") {
+			<a class="small" href={ vm.URL }>{ copy.SnapshotsChange }<span class="visually-hidden">{ " " + copy.SnapshotsSettings }</span></a>
+		}
+		@ui.KV() {
+			@ui.KVRow(copy.SnapshotsFolders) {
+				for _, folder := range vm.Folders {
+					<div><code class="snapshots-folder">{ folder }</code></div>
+				}
+			}
+			@ui.KVRow(copy.SnapshotsHowOften) {
+				{ vm.Every }
+			}
+			@ui.KVRow(copy.SnapshotsWrite) {
+				{ vm.Write }
+			}
+			@ui.KVRow(copy.SnapshotsCopies) {
+				{ vm.Copies }
+			}
+			@ui.KVRow(copy.SnapshotsBefore) {
+				if vm.Before == "" {
+					{ copy.SnapshotsNoCommand }
+				} else {
+					<code class="snapshots-folder">{ vm.Before }</code>
+				}
+			}
+		}
+		<p class="hint">{ copy.SnapshotsKept }</p>
+	}
+}

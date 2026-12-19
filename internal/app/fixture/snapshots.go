@@ -1,0 +1,45 @@
+package fixture
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+)
+
+// snapshotsOfDocs are those of Projects & docs on one tape.
+func snapshotsOfDocs(tape string) []app.Snapshot {
+	return []app.Snapshot{
+		{ID: 3, Tape: tape, TakenAt: at(2026, time.September, 30, 2, 0), SizeBytes: 31 * gb, Files: 22_240, Changed: 1204, New: 312, Deleted: 88},
+		{ID: 2, Tape: tape, TakenAt: at(2026, time.June, 30, 2, 0), SizeBytes: 28 * gb, Files: 22_016, Changed: 977, New: 410, Deleted: 41},
+		{ID: 1, Tape: tape, TakenAt: at(2026, time.March, 31, 2, 0), Full: true, SizeBytes: 322 * gb, Files: 21_647},
+	}
+}
+
+// Snapshots returns the snapshots of a collection. The next one is the job that is
+// scheduled, with what waits now.
+func (a *App) Snapshots(_ context.Context, id string) (app.Snapshots, error) {
+	h := a.home
+	i := slices.IndexFunc(h.collections, func(c collected) bool { return c.ID == id })
+	if i < 0 {
+		return app.Snapshots{}, fault.New(fault.NotFound, "There is no collection %q.", id)
+	}
+	c := h.collections[i]
+	if c.Kind != collection.Snapshot {
+		return app.Snapshots{}, fault.New(fault.NotFound, "%s is not a collection of snapshots.", c.Name)
+	}
+	all := app.Snapshots{Taken: slices.Clone(c.snapshots)}
+	for _, j := range h.jobs {
+		if j.Collection == id && j.State == job.Scheduled {
+			all.Next = &app.NextSnapshot{At: *j.ScheduledAt, SizeBytes: c.waiting.bytes}
+		}
+	}
+	if all.Next != nil && len(all.Taken) > 0 {
+		all.Room = int(h.tape(all.Taken[0].Tape).Usage.Free / all.Next.SizeBytes)
+	}
+	return all, nil
+}

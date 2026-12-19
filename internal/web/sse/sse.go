@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -234,7 +235,12 @@ func (l *Live) ServeFragment(w http.ResponseWriter, r *http.Request) {
 	l.answer(w, r, f)
 }
 
+// stateHeader has the id of an event. The fragment in the answer has everything up to
+// it, so app.js can tell whether the answer or the stream is newer.
+const stateHeader = "X-Tapeshelf-State"
+
 func (l *Live) answer(w http.ResponseWriter, r *http.Request, f *fragment) {
+	w.Header().Set(stateHeader, strconv.FormatUint(l.streams.LastID(), 10)) // before loading, as for a page
 	html, err := f.make(r.Context())
 	if err != nil {
 		l.render.FailLoad(w, r, f.id, err)
@@ -354,18 +360,17 @@ func (l *Live) Events(w http.ResponseWriter, r *http.Request) {
 		}
 		shown = append(shown, f)
 	}
-	sent := map[*fragment]uint64{} // which state of each this page has
 	l.streams.Serve(w, r, func(waiting []events.Message) []eventstream.Message {
 		var html strings.Builder
 		for _, f := range shown {
-			// Several events need one rendering, because it shows the state now. That
-			// may have been newer than its event the last time.
+			// Several events need one rendering, because it shows the state now. The page
+			// gets it again for an event that it already had in there: app.js has dropped
+			// the first one if an answer overtook it.
 			newest := f.lastChange(waiting)
-			if newest <= sent[f] {
+			if newest == 0 {
 				continue
 			}
-			var part string
-			part, sent[f] = l.current(r, f, newest)
+			part := l.current(r, f, newest)
 			// It writes to memory, and neither part of it can fail.
 			render.Partial(f.id, templ.Raw(part)).Render(context.WithoutCancel(r.Context()), &html)
 		}
@@ -388,10 +393,9 @@ func (f *fragment) lastChange(waiting []events.Message) uint64 {
 	return 0
 }
 
-// current returns the fragment as it was after the event needed or later, and which
-// state that is. Pages that wait for the same event share one rendering, unless their
-// callers may do different things.
-func (l *Live) current(r *http.Request, f *fragment, needed uint64) (html string, state uint64) {
+// current returns the fragment as it was after the event needed or later. Pages that wait
+// for the same event share one rendering, unless their callers may do different things.
+func (l *Live) current(r *http.Request, f *fragment, needed uint64) string {
 	caller, _ := access.From(r.Context()) // Events has checked it
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -404,6 +408,5 @@ func (l *Live) current(r *http.Request, f *fragment, needed uint64) (html string
 		l.component(r.WithContext(ctx), f).Render(context.WithoutCancel(ctx), &b)
 		f.newest[caller.Scope] = rendering{b.String(), state}
 	}
-	newest := f.newest[caller.Scope]
-	return newest.html, newest.state
+	return f.newest[caller.Scope].html
 }

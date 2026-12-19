@@ -190,8 +190,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/routes` | a typed builder for every URL; imports only `static`, so everything below `web` can use it |
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |
 | `internal/web/devcatalogue` | `/dev/ui`, every primitive in every variant, and a demo of live updates; only with `TAPESHELF_DEV=1` |
-| `internal/web/layout` | the shells: the sidebar, the wizard for setup and recovery, and `LightShell` without scripts for a phone |
-| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `tapes`, `tapecopy` for a copy of one tape, `settings` with the frame and the tabs that all of its pages share, `setup` with the plan for the first archive, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, and `tapecase` for the code on the case of a tape |
+| `internal/web/layout` | the shells: the sidebar, the wizard for setup and recovery, `LightShell` without scripts for a phone, and `TapeTabs`, which the three pages about tapes share |
+| `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. `jobs` is the example for all of them; see "Add a screen". The others are `overview`, `tapes`, `tapecopy` for a copy of one tape, `settings` with the frame and the tabs that all of its pages share, `setup` with the plan for the first archive, `placeholder`, `refused` for a request without access, `devdrive` for `/dev/drive`, `tapecase` for the code on the case of a tape, `trips` for places and trips, and `snapshots`, which shows only sample data until something takes snapshots |
 | `internal/web/render` | writes pages, fragments and the messages of errors as responses |
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
@@ -1007,6 +1007,20 @@ A form is a fragment of its own **without events**, so nothing replaces what the
 <form id="tape-note" hx-post={ vm.SaveURL } hx-target="#tape-note" hx-swap="outerMorph" hx-sync="drop">
 ```
 
+Forms that save every change at once are for a page where somebody works through a list, such as the next trip: each field or group of fields is a form of its own inside the fragment, which sends only what it has and the hidden field `version`. All of them wait in one queue, also a button outside of the form that needs it:
+
+```html
+<form id={ vm.ID } hx-patch={ vm.URL } hx-trigger="change, submit" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all">
+```
+
+```go
+@ui.ActionBtn(ui.Action{Label: copy.TripPack, URL: routes.TripPack(id), Target: "#trips-next", Form: vm.List.ID})
+```
+
+- `app.js` reads the fields again when the turn of a request comes, because the answer before it has brought a new `version`. So two quick ticks are no conflict, but a change in another tab is.
+- A tick and a choice follow the server when another tab changes them. Without `app.js`, the browser would ignore the attribute as soon as somebody has used the control, and the next change would put the old value back.
+- `data-reset` on a form that adds an entry empties it after a success. `hx-morph-skip` on a form whose `id` contains the version keeps what somebody types until the thing itself has changed; see `pages/trips`.
+
 A fragment that takes long, and a list to drag. Both are in the place of the fragment until its first answer comes:
 
 ```go
@@ -1028,7 +1042,7 @@ An update from the server, in the event stream. Only `internal/web/sse` writes t
 - Answers with 4xx and 5xx are swapped like any other; only 204 changes nothing. The error of an action changes only the place for messages next to the fragment; see "Answers".
 - A double click sends one request: `hx-sync="drop"` ignores clicks while the request runs, and `app.js` the second click of a double click, also on a button that submits a plain form. Never use the attribute `disabled`, also not during a request: it takes the focus away. `Disabled` and `Busy` of `ActionBtn` write `aria-disabled`, and `app.js` ignores the click.
 - While a `Confirm` question is open, the page stands still. Updates come after the answer, and the action still works.
-- An answer and the events may come in any order. An answer can be older than an event that overtakes it, so `app.js` drops the answer if the stream has changed that fragment since the request began. The stream also has the event of the action itself, so nothing is lost.
+- An answer and the events may come in any order. Both name the newest event that they know: the answer in the header `X-Tapeshelf-State`, the message in its id. `app.js` drops the one that is older than what the fragment shows. The stream has every event, so nothing is lost.
 - Without a server, an action does nothing and is not repeated later. `app.js` shows the notice of the shell until the server answers again. It does the same with an answer that does not come from tapeshelf, such as the login page of a proxy: every answer of `internal/web` has the header `X-Tapeshelf`, and one without it never replaces anything.
 - A button of `type="button"` inside a form sends the fields of the form, but not its own `name` and `value`; that is why `ActionBtn` has `Name` and `Value`. `DELETE` and `GET` do not send the form.
 - htmx compiles JavaScript from `hx-on…`, from conditions such as `click[ctrlKey]` in `hx-trigger`, and from values that begin with `js:`. A content security policy forbids that, so do not use them: put an event listener into `app.js`. Everything else works under `default-src 'self'`, which the browser tests set.

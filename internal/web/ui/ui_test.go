@@ -127,6 +127,7 @@ func TestForms(t *testing.T) {
 
 func TestHTMXHelpers(t *testing.T) {
 	golden.Check(t, "action-btn", ActionBtn(Action{Label: "Pause", URL: "/jobs/57/pause", Target: "#jobs-running-card"}))
+	golden.Check(t, "action-btn-form", ActionBtn(Action{Label: "Pack", URL: "/trips/2/pack", Target: "#trips-next", Form: "trips-next-tapes-2"}))
 	golden.Check(t, "action-btn-full", ActionBtn(Action{Label: "Remove", URL: "/jobs/57", Method: "DELETE", Target: "#jobs-queue", Confirm: "Remove the job?", Glyph: "×", Kind: BtnBare}))
 	golden.Check(t, "action-btn-of", ActionBtn(Action{Label: "Pause", Of: "PS5 Vol. 3", URL: "/jobs/57/pause", Target: "#jobs-running-card"}))
 	golden.Check(t, "action-btn-of-glyph", ActionBtn(Action{Label: "Move up", Of: "PS5 Vol. 3", Glyph: "↑", URL: "/jobs/57/move", Target: "#jobs-queue"}))

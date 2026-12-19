@@ -444,14 +444,15 @@ paths:
       description: |
         They keep their `place` until somebody confirms that they have arrived. Without
         `tapes`, all tapes that are `ready` have left, and the others are taken off the
-        trip. A tape in `tapes` that is not ready is refused with `conflict`.
+        trip. A tape in `tapes` that is not ready is refused with `conflict`. So is a
+        `version` that is not the current one of the trip; without it, nothing is compared.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
         required: false
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/SomeTapes" }
+            schema: { $ref: "#/components/schemas/TripPack" }
       responses:
         "200":
           description: The packed trip.
@@ -960,8 +961,9 @@ paths:
         The data of `job.updated` and `job.progress` is a Job, that of
         `collection.updated` a Collection, that of `tape.updated` a Tape, that of
         `trip.updated` a Trip, that of `label_layout.updated` a LabelLayout and that of
-        `drive.updated` a Drive, each as it is when the event is sent. The Collection is
-        the one of `GET /collections`, without a plan for what waits. That of
+        `drive.updated` a Drive, each as it is when the event is sent. That
+        of `places.changed` is the list of `GET /places`. The Collection is the one of
+        `GET /collections`, without a plan for what waits. That of
         `queue.changed` is a list of the ids of all unfinished jobs in their order.
         Ignore events that you do not know.
 
@@ -2468,6 +2470,11 @@ components:
         to: { type: string }
         date: { type: string, description: "A day such as `2026-12-24`, or empty." }
         tapes: { type: array, items: { type: string }, description: All tapes of the trip. One that has arrived stays on it. }
+    TripPack:
+      type: object
+      properties:
+        tapes: { type: array, items: { type: string }, description: The numbers of the tapes. Without it all that are ready. }
+        version: { type: integer, format: int64, description: The version of the trip on which the list is based. }
     SomeTapes:
       type: object
       properties:

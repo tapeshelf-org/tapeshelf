@@ -956,7 +956,10 @@ a.small { color: var(--info); }
 .step > .caption { white-space: nowrap; }
 
 /* Table. The current row is the one whose details the page shows. */
-.table-scroll { overflow-x: auto; }
+.table-scroll {
+	position: relative; /* or hidden texts in it would make the page wider */
+	overflow-x: auto;
+}
 .table {
 	width: 100%;
 	border-collapse: separate;
@@ -1506,9 +1509,200 @@ details > .collection-fields { margin-top: var(--space-12); }
 
 /* Photos. */
 
-/* Snapshots. */
+/* Snapshots. The colours of the parts are those of the mockup: the full copy in the
+   accent, changes lighter, and the next one, which is not there yet, dark. */
+.snapshots-head { align-items: baseline; }
+.snapshots-head a, .snapshots-used { font-size: var(--text-13); }
+.snapshots-used {
+	margin-left: auto;
+	color: var(--text-body);
+}
+.snapshots-bar {
+	display: block;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-6);
+	background: var(--inset);
+}
+.snapshots-bar rect {
+	stroke: var(--inset);
+	stroke-width: 2px;
+}
+.snapshots-full { fill: var(--accent); }
+.snapshots-changes { fill: var(--warn); }
+.snapshots-next { fill: var(--warn-line); }
+.snapshots-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-6) var(--space-16);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	color: var(--text-body);
+	font-size: var(--text-12);
+}
+.snapshots-legend svg { margin-right: var(--space-4); }
+.snapshots-rows > tr > * { white-space: nowrap; }
+.snapshots-rows > tr > .snapshots-wrap {
+	min-width: 190px;
+	white-space: normal;
+}
+.snapshots-rows td {
+	color: var(--text-body);
+	font-size: var(--text-13);
+}
+.snapshots-restore {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--space-14);
+}
+.snapshots-path { flex: 1 1 200px; }
+.snapshots-path input { width: 100%; }
+.snapshots-folder { overflow-wrap: anywhere; }
 
-/* Places and trips. */
+/* Places and trips. Somebody uses this page with a phone, next to a box of tapes. The
+   block for small screens is at the end. */
+.trip-route {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-12);
+}
+.trip-route form { flex: 1 1 160px; }
+.trip-route select, .trip-route input { width: 100%; }
+.trip-route input { color-scheme: dark; } /* for the button that opens the calendar */
+.trip-part {
+	margin-bottom: calc(-1 * var(--space-6));
+	color: var(--text-muted);
+	font-size: var(--text-12);
+	font-weight: 400;
+}
+.trip-tapes {
+	display: grid;
+	gap: var(--space-6);
+	padding: 0;
+	list-style: none;
+}
+.trip-tapes:empty, form:has(> .trip-tapes:empty) { display: none; }
+form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
+.trip-tape {
+	display: flex;
+	align-items: center;
+	gap: var(--space-10);
+	padding-right: var(--space-12);
+	border: 1px solid var(--line-input);
+	border-radius: var(--radius-10);
+	background: var(--inset);
+}
+.trip-tape-main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	justify-content: center;
+	min-width: 0;
+	min-height: 56px;
+	padding: var(--space-10) 0 var(--space-10) var(--space-12);
+}
+/* The whole row is the label of its tick. */
+.trip-tape-main--tick {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-content: center;
+	align-items: center;
+	gap: 0 var(--space-12);
+	cursor: pointer;
+}
+.trip-tape-main--tick > * { grid-column: 2; }
+.trip-tape-main--tick > input[type="checkbox"] {
+	grid-column: 1;
+	grid-row: 1 / span 2;
+	width: 22px;
+	height: 22px;
+}
+.trip-number {
+	font-size: var(--text-16);
+	font-weight: 600;
+}
+.trip-tape-link {
+	padding: var(--space-12) 0;
+	font-size: var(--text-13);
+}
+.trip-arrived {
+	color: var(--ok);
+	font-size: var(--text-13);
+}
+.trip-add {
+	display: flex;
+	gap: var(--space-8);
+}
+.trip-add > input { flex: 1 1 100px; }
+.trips summary {
+	padding-block: var(--space-14);
+	color: var(--info);
+	font-size: var(--text-13);
+	cursor: pointer;
+}
+.trip-correct { gap: var(--space-12); }
+.place-line {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-10);
+	padding-block: var(--space-8);
+}
+.place-line > .dot { flex: 1; }
+.place-line > .caption { text-align: right; }
+.place > summary {
+	list-style: none;
+	cursor: pointer;
+}
+.place > summary::-webkit-details-marker { display: none; }
+.place > summary > .place-line::after {
+	content: "⌄";
+	color: var(--text-faint);
+}
+.place[open] > summary > .place-line::after { content: "⌃"; }
+.place-form {
+	display: grid;
+	gap: var(--space-12);
+	padding-bottom: var(--space-12);
+}
+.place-form .field { flex: 1 1 140px; }
+.place-km { width: 100%; }
+
+/* Everything that a thumb touches is 44 px high or more, and a number is readable at
+   arm's length. iOS zooms into a field whose text is smaller than 16 px. */
+@media (pointer: coarse), (width < 600px) {
+	.trip-route select, .trip-route input, .trip-add > input, .place-form input:not([type="hidden"]) {
+		height: var(--control-44);
+		font-size: var(--text-16);
+	}
+	.trip-add > .btn { min-height: var(--control-44); }
+	.trip-tape-main { min-height: 64px; }
+	.trip-tape-main--tick > input[type="checkbox"] {
+		width: 28px;
+		height: 28px;
+	}
+	.trip-number { font-size: var(--text-24); }
+	.trip-tape-link { padding-block: var(--space-14); }
+	.place-line { padding-block: var(--space-12); }
+}
+/* The menu is above the page here, so it must be short, and the page uses the width. */
+@media (width < 600px) {
+	.trip-buttons .btn { flex: 1 1 100%; }
+	.shell:has(.trips) .sidebar {
+		flex: 1 1 100%;
+		flex-flow: row wrap;
+		gap: 0;
+		max-width: none;
+		padding: var(--space-12) var(--space-8);
+		border-right: 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.shell:has(.trips) .sidebar .brand {
+		flex: 1 1 100%;
+		padding: 0 var(--space-12) var(--space-8);
+	}
+	.shell-main:has(.trips) { padding: var(--space-20) var(--space-16) var(--space-24); }
+}
 
 /* Labels. */
 .labels-preview {

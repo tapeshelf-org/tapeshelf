@@ -1,0 +1,294 @@
+<section id="trips-next" class="trips stack" aria-label="Next trip">
+  <article id="trips-next-packed-2" aria-label="On the way to Office">
+    <div class="box box--info">
+      <div class="heading heading--large">
+        <div class="heading-text">
+          <h2>On the way to Office</h2>
+          <span class="caption">Packed at Home on Dec 17</span>
+        </div>
+      </div>
+      <ul class="trip-tapes">
+        <li id="trips-next-2-arrival-T001" class="trip-tape">
+          <span class="trip-tape-main">
+            <code class="trip-number">T001</code>&#32;
+            <span class="soft">PS5 Vol. 1</span>
+          </span>&#32;
+          <span class="trip-arrived">✓ Arrived Dec 18, 17:05</span>
+        </li>
+        <li id="trips-next-2-arrival-T002" class="trip-tape">
+          <span class="trip-tape-main">
+            <code class="trip-number">T002</code>&#32;
+            <span class="soft">PS4 Vol. 1</span>
+          </span>&#32;
+          <button type="button" id="trips-next:post:/trips/2/arrive:T002" class="btn btn--solid btn--48" hx-action="/trips/2/arrive" hx-method="post" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;tapes&#34;:&#34;T002&#34;}" aria-label="It is here, T002">It is here</button>
+        </li>
+        <li id="trips-next-2-arrival-T005" class="trip-tape">
+          <span class="trip-tape-main">
+            <code class="trip-number">T005</code>&#32;
+            <span class="soft">Photos Vol. 2</span>
+          </span>&#32;
+          <button type="button" id="trips-next:post:/trips/2/arrive:T005" class="btn btn--solid btn--48" hx-action="/trips/2/arrive" hx-method="post" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;tapes&#34;:&#34;T005&#34;}" aria-label="It is here, T005">It is here</button>
+        </li>
+      </ul>
+      <p>Until you confirm it, a tape counts as being on the way, and protects nothing yet. You can also scan the QR code on its case.</p>
+      <div class="row trip-buttons">
+        <button type="button" id="trips-next:post:/trips/2/arrive" class="btn btn--primary btn--48" hx-action="/trips/2/arrive" hx-method="post" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Are T002 and T005 all at Office? tapeshelf then counts them as safe there.">All of them are here</button>
+      </div>&#32;
+      <details>
+        <summary>The list is wrong</summary>
+        <div class="stack trip-correct">
+          <p>Remove the tick from a tape that stayed, or add one that was forgotten. Without any tick, the trip was not packed after all.</p>
+          <form id="trips-next-tapes-2" hx-patch="/trips/2" hx-trigger="change, submit" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all">
+            <input type="hidden" name="version" value="4">
+            &#32;
+            <input type="hidden" name="list" value="all">
+            <ul class="trip-tapes">
+              <li id="trips-next-2-T002" class="trip-tape">
+                <label class="trip-tape-main trip-tape-main--tick">
+                  <input id="trips-next-2-T002-tick" type="checkbox" name="tapes" value="T002" checked autocomplete="off">
+                  &#32;
+                  <span>
+                    <code class="trip-number">T002</code>
+                    &#32;· PS4 Vol. 1
+                  </span>&#32;
+                </label>&#32;
+              </li>
+              <li id="trips-next-2-T005" class="trip-tape">
+                <label class="trip-tape-main trip-tape-main--tick">
+                  <input id="trips-next-2-T005-tick" type="checkbox" name="tapes" value="T005" checked autocomplete="off">
+                  &#32;
+                  <span>
+                    <code class="trip-number">T005</code>
+                    &#32;· Photos Vol. 2
+                  </span>&#32;
+                </label>&#32;
+              </li>
+            </ul>
+          </form>
+          <form id="trips-next-add-2" class="trip-add" hx-patch="/trips/2" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all" data-reset>
+            <input type="hidden" name="version" value="4">
+            &#32;
+            <input type="hidden" name="list" value="all">
+            &#32;
+            <input type="hidden" name="tapes" value="T002">
+            &#32;
+            <input type="hidden" name="tapes" value="T005">
+            &#32;
+            <input id="trips-next-add-2-number" class="mono grow" name="tapes" required maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="such as T005" aria-label="Another tape">
+            <button class="btn btn--40" type="submit">Put on the list</button>
+          </form>
+        </div>
+      </details>
+    </div>
+  </article>
+  <article id="trips-next-packed-4" aria-label="On the way to Office">
+    <div class="box box--info">
+      <div class="heading heading--large">
+        <div class="heading-text">
+          <h2>On the way to Office</h2>
+          <span class="caption">Packed at Home on Dec 17</span>
+        </div>
+      </div>
+      <ul class="trip-tapes">
+        <li id="trips-next-4-arrival-T007" class="trip-tape">
+          <span class="trip-tape-main">
+            <code class="trip-number">T007</code>&#32;
+            <span class="soft">Retro Games Vol. 1</span>
+          </span>&#32;
+          <button type="button" id="trips-next:post:/trips/4/arrive:T007" class="btn btn--solid btn--48" hx-action="/trips/4/arrive" hx-method="post" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;tapes&#34;:&#34;T007&#34;}" aria-label="It is here, T007">It is here</button>
+        </li>
+      </ul>
+      <p>Until you confirm it, a tape counts as being on the way, and protects nothing yet. You can also scan the QR code on its case.</p>&#32;
+      <details>
+        <summary>The list is wrong</summary>
+        <div class="stack trip-correct">
+          <p>Remove the tick from a tape that stayed, or add one that was forgotten. Without any tick, the trip was not packed after all.</p>
+          <form id="trips-next-tapes-4" hx-patch="/trips/4" hx-trigger="change, submit" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all">
+            <input type="hidden" name="version" value="4">
+            &#32;
+            <input type="hidden" name="list" value="all">
+            <ul class="trip-tapes">
+              <li id="trips-next-4-T007" class="trip-tape">
+                <label class="trip-tape-main trip-tape-main--tick">
+                  <input id="trips-next-4-T007-tick" type="checkbox" name="tapes" value="T007" checked autocomplete="off">
+                  &#32;
+                  <span>
+                    <code class="trip-number">T007</code>
+                    &#32;· Retro Games Vol. 1
+                  </span>&#32;
+                </label>&#32;
+              </li>
+            </ul>
+          </form>
+          <form id="trips-next-add-4" class="trip-add" hx-patch="/trips/4" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all" data-reset>
+            <input type="hidden" name="version" value="4">
+            &#32;
+            <input type="hidden" name="list" value="all">
+            &#32;
+            <input type="hidden" name="tapes" value="T007">
+            &#32;
+            <input id="trips-next-add-4-number" class="mono grow" name="tapes" required maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="such as T005" aria-label="Another tape">
+            <button class="btn btn--40" type="submit">Put on the list</button>
+          </form>
+        </div>
+      </details>
+    </div>
+  </article>
+  <div class="box">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>Next trip</h2>
+      </div>
+    </div>
+    <div class="trip-route">
+      <form id="trips-next-from-3" hx-patch="/trips/3" hx-trigger="change, submit" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all">
+        <input type="hidden" name="version" value="7">
+        <label class="field">
+          From
+          <select id="trips-next-from-3-place" name="from" autocomplete="off">
+            <option value="home" selected>Home</option>
+            <option value="family-house">Family house</option>
+            <option value="office">Office</option>
+          </select>
+        </label>
+      </form>
+      <form id="trips-next-to-3" hx-patch="/trips/3" hx-trigger="change, submit" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all">
+        <input type="hidden" name="version" value="7">
+        <label class="field">
+          To
+          <select id="trips-next-to-3-place" name="to" autocomplete="off">
+            <option value="home">Home</option>
+            <option value="family-house" selected>Family house</option>
+            <option value="office">Office</option>
+          </select>
+        </label>
+      </form>
+      <form id="trips-next-date-3" hx-patch="/trips/3" hx-trigger="change delay:400ms, submit" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all">
+        <input type="hidden" name="version" value="7">
+        <label class="field">
+          When
+          <input id="trips-next-date-3-day" type="date" name="date" value="2026-12-12" min="2026-12-18" autocomplete="off">
+          <span class="hint">This day is over.</span>
+        </label>
+      </form>
+    </div>
+    <h3 class="trip-part">Take with you</h3>
+    <form id="trips-next-tapes-3" hx-patch="/trips/3" hx-trigger="change, submit" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all">
+      <input type="hidden" name="version" value="7">
+      &#32;
+      <input type="hidden" name="list" value="all">
+      <ul class="trip-tapes">
+        <li id="trips-next-3-T003" class="trip-tape">
+          <label class="trip-tape-main trip-tape-main--tick">
+            <input id="trips-next-3-T003-tick" type="checkbox" name="tapes" value="T003" checked autocomplete="off">
+            &#32;
+            <span>
+              <code class="trip-number">T003</code>
+              &#32;· Photos Vol. 1
+            </span>&#32;
+          </label>&#32;
+        </li>
+        <li id="trips-next-3-T004" class="trip-tape">
+          <label class="trip-tape-main trip-tape-main--tick">
+            <input id="trips-next-3-T004-tick" type="checkbox" name="tapes" value="T004" autocomplete="off">
+            &#32;
+            <span>
+              <code class="trip-number">T004</code>
+              &#32;· PS4 Vol. 2
+            </span>&#32;
+            <span class="caption">It belongs there too, but it is not on the list.</span>
+          </label>&#32;
+        </li>
+        <li id="trips-next-3-T006" class="trip-tape">
+          <label class="trip-tape-main trip-tape-main--tick">
+            <input id="trips-next-3-T006-tick" type="checkbox" name="later" value="T006" checked autocomplete="off">
+            &#32;
+            <span>
+              <code class="trip-number">T006</code>
+              &#32;· PS5 Vol. 2
+            </span>&#32;
+            <span class="caption">Job #60 needs it in the drive</span>
+          </label>&#32;
+          <a class="trip-tape-link" href="/jobs">Details</a>
+        </li>
+        <li id="trips-next-3-T008" class="trip-tape">
+          <label class="trip-tape-main trip-tape-main--tick">
+            <input id="trips-next-3-T008-tick" type="checkbox" name="later" value="T008" checked autocomplete="off">
+            &#32;
+            <span>
+              <code class="trip-number">T008</code>
+              &#32;· PS5 Vol. 3
+            </span>&#32;
+            <span class="caption">It is in the drive. Eject it first.</span>
+          </label>&#32;
+        </li>
+        <li id="trips-next-3-T099" class="trip-tape">
+          <label class="trip-tape-main trip-tape-main--tick">
+            <input id="trips-next-3-T099-tick" type="checkbox" name="later" value="T099" checked autocomplete="off">
+            &#32;
+            <span>
+              <code class="trip-number">T099</code>
+              &#32;·&#32;
+            </span>&#32;
+            <span class="caption">It is not finished: something on it is missing or was not read back yet.</span>
+          </label>&#32;
+        </li>
+      </ul>
+    </form>
+    <ul class="trip-tapes">
+      <li class="trip-tape">
+        <span class="trip-tape-main">
+          <span>PS4 Vol. 2 · copy 2</span>&#32;
+          <span class="caption">
+            Not made yet, and no job makes it. It needs a blank tape.&#32;
+            <a href="/tapes/T004/copy">Make this copy</a>
+          </span>
+        </span>
+      </li>
+    </ul>
+    <form id="trips-next-add-3" class="trip-add" hx-patch="/trips/3" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all" data-reset>
+      <input type="hidden" name="version" value="7">
+      &#32;
+      <input type="hidden" name="list" value="all">
+      &#32;
+      <input type="hidden" name="tapes" value="T003">
+      &#32;
+      <input type="hidden" name="tapes" value="T006">
+      &#32;
+      <input type="hidden" name="tapes" value="T008">
+      &#32;
+      <input type="hidden" name="tapes" value="T099">
+      &#32;
+      <input id="trips-next-add-3-number" class="mono grow" name="tapes" required maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="such as T005" aria-label="Another tape">
+      <button class="btn btn--40" type="submit">Put on the list</button>
+    </form>
+    <h3 class="trip-part">Bring back</h3>
+    <ul class="trip-tapes">
+      <li class="trip-tape">
+        <span class="trip-tape-main">
+          <span>
+            <code class="trip-number">T101</code>
+            &#32;· PS5 Vol. 1 · copy 2
+          </span>
+        </span>
+      </li>
+      <li class="trip-tape">
+        <span class="trip-tape-main">
+          <span>
+            <code class="trip-number">T102</code>
+            &#32;· PS4 Vol. 1 · copy 2
+          </span>
+        </span>
+      </li>
+    </ul>
+    <p>They belong to Home. A trip goes one way, so plan one from Family house when this one is over, or turn this one around.</p>
+    <div class="row trip-buttons">
+      <button type="button" id="trips-next:patch:/trips/3:family-house" class="btn" hx-action="/trips/3" hx-method="patch" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all" form="trips-next-from-3" hx-vals="{&#34;from&#34;:&#34;family-house&#34;}">Plan the way from Family house to Home</button>
+    </div>
+    <p>“Mark as packed” records which tapes left. On arrival, scan the QR code on each case with your phone, or confirm here. Tapes are not encrypted, so any LTFS drive can read them; encrypt anything private before it goes to tape.</p>
+    <div class="row trip-buttons">
+      <button type="button" id="trips-next:post:/trips/3/pack" class="btn btn--primary btn--48" hx-action="/trips/3/pack" hx-method="post" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all" form="trips-next-tapes-3">Mark as packed</button>
+      <button type="button" id="trips-next:post:/trips/3/arrive" class="btn btn--48" hx-action="/trips/3/arrive" hx-method="post" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Confirm arrival</button>
+    </div>
+  </div>
+</section>

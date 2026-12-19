@@ -179,6 +179,9 @@ func (l *Library) Publish(t *Tx) {
 	for _, id := range t.changedTrips {
 		l.bus.Publish(events.TripUpdated{Trip: id})
 	}
+	if t.changedPlaces {
+		l.bus.Publish(events.PlacesChanged{})
+	}
 }
 
 // Change carries out f in a transaction of its own and publishes what it changed.
@@ -363,6 +366,7 @@ type Tx struct {
 
 	changedTapes, changedCollections []string
 	changedTrips                     []int64
+	changedPlaces                    bool
 }
 
 func in(ctx context.Context, q *gen.Queries, current config.Settings) (*Tx, error) {

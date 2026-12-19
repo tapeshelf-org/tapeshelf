@@ -28,7 +28,6 @@ type PageVM struct {
 	// Edit is the form below the details, with its address. Both are empty without a tape.
 	Edit    templ.Component
 	EditURL string
-	Tabs    []ui.Tab
 	Filter  FilterVM
 	// Chosen means that the page is about one tape. In a narrow window, it then stands
 	// in place of the list, and BackURL leads there.

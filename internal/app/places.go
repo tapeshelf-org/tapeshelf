@@ -41,9 +41,9 @@ func (a *App) EditTrip(ctx context.Context, id, version int64, set library.TripC
 }
 
 // PackTrip records that tapes have left: the named ones, or with nil all that are
-// ready.
-func (a *App) PackTrip(ctx context.Context, id int64, tapes *[]string) (library.Trip, error) {
-	return a.library.Pack(ctx, id, tapes)
+// ready. version is the one that the user has seen, or 0.
+func (a *App) PackTrip(ctx context.Context, id, version int64, tapes *[]string) (library.Trip, error) {
+	return a.library.Pack(ctx, id, version, tapes)
 }
 
 // ArriveTrip records that tapes of a trip have arrived: the named ones, or with nil all

@@ -1,0 +1,17 @@
+package layout
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// TapeTabs is on each of the three pages about tapes. current is the address of the one
+// that is shown.
+templ TapeTabs(current string) {
+	@ui.Tabs(copy.TapesGroup, []ui.Tab{
+		{Link: ui.Link{Label: copy.TapesAll, Href: routes.Tapes()}, Current: current == routes.Tapes()},
+		{Link: ui.Link{Label: copy.Trips, Href: routes.Trips()}, Current: current == routes.Trips()},
+		{Link: ui.Link{Label: copy.Labels, Href: routes.Labels()}, Current: current == routes.Labels()},
+	})
+}

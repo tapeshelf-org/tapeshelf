@@ -47,8 +47,6 @@ const demoOnly = "it belongs to the demo of the component catalogue"
 
 const noScans = "the Set up screen of the sources is not built yet"
 
-const noTrips = "the Places & trips screen is not built yet"
-
 const noCollections = "the Collection settings screen is not built yet"
 
 var accepted = exceptions{
@@ -77,13 +75,6 @@ var accepted = exceptions{
 		"DELETE /api/v1/collections/{id}":               noCollections,
 		"DELETE /api/v1/collections/{id}/folders/{fid}": noCollections,
 		"POST /api/v1/collections/{id}/stop":            noCollections,
-
-		"POST /api/v1/places":            noTrips,
-		"PATCH /api/v1/places/{id}":      noTrips,
-		"DELETE /api/v1/places/{id}":     noTrips,
-		"PATCH /api/v1/trips/{id}":       noTrips,
-		"POST /api/v1/trips/{id}/pack":   noTrips,
-		"POST /api/v1/trips/{id}/arrive": noTrips,
 
 		"POST /api/v1/labels/sheet": "it changes nothing, and the page Print labels shows its answer for the choice in its address",
 

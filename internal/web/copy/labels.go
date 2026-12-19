@@ -6,8 +6,6 @@ import "strings"
 const (
 	Labels      = "Print labels"
 	LabelsIntro = "Labels for the cartridge and its case, printed in pairs with the same number, laid out on the A4 sheets you buy."
-	LabelsGroup = "Tapes and labels" // read out by screen readers
-	LabelsAll   = "All tapes"        // the tab that leads to the list, and a choice
 )
 
 // The preview.

@@ -19,9 +19,14 @@ func TestPlaces(t *testing.T) {
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		const home = `{"id":"home","name":"Home","has_drive":true,"distance_km":null,"tapes":0,"version":1}`
 		w.want(200, `[`+home+`]`, "GET", placesURL, "")
+		stream := w.listen(fmt.Sprint(w.bus.LastID()))
+		defer stream.close()
 		family := `{"id":"family-house","name":"Family house","has_drive":false,"distance_km":102,"tapes":0,"version":1}`
 		w.want(201, family, "POST", placesURL, `{"name":"Family house","distance_km":102}`)
 		w.want(200, `[`+home+`,`+family+`]`, "GET", placesURL, "")
+		if e := stream.until("places.changed"); e.data != `[`+home+`,`+family+`]` {
+			t.Errorf("the event of a new place is %s", e.data)
+		}
 		const one = placesURL + "/family-house"
 		family = strings.NewReplacer("Family house", "Parents", "102", "null", `"version":1`, `"version":2`).Replace(family)
 		w.want(200, family, "PATCH", one, `{"version":1,"name":"Parents","distance_km":null}`)
@@ -95,8 +100,11 @@ func TestTrips(t *testing.T) {
 		w.want(200, `[`+planned+`]`, "GET", trips, "")
 		w.want(200, planned, "GET", trips+"/next", "")
 
+		if details := w.wantError(409, "conflict", "POST", trips+"/1/pack", `{"version":1}`); details["version"] != 2.0 {
+			t.Errorf("the details of a stale version are %v", details)
+		}
 		packed := strings.NewReplacer(`"state":"planned"`, `"state":"packed"`, `"version":2`, `"version":3`).Replace(planned)
-		w.want(200, packed, "POST", trips+"/1/pack", "")
+		w.want(200, packed, "POST", trips+"/1/pack", `{"version":2}`)
 		if body := w.call("GET", tapesURL+"/T101", "").Body.String(); !strings.Contains(body, `"place":"home","trip":1,`) {
 			t.Errorf("the tape on the way is %s", body)
 		}

@@ -18,7 +18,7 @@ templ Page(vm PageVM) {
 			@vm.Blank
 		</header>
 		<div class="tapes-bar">
-			@ui.Tabs(copy.TapesGroup, vm.Tabs)
+			@layout.TapeTabs(routes.Tapes())
 			if len(vm.Filter.Selects) > 0 {
 				@filter(vm.Filter)
 			}

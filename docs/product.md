@@ -175,6 +175,7 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - A copy that a job is still making is on the list, but not ready. **Only a tape that is complete and read back can leave the place with the drive.** It must not be in the drive, and no job may need it.
 - "Mark as packed" takes the tapes that are ready; the others stay for the next trip. The date becomes today if there is none or if it has passed.
 - **A tape is on the way until somebody confirms that it has arrived,** however long that takes. Some tapes of a trip can arrive before the others. After packing, only the list of tapes can change: for one that was forgotten, and for one that stayed. Without any tape left, the trip was not packed after all.
+- The page saves every change of the trip at once; there is no button for it. If somebody else has changed the trip since the page showed it, neither a change nor "Mark as packed" does anything, and the page says so. Choosing one end of the trip as the other one turns it around.
 - A tape that is lost or destroyed on the way is not waited for. If it is found, it is on the way again.
 
 ### Data with every copy in one place

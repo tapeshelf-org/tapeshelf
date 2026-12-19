@@ -151,7 +151,7 @@ func (t *Tx) AddPlace(set PlaceChanges) (Place, error) {
 	if err != nil {
 		return Place{}, err
 	}
-	t.places = append(t.places, row)
+	t.places, t.changedPlaces = append(t.places, row), true
 	return t.viewPlace(row), nil
 }
 
@@ -200,6 +200,7 @@ func samePlace(a, b gen.Place) bool {
 }
 
 func (t *Tx) savePlace(row *gen.Place) error {
+	t.changedPlaces = true
 	row.Version++
 	return t.q.SetPlace(t.ctx, gen.SetPlaceParams{
 		Name: row.Name, DistanceKm: row.DistanceKm, HasDrive: row.HasDrive, Version: row.Version, ID: row.ID,
@@ -257,6 +258,7 @@ func (t *Tx) DeletePlace(id string) error {
 	if err := t.q.ForgetPlaceOfDestroyedTapes(t.ctx, id); err != nil {
 		return err
 	}
+	t.changedPlaces = true
 	t.places = slices.DeleteFunc(t.places, func(p gen.Place) bool { return p.Slug == id })
 	return t.q.DeletePlace(t.ctx, row.ID)
 }

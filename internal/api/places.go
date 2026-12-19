@@ -197,7 +197,10 @@ type someTapes struct {
 }
 
 func (a *API) packTrip(r *http.Request) (*response, error) {
-	var body someTapes
+	var body struct {
+		Tapes   *[]string `json:"tapes"`
+		Version int64     `json:"version"`
+	}
 	id, err := readID(r, "id")
 	if err != nil {
 		return nil, err
@@ -205,7 +208,7 @@ func (a *API) packTrip(r *http.Request) (*response, error) {
 	if err := readBody(r, &body); err != nil {
 		return nil, err
 	}
-	return trip(a.app.PackTrip(r.Context(), id, body.Tapes))
+	return trip(a.app.PackTrip(r.Context(), id, body.Version, body.Tapes))
 }
 
 func (a *API) arriveTrip(r *http.Request) (*response, error) {

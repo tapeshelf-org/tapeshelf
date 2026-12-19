@@ -26,7 +26,10 @@ templ actionBtn(a Action) {
 		hx-method={ a.method() }
 		hx-target={ a.Target }
 		hx-swap="outerMorph"
-		hx-sync="drop"
+		hx-sync={ a.sync() }
+		if a.Form != "" {
+			form={ a.Form }
+		}
 		if a.Name != "" {
 			hx-vals={ a.values() }
 		}

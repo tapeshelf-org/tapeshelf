@@ -42,7 +42,12 @@ func everyday() *household {
 	tape("T007", retro, 1, 1470*gb, at(2026, time.March, 3, 18, 0), at(2026, time.December, 12, 22, 40))
 	// What job 57 has written does not count before it was read back.
 	h.write("T008", ps5, 3, 1, home, 1150*gb, at(2026, time.July, 20, 19, 0)).WrittenAt = new(on(21, 20))
-	h.write("T009", docs, 1, 1, home, 381*gb, at(2026, time.March, 31, 2, 0)).WrittenAt = new(at(2026, time.September, 30, 3, 10))
+	var snapshots int64
+	h.collection(docs).snapshots = snapshotsOfDocs("T009")
+	for _, one := range h.collection(docs).snapshots {
+		snapshots += one.SizeBytes
+	}
+	h.write("T009", docs, 1, 1, home, snapshots, at(2026, time.March, 31, 2, 0)).WrittenAt = new(at(2026, time.September, 30, 3, 10))
 	arrived := at(2026, time.October, 12, 17, 30)
 	for _, original := range []string{"T001", "T002"} {
 		o := *h.tape(original)

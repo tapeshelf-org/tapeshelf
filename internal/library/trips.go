@@ -368,7 +368,17 @@ func (t *Tx) EditTrip(id, version int64, set TripChanges) (Trip, error) {
 }
 
 // route changes where a trip goes. Other tapes go there, so it gets a new proposal.
+//
+// A new end that is the other end already turns the trip around, if the request does not
+// say anything about the other one. With two places there is no other way to do it.
 func (t *Tx) route(p *trip, set TripChanges) error {
+	from, to := p.FromPlace, p.ToPlace
+	if set.To == nil && set.From != nil && *set.From == to {
+		set.To = &from
+	}
+	if set.From == nil && set.To != nil && *set.To == from {
+		set.From = &to
+	}
 	for _, one := range []struct {
 		field string
 		place *string
@@ -384,6 +394,9 @@ func (t *Tx) route(p *trip, set TripChanges) error {
 	}
 	if p.FromPlace == p.ToPlace {
 		return fault.Invalid("to", "must be another place than from.")
+	}
+	if p.FromPlace == from && p.ToPlace == to {
+		return nil
 	}
 	on := p.date()
 	if on.Before(t.now) {
@@ -437,14 +450,20 @@ func (t *Tx) load(p *trip, numbers []string) error {
 
 // Pack records that the tapes of the next trip have left. numbers are those that
 // somebody has really packed, and nil means all that are ready. The tapes keep their
-// place until somebody confirms that they have arrived.
-func (t *Tx) Pack(id int64, numbers *[]string) (Trip, error) {
+// place until somebody confirms that they have arrived. version is the one that somebody
+// has looked at; 0 compares nothing.
+func (t *Tx) Pack(id, version int64, numbers *[]string) (Trip, error) {
 	p, _, err := t.trip(id)
 	if err != nil {
 		return Trip{}, err
 	}
 	if p.PackedAt != nil {
 		return Trip{}, fault.New(fault.Conflict, "Trip %d was packed already.", id)
+	}
+	if version != 0 {
+		if err := fault.CheckVersion(p.Version, version); err != nil {
+			return Trip{}, err
+		}
 	}
 	if numbers != nil {
 		if err := t.load(p, *numbers); err != nil {
@@ -561,9 +580,10 @@ func (l *Library) EditTrip(ctx context.Context, id, version int64, set TripChang
 	return change(ctx, l, func(t *Tx) (Trip, error) { return t.EditTrip(id, version, set) })
 }
 
-// Pack records that the tapes of a trip have left.
-func (l *Library) Pack(ctx context.Context, id int64, tapes *[]string) (Trip, error) {
-	return change(ctx, l, func(t *Tx) (Trip, error) { return t.Pack(id, tapes) })
+// Pack records that the tapes of a trip have left. version is the one that the user has
+// seen, or 0.
+func (l *Library) Pack(ctx context.Context, id, version int64, tapes *[]string) (Trip, error) {
+	return change(ctx, l, func(t *Tx) (Trip, error) { return t.Pack(id, version, tapes) })
 }
 
 // ArriveTrip records that tapes of a trip have arrived.
