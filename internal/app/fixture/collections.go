@@ -100,6 +100,9 @@ func (a *App) PreviewCollection(_ context.Context, request collection.PreviewReq
 	var bytes, files int64
 	p := &app.CollectionPreview{Generation: 5}
 	p.Files, p.Bytes, p.Waiting, p.TapesNeeded = &files, &bytes, &bytes, new(int64)
+	if request.Collection != "" {
+		return a.previewSettings(request.Collection)
+	}
 	if request.Folders == nil {
 		return p, nil
 	}

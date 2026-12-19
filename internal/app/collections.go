@@ -164,6 +164,12 @@ func (a *App) Changes(ctx context.Context) (*collection.NASChanges, error) {
 	return a.collections.Changes(ctx)
 }
 
+// ChangedFolders says where the new and changed files are, for a list that is too long to
+// look at each of them.
+func (a *App) ChangedFolders(ctx context.Context, filter collection.ChangeFilter) (collection.ChangedFolders, error) {
+	return a.collections.ChangedFolders(ctx, filter)
+}
+
 // ChangedFiles returns a page of the files behind Changes.
 func (a *App) ChangedFiles(ctx context.Context, filter collection.ChangeFilter, page paging.Request) (paging.Page[collection.ChangedFile], error) {
 	return a.collections.ChangedFiles(ctx, filter, page)

@@ -69,6 +69,8 @@ type collected struct {
 	later   contents // what no tape has because the user keeps it for later
 	// gone are the files that a tape has and the NAS does not have any more.
 	gone int64
+	// moved and deleted are those of them that a scan found since the last tape was written.
+	moved, deleted contents
 	// onNAS is for a snapshot collection, whose tapes have old versions too. Of the
 	// other kinds, the NAS has what is on tape and what waits.
 	onNAS     contents

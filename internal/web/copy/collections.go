@@ -260,6 +260,7 @@ func CollectionKindWhen(kind string) string {
 
 // The fields of a collection, in the form for a new one and in its settings.
 const (
+	CollectionFieldKind       = "Kind"
 	CollectionFieldName       = "Name"
 	CollectionFieldColour     = "Color on the labels"
 	CollectionFieldColourAuto = "Automatic"

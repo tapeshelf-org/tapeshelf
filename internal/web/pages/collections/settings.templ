@@ -1,0 +1,355 @@
+package collections
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// SettingsPage is the page Collection settings.
+templ SettingsPage(vm SettingsPageVM) {
+	@layout.Shell(vm.Shell) {
+		@vm.Head
+		@ui.Two(ui.Ratio31) {
+			<div>
+				@vm.Folders
+				@vm.Form
+			</div>
+			<aside>
+				@vm.Side
+			</aside>
+		}
+	}
+}
+
+templ Head(vm HeadVM) {
+	<div id={ vm.ID }>
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Collections, Href: vm.CancelURL}, Title: vm.Name, Sub: copy.CollectionSettingsIntro}) {
+			if ui.May(ctx, "PATCH", vm.SaveURL) {
+				@ui.Btn(ui.BtnProps{Label: copy.CollectionSettingsCancel, Href: vm.CancelURL, Size: ui.Size44})
+				<button type="submit" form={ vm.FormID } class="btn btn--primary btn--44">{ copy.CollectionSettingsSave }</button>
+			}
+		}
+	</div>
+}
+
+// Folders has a small form of its own, because it changes the collection at once.
+templ Folders(vm FolderListVM) {
+	<section id={ vm.ID } aria-label={ copy.CollectionFoldersTitle }>
+		@ui.Box(ui.BoxProps{}) {
+			if ui.May(ctx, "POST", vm.URL) {
+				@ui.H2(copy.CollectionFoldersTitle, copy.CollectionFoldersNote)
+			} else {
+				@ui.H2(copy.CollectionFoldersTitle, "")
+			}
+			<div class="row">
+				for _, f := range vm.Folders {
+					<div id={ f.ID }>
+						@ui.Chip(ui.IconFolder, f.Path, f.Note) {
+							@ui.ActionBtn(f.Remove)
+						}
+					</div>
+				}
+				if len(vm.Folders) == 0 {
+					<p>{ copy.CollectionFoldersNone }</p>
+				}
+			</div>
+			if ui.May(ctx, "POST", vm.URL) {
+				<details id={ vm.ID + "-more" }>
+					<summary class="btn btn--dashed">{ copy.CollectionNewMore }</summary>
+					<form class="collection-folders">
+						if len(vm.Others) > 0 {
+							<p>{ copy.CollectionFoldersUnassign }</p>
+							<div class="row">
+								for _, a := range vm.Others {
+									@ui.ActionBtn(a)
+								}
+							</div>
+						}
+						<div class="row row--end">
+							<div class="grow">
+								@ui.Field(copy.CollectionNewOther, "") {
+									<input id={ vm.OtherID } class="mono" name="folder" autocomplete="off" spellcheck="false"/>
+								}
+							</div>
+							@ui.ActionBtn(vm.Add)
+						</div>
+						<p class="hint">{ copy.CollectionFoldersUnsaid }</p>
+					</form>
+				</details>
+			}
+		}
+	</section>
+}
+
+// SettingsForm has every setting that Save stores. Who may not change them sees the same.
+templ SettingsForm(vm SettingsVM) {
+	if ui.May(ctx, "PATCH", vm.SaveURL) {
+		<form id={ vm.ID } class="collection-settings" aria-label={ copy.CollectionSettingsForm } hx-patch={ vm.SaveURL } hx-target={ "#" + vm.ID } hx-swap="outerMorph" hx-sync="drop">
+			<input type="hidden" name="version" value={ vm.Version }/>
+			for _, was := range vm.Was {
+				<input type="hidden" name={ was.Name } value={ was.Value }/>
+			}
+			if vm.Clash != "" {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+					<p role="alert">{ vm.Clash }</p>
+				}
+			}
+			if vm.Wrong != nil {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxBad}) {
+					<p role="alert"><a href={ vm.Wrong.Href }>{ vm.Wrong.Label }</a></p>
+				}
+			}
+			<p class="text-ok small" role="status">{ vm.Saved }</p>
+			@settingsFields(vm)
+		</form>
+	} else {
+		<form id={ vm.ID } class="collection-settings" aria-label={ copy.CollectionSettingsForm }>
+			<p class="hint">{ copy.CollectionSettingsReader }</p>
+			<fieldset class="collection-settings" disabled>
+				@settingsFields(vm)
+			</fieldset>
+		</form>
+	}
+}
+
+templ settingsFields(vm SettingsVM) {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(copy.CollectionSettingsKind, "")
+		<div class="row">
+			<input id={ vm.Fields.Name.ID } class="collection-title" name="name" value={ vm.Fields.Name.Value } aria-label={ copy.CollectionFieldName } autocomplete="off" { invalid(vm.Fields.Name)... }/>
+			if len(vm.Kinds) == 0 {
+				<input type="hidden" name={ vm.Kind.Name } value={ vm.Kind.Value }/>
+				@ui.Pill(vm.Kind.Label, vm.KindTone)
+			}
+		</div>
+		@fieldError(vm.Fields.Name)
+		<p class="caption">{ vm.KindNote }</p>
+		if len(vm.Kinds) > 0 {
+			<fieldset>
+				<legend class="visually-hidden">{ copy.CollectionFieldKind }</legend>
+				@kindChoices(vm.Kinds)
+			</fieldset>
+		}
+	}
+	if vm.Archive {
+		<div class="for-archive collection-settings">
+			@itemSettings(vm)
+			@fillSettings(vm)
+		</div>
+	}
+	if vm.Snapshot {
+		<div class="for-snapshot">
+			@ui.Box(ui.BoxProps{}) {
+				@ui.H2(copy.CollectionSettingsSnapshots, "")
+				@snapshotFields(vm.Fields)
+				<p class="caption">{ copy.CollectionSettingsSnapshotsPart }</p>
+			}
+		</div>
+	}
+	@copySettings(vm)
+	if vm.Photos {
+		<div class="for-photos">
+			@ui.Box(ui.BoxProps{}) {
+				@ui.H2(copy.CollectionSettingsPreviews, copy.CollectionSettingsPreviewsNote)
+				@photoFields(vm.Fields)
+				<p class="caption">{ copy.CollectionSettingsPreviewsPart }</p>
+			}
+		</div>
+	} else {
+		@ui.Box(ui.BoxProps{}) {
+			@ui.H2(copy.CollectionSettingsPreviews, copy.CollectionSettingsPreviewsOff)
+			<p class="caption">{ copy.CollectionSettingsNoPreviews }</p>
+		}
+	}
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(copy.CollectionSettingsLabels, "")
+		<div class="row row--end">
+			@textField(vm.LabelName)
+			<span class="caption collection-next">
+				{ copy.CollectionSettingsLabelsNext }
+				<b>{ vm.NextLabel }</b>
+				if vm.NextTape != "" {
+					· <code>{ vm.NextTape }</code>
+				}
+			</span>
+		</div>
+		@colourField(vm.Fields)
+		<p class="caption">{ copy.CollectionSettingsLabelsPart }</p>
+	}
+}
+
+templ itemSettings(vm SettingsVM) {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(copy.CollectionSettingsItems, copy.CollectionSettingsItemsNote)
+		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+			@sentence(vm.Fields.Depth, "")
+			<div class="row">
+				@sentence(vm.Fields.Pack, "")
+				@sentence(vm.Fields.PackMax, "")
+			</div>
+			@ui.LazySection(vm.Counts) {
+				{ copy.CollectionCountsLoading }
+			}
+		}
+		<p class="caption">{ copy.CollectionSettingsItemsPart }</p>
+	}
+}
+
+// Counts says what the settings make of the files.
+templ Counts(vm CountsVM) {
+	<section id={ vm.ID } class="collection-counts" aria-label={ copy.CollectionCountsLabel }>
+		<div class="row">
+			<div class="grow stack stack--tight">
+				if vm.Unknown {
+					<p>{ copy.CollectionCountsUnknown }</p>
+				} else {
+					<div>
+						<b>{ vm.Items }</b>
+						if vm.Marked != "" {
+							<span class="text-info">+ { vm.Marked }{ copy.CollectionCountsMarked }<code>{ copy.CollectionVolumesItemMarker }</code></span>
+						}
+					</div>
+					if vm.Packs != "" {
+						<div class="muted">{ vm.Packs }</div>
+					}
+					if vm.Tapes != "" {
+						<div class="muted">{ vm.Tapes }</div>
+					}
+				}
+			</div>
+			@ui.ActionBtn(vm.Refresh)
+		</div>
+		if vm.TooLarge != "" {
+			<p class="text-warn">
+				{ vm.TooLarge }
+				{ copy.CollectionCountsTooLarge }<code>{ copy.CollectionVolumesItemMarker }</code>{ copy.CollectionCountsTooEnd }
+			</p>
+		}
+		if vm.Unsaved {
+			<p class="text-info" role="status">{ copy.CollectionCountsUnsaved }</p>
+		}
+	</section>
+}
+
+templ fillSettings(vm SettingsVM) {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(copy.CollectionSettingsFill, "")
+		if vm.NewItems != nil {
+			<div class="row">
+				@sentence(*vm.NewItems, "")
+				<span class="caption">{ vm.ItemsNote } · <a href={ vm.ChooseURL }>{ copy.CollectionChoose }</a></span>
+			</div>
+		}
+		@sentence(vm.Fields.Start, vm.Waiting)
+		@sentence(vm.Fields.KeepOpen, copy.CollectionSettingsKeepOpenAfter)
+		@checkField(vm.Fields.Fill)
+		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+			<p><b>{ copy.CollectionSettingsBig }</b>{ copy.CollectionSettingsBigNote }</p>
+		}
+		<p class="caption">{ copy.CollectionSettingsFillPart }</p>
+	}
+}
+
+templ copySettings(vm SettingsVM) {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(copy.CollectionSettingsCopies, "")
+		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+			<div class="row">
+				@sentence(vm.Fields.Copies, vm.CopiesAt)
+				for i, place := range vm.Places {
+					if i == 0 {
+						<div class="collection-second">
+							@sentence(place, "")
+						</div>
+					} else {
+						@sentence(place, "")
+					}
+				}
+			</div>
+			if vm.CopyWork != "" {
+				<p>{ vm.CopyWork }</p>
+			}
+		}
+		<p class="caption">
+			for _, note := range vm.CopyPlaces {
+				{ note + " " }
+			}
+		</p>
+	}
+}
+
+// sentence is a list of options in the middle of a sentence.
+templ sentence(f FieldVM, after string) {
+	<div>
+		@ui.FieldInline(f.Label, after) {
+			<select id={ f.ID } name={ f.Name } { invalid(f)... }>
+				for _, o := range f.Options {
+					<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+				}
+			</select>
+		}
+		@fieldError(f)
+	</div>
+}
+
+// Side has the tapes, and the ways to end the collection. The buttons send its version.
+templ Side(vm SideVM) {
+	<form id={ vm.ID } class="collection-side">
+		<input type="hidden" name="version" value={ vm.Version }/>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+			@ui.H2(copy.CollectionSideTapes, "")
+			if len(vm.Tapes) == 0 {
+				<p>{ copy.CollectionSideNoTape }</p>
+			} else {
+				if vm.Older != "" {
+					<p class="caption">{ vm.Older }</p>
+				}
+				@ui.KV() {
+					for _, t := range vm.Tapes {
+						@ui.KVRow(t.Volume) {
+							<code>{ t.Tape }</code> · { t.Text }
+						}
+					}
+				}
+				<a class="small" href={ vm.TapesURL }>{ copy.CollectionSideOpenTapes }</a>
+			}
+		}
+		if vm.Now != nil {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.H2(copy.CollectionSideLater, "")
+				<p>{ copy.CollectionSideLaterText }</p>
+				@ui.ActionBtn(*vm.Now)
+			}
+		}
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+			if vm.Stopped {
+				@ui.H2(copy.CollectionSideStopped, "")
+				<p>{ copy.CollectionSideStoppedText }</p>
+				@jobsStay(vm)
+				@ui.ActionBtn(vm.Active)
+			} else {
+				@ui.H2(copy.CollectionSideStop, "")
+				<p>{ copy.CollectionSideStopText }</p>
+				@jobsStay(vm)
+				@ui.ActionBtn(vm.Stop)
+			}
+			if vm.Delete == nil {
+				<p class="hint">{ copy.CollectionSideKeep }</p>
+			}
+		}
+		if vm.Delete != nil {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.H2(copy.CollectionSideDelete, "")
+				<p>{ copy.CollectionSideDeleteText }</p>
+				@ui.ActionBtn(*vm.Delete)
+			}
+		}
+	</form>
+}
+
+templ jobsStay(vm SideVM) {
+	if vm.Jobs != "" {
+		<p>{ vm.Jobs } <a href={ vm.JobsURL }>{ copy.Jobs }</a>.</p>
+	}
+}

@@ -3,6 +3,7 @@ package catalog_test
 import (
 	"cmp"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -71,6 +72,7 @@ func (l *library) checkChanges(files []catalog.File) {
 		return ""
 	}
 	for _, folder := range []string{"", "a", "b/c", "nothing"} {
+		l.checkWaitingFolders(files, folder)
 		var want []int64
 		for _, kind := range catalog.ChangeKinds {
 			var some []catalog.File
@@ -101,6 +103,36 @@ func (l *library) checkChanges(files []catalog.File) {
 			}
 		}
 	}
+}
+
+// checkWaitingFolders compares the folders where something waits with the files.
+func (l *library) checkWaitingFolders(files []catalog.File, folder string) {
+	l.t.Helper()
+	want := map[string]catalog.Amount{}
+	prefix := ""
+	if folder != "" {
+		prefix = folder + "/"
+	}
+	for _, f := range files {
+		rest, in := strings.CutPrefix(f.Path, prefix)
+		name, _, deeper := strings.Cut(rest, "/")
+		if in && deeper && f.NAS == catalog.Present && f.TapeStatus(false) == catalog.Waiting {
+			sum := want[prefix+name]
+			sum.Add(catalog.Amount{Files: 1, Bytes: f.Size})
+			want[prefix+name] = sum
+		}
+	}
+	l.read(func(t catalog.Tx) error {
+		folders, err := t.WaitingFolders(l.collection, folder)
+		got := map[string]catalog.Amount{}
+		for _, f := range folders {
+			got[f.Path] = catalog.Amount{Files: f.WaitingFiles, Bytes: f.WaitingBytes}
+		}
+		if !maps.Equal(got, want) || len(got) != len(folders) {
+			l.t.Errorf("in %q, %v wait, want %v", folder, got, want)
+		}
+		return err
+	})
 }
 
 func (l *library) changes(in []catalog.ChangesIn, folder string, kinds []catalog.ChangeKind, limit int) []catalog.ChangedFile {

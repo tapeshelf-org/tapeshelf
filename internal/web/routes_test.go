@@ -93,7 +93,9 @@ func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.
 	a.UseLibrary(tapes)
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	log := slog.New(slog.DiscardHandler)
-	a.UseCollections(collection.New(st, bus, storage.New(storage.Config{Root: t.TempDir(), Log: log, Bus: bus})))
+	files := storage.New(storage.Config{Root: t.TempDir(), Log: log, Bus: bus})
+	a.UseStorage(files, current.Get)
+	a.UseCollections(collection.New(st, bus, files))
 	backups, err := backup.Open(t.Context(), backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})
 	if err != nil {
 		t.Fatal(err)

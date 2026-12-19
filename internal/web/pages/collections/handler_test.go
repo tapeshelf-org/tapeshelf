@@ -24,13 +24,17 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
+	appsettings "github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
@@ -48,6 +52,10 @@ type recorder struct {
 	set    collection.Changes // of CreateCollection
 	err    error              // what the actions return
 	broken error              // what Collections returns
+
+	change  func(c *collection.Collection) // to every collection that is returned, if it is set
+	version int64                          // of UpdateCollection
+	asked   collection.PreviewRequest      // of PreviewCollection
 }
 
 func newRecorder() *recorder { return &recorder{App: fixture.Open(fixture.Everyday)} }
@@ -56,7 +64,51 @@ func (a *recorder) Collections(ctx context.Context) ([]collection.Collection, er
 	if a.broken != nil {
 		return nil, a.broken
 	}
-	return a.App.Collections(ctx)
+	all, err := a.App.Collections(ctx)
+	for i := range all {
+		a.changed(&all[i])
+	}
+	return all, err
+}
+
+func (a *recorder) Collection(ctx context.Context, id string) (*collection.Collection, error) {
+	c, err := a.App.Collection(ctx, id)
+	if err == nil {
+		a.changed(c)
+	}
+	return c, err
+}
+
+func (a *recorder) changed(c *collection.Collection) {
+	c.Version = 7
+	if a.change != nil {
+		a.change(c)
+	}
+}
+
+func (a *recorder) PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error) {
+	a.asked = request
+	return a.App.PreviewCollection(ctx, request)
+}
+
+func (a *recorder) UpdateCollection(_ context.Context, id string, version int64, set collection.Changes) (*collection.Collection, error) {
+	a.did, a.version, a.set = append(a.did, "update "+id), version, set
+	return nil, a.err
+}
+
+func (a *recorder) StopCollection(_ context.Context, id string) error {
+	a.did = append(a.did, "stop "+id)
+	return a.err
+}
+
+func (a *recorder) DeleteCollection(_ context.Context, id string) error {
+	a.did = append(a.did, "delete "+id)
+	return a.err
+}
+
+func (a *recorder) RemoveFolder(_ context.Context, id string, folder int64) error {
+	a.did = append(a.did, fmt.Sprint("remove ", id, " ", folder))
+	return a.err
 }
 
 func (a *recorder) AddFolder(_ context.Context, id string, f collection.NewFolder) (*collection.Folder, error) {
@@ -81,10 +133,17 @@ type pages interface {
 }
 
 func handler(a pages) *Handler {
+	rd, live := parts(a)
+	return New(rd, live, a, now)
+}
+
+func parts(a sse.App) (render.Renderer, *sse.Live) {
 	rd := render.New(slog.New(slog.DiscardHandler))
 	still := func(context.Context) error { return nil }
-	return New(rd, sse.New(rd, a, eventstream.New(events.New(), still)), a, func() time.Time { return golden.Now })
+	return rd, sse.New(rd, a, eventstream.New(events.New(), still))
 }
+
+func now() time.Time { return golden.Now }
 
 // ask sends a request to one handler, with a form that may be nil.
 func ask(h http.HandlerFunc, method, pattern, path string, form url.Values) *httptest.ResponseRecorder {
@@ -273,6 +332,21 @@ func (real) UnassignedFolders(context.Context) ([]app.UnassignedFolder, error) {
 // realApp has a storage folder with the given folders, and no collection.
 func realApp(t *testing.T, folders ...string) (a real, root string) {
 	t.Helper()
+	shelf := newShelf(t, folders...)
+	return shelf.real, shelf.root
+}
+
+// shelf is the real application with what a test needs to fill it.
+type shelf struct {
+	real
+	t     *testing.T
+	root  string
+	store *store.Store
+	bus   *events.Bus
+}
+
+func newShelf(t *testing.T, folders ...string) *shelf {
+	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -287,17 +361,31 @@ func realApp(t *testing.T, folders ...string) (a real, root string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a = real{app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{})}
+	a := real{app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{})}
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := appsettings.Open(t.Context(), cfg, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.UseLibrary(library.New(st, bus, current))
 	files := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
-	a.UseStorage(files, nil)
+	a.UseStorage(files, current.Get)
 	collections := collection.New(st, bus, files)
 	a.UseCollections(collections)
-	a.UseScanner(scan.New(scan.Config{
+	scanner := scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: files, Root: root,
 		Nightly: func(context.Context) (*schedule.Daily, error) { return nil, nil },
 		Busy:    func(context.Context) (int64, error) { return 0, nil },
-	}))
-	return a, root
+	})
+	a.UseScanner(scanner)
+	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() { defer close(ended); scanner.Run(ctx) }()
+	t.Cleanup(func() { stop(); <-ended })
+	return &shelf{real: a, t: t, root: root, store: st, bus: bus}
 }
 
 // TestWithTheRealApplication creates collections of every kind from the untouched form,

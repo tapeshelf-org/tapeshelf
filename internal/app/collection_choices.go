@@ -39,3 +39,12 @@ type UnassignedFolder struct {
 	Whole  bool
 	Amount *catalog.Amount // nil if no scan has looked into the folder
 }
+
+// ItemChoice is what is known about the items of a collection that no tape has completely.
+// See "Choosing what goes on tape" in docs/product.md.
+type ItemChoice struct {
+	// NewLater means that new items wait until somebody ticks them.
+	NewLater bool
+	// Waiting are the items that go on tape, and Later those that are kept for later.
+	Waiting, Later, LaterBytes int64
+}

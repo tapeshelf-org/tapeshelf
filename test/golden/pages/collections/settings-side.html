@@ -1,0 +1,38 @@
+<form id="collections-side-_cmV0cm8tZ2FtZXM" class="collection-side">
+  <input type="hidden" name="version" value="7">
+  <div class="box box--raised">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>Tapes</h2>
+      </div>
+    </div>&#32;
+    <dl class="kv">
+      <dt>Vol. 1</dt>
+      <dd>
+        <code>T007</code>
+        &#32;· 1.47 TB · full · 1 copy
+      </dd>
+      <dt>Vol. 2</dt>
+      <dd>
+        <code>T011</code>
+        &#32;· queued · new tape
+      </dd>
+    </dl>
+    <a class="small" href="/tapes?collection=retro-games">Open in Tapes</a>
+  </div>
+  <div class="box box--raised">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>Stop archiving</h2>
+      </div>
+    </div>
+    <p>New files stop going to tape. Tapes already written stay in the catalog and can still be restored and checked. Nothing on the NAS changes, and you can go on later.</p>
+    <p>
+      Job #59 stays. If you don&#39;t want it, cancel it on&#32;
+      <a href="/jobs">Jobs</a>
+      .
+    </p>
+    <button type="button" id="collections-side-_cmV0cm8tZ2FtZXM:post:/collections/retro-games/stop" class="btn" hx-action="/collections/retro-games/stop" hx-method="post" hx-target="#collections-side-_cmV0cm8tZ2FtZXM" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Stop archiving Retro Games? New files no longer go to tape. Files on the NAS and tapes stay as they are.">Stop archiving Retro Games</button>&#32;
+    <p class="hint">It can&#39;t be deleted, because tapes belong to it.</p>
+  </div>
+</form>

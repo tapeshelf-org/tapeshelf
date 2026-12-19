@@ -232,19 +232,23 @@ templ kinds(all []KindVM) {
 			<h2>{ copy.CollectionNewKind }</h2>
 			<span class="caption">{ copy.CollectionNewKindNote }</span>
 		</legend>
-		<div class="collection-kinds">
-			for _, k := range all {
-				@ui.Choice(ui.ChoiceProps{Radio: true, Card: true, Name: "kind", Value: k.Value, Checked: k.Checked}) {
-					<span class="row">
-						@ui.Pill(k.Label, k.Tone)
-						<span class="muted">{ k.For }</span>
-					</span>
-					<span>{ k.Text }</span>
-					<span class="hint">{ k.When }</span>
-				}
-			}
-		</div>
+		@kindChoices(all)
 	</fieldset>
+}
+
+templ kindChoices(all []KindVM) {
+	<div class="collection-kinds">
+		for _, k := range all {
+			@ui.Choice(ui.ChoiceProps{Radio: true, Card: true, Name: "kind", Value: k.Value, Checked: k.Checked}) {
+				<span class="row">
+					@ui.Pill(k.Label, k.Tone)
+					<span class="muted">{ k.For }</span>
+				</span>
+				<span>{ k.Text }</span>
+				<span class="hint">{ k.When }</span>
+			}
+		}
+	</div>
 }
 
 // folders has the chosen folders, then those that nobody has, and a field for any other.

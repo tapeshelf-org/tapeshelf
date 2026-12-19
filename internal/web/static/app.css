@@ -1327,7 +1327,54 @@ details > .collection-fields { margin-top: var(--space-12); }
 	align-items: center;
 	gap: var(--space-6);
 }
-.field [aria-invalid="true"] { border-color: var(--bad-line); }
+.field [aria-invalid="true"], .collection-title[aria-invalid="true"] { border-color: var(--bad-line); }
+/* The settings. */
+.collection-settings, .collection-side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-16);
+	min-width: 0;
+}
+.collection-settings > [role="status"]:empty { display: none; }
+input:not([type]).collection-title { /* as specific as the rule for all inputs */
+	width: min(260px, 100%);
+	font-size: var(--text-15);
+	font-weight: 600;
+}
+.collection-settings .field select { max-width: 100%; }
+.collection-settings .field code { font-size: var(--text-12); }
+.collection-next { padding-bottom: var(--space-10); }
+.collection-counts {
+	padding-top: var(--space-8);
+	border-top: 1px solid var(--line);
+	font-size: var(--text-13);
+}
+/* Where the second copy belongs matters only if there is one. */
+form:has([name="copies"] > [value="1"]:checked) .collection-second { display: none; }
+.collection-side { gap: var(--space-14); }
+.collection-side .btn { width: 100%; }
+
+/* What changed. */
+.changes-filter {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-8);
+	min-width: 0;
+}
+.changes-filter input { width: 240px; }
+.changes-filter select { max-width: 170px; }
+.changes-folders {
+	padding: var(--space-4) var(--space-16) var(--space-14);
+	border-bottom: 1px solid var(--line);
+}
+.changes-folders .rows > li { padding: var(--space-6) 0; }
+.changes-amount { white-space: nowrap; }
+.changes-path code {
+	font-size: var(--text-12);
+	overflow-wrap: anywhere;
+}
+.changes-path { min-width: 260px; }
+.changes-wide { min-width: 220px; }
 
 /* Tapes. */
 

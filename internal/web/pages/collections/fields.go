@@ -103,7 +103,7 @@ func problemOf(err error, folders []string) (problem, bool) {
 		return problem{fieldFolder, strings.Replace(f.Message, field+" ", copy.CollectionNewFolderWord+" ", 1)}, true
 	case slices.Contains([]string{
 		fieldName, fieldColour, fieldCopies, fieldDepth, fieldPack, fieldPackMax, fieldStart, fieldOpen, fieldFill,
-		fieldEvery, fieldMode, fieldCommand, fieldPreview, fieldKeep, fieldGPS,
+		fieldEvery, fieldMode, fieldCommand, fieldPreview, fieldKeep, fieldGPS, fieldLabelName, fieldCopyPlaces,
 	}, field):
 		return problem{field, f.Message}, true
 	case slices.ContainsFunc(folders, func(folder string) bool { return strings.Contains(f.Message, folder) }):
@@ -272,7 +272,7 @@ func newFields(idPrefix string, v url.Values, used map[string][]string, wrong pr
 		Name: field(fieldName, copy.CollectionFieldName, ""),
 		Copies: choice(fieldCopies, copy.CollectionFieldCopies, copy.CollectionFieldCopiesHint, func(n int64) string {
 			return copy.CollectionCopies(format.Count(n), n == 1)
-		}, 1, 2, 3),
+		}, 1, 2), // a third one only if the API has set it; see docs/product.md
 
 		Depth: choice(fieldDepth, copy.CollectionFieldDepth, copy.CollectionFieldDepthHint, func(n int64) string {
 			return copy.CollectionLevels(format.Count(n), n == 1)

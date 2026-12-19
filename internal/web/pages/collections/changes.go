@@ -1,0 +1,149 @@
+package collections
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+)
+
+// ChangesApp is what the page What changed needs.
+type ChangesApp interface {
+	Changes(ctx context.Context) (*collection.NASChanges, error)
+	ChangedFolders(ctx context.Context, filter collection.ChangeFilter) (collection.ChangedFolders, error)
+	ChangedFiles(ctx context.Context, filter collection.ChangeFilter, page paging.Request) (paging.Page[collection.ChangedFile], error)
+	Collections(ctx context.Context) ([]collection.Collection, error)
+	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
+}
+
+const (
+	changesNumbersID = "changes-numbers"
+	changesFilesID   = "changes-files" // the argument is the query
+)
+
+// changesAtOnce is how many files a page of the list has, if it is about one kind of
+// change. Otherwise it has the first changesOfEach of each kind, so that a million new
+// files do not hide the ones that were moved. Neighbours in one folder share a line.
+const (
+	changesAtOnce = 200
+	changesOfEach = 50
+)
+
+// ChangesHandler is the page What changed.
+type ChangesHandler struct {
+	render render.Renderer
+	live   *sse.Live
+	app    ChangesApp
+	now    func() time.Time
+}
+
+// NewChanges registers the fragments of the page. now is time.Now, except in tests.
+func NewChanges(rd render.Renderer, live *sse.Live, a ChangesApp, now func() time.Time) *ChangesHandler {
+	h := &ChangesHandler{render: rd, live: live, app: a, now: now}
+	live.Add(changesNumbersID, access.Read, h.numbers, events.ScanDone{}, events.CollectionUpdated{}, events.TapeUpdated{}, events.JobUpdated{}, events.QueueChanged{})
+	// A job that writes changes the list all the time, and nobody can read one that moves.
+	live.AddFor(changesFilesID, access.Read, h.files, events.ScanDone{}, events.CollectionUpdated{})
+	return h
+}
+
+func (h *ChangesHandler) Page(w http.ResponseWriter, r *http.Request) {
+	live := h.live.Page(r)
+	query := strings.TrimPrefix(strings.TrimPrefix(routes.ChangesWith(changesView(r.URL.Query())), routes.Changes()), "?")
+	h.render.OK(w, r, ChangesPage(ChangesPageVM{
+		Numbers: live.Fragment(changesNumbersID),
+		Files:   live.Fragment(sse.ID(changesFilesID, query)),
+		Shell:   live.Shell(copy.Changes, layout.Overview),
+	}))
+}
+
+func changesView(q url.Values) routes.ChangesView {
+	v := routes.ChangesView{Change: q.Get("change"), Collection: q.Get("collection"), Path: strings.TrimSpace(q.Get("path")), Cursor: q.Get("cursor")}
+	if len(v.Path) > 1 {
+		v.Path = strings.TrimRight(v.Path, "/")
+	}
+	return v
+}
+
+func (h *ChangesHandler) numbers(ctx context.Context) (templ.Component, error) {
+	changes, err := h.app.Changes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := h.app.Jobs(ctx, notEnded, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	choices, err := choicesOf(ctx, h.app)
+	if err != nil {
+		return nil, err
+	}
+	return Numbers(newNumbers(changes, jobs.Items, choices, h.now())), nil
+}
+
+func (h *ChangesHandler) files(ctx context.Context, query string) (templ.Component, error) {
+	q, _ := url.ParseQuery(query) // what cannot be read is not there
+	v := changesView(q)
+	all, err := h.app.Collections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := h.app.Jobs(ctx, notEnded, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	d := changesData{view: v, collections: all, jobs: jobs.Items}
+	filter := collection.ChangeFilter{Kind: catalog.ChangeKind(v.Change), Collection: v.Collection, Folder: v.Path}
+	if filter.Kind == "" || filter.Kind == catalog.NewOrChanged {
+		d.folders, err = h.app.ChangedFolders(ctx, filter)
+	}
+	if err == nil {
+		d.lists, err = h.lists(ctx, filter, v.Cursor)
+	}
+	if err != nil {
+		// A folder that somebody has typed can be wrong, and then the filter has to stay.
+		f := app.Explain(err)
+		if f.Code != fault.BadRequest && f.Code != fault.NotFound {
+			return nil, err
+		}
+		d.wrong = strings.Replace(f.Message, "path ", copy.CollectionNewFolderWord+" ", 1)
+	}
+	vm := newChangedFiles(d, h.now())
+	// The element has the name that was asked for, also if somebody has made it up.
+	vm.ID = sse.ID(changesFilesID, query)
+	return ChangedFiles(vm), nil
+}
+
+// lists returns a page of one kind of change, or the beginning of each.
+func (h *ChangesHandler) lists(ctx context.Context, filter collection.ChangeFilter, cursor string) ([]paging.Page[collection.ChangedFile], error) {
+	if filter.Kind != "" {
+		files, err := h.app.ChangedFiles(ctx, filter, paging.Request{Limit: changesAtOnce, Cursor: cursor})
+		return []paging.Page[collection.ChangedFile]{files}, err
+	}
+	var all []paging.Page[collection.ChangedFile]
+	for _, kind := range catalog.ChangeKinds {
+		filter.Kind = kind
+		files, err := h.app.ChangedFiles(ctx, filter, paging.Request{Limit: changesOfEach})
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, files)
+	}
+	return all, nil
+}

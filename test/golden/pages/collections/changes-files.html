@@ -1,0 +1,74 @@
+<section id="changes-files-_Y2hhbmdlPWRlbGV0ZWQ" class="stack" aria-label="Files">
+  <div class="box box--flush">
+    <div class="box-part">
+      <div class="row">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Files</h2>
+            <span class="caption">19 files</span>
+          </div>
+        </div>
+        <form class="changes-filter" role="search" aria-label="Show only some of the files" action="/changes">
+          <select class="control-36" name="change" aria-label="Change">
+            <option value="">All changes</option>
+            <option value="new_or_changed">New or changed</option>
+            <option value="moved">Moved or renamed</option>
+            <option value="deleted" selected>Deleted</option>
+          </select>&#32;
+          <select class="control-36" name="collection" aria-label="Collection">
+            <option value="" selected>All collections</option>
+            <option value="ps5">PS5</option>
+            <option value="ps4">PS4</option>
+            <option value="retro-games">Retro Games</option>
+            <option value="photos">Photos</option>
+            <option value="family-archive">Family archive</option>
+            <option value="projects-docs">Projects &amp; docs</option>
+          </select>&#32;
+          <input class="control-36" type="search" name="path" value="" aria-label="Folder" placeholder="A folder, such as /storage/photos" spellcheck="false">
+          <button class="btn" type="submit">Show</button>
+        </form>
+      </div>&#32;
+      <p class="small">
+        <a href="/changes">Show everything</a>
+      </p>
+    </div>&#32;
+    <div class="table-scroll">
+      <table class="table" aria-label="Files">
+        <thead>
+          <tr>
+            <th scope="col">Path</th>
+            <th scope="col">Change</th>
+            <th scope="col">Size</th>
+            <th scope="col">On tape</th>
+          </tr>
+        </thead>&#32;
+        <tbody>
+          <tr>
+            <td class="changes-path">
+              <code>/storage/projects/old/demo-2019.iso</code>
+            </td>
+            <td class="nowrap">Deleted from NAS</td>
+            <td class="nowrap muted">700 MB</td>
+            <td class="changes-wide small">
+              still on T009 ·&#32;
+              <a href="/restore">Restore</a>
+            </td>
+          </tr>
+          <tr>
+            <td class="changes-path">
+              <a href="/changes?change=deleted&amp;collection=projects-docs&amp;path=%2Fstorage%2Fprojects%2Fold%2Fdrafts" aria-label="Show the files in /storage/projects/old/drafts/">
+                <code>/storage/projects/old/drafts/</code>
+              </a>
+            </td>
+            <td class="nowrap">Deleted from NAS · 18 files</td>
+            <td class="nowrap muted">600 MB</td>
+            <td class="changes-wide small">
+              still on T009 ·&#32;
+              <a href="/restore">Restore</a>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>&#32;
+  </div>
+</section>

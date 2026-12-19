@@ -227,6 +227,17 @@ func Tape(t testing.TB, st *store.Store, collection int64) int64 {
 	return tape.ID
 }
 
+// WrittenAt records when a job wrote to a tape from Tape the last time.
+func WrittenAt(t testing.TB, st *store.Store, tape int64, at time.Time) {
+	t.Helper()
+	err := st.WriteTx(t.Context(), func(q *gen.Queries) error {
+		return q.SetTape(t.Context(), gen.SetTapeParams{ID: tape, Copy: 1, WrittenAt: new(at.Unix()), Condition: "ok", Version: 1})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Pack returns what a job writes for an item: large files as they are, and the
 // small ones in packs, with the hashes from Hash and without places on the tape.
 func Pack(item int64, files []catalog.File) []catalog.Written {

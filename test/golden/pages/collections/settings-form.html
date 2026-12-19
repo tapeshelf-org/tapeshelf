@@ -1,0 +1,336 @@
+<form id="collections-settings-_cmV0cm8tZ2FtZXM" class="collection-settings" aria-label="Settings" hx-patch="/collections/retro-games" hx-target="#collections-settings-_cmV0cm8tZ2FtZXM" hx-swap="outerMorph" hx-sync="drop">
+  <input type="hidden" name="version" value="7">
+  &#32;
+  <input type="hidden" name="was.name" value="Retro Games">
+  &#32;
+  <input type="hidden" name="was.kind" value="archive">
+  &#32;
+  <input type="hidden" name="was.archive.item_depth" value="2">
+  &#32;
+  <input type="hidden" name="was.archive.pack_below_bytes" value="1048576">
+  &#32;
+  <input type="hidden" name="was.archive.pack_max_bytes" value="1073741824">
+  &#32;
+  <input type="hidden" name="was.archive.new_items" value="now">
+  &#32;
+  <input type="hidden" name="was.archive.start_volume_at_bytes" value="200000000000">
+  &#32;
+  <input type="hidden" name="was.archive.keep_open_above_bytes" value="50000000000">
+  &#32;
+  <input type="hidden" name="was.archive.fill_gaps" value="true">
+  &#32;
+  <input type="hidden" name="was.copies" value="1">
+  &#32;
+  <input type="hidden" name="was.copy_places" value="">
+  &#32;
+  <input type="hidden" name="was.label_name" value="Retro Games">
+  &#32;
+  <input type="hidden" name="was.color" value="magenta">
+  &#32;
+  <p class="text-ok small" role="status"></p>
+  <div class="box">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>Name and kind</h2>
+      </div>
+    </div>
+    <div class="row">
+      <input id="collections-settings-_cmV0cm8tZ2FtZXM-name" class="collection-title" name="name" value="Retro Games" aria-label="Name" autocomplete="off">
+      &#32;
+      <input type="hidden" name="kind" value="archive">
+      <span class="pill pill--ok">Archive</span>
+    </div>
+    <p class="caption">You mostly add files. The kind can&#39;t change any more, because something is on tape, and each kind writes its tapes in another way.</p>
+  </div>
+  <div class="for-archive collection-settings">
+    <div class="box">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>Items</h2>
+          <span class="caption">what is kept whole on one tape</span>
+        </div>
+      </div>
+      <div class="box box--inset">
+        <div>
+          <label class="field field--inline">
+            Items
+            <select id="collections-settings-_cmV0cm8tZ2FtZXM-archive-item_depth" name="archive.item_depth">
+              <option value="1">1 level deep · retro/&lt;item&gt;</option>
+              <option value="2" selected>2 levels deep · retro/&lt;folder&gt;/&lt;item&gt;</option>
+              <option value="3">3 levels deep · retro/&lt;folder&gt;/&lt;folder&gt;/&lt;item&gt;</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <div>
+            <label class="field field--inline">
+              Pack files smaller than
+              <select id="collections-settings-_cmV0cm8tZ2FtZXM-archive-pack_below_bytes" name="archive.pack_below_bytes">
+                <option value="0">Do not pack</option>
+                <option value="65536">64 KB</option>
+                <option value="1048576" selected>1 MB</option>
+                <option value="16777216">16 MB</option>
+              </select>
+            </label>
+          </div>
+          <div>
+            <label class="field field--inline">
+              into packs up to
+              <select id="collections-settings-_cmV0cm8tZ2FtZXM-archive-pack_max_bytes" name="archive.pack_max_bytes">
+                <option value="268435456">256 MB</option>
+                <option value="1073741824" selected>1 GB</option>
+                <option value="4294967296">4 GB</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <section id="collections-counts-_cmV0cm8tZ2FtZXM" class="lazy" aria-busy="true" hx-get="/frag/collections-counts-_cmV0cm8tZ2FtZXM" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the items…</section>
+        <div id="collections-counts-_cmV0cm8tZ2FtZXM-error" class="error action-error" role="alert"></div>
+      </div>
+      <p class="caption">Another level or size counts for what isn&#39;t on tape yet. An item of which a tape has something stays together, and nothing is written again.</p>
+    </div>
+    <div class="box">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>Filling tapes</h2>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label class="field field--inline">
+            New items
+            <select id="collections-settings-_cmV0cm8tZ2FtZXM-new-items" name="archive.new_items">
+              <option value="now" selected>go on tape by themselves</option>
+              <option value="later">wait until I tick them</option>
+            </select>
+          </label>
+        </div>
+        <span class="caption">
+          all 214 that wait are ticked, none is kept for later ·&#32;
+          <a href="/collections/retro-games/items">Choose items</a>
+        </span>
+      </div>&#32;
+      <div>
+        <label class="field field--inline">
+          Start a new volume when
+          <select id="collections-settings-_cmV0cm8tZ2FtZXM-archive-start_volume_at_bytes" name="archive.start_volume_at_bytes">
+            <option value="0">Any amount</option>
+            <option value="10000000000">10 GB</option>
+            <option value="50000000000">50 GB</option>
+            <option value="200000000000" selected>200 GB</option>
+            <option value="500000000000">500 GB</option>
+          </select>
+          <span class="muted">is waiting · 630 GB is waiting now</span>
+        </label>
+      </div>
+      <div>
+        <label class="field field--inline">
+          Keep a volume open while more than
+          <select id="collections-settings-_cmV0cm8tZ2FtZXM-archive-keep_open_above_bytes" name="archive.keep_open_above_bytes">
+            <option value="10000000000">10 GB</option>
+            <option value="50000000000" selected>50 GB</option>
+            <option value="100000000000">100 GB</option>
+          </select>
+          <span class="muted">is free · below that it is closed for good and can be copied</span>
+        </label>
+      </div>
+      <div>
+        <input type="hidden" name="archive.fill_gaps" value="false">
+        <label class="choice">
+          <input type="checkbox" name="archive.fill_gaps" value="true" checked>
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">If the next item doesn&#39;t fit, fill the gap with smaller items of this collection first</span>&#32;
+          </span>
+        </label>
+      </div>
+      <div class="box box--inset">
+        <p>
+          <b>Files bigger than a whole tape</b>
+          &#32;are the only thing that is ever split: such a file continues on the next volume, and both tapes say so.
+        </p>
+      </div>
+      <p class="caption">This counts for the next time that tapeshelf writes. A volume that is closed already stays closed.</p>
+    </div>
+  </div>
+  <div class="box">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>Copies</h2>
+      </div>
+    </div>
+    <div class="box box--inset">
+      <div class="row">
+        <div>
+          <label class="field field--inline">
+            Copies
+            <select id="collections-settings-_cmV0cm8tZ2FtZXM-copies" name="copies">
+              <option value="1" selected>1 copy</option>
+              <option value="2">2 copies</option>
+            </select>
+            <span class="muted">Only at Home.</span>
+          </label>
+        </div>
+        <div class="collection-second">
+          <div>
+            <label class="field field--inline">
+              Copy 2 belongs at
+              <select id="collections-settings-_cmV0cm8tZ2FtZXM-place-2" name="copy_places">
+                <option value="" selected>not chosen yet</option>
+                <option value="home">Home</option>
+                <option value="family-house">Family house</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </div>
+      <p>With 2 copies, the volume that is full already needs a second tape too: Vol. 1, 1.47 TB.</p>
+    </div>
+    <p class="caption">A second copy in another place protects against fire or theft. Full volumes are copied from tape to tape, and an open one when it is full.&#32;</p>
+  </div>
+  <div class="box">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>Previews</h2>
+        <span class="caption">only for the kind Photos</span>
+      </div>
+    </div>
+    <p class="caption">Small pictures of images and videos come with the kind Photos, and this collection has another one.</p>
+  </div>
+  <div class="box">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>Labels</h2>
+      </div>
+    </div>
+    <div class="row row--end">
+      <div class="collection-name">
+        <label class="field">
+          Name on the labels
+          <input id="collections-settings-_cmV0cm8tZ2FtZXM-label" name="label_name" value="Retro Games" autocomplete="off">
+        </label>
+      </div>
+      <span class="caption collection-next">
+        next label:&#32;
+        <b>Retro Games Vol. 2</b>
+        &#32;·&#32;
+        <code>T011</code>
+      </span>
+    </div>
+    <fieldset>
+      <legend class="hint">Color on the labels</legend>
+      <div class="row">
+        <label class="choice">
+          <input type="radio" name="color" value="magenta" checked>
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title"></span>&#32;
+            <span class="collection-colour">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <rect width="14" height="14" rx="3" fill="#a23c7a"></rect>
+              </svg>
+              &#32;Magenta&#32;
+            </span>
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="color" value="blue">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title"></span>&#32;
+            <span class="collection-colour">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <rect width="14" height="14" rx="3" fill="#1e5fc2"></rect>
+              </svg>
+              &#32;Blue&#32;
+              <span class="hint">PS5</span>
+            </span>
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="color" value="orange">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title"></span>&#32;
+            <span class="collection-colour">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <rect width="14" height="14" rx="3" fill="#b45309"></rect>
+              </svg>
+              &#32;Orange&#32;
+              <span class="hint">Projects &amp; docs</span>
+            </span>
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="color" value="violet">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title"></span>&#32;
+            <span class="collection-colour">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <rect width="14" height="14" rx="3" fill="#4b3fa8"></rect>
+              </svg>
+              &#32;Violet&#32;
+              <span class="hint">PS4</span>
+            </span>
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="color" value="green">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title"></span>&#32;
+            <span class="collection-colour">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <rect width="14" height="14" rx="3" fill="#3f7d1e"></rect>
+              </svg>
+              &#32;Green&#32;
+              <span class="hint">Photos</span>
+            </span>
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="color" value="teal">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title"></span>&#32;
+            <span class="collection-colour">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <rect width="14" height="14" rx="3" fill="#0b7285"></rect>
+              </svg>
+              &#32;Teal&#32;
+              <span class="hint">Family archive</span>
+            </span>
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="color" value="red">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title"></span>&#32;
+            <span class="collection-colour">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <rect width="14" height="14" rx="3" fill="#b91c1c"></rect>
+              </svg>
+              &#32;Red&#32;
+            </span>
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="color" value="gray">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title"></span>&#32;
+            <span class="collection-colour">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <rect width="14" height="14" rx="3" fill="#52575f"></rect>
+              </svg>
+              &#32;Gray&#32;
+            </span>
+          </span>
+        </label>
+      </div>
+    </fieldset>
+    <p class="caption">New tapes get this name. Tapes that are formatted keep theirs, and printed labels keep their color, until you print them again.</p>
+  </div>
+</form>

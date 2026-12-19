@@ -314,10 +314,14 @@ func (s *state) mayChangeKind(row catalog.Collection) error {
 // hasTape says whether a tape belongs to a collection, also one without files or
 // one that is lost.
 func (s *state) hasTape(row catalog.Collection) bool {
-	return slices.ContainsFunc(s.volumes, func(v library.Volume) bool {
-		return v.Collection == row.Slug && v.State != library.VolumePlanned
-	})
+	return slices.ContainsFunc(s.volumes, func(v library.Volume) bool { return v.Collection == row.Slug && written(v) })
 }
+
+// HasTape is hasTape. Such a collection keeps its kind and cannot be deleted.
+func (c Collection) HasTape() bool { return slices.ContainsFunc(c.Volumes, written) }
+
+// written says that a volume has or had a tape, and not only a job that is going to write it.
+func written(v library.Volume) bool { return v.State != library.VolumePlanned }
 
 // Delete removes a collection of which nothing is on tape. Its folders belong to
 // nobody then.

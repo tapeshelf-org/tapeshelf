@@ -311,8 +311,11 @@ var actions = []string{
 	"Remove", "Replace", "Resume", "Revoke", "RunJob", "Set", "Skip", "Snooze", "Start", "Stop", "Test", "Update",
 }
 
+// notActions begin with such a verb and only answer a question.
+var notActions = []string{"Settings", "Changes", "ChangedFiles", "ChangedFolders"}
+
 func isAction(method string) bool {
-	return method != "Settings" && slices.ContainsFunc(actions, func(verb string) bool { return strings.HasPrefix(method, verb) })
+	return !slices.Contains(notActions, method) && slices.ContainsFunc(actions, func(verb string) bool { return strings.HasPrefix(method, verb) })
 }
 
 // TestNothingIsShared changes what App has returned, which must not change what it

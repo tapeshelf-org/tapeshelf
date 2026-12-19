@@ -2,24 +2,32 @@ package browser
 
 import (
 	"context"
+	"errors"
 	"log/slog"
-	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/chromedp/chromedp"
+
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
@@ -31,16 +39,23 @@ func (withUnassigned) UnassignedFolders(context.Context) ([]app.UnassignedFolder
 	return nil, nil
 }
 
-// collectionsSite has no collection and a storage folder with the folder "work", whose
-// path it returns.
-func collectionsSite(t *testing.T) (h http.Handler, work string) {
+// nas is the real application with a storage folder that a scanner can read.
+type nas struct {
+	t    *testing.T
+	app  *app.App
+	log  *slog.Logger
+	bus  *events.Bus
+	root string // the storage folder
+}
+
+// newNAS has no collection, and the folder "work".
+func newNAS(t *testing.T) *nas {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	work = filepath.Join(root, "work")
-	if err := os.Mkdir(work, 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(root, "work"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	log, st, bus := slog.New(slog.NewTextHandler(t.Output(), nil)), storetest.New(t), events.New()
@@ -48,24 +63,54 @@ func collectionsSite(t *testing.T) (h http.Handler, work string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := settings.Open(t.Context(), cfg, st)
+	if err != nil {
+		t.Fatal(err)
+	}
 	a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{})
+	a.UseLibrary(library.New(st, bus, current))
 	files := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
-	a.UseStorage(files, nil)
+	a.UseStorage(files, current.Get)
 	collections := collection.New(st, bus, files)
 	a.UseCollections(collections)
-	a.UseScanner(scan.New(scan.Config{
+	scanner := scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: files, Root: root,
 		Nightly: func(context.Context) (*schedule.Daily, error) { return nil, nil },
 		Busy:    func(context.Context) (int64, error) { return 0, nil },
-	}))
-	return behindGate(t, web.DemoRoutes(log, web.Demo{App: withUnassigned{a}, Now: time.Now})), work
+	})
+	a.UseScanner(scanner)
+	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() { defer close(ended); scanner.Run(ctx) }()
+	t.Cleanup(func() { stop(); <-ended })
+	return &nas{t, a, log, bus, root}
+}
+
+// write adds files to the storage folder and starts a scan, which publishes its end.
+func (n *nas) write(files ...string) {
+	n.t.Helper()
+	for _, f := range files {
+		name := filepath.Join(n.root, f)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o755), os.WriteFile(name, []byte(f), 0o600)); err != nil {
+			n.t.Fatal(err)
+		}
+	}
+	if _, err := n.app.StartScan(n.t.Context(), scan.Options{}); err != nil {
+		n.t.Fatal(err)
+	}
 }
 
 // TestNewCollection fills in the form with the mouse and the keyboard. What was typed
 // survives a change of the kind, which shows other fields without a request, and an error.
 func TestNewCollection(t *testing.T) {
 	t.Parallel()
-	site, work := collectionsSite(t)
+	n := newNAS(t)
+	work := filepath.Join(n.root, "work")
+	site := behindGate(t, web.DemoRoutes(n.log, web.Demo{App: withUnassigned{n.app}, Now: time.Now}))
 	p := open(t, serve(t, site)+routes.CollectionNew())
 	p.expect("/collections: status 400")
 	shown := func(field string) string {
@@ -103,4 +148,115 @@ func TestNewCollection(t *testing.T) {
 	}
 	p.waitUntil("the list has the collection",
 		`location.pathname === "/collections" && document.querySelector("#collections-list-work h2")?.textContent.includes("Work")`)
+}
+
+// TestCollectionSettings changes a collection in two tabs at once, stops it, and looks at
+// what has changed on the NAS.
+func TestCollectionSettings(t *testing.T) {
+	t.Parallel()
+	n := newNAS(t)
+	name, kind := "Work", collection.Archive
+	if _, err := n.app.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: &kind}, []collection.NewFolder{{Path: n.root + "/work", IncludeSubfolders: true}}); err != nil {
+		t.Fatal(err)
+	}
+	n.write("work/a/1", "work/a/2")
+	base := serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))
+	stored := func() *collection.Collection {
+		t.Helper()
+		c, err := n.app.Collection(t.Context(), "work")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	const counts = `document.querySelector("#collections-counts-work").textContent`
+	field := func(name string) string { return `#collections-settings-work [name="` + name + `"]` }
+
+	p := open(t, base+routes.CollectionSettings("work"))
+	other := open(t, base+routes.CollectionSettings("work"))
+	// The items are counted after the page is there, and not all the time.
+	p.waitUntil("the items are counted", counts+`.includes("1 item ") && !document.querySelector("#collections-counts-work[hx-get]")`)
+
+	// The place of the second copy is there when there is one.
+	place := `document.querySelector('` + field("copy_places") + `').checkVisibility()`
+	if value[bool](p, place) {
+		t.Error("the place of a second copy is there without one")
+	}
+	p.run(`{ const copies = document.querySelector('` + field("copies") + `'); copies.value = "2"; copies.dispatchEvent(new Event("change", { bubbles: true })); }`)
+	p.waitUntil("the place of the second copy is there", place)
+
+	// What the settings would do, before they are saved.
+	p.run(`document.querySelector('` + field("archive.item_depth") + `').value = "2"`)
+	p.click("#collections-counts-work button")
+	p.waitUntil("the items are counted again", counts+`.includes("2 items") && `+counts+`.includes("not saved yet")`)
+	if c := stored(); c.Copies != 1 || c.Settings.Archive.ItemDepth != 1 {
+		t.Errorf("counting has saved %+v", c)
+	}
+
+	// Enter saves, as the button does.
+	p.click(field("label_name"))
+	p.press("\r")
+	p.waitUntil("the settings are saved", `document.querySelector("#collections-settings-work [role=status]").textContent.startsWith("Saved at")`)
+	p.waitUntil("the items are counted as they are saved", counts+`.includes("2 items") && !`+counts+`.includes("not saved yet")`)
+	if c := stored(); c.Copies != 2 || c.Settings.Archive.ItemDepth != 2 || c.LabelName != "Work" {
+		t.Errorf("stored %+v", c)
+	}
+
+	// The other tab still has the old values, and loses nothing that was typed there.
+	other.expect("/collections/work: status 409")
+	other.click(field("label_name"))
+	other.press(" box")
+	other.click(`button[form="collections-settings-work"]`)
+	other.waitUntil("the other tab says what has changed", `document.querySelector("#collections-settings-work [role=alert]")?.textContent.includes("changed: Items, Copies")`)
+	if c := stored(); c.LabelName != "Work" {
+		t.Errorf("the conflict has stored %+v", c)
+	}
+	other.click(`button[form="collections-settings-work"]`)
+	other.waitUntil("the other tab is saved", `document.querySelector("#collections-settings-work [role=status]").textContent.startsWith("Saved at")`)
+	if c := stored(); c.Copies != 2 || c.Settings.Archive.ItemDepth != 2 || c.LabelName != "Work box" {
+		t.Errorf("after both, stored %+v", c)
+	}
+
+	// Stopping asks first. The other tab follows by itself.
+	var question string
+	answer := false
+	p.tab.OnDialog(func(q string) bool { question = q; return answer })
+	stop := `#collections-side-work button[hx-action="` + routes.CollectionStop("work") + `"]`
+	p.click(stop)
+	if err := p.tab.Settle(); err != nil {
+		t.Fatal(err)
+	}
+	if c := stored(); c.State != collection.Active || question == "" {
+		t.Errorf("after No to %q, the collection is %s", question, c.State)
+	}
+	answer = true
+	p.click(stop)
+	other.waitUntil("the other tab shows that it is stopped", `document.querySelector("#collections-side-work").textContent.includes("Archive again")`)
+
+	// The files. A scan changes the open page.
+	q := open(t, base+routes.Changes())
+	q.waitUntil("the files are new", `document.querySelector("main").textContent.includes("/work/a/2")`)
+	n.write("work/a/3", "work/b/4")
+	q.waitUntil("the new files are there", `document.querySelector("#changes-numbers").textContent.includes("4 items") && document.querySelector("main").textContent.includes("/work/b/4")`)
+	q.click(`input[name="path"]`)
+	q.press(n.root + "/work/b\r")
+	q.do("wait for the page of the folder", chromedp.WaitVisible(chromedp.CSS(`input[name="path"][value$="/work/b"]`)))
+	if text := value[string](q, `document.querySelector("main").textContent`); !strings.Contains(text, "/work/b/4") || strings.Contains(text, "/work/a/") {
+		t.Errorf("the page of one folder is %s", text)
+	}
+}
+
+// On a phone, a wide table scrolls, and not the page.
+func TestCollectionPagesOnAPhone(t *testing.T) {
+	t.Parallel()
+	base := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
+	for _, path := range []string{routes.CollectionSettings("retro-games"), routes.CollectionSettings("projects-docs"), routes.Changes()} {
+		p := openSized(t, base+demo.URL(fixture.Everyday, path), 390, 800)
+		if err := p.tab.Settle(); err != nil {
+			t.Fatal(err)
+		}
+		if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
+			t.Errorf("%s is %d px wide", path, wide)
+		}
+	}
 }

@@ -115,6 +115,8 @@ func TestEveryLinkStaysInItsScenario(t *testing.T) {
 					if !strings.HasPrefix(address, URL(s, "/")) {
 						t.Errorf("%s: the action %s leads out of the scenario", url, address)
 					}
+				case strings.Contains(url, "cursor=") && strings.Contains(address, "cursor="):
+					// The second page of a list stands for all that follow.
 				case strings.HasPrefix(address, URL(s, "/")):
 					visit(address)
 				case !strings.HasPrefix(address, root):
@@ -133,7 +135,7 @@ func TestEveryLinkStaysInItsScenario(t *testing.T) {
 					continue
 				}
 				buttons++
-				if strings.HasSuffix(m[1], routes.CollectionPreview()) { // it only computes something
+				if strings.Contains(m[1], routes.CollectionPreview()) { // it only computes something
 					if rec := ask(h, "POST", m[1], "HX-Request", "true"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="`+m[3]+`"`) {
 						t.Errorf("%s: %s answers %d %s, want %s", url, m[1], rec.Code, rec.Body, m[3])
 					}

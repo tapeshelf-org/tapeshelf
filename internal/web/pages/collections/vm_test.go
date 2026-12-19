@@ -329,7 +329,7 @@ func TestOptions(t *testing.T) {
 		field FieldVM
 		want  string
 	}{
-		{vm.Copies, "[1 copy] 2 copies, 3 copies"},
+		{vm.Copies, "[1 copy] 2 copies"},
 		{vm.Depth, "[1 level deep] 2 levels deep, 3 levels deep"},
 		{vm.Pack, "Do not pack, 64 KB, [1 MB] 16 MB"},
 		{vm.PackMax, "256 MB, [1 GB] 4 GB"},

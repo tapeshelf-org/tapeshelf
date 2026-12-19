@@ -1,0 +1,312 @@
+package collections
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+)
+
+// SettingsApp is what the page Collection settings needs.
+type SettingsApp interface {
+	Collection(ctx context.Context, id string) (*collection.Collection, error)
+	Collections(ctx context.Context) ([]collection.Collection, error)
+	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
+	Places(ctx context.Context) ([]library.Place, error)
+	Changes(ctx context.Context) (*collection.NASChanges, error)
+
+	PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error)
+	UpdateCollection(ctx context.Context, id string, version int64, set collection.Changes) (*collection.Collection, error)
+	StopCollection(ctx context.Context, id string) error
+	DeleteCollection(ctx context.Context, id string) error
+	AddFolder(ctx context.Context, id string, folder collection.NewFolder) (*collection.Folder, error)
+	RemoveFolder(ctx context.Context, id string, folder int64) error
+}
+
+// itemChoices is what the two pages say about items that are kept for later. Only the
+// sample data has it. Without it they say nothing about the choice; tapeshelf-kys.17
+// brings the real data.
+type itemChoices interface {
+	ItemChoices(ctx context.Context) (map[string]app.ItemChoice, error)
+}
+
+// choicesOf returns nil if a does not know about the choice.
+func choicesOf(ctx context.Context, a any) (map[string]app.ItemChoice, error) {
+	if c, ok := a.(itemChoices); ok {
+		return c.ItemChoices(ctx)
+	}
+	return nil, nil
+}
+
+// The fragments of the page. The argument of each is the id of the collection. The folders
+// are outside of the form, because they change at once and others may change them too,
+// while nothing touches what somebody types into the form.
+const (
+	headID     = "collections-head"
+	foldersID  = "collections-folders"
+	settingsID = "collections-settings"
+	countsID   = "collections-counts"
+	sideID     = "collections-side"
+)
+
+// SettingsHandler is the page Collection settings.
+type SettingsHandler struct {
+	render render.Renderer
+	live   *sse.Live
+	app    SettingsApp
+	now    func() time.Time
+}
+
+// NewSettings registers the fragments of the page. now is time.Now, except in tests.
+func NewSettings(rd render.Renderer, live *sse.Live, a SettingsApp, now func() time.Time) *SettingsHandler {
+	h := &SettingsHandler{render: rd, live: live, app: a, now: now}
+	live.AddFor(headID, access.Read, h.head, events.CollectionUpdated{})
+	live.AddFor(foldersID, access.Read, h.folders, events.CollectionUpdated{}, events.ScanDone{})
+	live.AddFor(settingsID, access.Read, h.form) // a form, so without events
+	live.AddFor(countsID, access.Read, h.counts) // it can belong to settings that are not saved
+	live.AddFor(sideID, access.Read, h.side, events.CollectionUpdated{}, events.TapeUpdated{}, events.QueueChanged{}, events.JobUpdated{})
+	return h
+}
+
+func (h *SettingsHandler) Page(w http.ResponseWriter, r *http.Request) {
+	live := h.live.Page(r)
+	c, err := h.app.Collection(r.Context(), r.PathValue("id"))
+	if err != nil {
+		live.Fail(w, layout.Collections, err)
+		return
+	}
+	h.render.OK(w, r, SettingsPage(SettingsPageVM{
+		Head:    live.Fragment(sse.ID(headID, c.ID)),
+		Folders: live.Fragment(sse.ID(foldersID, c.ID)),
+		Form:    live.Fragment(sse.ID(settingsID, c.ID)),
+		Side:    live.Fragment(sse.ID(sideID, c.ID)),
+		Shell:   live.Shell(c.Name, layout.Collections),
+	}))
+}
+
+// What the fragments load.
+
+func (h *SettingsHandler) head(ctx context.Context, id string) (templ.Component, error) {
+	c, err := h.app.Collection(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return Head(newHead(*c)), nil
+}
+
+func (h *SettingsHandler) folders(ctx context.Context, id string) (templ.Component, error) {
+	c, err := h.app.Collection(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var unassigned []collection.UnassignedFolder
+	// They are only a suggestion, so the page works without them.
+	if changes, err := h.app.Changes(ctx); err == nil {
+		unassigned = changes.NotInCollection.Folders
+	}
+	return Folders(newFolderList(*c, unassigned)), nil
+}
+
+// known is what the form needs besides its fields.
+type known struct {
+	collection collection.Collection
+	all        []collection.Collection
+	places     []library.Place
+	choice     *app.ItemChoice // nil if nobody can tell
+}
+
+func (h *SettingsHandler) load(ctx context.Context, id string) (k known, err error) {
+	c, err := h.app.Collection(ctx, id)
+	if err != nil {
+		return k, err
+	}
+	k.collection = *c
+	if k.all, err = h.app.Collections(ctx); err != nil {
+		return k, err
+	}
+	if k.places, err = h.app.Places(ctx); err != nil {
+		return k, err
+	}
+	choices, err := choicesOf(ctx, h.app)
+	if choice, ok := choices[id]; ok {
+		k.choice = &choice
+	}
+	return k, err
+}
+
+func (h *SettingsHandler) form(ctx context.Context, id string) (templ.Component, error) {
+	k, err := h.load(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return SettingsForm(newSettings(k, nil, problem{})), nil
+}
+
+// counts goes through all files of the collection, which can take some seconds. So the
+// page asks for it when everything else is there.
+func (h *SettingsHandler) counts(ctx context.Context, id string) (templ.Component, error) {
+	preview, err := h.app.PreviewCollection(ctx, collection.PreviewRequest{Collection: id})
+	if err != nil {
+		return nil, err
+	}
+	return Counts(newCounts(id, preview, false)), nil
+}
+
+func (h *SettingsHandler) side(ctx context.Context, id string) (templ.Component, error) {
+	c, err := h.app.Collection(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := h.app.Jobs(ctx, notEnded, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	return Side(newSide(*c, jobs.Items)), nil
+}
+
+// The actions. Each has a twin in the API that calls the same method of app.
+
+// Save stores the form, or the state alone from one of the buttons next to it.
+func (h *SettingsHandler) Save(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	r.ParseForm() // what cannot be read is missing, and app says so
+	s, err := h.read(r.Context(), id, r.Form)
+	if err != nil {
+		h.live.Answer(w, r, sse.ID(settingsID, id), err)
+		return
+	}
+	_, err = h.app.UpdateCollection(r.Context(), id, s.version, s.set)
+	h.saved(w, r, s, err)
+}
+
+// submitted is what a request wants to change.
+type submitted struct {
+	known
+	typed   url.Values
+	set     collection.Changes
+	version int64
+}
+
+func (h *SettingsHandler) read(ctx context.Context, id string, typed url.Values) (s submitted, err error) {
+	s.typed = typed
+	s.version, _ = strconv.ParseInt(typed.Get(fieldVersion), 10, 64) // no collection has version 0
+	if typed.Has(fieldState) {
+		s.set.State = text[collection.State](typed, fieldState)
+		return s, nil
+	}
+	if s.known, err = h.load(ctx, id); err != nil {
+		return s, err
+	}
+	s.set = settingsChanges(typed)
+	if len(changedSince(typed, s.known)) == 0 {
+		// Something else has changed since the page was loaded, such as the state, or
+		// nothing at all. The form does not touch that, so nothing is overwritten.
+		s.version = s.collection.Version
+	}
+	return s, nil
+}
+
+// saved answers with the form as it is stored now. If somebody else was faster, it has
+// what both have changed, and can be saved again.
+func (h *SettingsHandler) saved(w http.ResponseWriter, r *http.Request, s submitted, err error) {
+	id := r.PathValue("id")
+	fragment := sse.ID(settingsID, id)
+	if s.set.State != nil {
+		h.live.Answer(w, r, sse.ID(sideID, id), err)
+		return
+	}
+	now, failed := h.load(r.Context(), id)
+	if failed != nil {
+		h.live.Answer(w, r, fragment, failed)
+		return
+	}
+	if err == nil {
+		vm := newSettings(now, nil, problem{})
+		vm.Saved = savedAt(h.now())
+		h.render.OK(w, r, SettingsForm(vm))
+		return
+	}
+	var vm SettingsVM
+	wrong, ok := problemOf(err, nil)
+	clash := changedSince(s.typed, now)
+	switch {
+	case ok:
+		vm = newSettings(now, s.typed, wrong)
+	case isStale(err) && len(clash) > 0:
+		vm = newSettings(now, s.typed, problem{})
+		vm.Clash = clashOf(clash)
+	default:
+		h.live.Answer(w, r, fragment, err)
+		return
+	}
+	h.render.FailPage(w, r, err, func(string) templ.Component { return SettingsForm(vm) })
+}
+
+// isStale says whether an error is that of fault.CheckVersion.
+func isStale(err error) bool {
+	f := app.Explain(err)
+	return f.Code == fault.Conflict && f.Details["version"] != nil
+}
+
+// Preview says what the settings in the form would make of the files. It leaves the form
+// alone.
+func (h *SettingsHandler) Preview(w http.ResponseWriter, r *http.Request) {
+	r.ParseForm()
+	preview, err := h.app.PreviewCollection(r.Context(), previewRequest(r.Form))
+	answerCounts(h.render, h.live, w, r, preview, err)
+}
+
+func answerCounts(rd render.Renderer, live *sse.Live, w http.ResponseWriter, r *http.Request, preview *app.CollectionPreview, err error) {
+	id := r.Form.Get(fieldCollection)
+	if err != nil {
+		live.Answer(w, r, sse.ID(countsID, id), err)
+		return
+	}
+	rd.OK(w, r, Counts(newCounts(id, preview, true)))
+}
+
+// Stop ends the archiving. One of the buttons of Save undoes it.
+func (h *SettingsHandler) Stop(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	h.live.Answer(w, r, sse.ID(sideID, id), h.app.StopCollection(r.Context(), id))
+}
+
+// Delete removes the collection and leads to the others.
+func (h *SettingsHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := h.app.DeleteCollection(r.Context(), id); err != nil {
+		h.live.Answer(w, r, sse.ID(sideID, id), err)
+		return
+	}
+	w.Header().Set("HX-Redirect", routes.Collections())
+}
+
+// AddFolder is the button of two pages. Handler.AddFolder takes its place where the list of
+// collections exists, and answers with the fragment that the button names.
+func (h *SettingsHandler) AddFolder(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, err := h.app.AddFolder(r.Context(), id, collection.NewFolder{Path: r.FormValue(fieldFolder), IncludeSubfolders: true})
+	h.live.Answer(w, r, sse.ID(foldersID, id), err)
+}
+
+func (h *SettingsHandler) RemoveFolder(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	folder, _ := strconv.ParseInt(r.PathValue("fid"), 10, 64) // no folder has the number 0
+	h.live.Answer(w, r, sse.ID(foldersID, id), h.app.RemoveFolder(r.Context(), id, folder))
+}

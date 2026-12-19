@@ -204,13 +204,28 @@ func exclusions(r *http.Request) []string {
 }
 
 // Preview returns the form with what it would do, and with the lines of folders that
-// were typed.
+// were typed. The page Collection settings has the same button, and gets its numbers.
 func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
-	preview, err := h.app.PreviewCollection(r.Context(), previewRequest(fields(r)))
+	r.ParseForm()
+	v := r.Form
+	if !v.Has(fieldCollection) {
+		v = fields(r)
+	}
+	preview, err := h.app.PreviewCollection(r.Context(), previewRequest(v))
+	if v.Has(fieldCollection) {
+		answerCounts(h.render, h.live, w, r, preview, err)
+		return
+	}
 	h.answerForm(w, r, preview, err)
 }
 
+// previewRequest reads a form. That of a collection that exists has no folders, because
+// they change without it.
 func previewRequest(v url.Values) collection.PreviewRequest {
+	if id := v.Get(fieldCollection); id != "" {
+		set := settingsChanges(v)
+		return collection.PreviewRequest{Collection: id, Kind: set.Kind, Archive: set.Archive}
+	}
 	kind, folders := kindOf(v), newFolders(foldersOf(v))
 	return collection.PreviewRequest{Kind: &kind, Folders: &folders, Archive: changes(v, kind).Archive}
 }

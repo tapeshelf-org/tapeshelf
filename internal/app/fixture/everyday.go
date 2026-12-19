@@ -28,9 +28,12 @@ func everyday() *household {
 	h.collection(retro).gone = 4
 	h.collection(photos).waiting = contents{74 * gb, 3, 318}
 	h.collection(photos).gone = 109
+	h.collection(photos).moved = contents{22 * gb, 1, 12}
 	h.collection(family).waiting = contents{474 * gb, 6519, 6519}
 	h.collection(docs).waiting = contents{31 * gb, 0, 846}
 	h.collection(docs).onNAS = contents{322 * gb, 0, 22_240}
+	h.collection(docs).gone = 19
+	h.collection(docs).deleted = contents{13 * gb / 10, 0, 19}
 
 	tape := func(id, collection string, volume int, used int64, formatted, full time.Time) {
 		fill(h.write(id, collection, volume, 1, home, used, formatted), full)

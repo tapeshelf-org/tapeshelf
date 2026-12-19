@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>What changed · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=changes-numbers,changes-files-_Y29sbGVjdGlvbj1wczQ,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/" aria-current="page">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <section id="changes-numbers" class="stack" aria-label="What changed, in numbers">
+        <header class="header">
+          <div class="header-text">
+            <h1>What changed</h1>
+            <p>Your collections compared with the tapes · scanned 19 min ago. New versions never replace old ones on tape.&#32;</p>
+          </div>
+          <a class="btn btn--44" href="/">Back to Overview</a>
+        </header>
+        <section class="tiles" aria-label="What changed, in numbers">
+          <div class="tile">
+            <div class="caption">New or changed</div>
+            <div class="tile-value">1.30 TB</div>
+            <div class="hint">6,738 items in archives, 846 files in snapshots</div>
+          </div>
+          <div class="tile">
+            <div class="caption">Moved or renamed</div>
+            <div class="tile-value">12 files</div>
+            <div class="hint">22 GB · same content, so what is on tape still counts</div>
+          </div>
+          <div class="tile">
+            <div class="caption">Deleted from the NAS</div>
+            <div class="tile-value">19 files</div>
+            <div class="hint">1.3 GB · still on tape, restore any time</div>
+          </div>
+          <div class="tile tile--warn">
+            <div class="caption">Not in a collection</div>
+            <div class="tile-value">4 folders</div>
+            <div class="hint">1.27 TB · Downloads, cloud, shared, recordings</div>
+            <a class="small" href="/collections">Sort them out</a>
+          </div>
+        </section>
+        <div class="box box--flush">
+          <div class="box-part">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>By collection</h2>
+                <span class="caption">what is still missing on tape</span>
+              </div>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="table" aria-label="By collection">
+              <thead>
+                <tr>
+                  <th scope="col">Collection</th>
+                  <th scope="col">New / changed</th>
+                  <th scope="col">Moved</th>
+                  <th scope="col">Deleted</th>
+                  <th scope="col">Not on tape yet</th>
+                  <th scope="col">Copy 2</th>
+                </tr>
+              </thead>&#32;
+              <tbody>
+                <tr>
+                  <th scope="row">
+                    <a href="/changes?collection=ps5">PS5</a>&#32;
+                  </th>
+                  <td class="nowrap">2 items · 96 GB</td>
+                  <td>0</td>
+                  <td>0&#32;</td>
+                  <td class="changes-wide">
+                    <span class="text-warn">96 GB · writing now</span>&#32;
+                  </td>
+                  <td class="changes-wide">
+                    <span class="text-warn">Vol. 2 copy queued · Vol. 3 when full</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <a href="/changes?collection=ps4">PS4</a>&#32;
+                  </th>
+                  <td class="nowrap">0</td>
+                  <td>0</td>
+                  <td>0&#32;</td>
+                  <td class="changes-wide">
+                    <span class="text-ok">none</span>&#32;
+                    <span class="muted">
+                      ·&#32;
+                      <a href="/collections/ps4/items">1 item for later</a>
+                      , 38 GB
+                    </span>
+                  </td>
+                  <td class="changes-wide">
+                    <span class="text-warn">Vol. 2 not copied</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <a href="/changes?collection=retro-games">Retro Games</a>&#32;
+                  </th>
+                  <td class="nowrap">214 items · 630 GB</td>
+                  <td>0</td>
+                  <td>0&#32;</td>
+                  <td class="changes-wide">
+                    <span class="text-warn">630 GB · queued, T011</span>&#32;
+                  </td>
+                  <td class="changes-wide">
+                    <span class="muted">keeps 1 copy</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <a href="/changes?collection=photos">Photos</a>&#32;
+                  </th>
+                  <td class="nowrap">3 items · 74 GB</td>
+                  <td>12 files</td>
+                  <td>0&#32;</td>
+                  <td class="changes-wide">
+                    <span class="text-warn">74 GB · waits for 200 GB</span>&#32;
+                  </td>
+                  <td class="changes-wide">
+                    <span class="muted">keeps 1 copy</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <a href="/changes?collection=family-archive">Family archive</a>&#32;
+                  </th>
+                  <td class="nowrap">6,519 items · 474 GB</td>
+                  <td>0</td>
+                  <td>0&#32;</td>
+                  <td class="changes-wide">
+                    <span class="text-warn">474 GB · queued, T010</span>&#32;
+                  </td>
+                  <td class="changes-wide">
+                    <span class="muted">keeps 1 copy</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <a href="/changes?collection=projects-docs">Projects &amp; docs</a>&#32;
+                  </th>
+                  <td class="nowrap">846 files · 31 GB</td>
+                  <td>0</td>
+                  <td>19 files&#32;</td>
+                  <td class="changes-wide">
+                    <span class="text-warn">31 GB · snapshot Dec 30</span>&#32;
+                  </td>
+                  <td class="changes-wide">
+                    <span class="muted">keeps 1 copy</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="box-part">
+            <p class="caption">Moved and deleted files count from the last tape of each collection. What is on tape stays there.</p>
+          </div>
+        </div>
+      </section>
+      <div id="changes-numbers-error" class="error action-error" role="alert"></div>
+      <section id="changes-files-_Y29sbGVjdGlvbj1wczQ" class="stack" aria-label="Files">
+        <div class="box box--flush">
+          <div class="box-part">
+            <div class="row">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Files</h2>
+                </div>
+              </div>
+              <form class="changes-filter" role="search" aria-label="Show only some of the files" action="/changes">
+                <select class="control-36" name="change" aria-label="Change">
+                  <option value="" selected>All changes</option>
+                  <option value="new_or_changed">New or changed</option>
+                  <option value="moved">Moved or renamed</option>
+                  <option value="deleted">Deleted</option>
+                </select>&#32;
+                <select class="control-36" name="collection" aria-label="Collection">
+                  <option value="">All collections</option>
+                  <option value="ps5">PS5</option>
+                  <option value="ps4" selected>PS4</option>
+                  <option value="retro-games">Retro Games</option>
+                  <option value="photos">Photos</option>
+                  <option value="family-archive">Family archive</option>
+                  <option value="projects-docs">Projects &amp; docs</option>
+                </select>&#32;
+                <input class="control-36" type="search" name="path" value="" aria-label="Folder" placeholder="A folder, such as /storage/photos" spellcheck="false">
+                <button class="btn" type="submit">Show</button>
+              </form>
+            </div>&#32;
+            <p>Nothing has changed here since the last tape.</p>&#32;
+            <p class="small">
+              <a href="/changes">Show everything</a>
+            </p>
+          </div>&#32;
+        </div>
+      </section>
+      <div id="changes-files-_Y29sbGVjdGlvbj1wczQ-error" class="error action-error" role="alert"></div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

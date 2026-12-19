@@ -1,0 +1,218 @@
+package collections
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// ChangesPage is the page What changed.
+templ ChangesPage(vm ChangesPageVM) {
+	@layout.Shell(vm.Shell) {
+		@vm.Numbers
+		@vm.Files
+	}
+}
+
+// Numbers has the title too, because it says when the last scan was.
+templ Numbers(vm NumbersVM) {
+	<section id="changes-numbers" class="stack" aria-label={ copy.ChangesNumbers }>
+		@ui.Header(ui.HeaderProps{Title: copy.Changes, Sub: vm.Intro}) {
+			@ui.Btn(ui.BtnProps{Label: copy.ChangesBack, Href: vm.BackURL, Size: ui.Size44})
+		}
+		@ui.Tiles(copy.ChangesNumbers) {
+			@ui.Tile(vm.New)
+			@ui.Tile(vm.Moved)
+			@ui.Tile(vm.Deleted)
+			@ui.Tile(vm.Undecided) {
+				<div class="hint">{ vm.UndecidedNote }</div>
+				if vm.Undecided.Warn {
+					<a class="small" href={ vm.UndecidedURL }>{ copy.ChangesUndecidedSort }</a>
+				}
+			}
+		}
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				@ui.H2(copy.ChangesByCollection, copy.ChangesByCollectionNote)
+				if len(vm.Rows) == 0 {
+					<p>{ copy.ChangesNoCollection }</p>
+				}
+			}
+			if len(vm.Rows) > 0 {
+				@ui.Table(ui.TableProps{Label: copy.ChangesByCollection}) {
+					<thead>
+						<tr>
+							<th scope="col">{ copy.ChangesColumnCollection }</th>
+							<th scope="col">{ copy.ChangesColumnNew }</th>
+							<th scope="col">{ copy.ChangesColumnMoved }</th>
+							<th scope="col">{ copy.ChangesColumnDeleted }</th>
+							<th scope="col">{ copy.ChangesColumnWaits }</th>
+							<th scope="col">{ copy.ChangesColumnCopy }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range vm.Rows {
+							@changesRow(row)
+						}
+					</tbody>
+				}
+				@ui.BoxPart() {
+					<p class="caption">{ copy.ChangesByCollectionMore }</p>
+				}
+			}
+		}
+	</section>
+}
+
+templ changesRow(row ChangesRowVM) {
+	<tr>
+		<th scope="row">
+			<a href={ row.URL }>{ row.Name }</a>
+			if row.Seen != "" {
+				<div class="hint">{ row.Seen } <a href={ row.ProblemsURL }>{ copy.ChangesProblems }</a></div>
+			}
+		</th>
+		<td class="nowrap">{ row.New }</td>
+		<td>{ row.Moved }</td>
+		<td>
+			{ row.Deleted }
+			if row.Unsaved != "" {
+				<div class="hint">{ row.Unsaved }</div>
+			}
+		</td>
+		<td class="changes-wide">
+			<span class={ "text-" + string(row.WaitsTone) }>{ row.Waits }</span>
+			if row.Later != "" {
+				<span class="muted">· <a href={ row.LaterURL }>{ row.Later }</a>, { row.LaterSize }</span>
+			}
+		</td>
+		<td class="changes-wide">
+			if row.CopyTone == ui.Muted {
+				<span class="muted">{ row.Copy }</span>
+			} else {
+				<span class={ "text-" + string(row.CopyTone) }>{ row.Copy }</span>
+			}
+		</td>
+	</tr>
+}
+
+// ChangedFiles is the list. Its filter loads the page again, so what it finds is in the
+// address.
+templ ChangedFiles(vm ChangedFilesVM) {
+	<section id={ vm.ID } class="stack" aria-label={ copy.ChangesFiles }>
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				<div class="row">
+					@ui.H2(copy.ChangesFiles, vm.Shown)
+					@changesFilter(vm)
+				</div>
+				if vm.Wrong != "" {
+					<p class="text-bad" role="alert">{ vm.Wrong }</p>
+				}
+				if vm.Empty != "" {
+					<p>{ vm.Empty }</p>
+				}
+				if vm.Up != "" || vm.Filtered {
+					<p class="small">
+						if vm.Up != "" {
+							<a href={ vm.Up }>{ copy.ChangesFolderUp }</a> ·
+						}
+						<a href={ vm.URL }>{ copy.ChangesFilterReset }</a>
+					</p>
+				}
+			}
+			if len(vm.Folders) > 0 {
+				@changedFolders(vm)
+			}
+			if len(vm.Rows) > 0 {
+				@changedRows(vm.Rows)
+			}
+			if vm.NextURL != "" || vm.FirstURL != "" || len(vm.More) > 0 {
+				@ui.BoxPart() {
+					<div class="row">
+						for _, all := range vm.More {
+							@ui.Btn(ui.BtnProps{Label: all.Label, Href: all.Href})
+						}
+						if vm.FirstURL != "" {
+							@ui.Btn(ui.BtnProps{Label: copy.ChangesFirst, Href: vm.FirstURL})
+						}
+						if vm.NextURL != "" {
+							@ui.Btn(ui.BtnProps{Label: copy.ChangesNext, Href: vm.NextURL})
+						}
+					</div>
+				}
+			}
+		}
+	</section>
+}
+
+templ changesFilter(vm ChangedFilesVM) {
+	<form class="changes-filter" role="search" aria-label={ copy.ChangesFilter } action={ vm.URL }>
+		<select class="control-36" name="change" aria-label={ copy.ChangesFilterChange }>
+			@changesOptions(vm.Kinds)
+		</select>
+		<select class="control-36" name="collection" aria-label={ copy.ChangesFilterOf }>
+			@changesOptions(vm.Of)
+		</select>
+		<input class="control-36" type="search" name="path" value={ vm.Path } aria-label={ copy.ChangesFilterPath } placeholder={ copy.ChangesFilterSample } spellcheck="false"/>
+		@ui.Btn(ui.BtnProps{Label: copy.ChangesFilterShow, Submit: true})
+	</form>
+}
+
+templ changesOptions(all []OptionVM) {
+	for _, o := range all {
+		<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+	}
+}
+
+templ changedFolders(vm ChangedFilesVM) {
+	<details open class="changes-folders">
+		<summary class="small">{ copy.ChangesFolderTitle }, { copy.ChangesFolderNote }</summary>
+		@ui.Rows() {
+			for _, f := range vm.Folders {
+				<li>
+					<a class="grow" href={ f.URL }><code>{ f.Path }</code></a>
+					<span class="caption">{ f.Of }</span>
+					<span class="changes-amount">{ f.Files } · { f.Size }</span>
+				</li>
+			}
+		}
+		if vm.FoldersMore != "" {
+			<p class="hint">{ vm.FoldersMore }</p>
+		}
+	</details>
+}
+
+templ changedRows(rows []ChangedRowVM) {
+	@ui.Table(ui.TableProps{Label: copy.ChangesFiles}) {
+		<thead>
+			<tr>
+				<th scope="col">{ copy.ChangesColumnPath }</th>
+				<th scope="col">{ copy.ChangesColumnChange }</th>
+				<th scope="col">{ copy.ChangesColumnSize }</th>
+				<th scope="col">{ copy.ChangesColumnOnTape }</th>
+			</tr>
+		</thead>
+		<tbody>
+			for _, f := range rows {
+				<tr>
+					<td class="changes-path">
+						if f.URL != "" {
+							<a href={ f.URL } aria-label={ copy.ChangesOpenFolder(f.Path) }><code>{ f.Path }</code></a>
+						} else {
+							<code>{ f.Path }</code>
+						}
+					</td>
+					<td class="nowrap">{ f.Change }</td>
+					<td class="nowrap muted">{ f.Size }</td>
+					<td class="changes-wide small">
+						{ f.OnTape }
+						if f.RestoreURL != "" {
+							· <a href={ f.RestoreURL }>{ copy.ChangesRestore }</a>
+						}
+					</td>
+				</tr>
+			}
+		</tbody>
+	}
+}
