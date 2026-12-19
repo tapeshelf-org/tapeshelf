@@ -238,6 +238,30 @@ func unfinishedJobs(ctx context.Context, q *gen.Queries) ([]*gen.Job, error) {
 	return jobs, nil
 }
 
+// Unfinished is what a rule of another domain needs to know about a job that has
+// not ended.
+type Unfinished struct {
+	ID      int64
+	Started bool // false while it waits for its first run
+}
+
+// OfCollection returns the unfinished jobs of a collection in the transaction of
+// the caller. So none can be added or begin before the caller has stored what it
+// decides.
+func OfCollection(ctx context.Context, q *gen.Queries, collection string) ([]Unfinished, error) {
+	rows, err := q.ListUnfinishedJobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var jobs []Unfinished
+	for _, j := range rows {
+		if j.Collection == collection {
+			jobs = append(jobs, Unfinished{ID: j.ID, Started: j.StartedAt != nil})
+		}
+	}
+	return jobs, nil
+}
+
 func pointers(rows []gen.Job) []*gen.Job {
 	var jobs []*gen.Job
 	for i := range rows {

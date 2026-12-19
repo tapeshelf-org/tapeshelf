@@ -1,0 +1,294 @@
+package collection_test
+
+import (
+	"errors"
+	"maps"
+	"os"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	pages "github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+)
+
+type (
+	paging = pages.Request
+	files  = pages.Page[catalog.File]
+)
+
+func TestWhichFoldersCanBeAdded(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games/retro/snes", "games/retro/nes", "games2", "Games/new", "left/inside", "plain/sub")
+	a, b := l.create("A", collection.Archive, "games").ID, l.create("B", collection.Archive).ID
+	_, err := l.SetExclusions(t.Context(), []string{l.path("left")})
+	l.must(err)
+	for _, step := range []struct {
+		id, folder string
+		subfolders bool
+		refused    string // "" when it is accepted
+	}{
+		{b, "games", true, "belongs to A"},
+		{a, "games", false, "already in A"},
+		{a, "games/retro", true, "as a part of " + l.path("games")},
+		{a, "games/retro/snes", false, "as a part of"},
+		{b, "games/retro", true, ""},      // moves it
+		{a, "games/retro/snes", true, ""}, // and a part of it back
+		{a, "games/retro/nes", true, ""},  // B is nearer than games
+		{b, "games2", true, ""},           // not inside games
+		{b, "Games", true, ""},            // another name on Linux
+		{a, "left", true, "left out on purpose"},
+		{a, "left/inside", true, ""},
+		{a, "plain", false, ""},
+		{a, "plain/sub", true, ""}, // plain is there without its subfolders
+	} {
+		if step.folder == "Games" {
+			if sameFile(t, l.path("games"), l.path("Games")) {
+				continue // the file system of this machine does not know the difference
+			}
+		}
+		_, err := l.add(step.id, step.folder, step.subfolders)
+		if step.refused == "" {
+			if err != nil {
+				t.Errorf("%s in %s: %v", step.folder, step.id, err)
+			}
+			continue
+		}
+		wantFault(t, err, fault.Conflict, step.refused)
+	}
+	// The folder around one that the collection has.
+	c := l.create("C", collection.Archive).ID
+	for _, f := range l.get(b).Folders {
+		if f.Path == l.path("games/retro") {
+			l.must(l.RemoveFolder(t.Context(), b, f.ID))
+		}
+	}
+	_, err = l.add(a, "games/retro", true)
+	wantFault(t, err, fault.Conflict, "as a part of")
+	_, err = l.add(c, "games/retro", true)
+	l.must(err)
+	l.must(os.MkdirAll(l.path("x/y"), 0o755))
+	_, err = l.add(c, "x/y", true)
+	l.must(err)
+	_, err = l.add(c, "x", true)
+	wantFault(t, err, fault.Conflict, l.path("x/y")+" is already in C")
+	if _, err = l.add(c, "x", false); err != nil {
+		t.Errorf("x without its subfolders: %v", err)
+	}
+}
+
+func sameFile(t *testing.T, a, b string) bool {
+	t.Helper()
+	first, err1 := os.Stat(a)
+	second, err2 := os.Stat(b)
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	return os.SameFile(first, second)
+}
+
+func TestPathsThatAreRefused(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games/retro")
+	id := l.create("A", collection.Archive).ID
+	l.must(os.Symlink(l.path("games"), l.path("link")))
+	for _, path := range []string{
+		"", "/", "games", "/etc", l.storage, l.storage + "/", l.storage + "2/games", l.path("../games"), l.path("games/../games"),
+		l.path("nothing"), l.path("games/retro/f"), l.path("games/retro/f/x"), l.path("link"), l.path("link/retro"), l.path("a\x00b"),
+	} {
+		_, err := l.AddFolder(t.Context(), id, collection.NewFolder{Path: path, IncludeSubfolders: true})
+		if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != fault.BadRequest || f.Details["field"] != "path" {
+			t.Errorf("%q: %v", path, err)
+		}
+	}
+	if folders := l.get(id).Folders; len(folders) != 0 {
+		t.Errorf("added %+v", folders)
+	}
+	_, err := l.AddFolder(t.Context(), id, collection.NewFolder{Path: l.path("./games//retro/")})
+	l.must(err)
+	_, err = l.add(id, "games/retro", false)
+	wantFault(t, err, fault.Conflict, "already in A") // the same folder
+	if os.Getuid() != 0 {
+		l.must(os.Mkdir(l.path("closed"), 0))
+		_, err = l.add(id, "closed/inside", true)
+		wantFault(t, err, fault.SourceUnreachable, "closed")
+	}
+}
+
+// Requests at the same time must not give a folder to two collections, or twice
+// to one.
+func TestFoldersAtTheSameTime(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games/retro/snes")
+	for _, name := range []string{"a", "b", "c"} {
+		l.create(name, collection.Archive)
+	}
+	errs := atOnce(9, func(i int) error {
+		_, err := l.add([]string{"a", "b", "c"}[i%3], "games", true)
+		return err
+	})
+	if n := failed(t, errs, fault.Conflict); n != 8 {
+		t.Errorf("%d of 9 were refused", n)
+	}
+	l.create("d", collection.Archive)
+	for _, c := range []string{"a", "b", "c"} {
+		for _, f := range l.get(c).Folders {
+			l.must(l.RemoveFolder(t.Context(), c, f.ID))
+		}
+	}
+	nested := []string{"games", "games/retro", "games/retro/snes"}
+	errs = atOnce(3, func(i int) error {
+		_, err := l.add("d", nested[i], true)
+		return err
+	})
+	if n := failed(t, errs, fault.Conflict); n != 2 {
+		t.Errorf("%d of 3 folders inside each other were refused", n)
+	}
+}
+
+// statistics are what TestFilesFollowTheirFolder compares.
+type statistics struct{ files, waiting, gone, items, onTape int64 }
+
+func (l *library) statistics(id string) statistics {
+	l.t.Helper()
+	s := l.get(id).Statistics
+	return statistics{s.Files, s.WaitingFiles, s.Gone, s.Items, s.OnTapeBytes}
+}
+
+func TestFilesFollowTheirFolder(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games/retro/old", "games/new", "games/vm", "music")
+	a := l.create("A", collection.Archive, "games", "music").ID
+	b := l.create("B", collection.Archive).ID
+	l.scan(a, "games/retro", "games/retro/old", "games/new", "games/vm", "music")
+	entry := l.write(a, "games/retro/old")
+	l.must(l.catalog.Verified(t.Context(), []int64{entry}, catalogtest.Now))
+	want := func(when, id string, s statistics) {
+		t.Helper()
+		if got := l.statistics(id); got != s {
+			t.Errorf("%s: %s has %+v, want %+v", when, id, got, s)
+		}
+	}
+	want("at first", a, statistics{files: 5, waiting: 4, items: 5, onTape: 10})
+	l.published()
+
+	retro, err := l.add(b, "games/retro", true)
+	l.must(err)
+	want("retro went to B", a, statistics{files: 3, waiting: 3, gone: 1, items: 4, onTape: 10})
+	want("retro went to B, not scanned yet", b, statistics{})
+	if got := l.published(); got != "a b" {
+		t.Errorf("events for %q, want both", got)
+	}
+	l.scan(b, "games/retro", "games/retro/old")
+	want("retro went to B", b, statistics{files: 2, waiting: 2, items: 2})
+
+	if _, err := l.SetExclusions(t.Context(), []string{l.path("games/vm")}); err != nil {
+		t.Fatal(err)
+	}
+	want("vm is left out", a, statistics{files: 2, waiting: 2, gone: 1, items: 3, onTape: 10})
+	if got := l.published(); got != "a" {
+		t.Errorf("events for %q, want only A", got)
+	}
+
+	folders := l.get(a).Folders
+	if len(folders) != 2 || *folders[0].Size != 10 || *folders[1].Size != 10 {
+		t.Errorf("the folders are %+v", folders)
+	}
+	l.must(l.RemoveFolder(t.Context(), a, folders[0].ID))
+	want("without games", a, statistics{files: 1, waiting: 1, gone: 1, items: 2, onTape: 10})
+	want("A lost games", b, statistics{files: 2, waiting: 2, items: 2})
+
+	l.must(l.RemoveFolder(t.Context(), b, retro.ID))
+	want("without folders", b, statistics{})
+	wantFault(t, l.RemoveFolder(t.Context(), b, retro.ID), fault.NotFound, "folder")
+	wantFault(t, l.RemoveFolder(t.Context(), b, folders[1].ID), fault.NotFound, "folder")
+}
+
+// A job has listed the files that it writes, so they must stay.
+func TestAFolderStaysWhileAJobRuns(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games/retro", "music")
+	games := l.create("Games", collection.Archive, "games")
+	l.create("Other", collection.Archive)
+	l.scan("games", "games/retro")
+	end := l.job("games", true)
+
+	remove := func() error { return l.RemoveFolder(t.Context(), "games", games.Folders[0].ID) }
+	_, moved := l.add("other", "games/retro", true)
+	_, excluded := l.SetExclusions(t.Context(), []string{l.path("games/retro")})
+	for _, err := range []error{remove(), moved, excluded} {
+		wantFault(t, err, fault.Conflict, "Job #1 for Games")
+	}
+	if list, err := l.Exclusions(t.Context()); err != nil || len(list) != 0 || len(l.get("other").Folders) != 0 || len(l.get("games").Folders) != 1 {
+		t.Errorf("a refused change was stored: %v, %v", list, err)
+	}
+	if _, err := l.add("games", "music", true); err != nil {
+		t.Errorf("a folder of nobody: %v", err)
+	}
+	end()
+	l.job("games", false)
+	if err := remove(); err != nil {
+		t.Errorf("a job that has not started: %v", err)
+	}
+}
+
+func TestExclusions(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games/retro", "games/vm/keep")
+	l.create("Games", collection.Archive, "games")
+	set := func(folders ...string) ([]string, error) {
+		for i := range folders {
+			folders[i] = l.path(folders[i])
+		}
+		return l.SetExclusions(t.Context(), folders)
+	}
+	got, err := set("nothing/here/", "games/vm", "nothing/here")
+	if want := []string{l.path("games/vm"), l.path("nothing/here")}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("the exclusions are %v, %v, want %v", got, err, want)
+	}
+	for _, wrong := range []string{"", "..", "a/../b"} {
+		_, err := set("other", wrong)
+		wantFault(t, err, fault.BadRequest, "paths")
+	}
+	_, err = set("games")
+	wantFault(t, err, fault.Conflict, "belongs to Games")
+	if after, err := l.Exclusions(t.Context()); err != nil || !slices.Equal(after, got) {
+		t.Errorf("after refused changes, the exclusions are %v, %v", after, err)
+	}
+	// A folder of the same collection inside an exclusion is archived again.
+	if _, err := l.add("games", "games/vm/keep", true); err != nil {
+		t.Error(err)
+	}
+	if got, err := set(); err != nil || len(got) != 0 {
+		t.Errorf("the exclusions are %v, %v, want none", got, err)
+	}
+}
+
+// Known is what the dialog with the folders shows.
+func TestKnown(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games/retro/snes", "games2", "plain/sub", "left")
+	l.create("A", collection.Archive, "games")
+	l.create("B", collection.Archive, "games/retro")
+	l.create("C", collection.Archive, "games2")
+	if _, err := l.add("b", "plain", false); err != nil {
+		t.Fatal(err)
+	}
+	_, err := l.SetExclusions(t.Context(), []string{l.path("left"), l.path("games/retro/snes")})
+	l.must(err)
+	for folder, want := range map[string]map[string]storage.Facts{
+		"":            {"games": {Collection: "a", CollectionsInside: []string{"b"}}, "games2": {Collection: "c"}, "plain": {Collection: "b"}, "left": {}},
+		"games":       {"retro": {Collection: "b"}, "new": {Collection: "a"}},
+		"games/retro": {"snes": {}, "nes": {Collection: "b"}},
+		"plain":       {"sub": {}},
+	} {
+		got, err := l.Known(t.Context(), folder, slices.Collect(maps.Keys(want)))
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("in %q: %+v, %v, want %+v", folder, got, err, want)
+		}
+	}
+}

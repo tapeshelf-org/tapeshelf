@@ -80,7 +80,7 @@ func TestTreeHasWhatTheCatalogKnows(t *testing.T) {
 	f := New(Config{Root: root})
 	ann := Facts{Totals: &Totals{Bytes: 38e9, Files: 412}, Collection: "family-archive"}
 	var asked []string
-	known := func(_ context.Context, folder string) (map[string]Facts, error) {
+	known := func(_ context.Context, folder string, _ []string) (map[string]Facts, error) {
 		asked = append(asked, folder)
 		return map[string]Facts{"ann": ann, "gone": {Collection: "ps5"}}, nil
 	}
@@ -93,7 +93,7 @@ func TestTreeHasWhatTheCatalogKnows(t *testing.T) {
 		t.Errorf("the catalog was asked for %q, %v", asked, err)
 	}
 	broken := errors.New("disk I/O error")
-	if _, err := f.Tree(t.Context(), "", func(context.Context, string) (map[string]Facts, error) { return nil, broken }); !errors.Is(err, broken) {
+	if _, err := f.Tree(t.Context(), "", func(context.Context, string, []string) (map[string]Facts, error) { return nil, broken }); !errors.Is(err, broken) {
 		t.Errorf("Tree = %v, want the error of the catalog", err)
 	}
 }
@@ -224,5 +224,47 @@ func TestErrorsOfFolders(t *testing.T) {
 		if f == nil || f.Code != tt.code || !strings.Contains(f.Message, tt.message) || !errors.Is(f.Cause, tt.err) {
 			t.Errorf("explain(%v) = %+v", tt.err, f)
 		}
+	}
+}
+
+func TestFind(t *testing.T) {
+	root := tree(t, "storage/home/ann/a.txt", "secret/")
+	storage := filepath.Join(root, "storage")
+	must(t, os.Symlink(filepath.Join(storage, "home"), filepath.Join(storage, "link")))
+	f := New(Config{Root: storage})
+	for folder, want := range map[string]string{"/home": "home", "/home/ann/": "home/ann", "//home/./ann": "home/ann"} {
+		if got, err := f.Find(t.Context(), storage+folder); err != nil || got != want {
+			t.Errorf("Find(%q) = %q, %v, want %q", folder, got, err, want)
+		}
+	}
+	for folder, want := range map[string]fault.Code{
+		"": fault.BadRequest, storage: fault.BadRequest, storage + "/": fault.BadRequest, storage + "/../secret": fault.BadRequest, "home": fault.BadRequest,
+		storage + "/none": fault.NotFound, storage + "/home/ann/a.txt": fault.NotFound, storage + "/link": fault.NotFound, storage + "/link/ann": fault.NotFound,
+	} {
+		if _, err := f.Find(t.Context(), folder); codeOf(err) != want {
+			t.Errorf("Find(%q) = %v, want %s", folder, err, want)
+		}
+	}
+	if got, err := f.Relative(storage + "/none/at/all/"); err != nil || got != "none/at/all" {
+		t.Errorf("Relative = %q, %v", got, err)
+	}
+}
+
+func codeOf(err error) fault.Code {
+	if f, ok := errors.AsType[*fault.Error](err); ok {
+		return f.Code
+	}
+	return ""
+}
+
+func TestKindsOfFolders(t *testing.T) {
+	n := newNAS(table{
+		{id: 1, root: "/", path: "/", filesystem: "ext4"},
+		{id: 2, parent: 1, root: "/", path: "/storage/games", filesystem: "nfs4"},
+		{id: 3, parent: 2, root: "/", path: "/storage/games/cloud", filesystem: "fuse.rclone"},
+	})
+	got, err := n.Kinds(t.Context(), []string{"home", "games", "games/retro", "games/cloud/x", "games2"})
+	if want := []Kind{Local, Network, Network, Cloud, Local}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("Kinds = %v, %v, want %v", got, err, want)
 	}
 }

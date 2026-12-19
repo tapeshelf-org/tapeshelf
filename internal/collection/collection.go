@@ -1,0 +1,405 @@
+// Package collection has the rules for collections: what the user can set for
+// each kind, which folders belong to which collection, and what is no longer
+// possible once a tape has something.
+//
+// It has no tables. It decides in the same transaction in which the package
+// catalog stores the change, so every rule holds also for two requests at the
+// same time.
+//
+// Nothing here changes a file of the user. The package only looks whether a
+// folder exists.
+package collection
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// maxName is the size of a name in bytes. A cartridge has 160 bytes for the name
+// of a volume, such as "Retro Games Vol. 1".
+const maxName = 120
+
+// Collection is a set of folders that tapeshelf archives in one way.
+type Collection struct {
+	ID        string // the slug. It never changes
+	Name      string
+	LabelName string // the name on tapes, before "Vol. 1"
+	Kind      Kind
+	State     State
+	Copies    int
+	Settings  Settings
+	Folders   []Folder
+	Version   int64
+	CreatedAt time.Time
+	// Statistics are from the last scan and what was written since then.
+	Statistics catalog.Statistics
+}
+
+// State says whether tapeshelf archives a collection.
+type State string
+
+const (
+	Active State = "active"
+	// Later means that the first archive of the collection waits until the others
+	// are done.
+	Later State = "later"
+	// Stopped means that nothing more is written. What is on tape stays.
+	Stopped State = "stopped"
+)
+
+// Changes are what a request sets. A nil field stays as it is, or has its default
+// in a new collection.
+type Changes struct {
+	Name       *string
+	LabelName  *string
+	Kind       *Kind
+	State      *State
+	Copies     *int
+	CopyPlaces *[]string
+	Archive    *ArchiveChanges
+	Snapshot   *SnapshotChanges
+	Photos     *PhotoChanges
+}
+
+// Collections are the collections in a store. It is safe for concurrent use.
+type Collections struct {
+	store   *store.Store
+	bus     *events.Bus
+	folders *storage.Folders
+}
+
+// New returns the collections of st. folders is where theirs are.
+func New(st *store.Store, bus *events.Bus, folders *storage.Folders) *Collections {
+	return &Collections{store: st, bus: bus, folders: folders}
+}
+
+// List returns all collections, the oldest first.
+func (c *Collections) List(ctx context.Context) ([]Collection, error) {
+	var all []Collection
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		s, err := c.load(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, row := range s.rows {
+			one, err := s.view(row)
+			if err != nil {
+				return err
+			}
+			all = append(all, *one)
+		}
+		return nil
+	})
+	for i := range all {
+		err = errors.Join(err, c.withKinds(ctx, all[i].Folders))
+	}
+	return all, err
+}
+
+// Get returns the collection with a slug.
+func (c *Collections) Get(ctx context.Context, id string) (result *Collection, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		s, row, err := c.one(ctx, q, id)
+		if err == nil {
+			result, err = s.view(row)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, c.withKinds(ctx, result.Folders)
+}
+
+// Create adds a collection with its folders. Name and Kind are required.
+func (c *Collections) Create(ctx context.Context, set Changes, folders []NewFolder) (result *Collection, err error) {
+	switch {
+	case set.Name == nil:
+		return nil, fault.Invalid("name", "is required.")
+	case set.Kind == nil:
+		return nil, fault.Invalid("kind", "is required.")
+	}
+	row := catalog.Collection{State: string(Active), Copies: 1, Version: 1, CreatedAt: time.Now()}
+	if err := apply(&row, set); err != nil {
+		return nil, err
+	}
+	paths, err := c.find(ctx, folders)
+	if err != nil {
+		return nil, err
+	}
+	var others []string
+	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
+		s, err := c.load(ctx, q)
+		if err != nil {
+			return err
+		}
+		row.Slug = slug(row.Name, func(slug string) bool {
+			return slices.ContainsFunc(s.rows, func(other catalog.Collection) bool { return other.Slug == slug })
+		})
+		if row.ID, err = s.tx.Add(row); err != nil {
+			return err
+		}
+		s.rows = append(s.rows, row)
+		for i, folder := range folders {
+			if _, err := s.add(row, paths[i], folder.IncludeSubfolders); err != nil {
+				return err
+			}
+		}
+		others = s.changed
+		result, err = s.view(row)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.publish(append(others, row.Slug)...)
+	return result, c.withKinds(ctx, result.Folders)
+}
+
+// Update changes a collection. version is the one that the changes are based on.
+// Changes that change nothing do not make a new version.
+func (c *Collections) Update(ctx context.Context, id string, version int64, set Changes) (*Collection, error) {
+	return c.change(ctx, id, func(row *catalog.Collection) error {
+		if err := fault.CheckVersion(row.Version, version); err != nil {
+			return err
+		}
+		return apply(row, set)
+	})
+}
+
+// Stop ends the archiving of a collection. Its tapes and everything in the
+// catalog stay, and so do jobs: one that writes a tape comes to its end, because
+// half a tape is of no use. Update with the state Active undoes it.
+func (c *Collections) Stop(ctx context.Context, id string) error {
+	_, err := c.change(ctx, id, func(row *catalog.Collection) error {
+		row.State = string(Stopped)
+		return nil
+	})
+	return err
+}
+
+func (c *Collections) change(ctx context.Context, id string, change func(*catalog.Collection) error) (result *Collection, err error) {
+	changed := false
+	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
+		s, before, err := c.one(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		after := before
+		if err := change(&after); err != nil {
+			return err
+		}
+		if after.Kind != before.Kind {
+			if err := s.mayChangeKind(before); err != nil {
+				return err
+			}
+		}
+		if changed = after != before; changed {
+			after.Version++
+			if err := s.tx.Set(after); err != nil {
+				return err
+			}
+		}
+		result, err = s.view(after)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if changed {
+		c.publish(id)
+	}
+	return result, c.withKinds(ctx, result.Folders)
+}
+
+// mayChangeKind refuses another kind as soon as something is on tape, because
+// each kind writes its tapes in another way.
+func (s *state) mayChangeKind(row catalog.Collection) error {
+	onTape, err := s.tx.OnTape(row.ID)
+	if err != nil {
+		return err
+	}
+	if onTape {
+		return fault.New(fault.KindImmutable, "The kind of %s cannot change any more, because a tape has files of it.", row.Name)
+	}
+	return s.withoutJobs(row, false, "change its kind")
+}
+
+// Delete removes a collection of which nothing is on tape. Its folders belong to
+// nobody then.
+func (c *Collections) Delete(ctx context.Context, id string) error {
+	err := c.store.WriteTx(ctx, func(q *gen.Queries) error {
+		s, row, err := c.one(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		onTape, err := s.tx.OnTape(row.ID)
+		if err != nil {
+			return err
+		}
+		if onTape {
+			return fault.New(fault.Conflict, "%s cannot be deleted, because a tape has files of it. Stop it instead.", row.Name)
+		}
+		if err := s.withoutJobs(row, false, "delete it"); err != nil {
+			return err
+		}
+		return s.tx.Delete(row.ID)
+	})
+	if err == nil {
+		c.publish(id)
+	}
+	return err
+}
+
+// publish says that collections have changed.
+func (c *Collections) publish(slugs ...string) {
+	for _, slug := range slugs {
+		c.bus.Publish(events.CollectionUpdated{Collection: slug})
+	}
+}
+
+// state is everything that the rules depend on, as it is in one transaction.
+type state struct {
+	ctx      context.Context
+	q        *gen.Queries
+	tx       catalog.Tx
+	storage  string // the storage folder
+	rows     []catalog.Collection
+	sources  []catalog.Source
+	excluded []string
+	changed  []string // slugs of other collections that lost files
+}
+
+func (c *Collections) load(ctx context.Context, q *gen.Queries) (*state, error) {
+	s := &state{ctx: ctx, q: q, tx: catalog.In(ctx, q), storage: c.folders.Root}
+	var errs [3]error
+	s.rows, errs[0] = s.tx.Collections()
+	s.sources, errs[1] = s.tx.Sources()
+	s.excluded, errs[2] = s.tx.Exclusions()
+	return s, errors.Join(errs[:]...)
+}
+
+func (c *Collections) one(ctx context.Context, q *gen.Queries, id string) (*state, catalog.Collection, error) {
+	s, err := c.load(ctx, q)
+	if err != nil {
+		return nil, catalog.Collection{}, err
+	}
+	for _, row := range s.rows {
+		if row.Slug == id {
+			return s, row, nil
+		}
+	}
+	return nil, catalog.Collection{}, fault.New(fault.NotFound, "There is no collection %s.", id)
+}
+
+// withoutJobs refuses what cannot be done while a job of the collection has not
+// ended. With onlyStarted, a job that waits for its first run does not matter.
+func (s *state) withoutJobs(row catalog.Collection, onlyStarted bool, purpose string) error {
+	jobs, err := job.OfCollection(s.ctx, s.q, row.Slug)
+	if err != nil {
+		return err
+	}
+	for _, j := range jobs {
+		if j.Started || !onlyStarted {
+			refused := fault.New(fault.Conflict, "Job #%d for %s has not ended. Wait for it or cancel it, then %s.", j.ID, row.Name, purpose)
+			refused.Details = map[string]any{"job": j.ID}
+			return refused
+		}
+	}
+	return nil
+}
+
+func (s *state) view(row catalog.Collection) (*Collection, error) {
+	settings, err := decode(Kind(row.Kind), row.Settings)
+	if err != nil {
+		return nil, err
+	}
+	result := &Collection{
+		ID: row.Slug, Name: row.Name, LabelName: row.LabelName, Kind: Kind(row.Kind), State: State(row.State), Copies: row.Copies,
+		Settings: settings, Version: row.Version, CreatedAt: row.CreatedAt, Statistics: row.Statistics,
+	}
+	for _, source := range s.sources {
+		if source.Collection != row.ID {
+			continue
+		}
+		folder, err := s.folder(source)
+		if err != nil {
+			return nil, err
+		}
+		result.Folders = append(result.Folders, folder)
+	}
+	return result, nil
+}
+
+// apply puts changes into a row and checks them.
+func apply(row *catalog.Collection, set Changes) error {
+	if set.Name != nil {
+		name, err := checkName("name", *set.Name)
+		if err != nil {
+			return err
+		}
+		row.Name = name
+	}
+	if set.LabelName != nil {
+		name, err := checkName("label_name", *set.LabelName)
+		if err != nil {
+			return err
+		}
+		row.LabelName = name
+	}
+	if row.LabelName == "" {
+		row.LabelName = row.Name
+	}
+	if set.State != nil {
+		if !slices.Contains([]State{Active, Later, Stopped}, *set.State) {
+			return fault.Invalid("state", "must be active, later or stopped.")
+		}
+		row.State = string(*set.State)
+	}
+	if set.Copies != nil {
+		if *set.Copies < 1 || *set.Copies > 3 {
+			return fault.Invalid("copies", "must be 1, 2 or 3.")
+		}
+		row.Copies = *set.Copies
+	}
+	if set.CopyPlaces != nil && len(*set.CopyPlaces) > 0 {
+		return fault.Invalid("copy_places", "must be empty, because there are no places yet.")
+	}
+	if set.Kind != nil {
+		if !slices.Contains(kinds, *set.Kind) {
+			return fault.Invalid("kind", "must be archive, snapshot or photos.")
+		}
+		row.Kind = string(*set.Kind)
+	}
+	settings, err := decode(Kind(row.Kind), row.Settings)
+	if err != nil {
+		return err
+	}
+	if err := settings.apply(Kind(row.Kind), set); err != nil {
+		return err
+	}
+	row.Settings = settings.encode()
+	return nil
+}
+
+func checkName(field, name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > maxName || !utf8.ValidString(name) ||
+		strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return "", fault.Invalid(field, "must be one line with 1 to 120 bytes. A letter such as ę has 2.")
+	}
+	return name, nil
+}

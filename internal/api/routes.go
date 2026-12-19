@@ -8,7 +8,18 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/storage/mounts", scope: access.Read, do: a.listMounts},
 		{on: "POST /api/v1/storage/mounts/check", scope: access.Admin, do: a.checkMounts},
 		{on: "GET /api/v1/storage/tree", scope: access.Read, do: a.storageTree},
+		{on: "GET /api/v1/storage/exclusions", scope: access.Read, do: a.getExclusions},
+		{on: "PUT /api/v1/storage/exclusions", scope: access.Manage, do: a.setExclusions},
 		{on: "POST /api/v1/drives/{id}/test", scope: access.Admin, do: a.testDrive},
+
+		{on: "GET /api/v1/collections", scope: access.Read, do: a.listCollections},
+		{on: "POST /api/v1/collections", scope: access.Manage, do: a.createCollection},
+		{on: "GET /api/v1/collections/{id}", scope: access.Read, do: a.getCollection},
+		{on: "PATCH /api/v1/collections/{id}", scope: access.Manage, do: a.updateCollection},
+		{on: "DELETE /api/v1/collections/{id}", scope: access.Manage, do: a.deleteCollection},
+		{on: "POST /api/v1/collections/{id}/folders", scope: access.Manage, do: a.addFolder},
+		{on: "DELETE /api/v1/collections/{id}/folders/{fid}", scope: access.Manage, do: a.removeFolder},
+		{on: "POST /api/v1/collections/{id}/stop", scope: access.Manage, do: a.stopCollection},
 
 		{on: "GET /api/v1/jobs", scope: access.Read, do: a.listJobs},
 		{on: "GET /api/v1/jobs/{id}", scope: access.Read, do: a.getJob},

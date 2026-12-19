@@ -47,51 +47,16 @@ type SHA256 [32]byte
 
 func (h SHA256) String() string { return hex.EncodeToString(h[:]) }
 
-// Collection is what AddCollection stores. The package collection has the rules.
-type Collection struct {
-	Slug      string // its id in URLs
-	Name      string
-	Kind      string // archive, snapshot or photos
-	LabelName string
-	CreatedAt time.Time
-}
-
-// AddCollection stores a collection with an empty tree and returns the number by
-// which the catalog knows it.
-func (c *Catalog) AddCollection(ctx context.Context, col Collection) (id int64, err error) {
-	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
-		id, err = q.AddCollection(ctx, gen.AddCollectionParams{
-			Slug: col.Slug, Name: col.Name, Kind: col.Kind, LabelName: col.LabelName, CreatedAt: col.CreatedAt.Unix(),
-		})
-		if err != nil {
-			return err
-		}
-		return q.AddRootDir(ctx, id)
-	})
-	return id, err
-}
-
 // Source is a folder of the storage directory that belongs to a collection.
 type Source struct {
 	ID                int64
+	Collection        int64
 	Path              string
 	IncludeSubfolders bool
 	// ScannedAt is when the last complete scan of the folder started. Every file
 	// in it that is present was seen at that time or later. It is nil before the
 	// first one.
 	ScannedAt *time.Time
-}
-
-// AddSource adds a folder to a collection.
-func (c *Catalog) AddSource(ctx context.Context, collection int64, path string, includeSubfolders bool) (id int64, err error) {
-	if err := checkPath(path); err != nil {
-		return 0, err
-	}
-	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
-		id, err = q.AddFolder(ctx, gen.AddFolderParams{CollectionID: collection, Path: path, IncludeSubfolders: number(includeSubfolders)})
-		return err
-	})
-	return id, err
 }
 
 // Sources returns the folders of a collection.
@@ -102,9 +67,15 @@ func (c *Catalog) Sources(ctx context.Context, collection int64) ([]Source, erro
 	}
 	sources := make([]Source, len(rows))
 	for i, r := range rows {
-		sources[i] = Source{ID: r.ID, Path: r.Path, IncludeSubfolders: r.IncludeSubfolders != 0, ScannedAt: unixOrNil(r.ScannedAt)}
+		sources[i] = toSource(r)
 	}
 	return sources, nil
+}
+
+func toSource(r gen.ListFoldersRow) Source {
+	return Source{
+		ID: r.ID, Collection: r.CollectionID, Path: r.Path, IncludeSubfolders: r.IncludeSubfolders != 0, ScannedAt: unixOrNil(r.ScannedAt),
+	}
 }
 
 // Totals count the files below a folder or of an item. They are stored, and
@@ -117,7 +88,7 @@ type Totals struct {
 	// the same.
 	WaitingFiles int64
 	WaitingBytes int64
-	Gone         int64 // deleted or moved away, and not in Files
+	Gone         int64 // deleted, moved away or Left, and not in Files
 }
 
 // Statistics are the numbers of a collection.

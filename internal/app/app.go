@@ -11,6 +11,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
@@ -23,14 +24,15 @@ import (
 // App is the application without any interface to it. It is safe for concurrent
 // use.
 type App struct {
-	versions Versions
-	keys     *idempotency.Keys
-	drives   *drives.Registry
-	jobs     *job.Engine
-	tokens   *token.Tokens
-	storage  *storageUse // nil without UseStorage
-	notifier *notify.Notifier
-	settings *settings.Service
+	versions    Versions
+	keys        *idempotency.Keys
+	drives      *drives.Registry
+	jobs        *job.Engine
+	tokens      *token.Tokens
+	storage     *storageUse // nil without UseStorage
+	notifier    *notify.Notifier
+	collections *collection.Collections
+	settings    *settings.Service
 }
 
 // New returns the application on top of st. The caller starts and stops the

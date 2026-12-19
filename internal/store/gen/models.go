@@ -16,6 +16,7 @@ type Collection struct {
 	CreatedAt   int64
 	Items       int64
 	OnTapeBytes int64
+	Settings    string
 }
 
 type Content struct {
@@ -59,6 +60,10 @@ type Drive struct {
 	Loads        int64
 	TapeAlerts   string
 	AddedAt      int64
+}
+
+type Exclusion struct {
+	Path string
 }
 
 type File struct {

@@ -15,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 )
 
@@ -22,6 +23,7 @@ import (
 // job do.
 type library struct {
 	*catalog.Catalog
+	store      *store.Store
 	t          testing.TB
 	collection int64
 	scan       int64
@@ -30,7 +32,8 @@ type library struct {
 
 func newLibrary(t testing.TB) *library {
 	t.Helper()
-	l := &library{Catalog: catalog.New(storetest.New(t)), t: t}
+	st := storetest.New(t)
+	l := &library{Catalog: catalog.New(st), store: st, t: t}
 	l.collection = l.addCollection("retro-games")
 	l.nextScan()
 	return l
@@ -823,11 +826,18 @@ func TestWhatDoesNotExist(t *testing.T) {
 func TestTotalsNeverDrift(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t)
+	l.randomSteps(60)
+}
+
+// randomSteps does what scans, jobs and people do, in any order, and checks the
+// totals after each step. It returns the entries that are on the tapes.
+func (l *library) randomSteps(steps int) []int64 {
+	t := l.t
 	r := rand.New(rand.NewPCG(3, 4))
 	ctx := t.Context()
 	var written []int64
 	var files []catalog.File
-	for step := range 60 {
+	for step := range steps {
 		text := strings.Repeat("x", r.IntN(9)) // few contents, so that files share them
 		path := fmt.Sprintf("%c/%c/%d", 'a'+r.IntN(3), 'a'+r.IntN(3), r.IntN(4))
 		f := found(path, text, r.IntN(3))
@@ -837,7 +847,7 @@ func TestTotalsNeverDrift(t *testing.T) {
 		if r.IntN(2) == 0 {
 			f.Item = []string{path, path[:3], path[:1]}[r.IntN(3)]
 		}
-		switch action := r.IntN(10); {
+		switch action := r.IntN(11); {
 		case action < 4 || len(files) == 0:
 			l.record(f)
 		case action == 4:
@@ -881,6 +891,8 @@ func TestTotalsNeverDrift(t *testing.T) {
 			at := r.IntN(len(written))
 			l.must(l.Forget(ctx, written[at:at+1]))
 			written = slices.Delete(written, at, at+1)
+		case action == 9:
+			l.leave([]string{path[:1], path[:3]}[r.IntN(2)])
 		default:
 			l.must(l.SetReadable(ctx, int64(1+r.IntN(4)), r.IntN(2) == 0))
 		}
@@ -889,6 +901,7 @@ func TestTotalsNeverDrift(t *testing.T) {
 			t.Fatalf("after step %d", step)
 		}
 	}
+	return written
 }
 
 // checkTotals compares the stored totals with the files, and returns all files.

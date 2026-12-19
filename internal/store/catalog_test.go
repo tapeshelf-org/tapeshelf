@@ -18,7 +18,7 @@ func smallCatalog(t *testing.T) *Store {
 	s := mustOpen(t, t.TempDir(), nil)
 	err := s.WriteTx(t.Context(), func(q *gen.Queries) error {
 		ctx := t.Context()
-		_, err1 := q.AddCollection(ctx, gen.AddCollectionParams{Slug: "a", Name: "A", Kind: "archive", LabelName: "A"})
+		_, err1 := q.AddCollection(ctx, gen.AddCollectionParams{State: "active", Copies: 1, Settings: "{}", Slug: "a", Name: "A", Kind: "archive", LabelName: "A"})
 		err2 := q.AddRootDir(ctx, 1)
 		_, err3 := q.AddDir(ctx, gen.AddDirParams{ParentID: new(int64(1)), CollectionID: 1, Name: "d"})
 		_, err4 := q.AddItem(ctx, gen.AddItemParams{CollectionID: 1, DirID: 2})

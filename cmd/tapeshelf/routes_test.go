@@ -43,6 +43,8 @@ const simulated = "a person does this with a real drive, so it exists only with 
 
 const demoOnly = "it belongs to the demo of the component catalogue"
 
+const noCollections = "the Collections screen is not built yet"
+
 var accepted = exceptions{
 	onlyHTML: map[string]string{
 		"POST /dev/drive/tapes":      simulated,
@@ -57,9 +59,16 @@ var accepted = exceptions{
 		"PUT /dev/ui/queue":        demoOnly,
 	},
 	onlyAPI: map[string]string{
-		"PATCH /api/v1/settings":                   "the Settings screens are not built yet",
-		"POST /api/v1/storage/mounts/check":        "the storage step of the setup is not built yet",
-		"POST /api/v1/settings/notifications/test": "the Settings › Notifications screen is not built yet",
+		"PATCH /api/v1/settings":                        "the Settings screens are not built yet",
+		"PUT /api/v1/storage/exclusions":                noCollections,
+		"POST /api/v1/collections":                      noCollections,
+		"PATCH /api/v1/collections/{id}":                noCollections,
+		"DELETE /api/v1/collections/{id}":               noCollections,
+		"POST /api/v1/collections/{id}/folders":         noCollections,
+		"DELETE /api/v1/collections/{id}/folders/{fid}": noCollections,
+		"POST /api/v1/collections/{id}/stop":            noCollections,
+		"POST /api/v1/storage/mounts/check":             "the storage step of the setup is not built yet",
+		"POST /api/v1/settings/notifications/test":      "the Settings › Notifications screen is not built yet",
 
 		"POST /api/v1/tokens":        "the Settings › Access screen is not built yet",
 		"DELETE /api/v1/tokens/{id}": "the Settings › Access screen is not built yet",

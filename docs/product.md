@@ -29,6 +29,34 @@ A collection is a set of folders under `/storage` that share their own tapes and
 | Snapshot | Each tape starts with one full copy; later snapshots add only what changed (deletions recorded). The whole chain lives on one tape; when the next snapshot won't fit, a new chain starts on a new tape. | Work in progress you may want to roll back |
 | Photos | An Archive plus a small preview of every image and video, kept in tapeshelf and on each tape. | Photos and home videos you look for by eye |
 
+### Folders
+
+- A folder belongs to one collection at most. Inside it there can be a folder of another collection: **the nearest folder above a file decides**. So `/storage/projects` can be a snapshot while `/storage/projects/old-2015` is in an archive.
+- A folder without its subfolders stands only for the files directly in it. For everything below, the next folder above decides.
+- A collection cannot have a folder that another one of its folders contains already.
+- Folders can be left out on purpose. An exclusion follows the same rule: it can be inside a folder of a collection, and a folder of a collection inside an exclusion. A folder cannot be both.
+- When a folder leaves a collection, or goes to another one, nothing of it waits for a tape in the old collection any more. What is on tape stays in its catalog. The new collection writes the files to its own tapes, also those that a tape of the old one has.
+- This is not possible while a job of a collection that would lose files is running.
+- Nothing of this changes a file on the NAS.
+
+### Settings and their defaults
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| Copies | 1 to 3 | 1. The user interface suggests 2 for what cannot be replaced |
+| Item depth | 1 to 3 | 1 |
+| Files that go into packs | off, or below a size up to 16 MB | below 1 MB |
+| Size of a pack | 256 MB to 4 GB | 1 GB |
+| Start a new volume | any amount, or from a size on | at 50 GB |
+| Keep a volume open | above any free space | above 50 GB |
+| Fill gaps | on, off | on |
+| Snapshot | every 1, 3 or 6 months; only changes or everything | every 3 months, only changes |
+| Previews | 96, 160, 256 or 400 px; keep all, 10, 5 or 1 years, or none on the NAS | 256 px, all |
+| GPS position of photos | saved or not | not saved |
+
+- "Stop archiving" writes nothing new. A job that is writing comes to its end. It can be undone.
+- A collection can be deleted only when nothing of it is on a tape, not even a lost one.
+
 ### Items
 
 - An item is the unit that is never split across tapes: a file or folder at a configurable depth (1–3 levels), or any folder containing a `.tapeshelf-item` file.

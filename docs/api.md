@@ -108,7 +108,7 @@ How to use the stream:
 - `stale` can also come later, if tapeshelf could not load a resource.
 - `heartbeat` comes every 25 seconds. If you get nothing for 60 seconds, connect again. It is an event and not a comment, because most clients hide comments from the script.
 - Several events about the same resource that wait for you are sent as one, with the `id` of the last one. If one of them was `job.updated`, so is this one. So you see every last state, but not every state in between.
-- An event about something that was removed in the meantime is not sent. A job that was removed is missing in `queue.changed`. A drive that is switched off stays, with the state `gone`.
+- An event about something that was removed in the meantime is not sent. A job that was removed is missing in `queue.changed`, and a collection that was deleted in `GET /collections`. A drive that is switched off stays, with the state `gone`.
 - The stream ends when the server stops, when its token is revoked, at the latest with the next heartbeat, and when the client takes nothing for too long.
 - All events need only `read`, as the `GET` of their resources does. The events of resources that are not in the API yet are not sent yet.
 
@@ -124,7 +124,7 @@ type Collection struct {
     Kind       string     // "archive" | "snapshot" | "photos"
     State      string     // "active" | "later" | "stopped"
     Version    int
-    Folders    []Folder   // {id, path, size_bytes, mount_kind}
+    Folders    []Folder   // {id, path, include_subfolders, size_bytes, mount_kind}
     Copies     int        // 1..3
     CopyPlaces []string   // place IDs for copy 2, 3
     LabelName  string
@@ -180,7 +180,7 @@ type Item struct { ID int; Collection, Path string; SizeBytes int64; Files int; 
 type File struct {
     ID int; Collection string; ItemID int; Path string
     SizeBytes int64; ModifiedAt time.Time; SHA256 string
-    NASStatus  string // "present" | "deleted" | "moved"
+    NASStatus  string // "present" | "deleted" | "moved" | "left": its folder was taken out of the collection
     TapeStatus string // "on_tape" | "queued" | "waiting" | "only_copy" | "lost"
     Versions []FileVersion
     Meta *FileMeta // owner, mode, mime, xattrs, taken_at, camera, duration_seconds, gps
@@ -276,7 +276,7 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | GET `/scan`, POST `/scan` | scan status; start a scan | → `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
 | GET `/setup/suggestions` | suggested collections | → `[]Suggestion` | R | SetupSources |
 | POST, DELETE `/setup/suggestions/{id}/accept` | accept, or undo | → `Collection` | A | SetupSources · Add, Undo |
-| PUT `/storage/exclusions` | folders left out on purpose | `{paths}` | M | SetupSources, Collections · Leave out |
+| GET, PUT `/storage/exclusions` | folders left out on purpose; PUT replaces the whole list | `{paths}` → `{paths}` | R / M | SetupSources, Collections · Leave out |
 | GET `/plan` | first-archive plan | → `Plan` | R | SetupPlan, FirstDay |
 | PUT `/plan` | order and "Later" | `{order: [ids], later: [ids]}` → `Plan` | M | SetupPlan · drag, ↑ ↓, Later; FirstDay · Change the order |
 | POST `/plan/reset` | back to the suggested order | → `Plan` | M | SetupPlan · Reset to our order |
@@ -300,17 +300,28 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
 | GET `/collections` | list | → `[]Collection` | R | Collections, Home |
-| POST `/collections` | create | `Collection` without ID | M | NewCollection · Create; SetupSources · + New collection |
+| POST `/collections` | create | `Collection` without ID → `Collection` | M | NewCollection · Create; SetupSources · + New collection |
 | GET `/collections/{id}` | one, with volumes | → `Collection` | R | CollectionEdit, Snapshots |
-| PATCH `/collections/{id}` | settings, copies, places, label name | partial + `version` | M | CollectionEdit · Save; TapeLost, Tapes · Keep 2 copies |
+| PATCH `/collections/{id}` | name, label name, kind, state, settings, copies, places | partial + `version` → `Collection` | M | CollectionEdit · Save; TapeLost, Tapes · Keep 2 copies |
 | POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | settings → `PlanPreview` | R | CollectionEdit, SetupSources · Refresh |
-| POST `/collections/{id}/folders`, DELETE `/collections/{id}/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` | M | + Add folder, × |
+| POST `/collections/{id}/folders`, DELETE `/collections/{id}/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` → `Folder` | M | + Add folder, × |
 | POST `/collections/{id}/stop` | stop archiving; tapes remain | none | M | CollectionEdit · Stop archiving |
 | DELETE `/collections/{id}` | only when nothing is on tape | none | M | SetupSources · ⋯ |
 | POST `/collections/{id}/archive` | queue what is waiting | `{force: bool}` → Job | Q | Home, Collections · Start now anyway, Add to queue |
 | POST `/collections/{id}/snapshot` | snapshot now | → Job | Q | Home · Snapshot now; Snapshots · Take a snapshot now |
 | GET `/collections/{id}/volumes` | volumes and copies | → `[]Volume` | R | Collections, Home |
 | GET `/collections/{id}/snapshots` | snapshot chain | → `[]Snapshot` | R | Snapshots |
+
+What `docs/product.md`, "Collections", does not say:
+
+- **Create.** Only `name` and `kind` are required. `folders` has the entries of `POST /collections/{id}/folders`. `id`, `version` and `stats` cannot be sent.
+- **The id** is made from the first name: "Zdjęcia 2010–2021" becomes `zdjecia-2010-2021`. Letters of other scripts than Latin are left out, and without any usable letter it is `collection`. If the id is taken or is a word that the URLs need, such as `preview`, it gets a number: `games-2`.
+- **PATCH** changes the fields of a settings block one by one. A block of another kind is refused with `bad_request`. The answer has the same `version` if nothing has changed. Folders do not change the version, and `folders` is not a field of this request.
+- **Kind.** `409 kind_immutable` as soon as a tape has something of the collection, also if it was not read back yet, is lost or is gone from the NAS. `409 conflict` while a job of the collection has not ended. The new kind gets its defaults, and the settings that it does not have are lost.
+- **Stop** sets the state `stopped`. The jobs of the collection stay: one that writes comes to its end. `PATCH` with `"state": "active"` goes on.
+- **Delete** is refused with `409 conflict` when a tape has something, by the same rule as for the kind, and while a job of the collection has not ended.
+- **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in `docs/product.md`. `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files.
+- **`copy_places`** is always `[]` and cannot be anything else before there are places. `next_at` and `stats.volumes` are not there yet either: they are `null` and `0`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
 
 ### Items, files, search
 

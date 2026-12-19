@@ -87,6 +87,12 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 	case events.QueueChanged:
 		ids, err := a.app.JobOrder(ctx)
 		return each(ids, same[int64]), err
+	case events.CollectionUpdated:
+		c, err := a.app.Collection(ctx, e.Collection)
+		if err != nil {
+			return nil, err
+		}
+		return toCollection(*c), nil
 	case events.DriveUpdated:
 		d, err := a.app.Drive(e.Drive)
 		return toDrive(d), err

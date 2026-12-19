@@ -11,14 +11,17 @@ import (
 )
 
 const addCollection = `-- name: AddCollection :one
-INSERT INTO collections (slug, name, kind, label_name, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id
+INSERT INTO collections (slug, name, kind, state, label_name, copies, settings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
 `
 
 type AddCollectionParams struct {
 	Slug      string
 	Name      string
 	Kind      string
+	State     string
 	LabelName string
+	Copies    int64
+	Settings  string
 	CreatedAt int64
 }
 
@@ -27,7 +30,10 @@ func (q *Queries) AddCollection(ctx context.Context, arg AddCollectionParams) (i
 		arg.Slug,
 		arg.Name,
 		arg.Kind,
+		arg.State,
 		arg.LabelName,
+		arg.Copies,
+		arg.Settings,
 		arg.CreatedAt,
 	)
 	var id int64
@@ -67,6 +73,15 @@ func (q *Queries) AddDir(ctx context.Context, arg AddDirParams) (int64, error) {
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const addExclusion = `-- name: AddExclusion :exec
+INSERT INTO exclusions (path) VALUES (?)
+`
+
+func (q *Queries) AddExclusion(ctx context.Context, path string) error {
+	_, err := q.db.ExecContext(ctx, addExclusion, path)
+	return err
 }
 
 const addFile = `-- name: AddFile :one
@@ -257,6 +272,142 @@ func (q *Queries) ContentIsRecorded(ctx context.Context, content *int64) (int64,
 	return recorded, err
 }
 
+const deleteCollection = `-- name: DeleteCollection :exec
+DELETE FROM collections WHERE id = ?
+`
+
+// Its folders go with it. Everything else must be gone before.
+func (q *Queries) DeleteCollection(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteCollection, id)
+	return err
+}
+
+const deleteDirs = `-- name: DeleteDirs :exec
+DELETE FROM dirs WHERE id IN (/*SLICE:ids*/?)
+`
+
+func (q *Queries) DeleteDirs(ctx context.Context, ids []int64) error {
+	query := deleteDirs
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
+}
+
+const deleteExclusions = `-- name: DeleteExclusions :exec
+DELETE FROM exclusions
+`
+
+func (q *Queries) DeleteExclusions(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteExclusions)
+	return err
+}
+
+const deleteFilesWithoutTape = `-- name: DeleteFilesWithoutTape :many
+DELETE FROM files
+WHERE files.dir_id IN (/*SLICE:dirs*/?) AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = files.id)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = files.content_id)
+    AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = files.content_id)
+RETURNING content_id, item_id
+`
+
+type DeleteFilesWithoutTapeRow struct {
+	ContentID *int64
+	ItemID    *int64
+}
+
+// The files without a version that a tape has.
+func (q *Queries) DeleteFilesWithoutTape(ctx context.Context, dirs []int64) ([]DeleteFilesWithoutTapeRow, error) {
+	query := deleteFilesWithoutTape
+	var queryParams []interface{}
+	if len(dirs) > 0 {
+		for _, v := range dirs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(dirs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:dirs*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeleteFilesWithoutTapeRow
+	for rows.Next() {
+		var i DeleteFilesWithoutTapeRow
+		if err := rows.Scan(&i.ContentID, &i.ItemID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteFolder = `-- name: DeleteFolder :exec
+DELETE FROM folders WHERE id = ?
+`
+
+func (q *Queries) DeleteFolder(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteFolder, id)
+	return err
+}
+
+const deleteItemsIn = `-- name: DeleteItemsIn :exec
+DELETE FROM items WHERE dir_id IN (/*SLICE:dirs*/?)
+`
+
+func (q *Queries) DeleteItemsIn(ctx context.Context, dirs []int64) error {
+	query := deleteItemsIn
+	var queryParams []interface{}
+	if len(dirs) > 0 {
+		for _, v := range dirs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(dirs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:dirs*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
+}
+
+const deleteItemsWithoutFiles = `-- name: DeleteItemsWithoutFiles :exec
+DELETE FROM items WHERE items.id IN (/*SLICE:ids*/?)
+    AND items.files + items.gone_files
+        + coalesce((SELECT sum(h.files + h.gone_files) FROM total_changes h WHERE h.item_id = items.id), 0) = 0
+    AND NOT EXISTS (SELECT 1 FROM packs p WHERE p.item_id = items.id)
+`
+
+// The totals of an item do not have the changes of this transaction yet.
+func (q *Queries) DeleteItemsWithoutFiles(ctx context.Context, ids []int64) error {
+	query := deleteItemsWithoutFiles
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
+}
+
 const deletePackWithoutTape = `-- name: DeletePackWithoutTape :exec
 DELETE FROM packs WHERE packs.id = ? AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.pack_id = packs.id)
 `
@@ -289,8 +440,8 @@ func (q *Queries) DeleteTapeFile(ctx context.Context, id int64) error {
 	return err
 }
 
-const deleteUnusedContent = `-- name: DeleteUnusedContent :exec
-DELETE FROM contents WHERE contents.id = ?
+const deleteUnusedContents = `-- name: DeleteUnusedContents :exec
+DELETE FROM contents WHERE contents.id IN (/*SLICE:ids*/?)
     AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = contents.id)
     AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.content_id = contents.id)
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = contents.id)
@@ -298,9 +449,32 @@ DELETE FROM contents WHERE contents.id = ?
 `
 
 // A content that no tape has and no file refers to any more is only a hash.
-func (q *Queries) DeleteUnusedContent(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteUnusedContent, id)
+func (q *Queries) DeleteUnusedContents(ctx context.Context, ids []int64) error {
+	query := deleteUnusedContents
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
 	return err
+}
+
+const dirIsOnTape = `-- name: DirIsOnTape :one
+SELECT EXISTS (SELECT 1 FROM dir_tapes WHERE dir_id = ?)
+`
+
+// Whether a tape has anything of the directory, also what was not read back yet,
+// is lost or is gone from the NAS.
+func (q *Queries) DirIsOnTape(ctx context.Context, dirID int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, dirIsOnTape, dirID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const findContent = `-- name: FindContent :one
@@ -416,6 +590,29 @@ type FinishScanParams struct {
 
 func (q *Queries) FinishScan(ctx context.Context, arg FinishScanParams) error {
 	_, err := q.db.ExecContext(ctx, finishScan, arg.FinishedAt, arg.ID)
+	return err
+}
+
+const forgetMovesWithoutTape = `-- name: ForgetMovesWithoutTape :exec
+UPDATE files SET nas = 1, moved_to = NULL WHERE files.moved_to IN (
+    SELECT f.id FROM files f WHERE f.dir_id IN (/*SLICE:dirs*/?)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
+    AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id))
+`
+
+// Files that were moved to one that DeleteFilesWithoutTape is going to delete.
+func (q *Queries) ForgetMovesWithoutTape(ctx context.Context, dirs []int64) error {
+	query := forgetMovesWithoutTape
+	var queryParams []interface{}
+	if len(dirs) > 0 {
+		for _, v := range dirs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(dirs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:dirs*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
 	return err
 }
 
@@ -584,6 +781,162 @@ func (q *Queries) GetTapeFile(ctx context.Context, id int64) (TapeFile, error) {
 	return i, err
 }
 
+const listAllFolders = `-- name: ListAllFolders :many
+SELECT folders.id, folders.collection_id, folders.path, folders.include_subfolders, folders.scan_id, s.started_at AS scanned_at
+FROM folders LEFT JOIN scans s ON s.id = folders.scan_id
+ORDER BY folders.id
+`
+
+type ListAllFoldersRow struct {
+	ID                int64
+	CollectionID      int64
+	Path              string
+	IncludeSubfolders int64
+	ScanID            *int64
+	ScannedAt         *int64
+}
+
+func (q *Queries) ListAllFolders(ctx context.Context) ([]ListAllFoldersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAllFolders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAllFoldersRow
+	for rows.Next() {
+		var i ListAllFoldersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CollectionID,
+			&i.Path,
+			&i.IncludeSubfolders,
+			&i.ScanID,
+			&i.ScannedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChangedSinceWritten = `-- name: ListChangedSinceWritten :many
+SELECT id, dir_id, name, item_id, nas, n, size, mtime, content_id, moved_to, scan_id FROM files f
+WHERE f.dir_id IN (/*SLICE:dirs*/?) AND EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
+    AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id)
+`
+
+// The files whose current content no tape has, not even one that is lost, but that
+// have versions before it.
+func (q *Queries) ListChangedSinceWritten(ctx context.Context, dirs []int64) ([]File, error) {
+	query := listChangedSinceWritten
+	var queryParams []interface{}
+	if len(dirs) > 0 {
+		for _, v := range dirs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(dirs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:dirs*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []File
+	for rows.Next() {
+		var i File
+		if err := rows.Scan(
+			&i.ID,
+			&i.DirID,
+			&i.Name,
+			&i.ItemID,
+			&i.Nas,
+			&i.N,
+			&i.Size,
+			&i.Mtime,
+			&i.ContentID,
+			&i.MovedTo,
+			&i.ScanID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCollections = `-- name: ListCollections :many
+SELECT collections.id, collections.slug, collections.name, collections.kind, collections.state, collections.label_name, collections.copies, collections.version, collections.created_at, collections.items, collections.on_tape_bytes, collections.settings, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files
+FROM collections CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
+ORDER BY collections.id
+`
+
+type ListCollectionsRow struct {
+	Collection   Collection
+	Files        int64
+	Bytes        int64
+	WaitingFiles int64
+	WaitingBytes int64
+	GoneFiles    int64
+}
+
+// The totals are those of the root. CROSS JOIN keeps SQLite from sorting.
+func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCollections)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCollectionsRow
+	for rows.Next() {
+		var i ListCollectionsRow
+		if err := rows.Scan(
+			&i.Collection.ID,
+			&i.Collection.Slug,
+			&i.Collection.Name,
+			&i.Collection.Kind,
+			&i.Collection.State,
+			&i.Collection.LabelName,
+			&i.Collection.Copies,
+			&i.Collection.Version,
+			&i.Collection.CreatedAt,
+			&i.Collection.Items,
+			&i.Collection.OnTapeBytes,
+			&i.Collection.Settings,
+			&i.Files,
+			&i.Bytes,
+			&i.WaitingFiles,
+			&i.WaitingBytes,
+			&i.GoneFiles,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listContents = `-- name: ListContents :many
 SELECT c.id, c.collection_id, c.sha256, c.size, c.archived, CAST(EXISTS (SELECT 1 FROM files f WHERE f.content_id = c.id AND f.nas = 0) AS INTEGER) AS on_nas
 FROM contents c WHERE c.id IN (/*SLICE:ids*/?)
@@ -684,6 +1037,50 @@ func (q *Queries) ListDirNames(ctx context.Context, ids []int64) ([]ListDirNames
 	return items, nil
 }
 
+const listDirTree = `-- name: ListDirTree :many
+WITH RECURSIVE tree (id, path) AS (
+    SELECT CAST(?1 AS INTEGER), CAST(?2 AS TEXT)
+    UNION ALL
+    SELECT d.id, tree.path || iif(tree.path = '', '', '/') || d.name FROM tree JOIN dirs d ON d.parent_id = tree.id
+)
+SELECT CAST(tree.id AS INTEGER) AS id, CAST(tree.path AS TEXT) AS path, d.files FROM tree CROSS JOIN dirs d ON d.id = tree.id
+`
+
+type ListDirTreeParams struct {
+	Dir  int64
+	Path string
+}
+
+type ListDirTreeRow struct {
+	ID    int64
+	Path  string
+	Files int64
+}
+
+// A directory and all below it, with their paths. Each comes after the one above.
+func (q *Queries) ListDirTree(ctx context.Context, arg ListDirTreeParams) ([]ListDirTreeRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDirTree, arg.Dir, arg.Path)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDirTreeRow
+	for rows.Next() {
+		var i ListDirTreeRow
+		if err := rows.Scan(&i.ID, &i.Path, &i.Files); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDirectLocations = `-- name: ListDirectLocations :many
 SELECT id, tape_id, "partition", start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at, verified_at, readable FROM tape_files WHERE content_id IN (/*SLICE:contents*/?)
 `
@@ -769,6 +1166,33 @@ func (q *Queries) ListDirs(ctx context.Context, arg ListDirsParams) ([]Dir, erro
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExclusions = `-- name: ListExclusions :many
+SELECT path FROM exclusions ORDER BY path
+`
+
+func (q *Queries) ListExclusions(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listExclusions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, err
+		}
+		items = append(items, path)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -1332,6 +1756,35 @@ func (q *Queries) NextDir(ctx context.Context, arg NextDirParams) (int64, error)
 	return id, err
 }
 
+const setCollection = `-- name: SetCollection :exec
+UPDATE collections SET name = ?, kind = ?, state = ?, label_name = ?, copies = ?, settings = ?, version = ? WHERE id = ?
+`
+
+type SetCollectionParams struct {
+	Name      string
+	Kind      string
+	State     string
+	LabelName string
+	Copies    int64
+	Settings  string
+	Version   int64
+	ID        int64
+}
+
+func (q *Queries) SetCollection(ctx context.Context, arg SetCollectionParams) error {
+	_, err := q.db.ExecContext(ctx, setCollection,
+		arg.Name,
+		arg.Kind,
+		arg.State,
+		arg.LabelName,
+		arg.Copies,
+		arg.Settings,
+		arg.Version,
+		arg.ID,
+	)
+	return err
+}
+
 const setFile = `-- name: SetFile :exec
 UPDATE files SET item_id = ?, nas = ?, n = ?, size = ?, mtime = ?, content_id = ?, moved_to = ?, scan_id = ? WHERE id = ?
 `
@@ -1360,6 +1813,25 @@ func (q *Queries) SetFile(ctx context.Context, arg SetFileParams) error {
 		arg.ScanID,
 		arg.ID,
 	)
+	return err
+}
+
+const setFilesLeft = `-- name: SetFilesLeft :exec
+UPDATE files SET nas = 3 WHERE dir_id IN (/*SLICE:dirs*/?) AND nas = 0
+`
+
+func (q *Queries) SetFilesLeft(ctx context.Context, dirs []int64) error {
+	query := setFilesLeft
+	var queryParams []interface{}
+	if len(dirs) > 0 {
+		for _, v := range dirs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(dirs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:dirs*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
 	return err
 }
 

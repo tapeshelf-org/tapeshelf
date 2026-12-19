@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -57,6 +58,7 @@ func TestStorage(t *testing.T) {
 
 		a := New(log, st, registry, engine, Versions{})
 		folders := storage.New(storage.Config{Root: root, Data: data, Staging: root + "/none", Log: log, Bus: bus})
+		a.UseCollections(collection.New(st, bus, folders))
 		a.UseStorage(folders, func(context.Context) (config.Settings, error) {
 			return config.Settings{
 				Catalog: config.CatalogSettings{BackupDir: config.Setting[string]{Value: "/elsewhere"}},

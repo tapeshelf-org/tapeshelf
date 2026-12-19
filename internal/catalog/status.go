@@ -14,10 +14,13 @@ const (
 	Deleted NASStatus = "deleted"
 	// Moved means that the same content is now at another path.
 	Moved NASStatus = "moved"
+	// Left means that no folder of the collection contains the path any more. So
+	// nobody looks whether the NAS still has the file. A tape has it.
+	Left NASStatus = "left"
 )
 
 // nasStatuses has the statuses by their number in the table files.
-var nasStatuses = []NASStatus{Present, Deleted, Moved}
+var nasStatuses = []NASStatus{Present, Deleted, Moved, Left}
 
 // TapeStatus says how safe the current content of a file is.
 type TapeStatus string
@@ -36,7 +39,8 @@ const (
 type Facts struct {
 	// OnNAS is true when a file of the collection has the content now. That can be
 	// another one than the file in question: the one to which it was moved, or a
-	// duplicate.
+	// duplicate. A file that is Left does not count, because it can be deleted
+	// without anybody noticing. So its only copy is marked as such.
 	OnNAS bool
 	// Copies is the result of Copies.
 	Copies int

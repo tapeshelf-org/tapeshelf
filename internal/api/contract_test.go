@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -26,8 +27,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 )
 
@@ -72,6 +76,9 @@ type client struct {
 	spec *contract
 	// log is what the API wrote to the log.
 	log *strings.Builder
+	// storage is the storage directory, with the folders games and games/retro.
+	storage string
+	store   *store.Store
 	// caller sends the requests. It is accesstest.Owner at first.
 	caller access.Caller
 }
@@ -84,7 +91,15 @@ func newClient(t *testing.T, versions app.Versions) *client {
 	}
 	log := &strings.Builder{}
 	logger := slog.New(slog.NewTextHandler(log, nil))
-	return &client{t, New(logger, app.New(logger, storetest.New(t), nil, nil, versions), events.New()), spec, log, accesstest.Owner}
+	st := storetest.New(t)
+	a := app.New(logger, st, nil, nil, versions)
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "games", "retro"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bus := events.New()
+	a.UseCollections(collection.New(st, bus, storage.New(storage.Config{Root: root, Log: logger, Bus: bus})))
+	return &client{t: t, api: New(logger, a, bus), spec: spec, log: log, storage: root, store: st, caller: accesstest.Owner}
 }
 
 // call sends a request. body may be empty, and headers are names and values.

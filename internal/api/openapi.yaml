@@ -19,6 +19,39 @@ servers:
 security: []
 
 paths:
+  /api/v1/storage/exclusions:
+    get:
+      operationId: getExclusions
+      security: [{ token: [read] }]
+      summary: The folders that are left out on purpose.
+      responses:
+        "200":
+          description: The list, by path.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Exclusions" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: setExclusions
+      security: [{ token: [manage] }]
+      summary: Replaces the folders that are left out on purpose.
+      description: |
+        Nothing in these folders is archived, also inside a folder of a collection. A
+        folder of a collection inside one of them is archived. The folders need not
+        exist. One that belongs to a collection is refused with `conflict`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Exclusions" }
+      responses:
+        "200":
+          description: The new list, by path and without duplicates.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Exclusions" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/drives/{id}/test:
     parameters:
       - { name: id, in: path, required: true, description: The serial number., schema: { type: string }, example: HU10427XJK }
@@ -38,6 +71,152 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections:
+    get:
+      operationId: listCollections
+      security: [{ token: [read] }]
+      summary: All collections.
+      responses:
+        "200":
+          description: The collections, the oldest first. There may be none.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Collection" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createCollection
+      security: [{ token: [manage] }]
+      summary: Creates a collection.
+      description: |
+        `name` and `kind` are required. What is missing gets its default. The id is made
+        from the name and never changes. Either everything is stored or nothing, so one
+        folder that cannot be added refuses the whole request.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewCollection" }
+      responses:
+        "201":
+          description: The new collection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Collection" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+    get:
+      operationId: getCollection
+      security: [{ token: [read] }]
+      summary: One collection.
+      responses:
+        "200":
+          description: The collection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Collection" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updateCollection
+      security: [{ token: [manage] }]
+      summary: Changes the settings of a collection.
+      description: |
+        Send `version` and only what changes.
+        Settings of another kind are refused.
+
+        The kind cannot change once something is on tape (`kind_immutable`), and not while
+        a job of the collection has not ended (`conflict`). Settings that the new kind does
+        not have are lost, and others get their defaults.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CollectionChanges" }
+      responses:
+        "200":
+          description: The collection, with a new version if something has changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Collection" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteCollection
+      security: [{ token: [manage] }]
+      summary: Deletes a collection of which nothing is on tape.
+      description: |
+        The files on the NAS stay as they are. It is refused with `conflict` when a tape has
+        something of the collection, also if the tape is lost, and while a job of the
+        collection has not ended.
+      responses:
+        "204":
+          description: The collection is gone.
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/folders:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+    post:
+      operationId: addFolder
+      security: [{ token: [manage] }]
+      summary: Adds a folder to a collection.
+      description: |
+        A folder belongs to one collection at most, and inside it there can be a folder of
+        another collection. Files belong to the nearest folder above them, so the other
+        collection loses those that are in the new folder.
+
+        It is refused with `conflict` when the folder is already in a collection or left out
+        on purpose, and when a job writes files that would change the collection.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewFolder" }
+      responses:
+        "201":
+          description: The new folder.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Folder" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/folders/{fid}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+      - { name: fid, in: path, required: true, schema: { type: integer } }
+    delete:
+      operationId: removeFolder
+      security: [{ token: [manage] }]
+      summary: Removes a folder from a collection.
+      description: |
+        The files on the NAS stay as they are, and the catalog keeps what is on tape. It is
+        refused with `conflict` while a job of the collection is under way.
+      responses:
+        "204":
+          description: The folder does not belong to the collection any more.
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/stop:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+    post:
+      operationId: stopCollection
+      security: [{ token: [manage] }]
+      summary: Stops archiving a collection.
+      description: |
+        Its tapes remain, and so do its jobs. To go on, set `state` to `active`.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "204":
+          description: The collection is stopped.
         default: { $ref: "#/components/responses/Error" }
 
   /api/v1/jobs:
@@ -678,6 +857,144 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    CollectionKind:
+      type: string
+      enum: [archive, snapshot, photos]
+    CollectionState:
+      type: string
+      description: "`later` waits until the other collections have their first archive. Nothing more is written for `stopped`."
+      enum: [active, later, stopped]
+    Collection:
+      type: object
+      required: [id, name, kind, state, version, folders, copies, copy_places, label_name, archive, snapshot, photos, stats]
+      properties:
+        id: { type: string, description: Made from the first name. It never changes. }
+        name: { type: string }
+        kind: { $ref: "#/components/schemas/CollectionKind" }
+        state: { $ref: "#/components/schemas/CollectionState" }
+        version: { type: integer, format: int64, description: "Send it back with a PATCH. Folders do not change it." }
+        folders: { type: array, items: { $ref: "#/components/schemas/Folder" } }
+        copies: { type: integer, minimum: 1, maximum: 3 }
+        copy_places: { type: array, items: { type: string }, description: The places of copy 2 and 3. Always empty, because there are no places yet. }
+        label_name: { type: string, description: "The name on tapes, before `Vol. 1`." }
+        archive:
+          description: Null for a snapshot collection.
+          anyOf: [{ $ref: "#/components/schemas/ArchiveSettings" }, { type: "null" }]
+        snapshot:
+          description: Null for the other kinds.
+          anyOf: [{ $ref: "#/components/schemas/SnapshotSettings" }, { type: "null" }]
+        photos:
+          description: Null for the other kinds.
+          anyOf: [{ $ref: "#/components/schemas/PhotoSettings" }, { type: "null" }]
+        stats:
+          type: object
+          required: [on_tape_bytes, waiting_bytes, items, files, volumes]
+          properties:
+            on_tape_bytes: { type: integer, format: int64, description: "Every content once, however many copies it has." }
+            waiting_bytes: { type: integer, format: int64 }
+            items: { type: integer, format: int64 }
+            files: { type: integer, format: int64, description: On the NAS. }
+            volumes: { type: integer, description: "Always 0, because there are no volumes yet." }
+    Folder:
+      type: object
+      required: [id, path, include_subfolders, size_bytes, mount_kind]
+      properties:
+        id: { type: integer, format: int64 }
+        path: { type: string, description: "Bytes that are not valid UTF-8 are shown as `\uFFFD`." }
+        include_subfolders: { type: boolean }
+        size_bytes: { type: [integer, "null"], format: int64, description: Null until the folder was scanned completely. }
+        mount_kind: { type: string, enum: [network, local, cloud], description: Where the files really come from. }
+    NewFolder:
+      type: object
+      required: [path]
+      properties:
+        path: { type: string, description: "An existing folder inside the storage folder, without a link in its path.", examples: [/storage/games/retro] }
+        include_subfolders: { type: boolean, default: true }
+    ArchiveSettings:
+      type: object
+      description: For the kinds archive and photos.
+      required: [item_depth, pack_below_bytes, pack_max_bytes, start_volume_at_bytes, keep_open_above_bytes, fill_gaps]
+      properties:
+        item_depth: { type: integer, minimum: 1, maximum: 3, description: How many levels below a folder of the collection its items are. }
+        pack_below_bytes: { type: integer, format: int64, minimum: 0, maximum: 16777216, description: Smaller files go into packs. 0 is off. }
+        pack_max_bytes: { type: integer, format: int64, minimum: 268435456, maximum: 4294967296 }
+        start_volume_at_bytes: { type: integer, format: int64, minimum: 0, maximum: 100000000000000, description: How much must wait before a new volume begins. 0 is any amount. }
+        keep_open_above_bytes: { type: integer, format: int64, minimum: 0, maximum: 100000000000000, description: A volume with more free space stays open. }
+        fill_gaps: { type: boolean }
+    ArchiveChanges:
+      type: object
+      description: What is missing stays as it is, or gets its default in a new collection.
+      properties:
+        item_depth: { type: integer, minimum: 1, maximum: 3, description: How many levels below a folder of the collection its items are. }
+        pack_below_bytes: { type: integer, format: int64, minimum: 0, maximum: 16777216, description: Smaller files go into packs. 0 is off. }
+        pack_max_bytes: { type: integer, format: int64, minimum: 268435456, maximum: 4294967296 }
+        start_volume_at_bytes: { type: integer, format: int64, minimum: 0, maximum: 100000000000000, description: How much must wait before a new volume begins. 0 is any amount. }
+        keep_open_above_bytes: { type: integer, format: int64, minimum: 0, maximum: 100000000000000, description: A volume with more free space stays open. }
+        fill_gaps: { type: boolean }
+    SnapshotSettings:
+      type: object
+      description: For the kind snapshot.
+      required: [every_months, mode, pre_command, next_at]
+      properties:
+        every_months: { type: integer, enum: [1, 3, 6] }
+        mode: { type: string, enum: [incremental, full] }
+        pre_command: { type: string, maxLength: 4096, description: "Runs before the folders are read. Empty for none." }
+        next_at: { type: "null", description: "When the next snapshot is due. Always null, because there is no schedule yet." }
+    SnapshotChanges:
+      type: object
+      description: What is missing stays as it is, or gets its default in a new collection.
+      properties:
+        every_months: { type: integer, enum: [1, 3, 6] }
+        mode: { type: string, enum: [incremental, full] }
+        pre_command: { type: string, maxLength: 4096, description: "Runs before the folders are read. Empty for none." }
+    PhotoSettings:
+      type: object
+      description: For the kind photos.
+      required: [preview_px, keep_local, save_gps]
+      properties:
+        preview_px: { type: integer, enum: [96, 160, 256, 400] }
+        keep_local: { type: string, enum: [all, 10y, 5y, 1y, none], description: Which previews stay on the NAS. }
+        save_gps: { type: boolean }
+    PhotoChanges:
+      type: object
+      description: What is missing stays as it is, or gets its default in a new collection.
+      properties:
+        preview_px: { type: integer, enum: [96, 160, 256, 400] }
+        keep_local: { type: string, enum: [all, 10y, 5y, 1y, none], description: Which previews stay on the NAS. }
+        save_gps: { type: boolean }
+    NewCollection:
+      type: object
+      required: [name, kind]
+      properties:
+        name: { type: string, maxLength: 120 }
+        label_name: { type: string, maxLength: 120, description: "The name on tapes, before `Vol. 1`. It is the first name of the collection if you do not set it." }
+        kind: { $ref: "#/components/schemas/CollectionKind" }
+        state: { $ref: "#/components/schemas/CollectionState" }
+        copies: { type: integer, minimum: 1, maximum: 3 }
+        copy_places: { type: array, items: { type: string }, description: "The places of copy 2 and 3. There are no places yet, so it must be empty." }
+        archive: { $ref: "#/components/schemas/ArchiveChanges" }
+        snapshot: { $ref: "#/components/schemas/SnapshotChanges" }
+        photos: { $ref: "#/components/schemas/PhotoChanges" }
+        folders: { type: array, items: { $ref: "#/components/schemas/NewFolder" } }
+    CollectionChanges:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, format: int64, description: The version that the changes are based on. }
+        name: { type: string, maxLength: 120 }
+        label_name: { type: string, maxLength: 120, description: "The name on tapes, before `Vol. 1`. It is the first name of the collection if you do not set it." }
+        kind: { $ref: "#/components/schemas/CollectionKind" }
+        state: { $ref: "#/components/schemas/CollectionState" }
+        copies: { type: integer, minimum: 1, maximum: 3 }
+        copy_places: { type: array, items: { type: string }, description: "The places of copy 2 and 3. There are no places yet, so it must be empty." }
+        archive: { $ref: "#/components/schemas/ArchiveChanges" }
+        snapshot: { $ref: "#/components/schemas/SnapshotChanges" }
+        photos: { $ref: "#/components/schemas/PhotoChanges" }
+    Exclusions:
+      type: object
+      required: [paths]
+      properties:
+        paths: { type: array, items: { type: string }, examples: [[/storage/movies, /storage/projects/vm-images]] }
     Error:
       type: object
       required: [error]

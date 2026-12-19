@@ -19,7 +19,7 @@ type storageUse struct {
 
 // UseStorage gives the application the folders with the data of the user. Call it
 // once, before anything else uses the application. Without it, the methods in this
-// file do not work. The caller runs folders.
+// file do not work. StorageTree also needs UseCollections. The caller runs folders.
 func (a *App) UseStorage(folders *storage.Folders, settings func(context.Context) (config.Settings, error)) {
 	a.storage = &storageUse{folders, settings}
 }
@@ -125,8 +125,6 @@ func (a *App) describeStorage(ctx context.Context, mounts []storage.Mount) (Stor
 // StorageTree returns the folders directly in a folder under the storage folder, or
 // in the storage folder itself if the path is empty.
 func (a *App) StorageTree(ctx context.Context, path string) ([]storage.Node, error) {
-	// The catalog has no scans and no collections yet, so nothing is known about a
-	// folder. The scanner (tapeshelf-kys.4) and the collections (tapeshelf-kys.5)
-	// replace nil.
-	return a.storage.folders.Tree(ctx, path, nil)
+	// There are no scans yet. The scanner (tapeshelf-kys.4) adds the totals.
+	return a.storage.folders.Tree(ctx, path, a.collections.Known)
 }

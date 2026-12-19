@@ -1,0 +1,208 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+const archiveDefaults = `{"item_depth":1,"pack_below_bytes":1048576,"pack_max_bytes":1073741824,` +
+	`"start_volume_at_bytes":50000000000,"keep_open_above_bytes":50000000000,"fill_gaps":true}`
+
+const noStats = `"stats":{"on_tape_bytes":0,"waiting_bytes":0,"items":0,"files":0,"volumes":0}}`
+
+func TestCollections(t *testing.T) {
+	c := newClient(t, app.Versions{})
+	const all = "/api/v1/collections"
+	const one = all + "/retro-games"
+	retro := c.storage + "/games/retro"
+
+	c.want(200, `[]`, "GET", all, "")
+	folder := fmt.Sprintf(`{"id":1,"path":%q,"include_subfolders":true,"size_bytes":null,"mount_kind":"local"}`, retro)
+	created := `{"id":"retro-games","name":"Retro Games","kind":"archive","state":"active","version":1,"folders":[` + folder + `],` +
+		`"copies":2,"copy_places":[],"label_name":"Retro Games","archive":` + strings.Replace(archiveDefaults, `:1,`, `:2,`, 1) +
+		`,"snapshot":null,"photos":null,` + noStats
+	c.want(201, created, "POST", all,
+		fmt.Sprintf(`{"name":"Retro Games","kind":"archive","copies":2,"folders":[{"path":%q}],"archive":{"item_depth":2}}`, retro))
+	c.want(200, created, "GET", one, "")
+	c.want(200, `[`+created+`]`, "GET", all, "")
+
+	changed := strings.NewReplacer(`"version":1`, `"version":2`, `"name":"Retro Games","kind"`, `"name":"Old games","kind"`,
+		`"fill_gaps":true`, `"fill_gaps":false`).Replace(created)
+	c.want(200, changed, "PATCH", one, `{"version":1,"name":"Old games","archive":{"fill_gaps":false}}`)
+	if details := c.wantError(409, "conflict", "PATCH", one, `{"version":1,"copies":1}`); details["version"] != 2.0 {
+		t.Errorf("the details of a stale version are %v", details)
+	}
+	c.wantError(400, "bad_request", "PATCH", one, `{"copies":1}`)
+
+	c.want(204, "", "POST", one+"/stop", "")
+	c.want(200, strings.NewReplacer(`"version":2`, `"version":3`, `"active"`, `"stopped"`).Replace(changed), "GET", one, "")
+
+	c.want(204, "", "DELETE", one+"/folders/1", "")
+	c.want(201, fmt.Sprintf(`{"id":1,"path":%q,"include_subfolders":false,"size_bytes":null,"mount_kind":"local"}`, c.storage+"/games"),
+		"POST", one+"/folders", fmt.Sprintf(`{"path":%q,"include_subfolders":false}`, c.storage+"/games/"))
+
+	c.want(204, "", "DELETE", one, "")
+	c.want(200, `[]`, "GET", all, "")
+}
+
+func TestKindsInJSON(t *testing.T) {
+	c := newClient(t, app.Versions{})
+	c.want(201, `{"id":"docs","name":"Docs","kind":"snapshot","state":"later","version":1,"folders":[],"copies":1,"copy_places":[],`+
+		`"label_name":"Documents","archive":null,"snapshot":{"every_months":3,"mode":"incremental","pre_command":"","next_at":null},"photos":null,`+noStats,
+		"POST", "/api/v1/collections", `{"name":"Docs","kind":"snapshot","state":"later","label_name":"Documents","copy_places":[]}`)
+	c.want(201, `{"id":"photos","name":"Photos","kind":"photos","state":"active","version":1,"folders":[],"copies":1,"copy_places":[],`+
+		`"label_name":"Photos","archive":`+archiveDefaults+`,"snapshot":null,"photos":{"preview_px":256,"keep_local":"5y","save_gps":false},`+noStats,
+		"POST", "/api/v1/collections", `{"name":"Photos","kind":"photos","photos":{"keep_local":"5y"}}`)
+}
+
+func TestExclusions(t *testing.T) {
+	c := newClient(t, app.Versions{})
+	const url = "/api/v1/storage/exclusions"
+	c.want(200, `{"paths":[]}`, "GET", url, "")
+	list := fmt.Sprintf(`{"paths":[%q,%q]}`, c.storage+"/games", c.storage+"/movies")
+	c.want(200, list, "PUT", url, fmt.Sprintf(`{"paths":[%[1]q,%[2]q,%[1]q]}`, c.storage+"/movies", c.storage+"/games/"))
+	c.want(200, list, "GET", url, "")
+	for _, wrong := range []string{``, `{}`, `{"paths":null}`, `{"paths":["movies"]}`, `{"paths":"/movies"}`} {
+		// The document does not allow most of them either.
+		if rec, _ := c.send("PUT", url, wrong); rec.Code != http.StatusBadRequest {
+			t.Errorf("PUT %s = %d %s", wrong, rec.Code, rec.Body)
+		}
+	}
+	c.want(200, list, "GET", url, "")
+	c.want(200, `{"paths":[]}`, "PUT", url, `{"paths":[]}`)
+}
+
+// Every refusal leaves everything as it was.
+func TestCollectionRefusals(t *testing.T) {
+	c := newClient(t, app.Versions{})
+	const all = "/api/v1/collections"
+	c.call("POST", all, fmt.Sprintf(`{"name":"Games","kind":"archive","folders":[{"path":%q}]}`, c.storage+"/games"))
+	c.call("POST", all, `{"name":"Other","kind":"archive"}`)
+	before := c.call("GET", all, "").Body.String()
+
+	games := fmt.Sprintf(`{"path":%q}`, c.storage+"/games")
+	for _, r := range []struct {
+		status                  int
+		code, method, url, body string
+		field                   string
+	}{
+		{400, "bad_request", "POST", all, `{"kind":"archive"}`, "name"},
+		{400, "bad_request", "POST", all, `{"name":"x"}`, "kind"},
+		{400, "bad_request", "POST", all, `{"name":"x","kind":"movies"}`, "kind"},
+		{400, "bad_request", "POST", all, `{"name":"x","kind":"archive","id":"x"}`, "id"},
+		{400, "bad_request", "POST", all, `{"name":"x","kind":"archive","version":1}`, "version"},
+		{400, "bad_request", "POST", all, `{"name":7,"kind":"archive"}`, "name"},
+		{400, "bad_request", "POST", all, `{"name":"x","kind":"archive","archive":{"depth":2}}`, "depth"},
+		{400, "bad_request", "POST", all, `{"name":"x","kind":"archive","archive":{"item_depth":"2"}}`, "archive.item_depth"},
+		{400, "bad_request", "POST", all, `{"name":"x","kind":"archive","folders":[{"path":"/etc"}]}`, "path"},
+		{409, "conflict", "POST", all, `{"name":"x","kind":"archive","folders":[` + games + `]}`, ""},
+		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"copies":4}`, "copies"},
+		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"copy_places":["home"]}`, "copy_places"},
+		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"folders":[]}`, "folders"},
+		{400, "bad_request", "PATCH", all + "/games", `{"version":1,"photos":{"save_gps":true}}`, "photos"},
+		{409, "conflict", "POST", all + "/other/folders", games, ""},
+		{409, "conflict", "PUT", "/api/v1/storage/exclusions", fmt.Sprintf(`{"paths":[%q]}`, c.storage+"/games"), ""},
+		{404, "not_found", "GET", all + "/nothing", "", ""},
+		{404, "not_found", "PATCH", all + "/nothing", `{"version":1}`, ""},
+		{404, "not_found", "DELETE", all + "/nothing", "", ""},
+		{404, "not_found", "POST", all + "/nothing/stop", "", ""},
+		{404, "not_found", "POST", all + "/nothing/folders", games, ""},
+		{404, "not_found", "DELETE", all + "/other/folders/1", "", ""},
+		{404, "not_found", "DELETE", all + "/games/folders/x", "", ""},
+	} {
+		// Many of these bodies are not what the document allows, which is the point.
+		rec, _ := c.send(r.method, r.url, r.body)
+		var answer errorBody
+		if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || rec.Code != r.status || string(answer.Error.Code) != r.code {
+			t.Errorf("%s %s %s = %d %s, want %d %s", r.method, r.url, r.body, rec.Code, rec.Body, r.status, r.code)
+		}
+		if field, _ := answer.Error.Details["field"].(string); field != r.field {
+			t.Errorf("%s %s %s names the field %q, want %q", r.method, r.url, r.body, field, r.field)
+		}
+	}
+	c.want(200, before, "GET", all, "")
+}
+
+func TestCollectionOnTape(t *testing.T) {
+	c := newClient(t, app.Versions{})
+	const one = "/api/v1/collections/games"
+	c.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Games","kind":"archive","folders":[{"path":%q}]}`, c.storage+"/games"))
+	c.archive("games", "games/doom.zip", 7)
+
+	c.wantError(409, "kind_immutable", "PATCH", one, `{"version":1,"kind":"photos"}`)
+	c.wantError(409, "conflict", "DELETE", one, "")
+	rec := c.call("GET", one, "")
+	if want := `"stats":{"on_tape_bytes":7,"waiting_bytes":0,"items":0,"files":1,"volumes":0}`; !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("%s has not %s", rec.Body, want)
+	}
+}
+
+// archive records a file that was found and written to a tape.
+func (c *client) archive(id, path string, size int64) {
+	c.t.Helper()
+	var number int64
+	ctx := c.t.Context()
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		all, err := catalog.In(ctx, q).Collections()
+		for _, one := range all {
+			if one.Slug == id {
+				number = one.ID
+			}
+		}
+		return err
+	})
+	must := func(err error) {
+		if err != nil {
+			c.t.Helper()
+			c.t.Fatal(err)
+		}
+	}
+	must(err)
+	cat := catalog.New(c.store)
+	scan, err := cat.StartScan(ctx, catalogtest.Now)
+	must(err)
+	_, err = cat.RecordScan(ctx, catalog.Batch{Scan: scan, Collection: number, Found: []catalog.Found{
+		{Path: path, Size: size, ModTime: catalogtest.Now, SHA256: catalogtest.Hash(path)},
+	}})
+	must(err)
+	ids, err := cat.RecordWritten(ctx, 1, 0, catalogtest.Now, []catalog.Written{{Size: size, Content: &catalog.WrittenContent{
+		File: 1, Size: size, ModTime: catalogtest.Now, SHA256: *catalogtest.Hash(path),
+	}}})
+	must(err)
+	must(cat.Verified(ctx, ids, catalogtest.Now))
+}
+
+func TestScopesOfCollections(t *testing.T) {
+	c := newClient(t, app.Versions{})
+	c.call("POST", "/api/v1/collections", `{"name":"Games","kind":"archive"}`)
+	const one = "/api/v1/collections/games"
+	for _, r := range [][2]string{
+		{"POST", "/api/v1/collections"}, {"PATCH", one}, {"DELETE", one}, {"POST", one + "/folders"}, {"DELETE", one + "/folders/1"},
+		{"POST", one + "/stop"}, {"PUT", "/api/v1/storage/exclusions"},
+	} {
+		c.caller = withScope(access.Queue)
+		rec, _ := c.send(r[0], r[1], "")
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"scope":"manage"`) {
+			t.Errorf("%s %s with the scope queue = %d %s", r[0], r[1], rec.Code, rec.Body)
+		}
+		c.caller = withScope(access.Manage)
+		if rec, _ := c.send(r[0], r[1], ""); rec.Code == http.StatusForbidden {
+			t.Errorf("%s %s with the scope manage = %d %s", r[0], r[1], rec.Code, rec.Body)
+		}
+	}
+	c.caller = withScope(access.Read)
+	for _, url := range []string{"/api/v1/collections", "/api/v1/storage/exclusions"} {
+		if rec := c.call("GET", url, ""); rec.Code != http.StatusOK {
+			t.Errorf("GET %s with the scope read = %d %s", url, rec.Code, rec.Body)
+		}
+	}
+}

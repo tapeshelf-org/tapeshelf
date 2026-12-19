@@ -20,10 +20,12 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -71,6 +73,7 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		go func() { defer close(registryEnded); w.registry.Run(ctx) }()
 		w.must(engine.Start(ctx))
 		w.app = app.New(log, w.store, w.registry, engine, app.Versions{})
+		w.app.UseCollections(collection.New(w.store, w.bus, storage.New(storage.Config{Root: w.storage, Log: log, Bus: w.bus})))
 		w.api = New(slog.New(slog.NewTextHandler(w.log, nil)), w.app, w.bus)
 		time.Sleep(6 * time.Second)
 		jobtest.Settle()

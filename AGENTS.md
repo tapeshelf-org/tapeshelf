@@ -168,6 +168,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |
 | `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape. `catalogtest/` fills a catalog with realistic files. See "Catalog" |
+| `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when something is on tape. It has no tables. See "Who a folder belongs to" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
 | `internal/tape/ltfs` | runs the LTFS programs: format, mount, sync, check, repair. Its package comment says what can change a tape |
 | `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
@@ -198,7 +199,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | Path | Will contain |
 | --- | --- |
 | `internal/catalog` | also search, export and rebuild |
-| `internal/collection` | Archive, Snapshot and Photos rules, item depth |
+| `internal/collection` | also which files are an item |
 | `internal/scan` | walking the NAS, change detection, hashing |
 | `internal/plan` | packing items into volumes, thresholds (pure functions) |
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
@@ -492,11 +493,12 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migration `add_catalog`, which has a comment for each. `internal/catalog` is the only package that uses them.
+The tables are in the migrations `add_catalog` and `add_collection_settings`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
 | `collections`, `folders`, `scans` | a collection, a folder of the NAS that belongs to it, a run of the scanner |
+| `exclusions` | a folder that is left out on purpose |
 | `dirs` | a directory. Each collection has its own tree, whose root stands for the storage directory |
 | `items` | what stays together on one tape: a directory or a single file |
 | `files` | a path, with its current version |
@@ -510,10 +512,20 @@ The tables are in the migration `add_catalog`, which has a comment for each. `in
 - **Tapes hold contents, not paths.** Files and versions refer to contents. So a moved file, a duplicate in the same collection and a file that comes back are on tape without another write. Data that depends only on the bytes, such as the metadata of a photo, belongs to `contents`.
 - **A row in `files` or `dirs` keeps its path for ever.** A move is a new row, and the old one gets `moved_to`. A tape may know the old path.
 - **A copy of a tape has the same packs.** It adds one row to `tape_files` for each pack, not one for each file.
+- **What left its collection stays if a tape has it.** `catalog.Tx.Leave` gives such files the status `left`, in the version that the tape has, and deletes the rest, so nothing of it waits for a tape. It takes about 12 seconds for a million files, in one transaction.
+- **"Is anything on tape" is a question to `Tx.OnTape`.** It also counts what is lost, not read back yet or gone from the NAS. What a job has written since its last sync is not in the catalog, so ask for unfinished jobs too.
 - **Status is derived, not stored.** `catalog.Facts.TapeStatus` and `catalog.Copies` are pure functions. Only `contents.archived` is stored, because lists filter by it.
 - **`tape_files.readable` says whether a copy counts.** It is 0 until the copy was read back, and again while the tape is lost or replaced (`Catalog.SetReadable`). Nothing is deleted for a lost tape.
 - **Totals are stored and cannot drift.** Triggers write every difference to `total_changes`, and `store.WriteTx` adds it to all directories above before it commits. Never write to a total yourself.
 - **Not every file has a "last seen".** A scan without changes writes nothing for a file. Whoever is present was seen at `Source.ScannedAt` or later.
+
+### Who a folder belongs to
+
+`docs/product.md`, "Folders", has the rule: the nearest folder above a file decides, whether it belongs to a collection or is left out. `nearest` in `internal/collection/folders.go` is its only implementation. After any change of folders or exclusions, `leave` applies it to the files that the catalog has. The collection that a folder goes to gets the files with the next scan.
+
+The settings of a kind are one JSON value in `collections.settings`, because only `internal/collection` looks into it. A new setting needs a field and a default in `settings.go`, and no migration. Read them through `Collections.Get`, never from the column.
+
+### Size
 
 Width matters: five million files make 1.5 GB at 300 bytes each. `TestBytesPerFile` prints what every table and index takes, and fails above 320 bytes. Before you add a column or an index to `files`, `contents` or `pack_members`, look for a place with fewer rows. An index needs a query that uses it.
 

@@ -1,5 +1,23 @@
 -- name: AddCollection :one
-INSERT INTO collections (slug, name, kind, label_name, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id;
+INSERT INTO collections (slug, name, kind, state, label_name, copies, settings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
+
+-- The totals are those of the root. CROSS JOIN keeps SQLite from sorting.
+-- name: ListCollections :many
+SELECT sqlc.embed(collections), d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files
+FROM collections CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
+ORDER BY collections.id;
+
+-- name: SetCollection :exec
+UPDATE collections SET name = ?, kind = ?, state = ?, label_name = ?, copies = ?, settings = ?, version = ? WHERE id = ?;
+
+-- Its folders go with it. Everything else must be gone before.
+-- name: DeleteCollection :exec
+DELETE FROM collections WHERE id = ?;
+
+-- Whether a tape has anything of the directory, also what was not read back yet,
+-- is lost or is gone from the NAS.
+-- name: DirIsOnTape :one
+SELECT EXISTS (SELECT 1 FROM dir_tapes WHERE dir_id = ?);
 
 -- name: GetCollectionTotals :one
 SELECT d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, c.items, c.on_tape_bytes
@@ -13,6 +31,23 @@ INSERT INTO folders (collection_id, path, include_subfolders) VALUES (?, ?, ?) R
 SELECT f.*, s.started_at AS scanned_at
 FROM folders f LEFT JOIN scans s ON s.id = f.scan_id
 WHERE f.collection_id = ? ORDER BY f.id;
+
+-- name: ListAllFolders :many
+SELECT folders.*, s.started_at AS scanned_at
+FROM folders LEFT JOIN scans s ON s.id = folders.scan_id
+ORDER BY folders.id;
+
+-- name: DeleteFolder :exec
+DELETE FROM folders WHERE id = ?;
+
+-- name: ListExclusions :many
+SELECT path FROM exclusions ORDER BY path;
+
+-- name: AddExclusion :exec
+INSERT INTO exclusions (path) VALUES (?);
+
+-- name: DeleteExclusions :exec
+DELETE FROM exclusions;
 
 -- name: SetFolderScan :exec
 UPDATE folders SET scan_id = ? WHERE id = ?;
@@ -40,6 +75,18 @@ INSERT INTO dirs (parent_id, collection_id, name) VALUES (?, ?, ?) RETURNING id;
 
 -- name: ListDirs :many
 SELECT * FROM dirs WHERE parent_id = @parent AND name > @after ORDER BY name LIMIT @count;
+
+-- A directory and all below it, with their paths. Each comes after the one above.
+-- name: ListDirTree :many
+WITH RECURSIVE tree (id, path) AS (
+    SELECT CAST(@dir AS INTEGER), CAST(@path AS TEXT)
+    UNION ALL
+    SELECT d.id, tree.path || iif(tree.path = '', '', '/') || d.name FROM tree JOIN dirs d ON d.parent_id = tree.id
+)
+SELECT CAST(tree.id AS INTEGER) AS id, CAST(tree.path AS TEXT) AS path, d.files FROM tree CROSS JOIN dirs d ON d.id = tree.id;
+
+-- name: DeleteDirs :exec
+DELETE FROM dirs WHERE id IN (sqlc.slice(ids));
 
 -- The next directory with something that a walk looks for; see catalog.walk.
 -- name: NextDir :one
@@ -69,6 +116,16 @@ SELECT * FROM items WHERE id = ?;
 -- name: FindItem :one
 SELECT * FROM items WHERE dir_id = ? AND name = ?;
 
+-- name: DeleteItemsIn :exec
+DELETE FROM items WHERE dir_id IN (sqlc.slice(dirs));
+
+-- The totals of an item do not have the changes of this transaction yet.
+-- name: DeleteItemsWithoutFiles :exec
+DELETE FROM items WHERE items.id IN (sqlc.slice(ids))
+    AND items.files + items.gone_files
+        + coalesce((SELECT sum(h.files + h.gone_files) FROM total_changes h WHERE h.item_id = items.id), 0) = 0
+    AND NOT EXISTS (SELECT 1 FROM packs p WHERE p.item_id = items.id);
+
 -- name: ListWaitingItems :many
 SELECT * FROM items WHERE collection_id = @collection AND waiting_files > 0 AND id > @after ORDER BY id LIMIT @count;
 
@@ -83,8 +140,8 @@ FROM contents c WHERE c.id IN (sqlc.slice(ids));
 INSERT INTO contents (collection_id, sha256, size) VALUES (?, ?, ?) RETURNING id;
 
 -- A content that no tape has and no file refers to any more is only a hash.
--- name: DeleteUnusedContent :exec
-DELETE FROM contents WHERE contents.id = ?
+-- name: DeleteUnusedContents :exec
+DELETE FROM contents WHERE contents.id IN (sqlc.slice(ids))
     AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = contents.id)
     AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.content_id = contents.id)
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = contents.id)
@@ -107,6 +164,32 @@ INSERT INTO files (dir_id, name, item_id, size, mtime, content_id, scan_id) VALU
 
 -- name: SetFile :exec
 UPDATE files SET item_id = ?, nas = ?, n = ?, size = ?, mtime = ?, content_id = ?, moved_to = ?, scan_id = ? WHERE id = ?;
+
+-- The files whose current content no tape has, not even one that is lost, but that
+-- have versions before it.
+-- name: ListChangedSinceWritten :many
+SELECT * FROM files f
+WHERE f.dir_id IN (sqlc.slice(dirs)) AND EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
+    AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id);
+
+-- Files that were moved to one that DeleteFilesWithoutTape is going to delete.
+-- name: ForgetMovesWithoutTape :exec
+UPDATE files SET nas = 1, moved_to = NULL WHERE files.moved_to IN (
+    SELECT f.id FROM files f WHERE f.dir_id IN (sqlc.slice(dirs))
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
+    AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id));
+
+-- The files without a version that a tape has.
+-- name: DeleteFilesWithoutTape :many
+DELETE FROM files
+WHERE files.dir_id IN (sqlc.slice(dirs)) AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = files.id)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = files.content_id)
+    AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = files.content_id)
+RETURNING content_id, item_id;
+
+-- name: SetFilesLeft :exec
+UPDATE files SET nas = 3 WHERE dir_id IN (sqlc.slice(dirs)) AND nas = 0;
 
 -- name: ListFilesByID :many
 SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.id IN (sqlc.slice(ids));

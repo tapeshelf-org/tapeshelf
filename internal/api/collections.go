@@ -1,0 +1,264 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+)
+
+// Collection is a collection in JSON. The settings of other kinds are null.
+type Collection struct {
+	ID         string            `json:"id"`
+	Name       string            `json:"name"`
+	Kind       collection.Kind   `json:"kind"`
+	State      collection.State  `json:"state"`
+	Version    int64             `json:"version"`
+	Folders    []Folder          `json:"folders"`
+	Copies     int               `json:"copies"`
+	CopyPlaces []string          `json:"copy_places"` // always empty, until there are places
+	LabelName  string            `json:"label_name"`
+	Archive    *ArchiveSettings  `json:"archive"`
+	Snapshot   *SnapshotSettings `json:"snapshot"`
+	Photos     *PhotoSettings    `json:"photos"`
+	Stats      CollectionStats   `json:"stats"`
+}
+
+// Folder is a folder of a collection in JSON.
+type Folder struct {
+	ID                int64        `json:"id"`
+	Path              string       `json:"path"`
+	IncludeSubfolders bool         `json:"include_subfolders"`
+	SizeBytes         *int64       `json:"size_bytes"` // null before the first scan
+	MountKind         storage.Kind `json:"mount_kind"`
+}
+
+// ArchiveSettings are the settings of the kinds archive and photos in JSON.
+type ArchiveSettings struct {
+	ItemDepth     int   `json:"item_depth"`
+	PackBelow     int64 `json:"pack_below_bytes"`
+	PackMax       int64 `json:"pack_max_bytes"`
+	StartVolumeAt int64 `json:"start_volume_at_bytes"`
+	KeepOpenAbove int64 `json:"keep_open_above_bytes"`
+	FillGaps      bool  `json:"fill_gaps"`
+}
+
+// SnapshotSettings are the settings of the kind snapshot in JSON.
+type SnapshotSettings struct {
+	EveryMonths int     `json:"every_months"`
+	Mode        string  `json:"mode"`
+	PreCommand  string  `json:"pre_command"`
+	NextAt      *string `json:"next_at"` // null, until snapshots have a schedule
+}
+
+// PhotoSettings are the settings of the kind photos in JSON.
+type PhotoSettings struct {
+	PreviewPx int    `json:"preview_px"`
+	KeepLocal string `json:"keep_local"`
+	SaveGPS   bool   `json:"save_gps"`
+}
+
+// CollectionStats are the numbers of a collection in JSON.
+type CollectionStats struct {
+	OnTapeBytes  int64 `json:"on_tape_bytes"`
+	WaitingBytes int64 `json:"waiting_bytes"`
+	Items        int64 `json:"items"`
+	Files        int64 `json:"files"`
+	Volumes      int   `json:"volumes"` // 0, until there are volumes
+}
+
+// collectionBody are the fields of a request that creates or changes a collection.
+// One that is missing is nil.
+type collectionBody struct {
+	Version    *int64            `json:"version"` // only to change
+	Folders    *[]newFolder      `json:"folders"` // only to create
+	Name       *string           `json:"name"`
+	LabelName  *string           `json:"label_name"`
+	Kind       *collection.Kind  `json:"kind"`
+	State      *collection.State `json:"state"`
+	Copies     *int              `json:"copies"`
+	CopyPlaces *[]string         `json:"copy_places"`
+	Archive    *archiveChanges   `json:"archive"`
+	Snapshot   *snapshotChanges  `json:"snapshot"`
+	Photos     *photoChanges     `json:"photos"`
+}
+
+// These have the fields of the structs in collection, so that Go converts them.
+type (
+	archiveChanges struct {
+		ItemDepth     *int   `json:"item_depth"`
+		PackBelow     *int64 `json:"pack_below_bytes"`
+		PackMax       *int64 `json:"pack_max_bytes"`
+		StartVolumeAt *int64 `json:"start_volume_at_bytes"`
+		KeepOpenAbove *int64 `json:"keep_open_above_bytes"`
+		FillGaps      *bool  `json:"fill_gaps"`
+	}
+	snapshotChanges struct {
+		EveryMonths *int    `json:"every_months"`
+		Mode        *string `json:"mode"`
+		PreCommand  *string `json:"pre_command"`
+	}
+	photoChanges struct {
+		PreviewPx *int    `json:"preview_px"`
+		KeepLocal *string `json:"keep_local"`
+		SaveGPS   *bool   `json:"save_gps"`
+	}
+)
+
+func (c collectionBody) toDomain() collection.Changes {
+	return collection.Changes{
+		Name: c.Name, LabelName: c.LabelName, Kind: c.Kind, State: c.State, Copies: c.Copies, CopyPlaces: c.CopyPlaces,
+		Archive: (*collection.ArchiveChanges)(c.Archive), Snapshot: (*collection.SnapshotChanges)(c.Snapshot), Photos: (*collection.PhotoChanges)(c.Photos),
+	}
+}
+
+// newFolder is a folder in a request. Without include_subfolders it has them.
+type newFolder struct {
+	Path              string `json:"path"`
+	IncludeSubfolders *bool  `json:"include_subfolders"`
+}
+
+func (f newFolder) toDomain() collection.NewFolder {
+	return collection.NewFolder{Path: f.Path, IncludeSubfolders: f.IncludeSubfolders == nil || *f.IncludeSubfolders}
+}
+
+func toFolder(f collection.Folder) Folder {
+	return Folder{ID: f.ID, Path: f.Path, IncludeSubfolders: f.IncludeSubfolders, SizeBytes: f.Size, MountKind: f.MountKind}
+}
+
+func toCollection(c collection.Collection) Collection {
+	result := Collection{
+		ID: c.ID, Name: c.Name, Kind: c.Kind, State: c.State, Version: c.Version, Folders: each(c.Folders, toFolder),
+		Copies: c.Copies, CopyPlaces: []string{}, LabelName: c.LabelName,
+		Archive: (*ArchiveSettings)(c.Settings.Archive), Photos: (*PhotoSettings)(c.Settings.Photos),
+		Stats: CollectionStats{
+			OnTapeBytes: c.Statistics.OnTapeBytes, WaitingBytes: c.Statistics.WaitingBytes,
+			Items: c.Statistics.Items, Files: c.Statistics.Files,
+		},
+	}
+	if s := c.Settings.Snapshot; s != nil {
+		result.Snapshot = &SnapshotSettings{EveryMonths: s.EveryMonths, Mode: s.Mode, PreCommand: s.PreCommand}
+	}
+	return result
+}
+
+func (a *API) listCollections(r *http.Request) (*response, error) {
+	collections, err := a.app.Collections(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	return ok(each(collections, toCollection))
+}
+
+func (a *API) getCollection(r *http.Request) (*response, error) {
+	c, err := a.app.Collection(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	return ok(toCollection(*c))
+}
+
+func (a *API) createCollection(r *http.Request) (*response, error) {
+	var body collectionBody
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	if body.Version != nil {
+		return nil, fault.Invalid("version", "is not a field of this request.")
+	}
+	var folders []newFolder
+	if body.Folders != nil {
+		folders = *body.Folders
+	}
+	c, err := a.app.CreateCollection(r.Context(), body.toDomain(), each(folders, newFolder.toDomain))
+	if err != nil {
+		return nil, err
+	}
+	return created(toCollection(*c))
+}
+
+func (a *API) updateCollection(r *http.Request) (*response, error) {
+	var body collectionBody
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	if body.Folders != nil {
+		return nil, fault.Invalid("folders", "cannot be changed here. Add and remove them one by one.")
+	}
+	var version int64
+	if body.Version != nil {
+		version = *body.Version
+	}
+	c, err := a.app.UpdateCollection(r.Context(), r.PathValue("id"), version, body.toDomain())
+	if err != nil {
+		return nil, err
+	}
+	return ok(toCollection(*c))
+}
+
+func (a *API) stopCollection(r *http.Request) (*response, error) {
+	if err := a.app.StopCollection(r.Context(), r.PathValue("id")); err != nil {
+		return nil, err
+	}
+	return done()
+}
+
+func (a *API) deleteCollection(r *http.Request) (*response, error) {
+	if err := a.app.DeleteCollection(r.Context(), r.PathValue("id")); err != nil {
+		return nil, err
+	}
+	return done()
+}
+
+func (a *API) addFolder(r *http.Request) (*response, error) {
+	var body newFolder
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	folder, err := a.app.AddFolder(r.Context(), r.PathValue("id"), body.toDomain())
+	if err != nil {
+		return nil, err
+	}
+	return created(toFolder(*folder))
+}
+
+func (a *API) removeFolder(r *http.Request) (*response, error) {
+	folder, err := readID(r, "fid")
+	if err != nil {
+		return nil, err
+	}
+	if err := a.app.RemoveFolder(r.Context(), r.PathValue("id"), folder); err != nil {
+		return nil, err
+	}
+	return done()
+}
+
+// exclusions are the folders that are left out on purpose.
+type exclusions struct {
+	Paths []string `json:"paths"`
+}
+
+func (a *API) getExclusions(r *http.Request) (*response, error) {
+	paths, err := a.app.Exclusions(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	return ok(exclusions{append([]string{}, paths...)})
+}
+
+func (a *API) setExclusions(r *http.Request) (*response, error) {
+	var body exclusions
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	if body.Paths == nil {
+		// An empty body must not clear the list.
+		return nil, fault.Invalid("paths", "is required. Send [] to leave out nothing.")
+	}
+	paths, err := a.app.SetExclusions(r.Context(), body.Paths)
+	if err != nil {
+		return nil, err
+	}
+	return ok(exclusions{append([]string{}, paths...)})
+}

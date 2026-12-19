@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -60,15 +59,7 @@ type Version struct {
 // Folder returns the folder with a path, "" for the root.
 func (c *Catalog) Folder(ctx context.Context, collection int64, path string) (folder Folder, err error) {
 	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		row, err := q.GetRootDir(ctx, collection)
-		if path != "" {
-			for name := range strings.SplitSeq(path, "/") {
-				if err != nil {
-					break
-				}
-				row, err = q.FindDir(ctx, gen.FindDirParams{ParentID: &row.ID, Name: name})
-			}
-		}
+		row, err := findDir(ctx, q, collection, path)
 		folder = toFolder(row, path)
 		return unlessMissing(err, "There is no such folder in the catalog.")
 	})

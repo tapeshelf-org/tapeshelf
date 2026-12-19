@@ -38,3 +38,23 @@ func Sizes(t testing.TB, dir string) map[string]int64 {
 	}
 	return sizes
 }
+
+// Rows returns how many rows a table of a store from this package has.
+func Rows(t testing.TB, s *store.Store, table string) int {
+	t.Helper()
+	dir, ok := directories.Load(s)
+	if !ok {
+		t.Fatal("storetest: this store is not from storetest, or it is closed")
+	}
+	dsn := url.URL{Scheme: "file", Path: filepath.Join(dir.(string), store.FileName), RawQuery: "mode=ro"}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM "+table).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}

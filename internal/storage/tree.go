@@ -35,11 +35,11 @@ type Facts struct {
 // Totals are the files in a folder and in all folders below it, as of the last scan.
 type Totals struct{ Bytes, Files int64 }
 
-// Known returns what the catalog knows about the folders directly in another one,
-// by their names. The path is relative to the storage folder, as in the catalog,
-// and "" for the storage folder itself. A folder that is missing in the result was
-// never scanned and is in no collection.
-type Known func(ctx context.Context, folder string) (map[string]Facts, error)
+// Known returns what the catalog knows about the folders with some names directly in
+// another one. The path is relative to the storage folder, as in the catalog, and ""
+// for the storage folder itself. A folder that is missing in the result was never
+// scanned and is in no collection.
+type Known func(ctx context.Context, folder string, names []string) (map[string]Facts, error)
 
 // Tree returns the folders directly in a folder, in the order of the bytes of their
 // names. The path is absolute, and "" is the storage folder. Links are not listed
@@ -50,9 +50,32 @@ func (f *Folders) Tree(ctx context.Context, folder string, known Known) ([]Node,
 		return nil, err
 	}
 	shown := path.Join(f.Root, rel)
-	v, err := f.view(ctx)
+	found, err := reading(ctx, f, rel, func(ctx context.Context, root string) ([]string, error) {
+		return names(ctx, root, rel, fs.DirEntry.IsDir)
+	})
 	if err != nil {
 		return nil, err
+	}
+	var facts map[string]Facts
+	if known != nil {
+		if facts, err = known(ctx, rel, found); err != nil {
+			return nil, err
+		}
+	}
+	nodes := make([]Node, len(found))
+	for i, name := range found {
+		nodes[i] = Node{Name: name, Path: path.Join(shown, name), Facts: facts[name]}
+	}
+	return nodes, nil
+}
+
+// reading calls do for a folder below the storage folder, and explains its error. do
+// gets the storage folder without links.
+func reading[T any](ctx context.Context, f *Folders, rel string, do func(ctx context.Context, root string) (T, error)) (T, error) {
+	var nothing T
+	v, err := f.view(ctx)
+	if err != nil {
+		return nothing, err
 	}
 	// The folder hangs if its mount does. One mount must not stop the others, so
 	// each has its turns for itself.
@@ -62,26 +85,59 @@ func (f *Folders) Tree(ctx context.Context, folder string, known Known) ([]Node,
 			key = "folder " + strconv.Itoa(m.id)
 		}
 	}
-	found, err := guarded(ctx, &f.guard, key, listLimit, func(ctx context.Context) ([]string, error) {
-		return names(ctx, v.root, rel, fs.DirEntry.IsDir)
-	})
+	result, err := guarded(ctx, &f.guard, key, listLimit, func(ctx context.Context) (T, error) { return do(ctx, v.root) })
+	if err != nil && ctx.Err() == nil {
+		err = explain(path.Join(f.Root, rel), err)
+	}
+	return result, err
+}
+
+// Find makes sure that a folder below the storage folder exists, can be opened and
+// has no link in its path. It returns the path relative to the storage folder, as
+// the catalog has it.
+func (f *Folders) Find(ctx context.Context, folder string) (string, error) {
+	rel, err := f.Relative(folder)
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, err
+		return "", err
+	}
+	_, err = reading(ctx, f, rel, func(_ context.Context, root string) (struct{}, error) {
+		opened, err := openFolder(root, rel)
+		if err != nil {
+			return struct{}{}, err
 		}
-		return nil, explain(shown, err)
+		return struct{}{}, opened.Close()
+	})
+	return rel, err
+}
+
+// Relative returns the path of a folder relative to the storage folder, as the
+// catalog has it, without looking whether the folder exists. The storage folder
+// itself is refused.
+func (f *Folders) Relative(folder string) (string, error) {
+	rel, err := f.relative(folder)
+	if err == nil && rel == "" {
+		err = fault.Invalid("path", "must be a folder in "+f.Root+", not the folder itself.")
 	}
-	var facts map[string]Facts
-	if known != nil {
-		if facts, err = known(ctx, rel); err != nil {
-			return nil, err
-		}
+	return rel, err
+}
+
+// Kinds returns where the files in some folders come from, in the same order. The
+// paths are relative to the storage folder. Only the table of the mounts is read, so
+// a folder that does not exist has the kind of the one above it.
+func (f *Folders) Kinds(ctx context.Context, folders []string) ([]Kind, error) {
+	if len(folders) == 0 {
+		return nil, nil
 	}
-	nodes := make([]Node, len(found))
-	for i, name := range found {
-		nodes[i] = Node{Name: name, Path: path.Join(shown, name), Facts: facts[name]}
+	v, err := f.view(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return nodes, nil
+	kinds := make([]Kind, len(folders))
+	for i, rel := range folders {
+		m, _ := v.at(path.Join(v.root, rel))
+		kinds[i] = kindOf(m.filesystem)
+	}
+	return kinds, nil
 }
 
 // relative turns a path from the user into one below the storage folder. openFolder

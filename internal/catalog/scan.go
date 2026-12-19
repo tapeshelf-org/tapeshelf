@@ -41,7 +41,7 @@ type Batch struct {
 type Changes struct {
 	New       int
 	Changed   int // has another content, and so a new version if a tape has the old one
-	Returned  int // was gone and is back with the content it had
+	Returned  int // was gone or Left and is back with the content it had
 	Moved     int // counts the new path, also in New, Changed or Returned
 	Gone      int
 	Unchanged int
@@ -292,7 +292,7 @@ func dropUnused(ctx context.Context, q *gen.Queries, before, after gen.File) err
 	if before.ContentID == nil || value(before.ContentID) == value(after.ContentID) {
 		return nil
 	}
-	return q.DeleteUnusedContent(ctx, *before.ContentID)
+	return q.DeleteUnusedContents(ctx, []int64{*before.ContentID})
 }
 
 // advance decides which version a file has after something was seen at its path,

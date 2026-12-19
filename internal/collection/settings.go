@@ -1,0 +1,227 @@
+package collection
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+)
+
+// Kind says how a collection is archived.
+type Kind string
+
+const (
+	// Archive is for what is added and rarely changes, such as games.
+	Archive Kind = "archive"
+	// Snapshot freezes folders that change, again and again.
+	Snapshot Kind = "snapshot"
+	// Photos is Archive with previews that stay on the NAS.
+	Photos Kind = "photos"
+)
+
+var kinds = []Kind{Archive, Snapshot, Photos}
+
+// Settings are what can be set for one kind. The fields of other kinds are nil.
+// The names in JSON are for the catalog. Keep them, or write a migration. A
+// setting that is not there has its default, so a new one needs nothing.
+type Settings struct {
+	Archive  *ArchiveSettings  `json:"archive,omitempty"` // Archive and Photos
+	Snapshot *SnapshotSettings `json:"snapshot,omitempty"`
+	Photos   *PhotoSettings    `json:"photos,omitempty"`
+}
+
+// ArchiveSettings say what stays together and when a tape is written.
+type ArchiveSettings struct {
+	// ItemDepth is how many levels below a folder of the collection its items are.
+	ItemDepth int `json:"item_depth"`
+	// PackBelow is the size of a file from which on it is not packed, 0 for no
+	// packs. A pack has up to PackMax bytes.
+	PackBelow int64 `json:"pack_below_bytes"`
+	PackMax   int64 `json:"pack_max_bytes"`
+	// StartVolumeAt is how much must wait before a new volume begins.
+	StartVolumeAt int64 `json:"start_volume_at_bytes"`
+	// KeepOpenAbove is the free space with which a volume stays open.
+	KeepOpenAbove int64 `json:"keep_open_above_bytes"`
+	FillGaps      bool  `json:"fill_gaps"`
+}
+
+// SnapshotSettings say when and how a snapshot is taken.
+type SnapshotSettings struct {
+	EveryMonths int    `json:"every_months"`
+	Mode        string `json:"mode"` // incremental or full
+	// PreCommand runs before the folders are read. "" is none.
+	PreCommand string `json:"pre_command"`
+}
+
+// PhotoSettings say which previews stay on the NAS.
+type PhotoSettings struct {
+	PreviewPx int    `json:"preview_px"`
+	KeepLocal string `json:"keep_local"` // all, 10y, 5y, 1y or none
+	SaveGPS   bool   `json:"save_gps"`
+}
+
+// The same with a nil field for what stays as it is.
+type (
+	ArchiveChanges struct {
+		ItemDepth     *int
+		PackBelow     *int64
+		PackMax       *int64
+		StartVolumeAt *int64
+		KeepOpenAbove *int64
+		FillGaps      *bool
+	}
+	SnapshotChanges struct {
+		EveryMonths *int
+		Mode        *string
+		PreCommand  *string
+	}
+	PhotoChanges struct {
+		PreviewPx *int
+		KeepLocal *string
+		SaveGPS   *bool
+	}
+)
+
+const (
+	mib = 1 << 20
+	gb  = 1_000_000_000
+
+	maxPackBelow = 16 * mib
+	minPackMax   = 256 * mib
+	maxPackMax   = 4096 * mib
+	maxThreshold = 100_000 * gb // more than any tape has
+	maxCommand   = 4096
+)
+
+// defaults are the settings of a new collection.
+func defaults(kind Kind) Settings {
+	if kind == Snapshot {
+		return Settings{Snapshot: &SnapshotSettings{EveryMonths: 3, Mode: "incremental"}}
+	}
+	s := Settings{Archive: &ArchiveSettings{
+		ItemDepth: 1, PackBelow: mib, PackMax: 1024 * mib, StartVolumeAt: 50 * gb, KeepOpenAbove: 50 * gb, FillGaps: true,
+	}}
+	if kind == Photos {
+		s.Photos = &PhotoSettings{PreviewPx: 256, KeepLocal: "all"}
+	}
+	return s
+}
+
+// decode reads stored settings. What another kind has is dropped, so it also
+// turns the settings of one kind into those of another.
+func decode(kind Kind, stored string) (Settings, error) {
+	s := defaults(kind)
+	if stored == "" {
+		return s, nil
+	}
+	// This changes only the fields that are stored.
+	if err := json.Unmarshal([]byte(stored), &s); err != nil {
+		return Settings{}, fmt.Errorf("decode the settings of a collection: %w", err)
+	}
+	if kind == Snapshot {
+		s.Archive = nil
+	} else {
+		s.Snapshot = nil
+	}
+	if kind != Photos {
+		s.Photos = nil
+	}
+	return s, nil
+}
+
+func (s Settings) encode() string {
+	content, err := json.Marshal(s)
+	if err != nil {
+		panic(err) // it has only numbers, strings and booleans
+	}
+	return string(content)
+}
+
+// apply sets what a request has for the kind, and refuses what is for another one.
+func (s *Settings) apply(kind Kind, set Changes) error {
+	switch {
+	case set.Archive != nil && s.Archive == nil:
+		return fault.Invalid("archive", "is only for the kinds archive and photos.")
+	case set.Snapshot != nil && s.Snapshot == nil:
+		return fault.Invalid("snapshot", "is only for the kind snapshot.")
+	case set.Photos != nil && s.Photos == nil:
+		return fault.Invalid("photos", "is only for the kind photos.")
+	}
+	if to, from := s.Archive, set.Archive; from != nil {
+		replace(&to.ItemDepth, from.ItemDepth)
+		replace(&to.PackBelow, from.PackBelow)
+		replace(&to.PackMax, from.PackMax)
+		replace(&to.StartVolumeAt, from.StartVolumeAt)
+		replace(&to.KeepOpenAbove, from.KeepOpenAbove)
+		replace(&to.FillGaps, from.FillGaps)
+		if err := to.check(); err != nil {
+			return err
+		}
+	}
+	if to, from := s.Snapshot, set.Snapshot; from != nil {
+		replace(&to.EveryMonths, from.EveryMonths)
+		replace(&to.Mode, from.Mode)
+		replace(&to.PreCommand, from.PreCommand)
+		if err := to.check(); err != nil {
+			return err
+		}
+	}
+	if to, from := s.Photos, set.Photos; from != nil {
+		replace(&to.PreviewPx, from.PreviewPx)
+		replace(&to.KeepLocal, from.KeepLocal)
+		replace(&to.SaveGPS, from.SaveGPS)
+		return to.check()
+	}
+	return nil
+}
+
+func replace[T any](value, with *T) {
+	if with != nil {
+		*value = *with
+	}
+}
+
+func (s ArchiveSettings) check() error {
+	between := func(field string, value, least, most int64) error {
+		if value < least || value > most {
+			return fault.Invalid(field, fmt.Sprintf("must be from %d to %d.", least, most))
+		}
+		return nil
+	}
+	for _, err := range []error{
+		between("archive.item_depth", int64(s.ItemDepth), 1, 3),
+		between("archive.pack_below_bytes", s.PackBelow, 0, maxPackBelow),
+		between("archive.pack_max_bytes", s.PackMax, minPackMax, maxPackMax),
+		between("archive.start_volume_at_bytes", s.StartVolumeAt, 0, maxThreshold),
+		between("archive.keep_open_above_bytes", s.KeepOpenAbove, 0, maxThreshold),
+	} {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s SnapshotSettings) check() error {
+	switch {
+	case !slices.Contains([]int{1, 3, 6}, s.EveryMonths):
+		return fault.Invalid("snapshot.every_months", "must be 1, 3 or 6.")
+	case s.Mode != "incremental" && s.Mode != "full":
+		return fault.Invalid("snapshot.mode", "must be incremental or full.")
+	case len(s.PreCommand) > maxCommand || strings.ContainsAny(s.PreCommand, "\x00\r\n"):
+		return fault.Invalid("snapshot.pre_command", "must be one line with at most 4096 bytes.")
+	}
+	return nil
+}
+
+func (s PhotoSettings) check() error {
+	switch {
+	case !slices.Contains([]int{96, 160, 256, 400}, s.PreviewPx):
+		return fault.Invalid("photos.preview_px", "must be 96, 160, 256 or 400.")
+	case !slices.Contains([]string{"all", "10y", "5y", "1y", "none"}, s.KeepLocal):
+		return fault.Invalid("photos.keep_local", "must be all, 10y, 5y, 1y or none.")
+	}
+	return nil
+}

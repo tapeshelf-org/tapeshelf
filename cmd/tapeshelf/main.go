@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -132,6 +133,7 @@ func run(environ []string, logOutput io.Writer) error {
 			Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,
 		})
 		a.UseStorage(folders, current.Get)
+		a.UseCollections(collection.New(st, bus, folders))
 		defer runUntilReturn(ctx, func(ctx context.Context) {
 			// In the background, because a share that does not answer takes a moment.
 			if err := a.FirstStorageCheck(ctx); err != nil && ctx.Err() == nil {

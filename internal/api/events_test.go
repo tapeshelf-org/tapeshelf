@@ -107,6 +107,28 @@ func TestQueueAndDriveEvents(t *testing.T) {
 	})
 }
 
+func TestCollectionEvents(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		stream := w.listen(fmt.Sprint(w.bus.LastID()))
+		defer stream.close()
+		const one = "/api/v1/collections/games"
+		created := w.call("POST", "/api/v1/collections", `{"name":"Games","kind":"archive"}`).Body.String()
+		if e := stream.until("collection.updated"); e.data != created {
+			t.Errorf("the event of a new collection is %s, want %s", e.data, created)
+		}
+		w.call("POST", one+"/folders", fmt.Sprintf(`{"path":%q}`, w.storage+"/games"))
+		if e := stream.until("collection.updated"); e.data != w.call("GET", one, "").Body.String() || !strings.Contains(e.data, "/games") {
+			t.Errorf("the event of a new folder is %s", e.data)
+		}
+		w.call("DELETE", one, "")
+		jobtest.Settle()
+		w.bus.Publish(events.QueueChanged{})
+		if e := stream.next(); e.name != "queue.changed" {
+			t.Errorf("a deleted collection sends %+v", e)
+		}
+	})
+}
+
 // TestEventsWithoutAResource has events about something that was removed before
 // they were sent, and about something that the API does not have yet.
 func TestEventsWithoutAResource(t *testing.T) {
@@ -114,7 +136,7 @@ func TestEventsWithoutAResource(t *testing.T) {
 		stream := w.listen(fmt.Sprint(w.bus.LastID()))
 		defer stream.close()
 		stream.next()
-		for _, e := range []events.Event{events.JobUpdated{Job: 99}, events.JobProgress{Job: 98}, events.DriveUpdated{Drive: "HU9"}, events.TapeUpdated{Tape: "T099"}} {
+		for _, e := range []events.Event{events.JobUpdated{Job: 99}, events.JobProgress{Job: 98}, events.DriveUpdated{Drive: "HU9"}, events.CollectionUpdated{Collection: "x"}, events.TapeUpdated{Tape: "T099"}} {
 			w.bus.Publish(e)
 		}
 		jobtest.Settle()
@@ -190,10 +212,10 @@ func TestCombine(t *testing.T) {
 // All resources in the table need the scope read, like the stream.
 func TestEveryEventHasAResource(t *testing.T) {
 	later := map[events.Event]bool{
-		events.TapeUpdated{}: true, events.CollectionUpdated{}: true, events.ScanProgress{}: true, events.ScanDone{}: true, events.ProblemOpened{}: true,
+		events.TapeUpdated{}: true, events.ScanProgress{}: true, events.ScanDone{}: true, events.ProblemOpened{}: true,
 		events.ProblemResolved{}: true, events.TripUpdated{}: true, events.CatalogBackedUp{}: true, events.SetupUpdated{}: true,
 	}
-	now := []events.Event{events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}}
+	now := []events.Event{events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}}
 
 	documented := documentedEvents(t)
 	if len(documented) != len(later)+len(now) {

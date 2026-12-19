@@ -1,0 +1,348 @@
+package collection
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// Folder is a folder that belongs to a collection.
+type Folder struct {
+	ID                int64
+	Path              string // absolute, such as "/storage/games"
+	IncludeSubfolders bool
+	// Size of the files that the collection has in it. It is nil before the first
+	// complete scan.
+	Size      *int64
+	MountKind storage.Kind
+
+	relative string // as the catalog has it
+}
+
+// NewFolder is a folder to add.
+type NewFolder struct {
+	Path              string // absolute
+	IncludeSubfolders bool
+}
+
+// AddFolder adds a folder to a collection.
+//
+// A folder belongs to one collection at most. Inside a folder of one collection,
+// there can be a folder of another one: the files belong to the nearest folder
+// above them, so they change the collection. The other collection keeps in the
+// catalog what is on its tapes.
+func (c *Collections) AddFolder(ctx context.Context, id string, folder NewFolder) (result *Folder, err error) {
+	paths, err := c.find(ctx, []NewFolder{folder})
+	if err != nil {
+		return nil, err
+	}
+	var others []string
+	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
+		s, row, err := c.one(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		added, err := s.add(row, paths[0], folder.IncludeSubfolders)
+		if err != nil {
+			return err
+		}
+		view, err := s.folder(added)
+		result, others = &view, s.changed
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.publish(append(others, id)...)
+	view := []Folder{*result}
+	err = c.withKinds(ctx, view)
+	return &view[0], err
+}
+
+// RemoveFolder removes a folder from a collection. Nothing of it waits for a tape
+// any more. What is on tape stays in the catalog, with the status catalog.Left.
+func (c *Collections) RemoveFolder(ctx context.Context, id string, folder int64) error {
+	var changed []string
+	err := c.store.WriteTx(ctx, func(q *gen.Queries) error {
+		s, row, err := c.one(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		at := slices.IndexFunc(s.sources, func(f catalog.Source) bool { return f.ID == folder && f.Collection == row.ID })
+		if at < 0 {
+			return fault.New(fault.NotFound, "There is no folder %d in %s.", folder, row.Name)
+		}
+		path := s.sources[at].Path
+		if err := s.tx.RemoveSource(folder); err != nil {
+			return err
+		}
+		s.sources = slices.Delete(s.sources, at, at+1)
+		err = s.leave(path)
+		changed = s.changed
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	c.publish(changed...)
+	if !slices.Contains(changed, id) {
+		c.publish(id)
+	}
+	return nil
+}
+
+// Exclusions returns the folders that are left out on purpose, by path.
+func (c *Collections) Exclusions(ctx context.Context) ([]string, error) {
+	paths, err := c.store.Read().ListExclusions(ctx)
+	for i, path := range paths {
+		paths[i] = c.folders.Root + "/" + path
+	}
+	return paths, err
+}
+
+// SetExclusions replaces the folders that are left out on purpose, and returns
+// them as Exclusions does. They need not exist.
+//
+// An exclusion works like a folder of a collection that nobody archives: it can
+// be inside a folder of a collection, and a folder of a collection inside it. A
+// folder cannot be both.
+func (c *Collections) SetExclusions(ctx context.Context, folders []string) ([]string, error) {
+	paths := make([]string, len(folders))
+	for i, folder := range folders {
+		var err error
+		paths[i], err = c.folders.Relative(folder)
+		if f, ok := errors.AsType[*fault.Error](err); ok {
+			return nil, fault.Invalid("paths", "has "+strconv.Quote(folder)+". The "+f.Message)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	slices.Sort(paths)
+	paths = slices.Compact(paths)
+
+	var changed []string
+	err := c.store.WriteTx(ctx, func(q *gen.Queries) error {
+		s, err := c.load(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, path := range paths {
+			if f := s.at(path); f != nil {
+				return fault.New(fault.Conflict, "%s belongs to %s. Remove it there first.", s.absolute(path), s.row(f.Collection).Name)
+			}
+		}
+		before := s.excluded
+		s.excluded = paths
+		if err := s.tx.SetExclusions(paths); err != nil {
+			return err
+		}
+		for _, path := range paths {
+			if _, known := slices.BinarySearch(before, path); known {
+				continue
+			}
+			if err := s.leave(path); err != nil {
+				return err
+			}
+		}
+		changed = s.changed
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.publish(changed...)
+	return c.Exclusions(ctx)
+}
+
+// add puts a folder into a collection and returns it.
+func (s *state) add(row catalog.Collection, path string, includeSubfolders bool) (catalog.Source, error) {
+	added := catalog.Source{Collection: row.ID, Path: path, IncludeSubfolders: includeSubfolders}
+	if f := s.at(path); f != nil {
+		if f.Collection == row.ID {
+			return added, fault.New(fault.Conflict, "%s is already in %s.", s.absolute(path), row.Name)
+		}
+		return added, fault.New(fault.Conflict, "%s belongs to %s. Remove it there first.", s.absolute(path), s.row(f.Collection).Name)
+	}
+	if slices.Contains(s.excluded, path) {
+		return added, fault.New(fault.Conflict, "%s is left out on purpose. Take it off the list of those folders first.", s.absolute(path))
+	}
+	if f := s.nearest(path); f != nil && f.Collection == row.ID {
+		return added, fault.New(fault.Conflict, "%s is already in %s, as a part of %s.", s.absolute(path), row.Name, s.absolute(f.Path))
+	}
+	s.sources = append(s.sources, added)
+	for _, inside := range s.sources {
+		// The same rule the other way round: the new folder must not cover one that
+		// the collection already has.
+		if inside.Collection != row.ID || !below(inside.Path, path) {
+			continue
+		}
+		if f := s.above(inside.Path); f != nil && f.Path == path {
+			return added, fault.New(fault.Conflict, "%s is already in %s. Remove it before you add the folder around it.", s.absolute(inside.Path), row.Name)
+		}
+	}
+	var err error
+	if added.ID, err = s.tx.AddSource(row.ID, path, includeSubfolders); err != nil {
+		return added, err
+	}
+	s.sources[len(s.sources)-1] = added
+	return added, s.leave(path)
+}
+
+// at returns the folder of a collection with exactly this path, or nil.
+func (s *state) at(path string) *catalog.Source {
+	for i := range s.sources {
+		if s.sources[i].Path == path {
+			return &s.sources[i]
+		}
+	}
+	return nil
+}
+
+// nearest returns the folder to which the files directly in path belong, or nil:
+// path itself, or the nearest folder above with its subfolders. An exclusion in
+// between ends the search.
+func (s *state) nearest(path string) *catalog.Source {
+	if f := s.at(path); f != nil {
+		return f
+	}
+	if slices.Contains(s.excluded, path) {
+		return nil
+	}
+	return s.above(path)
+}
+
+// above is nearest without path itself.
+func (s *state) above(path string) *catalog.Source {
+	for i := strings.LastIndexByte(path, '/'); i > 0; i = strings.LastIndexByte(path, '/') {
+		path = path[:i]
+		if f := s.at(path); f != nil && f.IncludeSubfolders {
+			return f
+		}
+		if slices.Contains(s.excluded, path) {
+			return nil
+		}
+	}
+	return nil
+}
+
+// below compares whole names, so "games2" is not below "games".
+func below(path, folder string) bool { return strings.HasPrefix(path, folder+"/") }
+
+// leave takes the files in path from every collection to which they do not belong
+// any more. Call it after a change of the folders.
+func (s *state) leave(path string) error {
+	for _, row := range s.rows {
+		tree, err := s.tx.FolderTree(row.ID, path)
+		if err != nil {
+			return err
+		}
+		var lost []int64
+		files := false
+		for _, folder := range tree {
+			if f := s.nearest(folder.Path); f == nil || f.Collection != row.ID {
+				lost = append(lost, folder.ID)
+				files = files || folder.Files > 0
+			}
+		}
+		if !files {
+			continue
+		}
+		// A job that writes has already listed the files and records them later.
+		if err := s.withoutJobs(row, true, "change the folders"); err != nil {
+			return err
+		}
+		if err := s.tx.Leave(lost); err != nil {
+			return err
+		}
+		if !slices.Contains(s.changed, row.Slug) {
+			s.changed = append(s.changed, row.Slug)
+		}
+	}
+	return nil
+}
+
+func (s *state) folder(source catalog.Source) (Folder, error) {
+	folder := Folder{ID: source.ID, Path: s.absolute(source.Path), IncludeSubfolders: source.IncludeSubfolders, relative: source.Path}
+	if source.ScannedAt != nil {
+		totals, err := s.tx.FolderTotals(source.Collection, source.Path)
+		if err != nil {
+			return Folder{}, err
+		}
+		folder.Size = &totals.Bytes
+	}
+	return folder, nil
+}
+
+func (s *state) absolute(path string) string { return s.storage + "/" + path }
+
+// row returns the collection with a number.
+func (s *state) row(collection int64) catalog.Collection {
+	i := slices.IndexFunc(s.rows, func(row catalog.Collection) bool { return row.ID == collection })
+	return s.rows[i] // a foreign key makes sure that it exists
+}
+
+// find returns the paths of folders as the catalog has them, and makes sure that
+// they exist. This is the only access to the files of the user here.
+func (c *Collections) find(ctx context.Context, folders []NewFolder) ([]string, error) {
+	paths := make([]string, len(folders))
+	for i, folder := range folders {
+		var err error
+		paths[i], err = c.folders.Find(ctx, folder.Path)
+		if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.NotFound {
+			// The path is in the body of the request, so this is not a 404.
+			err = &fault.Error{Code: fault.BadRequest, Message: f.Message, Details: map[string]any{"field": "path"}, Cause: f.Cause}
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return paths, nil
+}
+
+// withKinds adds to folders on what they lie.
+func (c *Collections) withKinds(ctx context.Context, folders []Folder) error {
+	paths := make([]string, len(folders))
+	for i, f := range folders {
+		paths[i] = f.relative
+	}
+	kinds, err := c.folders.Kinds(ctx, paths)
+	for i, kind := range kinds {
+		folders[i].MountKind = kind
+	}
+	return err
+}
+
+// Known is a storage.Known. It does not know the totals.
+func (c *Collections) Known(ctx context.Context, folder string, names []string) (map[string]storage.Facts, error) {
+	known := make(map[string]storage.Facts, len(names))
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		s, err := c.load(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			path := strings.TrimPrefix(folder+"/"+name, "/")
+			var facts storage.Facts
+			if f := s.nearest(path); f != nil {
+				facts.Collection = s.row(f.Collection).Slug
+			}
+			for _, f := range s.sources {
+				other := s.row(f.Collection).Slug
+				if below(f.Path, path) && other != facts.Collection && !slices.Contains(facts.CollectionsInside, other) {
+					facts.CollectionsInside = append(facts.CollectionsInside, other)
+				}
+			}
+			known[name] = facts
+		}
+		return nil
+	})
+	return known, err
+}
