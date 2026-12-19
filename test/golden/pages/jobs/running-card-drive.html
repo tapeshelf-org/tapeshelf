@@ -51,6 +51,8 @@
       </ol>
       <div class="row">
         <span class="grow caption">Waiting since Dec 18, 20:55. The drive is kept for this job, so no other job starts on it.</span>&#32;
+        <button type="button" id="jobs-running-card:post:/jobs/57/skip" class="btn" hx-action="/jobs/57/skip" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" aria-label="Skip, run the next job, PS5: 2 new items → Vol. 3">Skip, run the next job</button>
+        <button type="button" id="jobs-running-card:post:/jobs/57/snooze:3600" class="btn" hx-action="/jobs/57/snooze" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;seconds&#34;:&#34;3600&#34;}" aria-label="Remind me in 1 h, PS5: 2 new items → Vol. 3">Remind me in 1 h</button>
         <button type="button" id="jobs-running-card:post:/jobs/57/cancel" class="btn" hx-action="/jobs/57/cancel" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Cancel “PS5: 2 new items → Vol. 3”? A cancelled job cannot go on later." aria-label="Cancel job, PS5: 2 new items → Vol. 3">Cancel job</button>
       </div>
     </div>

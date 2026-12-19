@@ -1,0 +1,84 @@
+<section id="jobs-problems" class="problems stack" aria-label="Problems">
+  <p class="soft" role="status">These are examples of what that looks like.</p>
+  <article id="jobs-problems-1" aria-label="Stopped by a power cut">
+    <div class="box box--warn">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>Stopped by a power cut</h2>
+        </div>
+        <code class="caption problem-meta">job #57 · PS5 → T008</code>
+      </div>
+      <p class="problem-text">Writing stopped on Dec 18, 03:12. Everything up to the last saved index, on Dec 18, 02:58, is safe on the tape. When you insert T008, tapeshelf checks the end of the tape and writes only what&#39;s missing.</p>&#32;
+      <div class="row problem-buttons">
+        <button type="button" id="jobs-problems:post:/problems/1/resolve:continue" class="btn btn--primary" hx-action="/problems/1/resolve" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;action&#34;:&#34;continue&#34;}" aria-label="Continue · insert T008, Stopped by a power cut">Continue · insert T008</button>
+        <button type="button" id="jobs-problems:post:/problems/1/resolve:later" class="btn" hx-action="/problems/1/resolve" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;action&#34;:&#34;later&#34;}" aria-label="Later, Stopped by a power cut">Later</button>
+      </div>
+    </div>
+  </article>
+  <article id="jobs-problems-2" aria-label="A folder can&#39;t be reached">
+    <div class="box box--warn">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>A folder can&#39;t be reached</h2>
+        </div>
+        <code class="caption problem-meta">job #58 · Family archive → T010</code>
+      </div>
+      <p class="problem-text">/storage/home is a network mount and stopped answering. 28 of 6,519 items are left. tapeshelf tries again every 15 min for 6 h.</p>&#32;
+      <div class="row problem-buttons">
+        <button type="button" id="jobs-problems:post:/problems/2/resolve:retry" class="btn" hx-action="/problems/2/resolve" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;action&#34;:&#34;retry&#34;}" aria-label="Try now, A folder can&#39;t be reached">Try now</button>
+        <button type="button" id="jobs-problems:post:/problems/2/resolve:finish_without" class="btn" hx-action="/problems/2/resolve" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;action&#34;:&#34;finish_without&#34;}" aria-label="Finish without them, add them later, A folder can&#39;t be reached">Finish without them, add them later</button>
+      </div>
+    </div>
+  </article>
+  <article id="jobs-problems-folder-2f73746f726167652f67616d65732f726574726f" aria-label="A folder is empty, and not everything from it is on tape">
+    <div class="box box--warn">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>A folder is empty, and not everything from it is on tape</h2>
+        </div>
+        <code class="caption problem-meta">scan, Dec 18, 21:05 · Retro Games</code>
+      </div>
+      <p class="problem-text">/storage/games/retro has no files any more. Safe on tape: 371,540 files. Not on tape: 41,589 files, 630 GB. If you have emptied it on purpose, say so, and tapeshelf does not ask again. A share that has lost its disk looks the same, so nothing counts as deleted until then.</p>&#32;
+      <form id="jobs-problems-folder-2f73746f726167652f67616d65732f726574726f-form" hidden>
+        <input type="hidden" name="path" value="/storage/games/retro">
+        &#32;
+        <input type="hidden" name="version" value="example">
+      </form>&#32;
+      <div class="row problem-buttons">
+        <button type="button" id="jobs-problems:post:/scan:/storage/games/retro" class="btn" hx-action="/scan" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" aria-label="Look again, /storage/games/retro">Look again</button>
+        <a class="btn" href="/collections/retro-games/files">Show the files</a>
+        <button type="button" id="jobs-problems:post:/scan/confirm-deleted:/storage/games/retro" class="btn" hx-action="/scan/confirm-deleted" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="#jobs-problems:queue all" form="jobs-problems-folder-2f73746f726167652f67616d65732f726574726f-form" hx-confirm="Did you delete everything in /storage/games/retro? tapeshelf looks at the folder once more and then counts 413,129 files as deleted. On no tape: 41,589 files, 630 GB. That cannot be restored. Nothing is deleted from the NAS or from a tape by this." aria-label="I deleted them, /storage/games/retro">I deleted them</button>
+      </div>
+    </div>
+  </article>
+  <article id="jobs-problems-4" aria-label="Write error on T011">
+    <div class="box box--bad">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>Write error on T011</h2>
+        </div>
+        <code class="caption problem-meta">job #59 · Retro Games Vol. 2</code>
+      </div>
+      <p class="problem-text">The drive reported a media error at 420 GB. Everything written so far was read back and is fine. T011 is closed at 420 GB and marked suspect, so it gets a full check before restores rely on it. The rest goes to the next blank tape.</p>&#32;
+      <div class="row problem-buttons">
+        <button type="button" id="jobs-problems:post:/problems/4/resolve:use_blank_tape" class="btn btn--primary" hx-action="/problems/4/resolve" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;action&#34;:&#34;use_blank_tape&#34;}" aria-label="Insert a blank tape, Write error on T011">Insert a blank tape</button>
+        <button type="button" id="jobs-problems:post:/drives/HU10427XJK/clean" class="btn" hx-action="/drives/HU10427XJK/clean" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" aria-label="Clean the drive first, Write error on T011">Clean the drive first</button>
+      </div>
+    </div>
+  </article>
+  <article id="jobs-problems-5" aria-label="T001 failed its check">
+    <div class="box box--bad">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>T001 failed its check</h2>
+        </div>
+        <code class="caption problem-meta">check · PS5 Vol. 1</code>
+      </div>
+      <p class="problem-text">2,140 of 12,903 files can&#39;t be read. Every one of them still exists on the NAS or on another copy at Family house.</p>&#32;
+      <div class="row problem-buttons">
+        <a class="btn btn--primary" href="/tapes/T001/rebuild">Rebuild the tape</a>
+        <button type="button" id="jobs-problems:post:/problems/5/resolve:check_again" class="btn" hx-action="/problems/5/resolve" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;action&#34;:&#34;check_again&#34;}" aria-label="Check again, T001 failed its check">Check again</button>
+      </div>
+    </div>
+  </article>
+</section>

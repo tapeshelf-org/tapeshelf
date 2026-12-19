@@ -23,6 +23,7 @@ import (
 type PageVM struct {
 	Shell                            layout.ShellVM
 	RunningCard, Queue, Done, Drives templ.Component
+	Problems                         templ.Component
 }
 
 // RunningCardVM has a card for every job that has begun and not ended: one for each
@@ -46,6 +47,7 @@ type CardVM struct {
 	Fill            ui.Fill
 	Steps           []StepVM
 	Note            string
+	InsertURL       string // the page about the tape that the job waits for, or ""
 	Actions         []ui.Action
 }
 
@@ -91,6 +93,8 @@ type DriveVM struct {
 	Tone         ui.Tone
 	Tape, Code   string // Code is the number of the tape, such as "T008"
 	Job          string
+	// Eject has no URL if there is no tape, or if a job uses it.
+	Eject ui.Action
 }
 
 func newRunningCard(jobs []job.Job, now time.Time) RunningCardVM {
@@ -144,12 +148,18 @@ func newCard(j job.Job, now time.Time) CardVM {
 		_, c.Instruction = waitingFor(j)
 		c.Box, c.Fill = ui.BoxWarn, ui.FillGrey
 		c.Note = waitNote(j, now)
-		c.Actions = []ui.Action{cancel}
+		if waitsForTape(j) {
+			c.InsertURL = routes.JobInsertTape(j.ID)
+		}
+		c.Actions = append(waitButtons(j, runningCardID), cancel)
 	case job.Paused:
 		c.Fill = ui.FillGrey
 		c.Note = driveNote(j)
 		resume.Kind = ui.BtnPrimary
 		c.Actions = []ui.Action{resume, cancel}
+		if j.HoldsDrive {
+			c.Actions = []ui.Action{resume, act(copy.JobSkip, routes.JobSkip(j.ID)), cancel}
+		}
 	default: // job.Stopped
 		c.Box, c.Fill = ui.BoxBad, ui.FillGrey
 		c.Instruction = currentDetail(j)
@@ -157,7 +167,7 @@ func newCard(j job.Job, now time.Time) CardVM {
 		c.Actions = []ui.Action{resume, cancel}
 	}
 	if j.Cancelling {
-		c.Note = copy.JobEndsSoon
+		c.Note, c.InsertURL = copy.JobEndsSoon, ""
 		cancel.Label, cancel.Busy = copy.JobCancelBusy, true
 		c.Actions = []ui.Action{cancel}
 	}
@@ -450,7 +460,12 @@ func NewDrives(list []drives.Drive, jobs []job.Job) DrivesVM {
 		if i >= 0 {
 			holder = jobs[i].ID
 		}
-		vm.Drives = append(vm.Drives, newDrive(d, holder))
+		one := newDrive(d, holder)
+		// The tape of a paused job stays, because it goes on with it.
+		if d.Loaded != nil && d.State != drives.StateGone && d.Job == 0 && (holder == 0 || jobs[i].State == job.Waiting) {
+			one.Eject = ui.Action{Label: copy.DriveEject, Of: d.Serial, URL: routes.DriveEject(d.Serial), Target: "#" + drivesID}
+		}
+		vm.Drives = append(vm.Drives, one)
 	}
 	return vm
 }

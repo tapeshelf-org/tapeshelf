@@ -13,6 +13,7 @@ templ Page(vm PageVM) {
 		@ui.Header(ui.HeaderProps{Title: copy.Jobs, Sub: copy.JobsIntro})
 		@ui.Two(ui.Ratio31) {
 			<div>
+				@vm.Problems
 				@vm.RunningCard
 				@vm.Queue
 				@vm.Done

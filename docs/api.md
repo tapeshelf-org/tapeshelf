@@ -649,6 +649,15 @@ How a drive test works (`POST /drives/{id}/test`, the same as `POST /jobs` with 
 
 Erasing a tape that holds foreign data has no endpoint of its own: the job stops with a `decision` wait, and `POST /problems/{id}/resolve` requires `{action: "erase", confirm: "ERASE"}`.
 
+`Message` is for scripts. The cards of the page Problems have texts of their own, so whoever stores the problems stores these facts too. `app.Problem` has a field for each of them, and only the sample data fills them in today. Besides the job, its collection and the tape, the card needs:
+
+- `power_cut`: when writing stopped, and the time of the last index on the tape (`SafeUntil`).
+- `source_unreachable`: the folder (`Path`), how many items are left of how many (`ItemsLeft`, `Items`), how often and how long tapeshelf tries again (`RetryEvery`, `RetryFor`).
+- `write_error`: the bytes that were written and read back (`Written`), the drive for "Clean the drive first".
+- `tape_failed_check`: the files on the tape, those that cannot be read, those of them that exist nowhere else (`Files`, `Unreadable`, `Lost`), and the place of another copy (`CopyPlace`).
+
+A question about the tape in the drive (`erase`) belongs to exactly that cartridge: if another one is in the drive when the answer arrives, nothing may be erased. A job that has stopped or waits, and a folder that the last scan could not judge, are on the page without a stored problem: their buttons use `/jobs/{id}/…`, `POST /scan` and `POST /scan/confirm-deleted`.
+
 ### Catalog and recovery
 
 | Method and path | Purpose | Body → response | Scope | Screen · button |

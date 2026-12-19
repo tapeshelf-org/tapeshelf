@@ -508,3 +508,12 @@ func (w *fadingWriter) Write(b []byte) (int, error) {
 }
 
 func (w *fadingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// TestWaitUntilGoesOn replaces the page while the test waits for something on the next
+// one. Before waitUntil could do that, such tests failed now and then.
+func TestWaitUntilGoesOn(t *testing.T) {
+	t.Parallel()
+	p := open(t, serve(t, application(t))+routes.Jobs())
+	p.run(`setTimeout(() => { location.href = "` + routes.Settings() + `" }, 50)`)
+	p.waitUntil("the other page is there", `location.pathname === "`+routes.Settings()+`" && document.querySelector("main h1").textContent !== ""`)
+}

@@ -1,0 +1,191 @@
+package jobs
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// InsertPage is for somebody with a tape in one hand and a phone in the other.
+templ InsertPage(vm InsertPageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Jobs, Href: routes.Jobs()}, Title: copy.InsertTape, Sub: vm.Sub})
+		@ui.Two(ui.Ratio31) {
+			<div>
+				@vm.Request
+			</div>
+			<aside>
+				@vm.Side
+			</aside>
+		}
+	}
+}
+
+// Request says which tape to insert. Its status line is read out when another tape is
+// wanted, or when the one in the drive is the wrong one.
+templ Request(vm RequestVM) {
+	<section id={ vm.ID } class="insert-tape stack" aria-label={ copy.InsertTape }>
+		<p class="visually-hidden" role="status">{ vm.Status }</p>
+		@ui.Box(ui.BoxProps{Kind: vm.Box}) {
+			<div class="row">
+				@ui.Pill(vm.State, vm.Tone)
+				<code class="caption">{ vm.Meta }</code>
+			</div>
+			<h2 class="insert-title">{ vm.Title }</h2>
+			<p>
+				{ vm.For }
+				if vm.Becomes != "" {
+					{ copy.InsertBecomes } <code class="insert-number">{ vm.Becomes }</code>. { vm.Label }
+					if vm.LabelsURL != "" {
+						<a href={ vm.LabelsURL }>{ copy.InsertPrintLabel }</a>
+					}
+				}
+			</p>
+			for _, line := range vm.Where {
+				<p>{ line }</p>
+			}
+			if len(vm.Links) > 0 {
+				<p class="row">
+					for _, l := range vm.Links {
+						<a class="insert-link" href={ l.Href }>{ l.Label }</a>
+					}
+				</p>
+			}
+			if vm.Wrong != nil {
+				@wrongTape(*vm.Wrong)
+			}
+			if len(vm.Actions) > 0 {
+				<div class="row insert-buttons">
+					for _, a := range vm.Actions {
+						@ui.ActionBtn(a)
+					}
+				</div>
+				if ui.May(ctx, "POST", vm.Actions[0].URL) {
+					for _, note := range vm.ActionNotes {
+						<p class="caption">{ note }</p>
+					}
+				}
+			}
+			if vm.Note != "" {
+				<p class="caption">{ vm.Note }</p>
+			}
+			if len(vm.Kinds) == 0 {
+				<p><a class="insert-link" href={ vm.JobURL }>{ copy.InsertBackToJob }</a></p>
+			}
+		}
+		if len(vm.Others) > 0 {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+				@ui.H2(copy.InsertOthers, "")
+				for _, l := range vm.Others {
+					<p><a class="insert-link" href={ l.Href }>{ l.Label }</a></p>
+				}
+			}
+		}
+		if len(vm.Kinds) > 0 {
+			@ui.Box(ui.BoxProps{}) {
+				@ui.H2(copy.KindsTitle, "")
+				<dl class="insert-kinds">
+					for _, k := range vm.Kinds {
+						<div>
+							<dt>{ k.Title }</dt>
+							<dd>{ k.Text }</dd>
+						</div>
+					}
+				</dl>
+			}
+		}
+	</section>
+}
+
+templ wrongTape(vm WrongVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxBad}) {
+		<div class="row">
+			<div class="grow insert-wrong">
+				<p><b>{ vm.Title }</b></p>
+				<p>{ vm.Text }</p>
+			</div>
+			if vm.Eject.URL != "" {
+				<div class="insert-buttons">
+					@ui.ActionBtn(vm.Eject)
+				</div>
+			}
+		</div>
+		if vm.Erase != nil {
+			@ui.KV() {
+				@ui.KVRow(copy.EraseFoundName) {
+					{ vm.Erase.Name }
+				}
+				@ui.KVRow(copy.EraseFoundFiles) {
+					{ vm.Erase.Files }
+				}
+				if vm.Erase.Folders != "" {
+					@ui.KVRow(copy.EraseFoundTop) {
+						{ vm.Erase.Folders }
+					}
+				}
+			}
+		}
+		if vm.Erase != nil && ui.May(ctx, "POST", vm.Erase.URL) {
+			@eraseForm(*vm.Erase)
+		}
+	}
+}
+
+// eraseForm erases a tape with data, so it wants a word and not a click. The id has the
+// number of the problem: what somebody has typed about one tape is never there for
+// another one, and an update of the page does not touch it.
+templ eraseForm(vm EraseVM) {
+	<form
+		id={ vm.FormID }
+		class="insert-erase"
+		hx-post={ vm.URL }
+		hx-target={ vm.Target }
+		hx-swap="outerMorph"
+		hx-sync="drop"
+		hx-morph-skip
+	>
+		<input type="hidden" name="action" value="erase"/>
+		@ui.Field(copy.EraseLabel, copy.EraseHint) {
+			<input
+				id={ vm.InputID }
+				class="mono"
+				name="confirm"
+				required
+				pattern={ copy.EraseWord }
+				autocomplete="off"
+				autocapitalize="characters"
+				spellcheck="false"
+			/>
+		}
+		@ui.Btn(ui.BtnProps{Label: copy.EraseButton, Submit: true})
+	</form>
+}
+
+// Side has the notification that brought somebody here, and the drive.
+templ Side(vm SideVM) {
+	<section id={ vm.ID } class="stack" aria-label={ copy.JobDrive }>
+		if vm.Notified != nil {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.H2(copy.InsertNotified, "")
+				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+					<div class="row">
+						<span class="grow hint">{ copy.InsertNotifiedWho }</span>
+						<span class="hint">{ vm.Notified.At }</span>
+					</div>
+					<b>{ vm.Notified.Title }</b>
+					<p class="small">{ vm.Notified.Text }</p>
+				}
+			}
+		}
+		if vm.Drive != nil {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.H2(copy.JobDrive, "")
+				@driveState(*vm.Drive)
+				if vm.Before != "" {
+					<p class="caption">{ vm.Before }</p>
+				}
+			}
+		}
+	</section>
+}

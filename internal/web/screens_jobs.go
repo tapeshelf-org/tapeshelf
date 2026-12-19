@@ -3,8 +3,6 @@ package web
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
 )
 
@@ -22,9 +20,19 @@ func jobScreens(s *site) {
 		s.mux.HandleFunc("POST /jobs/{id}/run-now", access.Queue, job.RunNow)
 		s.mux.HandleFunc("POST /jobs/{id}/move", access.Queue, job.Move)
 		s.mux.HandleFunc("DELETE /jobs/{id}", access.Queue, job.Remove)
+
+		s.mux.HandleFunc("GET /jobs/{id}/insert-tape", access.Read, job.Insert)
+		s.mux.HandleFunc("POST /jobs/{id}/skip", access.Queue, job.Skip)
+		s.mux.HandleFunc("POST /jobs/{id}/snooze", access.Queue, job.Snooze)
+		s.mux.HandleFunc("POST /drives/{id}/eject", access.Queue, job.Eject)
+
+		s.mux.HandleFunc("GET /problems", access.Read, job.ProblemsPage)
+		s.mux.HandleFunc("POST /scan", access.Queue, job.Scan)
+		s.mux.HandleFunc("POST /scan/confirm-deleted", access.Manage, job.ConfirmDeleted)
 	}
 
-	s.mux.HandleFunc("GET /jobs/{id}/insert-tape", access.Read, s.soon.Section(layout.Jobs, copy.InsertTape))
-
-	s.mux.HandleFunc("GET /problems", access.Read, s.soon.Section(layout.Jobs, copy.Problems))
+	// Only the sample data has problems with these answers, until tapeshelf-89u.8 and
+	// tapeshelf-89u.9.
+	s.mux.Later("POST /problems/{id}/resolve", access.Queue)
+	s.mux.Later("POST /drives/{id}/clean", access.Queue)
 }

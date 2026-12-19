@@ -1,0 +1,278 @@
+package browser
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+)
+
+const problems = "#jobs-problems"
+
+// waitingSite is tapeshelf with one drive, jobs that wait for what the test says, and the
+// storage folder root with the empty folder "movies".
+type waitingSite struct {
+	t           *testing.T
+	url, movies string
+	announced   string // the address of the same with what is only announced
+	app         *app.App
+	jobs        *job.Engine
+	shelf       *fake.Shelf
+	drive       *fake.Drive
+}
+
+func openWaitingSite(t *testing.T) *waitingSite {
+	t.Helper()
+	s := &waitingSite{t: t}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	s.must(err)
+	s.movies = filepath.Join(root, "movies")
+	s.must(os.Mkdir(s.movies, 0o755))
+	s.shelf, err = fake.Open(t.TempDir())
+	s.must(err)
+	s.drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant})
+	s.must(err)
+
+	log, st, bus := slog.New(slog.NewTextHandler(t.Output(), nil)), storetest.New(t), events.New()
+	registry, err := drives.Open(t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{s.drive}, nil })
+	s.must(err)
+	s.jobs = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
+	s.jobs.Register("wait", &jobtest.Kind{
+		OnDescribe: func(params json.RawMessage) (job.Description, error) {
+			var w struct{ Title string }
+			err := json.Unmarshal(params, &w)
+			return job.Description{Title: w.Title, Access: job.ReadTape, Steps: []string{job.StepWrite}}, err
+		},
+		OnStep: func(_ context.Context, run *job.Run) (job.Outcome, error) {
+			var w struct{ Wait job.Wait }
+			if err := run.Params(&w); err != nil {
+				return job.Outcome{}, err
+			}
+			return job.WaitFor(w.Wait), nil
+		},
+	})
+	s.app = app.New(log, st, registry, s.jobs, app.Versions{})
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
+	s.must(err)
+	current, err := settings.Open(t.Context(), cfg, st)
+	s.must(err)
+	s.app.UseLibrary(library.New(st, bus, current))
+	files := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
+	s.app.UseStorage(files, current.Get)
+	collections := collection.New(st, bus, files)
+	s.app.UseCollections(collections)
+	scanner := scan.New(scan.Config{
+		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: files, Root: root,
+		Nightly: func(context.Context) (*schedule.Daily, error) { return nil, nil },
+		Busy:    func(context.Context) (int64, error) { return 0, nil },
+	})
+	s.app.UseScanner(scanner)
+
+	ctx, stop := context.WithCancel(context.Background())
+	ended := make(chan struct{}, 2)
+	for _, run := range []func(context.Context){registry.Run, scanner.Run} {
+		go func() { run(ctx); ended <- struct{}{} }()
+	}
+	t.Cleanup(func() { stop(); <-ended; <-ended })
+	s.must(s.jobs.Start(t.Context()))
+	t.Cleanup(s.jobs.Stop)
+	s.url = serve(t, behindGate(t, web.Routes(log, s.app, bus, nil)))
+	// The sample data uses the same pages, and shows buttons that have no endpoint yet.
+	s.announced = serve(t, behindGate(t, web.DemoRoutes(log, web.Demo{App: s.app, Now: time.Now, Refusal: fault.New(fault.Conflict, "This comes later.")})))
+	return s
+}
+
+func (s *waitingSite) must(err error) {
+	s.t.Helper()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func (s *waitingSite) queue(title string, wait job.Wait) int64 {
+	s.t.Helper()
+	params, err := json.Marshal(map[string]any{"Title": title, "Wait": wait})
+	s.must(err)
+	j, err := s.jobs.Queue(s.t.Context(), job.Spec{Kind: "wait", Params: params, Automatic: true})
+	s.must(err)
+	return j.ID
+}
+
+// insert puts a tape with the volume of another program into the drive.
+func (s *waitingSite) insert() {
+	s.t.Helper()
+	foreign, err := s.shelf.AddTape(fake.TapeOptions{Generation: 5, Content: tape.ContentVolume})
+	s.must(err)
+	s.must(s.drive.Insert(foreign))
+}
+
+func (s *waitingSite) open(path string, width, height int) *page {
+	s.t.Helper()
+	p := openSized(s.t, s.url+path, width, height)
+	p.waitUntil("the stream is open", `document.body._htmx?.sse?.status === 200`)
+	return p
+}
+
+// TestInsertTapeByPhone is somebody at the drive with a tape of another program. The page
+// follows what happens without being loaded again.
+func TestInsertTapeByPhone(t *testing.T) {
+	t.Parallel()
+	s := openWaitingSite(t)
+	first := s.queue("Photos Vol. 2", job.Wait{Reason: job.ReasonBlankTape, Generation: 5})
+	second := s.queue("Movies Vol. 1", job.Wait{Reason: job.ReasonTape, Tape: "T007"})
+	p := s.open(routes.JobInsertTape(first), 375, 667)
+	p.run(`window.same = true`)
+	p.waitUntil("the page asks for a tape", shows(".insert-title", "Insert a blank LTO-5 tape")+" && "+shows(".insert-tape", "Skip, run the next job"))
+	if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 375 {
+		t.Errorf("the page is %d px wide", wide)
+	}
+	if y := value[float64](p, `document.querySelector(".insert-title").getBoundingClientRect().bottom`); y > 667 {
+		t.Errorf("the title ends at %.0f px, below the screen", y)
+	}
+
+	// A wrong tape.
+	s.insert()
+	p.waitUntil("the page says what is wrong", shows(".insert-wrong", "not in your catalog")+" && "+shows(".insert-tape [role=status]", "not in your catalog"))
+	if small := value[string](p, `[...document.querySelectorAll(".insert-tape button")].map(b => b.getBoundingClientRect())
+		.filter(r => r.height < 44 || r.width < 250).map(r => r.width + "x" + r.height).join()`); small != "" {
+		t.Errorf("there are buttons that a thumb misses: %s", small)
+	}
+	if got := value[string](p, `[...document.querySelectorAll(".insert-tape button, .insert-tape input")].map(b => b.textContent.trim()).join()`); got != "Eject now,Skip, run the next job,Remind me in 1 h" {
+		t.Errorf("without a question of the job, the page offers %q", got)
+	}
+	p.click(".insert-tape " + button(routes.DriveEject("HU1")))
+	p.waitUntil("the tape is out", `!document.querySelector(".insert-wrong") && !document.querySelector(".insert-tape .htmx-request")`)
+
+	// Not now.
+	p.click(button(routes.JobSnooze(first)))
+	p.waitUntil("the reminder is set", shows(".insert-tape", "You will be reminded on"))
+	j, err := s.jobs.Get(t.Context(), first)
+	s.must(err)
+	if j.Wait == nil || j.Wait.SnoozedUntil == nil || time.Until(*j.Wait.SnoozedUntil) < 55*time.Minute {
+		t.Errorf("after the snooze, the job waits for %+v", j.Wait)
+	}
+	p.click(button(routes.JobSkip(first)))
+	p.waitUntil("the button is gone", `!document.querySelector('`+button(routes.JobSkip(first))+`')`)
+	other := s.open(routes.JobInsertTape(second), 375, 667)
+	other.waitUntil("the next job asks for its tape", shows(".insert-title", "Insert T007")+" && "+shows(".insert-tape", "Skip, run the next job"))
+
+	// The job ends in another tab.
+	_, err = s.jobs.Cancel(t.Context(), first)
+	s.must(err)
+	p.waitUntil("no tape is needed", shows(".insert-title", "There is nothing to insert now")+` && !document.querySelector(".insert-tape button")`)
+	if !value[bool](p, `window.same === true`) {
+		t.Error("the page was loaded again")
+	}
+}
+
+// TestEraseIsTyped has a job that asks about the tape in the drive. No click alone can
+// erase it, and what somebody types survives an update.
+func TestEraseIsTyped(t *testing.T) {
+	t.Parallel()
+	s := openWaitingSite(t)
+	id := s.queue("Photos Vol. 2", job.Wait{Reason: job.ReasonDecision, Problem: 6})
+	s.insert()
+	p := openSized(t, s.announced+routes.JobInsertTape(id), 1440, 900)
+	const word, send = `.insert-erase [name="confirm"]`, `.insert-erase [type="submit"]`
+	p.waitUntil("the page asks", `document.querySelector('`+word+`')`)
+	sent := `performance.getEntriesByType("resource").filter(e => e.name.includes("/problems/")).length`
+
+	p.click(send)
+	p.click(word)
+	p.press("erase" + kb.Enter) // small letters are not enough
+	if n := value[int](p, sent); n != 0 || !value[bool](p, `document.querySelector('`+word+`').matches(":invalid")`) {
+		t.Fatalf("without the word, the form was sent %d times", n)
+	}
+	p.run(`document.querySelector('` + word + `').value = ""`)
+	p.press("ERA")
+	p.click(button(routes.JobSnooze(id))) // its answer replaces everything around the form
+	p.waitUntil("the update is there", shows(".insert-tape", "You will be reminded on"))
+	if got := value[string](p, `document.querySelector('`+word+`').value`); got != "ERA" {
+		t.Errorf("after the update, the field has %q", got)
+	}
+
+	// The answer itself comes with tapeshelf-89u.8, so here it is refused.
+	p.expect("/problems/6/resolve: status 409")
+	p.do("go back to the field", chromedp.Focus(chromedp.CSS(word)))
+	p.press(kb.End + "SE" + kb.Enter)
+	p.waitUntil("the message is there", shows("main", "This comes later."))
+	if n := value[int](p, sent); n != 1 {
+		t.Errorf("with the word, the form was sent %d times", n)
+	}
+}
+
+// TestProblemIsSolvedInAnotherTab empties a folder for real, and says so.
+func TestProblemIsSolvedInAnotherTab(t *testing.T) {
+	t.Parallel()
+	s := openWaitingSite(t)
+	film := filepath.Join(s.movies, "film.mkv")
+	s.must(os.WriteFile(film, []byte("film"), 0o644))
+	_, err := s.app.CreateCollection(t.Context(), collection.Changes{Name: new("Movies"), Kind: new(collection.Kind("archive"))},
+		[]collection.NewFolder{{Path: s.movies, IncludeSubfolders: true}})
+	s.must(err)
+	_, err = s.app.StartScan(t.Context(), scan.Options{})
+	s.must(err)
+	p, other, jobs := s.open(routes.Problems(), 390, 844), s.open(routes.Problems(), 1440, 900), s.open(routes.Jobs(), 1440, 900)
+	p.waitUntil("nothing is wrong", shows(problems, "No problem is open")+` && !document.querySelector(".box--info")`)
+
+	s.must(os.Remove(film))
+	_, err = s.app.StartScan(t.Context(), scan.Options{})
+	s.must(err)
+	const article = problems + " article"
+	p.waitUntil("the question is there", shows(article, "1 file, 4 B"))
+	other.waitUntil("the question is there", shows(article, "1 file, 4 B"))
+	jobs.waitUntil("the page Jobs has the number", shows("#jobs-problem-note", "1 problem is waiting for you."))
+	if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
+		t.Errorf("the page is %d px wide", wide)
+	}
+
+	// The first answer is no.
+	answer := false
+	p.tab.OnDialog(func(string) bool { return answer })
+	p.click(button(routes.ScanConfirmDeleted()))
+	if !value[bool](p, shows(article, "1 file, 4 B")) {
+		t.Error("the question is gone without an answer")
+	}
+	answer = true
+	p.do("focus the button", chromedp.Focus(chromedp.CSS(button(routes.ScanConfirmDeleted()))))
+	p.press(kb.Enter)
+	for _, tab := range []*page{p, other} {
+		tab.waitUntil("the question is gone", shows(problems, "No problem is open"))
+	}
+	jobs.waitUntil("the number is gone", `document.querySelector("#jobs-problem-note").textContent.trim() === ""`)
+
+	// A job that waits for more than a tape is there too, until it is cancelled.
+	id := s.queue("Photos Vol. 2", job.Wait{Reason: job.ReasonSource})
+	p.waitUntil("the job is there", shows(article, "Waiting for a folder"))
+	other.waitUntil("the job is there", shows(article, "Waiting for a folder"))
+	p.click(button(routes.JobCancel(id)))
+	for _, tab := range []*page{p, other} {
+		tab.waitUntil("the job is gone", `!document.querySelector("`+article+`")`)
+	}
+}

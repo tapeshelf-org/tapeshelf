@@ -87,16 +87,16 @@ func TestCardStates(t *testing.T) {
 		"running":    {"Running", ui.Info, "", "60 of 96 GB · 108 MB/s from the NAS · about 6 min left", "Started Dec 18, 21:13.", "Pause after this file, Cancel job"},
 		"pausing":    {"Pausing", ui.Info, "", "60 of 96 GB · 108 MB/s from the NAS · about 6 min left", "It pauses after the current file. Until then, the drive stays busy.", "Pausing… (busy), Keep running, Cancel job"},
 		"cancelling": {"Cancelling", ui.Warn, "", "60 of 96 GB · 108 MB/s from the NAS · about 6 min left", "It ends as soon as the drive can stop.", "Cancelling… (busy)"},
-		"paused":     {"Paused", "", "", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Resume, Cancel job"},
+		"paused":     {"Paused", "", "", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Resume, Skip, run the next job, Cancel job"},
 		"aside":      {"Paused", "", "", "60 of 96 GB", "Other jobs may use the drive in the meantime.", "Resume, Cancel job"},
 		"stopped":    {"Stopped with a problem", ui.Bad, "T008 is full.", "60 of 96 GB", "Other jobs may use the drive in the meantime.", "Resume, Cancel job"},
-		"blank-tape": {"Waiting for a tape", ui.Warn, insert, "60 of 96 GB", "Waiting since Dec 18, 20:55. The drive is kept for this job, so no other job starts on it.", "Cancel job"},
-		"snoozed":    {"Waiting for a tape", ui.Warn, "Insert T006.", "60 of 96 GB", "Waiting since Dec 18, 20:55. You will be reminded on Dec 18, 22:30. The drive is kept for this job, so no other job starts on it.", "Cancel job"},
-		"own-tape":   {"Waiting for a tape", ui.Warn, "Insert the tape of this job.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Cancel job"},
-		"drive":      {"Waiting for the drive", ui.Warn, "The drive does not answer. The job goes on by itself when it is back.", "60 of 96 GB", "Waiting since Dec 18, 20:55. The drive is kept for this job, so no other job starts on it.", "Cancel job"},
-		"source":     {"Waiting for a folder", ui.Warn, "A folder on the NAS cannot be read. The job goes on by itself when it is back.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Cancel job"},
-		"cleaning":   {"Waiting for a cleaning", ui.Warn, "Insert a cleaning cartridge. The job goes on by itself after it.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Cancel job"},
-		"decision":   {"Waiting for your decision", ui.Warn, "The job cannot decide by itself how to go on.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Cancel job"},
+		"blank-tape": {"Waiting for a tape", ui.Warn, insert, "60 of 96 GB", "Waiting since Dec 18, 20:55. The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
+		"snoozed":    {"Waiting for a tape", ui.Warn, "Insert T006.", "60 of 96 GB", "Waiting since Dec 18, 20:55. You will be reminded on Dec 18, 22:30. The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
+		"own-tape":   {"Waiting for a tape", ui.Warn, "Insert the tape of this job.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
+		"drive":      {"Waiting for the drive", ui.Warn, "The drive does not answer. The job goes on by itself when it is back.", "60 of 96 GB", "Waiting since Dec 18, 20:55. The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
+		"source":     {"Waiting for a folder", ui.Warn, "A folder on the NAS cannot be read. The job goes on by itself when it is back.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
+		"cleaning":   {"Waiting for a cleaning", ui.Warn, "Insert a cleaning cartridge. The job goes on by itself after it.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
+		"decision":   {"Waiting for your decision", ui.Warn, "The job cannot decide by itself how to go on.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
 	} {
 		c := newCard(all[name], golden.Now)
 		var buttons []string
@@ -112,6 +112,9 @@ func TestCardStates(t *testing.T) {
 		}
 		if c.State != want.state || c.Tone != want.tone || c.Instruction != want.instruction || c.Amounts != want.amounts || c.Note != want.note || strings.Join(buttons, ", ") != want.buttons {
 			t.Errorf("%s:\n%+v\nbuttons %q, want\n%+v", name, c, buttons, want)
+		}
+		if forTape := name == "blank-tape" || name == "snoozed" || name == "own-tape"; (c.InsertURL == "/jobs/57/insert-tape") != forTape {
+			t.Errorf("%s: the link to the page about the tape is %q", name, c.InsertURL)
 		}
 		if c.Percent != "62%" || c.Pct != 62 || c.Meta != "job #57 · T008" {
 			t.Errorf("%s: %s, %d, %s", name, c.Percent, c.Pct, c.Meta)
@@ -251,7 +254,7 @@ func TestDrives(t *testing.T) {
 		want  DriveVM
 	}{
 		{fixture.Open(fixture.Everyday).Drives()[0], DriveVM{State: "Busy", Tone: ui.Info, Tape: "PS5 Vol. 3", Code: "T008", Job: "used by job #57"}},
-		{drive(drives.StateIdle, nil), DriveVM{State: "Idle", Tone: ui.Ok, Tape: "No tape is in the drive."}},
+		{drive(drives.StateIdle, nil), DriveVM{State: "Idle", Tone: ui.Ok, Tape: "No tape is in the drive"}},
 		{drive(drives.StateNeedsCleaning, &drives.Loaded{Blank: true}), DriveVM{State: "Needs cleaning", Tone: ui.Warn, Tape: "Blank tape"}},
 		{drive(drives.StateNew, &drives.Loaded{Foreign: true}), DriveVM{State: "New", Tone: ui.Violet, Tape: "A tape that is not in the catalog"}},
 		{drive(drives.StateGone, nil), DriveVM{State: "Not connected", Tone: ui.Bad}},
@@ -273,6 +276,34 @@ func TestDriveOfAPausedJob(t *testing.T) {
 	}
 	if d := vm.Drives[1]; d.State != "Idle" || d.Job != "" {
 		t.Errorf("a drive that the paused job has left: %+v", d)
+	}
+}
+
+// A tape can be ejected unless a job needs it in the drive.
+func TestEject(t *testing.T) {
+	loaded := &drives.Loaded{Blank: true}
+	drive := func(state drives.State, job int64, l *drives.Loaded) drives.Drive {
+		return drives.Drive{DriveInfo: tape.DriveInfo{Serial: "HU 1"}, State: state, Job: job, Loaded: l}
+	}
+	holds := func(s job.State) []job.Job { return []job.Job{{ID: 7, State: s, Drive: "HU 1", HoldsDrive: true}} }
+	for name, tt := range map[string]struct {
+		drive drives.Drive
+		jobs  []job.Job
+		want  bool
+	}{
+		"a tape":              {drive(drives.StateIdle, 0, loaded), nil, true},
+		"no tape":             {drive(drives.StateIdle, 0, nil), nil, false},
+		"a drive that is off": {drive(drives.StateGone, 0, loaded), nil, false},
+		"a job runs":          {drive(drives.StateBusy, 7, loaded), holds(job.Running), false},
+		"a job is paused":     {drive(drives.StateIdle, 0, loaded), holds(job.Paused), false},
+		"a job wants another": {drive(drives.StateIdle, 0, loaded), holds(job.Waiting), true},
+		"a job has begun":     {drive(drives.StateIdle, 0, loaded), holds(job.Running), false},
+		"the drive is dirty":  {drive(drives.StateNeedsCleaning, 0, loaded), nil, true},
+	} {
+		eject := NewDrives([]drives.Drive{tt.drive}, tt.jobs).Drives[0].Eject
+		if (eject.URL == "/drives/HU%201/eject") != tt.want {
+			t.Errorf("%s: the button is %+v", name, eject)
+		}
 	}
 }
 

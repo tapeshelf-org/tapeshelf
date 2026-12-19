@@ -1,0 +1,187 @@
+package jobs
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
+)
+
+func sampleProblems(t *testing.T, s fixture.Scenario) app.Problems {
+	t.Helper()
+	p, err := fixture.Open(s).Problems(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// folder is a problem of a scan. d may be nil.
+func folder(path string, reason scan.Reason, d *scan.Deletion) app.Problem {
+	return app.Problem{
+		Kind: app.ProblemFolder, OpenedAt: *at(3, 4), Collection: "movies", CollectionName: "Movies",
+		Scan: &scan.Problem{Path: path, Reason: reason, Message: path + " does not answer. Check the server or the disk from which it comes.", Deletion: d},
+	}
+}
+
+func deletion(files, notOnTape int64) *scan.Deletion {
+	return &scan.Deletion{Amount: catalog.Amount{Files: files, Bytes: files * 5e9}, NotOnTape: catalog.Amount{Files: notOnTape, Bytes: notOnTape * 5e9}, Version: "v1"}
+}
+
+// real are the problems that the application can have today.
+func real(t *testing.T) []app.Problem {
+	all := states(t)
+	stopped, source := all["stopped"], all["source"]
+	return []app.Problem{
+		{Kind: app.ProblemJob, Job: &stopped},
+		{Kind: app.ProblemJob, Job: &source},
+		folder("/storage/movies/2025", scan.Empty, deletion(90, 2)),
+		folder("/storage/movies/2024", scan.Missing, deletion(1, 1)),
+		folder("/storage/movies/2023", scan.Unreachable, nil),
+	}
+}
+
+func TestProblemFragments(t *testing.T) {
+	for name, p := range map[string]app.Problems{
+		"mockup":   sampleProblems(t, fixture.Everyday),
+		"real":     {All: real(t), More: 1_200},
+		"none":     sampleProblems(t, fixture.FreshInstall),
+		"scanning": {Scanning: true},
+	} {
+		golden.Check(t, "problems-"+name, Problems(newProblems(p, golden.Now)))
+	}
+	for name, p := range map[string]app.Problems{
+		"none": {}, "examples": {Examples: true, All: real(t)}, "one": {All: real(t)[:1]}, "many": {All: real(t), More: 1_200},
+	} {
+		golden.Check(t, "problem-note-"+name, ProblemNote(newProblemNote(p)))
+	}
+}
+
+func TestProblemCards(t *testing.T) {
+	type card struct {
+		title, meta string
+		box         ui.BoxKind
+		says        string
+		buttons     string
+	}
+	sample := sampleProblems(t, fixture.Everyday).All
+	lost := sample[4]
+	lost.Lost, lost.CopyPlace = 3, ""
+	changed := folder("/storage/new", scan.Changed, nil)
+	changed.CollectionName, changed.Collection = "", ""
+	for _, tt := range []struct {
+		problem app.Problem
+		want    card
+	}{
+		{sample[0], card{"Stopped by a power cut", "job #57 · PS5 → T008", ui.BoxWarn, "Writing stopped on Dec 18, 03:12. Everything up to the last saved index, on Dec 18, 02:58, is safe", "*Continue · insert T008=continue, Later=later"}},
+		{sample[1], card{"A folder can't be reached", "job #58 · Family archive → T010", ui.BoxWarn, "28 of 6,519 items are left. tapeshelf tries again every 15 min for 6 h.", "Try now=retry, Finish without them, add them later=finish_without"}},
+		{sample[2], card{"A folder is empty, and not everything from it is on tape", "scan, Dec 18, 21:05 · Retro Games", ui.BoxWarn, "Safe on tape: 371,540 files. Not on tape: 41,589 files, 630 GB.", "Look again, Show the files /collections/retro-games/files, I deleted them?"}},
+		{sample[3], card{"Write error on T011", "job #59 · Retro Games Vol. 2", ui.BoxBad, "a media error at 420 GB", "*Insert a blank tape=use_blank_tape, Clean the drive first"}},
+		{sample[4], card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "2,140 of 12,903 files can't be read. Every one of them still exists on the NAS or on another copy at Family house.", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
+		{lost, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "3 of them exist nowhere else", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
+		{real(t)[0], card{"Stopped with a problem", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxBad, "T008 is full. Other jobs may use the drive", "*Continue, Cancel job?"}},
+		{real(t)[1], card{"Waiting for a folder", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxWarn, "A folder on the NAS cannot be read. The job goes on by itself", "Skip, run the next job, Remind me in 1 h=3600, Cancel job?"}},
+		{real(t)[2], card{"A folder is empty, and not everything from it is on tape", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "Safe on tape: 88 files. Not on tape: 2 files, 10 GB.", "Look again, Show the files /collections/movies/files, I deleted them?"}},
+		{real(t)[3], card{"A folder is gone, and not everything from it is on tape", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "Nothing from it is on tape yet: 1 file, 5.0 GB.", "Look again, Show the files /collections/movies/files, I deleted them?"}},
+		{real(t)[4], card{"A folder can't be reached", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "does not answer. Check the server or the disk from which it comes. The files that tapeshelf knows", "Look again"}},
+		{changed, card{"A folder has changed during the scan", "scan, Dec 18, 03:04", ui.BoxWarn, "", "Look again"}},
+		{folder("/storage/x", scan.Forbidden, nil), card{"A folder could not be scanned", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "", "Look again"}},
+	} {
+		vm := newProblem(tt.problem, golden.Now)
+		got := card{title: vm.Title, meta: vm.Meta, box: vm.Box, says: strings.Join(vm.Text, " ")}
+		var buttons []string
+		for _, b := range vm.Buttons {
+			label, kind := b.Link.Label+" "+b.Link.Href, b.Link.Kind
+			if a := b.Action; a.URL != "" {
+				label, kind = a.Label, a.Kind
+				if a.Value != "" {
+					label += "=" + a.Value
+				}
+				if a.Confirm != "" {
+					label += "?"
+				}
+				if a.Target != "#"+problemsID || a.Of == "" {
+					t.Errorf("%s: the button %+v changes something else, or does not say what it means", tt.want.title, a)
+				}
+			}
+			if kind == ui.BtnPrimary {
+				label = "*" + label
+			}
+			buttons = append(buttons, label)
+		}
+		got.buttons = strings.Join(buttons, ", ")
+		if !strings.Contains(got.says, tt.want.says) {
+			t.Errorf("%s says %q, want %q", tt.want.title, got.says, tt.want.says)
+		}
+		if got.says = tt.want.says; got != tt.want {
+			t.Errorf("%+v\nwant %+v", got, tt.want)
+		}
+	}
+}
+
+// The button sends exactly what the card shows, and says what it means before that.
+func TestIDeletedThem(t *testing.T) {
+	vm := newProblem(real(t)[2], golden.Now)
+	last := vm.Buttons[len(vm.Buttons)-1].Action
+	if want := (DeletionVM{FormID: vm.ID + "-form", Path: "/storage/movies/2025", Version: "v1"}); vm.Deletion == nil || *vm.Deletion != want || last.Form != want.FormID {
+		t.Errorf("%+v, sent by %+v", vm.Deletion, last)
+	}
+	for _, want := range []string{"/storage/movies/2025", "counts 90 files as deleted", "On no tape: 2 files, 10 GB.", "Nothing is deleted from the NAS or from a tape"} {
+		if !strings.Contains(last.Confirm, want) {
+			t.Errorf("the question is %q, want %q in it", last.Confirm, want)
+		}
+	}
+	if newProblem(real(t)[4], golden.Now).Deletion != nil {
+		t.Error("a folder that does not answer can count as deleted")
+	}
+}
+
+// Every card has an id of its own, which no other problem takes over.
+func TestIDsOfProblems(t *testing.T) {
+	seen := map[string]bool{}
+	for _, p := range append(sampleProblems(t, fixture.Everyday).All, real(t)...) {
+		id := newProblem(p, golden.Now).ID
+		if seen[id] && p.Job == nil {
+			t.Errorf("two problems have the id %s", id)
+		}
+		seen[id] = true
+	}
+	stopped := job.Job{ID: 2, State: job.Stopped}
+	if one, other := (app.Problem{ID: 2, Kind: app.ProblemPowerCut}), (app.Problem{Kind: app.ProblemJob, Job: &stopped}); problemCardID(one) == problemCardID(other) {
+		t.Error("a problem and a job with the same number have the same id")
+	}
+}
+
+func TestProblemCount(t *testing.T) {
+	for _, tt := range []struct {
+		p    app.Problems
+		want string
+	}{
+		{app.Problems{}, ""}, {app.Problems{All: real(t)[:1]}, "1 problem is waiting for you."},
+		{app.Problems{All: real(t), More: 7}, "12 problems are waiting for you."}, {app.Problems{All: real(t), Examples: true}, ""},
+	} {
+		if got := newProblemNote(tt.p).Open; got != tt.want {
+			t.Errorf("the page Jobs says %q, want %q", got, tt.want)
+		}
+		if got := newProblems(tt.p, golden.Now).Summary; got != tt.want && !tt.p.Examples {
+			t.Errorf("the page Problems says %q, want %q", got, tt.want)
+		}
+	}
+}
+
+func TestProblemsPage(t *testing.T) {
+	rec := ask(newRecorder().handler(t).ProblemsPage, "GET", "/problems", "/problems")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	golden.Check(t, "problems-page", templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+}

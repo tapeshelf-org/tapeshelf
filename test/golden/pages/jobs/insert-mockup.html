@@ -1,0 +1,69 @@
+<section id="jobs-insert-58" class="insert-tape stack" aria-label="Insert a tape">
+  <p class="visually-hidden" role="status">That&#39;s T004, PS4 Vol. 2. It isn&#39;t blank. Insert a blank LTO-5 tape.</p>
+  <div class="box box--warn">
+    <div class="row">
+      <span class="pill pill--warn">Waiting for a tape</span>
+      <code class="caption">job #58</code>
+    </div>
+    <h2 class="insert-title">Insert a blank LTO-5 tape</h2>
+    <p>
+      For “Family archive Vol. 1”. The tape becomes&#32;
+      <code class="insert-number">T010</code>
+      . Its label is printed already.&#32;
+    </p>
+    <p>3 blank tapes on the shelf.</p>&#32;
+    <div class="box box--bad">
+      <div class="row">
+        <div class="grow insert-wrong">
+          <p>
+            <b>That&#39;s T004, PS4 Vol. 2. It isn&#39;t blank.</b>
+          </p>
+          <p>tapeshelf never writes over a tape from your catalog. Nothing was written. It goes back into the case marked T004.</p>
+        </div>
+        <div class="insert-buttons">
+          <button type="button" id="jobs-insert-58:post:/drives/HU10427XJK/eject" class="btn" hx-action="/drives/HU10427XJK/eject" hx-method="post" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" aria-label="Eject now, HU10427XJK">Eject now</button>
+        </div>
+      </div>&#32;
+    </div>&#32;
+    <div class="row insert-buttons">
+      <button type="button" id="jobs-insert-58:post:/jobs/58/skip" class="btn" hx-action="/jobs/58/skip" hx-method="post" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" aria-label="Skip, run the next job, Family archive · Vol. 1 → new tape T010">Skip, run the next job</button>
+      <button type="button" id="jobs-insert-58:post:/jobs/58/snooze:3600" class="btn" hx-action="/jobs/58/snooze" hx-method="post" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;seconds&#34;:&#34;3600&#34;}" aria-label="Remind me in 1 h, Family archive · Vol. 1 → new tape T010">Remind me in 1 h</button>
+    </div>
+    <p class="caption">Skip: the drive is free for the next job in the queue, “Retro Games · Vol. 2 → new tape T011”. This job is not lost. It goes on when you insert its tape later.</p>
+    <p class="caption">Remind me: the job goes on waiting, and the reminder comes in an hour. You can insert the tape at any time.</p>&#32;
+    <p class="caption">Waiting since Dec 18, 21:23.&#32;</p>&#32;
+  </div>
+  <div class="box">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>What happens with each tape you insert</h2>
+      </div>
+    </div>
+    <dl class="insert-kinds">
+      <div>
+        <dt>A blank tape</dt>
+        <dd>Formatted and named in the cartridge chip, then writing starts.</dd>
+      </div>
+      <div>
+        <dt>A tape from your catalog</dt>
+        <dd>Ejected, nothing written. tapeshelf asks for the right one again.</dd>
+      </div>
+      <div>
+        <dt>Write-protected</dt>
+        <dd>Ejected, nothing written. The red tab on the cartridge is set. Slide it back and insert it again.</dd>
+      </div>
+      <div>
+        <dt>Data from another program</dt>
+        <dd>Not in your catalog and not blank. tapeshelf shows what LTFS finds on it and erases it only if you type ERASE.</dd>
+      </div>
+      <div>
+        <dt>A cleaning cartridge</dt>
+        <dd>Cleans the drive. Then tapeshelf asks for the tape again.</dd>
+      </div>
+      <div>
+        <dt>LTO-6 or newer</dt>
+        <dd>This drive can&#39;t use it. Ejected.</dd>
+      </div>
+    </dl>
+  </div>
+</section>

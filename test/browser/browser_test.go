@@ -203,17 +203,39 @@ func (p *page) do(what string, action chromedp.Action[chromedp.Void]) {
 }
 
 // waitUntil waits until a JavaScript expression is true. It looks again before
-// each frame. It cannot wait for another page to load; use do with
-// chromedp.WaitVisible for that.
+// each frame. If another page loads meanwhile, it goes on there. But it does not
+// know that another page is about to load, so the expression must be false on the
+// old one.
 func (p *page) waitUntil(what, expression string) {
 	p.t.Helper()
 	// chromedp.Poll needs eval, which the policy of the pages forbids.
-	p.do("wait until "+what, chromedp.Evaluate[chromedp.Void](`new Promise((done, failed) => {
+	look := chromedp.Evaluate[chromedp.Void](`new Promise((done, failed) => {
 		const look = () => {
-			try { (`+expression+`) ? done() : requestAnimationFrame(look); } catch (e) { failed(e); }
+			try {
+				if (`+expression+`) return done();
+			} catch (e) {
+				if (document.readyState !== "loading") return failed(e);
+			}
+			requestAnimationFrame(look);
 		};
 		look();
-	})`, chromedp.EvalAwaitPromise))
+	})`, chromedp.EvalAwaitPromise)
+	_, err := chromium.Run(p.tab, "wait until "+what, look)
+	for range 3 {
+		if err == nil || !leftPage(err) {
+			break
+		}
+		_, err = chromium.Run(p.tab, "wait until "+what, look)
+	}
+	if err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// leftPage says whether the browser gave up a script because its page was replaced.
+func leftPage(err error) bool {
+	return slices.ContainsFunc([]string{"Inspected target navigated", "Execution context was destroyed", "Cannot find context"},
+		func(text string) bool { return strings.Contains(err.Error(), text) })
 }
 
 // run runs JavaScript in the page, to prepare something.

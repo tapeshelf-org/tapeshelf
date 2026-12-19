@@ -39,7 +39,10 @@ var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.Labels()), Mockup: "22-LabelsCol"},
 
 	{URL: in(fixture.Everyday, routes.JobInsertTape(58)), Mockup: "23-InsertTape"},
+	{URL: in(fixture.Migration, routes.JobInsertTape(58))},   // the tape of another program
+	{URL: in(fixture.FreshInstall, routes.JobInsertTape(2))}, // nothing is in the drive
 	{URL: in(fixture.Everyday, routes.Problems()), Mockup: "24-Problems"},
+	{URL: in(fixture.FreshInstall, routes.Problems())}, // no problem
 	{URL: in(fixture.Everyday, routes.TapeLost("T001")), Mockup: "25-TapeLost"},
 	{URL: in(fixture.Everyday, routes.TapeRebuild("T001")), Mockup: "26-Rebuild"},
 	{URL: in(fixture.Everyday, routes.Recovery()), Mockup: "27-RebuildCatalog"},

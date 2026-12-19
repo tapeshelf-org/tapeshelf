@@ -30,3 +30,21 @@ func JobInsertTape(id int64) string { return Job(id) + "/insert-tape" }
 
 // Problems are the jobs that have stopped with a question.
 func Problems() string { return "/problems" }
+
+// ProblemResolve is what the buttons of a problem do. The form has the action.
+func ProblemResolve(id int64) string {
+	return Problems() + "/" + strconv.FormatInt(id, 10) + "/resolve"
+}
+
+// JobSkip and JobSnooze are for a job that waits for somebody.
+func JobSkip(id int64) string   { return Job(id) + "/skip" }
+func JobSnooze(id int64) string { return Job(id) + "/snooze" }
+
+// DriveEject and DriveClean are for a drive with a serial number.
+func DriveEject(serial string) string { return drive(serial) + "/eject" }
+func DriveClean(serial string) string { return drive(serial) + "/clean" }
+
+// ScanStart begins a scan. ScanConfirmDeleted says that the files of a folder were
+// deleted on purpose.
+func ScanStart() string          { return "/scan" }
+func ScanConfirmDeleted() string { return "/scan/confirm-deleted" }

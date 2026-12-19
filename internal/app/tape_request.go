@@ -1,0 +1,132 @@
+package app
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+)
+
+// TapeRequest is what somebody needs who stands next to a drive with a tape in the hand.
+// The state and the Wait of Job say whether the job needs a tape now, and which kind.
+type TapeRequest struct {
+	Job job.Job
+	// Drive is the one that waits for the tape, or nil if no drive has the job.
+	Drive *drives.Drive
+	// SeveralDrives means that the user has to know which one it is.
+	SeveralDrives bool
+	// Want is the tape that the job needs, with the place where it is. For a blank tape it
+	// is the number that the tape gets, with the kind library.CaseReserved. Its Number is
+	// "" if the job does not say.
+	Want library.Case
+	// Blank is how many blank tapes are on the shelf, or nil if nobody has counted them.
+	Blank *int
+	// Next is the job that comes next in the queue if this one is skipped, or nil.
+	Next *job.Job
+	// Others are the other jobs that keep a drive and wait for a tape.
+	Others []job.Job
+	// Before is the last job that this drive has done, or nil.
+	Before *job.Job
+
+	// The application does not know the rest yet. Only the sample data has it.
+
+	// CanErase means that tapeshelf asks about the tape of another program, and erases it
+	// if the user types ERASE. Without it, every such tape is ejected. The question is the
+	// problem in the Wait of the job. See tapeshelf-89u.8.
+	CanErase bool
+	// Found is what LTFS has found on the tape of another program in the drive, or nil.
+	Found *FoundOnTape
+	// Notified is the message that the user got about this, or nil. See tapeshelf-cdl.2.
+	Notified *Notified
+	// Example means that this is a moment later than the rest of the sample data.
+	Example bool
+}
+
+// FoundOnTape says what is on a tape that is not in the catalog.
+type FoundOnTape struct {
+	Files, Bytes int64
+	Folders      []string // at the top of the tape, the first ones
+}
+
+// Notified is a message that was sent.
+type Notified struct {
+	At time.Time
+	notify.Message
+}
+
+// TapeRequest returns what there is to know about the tape that a job needs. A job that
+// needs none now is not an error: somebody may open the page from an old notification.
+func (a *App) TapeRequest(ctx context.Context, id int64) (TapeRequest, error) {
+	j, err := a.jobs.Get(ctx, id)
+	if err != nil {
+		return TapeRequest{}, err
+	}
+	r := TapeRequest{Job: *j}
+	if j.State.Finished() {
+		return r, nil
+	}
+	if r.Want, err = a.wantedTape(ctx, *j); err != nil {
+		return r, err
+	}
+	all := a.drives.List()
+	r.SeveralDrives = len(all) > 1
+	if i := slices.IndexFunc(all, func(d drives.Drive) bool { return d.Serial == j.Drive }); i >= 0 && j.HoldsDrive {
+		r.Drive = &all[i]
+	}
+	// The jobs that have not ended are few, so one page has them all.
+	page, err := a.jobs.List(ctx, []job.State{job.Waiting, job.Queued}, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return r, err
+	}
+	for _, other := range page.Items {
+		switch {
+		case other.ID == id:
+		case other.State == job.Queued:
+			if r.Next == nil && !other.HoldsDrive && (other.OnlyDrive == "" || other.OnlyDrive == j.Drive) {
+				r.Next = &other
+			}
+		case other.HoldsDrive && waitsForTape(other):
+			r.Others = append(r.Others, other)
+		}
+	}
+	if r.Drive == nil {
+		return r, nil
+	}
+	last, err := a.jobs.List(ctx, []job.State{job.Done}, paging.Request{Limit: 10})
+	if i := slices.IndexFunc(last.Items, func(other job.Job) bool { return other.Drive == j.Drive }); i >= 0 {
+		r.Before = &last.Items[i]
+	}
+	return r, err
+}
+
+// wantedTape returns the tape that a job waits for, or else the first one that it is
+// going to need.
+func (a *App) wantedTape(ctx context.Context, j job.Job) (library.Case, error) {
+	numbers, blank := j.Tapes, false
+	if j.Wait != nil {
+		blank = j.Wait.Reason == job.ReasonBlankTape
+		if j.Wait.Tape != "" {
+			numbers = []string{j.Wait.Tape}
+		}
+	}
+	for _, number := range numbers {
+		c, err := a.library.Case(ctx, number)
+		if err != nil {
+			return library.Case{}, err
+		}
+		if !blank || c.Kind == library.CaseReserved {
+			return c, nil
+		}
+	}
+	return library.Case{}, nil
+}
+
+// waitsForTape reports whether a job needs somebody to insert a tape.
+func waitsForTape(j job.Job) bool {
+	return j.State == job.Waiting && j.Wait != nil && (j.Wait.Reason == job.ReasonTape || j.Wait.Reason == job.ReasonBlankTape)
+}

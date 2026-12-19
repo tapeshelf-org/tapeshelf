@@ -1,0 +1,106 @@
+package jobs
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// ProblemsPage has everything that waits for a decision.
+templ ProblemsPage(vm ProblemsPageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Jobs, Href: routes.Jobs()}, Title: copy.Problems, Sub: copy.ProblemsIntro})
+		@ui.Two(ui.Ratio31) {
+			<div>
+				@vm.List
+			</div>
+			<aside>
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.ProblemsWhySafe, "")
+					<ul class="list">
+						<li>{ copy.ProblemsWhyIndex }</li>
+						<li>{ copy.ProblemsWhyVerify }</li>
+						<li>{ copy.ProblemsWhyNAS }</li>
+					</ul>
+				}
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.ProblemsNotify, "")
+					<p>{ copy.ProblemsNotifyNote }</p>
+					<a class="small" href={ routes.SettingsNotify() }>{ copy.ProblemsNotifyLink }</a>
+				}
+			</aside>
+		}
+	}
+}
+
+// Problems has a card for each of them. The status line is the only part that screen
+// readers announce.
+templ Problems(vm ProblemsVM) {
+	<section id="jobs-problems" class="problems stack" aria-label={ copy.Problems }>
+		<p class={ problemStatusClass(vm) } role="status">{ vm.Status }</p>
+		if vm.Scanning {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+				@ui.H2(copy.ProblemsScanning, "")
+				<p>{ copy.ProblemsScanNote }</p>
+			}
+		}
+		if vm.None {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxOk}) {
+				@ui.H2(copy.ProblemsNone, "")
+				<p>{ copy.ProblemsNoneNote }</p>
+			}
+		}
+		for _, p := range vm.Cards {
+			@problem(p)
+		}
+		if vm.More != "" {
+			<p class="caption">{ vm.More }</p>
+		}
+	</section>
+}
+
+templ problem(vm ProblemVM) {
+	<article id={ vm.ID } aria-label={ vm.Title }>
+		@ui.Box(ui.BoxProps{Kind: vm.Box}) {
+			@ui.H2(vm.Title, "") {
+				<code class="caption problem-meta">{ vm.Meta }</code>
+			}
+			for _, text := range vm.Text {
+				<p class="problem-text">{ text }</p>
+			}
+			if vm.Deletion != nil {
+				<form id={ vm.Deletion.FormID } hidden>
+					<input type="hidden" name="path" value={ vm.Deletion.Path }/>
+					<input type="hidden" name="version" value={ vm.Deletion.Version }/>
+				</form>
+			}
+			<div class="row problem-buttons">
+				for _, b := range vm.Buttons {
+					if b.Link.Href != "" {
+						@ui.Btn(b.Link)
+					} else {
+						@ui.ActionBtn(b.Action)
+					}
+				}
+			</div>
+		}
+	</article>
+}
+
+// ProblemNote is on the page Jobs. Without a problem it takes no room.
+templ ProblemNote(vm ProblemNoteVM) {
+	<section id="jobs-problem-note" class={ problemNoteClass(vm) } aria-label={ copy.Problems }>
+		<p class="visually-hidden" role="status">{ vm.Open }</p>
+		if vm.Open != "" {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+				<div class="row">
+					<b class="grow">{ vm.Open }</b>
+					@ui.Btn(ui.BtnProps{Label: vm.Link.Label, Href: vm.Link.Href})
+				</div>
+			}
+		} else if vm.Link.Href != "" {
+			<a class="small" href={ vm.Link.Href }>{ vm.Link.Label }</a>
+		}
+	</section>
+}

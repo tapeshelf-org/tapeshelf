@@ -1,0 +1,94 @@
+<section id="jobs-problems" class="problems stack" aria-label="Problems">
+  <p class="soft" role="status">1,205 problems are waiting for you.</p>
+  <article id="jobs-problems-job-57" aria-label="Stopped with a problem">
+    <div class="box box--bad">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>Stopped with a problem</h2>
+        </div>
+        <code class="caption problem-meta">job #57 · PS5: 2 new items → Vol. 3 · T008</code>
+      </div>
+      <p class="problem-text">T008 is full.</p>
+      <p class="problem-text">Other jobs may use the drive in the meantime.</p>&#32;
+      <div class="row problem-buttons">
+        <button type="button" id="jobs-problems:post:/jobs/57/resume" class="btn btn--primary" hx-action="/jobs/57/resume" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" aria-label="Continue, PS5: 2 new items → Vol. 3">Continue</button>
+        <button type="button" id="jobs-problems:post:/jobs/57/cancel" class="btn" hx-action="/jobs/57/cancel" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Cancel “PS5: 2 new items → Vol. 3”? A cancelled job cannot go on later." aria-label="Cancel job, PS5: 2 new items → Vol. 3">Cancel job</button>
+      </div>
+    </div>
+  </article>
+  <article id="jobs-problems-job-57" aria-label="Waiting for a folder">
+    <div class="box box--warn">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>Waiting for a folder</h2>
+        </div>
+        <code class="caption problem-meta">job #57 · PS5: 2 new items → Vol. 3 · T008</code>
+      </div>
+      <p class="problem-text">A folder on the NAS cannot be read. The job goes on by itself when it is back.</p>
+      <p class="problem-text">The drive is kept for this job, so no other job starts on it.</p>&#32;
+      <div class="row problem-buttons">
+        <button type="button" id="jobs-problems:post:/jobs/57/skip" class="btn" hx-action="/jobs/57/skip" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" aria-label="Skip, run the next job, PS5: 2 new items → Vol. 3">Skip, run the next job</button>
+        <button type="button" id="jobs-problems:post:/jobs/57/snooze:3600" class="btn" hx-action="/jobs/57/snooze" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;seconds&#34;:&#34;3600&#34;}" aria-label="Remind me in 1 h, PS5: 2 new items → Vol. 3">Remind me in 1 h</button>
+        <button type="button" id="jobs-problems:post:/jobs/57/cancel" class="btn" hx-action="/jobs/57/cancel" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Cancel “PS5: 2 new items → Vol. 3”? A cancelled job cannot go on later." aria-label="Cancel job, PS5: 2 new items → Vol. 3">Cancel job</button>
+      </div>
+    </div>
+  </article>
+  <article id="jobs-problems-folder-2f73746f726167652f6d6f766965732f32303235" aria-label="A folder is empty, and not everything from it is on tape">
+    <div class="box box--warn">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>A folder is empty, and not everything from it is on tape</h2>
+        </div>
+        <code class="caption problem-meta">scan, Dec 18, 03:04 · Movies</code>
+      </div>
+      <p class="problem-text">/storage/movies/2025 has no files any more. Safe on tape: 88 files. Not on tape: 2 files, 10 GB. If you have emptied it on purpose, say so, and tapeshelf does not ask again. A share that has lost its disk looks the same, so nothing counts as deleted until then.</p>&#32;
+      <form id="jobs-problems-folder-2f73746f726167652f6d6f766965732f32303235-form" hidden>
+        <input type="hidden" name="path" value="/storage/movies/2025">
+        &#32;
+        <input type="hidden" name="version" value="v1">
+      </form>&#32;
+      <div class="row problem-buttons">
+        <button type="button" id="jobs-problems:post:/scan:/storage/movies/2025" class="btn" hx-action="/scan" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" aria-label="Look again, /storage/movies/2025">Look again</button>
+        <a class="btn" href="/collections/movies/files">Show the files</a>
+        <button type="button" id="jobs-problems:post:/scan/confirm-deleted:/storage/movies/2025" class="btn" hx-action="/scan/confirm-deleted" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="#jobs-problems:queue all" form="jobs-problems-folder-2f73746f726167652f6d6f766965732f32303235-form" hx-confirm="Did you delete everything in /storage/movies/2025? tapeshelf looks at the folder once more and then counts 90 files as deleted. On no tape: 2 files, 10 GB. That cannot be restored. Nothing is deleted from the NAS or from a tape by this." aria-label="I deleted them, /storage/movies/2025">I deleted them</button>
+      </div>
+    </div>
+  </article>
+  <article id="jobs-problems-folder-2f73746f726167652f6d6f766965732f32303234" aria-label="A folder is gone, and not everything from it is on tape">
+    <div class="box box--warn">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>A folder is gone, and not everything from it is on tape</h2>
+        </div>
+        <code class="caption problem-meta">scan, Dec 18, 03:04 · Movies</code>
+      </div>
+      <p class="problem-text">There is no folder /storage/movies/2024 any more. Nothing from it is on tape yet: 1 file, 5.0 GB. If you have deleted it on purpose, say so, and tapeshelf does not ask again. If it only has another name now, add that folder to the collection. Nothing counts as deleted until then.</p>&#32;
+      <form id="jobs-problems-folder-2f73746f726167652f6d6f766965732f32303234-form" hidden>
+        <input type="hidden" name="path" value="/storage/movies/2024">
+        &#32;
+        <input type="hidden" name="version" value="v1">
+      </form>&#32;
+      <div class="row problem-buttons">
+        <button type="button" id="jobs-problems:post:/scan:/storage/movies/2024" class="btn" hx-action="/scan" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" aria-label="Look again, /storage/movies/2024">Look again</button>
+        <a class="btn" href="/collections/movies/files">Show the files</a>
+        <button type="button" id="jobs-problems:post:/scan/confirm-deleted:/storage/movies/2024" class="btn" hx-action="/scan/confirm-deleted" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="#jobs-problems:queue all" form="jobs-problems-folder-2f73746f726167652f6d6f766965732f32303234-form" hx-confirm="Did you delete everything in /storage/movies/2024? tapeshelf looks at the folder once more and then counts 1 file as deleted. On no tape: 1 file, 5.0 GB. That cannot be restored. Nothing is deleted from the NAS or from a tape by this." aria-label="I deleted them, /storage/movies/2024">I deleted them</button>
+      </div>
+    </div>
+  </article>
+  <article id="jobs-problems-folder-2f73746f726167652f6d6f766965732f32303233" aria-label="A folder can&#39;t be reached">
+    <div class="box box--warn">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>A folder can&#39;t be reached</h2>
+        </div>
+        <code class="caption problem-meta">scan, Dec 18, 03:04 · Movies</code>
+      </div>
+      <p class="problem-text">/storage/movies/2023 does not answer. Check the server or the disk from which it comes.</p>
+      <p class="problem-text">The files that tapeshelf knows in this folder stay in the catalog as they are.</p>&#32;
+      <div class="row problem-buttons">
+        <button type="button" id="jobs-problems:post:/scan:/storage/movies/2023" class="btn" hx-action="/scan" hx-method="post" hx-target="#jobs-problems" hx-swap="outerMorph" hx-sync="drop" aria-label="Look again, /storage/movies/2023">Look again</button>
+      </div>
+    </div>
+  </article>
+  <p class="caption">The last scan has 1,200 more of these. They are here when you have dealt with the others.</p>
+</section>

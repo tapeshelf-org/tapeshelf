@@ -13,6 +13,13 @@ var jobsBuilders = map[string]builder{
 	"JobRunNow":  {"POST", routes.JobRunNow(57), "POST /jobs/{id}/run-now"},
 
 	"JobInsertTape": {"GET", routes.JobInsertTape(57), "GET /jobs/{id}/insert-tape"},
+	"JobSkip":       {"POST", routes.JobSkip(57), "POST /jobs/{id}/skip"},
+	"JobSnooze":     {"POST", routes.JobSnooze(57), "POST /jobs/{id}/snooze"},
+	"DriveEject":    {"POST", routes.DriveEject("a b/c"), "POST /drives/{id}/eject"},
+	"DriveClean":    {"POST", routes.DriveClean("a b/c"), "POST /drives/{id}/clean"},
 
-	"Problems": {"GET", routes.Problems(), "GET /problems"},
+	"Problems":           {"GET", routes.Problems(), "GET /problems"},
+	"ProblemResolve":     {"POST", routes.ProblemResolve(4), "POST /problems/{id}/resolve"},
+	"ScanStart":          {"POST", routes.ScanStart(), "POST /scan"},
+	"ScanConfirmDeleted": {"POST", routes.ScanConfirmDeleted(), "POST /scan/confirm-deleted"},
 }

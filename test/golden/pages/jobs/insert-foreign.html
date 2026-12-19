@@ -1,0 +1,83 @@
+<section id="jobs-insert-58" class="insert-tape stack" aria-label="Insert a tape">
+  <p class="visually-hidden" role="status">That tape is not in your catalog, and it is not blank. This tape belongs to another program.</p>
+  <div class="box box--warn">
+    <div class="row">
+      <span class="pill pill--warn">Waiting for your decision</span>
+      <code class="caption">job #58</code>
+    </div>
+    <h2 class="insert-title">This tape belongs to another program</h2>
+    <p>For “Family archive Vol. 1”.&#32;</p>
+    <p>The job needs a blank tape. Eject this one and insert a blank LTO-5 tape, or erase this one.</p>
+    <p>Use this drive: LTO-5 · Ultrium 3000, serial number HU10427XJK.</p>&#32;
+    <div class="box box--bad">
+      <div class="row">
+        <div class="grow insert-wrong">
+          <p>
+            <b>That tape is not in your catalog, and it is not blank.</b>
+          </p>
+          <p>It may hold data that exists nowhere else. Nothing was written. The tape stays as it is until you decide.</p>
+        </div>
+        <div class="insert-buttons">
+          <button type="button" id="jobs-insert-58:post:/drives/HU10427XJK/eject" class="btn" hx-action="/drives/HU10427XJK/eject" hx-method="post" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" aria-label="Eject now, HU10427XJK">Eject now</button>
+        </div>
+      </div>
+      <dl class="kv">
+        <dt>Name of the tape</dt>
+        <dd>Old backups</dd>
+        <dt>What LTFS finds on it</dt>
+        <dd>18,204 files, 812 GB</dd>
+        <dt>Folders</dt>
+        <dd>2016, 2017, laptop</dd>
+      </dl>&#32;
+      <form id="jobs-insert-erase-6" class="insert-erase" hx-post="/problems/6/resolve" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+        <input type="hidden" name="action" value="erase">
+        <label class="field">
+          To erase this tape, type ERASE
+          <input id="jobs-insert-erase-6-word" class="mono" name="confirm" required pattern="ERASE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <span class="hint">Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first.</span>
+        </label>
+        <button class="btn" type="submit">Erase this tape and use it</button>
+      </form>
+    </div>&#32;
+    <div class="row insert-buttons">
+      <button type="button" id="jobs-insert-58:post:/jobs/58/skip" class="btn" hx-action="/jobs/58/skip" hx-method="post" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" aria-label="Skip, run the next job, Family archive · Vol. 1 → new tape T010">Skip, run the next job</button>
+      <button type="button" id="jobs-insert-58:post:/jobs/58/snooze:3600" class="btn" hx-action="/jobs/58/snooze" hx-method="post" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;seconds&#34;:&#34;3600&#34;}" aria-label="Remind me in 1 h, Family archive · Vol. 1 → new tape T010">Remind me in 1 h</button>
+    </div>
+    <p class="caption">Skip: the drive is free for the next job in the queue, “Retro Games · Vol. 2 → new tape T011”. This job is not lost. It goes on when you insert its tape later.</p>
+    <p class="caption">Remind me: the job goes on waiting, and the reminder comes in an hour. You can insert the tape at any time.</p>&#32;
+    <p class="caption">Waiting since Dec 18, 21:23.&#32;</p>&#32;
+  </div>
+  <div class="box">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>What happens with each tape you insert</h2>
+      </div>
+    </div>
+    <dl class="insert-kinds">
+      <div>
+        <dt>A blank tape</dt>
+        <dd>Formatted and named in the cartridge chip, then writing starts.</dd>
+      </div>
+      <div>
+        <dt>A tape from your catalog</dt>
+        <dd>Ejected, nothing written. tapeshelf asks for the right one again.</dd>
+      </div>
+      <div>
+        <dt>Write-protected</dt>
+        <dd>Ejected, nothing written. The red tab on the cartridge is set. Slide it back and insert it again.</dd>
+      </div>
+      <div>
+        <dt>Data from another program</dt>
+        <dd>Not in your catalog and not blank. tapeshelf shows what LTFS finds on it and erases it only if you type ERASE.</dd>
+      </div>
+      <div>
+        <dt>A cleaning cartridge</dt>
+        <dd>Cleans the drive. Then tapeshelf asks for the tape again.</dd>
+      </div>
+      <div>
+        <dt>LTO-6 or newer</dt>
+        <dd>This drive can&#39;t use it. Ejected.</dd>
+      </div>
+    </dl>
+  </div>
+</section>

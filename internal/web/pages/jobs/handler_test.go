@@ -23,6 +23,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -73,6 +74,23 @@ func (a *recorder) RemoveJob(_ context.Context, id int64) error {
 	return err
 }
 
+func (a *recorder) SkipJob(_ context.Context, id int64) (*job.Job, error) { return a.act("skip", id) }
+func (a *recorder) SnoozeJob(_ context.Context, id int64, delay time.Duration) (*job.Job, error) {
+	return a.act("snooze "+delay.String(), id)
+}
+func (a *recorder) EjectDrive(_ context.Context, serial string) error {
+	a.did = append(a.did, "eject "+serial)
+	return a.err
+}
+func (a *recorder) StartScan(_ context.Context, o scan.Options) (scan.Status, error) {
+	a.did = append(a.did, fmt.Sprintf("scan %+v", o))
+	return scan.Status{}, a.err
+}
+func (a *recorder) ConfirmDeleted(_ context.Context, path, version string) (scan.Status, error) {
+	a.did = append(a.did, "deleted "+path+" "+version)
+	return scan.Status{}, a.err
+}
+
 func (a *recorder) handler(t *testing.T) *Handler {
 	t.Helper()
 	rd := render.New(slog.New(slog.DiscardHandler))
@@ -94,7 +112,7 @@ func TestPage(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	for _, id := range []string{runningCardID, queueID, doneID, drivesID} {
+	for _, id := range []string{runningCardID, queueID, doneID, drivesID, problemNoteID} {
 		if n := strings.Count(rec.Body.String(), ` id="`+id+`"`); n != 1 {
 			t.Errorf("the page has the fragment %s %d times", id, n)
 		}
@@ -142,6 +160,12 @@ func TestActions(t *testing.T) {
 		{h.Move, "POST", "/jobs/{id}/move", "/jobs/59/move?to=up", "move up 59", queueID},
 		{h.Remove, "DELETE", "/jobs/{id}", "/jobs/58", "remove 58", queueID},
 		{h.Pause, "POST", "/jobs/{id}/pause", "/jobs/last/pause", "pause 0", runningCardID}, // no job has this number
+		{h.Skip, "POST", "/jobs/{id}/skip", "/jobs/58/skip", "skip 58", runningCardID},
+		{h.Snooze, "POST", "/jobs/{id}/snooze", "/jobs/58/snooze?seconds=3600", "snooze 1h0m0s 58", runningCardID},
+		{h.Snooze, "POST", "/jobs/{id}/snooze", "/jobs/58/snooze?seconds=soon", "snooze 0s 58", runningCardID},
+		{h.Eject, "POST", "/drives/{id}/eject", "/drives/HU%201/eject", "eject HU 1", drivesID},
+		{h.Scan, "POST", "/scan", "/scan", "scan {IncludeCloud:false confirmed:[]}", problemsID},
+		{h.ConfirmDeleted, "POST", "/scan/confirm-deleted", "/scan/confirm-deleted?path=/storage/a+b&version=v1", "deleted /storage/a b v1", problemsID},
 	} {
 		a.did, a.err = nil, nil
 		rec := ask(tt.handler, tt.method, tt.pattern, tt.path)
@@ -190,7 +214,10 @@ func TestClassesHaveStyles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := ask(newRecorder().handler(t).Page, "GET", "/jobs", "/jobs").Body.String()
+	h := newRecorder().handler(t)
+	body := ask(h.Page, "GET", "/jobs", "/jobs").Body.String() + ask(h.ProblemsPage, "GET", "/problems", "/problems").Body.String() +
+		ask(h.Insert, "GET", "/jobs/{id}/insert-tape", "/jobs/58/insert-tape").Body.String() +
+		html(t, Request(newRequest(sampleRequest(t, fixture.Migration, 58), golden.Now)))
 	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
 		for class := range strings.FieldsSeq(m[1]) {
 			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {

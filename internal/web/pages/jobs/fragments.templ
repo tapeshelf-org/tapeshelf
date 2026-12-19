@@ -52,6 +52,9 @@ templ card(c CardVM) {
 			}
 			<div class="row">
 				<span class="grow caption">{ c.Note }</span>
+				if c.InsertURL != "" {
+					@ui.Btn(ui.BtnProps{Label: copy.JobOpenInsert, Href: c.InsertURL, Kind: ui.BtnPrimary})
+				}
 				for _, a := range c.Actions {
 					@ui.ActionBtn(a)
 				}
@@ -125,19 +128,12 @@ templ Drives(vm DrivesVM) {
 		for _, d := range vm.Drives {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 				@ui.H2(copy.JobDrive, "")
-				<div class="row">
-					<span class="grow">{ d.Model }</span>
-					@ui.Pill(d.State, d.Tone)
-				</div>
-				<p>
-					{ d.Tape }
-					if d.Code != "" {
-						<code>{ d.Code }</code>
-					}
-					if d.Job != "" {
-						· { d.Job }
-					}
-				</p>
+				@driveState(d)
+				if d.Eject.URL != "" {
+					<div class="row">
+						@ui.ActionBtn(d.Eject)
+					</div>
+				}
 			}
 		}
 		if len(vm.Drives) == 0 {
@@ -147,4 +143,20 @@ templ Drives(vm DrivesVM) {
 			}
 		}
 	</section>
+}
+
+templ driveState(d DriveVM) {
+	<div class="row">
+		<span class="grow">{ d.Model }</span>
+		@ui.Pill(d.State, d.Tone)
+	</div>
+	<p>
+		{ d.Tape }
+		if d.Code != "" {
+			<code>{ d.Code }</code>
+		}
+		if d.Job != "" {
+			· { d.Job }
+		}
+	</p>
 }

@@ -145,7 +145,7 @@ func JobWriteTo(tape string) string { return "Write to " + tape }
 const (
 	JobDrive         = "Drive"
 	JobDriveNone     = "No drive is connected."
-	JobDriveEmpty    = "No tape is in the drive."
+	JobDriveEmpty    = "No tape is in the drive"
 	JobDriveBlank    = "Blank tape"
 	JobDriveForeign  = "A tape that is not in the catalog"
 	JobDriveIdle     = "Idle"

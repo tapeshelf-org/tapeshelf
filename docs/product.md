@@ -260,6 +260,24 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - A tape with data on it is never overwritten unless the user types ERASE. A write-protected tape is ejected with a note. A cleaning cartridge just cleans. A tape from the catalog inserted when a blank one is wanted is ejected.
 - Files are never deleted from the NAS by tapeshelf.
 
+### A job that waits for a tape
+
+The page "Insert a tape" of a job (`/jobs/{id}/insert-tape`) is for somebody who stands at the drive with a phone. It follows the job by itself.
+
+- It says which tape the job needs, where that tape is, which drive to use if there are several, and what happens with every other tape. If the tape is at another place or on the way to one, it says so and proposes to skip the job.
+- For another tape in the drive it says what that tape is, and what happens with it. One from the catalog is never offered for erasing. For a tape of another program, somebody types ERASE; a click is not enough. Until a write job can ask that question, such a tape is ejected, and the page says that.
+- **Skip, run the next job** gives the drive to the next job in the queue. The skipped one is not lost: it goes on when its tape is inserted while no job runs in the drive.
+- **Remind me in 1 h** changes nothing for the job. It goes on as soon as it has its tape.
+- **Eject now** works while no job uses the tape.
+
+### Problems
+
+The page "Problems" (`/problems`) has what waits for a decision and is more than a tape to insert: jobs that have stopped, jobs that wait for a folder, a cleaning or an answer, and folders that the last scan could not judge. A job that has failed is over, so it is in the history and not here.
+
+- Each card says what has happened, what is safe, and what to do. The questions about emptied folders are worded as questions; see "An emptied folder" below.
+- The page Jobs says how many there are, with a link. The number in the sidebar stays the number of jobs.
+- A problem that is solved in one tab disappears from all of them.
+
 ## Catalog and metadata
 
 - The catalog lives in `/data` (SQLite) and knows every file ever archived, every version, where it is on tape and whether it is still on the NAS. Around 300 bytes per file; the sample install has 509,871 files and a 180 MB catalog.

@@ -1,7 +1,307 @@
 package copy
 
-// The pages about jobs that wait for somebody.
+// The page for a job that needs a tape. Somebody reads it next to the drive, often on a
+// phone, so each sentence says what is there or what to do.
 const (
-	InsertTape = "Insert a tape"
-	Problems   = "Problems"
+	InsertTape      = "Insert a tape"
+	InsertExample   = "An example from a few minutes later: the job before this one is done."
+	InsertWhich     = "This page says which tape the job needs, and what happens if you insert another one."
+	InsertNothing   = "There is nothing to insert now"
+	InsertNotYet    = "Not yet"
+	InsertOwn       = "Insert the tape of this job"
+	InsertAnyBlank  = "Insert a blank tape"
+	InsertCleaning  = "Insert a cleaning cartridge"
+	InsertDecision  = "This tape belongs to another program"
+	InsertBackToJob = "Go to this job on the page Jobs"
 )
+
+// InsertNamed has the number of a tape, and InsertBlank a generation.
+func InsertNamed(tape string) string       { return "Insert " + tape }
+func InsertBlank(generation string) string { return "Insert a blank " + generation + " tape" }
+
+// Why no tape is needed now.
+const (
+	InsertJobQueued    = "This job waits for its turn. tapeshelf tells you when it needs a tape."
+	InsertJobRuns      = "The job is working with the drive. If it needs another tape, this page says so by itself."
+	InsertJobPaused    = "The job is paused. Resume it first."
+	InsertJobStopped   = "The job has stopped with a problem."
+	InsertJobOver      = "The job is over."
+	InsertCleaningNote = "The drive asks for a cleaning. The job goes on by itself after it."
+)
+
+func InsertFor(title string) string { return "For “" + title + "”." }
+
+// InsertOrErase has what the job needs: "insert a blank LTO-5 tape".
+func InsertOrErase(instead string) string {
+	return "The job needs a blank tape. Eject this one and " + instead + ", or erase this one."
+}
+
+// InsertBecomes comes before the number that a blank tape gets.
+const (
+	InsertBecomes    = "The tape becomes"
+	InsertLabelReady = "Its label is printed already."
+	InsertLabelTodo  = "Its label is not printed yet. The tape works without it, and you can print it later."
+	InsertPrintLabel = "Print labels"
+)
+
+// InsertBlankLeft has the number of blank tapes on the shelf.
+func InsertBlankLeft(n string) string { return n + " on the shelf." }
+
+const InsertNoBlank = "No blank tape is left, as far as tapeshelf knows. The job waits until you have one; nothing is lost in the meantime."
+
+// Where the tape is.
+const (
+	InsertPlaceUnknown = "It should be in its case, which has the same number."
+	InsertGone         = "It is marked as lost, damaged or retired, so the job cannot use it. If you have it and it is fine, change that on its page."
+	InsertOtherDrive   = "As far as tapeshelf knows, it is in a drive already."
+	InsertOpenTape     = "About this tape"
+	InsertOpenTrips    = "Places & trips"
+)
+
+func InsertAtHome(place, tape string) string {
+	return "It is here (" + place + "), in the case marked " + tape + "."
+}
+
+// InsertElsewhere has a distance, such as "102 km away", or "".
+func InsertElsewhere(place, distance string) string {
+	if distance != "" {
+		place += ", " + distance
+	}
+	return "It is not here. It is at " + place + ", so somebody has to bring it first."
+}
+func InsertDistance(km string) string { return km + " km away" }
+
+func InsertOnTheWay(place string) string {
+	if place == "" {
+		return "It is not here. It is on the way, and nobody has said yet that it has arrived."
+	}
+	return "It is not here. It is on the way to " + place + ", and nobody has said yet that it has arrived."
+}
+
+const InsertSkipMeanwhile = "Until it is here, you can skip this job, so that others use the drive."
+
+func InsertIntoDrive(model, serial string) string {
+	return "Use this drive: " + model + ", serial number " + serial + "."
+}
+
+// The buttons, and what each does.
+const (
+	JobSkip       = "Skip, run the next job"
+	JobSnooze     = "Remind me in 1 h"
+	DriveEject    = "Eject now"
+	JobOpenInsert = "Insert the tape"
+
+	InsertSnoozeNote = "Remind me: the job goes on waiting, and the reminder comes in an hour. You can insert the tape at any time."
+	InsertSkipped    = "You have skipped this job, so others may use the drive. It goes on by itself when you insert its tape while no job is running in the drive."
+)
+
+// InsertSkipNote has the title of the next job, or "" if the queue is empty.
+func InsertSkipNote(next string) string {
+	what := "Skip: no other job is in the queue, so the drive is only free again."
+	if next != "" {
+		what = "Skip: the drive is free for the next job in the queue, “" + next + "”."
+	}
+	return what + " This job is not lost. It goes on when you insert its tape later."
+}
+
+// A tape that is in the drive and is not the right one.
+
+func WrongNamed(tape, name string) string { return "That's " + tape + ", " + name + "." }
+func WrongOther(name string) string       { return "That was “" + name + "”, not the right tape." }
+
+const (
+	WrongNotBlank       = "It isn't blank."
+	WrongIsBlank        = "That's a blank tape."
+	WrongForeign        = "That tape is not in your catalog, and it is not blank."
+	WrongProtected      = "This tape is write-protected."
+	WrongCatalogNote    = "tapeshelf never writes over a tape from your catalog. Nothing was written."
+	WrongBlankNote      = "The job needs a tape that has something on it already. Nothing was written."
+	WrongForeignNote    = "It may hold data that exists nowhere else. Nothing was written."
+	WrongProtectedNote  = "Eject it, slide the red tab on the cartridge back, and insert it again. Nothing was written."
+	WrongEjected        = "It was ejected, and nothing was written to it."
+	WrongGenerationNote = "Nothing was written."
+)
+
+func WrongPutBack(tape string) string { return "It goes back into the case marked " + tape + "." }
+func WrongGeneration(generation string) string {
+	return "This drive cannot write " + generation + " tapes."
+}
+
+// The question about the tape of another program.
+const (
+	EraseFoundName   = "Name of the tape"
+	EraseFoundFiles  = "What LTFS finds on it"
+	EraseFoundTop    = "Folders"
+	EraseLabel       = "To erase this tape, type ERASE"
+	EraseHint        = "Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first."
+	EraseWord        = "ERASE"
+	EraseButton      = "Erase this tape and use it"
+	EraseUnreadable  = "nothing that LTFS can read"
+	EraseNotRead     = "an LTFS volume, and nobody has looked into it yet"
+	EraseStaysAsItIs = "The tape stays as it is until you decide."
+)
+
+// What happens with each kind of tape.
+const (
+	KindsTitle = "What happens with each tape you insert"
+
+	KindBlank         = "A blank tape"
+	KindBlankNote     = "Formatted and named in the cartridge chip, then writing starts."
+	KindBlankWrong    = "Ejected, nothing written. tapeshelf asks for the right one again."
+	KindCatalog       = "A tape from your catalog"
+	KindCatalogNote   = "Ejected, nothing written. tapeshelf asks for the right one again."
+	KindOther         = "Another tape from your catalog"
+	KindProtected     = "Write-protected"
+	KindProtectedNote = "Ejected, nothing written. The red tab on the cartridge is set. Slide it back and insert it again."
+	KindProtectedOwn  = "Fine if the job only reads it. If it has to write, the tape is ejected: slide the red tab on the cartridge back and insert it again."
+	KindForeign       = "Data from another program"
+	KindForeignAsk    = "Not in your catalog and not blank. tapeshelf shows what LTFS finds on it and erases it only if you type ERASE."
+	KindForeignNote   = "Not in your catalog and not blank: ejected, nothing written."
+	KindCleaning      = "A cleaning cartridge"
+	KindCleaningNote  = "Cleans the drive. Then tapeshelf asks for the tape again."
+	KindNewerNote     = "This drive can't use it. Ejected."
+)
+
+func KindRight(tape string) string { return "The right one, " + tape }
+
+const KindRightNote = "tapeshelf recognises it by its chip, and the job goes on by itself."
+
+func KindNewer(generation string) string { return generation + " or newer" }
+
+// The side column.
+const (
+	InsertNotified    = "The notification you got"
+	InsertOthers      = "Another drive waits too"
+	InsertNotifiedWho = "tapeshelf"
+)
+
+func InsertBefore(job, title, at, result string) string {
+	return "Job #" + job + ", " + title + ", finished on " + at + ", " + result + "."
+}
+
+const (
+	InsertBeforeVerified = "read back and verified"
+	InsertBeforeDone     = "without a problem"
+)
+
+// The page Problems.
+const (
+	Problems         = "Problems"
+	ProblemsIntro    = "When something goes wrong, the job stops in a safe place and waits here for you."
+	ProblemsExamples = "These are examples of what that looks like."
+	ProblemsNone     = "No problem is open"
+	ProblemsNoneNote = "If a job has to stop, or a scan finds a folder that it cannot judge, it is here and says what to do."
+	ProblemsScanning = "tapeshelf is looking at the folders again"
+	ProblemsScanNote = "What the last scan has found about folders is here again when this one is done, if it is still so."
+
+	ProblemsWhySafe   = "Why nothing is lost"
+	ProblemsWhyIndex  = "The tape's index is saved every few minutes, so a stopped job loses at most those minutes."
+	ProblemsWhyVerify = "The catalog counts a file as archived only after it was read back from the tape."
+	ProblemsWhyNAS    = "tapeshelf never deletes files from the NAS. “Free to delete” is a suggestion."
+
+	ProblemsNotify     = "Notifications"
+	ProblemsNotifyNote = "Choose in the settings how you hear about a problem. Those that are still open are repeated every morning."
+	ProblemsNotifyLink = "Notification settings"
+
+	ProblemsLook    = "Look at them"
+	ProblemsLookOne = "Look at it"
+	ProblemsSee     = "What a problem looks like"
+)
+
+func ProblemsOpen(n string) string { return n + " waiting for you." }
+func ProblemsMore(n string) string {
+	return "The last scan has " + n + " more of these. They are here when you have dealt with the others."
+}
+
+// The titles.
+const (
+	ProblemPowerCut      = "Stopped by a power cut"
+	ProblemSource        = "A folder can't be reached"
+	ProblemEmpty         = "A folder is empty, and not everything from it is on tape"
+	ProblemMissing       = "A folder is gone, and not everything from it is on tape"
+	ProblemFolder        = "A folder could not be scanned"
+	ProblemFolderChanged = "A folder has changed during the scan"
+)
+
+func ProblemWriteError(tape string) string { return "Write error on " + tape }
+func ProblemTapeCheck(tape string) string  { return tape + " failed its check" }
+
+// What each is about: "PS5 → T008", "scan, 21:05 · Retro Games".
+func ProblemGoesTo(from, tape string) string { return from + " → " + tape }
+func ProblemScan(at string) string           { return "scan, " + at }
+
+const ProblemCheck = "check"
+
+// What has happened, and what is safe.
+
+func ProblemPowerCutText(at, safe, tape string) string {
+	return "Writing stopped on " + at + ". Everything up to the last saved index, on " + safe + ", is safe on the tape. When you insert " + tape +
+		", tapeshelf checks the end of the tape and writes only what's missing."
+}
+func ProblemSourceText(path, left, every, limit string) string {
+	return path + " is a network mount and stopped answering. " + left + " are left. tapeshelf tries again every " + every + " for " + limit + "."
+}
+func ProblemLeftOf(left, total string) string { return left + " of " + total }
+func ProblemWriteErrorText(tape, written string) string {
+	return "The drive reported a media error at " + written + ". Everything written so far was read back and is fine. " + tape + " is closed at " + written +
+		" and marked suspect, so it gets a full check before restores rely on it. The rest goes to the next blank tape."
+}
+
+// ProblemTapeCheckText has the place of another copy, or "".
+func ProblemTapeCheckText(unreadable, files, copyPlace string) string {
+	text := unreadable + " of " + files + " can't be read. Every one of them still exists on the NAS"
+	if copyPlace != "" {
+		text += " or on another copy at " + copyPlace
+	}
+	return text + "."
+}
+func ProblemTapeCheckLost(unreadable, files, lost string) string {
+	return unreadable + " of " + files + " can't be read. " + lost + " of them exist nowhere else, and the others do."
+}
+
+// The question about a folder without files. The owner empties folders on purpose, so it
+// does not sound like an accident.
+
+func ProblemEmptyText(path, onTape, missing string) string {
+	return problemSplit(path+" has no files any more.", onTape, missing) + " If you have emptied it on purpose, say so, and tapeshelf does not ask again. " +
+		"A share that has lost its disk looks the same, so nothing counts as deleted until then."
+}
+func ProblemMissingText(path, onTape, missing string) string {
+	return problemSplit("There is no folder "+path+" any more.", onTape, missing) + " If you have deleted it on purpose, say so, and tapeshelf does not ask again. " +
+		"If it only has another name now, add that folder to the collection. Nothing counts as deleted until then."
+}
+
+// problemSplit has "371,540 files" and "41,589 files, 630 GB". onTape may be empty.
+func problemSplit(begin, onTape, missing string) string {
+	if onTape == "" {
+		return begin + " Nothing from it is on tape yet: " + missing + "."
+	}
+	return begin + " Safe on tape: " + onTape + ". Not on tape: " + missing + "."
+}
+
+func ProblemAmount(files, bytes string) string { return files + ", " + bytes }
+
+const ProblemFilesStay = "The files that tapeshelf knows in this folder stay in the catalog as they are."
+
+// ProblemDeletedAsk is the question before files count as deleted.
+func ProblemDeletedAsk(path, files, missing string) string {
+	return "Did you delete everything in " + path + "? tapeshelf looks at the folder once more and then counts " + files +
+		" as deleted. On no tape: " + missing + ". That cannot be restored. Nothing is deleted from the NAS or from a tape by this."
+}
+
+// The buttons.
+const (
+	ProblemResume        = "Continue"
+	ProblemTryNow        = "Try now"
+	ProblemFinishWithout = "Finish without them, add them later"
+	ProblemLater         = "Later"
+	ProblemLookAgain     = "Look again"
+	ProblemShowFiles     = "Show the files"
+	ProblemDeleted       = "I deleted them"
+	ProblemBlankTape     = "Insert a blank tape"
+	ProblemClean         = "Clean the drive first"
+	ProblemRebuild       = "Rebuild the tape"
+	ProblemCheckAgain    = "Check again"
+)
+
+func ProblemContinue(tape string) string { return "Continue · insert " + tape }

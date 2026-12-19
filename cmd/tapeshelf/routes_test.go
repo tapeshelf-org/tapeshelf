@@ -63,19 +63,13 @@ var accepted = exceptions{
 	},
 	// One group for each area, so that tasks for different screens do not meet.
 	onlyAPI: map[string]string{
-		"POST /api/v1/scan":                 noScans,
-		"POST /api/v1/scan/cancel":          noScans,
-		"POST /api/v1/scan/confirm-deleted": "the card on the page Problems is not built yet",
+		"POST /api/v1/scan/cancel": noScans,
 
 		"POST /api/v1/collections/{id}/choice": "the Choose items screen is not built yet",
 
 		"POST /api/v1/labels/sheet": "it changes nothing, and the page Print labels shows its answer for the choice in its address",
 
 		"POST /api/v1/jobs": "the Restore screen is not built yet",
-
-		"POST /api/v1/jobs/{id}/skip":    "the Insert tape screen is not built yet",
-		"POST /api/v1/jobs/{id}/snooze":  "the Insert tape screen is not built yet",
-		"POST /api/v1/drives/{id}/eject": "the Insert tape screen is not built yet",
 	},
 	withoutApp: map[string]string{
 		"GET /healthz":             "it says only that the server answers",

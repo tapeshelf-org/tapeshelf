@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=jobs-running-card,jobs-queue,jobs-done,jobs-drives,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=jobs-running-card,jobs-queue,jobs-done,jobs-drives,jobs-problem-note,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -42,6 +42,11 @@
       </header>
       <div class="two">
         <div>
+          <section id="jobs-problem-note" class="" aria-label="Problems">
+            <p class="visually-hidden" role="status"></p>
+            <a class="small" href="/problems">What a problem looks like</a>
+          </section>
+          <div id="jobs-problem-note-error" class="error action-error" role="alert"></div>
           <section id="jobs-running-card" class="stack" aria-label="Under way">
             <p class="visually-hidden" role="status">PS5: 2 new items → Vol. 3: Running.</p>
             <article id="jobs-running-card-57" aria-label="PS5: 2 new items → Vol. 3">

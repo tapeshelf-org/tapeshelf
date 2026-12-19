@@ -1,4 +1,5 @@
-// Package jobs is the page Jobs: what runs, the queue and what is done.
+// Package jobs is the page Jobs: what runs, the queue and what is done. The pages "Insert
+// a tape" and "Problems" are two more states of it, in insert.go and problems.go.
 //
 // It is the example for every other screen; "Add a screen" in AGENTS.md goes through
 // its files.
@@ -13,9 +14,11 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -35,6 +38,15 @@ type App interface {
 	RunJobNow(ctx context.Context, id int64) (*job.Job, error)
 	MoveJob(ctx context.Context, id int64, to job.Direction) (*job.Job, error)
 	RemoveJob(ctx context.Context, id int64) error
+
+	TapeRequest(ctx context.Context, id int64) (app.TapeRequest, error)
+	SkipJob(ctx context.Context, id int64) (*job.Job, error)
+	SnoozeJob(ctx context.Context, id int64, delay time.Duration) (*job.Job, error)
+	EjectDrive(ctx context.Context, serial string) error
+
+	Problems(ctx context.Context) (app.Problems, error)
+	StartScan(ctx context.Context, o scan.Options) (scan.Status, error)
+	ConfirmDeleted(ctx context.Context, path, version string) (scan.Status, error)
 }
 
 // The fragments. They are the ids of their elements.
@@ -43,6 +55,13 @@ const (
 	queueID       = "jobs-queue"
 	doneID        = "jobs-done"
 	drivesID      = "jobs-drives"
+	problemNoteID = "jobs-problem-note"
+
+	// The page "Insert a tape". These two exist once for each job.
+	insertID     = "jobs-insert"
+	insertSideID = "jobs-insert-side"
+
+	problemsID = "jobs-problems" // the page Problems
 )
 
 type Handler struct {
@@ -60,6 +79,15 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.Add(queueID, access.Read, h.queue, events.QueueChanged{}, events.JobUpdated{})
 	live.Add(doneID, access.Read, h.done, events.JobUpdated{})
 	live.Add(drivesID, access.Read, h.drives, events.DriveUpdated{}, events.JobUpdated{})
+	live.Add(problemNoteID, access.Read, h.problemNote, events.JobUpdated{}, events.ScanDone{}, events.ProblemOpened{}, events.ProblemResolved{})
+
+	// A tape can arrive from a trip while somebody looks at the page.
+	live.AddFor(insertID, access.Read, h.request,
+		events.JobUpdated{}, events.QueueChanged{}, events.DriveUpdated{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{})
+	live.AddFor(insertSideID, access.Read, h.side, events.JobUpdated{}, events.DriveUpdated{})
+	// ScanProgress says that a scan has begun, which takes its questions away.
+	live.Add(problemsID, access.Read, h.problems,
+		events.JobUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.CollectionUpdated{}, events.ProblemOpened{}, events.ProblemResolved{})
 	return h
 }
 
@@ -70,6 +98,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 		Queue:       live.Fragment(queueID),
 		Done:        live.Fragment(doneID),
 		Drives:      live.Fragment(drivesID),
+		Problems:    live.Fragment(problemNoteID),
 		Shell:       live.Shell(copy.Jobs, layout.Jobs),
 	}))
 }
@@ -163,10 +192,13 @@ func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 	h.live.Answer(w, r, queueID, err)
 }
 
-// jobID returns the number in the path. Without one it is 0, which no job has, so app
-// says that the job does not exist.
-func jobID(r *http.Request) int64 {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+// jobID returns the number in the path.
+func jobID(r *http.Request) int64 { return number(r.PathValue("id")) }
+
+// number returns 0 for what is none. No job has this number, so app says that the job
+// does not exist.
+func number(text string) int64 {
+	id, err := strconv.ParseInt(text, 10, 64)
 	if err != nil {
 		return 0
 	}
