@@ -4,7 +4,7 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable server with the page Jobs, the UI primitives at `/dev/ui`, and the sidebar and the setup wizard around pages that are still empty. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (36 mockups), the stack and API are decided, and the code has started: a runnable server with the page Jobs, the UI primitives at `/dev/ui`, and the sidebar and the setup wizard around pages that are still empty. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
@@ -13,7 +13,7 @@ The owner writes to you in Polish; answer in Polish. Everything in the repo (cod
 Before you write code, read `AGENTS.md`: package map, import directions, conventions, forbidden list and anti-patterns.
 
 1. `docs/product.md` — what the product does and every decision made so far. Wins over the mockups when they disagree.
-2. `design/README.md` — index of the 35 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
+2. `design/README.md` — index of the 36 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
 3. `docs/implementation-plan.md` — stack, architecture, repo layout, template conventions, guardrails, risks.
 4. `docs/api.md` — `/api/v1`: conventions, resource structs, every endpoint mapped to its button.
 
@@ -47,7 +47,7 @@ They live in `AGENTS.md`, sections "Package map" to "Anti-patterns". `AGENTS.md`
   | T008 | PS5 Vol. 3, open, in the drive |
   | T009 | Projects & docs snapshot chain |
 
-  Queue: Family archive Vol. 1 → T010, Retro Games Vol. 2 → T011, copy T006 → T106 (about 9 h), snapshot Dec 30. 3 blank tapes, 11.8 TB on tape, 1.3 TB waiting. Migration examples use LTO-7 tapes T012–T015.
+  Queue: Family archive Vol. 1 → T010, Retro Games Vol. 2 → T011, copy T006 → T106 (about 9 h), snapshot Dec 30. 3 blank tapes, 11.8 TB on tape, 1.3 TB waiting. PS4 has one item kept for later (38 GB, new since Dec 2; 341 items in all), and nothing else is. Migration examples use LTO-7 tapes T012–T015.
 - The setup screens are a separate scenario (a fresh install): Projects & docs becomes T001.
 
 ## Open points

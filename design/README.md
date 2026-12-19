@@ -1,6 +1,6 @@
 # Design mockups
 
-35 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
+36 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
 
 The screens are plain HTML with inline styles, exported from the design canvas. Each file repeats the sidebar and the shared `<style>` block, so a change to the sidebar has to be made in every file. When the app is built, these files are the reference for the templ components, not code to reuse.
 
@@ -25,9 +25,9 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | # | File | Screen | Shows |
 | --- | --- | --- | --- |
 | 8 | `Home.html` | Overview | tiles, one row per collection with its volumes, drive, next up |
-| 9 | `Collections.html` | Collections | every collection, volumes and copies, folders not in a collection |
-| 10 | `CollectionEdit.html` | Collection settings | items depth, packs, fill thresholds, copies, previews, label name |
-| 11 | `NewCollection.html` | New collection | kind (Archive / Snapshot / Photos), folders, preview size |
+| 9 | `Collections.html` | Collections | every collection, volumes and copies, items kept for later (PS4), folders not in a collection |
+| 10 | `CollectionEdit.html` | Collection settings | items depth, packs, new items by themselves or by choice, fill thresholds, copies, previews, label name |
+| 11 | `NewCollection.html` | New collection | kind (Archive / Snapshot / Photos), folders, preview size, "Let me choose the items first" |
 | 12 | `TapesSimple.html` | Tapes | all tapes, copies, place, status; side panel for one tape |
 | 13 | `JobsSimple.html` | Jobs | running job with steps, queue with reorder, not queued yet, done |
 | 14 | `Changes.html` | What changed | new / moved / deleted compared with the tapes, per collection |
@@ -67,3 +67,9 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 33 | `DriveChange.html` | Moving to LTO-7 | what changes per collection, keep both or replace |
 | 34 | `MigratePlan.html` | Move collections | copying collections onto new-generation tapes |
 | 35 | `MigrateVerify.html` | Verify and replace | verification, replacing tapes, marking old ones |
+
+## Added later
+
+| # | File | Screen | Shows |
+| --- | --- | --- | --- |
+| 36 | `ChooseItems.html` | Collection · choose items | which items go on tape and which are kept for later, by folder or one by one; what the choice needs before it is saved; what happens to new items |

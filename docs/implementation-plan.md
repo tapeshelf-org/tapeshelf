@@ -154,13 +154,13 @@ test/
   e2e/                         # whole jobs on tape/fake
   browser/                     # tests in a headless browser, and the screens for make screenshots
   vm/                          # mhvtl VM provisioning + nightly script
-design/                        # the 35 mockups, frozen as reference
+design/                        # the 36 mockups, frozen as reference
 tools/lint/                    # custom lint rules
 tools/screenshots/             # screens next to their mockups
 AGENTS.md
 ```
 
-Ten `pages/` packages cover the 35 screens; a screen is a file, not a package. `recovery/` covers rebuild, lost tape, migration and restore.
+Ten `pages/` packages cover the 36 screens; a screen is a file, not a package. `recovery/` covers rebuild, lost tape, migration and restore.
 
 ## Templates and UI
 
@@ -169,7 +169,7 @@ Templates have four layers, each importing only the one below. A template receiv
 1. **Shell** (`layout`): sidebar, job badge, the single SSE connection.
 2. **Page** (`pages/x/page.templ`): one per screen, composes sections.
 3. **Sections and fragments** (`pages/x/fragments.templ`): the units htmx replaces.
-4. **Primitives** (`ui`): no domain knowledge, no htmx. The set matches the mockups: `Pill`, `Btn`, `Header`, `Box`, `H2`, `Tile`/`Tiles`, `Bar`, `Two`, `KV`, `Tabs`. The final list, with the patterns that the 35 mockups repeat, is in `AGENTS.md`, "Primitives".
+4. **Primitives** (`ui`): no domain knowledge, no htmx. The set matches the mockups: `Pill`, `Btn`, `Header`, `Box`, `H2`, `Tile`/`Tiles`, `Bar`, `Two`, `KV`, `Tabs`. The final list, with the patterns that the 36 mockups repeat, is in `AGENTS.md`, "Primitives".
 
 A primitive. `<progress>` instead of a sized `div` means the bar needs no inline `style`:
 
@@ -254,7 +254,7 @@ After a lost connection htmx connects again with `Last-Event-ID`, and the bus se
 
 ## Rules that keep it tidy
 
-Every rule here can be checked automatically or by grep; together they keep 35 screens consistent for years.
+Every rule here can be checked automatically or by grep; together they keep 36 screens consistent for years.
 
 - **Three kinds of struct, never mixed.** `store/gen` rows stay in `store` and the domain packages. `app` returns domain structs. Templates receive only view models: strings, ints, bools and URLs.
 - **Templates only lay out.** No SQL, no `app` calls, no arithmetic beyond `if` and `range`, no `format.*`. Missing a value → add a field to the view model.
@@ -300,12 +300,12 @@ Agents produce consistent code when they have one example to copy and a CI that 
 
 The direction `web → app → domains → store` is enforced by a rule in `tools/lint`. "Lint rules" in `AGENTS.md` lists all rules.
 
-### Porting the 35 mockups
+### Porting the 36 mockups
 
 1. The shell, all primitives and `/dev/ui`, compared with the mockups until they match.
 2. One screen by hand, end to end: Jobs, because it has SSE and actions. AGENTS.md points to it as the pattern.
 3. Then one screen per agent task. Input: the mockup file and the recipe. Output: view model, templ, handler with fixture data, golden file. Done only when a screenshot matches the mockup and lint passes.
-4. A first pass on fixtures only, so all 35 screens are clickable before the backend exists. Then fixtures give way to `app` calls, area by area.
+4. A first pass on fixtures only, so all 36 screens are clickable before the backend exists. Then fixtures give way to `app` calls, area by area.
 5. If a mockup needs something no primitive offers, stop and extend the set deliberately instead of adding local markup.
 
 ## Testing without a drive

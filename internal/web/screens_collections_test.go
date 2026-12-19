@@ -13,6 +13,7 @@ var collectionsBuilders = map[string]builder{
 	"CollectionPreview": {"POST", routes.CollectionPreview(), "POST /collections/preview"},
 
 	"CollectionSettings": {"GET", routes.CollectionSettings("a b/c"), "GET /collections/{id}/settings"},
+	"CollectionItems":    {"GET", routes.CollectionItems("a b/c"), "GET /collections/{id}/items"},
 
 	"Changes": {"GET", routes.Changes(), "GET /changes"},
 }

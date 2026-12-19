@@ -4,14 +4,14 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (35 mockups), the stack and API are decided, and the code has started: a runnable server with the page Jobs, the UI primitives at `/dev/ui`, and the sidebar and the setup wizard around pages that are still empty. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (36 mockups), the stack and API are decided, and the code has started: a runnable server with the page Jobs, the UI primitives at `/dev/ui`, and the sidebar and the setup wizard around pages that are still empty. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
 ## Read first
 
 1. `docs/product.md` — what the product does and every decision made so far. Wins over the mockups when they disagree.
-2. `design/README.md` — index of the 35 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
+2. `design/README.md` — index of the 36 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
 3. `docs/implementation-plan.md` — stack, architecture, repo layout, template conventions, guardrails, risks.
 4. `docs/api.md` — `/api/v1`: conventions, resource structs, every endpoint mapped to its button.
 
@@ -1108,7 +1108,7 @@ All of them give the same status and message as the API; see "Errors". Where a m
 
 ### Styles
 
-- `internal/web/static/tokens.css` has the colours and sizes of the 35 mockups, and is the only file with colours. To port a colour from a mockup, search the file for its hex value: near-duplicates are listed next to the token that replaces them. Take the nearest token for a size that is not there. A new token is a decision about the design, not part of porting a screen.
+- `internal/web/static/tokens.css` has the colours and sizes of the 36 mockups, and is the only file with colours. To port a colour from a mockup, search the file for its hex value: near-duplicates are listed next to the token that replaces them. Take the nearest token for a size that is not there. A new token is a decision about the design, not part of porting a screen.
 - `internal/web/static/app.css` has the elements, a few classes for layout and text, and one block per primitive or component. A modifier has two hyphens: `.step--done`. All sizes include padding and border (`border-box`); the mockups mix both models, so their buttons with an outline are 2 px higher than ours.
 - The classes for templates are `.row` (`--end`, `--tight`), `.stack` (`--tight`), `.grow`, the sizes `.figure`, `.small`, `.caption` and `.hint`, the colours `.soft`, `.muted`, `.text-ok`, `.text-warn`, `.text-bad` and `.text-info`, and `.list`, `.num`, `.nowrap`, `.visually-hidden`. Use `<code>` for paths. An `<input>` or `<select>` is 40 px high, or takes `.control-32`, `.control-36` or `.control-44`, and `.mono` for a path or a URL. `/dev/ui` shows them.
 - Fonts and everything else that a page loads are files in `internal/web/static`. The NAS may be offline, so nothing comes from another server.
@@ -1255,7 +1255,7 @@ To add a rule:
   | T008 | PS5 Vol. 3, open, in the drive |
   | T009 | Projects & docs snapshot chain |
 
-  Queue: Family archive Vol. 1 → T010, Retro Games Vol. 2 → T011, copy T006 → T106 (about 9 h), snapshot Dec 30. 3 blank tapes, 11.8 TB on tape, 1.3 TB waiting. Migration examples use LTO-7 tapes T012–T015.
+  Queue: Family archive Vol. 1 → T010, Retro Games Vol. 2 → T011, copy T006 → T106 (about 9 h), snapshot Dec 30. 3 blank tapes, 11.8 TB on tape, 1.3 TB waiting. PS4 has one item kept for later (38 GB, new since Dec 2; 341 items in all), and nothing else is. Migration examples use LTO-7 tapes T012–T015.
 - The setup screens are a separate scenario (a fresh install): Projects & docs becomes T001.
 
 ## Open points

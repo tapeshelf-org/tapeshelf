@@ -1,6 +1,6 @@
 # tapeshelf API v1
 
-API v1 covers every button in the 35 mockups. HTML action routes are the same paths without the `/api/v1` prefix and call the same `app` method. The one URL already shown in a mockup (`POST /api/v1/collections/ps5/archive` on Settings › Access & API) is kept.
+API v1 covers every button in the 36 mockups. HTML action routes are the same paths without the `/api/v1` prefix and call the same `app` method. The one URL already shown in a mockup (`POST /api/v1/collections/ps5/archive` on Settings › Access & API) is kept.
 
 ## Conventions
 
@@ -143,6 +143,7 @@ type ArchiveSettings struct {
     StartVolumeAtBytes int64 // 0 = any amount
     KeepOpenAboveBytes int64
     FillGaps           bool
+    NewItems           string // "now" | "later": what a new item is until the user chooses. Planned, tapeshelf-kys.15
 }
 type SnapshotSettings struct {
     EveryMonths int    // 1 | 3 | 6
@@ -191,6 +192,15 @@ type Exposure struct {
 }
 
 type Item struct { ID int; Collection, Path string; SizeBytes int64; Files int; Volume *int; Status string }
+// Planned, tapeshelf-kys.15: Item gets Choice "now" | "later", WaitingBytes and ChangedAt; the status of an item
+// and the TapeStatus of a file get "later"; CollectionStats and CollectionChanges get later_items and later_bytes.
+type Choice struct { // the result of a choice, saved or not
+    Now, Later    struct{ Items int; Bytes int64 } // of what no tape has; Now is what waits
+    WasNowBytes   int64  // before this request
+    TapesNeeded   int
+    Jobs          []int  // queued jobs that follow the choice
+    RemovedJobs   []int  // queued jobs that have nothing left to write
+}
 type File struct {
     ID int; Collection string; ItemID int; Path string
     SizeBytes int64; ModifiedAt time.Time; SHA256 string
@@ -430,7 +440,17 @@ What `docs/product.md`, "Collections", does not say:
 | GET `/collections/{id}/files?path=&status=&cursor=` | files and items in a folder | page of `File` | R | CollectionFiles · filters, Show next 50 |
 | GET `/tapes/{id}/files?path=&order=folder\|written&cursor=` | contents of one tape | page of `File` | R | TapeFiles |
 | GET `/files/{id}`, GET `/items/{id}` | versions and locations | `File`, `Item` | R | row detail |
+| GET `/collections/{id}/items?path=&show=waiting\|later\|on_tape\|all&q=&cursor=` | the items in a folder, and the folders above items, with their choice | page of `Item` | R | ChooseItems · list, Show, Filter |
+| POST `/collections/{id}/choice` | keep items for later, or tick them | `{version, changes, dry_run}` → `Choice` | M | ChooseItems · Save, With this choice |
 | GET `/search?q=&collection=&include_deleted=&cursor=` | catalog search | page of `File` | R | Restore · Search; Home · Find |
+
+Choosing items is planned and not built (tapeshelf-kys.15). `docs/product.md`, "Choosing what goes on tape", has the rules. What it does not say:
+
+- **`changes`** is a list of `{item, choice}`, `{path, choice}` for everything in a folder, and `{all: true, choice}`, with `choice` being `now` or `later`. They apply in their order, so "everything later, then this folder" is two entries. `q` with `path` limits an entry to the names that the filter of the page shows. At most 1,000 entries.
+- **`dry_run`** changes nothing and returns what the choice would give. The page uses it for "With this choice".
+- **`version`** is that of the collection, which every saved choice raises. With an old one the answer is `409 conflict`, so that two open pages do not overwrite each other. A choice for a Snapshot collection is `bad_request`.
+- **`archive.new_items`** of `PATCH /collections/{id}` sets what new items are. `POST /collections` takes it too; with `later`, every item of the new collection starts as later.
+- **The list** has the folders above the items first, each with the amounts that are ticked and later below it, then the items, the newest change first. An item that is completely on tape is in `show=on_tape` and `all` only.
 
 ### Photos and previews
 

@@ -23,6 +23,7 @@ func collectionScreens(s *site) {
 	}
 
 	s.mux.HandleFunc("GET /collections/{id}/settings", access.Read, s.soon.Section(layout.Collections, copy.CollectionSettings))
+	s.mux.HandleFunc("GET /collections/{id}/items", access.Read, s.soon.Section(layout.Collections, copy.CollectionChoose))
 
 	s.mux.Later("POST /collections/{id}/archive", access.Queue)
 

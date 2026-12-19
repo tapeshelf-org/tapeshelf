@@ -21,6 +21,9 @@ func CollectionPreview() string { return "/collections/preview" }
 
 func CollectionSettings(id string) string { return collection(id) + "/settings" }
 
+// CollectionItems is the page on which the user chooses what goes on tape.
+func CollectionItems(id string) string { return collection(id) + "/items" }
+
 func CollectionFolders(id string) string { return collection(id) + "/folders" }
 
 // CollectionArchive writes what waits now, whatever the settings say about when.

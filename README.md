@@ -42,7 +42,7 @@ The image contains LTFS 2.4.9.0, built from its source without changes, and the 
 | `docs/implementation-plan.md` | stack, architecture, repo layout, conventions, risks |
 | `docs/api.md` | `/api/v1` specification |
 | `docs/hardware-runs.md` | the measurements with the real drive, step by step |
-| `design/screens/` | 35 static mockups; open `index.html` in a browser |
+| `design/screens/` | 36 static mockups; open `index.html` in a browser |
 | `design/screenshots/` | full-page PNG of every screen |
 
 ## Licence

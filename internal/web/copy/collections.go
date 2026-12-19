@@ -6,6 +6,7 @@ import "strings"
 const (
 	CollectionNew      = "New collection"
 	CollectionSettings = "Collection settings"
+	CollectionChoose   = "Choose items"
 	Changes            = "What changed"
 )
 

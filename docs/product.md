@@ -1,6 +1,6 @@
 # tapeshelf — product spec
 
-tapeshelf is a self-hosted manager for a home LTO tape archive. It runs as one Docker container on a NAS, decides what goes on which tape, writes and verifies tapes, keeps a catalog of every file ever archived, tracks copies and where they physically are, and restores files. This file records the product decisions made while designing the UI. The 35 mockups in `design/` show every screen; where this file and a mockup disagree, this file wins.
+tapeshelf is a self-hosted manager for a home LTO tape archive. It runs as one Docker container on a NAS, decides what goes on which tape, writes and verifies tapes, keeps a catalog of every file ever archived, tracks copies and where they physically are, and restores files. This file records the product decisions made while designing the UI. The 36 mockups in `design/` show every screen; where this file and a mockup disagree, this file wins.
 
 ## Who it is for
 
@@ -48,6 +48,7 @@ A collection is a set of folders under `/storage` that share their own tapes and
 | Item depth | 1 to 3 | 1 |
 | Files that go into packs | off, or below a size up to 16 MB | below 1 MB |
 | Size of a pack | 256 MB to 4 GB | 1 GB |
+| New items | go on tape by themselves, or wait until they are ticked | go on tape by themselves |
 | Start a new volume | any amount, or from a size on | at 50 GB |
 | Keep a volume open | above any free space | above 50 GB |
 | Fill gaps | on, off | on |
@@ -93,9 +94,29 @@ A collection is a set of folders under `/storage` that share their own tapes and
 
 **The preview of settings** comes from the last scan and changes nothing. For a folder that is in no collection yet, only the number and the size of its files are known, for the first three levels of the storage folder. Then the numbers are estimates, and nobody knows about markers. The number of tapes follows "Filling tapes", also for what does not start yet, and where the items are not known exactly, it goes by size alone.
 
+### Choosing what goes on tape
+
+Everything in a collection goes on tape. For an Archive or Photos collection, the owner can keep items for later, one by one or by folder. Screen: `design/screens/ChooseItems.html`, opened with "Choose items" from Collections, from the settings of the collection and from Files.
+
+- **Ticked** is the normal state: the item waits for a tape as soon as it has something that no tape has.
+- **Later** means that the item stays in the collection and is scanned, searched and shown, but nothing of it is written. It is the same word and the same idea as "Later" for a whole collection in the plan of the setup: kept and watched, but no tape is planned for it.
+- **What counts.** A later item counts for the size and the number of items of its collection, because it is there. It does not count as waiting: not for the threshold of a new volume, not for the tapes to buy, not as "new or changed" on What changed, and not in "Waiting to be written" on Overview. Wherever the waiting amount of a collection is shown, its later amount stands beside it, as "1 item for later · 38 GB" with a link to the choice. A collection without later items shows nothing of all this.
+- **New items** go on tape by themselves, or they wait as "later" until the user ticks them. This is a setting of the collection, "New items"; the first is the default. The second is for a collection that is archived by hand, for example a year of films when it is over. A new collection can be created with "Let me choose the items first", which is this setting; then nothing is queued before something is ticked.
+- If something of an item is on tape already, "later" holds back only what is new or changed in it. What is on tape stays there, and copies of that tape are still made. An item that is completely on tape has no choice to make.
+- The choice belongs to the item, not to a job. It applies to the next job, and to one in the queue that has not begun, whose size changes with it. A job that is writing finishes with the items that it had. "Start now anyway" writes only what is ticked.
+- If a choice leaves nothing for a job in the queue that has not begun, the job leaves the queue, and its tape number is free again. Ticking something later queues a volume again by the rule of the threshold.
+- A folder can be ticked as a whole. Afterwards the items in it have the choice, not the folder, so a new item follows the setting of the collection.
+- Nothing changes before "Save". Until then the page says how much goes on tape and how much it was, how many tapes that takes, and that the job in the queue follows.
+- The choice of an item stays when the item is renamed or moved inside the collection, and when it disappears from the NAS and comes back. An item that the rules make anew, after another depth or a marker, is later if any item that it replaces was later.
+- A later item that is deleted from the NAS before it was written is gone, as any file that no tape has. What changed counts it there.
+- A collection that is "Later" as a whole or stopped plans no tape, whatever is ticked. Its choice is kept for the moment when it starts.
+- A Snapshot collection has no such choice, because a snapshot is the state of everything. To keep a folder out of it, leave the folder out.
+- **In the setup** there is no choice of items, only "Later" for a collection. Who wants only a part of a collection on its first tape ticks "Later" there, chooses the items on Collections afterwards, and starts the collection from Overview.
+- **What the page shows in other states.** With nothing ticked: "Nothing of this collection goes on tape", and which job leaves the queue. With nothing that waits: the list is empty and says that everything is on tape and that new items appear after the next scan. During a scan: the sizes are those of the last finished scan, and a line says so. While a job of the collection writes: its items are shown as being written and cannot be unticked.
+
 ### Filling tapes
 
-- A new volume starts when a threshold has piled up (e.g. 200 GB waiting), or when the user presses "Start now anyway".
+- A new volume starts when a threshold has piled up (e.g. 200 GB waiting), or when the user presses "Start now anyway". Items that are kept for later do not count.
 - A volume stays open while it has more than a threshold free (default 50 GB); below that it is closed for good and can be copied.
 - If the next item doesn't fit, smaller items of the same collection fill the gap first (configurable).
 - Duplicates are skipped only inside a collection, so restoring one collection never needs another collection's tapes.
@@ -378,7 +399,7 @@ With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data,
 1. Drive found and tested. The test is optional: it writes 2 GB to a blank tape, reads them back, shows how fast both were, and erases the tape. See "Drive test".
 2. Storage: `/storage` (NAS shares, local or network mounts) and `/data` (catalog) mounted.
 3. Your data: tapeshelf scans `/storage` and suggests collections; the user adds, edits or leaves folders out.
-4. Plan: the order of writing (drag or arrows; the top collection goes on tape 1), "Later" per collection, blank tapes needed, reminders.
+4. Plan: the order of writing (drag or arrows; the top collection goes on tape 1), "Later" per collection, blank tapes needed, reminders. Single items are chosen after the setup; see "Choosing what goes on tape".
 5. First tape: insert a blank tape → it becomes T001. "Start writing tape 1" or "Skip, I'll insert it later".
 
 Both buttons end setup and open Overview in its first-day state: a "Setup is done" card with a short checklist (notifications tested, print labels, buy tapes), the plan shown as dashed volumes, and the drive card writing T001 (or, if skipped, saying "Insert a blank tape to start").
@@ -412,7 +433,7 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 
 | Number | What it counts |
 | --- | --- |
-| New or changed | files on the NAS whose content no tape has as a copy, whenever they appeared. This is the same as "waiting" of a collection. Items are counted as soon as one of their files is among them |
+| New or changed | files on the NAS whose content no tape has as a copy, whenever they appeared. This is the same as "waiting" of a collection. Items are counted as soon as one of their files is among them. Items that are kept for later are not among them; each collection has their amount beside it. See "Choosing what goes on tape" |
 | Moved or renamed | files that a scan found at another path, with the same content, since a tape of the collection was written the last time |
 | Deleted from the NAS | files that a scan found missing since that time. Those that no tape has in their last version are counted once more on their own, because they cannot be restored as they were |
 | Not in a collection | folders that belong to nobody and are not left out on purpose, with what the last scan saw there |
@@ -462,4 +483,4 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 
 ## About the sample data
 
-The mockups show an install that has run for a year (Dec 18, 2026): 11 tapes, 6 collections (PS5, PS4, Retro Games, Photos, Family archive, Projects & docs). PS5 and PS4 keep 2 copies only to show the feature. When implementing, default to 2 copies for what can't be replaced (Photos, Family archive), and treat all sample names and numbers as fixtures, not product rules.
+The mockups show an install that has run for a year (Dec 18, 2026): 11 tapes, 6 collections (PS5, PS4, Retro Games, Photos, Family archive, Projects & docs). PS4 shows the choice of items: its new items wait until they are ticked, and one of 38 GB does, so PS4 has 341 items, 340 of them on tape. The page of the choice shows Family archive with a choice that is not saved, so no other screen has it. PS5 and PS4 keep 2 copies only to show the feature. When implementing, default to 2 copies for what can't be replaced (Photos, Family archive), and treat all sample names and numbers as fixtures, not product rules.
