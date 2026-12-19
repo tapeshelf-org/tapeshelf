@@ -114,6 +114,7 @@ internal/
   label/                       # sheet layout -> SVG and PDF from one function
   notify/                      # shoutrrr, quiet hours, weekly summary
   events/                      # in-process bus (job progress, tape inserted)
+  eventstream/                 # what the streams for pages and for scripts share
   app/                         # use cases: the ONLY thing web and api call
     simulator/                 # the drive of TAPESHELF_DEV=1 and its tapes
   fault/                       # errors that the user can act on, with the codes of the API
@@ -129,7 +130,7 @@ internal/
     layout/                    # shell.templ (sidebar), setup_shell.templ (wizard)
     format/                    # Bytes, Duration, RelDate, Count; pure and tested
     copy/                      # all user-facing wording
-    sse/                       # events -> rendered fragments -> stream
+    sse/                       # the live fragments: page, action and stream use one function
     pages/
       home/ jobs/ collections/ tapes/ files/
       photos/ labels/ settings/ setup/ recovery/
@@ -208,20 +209,24 @@ templ RunningCard(vm RunningVM) {
 }
 
 // sse/: the same component wrapped in <hx-partial>, sent as an unnamed message
-templ Partial(target string, c templ.Component) {
-	<hx-partial hx-target={ target } hx-swap="outerMorph">
-		@c
+templ partial(id string, fragment templ.Component) {
+	<hx-partial hx-target={ "#" + id } hx-swap="outerMorph">
+		@fragment
 	</hx-partial>
 }
 ```
 
-The handler builds the view model and renders. Formatting ("1.46 TB", "about 9 h", dates) happens while building, never in the template:
+One line registers the fragment with the events that change it. Its function builds the view model. Formatting ("1.46 TB", "about 9 h", dates) happens while building, never in the template:
 
 ```go
-func (h *Handler) runningCard(w http.ResponseWriter, r *http.Request) {
-	st, err := h.app.RunningJob(r.Context())
-	if err != nil { h.fail(w, r, err); return }
-	h.render(w, r, RunningCard(toRunningVM(st)))
+live.Add("jobs-running-card", access.Read, h.runningCard, events.JobProgress{}, events.JobUpdated{})
+
+func (h *Handler) runningCard(ctx context.Context) (templ.Component, error) {
+	st, err := h.app.RunningJob(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return RunningCard(toRunningVM(st)), nil
 }
 
 func toRunningVM(s app.JobStatus) RunningVM {
@@ -235,9 +240,9 @@ func toRunningVM(s app.JobStatus) RunningVM {
 }
 ```
 
-The shell opens one connection: `<body hx-sse:connect="/events" hx-swap="none">`. The `sse/` package listens to events, calls the same `toRunningVM` and `RunningCard`, and sends the result inside `<hx-partial hx-target="#jobs-running-card">`. First page load, button response and live stream share one render path. Verified with htmx 4.0.2 in a browser: `<hx-partial>` accepts `hx-swap`, also `outerHTML`. Fragments are swapped with `outerMorph` and not `outerHTML`, so that an update does not take away the focus, typed text or the scroll position.
+The shell opens one connection, which names the fragments of the page: `<body hx-sse:connect="/events?show=jobs-running-card,shell-job-badge" hx-swap="none">`. The `sse/` package listens to events, calls the same `runningCard`, and sends the result inside `<hx-partial hx-target="#jobs-running-card">`. First page load, button response and live stream share one render path. Verified with htmx 4.0.2 in a browser: `<hx-partial>` accepts `hx-swap`, also `outerHTML`. Fragments are swapped with `outerMorph` and not `outerHTML`, so that an update does not take away the focus, typed text or the scroll position.
 
-After a lost connection htmx connects again with `Last-Event-ID`, and the bus sends what the page has missed. If it cannot, as after a restart, the stream sends `event: stale`, and the page loads itself again and morphs into the answer. "The event stream" in `AGENTS.md` has the rules.
+After a lost connection htmx connects again with `Last-Event-ID`, and the bus sends what the page has missed. If it cannot, as after a restart, the stream sends `event: stale`, and the page loads itself again and morphs into the answer. "Live fragments" and "The event stream" in `AGENTS.md` have the rules.
 
 ## Rules that keep it tidy
 
@@ -245,15 +250,15 @@ Every rule here can be checked automatically or by grep; together they keep 35 s
 
 - **Three kinds of struct, never mixed.** `store/gen` rows stay in `store` and the domain packages. `app` returns domain structs. Templates receive only view models: strings, ints, bools and URLs.
 - **Templates only lay out.** No SQL, no `app` calls, no arithmetic beyond `if` and `range`, no `format.*`. Missing a value → add a field to the view model.
-- **One name in four places.** `jobs-running-card` is the element id, the `<hx-partial>` target in the SSE stream, the templ component `jobs.RunningCard`, and the endpoint `GET /jobs/frag/running-card`.
+- **One name in four places.** `jobs-running-card` is the element id, the `<hx-partial>` target in the SSE stream, the templ component `jobs.RunningCard`, and the endpoint `GET /jobs/frag/jobs-running-card`.
 - **Routes.** Pages: `GET /jobs`. Fragments: `GET /<area>/frag/<name>`. Actions: `POST /<area>/<id>/<verb>`, returning the fragment they changed. API twin: `POST /api/v1/<area>/<id>/<verb>`. The UI HTML stream is `GET /events`; the JSON stream for scripts is `GET /api/v1/events`. All in `routes.go`, with typed URL builders so templates never concatenate paths.
 - **`hx-*` attributes** appear only in `ui` helpers (`ActionBtn`, `LazySection`, `SortableList`) and on fragment roots. In htmx 4 nothing is inherited without `:inherited`, which we do not use.
 - **Errors are fragments too.** htmx 4 swaps 4xx and 5xx responses, so an action handler returns a fragment with the message in the same place, never a bare error page.
-- **One SSE connection, in the shell.** Unnamed messages carry `<hx-partial>`; named events (`event:`) are only for `hx-trigger="… from:body"` and small scripts; the only one so far is `stale`.
+- **One SSE connection, in the shell.** Unnamed messages carry `<hx-partial>`; named events (`event:`) are only for `hx-trigger="… from:body"` and small scripts; there are `stale` and `heartbeat`.
 - **CSS: tokens plus one hand-written file, no Tailwind.** Tailwind would bring back npm, and utility strings are exactly the per-screen drift to avoid. The dozen colours from the mockups become custom properties in `tokens.css` (`--bg`, `--panel`, `--line`, `--accent`, `--archive`, `--snapshot`, `--photos`); `app.css` has one block per primitive plus a few layout classes (`.row`, `.stack`, `.two`). Target: a few hundred lines, zero `style=`.
 - **HTML and JSON share `app`.** Every button calls one `app` method, and the API handler calls the same one. A test walks `routes.go` and fails if an action has no API twin.
 - **Wording lives in `web/copy`.** Constants and small functions (`copy.JobTitle`, `copy.TapeNeeded`) used by pages, notifications and the README written to tape. A later translation is then one package.
-- **Minimal client state.** Our own JavaScript is in `app.js`, without a build step: the notice of a lost connection, double clicks, dragging, and later selection. Only the photo grid gets a file of its own. Everything else is a server round trip, and no attribute of htmx that needs `eval` is used.
+- **Minimal client state.** Our own JavaScript is in `app.js`, without a build step: the notice of a lost connection and what finds one, double clicks, dragging, and later selection. Only the photo grid gets a file of its own. Everything else is a server round trip, and no attribute of htmx that needs `eval` is used.
 
 ## Guardrails for AI agents
 

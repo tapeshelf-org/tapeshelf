@@ -100,9 +100,9 @@ func generationOption(g tape.Generation) Option { return Option{strconv.Itoa(int
 
 // newPage builds the page. drive is nil as long as the application has not found
 // it.
-func newPage(drive *drives.Drive, state simulator.State, problem string) PageVM {
+func newPage(shell layout.ShellVM, drive *drives.Drive, state simulator.State, problem string) PageVM {
 	vm := PageVM{
-		Shell:       layout.ShellVM{Title: copy.DevDrive},
+		Shell:       shell,
 		Error:       problem,
 		Power:       copy.DevDriveOff,
 		Slot:        copy.DevDriveEmpty,

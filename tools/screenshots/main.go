@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,7 +12,11 @@ import (
 	"path/filepath"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/screenshots"
@@ -26,8 +31,20 @@ func main() {
 
 func run() (err error) {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	// The screens need neither the application nor the simulated drive yet.
-	server := httptest.NewServer(accesstest.As(accesstest.Owner, web.Routes(log, nil, &simulator.Simulator{})))
+	dir, err := os.MkdirTemp("", "tapeshelf-screenshots-")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	st, err := store.Open(context.Background(), dir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, st.Close()) }()
+	// An empty catalog. The screens do not need the simulated drive yet.
+	bus := events.New()
+	a := app.New(log, st, nil, job.New(job.Config{Log: log, Store: st, Bus: bus}), app.Versions{})
+	server := httptest.NewServer(accesstest.As(accesstest.Owner, web.Routes(log, a, bus, &simulator.Simulator{})))
 	defer server.Close()
 	browser, err := chromium.Start()
 	if err != nil {

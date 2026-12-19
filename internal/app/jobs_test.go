@@ -116,6 +116,13 @@ func TestJobs(t *testing.T) {
 		if err := a.RemoveJob(ctx, scheduled); err != nil {
 			t.Errorf("remove: %v", err)
 		}
+		underWay := func(step string, want int64) {
+			t.Helper()
+			if n, err := a.JobsUnderWay(ctx); err != nil || n != want {
+				t.Errorf("%s: %d jobs are under way, %v, want %d", step, n, err, want)
+			}
+		}
+		underWay("one is paused and two are queued", 1)
 		page, err := a.Jobs(ctx, []job.State{job.Queued, job.Paused}, paging.Request{Limit: 2})
 		if err != nil || len(page.Items) != 2 || page.Items[0].ID != running || page.Items[1].ID != first || page.Next == "" {
 			t.Errorf("list: %+v, %v", page, err)
@@ -133,6 +140,7 @@ func TestJobs(t *testing.T) {
 		if j, err = a.Job(ctx, second); err != nil || j.State != job.Running {
 			t.Errorf("after skip, the next job is %v, %v", j, err)
 		}
+		underWay("one was skipped and waits for its tape, and one runs", 2)
 		if _, err := a.CancelJob(ctx, second); err != nil {
 			t.Fatal(err)
 		}

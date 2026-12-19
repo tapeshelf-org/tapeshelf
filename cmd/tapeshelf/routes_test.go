@@ -75,7 +75,7 @@ type walk func(visit func(pattern string, scope access.Scope, handlers ...any))
 
 func TestRoutes(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
-	for _, problem := range routeProblems(web.Routes(log, nil, &simulator.Simulator{}).Walk, api.New(log, nil).Walk, accepted) {
+	for _, problem := range routeProblems(web.Routes(log, nil, nil, &simulator.Simulator{}).Walk, api.New(log, nil).Walk, accepted) {
 		t.Error(problem)
 	}
 }

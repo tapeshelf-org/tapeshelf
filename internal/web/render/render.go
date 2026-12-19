@@ -39,6 +39,13 @@ func (rd Renderer) Fail(w http.ResponseWriter, r *http.Request, id string, err e
 	rd.Problem(w, r, status, id, message)
 }
 
+// Failed returns what Fail answers with, for a fragment that is a part of something
+// else.
+func (rd Renderer) Failed(r *http.Request, id string, err error) templ.Component {
+	_, message := rd.explain(r, err)
+	return errorFragment(id, message)
+}
+
 // FailPage is Fail for a form that loads a whole page. page returns that page with
 // the message on it.
 func (rd Renderer) FailPage(w http.ResponseWriter, r *http.Request, err error, page func(message string) templ.Component) {

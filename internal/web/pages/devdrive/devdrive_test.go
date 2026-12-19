@@ -16,11 +16,16 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
@@ -45,8 +50,8 @@ var sampleShelf = simulator.State{PoweredOn: true, Tapes: []fake.TapeState{
 }}
 
 func TestPages(t *testing.T) {
-	golden.Check(t, "page", Page(newPage(sampleDrive(), sampleShelf, "")))
-	golden.Check(t, "empty", Page(newPage(nil, simulator.State{}, "tape-1 is in the drive. Eject it first.")))
+	golden.Check(t, "page", Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, sampleDrive(), sampleShelf, "")))
+	golden.Check(t, "empty", Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, nil, simulator.State{}, "tape-1 is in the drive. Eject it first.")))
 }
 
 func TestTapeRows(t *testing.T) {
@@ -92,7 +97,7 @@ func TestClassesHaveStyles(t *testing.T) {
 		t.Fatal(err)
 	}
 	var html strings.Builder
-	if err := Page(newPage(sampleDrive(), sampleShelf, "A problem.")).Render(t.Context(), &html); err != nil {
+	if err := Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, sampleDrive(), sampleShelf, "A problem.")).Render(t.Context(), &html); err != nil {
 		t.Fatal(err)
 	}
 	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(html.String(), -1) {
@@ -123,7 +128,10 @@ func withPanel(t *testing.T, test func(p *panel)) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := &panel{t, New(render.New(log), app.New(log, st, registry, nil, app.Versions{}), sim), registry, bus.Subscribe()}
+		a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus}), app.Versions{})
+		rd := render.New(log)
+		live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
+		p := &panel{t, New(rd, live, a, sim), registry, bus.Subscribe()}
 		go registry.Run(t.Context())
 		synctest.Wait()
 		test(p)

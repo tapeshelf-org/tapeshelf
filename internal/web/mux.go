@@ -48,7 +48,12 @@ func (m *Mux) Handle(pattern string, scope access.Scope, handler http.Handler) {
 // Handler returns the handler for a request and its pattern, as in http.ServeMux.
 func (m *Mux) Handler(r *http.Request) (http.Handler, string) { return m.mux.Handler(r) }
 
+// fromTapeshelf is in every answer of the user interface. app.js believes nothing
+// without it, because a proxy can answer too, with its login page or an error.
+const fromTapeshelf = "X-Tapeshelf"
+
 func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set(fromTapeshelf, "1")
 	if _, pattern := m.mux.Handler(r); pattern == "" {
 		// Only somebody who has signed in may know that there is no such page.
 		if err := access.Check(r.Context(), access.Read); err != nil {

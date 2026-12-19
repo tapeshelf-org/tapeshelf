@@ -1,0 +1,295 @@
+// Package sse keeps open pages current. It has the fragments: the parts of pages
+// that change while somebody looks at them. Each is registered once, with Add, and
+// its Load then makes it for the page, for the answer of an action, for
+// GET /<area>/frag/<name> and for the event stream.
+//
+// "Live fragments" in AGENTS.md shows how a page uses it.
+package sse
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// loadTimeout is for a fragment in the stream, which several pages wait for.
+const loadTimeout = 10 * time.Second
+
+// Load returns a fragment as it is now. Everybody who may see it gets the same one,
+// so ctx has no caller.
+type Load func(ctx context.Context) (templ.Component, error)
+
+type fragment struct {
+	id    string
+	scope access.Scope
+	load  Load
+	on    map[string]bool // names of events
+
+	// The newest rendering for the stream. The lock is held while it is made, so
+	// that the other pages wait for it and do not make their own.
+	mu    sync.Mutex
+	html  string
+	state uint64 // it has everything up to the event with this id
+}
+
+// Live has the fragments of all pages. Add all of them before the first request;
+// after that it is safe for concurrent use.
+type Live struct {
+	render    render.Renderer
+	streams   *eventstream.Streams
+	fragments map[string]*fragment
+}
+
+// New returns a Live with the only fragment that all pages have: the number next to
+// Jobs in the sidebar.
+func New(rd render.Renderer, a *app.App, streams *eventstream.Streams) *Live {
+	l := &Live{render: rd, streams: streams, fragments: map[string]*fragment{}}
+	l.Add(layout.JobBadgeID, access.Read, jobBadge(a), events.JobUpdated{})
+	return l
+}
+
+func jobBadge(a *app.App) Load {
+	return func(ctx context.Context) (templ.Component, error) {
+		n, err := a.JobsUnderWay(ctx)
+		if err != nil || n == 0 {
+			return layout.JobBadge(""), err
+		}
+		return layout.JobBadge(format.Count(n)), nil
+	}
+}
+
+var validID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)+$`)
+
+// Add registers a fragment. id is the id of its outermost element and begins with
+// the area, as in "jobs-queue". scope is what a caller needs to see it. The pages
+// that show it get it again after an event of one of the given types; their fields
+// do not matter. A fragment without events changes only through its actions.
+//
+// It panics if the id is taken or has another form.
+func (l *Live) Add(id string, scope access.Scope, load Load, on ...events.Event) {
+	if !validID.MatchString(id) {
+		panic(fmt.Sprintf("sse: %q is not the name of a fragment, such as jobs-queue", id))
+	}
+	if l.fragments[id] != nil {
+		panic(fmt.Sprintf("sse: there are two fragments with the name %q", id))
+	}
+	f := &fragment{id: id, scope: scope, load: load, on: map[string]bool{}}
+	for _, e := range on {
+		f.on[e.Name()] = true
+	}
+	l.fragments[id] = f
+}
+
+// Names returns the ids of all fragments in alphabetical order.
+func (l *Live) Names() []string {
+	var names []string
+	for id := range l.fragments {
+		names = append(names, id)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// Areas returns the first part of the names, each once. web.Routes registers
+// ServeFragment for each.
+func (l *Live) Areas() []string {
+	var areas []string
+	for _, id := range l.Names() {
+		area, _, _ := strings.Cut(id, "-")
+		areas = append(areas, area)
+	}
+	return slices.Compact(areas)
+}
+
+// mustFind is for a name in the code. A wrong one fails every test of the page.
+func (l *Live) mustFind(id string) *fragment {
+	f := l.fragments[id]
+	if f == nil {
+		panic(fmt.Sprintf("sse: no fragment has the name %q. Register it with Add", id))
+	}
+	return f
+}
+
+// Answer answers an action with the fragment that it has changed.
+func (l *Live) Answer(w http.ResponseWriter, r *http.Request, id string) {
+	l.answer(w, r, l.mustFind(id))
+}
+
+// ServeFragment answers GET /<area>/frag/{name}.
+func (l *Live) ServeFragment(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("name")
+	f := l.fragments[id]
+	if f == nil {
+		l.render.Fail(w, r, id, fault.New(fault.NotFound, "There is no fragment %q.", id))
+		return
+	}
+	l.answer(w, r, f)
+}
+
+func (l *Live) answer(w http.ResponseWriter, r *http.Request, f *fragment) {
+	html, err := f.make(r.Context())
+	if err != nil {
+		l.render.Fail(w, r, f.id, err)
+		return
+	}
+	l.render.OK(w, r, templ.Raw(html))
+}
+
+// make loads and renders the fragment. Every use of a fragment comes through here.
+func (f *fragment) make(ctx context.Context) (string, error) {
+	if err := access.Check(ctx, f.scope); err != nil {
+		return "", err
+	}
+	ctx = access.WithoutCaller(ctx)
+	c, err := f.load(ctx)
+	if err != nil {
+		return "", err
+	}
+	var html bytes.Buffer
+	if err := c.Render(ctx, &html); err != nil {
+		return "", fmt.Errorf("render the fragment %s: %w", f.id, err)
+	}
+	// Otherwise no update would find it again.
+	root, _, _ := bytes.Cut(html.Bytes(), []byte(">"))
+	if !bytes.Contains(root, []byte(` id="`+f.id+`"`)) {
+		return "", fmt.Errorf("the outermost element of the fragment %s does not have this id", f.id)
+	}
+	return html.String(), nil
+}
+
+// component is make for a place that shows the message when there is an error.
+func (l *Live) component(r *http.Request, f *fragment) templ.Component {
+	html, err := f.make(r.Context())
+	if err != nil {
+		return l.render.Failed(r, f.id, err)
+	}
+	return templ.Raw(html)
+}
+
+// Page collects what a page needs to stay current.
+type Page struct {
+	live  *Live
+	r     *http.Request
+	after uint64
+	shown []string // the fragments, for the stream
+	done  bool
+}
+
+// Page starts the answer to a request for a page. Call it before anything is
+// loaded: every change after it reaches the page through the stream.
+func (l *Live) Page(r *http.Request) *Page {
+	return &Page{live: l, r: r, after: l.streams.LastID()}
+}
+
+// Fragment returns a fragment for the template of the page, and keeps it current.
+// If it cannot be loaded, the message takes its place and the rest of the page
+// still works.
+func (p *Page) Fragment(id string) templ.Component {
+	p.show(id)
+	return p.live.component(p.r, p.live.mustFind(id))
+}
+
+// Lazy is for ui.LazySection, which loads a fragment after the page.
+func (p *Page) Lazy(id string) ui.LazyProps {
+	p.live.mustFind(id)
+	p.show(id)
+	return ui.LazyProps{ID: id, URL: routes.Fragment(id)}
+}
+
+func (p *Page) show(id string) {
+	if p.done {
+		panic(fmt.Sprintf("sse: the page has got its Shell before the fragment %q, so its stream would not have it. Call Shell last", id))
+	}
+	p.shown = append(p.shown, id)
+}
+
+// Shell returns the frame of the page with its event stream. Call it last, because
+// the stream sends only the fragments that the page has got from p.
+func (p *Page) Shell(title string, section layout.Section) layout.ShellVM {
+	badge := p.Fragment(layout.JobBadgeID)
+	p.done = true
+	return layout.ShellVM{
+		Title: title, Section: section, JobBadge: badge,
+		Stream: layout.Stream{URL: routes.Events(p.shown...), After: p.after},
+	}
+}
+
+// Events answers GET /events, the stream of a page. Its query names the fragments
+// on the page; nothing else is loaded or sent.
+func (l *Live) Events(w http.ResponseWriter, r *http.Request) {
+	var shown []*fragment
+	for id := range strings.SplitSeq(r.URL.Query().Get("show"), ",") {
+		// A page from before an upgrade may have fragments that are gone.
+		if f := l.fragments[id]; f != nil && access.Check(r.Context(), f.scope) == nil && !slices.Contains(shown, f) {
+			shown = append(shown, f)
+		}
+	}
+	sent := map[*fragment]uint64{} // which state of each this page has
+	l.streams.Serve(w, r, func(waiting []events.Message) []eventstream.Message {
+		var html strings.Builder
+		for _, f := range shown {
+			// Several events need one rendering, because it shows the state now. That
+			// may have been newer than its event the last time.
+			newest := f.newest(waiting)
+			if newest <= sent[f] {
+				continue
+			}
+			var part string
+			part, sent[f] = l.current(r, f, newest)
+			// It writes to memory, and neither part of it can fail.
+			partial(f.id, templ.Raw(part)).Render(context.WithoutCancel(r.Context()), &html)
+		}
+		if html.Len() == 0 {
+			return nil
+		}
+		// A file name may contain a carriage return, which would end a line.
+		data := strings.ReplaceAll(html.String(), "\r", "&#13;")
+		return []eventstream.Message{{ID: waiting[len(waiting)-1].ID, Data: data}}
+	})
+}
+
+// newest returns the id of the last event that changes f, or 0.
+func (f *fragment) newest(waiting []events.Message) uint64 {
+	for _, m := range slices.Backward(waiting) {
+		if f.on[m.Event.Name()] {
+			return m.ID
+		}
+	}
+	return 0
+}
+
+// current returns the fragment as it was after the event needed or later, and which
+// state that is. Pages that wait for the same event share one rendering.
+func (l *Live) current(r *http.Request, f *fragment, needed uint64) (html string, state uint64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.state < needed {
+		// The others still need it when this page is closed.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), loadTimeout)
+		defer cancel()
+		state := l.streams.LastID() // before loading, as for a page
+		var b strings.Builder
+		l.component(r.WithContext(ctx), f).Render(context.WithoutCancel(ctx), &b)
+		f.html, f.state = b.String(), state
+	}
+	return f.html, f.state
+}

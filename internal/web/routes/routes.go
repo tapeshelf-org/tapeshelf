@@ -7,6 +7,7 @@ package routes
 
 import (
 	"net/url"
+	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/static"
 )
@@ -23,13 +24,27 @@ func Settings() string    { return "/settings" }
 // Setup is the start of the wizard for a fresh install.
 func Setup() string { return "/setup" }
 
+// Events is the event stream of a page with these fragments.
+func Events(fragments ...string) string {
+	var names []string
+	for _, name := range fragments {
+		names = append(names, url.QueryEscape(name))
+	}
+	return "/events?show=" + strings.Join(names, ",")
+}
+
+// Fragment is a part of a page, such as "jobs-queue" under /jobs. See the package
+// sse.
+func Fragment(name string) string {
+	area, _, _ := strings.Cut(name, "-")
+	return "/" + url.PathEscape(area) + "/frag/" + url.PathEscape(name)
+}
+
 // DevUI is the component catalogue. The route exists only with TAPESHELF_DEV=1.
 func DevUI() string { return "/dev/ui" }
 
 // The demo on that page. DevUIAction is something that the entry id can do.
 
-func DevUIEvents() string                { return DevUI() + "/events" }
-func DevUIFragment(name string) string   { return DevUI() + "/frag/" + url.PathEscape(name) }
 func DevUIQueue() string                 { return DevUI() + "/queue" }
 func DevUIEntry(id string) string        { return DevUI() + "/" + url.PathEscape(id) }
 func DevUIAction(id, verb string) string { return DevUIEntry(id) + "/" + url.PathEscape(verb) }

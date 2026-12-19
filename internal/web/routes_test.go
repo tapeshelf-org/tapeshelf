@@ -5,11 +5,14 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"html"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,14 +20,42 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
-// request asks the application as users run it, without the routes for developers.
-func request(method, path string) *httptest.ResponseRecorder {
-	return ask(Routes(slog.New(slog.DiscardHandler), nil, nil), method, path)
+// usersRoutes returns the routes as users have them, without those for developers.
+func usersRoutes(t *testing.T) *Mux {
+	t.Helper()
+	return newRoutes(t, nil)
+}
+
+// developerRoutes returns the routes with TAPESHELF_DEV=1.
+func developerRoutes(t *testing.T) *Mux {
+	t.Helper()
+	sim, err := simulator.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newRoutes(t, sim)
+}
+
+func newRoutes(t *testing.T, sim *simulator.Simulator) *Mux {
+	t.Helper()
+	log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
+	var source drives.Source
+	if sim != nil {
+		source = sim.Find
+	}
+	registry, err := drives.Open(t.Context(), log, st, bus, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry})
+	return Routes(log, app.New(log, st, registry, jobs, app.Versions{}), bus, sim)
 }
 
 func ask(h http.Handler, method, path string) *httptest.ResponseRecorder {
@@ -44,21 +75,6 @@ type hangUp struct {
 
 func (h *hangUp) Flush() { h.cancel() }
 
-// developerRoutes returns the routes with TAPESHELF_DEV=1.
-func developerRoutes(t *testing.T) *Mux {
-	t.Helper()
-	log, st := slog.New(slog.DiscardHandler), storetest.New(t)
-	sim, err := simulator.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	registry, err := drives.Open(t.Context(), log, st, events.New(), sim.Find)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return Routes(log, app.New(log, st, registry, nil, app.Versions{}), sim)
-}
-
 func TestUnmatchedRequests(t *testing.T) {
 	tests := []struct {
 		method, path string
@@ -67,8 +83,9 @@ func TestUnmatchedRequests(t *testing.T) {
 		{http.MethodGet, "/no-such-page", http.StatusNotFound},
 		{http.MethodPost, "/jobs", http.StatusMethodNotAllowed},
 	}
+	mux := usersRoutes(t)
 	for _, tt := range tests {
-		if got := request(tt.method, tt.path).Code; got != tt.want {
+		if got := ask(mux, tt.method, tt.path).Code; got != tt.want {
 			t.Errorf("%s %s: status = %d, want %d", tt.method, tt.path, got, tt.want)
 		}
 	}
@@ -85,13 +102,13 @@ var builders = map[string]struct{ method, url, pattern string }{
 	"Jobs":        {"GET", routes.Jobs(), "GET /jobs"},
 	"Settings":    {"GET", routes.Settings(), "GET /settings"},
 	"Setup":       {"GET", routes.Setup(), "GET /setup"},
+	"Events":      {"GET", routes.Events("shell-job-badge", "jobs-queue"), "GET /events"},
+	"Fragment":    {"GET", routes.Fragment("shell-job-badge"), "GET /shell/frag/{name}"},
 	"DevUI":       {"GET", routes.DevUI(), "GET /dev/ui"},
 
-	"DevUIEvents":   {"GET", routes.DevUIEvents(), "GET /dev/ui/events"},
-	"DevUIFragment": {"GET", routes.DevUIFragment("devui-lazy"), "GET /dev/ui/frag/{name}"},
-	"DevUIQueue":    {"PUT", routes.DevUIQueue(), "PUT /dev/ui/queue"},
-	"DevUIEntry":    {"DELETE", routes.DevUIEntry("5/8"), "DELETE /dev/ui/{id}"},
-	"DevUIAction":   {"POST", routes.DevUIAction("5/8", "step"), "POST /dev/ui/{id}/{verb}"},
+	"DevUIQueue":  {"PUT", routes.DevUIQueue(), "PUT /dev/ui/queue"},
+	"DevUIEntry":  {"DELETE", routes.DevUIEntry("5/8"), "DELETE /dev/ui/{id}"},
+	"DevUIAction": {"POST", routes.DevUIAction("5/8", "step"), "POST /dev/ui/{id}/{verb}"},
 
 	"DevDrive":          {"GET", routes.DevDrive(), "GET /dev/drive"},
 	"DevDriveTapes":     {"POST", routes.DevDriveTapes(), "POST /dev/drive/tapes"},
@@ -115,7 +132,7 @@ func TestEveryURLBuilderResolvesToItsRoute(t *testing.T) {
 
 // The routes for developers are the ones under /dev/.
 func TestDevRoutes(t *testing.T) {
-	mux := developerRoutes(t)
+	mux, users := developerRoutes(t), usersRoutes(t)
 	found := 0
 	for name, b := range builders {
 		if !strings.HasPrefix(b.url, "/dev/") {
@@ -127,7 +144,7 @@ func TestDevRoutes(t *testing.T) {
 		if got := ask(mux, b.method, b.url).Code; b.method == http.MethodGet && got != http.StatusOK {
 			t.Errorf("routes.%s with TAPESHELF_DEV=1: status = %d, want 200", name, got)
 		}
-		if got := request(b.method, b.url).Code; got != http.StatusNotFound {
+		if got := ask(users, b.method, b.url).Code; got != http.StatusNotFound {
 			t.Errorf("routes.%s without TAPESHELF_DEV=1: status = %d, want 404", name, got)
 		}
 	}
@@ -183,8 +200,9 @@ var reference = regexp.MustCompile(`(?:href|src)="([^"]*)"`)
 // TestSamplePages follows every link and asset of the two shells, which must
 // all be on this server.
 func TestSamplePages(t *testing.T) {
+	mux := usersRoutes(t)
 	for _, page := range []string{routes.Overview(), routes.Setup()} {
-		rec := request(http.MethodGet, page)
+		rec := ask(mux, http.MethodGet, page)
 		if rec.Code != http.StatusOK {
 			t.Errorf("GET %s: status = %d, want 200", page, rec.Code)
 		}
@@ -195,10 +213,56 @@ func TestSamplePages(t *testing.T) {
 		for _, m := range found {
 			if !strings.HasPrefix(m[1], "/") || strings.HasPrefix(m[1], "//") {
 				t.Errorf("GET %s: the page refers to %s, which is not on this server", page, m[1])
-			} else if got := request(http.MethodGet, m[1]).Code; got != http.StatusOK {
+			} else if got := ask(mux, http.MethodGet, m[1]).Code; got != http.StatusOK {
 				t.Errorf("GET %s: status of %s = %d, want 200", page, m[1], got)
 			}
 		}
+	}
+}
+
+var streamURL = regexp.MustCompile(`hx-sse:connect="([^"]*)"`)
+
+// TestPagesStayCurrent opens every page with the menu. Each has one event stream,
+// the number next to Jobs, and only fragments that GET returns in the same form.
+func TestPagesStayCurrent(t *testing.T) {
+	mux := developerRoutes(t)
+	found := 0
+	for name, b := range builders {
+		if b.method != http.MethodGet {
+			continue
+		}
+		rec := ask(mux, b.method, b.url)
+		page := rec.Body.String()
+		if !strings.Contains(page, `<nav class="sidebar"`) {
+			continue
+		}
+		found++
+		if rec.Header().Get(fromTapeshelf) == "" {
+			t.Errorf("routes.%s: the page lacks the header that app.js looks for", name)
+		}
+		streams := streamURL.FindAllStringSubmatch(page, -1)
+		if len(streams) != 1 {
+			t.Errorf("routes.%s: the page has %d event streams, want 1", name, len(streams))
+			continue
+		}
+		stream, err := url.Parse(html.UnescapeString(streams[0][1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown := strings.Split(stream.Query().Get("show"), ",")
+		if !slices.Contains(shown, layout.JobBadgeID) {
+			t.Errorf("routes.%s: the stream %s does not have the number next to Jobs", name, stream)
+		}
+		for _, id := range shown {
+			fragment := ask(mux, http.MethodGet, routes.Fragment(id))
+			lazy := strings.Contains(page, `hx-get="`+routes.Fragment(id)+`"`)
+			if fragment.Code != http.StatusOK || !lazy && !strings.Contains(page, fragment.Body.String()) {
+				t.Errorf("routes.%s: the page does not have the fragment %s as GET returns it: %d %s", name, id, fragment.Code, fragment.Body)
+			}
+		}
+	}
+	if found == 0 {
+		t.Error("no page has the menu")
 	}
 }
 

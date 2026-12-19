@@ -12,6 +12,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
 
@@ -19,7 +20,13 @@ func TestMain(m *testing.M) { golden.Main(m) }
 
 // sample is the page with the demo as it is at the start.
 func sample() PageVM {
-	return PageVM{Stream: layout.Stream{URL: routes.DevUIEvents(), After: 1}, Demo: newDemo().vm()}
+	demo := newDemo().vm()
+	return PageVM{
+		Shell: layout.ShellVM{Title: "Component catalogue", JobBadge: layout.JobBadge(""), Stream: layout.Stream{URL: routes.Events(jobID, layout.JobBadgeID), After: 1}},
+		Job:   demoJob(demo),
+		Queue: demoQueue(demo),
+		Lazy:  ui.LazyProps{ID: lazyID, URL: routes.Fragment(lazyID)},
+	}
 }
 
 func TestPage(t *testing.T) { golden.Check(t, "page", Page(sample())) }
@@ -27,7 +34,8 @@ func TestPage(t *testing.T) { golden.Check(t, "page", Page(sample())) }
 // TestEveryPrimitiveIsListed reads the package ui, because a primitive that is
 // missing here would otherwise not be noticed.
 func TestEveryPrimitiveIsListed(t *testing.T) {
-	page := read(t, "page.templ") + read(t, "demo.templ")
+	// Page.Lazy of the package sse fills the fields of ui.LazyProps.
+	page := read(t, "page.templ") + read(t, "demo.templ") + read(t, "../sse/sse.go")
 	guide := read(t, "../../../AGENTS.md")
 	components, constants, fields := exported(t, "../ui")
 	for _, name := range append(components, constants...) {
@@ -120,11 +128,4 @@ func read(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(content)
-}
-
-func TestMessage(t *testing.T) {
-	got := message(7, "<p>a\nb\r\nc</p>")
-	if want := "id: 7\ndata: <p>a\ndata: b&#13;\ndata: c</p>\n\n"; got != want {
-		t.Errorf("message = %q, want %q", got, want)
-	}
 }

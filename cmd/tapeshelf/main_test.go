@@ -113,6 +113,22 @@ func TestRunServesUntilSIGTERM(t *testing.T) {
 	}
 }
 
+// TestRunStopsWithOpenStreams fails when the server waits for a stream until its
+// time is up, because run then returns an error.
+func TestRunStopsWithOpenStreams(t *testing.T) {
+	var stream *http.Response
+	runUntilSIGTERM(t, environment("127.0.0.1:0", t.TempDir()), func(addr string) {
+		var err error
+		if stream, err = http.Get("http://" + addr + "/events?show=shell-job-badge"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	defer stream.Body.Close()
+	if body, err := io.ReadAll(stream.Body); err != nil || string(body) != "event: stale\n\n" {
+		t.Errorf("the stream had %q, %v, want a proper end", body, err)
+	}
+}
+
 func status(t *testing.T, url string) int {
 	t.Helper()
 	res, err := http.Get(url)

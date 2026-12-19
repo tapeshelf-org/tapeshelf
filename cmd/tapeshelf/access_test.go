@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -50,11 +51,13 @@ func newInstance(t *testing.T, environ ...string) *instance {
 	must(err)
 	sim, err := simulator.Open(cfg.DevDriveDir.Value)
 	must(err)
-	registry, err := drives.Open(t.Context(), log, st, events.New(), sim.Find)
+	bus := events.New()
+	registry, err := drives.Open(t.Context(), log, st, bus, sim.Find)
 	must(err)
-	i.app = app.New(log, st, registry, nil, app.Versions{Tapeshelf: "1.2.3"})
+	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
+	i.app = app.New(log, st, registry, jobs, app.Versions{Tapeshelf: "1.2.3"})
 	gate := access.NewGate(current.Get, i.app.CallerWithToken, cfg.Hosts.Value)
-	i.handler = handler(gate, web.Routes(log, i.app, sim), api.New(log, i.app))
+	i.handler = handler(gate, web.Routes(log, i.app, bus, sim), api.New(log, i.app))
 	return i
 }
 

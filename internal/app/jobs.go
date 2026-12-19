@@ -35,6 +35,9 @@ func (a *App) Jobs(ctx context.Context, states []job.State, page paging.Request)
 	return a.jobs.List(ctx, states, page)
 }
 
+// JobsUnderWay returns the number next to Jobs in the sidebar.
+func (a *App) JobsUnderWay(ctx context.Context) (int64, error) { return a.jobs.UnderWay(ctx) }
+
 // Job returns one job.
 func (a *App) Job(ctx context.Context, id int64) (*job.Job, error) { return a.jobs.Get(ctx, id) }
 

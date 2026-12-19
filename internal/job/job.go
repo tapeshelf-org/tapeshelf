@@ -173,6 +173,17 @@ func (e *Engine) List(ctx context.Context, states []State, page paging.Request) 
 	return result, err
 }
 
+// UnderWay returns how many jobs have begun and not ended: those that run, wait for
+// something, are paused, or have stopped with a problem. Only JobUpdated announces
+// that the number may have changed.
+func (e *Engine) UnderWay(ctx context.Context) (int64, error) {
+	n, err := e.store.Read().CountJobsUnderWay(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("count the jobs under way: %w", err)
+	}
+	return n, nil
+}
+
 // Log returns the log of a job, the oldest line first. It has the newest
 // maxLogLines lines.
 func (e *Engine) Log(ctx context.Context, id int64) ([]LogLine, error) {

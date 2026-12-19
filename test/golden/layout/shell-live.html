@@ -12,7 +12,7 @@
     <script src="/static/VERSION/sortable.min.js" defer></script>
     <script src="/static/VERSION/app.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events" hx-config="{&#34;headers&#34;: {&#34;Last-Event-ID&#34;: &#34;42&#34;}}" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=shell-job-badge,jobs-queue" hx-config="{&#34;headers&#34;: {&#34;Last-Event-ID&#34;: &#34;42&#34;}}" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -36,6 +36,6 @@
     <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <h1>Page</h1>
     </main>
-    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself.</p>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
   </body>
 </html>

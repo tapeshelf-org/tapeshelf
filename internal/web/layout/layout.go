@@ -5,6 +5,8 @@ package layout
 import (
 	"strconv"
 
+	"github.com/a-h/templ"
+
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
@@ -22,13 +24,16 @@ const (
 	Settings
 )
 
-// ShellVM is what Shell shows around a page.
+// ShellVM is what Shell shows around a page. sse.Page.Shell returns it.
 type ShellVM struct {
 	Title    string // for the browser tab, without the name of the application
 	Section  Section
-	JobBadge string // the number next to Jobs; empty for none
+	JobBadge templ.Component // JobBadge
 	Stream   Stream
 }
+
+// JobBadgeID is the name of JobBadge as a fragment.
+const JobBadgeID = "shell-job-badge"
 
 // Stream is the event stream that keeps a page current.
 type Stream struct {

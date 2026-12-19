@@ -88,6 +88,12 @@ func With(ctx context.Context, caller Caller) context.Context {
 	return context.WithValue(ctx, contextKey{}, result{caller: caller})
 }
 
+// WithoutCaller returns ctx without its caller, as it is for work that nobody has
+// asked for. What is loaded with it cannot depend on who asks.
+func WithoutCaller(ctx context.Context) context.Context {
+	return context.WithValue(ctx, contextKey{}, nil)
+}
+
 // From returns who sent the request to which ctx belongs. The error says why that
 // is not known; the Caller is then empty. Work that nobody asked for, such as a
 // scheduled job, has no caller either.

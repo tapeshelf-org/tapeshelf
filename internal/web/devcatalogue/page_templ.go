@@ -118,13 +118,13 @@ func Page(vm PageVM) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = demoSection(vm.Demo).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = demoSection(vm).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = layout.Shell(layout.ShellVM{Title: "Component catalogue", Stream: vm.Stream}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layout.Shell(vm.Shell).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1637,7 +1637,7 @@ func chips() templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Remove /storage/games/ps5", Glyph: "×", URL: routes.DevUIAction("61", "refresh"), Target: "#" + cardID, Kind: ui.BtnBare}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Remove /storage/games/ps5", Glyph: "×", URL: routes.DevUIAction("61", "refresh"), Target: "#" + jobID, Kind: ui.BtnBare}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1659,7 +1659,7 @@ func chips() templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Remove node_modules/", Glyph: "×", URL: routes.DevUIAction("62", "refresh"), Target: "#" + cardID, Kind: ui.BtnBare}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Remove node_modules/", Glyph: "×", URL: routes.DevUIAction("62", "refresh"), Target: "#" + jobID, Kind: ui.BtnBare}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -2072,7 +2072,7 @@ func rows() templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Add to queue", URL: routes.DevUIAction("63", "refresh"), Target: "#" + cardID}).Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Add to queue", URL: routes.DevUIAction("63", "refresh"), Target: "#" + jobID}).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -3159,19 +3159,19 @@ func actions() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Restore", URL: routes.DevUIAction("57", "refresh"), Target: "#" + cardID, Kind: ui.BtnPrimary}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Restore", URL: routes.DevUIAction("57", "refresh"), Target: "#" + jobID, Kind: ui.BtnPrimary}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Refresh", URL: routes.DevUIAction("58", "refresh"), Target: "#" + cardID, Icon: ui.IconRefresh, Size: ui.Size32}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Refresh", URL: routes.DevUIAction("58", "refresh"), Target: "#" + jobID, Icon: ui.IconRefresh, Size: ui.Size32}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Disabled", URL: routes.DevUIAction("59", "refresh"), Target: "#" + cardID, Disabled: true}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Disabled", URL: routes.DevUIAction("59", "refresh"), Target: "#" + jobID, Disabled: true}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Busy", URL: routes.DevUIAction("60", "refresh"), Target: "#" + cardID, Busy: true}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Busy", URL: routes.DevUIAction("60", "refresh"), Target: "#" + jobID, Busy: true}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

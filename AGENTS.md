@@ -156,6 +156,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/config` | `fields.go` declares every `TAPESHELF_*` variable and setting; the `Settings` structs, the checks and the `Secret` type |
 | `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
+| `internal/eventstream` | what `/events` and `/api/v1/events` share: continuing after `Last-Event-ID`, heartbeats, the check of access, slow clients, the end of the server |
 | `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind and a list of drives for tests |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
@@ -173,6 +174,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/layout` | the two shells: the sidebar, and the wizard for setup and recovery |
 | `internal/web/pages/<area>` | the pages of one area: handler, view models, templates. So far `placeholder`, `refused` for a request without access, and `devdrive` for `/dev/drive` |
 | `internal/web/render` | writes pages, fragments and error fragments as responses |
+| `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /<area>/frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
 | `internal/web/static` | `tokens.css`, `app.css`, `app.js`, the fonts, the icon, and the copies of htmx and SortableJS, embedded in the binary |
 | `test/browser` | the `browser` tier, and the helpers for its tests in `browser_test.go` |
@@ -199,7 +201,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/label` | one layout function that produces SVG and PDF |
 | `internal/notify` | notifications, quiet hours, weekly summary |
-| `internal/web/...` | `sse/`, and the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
+| `internal/web/...` | the areas `home`, `jobs`, `collections`, `tapes`, `files`, `photos`, `labels`, `settings`, `setup` and `recovery` in `pages/` |
 | `test/` | `e2e/` (whole jobs on the fake drive), `vm/` (mhvtl) |
 
 ### Import directions
@@ -210,7 +212,7 @@ web, api  →  app  →  domains  →  settings  →  store
 
 - A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `tape`, `preview`, `label`, `notify`, `idempotency` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
-- `access`, `fault`, `paging` and `requestid` import nothing from the chain, so any package may use them.
+- `access`, `eventstream`, `fault`, `paging` and `requestid` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
 - `lab` is outside too. It uses `tape` and its subpackages, and only `cmd/tapeshelf` imports it.
 - Only `store` touches SQL. Rows from `store/gen` stay in `store`, `settings` and the domains.
@@ -554,7 +556,7 @@ A handler of an action must be a method of a type, and call `app` through a fiel
 - Every route declares a scope next to its pattern, in `internal/api/routes.go` and `internal/web/routes.go`. It is checked before the handler runs. A route without a scope refuses everybody, and `TestRoutes` fails. `access.None` opens a route to everybody and needs a reason in `accepted` in `cmd/tapeshelf/routes_test.go`.
 - A GET request must never change anything, because the check for requests from other websites lets it pass.
 - `caller, err := access.From(ctx)` returns who sent the request. `caller.Name` is for people, such as in `added_by`; `caller.Key()` is unique. Work that nobody asked for has no caller.
-- A response that stays open, such as an event stream, is checked only when it starts. It must call `app.StillAllowed(ctx)` with every heartbeat and end when that returns an error.
+- A response that stays open, such as an event stream, is checked only when it starts. It must call `app.StillAllowed(ctx)` with every heartbeat and end when that returns an error. `internal/eventstream` does that. What a stream sends may need other scopes than the stream itself: `/events` checks the scope of each fragment.
 - `newClient(t, …)` sends requests as the owner; set `c.caller` for another one. Other tests wrap a handler with `accesstest.As(accesstest.Owner, h)`.
 
 ## User interface
@@ -569,9 +571,9 @@ Pages are rendered on the server with [templ](https://templ.guide). `make gen` t
 
 ### Add a page
 
-1. In `internal/web/pages/<area>`, add the view model to `vm.go`. It has only strings, ints, bools, URLs and the types of `ui` such as `ui.Tone`, and one field `Shell layout.ShellVM`. The function that builds it calls `format` and `routes`.
+1. In `internal/web/pages/<area>`, add the view model to `vm.go`. It has only strings, ints, bools, URLs and the types of `ui` such as `ui.Tone`, one field `Shell layout.ShellVM`, and a `templ.Component` for each live fragment. The function that builds it calls `format` and `routes`.
 2. Write the template in `page.templ`. Put the page inside `@layout.Shell(vm.Shell) { … }`; a wizard uses `@layout.SetupShell(title, step)` or `@layout.RecoveryShell(title)`. Compose it from the primitives below, and take every word from `web/copy`.
-3. Write the handler in `handler.go`: a method of `Handler` that ends with one call of the renderer (see below).
+3. Write the handler in `handler.go`: a method of `Handler` that ends with one call of the renderer (see below). It begins with `live := h.live.Page(r)` and takes the shell from `live.Shell(title, section)`, which gives the page its event stream and the number next to Jobs. Register what changes while somebody looks at it as a fragment; see "Live fragments".
 4. Register the route in `internal/web/routes.go`, in place of the placeholder, with the scope `access.Read`. If the URL is new, add a builder to `internal/web/routes/routes.go` and a line to `builders` in `internal/web/routes_test.go`; a test fails without it.
 5. Add a golden test (see below), and table tests for the function that builds the view model.
 6. Run `make gen` and `make golden-update`. Add a line for the page to `Screens` in `test/browser/screenshots/screens.go`, run `make screenshots`, and compare the page with its mockup in `test/screenshots/index.html`. Both have the same width: 1440 px, or 1280 px for setup and recovery.
@@ -637,13 +639,13 @@ A form is a fragment of its own, so it has the attributes itself. Its submit but
 A fragment that takes long, and a list to drag. Both are in the place of the fragment until its first answer comes:
 
 ```go
-@ui.LazySection(ui.LazyProps{ID: "changes-list", URL: routes.ChangesFragment("changes-list")}) { … }
+@ui.LazySection(vm.Changes) { … } // a ui.LazyProps, from live.Lazy("changes-list")
 @ui.SortableList(ui.SortableProps{Label: copy.Order, URL: routes.Plan(), Method: "PUT", Target: "#setup-plan"}) {
 	@ui.SortableItem("setup-plan-"+item.ID, item.ID) { … the text, and two ActionBtn to move it … }
 }
 ```
 
-An update from the server, in the event stream:
+An update from the server, in the event stream. Only `internal/web/sse` writes this:
 
 ```html
 <hx-partial hx-target="#jobs-running-card" hx-swap="outerMorph"><section id="jobs-running-card">…</section></hx-partial>
@@ -651,12 +653,12 @@ An update from the server, in the event stream:
 
 - **Every swap of a fragment is `outerMorph`.** It changes the existing elements, so the focus, the cursor, what the user has typed, the scroll position and an open `<details>` stay. `outerHTML` works too, also in `<hx-partial>`, but loses all that, and an answer whose target was replaced in the meantime is dropped without a word. Without `hx-swap`, the fragment lands inside itself.
 - **Elements that may come, go or move need an `id`**: rows, list entries, inputs. Morphing otherwise pairs elements by tag and position, and a focused button could turn into another one. `ActionBtn` has an id made from its target, method, URL and value, so do not put the same action for the same target on a page twice.
-- A message may have any number of `<hx-partial>`. One whose target is not on the page does nothing, and the others still work. So the stream may be the same for all pages.
+- A message may have any number of `<hx-partial>`. One whose target is not on the page does nothing, and the others still work.
 - An error replaces the fragment, and the next update of that fragment replaces the error. Answers with 4xx and 5xx are swapped like any other; only 204 changes nothing.
 - A double click sends one request: `hx-sync="drop"` ignores clicks while the request runs, and `app.js` the second click of a double click. Do not disable a button during a request; that takes its focus away.
 - While a `Confirm` question is open, the page stands still. Updates come after the answer, and the action still works.
 - An answer and the event about the same change may come in any order. Both show the state of the server, so the result is the same.
-- Without a server, an action does nothing and is not repeated later. `app.js` shows the notice of the shell until the server answers again.
+- Without a server, an action does nothing and is not repeated later. `app.js` shows the notice of the shell until the server answers again. It does the same with an answer that does not come from tapeshelf, such as the login page of a proxy: every answer of `internal/web` has the header `X-Tapeshelf`, and one without it never replaces anything.
 - A button of `type="button"` inside a form sends the fields of the form, but not its own `name` and `value`; that is why `ActionBtn` has `Name` and `Value`. `DELETE` and `GET` do not send the form.
 - htmx compiles JavaScript from `hx-on…`, from conditions such as `click[ctrlKey]` in `hx-trigger`, and from values that begin with `js:`. A content security policy forbids that, so do not use them: put an event listener into `app.js`. Everything else works under `default-src 'self'`, which the browser tests set.
 - `app.js` has all of our own JavaScript. It is small on purpose; there is no build step.
@@ -673,24 +675,83 @@ Habits of htmx 2 that are wrong now:
 | `htmx:afterSwap`, `htmx:beforeRequest` | `htmx:after:swap`, `htmx:before:request` |
 | the extension for morphing, `hx-swap="morph"` | `outerMorph` and `innerMorph` are built in |
 
+### Live fragments
+
+A fragment is a part of a page that changes while somebody looks at it. Register it with one line, and the same function makes it for the page, for the answer of an action, for `GET /<area>/frag/<name>` and for the stream:
+
+```go
+const queueID = "jobs-queue" // also the id of the outermost element of Queue
+
+func New(rd render.Renderer, live *sse.Live, a *app.App) *Handler {
+	h := &Handler{render: rd, live: live, app: a}
+	live.Add(queueID, access.Read, h.queue, events.QueueChanged{}, events.JobUpdated{})
+	return h
+}
+
+// queue loads the fragment as it is now.
+func (h *Handler) queue(ctx context.Context) (templ.Component, error) {
+	page, err := h.app.Jobs(ctx, []job.State{job.Queued}, paging.Request{Limit: 50})
+	if err != nil {
+		return nil, err
+	}
+	return Queue(toQueueVM(page.Items)), nil
+}
+
+func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
+	live := h.live.Page(r) // before anything is loaded
+	h.render.OK(w, r, Page(PageVM{
+		Queue: live.Fragment(queueID),             // a templ.Component; the template says @vm.Queue
+		Shell: live.Shell(copy.Jobs, layout.Jobs), // last: its stream has the fragments above
+	}))
+}
+
+// Remove is an action. It answers with the fragment that it has changed.
+func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err := h.app.RemoveJob(r.Context(), id); err != nil {
+		h.render.Fail(w, r, queueID, err)
+		return
+	}
+	h.live.Answer(w, r, queueID)
+}
+```
+
+- Name the types of all events after which the fragment looks different, and no others: each one loads it again while a page shows it. `events.JobProgress` comes twice a second for a running job, so a fragment with a progress bar should be small and without the queue.
+- The name begins with the area, as in `jobs-queue`. `web.Routes` registers `GET /jobs/frag/{name}` for the area by itself.
+- The scope is what somebody needs to see the fragment. It holds for every way to get it. The function has no caller in its context, because everybody gets the same fragment.
+- A fragment that takes long to load is `ui.LazySection(live.Lazy("changes-list"))` in the page. The browser asks for it afterwards, and the stream then keeps it current.
+- An error takes the place of the fragment, and the rest of the page works. The next update replaces it.
+- `live.Add` panics for a name that exists or has another form, `live.Fragment` for one that nobody has registered or that comes after `Shell`. A root element without the id is an error. So a test that opens the page finds these mistakes.
+- A fragment cannot have a parameter, such as the id of a collection. The query of the stream is the place for it when the first page needs it.
+
+`internal/web/devcatalogue/demo.go` has three fragments that you can try at `/dev/ui`. The number next to Jobs in the sidebar is in `internal/web/sse/sse.go`. Test what a fragment shows with a table test of the function that builds its view model; `sse_test.go` tests the rest for all fragments.
+
 ### The event stream
 
-A page has one stream. `<body>` opens it if `ShellVM.Stream` has a URL. The stream of the demo, `Events` in `internal/web/devcatalogue/demo.go`, does the first five points. A real one must do all:
+A page has one stream. `<body>` opens it, with the fragments of the page in its address: `/events?show=jobs-queue,shell-job-badge`. Nothing else is loaded or sent, and an event that changes none of them costs nothing. Several events that wait need one rendering, and all open pages share it.
 
-1. The handler of the page calls `bus.LastID()` **before** it loads the state, and passes it as `Stream.After`. The browser sends it as `Last-Event-ID`, so nothing is lost between loading the page and opening the stream.
-2. The stream calls `bus.SubscribeAfter` with the `Last-Event-ID` of the request. If the events after it are complete, it sends `id: <that id>` and an empty line at once, then the events that were missed, then new ones.
-3. If they are not complete, as after a restart, it first sends `event: stale` **without** an id. `<main>` then loads the page again and morphs into it: the page is current, and what the user has typed stays. If that fails, the old id remains, so the next connection is stale again.
-4. Every other message has the `id:` of the event and no `event:`. Its data are `<hx-partial>`, rendered from the state **now**. Each line needs its own `data:`, and a carriage return in the HTML must become `&#13;`.
-5. The stream ends when the subscriber falls behind (`sub.C` is closed) and when the server stops; a server that stops waits for its streams otherwise. The header is `Cache-Control: no-store`.
-6. Every 25 seconds or so it sends a heartbeat, a line that begins with a colon and an empty line, and calls `app.StillAllowed`; see "Access". The demo sends one such line at the start and does not check the access again.
+`internal/eventstream` serves it, and the stream for scripts. The rules, for a third one or a change:
 
-htmx does the rest. It connects again after 0.5, 1, 2, 4 and 8 seconds and then every 10, each up to 30% more or less, and starts from the beginning after a success. A hidden tab closes its stream, and catches up when it is visible again. If the very first connection fails, htmx gives up; `hx-trigger="load, every 5s"` on `<body>` is for that. Somebody who is not signed in any more gets the same slow attempts, and the page continues after the next sign-in.
+1. `live.Page` asks for the id of the last event **before** the page loads its state. The browser sends it as `Last-Event-ID`, so nothing is lost between loading the page and opening the stream.
+2. The stream continues after the `Last-Event-ID` of the request. If the events after it are complete, it sends `event: heartbeat` with that id at once, then the events that were missed, then new ones.
+3. If they are not complete, as after a restart, it first sends `event: stale` **without** an id. `<main>` then loads the page again and morphs into it: the page is current, and what the user has typed stays. `app.js` tries it every 10 seconds until it works.
+4. Every other message has the `id:` of the last event in it and no `event:`. Its data are `<hx-partial>`, rendered from the state **now**.
+5. The stream ends when the subscriber falls behind, when the client takes nothing for 4 seconds while the connection is full, and when the server stops. The context of the server tells it the last, so the order in which things stop does not matter.
+6. Every 25 seconds it sends `event: heartbeat` again and calls `app.StillAllowed`; see "Access". It is an event and not a comment, because htmx and `EventSource` hide comments from the page.
+7. The headers ask a proxy not to keep the answer (`no-store`), not to compress it (`no-transform`) and not to collect it (`X-Accel-Buffering: no`). `docs/product.md`, "Reverse proxy", says what the owner must do.
+
+htmx connects again after about 0.5, 1, 2, 4 and 8 seconds and then every 10, each up to 30% more or less, and starts from the beginning after a success. A hidden tab closes its stream, and catches up when it is visible again. If the very first connection fails, htmx gives up; `hx-trigger="load, every 5s"` on `<body>` is for that. `app.js` adds what htmx does not know:
+
+- Only a message proves that the stream works. After an answer without one, such as a login page with status 200, the next attempt comes after about 10 seconds and not after 0.5.
+- A connection that says nothing for 60 seconds is dead, and is opened again.
+- The notice of the shell is there as long as the page may be out of date: the stream is broken or silent, an answer did not come from tapeshelf, or the page could not be loaded after `stale`. The old content stays. The page continues by itself after the next sign-in.
 
 ### Answers
 
 | Call | Use |
 | --- | --- |
-| `h.render.OK(w, r, Page(vm))` | a page or a fragment |
+| `h.render.OK(w, r, Page(vm))` | a page |
+| `h.live.Answer(w, r, "jobs-queue")` | an action that has changed a live fragment |
 | `h.render.Fail(w, r, "jobs-running-card", err)` | every error of `app`, with the same status and message as in the API; the message takes the place of the fragment with that element id. See "Errors" |
 | `h.render.FailPage(w, r, err, page)` | `Fail` for a plain form, which loads a whole page: `page(message)` returns that page with the message. After a success, redirect with `http.StatusSeeOther` |
 | `h.render.Problem(w, r, http.StatusConflict, "jobs-running-card", copy.…)` | the same with a message that only this page has |
@@ -764,7 +825,7 @@ func TestPauseChangesTheCard(t *testing.T) {
 ```
 
 - `open` waits until the page, its requests and its fonts are complete. `value[int](p, "scrollY")` returns the value of a JavaScript expression; `p.run` runs a script to prepare something, and `p.click` clicks.
-- `application` has the gate of an instance without sign-in, so requests from other websites are refused as in the program. Its pages have the header `Content-Security-Policy: default-src 'self'`, so an inline script, an inline style or `eval` fails the test.
+- `application` has an empty catalog and the gate of an instance without sign-in, so requests from other websites are refused as in the program. Its pages have the header `Content-Security-Policy: default-src 'self'`, so an inline script, an inline style or `eval` fails the test.
 - `p.tab.OnDialog` answers the question of `hx-confirm`; a question that no test expects is a problem. `serveRestartable` starts a server that can stop, start again and cut its connections, `hold` keeps an answer back, and `record` writes the requests down.
 - A console error, an uncaught exception, a request that failed and an answer with a status of 400 or more fail the test. If the test causes one on purpose, say so with a part of its text: `p.expect("/jobs/57/pause: status 409")`. It then fails if the problem does not occur.
 - Never wait for a time. Wait for what the user would see, with `waitUntil`. Every step has a limit of 20 seconds, and the message contains the text that you gave it.
@@ -777,10 +838,10 @@ func TestPauseChangesTheCard(t *testing.T) {
 "Lint rules" below says what `make lint` checks. Follow the rest by hand. Format templates with `go -C tools/templ tool templ fmt ../../internal/web`.
 
 - Templates get view models only (strings, ints, bools, URLs). No SQL, no `app` calls, no formatting in templates; formatting lives in `web/format`, wording in `web/copy`.
-- One fragment name in four places: element id, `<hx-partial>` target, templ component, `GET /<area>/frag/<name>`.
+- One fragment name in four places: element id, `<hx-partial>` target, templ component, `GET /<area>/frag/<name>`. `live.Add` has it once; `jobs-queue` is `jobs.Queue` and `GET /jobs/frag/jobs-queue`.
 - Actions are `POST /<area>/<id>/<verb>` with an API twin under `/api/v1`; both call one `app` method. See "Buttons and endpoints".
 - Every web route is registered in `internal/web/routes.go` and has a builder in `internal/web/routes`.
-- htmx 4, not 2: one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>` and are swapped with `outerMorph`; 4xx/5xx responses are swapped, so errors are fragments. See "htmx" and "The event stream".
+- htmx 4, not 2: one SSE connection in the shell via `hx-sse:connect`, updates arrive as `<hx-partial>` and are swapped with `outerMorph`; 4xx/5xx responses are swapped, so errors are fragments. See "htmx", "Live fragments" and "The event stream".
 - CSS: `tokens.css` + one hand-written `app.css`.
 
 ### Lint rules

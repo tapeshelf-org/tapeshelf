@@ -13,30 +13,34 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
 type Handler struct {
 	render    render.Renderer
+	live      *sse.Live
 	app       *app.App
 	simulator *simulator.Simulator
 }
 
-func New(rd render.Renderer, a *app.App, sim *simulator.Simulator) *Handler {
-	return &Handler{render: rd, app: a, simulator: sim}
+func New(rd render.Renderer, live *sse.Live, a *app.App, sim *simulator.Simulator) *Handler {
+	return &Handler{render: rd, live: live, app: a, simulator: sim}
 }
 
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
-	h.render.OK(w, r, h.page(""))
+	h.render.OK(w, r, h.page(r, ""))
 }
 
-func (h *Handler) page(problem string) templ.Component {
+func (h *Handler) page(r *http.Request, problem string) templ.Component {
+	shell := h.live.Page(r).Shell(copy.DevDrive, 0)
 	var known *drives.Drive
 	if d, err := h.app.Drive(simulator.Serial); err == nil {
 		known = &d
 	}
-	return Page(newPage(known, h.simulator.State(), problem))
+	return Page(newPage(shell, known, h.simulator.State(), problem))
 }
 
 // Eject is the only action here that a real drive has too.
@@ -79,7 +83,7 @@ func (h *Handler) FailTape(w http.ResponseWriter, r *http.Request) {
 // answer loads the page again, so that reloading it does not repeat the action.
 func (h *Handler) answer(w http.ResponseWriter, r *http.Request, err error) {
 	if err != nil {
-		h.render.FailPage(w, r, err, h.page)
+		h.render.FailPage(w, r, err, func(message string) templ.Component { return h.page(r, message) })
 		return
 	}
 	http.Redirect(w, r, routes.DevDrive(), http.StatusSeeOther)

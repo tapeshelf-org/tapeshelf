@@ -153,7 +153,7 @@ func record(h http.Handler) *recorder {
 	return s
 }
 
-// all returns the requests such as "GET /dev/ui/events" so far.
+// all returns the requests such as "GET /events" so far.
 func (s *recorder) all(request string) []*http.Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -16,8 +16,12 @@ import (
 	"github.com/chromedp/chromedp"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
 )
@@ -51,14 +55,28 @@ func serve(t *testing.T, h http.Handler) string {
 }
 
 // application is tapeshelf with the routes for developers, behind the same check
-// of every request as in the program. /dev/drive does not work: it needs an
-// app.App and a simulator from simulator.Open.
+// of every request as in the program. Its catalog is empty. /dev/drive does not work:
+// it needs a registry of drives and a simulator from simulator.Open.
 //
 // The pages have the strictest content security policy that a proxy could add: no
 // inline scripts or styles and no eval. What a policy blocks is an error in the
 // console, so it fails the test.
 func application(t *testing.T) http.Handler {
-	h := newGate(t).Middleware(web.Routes(slog.New(slog.NewTextHandler(t.Output(), nil)), nil, &simulator.Simulator{}))
+	pages, _ := newRoutes(t, nil)
+	return behindGate(t, pages)
+}
+
+// newRoutes returns the pages of application for tests with another gate, and the
+// queue, which runs jobs on the drives after jobs.Start.
+func newRoutes(t *testing.T, drives job.Drives) (pages http.Handler, jobs *job.Engine) {
+	t.Helper()
+	log, st, bus := slog.New(slog.NewTextHandler(t.Output(), nil)), storetest.New(t), events.New()
+	jobs = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: drives, Explain: app.Explain})
+	return web.Routes(log, app.New(log, st, nil, jobs, app.Versions{}), bus, &simulator.Simulator{}), jobs
+}
+
+func behindGate(t *testing.T, routes http.Handler) http.Handler {
+	h := newGate(t).Middleware(routes)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'")
 		h.ServeHTTP(w, r)

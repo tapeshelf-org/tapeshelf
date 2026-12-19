@@ -18,8 +18,8 @@ import (
 // AGENTS.md with the vendored htmx, mostly on the demo at the end of /dev/ui.
 
 const (
-	card  = "#devui-job"
-	queue = "#devui-queue"
+	card  = "#dev-job"
+	queue = "#dev-queue"
 )
 
 // The actions of the demo, as requests and as buttons.
@@ -46,7 +46,7 @@ func openDemo(t *testing.T, server string) *page {
 	t.Helper()
 	p := open(t, server+routes.DevUI())
 	p.waitUntil("the stream is open", `document.body._htmx?.sse?.status === 200`)
-	p.waitUntil("the lazy section is loaded", shows("#devui-lazy", "48,210 files"))
+	p.waitUntil("the lazy section is loaded", shows("#dev-lazy", "48,210 files"))
 	return p
 }
 
@@ -139,12 +139,12 @@ func TestUpdateKeepsWhatTheUserDoes(t *testing.T) {
 	t.Parallel()
 	server := serve(t, application(t))
 	p := openDemo(t, server)
-	const input = `document.querySelector("#devui-job input")`
+	const input = `document.querySelector("#dev-job input")`
 	p.run(`(() => {
 		const style = new CSSStyleSheet();
-		style.replaceSync("#devui-queue { height: 60px; overflow: auto }");
+		style.replaceSync("#dev-queue { height: 60px; overflow: auto }");
 		document.adoptedStyleSheets.push(style);
-		document.querySelector("#devui-queue").scrollTop = 30;
+		document.querySelector("#dev-queue").scrollTop = 30;
 		document.querySelector("#shell-main").insertAdjacentHTML("beforeend", "<details id=d><summary>More</summary></details>");
 		document.querySelector("#d").open = true;
 		` + input + `.focus();
@@ -152,7 +152,7 @@ func TestUpdateKeepsWhatTheUserDoes(t *testing.T) {
 		` + input + `.setSelectionRange(2, 4);
 	})()`)
 	const state = `[` + input + `.value, ` + input + `.selectionStart, ` + input + `.selectionEnd, document.activeElement === ` + input + `,
-		document.querySelector("#devui-queue").scrollTop, document.querySelector("#d").open].join()`
+		document.querySelector("#dev-queue").scrollTop, document.querySelector("#d").open].join()`
 	const want = "half a na,2,4,true,30,true"
 
 	act(t, server, finish) // the name in the input changes, too
@@ -174,12 +174,12 @@ func TestUpdateKeepsWhatTheUserDoes(t *testing.T) {
 
 	// The reason against outerHTML.
 	p.run(input + `.focus()`)
-	p.swap(`<hx-partial hx-target="#devui-rename" hx-swap="outerHTML"><form id="devui-rename"><input value="sent"></form></hx-partial>`)
+	p.swap(`<hx-partial hx-target="#dev-rename" hx-swap="outerHTML"><form id="dev-rename"><input value="sent"></form></hx-partial>`)
 	if got := value[string](p, input+`.value + " " + document.activeElement.tagName`); got != "sent BODY" {
 		t.Errorf("after outerHTML: %q, so it keeps the text or the focus now", got)
 	}
-	p.swap(`<hx-partial hx-target="#devui-queue" hx-swap="outerHTML"><section id="devui-queue"><p>a</p><p>b</p><p>c</p><p>d</p></section></hx-partial>`)
-	if got := value[float64](p, `document.querySelector("#devui-queue").scrollTop`); got != 0 {
+	p.swap(`<hx-partial hx-target="#dev-queue" hx-swap="outerHTML"><section id="dev-queue"><p>a</p><p>b</p><p>c</p><p>d</p></section></hx-partial>`)
+	if got := value[float64](p, `document.querySelector("#dev-queue").scrollTop`); got != 0 {
 		t.Errorf("after outerHTML: scrolled to %v, so it keeps the position now", got)
 	}
 }
@@ -224,7 +224,7 @@ func TestError(t *testing.T) {
 	p.expect(failed)
 	p.click(button(fail))
 	p.waitUntil("the message is there", shows(card, "Job 57 is not running."))
-	if got := value[string](p, `document.querySelector("#devui-job").outerHTML`); got != `<div id="devui-job" class="error" role="alert">Job 57 is not running.</div>` {
+	if got := value[string](p, `document.querySelector("#dev-job").outerHTML`); got != `<div id="dev-job" class="error" role="alert">Job 57 is not running.</div>` {
 		t.Errorf("the fragment is %s", got)
 	}
 	act(t, server, step)
@@ -247,7 +247,7 @@ func TestAnswerAndUpdate(t *testing.T) {
 		p.waitUntil("the update is there", shows(card, "Resume"))
 		close(h.release)
 		p.waitUntil("the answer is there", `window.answered`)
-		if n := value[int](p, `document.querySelectorAll("#devui-job").length`); n != 1 || !value[bool](p, shows(card, "Resume")) {
+		if n := value[int](p, `document.querySelectorAll("#dev-job").length`); n != 1 || !value[bool](p, shows(card, "Resume")) {
 			t.Errorf("there are %d cards, or the card does not say that the job is paused", n)
 		}
 	})
@@ -291,10 +291,10 @@ func TestAnswerAndUpdate(t *testing.T) {
 		p.expect(failed)
 		p.click(button(fail))
 		<-h.ready
-		p.swap(`<hx-partial hx-target="#devui-job" hx-swap="outerHTML"><section id="devui-job">new</section></hx-partial>`)
+		p.swap(`<hx-partial hx-target="#dev-job" hx-swap="outerHTML"><section id="dev-job">new</section></hx-partial>`)
 		close(h.release)
 		p.waitUntil("the answer is there", `window.answered`)
-		if got := value[string](p, `document.querySelector("#devui-job").textContent`); got != "new" {
+		if got := value[string](p, `document.querySelector("#dev-job").textContent`); got != "new" {
 			t.Errorf("the card says %q, so outerHTML does not lose errors any more", got)
 		}
 	})
@@ -367,7 +367,7 @@ func TestForm(t *testing.T) {
 	const input = card + " input"
 
 	p.run(fmt.Sprintf(`document.querySelector(%q).value = ""`, input))
-	p.click("#devui-rename button")
+	p.click("#dev-rename button")
 	p.run(fmt.Sprintf(`document.querySelector(%q).focus()`, input))
 	p.press("PS5 & PS4" + kb.Enter)
 	p.waitUntil("the card has the new name", shows(card, "#57 · PS5 & PS4"))
@@ -388,7 +388,7 @@ func TestSortableList(t *testing.T) {
 	url := serve(t, app)
 	p, other := openDemo(t, url), openDemo(t, url)
 	// Without the copy that follows the mouse.
-	const order = `[...document.querySelectorAll("#devui-queue li:not(.sortable-fallback)")].map(e => e.id.slice(-2)).join()`
+	const order = `[...document.querySelectorAll("#dev-queue li:not(.sortable-fallback)")].map(e => e.id.slice(-2)).join()`
 	handle := func(id string) string { return queue + "-" + id + " .sortable-handle" }
 	mouse := func(typ input.DispatchMouseEventType, x, y float64) {
 		t.Helper()
@@ -430,6 +430,7 @@ func TestSortableList(t *testing.T) {
 // echo answers requests to /echo with what it got, and to /nothing with 204.
 func echo(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Tapeshelf", "1") // without it, app.js takes this for a proxy
 		if r.URL.Path == "/nothing" {
 			w.WriteHeader(http.StatusNoContent)
 			return

@@ -126,7 +126,7 @@ func run(environ []string, logOutput io.Writer) error {
 		log.Info("listening", "addr", ln.Addr().String())
 		a := app.New(log, st, registry, jobs, app.Versions{Tapeshelf: buildVersion(), LTFS: installed})
 		gate := access.NewGate(current.Get, a.CallerWithToken, cfg.Hosts.Value)
-		return web.Serve(ctx, ln, handler(gate, web.Routes(log, a, sim), api.New(log, a)))
+		return web.Serve(ctx, ln, handler(gate, web.Routes(log, a, bus, sim), api.New(log, a)))
 	}, st)
 	if err != nil {
 		return err

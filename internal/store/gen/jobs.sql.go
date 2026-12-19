@@ -95,6 +95,17 @@ func (q *Queries) AddJobStep(ctx context.Context, arg AddJobStepParams) error {
 	return err
 }
 
+const countJobsUnderWay = `-- name: CountJobsUnderWay :one
+SELECT count(*) FROM jobs WHERE started_at IS NOT NULL AND finished_at IS NULL
+`
+
+func (q *Queries) CountJobsUnderWay(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countJobsUnderWay)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteJob = `-- name: DeleteJob :exec
 DELETE FROM jobs WHERE id = ?
 `

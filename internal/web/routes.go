@@ -6,29 +6,37 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/devcatalogue"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/devdrive"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/placeholder"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/static"
 )
 
 // Routes returns the handler for the user interface. Every route of it is
 // registered in this file, and has a URL builder in the package routes.
 //
+// bus is the one on which everything publishes its changes.
+//
 // sim is the simulated drive of TAPESHELF_DEV=1. Without it, which is nil, the
 // routes for developers do not exist.
-func Routes(log *slog.Logger, a *app.App, sim *simulator.Simulator) *Mux {
+func Routes(log *slog.Logger, a *app.App, bus *events.Bus, sim *simulator.Simulator) *Mux {
 	rd := render.New(log)
 	mux := newMux(rd)
+	live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
 
 	// Open, because the page that refuses a request needs them too. They are the
 	// same in every installation.
 	mux.HandleFunc("GET /static/{version}/{path...}", access.None, static.Serve)
 
-	soon := placeholder.New(rd)
+	mux.HandleFunc("GET /events", access.Read, live.Events)
+
+	soon := placeholder.New(rd, live)
 	mux.HandleFunc("GET /{$}", access.Read, soon.Section(layout.Overview, copy.Overview))
 	mux.HandleFunc("GET /collections", access.Read, soon.Section(layout.Collections, copy.Collections))
 	mux.HandleFunc("GET /tapes", access.Read, soon.Section(layout.Tapes, copy.Tapes))
@@ -38,15 +46,13 @@ func Routes(log *slog.Logger, a *app.App, sim *simulator.Simulator) *Mux {
 	mux.HandleFunc("GET /setup", access.Read, soon.Setup)
 
 	if sim != nil {
-		ui := devcatalogue.New(rd)
+		ui := devcatalogue.New(rd, live, bus)
 		mux.HandleFunc("GET /dev/ui", access.Read, ui.Page)
-		mux.HandleFunc("GET /dev/ui/events", access.Read, ui.Events)
-		mux.HandleFunc("GET /dev/ui/frag/{name}", access.Read, ui.Fragment)
 		mux.HandleFunc("POST /dev/ui/{id}/{verb}", access.Admin, ui.Act)
 		mux.HandleFunc("DELETE /dev/ui/{id}", access.Admin, ui.Remove)
 		mux.HandleFunc("PUT /dev/ui/queue", access.Admin, ui.Order)
 
-		drive := devdrive.New(rd, a, sim)
+		drive := devdrive.New(rd, live, a, sim)
 		mux.HandleFunc("GET /dev/drive", access.Read, drive.Page)
 		mux.HandleFunc("POST /dev/drive/tapes", access.Admin, drive.AddTape)
 		mux.HandleFunc("POST /dev/drive/insert", access.Admin, drive.Insert)
@@ -54,6 +60,11 @@ func Routes(log *slog.Logger, a *app.App, sim *simulator.Simulator) *Mux {
 		mux.HandleFunc("POST /dev/drive/eject", access.Admin, drive.Eject)
 		mux.HandleFunc("POST /dev/drive/fail-drive", access.Admin, drive.FailDrive)
 		mux.HandleFunc("POST /dev/drive/fail-tape", access.Admin, drive.FailTape)
+	}
+
+	// After everything that registers fragments.
+	for _, area := range live.Areas() {
+		mux.HandleFunc("GET /"+area+"/frag/{name}", access.Read, live.ServeFragment)
 	}
 	return mux
 }

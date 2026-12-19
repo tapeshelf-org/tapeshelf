@@ -10,6 +10,9 @@ SELECT * FROM jobs WHERE id = ?;
 -- name: ListUnfinishedJobs :many
 SELECT * FROM jobs WHERE finished_at IS NULL ORDER BY rank;
 
+-- name: CountJobsUnderWay :one
+SELECT count(*) FROM jobs WHERE started_at IS NOT NULL AND finished_at IS NULL;
+
 -- The newest first, after the job that finished at the given time with the given
 -- id. The parameters have no names, because sqlc numbers those, and the numbers
 -- after a slice would be wrong.

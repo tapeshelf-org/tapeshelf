@@ -72,6 +72,7 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 ## Writing and verifying
 
 - One job runs per drive at a time. When the next job needs another tape, the job waits and the user gets a notification naming the tape.
+- The number next to Jobs in the sidebar counts the jobs that have begun and not ended, also while one waits for a tape or is paused. Jobs that are only in the queue do not count.
 - Every write is read back and compared with sha256 before the files count as archived.
 - A power cut loses at most the minutes since the last LTFS index sync; the job resumes from the last synced file.
 - A tape with data on it is never overwritten unless the user types ERASE. A write-protected tape is ejected with a note. A cleaning cartridge just cleans. A tape from the catalog inserted when a blank one is wanted is ejected.
@@ -146,6 +147,16 @@ All environment variables:
 - shoutrrr URLs usually contain a token, so all of them are treated as secrets: they are never stored in the catalog, and the UI and the API show only the service, such as `gotify://…`.
 
 The network in `TAPESHELF_TRUSTED_PROXY` must not contain anybody but the proxy. In Docker, name the address of its container, or do not publish port 8420: Docker can pass on connections to a published port from its own gateway address, such as `172.20.0.1`, which is in the same network as the proxy. Everybody who reaches the port could then name any user.
+
+**Reverse proxy.** Open pages get their updates through one long response, `/events`, and scripts through `/api/v1/events`. The proxy must pass them on at once:
+
+- It must not collect the response (buffering). tapeshelf asks for that with the header `X-Accel-Buffering: no`, which nginx follows unless `proxy_ignore_headers` names it. For another proxy that buffers, turn it off for these two paths.
+- It must not compress responses of the type `text/event-stream`. With the `compress` middleware of Traefik, add this type to `excludedContentTypes`. In nginx, do not add it to `gzip_types`.
+- It must not close a connection that has been quiet for less than 60 seconds. tapeshelf sends something every 25 seconds. In nginx that is `proxy_read_timeout`.
+
+If something in between holds the updates back, the page says after a minute that it may be out of date.
+
+When the sign-in at the proxy has expired, the page says the same, keeps its content, and continues after the next sign-in in any tab. The proxy itself may let an open stream go on after the sign-in has expired; tapeshelf cannot see that.
 
 Docker device access without a restart for new drives:
 

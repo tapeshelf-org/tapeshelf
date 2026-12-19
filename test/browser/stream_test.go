@@ -1,9 +1,10 @@
 package browser
 
 import (
+	"context"
 	"fmt"
-	"log/slog"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -11,30 +12,30 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
 const (
-	stream       = "GET /dev/ui/events"
+	stream       = "GET /events"
 	noConnection = `!document.querySelector("#shell-connection").hidden`
 )
 
 // expectNoServer says that the page will notice that the server is gone.
 func (p *page) expectNoServer() {
-	p.expect("/dev/ui/events: net::ERR_")
+	p.expect("shell-job-badge: net::ERR_")
 	p.expect("htmx:sse:error: Failed to fetch")
 }
 
-// TestStream follows a job in two tabs. One message changes two fragments, and
-// begins with one that is not on the page.
+// TestStream follows a job in two tabs. One message changes two fragments.
 func TestStream(t *testing.T) {
 	t.Parallel()
 	app := record(application(t))
 	url := serve(t, app)
 	p, other := openDemo(t, url), openDemo(t, url)
-	p.run(`window.card = document.querySelector("#devui-job")`)
+	p.run(`window.card = document.querySelector("#dev-job")`)
 
 	p.click(button(step))
 	p.waitUntil("the answer is there", shows(card, "step 1"))
@@ -46,7 +47,7 @@ func TestStream(t *testing.T) {
 	if !value[bool](p, shows(card, "Family archive Vol. 1")+" && !"+shows(queue, "Family archive Vol. 1")) {
 		t.Error("one message did not change both fragments")
 	}
-	if !value[bool](p, `window.card === document.querySelector("#devui-job")`) {
+	if !value[bool](p, `window.card === document.querySelector("#dev-job")`) {
 		t.Error("the card is another element")
 	}
 	if n := len(app.all(stream)); n != 2 {
@@ -68,8 +69,8 @@ func TestRestart(t *testing.T) {
 		window.loaded = "once";
 		window.attempts = [];
 		document.addEventListener("htmx:sse:before:connection", () => attempts.push(performance.now()));
-		document.querySelector("#devui-job input").focus();
-		document.querySelector("#devui-job input").value = "half a na";
+		document.querySelector("#dev-job input").focus();
+		document.querySelector("#dev-job input").value = "half a na";
 	})()`)
 
 	s.Stop()
@@ -79,11 +80,11 @@ func TestRestart(t *testing.T) {
 	s.Start(second)
 	p.waitUntil("the page is current", shows(card, "step 0"))
 	p.waitUntil("the notice is gone", `!(`+noConnection+`)`)
-	p.waitUntil("the lazy section is loaded", shows("#devui-lazy", "48,210 files"))
+	p.waitUntil("the lazy section is loaded", shows("#dev-lazy", "48,210 files"))
 	act(t, s.URL, step)
 	p.waitUntil("updates arrive again", shows(card, "step 1"))
 
-	if got, want := value[string](p, `window.loaded + " " + document.querySelector("#devui-job input").value + " " + (document.activeElement.name)`), "once half a na name"; got != want {
+	if got, want := value[string](p, `window.loaded + " " + document.querySelector("#dev-job input").value + " " + (document.activeElement.name)`), "once half a na name"; got != want {
 		t.Errorf("the page has %q, want %q", got, want)
 	}
 	if n := len(second.all("GET /dev/ui")); n != 1 {
@@ -105,7 +106,7 @@ func TestLostConnection(t *testing.T) {
 	app := record(application(t))
 	s := serveRestartable(t, app)
 	p := openDemo(t, s.URL)
-	p.expect("/dev/ui/events: net::ERR_")
+	p.expect("shell-job-badge: net::ERR_")
 	p.expect("htmx:sse:error")
 	act(t, s.URL, step)
 	p.waitUntil("step 1", shows(card, "step 1"))
@@ -142,7 +143,7 @@ func TestFirstConnectionFails(t *testing.T) {
 		app.ServeHTTP(w, r)
 	}))
 	p := open(t, url+routes.DevUI())
-	p.expect("/dev/ui/events: status 503")
+	p.expect("shell-job-badge: status 503")
 	if value[bool](p, shows("body", "not yet")) {
 		t.Error("the error of the stream is on the page")
 	}
@@ -153,7 +154,7 @@ func TestFirstConnectionFails(t *testing.T) {
 		t.Errorf("there were %d attempts, want 2", n)
 	}
 	// The lazy section tries in the same way, but stops after an answer.
-	if n := len(app.all("GET " + routes.DevUIFragment("devui-lazy"))); n != 1 {
+	if n := len(app.all("GET " + routes.Fragment("dev-lazy"))); n != 1 {
 		t.Errorf("the lazy section was loaded %d times, want once", n)
 	}
 }
@@ -222,7 +223,7 @@ func TestBack(t *testing.T) {
 // TestLazySection loses the first answer for a section that loads later.
 func TestLazySection(t *testing.T) {
 	t.Parallel()
-	lazy := "GET " + routes.DevUIFragment("devui-lazy")
+	lazy := "GET " + routes.Fragment("dev-lazy")
 	// start opens the catalogue on a server that answers the lazy section with
 	// broken until repair is called.
 	start := func(t *testing.T, broken http.HandlerFunc) (p *page, repair func(), requests *atomic.Int32) {
@@ -244,23 +245,24 @@ func TestLazySection(t *testing.T) {
 	t.Run("no answer", func(t *testing.T) {
 		t.Parallel()
 		p, repair, _ := start(t, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
-		p.expect("devui-lazy: net::ERR_")
+		p.expect("dev-lazy: net::ERR_")
 		p.expect("htmx:error: Failed to fetch")
 		p.waitUntil("the page says that the server is gone", noConnection)
 		repair()
-		p.waitUntil("the section is loaded", shows("#devui-lazy", "48,210 files"))
+		p.waitUntil("the section is loaded", shows("#dev-lazy", "48,210 files"))
 		p.waitUntil("the notice is gone", `!(`+noConnection+`)`)
 	})
 	t.Run("an error", func(t *testing.T) {
 		t.Parallel()
 		p, _, requests := start(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/html")
+			w.Header().Set("X-Tapeshelf", "1")
 			w.WriteHeader(http.StatusInternalServerError)
-			fmt.Fprint(w, `<div id="devui-lazy" class="error" role="alert">It is broken.</div>`)
+			fmt.Fprint(w, `<div id="dev-lazy" class="error" role="alert">It is broken.</div>`)
 		})
-		p.expect("devui-lazy: status 500")
-		p.waitUntil("the message is there", shows("#devui-lazy", "It is broken."))
-		if n := requests.Load(); n != 1 || value[bool](p, `document.querySelector("#devui-lazy").hasAttribute("hx-trigger")`) {
+		p.expect("dev-lazy: status 500")
+		p.waitUntil("the message is there", shows("#dev-lazy", "It is broken."))
+		if n := requests.Load(); n != 1 || value[bool](p, `document.querySelector("#dev-lazy").hasAttribute("hx-trigger")`) {
 			t.Errorf("there were %d requests, or there will be another one", n)
 		}
 	})
@@ -270,7 +272,7 @@ func TestLazySection(t *testing.T) {
 // the time, and goes on after the user has signed in again.
 func TestRefused(t *testing.T) {
 	t.Parallel()
-	routed := web.Routes(slog.New(slog.DiscardHandler), nil, &simulator.Simulator{})
+	routed, _ := newRoutes(t, nil)
 	var signedOut atomic.Bool
 	s := serveRestartable(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		caller := accesstest.Owner
@@ -283,7 +285,7 @@ func TestRefused(t *testing.T) {
 	p.run(`window.attempts = 0; document.addEventListener("htmx:sse:before:connection", () => attempts++)`)
 	signedOut.Store(true)
 	s.Cut()
-	p.expect("/dev/ui/events: ")
+	p.expect("shell-job-badge: ")
 	p.expect("htmx:sse:error")
 	p.waitUntil("it has tried twice", `attempts === 3`)
 	if !value[bool](p, noConnection) {
@@ -292,10 +294,199 @@ func TestRefused(t *testing.T) {
 
 	p.expect("/dev/ui/57/pause: status 403")
 	p.click(button(pause))
-	p.waitUntil("the refusal is in the place of the card", `document.querySelector("#devui-job").role === "alert"`)
+	p.waitUntil("the refusal is in the place of the card", `document.querySelector("#dev-job").role === "alert"`)
 
 	signedOut.Store(false)
 	act(t, s.URL, step)
 	p.waitUntil("the page is current", shows(card, "step 1"))
 	p.waitUntil("the notice is gone", `!(`+noConnection+`)`)
 }
+
+// TestJobBadge queues a job while a page is open. The number next to Jobs is the
+// only part of that page that changes.
+func TestJobBadge(t *testing.T) {
+	t.Parallel()
+	shelf, err := fake.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant})
+	if err != nil {
+		t.Fatal(err)
+	}
+	drives := &jobtest.Drives{}
+	drives.Set(drive)
+	pages, jobs := newRoutes(t, drives)
+	finish := make(chan struct{})
+	jobs.Register("test", &jobtest.Kind{OnStep: func(ctx context.Context, _ *job.Run) (job.Outcome, error) {
+		select {
+		case <-finish:
+		case <-ctx.Done():
+		}
+		return job.End(), ctx.Err()
+	}})
+	if err := jobs.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(jobs.Stop)
+
+	app := record(behindGate(t, pages))
+	url := serve(t, app)
+	const badge = `document.querySelector("#shell-job-badge")`
+	p := open(t, url+routes.Tapes())
+	if value[bool](p, badge+".checkVisibility()") {
+		t.Error("there is a number without a job")
+	}
+	if _, err := jobs.Queue(t.Context(), job.Spec{Kind: "test", Automatic: true}); err != nil {
+		t.Fatal(err)
+	}
+	p.waitUntil("the number is there", badge+`.checkVisibility() && `+badge+`.textContent === "1"`)
+	if other := open(t, url+routes.Files()); value[string](other, badge+".textContent") != "1" {
+		t.Error("another page does not have the number from the start")
+	}
+	close(finish)
+	p.waitUntil("the number is gone", "!"+badge+".checkVisibility()")
+	if n, streams := len(app.all("GET "+routes.Tapes())), len(app.all(stream)); n != 1 || streams != 2 {
+		t.Errorf("the page was loaded %d times and the two pages had %d streams, want 1 and 2", n, streams)
+	}
+}
+
+// hurry makes pauses of about 10 seconds 20 times shorter, and writes all pauses
+// down in window.pauses.
+func (p *page) hurry() {
+	p.t.Helper()
+	p.run(`(() => {
+		const wait = window.setTimeout;
+		window.pauses = [];
+		window.setTimeout = (f, ms, ...rest) => {
+			pauses.push(ms);
+			return wait(f, ms >= 5000 && ms <= 15000 ? ms / 20 : ms, ...rest);
+		};
+	})()`)
+}
+
+// TestLoginPage has a proxy whose sign-in has expired. It answers everything with
+// its login page and status 200. Meanwhile tapeshelf starts again, so the page must
+// load itself afterwards, and gets the login page for that, too.
+func TestLoginPage(t *testing.T) {
+	t.Parallel()
+	first, second := record(application(t)), record(application(t))
+	var signedIn func(r *http.Request) bool
+	var behind http.Handler = first
+	var mu sync.Mutex
+	proxy := func(handler http.Handler, pass func(*http.Request) bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		behind, signedIn = handler, pass
+	}
+	everything := func(*http.Request) bool { return true }
+	proxy(first, everything)
+	s := serveRestartable(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		pass, handler := signedIn(r), behind
+		mu.Unlock()
+		if !pass {
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, "<!doctype html>\n<html><body>\n<h1>Sign in</h1>\n</body></html>")
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	p := openDemo(t, s.URL)
+	p.expect("shell-job-badge: net::ERR_")
+	p.expect("htmx:sse:error")
+	p.hurry()
+	p.run(`document.querySelector("#dev-job input").value = "half a na"`)
+	act(t, s.URL, step)
+	p.waitUntil("step 1", shows(card, "step 1"))
+
+	proxy(first, func(*http.Request) bool { return false })
+	s.Cut()
+	p.waitUntil("the page waits 10 seconds after it got the login page", `pauses.some(ms => ms >= 7000)`)
+	if !value[bool](p, noConnection) {
+		t.Error("the page does not say that it is out of date")
+	}
+	p.click(button(pause))
+	p.waitUntil("the button is free again", fmt.Sprintf(`!document.querySelector(%q).matches(".htmx-request")`, button(pause)))
+	if !value[bool](p, shows(card, "step 1")+" && "+noConnection+` && !document.body.textContent.includes("Sign in")`) {
+		t.Error("the login page has changed the page")
+	}
+
+	proxy(second, func(r *http.Request) bool { return r.URL.Path != routes.DevUI() })
+	p.run(`window.reloads = 0; document.addEventListener("htmx:finally:request", (e) => {
+		if (e.detail.ctx.sourceElement.id === "shell-main") reloads++;
+	})`)
+	p.waitUntil("the page has tried to load itself twice", `reloads >= 2`)
+	if !value[bool](p, shows(card, "step 1")+" && "+noConnection) {
+		t.Error("the page is empty or does not say that it is out of date")
+	}
+
+	proxy(second, everything)
+	p.waitUntil("the page is current", shows(card, "step 0"))
+	p.waitUntil("the notice is gone", `!(`+noConnection+`)`)
+	if got := value[string](p, `document.querySelector("#dev-job input").value`); got != "half a na" {
+		t.Errorf("the field has %q, want what the user has typed", got)
+	}
+	// 0.5 seconds after the cut, then 10 each, up to 30% shorter or longer.
+	if short := value[int](p, `pauses.filter(ms => ms >= 350 && ms < 7000).length`); short > 1 {
+		t.Errorf("there were %d short pauses, want only the one after the cut: %v", short, value[[]float64](p, `pauses`))
+	}
+}
+
+// TestSilentConnection has a connection that dies without being closed, as in a
+// power cut: the browser does not notice anything.
+func TestSilentConnection(t *testing.T) {
+	t.Parallel()
+	var dead atomic.Bool
+	live := application(t)
+	app := record(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method+" "+r.URL.Path == stream {
+			w = &fadingWriter{w, &dead}
+		}
+		live.ServeHTTP(w, r)
+	}))
+	url := serve(t, app)
+	p := openDemo(t, url)
+	act(t, url, step)
+	p.waitUntil("step 1", shows(card, "step 1"))
+	p.hurry()
+	p.run(`(() => {
+		const now = Date.now;
+		window.later = 0;
+		Date.now = () => now() + later;
+	})()`)
+
+	dead.Store(true)
+	act(t, url, step)
+	if value[bool](p, noConnection) {
+		t.Error("the page complains although the next heartbeat is not due")
+	}
+	p.run(`later += 61000`)
+	p.waitUntil("the page says that it is out of date", noConnection)
+	p.waitUntil("it has connected again", `document.body._htmx.sse.reader && document.body._htmx.sse.attempt === 0`)
+	dead.Store(false)
+	p.run(`later += 61000`)
+	p.waitUntil("the missed update is there", shows(card, "step 2"))
+	p.waitUntil("the notice is gone", `!(`+noConnection+`)`)
+	if n := len(app.all("GET " + routes.DevUI())); n != 1 {
+		t.Errorf("the page was loaded %d times, want once", n)
+	}
+	if n := len(app.all(stream)); n > 4 {
+		t.Errorf("there were %d streams", n)
+	}
+}
+
+// fadingWriter loses everything while its connection is dead.
+type fadingWriter struct {
+	http.ResponseWriter
+	dead *atomic.Bool
+}
+
+func (w *fadingWriter) Write(b []byte) (int, error) {
+	if w.dead.Load() {
+		return len(b), nil
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *fadingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

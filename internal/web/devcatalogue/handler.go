@@ -5,22 +5,33 @@
 package devcatalogue
 
 import (
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 type Handler struct {
 	render render.Renderer
+	live   *sse.Live
 	bus    *events.Bus
 	demo   *demo
 }
 
-func New(rd render.Renderer) *Handler {
-	return &Handler{render: rd, bus: events.New(), demo: newDemo()}
+func New(rd render.Renderer, live *sse.Live, bus *events.Bus) *Handler {
+	h := &Handler{render: rd, live: live, bus: bus, demo: newDemo()}
+	live.Add(jobID, access.Read, h.job, jobChanged{}, jobFinished{})
+	live.Add(queueID, access.Read, h.queue, queueChanged{}, jobFinished{})
+	live.Add(lazyID, access.Read, h.lazy)
+	return h
 }
 
 type PageVM struct {
-	Stream layout.Stream
-	Demo   DemoVM
+	Shell      layout.ShellVM
+	Job, Queue templ.Component // demoJob, demoQueue
+	Lazy       ui.LazyProps
 }

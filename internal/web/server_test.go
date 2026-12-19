@@ -8,6 +8,9 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 )
 
 // testTimeout fails a test that would otherwise hang. Passing tests never wait
@@ -116,6 +119,34 @@ func waitUntilRefused(t *testing.T, addr string) {
 		time.Sleep(time.Millisecond)
 	}
 	t.Fatal("the server still accepts connections after its context was cancelled")
+}
+
+func TestServeEndsEventStreams(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bus := events.New()
+	streams := eventstream.New(bus, func(context.Context) error { return nil })
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		streams.Serve(w, r, func([]events.Message) []eventstream.Message { return nil })
+	})
+	ctx, stop := context.WithCancel(t.Context())
+	result := make(chan error, 1)
+	go func() { result <- serve(ctx, ln, h, testTimeout) }()
+	res, err := http.Get("http://" + ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	stop()
+	if body, err := io.ReadAll(res.Body); err != nil || string(body) != "event: stale\n\n" {
+		t.Errorf("the stream had %q, %v, want a proper end", body, err)
+	}
+	if err := receive(t, result, "serve to return"); err != nil {
+		t.Errorf("serve = %v, want nil", err)
+	}
 }
 
 func TestServeGivesUpOnRequestsThatOutliveTheGracePeriod(t *testing.T) {

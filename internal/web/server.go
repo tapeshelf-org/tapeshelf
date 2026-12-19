@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 )
 
 // This covers every .templ file in internal/web and below.
@@ -29,7 +31,12 @@ func Serve(ctx context.Context, ln net.Listener, h http.Handler) error {
 
 func serve(ctx context.Context, ln net.Listener, h http.Handler, grace time.Duration) error {
 	// There is no write timeout because SSE responses stay open.
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		// Event streams never finish, so they end as soon as ctx does.
+		BaseContext: func(net.Listener) context.Context { return eventstream.WithStop(context.Background(), ctx) },
+	}
 
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(ln) }()

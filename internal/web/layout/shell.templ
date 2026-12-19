@@ -33,8 +33,8 @@ templ Shell(vm ShellVM) {
 						}
 					>
 						{ link.label }
-						if link.jobs {
-							@JobBadge(vm.JobBadge)
+						if link.jobs && vm.JobBadge != nil {
+							@vm.JobBadge
 						}
 					</a>
 				}
@@ -52,7 +52,7 @@ templ Shell(vm ShellVM) {
 					hx-method="get"
 					hx-trigger="stale from:body"
 					hx-select="#shell-main"
-					hx-select-oob="#shell-job-badge"
+					hx-select-oob={ "#" + JobBadgeID }
 					hx-swap="outerMorph"
 					hx-status:4xx="swap:none"
 					hx-status:5xx="swap:none"
@@ -65,10 +65,10 @@ templ Shell(vm ShellVM) {
 	}
 }
 
-// JobBadge is the number next to Jobs. Without a number the element stays in the
-// page, so that a later update finds it.
+// JobBadge is the number of jobs that have begun and not ended, next to Jobs. Without
+// a number the element stays in the page, so that a later update finds it.
 templ JobBadge(number string) {
-	<span id="shell-job-badge" class="sidebar-badge" hidden?={ number == "" }>{ number }</span>
+	<span id={ JobBadgeID } class="sidebar-badge" hidden?={ number == "" }>{ number }</span>
 }
 
 // connectionNotice is shown by app.js while the server does not answer.
