@@ -78,4 +78,27 @@ func TestPlanOfAMillionItems(t *testing.T) {
 	if tapes != len(p.Volumes) || again != tapes || took > 5*time.Second || quick > 50*time.Millisecond {
 		t.Errorf("the first archive takes %d tapes, then %d, and a plan has %d", tapes, again, len(p.Volumes))
 	}
+
+	// The same question comes after every scan, and again for every event of a page that
+	// shows what is not queued. The other collection only has the first tape.
+	must(os.Mkdir(root+"/notes", 0o755))
+	notes, err := collections.Create(ctx, collection.Changes{Name: new("Notes"), Kind: new(collection.Archive)}, []collection.NewFolder{{Path: root + "/notes", IncludeSubfolders: true}})
+	must(err)
+	catalogtest.Tape(t, st, 2)
+	must(cat.FinishScan(ctx, scan, catalogtest.Now, nil))
+	waiting := func() (reason collection.WhyNot, took time.Duration) {
+		started := time.Now()
+		all, err := collections.NotQueued(ctx, collection.Tapes{New: 5})
+		must(err)
+		if len(all) != 1 || all[0].Collection != "media" {
+			t.Fatalf("not queued is %+v, and %s has nothing", all, notes.Name)
+		}
+		return all[0].Reason, time.Since(started)
+	}
+	reason, took := waiting()
+	still, quick := waiting()
+	t.Logf("what is not queued is %s; that took %v, and %v when it was asked again", reason, took, quick)
+	if reason != collection.NotYet || still != reason || took > 5*time.Second || quick > 50*time.Millisecond {
+		t.Errorf("the collection is %s, then %s", reason, still)
+	}
 }

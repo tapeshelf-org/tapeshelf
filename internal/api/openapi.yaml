@@ -741,6 +741,48 @@ paths:
               schema: { $ref: "#/components/schemas/Choice" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/collections/{id}/archive:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: ps5 }
+    post:
+      operationId: archiveCollection
+      security: [{ token: [queue] }]
+      summary: Adds a job that writes what waits of a collection.
+      description: |
+        This is `POST /jobs` with the kind `write`. Without `force`, enough has to wait, as for
+        the jobs that tapeshelf adds by itself. With it, a volume begins however little waits,
+        and a collection whose state is `later` becomes `active`.
+
+        The answer is `conflict` with the reason if nothing can be written, and if a job of the
+        collection is not done; then `details.job` has its number. So two requests at once never
+        make two jobs.
+
+        With `dry_run`, the answer is what that job would write at this moment, or the same error.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { $ref: "#/components/parameters/DryRun" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                force: { type: boolean, description: "“Start now anyway”." }
+            example: { force: true }
+      responses:
+        "200":
+          description: What the job would write, with `dry_run`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArchivePlan" }
+        "202":
+          description: The new job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/tapes:
     get:
       operationId: listTapes
@@ -1251,6 +1293,22 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs/not-queued:
+    get:
+      operationId: listNotQueued
+      security: [{ token: [read] }]
+      summary: What waits without a job that is going to write it, and why.
+      description: |
+        Collections with something that no tape has, unless a job is going to write it. Those
+        that get a job in a moment come first. Collections of snapshots are not among them.
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/NotQueued" } }
         default: { $ref: "#/components/responses/Error" }
 
   /api/v1/jobs/{id}:
@@ -2177,13 +2235,14 @@ components:
           description: |
             The items that fit on no tape, and so are never written. Only a single file can be
             split. Null except in `GET /collections/{id}`, and the first 100 there.
-          items:
-            type: object
-            required: [path, size_bytes, room_bytes]
-            properties:
-              path: { type: string, description: "Bytes that are not valid UTF-8 are shown as `\uFFFD`." }
-              size_bytes: { type: integer, format: int64, description: What the files that wait take on a tape. }
-              room_bytes: { type: integer, format: int64, description: What an empty tape has for them. }
+          items: { $ref: "#/components/schemas/TooLargeItem" }
+    TooLargeItem:
+      type: object
+      required: [path, size_bytes, room_bytes]
+      properties:
+        path: { type: string, description: "Bytes that are not valid UTF-8 are shown as `\uFFFD`." }
+        size_bytes: { type: integer, format: int64, description: What the files that wait take on a tape. }
+        room_bytes: { type: integer, format: int64, description: What an empty tape has for them. }
     Folder:
       type: object
       required: [id, path, include_subfolders, size_bytes, mount_kind]
@@ -2416,6 +2475,56 @@ components:
             writes.
         jobs: { type: array, items: { type: integer, format: int64 }, description: "The jobs that follow the choice, because they have not begun to write." }
         removed_jobs: { type: array, items: { type: integer, format: int64 }, description: "The jobs that had nothing left to write. They are removed, or cancelled if they were waiting for a tape." }
+    ArchivePlan:
+      type: object
+      required: [collection, title, volume, next_volumes, waiting_volumes, later, too_large, more_too_large, tapes_needed, blank_tapes]
+      properties:
+        collection: { type: string, examples: [ps5] }
+        title: { type: string, description: The title of the job., examples: ["PS5: 2 new items → Vol. 3"] }
+        volume: { $ref: "#/components/schemas/ArchiveVolume", description: What the job writes. }
+        next_volumes: { type: array, items: { $ref: "#/components/schemas/ArchiveVolume" }, description: Volumes that start afterwards because enough waits for each of them. }
+        waiting_volumes: { type: array, items: { $ref: "#/components/schemas/ArchiveVolume" }, description: "Volumes for which not enough waits; see `missing_bytes`." }
+        later: { $ref: "#/components/schemas/ItemAmount", description: What is left out because it is kept for later. }
+        too_large: { type: array, items: { $ref: "#/components/schemas/TooLargeItem" }, description: The first 100 items that are left out because no tape has room for them. }
+        more_too_large: { type: integer, description: "How many more there are than in `too_large`." }
+        tapes_needed: { type: integer, description: "How many new tapes `volume` and `next_volumes` take." }
+        blank_tapes: { type: [integer, "null"], description: How many blank tapes there are. Null if nobody has counted them. }
+    ArchiveVolume:
+      type: object
+      required: [number, tape, new, items, bytes, size_on_tape_bytes, missing_bytes, write_seconds, verify_seconds, closes]
+      properties:
+        number: { type: integer }
+        tape: { type: [string, "null"], description: "The number of its tape. The one of a new tape can still be another one, if a job takes it first. Null for the new ones after the first." }
+        new: { type: boolean, description: Its tape has to be formatted. }
+        items: { type: integer }
+        bytes: { type: integer, format: int64, description: The size of the files. }
+        size_on_tape_bytes: { type: integer, format: int64, description: "What they take on the tape, with everything that is written besides them." }
+        missing_bytes: { type: integer, format: int64, description: "How much more has to wait before it is written by itself, or 0." }
+        write_seconds: { type: integer, format: int64, description: "How long the drive writes at its full speed, without formatting and winding. 0 if nobody knows." }
+        verify_seconds: { type: integer, format: int64, description: How long it takes to read it back. }
+        closes: { type: boolean, description: Nothing more is added to the volume afterwards. }
+    NotQueued:
+      type: object
+      required: [kind, collection, reason, waiting_bytes, missing_bytes, later, job, can_force]
+      properties:
+        kind: { $ref: "#/components/schemas/JobKind" }
+        collection: { type: string, examples: [photos] }
+        reason:
+          type: string
+          enum: [soon, stopped, later, too_little, cancelled, failed, nothing_written, first_tape, scan, blank_tape, no_drive, too_large]
+          description: |
+            `soon`: the job is added in a moment. `stopped`: the collection. `later`: the
+            collection, or everything in it that waits. `too_little`: less waits than begins a
+            volume; see `missing_bytes`. `cancelled`, `failed` and `nothing_written`: how the last
+            job has ended. `first_tape`: the first job of a library is for somebody to start.
+            `scan`: one runs, or the last one did not come to its end. `blank_tape`: there is
+            none that is not promised to another job. `no_drive`: none can write it. `too_large`:
+            no tape has room for it.
+        waiting_bytes: { type: integer, format: int64, description: What waits. 0 if everything is kept for later. }
+        missing_bytes: { type: integer, format: int64, description: "How much more has to wait before that is enough, or 0." }
+        later: { $ref: "#/components/schemas/ItemAmount", description: What is kept for later. }
+        job: { type: [integer, "null"], format: int64, description: "The job that has ended, if that is the reason. It can be gone." }
+        can_force: { type: boolean, description: "`POST /collections/{id}/archive` with `force` can write it now." }
     CollectionChanges:
       type: object
       required: [version]

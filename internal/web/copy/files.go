@@ -78,6 +78,8 @@ func FilesCloseHere(name string) string       { return "Hide the files of " + na
 func FilesFromContents(kind string) string    { return kind + ", from its contents" }
 func FilesAttribute(name, size string) string { return name + " (" + size + ")" }
 func FilesMoreAttributes(n string) string     { return n + " more, too large to keep" }
+func FilesQueuedFor(tape string) string       { return "queued for " + tape }
+func FilesWriting(tape string) string         { return "being written to " + tape }
 func FilesNew(n string) string                { return n + " new" }
 func FilesDeleted(files string) string        { return files + " deleted from NAS" }
 func FilesOn(tapes string) string             { return "on " + tapes }
@@ -98,6 +100,7 @@ const (
 	FilesNotRead     = "not read yet"
 	FilesWhere       = "On tape"
 	FilesNowhere     = "No tape has this version."
+	FilesNowhereYet  = "No tape has this version yet. It is " // and what a job does
 	FilesNASLabel    = "On the NAS"
 	FilesSame        = "still there"
 	FilesNASGone     = "not there any more"

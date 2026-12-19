@@ -465,3 +465,10 @@ type Volume struct {
 	CollectionID int64
 	Number       int64
 }
+
+type WriteHold struct {
+	CollectionID int64
+	Job          int64
+	Reason       string
+	WaitingBytes int64
+}

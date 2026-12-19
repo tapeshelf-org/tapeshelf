@@ -57,7 +57,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 
@@ -177,7 +176,16 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	if v == nil {
 		return job.Description{}, whyNot(planned)
 	}
-	return k.describe(planned, v), nil
+	d := k.describe(planned, v)
+	d.Details = &Details{planned, v}
+	return d, nil
+}
+
+// Details is job.Description.Details: the plan of the collection at this moment, and the
+// volume in it that the job writes.
+type Details struct {
+	*collection.Planned
+	Volume *plan.Volume
 }
 
 // describe says what a job is that writes a volume.
@@ -197,18 +205,27 @@ func (k *Kind) describe(planned *collection.Planned, v *plan.Volume) job.Descrip
 	}
 	d.Added = func(ctx context.Context, q *gen.Queries, id int64) (tapes []string, committed func(), err error) {
 		// The collection may have gone since the plan was made.
-		if err := writable(ctx, q, slug); err != nil {
+		started, err := k.Collections.Started(ctx, q, slug)
+		if err != nil {
 			return nil, nil, err
 		}
 		if !v.New {
 			// A job that follows a choice may have been meant for a new volume before.
 			committed, err := k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(id) })
-			return d.Tapes, committed, err
+			return d.Tapes, both(started, committed), err
 		}
 		number, committed, err := k.reserve(ctx, q, id, slug)
-		return []string{number.ID}, committed, err
+		return []string{number.ID}, both(started, committed), err
 	}
 	return d
+}
+
+// both calls two functions, of which the first can be nil.
+func both(first, second func()) func() {
+	if first == nil {
+		return second
+	}
+	return func() { first(); second() }
 }
 
 // Follow implements job.Follower.
@@ -325,22 +342,6 @@ func refuse(c *collection.Collection, unfinished []job.Job) error {
 	return nil
 }
 
-// writable returns an error unless the collection exists and is not stopped.
-func writable(ctx context.Context, q *gen.Queries, slug string) error {
-	all, err := catalog.In(ctx, q).Collections()
-	if err != nil {
-		return err
-	}
-	i := slices.IndexFunc(all, func(c catalog.Collection) bool { return c.Slug == slug })
-	switch {
-	case i < 0:
-		return fault.New(fault.Conflict, "The collection %s was deleted in the meantime.", slug)
-	case all[i].State == string(collection.Stopped):
-		return fault.New(fault.Conflict, "%s is stopped, so nothing more of it is written.", all[i].Name)
-	}
-	return nil
-}
-
 // tapeOf returns the number of the first copy of a volume.
 func tapeOf(p *collection.Planned, volume int) string {
 	for _, v := range p.Volumes {
@@ -370,9 +371,18 @@ func (k *Kind) reserve(ctx context.Context, q *gen.Queries, id int64, slug strin
 	return t, committed, err
 }
 
-// Ended implements job.Ender: the number of a tape that was never begun is free again.
-func (k *Kind) Ended(ctx context.Context, q *gen.Queries, id int64) (func(), error) {
-	return k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(id) })
+// Ended implements job.Ender: the number of a tape that was never begun is free again, and
+// the collection knows what came of the job.
+func (k *Kind) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (func(), error) {
+	var p params
+	var c checkpoint
+	if err := errors.Join(ended.Params(&p), ended.Load(&c)); err != nil {
+		return nil, err
+	}
+	if err := k.Collections.Ended(ctx, q, p.Collection, ended.ID, ended.State, c.Read.Files > 0); err != nil {
+		return nil, err
+	}
+	return k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(ended.ID) })
 }
 
 // Look implements job.Kind.

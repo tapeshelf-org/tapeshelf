@@ -1,0 +1,134 @@
+package archiving
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+)
+
+// Automatic adds the write jobs that nobody has to ask for. Collections.NotQueued has the
+// rules. This only finds the right moment, and whether a collection gets a job is decided
+// once more in the transaction that adds it. So it may look as often as it likes.
+type Automatic struct {
+	Log         *slog.Logger
+	Bus         *events.Bus
+	Collections *collection.Collections
+	Drives      Drives
+	Jobs        *job.Engine
+}
+
+// retryAfter is when it looks again after an error of the database.
+const retryAfter = time.Minute
+
+// Run looks now, and whenever something has changed on which the rules depend. It returns
+// soon after ctx has ended.
+func (a *Automatic) Run(ctx context.Context) {
+	sub := a.Bus.Subscribe()
+	defer func() { sub.Close() }()
+	// What the last process has missed may have been a scan.
+	for look, scanned := true, true; ; {
+		var retry <-chan time.Time
+		if look {
+			if err := a.look(ctx, scanned); err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				a.Log.ErrorContext(ctx, "cannot find out what has to be written", "err", err)
+				retry = time.After(retryAfter)
+			} else {
+				scanned = false
+			}
+			look = false
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-retry:
+			look = true
+		case m, open := <-sub.C:
+			for more := true; more; { // a change often has several events
+				if !open { // it was too slow
+					sub = a.Bus.Subscribe()
+					look, scanned = true, true
+					break
+				}
+				switch m.Event.(type) {
+				case events.ScanDone:
+					look, scanned = true, true
+				case events.CollectionUpdated, events.JobUpdated, events.QueueChanged, events.TapeUpdated, events.BlankTapesChanged, events.DriveUpdated, events.SetupUpdated:
+					look = true
+				}
+				select {
+				case m, open = <-sub.C:
+				default:
+					more = false
+				}
+			}
+			// An error before an event that does not matter must not be forgotten.
+			look = look || retry != nil
+		}
+	}
+}
+
+// look adds the jobs that are missing now. After a scan, the jobs in the queue get what it
+// has found.
+func (a *Automatic) look(ctx context.Context, scanned bool) error {
+	if scanned {
+		if err := a.follow(ctx); err != nil {
+			return err
+		}
+	}
+	tapes := collection.TapesFor(a.Drives.List())
+	all, err := a.Collections.NotQueued(ctx, tapes)
+	if err != nil {
+		return err
+	}
+	for _, n := range all {
+		if n.Reason != collection.NotYet {
+			continue
+		}
+		spec := Spec(n.Collection, false)
+		spec.Automatic, spec.Still = true, a.Collections.StillDue(n, tapes)
+		j, err := a.Jobs.Queue(ctx, spec)
+		if f, ok := errors.AsType[*fault.Error](err); ok && f.Cause == nil {
+			// Something has changed since the question. There is an event for that, too.
+			a.Log.InfoContext(ctx, "a collection that has to be written gets no job", "collection", n.Collection, "why", f.Message)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		a.Log.InfoContext(ctx, "added a job, because enough waits", "job", j.ID, "collection", n.Collection, "bytes", n.Waiting)
+	}
+	return nil
+}
+
+// follow brings the jobs up to date that have not begun.
+func (a *Automatic) follow(ctx context.Context) error {
+	// There is one for each collection, so a page has them all.
+	page, err := a.Jobs.List(ctx, []job.State{job.Queued, job.Waiting}, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return err
+	}
+	for _, j := range page.Items {
+		if j.Kind != Name || j.ItemsFixed {
+			continue
+		}
+		// A job of a collection that was stopped since stays as it is, until it begins.
+		if c, err := a.Collections.Get(ctx, j.Collection); err != nil || c.State != collection.Active {
+			continue
+		}
+		_, err := a.Jobs.Follow(ctx, j.ID)
+		if _, ok := errors.AsType[*fault.Error](err); err != nil && !ok {
+			return err
+		}
+	}
+	return nil
+}

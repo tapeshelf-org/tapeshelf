@@ -119,6 +119,8 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"DeleteExclusions":        {},
 		"ListFirstOrder":          {},
 		"DeleteFirstOrder":        {},
+		"ListWriteHolds":          {},
+		"DeleteWriteHold":         {"PRIMARY KEY (rowid=?)"},
 		"ListFolders":             {"folders_by_collection (collection_id=?)"},
 		"SetFolderScan":           {byID},
 		"FinishScan":              {byID},

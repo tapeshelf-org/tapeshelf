@@ -137,6 +137,20 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 
 - The same amount has to wait before tapeshelf adds to an open volume by itself. Otherwise somebody would have to insert a tape for every new file.
 - Each new volume needs the amount for itself. With 3 TB of photos and a threshold of 200 GB, two LTO-5 tapes are written, and the last 180 GB wait for 20 more.
+- **tapeshelf looks again** when something has changed that can matter: a scan has ended, somebody has saved a choice or a setting or has taken a collection back from "Later", a job has ended, a blank tape or a drive is there, and after every start of the program. It never asks every few minutes.
+- **There is one write job for each collection at most.** It writes one volume. When it is done and enough is left for another one, the next job is added. It does not matter what happens at the same time, such as two clicks or a scan that ends during a restart.
+- **A job that has not begun follows** what later scans find, like it follows the choice of the items. If nothing is left to write, it leaves the queue.
+- **The first tape is for the user to start.** As long as the library has no tape, nothing is added by itself, however much waits: the user sees the plan first. "Start now anyway" or "Add to queue" for one collection begins the library, and from the moment when its tape is formatted the others follow by themselves, in the order of the plan.
+- **Not during a scan**, and not after one that was cancelled, interrupted or failed. Only at its end is it known which files are new and which have only moved. A scan that could not read some folders has come to its end.
+- **Not without a blank tape.** If all blank tapes that somebody has counted are promised to jobs, a collection that needs a new one waits, and says so. If nobody has counted them, tapeshelf does not know, and adds the job, which asks for a tape then. A blank tape in a drive counts in any case.
+- **A job that has ended without its work does not come back by itself.** It was cancelled or taken out of the queue, has failed, or could write nothing of what waits. Otherwise it would ask for a tape again a moment later. The collection waits until one of these has happened:
+  - somebody presses "Add to queue" or "Start now anyway";
+  - somebody saves another choice of its items or other settings, or it was "Later" or stopped and is active again;
+  - as much again as the threshold has piled up on top of what waited then.
+- **By hand**, everything goes except what is impossible: a stopped collection, no drive that can write, or items that fit on no tape. "Start now anyway" for a collection that is "Later" also takes it back: what is new in it is written by itself from then on.
+- **The order.** Jobs are added in the order of the plan for the first archive, and then the oldest collection first. Jobs that somebody adds go to the end of the queue. A change of the plan does not move jobs that are in the queue, because each of them has its tape number already; the page Jobs changes their order.
+- **What is not queued yet** has a list of its own on the page Jobs, below the queue. Each collection in it has its reason: how much is missing, "needs a blank tape", "later" and so on. Collections and What changed say the same about a collection. Snapshots have a schedule instead and are not in the list.
+- **A dry run** (only in the API) says what "Add to queue" would do at this moment: the volume with its tape, size and time, the volumes after it, and what is kept for later or too large. It is the same calculation as that of the job. It also refuses for the same reasons.
 
 **What is larger than a tape**
 

@@ -185,12 +185,17 @@ func (c *Catalog) LastScans(ctx context.Context, count int) ([]ScanRecord, error
 	}
 	scans := make([]ScanRecord, len(rows))
 	for i, r := range rows {
-		scans[i] = ScanRecord{ID: r.ID, StartedAt: time.Unix(r.StartedAt, 0), FinishedAt: unixOrNil(r.FinishedAt)}
-		if r.Result != nil {
-			scans[i].Result = *r.Result
-		}
+		scans[i] = toScanRecord(r)
 	}
 	return scans, nil
+}
+
+func toScanRecord(r gen.Scan) ScanRecord {
+	s := ScanRecord{ID: r.ID, StartedAt: time.Unix(r.StartedAt, 0), FinishedAt: unixOrNil(r.FinishedAt)}
+	if r.Result != nil {
+		s.Result = *r.Result
+	}
+	return s
 }
 
 // SetScanResult stores what came of a scan, as a JSON object. Call it before

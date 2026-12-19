@@ -29,6 +29,7 @@ type File struct {
 	Collection string // slug
 	TapeStatus catalog.TapeStatus
 	Versions   []FileVersion // the oldest first
+	Writer     *Writer       // nil if no job writes it
 }
 
 // FileVersion is a version of a file with the tapes that have it.
@@ -195,8 +196,11 @@ func (v files) all(list []catalog.File) ([]File, error) {
 	result := make([]File, len(list))
 	for i, f := range list {
 		slug := v.row(f.Collection).Slug
-		queued := f.NAS == catalog.Present && writers.of(f.Item, slug) != nil
-		result[i] = File{File: f, Path: v.absolute(f.Path), Collection: slug, TapeStatus: f.TapeStatus(queued)}
+		by := writers.of(f.Item, slug)
+		result[i] = File{File: f, Path: v.absolute(f.Path), Collection: slug, TapeStatus: f.TapeStatus(f.NAS == catalog.Present && by != nil)}
+		if result[i].TapeStatus == catalog.Queued {
+			result[i].Writer = by
+		}
 		if to := paths[f.MovedTo]; to != "" {
 			result[i].MovedTo = v.absolute(to)
 		}

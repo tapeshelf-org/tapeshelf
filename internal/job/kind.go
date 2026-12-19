@@ -95,6 +95,9 @@ type Description struct {
 	// Items are the items of the catalog that the job would do now, for lists that show what
 	// waits in the queue. Run.SetItems replaces them.
 	Items []int64
+	// Details are optional, and only for DryRun: what the kind knows besides, for whoever
+	// shows what the job would do.
+	Details any
 }
 
 // Follower is an optional part of a Kind, for one whose jobs do what there is to do when
@@ -112,12 +115,13 @@ var ErrNothingLeft = errors.New("the job has nothing left to do")
 // each job until it ends, such as the number of a tape that nobody has formatted yet.
 type Ender interface {
 	// Ended is called in the transaction in which a job ends, whether it is done,
-	// cancelled or failed, and in the one that removes a job from the queue, also if it
-	// has never started. committed is called after the transaction, if it is not nil.
+	// cancelled or failed, as ended.State says, and in the one that removes a job from the
+	// queue, also if it has never started. A job that is removed counts as cancelled.
+	// committed is called after the transaction, if it is not nil.
 	//
 	// The job cannot end as long as this returns an error. So it must not refuse
 	// anything, and only pass on the errors of the database.
-	Ended(ctx context.Context, q *gen.Queries, job int64) (committed func(), err error)
+	Ended(ctx context.Context, q *gen.Queries, ended Record) (committed func(), err error)
 }
 
 // Access is what a job does with its tapes. If it does several things, the last

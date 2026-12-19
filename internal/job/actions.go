@@ -31,6 +31,10 @@ type Spec struct {
 	// ScheduledAt is when the job joins the queue. nil and a time in the past mean
 	// now.
 	ScheduledAt *time.Time
+	// Still is optional. The engine calls it in the transaction that adds the job, and an
+	// error means that there is no job. It is for whoever adds a job because of something
+	// that may have changed in the meantime.
+	Still func(ctx context.Context, q *gen.Queries) error
 	// First puts the job before the whole queue.
 	First bool
 }
@@ -93,33 +97,21 @@ func (e *Engine) act(ctx context.Context, id int64, a action, f func(*change, *g
 
 // Queue adds a job to the end of the queue, or schedules it.
 func (e *Engine) Queue(ctx context.Context, spec Spec) (*Job, error) {
-	kind := e.kinds[spec.Kind]
-	if kind == nil {
-		known := "There are none yet."
-		if len(e.kinds) > 0 {
-			known = "Possible are " + strings.Join(slices.Sorted(maps.Keys(e.kinds)), ", ") + "."
-		}
-		return nil, fault.Invalid("kind", "must be a kind of job that this version knows. "+known)
-	}
 	if spec.Params == nil {
 		spec.Params = json.RawMessage("{}")
 	}
-	d, err := kind.Describe(ctx, spec.Params)
+	d, err := e.describe(ctx, spec)
 	if err != nil {
-		return nil, err
-	}
-	if err := d.check(spec.Kind); err != nil {
 		return nil, err
 	}
 
 	var id int64
 	err = e.change(ctx, func(c *change) error {
-		if d.Refuse != nil {
-			unfinished, err := e.toJobs(ctx, c.q, c.jobs, positions(c.jobs))
-			if err != nil {
-				return err
-			}
-			if err := d.Refuse(unfinished); err != nil {
+		if err := e.mayAdd(ctx, c.q, c.jobs, d); err != nil {
+			return err
+		}
+		if spec.Still != nil {
+			if err := spec.Still(ctx, c.q); err != nil {
 				return err
 			}
 		}
@@ -152,6 +144,54 @@ func (e *Engine) Queue(ctx context.Context, spec Spec) (*Job, error) {
 	}
 	e.Wake()
 	return e.Get(ctx, id)
+}
+
+// DryRun returns the description of the job that Queue would add now, or the error that
+// Queue would return, and adds nothing. Tapes does not have what Added finds out.
+func (e *Engine) DryRun(ctx context.Context, spec Spec) (Description, error) {
+	d, err := e.describe(ctx, spec)
+	if err != nil {
+		return Description{}, err
+	}
+	return d, e.store.ReadTx(ctx, func(q *gen.Queries) error {
+		jobs, err := unfinishedJobs(ctx, q)
+		if err != nil {
+			return err
+		}
+		return e.mayAdd(ctx, q, jobs, d)
+	})
+}
+
+// describe asks the kind what a new job would be.
+func (e *Engine) describe(ctx context.Context, spec Spec) (Description, error) {
+	kind := e.kinds[spec.Kind]
+	if kind == nil {
+		known := "There are none yet."
+		if len(e.kinds) > 0 {
+			known = "Possible are " + strings.Join(slices.Sorted(maps.Keys(e.kinds)), ", ") + "."
+		}
+		return Description{}, fault.Invalid("kind", "must be a kind of job that this version knows. "+known)
+	}
+	if spec.Params == nil {
+		spec.Params = json.RawMessage("{}")
+	}
+	d, err := kind.Describe(ctx, spec.Params)
+	if err != nil {
+		return Description{}, err
+	}
+	return d, d.check(spec.Kind)
+}
+
+// mayAdd asks Refuse whether a job may be added next to the unfinished ones.
+func (e *Engine) mayAdd(ctx context.Context, q *gen.Queries, jobs []*gen.Job, d Description) error {
+	if d.Refuse == nil {
+		return nil
+	}
+	unfinished, err := e.toJobs(ctx, q, jobs, positions(jobs))
+	if err != nil {
+		return err
+	}
+	return d.Refuse(unfinished)
 }
 
 func (d Description) check(kind string) error {
@@ -228,7 +268,7 @@ func (e *Engine) Follow(ctx context.Context, id int64) (left bool, err error) {
 		case nothing:
 			left = false
 			c.updated = append(c.updated, id)
-			if err := c.log(id, "Nothing is left to write after somebody has changed what goes on tape."); err != nil {
+			if err := c.log(id, "Nothing is left to write: somebody has changed what goes on tape, or the files are gone."); err != nil {
 				return err
 			}
 			return c.cancel(j)

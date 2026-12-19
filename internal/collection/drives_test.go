@@ -34,4 +34,8 @@ func TestTapesFor(t *testing.T) {
 			t.Errorf("a drive with the role %q: what it can add to is wrong", role)
 		}
 	}
+	blank, full := &drives.Loaded{Blank: true}, &drives.Loaded{Tape: "T001"}
+	if got := TapesFor([]drives.Drive{{Loaded: blank}, {Loaded: full}, {}}).Blank; got != 1 {
+		t.Errorf("there are %d blank tapes in the drives, want 1", got)
+	}
 }

@@ -493,7 +493,7 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 | POST `/collections/{id}/folders`, DELETE `/collections/{id}/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` → `Folder` | M | + Add folder, × |
 | POST `/collections/{id}/stop` | stop archiving; tapes remain | none | M | CollectionEdit · Stop archiving |
 | DELETE `/collections/{id}` | only when nothing is on tape | none | M | SetupSources · ⋯ |
-| POST `/collections/{id}/archive` | queue what is waiting | `{force: bool}` → Job | Q | Home, Collections · Start now anyway, Add to queue |
+| POST `/collections/{id}/archive` | queue what is waiting; `?dry_run=true` says what the job would write | `{force: bool}` → `Job`, or `ArchivePlan` | Q | Home, Collections, JobsSimple · Start now anyway, Add to queue |
 | POST `/collections/{id}/snapshot` | snapshot now | → Job | Q | Home · Snapshot now; Snapshots · Take a snapshot now |
 | GET `/collections/{id}/volumes` | volumes and copies | → `[]Volume` | R | Collections, Home |
 | GET `/collections/{id}/snapshots` | snapshot chain | → `[]Snapshot` | R | Snapshots |
@@ -513,6 +513,26 @@ What `docs/product.md`, "Collections", does not say:
 - **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes`, `later_bytes` and `tapes_needed`. `later_bytes` is what is kept for later; files that would be new in the collection follow `archive.new_items`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` follows the rules of "Filling tapes" in `docs/product.md` for everything that waits, whether enough waits or not, and counts only new tapes. With `estimated` it goes by size. `too_large_items` are the items that fit on no tape.
 - **Volumes** are those that a job has begun or is going to write. `GET /collections/{id}` and `GET /collections/{id}/volumes` also have those that are only planned for what waits, without a job. Their state is `planned`, `capacity_bytes` is that of a tape that the drives write, and the copies are `planned`. `planned_bytes` is what a volume gets, also an open one, and `missing_bytes` is how much more has to wait before that happens by itself: "needs 37 GB more". `too_large` lists the first 100 items that fit on no tape. `GET /collections`, the answers to a change and the event `collection.updated` make no plan, because it goes through all items that wait: there `planned_bytes`, `missing_bytes` and `too_large` are `null`. A plan is made for each answer and stored nowhere. Nothing is planned without a drive that writes, for a collection that is stopped or for later, and for snapshots.
 - `stats.volumes` counts only those that have a tape. `used_bytes` and `capacity_bytes` are those of the first copy that counts. A copy is `queued` as soon as a job has a number for its tape, also while the tape that it replaces is lost; `GET /tapes/{id}` still says so. The tape of a `lost` copy is lost, damaged or destroyed.
+
+- **Archive.** `POST /collections/{id}/archive` is `POST /jobs` with `kind: "write"`; see "How a write works". Two requests at the same time make one job, and the second one is `conflict` with `details.job`. With `?dry_run=true`, nothing is stored, and the answer is what the job would write at this moment, or the same error that the request without it gives:
+
+```go
+type ArchivePlan struct {
+    Collection, Title string // the title of the job
+    Volume ArchiveVolume     // what the job writes
+    NextVolumes    []ArchiveVolume // begin afterwards, because enough waits for each of them
+    WaitingVolumes []ArchiveVolume // not enough waits for them; see MissingBytes
+    Later    ItemAmount      // left out, because it is kept for later
+    TooLarge []struct { Path string; SizeBytes, RoomBytes int64 } // left out, because no tape has room; the first 100
+    MoreTooLarge, TapesNeeded int
+    BlankTapes *int          // null if nobody has counted them
+}
+type ArchiveVolume struct {
+    Number int; Tape *string; New bool; Items int
+    Bytes, SizeOnTapeBytes, MissingBytes, WriteSeconds, VerifySeconds int64
+    Closes bool // nothing more is added to it afterwards
+}
+```
 
 ### Scans
 
@@ -645,6 +665,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
+| GET `/jobs/not-queued` | what waits without a job, and why | → `[]NotQueued` | R | JobsSimple · Not queued yet |
 | GET `/jobs?state=&cursor=` | running, queue, history; `state` is one or more states, separated by commas | → page of `Job` | R | JobsSimple |
 | GET `/jobs/{id}` | detail | → `Job` | R | Details, Open job |
 | GET `/jobs/{id}/log` | the newest 500 log lines, the oldest first | → `[]{at, text}` | R | Details, Open job |
@@ -713,15 +734,32 @@ How a job gets a blank tape, in the step `format`:
 - A tape that counts in the library, is write-protected, cannot be identified or cannot be written by the drive is ejected unchanged. The job goes on waiting with `blank_tape`. `wrong_tape` has the name of that tape, and `wrong_tape_number` its number if it is in the library.
 - For any other tape that is not blank, the job waits with `decision`, and `problem` is the question. The tape stays in the drive. `GET /problems/{id}` says what is on it. To erase it, resolve the problem. To use another one, eject it and insert that; the job takes it by itself.
 
-How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionally `force: true`):
+How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionally `force: true`, which is the same as `POST /collections/{id}/archive`):
 
 - It writes one volume: what the plan of the collection (`GET /collections/{id}`) has for the first volume that starts. `force` begins one however little waits. The answer is `conflict` with the reason if nothing waits, too little waits, the collection is stopped or one of snapshots, no drive can write it, or another write job of the collection is not done (`details.job`).
+- tapeshelf adds such jobs by itself, with `automatic: true`, as soon as enough waits and nothing is in the way. "When something starts by itself" in `docs/product.md` has the rules, and `GET /jobs/not-queued` what they still hold back.
 - A job for a new volume has its tape number from the beginning, in `tapes`. The number is free again if the job ends before it has begun to format.
 - Steps: `plan` looks again at what waits, `format` waits for a blank tape and formats it, `write` writes the items, `verify` mounts the tape again and compares every new file with its sha256, `finalize` writes `/_tapeshelf/` and reads it back. For an open volume there is no `format`. If nothing is left to write, only `finalize` follows, and no tape is touched.
 - A file counts as archived from `verify` on, whole items at once. `progress` counts the bytes of `write` and then of `verify`.
 - Any tape that is not certainly the right one is ejected unchanged. The job waits with `tape`, and `wrong_tape` and `wrong_tape_number` say which one it was. For a blank tape, see above. If the tape is the right one but lacks a file that the catalog has on it, or a newer version of tapeshelf has described it, the job fails and writes nothing.
 - A file that changes, cannot be read or is gone is left out after a second try, and goes on waiting; the log names the first 20. If the share of the collection is not mounted, or many files in a row fail, the job is `stopped`, and `resume` goes on.
 - A tape that is full or damaged earlier than planned is closed. The item that did not fit is taken off it and waits as a whole for the next one.
+
+What is not queued (`GET /jobs/not-queued`):
+
+```go
+type NotQueued struct {
+    Kind, Collection string // the kind of the job that is missing: "write"
+    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|first_tape|scan|blank_tape|no_drive|too_large
+    WaitingBytes, MissingBytes int64 // MissingBytes is how much more has to wait for too_little, cancelled, failed and nothing_written
+    Later ItemAmount
+    Job *int64    // the one that has ended, if that is the reason
+    CanForce bool // POST /collections/{id}/archive with force writes it now
+}
+```
+
+- It has every collection with something that no tape has, unless a write job of it is not done. "When something starts by itself" in `docs/product.md` explains the reasons. `soon` means that the job is there in a moment. Other kinds of work, such as copies and checks, will have a `kind` of their own.
+- The order is that in which jobs are added. Load it again after `scan.done`, `collection.updated`, `job.updated`, `queue.changed`, `tape.updated`, `drive.updated` and `blank_tapes.changed`.
 
 ### Problems
 

@@ -168,7 +168,11 @@ func (c *change) ended(j *gen.Job) error {
 	if !ok {
 		return nil
 	}
-	committed, err := ender.Ended(c.ctx, c.q, j.ID)
+	ended := recordOf(j)
+	if !ended.State.Finished() {
+		ended.State = Cancelled // it leaves the queue
+	}
+	committed, err := ender.Ended(c.ctx, c.q, ended)
 	if err != nil {
 		return fmt.Errorf("end job %d: %w", j.ID, err)
 	}

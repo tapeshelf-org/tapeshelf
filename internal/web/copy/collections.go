@@ -21,7 +21,6 @@ const (
 	CollectionOpen      = "Open"
 	CollectionBrowse    = "Browse"
 	CollectionOpenJob   = "Open job"
-	CollectionStartNow  = "Start now anyway"
 	CollectionItem      = "item"
 	CollectionItems     = "items"
 	CollectionFile      = "file"

@@ -27,7 +27,7 @@ func TestNumbers(t *testing.T) {
 			t.Fatal(err)
 		}
 		change(n)
-		return newNumbers(n, scan.Status{State: scan.Idle, Report: scan.Report{Problems: problems}}, nil, nil, now())
+		return newNumbers(n, scan.Status{State: scan.Idle, Report: scan.Report{Problems: problems}}, nil, nil, nil, now())
 	}
 	// What the sentences below the numbers say.
 	for _, tt := range []struct {
@@ -82,7 +82,7 @@ func TestNumbers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vm := newNumbers(n, scan.Status{}, nil, map[string]app.ItemChoice{"ps4": {Later: 1, LaterBytes: 38e9}}, now())
+	vm := newNumbers(n, scan.Status{}, nil, nil, map[string]app.ItemChoice{"ps4": {Later: 1, LaterBytes: 38e9}}, now())
 	i := slices.IndexFunc(vm.Rows, func(r ChangesRowVM) bool { return r.Name == "PS4" })
 	if r := vm.Rows[i]; r.New != "0" || r.Waits != "none" || r.Later != "1 item for later" || r.LaterSize != "38 GB" || r.LaterURL != "/collections/ps4/items" {
 		t.Errorf("%+v", r)
@@ -120,8 +120,21 @@ func TestWaitsFor(t *testing.T) {
 		for i := range tt.jobs {
 			tt.jobs[i].Collection = c.ID
 		}
-		if got := waitsFor(c, tt.jobs, now()); got != tt.want {
+		if got := waitsFor(c, tt.jobs, nil, now()); got != tt.want {
 			t.Errorf("%s with %+v: %q, want %q", tt.collection, tt.jobs, got, tt.want)
+		}
+	}
+}
+
+// Enough waits, and something else is in the way.
+func TestWaitsForSomethingElse(t *testing.T) {
+	c, _ := sample(t, "photos", func(c *collection.Collection) { c.Statistics.WaitingBytes = 200e9 })
+	for reason, want := range map[collection.WhyNot]string{
+		collection.NotYet: "enough for a new volume", collection.NotBlank: "needs a blank tape", collection.NotFailed: "job failed",
+	} {
+		waits := []collection.NotQueued{{Collection: "ps5", Reason: collection.NotDrivable}, {Collection: "photos", Reason: reason, Waiting: 200e9}}
+		if got := waitsFor(c, nil, waits, now()); got != want {
+			t.Errorf("%s: %q, want %q", reason, got, want)
 		}
 	}
 }

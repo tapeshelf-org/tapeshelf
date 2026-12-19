@@ -545,6 +545,15 @@ DELETE FROM first_order;
 -- name: AddToFirstOrder :exec
 INSERT INTO first_order (collection_id, turn) VALUES (?, ?);
 
+-- name: ListWriteHolds :many
+SELECT * FROM write_holds;
+
+-- name: SetWriteHold :exec
+INSERT OR REPLACE INTO write_holds (collection_id, job, reason, waiting_bytes) VALUES (?, ?, ?, ?);
+
+-- name: DeleteWriteHold :exec
+DELETE FROM write_holds WHERE collection_id = ?;
+
 -- name: ListAcceptedSuggestions :many
 SELECT * FROM accepted_suggestions ORDER BY collection_id;
 

@@ -31,6 +31,7 @@ type App interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	ItemChoices(ctx context.Context) (map[string]app.ItemChoice, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
+	NotQueued(ctx context.Context) ([]collection.NotQueued, error)
 	Scan(ctx context.Context) (scan.Status, error)
 	Changes(ctx context.Context) (*collection.NASChanges, error)
 	Suggestions(ctx context.Context) (*collection.Suggestions, error)
@@ -40,6 +41,7 @@ type App interface {
 	AddFolder(ctx context.Context, id string, folder collection.NewFolder) (*collection.Folder, error)
 	SetExclusions(ctx context.Context, paths []string) ([]string, error)
 	PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error)
+	ArchiveCollection(ctx context.Context, id string, force bool) (*job.Job, error)
 	CreateCollection(ctx context.Context, set collection.Changes, folders []collection.NewFolder) (*collection.Collection, error)
 }
 
@@ -62,7 +64,8 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	// The progress of a job comes every second, and this list is long. So it says that a
 	// job writes, and Jobs says how far it is.
-	live.Add(listID, access.Read, h.list, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.ScanDone{})
+	live.Add(listID, access.Read, h.list, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.ScanDone{},
+		events.DriveUpdated{}, events.BlankTapesChanged{})
 	live.Add(undecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
 	live.Add(newID, access.Read, h.newForm)
 	return h
@@ -104,6 +107,10 @@ func (h *Handler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
+	waits, err := h.app.NotQueued(ctx)
+	if err != nil {
+		return nil, err
+	}
 	last, err := h.app.Scan(ctx)
 	if err != nil {
 		return nil, err
@@ -112,7 +119,7 @@ func (h *Handler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newList(all, choices, jobs.Items, last.Problems, h.now())
+	vm := newList(all, choices, jobs.Items, waits, last.Problems, h.now())
 	vm.Unscanned = NewUnscanned(all, last, listID)
 	return List(vm), nil
 }
@@ -200,6 +207,12 @@ func (h *Handler) lookUp(ctx context.Context, path string) folder {
 }
 
 // The actions. Each has a twin in the API that calls the same method of app.
+
+// Archive is "Start now anyway" and "Add to queue", also on the pages Overview and Jobs.
+func (h *Handler) Archive(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.ArchiveCollection(r.Context(), r.PathValue("id"), r.FormValue("force") == "true")
+	h.live.Answer(w, r, listID, err)
+}
 
 // AddFolder adds a folder that belongs to nobody to a collection.
 func (h *Handler) AddFolder(w http.ResponseWriter, r *http.Request) {

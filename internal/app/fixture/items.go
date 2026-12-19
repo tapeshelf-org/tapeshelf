@@ -129,12 +129,7 @@ func (a *App) items(id string) []entry {
 		}
 	}
 
-	var writer *collection.Writer
-	for _, j := range h.jobs {
-		if j.Collection == id && j.Kind == collection.WriteJob && writer == nil {
-			writer = &collection.Writer{Job: j.ID, Tape: j.Tapes[0], Begun: j.ItemsFixed}
-		}
-	}
+	writer := h.writer(id)
 	for i := range all {
 		e := &all[i]
 		switch n := int64(i); {

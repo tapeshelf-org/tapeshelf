@@ -513,7 +513,10 @@ func TestQueuedItems(t *testing.T) {
 				alone, err := l.File(ctx, f.File.ID)
 				l.must(err)
 				one += fmt.Sprintf(", %s %s", path.Base(f.File.Path), f.File.TapeStatus)
-				if alone.TapeStatus != f.File.TapeStatus {
+				if w := f.File.Writer; w != nil {
+					one += " to " + w.Tape
+				}
+				if alone.TapeStatus != f.File.TapeStatus || (alone.Writer == nil) != (f.File.Writer == nil) {
 					one += fmt.Sprintf(" but alone %s", alone.TapeStatus)
 				}
 			}
@@ -526,17 +529,17 @@ func TestQueuedItems(t *testing.T) {
 	want("nothing is queued", "a waiting, done waiting, x waiting; b waiting, x waiting; done on_tape, x on_tape")
 	l.writes("other", true, "g/b") // the number of an item that is gone can belong to another one
 	end := l.writes("games", false, "g/a", "g/done")
-	want("in the queue", "a queued by job 2 to T009, begun false, done queued, x queued; b waiting, x waiting; done on_tape by job 2 to T009, begun false, x on_tape")
+	want("in the queue", "a queued by job 2 to T009, begun false, done queued to T009, x queued to T009; b waiting, x waiting; done on_tape by job 2 to T009, begun false, x on_tape")
 	end()
 	end = l.writes("games", true, "g/a")
-	want("at work", "a queued by job 3 to T009, begun true, done queued, x queued; b waiting, x waiting; done on_tape, x on_tape")
+	want("at work", "a queued by job 3 to T009, begun true, done queued to T009, x queued to T009; b waiting, x waiting; done on_tape, x on_tape")
 	end()
 	want("the job has ended", "a waiting, done waiting, x waiting; b waiting, x waiting; done on_tape, x on_tape")
 
 	// What has left the NAS is not going to be written, also if another file has its content.
 	l.record("games", []string{"g/b/moved<g/a/x"}, "g/a/x")
 	l.writes("games", false, "g/a")
-	want("after x was moved", "a queued by job 4 to T009, begun false, done queued, x waiting; b waiting, moved waiting, x waiting; done on_tape, x on_tape")
+	want("after x was moved", "a queued by job 4 to T009, begun false, done queued to T009, x waiting; b waiting, moved waiting, x waiting; done on_tape, x on_tape")
 }
 
 func TestItemsList(t *testing.T) {

@@ -138,6 +138,10 @@ func (c *Collections) Choose(ctx context.Context, id string, request ChoiceReque
 			if err := s.tx.Set(row); err != nil {
 				return err
 			}
+			// Somebody has looked at what goes on tape, so it can start by itself again.
+			if err := s.tx.DropHold(row.ID); err != nil {
+				return err
+			}
 		}
 		result = Choice{
 			Version: row.Version, Now: after.Waiting, Later: after.Later,

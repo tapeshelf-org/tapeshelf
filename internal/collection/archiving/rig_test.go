@@ -178,6 +178,8 @@ type rig struct {
 	beforeSave func() error
 	// mounts changes what is mounted on the NAS, if it is set.
 	mounts func([]storage.Place) []storage.Place
+	// automatic lets the next server add jobs by itself.
+	automatic bool
 	// env are settings of the next server, such as "TAPESHELF_KEEP_MIME=false".
 	env []string
 	log serverLog
@@ -312,7 +314,15 @@ func (r *rig) start(st *store.Store) {
 	scanned := make(chan struct{})
 	go func() { defer close(scanned); s.scanner.Run(ctx) }()
 	r.must(s.engine.Start(ctx))
-	s.stop = sync.OnceFunc(func() { s.engine.Stop(); cancel(); <-scanned })
+	added := make(chan struct{})
+	go func() {
+		defer close(added)
+		if r.automatic {
+			a := Automatic{Log: log, Bus: bus, Collections: s.collections, Drives: s.drives, Jobs: s.engine}
+			a.Run(ctx)
+		}
+	}()
+	s.stop = sync.OnceFunc(func() { s.engine.Stop(); cancel(); <-scanned; <-added })
 	r.wait(time.Second)
 }
 

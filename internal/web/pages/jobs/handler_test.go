@@ -108,7 +108,7 @@ func TestPage(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	for _, id := range []string{runningCardID, queueID, doneID, drivesID, problemNoteID} {
+	for _, id := range []string{runningCardID, queueID, notQueuedID, doneID, drivesID, problemNoteID} {
 		if n := strings.Count(rec.Body.String(), ` id="`+id+`"`); n != 1 {
 			t.Errorf("the page has the fragment %s %d times", id, n)
 		}

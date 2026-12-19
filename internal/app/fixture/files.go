@@ -359,6 +359,9 @@ func (a *App) folder(f found) collection.FolderEntry {
 	entry.Totals, entry.ItemCounts = f.node.totals()
 	if f.node.item {
 		entry.ListedFolder.Item = f.item
+		if entry.WaitingFiles > 0 {
+			entry.Writer = a.home.writer(f.collection)
+		}
 	}
 	folders, _ := f.node.children()
 	entry.HasFolders = len(folders) > 0
@@ -426,8 +429,8 @@ func (a *App) file(f found) collection.File {
 	switch {
 	case l.later.files > 0:
 		result.TapeStatus = catalog.Later
-	case copies == 0 && a.home.queued(f.collection):
-		result.TapeStatus = catalog.Queued
+	case copies == 0 && a.home.writer(f.collection) != nil:
+		result.TapeStatus, result.Writer = catalog.Queued, a.home.writer(f.collection)
 	case copies == 0:
 		result.TapeStatus = catalog.Waiting
 	case copies == 1 && result.NAS == catalog.Deleted:
@@ -446,11 +449,14 @@ func (f facts) tapeOf() string {
 	return f.on[0].tape
 }
 
-// queued says whether a job is going to write what waits in a collection.
-func (h *household) queued(id string) bool {
-	return slices.ContainsFunc(h.jobs, func(j job.Job) bool {
-		return j.Collection == id && j.Kind == "write" && (j.State == job.Queued || j.State == job.Running)
-	})
+// writer returns the job that is going to write what waits in a collection, or nil.
+func (h *household) writer(id string) *collection.Writer {
+	for _, j := range h.jobs {
+		if j.Collection == id && j.Kind == collection.WriteJob && (j.State == job.Queued || j.State == job.Running) {
+			return &collection.Writer{Job: j.ID, Tape: j.Tapes[0], Begun: j.ItemsFixed}
+		}
+	}
+	return nil
 }
 
 func shows(filter catalog.Filter, f facts) bool {

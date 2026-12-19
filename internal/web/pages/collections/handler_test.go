@@ -552,3 +552,32 @@ func TestClassesHaveStyles(t *testing.T) {
 		}
 	}
 }
+
+func (a *recorder) ArchiveCollection(_ context.Context, id string, force bool) (*job.Job, error) {
+	a.did = append(a.did, fmt.Sprint("archive ", id, " ", force))
+	return nil, a.err
+}
+
+func TestArchive(t *testing.T) {
+	a := newRecorder()
+	h := handler(a)
+	for _, tt := range []struct {
+		form url.Values
+		did  string
+	}{
+		{url.Values{"force": {"true"}}, "archive photos true"},
+		{url.Values{"force": {"yes"}}, "archive photos false"},
+		{nil, "archive photos false"},
+	} {
+		a.did, a.err = nil, nil
+		rec := ask(h.Archive, "POST", "/collections/{id}/archive", "/collections/photos/archive", tt.form)
+		if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `<section id="collections-list"`) || !slices.Equal(a.did, []string{tt.did}) {
+			t.Errorf("%d %q, want %q and the list", rec.Code, a.did, tt.did)
+		}
+	}
+	a.err = fault.New(fault.Conflict, "Job 62 already writes what waits of Photos.")
+	rec := ask(h.Archive, "POST", "/collections/{id}/archive", "/collections/photos/archive", nil)
+	if body := rec.Body.String(); rec.Code != http.StatusConflict || !strings.HasPrefix(body, `<hx-partial hx-target="#collections-list-error"`) || !strings.Contains(body, "Job 62 already") {
+		t.Errorf("an error is %d %s", rec.Code, body)
+	}
+}

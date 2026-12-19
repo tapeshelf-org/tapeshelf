@@ -279,6 +279,15 @@ func (l *Library) NextNumbers(ctx context.Context, n int) (ids []string, err err
 	return ids, err
 }
 
+// Preview returns the number that a job for a new tape would get now.
+func (l *Library) Preview(ctx context.Context, target Target) (id string, err error) {
+	err = l.read(ctx, func(t *Tx) error {
+		id, err = t.Preview(target)
+		return err
+	})
+	return id, err
+}
+
 // Numbers returns the number of the tape for each UUID of a volume that is known.
 // It also knows tapes that were replaced or count as lost.
 func (l *Library) Numbers(ctx context.Context, uuids []string) (map[string]string, error) {

@@ -33,6 +33,7 @@ type ChangesApp interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	ItemChoices(ctx context.Context) (map[string]app.ItemChoice, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
+	NotQueued(ctx context.Context) ([]collection.NotQueued, error)
 	Scan(ctx context.Context) (scan.Status, error)
 }
 
@@ -60,7 +61,8 @@ type ChangesHandler struct {
 // NewChanges registers the fragments of the page. now is time.Now, except in tests.
 func NewChanges(rd render.Renderer, live *sse.Live, a ChangesApp, now func() time.Time) *ChangesHandler {
 	h := &ChangesHandler{render: rd, live: live, app: a, now: now}
-	live.Add(changesNumbersID, access.Read, h.numbers, events.ScanDone{}, events.CollectionUpdated{}, events.TapeUpdated{}, events.JobUpdated{}, events.QueueChanged{})
+	live.Add(changesNumbersID, access.Read, h.numbers, events.ScanDone{}, events.CollectionUpdated{}, events.TapeUpdated{}, events.JobUpdated{}, events.QueueChanged{},
+		events.DriveUpdated{}, events.BlankTapesChanged{})
 	// A job that writes changes the list all the time, and nobody can read one that moves.
 	live.AddFor(changesFilesID, access.Read, h.files, events.ScanDone{}, events.CollectionUpdated{})
 	return h
@@ -93,6 +95,10 @@ func (h *ChangesHandler) numbers(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
+	waits, err := h.app.NotQueued(ctx)
+	if err != nil {
+		return nil, err
+	}
 	choices, err := h.app.ItemChoices(ctx)
 	if err != nil {
 		return nil, err
@@ -101,7 +107,7 @@ func (h *ChangesHandler) numbers(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Numbers(newNumbers(changes, last, jobs.Items, choices, h.now())), nil
+	return Numbers(newNumbers(changes, last, jobs.Items, waits, choices, h.now())), nil
 }
 
 func (h *ChangesHandler) files(ctx context.Context, query string) (templ.Component, error) {
@@ -115,7 +121,11 @@ func (h *ChangesHandler) files(ctx context.Context, query string) (templ.Compone
 	if err != nil {
 		return nil, err
 	}
-	d := changesData{view: v, collections: all, jobs: jobs.Items}
+	waits, err := h.app.NotQueued(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d := changesData{view: v, collections: all, jobs: jobs.Items, waits: waits}
 	filter := collection.ChangeFilter{Kind: catalog.ChangeKind(v.Change), Collection: v.Collection, Folder: v.Path}
 	if filter.Kind == "" || filter.Kind == catalog.NewOrChanged {
 		d.folders, err = h.app.ChangedFolders(ctx, filter)

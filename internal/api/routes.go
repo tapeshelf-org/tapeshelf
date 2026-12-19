@@ -38,6 +38,7 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/collections/{id}/volumes", scope: access.Read, do: a.listVolumes},
 		{on: "GET /api/v1/collections/{id}/items", scope: access.Read, do: a.listCollectionItems},
 		{on: "POST /api/v1/collections/{id}/choice", scope: access.Manage, do: a.chooseItems, dryRun: a.planChoice},
+		{on: "POST /api/v1/collections/{id}/archive", scope: access.Queue, do: a.archiveCollection, dryRun: a.planArchive},
 
 		{on: "GET /api/v1/collections/{id}/tree", scope: access.Read, do: a.collectionTree},
 		{on: "GET /api/v1/collections/{id}/files", scope: access.Read, do: a.listFiles},
@@ -73,6 +74,7 @@ func (a *API) table() []route {
 		{on: "POST /api/v1/labels/test-print", scope: access.Read, do: a.labelTestPrint},
 
 		{on: "GET /api/v1/jobs", scope: access.Read, do: a.listJobs},
+		{on: "GET /api/v1/jobs/not-queued", scope: access.Read, do: a.listNotQueued},
 		{on: "GET /api/v1/jobs/{id}", scope: access.Read, do: a.getJob},
 		{on: "GET /api/v1/jobs/{id}/log", scope: access.Read, do: a.getJobLog},
 		{on: "POST /api/v1/jobs", scope: access.Queue, do: a.createJob},

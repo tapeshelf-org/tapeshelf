@@ -20,7 +20,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
@@ -59,7 +61,7 @@ const (
 )
 
 // withWorkshop runs a test after the drive has answered. Besides the drive test
-// there are the kinds of the map.
+// and the write job there are the kinds of the map, which can have another write job.
 func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *testing.T, w *workshop)) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
@@ -80,6 +82,13 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		blank := blanktape.New(w.store, w.library, w.registry)
 		engine.Register(selftest.Name, selftest.New(w.registry, blank))
 		engine.Register(cleaning.Name, cleaning.New(w.registry))
+		folders := storage.New(storage.Config{Root: w.storage, Log: log, Bus: w.bus})
+		collections := collection.New(w.store, w.bus, folders)
+		if kinds[archiving.Name] == nil {
+			engine.Register(archiving.Name, archiving.New(archiving.Config{
+				Log: log, Collections: collections, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Folders: folders, Settings: current.Get, StorageDir: w.storage,
+			}))
+		}
 		for name, kind := range kinds {
 			engine.Register(name, kind)
 		}
@@ -87,8 +96,6 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		go func() { defer close(registryEnded); w.registry.Run(ctx) }()
 		w.must(engine.Start(ctx))
 		w.app = app.New(log, w.store, w.registry, engine, app.Versions{})
-		folders := storage.New(storage.Config{Root: w.storage, Log: log, Bus: w.bus})
-		collections := collection.New(w.store, w.bus, folders)
 		w.app.UseCollections(collections)
 		w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))
 		w.app.UseLibrary(w.library)

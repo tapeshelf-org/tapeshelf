@@ -11,7 +11,13 @@ import (
 // counts too, because a plan says what will happen, and jobs wait for their drives. One that
 // is new and has no role yet counts as in writesTo.
 func TapesFor(all []drives.Drive) Tapes {
-	return Tapes{New: writesTo(all), Append: func(tape tape.Generation) bool {
+	blank := 0
+	for _, d := range all {
+		if d.Loaded != nil && d.Loaded.Blank {
+			blank++
+		}
+	}
+	return Tapes{New: writesTo(all), Blank: blank, Append: func(tape tape.Generation) bool {
 		return slices.ContainsFunc(all, func(d drives.Drive) bool {
 			return d.Role != drives.RoleReadOnly && d.Role != drives.RoleNewVolumes && d.Generation.Writes(tape)
 		})

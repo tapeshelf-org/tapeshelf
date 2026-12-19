@@ -58,7 +58,7 @@ type ChangesRowVM struct {
 // shownNames is how many folders a tile names.
 const shownNames = 4
 
-func newNumbers(n *collection.NASChanges, last scan.Status, jobs []job.Job, choices map[string]app.ItemChoice, now time.Time) NumbersVM {
+func newNumbers(n *collection.NASChanges, last scan.Status, jobs []job.Job, waits []collection.NotQueued, choices map[string]app.ItemChoice, now time.Time) NumbersVM {
 	scanned := copy.ChangesNeverRead
 	if n.ScannedAt != nil {
 		scanned = copy.ChangesScanned(format.RelDate(*n.ScannedAt, now))
@@ -74,7 +74,7 @@ func newNumbers(n *collection.NASChanges, last scan.Status, jobs []job.Job, choi
 		} else {
 			items += c.Items
 		}
-		row := newChangesRow(n, c, jobs, choices[c.Collection.ID], now)
+		row := newChangesRow(n, c, jobs, waits, choices[c.Collection.ID], now)
 		if row.Seen != "" && len(last.Problems) > 0 {
 			row.ProblemsURL = routes.Problems()
 		}
@@ -150,7 +150,7 @@ func newUndecidedTile(u collection.Unassigned) ui.TileProps {
 	return tile
 }
 
-func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, jobs []job.Job, choice app.ItemChoice, now time.Time) ChangesRowVM {
+func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, jobs []job.Job, waits []collection.NotQueued, choice app.ItemChoice, now time.Time) ChangesRowVM {
 	col := *c.Collection
 	row := ChangesRowVM{Name: col.Name, URL: routes.ChangesWith(routes.ChangesView{Collection: col.ID}), New: format.Count(c.NewOrChanged.Files), Moved: format.Count(c.Moved.Files), Deleted: format.Count(c.Deleted.Files)}
 	switch {
@@ -178,7 +178,7 @@ func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, job
 	}
 	row.Waits, row.WaitsTone = copy.ChangesNoneWaits, ui.Ok
 	if c.NewOrChanged.Files > 0 {
-		row.Waits, row.WaitsTone = copy.ChangesWaits(format.Bytes(c.NewOrChanged.Bytes), waitsFor(col, jobs, now)), ui.Warn
+		row.Waits, row.WaitsTone = copy.ChangesWaits(format.Bytes(c.NewOrChanged.Bytes), waitsFor(col, jobs, waits, now)), ui.Warn
 	}
 	if choice.Later > 0 {
 		row.Later = laterItems(choice.Later)
@@ -189,7 +189,7 @@ func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, job
 }
 
 // waitsFor says when what waits in a collection goes on tape.
-func waitsFor(c collection.Collection, jobs []job.Job, now time.Time) string {
+func waitsFor(c collection.Collection, jobs []job.Job, waits []collection.NotQueued, now time.Time) string {
 	var writes []job.Job
 	for _, j := range jobs {
 		if j.Collection == c.ID && j.Kind == "write" {
@@ -224,6 +224,9 @@ func waitsFor(c collection.Collection, jobs []job.Job, now time.Time) string {
 		return copy.ChangesNextSnapshot
 	case c.Settings.Archive != nil && c.Statistics.WaitingBytes < c.Settings.Archive.StartVolumeAt:
 		return copy.ChangesWaitsFor(format.Bytes(c.Settings.Archive.StartVolumeAt))
+	}
+	if why := held(waits, c.ID); why.Short != "" {
+		return why.Short
 	}
 	if v := openVolume(c.Volumes); v != nil {
 		return copy.ChangesGoesTo(copy.CollectionVolumeName(strconv.Itoa(v.Number)))
@@ -309,6 +312,7 @@ type changesData struct {
 	view        routes.ChangesView
 	collections []collection.Collection
 	jobs        []job.Job
+	waits       []collection.NotQueued // what has no job
 	folders     collection.ChangedFolders
 	lists       []paging.Page[collection.ChangedFile] // see ChangesHandler.lists
 	wrong       string
@@ -328,7 +332,7 @@ func newChangedFiles(d changesData, now time.Time) ChangedFilesVM {
 	names := map[string]string{}
 	waits := map[string]string{}
 	for _, c := range d.collections {
-		names[c.ID], waits[c.ID] = c.Name, waitsFor(c, d.jobs, now)
+		names[c.ID], waits[c.ID] = c.Name, waitsFor(c, d.jobs, d.waits, now)
 		vm.Of = append(vm.Of, OptionVM{c.ID, c.Name, c.ID == v.Collection})
 	}
 	if v.Path != "" && path.Dir(v.Path) != "/" && path.Dir(v.Path) != "." {

@@ -1,0 +1,124 @@
+package collection_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// The package archiving tests the reasons with jobs that write and real scans.
+
+// notQueued is such as "films too_little 20 | photos soon". The numbers are in GB.
+func (l *library) notQueued(tapes collection.Tapes) string {
+	l.t.Helper()
+	all, err := l.NotQueued(l.t.Context(), tapes)
+	l.must(err)
+	var list []string
+	for _, n := range all {
+		text := fmt.Sprintf("%s %s", n.Collection, n.Reason)
+		if n.Missing > 0 {
+			text += fmt.Sprint(" ", n.Missing/1e9)
+		}
+		list = append(list, text)
+		if !n.CanForce() && n.Reason == collection.NotEnough {
+			l.t.Errorf("%s cannot be started by hand", n.Collection)
+		}
+	}
+	return strings.Join(list, " | ")
+}
+
+// finishScan ends the last scan.
+func (l *library) finishScan() {
+	l.t.Helper()
+	scans, err := l.catalog.LastScans(l.t.Context(), 1)
+	l.must(err)
+	l.must(l.catalog.FinishScan(l.t.Context(), scans[0].ID, catalogtest.Now, nil))
+}
+
+// ended ends a write job of a collection.
+func (l *library) ended(id string, state job.State, written bool) {
+	l.t.Helper()
+	l.must(l.store.WriteTx(l.t.Context(), func(q *gen.Queries) error {
+		return l.Ended(l.t.Context(), q, id, 7, state, written)
+	}))
+}
+
+func TestNotQueued(t *testing.T) {
+	t.Parallel()
+	l := planned(t)
+	want := func(when string, tapes collection.Tapes, want string) {
+		t.Helper()
+		if got := l.notQueued(tapes); got != want {
+			t.Errorf("%s: %s\nwant %s", when, got, want)
+		}
+	}
+	want("a fresh installation", lto5, "photos first_tape | ps5 first_tape | films first_tape")
+	l.write("films", "films/0")
+	want("during a scan", lto5, "films scan | photos scan | ps5 scan")
+	l.finishScan()
+	want("with a tape", lto5, "films soon | photos soon | ps5 soon")
+	want("without a drive", collection.Tapes{}, "films no_drive | photos no_drive | ps5 no_drive")
+	want("with a drive again", lto5, "films soon | photos soon | ps5 soon")
+	l.must(l.tapes().SetBlankTapes(t.Context(), 1))
+	want("with one blank tape, and films has a tape with room", lto5, "films soon | photos soon | ps5 blank_tape")
+	l.must(l.tapes().SetBlankTapes(t.Context(), 9))
+
+	end := l.writes("ps5", false)
+	want("with a job", lto5, "films soon | photos soon")
+	end()
+
+	// How the last job has ended, and what makes it start again.
+	for _, tt := range []struct {
+		state   job.State
+		written bool
+		want    string
+	}{
+		{job.Cancelled, true, "films cancelled 50"}, {job.Failed, true, "films failed 50"},
+		{job.Done, false, "films nothing_written 50"}, {job.Done, true, "films soon"},
+	} {
+		l.ended("films", tt.state, tt.written)
+		if got := l.notQueued(lto5); !strings.Contains(got, tt.want) {
+			t.Errorf("after a job that is %s, written %v: %s", tt.state, tt.written, got)
+		}
+	}
+	l.ended("films", job.Failed, false)
+	l.ended("nothing", job.Failed, false) // the collection was deleted
+
+	// Items of a size that no tape has.
+	l.find("photos", "photos/0/g", 1300, "photos/1/g", 1300)
+	l.finishScan()
+	want("too large", lto5, "ps5 soon | films failed 50 | photos too_large")
+}
+
+// What is kept for later is no reason to write anything, and everybody sees how much it is.
+func TestNotQueuedForLater(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games")
+	l.create("Games", collection.Archive, "games")
+	l.sizes("games", 10, 30)
+	l.finishScan()
+	l.write("games", "games/0")
+	c := l.get("games")
+	choose := func(to string) {
+		t.Helper()
+		_, err := l.Choose(t.Context(), "games", collection.ChoiceRequest{Version: c.Version, Changes: []collection.ItemChoice{{All: true, To: to}}}, lto5, false)
+		l.must(err)
+		c = l.get("games")
+	}
+	choose(collection.ItemsLater)
+	all, err := l.NotQueued(t.Context(), lto5)
+	if err != nil || len(all) != 1 || all[0].Reason != collection.NotLater || all[0].Waiting != 0 || all[0].Later != (catalog.ItemAmount{Items: 2, Bytes: 40e9}) || all[0].CanForce() {
+		t.Errorf("%+v, %v", all, err)
+	}
+	l.ended("games", job.Cancelled, false)
+	choose(collection.ItemsNow)
+	if got := l.notQueued(lto5); got != "games too_little 10" {
+		t.Error(got)
+	}
+}

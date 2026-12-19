@@ -596,6 +596,15 @@ func (q *Queries) DeleteUnusedContents(ctx context.Context, ids []int64) error {
 	return err
 }
 
+const deleteWriteHold = `-- name: DeleteWriteHold :exec
+DELETE FROM write_holds WHERE collection_id = ?
+`
+
+func (q *Queries) DeleteWriteHold(ctx context.Context, collectionID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteWriteHold, collectionID)
+	return err
+}
+
 const findContent = `-- name: FindContent :one
 SELECT id, collection_id, sha256, size, archived, type_id FROM contents WHERE sha256 = ? AND collection_id = ?
 `
@@ -3133,6 +3142,38 @@ func (q *Queries) ListWaitingItems(ctx context.Context, arg ListWaitingItemsPara
 	return items, nil
 }
 
+const listWriteHolds = `-- name: ListWriteHolds :many
+SELECT collection_id, job, reason, waiting_bytes FROM write_holds
+`
+
+func (q *Queries) ListWriteHolds(ctx context.Context) ([]WriteHold, error) {
+	rows, err := q.db.QueryContext(ctx, listWriteHolds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WriteHold
+	for rows.Next() {
+		var i WriteHold
+		if err := rows.Scan(
+			&i.CollectionID,
+			&i.Job,
+			&i.Reason,
+			&i.WaitingBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWritten = `-- name: ListWritten :many
 SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, m.offset AS member_offset, m.content_id AS member_content, m.file_id AS member_file
 FROM tape_files t
@@ -3490,6 +3531,27 @@ type SetTapeFilesReadableParams struct {
 // What was never read back stays unreadable.
 func (q *Queries) SetTapeFilesReadable(ctx context.Context, arg SetTapeFilesReadableParams) error {
 	_, err := q.db.ExecContext(ctx, setTapeFilesReadable, arg.Tape, arg.Readable)
+	return err
+}
+
+const setWriteHold = `-- name: SetWriteHold :exec
+INSERT OR REPLACE INTO write_holds (collection_id, job, reason, waiting_bytes) VALUES (?, ?, ?, ?)
+`
+
+type SetWriteHoldParams struct {
+	CollectionID int64
+	Job          int64
+	Reason       string
+	WaitingBytes int64
+}
+
+func (q *Queries) SetWriteHold(ctx context.Context, arg SetWriteHoldParams) error {
+	_, err := q.db.ExecContext(ctx, setWriteHold,
+		arg.CollectionID,
+		arg.Job,
+		arg.Reason,
+		arg.WaitingBytes,
+	)
 	return err
 }
 

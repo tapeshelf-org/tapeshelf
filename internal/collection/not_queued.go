@@ -1,0 +1,417 @@
+package collection
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// This file decides for which collections a write job is added without anybody asking for
+// it, and says about the others what they wait for. "When something starts by itself" in
+// docs/product.md has the rules. The package archiving adds the jobs, and the pages show
+// the rest, so both follow the same rules.
+
+// NotQueued is a collection with something that no tape has and no job is going to write.
+type NotQueued struct {
+	Collection string // slug
+	Name       string
+	Reason     WhyNot
+	Waiting    int64 // bytes that wait. 0 if everything is kept for later
+	// Missing is how much more has to wait before it is written by itself, or 0.
+	Missing int64
+	// Later is what of it is kept for later.
+	Later catalog.ItemAmount
+	// Job is the one that has ended, for NotCancelled, NotFailed and NotWritten. It can be
+	// gone.
+	Job int64
+
+	version int64
+	newTape bool // the job is going to need a blank one
+}
+
+// WhyNot says why tapeshelf does not add a job by itself.
+type WhyNot string
+
+const (
+	// NotYet means that nothing is in the way, so the job is there in a moment.
+	NotYet       WhyNot = "soon"
+	NotStopped   WhyNot = "stopped"    // the collection
+	NotLater     WhyNot = "later"      // the collection, or everything in it that no tape has
+	NotEnough    WhyNot = "too_little" // waits; see NotQueued.Missing
+	NotCancelled WhyNot = "cancelled"  // the last job. The user did not want it
+	NotFailed    WhyNot = "failed"     // the last job
+	NotWritten   WhyNot = "nothing_written"
+	// NotBegun means that the library has no tape yet. The first job is for the user to
+	// start, after a look at the plan.
+	NotBegun WhyNot = "first_tape"
+	// NotSettled means that a scan runs, or that the last one did not get to its end. Only
+	// then it is known which files have only moved.
+	NotSettled   WhyNot = "scan"
+	NotBlank     WhyNot = "blank_tape" // there is none that is not promised to another job
+	NotDrivable  WhyNot = "no_drive"   // writes a tape for it
+	NotTapeSized WhyNot = "too_large"  // for a tape
+)
+
+// WhyNots has all of them.
+var WhyNots = []WhyNot{
+	NotYet, NotStopped, NotLater, NotEnough, NotCancelled, NotFailed, NotWritten, NotBegun, NotSettled, NotBlank, NotDrivable, NotTapeSized,
+}
+
+// CanForce says whether a job can be started by hand all the same.
+func (n NotQueued) CanForce() bool {
+	switch n.Reason {
+	case NotYet, NotStopped, NotDrivable, NotTapeSized:
+		return false
+	}
+	return n.Waiting > 0
+}
+
+// NotQueued returns what is not going on tape by itself at this moment, and why. Those that
+// are NotYet come first, in the order in which their jobs have to be added: the first
+// archive follows its plan. Then come the others in the same order.
+//
+// Collections of snapshots are not among them. They have a schedule, and not a threshold.
+//
+// It is quick also with millions of files: most answers come from the sums of the catalog.
+// Only a collection that has enough is planned, and the answer is kept until something
+// changes on which it depends.
+func (c *Collections) NotQueued(ctx context.Context, tapes Tapes) ([]NotQueued, error) {
+	type found struct {
+		NotQueued
+		row   catalog.Collection
+		rules ItemRules
+		in    plan.Input
+		open  map[int64]int
+		key   string
+	}
+	var all []found
+	var free *int
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		s, err := c.load(ctx, q)
+		if err != nil {
+			return err
+		}
+		l, err := s.looking(tapes)
+		if err != nil {
+			return err
+		}
+		free = l.blank
+		for _, row := range l.order {
+			n, err := l.why(row)
+			if err != nil {
+				return err
+			}
+			if n == nil {
+				continue
+			}
+			f := found{NotQueued: *n, row: row}
+			if n.Reason == NotYet {
+				settings, err := decode(Kind(row.Kind), row.Settings)
+				if err != nil {
+					return err
+				}
+				f.rules = settings.Items()
+				if f.in, f.open, err = s.planInput(row, tapes); err != nil {
+					return err
+				}
+				key := f.in
+				key.CatalogFiles /= filesStep
+				f.key = fmt.Sprint(row, l.scan, key)
+			}
+			all = append(all, f)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	var first, rest []NotQueued
+	for _, f := range all {
+		if f.Reason == NotYet {
+			switch {
+			case len(f.in.Open) == 0 && f.in.Capacity == 0:
+				f.Reason = NotDrivable
+			case len(f.in.Open) == 0 && free != nil && *free < 1:
+				f.Reason = NotBlank
+			default:
+				p, err := c.due.plan(f.row.ID, f.key, func() (duePlan, error) {
+					if err := c.itemsToPlan(ctx, f.row.ID, f.rules, f.open, &f.in); err != nil {
+						return duePlan{}, err
+					}
+					return toDue(plan.Make(f.in)), nil
+				})
+				if err != nil {
+					return nil, err
+				}
+				f.Reason, f.Missing, f.newTape = p.reason, p.missing, p.newTape
+				if f.Reason == NotYet && f.newTape && free != nil && *free < 1 {
+					f.Reason = NotBlank
+				}
+			}
+		}
+		if f.Reason != NotYet {
+			rest = append(rest, f.NotQueued)
+			continue
+		}
+		if f.newTape && free != nil {
+			free = new(*free - 1) // the job is going to reserve it
+		}
+		first = append(first, f.NotQueued)
+	}
+	return append(first, rest...), nil
+}
+
+// StillDue returns what a transaction that adds the job for n asks first: whether n is still
+// NotYet. Between NotQueued and this, somebody may have cancelled a job, kept the collection
+// for later or used the last blank tape.
+func (c *Collections) StillDue(n NotQueued, tapes Tapes) func(context.Context, *gen.Queries) error {
+	return func(ctx context.Context, q *gen.Queries) error {
+		s, row, err := c.one(ctx, q, n.Collection)
+		if err != nil {
+			return err
+		}
+		l, err := s.looking(tapes)
+		if err != nil {
+			return err
+		}
+		now, err := l.why(row)
+		switch {
+		case err != nil:
+			return err
+		case now == nil || now.Reason != NotYet || row.Version != n.version || n.newTape && l.blank != nil && *l.blank < 1:
+			return fault.New(fault.Conflict, "%s has changed in the meantime.", row.Name)
+		}
+		return nil
+	}
+}
+
+// looking is what the reasons depend on besides the collections, in one transaction.
+type looking struct {
+	*state
+	order []catalog.Collection
+	holds map[int64]catalog.Hold
+	// blank is how many blank tapes are not promised to a job, or nil if nobody has counted
+	// them.
+	blank *int
+	// scan is the number of the last scan, and settled says that it has come to its end.
+	scan    int64
+	settled bool
+}
+
+func (s *state) looking(tapes Tapes) (*looking, error) {
+	l := &looking{state: s, settled: true}
+	first, err := s.firstOrder()
+	if err != nil {
+		return nil, err
+	}
+	l.order = first.order
+	for _, row := range s.rows { // the oldest first
+		if !slices.ContainsFunc(first.order, func(other catalog.Collection) bool { return other.ID == row.ID }) {
+			l.order = append(l.order, row)
+		}
+	}
+	if l.holds, err = s.tx.Holds(); err != nil {
+		return nil, err
+	}
+	blank, err := library.BlankTapes(s.ctx, s.q)
+	if err != nil {
+		return nil, err
+	}
+	if blank.Count != nil {
+		// One in a drive is there, whatever somebody has counted.
+		l.blank = new(max(*blank.Count, tapes.Blank) - blank.Promised)
+	}
+	last, err := s.tx.LastScan()
+	if err != nil || last == nil {
+		return l, err
+	}
+	l.scan, l.settled = last.ID, settled(last)
+	return l, nil
+}
+
+// settled says whether a scan has looked at everything that it could, and then found out
+// what has moved. The words are those of scan.Result.
+func settled(s *catalog.ScanRecord) bool {
+	if s.FinishedAt == nil {
+		return false
+	}
+	var report struct{ Result string }
+	if s.Result == "" || json.Unmarshal([]byte(s.Result), &report) != nil {
+		return true
+	}
+	return report.Result == "complete" || report.Result == "incomplete"
+}
+
+// why returns nil if nothing of a collection has to go on tape, or if a job is going to
+// write it. NotYet means that only the plan can still find a reason.
+func (l *looking) why(row catalog.Collection) (*NotQueued, error) {
+	s := row.Statistics
+	if Kind(row.Kind) == Snapshot || s.WaitingItems+s.LaterItems == 0 {
+		return nil, nil
+	}
+	jobs, err := job.OfCollection(l.ctx, l.q, row.Slug)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(jobs, func(j job.Unfinished) bool { return j.Kind == WriteJob }) {
+		return nil, nil
+	}
+	settings, err := decode(Kind(row.Kind), row.Settings)
+	if err != nil {
+		return nil, err
+	}
+	n := &NotQueued{
+		Collection: row.Slug, Name: row.Name, Waiting: s.WaitingBytes, version: row.Version,
+		Later: catalog.ItemAmount{Items: s.LaterItems, Bytes: s.LaterBytes},
+	}
+	start := cmp.Or(settings.Archive, defaults(Archive).Archive).StartVolumeAt
+	hold, held := l.holds[row.ID]
+	switch {
+	case State(row.State) == Stopped:
+		n.Reason = NotStopped
+	case State(row.State) == Later || s.WaitingItems == 0:
+		n.Reason = NotLater
+	case s.WaitingBytes < start:
+		n.Reason, n.Missing = NotEnough, start-s.WaitingBytes
+	// What waited then, waits again for somebody. Only as much again as begins a volume is
+	// something new.
+	case held && hold.Waiting >= start && s.WaitingBytes < hold.Waiting+max(start, 1):
+		n.Job, n.Missing = hold.Job, hold.Waiting+max(start, 1)-s.WaitingBytes
+		n.Reason = map[catalog.HoldReason]WhyNot{
+			catalog.HoldCancelled: NotCancelled, catalog.HoldFailed: NotFailed, catalog.HoldNothingWritten: NotWritten,
+		}[hold.Reason]
+	case !slices.ContainsFunc(l.volumes, written):
+		n.Reason = NotBegun
+	case !l.settled:
+		n.Reason = NotSettled
+	default:
+		n.Reason = NotYet
+	}
+	return n, nil
+}
+
+// duePlan is what a plan says about a collection that has enough by its sums.
+type duePlan struct {
+	reason  WhyNot
+	missing int64
+	newTape bool
+}
+
+func toDue(p plan.Plan) duePlan {
+	d := duePlan{reason: NotYet, missing: p.Missing}
+	i := slices.IndexFunc(p.Volumes, func(v plan.Volume) bool { return v.Starts && len(v.Items) > 0 })
+	switch {
+	case i >= 0:
+		d.newTape = p.Volumes[i].New
+	case p.Reason == plan.TooLittle:
+		// Something is too large for a tape, and the rest is not enough.
+		d.reason = NotEnough
+	case p.Reason == plan.NoDrive:
+		d.reason = NotDrivable
+	default:
+		d.reason = NotTapeSized
+	}
+	return d
+}
+
+// duePlans has the last plan for each collection, by its number in the catalog.
+type duePlans struct {
+	mu   sync.Mutex
+	made map[int64]madeDue
+}
+
+type madeDue struct {
+	key string
+	duePlan
+}
+
+// plan returns the plan of a collection, which work makes if the key is another one than
+// the last time. Several pages ask at once, so the first one makes it and the others wait.
+func (d *duePlans) plan(collection int64, key string, work func() (duePlan, error)) (duePlan, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if made, ok := d.made[collection]; ok && made.key == key {
+		return made.duePlan, nil
+	}
+	p, err := work()
+	if err != nil {
+		return duePlan{}, err
+	}
+	if d.made == nil {
+		d.made = map[int64]madeDue{}
+	}
+	d.made[collection] = madeDue{key, p}
+	return p, nil
+}
+
+// Started is for the transaction that adds a job for a collection, or that brings one up to
+// date. A collection that was kept for later has started with it, so what is new in it is
+// written by itself from then on. The error says why nothing of it can be written.
+func (c *Collections) Started(ctx context.Context, q *gen.Queries, id string) (committed func(), err error) {
+	s, row, err := c.writable(ctx, q, id)
+	if err != nil || State(row.State) == Active {
+		return nil, err
+	}
+	row.State = string(Active)
+	row.Version++
+	return func() { c.publish(id) }, s.tx.Set(row)
+}
+
+// Writable returns an error unless the collection exists and is not stopped.
+func (c *Collections) Writable(ctx context.Context, q *gen.Queries, id string) error {
+	_, _, err := c.writable(ctx, q, id)
+	return err
+}
+
+func (c *Collections) writable(ctx context.Context, q *gen.Queries, id string) (*state, catalog.Collection, error) {
+	s, row, err := c.one(ctx, q, id)
+	switch {
+	case notFound(err):
+		err = fault.New(fault.Conflict, "The collection %s was deleted in the meantime.", id)
+	case err == nil && State(row.State) == Stopped:
+		err = fault.New(fault.Conflict, "%s is stopped, so nothing more of it is written.", row.Name)
+	}
+	return s, row, err
+}
+
+func notFound(err error) bool {
+	f, ok := errors.AsType[*fault.Error](err)
+	return ok && f.Code == fault.NotFound
+}
+
+// Ended is for the transaction in which a write job ends. written says that it has put
+// something on tape. If not, nothing starts by itself until something has changed.
+func (c *Collections) Ended(ctx context.Context, q *gen.Queries, id string, ended int64, state job.State, written bool) error {
+	_, row, err := c.one(ctx, q, id)
+	if notFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	tx := catalog.In(ctx, q)
+	hold := catalog.Hold{Collection: row.ID, Job: ended, Waiting: row.Statistics.WaitingBytes}
+	switch {
+	case state == job.Cancelled:
+		hold.Reason = catalog.HoldCancelled
+	case state == job.Failed:
+		hold.Reason = catalog.HoldFailed
+	case !written:
+		hold.Reason = catalog.HoldNothingWritten
+	default:
+		return tx.DropHold(row.ID)
+	}
+	return tx.SetHold(hold)
+}

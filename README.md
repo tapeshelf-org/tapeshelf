@@ -2,7 +2,7 @@
 
 A self-hosted manager for a home LTO tape archive. One Docker container on your NAS decides what goes on which tape, writes and verifies LTFS tapes, keeps a catalog of every file ever archived, tracks where each copy physically is, and restores files.
 
-The design and the plan are finished, and the application is being built. It cannot archive anything yet, and it has never used a real tape drive.
+The design and the plan are finished, and the application is being built. It writes collections to tapes of a simulated drive. It has never used a real one, so do not trust it with data yet.
 
 **[Install tapeshelf](docs/install.md)** on a NAS, step by step.
 
@@ -22,8 +22,8 @@ As of 2026-12-19:
 | | |
 | --- | --- |
 | works | the container, the setup up to the plan, the nightly scan and what it finds, collections, the plan for the first tapes, previews of photos, looking through the files in the catalog, the nightly backup of the catalog, settings, the sign-in through a reverse proxy, tokens and the API for all this |
-| works with a simulated drive, and was never tried with a real one | finding a drive, its state and its health, and the test that writes 2 GB to a blank tape |
-| is not built yet | starting to write a collection to tapes (the part that writes and reads back exists, but nothing starts it yet), second copies, yearly checks, restoring files, snapshots, the page with photos, and reading the catalog back from tapes. Notifications: only the test message is sent. The pages Overview, Tapes, First tape and Settings › Drives are empty, except in demo mode |
+| works with a simulated drive, and was never tried with a real one | finding a drive, its state and its health, the test that writes 2 GB to a blank tape, cleaning, and writing Archive and Photos collections to tapes and reading them back: started by hand, and after the first tape by itself |
+| is not built yet | second copies, yearly checks, restoring files, snapshots, the page with photos, and reading the catalog back from tapes. Notifications: only the test message is sent. The pages Overview, Tapes, First tape and Settings › Drives are empty, except in demo mode |
 
 ## Runtime requirements
 

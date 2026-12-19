@@ -23,7 +23,7 @@ import (
 type PageVM struct {
 	Shell                            layout.ShellVM
 	RunningCard, Queue, Done, Drives templ.Component
-	Problems                         templ.Component
+	NotQueued, Problems              templ.Component
 }
 
 // RunningCardVM has a card for every job that has begun and not ended: one for each

@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	jobspage "github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
@@ -62,13 +63,13 @@ type CardVM struct {
 	Volumes      []ui.VolumeProps
 }
 
-// newList gets all jobs that have not ended, in the order of the queue, and what the last
-// scan could not judge.
-func newList(all []collection.Collection, choices map[string]app.ItemChoice, jobs []job.Job, problems []scan.Problem, now time.Time) ListVM {
+// newList gets all jobs that have not ended, in the order of the queue, what waits without
+// a job, and what the last scan could not judge.
+func newList(all []collection.Collection, choices map[string]app.ItemChoice, jobs []job.Job, waits []collection.NotQueued, problems []scan.Problem, now time.Time) ListVM {
 	var vm ListVM
 	var states []string
 	for _, c := range all {
-		card := newCard(c, all, choices[c.ID], jobs, problems, now)
+		card := newCard(c, all, choices[c.ID], jobs, waits, problems, now)
 		vm.Cards = append(vm.Cards, card)
 		if j := jobOf(c.ID, jobs); j != nil && begun(*j) {
 			states = append(states, copy.CollectionStatus(card.Name, card.State))
@@ -78,7 +79,7 @@ func newList(all []collection.Collection, choices map[string]app.ItemChoice, job
 	return vm
 }
 
-func newCard(c collection.Collection, all []collection.Collection, choice app.ItemChoice, jobs []job.Job, problems []scan.Problem, now time.Time) CardVM {
+func newCard(c collection.Collection, all []collection.Collection, choice app.ItemChoice, jobs []job.Job, waits []collection.NotQueued, problems []scan.Problem, now time.Time) CardVM {
 	card := CardVM{
 		ID: listID + "-" + c.ID, Name: c.Name, Kind: copy.CollectionKind(string(c.Kind)), KindTone: kindTone(c.Kind),
 		Amounts: amounts(c), Settings: settings(c),
@@ -99,7 +100,7 @@ func newCard(c collection.Collection, all []collection.Collection, choice app.It
 	if n := len(c.Folders); n > 2 {
 		card.Folders, card.MoreFolders = card.Folders[:1], copy.CollectionMoreFolders(format.Count(n-1))
 	}
-	card.state(c, all, jobs, now)
+	card.state(c, all, jobs, waits, now)
 	if choice.Later > 0 {
 		card.Later, card.LaterAmount = laterItems(choice.Later), format.Bytes(choice.LaterBytes)
 		if choice.Since != nil {
@@ -178,7 +179,7 @@ func jobOf(id string, jobs []job.Job) *job.Job {
 func begun(j job.Job) bool { return j.State != job.Queued && j.State != job.Scheduled }
 
 // state says what happens with a collection now, or what it waits for.
-func (card *CardVM) state(c collection.Collection, all []collection.Collection, jobs []job.Job, now time.Time) {
+func (card *CardVM) state(c collection.Collection, all []collection.Collection, jobs []job.Job, waits []collection.NotQueued, now time.Time) {
 	switch c.Kind {
 	case collection.Photos:
 		card.Links = []ui.Link{{Label: copy.CollectionBrowse, Href: routes.Photos(c.ID)}}
@@ -225,7 +226,12 @@ func (card *CardVM) state(c collection.Collection, all []collection.Collection, 
 		}
 	case waiting > 0 && c.Settings.Archive != nil:
 		card.Note = waitingFor(c)
-		card.Actions = []ui.Action{{Label: copy.CollectionStartNow, Of: c.Name, URL: routes.CollectionArchive(c.ID), Target: "#" + listID, Size: ui.Size44}}
+		card.Note = cmp.Or(held(waits, c.ID).Note, card.Note)
+		if i := slices.IndexFunc(waits, func(n collection.NotQueued) bool { return n.Collection == c.ID }); i >= 0 && waits[i].CanForce() {
+			start := jobspage.Archive(waits[i], listID)
+			start.Size = ui.Size44
+			card.Actions = []ui.Action{start}
+		}
 	}
 }
 
@@ -284,6 +290,16 @@ func queueNote(c collection.Collection, j job.Job, place int, all []collection.C
 		return copy.CollectionStartsAfter(name)
 	}
 	return ""
+}
+
+// held says why what waits in a collection is not in the queue, although there is enough of
+// it. It is empty if there is not enough, or if the job is there in a moment.
+func held(waits []collection.NotQueued, id string) jobspage.Why {
+	i := slices.IndexFunc(waits, func(n collection.NotQueued) bool { return n.Collection == id })
+	if i < 0 || waits[i].Reason == collection.NotEnough || waits[i].Reason == collection.NotYet {
+		return jobspage.Why{}
+	}
+	return jobspage.WhyNot(waits[i])
 }
 
 // waitingFor says where what waits is going to be, for a collection without a job.

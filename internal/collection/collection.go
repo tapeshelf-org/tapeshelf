@@ -96,6 +96,7 @@ type Collections struct {
 	wake      chan struct{} // for Run
 
 	first firstPlans // for FirstArchive
+	due   duePlans   // for NotQueued
 }
 
 // New returns the collections of st. folders is where theirs are. Run keeps their items

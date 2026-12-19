@@ -29,6 +29,8 @@ type Tapes struct {
 	// Usage is what the mounted volume says by itself, by its number. It takes the place of
 	// what the registry has.
 	Usage map[int]tape.Usage
+	// Blank is how many blank tapes are in the drives.
+	Blank int
 }
 
 // Planned is a collection with the plan for what waits of it.

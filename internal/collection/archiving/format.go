@@ -187,7 +187,7 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 	var begun library.Tape
 	var stopped error
 	err = w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
-		if stopped = writable(ctx, q, w.p.Collection); stopped != nil {
+		if stopped = w.Collections.Writable(ctx, q, w.p.Collection); stopped != nil {
 			return nil, stopped
 		}
 		return w.in(ctx, q, func(tx *library.Tx) (err error) {

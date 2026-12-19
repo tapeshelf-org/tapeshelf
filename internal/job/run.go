@@ -18,7 +18,7 @@ type Record struct {
 	// Wait is what the job waits for, or nil. In the first call of Step or Resume
 	// after that, it is what the job has waited for.
 	Wait *Wait
-	// State tells Cleanup how the job has ended.
+	// State tells Cleanup and Ended how the job has ended.
 	State State
 
 	kind       string

@@ -79,10 +79,11 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	changes := []events.Event{events.ScanDone{}, events.CollectionUpdated{}, events.TapeUpdated{}}
 	live.AddFor(filesFoldersID, access.Read, h.folders, changes...)
-	live.AddFor(filesListID, access.Read, h.list, changes...)
-	live.AddFor(filesOneID, access.Read, h.one, changes...)
+	// Jobs get and lose items, and begin to write them.
+	live.AddFor(filesListID, access.Read, h.list, append(slices.Clone(changes), events.QueueChanged{}, events.JobUpdated{})...)
+	live.AddFor(filesOneID, access.Read, h.one, append(slices.Clone(changes), events.QueueChanged{}, events.JobUpdated{})...)
 	live.AddFor(tapeListID, access.Read, h.tapeList, changes...)
-	live.AddFor(tapePanelID, access.Read, h.tapePanel, append(changes, events.TripUpdated{})...)
+	live.AddFor(tapePanelID, access.Read, h.tapePanel, append(slices.Clone(changes), events.TripUpdated{})...)
 	return h
 }
 

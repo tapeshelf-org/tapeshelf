@@ -19,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -46,6 +47,12 @@ type nas struct {
 // newNAS has no collection, and the folder "work".
 func newNAS(t *testing.T) *nas {
 	t.Helper()
+	return newNASWith(t, nil)
+}
+
+// newNASWith has the drives that find returns. Jobs stay in the queue.
+func newNASWith(t *testing.T, find drives.Source) *nas {
+	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +61,7 @@ func newNAS(t *testing.T) *nas {
 		t.Fatal(err)
 	}
 	log, st, bus := slog.New(slog.NewTextHandler(t.Output(), nil)), storetest.New(t), events.New()
-	registry, err := drives.Open(t.Context(), log, st, bus, nil)
+	registry, err := drives.Open(t.Context(), log, st, bus, find)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,13 +73,18 @@ func newNAS(t *testing.T) *nas {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{})
+	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
+	a := app.New(log, st, registry, jobs, app.Versions{})
 	a.UseSettings(current)
-	a.UseLibrary(library.New(st, bus, current))
+	tapes := library.New(st, bus, current)
+	a.UseLibrary(tapes)
 	files := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
 	a.UseStorage(files, current.Get)
 	collections := collection.New(st, bus, files)
 	a.UseCollections(collections)
+	jobs.Register(archiving.Name, archiving.New(archiving.Config{
+		Log: log, Collections: collections, Catalog: catalog.New(st), Library: tapes, Drives: registry, Folders: files, Settings: current.Get, StorageDir: root,
+	}))
 	scanner := scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: files, Root: root,
 		Nightly: func(context.Context) (*schedule.Daily, error) { return nil, nil },
@@ -83,6 +95,11 @@ func newNAS(t *testing.T) *nas {
 	ended := make(chan struct{})
 	go func() { defer close(ended); scanner.Run(ctx) }()
 	t.Cleanup(func() { stop(); <-ended })
+	if find != nil {
+		gone := make(chan struct{})
+		go func() { defer close(gone); registry.Run(ctx) }()
+		t.Cleanup(func() { stop(); <-gone })
+	}
 	return &nas{t, a, log, bus, root}
 }
 

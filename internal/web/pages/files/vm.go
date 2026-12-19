@@ -388,7 +388,10 @@ func newRow(e collection.Entry, v routes.FilesView, id string) RowVM {
 			row.Tapes = append(row.Tapes, t.Tape.ID)
 		}
 	}
-	if len(row.Tapes) == 0 {
+	switch {
+	case f.Writer != nil && f.WaitingFiles > 0:
+		row.OnTape = writtenBy(*f.Writer)
+	case len(row.Tapes) == 0:
 		row.OnTape = copy.FilesNone
 	}
 	row.Status, row.Tone = folderStatus(f)
@@ -396,6 +399,17 @@ func newRow(e collection.Entry, v routes.FilesView, id string) RowVM {
 		row.OnTape = copy.FilesOnlyCopy
 	}
 	return row
+}
+
+// writtenBy says which tape gets something.
+func writtenBy(w collection.Writer) string {
+	switch {
+	case w.Tape == "":
+		return copy.FilesQueued
+	case w.Begun:
+		return copy.FilesWriting(w.Tape)
+	}
+	return copy.FilesQueuedFor(w.Tape)
 }
 
 // onOneCopy adds up what the tapes have that count, each volume once.
@@ -475,8 +489,8 @@ func fileTapes(f collection.File) (tapes []string, text string) {
 		return tapes, text
 	}
 	text = copy.FilesNone
-	if f.TapeStatus == catalog.Queued {
-		text = copy.FilesQueued
+	if f.Writer != nil {
+		text = writtenBy(*f.Writer)
 	}
 	if len(lost) > 0 {
 		text = join(text, strings.Join(lost, ", ")+" "+copy.FilesUnreadable)
@@ -606,6 +620,9 @@ func newOne(d oneData, now time.Time) OneVM {
 	}
 	if len(vm.Where) == 0 {
 		vm.Nowhere = copy.FilesNowhere
+		if f.Writer != nil {
+			vm.Nowhere = copy.FilesNowhereYet + writtenBy(*f.Writer) + "."
+		}
 	}
 	switch {
 	case current:

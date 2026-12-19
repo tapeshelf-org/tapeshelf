@@ -15,6 +15,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -31,6 +32,7 @@ import (
 type App interface {
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Drives() []drives.Drive
+	NotQueued(ctx context.Context) ([]collection.NotQueued, error)
 
 	PauseJob(ctx context.Context, id int64) (*job.Job, error)
 	ResumeJob(ctx context.Context, id int64) (*job.Job, error)
@@ -54,6 +56,7 @@ type App interface {
 const (
 	runningCardID = "jobs-running-card"
 	queueID       = "jobs-queue"
+	notQueuedID   = "jobs-not-queued"
 	doneID        = "jobs-done"
 	drivesID      = "jobs-drives"
 	problemNoteID = "jobs-problem-note"
@@ -78,6 +81,8 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	// The progress of a job comes every second, so this card loads nothing else.
 	live.Add(runningCardID, access.Read, h.runningCard, events.JobUpdated{}, events.JobProgress{})
 	live.Add(queueID, access.Read, h.queue, events.QueueChanged{}, events.JobUpdated{})
+	live.Add(notQueuedID, access.Read, h.notQueued, events.JobUpdated{}, events.QueueChanged{}, events.CollectionUpdated{}, events.ScanDone{},
+		events.TapeUpdated{}, events.DriveUpdated{}, events.BlankTapesChanged{})
 	live.Add(doneID, access.Read, h.done, events.JobUpdated{})
 	live.Add(drivesID, access.Read, h.drives, events.DriveUpdated{}, events.JobUpdated{})
 	live.Add(problemNoteID, access.Read, h.problemNote, events.JobUpdated{}, events.DriveUpdated{}, events.ScanDone{}, events.ProblemOpened{}, events.ProblemResolved{})
@@ -98,6 +103,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	h.render.OK(w, r, Page(PageVM{
 		RunningCard: live.Fragment(runningCardID),
 		Queue:       live.Fragment(queueID),
+		NotQueued:   live.Fragment(notQueuedID),
 		Done:        live.Fragment(doneID),
 		Drives:      live.Fragment(drivesID),
 		Problems:    live.Fragment(problemNoteID),

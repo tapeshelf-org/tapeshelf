@@ -38,6 +38,7 @@ func collectionScreens(s *site) {
 
 		s.mux.HandleFunc("GET /collections/new", access.Read, h.NewPage)
 		s.mux.HandleFunc("POST /collections", access.Manage, h.Create)
+		s.mux.HandleFunc("POST /collections/{id}/archive", access.Queue, h.Archive)
 		addFolder, preview = h.AddFolder, h.Preview
 	}
 	s.mux.HandleFunc("POST /collections/{id}/folders", access.Manage, addFolder)
@@ -49,8 +50,6 @@ func collectionScreens(s *site) {
 		s.mux.HandleFunc("POST /collections/{id}/items", access.Read, h.Choose)
 		s.mux.HandleFunc("POST /collections/{id}/choice", access.Manage, h.Save)
 	}
-
-	s.mux.Later("POST /collections/{id}/archive", access.Queue)
 
 	if a, ok := appFor[collections.ChangesApp](s); ok {
 		s.mux.HandleFunc("GET /changes", access.Read, collections.NewChanges(s.render, s.live, a, s.now).Page)

@@ -150,6 +150,8 @@ func Run(ctx context.Context, o Options) error {
 		Nightly: scanTime(current), Busy: a.JobWithFiles, Keep: keep,
 	})
 	a.UseScanner(scanner)
+	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs}
+	defer runUntilReturn(ctx, automatic.Run)()
 	checked := make(chan struct{})
 	defer runUntilReturn(ctx, func(ctx context.Context) {
 		<-checked // a scan would make the mounts look slower than they are

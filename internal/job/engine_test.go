@@ -1457,11 +1457,39 @@ func TestAKindRefusesAJob(t *testing.T) {
 	})
 }
 
+// A dry run has the description and the refusal of the real job, and leaves no trace. And
+// whoever adds a job can look once more in the transaction that adds it.
+func TestDryRunAndStill(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, _ *fake.Drive) {
+		k := &keeper{}
+		r := start(t, storetest.New(t), one(k))
+		d, err := r.DryRun(t.Context(), job.Spec{Kind: "test"})
+		if err != nil || d.Title != "Keep" {
+			t.Errorf("the dry run is %+v, %v", d, err)
+		}
+		if _, err := r.DryRun(t.Context(), job.Spec{Kind: "other"}); err == nil || explain(err).Code != fault.BadRequest {
+			t.Errorf("a dry run of an unknown kind: %v", err)
+		}
+		changed := fault.New(fault.Conflict, "It has changed.")
+		still := func(context.Context, *gen.Queries) error { return changed }
+		if _, err := r.Queue(t.Context(), job.Spec{Kind: "test", Still: still}); !errors.Is(err, changed) {
+			t.Errorf("Queue = %v", err)
+		}
+		if page, err := r.List(t.Context(), nil, paging.Request{Limit: 10}); err != nil || len(page.Items) != 0 || k.committed.Load() != 0 {
+			t.Errorf("there are %+v, %v, and the kind keeps something for %d", page.Items, err, k.committed.Load())
+		}
+		if id := r.queue("test"); id != 1 {
+			t.Errorf("the first job is %d", id)
+		}
+	})
+}
+
 // keeper is a kind that keeps a setting with the name of each job until the job ends.
 type keeper struct {
 	jobtest.Kind
 	refuse    error // Added returns it after it has stored something
 	committed atomic.Int64
+	ended     []string // the calls of Ended. The transactions come one after the other.
 }
 
 func (k *keeper) Describe(context.Context, json.RawMessage) (job.Description, error) {
@@ -1474,8 +1502,9 @@ func (k *keeper) Describe(context.Context, json.RawMessage) (job.Description, er
 	}, nil
 }
 
-func (k *keeper) Ended(ctx context.Context, q *gen.Queries, id int64) (func(), error) {
-	return func() { k.committed.Add(-1) }, q.DeleteSetting(ctx, fmt.Sprint("job ", id))
+func (k *keeper) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (func(), error) {
+	k.ended = append(k.ended, fmt.Sprintf("%d %s", ended.ID, ended.State))
+	return func() { k.committed.Add(-1) }, q.DeleteSetting(ctx, fmt.Sprint("job ", ended.ID))
 }
 
 // What a kind stores together with a job is there as long as the job is, however it ends.
@@ -1526,6 +1555,9 @@ func TestAKindKeepsSomethingForAJob(t *testing.T) {
 		r.must(r.Cancel, 3)
 		r.wantState(3, job.Cancelled)
 		want("cancelled")
+		if want := []string{"5 cancelled", "4 cancelled", "1 done", "2 failed", "3 cancelled"}; !slices.Equal(k.ended, want) {
+			t.Errorf("Ended was called with %q, want %q", k.ended, want)
+		}
 	})
 }
 

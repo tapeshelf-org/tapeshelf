@@ -1,0 +1,57 @@
+package copy
+
+// What is not queued yet: on the page Jobs, and where a collection says what it waits for.
+const (
+	NotQueued     = "Not queued yet"
+	NotQueuedNote = "a job is added by itself as soon as nothing is in the way"
+
+	NotQueuedStart = "Start now anyway"
+	NotQueuedAdd   = "Add to queue"
+)
+
+// Why not, in a few words, and in a sentence that says what changes it.
+const (
+	NotQueuedSoon       = "in a moment"
+	NotQueuedSoonNote   = "enough is waiting, so its job is about to be added"
+	NotQueuedStopped    = "stopped"
+	NotQueuedStopNote   = "nothing more of it is written until it is active again"
+	NotQueuedLater      = "later"
+	NotQueuedLaterNote  = "no tape is planned until you start it"
+	NotQueuedUnticked   = "nothing new is ticked, so nothing is written"
+	NotQueuedBegun      = "ready to start"
+	NotQueuedBegunNote  = "you start the first job yourself; later ones are added by themselves"
+	NotQueuedScan       = "waits for a scan"
+	NotQueuedScanNote   = "only a scan that gets to its end tells new files from files that were moved"
+	NotQueuedBlank      = "needs a blank tape"
+	NotQueuedBlankNote  = "waits until you have a blank tape that isn't planned"
+	NotQueuedDrive      = "needs a drive"
+	NotQueuedDriveNote  = "no drive here can write a new tape for it"
+	NotQueuedLarge      = "too large"
+	NotQueuedLargeNote  = "its items don't fit on a tape; a larger item depth makes smaller ones"
+	NotQueuedCancelled  = "job cancelled"
+	NotQueuedFailed     = "job failed"
+	NotQueuedNotWritten = "nothing written"
+)
+
+// NotQueuedMissing says how much more has to wait.
+func NotQueuedMissing(size string) string { return size + " to go" }
+
+func NotQueuedStartsAt(size string) string { return "waits for " + size }
+
+// NotQueuedWaits is the name of a collection with what waits in it, or what is for later.
+func NotQueuedWaits(collection, size string) string { return collection + " · " + size }
+
+// What has become of the last job, which does not come back by itself.
+
+func NotQueuedCancelledNote(job string) string {
+	return "job #" + job + " was cancelled, so it doesn't come back by itself"
+}
+func NotQueuedFailedNote(job string) string {
+	return "job #" + job + " failed, so it isn't tried again by itself"
+}
+func NotQueuedNotWrittenNote(job string) string {
+	return "job #" + job + " could write nothing of what waits, so it isn't tried again by itself"
+}
+
+// NotQueuedUnless is added to these three.
+func NotQueuedUnless(size string) string { return "until " + size + " more are waiting" }

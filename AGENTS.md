@@ -187,7 +187,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
-| `internal/collection/archiving` | the job kind `write`, which puts what waits on a tape. Its package comment has what is true on the tape and in the catalog at every moment |
+| `internal/collection/archiving` | the job kind `write`, which puts what waits on a tape, and `Automatic`, which adds such jobs. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
 | `internal/preview` | previews and details of the photos and videos in Photos collections, through `exiftool`, `vipsthumbnail` and `ffmpeg`; `previewtest/` makes small photos for tests, and programs that misbehave. See "Previews" |
@@ -411,7 +411,7 @@ A kind is a type with the five methods of `job.Kind`, in the package of its doma
 | one of these two with `.Opening(problem.New{…})` | the same, with a question that the user answers with `POST /problems/{id}/resolve`. The engine stores it in the same transaction, and closes it when the job does anything else. `Engine.Answer` gives the answer to the job, in `run.Wait.Answer`, for one call of `Step` |
 | an error | the job has failed for good. The user sees the message of a `*fault.Error`, and only the log sees any other error |
 
-A job that must not be added next to another one, such as a second test of a drive, sets `Description.Refuse`. The engine calls it with all unfinished jobs in the transaction that adds the new one. A check anywhere else lets two requests at the same time pass.
+A job that must not be added next to another one, such as a second test of a drive, sets `Description.Refuse`. The engine calls it with all unfinished jobs in the transaction that adds the new one. A check anywhere else lets two requests at the same time pass. Code that adds a job because of something it has seen before, sets `Spec.Still`, which looks again in that transaction. `Engine.DryRun` gives the description and the refusal of a job without adding it.
 
 What a kind has to store together with a new job, such as the number of its tape, is the work of `Description.Added`, in the same transaction. A kind that has to clean up in the catalog implements `job.Ender`: `Ended` runs in the transaction that ends the job, in whatever way, or takes it out of the queue. Neither can use a drive.
 
@@ -601,7 +601,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -621,6 +621,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `tape_files` | what lies in one place on a tape: a pack, a content, or a part of one |
 | `dir_tapes` | how much of a directory is on a tape |
 | `gone_totals` | what one scan found moved or deleted in a collection, as long as it is gone |
+| `write_holds` | a collection whose last write job has ended without its work, so that no other one is added by itself |
 | `total_changes` | always empty outside a write transaction, see below |
 | `search`, `search_progress` | the pieces of the paths of 64 files, and how far that index goes. See "Lists and search" |
 
@@ -776,9 +777,19 @@ err = folder.Check(ctx)
 - **`plan.Closes`** decides after a write whether to call `library.Fill`.
 - **A file that is larger than a tape** comes as `Volume.Part`. After its part is recorded with `WrittenContent` and `PartOffset`, and was read back, the next plan goes on behind it. If the tape with the first part is lost, the file begins again.
 - **A tape that is mounted** knows best how much room it has: pass that in `Tapes.Usage`, as the write job does before it makes its list.
-- **Never plan for a list or an event.** A plan reads a row for each item that waits. `App.Collection` and `App.Collections` do without, `App.PlannedCollection` makes one.
+- **Never plan for a list or an event.** A plan reads a row for each item that waits. `App.Collection` and `App.Collections` do without, `App.PlannedCollection` makes one. `Collections.NotQueued` and `FirstArchive` are asked after events, so they keep their answers.
 - **What takes space besides the files** is in `capacity.go`, one constant for each assumption, with its reason. Whoever writes something new to a tape, or changes how often a job syncs, changes it there. The job asks `plan.SyncEvery` for that, and keeps `Volume.Keeps` free.
 - Measured with `make test-scale`: 2 ms for a collection with 415,000 files in 2,046 items, and 0.7 s for a million items. `Make` itself takes 0.05 s of it.
+
+### When a job is added by itself
+
+`docs/product.md`, "When something starts by itself", has the rules. `Collections.NotQueued` is their only implementation: it returns what waits without a job, each with its reason, and the page Jobs and the API show that list. `archiving.Automatic` adds a job for those that are `NotYet`, so a page never gives another reason than the one that counts.
+
+- **The decision is made twice.** `NotQueued` plans outside a transaction. `job.Spec.Still` then asks `Collections.StillDue` in the transaction that adds the job, and `Description.Refuse` looks for a second job there. Whoever adds jobs for another reason, such as copies or checks, does the same.
+- **`Automatic` listens to the bus** and looks at everything again after an event. It keeps nothing, so it does not matter which event it misses: after a start it looks anyway. A new thing on which a reason depends needs its event there.
+- **What a job leaves behind** when it was cancelled, has failed or has written nothing is a row in `write_holds`, stored in the transaction that ends it. A trigger deletes it when the state or the settings of the collection change, and `Collections.Choose` does the same.
+- **The first tape is the user's.** `NotBegun` is a rule until the end of the setup is stored somewhere (tapeshelf-89u.12).
+- **It is quick.** The sums of the catalog answer for every collection that has too little. Only the others are planned, and `duePlans` keeps the answer until something changes on which the plan depends. `make test-scale`: 0.9 s for a million items, and under a millisecond afterwards.
 
 ### The first archive
 

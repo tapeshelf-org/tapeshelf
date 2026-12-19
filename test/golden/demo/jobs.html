@@ -12,7 +12,7 @@
     <script src="/demo/everyday/static/VERSION/app.js" defer></script>
     <script src="/demo/everyday/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/demo/everyday/events?show=jobs-running-card,jobs-queue,jobs-done,jobs-drives,jobs-problem-note,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/demo/everyday/events?show=jobs-running-card,jobs-queue,jobs-not-queued,jobs-done,jobs-drives,jobs-problem-note,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -181,6 +181,39 @@
             </div>
           </section>
           <div id="jobs-queue-error" class="error action-error" role="alert"></div>
+          <section id="jobs-not-queued" class="" aria-label="Not queued yet">
+            <div class="box box--flush">
+              <div class="box-part">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Not queued yet</h2>
+                    <span class="caption">a job is added by itself as soon as nothing is in the way</span>
+                  </div>
+                </div>
+              </div>
+              <ul class="rows">
+                <li id="jobs-not-queued-ps4">
+                  <div class="grow">
+                    <b>PS4</b>
+                    <div class="caption">
+                      nothing new is ticked, so nothing is written ·&#32;
+                      <a href="/demo/everyday/collections/ps4/items">1 item for later · 38 GB</a>
+                    </div>
+                  </div>
+                  <span class="pill">later</span>
+                </li>
+                <li id="jobs-not-queued-photos">
+                  <div class="grow">
+                    <b>Photos · 74 GB</b>
+                    <div class="caption">waits for 200 GB&#32;</div>
+                  </div>
+                  <span class="pill">126 GB to go</span>
+                  <button type="button" id="jobs-not-queued:post:/collections/photos/archive:true" class="btn" hx-action="/demo/everyday/collections/photos/archive" hx-method="post" hx-target="#jobs-not-queued" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Start now anyway, Photos">Start now anyway</button>
+                </li>
+              </ul>
+            </div>
+          </section>
+          <div id="jobs-not-queued-error" class="error action-error" role="alert"></div>
           <section id="jobs-done" aria-label="Done">
             <div class="box box--flush">
               <div class="box-part">

@@ -32,6 +32,8 @@ type Collection struct {
 	TooLarge   *[]TooLargeItem   `json:"too_large"` // null where nobody makes a plan
 }
 
+func toTooLarge(i collection.TooLargeItem) TooLargeItem { return TooLargeItem{i.Path, i.Size, i.Room} }
+
 // TooLargeItem is an item that does not fit on an empty tape, in JSON.
 type TooLargeItem struct {
 	Path      string `json:"path"`
@@ -189,9 +191,7 @@ func (a *API) getCollection(r *http.Request) (*response, error) {
 	}
 	result := toCollection(c.Collection)
 	result.Volumes = each(c.Volumes, toPlannedVolume)
-	result.TooLarge = new(each(c.TooLarge, func(i collection.TooLargeItem) TooLargeItem {
-		return TooLargeItem{i.Path, i.Size, i.Room}
-	}))
+	result.TooLarge = new(each(c.TooLarge, toTooLarge))
 	return ok(result)
 }
 

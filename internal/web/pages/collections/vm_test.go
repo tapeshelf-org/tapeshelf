@@ -70,8 +70,12 @@ func TestStates(t *testing.T) {
 		{"next", "family-archive", nil, nil, "474 GB waiting|warn|starts when PS5 is done|Queued · next|"},
 		{"next, and nothing runs", "family-archive", nil, func(jobs []job.Job) []job.Job { return jobs[1:] }, "474 GB waiting|warn||Queued · next|"},
 		{"too little", "photos", nil, nil, "74 GB waiting|muted|a new volume starts at 200 GB||Browse, Start now anyway"},
-		{"enough, and no job", "photos", func(c *collection.Collection) { c.Statistics.WaitingBytes = 201e9 }, nil, "201 GB waiting|muted|enough for a new volume||Browse, Start now anyway"},
+		{"enough", "photos", func(c *collection.Collection) { c.Statistics.WaitingBytes = 201e9 }, nil, "201 GB waiting|muted|enough for a new volume||Browse"},
+		{"enough, and no tape", "photos", func(c *collection.Collection) { c.Statistics.WaitingBytes = 201e9 }, nil,
+			"201 GB waiting|muted|waits until you have a blank tape that isn't planned||Browse, Add to queue"},
 		{"an open volume", "ps5", nil, none, "96 GB waiting|muted|goes to Vol. 3||Start now anyway"},
+		{"its job was cancelled", "ps5", nil, none, "96 GB waiting|muted|job #57 was cancelled, so it doesn't come back by itself until 50 GB more are waiting||Add to queue"},
+		{"no drive", "ps5", nil, none, "96 GB waiting|muted|no drive here can write a new tape for it||"},
 		{"scheduled", "projects-docs", nil, nil, "31 GB changed|muted|next snapshot Dec 30||Open"},
 		{"snapshot without a date", "projects-docs", nil, none, "31 GB changed|muted|||Open"},
 		{"not seen by a scan", "retro-games", func(c *collection.Collection) { c.Statistics, c.Folders[0].Size = catalog.Statistics{}, nil }, none,
@@ -80,6 +84,14 @@ func TestStates(t *testing.T) {
 		{"without a folder", "retro-games", func(c *collection.Collection) { c.Statistics, c.Folders = catalog.Statistics{}, nil }, none, "Nothing new|ok|||"},
 		{"stopped", "photos", func(c *collection.Collection) { c.State = collection.Stopped }, nil, "Stopped|muted|nothing more is written, and its tapes stay||Browse"},
 		{"later", "ps4", func(c *collection.Collection) { c.State = collection.Later }, nil, "Later|muted|starts when the other collections are done||"},
+	}
+	why := map[string]collection.NotQueued{
+		"too little":            {Reason: collection.NotEnough, Missing: 126e9},
+		"enough":                {Reason: collection.NotYet},
+		"enough, and no tape":   {Reason: collection.NotBlank},
+		"an open volume":        {Reason: collection.NotEnough, Missing: 1e9},
+		"its job was cancelled": {Reason: collection.NotCancelled, Job: 57, Missing: 50e9},
+		"no drive":              {Reason: collection.NotDrivable},
 	}
 	all, err := fixture.Open(fixture.Everyday).Collections(t.Context())
 	if err != nil {
@@ -90,7 +102,12 @@ func TestStates(t *testing.T) {
 		if tt.jobs != nil {
 			jobs = tt.jobs(jobs)
 		}
-		card := newCard(c, all, app.ItemChoice{}, jobs, nil, golden.Now)
+		var waits []collection.NotQueued
+		if n, ok := why[tt.name]; ok {
+			n.Collection, n.Name, n.Waiting = c.ID, c.Name, c.Statistics.WaitingBytes
+			waits = append(waits, n)
+		}
+		card := newCard(c, all, app.ItemChoice{}, jobs, waits, nil, golden.Now)
 		var buttons []string
 		for _, l := range card.Links {
 			buttons = append(buttons, l.Label)
@@ -122,7 +139,7 @@ func TestSettingsLine(t *testing.T) {
 	}
 	for _, tt := range tests {
 		c, _ := sample(t, tt.collection, tt.change)
-		card := newCard(c, nil, app.ItemChoice{}, nil, nil, golden.Now)
+		card := newCard(c, nil, app.ItemChoice{}, nil, nil, nil, golden.Now)
 		if card.Amounts != tt.amounts || card.Settings != tt.settings {
 			t.Errorf("%s: %q, %q\nwant %q, %q", tt.collection, card.Amounts, card.Settings, tt.amounts, tt.settings)
 		}
@@ -151,7 +168,7 @@ func TestCardWithLaterItems(t *testing.T) {
 			c.Settings.Archive.NewItems, c.Statistics.WaitingBytes = tt.newItems, tt.waiting
 			c.Settings.Archive.StartVolumeAt = 50e9
 		})
-		card := newCard(c, nil, tt.choice, nil, nil, golden.Now)
+		card := newCard(c, nil, tt.choice, nil, nil, nil, golden.Now)
 		next := card.Volumes[len(card.Volumes)-1].Note
 		if got := strings.Join([]string{card.Later, card.LaterAmount, card.Settings, next}, "|"); got != tt.want {
 			t.Errorf("%s:\n got %s\nwant %s", tt.name, got, tt.want)
@@ -164,7 +181,7 @@ func TestCardWithLaterItems(t *testing.T) {
 
 func TestProblemsOfFolders(t *testing.T) {
 	c, _ := sample(t, "family-archive", nil)
-	card := newCard(c, nil, app.ItemChoice{}, nil, []scan.Problem{
+	card := newCard(c, nil, app.ItemChoice{}, nil, nil, []scan.Problem{
 		{Path: "/storage/home/scans", Message: "the folder"}, {Path: "/storage/movies/family/2012", Message: "inside"},
 		{Path: "/storage/home/scans2", Message: "another"}, {Path: "/storage/games", Message: "not here"},
 	}, golden.Now)
@@ -262,7 +279,7 @@ func many(c *collection.Collection) {
 
 func TestManyVolumes(t *testing.T) {
 	c, _ := sample(t, "ps4", many)
-	card := newCard(c, nil, app.ItemChoice{}, nil, nil, golden.Now)
+	card := newCard(c, nil, app.ItemChoice{}, nil, nil, nil, golden.Now)
 	var shown []string
 	for _, v := range card.Volumes {
 		shown = append(shown, strings.TrimPrefix(v.Title, "Vol. "))
@@ -278,8 +295,8 @@ func TestGoldenList(t *testing.T) {
 		many(c)
 	})
 	for name, vm := range map[string]ListVM{
-		"list-empty": newList(nil, nil, nil, nil, golden.Now),
-		"list-long": newList([]collection.Collection{longName}, nil, jobs, []scan.Problem{{
+		"list-empty": newList(nil, nil, nil, nil, nil, golden.Now),
+		"list-long": newList([]collection.Collection{longName}, nil, jobs, nil, []scan.Problem{{
 			Path: "/storage/games/ps5", Message: "/storage/games/ps5 does not answer. Check the server or the disk from which it comes.",
 		}}, golden.Now),
 	} {
