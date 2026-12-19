@@ -57,6 +57,7 @@ var accepted = exceptions{
 		"PUT /dev/ui/queue":        demoOnly,
 	},
 	onlyAPI: map[string]string{
+		"POST /api/v1/storage/mounts/check":        "the storage step of the setup is not built yet",
 		"POST /api/v1/settings/notifications/test": "the Settings › Notifications screen is not built yet",
 
 		"POST /api/v1/tokens":        "the Settings › Access screen is not built yet",

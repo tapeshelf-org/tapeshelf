@@ -158,6 +158,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
 | `internal/eventstream` | what `/events` and `/api/v1/events` share: continuing after `Last-Event-ID`, heartbeats, the check of access, slow clients, the end of the server |
 | `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind and a list of drives for tests |
+| `internal/storage` | what is mounted under the storage folder, how fast it reads, the advice about it, and the folder tree. Its package comment says how it deals with a share that does not answer and with symbolic links |
 | `internal/notify` | sends a message through ntfy, by email or to a service of shoutrrr; `explain.go` has a sentence for each kind of failure; `notifytest/` records messages in tests. See "Notifications" |
 | `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
@@ -213,7 +214,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 web, api  →  app  →  domains  →  settings  →  store
 ```
 
-- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency` and `token`.
+- A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `scan`, `plan`, `job`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `storage` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
 - `access`, `eventstream`, `fault`, `paging` and `requestid` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.

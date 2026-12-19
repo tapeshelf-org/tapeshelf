@@ -27,6 +27,7 @@ type App struct {
 	drives   *drives.Registry
 	jobs     *job.Engine
 	tokens   *token.Tokens
+	storage  *storageUse // nil without UseStorage
 	notifier *notify.Notifier
 }
 

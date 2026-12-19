@@ -99,6 +99,7 @@ internal/
     gen/                       # sqlc output, never edited
   catalog/                     # files, versions, items, search, export/rebuild
   collection/                  # Archive / Snapshot / Photos rules, item depth
+  storage/                     # what is mounted under /storage, its speed, the folder tree
   scan/                        # walking the NAS, change detection, hashing
   plan/                        # bin-packing into volumes, thresholds (pure functions)
   job/                         # queue, state machine, per-drive worker, resume

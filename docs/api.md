@@ -211,6 +211,20 @@ type Drive struct {
     PowerOnHours, Loads int
     LastCleanedAt *time.Time // null if it is not known
 }
+type Mount struct {
+    Path, Filesystem, Source, SourcePath, Subvolume string
+    Kind     string // "network" | "local" | "cloud"
+    ReadOnly bool
+    Freeze   string // "btrfs" | "zfs" | "": what can keep its files unchanged during a job
+    State    string // "available" | "unreachable"
+    Speed    MountSpeed // {state: not_measured|waiting|measuring|measured|too_little_data|failed, bytes_per_second, measured_at}
+    Advice   []string   // slower_than_drive|through_staging|cannot_freeze|writable
+}
+type TreeNode struct {
+    Name, Path string
+    SizeBytes, Files *int64 // null until a scan has seen the folder
+    Collection string; CollectionsInside []string
+}
 type Problem struct {
     ID int; Kind string // power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty
     Job *int; Tape string; Message string
@@ -256,7 +270,7 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | GET `/setup` | wizard state | → `SetupState{step, done, checklist}` | R | all Setup screens |
 | POST `/drives/{id}/test` | drive self-test | → Job | A | SetupDrive · Run test |
 | GET `/storage/mounts` | mounts, kind, speed | → `[]Mount` | R | SetupStorage |
-| POST `/storage/mounts/check` | re-probe mounts | → `[]Mount` | A | SetupStorage · Check again |
+| POST `/storage/mounts/check` | re-probe mounts | → `202` `[]Mount` | A | SetupStorage · Check again |
 | GET `/storage/tree?path=` | browse `/storage` | → `[]TreeNode` | R | SetupAddFolder |
 | GET `/scan`, POST `/scan` | scan status; start a scan | → `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
 | GET `/setup/suggestions` | suggested collections | → `[]Suggestion` | R | SetupSources |
@@ -267,6 +281,10 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | POST `/plan/reset` | back to the suggested order | → `Plan` | M | SetupPlan · Reset to our order |
 | POST `/setup/complete` | end setup | `{start_first_tape: bool}` → `{job?}` | A | SetupFirstTape · Start writing tape 1, Skip |
 | POST `/setup/checklist/hide` | hide the first-day card | none | M | FirstDay · Hide this |
+
+`POST /storage/mounts/check` answers at once with the mounts as they are, and then measures how fast each one can be read, one after the other. There is no Job, because a job belongs to a drive. Every change sends `setup.updated`; without the event stream, ask for `GET /storage/mounts` again until no `speed.state` is `waiting` or `measuring`. A second request starts nothing twice. While a job other than a drive test runs, the answer is `409 conflict` with `details.job`.
+
+In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one that does not exist or goes through a symbolic link is `not_found`, and one that cannot be read is `source_unreachable`.
 
 ### Overview and changes
 

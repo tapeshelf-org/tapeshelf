@@ -5,6 +5,9 @@ import "github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 // table has every endpoint, in the order of docs/api.md.
 func (a *API) table() []route {
 	return []route{
+		{on: "GET /api/v1/storage/mounts", scope: access.Read, do: a.listMounts},
+		{on: "POST /api/v1/storage/mounts/check", scope: access.Admin, do: a.checkMounts},
+		{on: "GET /api/v1/storage/tree", scope: access.Read, do: a.storageTree},
 		{on: "POST /api/v1/drives/{id}/test", scope: access.Admin, do: a.testDrive},
 
 		{on: "GET /api/v1/jobs", scope: access.Read, do: a.listJobs},

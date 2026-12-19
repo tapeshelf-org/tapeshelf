@@ -376,6 +376,66 @@ paths:
                   ok: { const: true }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/storage/mounts:
+    get:
+      operationId: listMounts
+      security: [{ token: [read] }]
+      summary: Everything that is mounted under the storage folder, with its last measured speed.
+      description: |
+        Every mount is asked whether it is there. One that does not answer takes two
+        seconds the first time.
+      responses:
+        "200":
+          description: The mounts, in the order of their paths.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Mount" } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/storage/mounts/check:
+    post:
+      operationId: checkMounts
+      security: [{ token: [admin] }]
+      summary: Looks at the mounts again and measures how fast they can be read.
+      description: |
+        The answer comes before the tests, which read each mount for up to 20
+        seconds, one after the other. Ask for the mounts again until no `speed.state`
+        is `waiting` or `measuring`. A request during the tests starts nothing twice.
+
+        It is refused with `conflict` while a job uses the files. `details.job` is its
+        number.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The mounts as they are now. The tests have begun.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Mount" } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/storage/tree:
+    get:
+      operationId: storageTree
+      security: [{ token: [read] }]
+      summary: The folders directly in a folder under the storage folder.
+      description: |
+        Symbolic links are neither listed nor followed. A path outside the storage
+        folder is a `bad_request`, one that does not exist or goes through a link is
+        `not_found`, and one that cannot be read is `source_unreachable`.
+      parameters:
+        - name: path
+          in: query
+          description: The absolute path of the folder. Leave it out for the storage folder itself.
+          schema: { type: string, examples: [/storage/home] }
+      responses:
+        "200":
+          description: The folders, in the order of the bytes of their names.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/TreeNode" } }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/settings/notifications/test:
     post:
       operationId: testNotification
@@ -638,6 +698,67 @@ components:
           type: [string, "null"]
           format: date-time
           description: Up to a minute old. null before the first use.
+
+    Mount:
+      type: object
+      required:
+        [path, kind, filesystem, source, source_path, subvolume, read_only, freeze, state, speed, advice]
+      properties:
+        path: { type: string, examples: [/storage/games] }
+        kind: { type: string, enum: [network, local, cloud], description: Where the files really come from. }
+        filesystem: { type: string, description: "Empty if it is unknown.", examples: [nfs4, fuse.rclone] }
+        source: { type: string, examples: ["192.168.1.20:/Games", /dev/nvme0n1p3] }
+        source_path: { type: string, description: "The folder of the source that is mounted, / for all of it." }
+        subvolume: { type: string, description: "Only for btrfs, and empty otherwise.", examples: [/projects] }
+        read_only: { type: boolean }
+        freeze:
+          type: string
+          enum: [btrfs, zfs, ""]
+          description: |
+            What can keep the files as they are while a tape is written. Empty if
+            nothing can; tapeshelf then checks whether a file has changed.
+        state:
+          type: string
+          enum: [available, unreachable]
+          description: "`unreachable` means that it does not answer, or only with an error."
+        speed: { $ref: "#/components/schemas/MountSpeed" }
+        advice:
+          type: array
+          description: |
+            What the owner should know. `slower_than_drive`: the drive slows down for it,
+            which is fine. `through_staging`: it is so slow that its files are collected in
+            the staging folder first. `cannot_freeze`: files can change while they are
+            written. `writable`: tapeshelf needs only to read it, so it could be read-only.
+          items: { type: string, enum: [slower_than_drive, through_staging, cannot_freeze, writable] }
+    MountSpeed:
+      type: object
+      required: [state, bytes_per_second, measured_at]
+      properties:
+        state:
+          type: string
+          enum: [not_measured, waiting, measuring, measured, too_little_data, failed]
+          description: |
+            `too_little_data` means that there are not enough files of 1 MB or more.
+            While a mount is `waiting` or `measuring`, the other fields are those of the
+            last test.
+        bytes_per_second: { type: [integer, "null"], description: null without a result. }
+        measured_at: { type: [string, "null"], format: date-time, description: When the last test ended. }
+
+    TreeNode:
+      type: object
+      required: [name, path, size_bytes, files, collection, collections_inside]
+      properties:
+        name: { type: string, examples: [retro] }
+        path: { type: string, examples: [/storage/games/retro] }
+        size_bytes:
+          type: [integer, "null"]
+          description: The files in it and in all folders below, as of the last scan. null if no scan has seen it.
+        files: { type: [integer, "null"], description: "How many these are, or null." }
+        collection: { type: string, description: "The collection to which the folder belongs, itself or with a folder above it. Empty for none." }
+        collections_inside:
+          type: array
+          description: Other collections that have a folder inside this one.
+          items: { type: string }
 
     Version:
       type: object

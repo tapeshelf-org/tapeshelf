@@ -24,9 +24,10 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
-// environment returns the variables for a server on addr with its data in dir.
+// environment returns the variables for a server on addr with its data in dir. There
+// is no storage folder, so that a test never reads the one of this computer.
 func environment(addr, dir string) []string {
-	return []string{"TAPESHELF_LISTEN=" + addr, "TAPESHELF_DATA_DIR=" + dir}
+	return []string{"TAPESHELF_LISTEN=" + addr, "TAPESHELF_DATA_DIR=" + dir, "TAPESHELF_STORAGE_DIR=" + filepath.Join(dir, "none")}
 }
 
 // logWatcher sends the address from the "listening" log line to addr, and keeps
@@ -197,6 +198,34 @@ func TestToolsForDevelopersNeedTheVariable(t *testing.T) {
 	if list := registry.List(); len(list) != 0 {
 		t.Errorf("production has the drives %+v, want none", list)
 	}
+}
+
+// The server measures the mounts by itself when it starts.
+func TestRunChecksTheStorageFolder(t *testing.T) {
+	dir, storage := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(storage, "small"), []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	environ := append(environment("127.0.0.1:0", dir), "TAPESHELF_STORAGE_DIR="+storage)
+	runUntilSIGTERM(t, environ, func(addr string) {
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			res, err := http.Get("http://" + addr + "/api/v1/storage/mounts")
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(res.Body)
+			res.Body.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(body), "too_little_data") {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the mount was not measured: %d %s", res.StatusCode, body)
+			}
+		}
+	})
 }
 
 func TestRunReportsAProblemWithTheSimulatedDrive(t *testing.T) {

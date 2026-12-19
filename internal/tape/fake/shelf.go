@@ -135,13 +135,13 @@ func (s *Shelf) AddTape(opts TapeOptions) (*Tape, error) {
 	if opts.Cleaning {
 		t.meta = cartridge{Serial: t.meta.Serial, CleaningsLeft: newCleaningCartridge, Cleaning: true}
 	} else {
-		size, ok := nominal[opts.Generation]
+		capacity, _ := opts.Generation.Native()
 		// A drive can be given an LTO-4 tape too; it is of no use to LTFS.
-		if !ok && (opts.Generation < 1 || opts.Generation > 4) {
+		if capacity == 0 && (opts.Generation < 1 || opts.Generation > 4) {
 			return nil, fmt.Errorf("no such tape generation: %d", opts.Generation)
 		}
 		if t.meta.Capacity == 0 {
-			t.meta.Capacity = max(int64(size.bytes/1e6), 1)
+			t.meta.Capacity = max(capacity/1e6, 1)
 		}
 		if t.meta.Capacity < 0 {
 			return nil, fmt.Errorf("tape capacity %d is negative", opts.Capacity)
@@ -209,7 +209,7 @@ func (s *Shelf) AddDrive(opts DriveOptions) (*Drive, error) {
 	if s.drives[opts.Serial] != nil {
 		return nil, fmt.Errorf("drive %s exists already", opts.Serial)
 	}
-	if _, ok := nominal[opts.Generation]; !ok {
+	if capacity, _ := opts.Generation.Native(); capacity == 0 {
 		return nil, fmt.Errorf("no such drive generation: %d", opts.Generation)
 	}
 	if opts.Speed == 0 {

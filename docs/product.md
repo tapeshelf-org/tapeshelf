@@ -193,6 +193,15 @@ device_cgroup_rules:
 
 Both buttons end setup and open Overview in its first-day state: a "Setup is done" card with a short checklist (notifications tested, print labels, buy tapes), the plan shown as dashed volumes, and the drive card writing T001 (or, if skipped, saying "Insert a blank tape to start").
 
+### Storage check
+
+- Everything mounted under `/storage` is listed with its kind (network, local or cloud), where it comes from, and whether it can be frozen during a job (btrfs, ZFS). `/storage` itself is listed only if files lie directly in it or in a folder that is not a mount.
+- The speed is measured once when the server starts, unless a job is waiting or running, and with "Check again". The results are not kept over a restart.
+- The test reads real files of 1 MB or more for at most 20 seconds or 4 GB per mount, one mount after the other. It never writes. On Linux it first drops its own files from the memory of the computer, so that it measures the disk or the network. A cache in the NAS on the other side, of ZFS or of rclone can still make the result too high.
+- The advice: a mount slower than the drive is fine; one that is too slow to keep the tape moving goes through `/staging`; one that cannot be frozen has its files checked before and after writing; a writable one could be read-only. The mount with the backup folder has to be writable.
+- A share that does not answer is shown as unreachable and holds up nothing else.
+- Symbolic links under `/storage` are neither listed nor followed. Mount the folder that a link points to instead.
+
 ### Drive test
 
 - It uses only a tape that is certainly blank. Any other one is ejected unchanged, with the reason, and the test waits for the next.

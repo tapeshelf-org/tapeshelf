@@ -30,3 +30,19 @@ func (g Generation) Writes(tape Generation) bool {
 func (g Generation) Reads(tape Generation) bool {
 	return g.Writes(tape) || tape >= firstLTFS && g < 8 && tape == g-2
 }
+
+// Native returns the capacity of a tape in bytes and the highest speed of a drive,
+// both without compression. They are 0 for a generation that is not known here.
+func (g Generation) Native() (capacity, bytesPerSecond int64) {
+	n := native[g]
+	return n.capacity, n.bytesPerSecond
+}
+
+// native is from the data sheets of full-height drives.
+var native = map[Generation]struct{ capacity, bytesPerSecond int64 }{
+	5: {1_500e9, 140e6},
+	6: {2_500e9, 160e6},
+	7: {6_000e9, 300e6},
+	8: {12_000e9, 360e6},
+	9: {18_000e9, 400e6},
+}

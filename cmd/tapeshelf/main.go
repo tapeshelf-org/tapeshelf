@@ -25,6 +25,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
@@ -126,6 +127,17 @@ func run(environ []string, logOutput io.Writer) error {
 
 		log.Info("listening", "addr", ln.Addr().String())
 		a := app.New(log, st, registry, jobs, app.Versions{Tapeshelf: buildVersion(), LTFS: installed})
+		folders := storage.New(storage.Config{
+			Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,
+		})
+		a.UseStorage(folders, current.Get)
+		defer runUntilReturn(ctx, func(ctx context.Context) {
+			// In the background, because a share that does not answer takes a moment.
+			if err := a.FirstStorageCheck(ctx); err != nil && ctx.Err() == nil {
+				log.Error("cannot look at the storage folder", "err", err)
+			}
+			folders.Run(ctx)
+		})()
 		// A message that is under way does not delay the stop.
 		a.UseNotifier(notify.New(ctx, log, current.Get, cfg.Secrets))
 		gate := access.NewGate(current.Get, a.CallerWithToken, cfg.Hosts.Value)

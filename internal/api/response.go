@@ -29,8 +29,9 @@ func createdOnce(body any) (*response, error) {
 	return res, nil
 }
 
-// accepted answers with the job that does the work.
-func accepted(job any) (*response, error) { return asJSON(http.StatusAccepted, job) }
+// accepted answers with the job that does the work, or for work without a job with
+// the resource that changes when it is done.
+func accepted(body any) (*response, error) { return asJSON(http.StatusAccepted, body) }
 
 // done answers without a body.
 func done() (*response, error) { return &response{Status: http.StatusNoContent}, nil }

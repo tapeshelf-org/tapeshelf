@@ -1,0 +1,20 @@
+836 710 0:202 / / rw,relatime - overlay overlay rw,lowerdir=/var/lib/docker/overlay2/l/A:/var/lib/docker/overlay2/l/B,upperdir=/var/lib/docker/overlay2/c/diff,workdir=/var/lib/docker/overlay2/c/work
+838 836 0:253 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+839 836 0:254 / /dev rw,nosuid - tmpfs tmpfs rw,size=65536k,mode=755
+712 836 0:252 / /storage/home rw,relatime - cifs //192.168.1.20/homes\040share rw,vers=3.0,sec=none,cache=strict,upcall_target=app,uid=0,noforceuid,gid=0,noforcegid,addr=192.168.1.20,file_mode=0755,dir_mode=0755,soft,nounix,serverino,mapposix,reparse=nfs,nativesocket,symlink=native,rsize=4194304,wsize=4194304,bsize=1048576,echo_interval=60,actimeo=1,closetimeo=1
+715 836 0:259 / /mnt/nas ro,relatime - nfs4 192.168.1.20:/Games ro,vers=4.2,rsize=1048576,wsize=1048576,namlen=255,hard,fatal_neterrors=ENETDOWN:ENETUNREACH,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=192.168.1.5,local_lock=none,addr=192.168.1.20
+714 836 0:259 / /storage/games ro,relatime - nfs4 192.168.1.20:/Games ro,vers=4.2,rsize=1048576,wsize=1048576,namlen=255,hard,fatal_neterrors=ENETDOWN:ENETUNREACH,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=192.168.1.5,local_lock=none,addr=192.168.1.20
+716 836 0:259 / /storage/retro\040games ro,relatime - nfs4 192.168.1.20:/Games/retro ro,vers=4.2,rsize=1048576,wsize=1048576,namlen=255,hard,fatal_neterrors=ENETDOWN:ENETUNREACH,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=192.168.1.5,local_lock=none,addr=192.168.1.20
+717 836 0:260 / /storage/cloud ro,nosuid,nodev,relatime - fuse.rclone gdrive: ro,user_id=0,group_id=0,allow_other
+718 836 0:261 / /storage/photos rw,relatime - tmpfs below rw
+719 718 0:262 / /storage/photos ro,relatime - tmpfs above ro
+720 836 0:263 / /storage/back\134slash\011tab rw,relatime - tmpfs odd rw
+721 836 0:264 / /storage/shared rw,relatime shared:65 - tmpfs tmpfs rw
+722 721 0:265 / /storage/shared/deep rw,relatime shared:66 - tmpfs tmpfs rw
+723 836 0:266 / /storage/hidden/x rw,relatime - tmpfs a rw
+724 836 0:267 / /storage/hidden rw,relatime - tmpfs b rw
+708 836 0:217 / /mnt/pool rw,relatime - btrfs /dev/nvme0n1p3 rw,ssd,discard=async,noacl,space_cache=v2,subvolid=5,subvol=/
+709 836 0:217 /projects /storage/projects ro,relatime - btrfs /dev/nvme0n1p3 rw,ssd,discard=async,noacl,space_cache=v2,subvolid=256,subvol=/projects
+711 836 0:217 /old,\040docs /storage/docs rw,relatime - btrfs /dev/nvme0n1p3 rw,ssd,discard=async,noacl,space_cache=v2,subvolid=257,subvol=/old\054\040docs
+725 836 0:217 /projects/2026 /storage/year ro,relatime - btrfs /dev/nvme0n1p3 rw,ssd,discard=async,noacl,space_cache=v2,subvolid=256,subvol=/projects
+713 836 0:216 /c//deleted /storage/gone rw,relatime - tmpfs tmpfs rw,size=307200k
