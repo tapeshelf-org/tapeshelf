@@ -1,0 +1,25 @@
+<section id="setup-drive-tests" class="setup-checks" aria-label="Test write">
+  <p class="visually-hidden" role="status">Test of HP Ultrium 3000: Cancelled.</p>
+  <div id="setup-drive-tests-HU1">
+    <div class="box">
+      <div class="setup-line">
+        <div class="grow">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>Test write</h2>
+            </div>
+            <span class="pill">Cancelled</span>
+          </div>
+          <p class="small">Tested Dec 18, 21:05.</p>
+          <p class="small">The test was cancelled.</p>
+          <p class="small">If the tape has test data now, no test and no job takes it as a blank one. To use it again, insert it when a job asks for a blank tape, and type ERASE.</p>
+          <p class="small">The test would use the blank tape that is in the drive now.</p>
+          <p class="small">It takes only a tape that is certainly blank. Any other one is ejected as it is.</p>
+        </div>
+        <div class="row">
+          <button type="button" id="setup-drive-tests:post:/drives/HU1/test" class="btn" hx-action="/drives/HU1/test" hx-method="post" hx-target="#setup-drive-tests" hx-swap="outerMorph" hx-sync="drop" aria-label="Run again, HP Ultrium 3000">Run again</button>
+        </div>
+      </div>&#32;
+    </div>
+  </div>
+</section>

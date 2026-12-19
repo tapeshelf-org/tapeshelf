@@ -1,0 +1,49 @@
+<div id="setup-storage-notes" class="stack">
+  <section class="setup-checks" aria-label="What this means">
+    <h2>What this means</h2>
+    <p class="small">Nothing to do here: every folder is read-only and fast enough.</p>
+  </section>
+  <section class="setup-checks" aria-label="tapeshelf&#39;s own folders">
+    <h2>tapeshelf&#39;s own folders</h2>
+    <div class="box">
+      <ul class="setup-own">
+        <li>
+          <span class="text-ok" aria-hidden="true">✓</span>
+          <div>
+            <p>
+              <b>
+                <code>/data</code>
+              </b>&#32;
+              <span class="muted">· catalog and settings</span>
+            </p>
+            <p class="small">Local disk, 210 GB free. Back it up with the rest of your NAS; a copy is also written to every tape.&#32;</p>
+          </div>
+        </li>
+        <li>
+          <span class="text-warn" aria-hidden="true">!</span>
+          <div>
+            <p>
+              <b>
+                <code>/staging</code>
+              </b>&#32;
+              <span class="muted">· room to copy tapes and slow sources</span>
+            </p>
+            <p class="small">Local disk, 900 GB free. A full tape has 1.50 TB. With one drive, a tape can be copied only if all of it fits there.&#32;</p>
+          </div>
+        </li>
+        <li>
+          <span class="text-ok" aria-hidden="true">✓</span>
+          <div>
+            <p>
+              <b>
+                <code>/dev/nst0</code>
+              </b>&#32;
+              <span class="muted">· tape drive</span>
+            </p>
+            <p class="small">HP Ultrium 3000 passed into the container.&#32;</p>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+</div>

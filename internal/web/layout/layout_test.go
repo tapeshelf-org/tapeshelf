@@ -20,6 +20,7 @@ func TestShells(t *testing.T) {
 		"shell-quiet": Shell(ShellVM{Title: "Jobs", Section: Jobs, JobBadge: JobBadge("")}),
 		"setup-first": SetupShell("Setup", StepDrive),
 		"setup-third": SetupShell("Setup", StepData),
+		"setup-live":  LiveSetupShell(SetupVM{Title: "Setup", Step: StepStorage, Stream: Stream{URL: "/events?show=setup-mounts", After: 42}}),
 		"recovery":    RecoveryShell("Recovery"),
 		"escaping":    Shell(ShellVM{Title: `</title><script>alert("1")</script>`, JobBadge: JobBadge("")}),
 	} {

@@ -23,33 +23,87 @@ import (
 
 func TestMain(m *testing.M) { golden.Main(m) }
 
-func page(s fixture.Scenario) *httptest.ResponseRecorder {
-	a, rd := fixture.Open(s), render.New(slog.New(slog.DiscardHandler))
-	h := New(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a)
-	rec := httptest.NewRecorder()
-	accesstest.As(accesstest.Owner, http.HandlerFunc(h.PlanPage)).ServeHTTP(rec, httptest.NewRequest("GET", "/setup/plan", nil))
+// newLive returns what every step needs.
+func newLive(a *fixture.App) (render.Renderer, *sse.Live) {
+	rd := render.New(slog.New(slog.DiscardHandler))
+	return rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
+}
+
+func ask(h http.HandlerFunc, method, url string) *httptest.ResponseRecorder {
+	return askWith(h, method, url, "", "")
+}
+
+// askWith is ask for a route with a wildcard.
+func askWith(h http.HandlerFunc, method, url, wildcard, value string) *httptest.ResponseRecorder {
+	rec, r := httptest.NewRecorder(), httptest.NewRequest(method, url, nil)
+	if wildcard != "" {
+		r.SetPathValue(wildcard, value)
+	}
+	accesstest.As(accesstest.Owner, h).ServeHTTP(rec, r)
 	return rec
 }
 
-func TestPlanPage(t *testing.T) {
+// buttons returns the buttons of a page with their texts.
+func buttons(html string) []string {
+	return regexp.MustCompile(`(?s)<button.*?</button>`).FindAllString(html, -1)
+}
+
+// checkPage compares a whole page with its golden file, and looks for mistakes that no
+// browser reports.
+func checkPage(t *testing.T, name string, rec *httptest.ResponseRecorder, fragments ...string) {
+	t.Helper()
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Errorf("%s: status %d", name, rec.Code)
+	}
+	for _, id := range fragments {
+		if strings.Count(body, ` id="`+id+`"`) != 1 {
+			t.Errorf("%s: want the fragment %s once", name, id)
+		}
+	}
+	golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(body, "")))
+	checkClasses(t, body)
+}
+
+// dropStream removes the id of the last event, which is different every time.
+var dropStream = regexp.MustCompile(` hx-config="[^"]*Last-Event-ID[^"]*"`)
+
+// checkClasses looks for a misspelt class, which does nothing in a browser.
+func checkClasses(t *testing.T, html string) {
+	t.Helper()
 	css, err := os.ReadFile("../../static/app.css")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range fixture.Scenarios {
-		rec := page(s)
-		body := rec.Body.String()
-		if rec.Code != http.StatusOK || strings.Count(body, `id="`+planID+`"`) != 1 || strings.Count(body, `role="status"`) != 1 {
-			t.Errorf("%s: status %d, want the plan and its status line once", s, rec.Code)
-		}
-		golden.Check(t, "plan-page-"+string(s), templ.Raw(body))
-		// A misspelt class does nothing in a browser.
-		for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
-			for class := range strings.FieldsSeq(m[1]) {
-				if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
-					t.Errorf("app.css has no rule for .%s", class)
-				}
+	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(html, -1) {
+		for class := range strings.FieldsSeq(m[1]) {
+			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
+				t.Errorf("app.css has no rule for .%s", class)
 			}
+		}
+	}
+}
+
+// check compares a fragment with its golden file.
+func check(t *testing.T, name string, c templ.Component) string {
+	t.Helper()
+	var html strings.Builder
+	if err := c.Render(t.Context(), &html); err != nil {
+		t.Fatal(err)
+	}
+	golden.Check(t, name, c)
+	checkClasses(t, html.String())
+	return html.String()
+}
+
+func TestPlanPage(t *testing.T) {
+	for _, s := range fixture.Scenarios {
+		a := fixture.Open(s)
+		rd, live := newLive(a)
+		rec := ask(New(rd, live, a).PlanPage, "GET", "/setup/plan")
+		checkPage(t, "plan-page-"+string(s), rec, planID)
+		if strings.Count(rec.Body.String(), `role="status"`) != 1 {
+			t.Errorf("%s: want one status line", s)
 		}
 	}
 }

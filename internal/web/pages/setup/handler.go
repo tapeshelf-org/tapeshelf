@@ -1,5 +1,7 @@
-// Package setup has the pages of the wizard for a fresh install. The plan for the first
-// archive is here; the other steps are still placeholders.
+// Package setup has the pages of the wizard for a fresh install. Each step has a handler
+// and an interface of its own, because the application learns them one after the other:
+// drive.go, storage.go, the plan for the first archive in this file and in plan.go, and
+// first_tape.go. The step Your data is still a placeholder.
 package setup
 
 import (

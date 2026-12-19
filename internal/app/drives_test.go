@@ -105,6 +105,19 @@ func TestTestDrive(t *testing.T) {
 		a := New(log, st, registry, engine, Versions{})
 		time.Sleep(5 * time.Second)
 
+		// lastTest is the test that the setup shows for the drive.
+		lastTest := func() *job.Job {
+			t.Helper()
+			list, err := a.DriveTests(ctx)
+			if err != nil || len(list) != 1 || list[0].Serial != simulator.Serial {
+				t.Fatalf("DriveTests = %+v, %v", list, err)
+			}
+			return list[0].Test
+		}
+		if j := lastTest(); j != nil {
+			t.Errorf("before the first test: %+v", j)
+		}
+
 		wantBusy := func(when string, id int64) {
 			t.Helper()
 			_, err := a.TestDrive(ctx, simulator.Serial)
@@ -131,6 +144,9 @@ func TestTestDrive(t *testing.T) {
 		if err != nil || j.State != job.Waiting || j.AddedBy != accesstest.Owner.Name || j.Kind != "drive_test" {
 			t.Fatalf("the job is %+v, %v", j, err)
 		}
+		if shown := lastTest(); shown == nil || shown.ID != id || shown.State != job.Waiting {
+			t.Errorf("the setup shows %+v", shown)
+		}
 		wantBusy("while the test waits for a tape", id)
 		_, err = a.PauseJob(ctx, id)
 		must(err)
@@ -152,11 +168,17 @@ func TestTestDrive(t *testing.T) {
 		if err != nil || j.State != job.Done || d.Loaded == nil || !d.Loaded.Blank {
 			t.Errorf("the job is %+v, and the drive %+v, %v", j, d, err)
 		}
+		if shown := lastTest(); shown == nil || shown.ID != id || shown.State != job.Done {
+			t.Errorf("the setup shows %+v", shown)
+		}
 
 		// Any other job that holds the drive has the same effect, also when the test
 		// is not added by this method.
 		if _, err := a.TestDrive(ctx, simulator.Serial); err != nil {
 			t.Errorf("after the test: %v", err)
+		}
+		if shown := lastTest(); shown == nil || shown.ID == id {
+			t.Errorf("the setup shows %+v, want the new test", shown)
 		}
 		if _, err := a.QueueJob(ctx, selftest.Spec(simulator.Serial)); Explain(err).Code != fault.DriveBusy {
 			t.Errorf("QueueJob = %v, want drive_busy", err)

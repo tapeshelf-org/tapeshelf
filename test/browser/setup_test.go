@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +20,16 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
@@ -165,14 +177,103 @@ func TestSetupPlanInDemoMode(t *testing.T) {
 	p.waitUntil("the number is the old one", `document.querySelector("#setup-plan [name=count]").value === "6"`)
 }
 
-// TestThePlanFitsAPhone looks for anything that is wider than the window.
-func TestThePlanFitsAPhone(t *testing.T) {
+// TestTheSetupFitsAPhone looks for anything that is wider than the window.
+func TestTheSetupFitsAPhone(t *testing.T) {
 	t.Parallel()
 	server := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
-	for _, url := range []string{routes.SetupPlan(), routes.Overview()} {
+	for _, url := range []string{routes.Setup(), routes.SetupStorage(), routes.SetupPlan(), routes.SetupFirstTape(), routes.Overview()} {
 		p := openSized(t, server+demo.URL(fixture.FreshInstall, url), 390, 844)
 		if got := value[int](p, `document.documentElement.scrollWidth`); got > 390 {
 			t.Errorf("%s is %d px wide", url, got)
 		}
 	}
+}
+
+// setupSite is the real application with a storage folder that has a small file, and with
+// the simulated drive, which is connected when find is called.
+func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator, find func()) {
+	t.Helper()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	log, st, bus := slog.New(slog.NewTextHandler(t.Output(), nil)), storetest.New(t), events.New()
+	sim, err := simulator.Open(t.TempDir())
+	must(err)
+	registry, err := drives.Open(t.Context(), log, st, bus, sim.Find)
+	must(err)
+	engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
+	engine.Register(selftest.Name, selftest.New(registry))
+	must(engine.Start(t.Context()))
+	t.Cleanup(engine.Stop)
+
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
+	must(err)
+	current, err := settings.Open(t.Context(), cfg, st)
+	must(err)
+	root := t.TempDir()
+	must(os.WriteFile(filepath.Join(root, "readme.txt"), []byte("hello"), 0o644))
+	folders := storage.New(storage.Config{Root: root, Data: cfg.DataDir.Value, Staging: root + "-none", Log: log, Bus: bus})
+	a = app.New(log, st, registry, engine, app.Versions{})
+	a.UseSettings(current)
+	a.UseStorage(folders, current.Get)
+	ctx, stop := context.WithCancel(t.Context())
+	var running sync.WaitGroup
+	running.Go(func() { folders.Run(ctx) })
+	t.Cleanup(func() { stop(); running.Wait() })
+	return serve(t, behindGate(t, web.Routes(log, a, bus, nil))), a, sim, func() { running.Go(func() { registry.Run(ctx) }) }
+}
+
+// TestSetupDrive opens the page without a drive. Everything after that changes by itself
+// while it is open: the drive appears, its test asks for a blank tape, refuses one with
+// data, and is cancelled.
+func TestSetupDrive(t *testing.T) {
+	t.Parallel()
+	site, _, sim, find := setupSite(t)
+	p := open(t, site+routes.Setup())
+	p.waitUntil("there is help", shows("#setup-drive-checks", "No tape drive found")+` && !document.querySelector("#setup-drive-tests button")`)
+
+	find()
+	p.waitUntil("the drive is there", shows("#setup-drive-summary", "found one drive")+" && "+shows("#setup-drive-checks", "SIMULATOR")+` && !document.querySelector("#setup-drive-checks ol")`)
+	p.run(`document.querySelector("#setup-drive-tests button").focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("the test asks for a tape", shows("#setup-drive-tests", "Insert a blank LTO-5 tape."))
+
+	for _, err := range []error{sim.AddTape(simulator.TapeVolume, 5, false), sim.Insert("tape-1")} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.waitUntil("the tape was refused", shows("#setup-drive-tests", "is not blank. It was ejected, and nothing was written to it."))
+	if tapes := sim.State().Tapes; len(tapes) != 1 || tapes[0].Content != tape.ContentVolume {
+		t.Errorf("the tape is %+v", tapes)
+	}
+
+	// Nothing was written, so there is nothing to ask about.
+	p.run(`[...document.querySelectorAll("#setup-drive-tests button")].find(b => b.textContent.includes("Cancel test")).click()`)
+	p.waitUntil("the test is cancelled", shows("#setup-drive-tests", "Cancelled")+" && "+shows("#setup-drive-tests", "Run again"))
+}
+
+// TestSetupStorage has a check that somebody else has started, whose result comes with the
+// events, and one of its own.
+func TestSetupStorage(t *testing.T) {
+	t.Parallel()
+	site, a, _, _ := setupSite(t)
+	p := open(t, site+routes.SetupStorage())
+	p.waitUntil("nothing is measured yet", shows("#setup-storage-mounts td:nth-of-type(4)", "not measured")+" && "+shows("#setup-storage-notes", "does not exist"))
+	if _, err := a.CheckStorage(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	const answered = `document.querySelector("#setup-storage-mounts").dataset.old === undefined`
+	over := shows("#setup-storage-mounts td:nth-of-type(4)", "too little data to tell") + " && " + shows("#setup-storage-mounts button", "Check again")
+	p.waitUntil("the check is over", over)
+	p.run(`document.querySelector("#setup-storage-mounts").dataset.old = "yes"`) // the answer takes it away
+	p.click("#setup-storage-mounts button")
+	p.waitUntil("the second check is over", answered+" && "+over)
+
+	p.run(`window.copied = []; navigator.clipboard.writeText = async text => { copied.push(text) }`)
+	p.click("[data-copy]")
+	p.waitUntil("the example is copied", `copied.length === 1 && copied[0] === document.querySelector(".settings-copy pre").textContent && copied[0].startsWith("services:")`)
 }

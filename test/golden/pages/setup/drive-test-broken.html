@@ -1,0 +1,24 @@
+<section id="setup-drive-tests" class="setup-checks" aria-label="Test write">
+  <p class="visually-hidden" role="status">Test of HP Ultrium 3000: Failed.</p>
+  <div id="setup-drive-tests-HU1">
+    <div class="box box--bad">
+      <div class="setup-line">
+        <div class="grow">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>Test write</h2>
+            </div>
+            <span class="pill pill--bad">Failed</span>
+          </div>
+          <p>The test ended with an error. The page Jobs has the details.</p>
+          <p class="small">Tested Dec 18, 21:05.</p>
+          <p class="small">The test would use the blank tape that is in the drive now.</p>
+          <p class="small">It takes only a tape that is certainly blank. Any other one is ejected as it is.</p>
+        </div>
+        <div class="row">
+          <button type="button" id="setup-drive-tests:post:/drives/HU1/test" class="btn" hx-action="/drives/HU1/test" hx-method="post" hx-target="#setup-drive-tests" hx-swap="outerMorph" hx-sync="drop" aria-label="Run again, HP Ultrium 3000">Run again</button>
+        </div>
+      </div>&#32;
+    </div>
+  </div>
+</section>

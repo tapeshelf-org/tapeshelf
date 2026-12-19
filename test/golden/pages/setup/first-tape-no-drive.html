@@ -1,0 +1,51 @@
+<div id="setup-first-tape">
+  <div class="box box--warn">
+    <div class="row" role="status">
+      <span class="pill pill--warn">No drive that writes tapes</span>
+      <p class="setup-how">
+        Connect a drive or switch it on. It appears here by itself. You can also skip this step: the plan stays, and a blank tape starts it later.&#32;
+        <a href="/setup">Check the drive</a>
+      </p>
+    </div>
+    <h2 class="setup-becomes">
+      A blank tape becomes&#32;
+      <code>T001</code>
+      &#32;· Projects &amp; docs Vol. 1
+    </h2>
+    <p>The first collection in your plan goes first. This one takes about 1 h 30 min including the check.</p>
+    <ol class="steps steps--lines">
+      <li class="step">
+        <span class="step-marker step-marker--number">1</span>
+        <div class="step-text">
+          <b>Format and name the tape</b>
+          <span class="caption">LTFS, and “Projects &amp; docs Vol. 1” in the cartridge chip</span>
+        </div>
+        <span class="caption">1 min</span>
+      </li>
+      <li class="step">
+        <span class="step-marker step-marker--number">2</span>
+        <div class="step-text">
+          <b>Write the full copy</b>
+          <span class="caption">322 GB from /storage/projects and /storage/docs</span>
+        </div>
+        <span class="caption">about 55 min</span>
+      </li>
+      <li class="step">
+        <span class="step-marker step-marker--number">3</span>
+        <div class="step-text">
+          <b>Read it back</b>
+          <span class="caption">every file is compared with its sha256</span>
+        </div>
+        <span class="caption">about 40 min</span>
+      </li>
+      <li class="step">
+        <span class="step-marker step-marker--number">4</span>
+        <div class="step-text">
+          <b>Write /_tapeshelf/</b>
+          <span class="caption">README, manifest and the catalog, so the tape explains itself</span>
+        </div>
+        <span class="caption">1 min</span>
+      </li>
+    </ol>
+  </div>
+</div>

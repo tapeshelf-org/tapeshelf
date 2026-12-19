@@ -416,6 +416,11 @@ With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data,
 4. Plan: the order of writing (drag or arrows; the top collection goes on tape 1), "Later" per collection, blank tapes needed, reminders. Single items are chosen after the setup; see "Choosing what goes on tape".
 5. First tape: insert a blank tape → it becomes T001. "Start writing tape 1" or "Skip, I'll insert it later".
 
+Nothing in the setup erases a tape or offers to:
+
+- The page Drive shows what can be used and what not: no drive (with the lines for `compose.yml`), one that is not connected, one that only reads, a new one that has no role yet. The test of each drive says which tape it takes, and what it would do with the one that is in the drive now. Without a drive, the user can go on.
+- On the page First tape, "Start writing tape 1" can be used only while a blank tape is in the drive. For any other tape the page says what is wrong and that nothing on it is changed. With several drives it is about the one with the blank tape.
+
 Both buttons end setup and open Overview in its first-day state: a "Setup is done" card with a short checklist (notifications tested, print labels, buy tapes), the plan shown as dashed volumes, and the drive card writing T001 (or, if skipped, saying "Insert a blank tape to start").
 
 **The plan**

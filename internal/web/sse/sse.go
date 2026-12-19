@@ -337,6 +337,12 @@ func (p *Page) Shell(title string, section layout.Section) layout.ShellVM {
 	}
 }
 
+// Setup is Shell for a step of the setup, which has no menu.
+func (p *Page) Setup(title string, step layout.SetupStep) layout.SetupVM {
+	p.done = true
+	return layout.SetupVM{Title: title, Step: step, Stream: layout.Stream{URL: routes.Events(p.shown...), After: p.after}}
+}
+
 // Fail answers with a page that says why there is no other one: nothing has the
 // address, or app returned an error for something that the page cannot do without. Call
 // it in place of Shell. The menu is there, but no stream, because nothing on this

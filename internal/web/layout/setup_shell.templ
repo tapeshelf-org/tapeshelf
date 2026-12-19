@@ -7,29 +7,36 @@ import (
 
 // SetupShell is the frame of the setup wizard. Its children are the page.
 templ SetupShell(title string, current SetupStep) {
-	@wizard(title, copy.SetupSuffix, setupSteps(current)) {
+	@wizard(title, copy.SetupSuffix, setupSteps(current), Stream{}) {
+		{ children... }
+	}
+}
+
+// LiveSetupShell is SetupShell for a step that changes while somebody looks at it.
+templ LiveSetupShell(vm SetupVM) {
+	@wizard(vm.Title, copy.SetupSuffix, setupSteps(vm.Step), vm.Stream) {
 		{ children... }
 	}
 }
 
 // RecoveryShell is the same frame for recovery, which has no steps.
 templ RecoveryShell(title string) {
-	@wizard(title, copy.RecoverySuffix, nil) {
+	@wizard(title, copy.RecoverySuffix, nil, Stream{}) {
 		{ children... }
 	}
 }
 
 // PlainShell is the same frame for a page that belongs to no part of tapeshelf.
 templ PlainShell(title string) {
-	@wizard(title, "", nil) {
+	@wizard(title, "", nil, Stream{}) {
 		{ children... }
 	}
 }
 
-templ wizard(title, suffix string, steps []ui.TrailStep) {
+templ wizard(title, suffix string, steps []ui.TrailStep, stream Stream) {
 	@document(title, true) {
-		<body class="setup">
-			<main class="setup-main stack">
+		@body("setup", stream) {
+			@content("setup-main stack", contentOf(stream), "", stream) {
 				<header class="setup-header">
 					@brand(suffix)
 					if len(steps) > 0 {
@@ -38,8 +45,8 @@ templ wizard(title, suffix string, steps []ui.TrailStep) {
 				</header>
 				@demoNotice()
 				{ children... }
-			</main>
+			}
 			@connectionNotice()
-		</body>
+		}
 	}
 }

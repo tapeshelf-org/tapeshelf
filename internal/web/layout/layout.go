@@ -32,6 +32,14 @@ type ShellVM struct {
 	Stream   Stream
 }
 
+// SetupVM is what LiveSetupShell shows around a step of the setup. sse.Page.Setup
+// returns it.
+type SetupVM struct {
+	Title  string
+	Step   SetupStep
+	Stream Stream
+}
+
 // JobBadgeID is the name of JobBadge as a fragment.
 const JobBadgeID = "shell-job-badge"
 
@@ -42,6 +50,18 @@ type Stream struct {
 	// from events.Bus.LastID. The stream continues there, so that nothing is lost
 	// between loading the page and opening the stream.
 	After uint64
+}
+
+// contentID is the id of the element around a page, for a page that loads itself again.
+const contentID = "shell-main"
+
+// contentOf returns contentID for a wizard with a stream. Without one, nothing loads it
+// again.
+func contentOf(s Stream) string {
+	if s.URL == "" {
+		return ""
+	}
+	return contentID
 }
 
 // request adds the id to the first request for the stream. htmx sends the same

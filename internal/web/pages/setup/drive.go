@@ -1,0 +1,539 @@
+package setup
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// DriveApp is what the step Drive needs.
+type DriveApp interface {
+	DriveTests(ctx context.Context) ([]app.TestedDrive, error)
+	TestDrive(ctx context.Context, serial string) (*job.Job, error)
+	Versions() app.Versions
+}
+
+var _ DriveApp = (*app.App)(nil)
+
+// The fragments of the step Drive. The names are also the ids of their elements.
+const (
+	driveSummaryID = "setup-drive-summary"
+	driveChecksID  = "setup-drive-checks"
+	driveTestsID   = "setup-drive-tests"
+	driveCanID     = "setup-drive-can"
+)
+
+// DriveHandler has the first step.
+type DriveHandler struct {
+	render render.Renderer
+	live   *sse.Live
+	app    DriveApp
+	now    func() time.Time
+}
+
+// NewDrive registers the fragments of the step Drive.
+func NewDrive(rd render.Renderer, live *sse.Live, a DriveApp, now func() time.Time) *DriveHandler {
+	h := &DriveHandler{render: rd, live: live, app: a, now: now}
+	live.Add(driveSummaryID, access.Read, h.summary, events.DriveUpdated{})
+	live.Add(driveChecksID, access.Read, h.checks, events.DriveUpdated{})
+	live.Add(driveCanID, access.Read, h.can, events.DriveUpdated{})
+	live.Add(driveTestsID, access.Read, h.tests, events.DriveUpdated{}, events.JobUpdated{}, events.JobProgress{})
+	return h
+}
+
+func (h *DriveHandler) Page(w http.ResponseWriter, r *http.Request) {
+	p := h.live.Page(r)
+	vm := DrivePageVM{
+		Summary: p.Fragment(driveSummaryID), Checks: p.Fragment(driveChecksID), Tests: p.Fragment(driveTestsID), Can: p.Fragment(driveCanID),
+	}
+	vm.Shell = p.Setup(copy.Setup, layout.StepDrive)
+	h.render.OK(w, r, DrivePage(vm))
+}
+
+// Test starts the test of a drive. The job asks for a blank tape if none is in it.
+func (h *DriveHandler) Test(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.TestDrive(r.Context(), r.PathValue("id"))
+	h.live.Answer(w, r, driveTestsID, err)
+}
+
+func (h *DriveHandler) summary(ctx context.Context) (templ.Component, error) {
+	list, err := h.app.DriveTests(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return DriveSummary(newDriveSummary(list)), nil
+}
+
+func (h *DriveHandler) checks(ctx context.Context) (templ.Component, error) {
+	list, err := h.app.DriveTests(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return DriveChecks(newDriveChecks(list, h.app.Versions().LTFS)), nil
+}
+
+func (h *DriveHandler) can(ctx context.Context) (templ.Component, error) {
+	list, err := h.app.DriveTests(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return DriveCan(newDriveCan(list)), nil
+}
+
+func (h *DriveHandler) tests(ctx context.Context) (templ.Component, error) {
+	list, err := h.app.DriveTests(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return DriveTests(newDriveTests(list, h.now())), nil
+}
+
+// DrivePageVM has the fragments, which load themselves.
+type DrivePageVM struct {
+	Shell                       layout.SetupVM
+	Summary, Checks, Tests, Can templ.Component
+}
+
+// DriveChecksVM is what tapeshelf has found out by itself.
+type DriveChecksVM struct {
+	None   bool // no drive is connected
+	Checks []CheckVM
+}
+
+// CheckVM is one thing that tapeshelf has looked at. Tone is what the mark in front of it
+// stands for; Title or Text says the same in words.
+type CheckVM struct {
+	ID    string
+	Tone  ui.Tone
+	Title string
+	Text  string
+	Code  string // a device, after Text
+	More  string // after Code
+	Link  ui.Link
+}
+
+// DriveCanVM has a part for each model.
+type DriveCanVM struct{ Drives []CanVM }
+
+type CanVM struct {
+	Title, Writes, Reads, Speed, Buy string
+}
+
+// DriveTestsVM has the test of each drive.
+type DriveTestsVM struct {
+	Status string // read out when a state changes
+	Tests  []TestVM
+}
+
+type TestVM struct {
+	ID, Title, Caption string
+	State              string // in a pill; empty if there was no test
+	Tone               ui.Tone
+	Box                ui.BoxKind
+	Text               []string
+	Problem            string // why a test has failed, or what a running one needs
+	Steps              []ui.StepProps
+	Bar                *BarVM
+	Actions            []ui.Action
+	Blocked            string // why there is no button, or ""
+	JobsURL            string // of the page Jobs, while the test runs
+}
+
+// BarVM is below the step that is under way.
+type BarVM struct {
+	Pct   int
+	Text  string
+	Label string
+}
+
+func connected(list []app.TestedDrive) []app.TestedDrive {
+	return slices.DeleteFunc(slices.Clone(list), func(d app.TestedDrive) bool { return d.State == drives.StateGone })
+}
+
+func newDriveSummary(list []app.TestedDrive) string {
+	switch n := len(connected(list)); n {
+	case 0:
+		return copy.SetupDriveSearching
+	case 1:
+		return copy.SetupDriveOne
+	default:
+		return copy.SetupDriveSeveral(format.Count(n))
+	}
+}
+
+func modelOf(d drives.Drive) string { return strings.TrimSpace(d.Vendor + " " + d.Model) }
+
+// nameDrives returns a name for each drive, with the serial number if two are the same
+// model.
+func nameDrives(list []drives.Drive) []string {
+	names := make([]string, len(list))
+	for i, d := range list {
+		names[i] = modelOf(d)
+		if slices.ContainsFunc(list, func(o drives.Drive) bool { return o.Serial != d.Serial && modelOf(o) == names[i] }) {
+			names[i] += " " + d.Serial
+		}
+	}
+	return names
+}
+
+func drivesOf(list []app.TestedDrive) []drives.Drive {
+	all := make([]drives.Drive, len(list))
+	for i, d := range list {
+		all[i] = d.Drive
+	}
+	return all
+}
+
+// newDriveChecks begins with the drives, and ends with what is only advice.
+func newDriveChecks(list []app.TestedDrive, ltfs string) DriveChecksVM {
+	vm := DriveChecksVM{None: len(connected(list)) == 0}
+	names := nameDrives(drivesOf(list))
+	for i, d := range list {
+		vm.Checks = append(vm.Checks, newDriveCheck(d.Drive, names[i]))
+	}
+	program := CheckVM{ID: driveChecksID + "-ltfs", Tone: ui.Ok, Title: copy.SetupDriveLTFS, Text: copy.SetupDriveLTFSVersion(ltfs) + " " + copy.SetupDriveLTFSOpen}
+	if ltfs == "" {
+		program.Tone, program.Title, program.Text = ui.Warn, copy.SetupDriveNoLTFS, copy.SetupDriveNoLTFSNote
+	}
+	vm.Checks = append(vm.Checks, program)
+	for i, d := range list {
+		if d.State == drives.StateGone {
+			continue
+		}
+		c := newHealth(d.Drive)
+		if len(list) > 1 {
+			c.Title = copy.SetupDriveAbout(names[i], c.Title)
+		}
+		vm.Checks = append(vm.Checks, c)
+	}
+	vm.Checks = append(vm.Checks, CheckVM{ID: driveChecksID + "-cleaning", Tone: ui.Info, Title: copy.SetupDriveCleaning, Text: copy.SetupDriveCleaningNote})
+	return vm
+}
+
+// newDriveCheck says whether the drive can be used for what comes next.
+func newDriveCheck(d drives.Drive, name string) CheckVM {
+	c := CheckVM{ID: driveChecksID + "-" + d.Serial, Tone: ui.Warn, Title: copy.SetupDriveName(name, format.Generation(d.Generation))}
+	settings := ui.Link{Label: copy.SetupDriveRoles, Href: routes.SettingsDrives()}
+	switch {
+	case d.State == drives.StateGone:
+		c.Tone, c.Text = ui.Bad, copy.SetupDriveGone
+		return c
+	case d.State == drives.StateNew:
+		c.Text, c.Link = copy.SetupDriveNew, settings
+		return c
+	case !d.Generation.Writes(d.Generation):
+		c.Tone, c.Text = ui.Bad, copy.SetupDriveTooOld
+		return c
+	case d.Role == drives.RoleReadOnly:
+		c.Text, c.Link = copy.SetupDriveReadOnly, settings
+		return c
+	}
+	c.Tone, c.Text, c.Code = ui.Ok, copy.SetupDriveOn, d.Device
+	c.More = " · " + copy.SetupDriveSerial + " " + d.Serial
+	if d.Firmware != "" {
+		c.More += " · " + copy.SetupDriveFirmware + " " + d.Firmware
+	}
+	return c
+}
+
+// manyHours is a little more than two years of work without a break. Below it, a used
+// drive is not remarkable.
+const manyHours = 20_000
+
+func newHealth(d drives.Drive) CheckVM {
+	c := CheckVM{ID: driveChecksID + "-" + d.Serial + "-health", Tone: ui.Ok, Title: copy.SetupDriveHealthy}
+	var reports []string
+	problem, expired, dirty := false, false, d.State == drives.StateNeedsCleaning
+	for _, a := range d.Alerts {
+		switch a {
+		case tape.AlertCleanNow, tape.AlertCleanPeriodic:
+			dirty = true
+			continue
+		case tape.AlertCleaningExpired:
+			expired = true // the cartridge, not the drive
+			continue
+		}
+		problem = true
+		reports = append(reports, copy.SettingsDriveAlert(int(a), strconv.Itoa(int(a))))
+	}
+	hours := copy.SetupDriveHours(format.CountOf(d.PowerOnHours, "hour", "hours"))
+	switch {
+	case problem:
+		c.Tone, c.Title = ui.Bad, copy.SetupDriveProblem
+		c.Text = copy.SetupDriveReports + " " + strings.Join(reports, ", ") + ". "
+		if dirty {
+			c.Text += copy.SetupDriveDirty + ". " + copy.SetupDriveClean + " "
+		}
+		c.Text += copy.SetupDriveTestFirst
+	case expired:
+		c.Tone, c.Title, c.Text = ui.Warn, copy.SetupDriveDirty, copy.SettingsDriveExpired
+	case dirty:
+		c.Tone, c.Title, c.Text = ui.Warn, copy.SetupDriveDirty, copy.SetupDriveClean
+	case d.PowerOnHours == 0 && d.Loads == 0:
+		c.Tone, c.Title, c.Text = ui.Info, copy.SetupDriveUnknown, copy.SetupDriveAsks
+	case d.PowerOnHours == 0: // it does not say
+		c.Text = copy.SetupDriveNoWarning
+	case d.PowerOnHours < manyHours:
+		c.Text = hours + " " + copy.SetupDriveUsed + " " + copy.SetupDriveNoWarning
+	default:
+		c.Text = hours + " " + copy.SetupDriveNoWarning
+	}
+	return c
+}
+
+// newDriveCan has every generation once. Without a drive there is nothing in it.
+func newDriveCan(list []app.TestedDrive) DriveCanVM {
+	var vm DriveCanVM
+	var seen []tape.Generation
+	here := connected(list)
+	for _, d := range here {
+		if !slices.Contains(seen, d.Generation) {
+			seen = append(seen, d.Generation)
+		}
+	}
+	for _, g := range seen {
+		c := CanVM{Title: copy.SetupDriveCan, Writes: copy.SetupDriveNoTapes, Reads: copy.SetupDriveNoTapes}
+		if len(seen) > 1 {
+			c.Title = copy.SetupDriveCanOf(format.Generation(g))
+		}
+		var writes, reads []string
+		for _, of := range slices.Backward(tape.Generations) {
+			capacity, _ := of.Native()
+			if g.Writes(of) {
+				writes = append(writes, copy.SetupDriveTapesEach(format.Generation(of), format.Bytes(capacity)))
+			}
+			if g.Reads(of) {
+				reads = append(reads, format.Generation(of))
+			}
+		}
+		if len(writes) > 0 {
+			c.Writes = strings.Join(writes, ", ")
+		}
+		if len(reads) > 0 {
+			c.Reads = strings.Join(reads, ", ")
+		}
+		if capacity, speed := g.Native(); speed > 0 {
+			c.Speed = copy.SetupDriveUpTo(format.Rate(speed), format.About(atSpeed(capacity, speed)))
+			c.Buy = copy.SetupDriveBuy(format.Generation(g), format.Bytes(capacity), format.Bytes(promised(g, capacity)))
+		}
+		vm.Drives = append(vm.Drives, c)
+	}
+	return vm
+}
+
+// promised is the capacity that is printed on the box of a tape. It assumes that data
+// shrinks to a half, and from LTO-6 on to two fifths.
+func promised(g tape.Generation, capacity int64) int64 {
+	if g >= 6 {
+		return capacity * 5 / 2
+	}
+	return capacity * 2
+}
+
+// atSpeed returns how long an amount takes.
+func atSpeed(bytes, perSecond int64) time.Duration {
+	if perSecond <= 0 {
+		return 0
+	}
+	return time.Duration(float64(bytes) / float64(perSecond) * float64(time.Second))
+}
+
+func newDriveTests(list []app.TestedDrive, now time.Time) DriveTestsVM {
+	var vm DriveTestsVM
+	var status []string
+	names := nameDrives(drivesOf(list))
+	for i, d := range list {
+		if d.State == drives.StateGone && (d.Test == nil || d.Test.State.Finished()) {
+			continue // nothing can be done, and the card above says why
+		}
+		t := newTest(d, names[i], now)
+		if len(list) > 1 {
+			t.Caption = names[i]
+		}
+		if t.State != "" {
+			status = append(status, copy.SetupTestStatus(names[i], t.State))
+		}
+		vm.Tests = append(vm.Tests, t)
+	}
+	vm.Status = strings.Join(status, " ")
+	return vm
+}
+
+func newTest(d app.TestedDrive, name string, now time.Time) TestVM {
+	t := TestVM{ID: driveTestsID + "-" + d.Serial, Title: copy.SetupTest, Box: ui.BoxDashed}
+	run := ui.Action{Label: copy.SetupTestRun, Of: name, URL: routes.DriveTest(d.Serial), Target: "#" + driveTestsID, Size: ui.Size44}
+	j := d.Test
+	if j != nil && !j.State.Finished() {
+		underWay(&t, *j)
+		return t
+	}
+
+	if j != nil {
+		ended(&t, *j, now)
+		run.Label, run.Size = copy.SetupTestAgain, 0
+	}
+	t.Blocked = whyNoTest(d.Drive)
+	if t.Blocked == "" {
+		t.Actions = []ui.Action{run}
+		t.Text = append(t.Text, beforeTest(d.Drive))
+	}
+	if j == nil {
+		t.Text = append(t.Text, copy.SetupTestHow)
+	}
+	t.Text = append(t.Text, copy.SetupTestOnly)
+	return t
+}
+
+// whyNoTest says why a drive cannot be tested now. It follows the rules of the package
+// selftest, so that nobody presses a button only to be refused.
+func whyNoTest(d drives.Drive) string {
+	switch {
+	case d.State == drives.StateGone:
+		return copy.SetupTestGone
+	case d.Role == "":
+		return copy.SetupTestNew
+	case d.Role == drives.RoleReadOnly:
+		return copy.SetupTestReadOnly
+	case d.Job != 0:
+		return copy.SetupTestJob(strconv.FormatInt(d.Job, 10))
+	}
+	return ""
+}
+
+// beforeTest says what the test would do with the tape that is in the drive now.
+func beforeTest(d drives.Drive) string {
+	switch inspect(d) {
+	case slotEmpty, slotMoving:
+		return copy.SetupTestInsert
+	case slotBlank:
+		return copy.SetupTestBlank
+	}
+	return copy.SetupTestWrong
+}
+
+// underWay is a test that waits or runs.
+func underWay(t *TestVM, j job.Job) {
+	number := strconv.FormatInt(j.ID, 10)
+	t.Title, t.Box, t.JobsURL = copy.SetupTestDone, ui.BoxInfo, routes.Jobs()
+	switch j.State {
+	case job.Queued, job.Scheduled:
+		t.State, t.Tone, t.Text = copy.SetupTestQueued, ui.Info, []string{copy.SetupTestNext}
+	default:
+		t.State, t.Tone = jobs.StateOf(j)
+	}
+	current := jobs.CurrentStep(j)
+	if j.State == job.Waiting || j.State == job.Stopped {
+		t.Box, t.Problem = ui.BoxWarn, current.Detail
+		if t.Problem == "" {
+			t.Problem = copy.SetupTestSeeJob(number)
+		}
+	}
+	t.Text = append(t.Text, copy.SetupTestOnly)
+	for _, s := range j.Steps {
+		step := ui.StepProps{Title: testStep(s.Name), State: ui.StepTodo}
+		switch s.State {
+		case job.StepRunning:
+			step.State = ui.StepCurrent
+		case job.StepDone:
+			step.State = ui.StepDone
+			if s.Rate > 0 {
+				step.Aside = format.Rate(s.Rate)
+			}
+		}
+		t.Steps = append(t.Steps, step)
+	}
+	if p := j.Progress; p != nil && p.Total.Bytes > 0 && j.State == job.Running && current.Name != "" {
+		t.Bar = &BarVM{
+			Pct: format.Percent(p.Done.Bytes, p.Total.Bytes), Text: format.BytesOf(p.Done.Bytes, p.Total.Bytes),
+			Label: copy.SetupTestBar(testStep(current.Name)),
+		}
+		if p.Rate > 0 {
+			t.Bar.Text += " · " + format.Rate(p.Rate)
+		}
+	}
+	// The question is only about a tape that the test has begun to use.
+	cancel := ui.Action{Label: copy.SetupTestCancel, URL: routes.JobCancel(j.ID), Target: "#" + driveTestsID, Busy: j.Cancelling}
+	if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepFormat && s.State == job.StepDone }) || j.State == job.Running {
+		cancel.Confirm = copy.SetupTestCancelAsk
+	}
+	t.Actions = []ui.Action{cancel}
+}
+
+// ended is the result of the last test.
+func ended(t *TestVM, j job.Job, now time.Time) {
+	t.Title = copy.SetupTestDone
+	if j.FinishedAt != nil {
+		t.Text = append(t.Text, copy.SetupTestAt(format.DateTime(*j.FinishedAt, now)))
+	}
+	switch j.State {
+	case job.Done:
+		t.State, t.Tone, t.Box = copy.SetupTestPassed, ui.Ok, ui.BoxOk
+		var write, read string
+		for _, s := range j.Steps {
+			switch {
+			case s.Rate == 0:
+			case s.Name == job.StepWrite:
+				write = format.Rate(s.Rate)
+			case s.Name == job.StepVerify:
+				read = format.Rate(s.Rate)
+			}
+		}
+		if rates := copy.SetupTestRates(write, read); rates != "" {
+			t.Text = append(t.Text, rates)
+		}
+		t.Text = append(t.Text, copy.SetupTestSame)
+	case job.Cancelled:
+		t.State, t.Tone, t.Box = copy.SetupTestCancelled, ui.Muted, ui.BoxPanel
+		t.Text = append(t.Text, copy.SetupTestNotRun)
+		if formatted(j) {
+			t.Text = append(t.Text, copy.SetupTestLeftovers)
+		}
+	default: // job.Failed
+		t.State, t.Tone, t.Box = copy.SetupTestFailed, ui.Bad, ui.BoxBad
+		t.Problem = copy.SetupTestBroken
+		for _, s := range j.Steps {
+			if s.State == job.StepFailed && s.Detail != "" {
+				t.Problem = s.Detail // it says what to do with the tape
+			}
+		}
+	}
+}
+
+// formatted reports whether a test has begun to use a tape.
+func formatted(j job.Job) bool {
+	return len(j.Steps) > 0 && j.Steps[0].StartedAt != nil
+}
+
+func testStep(name string) string {
+	switch name {
+	case job.StepFormat:
+		return copy.JobFormat
+	case job.StepWrite:
+		return copy.SetupTestWrite
+	case job.StepVerify:
+		return copy.SetupTestRead
+	case job.StepFinalize:
+		return copy.SetupTestErase
+	}
+	return name
+}

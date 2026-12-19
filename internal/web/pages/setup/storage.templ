@@ -1,0 +1,177 @@
+package setup
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// StoragePage is the second step.
+templ StoragePage(vm StoragePageVM) {
+	@layout.LiveSetupShell(vm.Shell) {
+		@intro(copy.SetupStorage) {
+			<p>{ copy.SetupStorageIntro } <code>{ copy.SetupStorageRoot }</code>. { copy.SetupStorageIntroEnd }</p>
+		}
+		@vm.Mounts
+		@ui.Two(ui.RatioEqual) {
+			<div>
+				@vm.Notes
+			</div>
+			<aside>
+				@MissingFolder()
+			</aside>
+		}
+		@ui.Footer() {
+			@ui.Btn(ui.BtnProps{Label: copy.SetupBack, Href: routes.Setup(), Size: ui.Size48})
+			@ui.Btn(ui.BtnProps{Label: copy.SetupStorageNext, Href: routes.SetupData(), Kind: ui.BtnPrimary, Size: ui.Size48})
+		}
+	}
+}
+
+// Mounts is the table with what is mounted under the storage folder.
+templ Mounts(vm MountsVM) {
+	<section id="setup-storage-mounts">
+		<p class="visually-hidden" role="status">{ vm.Status }</p>
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				@ui.H2(copy.SetupMounts, vm.Found) {
+					@ui.ActionBtn(vm.Check)
+				}
+				if len(vm.Rows) == 0 {
+					<p><b>{ copy.SetupMountsNone }.</b> { copy.SetupMountsNoneIs }</p>
+				}
+			}
+			if len(vm.Rows) > 0 {
+				@ui.Table(ui.TableProps{Label: copy.SetupMounts, Compact: true}) {
+					<thead>
+						<tr>
+							<th scope="col">{ copy.SetupMountFolder }</th>
+							<th scope="col">{ copy.SetupMountType }</th>
+							<th scope="col">{ copy.SetupMountFrom }</th>
+							<th scope="col">{ copy.SetupMountAccess }</th>
+							<th scope="col">{ copy.SetupMountSpeed }</th>
+							<th scope="col">{ copy.SetupMountFreeze }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, m := range vm.Rows {
+							@mountRow(m)
+						}
+					</tbody>
+				}
+			}
+		}
+	</section>
+}
+
+templ mountRow(m MountVM) {
+	<tr>
+		<th scope="row"><code>{ m.Path }</code></th>
+		<td>
+			<span class="row row--tight">
+				@ui.PillSmall(m.Kind, m.KindTone)
+				<span class="caption">{ m.Filesystem }</span>
+			</span>
+		</td>
+		<td class="setup-source"><code>{ m.Source }</code></td>
+		<td>
+			switch  {
+				case m.Lost:
+					<span class="text-bad">! { copy.SetupMountNoAnswer }</span>
+				case m.Warn:
+					<span class="text-warn">! { copy.SetupMountWritable }</span>
+				case m.Writable:
+					{ copy.SetupMountWritable }
+				default:
+					<span class="text-ok" aria-hidden="true">✓</span>
+					{ copy.SetupMountReadOnly }
+			}
+		</td>
+		<td>
+			<span class="setup-speed">
+				if m.HasBar {
+					@ui.Bar(m.Pct, m.BarLabel, m.Fill)
+				}
+				<span>{ m.Speed }</span>
+			</span>
+		</td>
+		<td>
+			if m.Frozen {
+				<span class="text-ok" aria-hidden="true">✓</span>
+			}
+			<span class="caption">{ m.Freeze }</span>
+		</td>
+	</tr>
+}
+
+// StorageNotes says what the mounts mean, and shows tapeshelf's own folders.
+templ StorageNotes(vm StorageNotesVM) {
+	<div id="setup-storage-notes" class="stack">
+		<section class="setup-checks" aria-label={ copy.SetupAdvice }>
+			<h2>{ copy.SetupAdvice }</h2>
+			if vm.Plain != "" {
+				<p class="small">{ vm.Plain }</p>
+			}
+			for _, a := range vm.Advice {
+				@ui.Box(ui.BoxProps{Kind: a.Box}) {
+					<div class="setup-advice">
+						if a.Fill != "" {
+							@ui.Dot(a.Fill)
+						}
+						<div>
+							<h3>{ a.Title }</h3>
+							<p class="small">{ a.Text }</p>
+						</div>
+					</div>
+				}
+			}
+		</section>
+		<section class="setup-checks" aria-label={ copy.SetupOwn }>
+			<h2>{ copy.SetupOwn }</h2>
+			@ui.Box(ui.BoxProps{}) {
+				<ul class="setup-own">
+					for _, o := range vm.Own {
+						<li>
+							<span class={ "text-" + string(o.Tone) } aria-hidden="true">
+								if o.Tone == ui.Ok {
+									✓
+								} else {
+									!
+								}
+							</span>
+							<div>
+								<p>
+									if o.Plain {
+										<b>{ o.Path }</b>
+									} else {
+										<b><code>{ o.Path }</code></b>
+										<span class="muted">· { o.What }</span>
+									}
+								</p>
+								<p class="small">
+									{ o.Text }
+									if o.Link.Label != "" {
+										<a href={ o.Link.Href }>{ o.Link.Label }</a>
+									}
+								</p>
+							</div>
+						</li>
+					}
+				</ul>
+			}
+		</section>
+	</div>
+}
+
+// MissingFolder says how to mount a folder. The step Your data can show it too.
+templ MissingFolder() {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.SetupMissing, "")
+		<p class="small">{ copy.SetupMissingHow } <code>{ copy.SetupStorageRoot }</code> { copy.SetupMissingHowEnd }</p>
+		<p class="small">{ copy.SetupMissingWhole }</p>
+		@settings.Copyable(copy.SetupCompose)
+		<p class="hint">{ copy.SetupMissingLater } <code>{ copy.SetupMissingLaterOpt }</code>.</p>
+	}
+}

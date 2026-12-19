@@ -1,0 +1,170 @@
+package copy
+
+// The first step of the setup. The names of the TapeAlert flags are in settings.go.
+
+// What is found, below the title.
+const (
+	SetupDriveSearching = "tapeshelf has not found a tape drive yet. You can go on without one and connect it later."
+	SetupDriveNext      = "Next: storage"
+	SetupDriveOne       = "tapeshelf found one drive. Nothing below writes to it until you say so."
+)
+
+func SetupDriveSeveral(n string) string {
+	return "tapeshelf found " + n + " drives. Nothing below writes to them until you say so."
+}
+
+// Without a drive.
+const (
+	SetupDriveChecks  = "What tapeshelf has found" // read out by screen readers
+	SetupDriveNone    = "No tape drive found"
+	SetupDriveNoneNow = "It appears here by itself, within a few seconds after tapeshelf can see it. If it does not:"
+	SetupDrivePower   = "Switch the drive on and check its cable, best before the computer starts."
+	// SetupDriveHost is followed by three commands or paths; see drive.templ.
+	SetupDriveHost    = "Look on the host whether there are devices such as"
+	SetupDriveModule  = "If not, load the kernel module with"
+	SetupDriveCompose = "Pass the tape devices into the container. compose.yml needs these lines:"
+	SetupDriveRestart = "After a change of compose.yml, start the container again with"
+
+	SetupDriveHostPath   = "/dev/sg0"
+	SetupDriveHostLoad   = "modprobe sg"
+	SetupDriveHostUp     = "docker compose up -d"
+	SetupDriveNeeds      = "What you need"
+	SetupDriveNeedsDrive = "A drive of the generation LTO-5 or newer, from HP, HPE, IBM or Quantum, on SAS or Fibre Channel. Older ones cannot make tapes that a computer opens like a disk."
+	SetupDriveNeedsTapes = "Tapes of the same generation as the drive. tapeshelf says which ones when it has found the drive."
+	SetupDriveWithout    = "Without a drive, you can set up everything except the first tape. Nobody can say then how many tapes you need."
+)
+
+// A drive.
+const (
+	SetupDriveOn       = "On"
+	SetupDriveSerial   = "serial number"
+	SetupDriveFirmware = "firmware"
+
+	SetupDriveGone     = "The drive was here before, but it is not connected now. Check its power and its cable."
+	SetupDriveNew      = "The drive is new, so it gets no jobs until you decide what it is for."
+	SetupDriveReadOnly = "The drive is set to only read, so tapeshelf writes no tape with it. Change that, or connect another drive."
+	SetupDriveTooOld   = "The drive is too old to write tapes for tapeshelf, which needs LTO-5 or newer."
+	SetupDriveRoles    = "Settings for drives"
+
+	SetupDriveHealthy   = "Drive looks healthy"
+	SetupDriveUsed      = "Used drives often have many more."
+	SetupDriveNoWarning = "The drive itself reports no problem."
+	SetupDriveUnknown   = "No numbers from the drive yet"
+	SetupDriveAsks      = "tapeshelf asks it every few seconds, but not while a job uses it."
+	SetupDriveDirty     = "The drive asks for cleaning"
+	SetupDriveClean     = "Insert a cleaning cartridge (LTO Universal). The drive cleans itself and ejects it."
+	SetupDriveProblem   = "The drive reports a problem"
+	SetupDriveReports   = "It says:"
+	SetupDriveTestFirst = "Test it with a blank tape before you trust it with your data."
+
+	SetupDriveLTFS       = "LTFS is installed"
+	SetupDriveLTFSOpen   = "Tapes are formatted so any computer with LTFS and a drive that takes them can open them like a USB disk, without tapeshelf."
+	SetupDriveNoLTFS     = "LTFS is not installed"
+	SetupDriveNoLTFSNote = "No real drive can be used without it. The container image of tapeshelf has it; other installations need the program ltfs."
+
+	SetupDriveCleaning     = "Keep a cleaning tape nearby"
+	SetupDriveCleaningNote = "The drive tells you when it needs cleaning. Don't clean it more often than that: it wears the head."
+
+	SetupDriveRebuild     = "Already have tapes from tapeshelf?"
+	SetupDriveRebuildNote = "If you lost the catalog, rebuild it from the tapes instead of starting over. Each tape carries a copy."
+	SetupDriveRebuildLink = "Rebuild catalog →"
+)
+
+func SetupDriveLTFSVersion(version string) string { return "ltfs " + version + "." }
+
+// SetupDriveName is "HP Ultrium 3000 · LTO-5".
+func SetupDriveName(model, generation string) string { return model + " · " + generation }
+
+// SetupDriveAbout begins a text about one of several drives.
+func SetupDriveAbout(model, text string) string { return model + ": " + text }
+
+// SetupDriveHours has a number with its unit, such as "1,284 hours".
+func SetupDriveHours(hours string) string { return "Switched on for " + hours + " in its life." }
+
+// What a drive can do.
+const (
+	SetupDriveCan       = "What this drive can do"
+	SetupDriveWrites    = "Writes"
+	SetupDriveReads     = "Reads"
+	SetupDriveSpeed     = "Speed"
+	SetupDriveNoTapes   = "no tapes for tapeshelf"
+	SetupDriveKeepTapes = "Store tapes standing up, in their cases, somewhere cool and dry."
+)
+
+// SetupDriveCanOf is the title if there are drives of several generations.
+func SetupDriveCanOf(generation string) string { return "What an " + generation + " drive can do" }
+
+func SetupDriveTapesEach(generation, capacity string) string {
+	return generation + " tapes · " + capacity + " each"
+}
+
+// SetupDriveUpTo has an estimate for a tape of the generation of the drive.
+func SetupDriveUpTo(rate, about string) string {
+	return "up to " + rate + " · " + about + " per full tape"
+}
+
+// SetupDriveBuy has the capacity of a tape, and the one that its maker promises.
+func SetupDriveBuy(generation, capacity, promised string) string {
+	return "Buy " + generation + " tapes labelled " + capacity + ". The “" + promised + "” on the box assumes compression; files that are already compressed don't shrink."
+}
+
+// The test.
+const (
+	SetupTest     = "Optional: test write"
+	SetupTestDone = "Test write"
+	SetupTestHow  = "tapeshelf writes 2 GB to a blank tape, reads it back, then erases it. About 5 minutes."
+	// SetupTestOnly is what keeps the tapes of the user safe.
+	SetupTestOnly = "It takes only a tape that is certainly blank. Any other one is ejected as it is."
+
+	SetupTestInsert = "Insert a blank tape now, or when the test asks for it."
+	SetupTestBlank  = "The test would use the blank tape that is in the drive now."
+	SetupTestWrong  = "The tape that is in the drive now is not certainly blank, so the test would eject it unchanged and ask for another one."
+
+	SetupTestRun    = "Run test"
+	SetupTestAgain  = "Run again"
+	SetupTestCancel = "Cancel test"
+	SetupTestSee    = "See it in Jobs"
+
+	SetupTestGone     = "The drive is not connected, so it cannot be tested."
+	SetupTestNew      = "Decide first what the drive is for, then test it."
+	SetupTestReadOnly = "The drive only reads, and the test writes to a tape."
+
+	SetupTestQueued    = "Waits for its turn"
+	SetupTestNext      = "The test begins as soon as the drive is free."
+	SetupTestPassed    = "Passed"
+	SetupTestFailed    = "Failed"
+	SetupTestCancelled = "Cancelled"
+	SetupTestWrite     = "Write 2 GB"
+	SetupTestRead      = "Read it back and compare"
+	SetupTestErase     = "Erase the tape"
+	SetupTestLeftovers = "If the tape has test data now, no test and no job takes it as a blank one. To use it again, insert it when a job asks for a blank tape, and type ERASE."
+	SetupTestNotRun    = "The test was cancelled."
+	SetupTestBroken    = "The test ended with an error. The page Jobs has the details."
+	SetupTestSame      = "What was read back is what was written. The tape is blank again."
+)
+
+// SetupTestSeeJob is for a test that needs something and does not say what.
+func SetupTestSeeJob(job string) string {
+	return "Job #" + job + " needs something. The page Jobs says what."
+}
+
+func SetupTestJob(job string) string { return "Job #" + job + " is using the drive." }
+
+// SetupTestCancelAsk warns about the tape.
+const SetupTestCancelAsk = "Cancel the test? The tape keeps the test data then, so it is not blank any more."
+
+// SetupTestRates has two speeds. One that was not measured is "".
+func SetupTestRates(write, read string) string {
+	if write == "" || read == "" {
+		return ""
+	}
+	return "Wrote at " + write + ", read at " + read + "."
+}
+
+func SetupTestAt(when string) string { return "Tested " + when + "." }
+
+// SetupTestBar names the bar for screen readers.
+func SetupTestBar(step string) string { return step + ", progress" }
+
+// SetupTestStatus is read out by screen readers when a state changes.
+func SetupTestStatus(drive, state string) string { return "Test of " + drive + ": " + state + "." }

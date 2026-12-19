@@ -9,20 +9,8 @@ import (
 // Shell is the frame of every page in everyday use. Its children are the page.
 templ Shell(vm ShellVM) {
 	@document(vm.Title, true) {
-		// The single SSE connection of a page. Its messages are <hx-partial>, so the
-		// element itself is never swapped. htmx connects again by itself, but not if
-		// the first attempt fails; "every" is for that, and does nothing while there
-		// is a connection.
-		<body
-			class="shell"
-			if vm.Stream.URL != "" {
-				hx-sse:connect={ vm.Stream.URL }
-				hx-config={ vm.Stream.request() }
-				hx-trigger="load, every 5s"
-				hx-sync="drop"
-				hx-swap="none"
-			}
-		>
+		// The menu is the same on every page, so no update of the page touches it.
+		@body("shell", vm.Stream) {
 			<nav class="sidebar" aria-label={ copy.MainMenu }>
 				@brand("")
 				for _, link := range sidebarLinks(vm.Section) {
@@ -41,32 +29,62 @@ templ Shell(vm ShellVM) {
 				}
 				@demoNotice()
 			</nav>
-			// The stream sends the event "stale" when it cannot tell what the page has
-			// missed. The page then loads itself again and morphs into the answer. An
-			// error does not replace it, unless it says that what the page is about is
-			// gone. This is hx-action and not hx-get, because the
-			// upgrade check would demand :inherited for the attributes of <body>, which
-			// are not for this element.
-			<main
-				id="shell-main"
-				class="shell-main stack"
-				if vm.Stream.URL != "" {
-					hx-action=""
-					hx-method="get"
-					hx-trigger="stale from:body"
-					hx-select="#shell-main"
-					hx-select-oob={ "#" + JobBadgeID }
-					hx-swap="outerMorph"
-					hx-status:404="swap:outerMorph"
-					hx-status:4xx="swap:none"
-					hx-status:5xx="swap:none"
-				}
-			>
+			@content("shell-main stack", contentID, "#"+JobBadgeID, vm.Stream) {
 				{ children... }
-			</main>
+			}
 			@connectionNotice()
-		</body>
+		}
 	}
+}
+
+// body has the single SSE connection of a page. Its messages are <hx-partial>, so the
+// element itself is never swapped. htmx connects again by itself, but not if the first
+// attempt fails; "every" is for that, and does nothing while there is a connection.
+templ body(class string, stream Stream) {
+	<body
+		class={ class }
+		if stream.URL != "" {
+			hx-sse:connect={ stream.URL }
+			hx-config={ stream.request() }
+			hx-trigger="load, every 5s"
+			hx-sync="drop"
+			hx-swap="none"
+		}
+	>
+		{ children... }
+	</body>
+}
+
+// content is what is around the page itself. The stream sends the event "stale" when it
+// cannot tell what the page has missed. The page then loads itself again and morphs into
+// the answer. An error does not replace it, unless it says that what the page is about is
+// gone. This is hx-action and not hx-get, because the upgrade check would demand
+// :inherited for the attributes of <body>, which are not for this element.
+//
+// others are elements outside of it that are loaded again too, or "". Without a stream, id
+// may be empty.
+templ content(class, id, others string, stream Stream) {
+	<main
+		if id != "" {
+			id={ id }
+		}
+		class={ class }
+		if stream.URL != "" {
+			hx-action=""
+			hx-method="get"
+			hx-trigger="stale from:body"
+			hx-select={ "#" + id }
+			if others != "" {
+				hx-select-oob={ others }
+			}
+			hx-swap="outerMorph"
+			hx-status:404="swap:outerMorph"
+			hx-status:4xx="swap:none"
+			hx-status:5xx="swap:none"
+		}
+	>
+		{ children... }
+	</main>
 }
 
 // ErrorPage stands in for a page that cannot be shown. sse.Page.Fail uses it. retry is

@@ -63,8 +63,6 @@ var accepted = exceptions{
 	},
 	// One group for each area, so that tasks for different screens do not meet.
 	onlyAPI: map[string]string{
-		"POST /api/v1/drives/{id}/test":     "the setup screen of the drive is not built yet",
-		"POST /api/v1/storage/mounts/check": "the storage step of the setup is not built yet",
 		"POST /api/v1/scan":                 noScans,
 		"POST /api/v1/scan/cancel":          noScans,
 		"POST /api/v1/scan/confirm-deleted": "the card on the page Problems is not built yet",

@@ -1,0 +1,215 @@
+<section id="setup-storage-mounts">
+  <p class="visually-hidden" role="status">The speeds are being measured.</p>
+  <div class="box box--flush">
+    <div class="box-part">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>Mounts under /storage</h2>
+          <span class="caption">7 found · 4 network, 2 local, 1 cloud · the speed comes from a read test of up to 20 s each</span>
+        </div>
+        <button type="button" id="setup-storage-mounts:post:/storage/mounts/check" class="btn" hx-action="/storage/mounts/check" hx-method="post" hx-target="#setup-storage-mounts" hx-swap="outerMorph" hx-sync="drop" aria-busy="true" aria-disabled="true">Checking…</button>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table class="table table--compact" aria-label="Mounts under /storage">
+        <thead>
+          <tr>
+            <th scope="col">Folder</th>
+            <th scope="col">Type</th>
+            <th scope="col">Comes from</th>
+            <th scope="col">Access</th>
+            <th scope="col">Read speed</th>
+            <th scope="col">Frozen while writing</th>
+          </tr>
+        </thead>&#32;
+        <tbody>
+          <tr>
+            <th scope="row">
+              <code>/storage/games</code>
+            </th>
+            <td>
+              <span class="row row--tight">
+                <span class="pill pill--small pill--info">Network</span>
+                <span class="caption">nfs4</span>
+              </span>
+            </td>
+            <td class="setup-source">
+              <code>192.168.1.20:/Games</code>
+            </td>
+            <td>
+              <span class="text-ok" aria-hidden="true">✓</span>
+              &#32;read-only
+            </td>
+            <td>
+              <span class="setup-speed">
+                <progress class="bar" max="100" value="18" aria-label="Read speed of /storage/games"></progress>
+                <span>108 MB/s</span>
+              </span>
+            </td>
+            <td>
+              <span class="caption">No · checks for changes</span>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <code>/storage/photos</code>
+            </th>
+            <td>
+              <span class="row row--tight">
+                <span class="pill pill--small pill--info">Network</span>
+                <span class="caption">nfs4</span>
+              </span>
+            </td>
+            <td class="setup-source">
+              <code>192.168.1.20:/Photos</code>
+            </td>
+            <td>
+              <span class="text-ok" aria-hidden="true">✓</span>
+              &#32;read-only
+            </td>
+            <td>
+              <span class="setup-speed">
+                <span>measuring…</span>
+              </span>
+            </td>
+            <td>
+              <span class="caption">No · checks for changes</span>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <code>/storage/movies</code>
+            </th>
+            <td>
+              <span class="row row--tight">
+                <span class="pill pill--small pill--info">Network</span>
+                <span class="caption">nfs4</span>
+              </span>
+            </td>
+            <td class="setup-source">
+              <code>192.168.1.20:/Multimedia</code>
+            </td>
+            <td>
+              <span class="text-ok" aria-hidden="true">✓</span>
+              &#32;read-only
+            </td>
+            <td>
+              <span class="setup-speed">
+                <span>waits for its turn</span>
+              </span>
+            </td>
+            <td>
+              <span class="caption">No · checks for changes</span>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <code>/storage/home</code>
+            </th>
+            <td>
+              <span class="row row--tight">
+                <span class="pill pill--small pill--info">Network</span>
+                <span class="caption">cifs</span>
+              </span>
+            </td>
+            <td class="setup-source">
+              <code>//192.168.1.20/homes</code>
+            </td>
+            <td>
+              <span class="text-warn">! writable</span>
+            </td>
+            <td>
+              <span class="setup-speed">
+                <span>not measured</span>
+              </span>
+            </td>
+            <td>
+              <span class="caption">No · checks for changes</span>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <code>/storage/projects</code>
+            </th>
+            <td>
+              <span class="row row--tight">
+                <span class="pill pill--small pill--ok">Local</span>
+                <span class="caption">btrfs</span>
+              </span>
+            </td>
+            <td class="setup-source">
+              <code>/dev/nvme0n1p3 · subvol /projects</code>
+            </td>
+            <td>
+              <span class="text-ok" aria-hidden="true">✓</span>
+              &#32;read-only
+            </td>
+            <td>
+              <span class="setup-speed">
+                <span>too little data to tell</span>
+              </span>
+            </td>
+            <td>
+              <span class="text-ok" aria-hidden="true">✓</span>&#32;
+              <span class="caption">btrfs snapshot</span>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <code>/storage/docs</code>
+            </th>
+            <td>
+              <span class="row row--tight">
+                <span class="pill pill--small pill--ok">Local</span>
+                <span class="caption">btrfs</span>
+              </span>
+            </td>
+            <td class="setup-source">
+              <code>/dev/nvme0n1p3 · subvol /docs</code>
+            </td>
+            <td>
+              <span class="text-ok" aria-hidden="true">✓</span>
+              &#32;read-only
+            </td>
+            <td>
+              <span class="setup-speed">
+                <span>could not be read</span>
+              </span>
+            </td>
+            <td>
+              <span class="text-ok" aria-hidden="true">✓</span>&#32;
+              <span class="caption">btrfs snapshot</span>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <code>/storage/cloud</code>
+            </th>
+            <td>
+              <span class="row row--tight">
+                <span class="pill pill--small pill--violet">Cloud</span>
+                <span class="caption">fuse.rclone</span>
+              </span>
+            </td>
+            <td class="setup-source">
+              <code>gdrive:</code>
+            </td>
+            <td>
+              <span class="text-ok" aria-hidden="true">✓</span>
+              &#32;read-only
+            </td>
+            <td>
+              <span class="setup-speed">
+                <progress class="bar fill--red" max="100" value="3" aria-label="Read speed of /storage/cloud"></progress>
+                <span>18 MB/s</span>
+              </span>
+            </td>
+            <td>
+              <span class="caption">No · copied to staging first</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>

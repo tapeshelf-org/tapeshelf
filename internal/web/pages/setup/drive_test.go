@@ -1,0 +1,296 @@
+package setup
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
+)
+
+var now = time.Date(2026, 12, 18, 21, 0, 0, 0, time.UTC)
+
+func at(minutes int) *time.Time { return new(now.Add(time.Duration(minutes) * time.Minute)) }
+
+// drive is an LTO-5 drive without a tape that can be used for everything.
+func drive(change func(*drives.Drive)) drives.Drive {
+	d := drives.Drive{
+		DriveInfo: tape.DriveInfo{Serial: "HU1", Vendor: "HP", Model: "Ultrium 3000", Firmware: "Z51U", Device: "/dev/nst0", Generation: 5},
+		Role:      drives.RoleAll, State: drives.StateIdle, PowerOnHours: 1284, Loads: 3301,
+	}
+	if change != nil {
+		change(&d)
+	}
+	return d
+}
+
+func with(t tape.Tape) drives.Drive {
+	return drive(func(d *drives.Drive) {
+		d.Loaded = &drives.Loaded{Blank: t.Content == tape.ContentBlank, WriteProtected: t.WriteProtected, LTFS: t.Content == tape.ContentVolume, Cartridge: t}
+	})
+}
+
+func blank() tape.Tape {
+	return tape.Tape{Cartridge: "C1", Generation: 5, Content: tape.ContentBlank}
+}
+
+// testJob is a test of the drive HU1 in which the first steps are done.
+func testJob(state job.State, done int, current job.StepState, detail string) *job.Job {
+	j := &job.Job{ID: 4, Kind: selftest.Name, Title: "Test of the drive HP Ultrium 3000", State: state, OnlyDrive: "HU1"}
+	for i, name := range []string{job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize} {
+		s := job.Step{Name: name, State: job.StepPending}
+		switch {
+		case i < done:
+			s.State, s.StartedAt = job.StepDone, at(i)
+			if name == job.StepWrite {
+				s.Rate = 138_000_000
+			}
+			if name == job.StepVerify {
+				s.Rate = 141_000_000
+			}
+		case i == done:
+			s.State, s.Detail, s.StartedAt = current, detail, at(i)
+		}
+		j.Steps = append(j.Steps, s)
+	}
+	if state.Finished() {
+		j.FinishedAt = at(5)
+	}
+	return j
+}
+
+func TestDrivePage(t *testing.T) {
+	for _, s := range fixture.Scenarios {
+		a := fixture.Open(s)
+		rd, live := newLive(a)
+		rec := ask(NewDrive(rd, live, a, func() time.Time { return fixture.Now }).Page, "GET", "/setup")
+		checkPage(t, "drive-page-"+string(s), rec, driveSummaryID, driveChecksID, driveCanID, driveTestsID)
+	}
+}
+
+// What no scenario has.
+func TestDriveChecks(t *testing.T) {
+	second := func(change func(*drives.Drive)) drives.Drive {
+		d := drive(func(d *drives.Drive) {
+			d.Serial, d.Vendor, d.Model, d.Device, d.Generation, d.PowerOnHours = "IBM2", "IBM", "ULT3580-HH7", "/dev/nst1", 7, 45_210
+		})
+		if change != nil {
+			change(&d)
+		}
+		return d
+	}
+	for name, list := range map[string][]drives.Drive{
+		"none":      nil,
+		"gone":      {drive(func(d *drives.Drive) { d.State, d.Device = drives.StateGone, "" })},
+		"read-only": {drive(func(d *drives.Drive) { d.Role = drives.RoleReadOnly })},
+		"old":       {drive(func(d *drives.Drive) { d.Model, d.Generation = "Ultrium 1840", 4 })},
+		"two":       {drive(nil), second(func(d *drives.Drive) { d.Role, d.State = "", drives.StateNew })},
+		"unhealthy": {
+			drive(func(d *drives.Drive) {
+				d.Alerts = []tape.Alert{tape.AlertReadFailure, tape.AlertCleanNow}
+				d.State = drives.StateNeedsCleaning
+			}),
+			second(func(d *drives.Drive) { d.State = drives.StateNeedsCleaning }),
+			drive(func(d *drives.Drive) { d.Serial, d.Alerts = "HU3", []tape.Alert{tape.AlertCleaningExpired} }),
+			drive(func(d *drives.Drive) { d.Serial, d.State, d.PowerOnHours, d.Loads = "HU4", drives.StateBusy, 0, 0 }),
+		},
+	} {
+		var tested []app.TestedDrive
+		for _, d := range list {
+			tested = append(tested, app.TestedDrive{Drive: d})
+		}
+		ltfs := "2.4.9.0"
+		if name == "none" {
+			ltfs = ""
+		}
+		check(t, "drive-checks-"+name, DriveChecks(newDriveChecks(tested, ltfs)))
+		if name == "none" || name == "old" || name == "two" {
+			check(t, "drive-can-"+name, DriveCan(newDriveCan(tested)))
+		}
+		if summary := newDriveSummary(tested); strings.Contains(summary, "found one drive") != (len(connected(tested)) == 1) {
+			t.Errorf("%s: %q", name, summary)
+		}
+	}
+}
+
+func TestDriveTests(t *testing.T) {
+	moving := testJob(job.Running, 1, job.StepRunning, "Writing test data that cannot be compressed.")
+	moving.Progress = &job.Progress{Done: job.Amount{Bytes: 600_000_000}, Total: job.Amount{Bytes: 2_000_000_000}, Rate: 138_000_000}
+	waiting := testJob(job.Waiting, 0, job.StepRunning, "The tape “PS4 Vol. 2” is not blank. It was ejected, and nothing was written to it. Insert a blank LTO-5 tape.")
+	waiting.Wait = &job.Wait{Reason: job.ReasonBlankTape, Generation: 5, WrongTape: "PS4 Vol. 2"}
+	queued := testJob(job.Queued, 0, job.StepPending, "")
+	queued.Steps[0].StartedAt = nil
+	dropped := testJob(job.Cancelled, 0, job.StepPending, "")
+	dropped.Steps[0].StartedAt = nil
+
+	for name, tt := range map[string]struct {
+		test *job.Job
+		want []string
+		not  []string
+	}{
+		"queued":    {queued, []string{"Waits for its turn", "Cancel test"}, []string{"Run test", "hx-confirm"}},
+		"waiting":   {waiting, []string{"PS4 Vol. 2", "Insert a blank LTO-5 tape.", "Cancel test"}, []string{"hx-confirm", "Run test"}},
+		"running":   {moving, []string{"600 MB of 2 GB · ", "138 MB/s", `value="30"`, "not blank any more"}, []string{"Run test", "Run again"}},
+		"passed":    {testJob(job.Done, 4, "", ""), []string{"Passed", "Wrote at 138 MB/s, read at 141 MB/s.", "blank again", "Run again"}, []string{"Cancel test"}},
+		"failed":    {testJob(job.Failed, 2, job.StepFailed, "The drive test failed: what was read back from the tape is not what was written."), []string{"Failed", "is not what was written", "Run again"}, []string{"blank again"}},
+		"broken":    {testJob(job.Failed, 2, job.StepFailed, ""), []string{"The page Jobs has the details"}, nil},
+		"cancelled": {testJob(job.Cancelled, 1, job.StepCancelled, ""), []string{"Cancelled", "type ERASE", "Run again"}, []string{"blank again"}},
+		"dropped":   {dropped, []string{"Cancelled"}, []string{"ERASE"}},
+	} {
+		html := check(t, "drive-test-"+name, DriveTests(newDriveTests([]app.TestedDrive{{Drive: with(blank()), Test: tt.test}}, now)))
+		for _, part := range tt.want {
+			if name == "running" {
+				part = strings.Replace(part, "600 MB of 2 GB · ", "600 MB of 2", 1)
+			}
+			if !strings.Contains(html, part) {
+				t.Errorf("%s lacks %q", name, part)
+			}
+		}
+		for _, part := range tt.not {
+			if strings.Contains(html, part) {
+				t.Errorf("%s has %q", name, part)
+			}
+		}
+		if !strings.Contains(html, "certainly blank") {
+			t.Errorf("%s does not say which tape the test takes", name)
+		}
+	}
+}
+
+// A button that would only be refused is not there, and the page says why.
+func TestWhyThereIsNoTest(t *testing.T) {
+	for want, change := range map[string]func(*drives.Drive){
+		"Decide first what the drive is for":   func(d *drives.Drive) { d.Role, d.State = "", drives.StateNew },
+		"The drive only reads":                 func(d *drives.Drive) { d.Role = drives.RoleReadOnly },
+		"Job #57 is using the drive.":          func(d *drives.Drive) { d.Job, d.State = 57, drives.StateBusy },
+		"The drive is not connected":           func(d *drives.Drive) { d.State = drives.StateGone },
+		"":                                     nil,
+		"Insert a blank tape now, or when the": nil,
+	} {
+		vm := newTest(app.TestedDrive{Drive: drive(change)}, "HP", now)
+		if blocked := change != nil; blocked != (len(vm.Actions) == 0) || blocked && !strings.HasPrefix(vm.Blocked, want) ||
+			!blocked && !strings.HasPrefix(strings.Join(vm.Text, " "), want) {
+			t.Errorf("%q: the page has %d buttons and says %q %q", want, len(vm.Actions), vm.Blocked, vm.Text)
+		}
+	}
+	gone := drive(func(d *drives.Drive) { d.State = drives.StateGone })
+	if vm := newDriveTests([]app.TestedDrive{{Drive: gone}}, now); len(vm.Tests) != 0 {
+		t.Errorf("a drive that is gone can be tested: %+v", vm.Tests)
+	}
+	if vm := newDriveTests([]app.TestedDrive{{Drive: gone, Test: testJob(job.Waiting, 1, job.StepRunning, "The drive was gone.")}}, now); len(vm.Tests) != 1 {
+		t.Error("the test of a drive that is gone cannot be cancelled")
+	}
+}
+
+// Whatever is not certainly blank counts as a tape with data, as in the package selftest.
+func TestInspect(t *testing.T) {
+	change := func(f func(*tape.Tape)) drives.Drive {
+		in := blank()
+		f(&in)
+		return with(in)
+	}
+	numbered := with(blank())
+	numbered.Loaded.Tape = "T007"
+	for name, tt := range map[string]struct {
+		drive drives.Drive
+		want  slot
+	}{
+		"blank":                {with(blank()), slotBlank},
+		"nothing":              {drive(nil), slotEmpty},
+		"not known yet":        {drive(func(d *drives.Drive) { d.State = drives.StateBusy }), slotMoving},
+		"no drive":             {drive(func(d *drives.Drive) { d.State = drives.StateGone }), slotGone},
+		"write-protected":      {change(func(t *tape.Tape) { t.WriteProtected = true }), slotProtected},
+		"LTO-4":                {change(func(t *tape.Tape) { t.Generation = 4 }), slotGeneration},
+		"LTO-6":                {change(func(t *tape.Tape) { t.Generation = 6 }), slotGeneration},
+		"no generation":        {change(func(t *tape.Tape) { t.Generation = 0 }), slotUnreadable},
+		"no chip":              {change(func(t *tape.Tape) { t.Cartridge = "" }), slotUnreadable},
+		"cannot be read":       {change(func(t *tape.Tape) { t.Content = tape.ContentUnknown }), slotUnreadable},
+		"volume":               {change(func(t *tape.Tape) { t.Content = tape.ContentVolume }), slotUsed},
+		"other data":           {change(func(t *tape.Tape) { t.Content = tape.ContentOther }), slotUsed},
+		"of the library":       {numbered, slotUsed},
+		"volume without chip":  {change(func(t *tape.Tape) { t.Content, t.Cartridge = tape.ContentVolume, "" }), slotUsed},
+		"blank and wrong kind": {change(func(t *tape.Tape) { t.Generation, t.WriteProtected = 6, true }), slotGeneration},
+	} {
+		if got := inspect(tt.drive); got != tt.want {
+			t.Errorf("%s: %d, want %d", name, got, tt.want)
+		}
+		// Only a blank tape is announced as one that the test would use.
+		if text := beforeTest(tt.drive); strings.Contains(text, "would use the blank tape") != (tt.want == slotBlank) {
+			t.Errorf("%s: the test says %q", name, text)
+		}
+	}
+}
+
+func TestNameDrives(t *testing.T) {
+	a, b, c := drive(nil), drive(func(d *drives.Drive) { d.Serial = "HU2" }), drive(func(d *drives.Drive) { d.Serial, d.Model = "X", "Ultrium 5" })
+	if got := nameDrives([]drives.Drive{a, b, c}); !slices.Equal(got, []string{"HP Ultrium 3000 HU1", "HP Ultrium 3000 HU2", "HP Ultrium 5"}) {
+		t.Errorf("%q", got)
+	}
+}
+
+// tester is an application whose drive can be tested.
+type tester struct {
+	*fixture.App
+	err    error
+	tested []string
+}
+
+func (a *tester) TestDrive(_ context.Context, serial string) (*job.Job, error) {
+	a.tested = append(a.tested, serial)
+	return nil, a.err
+}
+
+func TestStartOfATest(t *testing.T) {
+	a := &tester{App: fixture.Open(fixture.FreshInstall)}
+	rd, live := newLive(a.App)
+	h := NewDrive(rd, live, a, func() time.Time { return fixture.Now })
+	start := func(w *fault.Error) (int, string) {
+		a.err = nil
+		if w != nil {
+			a.err = w
+		}
+		rec := askWith(h.Test, "POST", "/drives/HU1/test", "id", "HU1")
+		return rec.Code, rec.Body.String()
+	}
+	if code, body := start(nil); code != 200 || !strings.HasPrefix(body, `<section id="`+driveTestsID+`"`) {
+		t.Errorf("%d %s", code, body)
+	}
+	if code, body := start(fault.New(fault.DriveBusy, "Job 57 is using the drive.")); code != 409 || !strings.Contains(body, "Job 57 is using the drive.") {
+		t.Errorf("%d %s", code, body)
+	}
+	if !slices.Equal(a.tested, []string{"HU1", "HU1"}) {
+		t.Errorf("tested %q", a.tested)
+	}
+}
+
+// Nothing on the pages of the setup offers to erase a tape.
+func TestNothingErases(t *testing.T) {
+	a := fixture.Open(fixture.FreshInstall)
+	rd, live := newLive(a)
+	first := func() string {
+		html := ""
+		for _, d := range []drives.Drive{with(tape.Tape{Cartridge: "C", Generation: 5, Content: tape.ContentVolume}), with(tape.Tape{Cartridge: "C", Generation: 5, Content: tape.ContentOther})} {
+			vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{d}, Next: nextTape(t)})
+			html += check(t, "first-tape-used-"+d.Loaded.Cartridge.Content.String(), FirstTape(vm)) + check(t, "first-tape-start-disabled", FirstStart(vm))
+		}
+		return html
+	}()
+	for _, html := range []string{ask(NewDrive(rd, live, a, func() time.Time { return fixture.Now }).Page, "GET", "/setup").Body.String(), first} {
+		for _, b := range buttons(html) {
+			if strings.Contains(strings.ToLower(b), "erase") || strings.Contains(strings.ToLower(b), "format") {
+				t.Errorf("there is the button %s", b)
+			}
+		}
+	}
+	if strings.Contains(first, "<a") && strings.Contains(first, "Start writing") && strings.Contains(first, `href="/"`) {
+		t.Error("a tape with data can be started")
+	}
+}

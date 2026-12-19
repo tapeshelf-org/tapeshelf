@@ -186,8 +186,9 @@ func TestBackupWhileTyping(t *testing.T) {
 	folder := t.TempDir()
 	p := open(t, serve(t, settingsSite(t))+routes.SettingsCatalog())
 	const dir, prefix, state = "#settings-catalog-backup-dir", "#settings-catalog-prefix", "#settings-backup"
-	p.run(`document.querySelector("` + dir + `").select()`)
-	p.press(folder + "\r")
+	// The path is long, and each key takes a while in a busy browser. So it is not typed.
+	p.run(`const dir = document.querySelector("` + dir + `"); dir.focus(); dir.value = "` + folder + `"`)
+	p.press("\r")
 	p.waitUntil("the folder is saved", `document.querySelector("`+state+`").textContent.includes("`+folder+`")`)
 
 	p.run(`document.querySelector("` + prefix + `").select()`)

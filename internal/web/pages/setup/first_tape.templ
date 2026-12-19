@@ -1,0 +1,105 @@
+package setup
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// FirstTapePage is the last step. Both buttons lead to Overview, which shows what comes
+// next.
+templ FirstTapePage(vm FirstTapePageVM) {
+	@layout.LiveSetupShell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Title: copy.SetupFirstTape, Sub: copy.FirstTapeIntro})
+		@ui.Two(ui.Ratio32) {
+			<div>
+				@vm.Tape
+			</div>
+			<aside>
+				@vm.Label
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.FirstTapeElse, "")
+					<p class="small">{ copy.FirstTapeElseHow }</p>
+				}
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.FirstTapeDone, "")
+					<p class="small">{ copy.FirstTapeDoneHow }</p>
+					<p class="small"><b>{ copy.FirstTapeNoBlank }</b> { copy.FirstTapeNoBlankIs }</p>
+				}
+			</aside>
+		}
+		@ui.Footer() {
+			@ui.Btn(ui.BtnProps{Label: copy.SetupBack, Href: routes.SetupPlan(), Size: ui.Size48})
+			<div class="row">
+				@ui.Btn(ui.BtnProps{Label: copy.FirstTapeSkip, Href: routes.Overview(), Size: ui.Size48})
+				@vm.Start
+			</div>
+		}
+	}
+}
+
+// FirstTape is the tape in the drive and what will happen to it.
+templ FirstTape(vm FirstTapeVM) {
+	<div id="setup-first-tape">
+		@ui.Box(ui.BoxProps{Kind: vm.Box}) {
+			<div class="row" role="status">
+				@ui.Pill(vm.State, vm.Tone)
+				if vm.Facts != "" {
+					<span class="caption">{ vm.Facts }</span>
+				}
+				if vm.How != "" {
+					<p class="setup-how">
+						{ vm.How }
+						if vm.Link.Label != "" {
+							<a href={ vm.Link.Href }>{ vm.Link.Label }</a>
+						}
+					</p>
+				}
+			</div>
+			if vm.Next != nil {
+				<h2 class="setup-becomes">{ vm.Next.Becomes } <code>{ vm.Next.Tape }</code> · { vm.Next.Name }</h2>
+				<p>{ copy.FirstTapeWhy } { vm.Next.Takes }</p>
+				@ui.StepList(true) {
+					for i, s := range vm.Next.Steps {
+						@ui.Step(s) {
+							<span class="caption">{ vm.Next.Details[i] }</span>
+						}
+					}
+				}
+			} else {
+				<h2 class="setup-becomes">{ copy.FirstTapeNothing }</h2>
+				<p>{ vm.Empty.Text }</p>
+				<div class="row">
+					@ui.Btn(ui.BtnProps{Label: vm.Empty.Link.Label, Href: vm.Empty.Link.Href})
+				</div>
+			}
+		}
+	</div>
+}
+
+// FirstLabel is what the label of the tape says. Print labels has the real one.
+templ FirstLabel(vm FirstTapeVM) {
+	<div id="setup-first-label">
+		if vm.Next != nil {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.H2(copy.FirstTapeLabel, "")
+				<div class="setup-label">
+					<b>{ vm.Next.Name }</b>
+					<code>{ vm.Next.Label }</code>
+				</div>
+				<p class="small">{ copy.FirstTapeLabelFrom } <a href={ routes.Labels() }>{ copy.Labels }</a> { copy.FirstTapeLabelStick }</p>
+			}
+		}
+	</div>
+}
+
+// FirstStart is the button to start, which needs a blank tape.
+templ FirstStart(vm FirstTapeVM) {
+	<div id="setup-first-start" class="row">
+		if !vm.Ready {
+			<span class="hint">{ copy.FirstTapeNotYet }</span>
+		}
+		@ui.Btn(ui.BtnProps{Label: copy.FirstTapeStart, Href: routes.Overview(), Kind: ui.BtnPrimary, Size: ui.Size48, Disabled: !vm.Ready})
+	</div>
+}

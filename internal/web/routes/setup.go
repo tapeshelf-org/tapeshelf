@@ -14,6 +14,12 @@ func SetupPlan() string { return "/setup/plan" }
 
 func SetupFirstTape() string { return "/setup/first-tape" }
 
+// DriveTest starts the test of a drive, which takes a blank tape.
+func DriveTest(serial string) string { return drive(serial) + "/test" }
+
+// StorageCheck measures again how fast the mounts can be read.
+func StorageCheck() string { return "/storage/mounts/check" }
+
 // The plan for the first archive.
 
 func Plan() string { return "/plan" }

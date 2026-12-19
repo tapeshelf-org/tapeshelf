@@ -5,7 +5,10 @@ import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 var setupBuilders = map[string]builder{
 	"Setup": {"GET", routes.Setup(), "GET /setup"},
 
+	"DriveTest": {"POST", routes.DriveTest("a/b c"), "POST /drives/{id}/test"},
+
 	"SetupStorage": {"GET", routes.SetupStorage(), "GET /setup/storage"},
+	"StorageCheck": {"POST", routes.StorageCheck(), "POST /storage/mounts/check"},
 
 	"SetupData": {"GET", routes.SetupData(), "GET /setup/data"},
 

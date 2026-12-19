@@ -187,6 +187,12 @@ func TestOneFunction(t *testing.T) {
 		if got := text(t, shell.JobBadge); !strings.Contains(got, `id="shell-job-badge"`) {
 			t.Errorf("the badge is %s", got)
 		}
+
+		wizard := s.Page(r)
+		wizard.Lazy("tapes-list")
+		if got, want := wizard.Setup("Setup", layout.StepDrive).Stream, (layout.Stream{URL: "/events?show=tapes-list", After: s.bus.LastID()}); got != want {
+			t.Errorf("the stream of a step of the setup is %+v, want %+v", got, want)
+		}
 	})
 	answer := ask(reader, func(w http.ResponseWriter, r *http.Request) { s.Answer(w, r, "tapes-list", nil) })
 	if got := answer.Header().Get(stateHeader); got != fmt.Sprint(s.bus.LastID()) {

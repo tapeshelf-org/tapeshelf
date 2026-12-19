@@ -22,6 +22,15 @@ func TestEveryAdviceHasWords(t *testing.T) {
 			t.Errorf("no advice has the value %s", value)
 		}
 	}
+	facts.Folder, facts.Several = "3 folders", true
+	for advice, want := range map[storage.Advice]string{
+		storage.SlowerThanDrive: "3 folders read at 18 MB/s, the drive writes up to 140 MB/s", storage.ThroughStaging: "3 folders read at 18 MB/s",
+		storage.CannotFreeze: "3 folders can't be frozen", storage.Writable: "3 folders are writable",
+	} {
+		if title, _ := StorageAdvice(advice, facts); title != want {
+			t.Errorf("%s: %q, want %q", advice, title, want)
+		}
+	}
 	if _, text := StorageAdvice(storage.SlowerThanDrive, StorageFacts{}); strings.Contains(text, "as long as") {
 		t.Errorf("without staging: %q", text)
 	}
