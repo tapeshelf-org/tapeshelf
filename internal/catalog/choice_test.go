@@ -2,6 +2,7 @@ package catalog_test
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
 // choose stores choices for items, and returns whether anything has changed.
@@ -100,7 +102,21 @@ func (l *library) nested(r *rand.Rand, n int) (files []catalog.File) {
 	return files
 }
 
-// What somebody sees before saving is what is stored then.
+// writing lets a job write some items. Its list is fixed.
+func (l *library) writing(items ...int64) {
+	l.t.Helper()
+	ctx := l.t.Context()
+	l.must(l.store.WriteTx(ctx, func(q *gen.Queries) error {
+		id, err := q.AddJob(ctx, gen.AddJobParams{Kind: "write", Title: "Write", Tapes: "[]", Params: "{}", State: "queued", Access: "new"})
+		for n, item := range items {
+			err = errors.Join(err, q.AddJobItem(ctx, gen.AddJobItemParams{Job: id, N: int64(n), Item: item}))
+		}
+		return errors.Join(err, q.SetJobItemsFixed(ctx, gen.SetJobItemsFixedParams{ItemsFixed: 1, ID: id}))
+	}))
+}
+
+// What somebody sees before saving is what is stored then. A job writes some of the items,
+// and no choice is for those.
 func TestIfChosenIsWhatChooseGives(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(6) {
@@ -108,6 +124,15 @@ func TestIfChosenIsWhatChooseGives(t *testing.T) {
 		folders := []string{"", "a", "a/a0", "a/b1", "a/b1/b", "b", "b/a0", "nothing/here"}
 		r := rand.New(rand.NewPCG(seed, 7))
 		files := l.nested(r, 40)
+		var writing []int64
+		if seed%2 == 1 {
+			for _, f := range files[:8] {
+				if f.TapeStatus(false) == catalog.Waiting && !slices.Contains(writing, f.Item) {
+					writing = append(writing, f.Item)
+				}
+			}
+			l.writing(writing...)
+		}
 		for step := range 12 {
 			choices := l.anyChoices(r, files)
 			var before, got catalog.Chosen
@@ -135,7 +160,7 @@ func TestIfChosenIsWhatChooseGives(t *testing.T) {
 				}
 				wanted := was[id].Later
 				for _, c := range choices {
-					if c.Covers(id, item.Path) {
+					if c.Covers(id, item.Path) && !slices.Contains(writing, id) {
 						wanted = c.Later
 					}
 				}

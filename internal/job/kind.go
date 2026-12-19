@@ -3,10 +3,12 @@ package job
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
@@ -83,6 +85,38 @@ type Description struct {
 	// requests at the same time cannot both pass. It must be quick and must not
 	// call the engine.
 	Refuse func(unfinished []Job) error
+	// Added is optional. The engine calls it in the transaction that adds the job, for
+	// what must be true or stored together with it, such as the number of a new tape.
+	// The tapes that it returns take the place of Tapes, and committed is called after
+	// the transaction, if it is not nil. An error means that there is no job. What it
+	// stores is the matter of Ender, when the job ends.
+	Added func(ctx context.Context, q *gen.Queries, job int64) (tapes []string, committed func(), err error)
+	// Items are the items of the catalog that the job would do now, for lists that show what
+	// waits in the queue. Run.SetItems replaces them.
+	Items []int64
+}
+
+// Follower is an optional part of a Kind, for one whose jobs do what there is to do when
+// they begin with it, and not what there was when they were added.
+type Follower interface {
+	// Follow is Describe for a job that is there already and has not begun with its items.
+	// Refuse is not called. If the job has nothing left to do, the error is ErrNothingLeft.
+	Follow(ctx context.Context, params json.RawMessage) (Description, error)
+}
+
+// ErrNothingLeft says that a job has nothing left to do. See Follower.
+var ErrNothingLeft = errors.New("the job has nothing left to do")
+
+// Ender is an optional part of a Kind, for one that keeps something in the catalog for
+// each job until it ends, such as the number of a tape that nobody has formatted yet.
+type Ender interface {
+	// Ended is called in the transaction in which a job ends, whether it is done,
+	// cancelled or failed, and in the one that removes a job from the queue, also if it
+	// has never started. committed is called after the transaction, if it is not nil.
+	//
+	// The job cannot end as long as this returns an error. So it must not refuse
+	// anything, and only pass on the errors of the database.
+	Ended(ctx context.Context, q *gen.Queries, job int64) (committed func(), err error)
 }
 
 // Access is what a job does with its tapes. If it does several things, the last

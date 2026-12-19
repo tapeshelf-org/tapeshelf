@@ -26,6 +26,9 @@ type Tapes struct {
 	// Append says whether something can be added to a volume on a tape of a generation. nil
 	// means that nothing can.
 	Append func(tape.Generation) bool
+	// Usage is what the mounted volume says by itself, by its number. It takes the place of
+	// what the registry has.
+	Usage map[int]tape.Usage
 }
 
 // Planned is a collection with the plan for what waits of it.
@@ -145,7 +148,11 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 		// Only the first copy gets files. The others are made from it when it is closed.
 		if settings.Archive != nil && v.State == library.VolumeOpen && v.Copies[0].State == library.CopyWritten &&
 			tapes.Append != nil && tapes.Append(v.Generation) {
-			in.Open = append(in.Open, plan.Open{Number: v.Number, Capacity: v.Usage.Capacity, Free: v.Usage.Free, Files: files[v.Row]})
+			usage := v.Usage
+			if mounted, ok := tapes.Usage[v.Number]; ok {
+				usage = mounted
+			}
+			in.Open = append(in.Open, plan.Open{Number: v.Number, Capacity: usage.Capacity, Free: usage.Free, Files: files[v.Row], Empty: files[v.Row] == 0})
 			open[v.Row] = v.Number
 		}
 	}
@@ -159,6 +166,29 @@ var previewBytes = map[int]int64{96: 2_000, 160: 5_000, 256: 12_000, 400: 30_000
 // itemsToPlan adds the items that wait.
 func (c *Collections) itemsToPlan(ctx context.Context, collection int64, rules ItemRules, open map[int64]int, in *plan.Input) error {
 	in.Begun = map[int64]plan.Begun{}
+	// held is what a volume has of an item, written by a job and not read back yet.
+	type held struct {
+		volume int
+		catalog.Amount
+	}
+	unverified := map[int64]held{}
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		for tape, volume := range open {
+			items, err := catalog.In(ctx, q).Unverified(tape)
+			if err != nil {
+				return err
+			}
+			for item, amount := range items {
+				if volume > unverified[item].volume {
+					unverified[item] = held{volume, amount}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
 	for after := int64(0); ; {
 		var page []catalog.ItemToPlan
 		err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
@@ -206,6 +236,16 @@ func (c *Collections) itemsToPlan(ctx context.Context, collection int64, rules I
 				}
 				if newest > 0 {
 					in.Begun[begun[folder]] = plan.Begun{Volume: newest}
+				}
+			}
+			for _, i := range page {
+				if h := unverified[i.ID]; h.volume != 0 && in.Begun[i.ID].From == 0 {
+					left := plan.Item{ID: i.ID}
+					if files, bytes := i.Files-h.Files, max(i.Bytes-h.Bytes, 0); files > 0 {
+						extra, entries := rules.onTape(files, bytes, i.Single)
+						left = plan.Item{ID: i.ID, Bytes: bytes, Extra: extra, Files: int32(files), Entries: int32(entries)}
+					}
+					in.Begun[i.ID] = plan.Begun{Volume: h.volume, Left: &left}
 				}
 			}
 			return err

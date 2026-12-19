@@ -120,7 +120,7 @@ type FirstDay struct {
 
 // FirstPlan returns the plan for the first archive. See collection.FirstArchive.
 func (a *App) FirstPlan(ctx context.Context) (FirstPlan, error) {
-	tapes := tapesFor(a.drives.List())
+	tapes := collection.TapesFor(a.drives.List())
 	first, err := a.collections.FirstArchive(ctx, tapes)
 	if err != nil {
 		return FirstPlan{}, err

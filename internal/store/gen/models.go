@@ -207,6 +207,13 @@ type Job struct {
 	ScheduledAt *int64
 	StartedAt   *int64
 	FinishedAt  *int64
+	ItemsFixed  int64
+}
+
+type JobItem struct {
+	Job  int64
+	N    int64
+	Item int64
 }
 
 type JobLog struct {

@@ -1457,6 +1457,216 @@ func TestAKindRefusesAJob(t *testing.T) {
 	})
 }
 
+// keeper is a kind that keeps a setting with the name of each job until the job ends.
+type keeper struct {
+	jobtest.Kind
+	refuse    error // Added returns it after it has stored something
+	committed atomic.Int64
+}
+
+func (k *keeper) Describe(context.Context, json.RawMessage) (job.Description, error) {
+	return job.Description{
+		Title: "Keep", Access: job.ReadTape, Steps: []string{job.StepWrite}, Tapes: []string{"T001"},
+		Added: func(ctx context.Context, q *gen.Queries, id int64) ([]string, func(), error) {
+			err := q.SetSetting(ctx, gen.SetSettingParams{Key: fmt.Sprint("job ", id), Value: "kept"})
+			return []string{fmt.Sprint("T00", id+1)}, func() { k.committed.Add(1) }, errors.Join(err, k.refuse)
+		},
+	}, nil
+}
+
+func (k *keeper) Ended(ctx context.Context, q *gen.Queries, id int64) (func(), error) {
+	return func() { k.committed.Add(-1) }, q.DeleteSetting(ctx, fmt.Sprint("job ", id))
+}
+
+// What a kind stores together with a job is there as long as the job is, however it ends.
+func TestAKindKeepsSomethingForAJob(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		k := &keeper{}
+		k.OnStep = func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+			if run.ID == 2 {
+				return job.Outcome{}, errors.New("broken")
+			}
+			return job.End(), sleep(ctx, time.Hour)
+		}
+		r := start(t, storetest.New(t), one(k), drive)
+		want := func(when string, keys ...string) {
+			t.Helper()
+			all, err := r.store.Read().ListSettings(t.Context())
+			var got []string
+			for _, s := range all {
+				got = append(got, s.Key)
+			}
+			if err != nil || !slices.Equal(got, keys) || k.committed.Load() != int64(len(keys)) {
+				t.Errorf("%s: %v are kept, and %d are committed, want %v; %v", when, got, k.committed.Load(), keys, err)
+			}
+		}
+		for range 5 {
+			r.queue("test")
+		}
+		if j := r.wantState(1, job.Running); !slices.Equal(j.Tapes, []string{"T002"}) {
+			t.Errorf("the tapes are %v, want what Added returned", j.Tapes)
+		}
+		want("queued", "job 1", "job 2", "job 3", "job 4", "job 5")
+		k.refuse = fault.New(fault.Conflict, "no")
+		if _, err := r.Queue(t.Context(), job.Spec{Kind: "test"}); !errors.Is(err, k.refuse) {
+			t.Errorf("Queue = %v", err)
+		}
+		want("refused", "job 1", "job 2", "job 3", "job 4", "job 5")
+		if err := r.Remove(t.Context(), 5); err != nil {
+			t.Error(err)
+		}
+		want("removed", "job 1", "job 2", "job 3", "job 4")
+		r.must(r.Cancel, 4)
+		want("cancelled before it began", "job 1", "job 2", "job 3")
+		time.Sleep(time.Hour)
+		r.wantState(1, job.Done)
+		r.wantState(2, job.Failed)
+		r.wantState(3, job.Running)
+		want("done and failed", "job 3")
+		r.must(r.Cancel, 3)
+		r.wantState(3, job.Cancelled)
+		want("cancelled")
+	})
+}
+
+// A job follows a change of what there is to do until it has begun with its items.
+func TestFollow(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		var k *jobtest.Kind
+		describe := func(title string, steps ...string) job.Description {
+			return job.Description{
+				Title: title, Access: job.WriteNewTape, Steps: steps, Total: job.Amount{Bytes: 100}, Items: []int64{7, 8},
+				Added: func(context.Context, *gen.Queries, int64) ([]string, func(), error) {
+					return []string{title + "'s tape"}, nil, nil
+				},
+			}
+		}
+		next, nextErr := describe("small", job.StepWrite), error(nil)
+		next.Total.Bytes, next.Items = 40, []int64{9}
+		fixed := make(chan struct{})
+		k = &jobtest.Kind{
+			OnDescribe: func(json.RawMessage) (job.Description, error) {
+				return describe("large", job.StepPlan, job.StepWrite), nil
+			},
+			OnFollow: func(json.RawMessage) (job.Description, error) { return next, nextErr },
+			OnLook:   func(job.Record, tape.Status) (job.Sight, error) { return job.NotYet, nil },
+			OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+				if run.ID == 1 {
+					return job.WaitFor(job.Wait{Reason: job.ReasonBlankTape}), nil
+				}
+				select {
+				case <-fixed:
+					err := run.Save(nil, func(ctx context.Context, q *gen.Queries) error { return run.SetItems(ctx, q, []int64{5}, true) })
+					return job.WaitFor(job.Wait{Reason: job.ReasonBlankTape}), err
+				case <-ctx.Done():
+					return job.Outcome{}, ctx.Err()
+				}
+			},
+		}
+		r := start(t, storetest.New(t), one(k), drive)
+		for range 4 {
+			r.queue("test")
+		}
+		jobtest.Settle()
+		want := func(id int64, want string) {
+			t.Helper()
+			jobtest.Settle()
+			j := r.get(id)
+			var items []int64
+			rows, err := r.store.Read().ListJobItems(t.Context(), gen.ListJobItemsParams{Job: id, Limit: 10})
+			for _, row := range rows {
+				items = append(items, row.Item)
+			}
+			if got := fmt.Sprint(j.State, " ", j.Title, " ", j.Progress.Total.Bytes, " ", j.Tapes, " ", len(j.Steps), " ", items); got != want || err != nil {
+				t.Errorf("job %d is %q, want %q; %v", id, got, want, err)
+			}
+		}
+		follow := func(id int64, want bool) {
+			t.Helper()
+			if left, err := r.Follow(t.Context(), id); left != want || err != nil {
+				t.Errorf("Follow(%d) = %v, %v", id, left, err)
+			}
+		}
+		want(1, "waiting large 100 [large's tape] 2 [7 8]")
+		want(2, "queued large 100 [large's tape] 2 [7 8]")
+		follow(1, true)
+		follow(2, true)
+		want(1, "waiting small 40 [large's tape] 2 [9]") // it has its tape
+		want(2, "queued small 40 [small's tape] 1 [9]")
+		want(3, "queued large 100 [large's tape] 2 [7 8]")
+
+		nextErr = fault.New(fault.Conflict, "no drive")
+		if left, err := r.Follow(t.Context(), 2); left || !errors.Is(err, nextErr) {
+			t.Errorf("Follow = %v, %v", left, err)
+		}
+		want(2, "queued small 40 [small's tape] 1 [9]")
+
+		nextErr = job.ErrNothingLeft
+		follow(3, false)
+		if _, err := r.Get(t.Context(), 3); err == nil {
+			t.Error("a job with nothing left is still in the queue")
+		}
+		follow(1, false)
+		want(1, "cancelled small 40 [large's tape] 2 []")
+		if lines, err := r.Log(t.Context(), 1); err != nil || !strings.Contains(fmt.Sprint(lines), "Nothing is left to write") {
+			t.Errorf("the log is %v, %v", lines, err)
+		}
+		follow(1, false)
+
+		// Its drive is free now, and the next one is at work.
+		want(2, "running small 40 [small's tape] 1 [9]")
+		follow(2, true)
+		close(fixed)
+		want(2, "waiting small 40 [small's tape] 1 [5]")
+		follow(2, true)
+		want(2, "waiting small 40 [small's tape] 1 [5]")
+		follow(4, false)
+		if _, err := r.Follow(t.Context(), 99); err == nil {
+			t.Error("a job that does not exist follows")
+		}
+	})
+}
+
+// A job has a list of items, and what a transaction finds out goes into its checkpoint.
+func TestItemsOfAJob(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		var r *rig
+		r = start(t, storetest.New(t), one(&jobtest.Kind{OnStep: func(_ context.Context, run *job.Run) (job.Outcome, error) {
+			var c struct{ Count int }
+			// A page says from this moment on that no choice changes the list.
+			if r.get(run.ID).ItemsFixed {
+				t.Error("the job has a list before it has made one")
+			}
+			sub := r.bus.Subscribe()
+			defer sub.Close()
+			for _, items := range [][]int64{{9, 8}, {70, 50, 60}} { // the second list replaces the first one
+				err := run.Save(&c, func(ctx context.Context, q *gen.Queries) error {
+					c.Count = len(items)
+					return run.SetItems(ctx, q, items, true)
+				})
+				if err != nil {
+					return job.Outcome{}, err
+				}
+			}
+			if len(sub.C) != 2 || !r.get(run.ID).ItemsFixed {
+				t.Errorf("%d events for two lists, and the job is %+v", len(sub.C), r.get(run.ID))
+			}
+			c.Count = 0
+			err := run.Load(&c)
+			first, err1 := run.Items(t.Context(), 0, 2)
+			rest, err2 := run.Items(t.Context(), 2, 2)
+			if c.Count != 3 || !slices.Equal(first, []int64{70, 50}) || !slices.Equal(rest, []int64{60}) {
+				t.Errorf("%d items: %v, %v", c.Count, first, rest)
+			}
+			return job.End(), errors.Join(err, err1, err2, run.SetTitle("Three items"))
+		}}), drive)
+		id := r.queue("test")
+		if j := r.wantState(id, job.Done); j.Title != "Three items" {
+			t.Errorf("the title is %q", j.Title)
+		}
+	})
+}
+
 // The rate that a step has measured is there at once and stays in the history.
 func TestTheRateOfAStep(t *testing.T) {
 	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {

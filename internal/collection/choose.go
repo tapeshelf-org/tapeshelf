@@ -58,9 +58,11 @@ type Choice struct {
 	// Shares is where Now goes by its size: what fits on the open volumes, then new ones.
 	// There are at most maxShares.
 	Shares []Share
-	// Jobs are those in the queue that follow the choice, and RemovedJobs those that have
-	// nothing left to write.
+	// Jobs are those that follow the choice, because they have not begun to write, and
+	// RemovedJobs those that have nothing left to write.
 	Jobs, RemovedJobs []int64
+	// Freed are the numbers of new tapes that RemovedJobs have reserved.
+	Freed []string
 }
 
 // Share is the part of a choice that goes on one volume.
@@ -151,8 +153,20 @@ func (c *Collections) Choose(ctx context.Context, id string, request ChoiceReque
 			result.Shares[i].Tape = s.tapeOf(row, share.Volume)
 		}
 		jobs, err := job.OfCollection(ctx, q, row.Slug)
-		result.Jobs, result.RemovedJobs = followChoice(jobs, result.Now.Items)
-		return err
+		if err != nil {
+			return err
+		}
+		writing, err := s.tx.InWriting(row.ID)
+		if err != nil {
+			return err
+		}
+		result.Jobs, result.RemovedJobs = followChoice(jobs, result.Now.Items-writing)
+		for _, j := range jobs {
+			if slices.Contains(result.RemovedJobs, j.ID) {
+				result.Freed = append(result.Freed, slices.DeleteFunc(slices.Clone(j.Tapes), s.isWritten)...)
+			}
+		}
+		return nil
 	}
 	if dryRun {
 		err = c.store.ReadTx(ctx, choose)
@@ -217,16 +231,23 @@ func (s *state) tapeOf(row catalog.Collection, number int) string {
 	return ""
 }
 
+// isWritten says whether the number of a tape belongs to one that a volume has.
+func (s *state) isWritten(tape string) bool {
+	return slices.ContainsFunc(s.volumes, func(v library.Volume) bool {
+		return v.State != library.VolumePlanned && slices.ContainsFunc(v.Copies, func(c library.Copy) bool { return c.Tape == tape })
+	})
+}
+
 // followChoice says what a choice does to the unfinished jobs of a collection. One that
-// writes what waits and has not begun follows it, because it makes the list of its items
-// when it begins. If nothing is left for it, it has to leave the queue. One that has begun
-// keeps its list, and the other kinds write nothing that waits.
+// writes what waits and has not made its list yet follows it, also if it waits for its tape
+// already. If nothing is left for it, it has to leave the queue. One with a list keeps that,
+// and the other kinds write nothing that waits.
 //
-// left is how many items wait that no job has in its list.
+// left is how many items wait that no job is writing.
 func followChoice(jobs []job.Unfinished, left int64) (follow, remove []int64) {
 	for _, j := range jobs {
 		switch {
-		case j.Kind != WriteJob || j.Started:
+		case j.Kind != WriteJob || j.ItemsFixed:
 		case left == 0:
 			remove = append(remove, j.ID)
 		default:
@@ -366,6 +387,9 @@ func (c *Collections) Items(ctx context.Context, id string, filter ItemFilter, p
 				continue
 			}
 			result.Items[i], items = ItemEntry{Path: items[0].Path, Item: &items[0]}, items[1:]
+			if item := result.Items[i].Item; item.Open() && item.Writer != nil && item.Writer.Begun {
+				result.Items[i].Tape = item.Writer.Tape
+			}
 		}
 		return v.ifChosen(row.ID, changes, result.Items)
 	})
@@ -383,6 +407,9 @@ func (s *state) ifChosen(collection int64, choices []catalog.Choice, entries []I
 			folders = append(folders, e.Folder.Path)
 			continue
 		}
+		if e.Tape != "" {
+			continue
+		}
 		later := e.Item.Later
 		for _, c := range choices {
 			if c.Covers(e.Item.ID, e.Item.Item.Path) { // as the catalog has it
@@ -390,7 +417,7 @@ func (s *state) ifChosen(collection int64, choices []catalog.Choice, entries []I
 			}
 		}
 		if item := *e.Item; item.Open() && item.Later != later {
-			item.Later = later
+			item.Later, item.Writer = later, nil // whatever that job takes then
 			item.WaitingFiles, item.LaterFiles = item.LaterFiles, item.WaitingFiles
 			item.WaitingBytes, item.LaterBytes = item.LaterBytes, item.WaitingBytes
 			entries[i].Item, entries[i].Changed = &item, true

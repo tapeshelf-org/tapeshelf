@@ -15,7 +15,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 )
 
 const gamesURL = "/api/v1/collections/games"
@@ -162,29 +161,28 @@ func TestItemsAndTheirChoice(t *testing.T) {
 	})
 }
 
-// A job that has not begun follows the choice. With nothing left it leaves the queue, and
-// another job gets the number of its tape. There is no real job that writes yet.
+// A job that has not begun follows the choice. With nothing left it leaves the queue. The
+// tests of the package archiving and test/e2e do that with real ones.
 func TestAJobWithoutItemsLeavesTheQueue(t *testing.T) {
-	write := &jobtest.Kind{OnDescribe: func(json.RawMessage) (job.Description, error) {
-		return job.Description{Title: "Games · Vol. 1", Collection: "games", Access: job.WriteNewTape, Steps: []string{job.StepWrite}}, nil
-	}}
+	describe := func(size int64) func(json.RawMessage) (job.Description, error) {
+		return func(json.RawMessage) (job.Description, error) {
+			return job.Description{
+				Title: "Games · Vol. 1", Collection: "games", Access: job.WriteNewTape, Steps: []string{job.StepWrite}, Total: job.Amount{Bytes: size},
+			}, nil
+		}
+	}
+	write := &jobtest.Kind{OnDescribe: describe(3e12), OnFollow: describe(1.4e12)}
 	withWorkshop(t, map[string]*jobtest.Kind{collection.WriteJob: write}, func(t *testing.T, w *workshop) {
 		w.games()
 		tomorrow := time.Now().Add(24 * time.Hour)
 		queued, err := w.app.QueueJob(access.With(t.Context(), accesstest.Owner), job.Spec{Kind: collection.WriteJob, ScheduledAt: &tomorrow})
 		w.must(err)
-		reserve := func(id int64) (number string) {
-			w.must(w.library.Change(t.Context(), func(tx *library.Tx) error {
-				tape, err := tx.Reserve(id, library.Target{Collection: "games", Copy: 1})
-				number = tape.ID
-				return err
-			}))
-			return number
-		}
-		number := reserve(queued.ID)
 
 		if c := w.choice("", `{"version":1,"changes":[{"path":"$/games/retro","choice":"later"}]}`); fmt.Sprint(c.Jobs, c.RemovedJobs) != fmt.Sprintf("[%d] []", queued.ID) {
 			t.Errorf("a job that shrinks: %+v", c)
+		}
+		if j, err := w.app.Job(t.Context(), queued.ID); err != nil || j.Progress == nil || j.Progress.Total.Bytes != 1.4e12 {
+			t.Errorf("the job is %+v, %v", j, err)
 		}
 		const rest = `{"version":2,"changes":[{"all":true,"choice":"later"}]}`
 		want := fmt.Sprintf("[] [%d]", queued.ID)
@@ -194,14 +192,12 @@ func TestAJobWithoutItemsLeavesTheQueue(t *testing.T) {
 		if ids, _ := w.jobs(""); len(ids) != 1 {
 			t.Errorf("after a dry run, the jobs are %v", ids)
 		}
+		write.OnFollow = func(json.RawMessage) (job.Description, error) { return job.Description{}, job.ErrNothingLeft }
 		if c := w.choice("", rest); fmt.Sprint(c.Jobs, c.RemovedJobs) != want {
 			t.Errorf("a job with nothing left: %+v, want the jobs %s", c, want)
 		}
 		if ids, _ := w.jobs(""); len(ids) != 0 {
 			t.Errorf("the jobs are %v", ids)
-		}
-		if next := reserve(queued.ID + 1); next != number {
-			t.Errorf("the next job gets %s, want %s", next, number)
 		}
 	})
 }

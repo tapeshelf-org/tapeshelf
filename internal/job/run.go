@@ -60,6 +60,8 @@ type Run struct {
 	drive    tape.Drive
 	wake     chan struct{}
 	progress *events.Progress
+	// listed is true after SetItems has fixed the list, until Save has stored that.
+	listed bool
 
 	mu          sync.Mutex
 	step        gen.JobStep
@@ -115,40 +117,91 @@ func (r *Run) PauseRequested() bool {
 //
 // also may be nil. It writes to the catalog in the same transaction, for example
 // the files that a checkpoint counts as archived. So either both are stored or
-// none. Use the context that it gets.
+// none. Use the context that it gets. If checkpoint is a pointer, also can put something
+// into it that only the transaction knows, such as the number of a new row.
 func (r *Run) Save(checkpoint any, also func(context.Context, *gen.Queries) error) error {
-	content, err := json.Marshal(checkpoint)
-	if err != nil {
-		return fmt.Errorf("encode the checkpoint of job %d: %w", r.ID, err)
-	}
-	text := string(content)
-	err = r.engine.store.WriteTx(r.ctx, func(q *gen.Queries) error {
+	var text string
+	err := r.engine.store.WriteTx(r.ctx, func(q *gen.Queries) error {
 		if also != nil {
 			if err := also(r.ctx, q); err != nil {
 				return err
 			}
 		}
+		content, err := json.Marshal(checkpoint)
+		if err != nil {
+			return fmt.Errorf("encode the checkpoint of job %d: %w", r.ID, err)
+		}
+		text = string(content)
 		if err := q.SetJobCheckpoint(r.ctx, gen.SetJobCheckpointParams{Checkpoint: &text, ID: r.ID}); err != nil {
 			return fmt.Errorf("store the checkpoint of job %d: %w", r.ID, err)
 		}
 		return r.storeProgress(r.ctx, q)
 	})
-	if err == nil {
-		r.checkpoint = &text
+	if err != nil {
+		return err
 	}
-	return err
+	r.checkpoint = &text
+	if r.listed {
+		r.listed = false
+		r.engine.bus.Publish(events.JobUpdated{Job: r.ID}) // a choice does not change the list any more
+	}
+	return nil
 }
 
 // SetTapes changes the tapes of the job, when it is known which ones it needs.
 func (r *Run) SetTapes(numbers ...string) error {
-	err := r.engine.store.WriteTx(r.ctx, func(q *gen.Queries) error {
+	return r.set("tapes", func(q *gen.Queries) error {
 		return q.SetJobTapes(r.ctx, gen.SetJobTapesParams{Tapes: encode(append([]string{}, numbers...)), ID: r.ID})
 	})
-	if err != nil {
-		return fmt.Errorf("store the tapes of job %d: %w", r.ID, err)
+}
+
+// SetTitle changes the title of the job, when it is known better what it does.
+func (r *Run) SetTitle(title string) error {
+	return r.set("title", func(q *gen.Queries) error {
+		return q.SetJobTitle(r.ctx, gen.SetJobTitleParams{Title: title, ID: r.ID})
+	})
+}
+
+func (r *Run) set(what string, store func(*gen.Queries) error) error {
+	if err := r.engine.store.WriteTx(r.ctx, store); err != nil {
+		return fmt.Errorf("store the %s of job %d: %w", what, r.ID, err)
 	}
 	r.engine.bus.Publish(events.JobUpdated{Job: r.ID})
 	return nil
+}
+
+// SetItems gives the job a list of items of the catalog, for a list that is too long for the
+// checkpoint. Call it in Save. The job can change it until it is fixed. From then on no
+// choice of the user holds back an item that is on it. The list goes when the job ends.
+func (r *Run) SetItems(ctx context.Context, q *gen.Queries, items []int64, fixed bool) error {
+	r.listed = fixed
+	return setItems(ctx, q, r.ID, items, fixed)
+}
+
+func setItems(ctx context.Context, q *gen.Queries, job int64, items []int64, fixed bool) error {
+	if err := q.DeleteJobItems(ctx, job); err != nil {
+		return err
+	}
+	for i, item := range items {
+		if err := q.AddJobItem(ctx, gen.AddJobItemParams{Job: job, N: int64(i) + 1, Item: item}); err != nil {
+			return err
+		}
+	}
+	params := gen.SetJobItemsFixedParams{ID: job}
+	if fixed {
+		params.ItemsFixed = 1
+	}
+	return q.SetJobItemsFixed(ctx, params)
+}
+
+// Items returns the next entries of that list after the first ones.
+func (r *Run) Items(ctx context.Context, after, count int) ([]int64, error) {
+	rows, err := r.engine.store.Read().ListJobItems(ctx, gen.ListJobItemsParams{Job: r.ID, N: int64(after), Limit: int64(count)})
+	items := make([]int64, len(rows))
+	for i, row := range rows {
+		items[i] = row.Item
+	}
+	return items, err
 }
 
 // Log adds a line to the log that the user sees, for something worth knowing

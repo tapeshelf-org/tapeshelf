@@ -42,12 +42,13 @@ const (
 	// Calculated, not measured.
 	indexEntry = 1024
 	// Every sync writes the whole index again behind the files, and the old ones are never
-	// freed. The write job decides how often it syncs. Assumed is one for every 10 GB, and
-	// at most 100 on a tape. Then an entry is in half of them, on the average.
+	// freed. SyncEvery says how often the write job does that: at most 100 times on a tape.
+	// Then an entry is in half of them, on the average.
 	//
-	// The interval is a guess. Whoever sets that of the write job must change it here.
-	indexEvery    = 10e9
-	maxIndexes    = 100
+	// The interval is a guess.
+	maxIndexes = 100
+	// minIndexes keeps the interval from being longer than what one wants to lose.
+	minIndexes    = 20
 	directoryBase = 64 << 10 // README.txt, tape.json and an empty catalog are 30 kB; the rest is for the page of a photo tape
 
 	// catalogRow is what a file takes in the compressed copy of the catalog. Measured:
@@ -66,6 +67,14 @@ const (
 // endReserve is the space at the end of a tape that stays free.
 func endReserve(capacity int64) int64 { return capacity / endReserveShare }
 
+// SyncEvery returns after how many bytes the write job syncs a tape with a capacity, for a
+// setting in bytes. A whole tape gets between 20 and 100 syncs whatever the setting says:
+// more would cost space and time for the indexes, and with fewer a power cut would cost
+// hours.
+func SyncEvery(capacity, setting int64) int64 {
+	return max(min(max(setting, capacity/maxIndexes), capacity/minIndexes), 1)
+}
+
 // overhead is what a tape needs besides the files.
 type overhead struct {
 	// fixed is for a write, whatever it adds: /_tapeshelf/ is written again as a whole,
@@ -77,7 +86,9 @@ type overhead struct {
 
 func newOverhead(capacity, files, catalogFiles, previewBytes int64) overhead {
 	perFile := manifestLine + previewBytes
-	indexes := min(max(capacity/indexEvery, 1), maxIndexes)
+	// A real tape gets maxIndexes of them with the setting that syncs most often. On a
+	// simulated one of some megabytes, an index does not grow with the files.
+	indexes := min(max(capacity/10e9, 1), maxIndexes)
 	return overhead{
 		fixed:    descriptions * (directoryBase + catalogFiles*catalogRow + files*perFile),
 		perFile:  perFile,

@@ -101,6 +101,7 @@ internal/
   catalog/                     # files, versions, items, search, rebuild
     backup/                    # nightly backups, the copy for a tape
   collection/                  # Archive / Snapshot / Photos rules, item depth
+    archiving/                 # the job kind write: plan, format, write, verify, finalize
   library/                     # tapes: numbers, barcodes, states, volumes, copies
   storage/                     # what is mounted under /storage, its speed, the folder tree
   scan/                        # walking the NAS, change detection, hashing

@@ -54,9 +54,12 @@ func films() []year {
 
 // entry is an item with what a job does with it.
 type entry struct {
-	catalog.Item        // its path is absolute
-	tape         string // on which a job writes it now
+	catalog.Item // its path is absolute
+	writer       *collection.Writer
 }
+
+// begun says whether a job writes the item now, so that no choice changes it.
+func (e entry) begun() bool { return e.writer != nil && e.writer.Begun }
 
 // shelf says where the made up items of a collection are and what they are called.
 var shelf = map[string]struct {
@@ -119,17 +122,17 @@ func (h *household) items(id string) []entry {
 		}
 	}
 
-	writing := ""
+	var writer *collection.Writer
 	for _, j := range h.jobs {
-		if j.Collection == id && j.Kind == collection.WriteJob && j.State == job.Running {
-			writing = j.Tapes[0]
+		if j.Collection == id && j.Kind == collection.WriteJob && writer == nil {
+			writer = &collection.Writer{Job: j.ID, Tape: j.Tapes[0], Begun: j.ItemsFixed}
 		}
 	}
 	for i := range all {
 		e := &all[i]
 		switch n := int64(i); {
 		case n < c.waiting.items:
-			e.WaitingFiles, e.WaitingBytes, e.tape = e.Files, e.Bytes, writing
+			e.WaitingFiles, e.WaitingBytes, e.writer = e.Files, e.Bytes, writer
 		case n < c.waiting.items+c.later.items:
 			e.LaterFiles, e.LaterBytes, e.Later = e.Files, e.Bytes, true
 		}
@@ -174,14 +177,14 @@ func choose(all []entry, changes []collection.ItemChoice) (chosen []entry, chang
 			one.Folder = *c.Path
 		}
 		for i := range chosen {
-			if e := &chosen[i]; e.Open() && one.Covers(e.ID, e.Path) {
+			if e := &chosen[i]; e.Open() && !e.begun() && one.Covers(e.ID, e.Path) {
 				e.Later = one.Later
 			}
 		}
 	}
 	for i := range chosen {
 		if e := &chosen[i]; e.Later != all[i].Later {
-			changed[i] = true
+			changed[i], e.writer = true, nil
 			e.WaitingFiles, e.LaterFiles = e.LaterFiles, e.WaitingFiles
 			e.WaitingBytes, e.LaterBytes = e.LaterBytes, e.WaitingBytes
 		}
@@ -250,7 +253,11 @@ func (a *App) CollectionItems(_ context.Context, id string, filter collection.It
 		}
 		if !further {
 			if shown(saved[i].Item) {
-				items = append(items, collection.ItemEntry{Path: e.Path, Item: &collection.Item{Item: e.Item, Path: e.Path, Collection: id}, Changed: changed[i], Tape: e.tape})
+				one := collection.ItemEntry{Path: e.Path, Item: &collection.Item{Item: e.Item, Path: e.Path, Collection: id, Writer: e.writer}, Changed: changed[i]}
+				if e.begun() {
+					one.Tape = e.writer.Tape
+				}
+				items = append(items, one)
 			}
 			continue
 		}
@@ -357,6 +364,7 @@ func (a *App) PlanChoice(_ context.Context, id string, request collection.Choice
 		case j.Collection != id || j.Kind != collection.WriteJob || j.State != job.Queued:
 		case choice.Now.Items == 0:
 			choice.RemovedJobs = append(choice.RemovedJobs, j.ID)
+			choice.Freed = append(choice.Freed, j.Tapes...)
 		default:
 			choice.Jobs = append(choice.Jobs, j.ID)
 		}

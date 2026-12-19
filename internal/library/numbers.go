@@ -2,7 +2,6 @@ package library
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -345,11 +344,11 @@ func (t *Tx) giveUp(job int64) error {
 	return t.q.FreeReservedTapes(t.ctx, &job)
 }
 
-// name returns the name of a volume, such as "PS5 Vol. 3".
+// name returns the name of a volume, such as "PS5 Vol. 3", as a tape can store it.
 func (t *Tx) name(v gen.Volume) string {
 	for _, c := range t.collections {
 		if c.ID == v.CollectionID {
-			return strings.TrimSpace(fmt.Sprintf("%s Vol. %d", c.LabelName, v.Number))
+			return tape.FitVolumeName(fmt.Sprintf("%s Vol. %d", c.LabelName, v.Number))
 		}
 	}
 	return ""

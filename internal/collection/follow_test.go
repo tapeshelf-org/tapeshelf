@@ -10,7 +10,7 @@ import (
 func TestFollowChoice(t *testing.T) {
 	t.Parallel()
 	jobs := []job.Unfinished{
-		{ID: 1, Kind: WriteJob, Started: true}, {ID: 2, Kind: WriteJob}, {ID: 3, Kind: "copy"}, {ID: 4, Kind: "verify", Started: true}, {ID: 5, Kind: WriteJob},
+		{ID: 1, Kind: WriteJob, Started: true, ItemsFixed: true}, {ID: 2, Kind: WriteJob, Started: true}, {ID: 3, Kind: "copy"}, {ID: 4, Kind: "verify", Started: true}, {ID: 5, Kind: WriteJob},
 	}
 	for _, test := range []struct {
 		name           string

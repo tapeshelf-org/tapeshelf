@@ -1,0 +1,35 @@
+package collection
+
+import (
+	"slices"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+)
+
+// TapesFor says what the drives can write. For an open volume, one that is switched off
+// counts too, because a plan says what will happen, and jobs wait for their drives. One that
+// is new and has no role yet counts as in writesTo.
+func TapesFor(all []drives.Drive) Tapes {
+	return Tapes{New: writesTo(all), Append: func(tape tape.Generation) bool {
+		return slices.ContainsFunc(all, func(d drives.Drive) bool {
+			return d.Role != drives.RoleReadOnly && d.Role != drives.RoleNewVolumes && d.Generation.Writes(tape)
+		})
+	}}
+}
+
+// writesTo returns the newest generation of tape that a drive writes, or 0. A drive that is
+// switched off counts only if there is no other.
+func writesTo(all []drives.Drive) (newest tape.Generation) {
+	for _, gone := range []bool{false, true} {
+		for _, d := range all {
+			if d.Role != drives.RoleReadOnly && (d.State == drives.StateGone) == gone {
+				newest = max(newest, d.Generation)
+			}
+		}
+		if newest > 0 {
+			break
+		}
+	}
+	return newest
+}

@@ -412,6 +412,38 @@ WHERE tape_id = @tape AND (partition <> @partition OR start_block >= @start_bloc
     AND (partition, start_block, id) > (@partition, @start_block, @id)
 ORDER BY partition, start_block, id LIMIT @count;
 
+-- What nobody has read back yet, in the order of the tape. For a pack, the columns of
+-- the content are NULL.
+-- name: ListUnverified :many
+SELECT sqlc.embed(t), c.sha256, c.size AS content_size, f.item_id AS file_item, p.item_id AS pack_item
+FROM tape_files t
+LEFT JOIN contents c ON c.id = t.content_id
+LEFT JOIN files f ON f.id = t.file_id
+LEFT JOIN packs p ON p.id = t.pack_id
+WHERE t.tape_id = @tape AND t.verified_at IS NULL
+    AND (t.partition <> @partition OR t.start_block >= @start_block) AND t.id <> @id -- as in ListTapeFiles
+    AND (t.partition, t.start_block, t.id) > (@partition, @start_block, @id)
+ORDER BY t.partition, t.start_block, t.id LIMIT @count;
+
+-- What a tape has of each item that was not read back, as far as the files are still the
+-- same and no tape that counts has them.
+-- name: SumUnverifiedByItem :many
+SELECT CAST(item_id AS INTEGER) AS item_id, count(*) AS files, CAST(sum(size) AS INTEGER) AS bytes
+FROM (
+    SELECT f.id, f.item_id, f.size
+    FROM tape_files t CROSS JOIN files f ON f.id = t.file_id CROSS JOIN contents c ON c.id = f.content_id
+    WHERE t.tape_id = @tape AND t.verified_at IS NULL AND f.content_id = t.content_id AND t.size = f.size AND f.nas = 0 AND c.archived = 0
+    UNION ALL
+    SELECT f.id, f.item_id, f.size
+    FROM tape_files t CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN files f ON f.id = m.file_id CROSS JOIN contents c ON c.id = f.content_id
+    WHERE t.tape_id = @tape AND t.verified_at IS NULL AND f.content_id = m.content_id AND f.nas = 0 AND c.archived = 0
+)
+WHERE item_id IS NOT NULL GROUP BY item_id;
+
+-- name: ListPackMembers :many
+SELECT m.offset, m.file_id, c.sha256, c.size
+FROM pack_members m JOIN contents c ON c.id = m.content_id WHERE m.pack_id = ? ORDER BY m.offset;
+
 -- What a tape has in the order in which it was written, with the members of
 -- packs. A page goes on after the entry with the id and, in a pack, the offset.
 -- name: ListWritten :many

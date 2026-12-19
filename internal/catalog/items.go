@@ -171,6 +171,17 @@ func (t Tx) TapesOfFolders(folders []int64) (map[int64][]int64, error) {
 	return tapes, nil
 }
 
+// Unverified returns how much of what waits of each item a tape has already. A job has
+// written it, and nobody has read it back yet.
+func (t Tx) Unverified(tape int64) (map[int64]Amount, error) {
+	rows, err := t.q.SumUnverifiedByItem(t.ctx, tape)
+	items := make(map[int64]Amount, len(rows))
+	for _, r := range rows {
+		items[r.ItemID] = Amount{r.Files, r.Bytes}
+	}
+	return items, err
+}
+
 // Part is the beginning of a file that readable tapes have.
 type Part struct {
 	Bytes int64

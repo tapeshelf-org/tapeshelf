@@ -499,9 +499,10 @@ func (a *manyFolders) CollectionItems(ctx context.Context, id string, filter col
 
 func TestNow(t *testing.T) {
 	jobs := []job.Job{
-		{ID: 57, Collection: "ps5", Kind: collection.WriteJob, State: job.Running, Tapes: []string{"T008"}},
+		{ID: 57, Collection: "ps5", Kind: collection.WriteJob, State: job.Running, ItemsFixed: true, Tapes: []string{"T008"}},
 		{ID: 58, Collection: "ps5", Kind: collection.WriteJob, State: job.Queued, Tapes: []string{"T009"}},
-		{ID: 59, Collection: "ps4", Kind: collection.WriteJob, State: job.Stopped, Tapes: []string{"T010"}},
+		{ID: 59, Collection: "ps4", Kind: collection.WriteJob, State: job.Stopped, ItemsFixed: true, Tapes: []string{"T010"}},
+		{ID: 61, Collection: "ps5", Kind: collection.WriteJob, State: job.Waiting, Tapes: []string{"T012"}}, // it follows the choice
 		{ID: 60, Collection: "ps5", Kind: "copy", State: job.Running, Tapes: []string{"T011"}},
 	}
 	vm := newNow("ps5", scan.Status{State: scan.Reading}, jobs)

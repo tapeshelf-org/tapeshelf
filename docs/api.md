@@ -363,7 +363,7 @@ type Settings struct {
     Catalog   struct{ BackupDir Setting[string]; BackupKeep Setting[int]; KeepOwner, KeepMime, KeepXattrs Setting[bool] }
     Checks    struct{ EveryMonths Setting[int] }
     Scan      struct{ At Setting[string] } // "03:00" | "off"
-    Writing   struct{ BufferMB, StageBelowMBps Setting[int] } // buffer_mb, stage_below_mb_s
+    Writing   struct{ BufferMB, StageBelowMBps, SyncEveryGB Setting[int] } // buffer_mb, stage_below_mb_s, sync_every_gb
     Web       struct{ BaseURL Setting[string] } // base_url, "https://tapes.example.org"
 }
 type NotificationSettings struct {
@@ -519,9 +519,10 @@ What `docs/product.md`, "Collections", does not say:
 - **What a list shows.** `path` is an absolute path, and without it the list is that of the storage folder. First come the folders, then the files, both by name in the order of the bytes. An item that is a folder is a folder with an `item_id`. Folders of which neither the NAS nor a tape has anything are left out. A folder that the collection never had is `not_found`.
 - **Counts** are files and not items, with everything below. `files` are on the NAS; `waiting_files` and `later_files` are two parts of them, and `gone_files` are not. If a folder has both parts, its `status` is `waiting`, because something is still to be written.
 - **`status`** of `GET /collections/{id}/files` is `not_on_tape`, `later`, `only_on_tape` or `deleted`; without it, the list has everything. `docs/product.md`, "Looking at the catalog", says what they mean. A folder is in the list if a file anywhere below it matches.
+- **`queued`** is a file that waits and that a job is going to write, and an item with such files, also where it is shown as a folder. Until the job begins to write, these are the items that it would take as things were when it was queued or when somebody last changed the choice. What a scan finds afterwards is `waiting`, although the job takes it too if there is room. A folder that only contains items is `waiting`.
 - **`on_tapes`** says what was written under this path, with earlier versions and deleted files, also if it was not read back yet or the tape is lost. `condition` and `copy_number` are there for that reason. A folder that was moved has nothing under its new path, although its files are on tape; each file has all its locations.
 - **Contents of a tape.** `order=folder` (the default) is the list above with only what was written to the tape, and the newest version of each file there. `order=written` has every file below `path` in the order of its place, with each version, and no folders. Both show a file at the path that it had when it was written. `/_tapeshelf/` is not in them.
-- **`pack`** is the number of the tar file in the catalog, or empty. `queued` is there for later: until a job writes files of a collection, a file that waits is `waiting`, and so is its item. `meta` is always `null` so far.
+- **`pack`** is the number of the tar file in the catalog, or empty. `meta` is always `null` so far.
 - **Pages.** One request reads only a part of the catalog. With a filter or in a search, a page can therefore be short or empty although there is more: go on until `next_cursor` is `null`. Files that a scan adds or removes meanwhile never make an entry come twice or go missing.
 - **Search.** `docs/product.md`, "Looking at the catalog", has the rules. `q` has at most 200 characters, and at least one that is not a space; otherwise the answer is `bad_request`. An absolute path works too. Files that are not at their path on the NAS any more need `include_deleted=true`. The results are files, in the order in which tapeshelf found them on the NAS; `item_id` leads to the item.
 - **Names that are not UTF-8** have U+FFFD in place of the wrong bytes. Such a file has its `id`, and a search finds it, but a folder with such a name cannot be opened with `path`.
@@ -534,7 +535,8 @@ What `docs/product.md`, "Collections", does not say:
 - **`?dry_run=true`** stores nothing and returns what the choice would give. The page uses it for "With this choice".
 - **`version`** is that of the collection, which every saved choice raises if it changes something. With an old one the answer is `409 conflict`, also to a dry run, so that two open pages do not overwrite each other. A scan does not raise it. An item that a scan finds in the meantime is no conflict: an entry for its folder or for everything is for it too. If an item of the list is gone or has become another one, the answer is `409 conflict` with the numbers of all such items in `details.items`. A choice for a Snapshot collection is `bad_request`.
 - **`tapes_needed`** goes by the size of `now` alone, less the free space of the open volumes. It does not matter whether enough waits to begin a volume; `GET /collections/{id}/volumes` says that. Without a drive that writes it is `null`.
-- **`jobs`** are the jobs in the queue that follow the choice, and `removed_jobs` those that had nothing left to write and have left the queue.
+- **`jobs`** are the jobs that follow the choice, because they have not begun to write. Their title and their size are those of the new choice. `removed_jobs` are those that had nothing left to write: one in the queue is gone, and one that was waiting for its tape is `cancelled`.
+- **What a job is writing** is left alone, like an item that is completely on tape. It stays in `now`, and its `choice` stays `now`.
 - **`new_items`** in the choice, `now` or `later`, sets `archive.new_items` in the same step, for a page that has both. Who sends the choice without it leaves the setting as it is.
 - **`archive.new_items`** of `PATCH /collections/{id}` sets what new items are, and does not change those that are there. `POST /collections` takes it too; with `later`, every item of the new collection starts as later.
 
@@ -682,6 +684,16 @@ How a drive test works (`POST /drives/{id}/test`, the same as `POST /jobs` with 
 - A tape that is not certainly blank, is write-protected or cannot be written by the drive is ejected unchanged. The job goes on waiting with `blank_tape`, and `wrong_tape` has the name of that tape.
 - If the tape of the test was taken out in the meantime, the job waits with the reason `tape`. This tape has no number, so `wait.tape` is empty, and `detail` of the step has the number of the cartridge.
 - A test that fails or is cancelled leaves the tape with the test data on it, so it is not blank, and no later test erases it. `detail` and the log say so.
+
+How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionally `force: true`):
+
+- It writes one volume: what the plan of the collection (`GET /collections/{id}`) has for the first volume that starts. `force` begins one however little waits. The answer is `conflict` with the reason if nothing waits, too little waits, the collection is stopped or one of snapshots, no drive can write it, or another write job of the collection is not done (`details.job`).
+- A job for a new volume has its tape number from the beginning, in `tapes`. The number is free again if the job ends before it has begun to format.
+- Steps: `plan` looks again at what waits, `format` waits for a blank tape and formats it, `write` writes the items, `verify` mounts the tape again and compares every new file with its sha256, `finalize` writes `/_tapeshelf/` and reads it back. For an open volume there is no `format`. If nothing is left to write, only `finalize` follows, and no tape is touched.
+- A file counts as archived from `verify` on, whole items at once. `progress` counts the bytes of `write` and then of `verify`.
+- Any tape that is not certainly the right one is ejected unchanged. The job waits with `blank_tape` or `tape`, and `wrong_tape` has the name of that tape. If the tape is the right one but lacks a file that the catalog has on it, or a newer version of tapeshelf has described it, the job fails and writes nothing.
+- A file that changes, cannot be read or is gone is left out after a second try, and goes on waiting; the log names the first 20. If the share of the collection is not mounted, or many files in a row fail, the job is `stopped`, and `resume` goes on.
+- A tape that is full or damaged earlier than planned is closed. The item that did not fit is taken off it and waits as a whole for the next one.
 
 ### Problems
 

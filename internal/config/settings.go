@@ -176,6 +176,10 @@ type WritingSettings struct {
 	// StageBelowMBps is the speed, in millions of bytes per second, below which a
 	// source is copied to the staging folder first. 0 means never.
 	StageBelowMBps Setting[int] `json:"stage_below_mb_s"`
+	// SyncEveryGB is how much is written, in billions of bytes, until the tape gets an
+	// index that has it. A power cut costs at most that much. See plan.SyncEvery for its
+	// limits on a tape.
+	SyncEveryGB Setting[int] `json:"sync_every_gb"`
 }
 
 // WebSettings say how people open tapeshelf.

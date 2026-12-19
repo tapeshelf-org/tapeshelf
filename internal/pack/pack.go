@@ -98,8 +98,12 @@ func Storable(name string) bool {
 			return false
 		}
 	}
-	return tape.ValidatePath(name) == nil
+	return tape.ValidatePath(name+longer) == nil
 }
+
+// longer is more than anybody adds to a path: the name of a pack, and the folder for
+// another version of a file (ontape.Names).
+var longer = strings.Repeat("/x", 50)
 
 // Names gives the packs of one volume their names. Their numbers count up over the
 // whole volume, so "pack 412" means one file there.

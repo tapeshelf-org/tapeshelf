@@ -7,10 +7,8 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // UseCollections sets what the methods in this file use. Call it before anything
@@ -30,18 +28,7 @@ func (a *App) Collection(ctx context.Context, id string) (*collection.Collection
 // PlannedCollection returns one collection with the volumes that are going to be written.
 // It takes longer than Collection, because it goes through all items that wait.
 func (a *App) PlannedCollection(ctx context.Context, id string) (*collection.Planned, error) {
-	return a.collections.Plan(ctx, id, tapesFor(a.drives.List()), false)
-}
-
-// tapesFor says what the drives can write. For an open volume, one that is switched off
-// counts too, because a plan says what will happen, and jobs wait for their drives. One that
-// is new and has no role yet counts as in writesTo.
-func tapesFor(all []drives.Drive) collection.Tapes {
-	return collection.Tapes{New: writesTo(all), Append: func(tape tape.Generation) bool {
-		return slices.ContainsFunc(all, func(d drives.Drive) bool {
-			return d.Role != drives.RoleReadOnly && d.Role != drives.RoleNewVolumes && d.Generation.Writes(tape)
-		})
-	}}
+	return a.collections.Plan(ctx, id, collection.TapesFor(a.drives.List()), false)
 }
 
 // CreateCollection adds a collection. Its id is made from the name.
@@ -57,28 +44,12 @@ type CollectionPreview struct {
 
 // PreviewCollection says what settings that are not stored would do. It changes nothing.
 func (a *App) PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*CollectionPreview, error) {
-	request.Tapes = tapesFor(a.drives.List())
+	request.Tapes = collection.TapesFor(a.drives.List())
 	preview, err := a.collections.Preview(ctx, request)
 	if err != nil {
 		return nil, err
 	}
 	return &CollectionPreview{Preview: *preview, Generation: request.Tapes.New}, nil
-}
-
-// writesTo returns the newest generation of tape that a drive writes, or 0. A drive that is
-// switched off counts only if there is no other.
-func writesTo(all []drives.Drive) (newest tape.Generation) {
-	for _, gone := range []bool{false, true} {
-		for _, d := range all {
-			if d.Role != drives.RoleReadOnly && (d.State == drives.StateGone) == gone {
-				newest = max(newest, d.Generation)
-			}
-		}
-		if newest > 0 {
-			break
-		}
-	}
-	return newest
 }
 
 // UpdateCollection changes a collection. version is the one that the user has
@@ -119,41 +90,39 @@ func (a *App) CollectionItems(ctx context.Context, id string, filter collection.
 	return a.collections.Items(ctx, id, filter, page)
 }
 
-// ChooseItems keeps items for later, or lets them go on tape. A job in the queue that has
-// nothing left to write leaves it.
+// ChooseItems keeps items for later, or lets them go on tape. A job that has not begun to
+// write follows, and if it has nothing left to write, it leaves the queue.
 func (a *App) ChooseItems(ctx context.Context, id string, request collection.ChoiceRequest) (*collection.Choice, error) {
-	choice, err := a.collections.Choose(ctx, id, request, tapesFor(a.drives.List()), false)
+	choice, err := a.collections.Choose(ctx, id, request, collection.TapesFor(a.drives.List()), false)
 	if err != nil {
 		return nil, err
 	}
-	nothingLeft := choice.RemovedJobs
-	choice.RemovedJobs = nil
-	for _, id := range nothingLeft {
-		err := a.leaveQueue(ctx, id)
-		if _, refused := errors.AsType[*fault.Error](err); refused {
-			// It has begun or was removed since the choice was stored. One that has begun finds
-			// nothing to write.
-			continue
+	following := slices.Concat(choice.Jobs, choice.RemovedJobs)
+	choice.Jobs, choice.RemovedJobs = nil, nil
+	for _, id := range following {
+		left, err := a.jobs.Follow(ctx, id)
+		if f, refused := errors.AsType[*fault.Error](err); refused {
+			if f.Code == fault.NotFound {
+				continue // somebody has just removed it
+			}
+			// The choice is stored, and the job looks at it when it begins. Nobody can say now
+			// how large it is, such as without a drive.
+			left = true
 		} else if err != nil {
 			return nil, err
 		}
-		choice.RemovedJobs = append(choice.RemovedJobs, id)
+		if left {
+			choice.Jobs = append(choice.Jobs, id)
+		} else {
+			choice.RemovedJobs = append(choice.RemovedJobs, id)
+		}
 	}
 	return choice, nil
 }
 
 // PlanChoice says what ChooseItems would give, and changes nothing.
 func (a *App) PlanChoice(ctx context.Context, id string, request collection.ChoiceRequest) (*collection.Choice, error) {
-	return a.collections.Choose(ctx, id, request, tapesFor(a.drives.List()), true)
-}
-
-// leaveQueue removes a job that has not begun, and gives back the tape number that it has
-// reserved.
-func (a *App) leaveQueue(ctx context.Context, id int64) error {
-	if err := a.jobs.Remove(ctx, id); err != nil {
-		return err
-	}
-	return a.library.Change(ctx, func(tx *library.Tx) error { return tx.Release(id) })
+	return a.collections.Choose(ctx, id, request, collection.TapesFor(a.drives.List()), true)
 }
 
 // Exclusions returns the folders that are left out on purpose.

@@ -11,7 +11,9 @@
 //
 //   - "What waits of an item always goes to one tape together."
 //   - "It goes to the same tape if there is room, and otherwise together to the next one."
-//     An item of which an open volume has something goes there before all others.
+//     An item of which an open volume has something goes there before all others. What a
+//     job has written there before it was cancelled takes no room a second time; see
+//     Begun.Left.
 //   - "The oldest item comes first". An item is as old as its row in the catalog.
 //   - "If the next item doesn't fit, smaller items of the same collection fill the gap
 //     first", which is a setting. "The gap gets the next items in this order that fit, and
@@ -59,6 +61,10 @@ type Begun struct {
 	Volume int // the number of the newest volume that has something of it
 	// From is where a file that is larger than a tape goes on, or 0.
 	From int64
+	// Left is what the item still takes on that volume, if the volume has a part of what
+	// waits: it was written and not read back yet. Nothing is left if it has all of it. nil
+	// means that the item takes what it would take anywhere.
+	Left *Item
 }
 
 // Open is a volume that is not closed yet, and whose tape can be written now.
@@ -67,6 +73,9 @@ type Open struct {
 	Capacity int64
 	Free     int64 // as the volume says
 	Files    int64 // that it has
+	// Empty means that nothing was ever written to it. It was formatted for what waits now,
+	// so it gets that however small its tape is.
+	Empty bool
 }
 
 // Rules are the settings of a collection.
@@ -148,6 +157,9 @@ type Volume struct {
 	// the reserve.
 	Size           int64
 	Capacity, Free int64 // of the tape, afterwards
+	// Keeps is what has to stay free when the last file is written: for /_tapeshelf/ and
+	// for the end of the tape, which nobody knows exactly.
+	Keeps int64
 	// Closes says that nothing more is added afterwards. It can be true without any item,
 	// for example after the threshold was changed.
 	Closes bool
@@ -289,7 +301,7 @@ func (p *planner) openSpaces() []*space {
 	for i, o := range open {
 		s := p.space(Volume{Number: o.Number, Capacity: o.Capacity, Free: o.Free}, o.Files)
 		// Nothing can fill the gaps before the newest volume any more.
-		s.Closes = Closes(o.Capacity, o.Free, p.Rules.KeepOpenAbove) || !p.Rules.FillGaps && i < len(open)-1
+		s.Closes = !o.Empty && Closes(o.Capacity, o.Free, p.Rules.KeepOpenAbove) || !p.Rules.FillGaps && i < len(open)-1
 		spaces = append(spaces, s)
 	}
 	return spaces
@@ -298,7 +310,7 @@ func (p *planner) openSpaces() []*space {
 // fillOpen gives the open volumes what fits.
 func (p *planner) fillOpen(spaces []*space) {
 	for _, s := range spaces {
-		if !s.Closes && len(p.Begun) > 0 {
+		if len(p.Begun) > 0 {
 			p.fillBegun(s)
 		}
 	}
@@ -318,7 +330,7 @@ func (p *planner) fillBegun(s *space) {
 			return false
 		}
 		if from, split := p.from[item.ID]; split {
-			return s.Part == nil && len(s.Items) == 0 && p.placePart(s, item, from)
+			return !s.Closes && s.Part == nil && len(s.Items) == 0 && p.placePart(s, item, from)
 		}
 		return p.place(s, item)
 	})
@@ -352,7 +364,7 @@ func (p *planner) dropTooLarge(open []*space) (bytes int64) {
 		if size <= empty.room || item.Single && empty.longest() > 0 {
 			return false
 		}
-		if slices.ContainsFunc(open, func(s *space) bool { return !s.Closes && s.cost(item) <= s.room }) {
+		if slices.ContainsFunc(open, func(s *space) bool { return p.fits(s, p.costOn(s, item)) }) {
 			return false
 		}
 		p.TooLarge = append(p.TooLarge, TooLarge{Item: item.ID, Size: size, Room: max(empty.room, 0)})
@@ -402,8 +414,8 @@ func (p *planner) fillNew() {
 
 // place puts a whole item onto a volume if there is room.
 func (p *planner) place(s *space, item *Item) bool {
-	size := s.cost(item)
-	if size > s.room {
+	size := p.costOn(s, item)
+	if !p.fits(s, size) {
 		return false
 	}
 	s.Items = append(s.Items, item.ID)
@@ -411,6 +423,18 @@ func (p *planner) place(s *space, item *Item) bool {
 	p.waiting -= item.Bytes
 	return true
 }
+
+// costOn is what an item takes on a volume, which can have a part of it already.
+func (p *planner) costOn(s *space, item *Item) int64 {
+	if b := p.Begun[item.ID]; b.Left != nil && b.Volume == s.Number {
+		return s.cost(b.Left)
+	}
+	return s.cost(item)
+}
+
+// fits says whether a volume has room. What takes none only has to be read back, so it does
+// not matter that the volume is full.
+func (p *planner) fits(s *space, size int64) bool { return size == 0 || !s.Closes && size <= s.room }
 
 // placePart puts as much of a file as fits onto a volume. It returns true if that was the
 // last part.
@@ -434,7 +458,7 @@ func (p *planner) placePart(s *space, item *Item, from int64) (last bool) {
 func (p *planner) finish(s *space) {
 	if s.used() {
 		s.Size += s.fixed
-		s.Free -= s.Size
+		s.Free = max(s.Free-s.Size, 0) // less than the description takes, if the tape is full already
 		s.Closes = Closes(s.Capacity, s.Free, p.Rules.KeepOpenAbove)
 	}
 	s.Items = slices.Clip(s.Items)
@@ -455,6 +479,7 @@ func (p *planner) newSpace(number int) *space {
 
 func (p *planner) space(v Volume, files int64) *space {
 	o := newOverhead(v.Capacity, files, p.CatalogFiles, p.PreviewBytes)
+	v.Keeps = endReserve(v.Capacity) + o.fixed
 	return &space{Volume: v, room: v.Free - endReserve(v.Capacity) - o.fixed, fixed: o.fixed, perFile: o.perFile, perEntry: o.perEntry}
 }
 

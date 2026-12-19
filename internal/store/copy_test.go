@@ -22,6 +22,7 @@ var inCopies = map[string]string{
 	"jobs":              "the catalog says which job wrote a file, and their numbers must not be used again",
 	"job_steps":         "they belong to the jobs",
 	"job_log":           "it belongs to the jobs, and has at most 500 lines of each",
+	"job_items":         "a job that writes goes on with them after a recovery; it is empty when no write job is in the queue",
 	"drives":            "the user has accepted them and given them a role",
 	"catalog_backup":    "a recovered instance goes on with the backups of the lost one",
 

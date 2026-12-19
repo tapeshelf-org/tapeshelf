@@ -52,3 +52,43 @@ func TestMisplacedFiles(t *testing.T) {
 		t.Errorf("%d items, %v, want 4", s.Items, err)
 	}
 }
+
+// Only what still waits, and what is still the same file, counts.
+func TestUnverified(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	in := func(item, path, text string) catalog.Found {
+		f := found(path, text, 0)
+		f.Item = item
+		return f
+	}
+	l.record(in("g/a", "g/a/one", "1"), in("g/a", "g/a/two", "22"), in("g/a", "g/a/three", "333"), in("g/b", "g/b/one", "4444"), in("g/b", "g/b/two", "55555"), in("g/c", "g/c/one", "666666"))
+	want := func(when string, a, b catalog.Amount) {
+		t.Helper()
+		l.read(func(tx catalog.Tx) error {
+			items, err := tx.Unverified(1)
+			if items[l.at("g/a/one").Item] != a || items[l.at("g/b/one").Item] != b || items[l.at("g/c/one").Item] != (catalog.Amount{}) {
+				t.Errorf("%s: %v, want %v and %v", when, items, a, b)
+			}
+			return err
+		})
+	}
+	want("before", catalog.Amount{}, catalog.Amount{})
+	pack := catalog.WrittenPack{Item: l.at("g/a/one").Item, Members: []catalog.PackMember{
+		{WrittenContent: content(l.at("g/a/one"), "1"), Offset: 512}, {WrittenContent: content(l.at("g/a/two"), "22"), Offset: 1536},
+	}}
+	packed := l.put(1, catalog.Written{Size: 4096, Pack: &pack})
+	large := l.write(1, "g/b/one", "4444")
+	l.write(1, "g/b/two", "55555")
+	l.write(2, "g/c/one", "666666") // on another tape
+	want("after a job was cancelled", catalog.Amount{Files: 2, Bytes: 3}, catalog.Amount{Files: 2, Bytes: 9})
+	l.verified(large)
+	want("after one file was read back", catalog.Amount{Files: 2, Bytes: 3}, catalog.Amount{Files: 1, Bytes: 5})
+	l.archive(2, "g/a/one", "1")
+	want("after another tape has one", catalog.Amount{Files: 1, Bytes: 2}, catalog.Amount{Files: 1, Bytes: 5})
+	l.record(in("g/b", "g/b/two", "another"))
+	want("after a file has changed", catalog.Amount{Files: 1, Bytes: 2}, catalog.Amount{})
+	l.gone(l.at("g/a/two").ID)
+	want("after a file was deleted", catalog.Amount{}, catalog.Amount{})
+	l.verified(packed)
+}

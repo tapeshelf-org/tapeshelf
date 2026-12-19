@@ -2574,6 +2574,46 @@ func (q *Queries) ListPackLocations(ctx context.Context, contents []int64) ([]Li
 	return items, nil
 }
 
+const listPackMembers = `-- name: ListPackMembers :many
+SELECT m.offset, m.file_id, c.sha256, c.size
+FROM pack_members m JOIN contents c ON c.id = m.content_id WHERE m.pack_id = ? ORDER BY m.offset
+`
+
+type ListPackMembersRow struct {
+	Offset int64
+	FileID int64
+	Sha256 []byte
+	Size   int64
+}
+
+func (q *Queries) ListPackMembers(ctx context.Context, packID int64) ([]ListPackMembersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPackMembers, packID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPackMembersRow
+	for rows.Next() {
+		var i ListPackMembersRow
+		if err := rows.Scan(
+			&i.Offset,
+			&i.FileID,
+			&i.Sha256,
+			&i.Size,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPartsOfItems = `-- name: ListPartsOfItems :many
 SELECT i.id, t.tape_id, t.part_offset, t.size
 FROM items i CROSS JOIN files f ON f.dir_id = i.dir_id AND f.name = i.name CROSS JOIN tape_files t ON t.content_id = f.content_id
@@ -2911,6 +2951,83 @@ func (q *Queries) ListUnreadFiles(ctx context.Context, arg ListUnreadFilesParams
 			&i.File.MovedTo,
 			&i.File.ScanID,
 			&i.CollectionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnverified = `-- name: ListUnverified :many
+SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, c.sha256, c.size AS content_size, f.item_id AS file_item, p.item_id AS pack_item
+FROM tape_files t
+LEFT JOIN contents c ON c.id = t.content_id
+LEFT JOIN files f ON f.id = t.file_id
+LEFT JOIN packs p ON p.id = t.pack_id
+WHERE t.tape_id = ?1 AND t.verified_at IS NULL
+    AND (t.partition <> ?2 OR t.start_block >= ?3) AND t.id <> ?4 -- as in ListTapeFiles
+    AND (t.partition, t.start_block, t.id) > (?2, ?3, ?4)
+ORDER BY t.partition, t.start_block, t.id LIMIT ?5
+`
+
+type ListUnverifiedParams struct {
+	Tape       int64
+	Partition  string
+	StartBlock int64
+	ID         int64
+	Count      int64
+}
+
+type ListUnverifiedRow struct {
+	TapeFile    TapeFile
+	Sha256      []byte
+	ContentSize *int64
+	FileItem    *int64
+	PackItem    *int64
+}
+
+// What nobody has read back yet, in the order of the tape. For a pack, the columns of
+// the content are NULL.
+func (q *Queries) ListUnverified(ctx context.Context, arg ListUnverifiedParams) ([]ListUnverifiedRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUnverified,
+		arg.Tape,
+		arg.Partition,
+		arg.StartBlock,
+		arg.ID,
+		arg.Count,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnverifiedRow
+	for rows.Next() {
+		var i ListUnverifiedRow
+		if err := rows.Scan(
+			&i.TapeFile.ID,
+			&i.TapeFile.TapeID,
+			&i.TapeFile.Partition,
+			&i.TapeFile.StartBlock,
+			&i.TapeFile.Size,
+			&i.TapeFile.PackID,
+			&i.TapeFile.ContentID,
+			&i.TapeFile.FileID,
+			&i.TapeFile.PartOffset,
+			&i.TapeFile.JobID,
+			&i.TapeFile.WrittenAt,
+			&i.TapeFile.VerifiedAt,
+			&i.TapeFile.Readable,
+			&i.Sha256,
+			&i.ContentSize,
+			&i.FileItem,
+			&i.PackItem,
 		); err != nil {
 			return nil, err
 		}
@@ -3358,4 +3475,49 @@ func (q *Queries) SumItemsBelow(ctx context.Context, dir int64) (SumItemsBelowRo
 	var i SumItemsBelowRow
 	err := row.Scan(&i.WaitingBytes, &i.LaterBytes)
 	return i, err
+}
+
+const sumUnverifiedByItem = `-- name: SumUnverifiedByItem :many
+SELECT CAST(item_id AS INTEGER) AS item_id, count(*) AS files, CAST(sum(size) AS INTEGER) AS bytes
+FROM (
+    SELECT f.id, f.item_id, f.size
+    FROM tape_files t CROSS JOIN files f ON f.id = t.file_id CROSS JOIN contents c ON c.id = f.content_id
+    WHERE t.tape_id = ?1 AND t.verified_at IS NULL AND f.content_id = t.content_id AND t.size = f.size AND f.nas = 0 AND c.archived = 0
+    UNION ALL
+    SELECT f.id, f.item_id, f.size
+    FROM tape_files t CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN files f ON f.id = m.file_id CROSS JOIN contents c ON c.id = f.content_id
+    WHERE t.tape_id = ?1 AND t.verified_at IS NULL AND f.content_id = m.content_id AND f.nas = 0 AND c.archived = 0
+)
+WHERE item_id IS NOT NULL GROUP BY item_id
+`
+
+type SumUnverifiedByItemRow struct {
+	ItemID int64
+	Files  int64
+	Bytes  int64
+}
+
+// What a tape has of each item that was not read back, as far as the files are still the
+// same and no tape that counts has them.
+func (q *Queries) SumUnverifiedByItem(ctx context.Context, tape int64) ([]SumUnverifiedByItemRow, error) {
+	rows, err := q.db.QueryContext(ctx, sumUnverifiedByItem, tape)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SumUnverifiedByItemRow
+	for rows.Next() {
+		var i SumUnverifiedByItemRow
+		if err := rows.Scan(&i.ItemID, &i.Files, &i.Bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

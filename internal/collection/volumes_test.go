@@ -109,6 +109,9 @@ func TestPlan(t *testing.T) {
 
 	first := l.addTape("games", 5, 600)
 	want("an open volume", lto5, "V1 open of 1425 +500, V2 planned of 1425 +1030 enough")
+	mounted := lto5
+	mounted.Usage = map[int]tape.Usage{1: {Capacity: 1425 * gb, Free: 300 * gb}}
+	want("the mounted tape knows better", mounted, "V1 open of 1425 +0, V2 planned of 1425 +1030, V3 planned of 1425 +500 enough")
 	want("LTO-6 writes it too", lto6, "V1 open of 1425 +500, V2 planned of 2408 +1030 enough")
 	want("LTO-7 does not", collection.Tapes{New: 7, Append: tape.Generation(7).Writes}, "V1 open of 1425 +0, V2 planned of 5731 +1530 enough")
 	want("the drive is only for new volumes", collection.Tapes{New: 5}, "V1 open of 1425 +0, V2 planned of 1425 +1030, V3 planned of 1425 +500 enough")
@@ -139,6 +142,35 @@ func TestPlan(t *testing.T) {
 	if _, err := l.Plan(t.Context(), "nobody", lto5, false); err == nil {
 		t.Error("there is a plan for a collection that does not exist")
 	}
+}
+
+// What a cancelled job has written stays where it is, and takes no room again.
+func TestPlanAfterACancel(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.find("games", "g/a/x", 700, "g/a/y", 30, "g/b/x", 400)
+	full := l.addTape("games", 5, 0)
+	l.addTape("games", 5, 500)
+	want := func(when, want string) {
+		t.Helper()
+		if got := l.plan("games", lto5, true); got != want {
+			t.Errorf("%s: %s, want %s", when, got, want)
+		}
+	}
+	want("before", "V1 open of 1425 +0, V2 open of 1425 +400, V3 planned of 1425 +730 enough")
+	write := func(tape int64, path string) {
+		t.Helper()
+		f := l.files("games")[path]
+		_, err := l.catalog.RecordWritten(t.Context(), tape, 1, catalogtest.Now, []catalog.Written{{Size: f.Size, Content: &catalog.WrittenContent{
+			File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *catalogtest.Hash(f.Path),
+		}}})
+		l.must(err)
+	}
+	write(full, "g/a/x")
+	want("a part of an item, and no room for the rest", "V1 open of 1425 +0, V2 open of 1425 +400, V3 planned of 1425 +730 enough")
+	write(full, "g/a/y")
+	want("a whole item on a full tape", "V1 open of 1425 +730, V2 open of 1425 +400 enough")
 }
 
 // The plan goes on behind the parts of a large file that tapes have. It does not if the file

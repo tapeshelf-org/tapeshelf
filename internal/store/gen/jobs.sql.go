@@ -58,6 +58,22 @@ func (q *Queries) AddJob(ctx context.Context, arg AddJobParams) (int64, error) {
 	return id, err
 }
 
+const addJobItem = `-- name: AddJobItem :exec
+INSERT INTO job_items (job, n, item) VALUES (?, ?, ?)
+`
+
+type AddJobItemParams struct {
+	Job  int64
+	N    int64
+	Item int64
+}
+
+// What a job that writes has to put on its tape, in this order.
+func (q *Queries) AddJobItem(ctx context.Context, arg AddJobItemParams) error {
+	_, err := q.db.ExecContext(ctx, addJobItem, arg.Job, arg.N, arg.Item)
+	return err
+}
+
 const addJobLogLine = `-- name: AddJobLogLine :exec
 INSERT INTO job_log (job, n, at, text)
 VALUES (?1, (SELECT coalesce(max(l.n), 0) + 1 FROM job_log AS l WHERE l.job = ?1), ?2, ?3)
@@ -115,6 +131,15 @@ func (q *Queries) DeleteJob(ctx context.Context, id int64) error {
 	return err
 }
 
+const deleteJobItems = `-- name: DeleteJobItems :exec
+DELETE FROM job_items WHERE job = ?
+`
+
+func (q *Queries) DeleteJobItems(ctx context.Context, job int64) error {
+	_, err := q.db.ExecContext(ctx, deleteJobItems, job)
+	return err
+}
+
 const deleteJobStepsAfter = `-- name: DeleteJobStepsAfter :exec
 DELETE FROM job_steps WHERE job = ? AND n > ?
 `
@@ -129,8 +154,34 @@ func (q *Queries) DeleteJobStepsAfter(ctx context.Context, arg DeleteJobStepsAft
 	return err
 }
 
+const describeJob = `-- name: DescribeJob :exec
+UPDATE jobs SET title = ?, total_bytes = ?, total_files = ?, access = ?, only_drive = ? WHERE id = ?
+`
+
+type DescribeJobParams struct {
+	Title      string
+	TotalBytes int64
+	TotalFiles int64
+	Access     string
+	OnlyDrive  string
+	ID         int64
+}
+
+// The description of a job that has not begun with its items.
+func (q *Queries) DescribeJob(ctx context.Context, arg DescribeJobParams) error {
+	_, err := q.db.ExecContext(ctx, describeJob,
+		arg.Title,
+		arg.TotalBytes,
+		arg.TotalFiles,
+		arg.Access,
+		arg.OnlyDrive,
+		arg.ID,
+	)
+	return err
+}
+
 const getJob = `-- name: GetJob :one
-SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at FROM jobs WHERE id = ?
+SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed FROM jobs WHERE id = ?
 `
 
 func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
@@ -165,12 +216,13 @@ func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
 		&i.ScheduledAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.ItemsFixed,
 	)
 	return i, err
 }
 
 const listFinishedJobs = `-- name: ListFinishedJobs :many
-SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at FROM jobs
+SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed FROM jobs
 WHERE finished_at <= ? AND (finished_at < ? OR id < ?) AND state IN (/*SLICE:states*/?)
 ORDER BY finished_at DESC, id DESC LIMIT ?
 `
@@ -238,7 +290,81 @@ func (q *Queries) ListFinishedJobs(ctx context.Context, arg ListFinishedJobsPara
 			&i.ScheduledAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.ItemsFixed,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listItemsInWriting = `-- name: ListItemsInWriting :many
+SELECT i.id, i.dir_id, i.unsaved_bytes FROM jobs j CROSS JOIN job_items l ON l.job = j.id CROSS JOIN items i ON i.id = l.item
+WHERE j.finished_at IS NULL AND j.items_fixed = 1 AND i.collection_id = ? AND i.state = 0
+`
+
+type ListItemsInWritingRow struct {
+	ID           int64
+	DirID        int64
+	UnsavedBytes int64
+}
+
+// The items of a collection that wait and that a job has begun to write.
+func (q *Queries) ListItemsInWriting(ctx context.Context, collectionID int64) ([]ListItemsInWritingRow, error) {
+	rows, err := q.db.QueryContext(ctx, listItemsInWriting, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemsInWritingRow
+	for rows.Next() {
+		var i ListItemsInWritingRow
+		if err := rows.Scan(&i.ID, &i.DirID, &i.UnsavedBytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listJobItems = `-- name: ListJobItems :many
+SELECT n, item FROM job_items WHERE job = ? AND n > ? ORDER BY n LIMIT ?
+`
+
+type ListJobItemsParams struct {
+	Job   int64
+	N     int64
+	Limit int64
+}
+
+type ListJobItemsRow struct {
+	N    int64
+	Item int64
+}
+
+func (q *Queries) ListJobItems(ctx context.Context, arg ListJobItemsParams) ([]ListJobItemsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listJobItems, arg.Job, arg.N, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListJobItemsRow
+	for rows.Next() {
+		var i ListJobItemsRow
+		if err := rows.Scan(&i.N, &i.Item); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -331,7 +457,7 @@ func (q *Queries) ListJobSteps(ctx context.Context, jobs []int64) ([]JobStep, er
 }
 
 const listJobsToCleanUp = `-- name: ListJobsToCleanUp :many
-SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at FROM jobs WHERE cleanup = 1 ORDER BY id
+SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed FROM jobs WHERE cleanup = 1 ORDER BY id
 `
 
 func (q *Queries) ListJobsToCleanUp(ctx context.Context) ([]Job, error) {
@@ -372,6 +498,60 @@ func (q *Queries) ListJobsToCleanUp(ctx context.Context) ([]Job, error) {
 			&i.ScheduledAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.ItemsFixed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listJobsWithItems = `-- name: ListJobsWithItems :many
+SELECT l.item, j.id, j.collection, j.tapes, j.items_fixed FROM job_items l CROSS JOIN jobs j ON j.id = l.job
+WHERE l.item IN (/*SLICE:ids*/?) AND j.finished_at IS NULL
+`
+
+type ListJobsWithItemsRow struct {
+	Item       int64
+	ID         int64
+	Collection string
+	Tapes      string
+	ItemsFixed int64
+}
+
+// The unfinished jobs that have some items on their lists.
+func (q *Queries) ListJobsWithItems(ctx context.Context, ids []int64) ([]ListJobsWithItemsRow, error) {
+	query := listJobsWithItems
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListJobsWithItemsRow
+	for rows.Next() {
+		var i ListJobsWithItemsRow
+		if err := rows.Scan(
+			&i.Item,
+			&i.ID,
+			&i.Collection,
+			&i.Tapes,
+			&i.ItemsFixed,
 		); err != nil {
 			return nil, err
 		}
@@ -387,7 +567,7 @@ func (q *Queries) ListJobsToCleanUp(ctx context.Context) ([]Job, error) {
 }
 
 const listUnfinishedJobs = `-- name: ListUnfinishedJobs :many
-SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at FROM jobs WHERE finished_at IS NULL ORDER BY rank
+SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed FROM jobs WHERE finished_at IS NULL ORDER BY rank
 `
 
 func (q *Queries) ListUnfinishedJobs(ctx context.Context) ([]Job, error) {
@@ -428,6 +608,7 @@ func (q *Queries) ListUnfinishedJobs(ctx context.Context) ([]Job, error) {
 			&i.ScheduledAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.ItemsFixed,
 		); err != nil {
 			return nil, err
 		}
@@ -462,6 +643,20 @@ UPDATE jobs SET cleanup = 0 WHERE id = ?
 
 func (q *Queries) SetJobCleanedUp(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, setJobCleanedUp, id)
+	return err
+}
+
+const setJobItemsFixed = `-- name: SetJobItemsFixed :exec
+UPDATE jobs SET items_fixed = ? WHERE id = ?
+`
+
+type SetJobItemsFixedParams struct {
+	ItemsFixed int64
+	ID         int64
+}
+
+func (q *Queries) SetJobItemsFixed(ctx context.Context, arg SetJobItemsFixedParams) error {
+	_, err := q.db.ExecContext(ctx, setJobItemsFixed, arg.ItemsFixed, arg.ID)
 	return err
 }
 
@@ -520,6 +715,20 @@ type SetJobTapesParams struct {
 
 func (q *Queries) SetJobTapes(ctx context.Context, arg SetJobTapesParams) error {
 	_, err := q.db.ExecContext(ctx, setJobTapes, arg.Tapes, arg.ID)
+	return err
+}
+
+const setJobTitle = `-- name: SetJobTitle :exec
+UPDATE jobs SET title = ? WHERE id = ?
+`
+
+type SetJobTitleParams struct {
+	Title string
+	ID    int64
+}
+
+func (q *Queries) SetJobTitle(ctx context.Context, arg SetJobTitleParams) error {
+	_, err := q.db.ExecContext(ctx, setJobTitle, arg.Title, arg.ID)
 	return err
 }
 

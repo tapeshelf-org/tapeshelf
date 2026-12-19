@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -156,6 +157,31 @@ func (l *library) write(id, folder string) (entry int64) {
 
 // job adds an unfinished job for a collection.
 func (l *library) job(id string, started bool) (end func()) { return l.addJob(id, "archive", started) }
+
+// writes adds a job that writes what waits of a collection to T009. With fixed, it has begun
+// with its items.
+func (l *library) writes(id string, fixed bool, paths ...string) (end func()) {
+	l.t.Helper()
+	var items []int64
+	for _, p := range paths {
+		items = append(items, l.itemAt(p))
+	}
+	end = l.addJob(id, collection.WriteJob, true)
+	ctx := l.t.Context()
+	l.must(l.store.WriteTx(ctx, func(q *gen.Queries) error {
+		jobs, err := job.OfCollection(ctx, q, id)
+		last := jobs[len(jobs)-1].ID
+		for n, item := range items {
+			err = errors.Join(err, q.AddJobItem(ctx, gen.AddJobItemParams{Job: last, N: int64(n) + 1, Item: item}))
+		}
+		params := gen.SetJobItemsFixedParams{ID: last}
+		if fixed {
+			params.ItemsFixed = 1
+		}
+		return errors.Join(err, q.SetJobTapes(ctx, gen.SetJobTapesParams{Tapes: `["T009"]`, ID: last}), q.SetJobItemsFixed(ctx, params))
+	}))
+	return end
+}
 
 func (l *library) addJob(id, kind string, started bool) (end func()) {
 	l.t.Helper()

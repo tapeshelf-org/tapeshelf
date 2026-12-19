@@ -162,6 +162,15 @@ func (t Tx) SetExclusions(paths []string) error {
 	return nil
 }
 
+// FilesOnTapes is Tx.FilesOnTapes in a transaction of its own.
+func (c *Catalog) FilesOnTapes(ctx context.Context) (files map[int64]int64, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		files, err = In(ctx, q).FilesOnTapes()
+		return err
+	})
+	return files, err
+}
+
 // FilesOnTapes returns how many files are on each tape, by its number in the
 // catalog.
 func (t Tx) FilesOnTapes() (map[int64]int64, error) {

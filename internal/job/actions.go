@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -103,14 +104,8 @@ func (e *Engine) Queue(ctx context.Context, spec Spec) (*Job, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(d.Steps) == 0 {
-		return nil, fmt.Errorf("the kind %s describes a job without steps", spec.Kind)
-	}
-	if err := checkSteps(d.Steps); err != nil {
-		return nil, fmt.Errorf("the kind %s: %w", spec.Kind, err)
-	}
-	if !slices.Contains([]Access{ReadTape, WriteNewTape, AppendToTape}, d.Access) {
-		return nil, fmt.Errorf("the kind %s does not say what a job does with its tapes: %q", spec.Kind, d.Access)
+	if err := d.check(spec.Kind); err != nil {
+		return nil, err
 	}
 
 	var id int64
@@ -143,13 +138,120 @@ func (e *Engine) Queue(ctx context.Context, spec Spec) (*Job, error) {
 			return fmt.Errorf("add a job: %w", err)
 		}
 		c.updated = append(c.updated, id)
-		return c.addSteps(id, 0, d.Steps)
+		return c.described(id, d)
 	})
 	if err != nil {
 		return nil, err
 	}
 	e.Wake()
 	return e.Get(ctx, id)
+}
+
+func (d Description) check(kind string) error {
+	if len(d.Steps) == 0 {
+		return fmt.Errorf("the kind %s describes a job without steps", kind)
+	}
+	if err := checkSteps(d.Steps); err != nil {
+		return fmt.Errorf("the kind %s: %w", kind, err)
+	}
+	if !slices.Contains([]Access{ReadTape, WriteNewTape, AppendToTape}, d.Access) {
+		return fmt.Errorf("the kind %s does not say what a job does with its tapes: %q", kind, d.Access)
+	}
+	return nil
+}
+
+// described stores what belongs to the description of a job that has never started, besides
+// its own row.
+func (c *change) described(id int64, d Description) error {
+	tapes := d.Tapes
+	if d.Added != nil {
+		found, committed, err := d.Added(c.ctx, c.q, id)
+		if err != nil {
+			return err
+		}
+		c.after(committed)
+		tapes = found
+	}
+	if err := c.q.SetJobTapes(c.ctx, gen.SetJobTapesParams{Tapes: encode(append([]string{}, tapes...)), ID: id}); err != nil {
+		return fmt.Errorf("store the tapes of job %d: %w", id, err)
+	}
+	if err := setItems(c.ctx, c.q, id, d.Items, false); err != nil {
+		return fmt.Errorf("store the items of job %d: %w", id, err)
+	}
+	return c.addSteps(id, 0, d.Steps)
+}
+
+// Follow brings a job up to date after a change of what waits: its title, its size and what
+// else its description says. left is false if it has nothing left to do, and then it has
+// left the queue. One that has begun with its items, or is at work, stays as it is.
+func (e *Engine) Follow(ctx context.Context, id int64) (left bool, err error) {
+	// Two at the same time could store the older description last.
+	e.following.Lock()
+	defer e.following.Unlock()
+	j, err := findJob(ctx, e.store.Read(), id)
+	if err != nil {
+		return false, err
+	}
+	follower, ok := e.kinds[j.Kind].(Follower)
+	if !ok || !follows(j) {
+		return !State(j.State).Finished(), nil
+	}
+	d, err := follower.Follow(ctx, json.RawMessage(j.Params))
+	nothing := errors.Is(err, ErrNothingLeft)
+	if err != nil && !nothing {
+		return false, err
+	}
+	if !nothing {
+		if err := d.check(j.Kind); err != nil {
+			return false, err
+		}
+	}
+	err = e.change(ctx, func(c *change) error {
+		j, err := c.find(id)
+		if err != nil {
+			return err
+		}
+		left = !State(j.State).Finished()
+		switch {
+		case !follows(j):
+			return nil // in the meantime
+		case nothing && j.StartedAt == nil:
+			left = false
+			return c.remove(j)
+		case nothing:
+			left = false
+			c.updated = append(c.updated, id)
+			if err := c.log(id, "Nothing is left to write after somebody has changed what goes on tape."); err != nil {
+				return err
+			}
+			return c.cancel(j)
+		}
+		c.updated = append(c.updated, id)
+		if j.StartedAt != nil {
+			d.Access, d.Drive = Access(j.Access), j.OnlyDrive // it has its drive, its tape and its steps
+		}
+		err = c.q.DescribeJob(ctx, gen.DescribeJobParams{
+			Title: d.Title, TotalBytes: d.Total.Bytes, TotalFiles: d.Total.Files, Access: string(d.Access), OnlyDrive: d.Drive, ID: id,
+		})
+		if err != nil {
+			return fmt.Errorf("describe job %d: %w", id, err)
+		}
+		if j.StartedAt != nil {
+			return setItems(ctx, c.q, id, d.Items, false)
+		}
+		return c.described(id, d)
+	})
+	if err != nil {
+		return false, err
+	}
+	e.Wake()
+	return left, nil
+}
+
+// follows says whether a job can still follow a change.
+func follows(j *gen.Job) bool {
+	s := State(j.State)
+	return j.ItemsFixed == 0 && !s.Finished() && s != Running && s != Pausing
 }
 
 // Pause lets a running job go on to the next place where it can pause, such as
@@ -239,11 +341,19 @@ func (e *Engine) Remove(ctx context.Context, id int64) error {
 		if j.StartedAt != nil {
 			return fault.New(fault.Conflict, "Job %d has started already. Cancel it instead.", id)
 		}
-		if err := c.q.DeleteJob(ctx, id); err != nil {
-			return fmt.Errorf("delete job %d: %w", id, err)
-		}
-		return nil
+		return c.remove(j)
 	})
+}
+
+// remove deletes a job that has never started.
+func (c *change) remove(j *gen.Job) error {
+	if err := c.ended(j); err != nil {
+		return err
+	}
+	if err := c.q.DeleteJob(c.ctx, j.ID); err != nil {
+		return fmt.Errorf("delete job %d: %w", j.ID, err)
+	}
+	return nil
 }
 
 // Direction says where Move puts a job.

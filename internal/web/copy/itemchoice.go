@@ -152,6 +152,9 @@ func ChooseThreshold(size string) string {
 
 // Around the word "queue", which is a link.
 func ChooseJobAt(place string) string { return "The job that is " + place + " in the " }
+
+// ChooseJobAhead is for a job that has a drive already, such as one that waits for its tape.
+func ChooseJobAhead(job string) string { return job + " ahead of the " }
 func ChooseJobFollows(amount string) string {
 	return " has not begun, so it follows the choice: " + amount + "."
 }

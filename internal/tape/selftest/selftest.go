@@ -33,7 +33,6 @@ package selftest
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -172,33 +171,6 @@ func (c *checkpoint) has(t *tape.Tape) bool {
 		t.Volume.Name == c.volumeName() && (c.UUID == "" || t.Volume.UUID == c.UUID)
 }
 
-// unfit says why the job must not format a tape, or returns "" for a blank tape
-// that the drive can write. What the drive does not know for certain counts
-// against the tape.
-func unfit(t *tape.Tape, drive tape.DriveInfo) string {
-	switch {
-	case t.Cartridge == "":
-		return "The chip in the cartridge cannot be read, so tapeshelf cannot tell this tape from others."
-	case t.Generation == 0:
-		return "The drive cannot say which generation of tape this is."
-	case !drive.Generation.Writes(t.Generation):
-		return fmt.Sprintf("This drive cannot write %s tapes.", words(t.Generation))
-	case t.Content == tape.ContentUnknown:
-		return "The drive cannot read this tape, so it may hold data."
-	case t.Content != tape.ContentBlank:
-		return fmt.Sprintf("The tape “%s” is not blank.", nameOf(t))
-	case t.WriteProtected:
-		return "The tape is write-protected. Slide the red tab on the cartridge back and insert it again."
-	}
-	return ""
-}
-
-// nameOf returns what the user may recognise a tape by.
-func nameOf(t *tape.Tape) string { return cmp.Or(t.Volume.Name, t.Label, t.Cartridge) }
-
-// words returns a generation as it is printed on a cartridge.
-func words(g tape.Generation) string { return fmt.Sprintf("LTO-%d", int(g)) }
-
 // Look implements job.Kind.
 func (k *Kind) Look(_ context.Context, r job.Record, drive tape.DriveInfo, status tape.Status) (job.Sight, error) {
 	if status.Tape == nil {
@@ -208,7 +180,7 @@ func (k *Kind) Look(_ context.Context, r job.Record, drive tape.DriveInfo, statu
 	if err := r.Load(&c); err != nil {
 		return job.NotYet, err
 	}
-	fits := unfit(status.Tape, drive) == ""
+	fits := tape.Unfit(status.Tape, drive) == ""
 	if r.Wait.Reason == job.ReasonTape {
 		fits = status.Tape.Cartridge == c.Cartridge && !status.Tape.WriteProtected
 	}
@@ -300,29 +272,16 @@ func failure(cause error, message string) error {
 	return f
 }
 
-// loaded returns the tape in the drive, or nil. It waits for a tape that the drive
-// is loading, as after a power cut. It does not pull in a tape that was ejected.
-func (t *test) loaded(ctx context.Context) (*tape.Tape, error) {
-	status, err := t.drive.Status(ctx)
-	if err == nil && (status.State == tape.StateMoving || status.State == tape.StateCleaning) {
-		if err := t.drive.Load(ctx); err != nil && !errors.Is(err, tape.ErrNoTape) {
-			return nil, err
-		}
-		status, err = t.drive.Status(ctx)
-	}
-	return status.Tape, err
-}
-
 // waitForBlank asks for a blank tape. why says what was wrong with the one in the
 // drive, if there was one.
 func (t *test) waitForBlank(why string, wrong *tape.Tape) job.Outcome {
 	generation := t.drive.Info().Generation
 	wait := job.Wait{Reason: job.ReasonBlankTape, Generation: generation}
 	if wrong != nil {
-		wait.WrongTape = nameOf(wrong)
+		wait.WrongTape = wrong.KnownAs()
 		why += " It was ejected, and nothing was written to it."
 	}
-	t.run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert a blank %s tape.", why, words(generation))))
+	t.run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert a blank %s tape.", why, generation.Printed())))
 	return job.WaitFor(wait)
 }
 
@@ -336,21 +295,21 @@ func (t *test) waitForOwn(why string) job.Outcome {
 // blank returns the tape in the drive if the job may format it. Otherwise it
 // ejects the tape, and the outcome says what the job waits for.
 func (t *test) blank(ctx context.Context) (*tape.Tape, job.Outcome, error) {
-	in, err := t.loaded(ctx)
+	in, err := tape.Inside(ctx, t.drive)
 	if err != nil {
 		return nil, job.Outcome{}, err
 	}
 	if in == nil {
 		return nil, t.waitForBlank("", nil), nil
 	}
-	if why := unfit(in, t.drive.Info()); why != "" {
+	if why := tape.Unfit(in, t.drive.Info()); why != "" {
 		return nil, t.waitForBlank(why, in), t.drive.Eject()
 	}
 	return in, job.Outcome{}, nil
 }
 
 func (t *test) format(ctx context.Context) (job.Outcome, error) {
-	in, err := t.loaded(ctx)
+	in, err := tape.Inside(ctx, t.drive)
 	if err != nil {
 		return job.Outcome{}, err
 	}
@@ -418,7 +377,7 @@ func (t *test) formatted(in *tape.Tape) (job.Outcome, error) {
 // not in the drive, the result is nil and the outcome waits for it. Another tape
 // is ejected.
 func (t *test) own(ctx context.Context) (*tape.Tape, job.Outcome, error) {
-	in, err := t.loaded(ctx)
+	in, err := tape.Inside(ctx, t.drive)
 	switch {
 	case err != nil:
 		return nil, job.Outcome{}, err

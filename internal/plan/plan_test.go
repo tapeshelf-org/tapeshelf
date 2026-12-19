@@ -138,6 +138,9 @@ job enough`},
 V1 | 0 GB enough
 V2 new 1 2 | 600 GB enough
 job enough`},
+		{"an empty volume is not closed, however small", Input{Rules: rules, Open: []Open{{Number: 1, Capacity: 50 * gb, Free: 50 * gb, Empty: true}}, Taken: []int{1}, Items: games(20)}, `
+V1 1 | 20 GB closes too_little, 180 GB more
+job too_little, 180 GB more`},
 		{"a volume without enough space is closed", Input{Rules: rules, Open: []Open{open(1, 50)}, Taken: []int{1}, Items: games(1)}, `
 V1 | 0 GB closes too_little, 199 GB more
 V2 new 1 | 1 GB too_little, 199 GB more
@@ -153,6 +156,29 @@ job enough`},
 		}, `
 V1 2 | 20 GB enough
 V2 new 1 | 250 GB enough
+job enough`},
+		{"what a cancelled job has written takes no room again", Input{
+			Rules: rules, Open: []Open{open(1, 100)}, Taken: []int{1}, Items: games(250, 20, 300), Begun: map[int64]Begun{1: {Volume: 1, Left: &games(30)[0]}},
+		}, `
+V1 1 2 | 270 GB closes enough
+V2 new 3 | 300 GB enough
+job enough`},
+		{"what is left of it has no room", Input{
+			Rules: rules, Open: []Open{open(1, 100)}, Taken: []int{1}, Items: games(250, 20), Begun: map[int64]Begun{1: {Volume: 1, Left: &games(110)[0]}},
+		}, `
+V1 2 | 20 GB enough
+V2 new 1 | 250 GB enough
+job enough`},
+		{"a full tape has all of an item, which nobody has read back", Input{
+			Rules: noGaps, Open: []Open{open(1, 0), open(2, 400)}, Taken: []int{1, 2}, Items: games(250, 20), Begun: map[int64]Begun{1: {Volume: 1, Left: &Item{}}},
+		}, `
+V1 1 | 250 GB closes enough
+V2 2 | 20 GB enough
+job enough`},
+		{"and the item is too large for another one", Input{
+			Rules: rules, Force: true, Open: []Open{{Number: 1, Capacity: 2500 * gb}}, Taken: []int{1}, Items: games(1200), Begun: map[int64]Begun{1: {Volume: 1, Left: &Item{}}},
+		}, `
+V1 1 | 1200 GB closes enough
 job enough`},
 		{"a folder that is larger than a tape does not hold up the others", Input{
 			Rules: rules, Open: []Open{open(1, 900)}, Taken: []int{1}, Items: games(1200, 300),
@@ -203,6 +229,12 @@ job too_little, 3500 GB more`},
 V1 part of 2 | 294 GB closes enough
 V2 new part of 2 | 994 GB closes enough
 V3 new part of 2 end 1 3 | 240 GB enough
+job enough`},
+		{"a large file does not go on, on a volume that closes", Input{
+			Rules: rules, Open: []Open{open(1, 50)}, Taken: []int{1}, Items: games(-1500), Begun: map[int64]Begun{1: {Volume: 1, From: 1000 * gb}},
+		}, `
+V1 | 0 GB closes enough
+V2 new part of 1 end | 500 GB enough
 job enough`},
 		{"the last part does not wait for the threshold", Input{
 			Rules: rules, Taken: []int{1}, Items: games(20, -1000), Begun: map[int64]Begun{2: {Volume: 1, From: 990 * gb}},
@@ -344,7 +376,7 @@ func check(t *testing.T, in Input, p Plan) {
 			capacity, free = o.Capacity, o.Free
 		}
 		overhead := newOverhead(capacity, o.Files, in.CatalogFiles, in.PreviewBytes)
-		size, bytes := int64(0), int64(0)
+		size, bytes, more := int64(0), int64(0), v.Part != nil
 		if v.used() {
 			size = overhead.fixed
 		}
@@ -378,12 +410,17 @@ func check(t *testing.T, in Input, p Plan) {
 			item := items[id]
 			seen[id]++
 			bytes += item.Bytes
-			size += item.Bytes + item.Extra + int64(item.Files)*overhead.perFile + int64(item.Entries)*overhead.perEntry
+			if b := in.Begun[id]; b.Left != nil && b.Volume == v.Number {
+				item = *b.Left
+			}
+			takes := item.Bytes + item.Extra + int64(item.Files)*overhead.perFile + int64(item.Entries)*overhead.perEntry
+			size += takes
+			more = more || takes > 0
 		}
-		if v.Bytes != bytes || v.Size != size || v.Free != free-size || v.Capacity != capacity {
+		if v.Bytes != bytes || v.Size != size || v.Free != max(free-size, 0) || v.Capacity != capacity {
 			t.Errorf("Vol. %d has %d bytes in %d, and %d of %d free. That is wrong: %+v", v.Number, bytes, size, free-size, capacity, v)
 		}
-		if v.used() && v.Free < endReserve(capacity) {
+		if more && v.Free < endReserve(capacity) {
 			t.Errorf("Vol. %d has only %d bytes free", v.Number, v.Free)
 		}
 		if closes := Closes(capacity, v.Free, in.Rules.KeepOpenAbove); closes && !v.Closes || !closes && v.Closes && in.Rules.FillGaps {
@@ -460,6 +497,8 @@ func TestProperties(t *testing.T) {
 				b := Begun{Volume: in.Taken[r.IntN(len(in.Taken))]}
 				if item.Single && r.IntN(2) == 0 && !slices.ContainsFunc(slices.Collect(maps.Values(in.Begun)), func(b Begun) bool { return b.From > 0 }) {
 					b.From = r.Int64N(item.Bytes + 10)
+				} else if part := r.Int64N(3); r.IntN(2) == 0 {
+					b.Left = &Item{Bytes: item.Bytes * part / 2, Extra: item.Extra * part / 2, Files: item.Files * int32(part) / 2, Entries: item.Entries * int32(part) / 2}
 				}
 				in.Begun[item.ID] = b
 			}
@@ -591,6 +630,21 @@ func TestCapacity(t *testing.T) {
 	}
 	if n := (&Input{}).TapesFor(1); n != 0 {
 		t.Errorf("without a drive, there are %d tapes", n)
+	}
+}
+
+func TestSyncEvery(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ capacity, setting, want int64 }{
+		{1_425 * gb, 1 * gb, 14_250_000_000}, // not more than 100 times
+		{1_425 * gb, 40 * gb, 40 * gb},
+		{1_425 * gb, 1000 * gb, 71_250_000_000}, // not less than 20 times
+		{2_000_000, 10 * gb, 100_000},           // a simulated tape
+		{0, 10 * gb, 1},
+	} {
+		if got := SyncEvery(tt.capacity, tt.setting); got != tt.want {
+			t.Errorf("SyncEvery(%d, %d) = %d, want %d", tt.capacity, tt.setting, got, tt.want)
+		}
 	}
 }
 

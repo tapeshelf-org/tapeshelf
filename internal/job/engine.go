@@ -73,6 +73,8 @@ type Engine struct {
 	wakeClock chan struct{}
 	wakeClean chan struct{}
 
+	following sync.Mutex // held while Follow works
+
 	mu      sync.Mutex
 	workers map[string]chan struct{} // wakes the worker of each drive, by serial
 	runs    map[int64]*Run           // the jobs that workers run now

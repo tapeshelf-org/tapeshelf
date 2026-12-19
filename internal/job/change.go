@@ -25,6 +25,10 @@ type change struct {
 	q    *gen.Queries
 	now  time.Time
 	jobs []*gen.Job // all unfinished jobs, in their order at the beginning
+	// kinds is nil where no job can end.
+	kinds map[string]Kind
+	// committed is called after the transaction.
+	committed []func()
 
 	updated []int64 // the jobs for which JobUpdated is published
 	// leaving is the progress of a run that ends with this change.
@@ -42,7 +46,7 @@ func (e *Engine) change(ctx context.Context, f func(*change) error) error {
 		if err != nil {
 			return err
 		}
-		c = &change{ctx: ctx, q: q, now: time.Now(), jobs: jobs}
+		c = &change{ctx: ctx, q: q, now: time.Now(), jobs: jobs, kinds: e.kinds}
 		before := arrangement(jobs)
 		if err := f(c); err != nil {
 			return err
@@ -57,6 +61,9 @@ func (e *Engine) change(ctx context.Context, f func(*change) error) error {
 		return err
 	}
 
+	for _, f := range c.committed {
+		f()
+	}
 	for _, id := range c.updated {
 		// Done keeps a progress event from coming after this one.
 		if c.leaving != nil {
@@ -114,8 +121,35 @@ func (c *change) to(j *gen.Job, state State) error {
 		if j.StartedAt != nil {
 			j.Cleanup = 1
 		}
+		if err := c.ended(j); err != nil {
+			return err
+		}
 	}
 	return c.save(j)
+}
+
+// ended gives up what is kept for a job, also by its kind.
+func (c *change) ended(j *gen.Job) error {
+	if err := c.q.DeleteJobItems(c.ctx, j.ID); err != nil {
+		return fmt.Errorf("delete the items of job %d: %w", j.ID, err)
+	}
+	ender, ok := c.kinds[j.Kind].(Ender)
+	if !ok {
+		return nil
+	}
+	committed, err := ender.Ended(c.ctx, c.q, j.ID)
+	if err != nil {
+		return fmt.Errorf("end job %d: %w", j.ID, err)
+	}
+	c.after(committed)
+	return nil
+}
+
+// after calls f when the transaction is committed, unless f is nil.
+func (c *change) after(f func()) {
+	if f != nil {
+		c.committed = append(c.committed, f)
+	}
 }
 
 // save stores the changed fields of a job, except for its state, which to

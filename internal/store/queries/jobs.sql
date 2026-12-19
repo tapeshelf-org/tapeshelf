@@ -35,6 +35,9 @@ UPDATE jobs SET checkpoint = ? WHERE id = ?;
 -- name: SetJobProgress :exec
 UPDATE jobs SET done_bytes = ?, done_files = ?, total_bytes = ?, total_files = ? WHERE id = ?;
 
+-- name: SetJobTitle :exec
+UPDATE jobs SET title = ? WHERE id = ?;
+
 -- name: SetJobTapes :exec
 UPDATE jobs SET tapes = ? WHERE id = ?;
 
@@ -70,3 +73,30 @@ WHERE job_log.job = sqlc.arg(job)
 
 -- name: ListJobLog :many
 SELECT at, text FROM job_log WHERE job = ? ORDER BY n;
+
+-- The description of a job that has not begun with its items.
+-- name: DescribeJob :exec
+UPDATE jobs SET title = ?, total_bytes = ?, total_files = ?, access = ?, only_drive = ? WHERE id = ?;
+
+-- What a job that writes has to put on its tape, in this order.
+-- name: AddJobItem :exec
+INSERT INTO job_items (job, n, item) VALUES (?, ?, ?);
+
+-- name: ListJobItems :many
+SELECT n, item FROM job_items WHERE job = ? AND n > ? ORDER BY n LIMIT ?;
+
+-- name: DeleteJobItems :exec
+DELETE FROM job_items WHERE job = ?;
+
+-- name: SetJobItemsFixed :exec
+UPDATE jobs SET items_fixed = ? WHERE id = ?;
+
+-- The unfinished jobs that have some items on their lists.
+-- name: ListJobsWithItems :many
+SELECT l.item, j.id, j.collection, j.tapes, j.items_fixed FROM job_items l CROSS JOIN jobs j ON j.id = l.job
+WHERE l.item IN (sqlc.slice(ids)) AND j.finished_at IS NULL;
+
+-- The items of a collection that wait and that a job has begun to write.
+-- name: ListItemsInWriting :many
+SELECT i.id, i.dir_id, i.unsaved_bytes FROM jobs j CROSS JOIN job_items l ON l.job = j.id CROSS JOIN items i ON i.id = l.item
+WHERE j.finished_at IS NULL AND j.items_fixed = 1 AND i.collection_id = ? AND i.state = 0;

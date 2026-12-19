@@ -137,3 +137,22 @@ func TestNeedsCleaning(t *testing.T) {
 		}
 	}
 }
+
+func TestUnfit(t *testing.T) {
+	blank := Tape{Cartridge: "C1", Label: "T001L5", Generation: 5, Content: ContentBlank}
+	for want, change := range map[string]func(*Tape){
+		"":                      func(*Tape) {},
+		"chip in the cartridge": func(t *Tape) { t.Cartridge = "" },
+		"which generation":      func(t *Tape) { t.Generation = 0 },
+		"cannot write LTO-6":    func(t *Tape) { t.Generation = 6 },
+		"may hold data":         func(t *Tape) { t.Content = ContentUnknown },
+		"“T001L5” is not blank": func(t *Tape) { t.Content = ContentVolume },
+		"write-protected":       func(t *Tape) { t.WriteProtected = true },
+	} {
+		tp := blank
+		change(&tp)
+		if got := Unfit(&tp, DriveInfo{Generation: 5}); (got == "") != (want == "") || !strings.Contains(got, want) {
+			t.Errorf("Unfit = %q, want %q", got, want)
+		}
+	}
+}

@@ -25,9 +25,22 @@ type Kind struct {
 	OnResume   func(ctx context.Context, run *job.Run) (job.Outcome, error)
 	OnLook     func(r job.Record, status tape.Status) (job.Sight, error)
 	OnCleanup  func(r job.Record) error
+	// OnFollow says what is left for a job that has not begun with its items.
+	OnFollow func(params json.RawMessage) (job.Description, error)
 }
 
-var _ job.Kind = (*Kind)(nil)
+var (
+	_ job.Kind     = (*Kind)(nil)
+	_ job.Follower = (*Kind)(nil)
+)
+
+// Follow implements job.Follower. By default, it is Describe.
+func (k *Kind) Follow(ctx context.Context, params json.RawMessage) (job.Description, error) {
+	if k.OnFollow != nil {
+		return k.OnFollow(params)
+	}
+	return k.Describe(ctx, params)
+}
 
 // Describe implements job.Kind.
 func (k *Kind) Describe(_ context.Context, params json.RawMessage) (job.Description, error) {

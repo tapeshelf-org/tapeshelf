@@ -78,6 +78,9 @@ const (
 	// SomeWaiting means that at least one file on the NAS waits for a tape. Others can be
 	// kept for later, and the totals say how many.
 	SomeWaiting FolderStatus = "waiting"
+	// SomeQueued is SomeWaiting of an item that a job is going to write. The catalog does not
+	// know the jobs, so Totals.Status never returns it.
+	SomeQueued FolderStatus = "queued"
 	// SomeLater means that what no tape has is all kept for later.
 	SomeLater FolderStatus = "later"
 	// AllOnTape means that a tape has everything that is on the NAS.

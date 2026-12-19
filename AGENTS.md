@@ -182,6 +182,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
+| `internal/collection/archiving` | the job kind `write`, which puts what waits on a tape. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
 | `internal/setup` | what the setup and the first day have to remember: the list of what is left to do, and whether a test message got through |
@@ -382,7 +383,7 @@ A button or an endpoint that starts long work has a method of `app` that calls `
 
 ### Add a kind of job
 
-A kind is a type with the five methods of `job.Kind`, in the package of its domain, or in one below it if it needs several files. There are two examples: `volumes` in `internal/job/volumes_test.go` is small, with several tapes, a pause and a power cut. `internal/tape/selftest` is a real one, and shows how to treat a tape that somebody may have changed.
+A kind is a type with the five methods of `job.Kind`, in the package of its domain, or in one below it if it needs several files. There are two examples: `volumes` in `internal/job/volumes_test.go` is small, with several tapes, a pause and a power cut. `internal/tape/selftest` is a real one, and shows how to treat a tape that somebody may have changed. `internal/collection/archiving` is the one that works with the catalog.
 
 1. Write the kind and its tests.
 2. Register it in `server.Run`, before `jobs.Start`, under its name in the API: `jobs.Register(selftest.Name, selftest.New(registry))`.
@@ -406,6 +407,10 @@ A kind is a type with the five methods of `job.Kind`, in the package of its doma
 | an error | the job has failed for good. The user sees the message of a `*fault.Error`, and only the log sees any other error |
 
 A job that must not be added next to another one, such as a second test of a drive, sets `Description.Refuse`. The engine calls it with all unfinished jobs in the transaction that adds the new one. A check anywhere else lets two requests at the same time pass.
+
+What a kind has to store together with a new job, such as the number of its tape, is the work of `Description.Added`, in the same transaction. A kind that has to clean up in the catalog implements `job.Ender`: `Ended` runs in the transaction that ends the job, in whatever way, or takes it out of the queue. Neither can use a drive.
+
+A kind whose jobs do what there is to do when they begin, and not what there was when they were added, implements `job.Follower`. Whoever changes what there is to do calls `Engine.Follow`, which stores the new title and size of the job, or takes it out of the queue if nothing is left. `Description.Items` and `run.SetItems` say which items of the catalog a job is going to write. From the call with `fixed` on, the list stays as it is.
 
 `Access` decides with the role of a drive which jobs the drive gets. A drive without a role, that is a new one, gets none.
 
@@ -447,8 +452,9 @@ Rules:
 - A job that was cancelled gets no `Resume`. So the tape can be ahead of the catalog, and the next job for that tape must compare them.
 - `tape.ErrDriveGone` is not a failure. Return it like any error; the job waits for the drive, and then `Resume` is called.
 - `run.Measured` sets the rate of a step for the history: the bytes divided by the time of the transfer alone. The comment of `job.Step` says what does not count.
-- `run.Progress` and `run.Detail` cost nothing and may be called for every file. `run.Log` and `run.SetTapes` are transactions, and so is `run.Save`.
-- Keep the checkpoint small. A list of files belongs into a table.
+- `run.Progress` and `run.Detail` cost nothing and may be called for every file. `run.Log`, `run.SetTapes` and `run.SetTitle` are transactions, and so is `run.Save`.
+- Keep the checkpoint small. A list of files belongs into a table. For a list of items there is one: `run.SetItems` and `run.Items`.
+- Find the tape in the drive with `tape.Inside`, and ask `tape.Unfit` before every `Format`. No kind has a rule of its own for what is blank.
 - A goroutine that a kind starts must not panic. The engine can only catch a panic in the methods themselves.
 
 ### Test a kind
@@ -487,18 +493,19 @@ A scenario in `test/e2e` runs the whole application, as `cmd/tapeshelf` does, wi
 func TestJobGoesOnAfterAPowerCut(t *testing.T) {
 	play(t, setup{}, func(t *testing.T, s *scenario) {
 		s.nas.games("games", 3)
-		s.collect("Games", collection.Archive, "games")
+		games := s.collect("Games", collection.Archive, "games")
 		s.scan() // the files wait for a tape now
 		s.insert(s.blank())
-		job := s.drive.test()
-		s.wait(job, "write")
+		job := s.archive(games)
+		s.wait(job, "verify")
 		s.cutPower()
 		s.wait(job, "done")
+		s.wantArchived(games)
 	})
 }
 ```
 
-A job that writes a collection ends with `s.checkTapes()`.
+A scenario that writes a collection ends with `s.wantArchived(id)`, or at least with `s.checkTapes()`.
 
 | Call | What happens |
 | --- | --- |
@@ -510,6 +517,8 @@ A job that writes a collection ends with `s.checkTapes()`.
 | `s.restart()` | stops the application as `docker stop` does, and starts it again |
 | `s.cutPower()` | cuts the power of the server and of all drives now, and starts everything again |
 | `s.drive.PowerOffAtSync(2, fake.AfterIndex)`, then `s.awaitPowerCut()` | the same at a moment inside a write or a sync. All faults of `internal/tape/fake` are there |
+| `s.archive(id)` | queues the job that writes what waits in a collection now, however little that is |
+| `s.wantArchived(id)` | nothing waits any more, `s.checkTapes()` finds nothing, and what each tape says about itself in `/_tapeshelf/` is true |
 | `s.checkTapes()` | compares the tapes with the catalog, file by file, also in packs. Its comment says what it finds |
 
 - After a power cut, the next process has the transactions that were committed and the files of the last sync. Nothing that the old process does after that moment counts.
@@ -673,7 +682,9 @@ The settings of a kind are one JSON value in `collections.settings`, because onl
 - **The catalog is current after a scan.** `RecordScan` asks `collection.Owns` for the item of a file that is new or comes back. Everything else is `Collections.Arrange`: it goes through a collection after a marker, the depth or a folder has changed, and writes only the files that change their item. `collections.items_behind` is above 0 until that is done. Triggers count the markers; code that changes something else on which items depend calls `catalog.Tx.ItemsChanged`.
 - **A job that writes a collection** calls `ArrangeFor(ctx, slug, run.ID)` before it makes its list of items, and stops if the answer is `false`: another job of the collection is writing. From then on no file changes its item until the job ends.
 - **The choice goes with the item.** A new item has `archive.new_items` of its collection, which `collection.Owns` returns. One that takes files from other items, because it was renamed or the rules are others, is later if one of them was. `newItems` in `internal/catalog/choice.go` has the cases.
-- **A queued job follows the choice.** `Collections.Choose` returns the jobs of the kind `collection.WriteJob` that have not begun, and those with nothing left. `App.ChooseItems` removes the second ones and releases their tape numbers.
+- **A queued job follows the choice** until its list is fixed. `Collections.Choose` returns the jobs of the kind `collection.WriteJob` for which that is so, and those with nothing left. `App.ChooseItems` calls `Engine.Follow` for all of them.
+- **Items on a fixed list are out of reach of a choice.** `store.Choose` and `catalog.Tx.IfChosen` both leave them alone; a change of one of the two has to be made in the other one.
+- **Which job writes an item** is in `collection.Item.Writer` and `FolderEntry.Writer`, with the number of the tape, and `Begun` is true from the moment when the list is fixed. The status `queued` comes from it. The query is `ListJobsWithItems`.
 - **`items.written`** counts the entries in `tape_files` with something of the item. Above 0, its files stay in it. Triggers keep it.
 - **Split gets only what waits.** It returns the packs and the files that are written under their own paths. Every path in the second list is one that a tape can hold (`tape.ValidatePath`). One that a tape cannot hold, or that could be mixed up with a pack or with `/_tapeshelf/` (`pack.Storable`), is always in a pack, even if it is larger than a pack. A job must report such a file if it is larger than a tape, because a pack is not split.
 - Measured on an Apple M-series computer with 415,000 files (`make test-scale`): a preview takes 0.5 s, `Arrange` 0.4 s when no file moves and 4 s when every file does. Another writer waited for 84 ms at most.
@@ -739,8 +750,9 @@ err = folder.Check(ctx)
 - **A job** calls `ArrangeFor`, then `Collections.Plan` with the capacity of the tape that is loaded, and writes the first volume that has `Starts`. Then it plans again for the next one: files, the space that is left and the threshold may have changed. `Volume.Items` are numbers of items in their order. Take the files of one item after the other with `catalog.ItemFiles`, not all at once.
 - **`plan.Closes`** decides after a write whether to call `library.Fill`.
 - **A file that is larger than a tape** comes as `Volume.Part`. After its part is recorded with `WrittenContent` and `PartOffset`, and was read back, the next plan goes on behind it. If the tape with the first part is lost, the file begins again.
+- **A tape that is mounted** knows best how much room it has: pass that in `Tapes.Usage`, as the write job does before it makes its list.
 - **Never plan for a list or an event.** A plan reads a row for each item that waits. `App.Collection` and `App.Collections` do without, `App.PlannedCollection` makes one.
-- **What takes space besides the files** is in `capacity.go`, one constant for each assumption, with its reason. Whoever writes something new to a tape, or changes how often a job syncs, changes it there.
+- **What takes space besides the files** is in `capacity.go`, one constant for each assumption, with its reason. Whoever writes something new to a tape, or changes how often a job syncs, changes it there. The job asks `plan.SyncEvery` for that, and keeps `Volume.Keeps` free.
 - Measured with `make test-scale`: 2 ms for a collection with 415,000 files in 2,046 items, and 0.7 s for a million items. `Make` itself takes 0.05 s of it.
 
 ### The first archive

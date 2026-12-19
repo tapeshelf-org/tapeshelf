@@ -112,7 +112,8 @@ func TestGetSettings(t *testing.T) {
 		`"checks":{"every_months":{"value":12,"source":"default","env_var":"TAPESHELF_CHECK_EVERY_MONTHS"}},`+
 		`"scan":{"at":{"value":"03:00","source":"default","env_var":"TAPESHELF_SCAN_AT"}},`+
 		`"writing":{"buffer_mb":{"value":2000,"source":"default","env_var":"TAPESHELF_BUFFER_MB"},`+
-		`"stage_below_mb_s":{"value":47,"source":"default","env_var":"TAPESHELF_STAGE_BELOW_MB_S"}},`+
+		`"stage_below_mb_s":{"value":47,"source":"default","env_var":"TAPESHELF_STAGE_BELOW_MB_S"},`+
+		`"sync_every_gb":{"value":10,"source":"default","env_var":"TAPESHELF_SYNC_EVERY_GB"}},`+
 		`"web":{"base_url":{"value":"","source":"default","env_var":"TAPESHELF_BASE_URL"}}}`,
 		"GET", settingsURL, "")
 }

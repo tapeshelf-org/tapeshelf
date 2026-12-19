@@ -10,6 +10,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -54,8 +55,29 @@ type OnTapes struct {
 // FolderEntry is a folder in a list, with the totals of everything in it.
 type FolderEntry struct {
 	catalog.ListedFolder
-	Path  string // absolute
-	Tapes []OnTapes
+	Path   string // absolute
+	Tapes  []OnTapes
+	Writer *Writer // of the item that the folder is, if it is one
+}
+
+// Status returns the status of the folder.
+func (f FolderEntry) Status() catalog.FolderStatus { return statusOf(f.Totals, f.Writer) }
+
+// Writer is a job in the queue or at work that is going to write what waits of an item.
+type Writer struct {
+	Job int64
+	// Tape is its number, such as "T010", or "" as long as the job does not know it.
+	Tape string
+	// Begun is true if the job has made its list. Then no choice holds the item back any
+	// more. Before that, the job would take the item as things are now.
+	Begun bool
+}
+
+func statusOf(t catalog.Totals, by *Writer) catalog.FolderStatus {
+	if status := t.Status(); status != catalog.SomeWaiting || by == nil {
+		return status
+	}
+	return catalog.SomeQueued
 }
 
 // Entry is a folder or a file in a list. The other one is nil.
@@ -81,7 +103,11 @@ type Item struct {
 	// Volume is the one that has most of the item, 0 if no tape that counts has anything.
 	Volume int
 	Tapes  []OnTapes
+	Writer *Writer // nil if no job writes it
 }
+
+// Status returns the status of the item.
+func (i Item) Status() catalog.FolderStatus { return statusOf(i.Totals, i.Writer) }
 
 // relative returns a folder as the catalog names it. "" and the storage folder itself are
 // "".
@@ -126,9 +152,33 @@ func (v files) collection(slug string) (catalog.Collection, error) {
 	return v.rows[i], nil
 }
 
+// writers are the jobs that are going to write items, by the item.
+type writers map[int64]job.Writer
+
+func (v files) writers(items []int64) (writers, error) {
+	slices.Sort(items)
+	return job.WritersOf(v.ctx, v.q, slices.Compact(items))
+}
+
+// of returns the job that writes an item of a collection, or nil.
+func (w writers) of(item int64, collection string) *Writer {
+	j, ok := w[item]
+	if !ok || j.Collection != collection { // the number of an item that is gone can be used again
+		return nil
+	}
+	result := Writer{Job: j.ID, Begun: j.Begun}
+	if len(j.Tapes) > 0 {
+		result.Tape = j.Tapes[0]
+	}
+	return &result
+}
+
 func (v files) all(list []catalog.File) ([]File, error) {
-	var targets []int64
+	var targets, items []int64
 	for _, f := range list {
+		if f.NAS == catalog.Present && f.TapeStatus(false) == catalog.Waiting {
+			items = append(items, f.Item)
+		}
 		if f.MovedTo != 0 {
 			targets = append(targets, f.MovedTo)
 		}
@@ -137,11 +187,15 @@ func (v files) all(list []catalog.File) ([]File, error) {
 	if err != nil {
 		return nil, err
 	}
+	writers, err := v.writers(items)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]File, len(list))
 	for i, f := range list {
-		// No job writes files of a collection yet, so nothing is queued. See "Files and
-		// search" in AGENTS.md.
-		result[i] = File{File: f, Path: v.absolute(f.Path), Collection: v.row(f.Collection).Slug, TapeStatus: f.TapeStatus(false)}
+		slug := v.row(f.Collection).Slug
+		queued := f.NAS == catalog.Present && writers.of(f.Item, slug) != nil
+		result[i] = File{File: f, Path: v.absolute(f.Path), Collection: slug, TapeStatus: f.TapeStatus(queued)}
 		if to := paths[f.MovedTo]; to != "" {
 			result[i].MovedTo = v.absolute(to)
 		}
@@ -171,19 +225,26 @@ func (v files) onTapes(list []catalog.FolderOnTape) []OnTapes {
 
 func (v files) entries(list []catalog.Entry) ([]Entry, error) {
 	var found []catalog.File
+	var items []int64
 	for _, e := range list {
 		if e.File != nil {
 			found = append(found, *e.File)
+		} else if e.Folder.Item != 0 {
+			items = append(items, e.Folder.Item)
 		}
 	}
 	shown, err := v.all(found)
 	if err != nil {
 		return nil, err
 	}
+	writers, err := v.writers(items)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]Entry, len(list))
 	for i, e := range list {
 		if e.Folder != nil {
-			result[i].Folder = &FolderEntry{*e.Folder, v.absolute(e.Folder.Path), v.onTapes(e.Folder.Tapes)}
+			result[i].Folder = &FolderEntry{*e.Folder, v.absolute(e.Folder.Path), v.onTapes(e.Folder.Tapes), writers.of(e.Folder.Item, v.row(e.Folder.Collection).Slug)}
 		} else {
 			result[i].File, shown = &shown[0], shown[1:]
 		}
@@ -343,10 +404,14 @@ func (v files) items(list []catalog.Item) ([]Item, error) {
 	if err != nil {
 		return nil, err
 	}
+	writers, err := v.writers(ids)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]Item, len(list))
 	for i, item := range list {
-		on := v.onTapes(tapes[item.ID])
-		result[i] = Item{item, v.absolute(item.Path), v.row(item.Collection).Slug, 0, on}
+		on, slug := v.onTapes(tapes[item.ID]), v.row(item.Collection).Slug
+		result[i] = Item{item, v.absolute(item.Path), slug, 0, on, writers.of(item.ID, slug)}
 		counts := slices.DeleteFunc(slices.Clone(on), func(t OnTapes) bool { return t.Tape.Condition != library.OK })
 		if len(counts) > 0 {
 			result[i].Volume = slices.MaxFunc(counts, func(a, b OnTapes) int {

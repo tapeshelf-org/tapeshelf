@@ -1,0 +1,219 @@
+package archiving
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// This file decides whether the tape in the drive is the right one.
+
+// waitForBlank asks for a blank tape. why says what was wrong with the one in the drive, if
+// there was one; it must be ejected then.
+func (w *work) waitForBlank(why string, wrong *tape.Tape) job.Outcome {
+	generation := w.drive.Info().Generation
+	wait := job.Wait{Reason: job.ReasonBlankTape, Generation: generation}
+	if wrong != nil {
+		wait.WrongTape = wrong.KnownAs()
+		why += " It was ejected, and nothing was written to it."
+	}
+	becomes := ""
+	if w.c.Cartridge == "" { // otherwise the number is used up
+		becomes = " It becomes " + w.c.Tape + "."
+	}
+	w.run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert a blank %s tape.%s", why, generation.Printed(), becomes)))
+	return job.WaitFor(wait)
+}
+
+// waitForOwn asks for the tape of the job.
+func (w *work) waitForOwn(why string, wrong *tape.Tape) job.Outcome {
+	wait := job.Wait{Reason: job.ReasonTape, Tape: w.c.Tape}
+	if wrong != nil {
+		wait.WrongTape = wrong.KnownAs()
+		why += " It was ejected, and nothing was written to it."
+	}
+	w.run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert the tape %s.", why, w.c.Tape)))
+	return job.WaitFor(wait)
+}
+
+// foreign says why a tape is not the one of the job, or "". Only the UUID of the volume and
+// the serial number of the cartridge together prove it. A number and a name can be on any
+// tape.
+func (c *checkpoint) foreign(t *tape.Tape) string {
+	switch {
+	case t.Cartridge == "":
+		return "The chip in the cartridge cannot be read, so tapeshelf cannot tell whether this is " + c.Tape + "."
+	case t.Content == tape.ContentVolume && t.Volume.UUID == "":
+		return "The drive cannot say which volume is on the tape."
+	case t.Content != tape.ContentVolume || t.Volume.UUID != c.UUID || c.UUID == "":
+		return fmt.Sprintf("The tape in the drive was “%s”, and not %s.", t.KnownAs(), c.Tape)
+	case t.Cartridge != c.Cartridge:
+		return "This tape has the same volume as " + c.Tape + ", but it is another cartridge."
+	}
+	return ""
+}
+
+// own returns the registry's view of the tape of the job if that tape is in the drive and
+// may be written. Otherwise the outcome waits for it, and another tape is ejected.
+func (w *work) own(ctx context.Context) (*library.Tape, job.Outcome, error) {
+	known, err := w.Library.Tape(ctx, w.c.Tape)
+	if err != nil {
+		return nil, job.Outcome{}, err
+	}
+	if known.Condition != library.OK || known.UUID != w.c.UUID {
+		return nil, job.Outcome{}, failure(nil, "%s was marked as %s in the meantime, so the job does not use it any more.", known.ID, known.Condition)
+	}
+	in, err := tape.Inside(ctx, w.drive)
+	if err != nil {
+		return nil, job.Outcome{}, err
+	}
+	if in == nil {
+		return nil, w.waitForOwn("", nil), nil
+	}
+	if why := w.c.foreign(in); why != "" {
+		return nil, w.waitForOwn(why, in), w.drive.Eject()
+	}
+	if in.WriteProtected {
+		return nil, w.waitForOwn("The tape is write-protected. Slide the red tab on the cartridge back.", in), w.drive.Eject()
+	}
+	return &known, job.Outcome{}, nil
+}
+
+// mounted is the volume of the job with what the registry knows about it.
+type mounted struct {
+	tape.Volume
+	known *library.Tape
+}
+
+// mount opens the volume of the job. If the result is nil without an error, the outcome
+// says what the job waits for. A volume that is mounted for writing has everything that
+// counts in the catalog.
+func (w *work) mount(ctx context.Context, mode tape.MountMode) (*mounted, job.Outcome, error) {
+	known, out, err := w.own(ctx)
+	if known == nil {
+		return nil, out, err
+	}
+	if known.Full && mode == tape.ReadWrite {
+		return nil, job.Outcome{}, failure(nil, "%s was closed in the meantime, so nothing more is written to it.", known.ID)
+	}
+	v, err := w.drive.Mount(ctx, mode)
+	if errors.Is(err, tape.ErrNeedsRepair) {
+		// After a power cut. Only a mount for writing repairs the volume, and it is ours.
+		if v, err = w.drive.Mount(ctx, tape.ReadWrite); err == nil {
+			if err = v.Unmount(); err == nil {
+				v, err = w.drive.Mount(ctx, mode)
+			}
+		}
+	}
+	if err != nil {
+		return nil, job.Outcome{}, err
+	}
+	m := &mounted{v, known}
+	// The tape could have been changed since own has looked at it.
+	if v.Info().UUID != w.c.UUID {
+		err = tape.ErrWrongTape
+	} else if mode == tape.ReadWrite {
+		err = w.compare(ctx, m)
+	}
+	if err != nil {
+		return nil, job.Outcome{}, errors.Join(err, v.Unmount())
+	}
+	return m, job.Outcome{}, nil
+}
+
+// compare returns an error unless the tape has everything that the catalog has on it, and
+// a description that this version may replace. It forgets files that were never read back
+// and are not on the tape: a job had removed them and could not store that.
+func (w *work) compare(ctx context.Context, v *mounted) error {
+	folder, err := ontape.Open(ctx, v)
+	if err != nil && !errors.Is(err, ontape.ErrNone) && !errors.Is(err, ontape.ErrDamaged) {
+		return err
+	}
+	if folder != nil && folder.VolumeUUID != w.c.UUID {
+		return failure(nil, "The tape describes itself as a copy of another one, with the number %s. Nothing was written to it.", folder.Tape)
+	}
+	at, err := placesOf(ctx, v)
+	if err != nil {
+		return err
+	}
+	var lost []int64
+	missing, empty := 0, 0
+	err = w.Catalog.Recorded(ctx, w.c.Row, func(r catalog.Recorded) error {
+		switch f, there := at.files[placeOf(r)]; {
+		case r.Partition == "": // only its name says where it is
+			if r.Verified {
+				empty++
+			}
+		case there && f.Size == r.Size:
+		case r.Verified:
+			missing++
+		default:
+			lost = append(lost, r.ID)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if missing += max(0, empty-len(at.empty)); missing > 0 {
+		return failure(nil, "%s does not have %s that the catalog has on it. Nothing was written to it. Check the tape before you use it again.", w.c.Tape, count(missing, "file"))
+	}
+	return w.forget(lost)
+}
+
+// forget takes files out of the catalog that were not read back.
+func (w *work) forget(ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	return w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+		return nil, catalog.In(ctx, q).Forget(ids)
+	})
+}
+
+// places are the files on a volume, except for its description.
+type places struct {
+	files map[tape.Position]tape.File
+	// empty has the files without a place, by their original path.
+	empty map[string]tape.File
+}
+
+func placesOf(ctx context.Context, v tape.Volume) (*places, error) {
+	files, err := v.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := &places{files: map[tape.Position]tape.File{}, empty: map[string]tape.File{}}
+	for _, f := range files {
+		switch {
+		case ontape.Own(f.Path):
+		case f.Size == 0:
+			p.empty[ontape.Original(f.Path)] = f
+		default:
+			p.files[f.Position] = f
+		}
+	}
+	return p, nil
+}
+
+func placeOf(r catalog.Recorded) tape.Position {
+	return tape.Position{Partition: r.Partition, Block: r.Block}
+}
+
+// find returns the file in which the catalog has r. path is that of an empty file.
+func (p *places) find(r catalog.Recorded, path string) (tape.File, bool) {
+	if r.Partition == "" {
+		f, ok := p.empty[path]
+		return f, ok
+	}
+	f, ok := p.files[placeOf(r)]
+	return f, ok && f.Size == r.Size
+}

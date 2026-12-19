@@ -78,4 +78,9 @@ func TestTheChoiceOfTheMockup(t *testing.T) {
 	if err != nil || len(page.Items) != 19 || page.Items[0].Path != "/storage/movies/family/2026" || !page.Items[0].Changed || !page.Items[0].Item.Later || page.Items[1].Changed {
 		t.Errorf("the folder has %+v, %v", page.Items, err)
 	}
+
+	// A job writes everything that waits of this one, so nothing can be held back.
+	if c, err = a.PlanChoice(t.Context(), ps5, collection.ChoiceRequest{Version: a.home.collection(ps5).Version, Changes: all}); err != nil || c.Changed != 0 || c.Now.Items == 0 {
+		t.Errorf("while a job writes, a choice gives %+v, %v", c, err)
+	}
 }

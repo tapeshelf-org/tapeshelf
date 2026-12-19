@@ -18,7 +18,8 @@ type Items struct {
 }
 
 // Choose keeps items for later, or lets them wait for a tape, and returns how many have
-// changed. An item with nothing that no tape has is left alone, unless Items says otherwise.
+// changed. An item with nothing that no tape has is left alone, unless Items says otherwise,
+// and so is one that a job is writing.
 //
 // Nothing else may change items.later, except for an item that is new. The totals of the
 // directories depend on it, and a trigger would have to add them up for each item. Here it
@@ -99,10 +100,13 @@ const (
 			WHERE iif(?2, d.waiting_items, d.later_items) > 0)
 		INSERT INTO moving
 		SELECT i.id, i.folder_id, iif(i.name = '', i.dir_id, NULL), i.unsaved_files, i.unsaved_bytes
-		FROM tree CROSS JOIN items i ON i.dir_id = tree.id WHERE i.state = 1 - ?2`
+		FROM tree CROSS JOIN items i ON i.dir_id = tree.id WHERE i.state = 1 - ?2 AND ` + notInWriting
 	chooseByID = `INSERT INTO moving
 		SELECT i.id, i.folder_id, iif(i.name = '', i.dir_id, NULL), i.unsaved_files, i.unsaved_bytes
-		FROM items i WHERE i.id IN (SELECT value FROM json_each(?1)) AND i.state = 1 - ?2`
+		FROM items i WHERE i.id IN (SELECT value FROM json_each(?1)) AND i.state = 1 - ?2 AND ` + notInWriting
+	// A job that has begun with its items writes them, whatever somebody chooses.
+	notInWriting = `NOT EXISTS (SELECT 1 FROM job_items l CROSS JOIN jobs j ON j.id = l.job
+		WHERE l.item = i.id AND j.items_fixed = 1 AND j.finished_at IS NULL)`
 )
 
 // All of them have the new choice as ?1, and change both amounts of a directory by the

@@ -165,7 +165,7 @@ func (h *household) addToPS5() job.Job {
 	done := job.Amount{Bytes: 60 * gb, Files: 1}
 	return job.Job{
 		ID: 57, Kind: "write", Title: fmt.Sprintf("PS5: %d new items → Vol. 3", waiting.items), Collection: ps5, Tapes: []string{"T008"}, Drive: "HU10427XJK",
-		State: job.Running, HoldsDrive: true, AddedBy: user, CreatedAt: on(21, 12), StartedAt: new(on(21, 13)),
+		State: job.Running, HoldsDrive: true, ItemsFixed: true, AddedBy: user, CreatedAt: on(21, 12), StartedAt: new(on(21, 13)),
 		Progress: &job.Progress{Done: done, Total: total, Rate: rate, Remaining: time.Duration((total.Bytes-done.Bytes)/rate) * time.Second},
 		Steps: []job.Step{
 			{Name: job.StepPlan, State: job.StepDone, Detail: fmt.Sprintf("%d new items, %d GB · 1 file already on tape under another name, so catalog only", waiting.items, waiting.bytes/gb)},

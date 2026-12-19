@@ -3,6 +3,7 @@ package collection_test
 import (
 	"fmt"
 	"math/rand/v2"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,21 @@ import (
 func (l *library) later(path string) collection.ItemChoice {
 	return l.entry(path, collection.ItemsLater)
 }
+
+// itemAt returns the number of an item of "games".
+func (l *library) itemAt(name string) int64 {
+	l.t.Helper()
+	list, err := l.Items(l.t.Context(), "games", collection.ItemFilter{Folder: l.path(path.Dir(name)), Show: catalog.ShowAll}, pages.Request{Limit: 100})
+	l.must(err)
+	for _, e := range list.Items {
+		if e.Item != nil && e.Path == l.path(name) {
+			return e.Item.ID
+		}
+	}
+	l.t.Fatalf("there is no item %s", name)
+	return 0
+}
+
 func (l *library) now(path string) collection.ItemChoice { return l.entry(path, collection.ItemsNow) }
 
 func (l *library) entry(path, to string) collection.ItemChoice {
@@ -373,7 +389,7 @@ func TestJobsFollowAChoice(t *testing.T) {
 	l := newLibrary(t, "g")
 	l.create("Games", collection.Archive, "g")
 	l.record("games", []string{"g/a/x", "g/b/x"})
-	l.addJob("games", collection.WriteJob, true)
+	l.writes("games", true)
 	l.addJob("games", collection.WriteJob, false)
 	l.addJob("games", "copy", false)
 	l.addJob("other", collection.WriteJob, false)
@@ -383,6 +399,141 @@ func TestJobsFollowAChoice(t *testing.T) {
 	if got := shown(l.choose(l.later("g/b"))); got != "now 0 items 0, later 2 items 20, was 10, tapes 0, jobs [], removed [2]" {
 		t.Errorf("a job that has nothing left: %s", got)
 	}
+}
+
+// A job finishes with the items that it has begun with, so no choice is for them.
+func TestAChoiceLeavesAloneWhatAJobWrites(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.record("games", []string{"g/a/x", "g/b/x", "g/c/x"})
+	end := l.writes("games", true, "g/a")
+	l.addJob("games", collection.WriteJob, false)
+	if got := shown(l.choose(l.later(""))); got != "now 1 items 10, later 2 items 20, was 30, tapes 1, jobs [], removed [2]" {
+		t.Errorf("all for later: %s", got)
+	}
+	l.choose(collection.ItemChoice{Item: new(l.itemAt("g/a")), To: collection.ItemsLater}, l.later("g/a"))
+	l.wantChosen("while the job writes", "g/a now, g/b later, g/c later")
+	end()
+	l.choose(l.later("g/a"))
+	l.wantChosen("after it", "g/a later, g/b later, g/c later")
+
+	l.choose(l.now("g/a"))
+	l.writes("games", false, "g/a")
+	if got := shown(l.choose(l.later("g/a"))); got != "now 0 items 0, later 3 items 30, was 10, tapes 0, jobs [], removed [2 3]" {
+		t.Errorf("a job that waits for its tape: %s", got)
+	}
+}
+
+// The status says queued for what a job is going to write, and for nothing else.
+// What somebody has not saved yet does not change an item that a job is writing either. One
+// that a job would take if it began now follows.
+func TestItemsThatAJobWritesAsTheyWouldBe(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.setDepth(2)
+	l.record("games", []string{"g/x/a/f", "g/x/b/f", "g/x/c/f", "g/y/d/f"})
+	l.choose(collection.ItemChoice{Item: new(l.itemAt("g/x/c")), To: collection.ItemsLater})
+	everything := []collection.ItemChoice{l.later(""), {Item: new(l.itemAt("g/x/a")), To: collection.ItemsLater}}
+	want := func(when, folders, items string, changes ...collection.ItemChoice) {
+		t.Helper()
+		for folder, want := range map[string]string{"g": folders, "g/x": items} {
+			page, err := l.Items(t.Context(), "games", collection.ItemFilter{Folder: l.path(folder), Show: catalog.ShowAll, If: changes}, paging{Limit: 10})
+			l.must(err)
+			var got []string
+			for _, e := range page.Items {
+				line := path.Base(e.Path)
+				if f := e.Folder; f != nil {
+					got = append(got, fmt.Sprintf("%s %d %d", line, f.WaitingItems, f.LaterItems))
+					continue
+				}
+				if e.Item.Later {
+					line += " later"
+				}
+				if e.Changed {
+					line += "!"
+				}
+				if w := e.Item.Writer; w != nil {
+					line += fmt.Sprintf(" by %d", w.Job)
+				}
+				if e.Tape != "" {
+					line += " to " + e.Tape
+				}
+				got = append(got, line)
+			}
+			slices.Sort(got)
+			if text := strings.Join(got, ", "); text != want {
+				t.Errorf("%s, %s: %s, want %s", when, folder, text, want)
+			}
+		}
+	}
+	end := l.writes("games", false, "g/x/a", "g/x/b")
+	want("in the queue", "x 2 1, y 1 0", "a by 1, b by 1, c later")
+	want("in the queue, with changes", "x 0 3, y 0 1", "a later!, b later!, c later", everything...)
+	end()
+	end = l.writes("games", true, "g/x/a")
+	want("at work", "x 2 1, y 1 0", "a by 2 to T009, b, c later")
+	want("at work, with changes", "x 1 2, y 0 1", "a by 2 to T009, b later!, c later", everything...)
+	l.verified("games", "g/x/a")
+	want("after the item was read back", "x 1 1, y 1 0", "a by 2, b, c later")
+	end()
+}
+
+func TestQueuedItems(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g", "o")
+	l.create("Games", collection.Archive, "g")
+	l.create("Other", collection.Archive, "o")
+	l.record("games", []string{"g/a/x", "g/a/done", "g/b/x", "g/done/x"})
+	l.record("other", []string{"o/a/x"})
+	l.verified("games", "g/done")
+	want := func(when, want string) {
+		t.Helper()
+		ctx := t.Context()
+		var got []string
+		list, err := l.Files(ctx, "games", collection.FolderFilter{Folder: l.path("g")}, pages.Request{Limit: 10})
+		l.must(err)
+		for _, e := range list.Items {
+			item, err := l.Item(ctx, e.Folder.Item)
+			l.must(err)
+			inside, err := l.Files(ctx, "games", collection.FolderFilter{Folder: e.Folder.Path}, pages.Request{Limit: 10})
+			l.must(err)
+			one := fmt.Sprintf("%s %s", e.Folder.Name, e.Folder.Status())
+			if item.Status() != e.Folder.Status() {
+				one += fmt.Sprintf(" but as an item %s", item.Status())
+			}
+			if w := item.Writer; w != nil {
+				one += fmt.Sprintf(" by job %d to %s, begun %t", w.Job, w.Tape, w.Begun)
+			}
+			for _, f := range inside.Items {
+				alone, err := l.File(ctx, f.File.ID)
+				l.must(err)
+				one += fmt.Sprintf(", %s %s", path.Base(f.File.Path), f.File.TapeStatus)
+				if alone.TapeStatus != f.File.TapeStatus {
+					one += fmt.Sprintf(" but alone %s", alone.TapeStatus)
+				}
+			}
+			got = append(got, one)
+		}
+		if text := strings.Join(got, "; "); text != want {
+			t.Errorf("%s:\n%s, want\n%s", when, text, want)
+		}
+	}
+	want("nothing is queued", "a waiting, done waiting, x waiting; b waiting, x waiting; done on_tape, x on_tape")
+	l.writes("other", true, "g/b") // the number of an item that is gone can belong to another one
+	end := l.writes("games", false, "g/a", "g/done")
+	want("in the queue", "a queued by job 2 to T009, begun false, done queued, x queued; b waiting, x waiting; done on_tape by job 2 to T009, begun false, x on_tape")
+	end()
+	end = l.writes("games", true, "g/a")
+	want("at work", "a queued by job 3 to T009, begun true, done queued, x queued; b waiting, x waiting; done on_tape, x on_tape")
+	end()
+	want("the job has ended", "a waiting, done waiting, x waiting; b waiting, x waiting; done on_tape, x on_tape")
+
+	// What has left the NAS is not going to be written, also if another file has its content.
+	l.record("games", []string{"g/b/moved<g/a/x"}, "g/a/x")
+	l.writes("games", false, "g/a")
+	want("after x was moved", "a queued by job 4 to T009, begun false, done queued, x waiting; b waiting, moved waiting, x waiting; done on_tape, x on_tape")
 }
 
 func TestItemsList(t *testing.T) {

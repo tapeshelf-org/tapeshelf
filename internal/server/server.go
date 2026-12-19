@@ -19,12 +19,14 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
@@ -84,6 +86,16 @@ func Run(ctx context.Context, o Options) error {
 	defer runUntilReturn(ctx, registry.Run)()
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	jobs.Register(selftest.Name, selftest.New(registry))
+	files := catalog.New(st)
+	folders := storage.New(storage.Config{
+		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,
+	})
+	collections := collection.New(st, bus, folders)
+	jobs.Register(archiving.Name, archiving.New(archiving.Config{
+		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Folders: folders, Settings: current.Get,
+		Writer:     &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf},
+		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value,
+	}))
 	if err := jobs.Start(ctx); err != nil {
 		return fail(err)
 	}
@@ -92,7 +104,6 @@ func Run(ctx context.Context, o Options) error {
 
 	log.Info("listening", "addr", ln.Addr().String())
 	a := app.New(log, st, registry, jobs, o.Versions)
-	files := catalog.New(st)
 	defer runUntilReturn(ctx, func(ctx context.Context) {
 		if err := files.IndexFiles(ctx); err != nil && ctx.Err() == nil {
 			log.Error("cannot make the index for the search", "err", err)
@@ -100,18 +111,14 @@ func Run(ctx context.Context, o Options) error {
 	})()
 	a.UseCatalog(files, backups)
 	a.UseSettings(current)
-	folders := storage.New(storage.Config{
-		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,
-	})
 	a.UseStorage(folders, current.Get)
-	collections := collection.New(st, bus, folders)
 	a.UseCollections(collections)
 	defer runUntilReturn(ctx, func(ctx context.Context) { collections.Run(ctx, log) })()
 	a.UseLibrary(tapes)
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	a.UseSetup(setup.New(st, bus))
 	scanner := scan.New(scan.Config{
-		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
+		Log: log, Bus: bus, Catalog: files, Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
 		Nightly: scanTime(current), Busy: a.JobWithFiles,
 	})
 	a.UseScanner(scanner)

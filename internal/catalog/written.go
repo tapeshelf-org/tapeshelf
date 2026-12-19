@@ -54,20 +54,22 @@ type PackMember struct {
 //
 // If a file has changed since it was read, the tape has a version that the
 // catalog did not know. It goes into the history, before the current one.
-func (c *Catalog) RecordWritten(ctx context.Context, tape, job int64, at time.Time, written []Written) ([]int64, error) {
-	var ids []int64
-	err := c.store.WriteTx(ctx, func(q *gen.Queries) error {
-		ids = make([]int64, len(written))
-		for i, w := range written {
-			var err error
-			if ids[i], err = recordWritten(ctx, q, tape, job, at, w); err != nil {
-				return fmt.Errorf("record what is in block %d of the tape: %w", w.Block, err)
-			}
-		}
-		return nil
+func (c *Catalog) RecordWritten(ctx context.Context, tape, job int64, at time.Time, written []Written) (ids []int64, err error) {
+	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
+		ids, err = In(ctx, q).RecordWritten(tape, job, at, written)
+		return err
 	})
-	if err != nil {
-		return nil, err
+	return ids, err
+}
+
+// RecordWritten is the method of Catalog in this transaction.
+func (t Tx) RecordWritten(tape, job int64, at time.Time, written []Written) ([]int64, error) {
+	ids := make([]int64, len(written))
+	for i, w := range written {
+		var err error
+		if ids[i], err = recordWritten(t.ctx, t.q, tape, job, at, w); err != nil {
+			return nil, fmt.Errorf("record what is in block %d of the tape: %w", w.Block, err)
+		}
 	}
 	return ids, nil
 }
@@ -159,43 +161,49 @@ func recordContent(ctx context.Context, q *gen.Queries, w WrittenContent) (int64
 // Verified records that entries of RecordWritten were read back and compared.
 // From now on they count as copies.
 func (c *Catalog) Verified(ctx context.Context, ids []int64, at time.Time) error {
+	return c.store.WriteTx(ctx, func(q *gen.Queries) error { return In(ctx, q).Verified(ids, at) })
+}
+
+// Verified is the method of Catalog in this transaction.
+func (t Tx) Verified(ids []int64, at time.Time) error {
 	verified := at.Unix()
-	return c.store.WriteTx(ctx, func(q *gen.Queries) error {
-		for _, id := range ids {
-			if err := q.SetTapeFileVerified(ctx, gen.SetTapeFileVerifiedParams{VerifiedAt: &verified, ID: id}); err != nil {
-				return err
-			}
+	for _, id := range ids {
+		if err := t.q.SetTapeFileVerified(t.ctx, gen.SetTapeFileVerifiedParams{VerifiedAt: &verified, ID: id}); err != nil {
+			return err
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // Forget removes entries of RecordWritten that are not on the tape after all, as
 // a power cut can leave them. It does not change the versions of the files.
 func (c *Catalog) Forget(ctx context.Context, ids []int64) error {
-	return c.store.WriteTx(ctx, func(q *gen.Queries) error {
-		for _, id := range ids {
-			t, err := q.GetTapeFile(ctx, id)
-			if errors.Is(err, sql.ErrNoRows) {
-				continue
-			}
-			if err != nil {
+	return c.store.WriteTx(ctx, func(q *gen.Queries) error { return In(ctx, q).Forget(ids) })
+}
+
+// Forget is the method of Catalog in this transaction.
+func (t Tx) Forget(ids []int64) error {
+	for _, id := range ids {
+		row, err := t.q.GetTapeFile(t.ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := t.q.SetTapeFileReadable(t.ctx, gen.SetTapeFileReadableParams{Readable: 0, ID: id}); err != nil {
+			return err
+		}
+		if err := t.q.DeleteTapeFile(t.ctx, id); err != nil {
+			return err
+		}
+		if row.PackID != nil {
+			if err := t.q.DeletePackWithoutTape(t.ctx, *row.PackID); err != nil {
 				return err
-			}
-			if err := q.SetTapeFileReadable(ctx, gen.SetTapeFileReadableParams{Readable: 0, ID: id}); err != nil {
-				return err
-			}
-			if err := q.DeleteTapeFile(ctx, id); err != nil {
-				return err
-			}
-			if t.PackID != nil {
-				if err := q.DeletePackWithoutTape(ctx, *t.PackID); err != nil {
-					return err
-				}
 			}
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // SetReadable says whether a tape counts. It does not while it is lost,

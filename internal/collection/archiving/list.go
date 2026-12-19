@@ -1,0 +1,263 @@
+package archiving
+
+import (
+	"context"
+	"errors"
+	"iter"
+	"slices"
+	"sync"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
+)
+
+// unit is what becomes one file on the tape: a file or a pack. It is the source that the
+// pipeline gets, so that it comes back with the result.
+type unit struct {
+	pipeline.Source
+	pack *pack.Pack // nil for a file of its own
+	item itemOnList
+	// files has one file, or the members of the pack.
+	files []waiting
+	// before is how much of the list was dealt with before the item, and upto how much is
+	// after this unit.
+	before, upto job.Amount
+	last         bool // of its item
+}
+
+func (u *unit) bytes() int64 {
+	if u.pack != nil {
+		return u.pack.Size()
+	}
+	return u.files[0].Size
+}
+
+// itemOnList is an item and its place in the list of the job, from 1 on.
+type itemOnList struct {
+	n    int
+	id   int64
+	path string
+}
+
+// waiting is a file that has to be written.
+type waiting struct {
+	collection.ItemFile
+	sha256 *catalog.SHA256 // nil while nobody has read it
+}
+
+// walk reads the list of the job and the files of its items, one item after the other, and
+// turns them into units. It runs on a goroutine of the pipeline, ahead of the tape.
+type walk struct {
+	w        *work
+	from, to int // items of the list; the first one is from + 1
+	rules    collection.ItemRules
+	folders  []string // of the collection, below the storage folder
+	names    *ontape.Names
+	room     int64 // how many bytes may still be written
+
+	seen map[catalog.SHA256]bool // contents that are on the way
+	upto job.Amount
+
+	mu  sync.Mutex
+	err error // why the walk has ended early
+	// dropped is the first item that has no room any more, or 0.
+	dropped int
+	ahead   map[string]itemOnList // the units that have no result yet, by their names
+}
+
+const atOnce = 1000
+
+// units returns what has to be written. After them, result says whether that was all.
+func (l *walk) units(ctx context.Context) iter.Seq[pipeline.File] {
+	return func(yield func(pipeline.File) bool) {
+		for n := l.from; n < l.to; {
+			rows, err := l.w.run.Items(ctx, n, min(atOnce, l.to-n))
+			if err != nil || len(rows) == 0 {
+				l.fail(err)
+				return
+			}
+			for _, id := range rows {
+				n++
+				more, err := l.item(ctx, n, id, yield)
+				if err != nil || !more {
+					l.fail(err)
+					return
+				}
+			}
+		}
+	}
+}
+
+func (l *walk) fail(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err != nil && l.err == nil {
+		l.err = storeError{err}
+	}
+}
+
+// result returns why the walk has ended early, and the first item without room.
+func (l *walk) result() (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.dropped, l.err
+}
+
+func (l *walk) item(ctx context.Context, n int, id int64, yield func(pipeline.File) bool) (more bool, err error) {
+	before := l.upto
+	path, files, err := l.filesOf(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	item := itemOnList{n, id, path}
+	var left []waiting
+	for _, f := range files {
+		if f.held || f.sha256 != nil && l.seen[*f.sha256] {
+			l.upto.Files, l.upto.Bytes = l.upto.Files+1, l.upto.Bytes+f.Size
+			continue
+		}
+		if f.sha256 != nil {
+			l.seen[*f.sha256] = true
+		}
+		left = append(left, f.waiting)
+	}
+	units, err := l.split(item, left)
+	if err != nil {
+		return false, err
+	}
+	var size int64
+	for i, u := range units {
+		u.before, u.last = before, i == len(units)-1
+		size += u.bytes()
+	}
+	// The plan has chosen the items for this very tape. This is for files that have grown
+	// since, so that the item stays whole.
+	if l.room -= size; l.room < 0 {
+		l.mu.Lock()
+		l.dropped = n
+		l.mu.Unlock()
+		return false, nil
+	}
+	return l.hand(units, yield), nil
+}
+
+// hand gives units to the pipeline.
+func (l *walk) hand(units []*unit, yield func(pipeline.File) bool) (more bool) {
+	for _, u := range units {
+		name := l.name(u)
+		l.mu.Lock()
+		l.ahead[name] = u.item
+		l.mu.Unlock()
+		if !yield(pipeline.File{Name: name, Source: u}) {
+			return false
+		}
+	}
+	return true
+}
+
+// finished says that there is a result for a name.
+func (l *walk) finished(name string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.ahead, name)
+}
+
+// itemOf returns the item of a unit without a result.
+func (l *walk) itemOf(name string) (itemOnList, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	item, ok := l.ahead[name]
+	return item, ok
+}
+
+func (l *walk) name(u *unit) string {
+	if u.pack != nil {
+		return l.names.Pack(u.item.path)
+	}
+	return l.names.File(u.files[0].Path)
+}
+
+// split makes units of files of one item.
+func (l *walk) split(item itemOnList, files []waiting) (units []*unit, err error) {
+	hashes := make(map[int64]*catalog.SHA256, len(files))
+	all := make([]collection.ItemFile, len(files))
+	for i, f := range files {
+		all[i], hashes[f.ID] = f.ItemFile, f.sha256
+	}
+	packs, single := l.rules.Split(item.path, all)
+	add := func(u *unit, files []collection.ItemFile) {
+		u.item = item
+		for _, f := range files {
+			u.files = append(u.files, waiting{f, hashes[f.ID]})
+			l.upto.Files, l.upto.Bytes = l.upto.Files+1, l.upto.Bytes+f.Size
+		}
+		u.upto = l.upto
+		units = append(units, u)
+	}
+	for _, files := range packs {
+		members := make([]pack.Member, len(files))
+		for i, f := range files {
+			members[i] = pack.Member{Name: f.Path, Size: f.Size, Source: l.w.source(f.Path)}
+		}
+		p, err := pack.New(members)
+		if err != nil {
+			return nil, err
+		}
+		add(&unit{Source: p, pack: p}, files)
+	}
+	for _, f := range single {
+		add(&unit{Source: l.w.source(f.Path)}, []collection.ItemFile{f})
+	}
+	return units, nil
+}
+
+// fileOfItem is a file that no tape has for certain.
+type fileOfItem struct {
+	waiting
+	held bool // it is on the tape of the job, but was not read back yet
+}
+
+// filesOf returns the files of an item that wait. An item that does not exist any more has
+// none.
+func (l *walk) filesOf(ctx context.Context, id int64) (path string, files []fileOfItem, err error) {
+	item, err := l.w.Catalog.Item(ctx, id)
+	if err != nil {
+		return "", nil, ignoreGone(err)
+	}
+	// The number of an item that is gone can belong to a new one.
+	if !slices.ContainsFunc(l.folders, func(folder string) bool { return within(item.Path, folder) }) {
+		return "", nil, nil
+	}
+	for page := (paging.Request{Limit: atOnce}); ; {
+		some, err := l.w.Catalog.ItemFiles(ctx, id, page)
+		if err != nil {
+			return "", nil, ignoreGone(err)
+		}
+		for _, f := range some.Items {
+			if f.NAS != catalog.Present || catalog.Copies(f.Size, f.Locations) > 0 {
+				continue
+			}
+			files = append(files, fileOfItem{
+				waiting{collection.ItemFile{ID: f.ID, Path: f.Path, Size: f.Size}, f.SHA256}, f.HeldBy(l.w.c.Row),
+			})
+		}
+		if some.Next == "" {
+			return item.Path, files, nil
+		}
+		page.Cursor = some.Next
+	}
+}
+
+// ignoreGone takes a fault.NotFound for no error.
+func ignoreGone(err error) error {
+	if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.NotFound {
+		return nil
+	}
+	return err
+}

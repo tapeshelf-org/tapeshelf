@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -48,13 +49,16 @@ type Job struct {
 	StartedAt   *time.Time
 	FinishedAt  *time.Time
 
-	// These three are not in the API.
+	// These four are not in the API.
 
 	// OnlyDrive is the serial number of the only drive that may run the job, or "".
 	OnlyDrive string
 	// HoldsDrive means that no other job can use the drive. A job that waits or is
 	// paused without it was skipped.
 	HoldsDrive bool
+	// ItemsFixed means that the job has made the list of what it writes. A choice does not
+	// change that any more.
+	ItemsFixed bool
 	// Cancelling means that the user has cancelled the job and its step has not
 	// returned yet.
 	Cancelling bool
@@ -244,6 +248,9 @@ type Unfinished struct {
 	ID      int64
 	Kind    string
 	Started bool // false while it waits for its first run
+	// ItemsFixed is true from the moment when it has begun with its items. See Run.SetItems.
+	ItemsFixed bool
+	Tapes      []string
 }
 
 // OfCollection returns the unfinished jobs of a collection in the transaction of
@@ -257,10 +264,39 @@ func OfCollection(ctx context.Context, q *gen.Queries, collection string) ([]Unf
 	var jobs []Unfinished
 	for _, j := range rows {
 		if j.Collection == collection {
-			jobs = append(jobs, Unfinished{ID: j.ID, Kind: j.Kind, Started: j.StartedAt != nil})
+			one := Unfinished{ID: j.ID, Kind: j.Kind, Started: j.StartedAt != nil, ItemsFixed: j.ItemsFixed == 1}
+			mustDecode(j.Tapes, &one.Tapes)
+			jobs = append(jobs, one)
 		}
 	}
 	return jobs, nil
+}
+
+// Writer is an unfinished job that has an item on its list.
+type Writer struct {
+	ID         int64
+	Collection string
+	Tapes      []string
+	// Begun is true if the job has begun with its items. Otherwise it is in the queue or
+	// waits for a tape, and the item is what it would take now.
+	Begun bool
+}
+
+// WritersOf returns which unfinished job has each of some items on its list, if any.
+func WritersOf(ctx context.Context, q *gen.Queries, items []int64) (map[int64]Writer, error) {
+	found := map[int64]Writer{}
+	for part := range slices.Chunk(items, 1000) {
+		rows, err := q.ListJobsWithItems(ctx, part)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			w := Writer{ID: r.ID, Collection: r.Collection, Begun: r.ItemsFixed == 1}
+			mustDecode(r.Tapes, &w.Tapes)
+			found[r.Item] = w
+		}
+	}
+	return found, nil
 }
 
 func pointers(rows []gen.Job) []*gen.Job {
@@ -297,7 +333,7 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, rows []*gen.Job, po
 			AddedBy: r.AddedBy, Automatic: r.Automatic == 1, Steps: steps[r.ID], Problem: r.Problem,
 			CreatedAt: time.Unix(r.CreatedAt, 0), ScheduledAt: timeOf(r.ScheduledAt),
 			StartedAt: timeOf(r.StartedAt), FinishedAt: timeOf(r.FinishedAt),
-			OnlyDrive: r.OnlyDrive, HoldsDrive: r.HoldsDrive == 1, Cancelling: r.Cancelling == 1,
+			OnlyDrive: r.OnlyDrive, HoldsDrive: r.HoldsDrive == 1, Cancelling: r.Cancelling == 1, ItemsFixed: r.ItemsFixed == 1,
 		}
 		mustDecode(r.Tapes, &j.Tapes)
 		done, total := Amount{r.DoneBytes, r.DoneFiles}, Amount{r.TotalBytes, r.TotalFiles}

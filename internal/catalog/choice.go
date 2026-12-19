@@ -37,7 +37,8 @@ type Chosen struct {
 	Waiting, Later ItemAmount
 }
 
-// Choice changes what becomes of some items. One that is completely on tape is left alone.
+// Choice changes what becomes of some items. One that is completely on tape is left alone,
+// and so is one that a job is writing: that job has its list already.
 type Choice struct {
 	Later bool
 	// Item is the one that it is for. With 0, it is for every item that is the Folder or
@@ -168,6 +169,12 @@ func (t Tx) DropChoices(collection int64) error {
 	return store.DropChoices(t.ctx, t.q, collection, root.ID)
 }
 
+// InWriting returns how many of the waiting items of a collection a job is writing.
+func (t Tx) InWriting(collection int64) (int64, error) {
+	rows, err := t.q.ListItemsInWriting(t.ctx, collection)
+	return int64(len(rows)), err
+}
+
 // Chosen returns what the choice of a collection is, with all changes of the transaction.
 func (t Tx) Chosen(collection int64) (Chosen, error) {
 	root, err := t.q.GetRootDir(t.ctx, collection)
@@ -181,10 +188,11 @@ func chosenOf(dir gen.Dir) Chosen {
 // IfChosen returns what Chosen would be after Choose, and changes nothing. So it needs no
 // write transaction, and nobody waits for it.
 //
-// A folder has its totals, so this reads a few rows for each choice and folder, not all items. The
-// last choice for a folder or an item decides, and what lies in another folder of the
-// choices counts there. Files that are in no item yet count with their folder. There are
-// none, except in an old catalog before Arrange has gone through it.
+// A folder has its totals, so this reads a few rows for each choice, each folder and each
+// item that a job is writing, not all items. The last choice for a folder or an item
+// decides, and what lies in another folder of the choices counts there. Files that are in
+// no item yet count with their folder. There are none, except in an old catalog before
+// Arrange has gone through it.
 //
 // folders are those for which the result has the same. One that the catalog does not know
 // has nothing.
@@ -201,12 +209,24 @@ func (t Tx) IfChosen(collection int64, choices []Choice, folders ...string) (Out
 	dirs, items := map[int64]int{root.ID: -1}, map[int64]int{} // the last choice for each, by its place in all
 	named := map[int64]store.NamedItem{}
 	start := []int64{root.ID}
+	writing, err := t.q.ListItemsInWriting(t.ctx, collection)
+	if err != nil {
+		return Outcome{}, err
+	}
+	for _, i := range writing {
+		// No choice counts for it.
+		items[i.ID], named[i.ID] = -1, store.NamedItem{ID: i.ID, State: stateWaiting, Dir: i.DirID, Bytes: i.UnsavedBytes}
+		start = append(start, i.DirID)
+	}
 	for at, c := range all {
 		if c.dir != 0 {
 			dirs[c.dir] = at
 			start = append(start, c.dir)
 		}
 		for _, i := range c.items {
+			if items[i.ID] < 0 {
+				continue
+			}
 			items[i.ID], named[i.ID] = at, i
 			start = append(start, i.Dir)
 		}
@@ -255,6 +275,15 @@ func (t Tx) IfChosen(collection int64, choices []Choice, folders ...string) (Out
 		}
 	}
 
+	// count adds what is in a directory to the results.
+	count := func(dir int64, amount Chosen) {
+		result.Chosen.add(amount)
+		around(dir, func(d int64) {
+			for _, at := range asked[d] {
+				result.Folders[at].add(amount)
+			}
+		})
+	}
 	// add counts what is in a directory, after the last choice for it.
 	add := func(dir int64, at int, amount Chosen) {
 		around(dir, func(d int64) { at = max(at, dirs[d]) })
@@ -268,12 +297,7 @@ func (t Tx) IfChosen(collection int64, choices []Choice, folders ...string) (Out
 				amount = Chosen{Waiting: sum}
 			}
 		}
-		result.Chosen.add(amount)
-		around(dir, func(d int64) {
-			for _, at := range asked[d] {
-				result.Folders[at].add(amount)
-			}
-		})
+		count(dir, amount)
 	}
 	rest := map[int64]Chosen{} // of each folder, without what is in another one or named
 	take := func(dir int64, amount Chosen) {
@@ -314,7 +338,11 @@ func (t Tx) IfChosen(collection int64, choices []Choice, folders ...string) (Out
 			amount.Later = one
 		}
 		take(region(i.Dir), amount)
-		add(i.Dir, at, amount)
+		if at < 0 {
+			count(i.Dir, amount) // as it is
+		} else {
+			add(i.Dir, at, amount)
+		}
 	}
 	for dir, amount := range rest {
 		add(dir, -1, amount)

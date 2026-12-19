@@ -98,7 +98,7 @@ var rare = map[string]bool{"DeleteCollection": true}
 
 // sorts has queries that may sort. SumElsewhere adds up the files of one tape, into as many
 // rows as there are folders with files that exist nowhere else.
-var sorts = map[string]bool{"SumElsewhere": true}
+var sorts = map[string]bool{"SumElsewhere": true, "SumUnverifiedByItem": true}
 
 // These are the stand-ins for the benchmark with five million files.
 func TestCatalogQueryPlans(t *testing.T) {
@@ -188,6 +188,9 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"DeleteTapeFile":          {byID},
 		"ListTapeFiles":           {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))"},
 		"ListWritten":             {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))", "PRIMARY KEY (pack_id=? AND offset>?)"},
+		"ListUnverified":          {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))", "SEARCH c " + byID, "SEARCH f " + byID, "SEARCH p " + byID},
+		"SumUnverifiedByItem":     {"tape_files_unverified (tape_id=?)", "PRIMARY KEY (pack_id=?)", "SEARCH f " + byID, "SEARCH c " + byID},
+		"ListPackMembers":         {"PRIMARY KEY (pack_id=?)", "SEARCH c " + byID},
 		"ListDirectLocations":     {"tape_files_by_content (content_id=?)"},
 		"ListPackLocations":       {"pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
 		"GetCatalogTotals":        {"SCAN collections", "dirs_roots (collection_id=?)"},
@@ -269,6 +272,24 @@ func TestChoicePlans(t *testing.T) {
 	for _, query := range slices.Concat([]string{chooseBelow, chooseByID, chooseIdle, itemsBelow}, chooseQueries) {
 		if step := scan(plan(t, s, query)); step != "" {
 			t.Errorf("%s in\n%s", step, query)
+		}
+	}
+}
+
+// Every list of files asks which job writes an item.
+func TestJobItemsPlans(t *testing.T) {
+	s, queries := mustOpen(t, t.TempDir(), nil), generated(t, "jobs")
+	for name, indexes := range map[string][]string{
+		"ListJobItems":       {"PRIMARY KEY (job=? AND n>?)"},
+		"DeleteJobItems":     {"PRIMARY KEY (job=?)"},
+		"ListJobsWithItems":  {"job_items_by_item (item=?)", "USING INTEGER PRIMARY KEY (rowid=?)"},
+		"ListItemsInWriting": {"jobs_unfinished", "PRIMARY KEY (job=?)", "USING INTEGER PRIMARY KEY (rowid=?)"},
+	} {
+		steps := plan(t, s, queries[name])
+		for _, index := range indexes {
+			if !slices.ContainsFunc(steps, func(step string) bool { return strings.Contains(step, index) }) {
+				t.Errorf("%s does not use %s:\n%s", name, index, strings.Join(steps, "\n"))
+			}
 		}
 	}
 }

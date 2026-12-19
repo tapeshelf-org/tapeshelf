@@ -369,7 +369,11 @@ func (d data) status(e collection.ItemEntry) (text string, tone ui.Tone, tape st
 	case e.Item.Later:
 		return copy.ChooseIsLater, ui.Muted, ""
 	}
-	if j := d.writer(); j != nil {
+	if w := e.Item.Writer; w != nil {
+		return copy.ChooseIsQueued, ui.Info, w.Tape
+	}
+	// It is on no list before somebody saves the choice.
+	if j := d.writer(); j != nil && e.Changed {
 		return copy.ChooseIsQueued, ui.Info, d.tapeOf(j)
 	}
 	return copy.ChooseIsWaiting, ui.Muted, ""
@@ -384,9 +388,10 @@ func (d data) writer() *job.Job {
 	return &d.jobs[i]
 }
 
-// takes says whether a job writes what waits of the collection and has not begun.
+// takes says whether a job writes what waits of the collection and has not begun. It can
+// have a drive already, and wait for its tape there.
 func (d data) takes(j job.Job) bool {
-	return j.Collection == d.collection.ID && j.Kind == collection.WriteJob && j.State == job.Queued
+	return j.Collection == d.collection.ID && j.Kind == collection.WriteJob && !j.ItemsFixed
 }
 
 // tapeOf returns the tape on which an item goes, if that is sure: everything goes on one.
@@ -495,15 +500,14 @@ func (d data) queue(vm *SummaryVM) {
 	c := d.choice
 	switch {
 	case len(c.RemovedJobs) > 0:
-		var gone, tapes []string
+		var gone []string
 		for _, j := range d.jobs {
 			if slices.Contains(c.RemovedJobs, j.ID) {
 				gone = append(gone, copy.JobNumber(strconv.FormatInt(j.ID, 10)))
-				tapes = append(tapes, j.Tapes...)
 			}
 		}
 		if len(gone) > 0 {
-			vm.Job = &JobVM{copy.ChooseJobLeaves(strings.Join(gone, ", ")), copy.ChooseJobLeft(strings.Join(tapes, ", "), len(tapes) == 1)}
+			vm.Job = &JobVM{copy.ChooseJobLeaves(strings.Join(gone, ", ")), copy.ChooseJobLeft(strings.Join(c.Freed, ", "), len(c.Freed) == 1)}
 		}
 	case len(c.Jobs) > 0:
 		first := slices.IndexFunc(d.jobs, func(j job.Job) bool { return slices.Contains(c.Jobs, j.ID) })
@@ -517,7 +521,9 @@ func (d data) queue(vm *SummaryVM) {
 			}
 		}
 		before := copy.ChooseJobNext
-		if place > 1 {
+		if j := d.jobs[first]; j.State != job.Queued {
+			before = copy.ChooseJobAhead(copy.JobNumber(strconv.FormatInt(j.ID, 10)))
+		} else if place > 1 {
 			before = copy.ChooseJobAt(format.Ordinal(place))
 		}
 		amount := format.Bytes(c.Now.Bytes)
@@ -579,7 +585,7 @@ func newNow(id string, last scan.Status, jobs []job.Job) NowVM {
 		vm.Lines = append(vm.Lines, copy.ChooseScanning)
 	}
 	for _, j := range jobs {
-		if j.Collection == id && j.Kind == collection.WriteJob && j.State != job.Queued && j.State != job.Scheduled {
+		if j.Collection == id && j.Kind == collection.WriteJob && j.ItemsFixed {
 			vm.Lines = append(vm.Lines, copy.ChooseWriting(copy.JobNumber(strconv.FormatInt(j.ID, 10)), strings.Join(j.Tapes, ", ")))
 		}
 	}

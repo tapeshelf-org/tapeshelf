@@ -60,6 +60,8 @@ func TestFolderBox(t *testing.T) {
 func TestRow(t *testing.T) {
 	queued := []job.Job{{ID: 58, Collection: "c", Kind: collection.WriteJob, State: job.Queued, Tapes: []string{"T010"}}}
 	waiting := collection.Item{Item: catalog.Item{ID: 4, Totals: catalog.Totals{Bytes: 5 * gb, WaitingFiles: 1, WaitingBytes: 5 * gb}}}
+	listed := waiting
+	listed.Writer = &collection.Writer{Job: 58, Tape: "T010"}
 	late := collection.Item{Item: catalog.Item{ID: 4, Totals: catalog.Totals{Bytes: 5 * gb, LaterFiles: 1, LaterBytes: 2 * gb}, Later: true}}
 	for _, tt := range []struct {
 		name    string
@@ -70,9 +72,12 @@ func TestRow(t *testing.T) {
 		box     BoxVM
 	}{
 		{"waiting", collection.ItemEntry{Item: &waiting}, nil, 1, RowVM{Status: "waiting"}, BoxVM{Ticked: true}},
-		{"after the list of a job was made", collection.ItemEntry{Item: &waiting}, []job.Job{{Collection: "c", Kind: collection.WriteJob, State: job.Running, Tapes: []string{"T008"}}}, 1, RowVM{Status: "waiting"}, BoxVM{Ticked: true}},
-		{"queued", collection.ItemEntry{Item: &waiting, Changed: true}, queued, 1, RowVM{Status: "queued", Tone: ui.Info, Tape: "T010", Unsaved: true}, BoxVM{Ticked: true}},
-		{"queued, for one of two tapes", collection.ItemEntry{Item: &waiting}, queued, 2, RowVM{Status: "queued", Tone: ui.Info}, BoxVM{Ticked: true}},
+		{"after the list of a job was made", collection.ItemEntry{Item: &waiting}, []job.Job{{Collection: "c", Kind: collection.WriteJob, State: job.Running, ItemsFixed: true, Tapes: []string{"T008"}}}, 1, RowVM{Status: "waiting"}, BoxVM{Ticked: true}},
+		{"ticked while a job writes the others", collection.ItemEntry{Item: &waiting, Changed: true}, []job.Job{{Collection: "c", Kind: collection.WriteJob, State: job.Running, ItemsFixed: true, Tapes: []string{"T008"}}}, 1, RowVM{Status: "waiting", Unsaved: true}, BoxVM{Ticked: true}},
+		{"on the list of a job", collection.ItemEntry{Item: &listed}, queued, 2, RowVM{Status: "queued", Tone: ui.Info, Tape: "T010"}, BoxVM{Ticked: true}},
+		{"found after that", collection.ItemEntry{Item: &waiting}, queued, 1, RowVM{Status: "waiting"}, BoxVM{Ticked: true}},
+		{"ticked", collection.ItemEntry{Item: &waiting, Changed: true}, queued, 1, RowVM{Status: "queued", Tone: ui.Info, Tape: "T010", Unsaved: true}, BoxVM{Ticked: true}},
+		{"ticked, for one of two tapes", collection.ItemEntry{Item: &waiting, Changed: true}, queued, 2, RowVM{Status: "queued", Tone: ui.Info, Unsaved: true}, BoxVM{Ticked: true}},
 		{"later, with a part on tape", collection.ItemEntry{Item: &late, Changed: true}, queued, 1, RowVM{Status: "later", Later: true, Unsaved: true, New: "2.0 GB of it not on tape"}, BoxVM{}},
 		{"on tape", collection.ItemEntry{Item: &collection.Item{Item: catalog.Item{ID: 4, Totals: catalog.Totals{Bytes: 5 * gb}}}}, queued, 1, RowVM{Status: "on tape", Tone: ui.Ok}, BoxVM{}},
 		{"being written", collection.ItemEntry{Item: &waiting, Tape: "T008"}, queued, 1, RowVM{Status: "being written", Tone: ui.Warn, Tape: "T008"}, BoxVM{Ticked: true, Fixed: true}},
@@ -117,11 +122,22 @@ func TestSummary(t *testing.T) {
 		}},
 		{"nothing ticked", func(d *data) {
 			d.choice.Now, d.choice.Shares, d.choice.TapesNeeded = catalog.ItemAmount{}, nil, new(int64(0))
-			d.choice.Jobs, d.choice.RemovedJobs = nil, []int64{58}
+			d.choice.Jobs, d.choice.RemovedJobs, d.choice.Freed = nil, []int64{58}, []string{"T010"}
 		}, func(vm *SummaryVM) {
 			vm.Nothing, vm.Now, vm.Volumes = copy.ChooseNothing, AmountVM{"0 items · it was 474 GB", "0 B"}, nil
 			vm.Job = &JobVM{"Job #58 has nothing left to write and leaves the ", ". The number T010 is free again."}
 			vm.Status = copy.ChooseNothing + " 1 item changed, not saved yet."
+		}},
+		{"nothing ticked, and the job has no new tape", func(d *data) {
+			d.choice.Now, d.choice.Shares, d.choice.TapesNeeded = catalog.ItemAmount{}, nil, new(int64(0))
+			d.choice.Jobs, d.choice.RemovedJobs = nil, []int64{58}
+		}, func(vm *SummaryVM) {
+			vm.Nothing, vm.Now, vm.Volumes = copy.ChooseNothing, AmountVM{"0 items · it was 474 GB", "0 B"}, nil
+			vm.Job = &JobVM{"Job #58 has nothing left to write and leaves the ", "."}
+			vm.Status = copy.ChooseNothing + " 1 item changed, not saved yet."
+		}},
+		{"the job waits for its tape", func(d *data) { d.jobs[0].State = job.Waiting }, func(vm *SummaryVM) {
+			vm.Job.Before = "Job #58 ahead of the "
 		}},
 		{"everything on tape", func(d *data) {
 			d.choice = collection.Choice{TapesNeeded: new(int64(0))}
