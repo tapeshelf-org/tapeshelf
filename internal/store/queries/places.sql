@@ -46,7 +46,7 @@ INSERT INTO trip_tapes (trip_id, tape_id, arrived_at) VALUES (?, ?, ?);
 -- name: DeleteTripTapes :exec
 DELETE FROM trip_tapes WHERE trip_id = ?;
 
--- The tapes with something that was not read back. The condition on tape_id is always
--- true. It makes SQLite search the index.
+-- The tapes with something that was not read back. It looks for one entry of each tape, because
+-- a tape that is being written can have a million, and Overview asks every second.
 -- name: ListUnverifiedTapes :many
-SELECT DISTINCT tape_id FROM tape_files WHERE verified_at IS NULL AND tape_id > 0;
+SELECT id FROM tapes WHERE EXISTS (SELECT 1 FROM tape_files WHERE tape_id = tapes.id AND verified_at IS NULL);

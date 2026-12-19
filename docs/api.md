@@ -495,13 +495,20 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 
 | Method and path | Purpose | Response | Scope | Screen |
 | --- | --- | --- | --- | --- |
-| GET `/overview` | tiles, per-collection rows, advice | `Overview` | R | Home, HomeDrive, FirstDay |
+| GET `/overview` | tiles and advice; the rows are `GET /collections` | `Overview` | R | Home, HomeDrive, FirstDay |
 | GET `/changes` | what the NAS has and the tapes do not know yet: new, moved, deleted, unassigned | `Changes` | R | Changes |
 | GET `/changes/files?change=new_or_changed\|moved\|deleted&collection=&path=&cursor=` | the files behind it | page of `ChangedFile` | R | Changes · Files, Filter by path |
 | GET `/exposure` | bytes with every copy in one place | `Exposure` | R | Home, Transfers |
 
 `docs/product.md`, "What changed", says what each number of `GET /changes` counts and from when on. What it does not say:
 
+- **`GET /overview`** is for a script or a widget on a dashboard: numbers and codes, without sentences. `docs/product.md`, "What Overview says", explains them.
+  - `on_tape` is `{bytes, volumes, copies}`; `copies` are those beyond the first of each volume. `waiting` is `{bytes, collections, volumes}`; `volumes` are the new ones in the queue. `later_bytes` stay off tape for now.
+  - `one_copy` is `{volumes, too_few}`; `too_few` of them are in collections that want more copies. `one_place` is the sum of `GET /exposure`.
+  - `blank_tapes` is `{count, for_jobs, for_waiting, for_copies, to_buy, spare}`. `spare` says how many of `to_buy` are only to have one left over. `count` and `to_buy` are `null` if nobody has counted the blank tapes.
+  - `missing_copies` are `{volume, copy, from}`, copies that no job makes yet, with the tape that has the files.
+  - `tape_changes` are `{job, due, in_seconds, tape, blank, volume, copy, trip}`. `due: true` is a job that waits for the tape now. `in_seconds` is the earliest time for any other, or `null` if nobody can say. `tape` is the number that a blank one gets. `trip` is the date on which the tape leaves, or `null`.
+  - `not_in_collection` is `{folders, files, bytes}`; the folders are in `GET /changes`. `first_day` is `true` until the first tape is complete.
 - **Scans.** Everything is as of the last scan. `scanned_at` at the top is the newest one that went to its end, and `scanned_at` of a collection the last one that saw all its folders. If that is older or `null`, `GET /scan` has the reason in `problems`, or the folder is new.
 - **`since`** is when a tape of the collection was written the last time, or `null`. `moved` and `deleted` count from there.
 - **What waits for a job** is in `volumes`: a copy with the state `queued` has the number that its tape gets. A copy 2 that is `planned` is missing, and nobody makes it yet. Which job writes is in `GET /jobs`.

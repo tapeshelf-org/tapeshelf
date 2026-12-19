@@ -31,6 +31,10 @@ func TestFirstPlan(t *testing.T) {
 			t.Errorf("with %d blank tapes: %d missing, %d spare, %d to buy, want %+v", tt.blank, p.Missing(), p.Spare(), p.ToBuy(), tt)
 		}
 	}
+	p.Blank, p.InDrives = 0, 2
+	if p.Missing() != 3 {
+		t.Errorf("with 2 blank tapes in drives, %d are missing", p.Missing())
+	}
 	p.Order = nil
 	if p.ToBuy() != 0 || p.Spare() != 0 || p.Needed() != 0 {
 		t.Errorf("a plan without collections: %d to buy", p.ToBuy())

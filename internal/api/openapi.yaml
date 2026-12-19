@@ -2001,6 +2001,23 @@ paths:
               schema: { $ref: "#/components/schemas/ScanStatus" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/overview:
+    get:
+      operationId: getOverview
+      security: [{ token: [read] }]
+      summary: The state of the library in a few numbers, for a dashboard.
+      description: |
+        Each number is the one that the pages show. It is safe to ask often, also with millions
+        of files: the plan of what waits is made once and kept until something changes. The
+        jobs are in `GET /jobs`, and what changes is in `GET /events`.
+      responses:
+        "200":
+          description: The numbers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Overview" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/changes:
     get:
       operationId: getChanges
@@ -3304,6 +3321,92 @@ components:
       properties:
         files: { type: integer }
         bytes: { type: integer, format: int64 }
+
+    Overview:
+      type: object
+      required: [first_day, collections, on_tape, waiting, later_bytes, one_copy, one_place, blank_tapes, missing_copies, tape_changes, not_in_collection]
+      properties:
+        first_day: { type: boolean, description: true from the end of the setup until the first file counts as on tape. }
+        collections: { type: integer }
+        on_tape:
+          type: object
+          required: [bytes, volumes, copies]
+          properties:
+            bytes: { type: integer, format: int64, description: "Every content that was written and read back, once, however many copies it has. That includes files that are deleted now." }
+            volumes: { type: integer, description: Those with at least one tape that counts. }
+            copies: { type: integer, description: The tapes with another copy of these volumes. }
+        waiting:
+          type: object
+          description: What is going on tape, also what a job writes now. Only active collections are in it.
+          required: [bytes, collections, volumes]
+          properties:
+            bytes: { type: integer, format: int64 }
+            collections: { type: integer, description: How many have something that waits. }
+            volumes: { type: integer, description: New volumes for which there is a job. }
+        later_bytes:
+          type: integer
+          format: int64
+          description: What is not going on tape for now. Those are items that are kept for later, and what collections have that are stopped or for later.
+        one_copy:
+          type: object
+          description: The volumes with a single tape that counts.
+          required: [volumes, too_few]
+          properties:
+            volumes: { type: integer }
+            too_few: { type: integer, description: Those of them whose collection wants more copies. }
+        one_place:
+          type: object
+          description: What has every copy in one place, as in `GET /exposure`.
+          required: [volumes, bytes]
+          properties:
+            volumes: { type: integer }
+            bytes: { type: integer, format: int64 }
+        blank_tapes:
+          type: object
+          required: [count, for_jobs, for_waiting, for_copies, to_buy, spare]
+          properties:
+            count: { type: [integer, "null"], description: "On the shelf. null if nobody has counted them, which is not the same as 0." }
+            for_jobs: { type: integer, description: Promised to the jobs that have not ended. }
+            for_waiting: { type: integer, description: What it takes besides to write everything that waits and is enough for a tape. }
+            for_copies: { type: integer, description: The missing copies. }
+            to_buy: { type: [integer, "null"], description: 0 if there are enough. null if nobody has counted them. }
+            spare: { type: integer, description: "How many of `to_buy` are only to have one left over, so nothing has to wait for them." }
+        missing_copies:
+          type: array
+          description: Copies that an active collection wants and that no job makes.
+          items:
+            type: object
+            required: [volume, copy, from]
+            properties:
+              volume: { type: string, examples: [PS4 Vol. 2] }
+              copy: { type: integer }
+              from: { type: string, description: A tape with the same volume., examples: [T004] }
+        tape_changes:
+          type: array
+          description: When somebody has to insert a tape for a job, the next time first. Scheduled jobs are not there.
+          items:
+            type: object
+            required: [job, due, in_seconds, tape, blank, volume, copy, trip]
+            properties:
+              job: { type: integer, format: int64 }
+              due: { type: boolean, description: The job waits for the tape now. }
+              in_seconds:
+                type: [integer, "null"]
+                format: int64
+                description: The earliest time from now on. null if it is due, or if nobody can say.
+              tape: { type: [string, "null"], description: "The number, also the one that a blank tape is going to get. null if the job takes a blank tape only for itself, such as a drive test.", examples: [T010] }
+              blank: { type: boolean, description: true if a blank tape is needed. }
+              volume: { type: [string, "null"], examples: [Family archive Vol. 1] }
+              copy: { type: [integer, "null"] }
+              trip: { type: [string, "null"], format: date, description: The day of the trip that takes the tape with it. }
+        not_in_collection:
+          type: object
+          description: What nobody has decided about yet. `GET /changes` has the folders.
+          required: [folders, files, bytes]
+          properties:
+            folders: { type: integer }
+            files: { type: integer, description: "In these folders and directly in the storage folder, as far as it is known." }
+            bytes: { type: integer, format: int64 }
 
     Changes:
       type: object

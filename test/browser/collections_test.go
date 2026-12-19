@@ -18,18 +18,21 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
@@ -43,6 +46,7 @@ type nas struct {
 	log  *slog.Logger
 	bus  *events.Bus
 	root string // the storage folder
+	jobs *job.Engine
 }
 
 // newNAS has no collection, and the folder "work".
@@ -51,7 +55,7 @@ func newNAS(t *testing.T) *nas {
 	return newNASWith(t, nil)
 }
 
-// newNASWith has the drives that find returns. Jobs stay in the queue.
+// newNASWith has the drives that find returns. Jobs stay in the queue until work.
 func newNASWith(t *testing.T, find drives.Source) *nas {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -80,12 +84,21 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 	a.UseSettings(current)
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)
+	blank := blanktape.New(st, tapes, registry)
+	a.UseBlankTapes(blank)
 	files := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
 	a.UseStorage(files, current.Get)
 	collections := collection.New(st, bus, files)
 	a.UseCollections(collections)
+	data := cfg.DataDir.Value
+	backups, err := backup.Open(t.Context(), backup.Config{Log: log, Store: st, Bus: bus, DataDir: data, Settings: current.Get})
+	if err != nil {
+		t.Fatal(err)
+	}
 	jobs.Register(archiving.Name, archiving.New(archiving.Config{
-		Log: log, Collections: collections, Catalog: catalog.New(st), Library: tapes, Drives: registry, Folders: files, Settings: current.Get, StorageDir: root,
+		Log: log, Collections: collections, Catalog: catalog.New(st), Library: tapes, Drives: registry, Blank: blank, Folders: files, Settings: current.Get,
+		Writer:     &ontape.Writer{Catalog: catalog.New(st), Backups: backups, TempDir: data, Program: "tapeshelf test"},
+		StorageDir: root, StagingDir: filepath.Join(data, "staging"),
 	}))
 	scanner := scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: files, Root: root,
@@ -102,7 +115,16 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 		go func() { defer close(gone); registry.Run(ctx) }()
 		t.Cleanup(func() { stop(); <-gone })
 	}
-	return &nas{t, a, log, bus, root}
+	return &nas{t, a, log, bus, root, jobs}
+}
+
+// work starts the jobs in the queue.
+func (n *nas) work() {
+	n.t.Helper()
+	if err := n.jobs.Start(n.t.Context()); err != nil {
+		n.t.Fatal(err)
+	}
+	n.t.Cleanup(n.jobs.Stop)
 }
 
 // put adds files to the storage folder. Each has its path as its content.

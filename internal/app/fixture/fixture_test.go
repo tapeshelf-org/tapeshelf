@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -182,12 +183,12 @@ func TestTotals(t *testing.T) {
 	tests := map[Scenario]Totals{
 		Everyday: {
 			Volumes: 9, Copies: 2, OnTape: 11_801 * gb, Waiting: 1_305 * gb, WaitingIn: 5, NewVolumes: 2,
-			OneCopy: 7, ShouldHaveMore: 3, Blank: 3, Planned: 3, ToBuy: 1,
-			OnlyAtHome: 8_891 * gb, OnlyAtHomeTapes: 7, Undecided: 4, UndecidedBytes: 1_268 * gb,
+			OneCopy: 7, ShouldHaveMore: 3, BlankTapes: app.BlankTapes{Blank: 3, Planned: 3, ForCopies: 1, ToBuy: 1},
+			OnlyAtHome: 8_891 * gb, OnlyAtHomeVolumes: 7, Later: 38 * gb,
 		},
 		FreshInstall: {
-			Volumes: 1, Waiting: 12_896 * gb, WaitingIn: 6, NewVolumes: 10, OneCopy: 1, Blank: 5, Planned: 10, ToBuy: 5,
-			OnlyAtHomeTapes: 1, Undecided: 4, UndecidedBytes: 1_268 * gb,
+			Volumes: 1, Waiting: 12_896 * gb, WaitingIn: 6, NewVolumes: 10, OneCopy: 1, BlankTapes: app.BlankTapes{Blank: 5, Planned: 10, ToBuy: 5},
+			OnlyAtHomeVolumes: 1,
 		},
 	}
 	tests[Migration] = tests[Everyday]

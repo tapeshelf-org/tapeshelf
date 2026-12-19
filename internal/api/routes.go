@@ -25,6 +25,7 @@ func (a *API) table() []route {
 		{on: "POST /api/v1/plan/reset", scope: access.Manage, do: a.resetPlan},
 		{on: "POST /api/v1/setup/checklist/hide", scope: access.Manage, do: a.hideChecklist},
 
+		{on: "GET /api/v1/overview", scope: access.Read, do: a.overview},
 		{on: "GET /api/v1/changes", scope: access.Read, do: a.getChanges},
 		{on: "GET /api/v1/changes/files", scope: access.Read, do: a.listChangedFiles},
 

@@ -66,7 +66,7 @@ func toTape(t library.Tape) Tape {
 func toVolume(v library.Volume) Volume {
 	return Volume{
 		Collection: v.Collection, Number: v.Number, State: v.State, UsedBytes: v.Usage.Used(), CapacityBytes: v.Usage.Capacity,
-		Copies: each(v.Copies, func(c library.Copy) Copy { return Copy(c) }),
+		Copies: each(v.Copies, func(c library.Copy) Copy { return Copy{c.Number, c.Tape, c.Place, c.State} }),
 	}
 }
 

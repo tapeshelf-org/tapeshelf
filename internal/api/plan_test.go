@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
@@ -126,6 +127,21 @@ func TestPlanWithoutADrive(t *testing.T) {
 	}
 }
 
+// A blank tape in the drive needs a label, also if nobody has counted it.
+func TestLabelOfTheTapeInTheDrive(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.waiting(1, "films", "archive", 1300)
+		w.must(w.library.SetBlankTapes(t.Context(), 0))
+		w.insertBlank()
+		time.Sleep(3 * time.Second) // of the fake clock
+		d, err := w.app.FirstDay(t.Context())
+		w.must(err)
+		if d.Plan.Labelled() != 1 || d.LabelsPrinted || len(d.Checklist()) != 3 {
+			t.Errorf("%+v has the list %+v", d, d.Checklist())
+		}
+	})
+}
+
 // The first day ends with the first file that counts as on tape.
 func TestFirstDay(t *testing.T) {
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
@@ -160,6 +176,13 @@ func TestFirstDay(t *testing.T) {
 		w.must(err)
 		if r.Blank == nil || *r.Blank != 0 || r.ToBuy() != 1 {
 			t.Errorf("the rebuild of T001 has %+v", r)
+		}
+
+		// A blank tape in the drive is there, whatever somebody has counted.
+		w.insertBlank()
+		time.Sleep(3 * time.Second) // of the fake clock
+		if d, err = w.app.FirstDay(ctx); err != nil || d.Plan.Blank != 0 || d.Plan.InDrives != 1 || d.Plan.Missing() != 0 || d.Plan.ToBuy() != 1 || d.LabelsPrinted {
+			t.Errorf("with a blank tape in the drive: %+v, %v", d, err)
 		}
 		jobtest.Settle()
 	})

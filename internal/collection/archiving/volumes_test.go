@@ -69,15 +69,21 @@ func TestSeveralVolumes(t *testing.T) {
 		id := r.queue(g)
 		for n := 1; n <= 3; n++ {
 			j := r.untilNext(id)
-			var tapes []string
+			var numbers []string
 			for i := 1; i <= n; i++ {
-				tapes = append(tapes, fmt.Sprintf("T%03d", i))
+				numbers = append(numbers, fmt.Sprintf("T%03d", i))
 			}
-			if j.TapeIndex != n || j.TapeCount != 3 || !slices.Equal(j.Tapes, tapes) || j.Title != fmt.Sprintf("g: 3 new items → Vol. %d", n) || j.Progress.Total.Bytes != 1_500_000 {
+			if j.TapeIndex != n || j.TapeCount != 3 || !slices.Equal(j.Tapes, numbers) || j.Title != fmt.Sprintf("g: 3 new items → Vol. %d", n) || j.Progress.Total.Bytes != 1_500_000 {
 				t.Errorf("the job is %+v with %+v", j, j.Progress)
 			}
 			if w := r.waiting(g); len(w) != 9-3*(n-1) {
 				t.Errorf("before tape %d, %v wait", n, w)
+			}
+			// Overview adds both up to say how many blank tapes it takes.
+			tapes := r.tapesNow()
+			tapes.Capacity = r.capacity
+			if more, blank, err := r.collections.TapesForWaiting(t.Context(), tapes); err != nil || blank.Promised != 1 || more != 3-n {
+				t.Errorf("before tape %d, the job was promised %d and %d more are needed, %v", n, blank.Promised, more, err)
 			}
 			r.described(g)
 			r.compare(g)

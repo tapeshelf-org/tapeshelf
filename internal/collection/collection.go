@@ -97,6 +97,7 @@ type Collections struct {
 
 	first firstPlans // for FirstArchive
 	due   duePlans   // for NotQueued
+	free  unassignedMade
 }
 
 // New returns the collections of st. folders is where theirs are. Run keeps their items

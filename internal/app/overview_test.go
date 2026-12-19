@@ -1,0 +1,117 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+)
+
+// TestTapeChanges has the jobs of a queue, in their order, and says when somebody has to go to
+// the drive.
+func TestTapeChanges(t *testing.T) {
+	const hour = 3600 * 100 // bytes that the drive writes in an hour
+	job1 := func(id int64, state job.State, hours int64, tapes ...string) job.Job {
+		return job.Job{ID: id, Title: fmt.Sprint("Job ", id), State: state, Tapes: tapes, Progress: &job.Progress{Total: job.Amount{Bytes: hours * hour}}}
+	}
+	running := job1(1, job.Running, 2, "T001")
+	running.Progress.Remaining, running.StartedAt, running.HoldsDrive = 30*time.Minute, new(time.Now()), true
+	running.Steps = []job.Step{{Name: job.StepWrite, State: job.StepRunning}, {Name: job.StepVerify, State: job.StepPending}}
+	waits := job1(2, job.Waiting, 1, "T002")
+	waits.Wait = &job.Wait{Reason: job.ReasonBlankTape, Tape: "T002"}
+	waits.StartedAt = new(time.Now())
+	stuck := job1(3, job.Waiting, 1, "T001")
+	stuck.Wait, stuck.HoldsDrive = &job.Wait{Reason: job.ReasonDecision, Problem: 1}, true
+	unknown := running
+	unknown.Progress = nil
+
+	one := []drives.Drive{{}}
+	loaded := []drives.Drive{{Loaded: &drives.Loaded{Tape: "T001"}}}
+	volumes := []collection.Collection{{LabelName: "A", Volumes: []library.Volume{
+		{Number: 1, State: library.VolumeOpen, Copies: []library.Copy{{Number: 1, Tape: "T001", State: library.CopyWritten}, {Number: 2, Tape: "T101", State: library.CopyQueued}}},
+		{Number: 2, State: library.VolumePlanned, Copies: []library.Copy{{Number: 1, Tape: "T002", State: library.CopyQueued}}},
+	}}}
+	day := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	trips := []library.Trip{{State: library.TripPlanned, Date: day, Tapes: []library.TripTape{{Tape: "T101"}}}}
+
+	for _, tt := range []struct {
+		name   string
+		drives []drives.Drive
+		jobs   []job.Job
+		want   string
+	}{
+		{"nothing", one, nil, ""},
+		{"a scheduled one needs nobody yet", one, []job.Job{job1(1, job.Scheduled, 1, "T002")}, ""},
+		{"waits", one, []job.Job{waits}, "2: now blank T002 A Vol. 2 copy 1"},
+		{"waits, and another one is next", one, []job.Job{waits, job1(4, job.Queued, 1, "T001")}, "2: now blank T002 A Vol. 2 copy 1, 4: in 2h0m0s T001 A Vol. 1 copy 1"},
+		// 30 minutes to write, and the 2 hours of everything to read back.
+		{"one writes", one, []job.Job{running, job1(4, job.Queued, 1, "T002"), job1(5, job.Queued, 1, "T001", "T101")},
+			"4: in 2h30m0s blank T002 A Vol. 2 copy 1, 5: in 4h30m0s blank T101 A Vol. 1 copy 2 trip Dec 25"},
+		{"one writes, and nobody knows how long", one, []job.Job{unknown, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
+		{"one asks something and holds the drive", one, []job.Job{stuck, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
+		{"two drives", append(one, one...), []job.Job{running, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
+		{"no drive", nil, []job.Job{job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
+		{"its tape is in the drive", loaded, []job.Job{job1(4, job.Queued, 1, "T001"), job1(5, job.Queued, 1, "T002")}, "5: in 2h0m0s blank T002 A Vol. 2 copy 1"},
+	} {
+		var got []string
+		for _, c := range (tapeQueue{volumes: volumes, drives: tt.drives, trips: trips, speed: 100}).changes(tt.jobs) {
+			text := fmt.Sprintf("%d:", c.Job)
+			if c.Due {
+				text += " now"
+			}
+			if c.In != 0 {
+				text += fmt.Sprint(" in ", c.In)
+			}
+			if c.Blank {
+				text += " blank"
+			}
+			text += fmt.Sprintf(" %s %s copy %d", c.Tape, c.Name, c.Copy)
+			if c.Trip != nil {
+				text += " trip " + c.Trip.Format("Jan 2")
+			}
+			got = append(got, text)
+		}
+		if got := strings.Join(got, ", "); got != tt.want {
+			t.Errorf("%s:\n%s\nwant\n%s", tt.name, got, tt.want)
+		}
+	}
+}
+
+// The files of a replaced volume are in another one, so the old copy 2 counts for neither.
+func TestReplacedVolumesDoNotCount(t *testing.T) {
+	written := library.Copy{State: library.CopyWritten}
+	got := totalsOf([]collection.Collection{{State: collection.Active, Volumes: []library.Volume{
+		{Number: 1, State: library.VolumeReplaced, Copies: []library.Copy{{Number: 1, State: library.CopyPlanned}, written}},
+		{Number: 2, State: library.VolumeClosed, Copies: []library.Copy{written, written}},
+	}}})
+	if got.Volumes != 1 || got.Copies != 1 || got.OneCopy != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Nobody is told to buy what is not needed, or what nobody can know.
+func TestBuyingAdvice(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		blank      BlankTapes
+		buy, spare int
+	}{
+		{"nothing to write", BlankTapes{}, 0, 0},
+		{"enough, and one is left over", BlankTapes{Blank: 4, Planned: 1, ForWaiting: 1, ForCopies: 1}, 0, 0},
+		{"just enough", BlankTapes{Blank: 3, Planned: 1, ForWaiting: 1, ForCopies: 1}, 1, 1},
+		{"too few", BlankTapes{Blank: 1, Planned: 1, ForWaiting: 1, ForCopies: 1}, 3, 1},
+		{"there are more than somebody has counted", BlankTapes{InDrives: 2, Planned: 1}, 0, 0},
+		{"nobody has counted", BlankTapes{NotCounted: true, Planned: 9}, 0, 0},
+	} {
+		b := tt.blank
+		b.advise()
+		if b.ToBuy != tt.buy || b.Spare != tt.spare {
+			t.Errorf("%s: buy %d, %d to spare, want %d and %d", tt.name, b.ToBuy, b.Spare, tt.buy, tt.spare)
+		}
+	}
+}

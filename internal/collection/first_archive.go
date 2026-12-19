@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -229,11 +230,16 @@ func (c *Collections) FirstArchive(ctx context.Context, tapes Tapes) (*FirstArch
 		if o, err = s.firstOrder(); err != nil {
 			return err
 		}
+		last, err := s.tx.LastScan()
+		if err != nil {
+			return err
+		}
 		for _, row := range o.order {
 			in, err := s.firstInput(row, tapes)
 			if err != nil {
 				return err
 			}
+			in.scanning = last != nil && last.FinishedAt == nil
 			inputs = append(inputs, in)
 		}
 		for _, v := range s.volumes {
@@ -279,10 +285,11 @@ type firstKey struct {
 const filesStep = 100_000
 
 type firstInput struct {
-	key   firstKey
-	rules ItemRules
-	plan  plan.Input // without the items
-	begun int
+	key      firstKey
+	scanning bool
+	rules    ItemRules
+	plan     plan.Input // without the items
+	begun    int
 }
 
 // firstTapes is what the plan gives for a collection.
@@ -302,7 +309,18 @@ type firstPlans struct {
 
 type madeFirst struct {
 	key firstKey
+	planned
 	firstTapes
+}
+
+// goodFor reports whether the plan of a collection is still the right one.
+func (m madeFirst) goodFor(in firstInput) bool {
+	old, now := m.key, in.key
+	if in.scanning && m.recent() {
+		old.row.Statistics, now.row.Statistics = catalog.Statistics{}, catalog.Statistics{}
+		old.scan, old.files = now.scan, now.files
+	}
+	return old == now
 }
 
 func (s *state) firstInput(row catalog.Collection, tapes Tapes) (firstInput, error) {
@@ -344,9 +362,10 @@ func (c *Collections) firstTapes(ctx context.Context, in firstInput) (firstTapes
 	}
 	c.first.mu.Lock()
 	defer c.first.mu.Unlock()
-	if made, ok := c.first.made[row.ID]; ok && made.key == in.key {
+	if made, ok := c.first.made[row.ID]; ok && made.goodFor(in) {
 		return made.firstTapes, nil
 	}
+	began := time.Now()
 	if err := c.itemsToPlan(ctx, row.ID, in.rules, nil, nil, &in.plan); err != nil {
 		return firstTapes{}, err
 	}
@@ -369,7 +388,7 @@ func (c *Collections) firstTapes(ctx context.Context, in firstInput) (firstTapes
 	if c.first.made == nil {
 		c.first.made = map[int64]madeFirst{}
 	}
-	c.first.made[row.ID] = madeFirst{in.key, t}
+	c.first.made[row.ID] = madeFirst{in.key, planned{time.Now(), time.Since(began)}, t}
 	return t, nil
 }
 

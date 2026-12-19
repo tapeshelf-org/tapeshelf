@@ -208,6 +208,18 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - The size is that of the first copy, so every volume counts once.
 - "After the next trip" is what stays when everything on the way and everything on the next trip has arrived, also the copies that are still being made.
 
+### What Overview says
+
+Its numbers are those of the other pages. What those do not explain:
+
+- **On tape** has every content once, also a file that was deleted from the NAS since, because a tape has it.
+- **Waiting to be written** has the active collections, with what a job is writing at the moment. What stays off tape stands below it as "stays off tape for now": the items that are kept for later, and everything in a collection that is stopped or kept for later.
+- **Only one copy** counts copies that are written and read back completely, as the number on the volume does. A volume whose tapes are all lost, damaged or destroyed is in none of these numbers: its files wait again. A volume that was replaced is not there either.
+- **Blank tapes.** Needed are those that jobs in the queue were promised, those for everything else that waits, and the missing copies of active collections. Space on an open tape counts before a blank one does. A collection below the threshold of a new volume needs none. To buy is what is missing, and one to spare for new data. If no tape is needed, there is nothing to buy, also without a spare one.
+- **If nobody has counted the blank tapes**, that is not 0. The page says so, gives no advice, and leads to where they can be counted. A blank tape in a drive is certain: if more are there than somebody has counted, the tile says so, and the advice goes by the drives.
+- **Next up** has the jobs that need somebody to insert a tape. The times are the earliest ones: of one drive at full speed that gets each tape at once. With several drives, or while a job waits for somebody, there are no times.
+- The page follows the jobs, the scans and the drives by itself. While a scan runs over a very large collection, the number of tapes to buy can be some seconds old, at most 50 times as old as counting it takes.
+
 ### The page behind the code on a case
 
 - It says which cartridge belongs into the case, what is on it, where the tape is and where it should be. "It is here now" says that the tape is at the place on the button. That is where its trip goes, or else where it belongs. The other places are below.
@@ -659,6 +671,8 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - The first day shows the plan in its order, the numbers of its tapes, the time that is left in place of the copies, and what comes next. Collections that are kept for later come last, each with a button to start it.
 - "Hide this" closes only the card, for good. Labels and blank tapes are still on their own pages.
 - The card asks for what is missing: a collection, a drive or a blank tape. After "Skip" it leads to the page First tape, because a tape that is only inserted starts nothing. If everything is kept for later, it says so. If tape 1 has begun and nothing is being written, it leads to Jobs.
+- When tape 1 is done, it stays in the drive until somebody ejects it, because the next job may go on with it. The page says so.
+- Blank tapes that nobody has counted are not 0 here either: the plan shows "–", and the page asks to count them.
 - Nobody can tick an item. A test message that got through, labels that were printed and the tapes that were counted do that.
 
 ### Storage check

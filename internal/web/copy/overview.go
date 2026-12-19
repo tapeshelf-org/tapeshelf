@@ -63,6 +63,7 @@ const (
 	OverviewWaiting        = "Waiting to be written"
 	OverviewWaitingNone    = "Nothing"
 	OverviewWaitingAllDone = "everything in your collections is on tape"
+	OverviewWaitingNowhere = "there are no collections yet"
 	OverviewOneCopy        = "Only one copy"
 	OverviewOneCopyNone    = "None"
 	OverviewOneCopyAll     = "every volume has a second copy"
@@ -78,6 +79,9 @@ func OverviewCopies(copies, place string) string {
 	return "plus " + copies
 }
 
+// OverviewWaitingLater is for the time when nothing waits, and not everything is on tape.
+func OverviewWaitingLater(size string) string { return size + " stays off tape for now" }
+
 func OverviewWaitingIn(collections string) string { return "in " + collections }
 func OverviewNewVolumes(volumes string) string    { return volumes + " queued" }
 
@@ -92,6 +96,14 @@ func OverviewOnePlace(size string) string { return size + " has every copy in on
 
 // OverviewPlanned says how many of the blank tapes the queue needs. all means that no
 // tape is left over.
+// OverviewBlankInDrive stands beside a number of blank tapes that has too few.
+func OverviewBlankInDrive(n string, one bool) string {
+	if one {
+		return "1 is in a drive"
+	}
+	return n + " are in drives"
+}
+
 func OverviewPlanned(n string, all bool) string {
 	if all {
 		return "all " + n + " planned"
@@ -99,9 +111,18 @@ func OverviewPlanned(n string, all bool) string {
 	return n + " planned"
 }
 
-const OverviewPlannedNone = "none planned"
+const (
+	OverviewPlannedNone   = "none planned"
+	OverviewNotCounted    = "–"
+	OverviewNobodyCounted = "not counted yet"
+)
+
+func OverviewTapesNeeded(n string) string { return n + " needed" }
 
 func OverviewBuyMore(n string) string { return "buy " + n + " more" }
+
+// OverviewForSpare follows OverviewBuyMore if that is for nothing else.
+const OverviewForSpare = "to spare"
 
 // OverviewBuyMoreFor has the name of the only volume that lacks a copy.
 func OverviewBuyMoreFor(n, volume string) string {
@@ -147,7 +168,7 @@ func OverviewCopiesShort(have, want string) string { return have + "/" + want }
 func OverviewCopiesOf(have, want string) string { return have + " of " + want }
 
 const (
-	OverviewCopyWhenFull = "the others follow when it is full"
+	OverviewCopyWhenFull = "the others are made from a full tape"
 	OverviewCopyQueued   = "the next one is queued"
 )
 
@@ -166,12 +187,10 @@ const (
 	OverviewNoChanges    = "Nothing changed"
 	OverviewQueuedNext   = "Queued · next"
 	OverviewInTurn       = "waits for its turn"
-	OverviewAnyTime      = "can go to tape now"
 	OverviewNoSnapshot   = "no snapshot is scheduled"
 	OverviewStopped      = "Stopped"
 	OverviewStoppedNote  = "nothing more is written; the tapes stay"
 	OverviewLater        = "Later"
-	OverviewLaterNote    = "no tape is planned until you start it"
 )
 
 // OverviewNow is "Writing now".
@@ -192,7 +211,6 @@ func OverviewOverThreshold(size string) string {
 func OverviewBelowThreshold(size, missing string) string {
 	return "waits for " + size + " · " + missing + " to go"
 }
-func OverviewGoesTo(volume string) string { return "goes to " + volume }
 func OverviewNextSnapshot(day, in string) string {
 	return "next snapshot " + day + ", " + in
 }
@@ -209,7 +227,6 @@ func OverviewCopiesMissing(n string) string { return n + " still missing" }
 const (
 	OverviewOpenJob     = "Open job"
 	OverviewInsertTape  = "Insert the tape"
-	OverviewStartNow    = "Start now anyway"
 	OverviewAddToQueue  = "Add to queue"
 	OverviewSnapshotNow = "Snapshot now"
 )
@@ -241,7 +258,7 @@ func OverviewDriveJob(number string) string { return "job #" + number }
 // Next up.
 const (
 	OverviewNextUp     = "Next up"
-	OverviewNextNone   = "No tape is needed, and nothing has to be bought or checked."
+	OverviewNextNone   = "No tape is needed, and nothing has to be bought."
 	OverviewNotified   = "You'll get a notification."
 	OverviewAdvice     = "Tape is your long-term layer. Files you change every day also need a daily backup on a disk or in the cloud: tape is too slow for that."
 	OverviewAllInJobs  = "Open Jobs"
@@ -281,15 +298,36 @@ func OverviewBuy(tapes string) string { return "Buy " + tapes }
 // OverviewNeeds is why one tape is missing.
 func OverviewNeeds(volume, copy string) string { return volume + " still needs its copy " + copy }
 
-// OverviewBuyWhy is why several are: the tapes that the queue needs, such as "2 copies are
-// missing" or "", and the tapes on the shelf.
-func OverviewBuyWhy(planned, missing, have string) string {
-	if missing != "" {
-		missing = ", " + missing
+// OverviewBuyWhy is why several are. needs has the next two texts and "2 copies are missing",
+// as far as they apply, and have is the number of tapes on the shelf.
+func OverviewBuyWhy(needs, have string) string { return needs + ", and you have " + have }
+
+func OverviewQueueNeeds(n string) string { return "the queue needs " + n }
+
+// OverviewWaitingNeeds is about what waits and has no job yet. more means that it comes after
+// what the queue needs.
+func OverviewWaitingNeeds(n string, more bool) string {
+	if more {
+		n += " more"
 	}
-	return "the queue needs " + planned + missing + ", and you have " + have
+	return "what waits needs " + n
 }
 
+const OverviewWithSpare = "one is to spare"
+
+// What to say while nobody has counted the blank tapes.
+const (
+	OverviewCountThem = "Count your blank tapes"
+	OverviewCountNow  = "Enter the number"
+)
+
+func OverviewCountWhy(tapes string) string {
+	return tapes + " will be needed, and tapeshelf can't say whether you have enough"
+}
+
+func OverviewMissingCopy(volume, copy string) string {
+	return "Copy " + copy + " of " + volume + " is missing"
+}
 func OverviewMakeCopy(copy, volume string) string { return "Make copy " + copy + " of " + volume }
 func OverviewCheck(volume string) string          { return "Check " + volume }
 func OverviewLastRead(tape, day string) string {

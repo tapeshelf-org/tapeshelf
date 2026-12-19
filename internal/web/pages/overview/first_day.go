@@ -3,7 +3,7 @@ package overview
 import (
 	"slices"
 	"strconv"
-	"time"
+	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -44,7 +44,7 @@ func newFirstDay(d *app.FirstDay, connected []drives.Drive, under []job.Job) Fir
 		Title: copy.FirstDayTitle, Text: firstDayText(d.Plan, connected, under), Tasks: newTasks(d),
 		Hide: ui.Action{Label: copy.FirstDayHide, URL: routes.HideChecklist(), Target: "#" + firstDayID},
 	}
-	if vm.Text == copy.FirstDaySkipped {
+	if vm.Text == copy.FirstDaySkipped || vm.Text == copy.FirstDayLoaded {
 		vm.Start = ui.Link{Label: copy.FirstDayStart, Href: routes.SetupFirstTape()}
 	}
 	return vm
@@ -64,6 +64,8 @@ func firstDayText(p app.FirstPlan, connected []drives.Drive, under []job.Job) st
 		return copy.FirstDayStopped
 	case len(under) > 0:
 		return copy.FirstDayWaiting
+	case p.InDrives > 0:
+		return copy.FirstDayLoaded
 	}
 	return copy.FirstDaySkipped
 }
@@ -112,6 +114,10 @@ func newLabels(p app.FirstPlan, printed bool) TaskVM {
 }
 
 func newBuy(p app.FirstPlan) TaskVM {
+	if p.NotCounted {
+		count := countThem(p.Needed())
+		return TaskVM{Title: count.Title, Text: count.Text, Link: count.Link}
+	}
 	if p.ToBuy() == 0 {
 		return TaskVM{Title: copy.OverviewBlank, Text: copy.FirstDayEnough}
 	}
@@ -156,19 +162,26 @@ func newFirstTiles(o app.Overview) TilesVM {
 	left := ui.TileProps{Label: copy.FirstDayLeft, Value: format.About(o.FirstDay.Left), Note: copy.FirstDayDaily(inDays(p.Needed()))}
 	blank := ui.TileProps{Label: copy.OverviewBlank, Value: format.Count(p.Blank)}
 	more := p.Needed() - p.Begun
+	if p.NotCounted {
+		blank.Value = copy.OverviewNotCounted
+	}
 	switch {
 	case more == 0:
 		blank.Note = copy.FirstDayNeedsNone
-	case more <= p.Blank:
+	case !p.NotCounted && p.Missing() == 0:
 		blank.Note = copy.FirstDayEnough
 	case p.Begun > 0:
 		blank.Note = copy.FirstDayNeedsMore(format.Count(more))
 	default:
 		blank.Note = copy.FirstDayNeeds(format.Count(more))
 	}
-	if p.Begun > 0 {
+	switch {
+	case p.NotCounted:
+		blank.Note = join(copy.OverviewNobodyCounted, blank.Note)
+	case p.Begun > 0:
 		blank.Note = join(copy.FirstDayAfterThis(p.Begun == 1), blank.Note)
 	}
+	blank.Note = join(notCounted(p.Blank, p.InDrives), blank.Note)
 	return TilesVM{[]ui.TileProps{onTape(o), write, left, blank}}
 }
 
@@ -181,39 +194,49 @@ func inDays(n int) string {
 }
 
 // newFirstCollections has them in the order of the plan, then those for later.
-func newFirstCollections(p app.FirstPlan, all []collection.Collection, list []job.Job, connected []drives.Drive, now time.Time) CollectionsVM {
+func newFirstCollections(o app.Overview, d rowData) CollectionsVM {
+	p, jobs := o.FirstDay.Plan, ofCollections(d.jobs)
 	vm := CollectionsVM{Note: copy.FirstDayOrder, Link: ui.Link{Label: copy.FirstDayChange, Href: routes.Jobs()}}
+	if !slices.ContainsFunc(jobs, func(j job.Job) bool { return j.State == job.Queued }) {
+		vm.Link.Href = routes.SetupPlan() // the jobs come later, in the order of the plan
+	}
 	if len(p.Order) == 0 {
 		vm.Note, vm.Link = "", ui.Link{Label: copy.OverviewManage, Href: routes.Collections()}
 	}
 	find := func(id string) int {
-		return slices.IndexFunc(all, func(c collection.Collection) bool { return c.ID == id })
+		return slices.IndexFunc(d.all, func(c collection.Collection) bool { return c.ID == id })
 	}
+	numbers := firstNumbers(o, d.all)
 	for i, r := range p.Order {
 		at := find(r.Collection)
 		if at < 0 {
 			continue // it was deleted a moment ago
 		}
-		c := all[at]
-		row := newRow(c, all, list, connected, now)
+		c := d.all[at]
+		row := newRow(c, d)
 		row.Volumes = nil
-		first, _ := p.Tapes(i)
 		next := false // it gets the next blank tape
 		for n := range r.Tapes {
 			if v := slices.IndexFunc(c.Volumes, func(v library.Volume) bool { return v.Number == n+1 && v.State != library.VolumePlanned }); v >= 0 {
-				row.Volumes = append(row.Volumes, newVolume(c.Volumes[v], connected))
+				row.Volumes = append(row.Volumes, newVolume(c.Volumes[v], d.drives))
 				continue
 			}
-			note := copy.PlanTapeRange(format.Count(first+n), format.Count(first+n))
-			if first+n == p.Begun+1 {
+			number := numbers[volumeOf{r.Collection, n + 1}]
+			note := copy.FirstDayNumber(format.Count(number.place))
+			if number.next {
 				note, next = join(note, copy.FirstDayNext), true
 			}
 			row.Volumes = append(row.Volumes, ui.VolumeProps{Title: copy.OverviewVolume(format.Count(n + 1)), State: ui.VolumePlanned, Note: note})
 		}
-		if !slices.ContainsFunc(list, func(j job.Job) bool { return j.Collection == c.ID && j.State != job.Queued && j.State != job.Scheduled }) {
+		begun := slices.ContainsFunc(jobs, func(j job.Job) bool {
+			return j.Collection == c.ID && j.State != job.Queued && j.State != job.Scheduled
+		})
+		if !begun && r.Bytes > 0 {
 			row.StateVM = StateVM{State: copy.FirstDayToWrite(format.Bytes(r.Bytes)), Pill: copy.FirstDayPlace(format.Ordinal(i + 1)), Planned: true}
 			switch {
-			case next && p.Begun == 0 && len(list) == 0:
+			case r.Missing > 0:
+				row.Note = copy.PlanWaitsFor(format.Bytes(r.Missing))
+			case next && p.Begun == 0 && len(jobs) == 0:
 				row.Note = copy.FirstDayWhenStarted
 			case next:
 				row.Note = copy.FirstDayWhenInserted
@@ -223,15 +246,73 @@ func newFirstCollections(p app.FirstPlan, all []collection.Collection, list []jo
 	}
 	for _, r := range p.Later {
 		if at := find(r.Collection); at >= 0 {
-			vm.Rows = append(vm.Rows, newRow(all[at], all, list, connected, now))
+			vm.Rows = append(vm.Rows, newRow(d.all[at], d))
 		}
 	}
 	return vm
 }
 
+type volumeOf struct {
+	collection string
+	number     int
+}
+
+// firstNumber is the place of a tape in the plan.
+type firstNumber struct {
+	place int
+	next  bool // it is the next blank one
+}
+
+// firstNumbers returns which tape each volume of the plan gets. A job that is in the queue was
+// promised a number, and that is the place of its volume: if the first collection takes two
+// tapes, the second one can be T002 all the same, because jobs of several collections wait at
+// once. The other volumes get what is left, in the order of the plan.
+func firstNumbers(o app.Overview, all []collection.Collection) map[volumeOf]firstNumber {
+	p := o.FirstDay.Plan
+	next := "" // the number of the next blank tape, if a job has it
+	if i := slices.IndexFunc(o.TapeChanges, func(c app.TapeChange) bool { return c.Blank && c.Tape != "" }); i >= 0 {
+		next = o.TapeChanges[i].Tape
+	}
+	numbers, taken := map[volumeOf]firstNumber{}, map[int]bool{}
+	for _, c := range all {
+		for _, v := range c.Volumes {
+			if len(v.Copies) == 0 {
+				continue
+			}
+			tape := v.Copies[0].Tape
+			if n := placeOf(tape); n > 0 && n <= p.Needed() && !taken[n] {
+				numbers[volumeOf{c.ID, v.Number}], taken[n] = firstNumber{n, tape == next}, true
+			}
+		}
+	}
+	place := 1
+	for _, r := range p.Order {
+		for n := range r.Tapes {
+			at := volumeOf{r.Collection, n + 1}
+			if _, ok := numbers[at]; ok {
+				continue
+			}
+			for taken[place] {
+				place++
+			}
+			numbers[at], taken[place] = firstNumber{place, next == "" && place == p.Begun+1}, true
+		}
+	}
+	return numbers
+}
+
+// placeOf returns the number in the name of a tape, such as 7 for T007, or 0.
+func placeOf(tape string) int {
+	n, err := strconv.Atoi(strings.TrimLeftFunc(tape, func(r rune) bool { return r < '0' || r > '9' }))
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
 // insertTape is what the box of the drive says while the plan waits for its first tape.
 func insertTape(d *app.FirstDay, connected []drives.Drive, under []job.Job) string {
-	if d == nil || d.Plan.Needed() == 0 || !canWrite(connected) || slices.ContainsFunc(under, func(j job.Job) bool { return !waitsForTape(j) }) {
+	if d == nil || d.Plan.Needed() == 0 || !canWrite(connected) || d.Plan.InDrives > 0 || slices.ContainsFunc(under, func(j job.Job) bool { return !waitsForTape(j) }) {
 		return ""
 	}
 	return copy.FirstDayInsert
@@ -251,8 +332,23 @@ func newFirstNext(o app.Overview, under []job.Job) NextVM {
 		if len(o.TapeChanges) > 0 && o.TapeChanges[0].In > 0 {
 			when = format.About(o.TapeChanges[0].In)
 		}
-		tape := under[writing].Tapes[0]
-		add("done", copy.FirstDayTapeDone(when, format.Count(p.Begun)), copy.FirstDayPutAway(tape))
+		say := copy.FirstDayStays
+		if o.Ejects {
+			say = copy.FirstDayPutAway
+		}
+		text := say(under[writing].Tapes[0])
+		if o.Notifies {
+			text += " " + copy.OverviewNotified
+		}
+		add("done", copy.FirstDayTapeDone(when, format.Count(max(p.Begun, 1))), text)
+	}
+	if len(under)+len(o.TapeChanges) == 0 && len(p.Order) > 0 && p.Bytes() > 0 {
+		// The card has the same link, but somebody may have closed it.
+		title := copy.FirstDayStartFirst
+		if p.InDrives > 0 {
+			title = copy.FirstDayStartLoaded
+		}
+		vm.Entries = append(vm.Entries, EntryVM{ID: nextID + "-start", Title: title, Link: ui.Link{Label: copy.FirstDayStart, Href: routes.SetupFirstTape()}})
 	}
 	if len(o.TapeChanges) > 0 {
 		c := o.TapeChanges[0]
@@ -260,13 +356,22 @@ func newFirstNext(o app.Overview, under []job.Job) NextVM {
 		if writing >= 0 {
 			title = copy.FirstDayInsertAnyTime
 		}
-		text := copy.OverviewBecomes(c.Tape, c.Name)
+		text := c.Name
+		if c.Tape != "" {
+			text = copy.OverviewBecomes(c.Tape, c.Name)
+		}
 		if len(o.TapeChanges) > 1 && o.TapeChanges[1].In > c.In {
 			text += ", " + format.About(o.TapeChanges[1].In-c.In)
 		}
 		add("job-"+strconv.FormatInt(c.Job, 10), title, text)
 	}
 	switch {
+	case p.NotCounted:
+		if more := p.Needed() - p.Begun; more > 0 {
+			e := countThem(more)
+			e.ID = nextID + "-buy"
+			vm.Entries = append(vm.Entries, e)
+		}
 	case p.Missing() > 0:
 		add("buy", copy.FirstDayBuyBefore(format.Count(p.Have()+1)), copy.FirstDayOnShelf(format.Count(p.Blank)))
 	case p.ToBuy() > 0:

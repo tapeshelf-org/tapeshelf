@@ -122,12 +122,47 @@ type Volume struct {
 	Copies []Copy
 }
 
+// MissingCopies returns the copies that somebody has to make and that no job makes yet:
+// those that were lost, and those that a full volume does not have so far. A volume without
+// a single copy has none, because there is nothing to copy. Its files wait again and go on
+// another volume.
+func (v Volume) MissingCopies() []Copy {
+	if !slices.ContainsFunc(v.Copies, func(c Copy) bool { return c.State == CopyWritten }) || v.State == VolumeReplaced {
+		return nil
+	}
+	var missing []Copy
+	for _, c := range v.Copies {
+		if c.State == CopyLost || c.State == CopyPlanned && v.State == VolumeClosed {
+			missing = append(missing, c)
+		}
+	}
+	return missing
+}
+
 // Copy is one copy of a volume.
 type Copy struct {
 	Number int
 	Tape   string // "" for a planned copy
 	Place  string
 	State  CopyState
+	// Incomplete says of a written copy that not everything on it was read back, or that it
+	// does not have everything yet.
+	Incomplete bool
+}
+
+// GoodCopies returns how many copies protect the volume. A copy that is not complete protects
+// nothing, except that the only one is better than none. Without a tape that counts, it is 0.
+func (v Volume) GoodCopies() int {
+	good, written := 0, 0
+	for _, c := range v.Copies {
+		if c.State == CopyWritten {
+			written = 1
+			if !c.Incomplete {
+				good++
+			}
+		}
+	}
+	return max(good, written)
 }
 
 // Changes are what the user can change in a tape. A nil field stays as it is.
@@ -238,6 +273,9 @@ func (l *Library) Volumes(ctx context.Context, collection string) (volumes []Vol
 		if err != nil {
 			return err
 		}
+		if err := t.prepare(); err != nil {
+			return err
+		}
 		volumes = t.volumesOf(c.ID)
 		return nil
 	})
@@ -249,6 +287,9 @@ func (l *Library) Volumes(ctx context.Context, collection string) (volumes []Vol
 func Volumes(ctx context.Context, q *gen.Queries) ([]Volume, error) {
 	t, err := in(ctx, q, config.Settings{}) // volumes do not depend on them
 	if err != nil {
+		return nil, err
+	}
+	if err := t.prepare(); err != nil {
 		return nil, err
 	}
 	return t.volumesOf(0), nil

@@ -695,3 +695,67 @@ func (s *shelf) published() string {
 		}
 	}
 }
+
+func TestMissingCopies(t *testing.T) {
+	t.Parallel()
+	copies := func(states ...library.CopyState) (all []library.Copy) {
+		for i, s := range states {
+			all = append(all, library.Copy{Number: i + 1, State: s})
+		}
+		return all
+	}
+	const written, planned, queued, lost = library.CopyWritten, library.CopyPlanned, library.CopyQueued, library.CopyLost
+	for _, tt := range []struct {
+		name  string
+		state library.VolumeState
+		all   []library.Copy
+		want  []int
+	}{
+		{"all there", library.VolumeClosed, copies(written, written), nil},
+		{"copy 2 of a full volume", library.VolumeClosed, copies(written, planned), []int{2}},
+		{"copy 2 of an open volume comes later", library.VolumeOpen, copies(written, planned), nil},
+		{"a job makes it", library.VolumeClosed, copies(written, queued), nil},
+		{"a lost one, also of an open volume", library.VolumeOpen, copies(lost, written, planned), []int{1}},
+		{"two", library.VolumeClosed, copies(written, lost, planned), []int{2, 3}},
+		{"nothing is left to copy", library.VolumeClosed, copies(lost, lost), nil},
+		{"replaced", library.VolumeReplaced, copies(written, planned), nil},
+		{"not written yet", library.VolumePlanned, copies(queued, planned), nil},
+	} {
+		var got []int
+		for _, c := range (library.Volume{State: tt.state, Copies: tt.all}).MissingCopies() {
+			got = append(got, c.Number)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// A copy counts when everything on it was read back. Until then, the volume has one copy, as
+// long as there is any tape.
+func TestGoodCopies(t *testing.T) {
+	t.Parallel()
+	s := newShelfWithPlaces(t)
+	good := func(when string, want int) {
+		t.Helper()
+		all, err := s.Volumes(t.Context(), "ps5")
+		s.must(err)
+		if got := all[0].GoodCopies(); got != want {
+			t.Errorf("%s: %d good copies, want %d: %+v", when, got, want, all[0])
+		}
+	}
+	job, _ := s.reserve(ps5(0, 1))
+	good("only a job", 0)
+	s.formatted(job, s.begin(job, "c1").Barcode)
+	good("an empty tape", 1)
+	s.do(func(tx *library.Tx) error { return errors.Join(tx.Written("T001", empty), tx.Fill("T001")) })
+	good("one full tape", 1)
+	second := s.write(ps5(1, 2))
+	good("while copy 2 is being written", 1)
+	s.do(func(tx *library.Tx) error { return errors.Join(tx.Written(second, empty), tx.Fill(second)) })
+	good("with both", 2)
+	s.do(func(tx *library.Tx) error { return tx.Damage("T001") })
+	good("with a damaged one", 1)
+	s.do(func(tx *library.Tx) error { return tx.Lose(second) })
+	good("with none", 0)
+}

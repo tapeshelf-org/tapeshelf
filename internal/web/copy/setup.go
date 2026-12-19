@@ -46,6 +46,7 @@ func PlanEnoughFor(tapes string) string { return "Enough for " + tapes + "." }
 
 const (
 	PlanEnough     = "Enough for the whole plan."
+	PlanNotCounted = "–"
 	PlanNoneNeeded = "The plan needs none yet."
 )
 

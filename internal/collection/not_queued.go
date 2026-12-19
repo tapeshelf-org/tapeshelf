@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -126,9 +128,7 @@ func (c *Collections) NotQueued(ctx context.Context, tapes Tapes) ([]NotQueued, 
 				if f.in, f.open, err = s.planInput(row, tapes); err != nil {
 					return err
 				}
-				key := f.in
-				key.CatalogFiles /= filesStep
-				f.key = fmt.Sprint(row, l.scan, key)
+				f.key = dueKey(row, l.scan, f.in)
 			}
 			all = append(all, f)
 		}
@@ -209,6 +209,8 @@ type looking struct {
 	// scan is the number of the last scan, and settled says that it has come to its end.
 	scan    int64
 	settled bool
+	// scanning means that it has not ended, or that the process was stopped meanwhile.
+	scanning bool
 	// begun means that the setup has ended and the library has a tape.
 	begun bool
 }
@@ -245,7 +247,7 @@ func (s *state) looking(tapes Tapes) (*looking, error) {
 	if err != nil || last == nil {
 		return l, err
 	}
-	l.scan, l.settled = last.ID, settled(last)
+	l.scan, l.settled, l.scanning = last.ID, settled(last), last.FinishedAt == nil
 	return l, nil
 }
 
@@ -312,13 +314,15 @@ func (l *looking) why(row catalog.Collection) (*NotQueued, error) {
 
 // duePlan is what a plan says about a collection that has enough by its sums.
 type duePlan struct {
-	reason  WhyNot
-	missing int64
-	newTape bool
+	reason   WhyNot
+	missing  int64
+	newTape  bool // the next job needs a blank one
+	newTapes int  // that all volumes together need that start now; see TapesForWaiting
 }
 
 func toDue(p plan.Plan) duePlan {
 	d := duePlan{reason: NotYet, missing: p.Missing}
+	d.newTapes, _ = p.NewTapes()
 	i := slices.IndexFunc(p.Volumes, func(v plan.Volume) bool { return v.Starts && v.Used() })
 	switch {
 	case i >= 0:
@@ -334,6 +338,18 @@ func toDue(p plan.Plan) duePlan {
 	return d
 }
 
+// dueKey has everything on which the plan of a collection depends, except its items. Whatever
+// changes these changes the numbers of the collection, its version or the last scan.
+func dueKey(row catalog.Collection, scan int64, in plan.Input) string {
+	in.CatalogFiles /= filesStep
+	return fmt.Sprint(dueRules(row, in), row, scan, in)
+}
+
+// dueRules is the part of the key that no scan and no job changes while it runs.
+func dueRules(row catalog.Collection, in plan.Input) string {
+	return fmt.Sprint(row.ID, row.Version, in.Capacity, len(in.Open), ":")
+}
+
 // duePlans has the last plan for each collection, by its number in the catalog.
 type duePlans struct {
 	mu   sync.Mutex
@@ -342,7 +358,23 @@ type duePlans struct {
 
 type madeDue struct {
 	key string
+	planned
 	duePlan
+}
+
+// planned says when a plan was made, and how long that took.
+type planned struct {
+	at   time.Time
+	took time.Duration
+}
+
+// recent reports whether a plan is still good enough during a scan. Until that ends, the
+// numbers change all the time, and nobody knows what has only moved. So a page that asks
+// every second must not plan a million items each time. When the scan has ended, the plan is
+// made again, and the pages ask again. A plan of a few items takes no time, so it is always
+// the current one.
+func (p planned) recent() bool {
+	return p.took > 200*time.Millisecond && time.Since(p.at) < 50*p.took
 }
 
 // plan returns the plan of a collection, which work makes if the key is another one than
@@ -353,6 +385,7 @@ func (d *duePlans) plan(collection int64, key string, work func() (duePlan, erro
 	if made, ok := d.made[collection]; ok && made.key == key {
 		return made.duePlan, nil
 	}
+	began := time.Now()
 	p, err := work()
 	if err != nil {
 		return duePlan{}, err
@@ -360,8 +393,19 @@ func (d *duePlans) plan(collection int64, key string, work func() (duePlan, erro
 	if d.made == nil {
 		d.made = map[int64]madeDue{}
 	}
-	d.made[collection] = madeDue{key, p}
+	d.made[collection] = madeDue{key, planned{time.Now(), time.Since(began)}, p}
 	return p, nil
+}
+
+// recent returns the key of the last plan of a collection if that is recent and was made by the
+// same rules, or else "".
+func (d *duePlans) recent(collection int64, rules string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if made := d.made[collection]; made.recent() && strings.HasPrefix(made.key, rules) {
+		return made.key
+	}
+	return ""
 }
 
 // Started is for the transaction that adds a job for a collection, or that brings one up to

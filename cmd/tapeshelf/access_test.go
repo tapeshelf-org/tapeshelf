@@ -18,9 +18,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
@@ -66,7 +68,10 @@ func newInstance(t *testing.T, environ ...string) *instance {
 	must(err)
 	i.app.UseCatalog(catalog.New(st), backups)
 	i.app.UseSettings(current)
-	i.app.UseStorage(storage.New(storage.Config{Root: t.TempDir(), Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus}), current.Get)
+	folders := storage.New(storage.Config{Root: t.TempDir(), Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus})
+	i.app.UseStorage(folders, current.Get)
+	i.app.UseCollections(collection.New(st, bus, folders))
+	i.app.UseLibrary(library.New(st, bus, current))
 	gate := access.NewGate(current.Get, i.app.CallerWithToken, cfg.Hosts.Value)
 	i.handler = server.Handler(gate, web.Routes(log, i.app, bus, sim), api.New(log, i.app, bus))
 	return i

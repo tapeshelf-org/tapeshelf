@@ -1,10 +1,14 @@
 package app
 
 import (
+	"context"
+	"slices"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
@@ -18,41 +22,86 @@ type Overview struct {
 	Totals
 	// FirstDay is nil, except from the end of the setup until something counts as on tape.
 	FirstDay *FirstDay
+	// Collections is how many there are.
+	Collections int
 	// CopyPlaces are the names of the places with a second or third copy.
 	CopyPlaces []string
 	// TapeChanges are the moments when somebody has to insert a tape for a job that
 	// waits or is in the queue, the next one first. Scheduled jobs are not among them.
 	TapeChanges []TapeChange
-	// MissingCopies are those of full volumes that no job makes yet.
+	// MissingCopies are those of active collections that no job makes yet.
 	MissingCopies []MissingCopy
-	// ChecksDue are the tapes that have to be read back, without those for which there
-	// is a job already.
-	ChecksDue []library.Tape
 	// Undecided are the folders that belong to no collection and are not left out either.
-	Undecided []storage.Node
+	Undecided collection.Unassigned
+
+	// The application cannot do the rest yet. Only the sample data has it.
+
+	// MakesCopies means that there are jobs that make a copy, so the page leads to them.
+	MakesCopies bool
+	// Notifies means that somebody gets a message when a job needs a tape. See
+	// tapeshelf-cdl.2.
+	Notifies bool
+	// Ejects means that the drive ejects a tape when its job is done.
+	Ejects bool
+	// ChecksDue are the tapes that have to be read back, without those for which there
+	// is a job already. See tapeshelf-mwp.1.
+	ChecksDue []library.Tape
 	// NewDrives are those about which the user has not decided, and has not said "Later".
+	// See tapeshelf-hrr.5.
 	NewDrives []NewDrive
 }
 
 // Totals are the numbers that several screens show.
 type Totals struct {
 	Volumes, Copies int   // tapes with the first copy of a volume, and with another one
-	OnTape          int64 // bytes, every volume once
-	Waiting         int64 // bytes, also what a job is writing now
-	WaitingIn       int   // collections
-	NewVolumes      int   // that are in the queue
+	OnTape          int64 // bytes, every content once
+	// Waiting are the bytes that are going on tape, also what a job is writing now, and
+	// WaitingIn how many collections have them. Later are those that are not: what is kept
+	// for later, and everything in a collection that is stopped or for later.
+	Waiting    int64
+	WaitingIn  int
+	Later      int64
+	NewVolumes int // that are in the queue
 	// OneCopy are the volumes with a single tape, and ShouldHaveMore those of them
 	// whose collection keeps more copies.
+	// A copy that was not read back completely is none; see library.Volume.GoodCopies.
 	OneCopy, ShouldHaveMore int
-	// Blank are the tapes on the shelf, Planned how many of them the jobs in the queue
-	// need, and ToBuy how many are missing for these jobs and for copies of full
-	// volumes that no job makes yet.
-	Blank, Planned, ToBuy int
-	// OnlyAtHome are the bytes of the volumes that have no copy in another place.
-	OnlyAtHome      int64
-	OnlyAtHomeTapes int
-	Undecided       int // folders
-	UndecidedBytes  int64
+	// OnlyAtHome are the bytes of the volumes that have every copy in one place, and
+	// OnlyAtHomeVolumes how many these are.
+	OnlyAtHome        int64
+	OnlyAtHomeVolumes int
+	BlankTapes
+}
+
+// BlankTapes says whether there are enough of them.
+type BlankTapes struct {
+	// Blank are those on the shelf. If nobody has counted them, NotCounted is true. Then
+	// Blank and ToBuy are 0, because nobody can say what is missing.
+	Blank      int
+	NotCounted bool
+	// InDrives are the blank tapes that are in a drive. They are there for certain, and can
+	// be more than somebody has counted.
+	InDrives int
+	// Planned is how many the jobs in the queue were promised, ForWaiting how many more it
+	// takes to write everything that waits, and ForCopies how many copies are missing that no
+	// job makes yet.
+	Planned, ForWaiting, ForCopies int
+	// ToBuy is how many are missing for all of these, and Spare how many of them are only to
+	// have one left over for what is new later.
+	ToBuy, Spare int
+}
+
+// Needed returns how many tapes are going to be written.
+func (b BlankTapes) Needed() int { return b.Planned + b.ForWaiting + b.ForCopies }
+
+// advise fills in what to buy.
+func (b *BlankTapes) advise() {
+	if b.NotCounted {
+		return
+	}
+	have := max(b.Blank, b.InDrives)
+	b.ToBuy = TapesToBuy(b.Needed(), have, spareTapes)
+	b.Spare = b.ToBuy - TapesToBuy(b.Needed(), have, 0)
 }
 
 // TapeChange is one time that somebody has to go to the drive.
@@ -62,6 +111,8 @@ type TapeChange struct {
 	// In is an estimate of the time from now on, and 0 if nothing can be said.
 	In time.Duration
 	// Tape is written. It is a blank one that gets this number if Blank is true.
+	// Tape is "" if the job needs a blank one for itself, such as a drive test. Then Name is
+	// the title of the job.
 	Tape  string
 	Blank bool
 	// From is the tape that a copy is made from, or "".
@@ -92,4 +143,246 @@ type NewDrive struct {
 type DriveUse struct {
 	Generation    tape.Generation
 	Reads, Writes bool
+}
+
+// Overview returns the facts of the first page. Each number comes from the domain that has it,
+// so it is the same on every other page.
+//
+// The page asks every second while a job runs. So nothing here reads the files or the items,
+// except to make a plan that is kept until something changes. See
+// collection.Collections.TapesForWaiting.
+func (a *App) Overview(ctx context.Context) (Overview, error) {
+	all, err := a.collections.List(ctx)
+	if err != nil {
+		return Overview{}, err
+	}
+	o := Overview{Collections: len(all), Totals: totalsOf(all)}
+	for _, c := range all {
+		if c.State != collection.Active {
+			continue // no tape is planned for it
+		}
+		for _, v := range c.Volumes {
+			for _, missing := range v.MissingCopies() {
+				o.MissingCopies = append(o.MissingCopies, MissingCopy{Name: library.VolumeName(c.LabelName, v.Number), Copy: missing.Number, From: tapeWith(v)})
+			}
+		}
+	}
+
+	connected := a.drives.List()
+	tapes := collection.TapesFor(connected)
+	var blank library.Blank
+	if o.ForWaiting, blank, err = a.collections.TapesForWaiting(ctx, tapes); err != nil {
+		return Overview{}, err
+	}
+	o.Blank, o.NotCounted, o.InDrives = orZero(blank.Count), blank.Count == nil, tapes.Blank
+	o.Planned, o.ForCopies = blank.Promised, len(o.MissingCopies)
+	o.advise()
+
+	exposure, err := a.library.Exposure(ctx)
+	if err != nil {
+		return Overview{}, err
+	}
+	o.OnlyAtHome, o.OnlyAtHomeVolumes = exposure.Bytes, exposure.Volumes
+	places, err := a.library.Places(ctx)
+	if err != nil {
+		return Overview{}, err
+	}
+	o.CopyPlaces = copyPlaces(all, places)
+	if o.Undecided, err = a.collections.Unassigned(ctx); err != nil {
+		return Overview{}, err
+	}
+	if o.FirstDay, err = a.FirstDay(ctx); err != nil {
+		return Overview{}, err
+	}
+
+	// The jobs that have not ended are few, so one page has them all.
+	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return Overview{}, err
+	}
+	trips, err := a.library.Trips(ctx)
+	if err != nil {
+		return Overview{}, err
+	}
+	q := tapeQueue{volumes: all, drives: connected, trips: trips}
+	_, q.speed = tapes.New.Native()
+	o.TapeChanges = q.changes(page.Items)
+	return o, nil
+}
+
+// totalsOf adds up what the collections know.
+func totalsOf(all []collection.Collection) (t Totals) {
+	for _, c := range all {
+		s := c.Statistics
+		t.OnTape += s.OnTapeBytes
+		t.Later += s.LaterBytes
+		switch {
+		case c.State != collection.Active:
+			t.Later += s.WaitingBytes
+		case s.WaitingBytes > 0:
+			t.Waiting += s.WaitingBytes
+			t.WaitingIn++
+		}
+		for _, v := range c.Volumes {
+			good := v.GoodCopies()
+			switch {
+			case v.State == library.VolumePlanned:
+				t.NewVolumes++
+				continue
+			case v.State == library.VolumeReplaced || good == 0:
+				continue // its files are in another volume, or wait again
+			}
+			t.Volumes++
+			t.Copies += good - 1
+			if good == 1 {
+				t.OneCopy++
+				if c.Copies > 1 {
+					t.ShouldHaveMore++
+				}
+			}
+		}
+	}
+	return t
+}
+
+// tapeWith returns the tape of the first copy of a volume that counts, or "".
+func tapeWith(v library.Volume) string {
+	for _, c := range v.Copies {
+		if c.State == library.CopyWritten {
+			return c.Tape
+		}
+	}
+	return ""
+}
+
+// copyPlaces returns the names of the places with a second or third copy.
+func copyPlaces(all []collection.Collection, places []library.Place) (names []string) {
+	has := map[string]bool{}
+	for _, c := range all {
+		for _, v := range c.Volumes {
+			for _, one := range v.Copies {
+				if one.Number > 1 && one.State == library.CopyWritten && !one.Incomplete {
+					has[one.Place] = true
+				}
+			}
+		}
+	}
+	for _, p := range places {
+		if has[p.ID] {
+			names = append(names, p.Name)
+		}
+	}
+	return names
+}
+
+// tapeQueue finds out when somebody has to insert a tape.
+type tapeQueue struct {
+	volumes []collection.Collection
+	drives  []drives.Drive
+	trips   []library.Trip
+	speed   int64 // of a drive that writes, in bytes per second, or 0
+}
+
+// changes returns the changes for the unfinished jobs, which are in the order of List.
+//
+// The times are those of one drive that works at its best and gets each tape at once, so
+// they are the earliest ones. With several drives, nobody knows which one takes a job, and
+// with a job that does not go on by itself, nobody knows when the next one begins. Then
+// there are no times.
+func (q tapeQueue) changes(jobs []job.Job) (all []TapeChange) {
+	var in time.Duration
+	known := q.speed > 0 && len(q.drives) == 1
+	begun := false // a job that has begun comes first
+	for _, j := range jobs {
+		c := TapeChange{Job: j.ID}
+		switch {
+		case j.State == job.Scheduled:
+			continue
+		case waitsForTape(j) || asksToErase(j):
+			c.Due, begun = true, true
+		case j.State == job.Running:
+			left := q.left(j)
+			known = known && left > 0
+			in += left
+			begun = true
+			continue
+		case j.State != job.Queued:
+			known, begun = known && !j.HoldsDrive, true
+			continue
+		}
+		q.describe(&c, j)
+		if !c.Due && (c.Tape == "" || !begun && q.loaded(c.Tape)) {
+			// It needs a tape only for itself, or begins at once with the one that is there.
+			in += q.all(j)
+			begun = true
+			continue
+		}
+		if known {
+			c.In = in
+		}
+		in += q.all(j)
+		begun = true
+		all = append(all, c)
+	}
+	return all
+}
+
+// describe says which tape a job needs, and what for.
+func (q tapeQueue) describe(c *TapeChange, j job.Job) {
+	numbers := j.Tapes
+	if j.Wait != nil {
+		c.Blank = j.Wait.Reason == job.ReasonBlankTape || j.Wait.Otherwise == job.ReasonBlankTape
+		if j.Wait.Tape != "" {
+			numbers = []string{j.Wait.Tape}
+		}
+	}
+	c.Name = j.Title
+	for _, number := range slices.Backward(numbers) { // a copy has the original first
+		for _, of := range q.volumes {
+			for _, v := range of.Volumes {
+				i := slices.IndexFunc(v.Copies, func(one library.Copy) bool { return one.Tape == number })
+				if i < 0 || c.Blank && v.Copies[i].State != library.CopyQueued {
+					continue
+				}
+				c.Tape, c.Copy, c.Name = number, v.Copies[i].Number, library.VolumeName(of.LabelName, v.Number)
+				c.Blank = c.Blank || j.StartedAt == nil && v.Copies[i].State == library.CopyQueued
+				for _, t := range q.trips {
+					if t.State != library.TripArrived && !t.Date.IsZero() && slices.ContainsFunc(t.Tapes, func(one library.TripTape) bool { return one.Tape == number && one.ArrivedAt == nil }) {
+						c.Trip = &t.Date
+					}
+				}
+				return
+			}
+		}
+	}
+}
+
+// loaded reports whether a tape is in a drive.
+func (q tapeQueue) loaded(number string) bool {
+	return slices.ContainsFunc(q.drives, func(d drives.Drive) bool { return d.Loaded != nil && d.Loaded.Tape == number })
+}
+
+// all is how long a job needs the drive that has not begun: to write everything, and to read
+// it back.
+func (q tapeQueue) all(j job.Job) time.Duration {
+	if j.Progress == nil {
+		return 0
+	}
+	return 2 * atSpeed(j.Progress.Total.Bytes, q.speed)
+}
+
+// left is how long a job that runs still needs the drive, or 0 if nobody can say.
+func (q tapeQueue) left(j job.Job) time.Duration {
+	p := j.Progress
+	if p == nil {
+		return 0
+	}
+	left := p.Remaining
+	if left == 0 {
+		left = atSpeed(p.Total.Bytes-p.Done.Bytes, q.speed)
+	}
+	if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepPending }) {
+		left += atSpeed(p.Total.Bytes, q.speed)
+	}
+	return left
 }

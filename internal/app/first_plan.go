@@ -33,8 +33,12 @@ type FirstPlan struct {
 	Generation tape.Generation
 	// FullWrite and FullRead are how long it takes to write a full tape and to read it back.
 	FullWrite, FullRead time.Duration
-	// Blank are the tapes on the shelf, as the user has counted them.
-	Blank int
+	// Blank are the tapes on the shelf, as the user has counted them. NotCounted means that
+	// nobody has, and then Blank is 0.
+	Blank      int
+	NotCounted bool
+	// InDrives are the blank tapes that are in a drive, which are there for certain.
+	InDrives int
 	// Begun is how many tapes of the plan were taken from the shelf already.
 	Begun int
 }
@@ -95,7 +99,7 @@ func (p FirstPlan) Tapes(row int) (first, last int) {
 }
 
 // Have returns how many tapes there are for the plan: on the shelf, and begun.
-func (p FirstPlan) Have() int { return p.Blank + p.Begun }
+func (p FirstPlan) Have() int { return max(p.Blank, p.InDrives) + p.Begun }
 
 // Labelled returns how many of the tapes that are there get a label, which are those of the
 // plan.
@@ -150,7 +154,7 @@ func (a *App) FirstPlan(ctx context.Context) (FirstPlan, error) {
 	full := atSpeed(plan.Capacity(tapes.New), speed)
 	p := FirstPlan{
 		Suggested: first.Suggested, Version: first.Version, Generation: tapes.New,
-		FullWrite: full, FullRead: full, Blank: orZero(first.Blank.Count),
+		FullWrite: full, FullRead: full, Blank: orZero(first.Blank.Count), NotCounted: first.Blank.Count == nil, InDrives: tapes.Blank,
 	}
 	row := func(r collection.FirstRow) FirstPlanRow {
 		pass := atSpeed(r.Writes, speed)
@@ -215,7 +219,7 @@ func (a *App) FirstDay(ctx context.Context) (*FirstDay, error) {
 		return nil, err
 	}
 	d := &FirstDay{Plan: p, Left: p.Time(), Hidden: state.ChecklistHidden, Tested: state.Tested}
-	if d.LabelsPrinted, err = a.library.HaveLabels(ctx, min(p.Blank, p.Needed()-p.Begun)); err != nil {
+	if d.LabelsPrinted, err = a.library.HaveLabels(ctx, p.Labelled()-p.Begun); err != nil {
 		return nil, err
 	}
 	// The jobs that have not ended are few, so one page has them all.

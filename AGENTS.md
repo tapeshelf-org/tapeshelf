@@ -4,7 +4,7 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (36 mockups), the stack and API are decided, and the code has started: a runnable server with the page Jobs, the UI primitives at `/dev/ui`, and the sidebar and the setup wizard around pages that are still empty. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (36 mockups), the stack and API are decided, and the code has started: a runnable server that writes tapes on a simulated drive, the UI primitives at `/dev/ui`, and a few pages that are still empty; `README.md`, "What works today", says which. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
@@ -819,6 +819,11 @@ err = folder.Check(ctx)
 - The order of the user is in `first_order`; without a row there, the order is the suggested one and follows the sizes. "Later" is the state of the collection. Triggers keep the two together, so it does not matter who adds a collection or changes its state.
 - `FirstArchive.Version` is not a number in a column: it is made of who is in the plan, who is for later, and the order of the user.
 - The tapes of each collection are kept until something changes on which they depend (`firstKey`), because Overview asks with every update. Whoever makes the plan depend on something new adds it there. `make test-scale` measures both: 0.9 s for the first plan of a million items, and under a millisecond afterwards.
+- The same holds for what is not queued and for the tapes that it takes (`duePlans`, `dueKey`). While a scan runs, a plan that took long is kept for a while (`planned.recent`), because the numbers change with every file then.
+
+### Overview
+
+`App.Overview` asks the domains and has no formula of its own, except `BlankTapes.advise` for what to buy. Every open tab loads it once in a second while a job runs. So nothing in it may read a table that grows with the files, unless the answer is kept until something changes. `make test-scale` fails if it does: with a million items it takes some milliseconds, also while a job writes and while a scan runs.
 
 ### Scans
 

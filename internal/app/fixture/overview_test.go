@@ -24,8 +24,11 @@ func TestOverview(t *testing.T) {
 		if len(o.TapeChanges) != want.changes || len(o.MissingCopies) != want.missing || len(o.ChecksDue) != want.checks || len(o.NewDrives) != want.newDrives || !slices.Equal(o.CopyPlaces, want.copyPlaces) {
 			t.Errorf("%s: %+v", s, o)
 		}
-		if len(o.Undecided) != o.Totals.Undecided {
-			t.Errorf("%s: %d folders are undecided, and Totals has %d", s, len(o.Undecided), o.Totals.Undecided)
+		if len(o.Undecided.Folders) != 4 || o.Undecided.Bytes != 1_268*gb {
+			t.Errorf("%s: the undecided folders are %+v", s, o.Undecided)
+		}
+		if len(o.MissingCopies) != o.ForCopies {
+			t.Errorf("%s: %d copies are missing, and Totals has %d", s, len(o.MissingCopies), o.ForCopies)
 		}
 		// There is one drive that writes, so the changes are one after the other.
 		blank := 0

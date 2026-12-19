@@ -181,6 +181,9 @@ func writingTime(p app.FirstPlan) ui.TileProps {
 
 func newBlank(p app.FirstPlan) BlankVM {
 	vm := BlankVM{Count: strconv.Itoa(p.Blank)}
+	if p.NotCounted {
+		vm.Count = "" // a field with 0 would not be sent, if somebody has none
+	}
 	switch {
 	case p.Generation == 0:
 		vm.Note = copy.PlanNoDrive

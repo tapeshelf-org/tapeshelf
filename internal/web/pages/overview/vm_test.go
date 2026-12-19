@@ -8,12 +8,12 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
@@ -75,14 +75,14 @@ func toStep(name string) func(j *job.Job) {
 // What the fragments look like without anything, and in states that no scenario has.
 func TestFragments(t *testing.T) {
 	golden.Check(t, "new-drives-none", NewDrives(newNewDrives(nil)))
-	golden.Check(t, "collections-none", Collections(newCollections(nil, nil, nil, golden.Now)))
+	golden.Check(t, "collections-none", Collections(newCollections(rowData{now: golden.Now})))
 	golden.Check(t, "undecided-none", Undecided(newUndecided(app.Overview{})))
 	golden.Check(t, "drives-none", Drives(newDrives(nil, nil)))
 	golden.Check(t, "next-none", Next(newNext(app.Overview{}, golden.Now)))
 	golden.Check(t, "tiles-none", Tiles(newTiles(app.Overview{})))
 
 	insert := running(t, func(j *job.Job) { j.State, j.Wait = job.Waiting, &job.Wait{Reason: job.ReasonBlankTape, Generation: 5} })
-	golden.Check(t, "collections-waiting", Collections(newCollections([]collection.Collection{sampleCollection(t, "ps5")}, []job.Job{insert}, nil, golden.Now)))
+	golden.Check(t, "collections-waiting", Collections(newCollections(rowData{all: []collection.Collection{sampleCollection(t, "ps5")}, jobs: []job.Job{insert}, now: golden.Now})))
 	golden.Check(t, "next-due", Next(newNext(app.Overview{TapeChanges: []app.TapeChange{{Job: 57, Due: true, Tape: "T008", Name: "PS5 Vol. 3", Copy: 1}}}, golden.Now)))
 }
 
@@ -99,8 +99,8 @@ func TestStatus(t *testing.T) {
 		{1, 1, busy, "1 tape · 1 collection · reading the storage folder now"},
 		{0, 0, scan.Status{State: scan.Idle}, "0 tapes · 0 collections · the storage folder was not read yet"},
 	} {
-		o := app.Overview{Totals: app.Totals{Volumes: tt.tapes}}
-		if got := newStatus(o, tt.collections, tt.last, golden.Now).Text; got != tt.want {
+		o := app.Overview{Collections: tt.collections, Totals: app.Totals{Volumes: tt.tapes}}
+		if got := newStatus(o, tt.last, golden.Now).Text; got != tt.want {
 			t.Errorf("got  %s\nwant %s", got, tt.want)
 		}
 	}
@@ -145,17 +145,29 @@ func TestTiles(t *testing.T) {
 		want [4]string // value and note
 		warn bool      // of what waits
 	}{
-		{"nothing", app.Overview{}, [4]string{"Nothing yet / the first tape is still to come", "Nothing / everything in your collections is on tape", "– / the first tape is still to come", "0 / none planned"}, false},
+		{"nothing", app.Overview{}, [4]string{"Nothing yet / the first tape is still to come", "Nothing / there are no collections yet", "– / the first tape is still to come", "0 / none planned"}, false},
 		{
-			"all is well", app.Overview{CopyPlaces: []string{"Cellar", "Office"}, Totals: app.Totals{Volumes: 2, Copies: 2, OnTape: 2000 * gb, Blank: 4, Planned: 1}},
+			"all is well", app.Overview{Collections: 1, CopyPlaces: []string{"Cellar", "Office"}, Totals: app.Totals{Volumes: 2, Copies: 2, OnTape: 2000 * gb, BlankTapes: app.BlankTapes{Blank: 4, Planned: 1}}},
 			[4]string{"2.00 TB / 2 volumes, plus 2 copies", "Nothing / everything in your collections is on tape", "None / every volume has a second copy", "4 / 1 planned"}, false,
 		},
 		{
 			"too few tapes", app.Overview{
 				MissingCopies: []app.MissingCopy{{Name: "A Vol. 1", Copy: 2}, {Name: "A Vol. 2", Copy: 2}},
-				Totals:        app.Totals{Volumes: 1, OnTape: 1500 * gb, OneCopy: 1, OnlyAtHome: 1500 * gb, Waiting: gb, WaitingIn: 1, Blank: 2, Planned: 3, ToBuy: 3},
+				Totals:        app.Totals{Volumes: 1, OnTape: 1500 * gb, OneCopy: 1, OnlyAtHome: 1500 * gb, Waiting: gb, WaitingIn: 1, BlankTapes: app.BlankTapes{Blank: 2, Planned: 3, ForCopies: 2, ToBuy: 3}},
 			},
 			[4]string{"1.50 TB / 1 volume", "1.0 GB / in 1 collection", "1 of 1 volume / 1.50 TB has every copy in one place", "2 / all 2 planned · buy 3 more"}, true,
+		},
+		{
+			"only a tape to spare, and something for later", app.Overview{Collections: 2, Totals: app.Totals{Volumes: 1, OnTape: gb, OneCopy: 1, Later: 38 * gb, BlankTapes: app.BlankTapes{Blank: 1, Planned: 1, ToBuy: 1, Spare: 1}}},
+			[4]string{"1.0 GB / 1 volume", "Nothing / 38 GB stays off tape for now", "1 of 1 volume / ", "1 / all 1 planned · buy 1 more to spare"}, false,
+		},
+		{
+			"nobody has counted", app.Overview{Collections: 2, Totals: app.Totals{Volumes: 1, OnTape: gb, OneCopy: 1, Waiting: gb, WaitingIn: 2, BlankTapes: app.BlankTapes{NotCounted: true, Planned: 1, ForWaiting: 2}}},
+			[4]string{"1.0 GB / 1 volume", "1.0 GB / in 2 collections", "1 of 1 volume / ", "– / not counted yet · 3 needed"}, true,
+		},
+		{
+			"a blank tape in the drive that nobody has counted", app.Overview{Collections: 1, Totals: app.Totals{Volumes: 1, OnTape: gb, OneCopy: 1, BlankTapes: app.BlankTapes{InDrives: 1}}},
+			[4]string{"1.0 GB / 1 volume", "Nothing / everything in your collections is on tape", "1 of 1 volume / ", "0 / 1 is in a drive · none planned"}, false,
 		},
 	} {
 		tiles := newTiles(tt.o).Tiles
@@ -189,30 +201,46 @@ func TestStateOfACollection(t *testing.T) {
 		name string
 		c    collection.Collection
 		jobs []job.Job
+		why  collection.NotQueued
 		want string // state / note / what there is to press
 	}{
-		{"writing", waits("ps5", 96*gb, noCopies), of(toStep(job.StepWrite)), "Writing now · 62% / PS5: 2 new items → Vol. 3 · about 6 min left, then read-back / Open job"},
-		{"reading back", waits("ps5", 96*gb, noCopies), of(toStep(job.StepVerify)), "Reading back now · 62% / PS5: 2 new items → Vol. 3 · about 6 min left / Open job"},
-		{"between steps", waits("ps5", 96*gb, noCopies), of(toStep("none")), "Running now / PS5: 2 new items → Vol. 3 / Open job"},
-		{"paused", waits("ps5", 96*gb, noCopies), of(func(j *job.Job) { j.State = job.Paused }), "Paused · 62% / PS5: 2 new items → Vol. 3 / Open job"},
-		{"waiting for a drive", waits("ps5", 96*gb, noCopies), of(func(j *job.Job) { j.State, j.Wait = job.Waiting, &job.Wait{Reason: job.ReasonDrive} }), "Waiting for the drive · 62% / PS5: 2 new items → Vol. 3 / Open job"},
-		{"the job of another collection", waits("photos", 0, nil), of(func(*job.Job) {}), "Nothing to add /  / "},
-		{"nothing waits", waits("ps4", 0, nil), nil, "Nothing to add / Vol. 2 still needs copy 2 / "},
-		{"below the threshold", waits("retro-games", 50*gb, nil), nil, "50 GB to add / waits for 200 GB · 150 GB to go / Start now anyway"},
-		{"at the threshold", waits("retro-games", 200*gb, nil), nil, "200 GB to add / can go to tape now / Add to queue"},
-		{"a volume is open", waits("ps5", gb, nil), nil, "1.0 GB to add / goes to Vol. 3 · Vol. 2 copy queued / Add to queue"},
-		{"queued by hand", waits("retro-games", 50*gb, nil), queued("write", 3, false), "50 GB to add / waits for its turn / Queued · 3rd"},
-		{"queued by the threshold", waits("retro-games", 630*gb, nil), queued("write", 1, true), "630 GB to add / over the 200 GB threshold, so queued / Queued · next"},
-		{"only a copy is queued", waits("retro-games", 50*gb, nil), queued(copyJob, 1, true), "50 GB to add / waits for 200 GB · 150 GB to go / Start now anyway"},
-		{"later", waits("retro-games", 50*gb, func(c *collection.Collection) { c.State = collection.Later }), nil, "Later / no tape is planned until you start it / Add to queue"},
-		{"stopped", waits("retro-games", 50*gb, func(c *collection.Collection) { c.State = collection.Stopped }), nil, "Stopped / nothing more is written; the tapes stay / "},
-		{"a snapshot without a date", waits("projects-docs", 0, nil), nil, "Nothing changed / no snapshot is scheduled / Snapshot now"},
+		{"writing", waits("ps5", 96*gb, noCopies), of(toStep(job.StepWrite)), collection.NotQueued{}, "Writing now · 62% / PS5: 2 new items → Vol. 3 · about 6 min left, then read-back / Open job"},
+		{"reading back", waits("ps5", 96*gb, noCopies), of(toStep(job.StepVerify)), collection.NotQueued{}, "Reading back now · 62% / PS5: 2 new items → Vol. 3 · about 6 min left / Open job"},
+		{"between steps", waits("ps5", 96*gb, noCopies), of(toStep("none")), collection.NotQueued{}, "Running now / PS5: 2 new items → Vol. 3 / Open job"},
+		{"paused", waits("ps5", 96*gb, noCopies), of(func(j *job.Job) { j.State = job.Paused }), collection.NotQueued{}, "Paused · 62% / PS5: 2 new items → Vol. 3 / Open job"},
+		{"waiting for a drive", waits("ps5", 96*gb, noCopies), of(func(j *job.Job) { j.State, j.Wait = job.Waiting, &job.Wait{Reason: job.ReasonDrive} }), collection.NotQueued{}, "Waiting for the drive · 62% / PS5: 2 new items → Vol. 3 / Open job"},
+		{"the job of another collection", waits("photos", 0, nil), of(func(*job.Job) {}), collection.NotQueued{}, "Nothing to add /  / "},
+		{"nothing waits", waits("ps4", 0, nil), nil, collection.NotQueued{}, "Nothing to add / Vol. 2 still needs copy 2 / "},
+		{"below the threshold", waits("retro-games", 50*gb, nil), nil, collection.NotQueued{Reason: collection.NotEnough, Waiting: 50 * gb, Missing: 150 * gb}, "50 GB to add / waits for 200 GB · 150 GB to go / Start now anyway"},
+		{"at the threshold", waits("retro-games", 200*gb, nil), nil, collection.NotQueued{Reason: collection.NotYet, Waiting: 200 * gb}, "200 GB to add / enough is waiting, so its job is about to be added / "},
 		{
-			"a snapshot with one", waits("projects-docs", gb, nil), []job.Job{{Collection: "projects-docs", State: job.Scheduled, ScheduledAt: day(time.December, 20)}},
+			"no blank tape", waits("retro-games", 200*gb, nil), nil, collection.NotQueued{Reason: collection.NotBlank, Waiting: 200 * gb},
+			"200 GB to add / waits until you have a blank tape that isn't planned / Add to queue",
+		},
+		{
+			"the last job failed", waits("retro-games", 200*gb, nil), nil, collection.NotQueued{Reason: collection.NotFailed, Job: 7, Missing: 90 * gb, Waiting: 200 * gb},
+			"200 GB to add / job #7 failed, so it isn't tried again by itself until 90 GB more are waiting / Add to queue",
+		},
+		{"no drive", waits("retro-games", 200*gb, nil), nil, collection.NotQueued{Reason: collection.NotDrivable, Waiting: 200 * gb}, "200 GB to add / no drive here can write a new tape for it / "},
+		{"its job was added a moment ago", waits("retro-games", 200*gb, nil), nil, collection.NotQueued{}, "200 GB to add /  / "},
+		{"a volume is open", waits("ps5", gb, nil), nil, collection.NotQueued{Reason: collection.NotEnough, Waiting: gb, Missing: 49 * gb}, "1.0 GB to add / waits for 50 GB · 49 GB to go · Vol. 2 copy queued / Start now anyway"},
+		{"queued by hand", waits("retro-games", 50*gb, nil), queued("write", 3, false), collection.NotQueued{}, "50 GB to add / waits for its turn / Queued · 3rd"},
+		{"queued by the threshold", waits("retro-games", 630*gb, nil), queued("write", 1, true), collection.NotQueued{}, "630 GB to add / over the 200 GB threshold, so queued / Queued · next"},
+		{"only a copy is queued", waits("retro-games", 50*gb, nil), queued(copyJob, 1, true), collection.NotQueued{Reason: collection.NotEnough, Waiting: 50 * gb, Missing: 150 * gb}, "50 GB to add / waits for 200 GB · 150 GB to go / Start now anyway"},
+		{"later", waits("retro-games", 50*gb, func(c *collection.Collection) { c.State = collection.Later }), nil, collection.NotQueued{Reason: collection.NotLater, Waiting: 50 * gb}, "Later / no tape is planned until you start it / Add to queue"},
+		{"stopped", waits("retro-games", 50*gb, func(c *collection.Collection) { c.State = collection.Stopped }), nil, collection.NotQueued{Reason: collection.NotStopped, Waiting: 50 * gb}, "Stopped / nothing more is written; the tapes stay / "},
+		{"a snapshot without a date", waits("projects-docs", 0, nil), nil, collection.NotQueued{}, "Nothing changed / no snapshot is scheduled / Snapshot now"},
+		{
+			"a snapshot with one", waits("projects-docs", gb, nil), []job.Job{{Collection: "projects-docs", State: job.Scheduled, ScheduledAt: day(time.December, 20)}}, collection.NotQueued{},
 			"1.0 GB changed / next snapshot Dec 20, in 2 days / Snapshot now",
 		},
 	} {
-		vm := newState(tt.c, []collection.Collection{tt.c}, tt.jobs, golden.Now)
+		d := rowData{all: []collection.Collection{tt.c}, jobs: tt.jobs, now: golden.Now}
+		if tt.why.Reason != "" {
+			tt.why.Collection = tt.c.ID
+			d.waits = []collection.NotQueued{tt.why}
+		}
+		vm := newState(tt.c, d)
 		if got := vm.State + " / " + vm.Note + " / " + vm.Pill + vm.Link.Label + vm.Action.Label; got != tt.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", tt.name, got, tt.want)
 		}
@@ -233,7 +261,8 @@ func TestLaterItemsInARow(t *testing.T) {
 	} {
 		c := sampleCollection(t, tt.collection)
 		c.Statistics.LaterItems = tt.later
-		row := newRow(c, nil, nil, nil, golden.Now)
+		d := rowData{now: golden.Now, waits: []collection.NotQueued{{Collection: "photos", Reason: collection.NotEnough, Waiting: 74 * gb, Missing: 126 * gb}}}
+		row := newRow(c, d)
 		if got := strings.TrimSuffix(row.Note+"|"+row.Later.Label+" "+row.Later.Href, " "); got != tt.want {
 			t.Errorf("%s with %d: %q, want %q", tt.collection, tt.later, got, tt.want)
 		}
@@ -255,7 +284,7 @@ func TestVolumes(t *testing.T) {
 	}{
 		{"all copies", library.VolumeClosed, []library.Copy{written, second}, nil, "T001 / 2/2 / ok / 2 of 2 copies"},
 		{"the only one", library.VolumeClosed, []library.Copy{written}, nil, "T001 / 1/1 /  / 1 of 1 copy"},
-		{"open", library.VolumeOpen, []library.Copy{written, missing}, nil, "T001 / 1/2 /  / 1 of 2 copies, the others follow when it is full"},
+		{"open", library.VolumeOpen, []library.Copy{written, missing}, nil, "T001 / 1/2 /  / 1 of 2 copies, the others are made from a full tape"},
 		{"a copy is missing", library.VolumeClosed, []library.Copy{written, missing}, nil, "T001 / 1/2 / bad / 1 of 2 copies"},
 		{"a copy is queued", library.VolumeClosed, []library.Copy{written, queued}, nil, "T001 / 1/2 / bad / 1 of 2 copies, the next one is queued"},
 		{"one is lost", library.VolumeOpen, []library.Copy{lost, second}, nil, "T101 / 1/2 / bad / 1 of 2 copies"},
@@ -275,23 +304,36 @@ func TestVolumes(t *testing.T) {
 	c := collection.Collection{Kind: collection.Archive, Volumes: []library.Volume{
 		{Number: 1, State: library.VolumeReplaced, Copies: []library.Copy{written}}, {Number: 2, State: library.VolumeOpen, Copies: []library.Copy{second}},
 	}}
-	if row := newRow(c, nil, nil, nil, golden.Now); len(row.Volumes) != 1 || !strings.HasPrefix(row.Facts, "1 volume ·") {
+	if row := newRow(c, rowData{now: golden.Now}); len(row.Volumes) != 1 || !strings.HasPrefix(row.Facts, "1 volume ·") {
 		t.Errorf("with a replaced volume: %+v", row)
 	}
 }
 
 func TestUndecided(t *testing.T) {
-	for names, want := range map[string]string{
-		"":          " / ",
-		"a":         "1 folder isn't in any collection / a · 1.0 GB",
-		"a b c d e": "5 folders aren't in any collection / a, b, c, d, 1 more · 1.0 GB",
+	for _, tt := range []struct {
+		names string
+		more  int
+		loose int64
+		want  string
+	}{
+		{"", 0, 3, " / "}, // nobody can decide about files outside of every folder
+		{"a", 0, 0, "1 folder isn't in any collection / a · 1.0 GB"},
+		{"a b c d e", 0, 0, "5 folders aren't in any collection / a, b, c, d, 1 more · 5.0 GB"},
+		{"a b c d e", 7, 3, "12 folders aren't in any collection / a, b, c, d, 8 more, 3 files directly in /storage · 5.0 GB"},
+		{"a b?", 0, 0, "2 folders aren't in any collection / a, b · 1.0 GB · not all of them were scanned"},
 	} {
-		o := app.Overview{Totals: app.Totals{UndecidedBytes: gb}}
-		for name := range strings.FieldsSeq(names) {
-			o.Undecided = append(o.Undecided, storage.Node{Name: name})
+		u := collection.Unassigned{More: tt.more, Loose: catalog.Amount{Files: tt.loose}}
+		for name := range strings.FieldsSeq(tt.names) {
+			name, unknown := strings.CutSuffix(name, "?")
+			f := collection.UnassignedFolder{Path: "/storage/x/" + name}
+			if !unknown {
+				f.Amount = &catalog.Amount{Bytes: gb}
+				u.Add(*f.Amount)
+			}
+			u.Folders = append(u.Folders, f)
 		}
-		if vm := newUndecided(o); vm.Title+" / "+vm.Facts != want {
-			t.Errorf("%q: %+v, want %s", names, vm, want)
+		if vm := newUndecided(app.Overview{Undecided: u}); vm.Title+" / "+vm.Facts != tt.want {
+			t.Errorf("%q: %+v, want %s", tt.names, vm, tt.want)
 		}
 	}
 }
@@ -317,20 +359,35 @@ func TestNext(t *testing.T) {
 		o    app.Overview
 		want string
 	}{
-		{"times count from the change before", app.Overview{TapeChanges: []app.TapeChange{blank("T001", time.Hour), blank("T002", 3*time.Hour)}},
+		{"times count from the change before", app.Overview{Notifies: true, TapeChanges: []app.TapeChange{blank("T001", time.Hour), blank("T002", 3*time.Hour)}},
 			"In about 1 h: insert a blank tape / it becomes T001, A Vol. 1. You'll get a notification.\nThen, about 2 h later: another blank tape / it becomes T002, A Vol. 1\n"},
 		{"without estimates", app.Overview{TapeChanges: []app.TapeChange{blank("T001", 0), blank("T002", 0)}},
-			"Next: insert a blank tape / it becomes T001, A Vol. 1. You'll get a notification.\nThen: another blank tape / it becomes T002, A Vol. 1\n"},
+			"Next: insert a blank tape / it becomes T001, A Vol. 1\nThen: another blank tape / it becomes T002, A Vol. 1\n"},
 		{"the job waits", app.Overview{TapeChanges: []app.TapeChange{{Due: true, Tape: "T008", Name: "A Vol. 3", Copy: 1}}},
 			"Now: insert T008 / A Vol. 3 / Insert the tape\n"},
+		{"a drive test waits", app.Overview{Notifies: true, TapeChanges: []app.TapeChange{{Due: true, Blank: true, Name: "Test of the drive"}}},
+			"Now: insert a blank tape / Test of the drive / Insert the tape\n"},
 		{"more than three", app.Overview{TapeChanges: slices.Repeat([]app.TapeChange{{Tape: "T001", Name: "A"}}, 4)},
-			"Next: insert T001 / A. You'll get a notification.\nThen: T001 / A\nThen: T001 / A\n1 more tape after that."},
-		{"one tape for one copy", app.Overview{MissingCopies: []app.MissingCopy{missing}, Totals: app.Totals{ToBuy: 1}},
+			"Next: insert T001 / A\nThen: T001 / A\nThen: T001 / A\n1 more tape after that."},
+		{"one tape for one copy", app.Overview{MissingCopies: []app.MissingCopy{missing}, Totals: app.Totals{BlankTapes: app.BlankTapes{ForCopies: 1, ToBuy: 1}}},
 			"Buy 1 blank tape / A Vol. 1 still needs its copy 2\n"},
-		{"several tapes", app.Overview{MissingCopies: []app.MissingCopy{missing, missing}, Totals: app.Totals{Planned: 3, Blank: 1, ToBuy: 4}},
+		{"the same and one to spare", app.Overview{MissingCopies: []app.MissingCopy{missing}, Totals: app.Totals{BlankTapes: app.BlankTapes{ForCopies: 1, ToBuy: 2, Spare: 1}}},
+			"Buy 2 blank tapes / A Vol. 1 still needs its copy 2 · one is to spare\n"},
+		{"only one to spare", app.Overview{Totals: app.Totals{BlankTapes: app.BlankTapes{Planned: 1, Blank: 1, ToBuy: 1, Spare: 1}}},
+			"Buy 1 blank tape / to have a spare one for new data\n"},
+		{"for what waits", app.Overview{Totals: app.Totals{BlankTapes: app.BlankTapes{ForWaiting: 2, ToBuy: 3, Spare: 1}}},
+			"Buy 3 blank tapes / what waits needs 2, and you have 0 · one is to spare\n"},
+		{"for the queue and what waits", app.Overview{Totals: app.Totals{BlankTapes: app.BlankTapes{Planned: 1, ForWaiting: 2, Blank: 1, ToBuy: 2}}},
+			"Buy 2 blank tapes / the queue needs 1, what waits needs 2 more, and you have 1\n"},
+		{"nobody has counted", app.Overview{Totals: app.Totals{BlankTapes: app.BlankTapes{NotCounted: true, Planned: 1}}},
+			"Count your blank tapes / 1 tape will be needed, and tapeshelf can't say whether you have enough / Enter the number\n"},
+		{"nobody has counted, and none is needed", app.Overview{Totals: app.Totals{BlankTapes: app.BlankTapes{NotCounted: true}}}, ""},
+		{"several tapes", app.Overview{MissingCopies: []app.MissingCopy{missing, missing}, Totals: app.Totals{BlankTapes: app.BlankTapes{Planned: 3, ForCopies: 2, Blank: 1, ToBuy: 4}}},
 			"Buy 4 blank tapes / the queue needs 3, 2 copies are missing, and you have 1\n"},
-		{"a copy that can be made", app.Overview{MissingCopies: []app.MissingCopy{missing}, Totals: app.Totals{Blank: 2}},
+		{"a copy that can be made", app.Overview{MakesCopies: true, MissingCopies: []app.MissingCopy{missing}, Totals: app.Totals{BlankTapes: app.BlankTapes{Blank: 2, ForCopies: 1}}},
 			"Make copy 2 of A Vol. 1 /  / Copy the tape\n"},
+		{"a copy that nobody can make yet", app.Overview{MissingCopies: []app.MissingCopy{missing}, Totals: app.Totals{BlankTapes: app.BlankTapes{Blank: 2, ForCopies: 1}}},
+			"Copy 2 of A Vol. 1 is missing / \n"},
 		{"tapes to check", app.Overview{ChecksDue: []library.Tape{
 			{ID: "T001", Name: "A Vol. 1", Copy: 1, FormattedAt: *day(time.January, 2)}, {ID: "T101", Name: "A Vol. 1", Copy: 2, CheckedAt: day(time.March, 4)},
 		}}, "Check A Vol. 1 / T001 was not read back since it was formatted on Jan 2 / Add to queue\nCheck copy 2 of A Vol. 1 / T101 was last read back on Mar 4 / Add to queue\n"},

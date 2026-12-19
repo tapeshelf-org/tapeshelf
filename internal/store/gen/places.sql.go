@@ -217,11 +217,11 @@ func (q *Queries) ListTrips(ctx context.Context) ([]Trip, error) {
 }
 
 const listUnverifiedTapes = `-- name: ListUnverifiedTapes :many
-SELECT DISTINCT tape_id FROM tape_files WHERE verified_at IS NULL AND tape_id > 0
+SELECT id FROM tapes WHERE EXISTS (SELECT 1 FROM tape_files WHERE tape_id = tapes.id AND verified_at IS NULL)
 `
 
-// The tapes with something that was not read back. The condition on tape_id is always
-// true. It makes SQLite search the index.
+// The tapes with something that was not read back. It looks for one entry of each tape, because
+// a tape that is being written can have a million, and Overview asks every second.
 func (q *Queries) ListUnverifiedTapes(ctx context.Context) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, listUnverifiedTapes)
 	if err != nil {
@@ -230,11 +230,11 @@ func (q *Queries) ListUnverifiedTapes(ctx context.Context) ([]int64, error) {
 	defer rows.Close()
 	var items []int64
 	for rows.Next() {
-		var tape_id int64
-		if err := rows.Scan(&tape_id); err != nil {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, tape_id)
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

@@ -206,10 +206,12 @@ func TestBlankTapes(t *testing.T) {
 	server, a := tapesSite(t)
 	p := open(t, server+routes.Tapes())
 	p.run(`document.querySelector("#tapes-blank button:last-of-type").focus()`)
-	for _, want := range []string{"4", "5"} {
+	p.run(`window.answers = 0; document.addEventListener("htmx:finally:request", (e) => { if (e.detail.ctx.request.method !== "GET") window.answers++ })`)
+	for i, want := range []string{"4", "5"} {
 		p.press(kb.Enter)
-		// The event can be faster than the answer, and until then the button does nothing.
-		p.waitUntil("the counter says "+want, shows(".tapes-count", want)+` && !document.querySelector("#tapes-blank .htmx-request")`)
+		// The button does nothing until its request has ended. The event can be faster than
+		// the answer, and then it has changed the number, and the class htmx-request is gone.
+		p.waitUntil("the counter says "+want, shows(".tapes-count", want)+fmt.Sprintf(" && window.answers === %d", i+1))
 	}
 	if !value[bool](p, `document.activeElement === document.querySelector("#tapes-blank button:last-of-type")`) {
 		t.Error("the button lost the focus")

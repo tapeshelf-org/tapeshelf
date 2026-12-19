@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 )
@@ -86,6 +87,7 @@ func TestPlanOfAMillionItems(t *testing.T) {
 	must(err)
 	catalogtest.Tape(t, st, 2)
 	must(cat.FinishScan(ctx, scan, catalogtest.Now, nil))
+	setuptest.Done(t, st, bus) // nothing begins before that
 	waiting := func() (reason collection.WhyNot, took time.Duration) {
 		started := time.Now()
 		all, err := collections.NotQueued(ctx, collection.Tapes{New: 5})
@@ -101,4 +103,6 @@ func TestPlanOfAMillionItems(t *testing.T) {
 	if reason != collection.NotYet || still != reason || took > 5*time.Second || quick > 50*time.Millisecond {
 		t.Errorf("the collection is %s, then %s", reason, still)
 	}
+
+	checkOverview(t, st, bus, collections)
 }

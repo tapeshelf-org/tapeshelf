@@ -3,8 +3,10 @@ package collection
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
@@ -119,6 +121,66 @@ func (a *Amounts) add(b Amounts) {
 	a.Moved.Add(b.Moved)
 	a.Deleted.Add(b.Deleted)
 	a.Unsaved.Add(b.Unsaved)
+}
+
+// unassignedMade has the last answer of Unassigned.
+type unassignedMade struct {
+	mu  sync.Mutex
+	key string
+	Unassigned
+}
+
+// Unassigned returns the folders that belong to nobody, as Changes does.
+//
+// Overview asks for them again and again, and there can be a folder for each item. So the
+// answer is kept until a scan begins or ends, or somebody changes the folders of the
+// collections, what is left out or what is mounted.
+func (c *Collections) Unassigned(ctx context.Context) (Unassigned, error) {
+	places, err := c.folders.Places(ctx)
+	if err != nil {
+		return Unassigned{}, err
+	}
+	c.free.mu.Lock()
+	defer c.free.mu.Unlock()
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		tx := catalog.In(ctx, q)
+		layout, err := layoutIn(tx)
+		if err != nil {
+			return err
+		}
+		last, err := tx.LastScan()
+		if err != nil {
+			return err
+		}
+		var key strings.Builder
+		if last != nil {
+			fmt.Fprint(&key, last.ID, last.FinishedAt == nil)
+		}
+		for _, f := range layout.sources {
+			fmt.Fprintf(&key, "\n%d %t %d %s", f.Collection, f.IncludeSubfolders, f.Scan, f.Path)
+		}
+		fmt.Fprintf(&key, "\n%q", layout.excluded)
+		for _, p := range places {
+			fmt.Fprintf(&key, "\n%q", p.Path)
+		}
+		if c.free.key == key.String() {
+			return nil
+		}
+		s, err := c.load(ctx, q)
+		if err != nil {
+			return err
+		}
+		stats, err := tx.FolderStats()
+		if err != nil {
+			return err
+		}
+		all, err := s.unassigned(stats, places)
+		if err == nil {
+			c.free.key, c.free.Unassigned = key.String(), all
+		}
+		return err
+	})
+	return c.free.Unassigned, err
 }
 
 // changes fills in the changes of each collection, in the order of s.rows.

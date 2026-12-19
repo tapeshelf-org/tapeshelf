@@ -21,9 +21,9 @@ As of 2026-12-19:
 
 | | |
 | --- | --- |
-| works | the container, the setup, the nightly scan and what it finds, collections, the plan for the first tapes, previews of photos and the page that shows them by month, looking through the files in the catalog, the nightly backup of the catalog, settings, the sign-in through a reverse proxy, tokens and the API for all this |
-| works with a simulated drive, and was never tried with a real one | finding a drive, its state and its health, the test that writes 2 GB to a blank tape, cleaning, and writing Archive and Photos collections to tapes and reading them back: the first tape from the setup or by hand, and the others by themselves, with as many tapes for one job as it needs, also for a file that is larger than a tape |
-| is not built yet | second copies, yearly checks, restoring files, snapshots, the previews and the page for a browser that a tape with photos is going to have (the page Photos speaks of them already), and reading the catalog back from tapes. Notifications: only the test message is sent. The pages Overview, Tapes and Settings › Drives are empty, except in demo mode |
+| works | the container, the setup, the nightly scan and what it finds, collections, the plan for the first tapes, Overview with what is on tape, what waits and what to buy, previews of photos and the page that shows them by month, looking through the files in the catalog, the nightly backup of the catalog, settings, the sign-in through a reverse proxy, tokens and the API for all this |
+| works with a simulated drive, and was never tried with a real one | finding a drive, its state and its health, the test that writes 2 GB to a blank tape, cleaning, and writing Archive and Photos collections to tapes and reading them back: the first tape from the setup or by hand, and the others by themselves, with as many tapes for one job as it needs, also for a file that is larger than a tape. Overview follows a job while it runs |
+| is not built yet | second copies, yearly checks, restoring files, snapshots, the previews and the page for a browser that a tape with photos is going to have (the page Photos speaks of them already), and reading the catalog back from tapes. Notifications: only the test message is sent. The pages Tapes and Settings › Drives are empty, except in demo mode |
 
 ## Runtime requirements
 

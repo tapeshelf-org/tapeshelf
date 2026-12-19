@@ -13,7 +13,7 @@ func TestExposure(t *testing.T) {
 		a := Open(s)
 		e, err := a.Exposure(t.Context())
 		totals := a.Totals()
-		if err != nil || e.Bytes != totals.OnlyAtHome || e.Volumes != totals.OnlyAtHomeTapes || e.Of.Volumes != totals.Volumes || e.Of.Bytes != totals.OnTape {
+		if err != nil || e.Bytes != totals.OnlyAtHome || e.Volumes != totals.OnlyAtHomeVolumes || e.Of.Volumes != totals.Volumes || e.Of.Bytes != totals.OnTape {
 			t.Errorf("%s: %+v, %v does not fit to %+v", s, e, err, totals)
 		}
 		if len(e.Places) != 1 || e.Places[0].Place != home || e.Places[0].Amount != e.Amount {

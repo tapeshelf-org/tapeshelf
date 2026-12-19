@@ -1,6 +1,8 @@
 package setup
 
 import (
+	"cmp"
+
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
@@ -65,7 +67,7 @@ templ blankTapes(vm BlankVM) {
 		if ui.May(ctx, "PUT", routes.BlankTapes()) {
 			<input class="setup-blank" type="number" name="count" value={ vm.Count } min="0" max="9999" required aria-label={ copy.PlanBlank } aria-describedby="setup-plan-blank-note"/>
 		} else {
-			<div class="tile-value">{ vm.Count }</div>
+			<div class="tile-value">{ cmp.Or(vm.Count, copy.PlanNotCounted) }</div>
 		}
 	}
 	<div id="setup-plan-blank-note" class={ "hint", templ.KV("text-warn", vm.Warn) }>{ vm.Note }</div>

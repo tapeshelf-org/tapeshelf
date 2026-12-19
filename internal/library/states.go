@@ -391,7 +391,7 @@ func (t *Tx) ensureVolume(c collection, number int64) (gen.Volume, error) {
 	return v, nil
 }
 
-// volumesOf returns the volumes of a collection, or of all for 0.
+// volumesOf returns the volumes of a collection, or of all for 0. Call prepare first.
 func (t *Tx) volumesOf(collection int64) []Volume {
 	var all []Volume
 	for _, v := range t.volumes {
@@ -431,7 +431,7 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 		row := t.current(v.ID, n)
 		switch {
 		case row != nil:
-			one.State = CopyWritten
+			one.State, one.Incomplete = CopyWritten, !t.complete(row)
 			if first == nil {
 				first = row
 			}

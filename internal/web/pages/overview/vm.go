@@ -2,6 +2,7 @@ package overview
 
 import (
 	"cmp"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -121,9 +122,10 @@ func toneClass(t ui.Tone) string {
 
 func countVolumes(n int) string { return format.CountOf(n, "volume", "volumes") }
 func countCopies(n int) string  { return format.CountOf(n, "copy", "copies") }
+func countTapes(n int) string   { return format.CountOf(n, "tape", "tapes") }
 func countBlank(n int) string   { return format.CountOf(n, "blank tape", "blank tapes") }
 
-func newStatus(o app.Overview, collections int, last scan.Status, now time.Time) StatusVM {
+func newStatus(o app.Overview, last scan.Status, now time.Time) StatusVM {
 	synced := copy.OverviewNeverSynced
 	switch {
 	case last.State != scan.Idle:
@@ -132,7 +134,7 @@ func newStatus(o app.Overview, collections int, last scan.Status, now time.Time)
 		// Not "3 min ago", because the page may be open for hours.
 		synced = copy.OverviewSynced(format.DateTime(*last.FinishedAt, now))
 	}
-	return StatusVM{Text: join(format.CountOf(o.Volumes+o.Copies, "tape", "tapes"), format.CountOf(collections, "collection", "collections"), synced)}
+	return StatusVM{Text: join(format.CountOf(o.Volumes+o.Copies, "tape", "tapes"), format.CountOf(o.Collections, "collection", "collections"), synced)}
 }
 
 // The banner for a new drive.
@@ -202,6 +204,12 @@ func waiting(o app.Overview) ui.TileProps {
 	t := ui.TileProps{Label: copy.OverviewWaiting}
 	if o.Waiting == 0 {
 		t.Value, t.Note = copy.OverviewWaitingNone, copy.OverviewWaitingAllDone
+		switch {
+		case o.Later > 0:
+			t.Note = copy.OverviewWaitingLater(format.Bytes(o.Later))
+		case o.Collections == 0:
+			t.Note = copy.OverviewWaitingNowhere
+		}
 		return t
 	}
 	t.Warn, t.Value = true, format.Bytes(o.Waiting)
@@ -237,6 +245,13 @@ func oneCopy(o app.Overview) ui.TileProps {
 
 func blankTapes(o app.Overview) ui.TileProps {
 	t := ui.TileProps{Label: copy.OverviewBlank, Value: format.Count(o.Blank)}
+	if o.NotCounted {
+		t.Value, t.Note = copy.OverviewNotCounted, join(notCounted(o.Blank, o.InDrives), copy.OverviewNobodyCounted)
+		if n := o.Needed(); n > 0 {
+			t.Note = join(t.Note, copy.OverviewTapesNeeded(format.Count(n)))
+		}
+		return t
+	}
 	planned := min(o.Planned, o.Blank)
 	if planned == 0 {
 		t.Note = copy.OverviewPlannedNone
@@ -245,18 +260,29 @@ func blankTapes(o app.Overview) ui.TileProps {
 	}
 	if o.ToBuy > 0 {
 		buy := copy.OverviewBuyMore(format.Count(o.ToBuy))
-		if c, only := onlyForOneCopy(o); only {
+		if c, only := onlyForOneCopy(o); only && o.Spare == 0 {
 			buy = copy.OverviewBuyMoreFor(format.Count(o.ToBuy), c.Name)
+		} else if o.ToBuy == o.Spare {
+			buy += " " + copy.OverviewForSpare
 		}
 		t.Note = join(t.Note, buy)
 	}
+	t.Note = join(notCounted(o.Blank, o.InDrives), t.Note)
 	return t
 }
 
-// onlyForOneCopy returns the copy for which the only missing tape is. Without it, there
-// would be enough tapes.
+// notCounted says where blank tapes are that the number does not have, or nothing.
+func notCounted(blank, inDrives int) string {
+	if inDrives <= blank {
+		return ""
+	}
+	return copy.OverviewBlankInDrive(format.Count(inDrives), inDrives == 1)
+}
+
+// onlyForOneCopy returns the copy for which the only missing tape is, besides one to spare.
+// Without it, there would be enough tapes.
 func onlyForOneCopy(o app.Overview) (app.MissingCopy, bool) {
-	if o.ToBuy != 1 || len(o.MissingCopies) != 1 {
+	if o.ToBuy-o.Spare != 1 || len(o.MissingCopies) != 1 {
 		return app.MissingCopy{}, false
 	}
 	return o.MissingCopies[0], true
@@ -264,16 +290,25 @@ func onlyForOneCopy(o app.Overview) (app.MissingCopy, bool) {
 
 // The collections.
 
-func newCollections(all []collection.Collection, list []job.Job, connected []drives.Drive, now time.Time) CollectionsVM {
+// rowData is what the rows are made from.
+type rowData struct {
+	all    []collection.Collection
+	jobs   []job.Job // that have not ended
+	waits  []collection.NotQueued
+	drives []drives.Drive
+	now    time.Time
+}
+
+func newCollections(d rowData) CollectionsVM {
 	vm := CollectionsVM{Note: copy.OverviewCollectionsNote, Link: ui.Link{Label: copy.OverviewManage, Href: routes.Collections()}}
-	for _, c := range all {
-		vm.Rows = append(vm.Rows, newRow(c, all, list, connected, now))
+	for _, c := range d.all {
+		vm.Rows = append(vm.Rows, newRow(c, d))
 	}
 	return vm
 }
 
-func newRow(c collection.Collection, all []collection.Collection, list []job.Job, connected []drives.Drive, now time.Time) RowVM {
-	row := RowVM{ID: collectionsID + "-" + c.ID, Name: c.Name, VolumesLabel: copy.OverviewVolumesOf(c.Name), StateVM: newState(c, all, list, now)}
+func newRow(c collection.Collection, d rowData) RowVM {
+	row := RowVM{ID: collectionsID + "-" + c.ID, Name: c.Name, VolumesLabel: copy.OverviewVolumesOf(c.Name), StateVM: newState(c, d)}
 	facts := []string{}
 	switch c.Kind {
 	case collection.Photos:
@@ -304,7 +339,7 @@ func newRow(c collection.Collection, all []collection.Collection, list []job.Job
 		default:
 			written++
 		}
-		row.Volumes = append(row.Volumes, newVolume(v, connected))
+		row.Volumes = append(row.Volumes, newVolume(v, d.drives))
 	}
 	if next, ok := nextVolume(c); ok {
 		row.Volumes = append(row.Volumes, next)
@@ -326,11 +361,10 @@ func newRow(c collection.Collection, all []collection.Collection, list []job.Job
 
 func newVolume(v library.Volume, connected []drives.Drive) ui.VolumeProps {
 	p := ui.VolumeProps{Title: copy.OverviewVolume(format.Count(v.Number))}
-	have, lost, queued := 0, false, ""
+	have, lost, queued := v.GoodCopies(), false, ""
 	for _, c := range v.Copies {
 		switch c.State {
 		case library.CopyWritten:
-			have++
 			p.Code = cmp.Or(p.Code, c.Tape)
 			if slices.ContainsFunc(connected, func(d drives.Drive) bool { return d.Loaded != nil && d.Loaded.Tape == c.Tape }) {
 				p.State, p.Code, p.NoteStrong = ui.VolumeCurrent, c.Tape, copy.OverviewInDrive
@@ -403,24 +437,24 @@ const copyJob = "copy"
 
 // newState looks for the first of these: a job that has begun, the decision not to
 // write, a job in the queue, what waits.
-func newState(c collection.Collection, all []collection.Collection, list []job.Job, now time.Time) StateVM {
+func newState(c collection.Collection, d rowData) StateVM {
 	var begun []job.Job // of any collection
 	var mine, queued, scheduled *job.Job
-	for i, j := range list {
+	for i, j := range d.jobs {
 		own := j.Collection == c.ID
 		switch j.State {
 		case job.Queued:
 			if own && queued == nil && j.Kind != copyJob {
-				queued = &list[i]
+				queued = &d.jobs[i]
 			}
 		case job.Scheduled:
 			if own && scheduled == nil {
-				scheduled = &list[i]
+				scheduled = &d.jobs[i]
 			}
 		default:
 			begun = append(begun, j)
 			if own && (mine == nil || mine.State != job.Running && j.State == job.Running) {
-				mine = &list[i]
+				mine = &d.jobs[i]
 			}
 		}
 	}
@@ -436,7 +470,7 @@ func newState(c collection.Collection, all []collection.Collection, list []job.J
 		if queued.Position <= 1 {
 			vm.Pill = copy.OverviewQueuedNext
 		}
-		vm.Note = join(whyQueued(c, all, *queued, begun), copies)
+		vm.Note = join(whyQueued(c, d.all, *queued, begun), copies)
 		return vm
 	case c.Kind == collection.Snapshot:
 		vm := StateVM{State: copy.OverviewChanged(format.Bytes(waits)), Note: copy.OverviewNoSnapshot}
@@ -444,29 +478,39 @@ func newState(c collection.Collection, all []collection.Collection, list []job.J
 			vm.State, vm.Tone = copy.OverviewNoChanges, ui.Ok
 		}
 		if scheduled != nil && scheduled.ScheduledAt != nil {
-			vm.Note = copy.OverviewNextSnapshot(format.Date(*scheduled.ScheduledAt, now), format.RelDate(*scheduled.ScheduledAt, now))
+			vm.Note = copy.OverviewNextSnapshot(format.Date(*scheduled.ScheduledAt, d.now), format.RelDate(*scheduled.ScheduledAt, d.now))
 		}
 		vm.Note = join(vm.Note, copies)
 		vm.Action = ui.Action{Label: copy.OverviewSnapshotNow, Of: c.Name, URL: routes.CollectionSnapshot(c.ID), Target: "#" + collectionsID}
 		return vm
 	case waits == 0:
 		return StateVM{State: copy.OverviewNothingToAdd, Note: copies, Tone: ui.Ok}
-	case c.State == collection.Later:
-		vm := StateVM{State: copy.OverviewLater, Note: copy.OverviewLaterNote, Tone: ui.Muted}
-		vm.Action = ui.Action{Label: copy.OverviewAddToQueue, Of: c.Name, URL: routes.CollectionArchive(c.ID), Name: "force", Value: "true", Target: "#" + collectionsID}
-		return vm
 	}
 
-	vm := StateVM{State: copy.OverviewToAdd(format.Bytes(waits)), Note: copy.OverviewAnyTime}
-	label := copy.OverviewAddToQueue
-	if i := slices.IndexFunc(c.Volumes, func(v library.Volume) bool { return v.State == library.VolumeOpen }); i >= 0 {
-		vm.Note = copy.OverviewGoesTo(copy.OverviewVolume(format.Count(c.Volumes[i].Number)))
-	} else if a := c.Settings.Archive; a != nil && waits < a.StartVolumeAt {
-		vm.Note = copy.OverviewBelowThreshold(format.Bytes(a.StartVolumeAt), format.Bytes(a.StartVolumeAt-waits))
-		label = copy.OverviewStartNow
+	// Why nothing is queued, and whether a button helps, is what Jobs and Collections say.
+	vm := StateVM{State: copy.OverviewToAdd(format.Bytes(waits))}
+	i := slices.IndexFunc(d.waits, func(n collection.NotQueued) bool { return n.Collection == c.ID })
+	if i < 0 { // a job for it has come or gone a moment ago
+		vm.Note = copies
+		return vm
+	}
+	n := d.waits[i]
+	why := jobs.WhyNot(n)
+	switch {
+	case c.State == collection.Later:
+		return StateVM{State: copy.OverviewLater, Note: why.Note, Tone: ui.Muted, Action: jobs.Archive(n, collectionsID)}
+	case n.Reason == collection.NotEnough:
+		vm.Note = copy.OverviewBelowThreshold(format.Bytes(n.Waiting+n.Missing), format.Bytes(n.Missing))
+	default:
+		vm.Note = why.Note
+		if why.Tone == ui.Bad || why.Tone == ui.Warn {
+			vm.Tone = why.Tone
+		}
 	}
 	vm.Note = join(vm.Note, copies)
-	vm.Action = ui.Action{Label: label, Of: c.Name, URL: routes.CollectionArchive(c.ID), Name: "force", Value: "true", Target: "#" + collectionsID}
+	if n.CanForce() {
+		vm.Action = jobs.Archive(n, collectionsID)
+	}
 	return vm
 }
 
@@ -548,13 +592,12 @@ func copiesNote(c collection.Collection) string {
 	for _, v := range c.Volumes {
 		volume := copy.OverviewVolume(format.Count(v.Number))
 		for _, one := range v.Copies {
-			switch {
-			case v.State == library.VolumePlanned || v.State == library.VolumeReplaced:
-			case one.State == library.CopyQueued:
+			if one.State == library.CopyQueued && v.State != library.VolumePlanned {
 				queued = append(queued, copy.OverviewOneCopyQueued(volume))
-			case one.State == library.CopyLost, one.State == library.CopyPlanned && v.State == library.VolumeClosed:
-				missing = append(missing, copy.OverviewOneCopyMissing(volume, format.Count(one.Number)))
 			}
+		}
+		for _, one := range v.MissingCopies() {
+			missing = append(missing, copy.OverviewOneCopyMissing(volume, format.Count(one.Number)))
 		}
 	}
 	note := func(sentences []string, several func(string) string) string {
@@ -569,24 +612,34 @@ func copiesNote(c collection.Collection) string {
 // namedFolders is how many folders are named.
 const namedFolders = 4
 
+// newUndecided has the same amount as What changed, so files directly in the storage folder are
+// in it. Without a folder there is nothing to decide, and they are no reason for the box.
 func newUndecided(o app.Overview) UndecidedVM {
-	if len(o.Undecided) == 0 {
+	u := o.Undecided
+	count := len(u.Folders) + u.More
+	if count == 0 {
 		return UndecidedVM{}
 	}
 	say := copy.OverviewUndecidedMany
-	if len(o.Undecided) == 1 {
+	if count == 1 {
 		say = copy.OverviewUndecidedOne
 	}
 	var names []string
-	for _, f := range o.Undecided[:min(namedFolders, len(o.Undecided))] {
-		names = append(names, f.Name)
+	for _, f := range u.Folders[:min(namedFolders, len(u.Folders))] {
+		names = append(names, path.Base(f.Path))
 	}
-	if more := len(o.Undecided) - namedFolders; more > 0 {
+	if more := count - len(names); more > 0 {
 		names = append(names, copy.OverviewAndMore(format.Count(more)))
 	}
-	vm := UndecidedVM{Title: say(format.CountOf(len(o.Undecided), "folder", "folders")), Facts: strings.Join(names, ", ")}
-	if o.UndecidedBytes > 0 {
-		vm.Facts = join(vm.Facts, format.Bytes(o.UndecidedBytes))
+	if u.Loose.Files > 0 {
+		names = append(names, copy.ChangesLoose(format.CountOf(u.Loose.Files, copy.CollectionFile, copy.CollectionFileMany)))
+	}
+	vm := UndecidedVM{Title: say(format.CountOf(count, "folder", "folders")), Facts: strings.Join(names, ", ")}
+	if u.Bytes > 0 {
+		vm.Facts = join(vm.Facts, format.Bytes(u.Bytes))
+	}
+	if slices.ContainsFunc(u.Folders, func(f collection.UnassignedFolder) bool { return f.Amount == nil }) {
+		vm.Facts = join(vm.Facts, copy.ChangesUndecidedSizes)
 	}
 	return vm
 }
@@ -634,31 +687,29 @@ func newNext(o app.Overview, now time.Time) NextVM {
 	}
 	var before time.Duration
 	for i, c := range o.TapeChanges[:min(shownEntries, len(o.TapeChanges))] {
-		add("job-"+strconv.FormatInt(c.Job, 10), newTapeChange(c, i == 0, before, now))
+		e := newTapeChange(c, i == 0, before, now)
+		if i == 0 && !c.Due && o.Notifies {
+			e.Text += ". " + copy.OverviewNotified
+		}
+		add("job-"+strconv.FormatInt(c.Job, 10), e)
 		before = c.In
 	}
 	if more := len(o.TapeChanges) - shownEntries; more > 0 {
 		vm.More = copy.OverviewMoreTapes(format.CountOf(more, "more tape", "more tapes"))
 	}
 
+	if o.NotCounted && o.Needed() > 0 {
+		add("buy", countThem(o.Needed()))
+	}
 	if o.ToBuy > 0 {
-		text := ""
-		if c, only := onlyForOneCopy(o); only {
-			text = copy.OverviewNeeds(c.Name, format.Count(c.Copy))
-		} else {
-			missing := ""
-			if n := len(o.MissingCopies); n > 0 {
-				missing = format.CountOf(n, "copy is missing", "copies are missing")
-			}
-			text = copy.OverviewBuyWhy(format.Count(o.Planned), missing, format.Count(o.Blank))
-		}
-		add("buy", EntryVM{Title: copy.OverviewBuy(countBlank(o.ToBuy)), Text: text})
+		add("buy", EntryVM{Title: copy.OverviewBuy(countBlank(o.ToBuy)), Text: whyBuy(o)})
 	} else {
 		for _, c := range o.MissingCopies[:min(shownEntries, len(o.MissingCopies))] {
-			add("copy-"+c.From, EntryVM{
-				Title: copy.OverviewMakeCopy(format.Count(c.Copy), c.Name),
-				Link:  ui.Link{Label: copy.OverviewCopyNow, Href: routes.TapeCopy(c.From)},
-			})
+			e := EntryVM{Title: copy.OverviewMissingCopy(c.Name, format.Count(c.Copy))}
+			if o.MakesCopies {
+				e = EntryVM{Title: copy.OverviewMakeCopy(format.Count(c.Copy), c.Name), Link: ui.Link{Label: copy.OverviewCopyNow, Href: routes.TapeCopy(c.From)}}
+			}
+			add("copy-"+c.From+"-"+strconv.Itoa(c.Copy), e)
 		}
 	}
 
@@ -676,6 +727,41 @@ func newNext(o app.Overview, now time.Time) NextVM {
 		}})
 	}
 	return vm
+}
+
+// countThem asks for the number of blank tapes, without which nobody can say what to buy.
+func countThem(needed int) EntryVM {
+	return EntryVM{
+		Title: copy.OverviewCountThem, Text: copy.OverviewCountWhy(countTapes(needed)),
+		Link: ui.Link{Label: copy.OverviewCountNow, Href: routes.SetupPlan()},
+	}
+}
+
+// whyBuy says what the tapes to buy are for.
+func whyBuy(o app.Overview) string {
+	if o.ToBuy == o.Spare {
+		return copy.FirstDayBuySpare
+	}
+	text := ""
+	if c, only := onlyForOneCopy(o); only {
+		text = copy.OverviewNeeds(c.Name, format.Count(c.Copy))
+	} else {
+		var needs []string
+		if o.Planned > 0 {
+			needs = append(needs, copy.OverviewQueueNeeds(format.Count(o.Planned)))
+		}
+		if o.ForWaiting > 0 {
+			needs = append(needs, copy.OverviewWaitingNeeds(format.Count(o.ForWaiting), o.Planned > 0))
+		}
+		if o.ForCopies > 0 {
+			needs = append(needs, format.CountOf(o.ForCopies, "copy is missing", "copies are missing"))
+		}
+		text = copy.OverviewBuyWhy(strings.Join(needs, ", "), format.Count(o.Blank))
+	}
+	if o.Spare > 0 {
+		text = join(text, copy.OverviewWithSpare)
+	}
+	return text
 }
 
 // newTapeChange counts the time from the change before, unless it is the first one.
@@ -699,18 +785,15 @@ func newTapeChange(c app.TapeChange, first bool, before time.Duration, now time.
 	if c.Copy > 1 {
 		what = copy.OverviewCopyOf(format.Count(c.Copy), c.Name)
 	}
-	if c.Blank {
+	if c.Blank && c.Tape != "" {
 		what = copy.OverviewBecomes(c.Tape, what)
 	}
 	if c.Trip != nil {
 		what += ", " + copy.OverviewForTrip(format.Date(*c.Trip, now))
 	}
 	e := EntryVM{Title: copy.OverviewNextTapes(tapes, when, first, c.Due), Text: what}
-	switch {
-	case c.Due:
+	if c.Due {
 		e.Link = ui.Link{Label: copy.OverviewInsertTape, Href: routes.JobInsertTape(c.Job)}
-	case first:
-		e.Text += ". " + copy.OverviewNotified
 	}
 	return e
 }

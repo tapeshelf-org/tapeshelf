@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -15,9 +17,16 @@ import (
 // Overview derives everything from the household.
 func (a *App) Overview(context.Context) (app.Overview, error) {
 	h := a.home
+	var undecided collection.Unassigned // in the order of the mockup
+	for _, n := range h.undecided {
+		amount := catalog.Amount{Files: n.Totals.Files, Bytes: n.Totals.Bytes}
+		undecided.Add(amount)
+		undecided.Folders = append(undecided.Folders, collection.UnassignedFolder{Path: n.Path, Whole: true, Amount: &amount})
+	}
 	return app.Overview{
-		Totals: a.Totals(), CopyPlaces: h.copyPlaces(), TapeChanges: h.tapeChanges(), MissingCopies: h.missingCopies(),
-		ChecksDue: h.checksDue(), Undecided: slices.Clone(h.undecided), NewDrives: h.newDrives(), FirstDay: h.firstDay(),
+		Totals: a.Totals(), Collections: len(h.collections), CopyPlaces: h.copyPlaces(), TapeChanges: h.tapeChanges(), MissingCopies: h.missingCopies(),
+		Undecided: undecided, FirstDay: h.firstDay(),
+		MakesCopies: true, Notifies: true, Ejects: true, ChecksDue: h.checksDue(), NewDrives: h.newDrives(),
 	}, nil
 }
 
@@ -99,10 +108,8 @@ func (h *household) missingCopies() []app.MissingCopy {
 	var all []app.MissingCopy
 	for _, c := range h.collections {
 		for _, v := range h.volumes(c.ID) {
-			for _, one := range v.Copies {
-				if v.State == library.VolumeClosed && one.State == library.CopyPlanned {
-					all = append(all, app.MissingCopy{Name: h.volumeName(c.ID, v.Number), Copy: one.Number, From: v.Copies[0].Tape})
-				}
+			for _, one := range v.MissingCopies() {
+				all = append(all, app.MissingCopy{Name: h.volumeName(c.ID, v.Number), Copy: one.Number, From: v.Copies[0].Tape})
 			}
 		}
 	}

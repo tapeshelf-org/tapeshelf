@@ -105,6 +105,19 @@ func TestTiles(t *testing.T) {
 	}
 }
 
+// TestNobodyHasCounted is for a field with 0, which nobody could send by entering 0.
+func TestNobodyHasCounted(t *testing.T) {
+	for _, tt := range []struct {
+		not  bool
+		want string
+	}{{true, ""}, {false, "0"}} {
+		p := app.FirstPlan{Order: []app.FirstPlanRow{{Collection: "ps5", Tapes: 2}}, Generation: 5, NotCounted: tt.not}
+		if vm := newPlan(p, []collection.Collection{{ID: "ps5", Name: "PS5"}}, config.Settings{}); vm.Blank.Count != tt.want || vm.Blank.Note != "Buy 3 more: 2 to finish, 1 spare" {
+			t.Errorf("not counted %v: %+v", tt.not, vm.Blank)
+		}
+	}
+}
+
 // TestLaterIsNotCounted compares a plan in which a collection is for later with one that
 // does not have it.
 func TestLaterIsNotCounted(t *testing.T) {

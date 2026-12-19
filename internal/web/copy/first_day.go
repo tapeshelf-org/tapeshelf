@@ -16,6 +16,7 @@ const (
 
 	FirstDayWriting      = "Tape 1 is being written; you can close this page. " + firstDayFromNow + firstDayNoHurry
 	FirstDaySkipped      = "Insert a blank tape and start tape 1: the first collection in the plan goes on it. Nothing is written before that. " + firstDayFromNow + firstDayNoHurry
+	FirstDayLoaded       = "A blank tape is in the drive. Start tape 1: the first collection in the plan goes on it. Nothing is written before that. " + firstDayFromNow + firstDayNoHurry
 	FirstDayWaiting      = "Insert a blank tape to start: it becomes tape 1, and the first collection in the plan goes on it. " + firstDayFromNow + firstDayNoHurry
 	FirstDayStopped      = "Tape 1 has begun, but nothing is being written now. Jobs says why, and what you can do. " + firstDayNoHurry
 	FirstDayNoDrive      = "The plan is ready, but there is no tape drive. Connect one or switch it on, then start tape 1. " + firstDayFromNow
@@ -94,6 +95,8 @@ func FirstDayPlace(place string) string  { return "Planned · " + place }
 // The drive, and what comes next.
 const (
 	FirstDayInsert        = "Insert a blank tape to start"
+	FirstDayStartFirst    = "Insert a blank tape and start tape 1"
+	FirstDayStartLoaded   = "A blank tape is in the drive"
 	FirstDayInsertAnyTime = "Insert a blank tape whenever you like"
 )
 
@@ -105,7 +108,16 @@ func FirstDayTapeDone(when, tape string) string {
 	return "In " + when + ": tape " + tape + " is done"
 }
 func FirstDayPutAway(tape string) string {
-	return "it's ejected; stick on label " + tape + " and put it in its case. " + OverviewNotified
+	return "it's ejected; stick on label " + tape + " and put it in its case."
 }
+
+// FirstDayStays is FirstDayPutAway for a drive that keeps the tape.
+func FirstDayStays(tape string) string {
+	return "it stays in the drive until you eject it; then stick on label " + tape + " and put it in its case."
+}
+
+// FirstDayNumber is the place of a tape in the plan. A tape that has its number already is
+// named by that.
+func FirstDayNumber(n string) string       { return "tape " + n }
 func FirstDayBuyBefore(tape string) string { return "Before tape " + tape + ": buy blank tapes" }
 func FirstDayOnShelf(n string) string      { return n + " left on the shelf" }

@@ -380,13 +380,12 @@ func copiesBadge(c collection.Collection, v library.Volume) (string, ui.Tone) {
 	if v.State == library.VolumeReplaced {
 		return "", ""
 	}
-	written := 0
+	written := v.GoodCopies()
 	var missing *library.Copy
 	for i, one := range v.Copies {
 		number := strconv.Itoa(one.Number)
 		switch one.State {
 		case library.CopyWritten:
-			written++
 		case library.CopyLost:
 			return copy.CollectionVolumeCopyLost(number), ui.Bad
 		default: // library.CopyQueued, library.CopyPlanned

@@ -296,27 +296,23 @@ type Totals = app.Totals
 // Totals computes the numbers of the scenario.
 func (a *App) Totals() Totals {
 	h := a.home
-	t := Totals{Blank: h.blank, Planned: len(h.promised), Undecided: len(h.undecided)}
-	missing := 0
+	t := Totals{BlankTapes: app.BlankTapes{Blank: h.blank, Planned: len(h.promised)}}
 	for _, c := range h.collections {
 		t.OnTape += c.Statistics.OnTapeBytes
 		t.Waiting += c.waiting.bytes
+		t.Later += c.later.bytes
 		if c.waiting.bytes > 0 {
 			t.WaitingIn++
 		}
 		for _, v := range h.volumes(c.ID) {
 			written, away := 0, false
 			for _, one := range v.Copies {
-				switch one.State {
-				case library.CopyWritten:
+				if one.State == library.CopyWritten {
 					written++
 					away = away || one.Place != home
-				case library.CopyPlanned:
-					if v.State == library.VolumeClosed {
-						missing++
-					}
 				}
 			}
+			t.ForCopies += len(v.MissingCopies())
 			if written == 0 {
 				t.NewVolumes++
 				continue
@@ -331,13 +327,11 @@ func (a *App) Totals() Totals {
 			}
 			if !away {
 				t.OnlyAtHome += v.Usage.Used()
-				t.OnlyAtHomeTapes += written
+				t.OnlyAtHomeVolumes++
 			}
 		}
 	}
-	t.ToBuy = app.TapesToBuy(t.Planned+missing, t.Blank, 0)
-	for _, f := range h.undecided {
-		t.UndecidedBytes += f.Totals.Bytes
-	}
+	// The mockups count no tape to spare.
+	t.ToBuy = app.TapesToBuy(t.Needed(), t.Blank, 0)
 	return t
 }

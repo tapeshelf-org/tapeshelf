@@ -339,10 +339,11 @@ func TestJobItemsPlans(t *testing.T) {
 	}
 }
 
-// The exposure and the next trip are asked for often, so they must not read all files.
+// Overview asks every second, also while a tape has a million files that were not read back.
+// So the query must look for one of them for each tape and must not list them.
 func TestUnverifiedTapesPlan(t *testing.T) {
 	steps := plan(t, mustOpen(t, t.TempDir(), nil), generated(t, "places")["ListUnverifiedTapes"])
-	if len(steps) != 1 || !strings.Contains(steps[0], "SEARCH tape_files USING INDEX tape_files_unverified") {
+	if len(steps) != 2 || !strings.HasPrefix(steps[0], "SCAN tapes") || !strings.Contains(steps[1], "SEARCH tape_files EXISTS USING INDEX tape_files_unverified") {
 		t.Errorf("the plan is\n%s", strings.Join(steps, "\n"))
 	}
 }
