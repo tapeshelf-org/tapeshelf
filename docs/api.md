@@ -89,6 +89,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `queue.changed` | the IDs of all unfinished jobs, in the order of `GET /jobs` |
 | `drive.updated` | `Drive` (tape in or out, TapeAlert, new drive found) |
 | `tape.updated` | `Tape` |
+| `label_layout.updated` | `LabelLayout` (changed, or a print has used labels of the sheet) |
 | `collection.updated` | `Collection`, as in `GET /collections` |
 | `scan.progress`, `scan.done` | `ScanStatus` |
 | `problem.opened`, `problem.resolved` | `Problem` |

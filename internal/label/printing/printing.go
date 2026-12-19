@@ -28,6 +28,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -72,13 +73,14 @@ type Request struct {
 // Printing prints labels. It is safe for concurrent use.
 type Printing struct {
 	store    *store.Store
+	bus      *events.Bus
 	library  *library.Library
 	settings *settings.Service
 }
 
 // New returns the printing of labels for the tapes in l, which are in st too.
-func New(st *store.Store, l *library.Library, s *settings.Service) *Printing {
-	return &Printing{store: st, library: l, settings: s}
+func New(st *store.Store, bus *events.Bus, l *library.Library, s *settings.Service) *Printing {
+	return &Printing{store: st, bus: bus, library: l, settings: s}
 }
 
 // Layout returns the layout for a kind of label, or a fault.NotFound.
@@ -99,6 +101,7 @@ func (p *Printing) SetLayout(ctx context.Context, l label.Layout) (label.Layout,
 	if err := l.Validate(); err != nil {
 		return label.Layout{}, err
 	}
+	changed := false
 	err := p.store.WriteTx(ctx, func(q *gen.Queries) error {
 		current, err := layout(ctx, q, l.Kind)
 		if err != nil {
@@ -108,8 +111,12 @@ func (p *Printing) SetLayout(ctx context.Context, l label.Layout) (label.Layout,
 			return err
 		}
 		l.Version++
+		changed = true
 		return save(ctx, q, l)
 	})
+	if err == nil && changed {
+		p.bus.Publish(events.LabelLayoutUpdated{Kind: string(l.Kind)})
+	}
 	return l, err
 }
 
@@ -133,6 +140,7 @@ func (p *Printing) Preview(ctx context.Context, r Request) (sheets []label.Sheet
 // PDF returns the document with the labels, and records that they were printed.
 func (p *Printing) PDF(ctx context.Context, r Request) (document []byte, err error) {
 	var tapes *library.Tx
+	var printed []label.Kind
 	err = p.store.WriteTx(ctx, func(q *gen.Queries) error {
 		if tapes, err = p.library.In(ctx, q); err != nil {
 			return err
@@ -166,6 +174,7 @@ func (p *Printing) PDF(ctx context.Context, r Request) (document []byte, err err
 				if err := save(ctx, q, after); err != nil {
 					return err
 				}
+				printed = append(printed, after.Kind)
 			}
 		}
 		return nil
@@ -174,6 +183,9 @@ func (p *Printing) PDF(ctx context.Context, r Request) (document []byte, err err
 		return nil, err
 	}
 	p.library.Publish(tapes)
+	for _, kind := range printed {
+		p.bus.Publish(events.LabelLayoutUpdated{Kind: string(kind)})
+	}
 	return document, nil
 }
 
@@ -214,7 +226,7 @@ type onePrint struct {
 // plan says which label goes where, first for cartridges and then for cases,
 // because the two are on different paper.
 func (p *Printing) plan(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) ([]onePrint, error) {
-	if err := r.check(); err != nil {
+	if err := r.Check(); err != nil {
 		return nil, err
 	}
 	base, err := p.address(ctx)
@@ -244,7 +256,7 @@ func (p *Printing) plan(ctx context.Context, q *gen.Queries, tapes *library.Tx, 
 			if r.Select == Unprinted && tapes.Printed(l.Number, kind) {
 				continue
 			}
-			l.URL = tapeURL(base, l.Number)
+			l.URL = TapeURL(base, l.Number)
 			one.labels = append(one.labels, l)
 		}
 		if len(one.labels) > MaxTapes {
@@ -262,7 +274,9 @@ func (p *Printing) plan(ctx context.Context, q *gen.Queries, tapes *library.Tx, 
 	return prints, nil
 }
 
-func (r Request) check() error {
+// Check returns a fault.Invalid for a request that makes no sense. Whether its tapes
+// exist is another question.
+func (r Request) Check() error {
 	switch r.Select {
 	case Unprinted, All, Chosen, NextBlank:
 	default:
@@ -337,10 +351,7 @@ func choose(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) (
 		return nil, err
 	}
 	for _, t := range chosen {
-		l := label.Label{
-			Number: t.ID, Barcode: t.Barcode, Generation: t.Generation, Volume: t.Volume,
-			CopyNumber: t.Copy, CopyOf: tapes.Original(t), Contents: contents(t, files[t.Row]),
-		}
+		l := LabelOf(t, tapes.Original(t), files[t.Row])
 		for _, c := range collections {
 			if c.Slug == t.Collection {
 				l.Collection, l.Colour = c.LabelName, label.Colour(c.Colour)
@@ -349,6 +360,16 @@ func choose(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) (
 		labels = append(labels, l)
 	}
 	return labels, nil
+}
+
+// LabelOf returns what the label of a tape says, except for its collection and its
+// URL. original is library.Tx.Original, and files how many files are on the tape.
+// The sample data of demo mode has its labels from here too.
+func LabelOf(t library.Tape, original string, files int64) label.Label {
+	return label.Label{
+		Number: t.ID, Barcode: t.Barcode, Generation: t.Generation, Volume: t.Volume,
+		CopyNumber: t.Copy, CopyOf: original, Contents: contents(t, files),
+	}
 }
 
 // contents says what is on a tape to which nothing is added any more. On any other
@@ -387,9 +408,9 @@ func (p *Printing) address(ctx context.Context) (string, error) {
 	return access.Address(ctx), nil
 }
 
-// tapeURL is the address in the QR code of a tape. It is the only place that knows
+// TapeURL is the address in the QR code of a tape. It is the only place that knows
 // it. Labels live as long as tapes, so it must keep working for ever.
-func tapeURL(base, number string) string {
+func TapeURL(base, number string) string {
 	if base == "" {
 		return ""
 	}

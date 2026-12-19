@@ -58,7 +58,7 @@ func newDesk(t *testing.T, environ ...string) *desk {
 	}
 	bus := events.New()
 	l := library.New(st, bus, current)
-	d := &desk{T: t, Printing: printing.New(st, l, current), library: l, settings: current, store: st, events: bus.Subscribe()}
+	d := &desk{T: t, Printing: printing.New(st, bus, l, current), library: l, settings: current, store: st, events: bus.Subscribe()}
 	t.Cleanup(d.events.Close)
 	_, err = catalog.New(st).AddCollection(t.Context(), catalog.Collection{
 		Slug: "games", Name: "Games", LabelName: "Retro Games", Kind: "archive", Colour: "magenta", CreatedAt: catalogtest.Now,
@@ -141,17 +141,21 @@ func (d *desk) print(r printing.Request) (where string, document []byte) {
 	return places(sheets), document
 }
 
-// changed returns the tapes of which an event has said that they changed.
+// changed returns the tapes and the kinds of label of which an event has said that
+// they changed.
 func (d *desk) changed() string {
-	var tapes []string
+	var changes []string
 	for {
 		select {
 		case m := <-d.events.C:
-			if e, ok := m.Event.(events.TapeUpdated); ok {
-				tapes = append(tapes, e.Tape)
+			switch e := m.Event.(type) {
+			case events.TapeUpdated:
+				changes = append(changes, e.Tape)
+			case events.LabelLayoutUpdated:
+				changes = append(changes, e.Kind)
 			}
 		default:
-			return strings.Join(tapes, " ")
+			return strings.Join(changes, " ")
 		}
 	}
 }
@@ -190,7 +194,7 @@ func TestSecondPrintContinuesOnTheSheet(t *testing.T) {
 	d.changed()
 	where, _ := d.print(printing.Request{Select: printing.Unprinted, Kinds: both})
 	d.want("first print", where, "cartridge 1:T001 2:T002 3:T003 4:T004, case 1:T001 2:T002 3:T003 4:T004")
-	d.want("events", d.changed(), "T001 T002 T003 T004")
+	d.want("events", d.changed(), "T001 T002 T003 T004 cartridge case")
 	d.tapes(5, 0, 1)
 	where, _ = d.print(printing.Request{Select: printing.Unprinted, Kinds: both})
 	d.want("second print", where, "cartridge 5:T005 6:T006 7:T007 8:T008 9:T009, case 5:T005 6:T006 7:T007 8:T008 / 1:T009")
@@ -213,8 +217,10 @@ func TestKindsArePrintedByThemselves(t *testing.T) {
 	t.Parallel()
 	d := newDesk(t)
 	d.tapes(2, 0, 1)
+	d.changed()
 	where, _ := d.print(printing.Request{Select: printing.Unprinted, Kinds: []label.Kind{label.Case}})
 	d.want("cases", where, "case 1:T001 2:T002")
+	d.want("events", d.changed(), "case")
 	if one, err := d.library.Tape(t.Context(), "T001"); err != nil || one.LabelPrinted {
 		t.Errorf("with only its case label, T001 is %+v, %v", one, err)
 	}
@@ -439,12 +445,14 @@ func TestLayouts(t *testing.T) {
 			t.Errorf("the layout is %+v, %v, want %+v", l, err, want)
 		}
 	}
+	d.changed()
 	set := label.Layout{
 		Kind: label.Cartridge, Width: 76.2, Height: 15.9, Columns: 2, Rows: 10, Top: 10.5, Left: 11.25, GapX: 3.5, GapY: 0.1,
 		ShiftX: 0.3, ShiftY: -0.5, Barcode: true, NextFree: 19, Version: 1,
 	}
 	got, err := d.SetLayout(t.Context(), set)
 	d.must(err)
+	d.want("events of a change", d.changed(), "cartridge")
 	set.Version = 2
 	if stored, err := d.Layout(t.Context(), label.Cartridge); err != nil || got != set || stored != set {
 		t.Errorf("the layout is %+v and then %+v, %v, want %+v", got, stored, err, set)
@@ -452,6 +460,7 @@ func TestLayouts(t *testing.T) {
 	if same, err := d.SetLayout(t.Context(), set); err != nil || same != set {
 		t.Errorf("without a change, the layout is %+v, %v", same, err)
 	}
+	d.want("events without a change", d.changed(), "")
 	// The next free label was set by hand, and the print goes on there.
 	where, _ := d.print(printing.Request{Select: printing.All, Kinds: both[:1]})
 	d.want("with the new layout", where, "cartridge 19:T001 20:T002 / 1:T003")
@@ -461,6 +470,7 @@ func TestLayouts(t *testing.T) {
 	if _, err := d.SetLayout(t.Context(), set); err == nil || !strings.Contains(err.Error(), "changed in the meantime") {
 		t.Errorf("after a print, the old version gives %v", err)
 	}
+	d.want("events of the print", d.changed(), "T001 T002 T003 cartridge")
 	set.Version, set.NextFree = 3, 21
 	if _, err := d.SetLayout(t.Context(), set); err == nil || !strings.Contains(err.Error(), "next_free must be between 1 and 20") {
 		t.Errorf("label 21 of 20 gives %v", err)

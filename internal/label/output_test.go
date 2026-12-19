@@ -196,7 +196,7 @@ func TestSVGAndPDFDrawTheSameShapes(t *testing.T) {
 				inks = append(inks, map[bool]string{false: black, true: white}[s.White])
 			}
 		}
-		for name, d := range map[string]drawn{"SVG": readSVG(t, SVG(sheet)), "PDF": pages[i]} {
+		for name, d := range map[string]drawn{"SVG": readSVG(t, sheet.SVG()), "PDF": pages[i]} {
 			if len(d.rects) != len(rects) || len(d.texts) != len(texts) || len(texts) == 0 {
 				t.Fatalf("%s: %d rectangles and %d texts, want %d and %d", name, len(d.rects), len(d.texts), len(rects), len(texts))
 			}
@@ -295,7 +295,7 @@ func TestPDFIsDeterministic(t *testing.T) {
 func TestSVGIsSafe(t *testing.T) {
 	label := retro
 	label.Collection = `<b>"a"&'b'` // short enough to stay whole
-	svg := string(SVG(sheets(t, Default(Case), label)[0]))
+	svg := string(sheets(t, Default(Case), label)[0].SVG())
 	if strings.Contains(svg, "<b>") || !strings.Contains(svg, "&lt;b&gt;") {
 		t.Error("the name is not escaped")
 	}
@@ -323,7 +323,7 @@ func TestSVGIsSafe(t *testing.T) {
 }
 
 func TestSVGShowsTheStates(t *testing.T) {
-	svg := string(SVG(sheets(t, with(Case, func(l *Layout) { l.NextFree = 3 }), retro, second)[0]))
+	svg := string(sheets(t, with(Case, func(l *Layout) { l.NextFree = 3 }), retro, second)[0].SVG())
 	for class, want := range map[string]int{"label-used": 2, "label-now": 2, "label-free": 4, "label-unprintable": 1} {
 		if got := strings.Count(svg, `class="`+class+`"`); got != want {
 			t.Errorf("%d elements with the class %s, want %d", got, class, want)
@@ -331,5 +331,29 @@ func TestSVGShowsTheStates(t *testing.T) {
 	}
 	if !strings.Contains(svg, `viewBox="0 0 210 297"`) || !strings.Contains(svg, "printed now: T007, T101") {
 		t.Error("the size of the sheet or its description is wrong")
+	}
+}
+
+// The picture of one label must show what the sheet has there, and nothing of its
+// neighbours.
+func TestLabelSVG(t *testing.T) {
+	layout := with(Case, func(l *Layout) { l.NextFree, l.ShiftX, l.ShiftY = 2, 0.5, -0.5 })
+	sheet := sheets(t, layout, second, retro)[0]
+	svg := string(sheet.LabelSVG(3, 198.2))
+	// The label is at 4.65 and 80.8 mm, and the picture moves with what is printed.
+	for _, want := range []string{`viewBox="5.15 80.3 99.1 67.7"`, `width="50%"`, `aria-label="case label: Retro Games, T007, Vol. 1 · LTO-5, 1,832 items · 2026"`} {
+		if !strings.Contains(svg, want) {
+			t.Errorf("there is no %s in %.300s", want, svg)
+		}
+	}
+	if strings.Contains(svg, "PS5") || strings.Contains(svg, "label-used") {
+		t.Error("the picture has more than the one label")
+	}
+	_, printed, _ := strings.Cut(svg, `<g class="label-print"`)
+	printed = strings.TrimSuffix(printed, "</svg>")
+	for part := range strings.SplitSeq(strings.TrimSuffix(strings.TrimPrefix(printed, ` fill="#000">`), "</g>"), "/>") {
+		if !strings.Contains(string(sheet.SVG()), part) {
+			t.Errorf("the sheet does not have %.200s", part)
+		}
 	}
 }

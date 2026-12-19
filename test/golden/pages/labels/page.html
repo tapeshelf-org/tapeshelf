@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Print labels · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=labels-changed,labels-cartridge,labels-case,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes" aria-current="page">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Tapes</h1>
+          <p>Labels for the cartridge and its case, printed in pairs with the same number, laid out on the A4 sheets you buy.&#32;</p>
+        </div>
+      </header>
+      <nav class="tabs" aria-label="Tapes and labels">
+        <a class="tab" href="/tapes">All tapes</a>
+        <a class="tab" href="/trips">Places &amp; trips</a>
+        <a class="tab" href="/labels" aria-current="page">Print labels</a>
+      </nav>&#32;
+      <div id="labels-changed" hidden></div>
+      <div id="labels-changed-error" class="error action-error" role="alert"></div>
+      <div class="two">
+        <div>
+          <div id="labels-preview" class="labels-preview">
+            <div class="box">
+              <div role="status">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>This print, on A4</h2>
+                    <span class="caption">4 tapes · orange outline: printed now · grey: already used</span>
+                  </div>
+                </div>
+              </div>
+              <div class="labels-sheets">
+                <section class="labels-kind" aria-label="Cartridge labels">
+                  <h3>Cartridge labels</h3>
+                  <p class="hint">70 × 16.9 mm · 51 per A4 (3 × 17)</p>
+                  <p class="hint">labels 5–8 of this sheet · 43 left on it after this print</p>
+                  <div class="labels-paper">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" class="label-sheet" role="img" aria-label="A4 sheet with 51 cartridge labels, printed now: T004, T007, T008, T009">
+                      <rect class="label-paper" width="210" height="297" fill="#f3f1ea"/>
+                      <rect class="label-used" x="0.4" y="5.25" width="69.2" height="16.1" rx="1" fill="#d9d4c8"/>
+                      <text class="label-used-text" x="35" y="14.7" font-family="Inter, sans-serif" font-size="4" text-anchor="middle" fill="#55514a">used</text>
+                      <rect class="label-used" x="70.4" y="5.25" width="69.2" height="16.1" rx="1" fill="#d9d4c8"/>
+                      <text class="label-used-text" x="105" y="14.7" font-family="Inter, sans-serif" font-size="4" text-anchor="middle" fill="#55514a">used</text>
+                      <rect class="label-used" x="140.4" y="5.25" width="69.2" height="16.1" rx="1" fill="#d9d4c8"/>
+                      <text class="label-used-text" x="175" y="14.7" font-family="Inter, sans-serif" font-size="4" text-anchor="middle" fill="#55514a">used</text>
+                      <rect class="label-used" x="0.4" y="22.15" width="69.2" height="16.1" rx="1" fill="#d9d4c8"/>
+                      <text class="label-used-text" x="35" y="31.6" font-family="Inter, sans-serif" font-size="4" text-anchor="middle" fill="#55514a">used</text>
+                      <rect class="label-now" x="70.4" y="22.15" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#f5a54a" stroke-width="0.75"/>
+                      <rect class="label-now" x="140.4" y="22.15" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#f5a54a" stroke-width="0.75"/>
+                      <rect class="label-now" x="0.4" y="39.05" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#f5a54a" stroke-width="0.75"/>
+                      <rect class="label-now" x="70.4" y="39.05" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#f5a54a" stroke-width="0.75"/>
+                      <rect class="label-free" x="140.4" y="39.05" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="55.95" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="55.95" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="55.95" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="72.85" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="72.85" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="72.85" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="89.75" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="89.75" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="89.75" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="106.65" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="106.65" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="106.65" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="123.55" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="123.55" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="123.55" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="140.45" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="140.45" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="140.45" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="157.35" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="157.35" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="157.35" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="174.25" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="174.25" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="174.25" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="191.15" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="191.15" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="191.15" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="208.05" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="208.05" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="208.05" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="224.95" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="224.95" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="224.95" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="241.85" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="241.85" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="241.85" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="258.75" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="258.75" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="258.75" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="0.4" y="275.65" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="70.4" y="275.65" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="140.4" y="275.65" width="69.2" height="16.1" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <path class="label-unprintable" fill="#e06c6c" fill-opacity="0.15" fill-rule="evenodd" d="M0 0h210v297h-210zM4.3 4.3h201.4v288.4h-201.4z"/>
+                    </svg>
+                  </div>
+                </section>
+                <section class="labels-kind" aria-label="Case labels">
+                  <h3>Case labels</h3>
+                  <p class="hint">99.1 × 67.7 mm · 8 per A4 (2 × 4)</p>
+                  <p class="hint">labels 3–6 of this sheet · 2 left on it after this print</p>
+                  <div class="labels-paper">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" class="label-sheet" role="img" aria-label="A4 sheet with 8 case labels, printed now: T004, T007, T008, T009">
+                      <rect class="label-paper" width="210" height="297" fill="#f3f1ea"/>
+                      <rect class="label-used" x="5.05" y="13.5" width="98.3" height="66.9" rx="1" fill="#d9d4c8"/>
+                      <text class="label-used-text" x="54.2" y="48.35" font-family="Inter, sans-serif" font-size="4" text-anchor="middle" fill="#55514a">used</text>
+                      <rect class="label-used" x="106.65" y="13.5" width="98.3" height="66.9" rx="1" fill="#d9d4c8"/>
+                      <text class="label-used-text" x="155.8" y="48.35" font-family="Inter, sans-serif" font-size="4" text-anchor="middle" fill="#55514a">used</text>
+                      <rect class="label-now" x="5.05" y="81.2" width="98.3" height="66.9" rx="1" fill="#fbfaf7" stroke="#f5a54a" stroke-width="0.75"/>
+                      <rect class="label-now" x="106.65" y="81.2" width="98.3" height="66.9" rx="1" fill="#fbfaf7" stroke="#f5a54a" stroke-width="0.75"/>
+                      <rect class="label-now" x="5.05" y="148.9" width="98.3" height="66.9" rx="1" fill="#fbfaf7" stroke="#f5a54a" stroke-width="0.75"/>
+                      <rect class="label-now" x="106.65" y="148.9" width="98.3" height="66.9" rx="1" fill="#fbfaf7" stroke="#f5a54a" stroke-width="0.75"/>
+                      <rect class="label-free" x="5.05" y="216.6" width="98.3" height="66.9" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <rect class="label-free" x="106.65" y="216.6" width="98.3" height="66.9" rx="1" fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"/>
+                      <path class="label-unprintable" fill="#e06c6c" fill-opacity="0.15" fill-rule="evenodd" d="M0 0h210v297h-210zM4.3 4.3h201.4v288.4h-201.4z"/>
+                    </svg>
+                  </div>
+                </section>
+              </div>
+              <p class="hint">Red bands: where the printer cannot print. Nothing important is placed there; tapeshelf moves the number and the QR code inward on labels that touch the edge.</p>
+            </div>
+            <div class="box">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>One pair, actual proportions</h2>
+                  <span class="caption">the number must be the same on both</span>
+                </div>
+              </div>
+              <div class="labels-pair">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="70.3 21.25 70 16.9" width="70.6357%" class="label-single" role="img" aria-label="cartridge label: T004, PS4, Vol. 2 · LTO-5">
+                  <rect class="label-blank" x="70.3" y="21.25" width="70" height="16.9" fill="#fbfaf7"/>
+                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="4.95 80.3 99.1 67.7" width="100%" class="label-single" role="img" aria-label="case label: PS4, T004, Vol. 2 · LTO-5, 174 files · 2025–2026">
+                  <rect class="label-blank" x="4.95" y="80.3" width="99.1" height="67.7" fill="#fbfaf7"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+          <div class="box">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>What to buy</h2>
+                <span class="caption">sizes to aim for</span>
+              </div>
+            </div>
+            <h3>Cartridge labels</h3>
+            <div class="table-scroll">
+              <table class="table" aria-label="What to buy">
+                <tbody>
+                  <tr>
+                    <th scope="row">Ideal</th>
+                    <td>79 × 17 mm</td>
+                    <td class="hint">fills the recess on the cartridge, the same on every LTO generation</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Fine</th>
+                    <td>70–79 × 15.9–17 mm</td>
+                    <td class="hint">for example 70 × 16.9 mm or 76.2 × 15.9 mm</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Never</th>
+                    <td>wider than 79 or taller than 17 mm</td>
+                    <td class="hint">an edge outside the recess can catch in the drive</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Barcode</th>
+                    <td>at least 68 mm wide</td>
+                    <td class="hint">only if you turn the barcode on</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Material</th>
+                    <td>matte paper, laser or inkjet to match your printer</td>
+                    <td class="hint">rounded corners peel less</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <h3>Case labels</h3>
+            <p>No standard: measure the flat front of your case and pick the largest A4 sheet that fits inside it. Around 100 × 60–70 mm suits most cases and leaves room for a large number and the QR code. Anything from 60 × 40 mm on still works.</p>
+          </div>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>So tapes don&#39;t end up in the wrong case</h2>
+              </div>
+            </div>
+            <ul class="list">
+              <li>Where a tape lives is not printed: it changes with every trip. The QR code on the case shows it.</li>
+              <li>Every ejected tape gets a notification: “T007 is out, it goes in the case marked T007”.</li>
+              <li>tapeshelf knows which tape is in the drive from the cartridge chip, not from the label, so a swapped label is caught the moment you insert the tape.</li>
+              <li>Scan the QR code on a case with your phone to see which tape should be inside.</li>
+              <li>A copy says so on both labels: “T101 · copy 2 of T001”. Copies are numbered original + 100 (T106 is copy 2 of T006, T206 would be copy 3); this can be changed in Settings › Catalog.</li>
+            </ul>
+          </div>
+        </div>
+        <aside>
+          <form id="labels-choice" class="box box--strong" method="post" action="/labels/pdf" hx-get="/labels" hx-include="this" hx-trigger="change, htmx:after:settle from:#labels-changed delay:50ms" hx-select="#labels-preview" hx-select-oob="#labels-choice:outerMorph" hx-target="#labels-preview" hx-swap="outerMorph" hx-sync="replace" hx-replace-url="true">
+            <button type="submit" disabled hidden></button>
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Which tapes</h2>
+              </div>
+            </div>
+            <fieldset class="labels-options">
+              <legend class="visually-hidden">Which tapes</legend>
+              <label class="choice">
+                <input type="radio" name="select" value="unprinted" checked>
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Not printed yet · 4</span>&#32;
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="select" value="all">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">All 11 tapes</span>&#32;
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="select" value="tapes">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Pick tapes…</span>&#32;
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="select" value="next_blank">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Next blank numbers</span>&#32;
+                  <span class="choice-note">number only, from T010 on</span>
+                </span>
+              </label>
+            </fieldset>
+            <div class="row">
+              <button class="btn btn--primary" type="submit" name="kinds" value="cartridge case">PDF for 4 pairs</button>
+              <button class="btn" type="submit" name="kinds" value="cartridge">Only cartridge labels</button>
+              <button class="btn" type="submit" name="kinds" value="case">Only case labels</button>
+            </div>
+            <p class="hint">You get a PDF at exact size, one page per sheet. Print it at 100 %.</p>
+            <p class="hint">A label counts as printed as soon as the PDF is made. If you lose it, pick the same tapes and set “Start at label” back.</p>
+          </form>
+          <form id="labels-cartridge" class="box box--raised" hx-put="/labels/layouts/cartridge" hx-trigger="change" hx-target="#labels-cartridge" hx-swap="outerMorph" hx-sync="queue last">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Cartridge labels</h2>
+              </div>
+            </div>
+            <input type="hidden" name="version" value="4">
+            &#32;
+            <input type="hidden" name="stock_before" value="3x17">
+            <fieldset class="labels-layout">
+              <legend class="visually-hidden">Cartridge labels</legend>
+              <label class="field">
+                A4 sheet
+                <select name="stock" id="labels-cartridge-stock">
+                  <option id="labels-cartridge-stock-3x17-chosen" value="3x17" selected>70 × 16.9 mm · 51 per sheet (3 × 17)</option>
+                  <option id="labels-cartridge-stock-plain" value="plain">Plain A4 · 70 × 16.9 mm, 32 to cut out (2 × 16)</option>
+                  <option id="labels-cartridge-stock-custom" value="custom">Custom: the sizes below</option>
+                </select>
+              </label>
+              <div class="labels-row">
+                <label class="field">
+                  Label width
+                  <input id="labels-cartridge-width_mm" class="control-36" inputmode="decimal" name="width_mm" value="70 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Label height
+                  <input id="labels-cartridge-height_mm" class="control-36" inputmode="decimal" name="height_mm" value="16.9 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Columns
+                  <input id="labels-cartridge-columns" class="control-36" inputmode="numeric" name="columns" value="3" autocomplete="off">
+                </label>
+                <label class="field">
+                  Rows
+                  <input id="labels-cartridge-rows" class="control-36" inputmode="numeric" name="rows" value="17" autocomplete="off">
+                </label>
+              </div>
+              <div class="labels-row">
+                <label class="field">
+                  Top margin
+                  <input id="labels-cartridge-top_mm" class="control-36" inputmode="decimal" name="top_mm" value="4.85 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Left margin
+                  <input id="labels-cartridge-left_mm" class="control-36" inputmode="decimal" name="left_mm" value="0 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Gap across
+                  <input id="labels-cartridge-gap_x_mm" class="control-36" inputmode="decimal" name="gap_x_mm" value="0 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Gap down
+                  <input id="labels-cartridge-gap_y_mm" class="control-36" inputmode="decimal" name="gap_y_mm" value="0 mm" autocomplete="off">
+                </label>
+              </div>
+              <div class="labels-row">
+                <label class="field">
+                  Shift right
+                  <input id="labels-cartridge-shift_x_mm" class="control-36" inputmode="decimal" name="shift_x_mm" value="+0.3 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Shift down
+                  <input id="labels-cartridge-shift_y_mm" class="control-36" inputmode="decimal" name="shift_y_mm" value="−0.5 mm" autocomplete="off">
+                </label>
+              </div>
+              <div class="labels-row">
+                <label class="field">
+                  Start at label
+                  <input id="labels-cartridge-next_free" class="control-36 labels-single" inputmode="numeric" name="next_free" value="5" autocomplete="off">
+                </label>
+                <span class="hint">4 used on this sheet before</span>&#32;
+              </div>
+              <label class="choice">
+                <input type="checkbox" name="barcode" value="on">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Add a barcode for an autoloader</span>&#32;
+                  <span class="choice-note">The number then stands above the bars, about 4 mm high. 9 dots per bar at 600 dpi, as the LTO specification says.</span>
+                </span>
+              </label>
+            </fieldset>
+          </form>
+          <div id="labels-cartridge-error" class="error action-error" role="alert"></div>
+          <form id="labels-case" class="box box--raised" hx-put="/labels/layouts/case" hx-trigger="change" hx-target="#labels-case" hx-swap="outerMorph" hx-sync="queue last">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Case labels</h2>
+              </div>
+            </div>
+            <input type="hidden" name="version" value="4">
+            &#32;
+            <input type="hidden" name="stock_before" value="2x4">
+            <fieldset class="labels-layout">
+              <legend class="visually-hidden">Case labels</legend>
+              <label class="field">
+                A4 sheet
+                <select name="stock" id="labels-case-stock">
+                  <option id="labels-case-stock-2x4-chosen" value="2x4" selected>99.1 × 67.7 mm · 8 per sheet (2 × 4)</option>
+                  <option id="labels-case-stock-2x4-large" value="2x4-large">105 × 74 mm · 8 per sheet (2 × 4)</option>
+                  <option id="labels-case-stock-2x5" value="2x5">99.1 × 57 mm · 10 per sheet (2 × 5)</option>
+                  <option id="labels-case-stock-plain" value="plain">Plain A4 · 90 × 60 mm, 6 to cut out (2 × 3)</option>
+                  <option id="labels-case-stock-custom" value="custom">Custom: the sizes below</option>
+                </select>
+              </label>
+              <div class="labels-row">
+                <label class="field">
+                  Label width
+                  <input id="labels-case-width_mm" class="control-36" inputmode="decimal" name="width_mm" value="99.1 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Label height
+                  <input id="labels-case-height_mm" class="control-36" inputmode="decimal" name="height_mm" value="67.7 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Columns
+                  <input id="labels-case-columns" class="control-36" inputmode="numeric" name="columns" value="2" autocomplete="off">
+                </label>
+                <label class="field">
+                  Rows
+                  <input id="labels-case-rows" class="control-36" inputmode="numeric" name="rows" value="4" autocomplete="off">
+                </label>
+              </div>
+              <div class="labels-row">
+                <label class="field">
+                  Top margin
+                  <input id="labels-case-top_mm" class="control-36" inputmode="decimal" name="top_mm" value="13.1 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Left margin
+                  <input id="labels-case-left_mm" class="control-36" inputmode="decimal" name="left_mm" value="4.65 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Gap across
+                  <input id="labels-case-gap_x_mm" class="control-36" inputmode="decimal" name="gap_x_mm" value="2.5 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Gap down
+                  <input id="labels-case-gap_y_mm" class="control-36" inputmode="decimal" name="gap_y_mm" value="0 mm" autocomplete="off">
+                </label>
+              </div>
+              <div class="labels-row">
+                <label class="field">
+                  Shift right
+                  <input id="labels-case-shift_x_mm" class="control-36" inputmode="decimal" name="shift_x_mm" value="+0.3 mm" autocomplete="off">
+                </label>
+                <label class="field">
+                  Shift down
+                  <input id="labels-case-shift_y_mm" class="control-36" inputmode="decimal" name="shift_y_mm" value="−0.5 mm" autocomplete="off">
+                </label>
+              </div>
+              <div class="labels-row">
+                <label class="field">
+                  Start at label
+                  <input id="labels-case-next_free" class="control-36 labels-single" inputmode="numeric" name="next_free" value="3" autocomplete="off">
+                </label>
+                <span class="hint">2 used on this sheet before</span>&#32;
+              </div>
+            </fieldset>
+          </form>
+          <div id="labels-case-error" class="error action-error" role="alert"></div>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Printer</h2>
+              </div>
+            </div>
+            <p class="hint">The test print draws the outline of every label of both sheets on plain paper. Hold it over a label sheet against the light, and enter above how far off it is: each sheet has its own shift.</p>
+            <form class="row" method="post" action="/labels/test-print">
+              <button class="btn" type="submit">Test print</button>
+            </form>
+          </div>
+        </aside>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

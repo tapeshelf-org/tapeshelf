@@ -21,6 +21,10 @@ templ Btn(p BtnProps) {
 			} else {
 				type="button"
 			}
+			if p.Name != "" {
+				name={ p.Name }
+				value={ p.Value }
+			}
 			if p.Glyph != "" {
 				aria-label={ p.Label }
 			}

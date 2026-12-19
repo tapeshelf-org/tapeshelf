@@ -1,0 +1,82 @@
+<form id="labels-cartridge" class="box box--raised" hx-put="/labels/layouts/cartridge" hx-trigger="change" hx-target="#labels-cartridge" hx-swap="outerMorph" hx-sync="queue last">
+  <div class="heading">
+    <div class="heading-text">
+      <h2>Cartridge labels</h2>
+    </div>
+  </div>
+  <input type="hidden" name="version" value="4">
+  &#32;
+  <input type="hidden" name="stock_before" value="3x17">
+  <fieldset class="labels-layout">
+    <legend class="visually-hidden">Cartridge labels</legend>
+    <label class="field">
+      A4 sheet
+      <select name="stock" id="labels-cartridge-stock">
+        <option id="labels-cartridge-stock-3x17-chosen" value="3x17" selected>70 × 16.9 mm · 51 per sheet (3 × 17)</option>
+        <option id="labels-cartridge-stock-plain" value="plain">Plain A4 · 70 × 16.9 mm, 32 to cut out (2 × 16)</option>
+        <option id="labels-cartridge-stock-custom" value="custom">Custom: the sizes below</option>
+      </select>
+    </label>
+    <div class="labels-row">
+      <label class="field">
+        Label width
+        <input id="labels-cartridge-width_mm" class="control-36" inputmode="decimal" name="width_mm" value="7&#34;5" autocomplete="off">
+      </label>
+      <label class="field">
+        Label height
+        <input id="labels-cartridge-height_mm" class="control-36" inputmode="decimal" name="height_mm" value="16.9 mm" autocomplete="off">
+      </label>
+      <label class="field">
+        Columns
+        <input id="labels-cartridge-columns" class="control-36" inputmode="numeric" name="columns" value="3" autocomplete="off">
+      </label>
+      <label class="field">
+        Rows
+        <input id="labels-cartridge-rows" class="control-36" inputmode="numeric" name="rows" value="17" autocomplete="off">
+      </label>
+    </div>
+    <div class="labels-row">
+      <label class="field">
+        Top margin
+        <input id="labels-cartridge-top_mm" class="control-36" inputmode="decimal" name="top_mm" value="4.85 mm" autocomplete="off">
+      </label>
+      <label class="field">
+        Left margin
+        <input id="labels-cartridge-left_mm" class="control-36" inputmode="decimal" name="left_mm" value="0 mm" autocomplete="off">
+      </label>
+      <label class="field">
+        Gap across
+        <input id="labels-cartridge-gap_x_mm" class="control-36" inputmode="decimal" name="gap_x_mm" value="0 mm" autocomplete="off">
+      </label>
+      <label class="field">
+        Gap down
+        <input id="labels-cartridge-gap_y_mm" class="control-36" inputmode="decimal" name="gap_y_mm" value="0 mm" autocomplete="off">
+      </label>
+    </div>
+    <div class="labels-row">
+      <label class="field">
+        Shift right
+        <input id="labels-cartridge-shift_x_mm" class="control-36" inputmode="decimal" name="shift_x_mm" value="+0.3 mm" autocomplete="off">
+      </label>
+      <label class="field">
+        Shift down
+        <input id="labels-cartridge-shift_y_mm" class="control-36" inputmode="decimal" name="shift_y_mm" value="−0.5 mm" autocomplete="off">
+      </label>
+    </div>
+    <div class="labels-row">
+      <label class="field">
+        Start at label
+        <input id="labels-cartridge-next_free" class="control-36 labels-single" inputmode="numeric" name="next_free" value="5" autocomplete="off">
+      </label>
+    </div>
+    <label class="choice">
+      <input type="checkbox" name="barcode" value="on" checked>
+      &#32;
+      <span class="choice-text">
+        <span class="choice-title">Add a barcode for an autoloader</span>&#32;
+        <span class="choice-note">The number then stands above the bars, about 4 mm high. 9 dots per bar at 600 dpi, as the LTO specification says.</span>
+      </span>
+    </label>
+    <p class="text-bad" role="alert">The barcode needs a label that is at least 68 mm wide.</p>
+  </fieldset>
+</form>

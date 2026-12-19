@@ -1,0 +1,80 @@
+package labels
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page is the whole page. The sheets on the right are live fragments.
+templ Page(vm PageVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Title: copy.Tapes, Sub: copy.LabelsIntro})
+		@ui.Tabs(copy.LabelsGroup, []ui.Tab{
+			{Link: ui.Link{Label: copy.LabelsAll, Href: routes.Tapes()}},
+			{Link: ui.Link{Label: copy.Trips, Href: routes.Trips()}},
+			{Link: ui.Link{Label: copy.Labels, Href: routes.Labels()}, Current: true},
+		})
+		if vm.Error != "" {
+			<div class="error" role="alert">{ vm.Error }</div>
+		}
+		@vm.Changed
+		@ui.Two(ui.Ratio31) {
+			<div>
+				@Preview(vm.Preview)
+				@whatToBuy()
+				@mixUps()
+			</div>
+			<aside>
+				@ChoiceForm(vm.Choice)
+				@vm.Cartridge
+				@vm.Case
+				@printer()
+			</aside>
+		}
+	}
+}
+
+templ printer() {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.LabelsPrinter, "")
+		<p class="hint">{ copy.LabelsPrinterNote }</p>
+		if ui.May(ctx, "POST", routes.LabelsTestPrint()) {
+			<form class="row" method="post" action={ templ.SafeURL(routes.LabelsTestPrint()) }>
+				@ui.Btn(ui.BtnProps{Label: copy.LabelsTestPrint, Submit: true})
+			</form>
+		}
+	}
+}
+
+templ whatToBuy() {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(copy.LabelsBuy, copy.LabelsBuyNote)
+		<h3>{ copy.LabelsCartridges }</h3>
+		@ui.Table(ui.TableProps{Label: copy.LabelsBuy}) {
+			<tbody>
+				for _, row := range copy.LabelsSizes {
+					<tr>
+						<th scope="row">{ row[0] }</th>
+						<td>{ row[1] }</td>
+						<td class="hint">{ row[2] }</td>
+					</tr>
+				}
+			</tbody>
+		}
+		<h3>{ copy.LabelsCases }</h3>
+		<p>{ copy.LabelsBuyCase }</p>
+	}
+}
+
+templ mixUps() {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.LabelsMixUps, "")
+		<ul class="list">
+			for _, text := range copy.LabelsMixUpList {
+				<li>{ text }</li>
+			}
+		</ul>
+	}
+}

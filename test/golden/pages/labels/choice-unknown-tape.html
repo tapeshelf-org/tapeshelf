@@ -1,0 +1,154 @@
+<form id="labels-choice" class="box box--strong" method="post" action="/labels/pdf" hx-get="/labels" hx-include="this" hx-trigger="change, htmx:after:settle from:#labels-changed delay:50ms" hx-select="#labels-preview" hx-select-oob="#labels-choice:outerMorph" hx-target="#labels-preview" hx-swap="outerMorph" hx-sync="replace" hx-replace-url="true">
+  <button type="submit" disabled hidden></button>
+  <div class="heading">
+    <div class="heading-text">
+      <h2>Which tapes</h2>
+    </div>
+  </div>
+  <fieldset class="labels-options">
+    <legend class="visually-hidden">Which tapes</legend>
+    <label class="choice">
+      <input type="radio" name="select" value="unprinted">
+      &#32;
+      <span class="choice-text">
+        <span class="choice-title">Not printed yet · 4</span>&#32;
+      </span>
+    </label>
+    <label class="choice">
+      <input type="radio" name="select" value="all">
+      &#32;
+      <span class="choice-text">
+        <span class="choice-title">All 11 tapes</span>&#32;
+      </span>
+    </label>
+    <label class="choice">
+      <input type="radio" name="select" value="tapes" checked>
+      &#32;
+      <span class="choice-text">
+        <span class="choice-title">Pick tapes…</span>&#32;
+      </span>
+    </label>
+    <fieldset id="labels-tapes" class="labels-tapes">
+      <legend class="visually-hidden">Tapes</legend>&#32;
+      <div id="labels-tape-T001">
+        <label class="choice">
+          <input type="checkbox" name="tapes" value="T001">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">T001</span>&#32;
+            <span class="choice-note">PS5 Vol. 1</span>
+          </span>
+        </label>
+      </div>
+      <div id="labels-tape-T002">
+        <label class="choice">
+          <input type="checkbox" name="tapes" value="T002">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">T002</span>&#32;
+            <span class="choice-note">PS4 Vol. 1</span>
+          </span>
+        </label>
+      </div>
+      <div id="labels-tape-T003">
+        <label class="choice">
+          <input type="checkbox" name="tapes" value="T003">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">T003</span>&#32;
+            <span class="choice-note">Photos Vol. 1</span>
+          </span>
+        </label>
+      </div>
+      <div id="labels-tape-T004">
+        <label class="choice">
+          <input type="checkbox" name="tapes" value="T004">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">T004</span>&#32;
+            <span class="choice-note">PS4 Vol. 2 · not printed yet</span>
+          </span>
+        </label>
+      </div>
+      <div id="labels-tape-T005">
+        <label class="choice">
+          <input type="checkbox" name="tapes" value="T005">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">T005</span>&#32;
+            <span class="choice-note">Photos Vol. 2</span>
+          </span>
+        </label>
+      </div>
+      <div id="labels-tape-T006">
+        <label class="choice">
+          <input type="checkbox" name="tapes" value="T006">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">T006</span>&#32;
+            <span class="choice-note">PS5 Vol. 2</span>
+          </span>
+        </label>
+      </div>
+      <div id="labels-tape-T007">
+        <label class="choice">
+          <input type="checkbox" name="tapes" value="T007">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">T007</span>&#32;
+            <span class="choice-note">Retro Games Vol. 1 · not printed yet</span>
+          </span>
+        </label>
+      </div>
+      <div id="labels-tape-T008">
+        <label class="choice">
+          <input type="checkbox" name="tapes" value="T008">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">T008</span>&#32;
+            <span class="choice-note">PS5 Vol. 3 · not printed yet</span>
+          </span>
+        </label>
+      </div>
+      <div id="labels-tape-T009">
+        <label class="choice">
+          <input type="checkbox" name="tapes" value="T009">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">T009</span>&#32;
+            <span class="choice-note">Projects &amp; docs Vol. 1 · not printed yet</span>
+          </span>
+        </label>
+      </div>
+      <div id="labels-tape-T101">
+        <label class="choice">
+          <input type="checkbox" name="tapes" value="T101">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">T101</span>&#32;
+            <span class="choice-note">PS5 Vol. 1</span>
+          </span>
+        </label>
+      </div>
+      <div id="labels-tape-T102">
+        <label class="choice">
+          <input type="checkbox" name="tapes" value="T102">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">T102</span>&#32;
+            <span class="choice-note">PS4 Vol. 1</span>
+          </span>
+        </label>
+      </div>
+    </fieldset>
+    <label class="choice">
+      <input type="radio" name="select" value="next_blank">
+      &#32;
+      <span class="choice-text">
+        <span class="choice-title">Next blank numbers</span>&#32;
+        <span class="choice-note">number only, from T010 on</span>
+      </span>
+    </label>
+  </fieldset>
+  <p id="labels-choice-error" class="text-bad" role="alert">There is no tape T099.</p>
+</form>

@@ -1259,6 +1259,83 @@ details > .collection-fields { margin-top: var(--space-12); }
 /* Places and trips. */
 
 /* Labels. */
+.labels-preview {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-16);
+}
+.labels-sheets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-20);
+}
+.labels-kind {
+	display: flex;
+	flex: 1 1 260px;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-width: 0;
+	max-width: 360px;
+}
+.labels-kind .labels-paper { margin-top: var(--space-8); }
+
+/* The pictures come from the package label. They have the colours of the paper, also
+   where the page is dark, and the width of what is around them. */
+.labels-paper {
+	padding: var(--space-12);
+	border-radius: var(--radius-10);
+	background: var(--paper-mat);
+}
+.label-sheet, .label-single {
+	display: block;
+	height: auto;
+}
+.label-sheet { width: 100%; }
+.labels-pair {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-16);
+	max-width: 360px;
+}
+.label-single {
+	outline: 1px dashed var(--line-strong);
+	outline-offset: 3px;
+}
+
+.labels-options, .labels-layout {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-10);
+}
+/* The choice of tapes can be long, and the buttons are below it. */
+.labels-tapes {
+	display: grid;
+	gap: var(--space-8);
+	max-height: 320px;
+	padding: var(--space-12);
+	border: 1px solid var(--line-input);
+	border-radius: var(--radius-10);
+	background: var(--inset);
+	overflow-y: auto;
+}
+.labels-count { padding-left: 28px; }
+.labels-count input { width: 64px; }
+.labels-row {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(66px, 1fr));
+	align-items: end;
+	gap: var(--space-8);
+	max-width: 360px;
+}
+.labels-row input {
+	width: 100%;
+	padding: 0 var(--space-6);
+}
+.labels-row .field:has(.labels-single) { white-space: nowrap; }
+.labels-row:has(.labels-single) { grid-template-columns: 84px 1fr; }
+.labels-problem { grid-column: 1 / -1; }
+.labels-options input[aria-invalid], .labels-layout input[aria-invalid] { border-color: var(--bad); }
 
 /* Settings. */
 

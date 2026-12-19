@@ -10,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 )
 
 // events answers GET /api/v1/events, the stream for scripts.
@@ -96,6 +97,9 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 	case events.TapeUpdated:
 		t, err := a.app.Tape(ctx, e.Tape)
 		return toTape(t), err
+	case events.LabelLayoutUpdated:
+		l, err := a.app.LabelLayout(ctx, label.Kind(e.Kind))
+		return LabelLayout(l), err
 	case events.TripUpdated:
 		t, err := a.app.Trip(ctx, e.Trip)
 		return toTrip(t), err

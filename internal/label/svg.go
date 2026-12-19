@@ -17,7 +17,7 @@ import (
 // attributes, style element or script, which the content security policy of the
 // pages forbids. The colours are attributes, which every rule in a style sheet
 // overrides; the classes are there for that.
-func SVG(s Sheet) []byte {
+func (s Sheet) SVG() []byte {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %g %g" class="label-sheet" role="img" aria-label="%s">`,
 		SheetWidth, SheetHeight, escape(description(s)))
@@ -41,8 +41,31 @@ func SVG(s Sheet) []byte {
 	}
 	fmt.Fprintf(&b, `<path class="label-unprintable" fill="#e06c6c" fill-opacity="0.15" fill-rule="evenodd" d="%s%s"/>`,
 		path(Rect{0, 0, SheetWidth, SheetHeight}), path(printable))
+	draw(&b, s.Shapes)
+	b.WriteString(`</svg>`)
+	return b.Bytes()
+}
+
+// LabelSVG returns a picture of one label that will be printed, as it looks on the
+// cartridge or the case. Labels of different sheets that have the same widest have the
+// same scale if they are in containers of the same width: that is the width in
+// millimetres for which the container stands.
+func (s Sheet) LabelSVG(index int, widest float64) []byte {
+	c, box := s.Cells[index-1], s.Layout.box(index)
+	var b bytes.Buffer
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="%s %s %s %s" width="%s%%" class="label-single" role="img" aria-label="%s">`,
+		number(box.X), number(box.Y), number(box.W), number(box.H), number(100*box.W/widest),
+		escape(fmt.Sprintf("%s label: %s", s.Layout.Kind, strings.Join(c.Lines, ", "))))
+	fmt.Fprintf(&b, `<rect class="label-blank" x="%s" y="%s" width="%s" height="%s" fill="#fbfaf7"/>`, number(box.X), number(box.Y), number(box.W), number(box.H))
+	draw(&b, s.Shapes[c.from:c.to])
+	b.WriteString(`</svg>`)
+	return b.Bytes()
+}
+
+// draw writes what the printer prints.
+func draw(b *bytes.Buffer, shapes []Shape) {
 	b.WriteString(`<g class="label-print" fill="#000">`)
-	for _, shape := range s.Shapes {
+	for _, shape := range shapes {
 		switch shape := shape.(type) {
 		case Area:
 			b.WriteString(`<path d="`)
@@ -51,19 +74,18 @@ func SVG(s Sheet) []byte {
 			}
 			b.WriteString(`"/>`)
 		case Band:
-			fmt.Fprintf(&b, `<path class="label-band" fill="%s" d="%s"/>`, shape.Colour.Hex(), path(shape.Rect))
+			fmt.Fprintf(b, `<path class="label-band" fill="%s" d="%s"/>`, shape.Colour.Hex(), path(shape.Rect))
 		case Text:
 			font, colour := fonts[shape.Font], ""
 			if shape.White {
 				colour = ` fill="#fff"`
 			}
 			// One x for each character, so that the browser adds no kerning.
-			fmt.Fprintf(&b, `<text x="%s" y="%s" font-family="%s" font-weight="%d" font-size="%s"%s>%s</text>`,
+			fmt.Fprintf(b, `<text x="%s" y="%s" font-family="%s" font-weight="%d" font-size="%s"%s>%s</text>`,
 				strings.Join(shape.positions(), " "), number(shape.Y), font.family, font.weight, number(shape.Size), colour, escape(shape.Text))
 		}
 	}
-	b.WriteString(`</g></svg>`)
-	return b.Bytes()
+	b.WriteString(`</g>`)
 }
 
 // positions returns where each character starts, as the PDF places them.

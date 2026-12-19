@@ -49,6 +49,7 @@ func TestBtn(t *testing.T) {
 	golden.Check(t, "btn-glyph", Btn(BtnProps{Label: "Move up", Glyph: "↑", Href: "/jobs"}))
 	golden.Check(t, "btn-icon", Btn(BtnProps{Label: "Refresh", Icon: IconRefresh, Href: "/jobs"}))
 	golden.Check(t, "btn-submit", Btn(BtnProps{Label: "Find", Submit: true}))
+	golden.Check(t, "btn-submit-value", Btn(BtnProps{Label: "Only the first", Submit: true, Name: "which", Value: "first"}))
 	golden.Check(t, "btn-disabled-glyph", Btn(BtnProps{Label: "Move up", Glyph: "↑", Disabled: true}))
 	// A link cannot be disabled, so these are buttons.
 	golden.Check(t, "btn-disabled", Btn(BtnProps{Label: "Open job", Href: "/jobs", Disabled: true}))

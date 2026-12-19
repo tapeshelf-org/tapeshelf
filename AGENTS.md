@@ -944,7 +944,7 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | `Volumes`, `VolumeChip` | the volumes of a collection: written, current or planned; `Large` |
 | `Field`, `FieldInline` | a label above a control; a control in the middle of a sentence |
 | `Choice` | a checkbox or a radio button with a text; `Card` puts a frame around it |
-| `Btn` | a link that looks like a button, or a submit button. Kinds: `BtnOutline`, `BtnPrimary`, `BtnSolid`, `BtnDashed`, `BtnBare`. `Size32` to `Size48` are heights in pixels |
+| `Btn` | a link that looks like a button, or a submit button, with `Name` and `Value` if a form has several. Kinds: `BtnOutline`, `BtnPrimary`, `BtnSolid`, `BtnDashed`, `BtnBare`. `Size32` to `Size48` are heights in pixels |
 | `ActionBtn` | a button that does something on the server, with the variants of `Btn`. `Confirm` asks first; `Name` and `Value` are sent along; `Method` is `POST` if it is empty; `Of` is what it acts on, for screen readers. It is not there for somebody who may not use it |
 | `ActionError` | the error of an action, next to its fragment. `live.Fragment` and `LazySection` put it on the page; never write it into a template |
 | `LazySection` | stands in for a fragment that takes long to produce. It tries again every 5 seconds until the server answers |
@@ -996,7 +996,7 @@ An update from the server, in the event stream. Only `internal/web/sse` writes t
 - **Elements that may come, go or move need an `id`**: rows, list entries, inputs. Morphing otherwise pairs elements by tag and position, and a focused button could turn into another one. `ActionBtn` has an id made from its target, method, URL and value, so do not put the same action for the same target on a page twice.
 - A message may have any number of `<hx-partial>`. One whose target is not on the page does nothing, and the others still work.
 - Answers with 4xx and 5xx are swapped like any other; only 204 changes nothing. The error of an action changes only the place for messages next to the fragment; see "Answers".
-- A double click sends one request: `hx-sync="drop"` ignores clicks while the request runs, and `app.js` the second click of a double click. Never use the attribute `disabled`, also not during a request: it takes the focus away. `Disabled` and `Busy` of `ActionBtn` write `aria-disabled`, and `app.js` ignores the click.
+- A double click sends one request: `hx-sync="drop"` ignores clicks while the request runs, and `app.js` the second click of a double click, also on a button that submits a plain form. Never use the attribute `disabled`, also not during a request: it takes the focus away. `Disabled` and `Busy` of `ActionBtn` write `aria-disabled`, and `app.js` ignores the click.
 - While a `Confirm` question is open, the page stands still. Updates come after the answer, and the action still works.
 - An answer and the events may come in any order. An answer can be older than an event that overtakes it, so `app.js` drops the answer if the stream has changed that fragment since the request began. The stream also has the event of the action itself, so nothing is lost.
 - Without a server, an action does nothing and is not repeated later. `app.js` shows the notice of the shell until the server answers again. It does the same with an answer that does not come from tapeshelf, such as the login page of a proxy: every answer of `internal/web` has the header `X-Tapeshelf`, and one without it never replaces anything.

@@ -49,7 +49,9 @@ func (l Layout) sheet(first int, labels []Label) (Sheet, error) {
 			if l.Kind == Case {
 				c.URL = label.URL
 			}
+			c.from = len(s.Shapes)
 			s.Shapes = append(s.Shapes, p.shapes...)
+			c.to = len(s.Shapes)
 		}
 		s.Cells = append(s.Cells, c)
 	}

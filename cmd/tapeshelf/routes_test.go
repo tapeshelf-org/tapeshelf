@@ -47,8 +47,6 @@ const demoOnly = "it belongs to the demo of the component catalogue"
 
 const noScans = "the Set up screen of the sources is not built yet"
 
-const noLabels = "the Print labels screen is not built yet"
-
 const noTrips = "the Places & trips screen is not built yet"
 
 const noCollections = "the Collection settings screen is not built yet"
@@ -88,10 +86,7 @@ var accepted = exceptions{
 		"POST /api/v1/trips/{id}/pack":   noTrips,
 		"POST /api/v1/trips/{id}/arrive": noTrips,
 
-		"PUT /api/v1/labels/layouts/{kind}": noLabels,
-		"POST /api/v1/labels/sheet":         noLabels,
-		"POST /api/v1/labels/pdf":           noLabels,
-		"POST /api/v1/labels/test-print":    noLabels,
+		"POST /api/v1/labels/sheet": "it changes nothing, and the page Print labels shows its answer for the choice in its address",
 
 		"POST /api/v1/jobs": "the Restore screen is not built yet",
 

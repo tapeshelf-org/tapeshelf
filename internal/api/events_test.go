@@ -215,7 +215,7 @@ func TestEveryEventHasAResource(t *testing.T) {
 		events.ProblemOpened{}:   true,
 		events.ProblemResolved{}: true, events.SetupUpdated{}: true,
 	}
-	now := []events.Event{events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.CatalogBackedUp{}, events.TapeUpdated{}, events.TripUpdated{}}
+	now := []events.Event{events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.CatalogBackedUp{}, events.TapeUpdated{}, events.TripUpdated{}, events.LabelLayoutUpdated{Kind: "case"}}
 
 	documented := documentedEvents(t)
 	if len(documented) != len(later)+len(now) {

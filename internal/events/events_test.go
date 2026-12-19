@@ -28,7 +28,7 @@ func TestEventsOfTheAPI(t *testing.T) {
 	var got []string
 	for _, e := range []Event{
 		JobUpdated{}, JobProgress{}, QueueChanged{}, DriveUpdated{}, TapeUpdated{},
-		CollectionUpdated{}, ScanProgress{}, ScanDone{}, ProblemOpened{},
+		LabelLayoutUpdated{}, CollectionUpdated{}, ScanProgress{}, ScanDone{}, ProblemOpened{},
 		ProblemResolved{}, TripUpdated{}, CatalogBackedUp{}, SetupUpdated{},
 	} {
 		got = append(got, e.Name())

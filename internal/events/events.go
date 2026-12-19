@@ -20,6 +20,9 @@ type (
 	DriveUpdated struct{ Drive string }
 	// TapeUpdated carries the number of the tape, such as "T007".
 	TapeUpdated struct{ Tape string }
+	// LabelLayoutUpdated carries the kind of label, "cartridge" or "case". A print
+	// changes the layout too: it uses labels of the sheet.
+	LabelLayoutUpdated struct{ Kind string }
 	// CollectionUpdated carries the slug of the collection.
 	CollectionUpdated struct{ Collection string }
 	// ScanProgress is published through a Progress, at most once a second.
@@ -32,16 +35,17 @@ type (
 	SetupUpdated    struct{}
 )
 
-func (JobUpdated) Name() string        { return "job.updated" }
-func (JobProgress) Name() string       { return "job.progress" }
-func (QueueChanged) Name() string      { return "queue.changed" }
-func (DriveUpdated) Name() string      { return "drive.updated" }
-func (TapeUpdated) Name() string       { return "tape.updated" }
-func (CollectionUpdated) Name() string { return "collection.updated" }
-func (ScanProgress) Name() string      { return "scan.progress" }
-func (ScanDone) Name() string          { return "scan.done" }
-func (ProblemOpened) Name() string     { return "problem.opened" }
-func (ProblemResolved) Name() string   { return "problem.resolved" }
-func (TripUpdated) Name() string       { return "trip.updated" }
-func (CatalogBackedUp) Name() string   { return "catalog.backed_up" }
-func (SetupUpdated) Name() string      { return "setup.updated" }
+func (JobUpdated) Name() string         { return "job.updated" }
+func (JobProgress) Name() string        { return "job.progress" }
+func (QueueChanged) Name() string       { return "queue.changed" }
+func (DriveUpdated) Name() string       { return "drive.updated" }
+func (TapeUpdated) Name() string        { return "tape.updated" }
+func (LabelLayoutUpdated) Name() string { return "label_layout.updated" }
+func (CollectionUpdated) Name() string  { return "collection.updated" }
+func (ScanProgress) Name() string       { return "scan.progress" }
+func (ScanDone) Name() string           { return "scan.done" }
+func (ProblemOpened) Name() string      { return "problem.opened" }
+func (ProblemResolved) Name() string    { return "problem.resolved" }
+func (TripUpdated) Name() string        { return "trip.updated" }
+func (CatalogBackedUp) Name() string    { return "catalog.backed_up" }
+func (SetupUpdated) Name() string       { return "setup.updated" }

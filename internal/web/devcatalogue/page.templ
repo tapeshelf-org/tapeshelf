@@ -133,6 +133,7 @@ templ buttons() {
 			@ui.Btn(ui.BtnProps{Label: "+ Dashed", Href: routes.DevUI(), Kind: ui.BtnDashed, Size: ui.Size32})
 			@ui.Btn(ui.BtnProps{Label: "Bare", Glyph: "×", Kind: ui.BtnBare})
 			@ui.Btn(ui.BtnProps{Label: "With an icon", Icon: ui.IconRefresh, Submit: true, Size: ui.Size32})
+			@ui.Btn(ui.BtnProps{Label: "One of several that submit a form", Submit: true, Name: "which", Value: "first"})
 		</div>
 		<div class="row">
 			@sizes(ui.BtnOutline)

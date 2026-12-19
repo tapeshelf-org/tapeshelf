@@ -69,15 +69,16 @@ const (
 // form around it (Submit). For a button that does something on the server, use
 // ActionBtn.
 type BtnProps struct {
-	Label    string
-	Glyph    string // such as "↑", shown in place of Label, which is still read out
-	Icon     Icon   // before Label
-	Href     string
-	Kind     BtnKind
-	Size     BtnSize
-	Submit   bool
-	Disabled bool
-	Busy     bool // works on the last request, and cannot be pressed
+	Label       string
+	Glyph       string // such as "↑", shown in place of Label, which is still read out
+	Icon        Icon   // before Label
+	Href        string
+	Kind        BtnKind
+	Size        BtnSize
+	Submit      bool
+	Name, Value string // sent with the form, if it has several of these buttons; may be empty
+	Disabled    bool
+	Busy        bool // works on the last request, and cannot be pressed
 }
 
 // Icon is a small drawing before a text.

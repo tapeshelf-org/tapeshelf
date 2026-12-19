@@ -959,9 +959,9 @@ paths:
       description: |
         The data of `job.updated` and `job.progress` is a Job, that of
         `collection.updated` a Collection, that of `tape.updated` a Tape, that of
-        `trip.updated` a Trip and that of `drive.updated` a Drive, each as it is when the
-        event is sent. The Collection is the one of `GET /collections`, without a plan for
-        what waits. That of
+        `trip.updated` a Trip, that of `label_layout.updated` a LabelLayout and that of
+        `drive.updated` a Drive, each as it is when the event is sent. The Collection is
+        the one of `GET /collections`, without a plan for what waits. That of
         `queue.changed` is a list of the ids of all unfinished jobs in their order.
         Ignore events that you do not know.
 

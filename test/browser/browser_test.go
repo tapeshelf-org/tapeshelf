@@ -21,6 +21,10 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
@@ -71,13 +75,40 @@ func application(t *testing.T) http.Handler {
 // queue, which runs jobs on the drives of source after jobs.Start.
 func newRoutes(t *testing.T, source job.Drives) (pages http.Handler, jobs *job.Engine) {
 	t.Helper()
+	s := newShelf(t, source)
+	return s.pages, s.jobs
+}
+
+// shelf is application with what a test needs to fill the catalog.
+type shelf struct {
+	pages http.Handler
+	app   *app.App
+	jobs  *job.Engine
+	store *store.Store
+	tapes *library.Library
+}
+
+func newShelf(t *testing.T, source job.Drives) *shelf {
+	t.Helper()
 	log, st, bus := slog.New(slog.NewTextHandler(t.Output(), nil)), storetest.New(t), events.New()
 	registry, err := drives.Open(t.Context(), log, st, bus, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: source, Explain: app.Explain})
-	return web.Routes(log, app.New(log, st, registry, jobs, app.Versions{}), bus, &simulator.Simulator{}), jobs
+	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: source, Explain: app.Explain})
+	a := app.New(log, st, registry, jobs, app.Versions{})
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := settings.Open(t.Context(), cfg, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tapes := library.New(st, bus, current)
+	a.UseLibrary(tapes)
+	a.UseLabels(printing.New(st, bus, tapes, current))
+	return &shelf{web.Routes(log, a, bus, &simulator.Simulator{}), a, jobs, st, tapes}
 }
 
 func behindGate(t *testing.T, routes http.Handler) http.Handler {

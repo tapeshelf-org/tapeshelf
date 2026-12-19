@@ -109,7 +109,7 @@ func newClient(t *testing.T, versions app.Versions) *client {
 	current := openSettings(t, st)
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)
-	a.UseLabels(printing.New(st, tapes, current))
+	a.UseLabels(printing.New(st, bus, tapes, current))
 	return &client{t: t, api: New(logger, a, bus), spec: spec, log: log, storage: root, store: st, caller: accesstest.Owner}
 }
 

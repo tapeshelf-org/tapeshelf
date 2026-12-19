@@ -99,9 +99,11 @@ document.addEventListener("htmx:finally:request", (e) => {
 //
 // The second click of a double click does nothing. hx-sync drops it only while
 // the first request runs, and on a home network that is over before the second
-// click, which would then hit the button that took the place of the first one.
+// click, which would then hit the button that took the place of the first one. A
+// button that submits a plain form would send it twice: the browser then throws the
+// first answer away, and with it the PDF of labels that count as printed.
 document.addEventListener("click", (e) => {
-	const button = e.target.closest("button[hx-action]");
+	const button = e.target.closest("button[hx-action], button[type=submit]");
 	if (button && (e.detail > 1 || button.ariaDisabled === "true")) {
 		e.preventDefault();
 		e.stopPropagation();

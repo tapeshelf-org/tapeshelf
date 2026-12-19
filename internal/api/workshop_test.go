@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -64,7 +65,8 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		w.must(err)
 		w.registry, err = drives.Open(t.Context(), log, w.store, w.bus, w.sim.Find)
 		w.must(err)
-		w.library = library.New(w.store, w.bus, openSettings(t, w.store))
+		current := openSettings(t, w.store)
+		w.library = library.New(w.store, w.bus, current)
 		w.registry.Recognize(w.library.Numbers)
 		w.library.WatchDrives(w.registry.Volumes)
 		ctx, stop := context.WithCancel(t.Context())
@@ -83,6 +85,7 @@ func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *tes
 		w.app.UseCollections(collections)
 		w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))
 		w.app.UseLibrary(w.library)
+		w.app.UseLabels(printing.New(w.store, w.bus, w.library, current))
 		w.api = New(slog.New(slog.NewTextHandler(w.log, nil)), w.app, w.bus)
 		time.Sleep(6 * time.Second)
 		jobtest.Settle()

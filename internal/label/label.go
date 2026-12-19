@@ -221,6 +221,8 @@ type Cell struct {
 	Tape  string   // the number, if State is Now
 	Lines []string // the text as it is printed, if State is Now
 	URL   string   // the address in the QR code, if there is one
+	// What is printed on it is Sheet.Shapes[from:to].
+	from, to int
 }
 
 // Sheet is one sheet of paper.
