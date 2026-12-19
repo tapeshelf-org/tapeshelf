@@ -25,7 +25,7 @@ const scanURL = "/api/v1/scan"
 // newScanner returns a scanner that never scans by itself.
 func newScanner(log *slog.Logger, st *store.Store, bus *events.Bus, collections *collection.Collections, folders *storage.Folders, root string) *scan.Scanner {
 	return scan.New(scan.Config{
-		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Files: folders, Root: root,
+		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: root,
 		Nightly: func(context.Context) (*schedule.Daily, error) { return nil, nil },
 		Busy:    func(context.Context) (int64, error) { return 0, nil },
 	})

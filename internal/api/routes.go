@@ -17,6 +17,7 @@ func (a *API) table() []route {
 
 		{on: "GET /api/v1/collections", scope: access.Read, do: a.listCollections},
 		{on: "POST /api/v1/collections", scope: access.Manage, do: a.createCollection},
+		{on: "POST /api/v1/collections/preview", scope: access.Read, do: a.previewCollection},
 		{on: "GET /api/v1/collections/{id}", scope: access.Read, do: a.getCollection},
 		{on: "PATCH /api/v1/collections/{id}", scope: access.Manage, do: a.updateCollection},
 		{on: "DELETE /api/v1/collections/{id}", scope: access.Manage, do: a.deleteCollection},

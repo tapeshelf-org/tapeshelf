@@ -15,9 +15,6 @@ import (
 )
 
 const (
-	// statsDepth is how far down a folder has statistics of its own: three levels are
-	// /storage/home/ann/Downloads.
-	statsDepth = 3
 	// statsFolders limits the number of them. Each takes about 500 bytes in the
 	// catalog.
 	statsFolders = 20_000
@@ -47,7 +44,7 @@ func noFiles(folder string) *catalog.FolderStats {
 func (s *stats) add(folder string, entries []storage.Entry) (found catalog.Amount) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	to := s.at(top(folder, statsDepth))
+	to := s.at(top(folder, catalog.StatsDepth))
 	for _, e := range entries {
 		if e.Type != storage.File {
 			continue

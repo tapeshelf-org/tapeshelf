@@ -129,13 +129,11 @@ func (a *archive) pack(name string, paths ...string) {
 	a.put(name, buffer.Bytes())
 	a.names = append(a.names, name)
 	var item int64
-	a.s.must(a.s.process.store.WriteTx(a.s.t.Context(), func(q *gen.Queries) error {
+	a.s.must(a.s.process.store.ReadTx(a.s.t.Context(), func(q *gen.Queries) error {
 		f, err := q.GetFile(a.s.t.Context(), members[0].File)
-		if err != nil {
-			return err
+		if err == nil && f.File.ItemID != nil {
+			item = *f.File.ItemID // the scan has put the file into it
 		}
-		// It does not matter here which item a pack belongs to.
-		item, err = q.AddItem(a.s.t.Context(), gen.AddItemParams{CollectionID: f.CollectionID, DirID: f.File.DirID, Name: name})
 		return err
 	}))
 	a.entries = append(a.entries, catalog.Written{Size: int64(buffer.Len()), Pack: &catalog.WrittenPack{Item: item, Members: members}})

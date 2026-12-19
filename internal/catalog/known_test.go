@@ -132,11 +132,16 @@ func TestWhatDoesNotBelongIsLeftOut(t *testing.T) {
 	if _, err := l.RecordScan(t.Context(), batch); err == nil {
 		t.Error("a wrong batch is recorded without Belongs")
 	}
-	batch.Belongs = func(tx catalog.Tx) (func(string) bool, error) {
+	batch.Belongs = func(tx catalog.Tx) (catalog.Belongs, error) {
 		if _, err := tx.Sources(); err != nil {
 			return nil, err
 		}
-		return func(folder string) bool { return folder == "in" }, nil
+		return func(folder string) (func(string) (string, error), error) {
+			if folder != "in" {
+				return nil, nil
+			}
+			return func(string) (string, error) { return "in", nil }, nil
+		}, nil
 	}
 	changes, err := l.RecordScan(t.Context(), batch)
 	if want := (catalog.Changes{New: 4, Moved: 1, Gone: 1}); err != nil || changes != want {

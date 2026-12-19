@@ -35,6 +35,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // published is openapi.yaml.
@@ -94,12 +95,16 @@ func newClient(t *testing.T, versions app.Versions) *client {
 	log := &strings.Builder{}
 	logger := slog.New(slog.NewTextHandler(log, nil))
 	st := storetest.New(t)
-	a := app.New(logger, st, nil, nil, versions)
+	bus := events.New()
+	registry, err := drives.Open(t.Context(), logger, st, bus, nil) // without a drive
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := app.New(logger, st, registry, nil, versions)
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "games", "retro"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	bus := events.New()
 	a.UseCollections(collection.New(st, bus, storage.New(storage.Config{Root: root, Log: logger, Bus: bus})))
 	current := openSettings(t, st)
 	tapes := library.New(st, bus, current)

@@ -1,0 +1,241 @@
+package collection
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+)
+
+// itemOf goes from the folder of a collection to a file, as the scan and the arranger do.
+func itemOf(source, file string, depth int, markers ...string) string {
+	folder := parent(file)
+	marked := func(folder string) bool { return slices.Contains(markers, folder) }
+	l := enter(nil, source, marked(source), depth)
+	for at := source; at != folder; {
+		rest := strings.TrimPrefix(strings.TrimPrefix(folder, at), "/")
+		name, _, _ := strings.Cut(rest, "/")
+		at = join(at, name)
+		l = enter(&l, at, marked(at), depth)
+	}
+	if l.item == nil {
+		return file
+	}
+	return *l.item
+}
+
+func TestItemOfAFile(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		file    string
+		markers string // folders, with a space between them
+		want    [3]string
+	}{
+		{"g/rom", "", [3]string{"g/rom", "g/rom", "g/rom"}},
+		{"g/psx/rom", "", [3]string{"g/psx", "g/psx/rom", "g/psx/rom"}},
+		{"g/psx/ff7/rom", "", [3]string{"g/psx", "g/psx/ff7", "g/psx/ff7/rom"}},
+		{"g/psx/ff7/cd1/rom", "", [3]string{"g/psx", "g/psx/ff7", "g/psx/ff7/cd1"}},
+		{"g/psx/ff7/cd1/a/b/rom", "", [3]string{"g/psx", "g/psx/ff7", "g/psx/ff7/cd1"}},
+		// A marker above the depth, at it and below it.
+		{"g/psx/ff7/cd1/rom", "g/psx", [3]string{"g/psx", "g/psx", "g/psx"}},
+		{"g/psx/ff7/cd1/rom", "g/psx/ff7/cd1", [3]string{"g/psx/ff7/cd1", "g/psx/ff7/cd1", "g/psx/ff7/cd1"}},
+		{"g/psx/ff7/rom", "g/psx/ff7/cd1", [3]string{"g/psx", "g/psx/ff7", "g/psx/ff7/rom"}},
+		// The nearest one counts, and one elsewhere does not.
+		{"g/psx/ff7/cd1/rom", "g g/psx g/psx/ff7", [3]string{"g/psx/ff7", "g/psx/ff7", "g/psx/ff7"}},
+		{"g/psx/ff7/rom", "g/snes g/psx/ff8", [3]string{"g/psx", "g/psx/ff7", "g/psx/ff7/rom"}},
+		// One in the folder of the collection makes it one item.
+		{"g/rom", "g", [3]string{"g", "g", "g"}},
+		{"g/psx/ff7/rom", "g", [3]string{"g", "g", "g"}},
+	} {
+		for i, want := range test.want {
+			if got := itemOf("g", test.file, i+1, strings.Fields(test.markers)...); got != want {
+				t.Errorf("depth %d, markers %q: %s is in %s, want %s", i+1, test.markers, test.file, got, want)
+			}
+		}
+	}
+	if got := itemOf("", "psx/ff7/rom", 1); got != "psx" {
+		t.Errorf("in the storage folder itself, the item is %q", got)
+	}
+}
+
+func TestSnapshotsHaveTheDefaultItems(t *testing.T) {
+	t.Parallel()
+	if got, want := defaults(Snapshot).Items(), (ItemRules{Depth: 1, PackBelow: 1 << 20, PackMax: 1 << 30}); got != want {
+		t.Errorf("the rules are %+v, want %+v", got, want)
+	}
+}
+
+func TestSplit(t *testing.T) {
+	t.Parallel()
+	const mega = 1 << 20
+	rules := ItemRules{Depth: 1, PackBelow: mega, PackMax: 4 * mega}
+	bad := "i/" + strings.Repeat("x", 256)
+	names := func(files []ItemFile) string {
+		var all []string
+		for _, f := range files {
+			all = append(all, strings.TrimPrefix(f.Path, "i/"))
+		}
+		return strings.Join(all, " ")
+	}
+	for _, test := range []struct {
+		name   string
+		rules  ItemRules
+		item   string
+		files  map[string]int64
+		packs  []string
+		single string
+	}{
+		{"nothing", rules, "i", nil, nil, ""},
+		{"one small file", rules, "i", map[string]int64{"i/a": 1}, []string{"a"}, ""},
+		{"the limit itself is large", rules, "i", map[string]int64{"i/a": mega - 1, "i/b": mega}, []string{"a"}, "b"},
+		{"files before folders", rules, "i", map[string]int64{"i/b/x": 1, "i/z": 1, "i/b.c/x": 1, "i/b/a/x": 1}, []string{"z b/x b/a/x b.c/x"}, ""},
+		{"a full pack", rules, "i", map[string]int64{"i/a": mega - 1, "i/b": mega - 1, "i/c": mega - 1, "i/d": mega - 1}, []string{"a b c", "d"}, ""},
+		{"a file is the item", rules, "i/a", map[string]int64{"i/a": 1}, nil, "a"},
+		{"packs are off", ItemRules{PackMax: mega}, "i", map[string]int64{"i/a": 0, "i/b": 1}, nil, "a b"},
+		{"a name that LTFS does not take", rules, "i", map[string]int64{bad: 9 * mega, "i/b": 2 * mega}, []string{strings.Repeat("x", 256)}, "b"},
+		{"the same with packs off", ItemRules{PackMax: mega}, bad, map[string]int64{bad: 1}, []string{strings.Repeat("x", 256)}, ""},
+	} {
+		var files []ItemFile
+		for path, size := range test.files {
+			files = append(files, ItemFile{Path: path, Size: size})
+		}
+		packs, single := test.rules.Split(test.item, files)
+		var got []string
+		for _, p := range packs {
+			got = append(got, names(p))
+		}
+		if !slices.Equal(got, test.packs) || names(single) != test.single {
+			t.Errorf("%s: packs %q and single %q, want %q and %q", test.name, got, names(single), test.packs, test.single)
+		}
+	}
+}
+
+// Any files give packs that keep to the limits, and the same ones in any order.
+func TestSplitProperties(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(6, 12))
+	for range 300 {
+		rules := ItemRules{PackBelow: r.Int64N(20_000), PackMax: 30_000 + r.Int64N(300_000)}
+		var files []ItemFile
+		for i := range r.IntN(300) {
+			path := "i"
+			for range r.IntN(3) {
+				path += fmt.Sprint("/", r.IntN(4))
+			}
+			files = append(files, ItemFile{ID: int64(i), Path: fmt.Sprintf("%s/f%d", path, i), Size: r.Int64N(25_000)})
+		}
+		packs, single := rules.Split("i", files)
+		checkSplit(t, rules, files, packs, single)
+
+		shuffled := slices.Clone(files)
+		r.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+		packs2, single2 := rules.Split("i", shuffled)
+		if !reflect.DeepEqual(packs, packs2) || !reflect.DeepEqual(single, single2) {
+			t.Fatal("another order gives other packs")
+		}
+	}
+}
+
+func checkSplit(t *testing.T, rules ItemRules, files []ItemFile, packs [][]ItemFile, single []ItemFile) {
+	t.Helper()
+	seen := map[int64]int{}
+	for _, pack := range packs {
+		size := int64(tarEnd)
+		for _, f := range pack {
+			seen[f.ID]++
+			size += tarHeaders + (f.Size+511)/512*512
+			if f.Size >= rules.PackBelow {
+				t.Fatalf("%+v is packed, and the limit is %d", f, rules.PackBelow)
+			}
+		}
+		if len(pack) == 0 || len(pack) > maxMembers || size > rules.PackMax {
+			t.Fatalf("a pack has %d files and %d bytes, and the limit is %d", len(pack), size, rules.PackMax)
+		}
+	}
+	for _, f := range single {
+		seen[f.ID]++
+		if f.Size < rules.PackBelow {
+			t.Fatalf("%+v is not packed, and the limit is %d", f, rules.PackBelow)
+		}
+	}
+	for _, f := range files {
+		if seen[f.ID] != 1 {
+			t.Fatalf("%+v is written %d times", f, seen[f.ID])
+		}
+	}
+}
+
+func TestAPackHasAtMost20000Files(t *testing.T) {
+	t.Parallel()
+	files := make([]ItemFile, 2*maxMembers+1)
+	for i := range files {
+		files[i] = ItemFile{ID: int64(i), Path: fmt.Sprintf("i/%05d", i)}
+	}
+	rules := defaults(Archive).Items()
+	packs, single := rules.Split("i", files)
+	checkSplit(t, rules, files, packs, single)
+	if len(packs) != 3 || len(packs[0]) != maxMembers || len(packs[2]) != 1 {
+		t.Errorf("%d packs, the first with %d files", len(packs), len(packs[0]))
+	}
+}
+
+// The preview counts as Split divides, also when a folder comes in several parts.
+func TestTallyCountsWhatSplitMakes(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(3, 4))
+	rules := ItemRules{Depth: 1, PackBelow: 10_000, PackMax: 100_000}
+	tally, packed, packs := newTally(rules), 0, 0
+	for item := range 20 {
+		var files []ItemFile
+		for i := range 200 {
+			name := fmt.Sprintf("f%d", i)
+			if i%50 == 0 {
+				name += strings.Repeat("x", 300)
+			}
+			files = append(files, ItemFile{Path: fmt.Sprintf("%d/%s", item, name), Size: r.Int64N(12_000)})
+		}
+		slices.SortFunc(files, func(a, b ItemFile) int { return strings.Compare(a.Path, b.Path) })
+		for _, f := range files {
+			_, name, _ := strings.Cut(f.Path, "/")
+			tally.add(int64(item+1), true, catalog.PreviewFile{Name: name, Size: f.Size})
+		}
+		made, _ := rules.Split(fmt.Sprint(item), files)
+		packs += len(made)
+		for _, p := range made {
+			packed += len(p)
+		}
+	}
+	if tally.packs != int64(packs) || tally.packed != int64(packed) || tally.items != 20 {
+		t.Errorf("counted %d files in %d packs of %d items, want %d in %d", tally.packed, tally.packs, tally.items, packed, packs)
+	}
+}
+
+// The numbers of the mockup CollectionEdit, without a catalog. The tier scale has the same
+// with one.
+func TestTheNumbersOfTheMockup(t *testing.T) {
+	t.Parallel()
+	var markers []string
+	for f := range catalogtest.RetroGames() {
+		if folder, marker := strings.CutSuffix(f.Path, "/"+catalog.Marker); marker {
+			markers = append(markers, folder)
+		}
+	}
+	tally, items := newTally(defaults(Archive).Items()), map[string]int64{}
+	for f := range catalogtest.RetroGames() {
+		item := itemOf("games/retro", f.Path, tally.rules.Depth, markers...)
+		if items[item] == 0 {
+			items[item] = int64(len(items) + 1)
+		}
+		tally.add(items[item], true, catalog.PreviewFile{Name: f.Path[strings.LastIndexByte(f.Path, '/')+1:], Size: f.Size})
+	}
+	got := []int64{tally.items, tally.largest, int64(len(markers)), tally.packed, tally.packs}
+	want := []int64{catalogtest.RetroItems, catalogtest.RetroLargest, catalogtest.RetroMarked, catalogtest.RetroSmallFiles, catalogtest.RetroPacks}
+	if !slices.Equal(got, want) {
+		t.Errorf("items, largest, marked, small files and packs are %d, want %d", got, want)
+	}
+}

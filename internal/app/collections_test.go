@@ -1,0 +1,27 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+)
+
+func TestWritesTo(t *testing.T) {
+	t.Parallel()
+	drive := func(generation tape.Generation, role drives.Role, state drives.State) drives.Drive {
+		return drives.Drive{DriveInfo: tape.DriveInfo{Generation: generation}, Role: role, State: state}
+	}
+	old, off := drive(5, drives.RoleAll, drives.StateIdle), drive(7, drives.RoleAll, drives.StateGone)
+	reads, unknown := drive(8, drives.RoleReadOnly, drives.StateIdle), drive(6, "", drives.StateNew)
+	for _, test := range []struct {
+		drives []drives.Drive
+		want   tape.Generation
+	}{
+		{nil, 0}, {[]drives.Drive{reads}, 0}, {[]drives.Drive{old, off, reads}, 5}, {[]drives.Drive{off, reads}, 7}, {[]drives.Drive{old, unknown}, 6},
+	} {
+		if got := writesTo(test.drives); got != test.want {
+			t.Errorf("%+v write %s, want %s", test.drives, got, test.want)
+		}
+	}
+}

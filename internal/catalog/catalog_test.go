@@ -987,10 +987,17 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 	if !everything {
 		return files
 	}
+	var withFiles int64
 	for id, want := range items {
 		if got, err := l.Item(ctx, id); err != nil || got.Totals != want {
 			t.Errorf("item %d has %+v, %v, want %+v", id, got.Totals, err, want)
 		}
+		if want.Files > 0 {
+			withFiles++
+		}
+	}
+	if got, err := l.Statistics(ctx, l.collection); err != nil || got.Items != withFiles {
+		t.Errorf("%d items, %v, want %d", got.Items, err, withFiles)
 	}
 	// The walks skip folders by their totals, so they prove that those of a tape
 	// are right as well.

@@ -2,7 +2,9 @@ package api
 
 import (
 	"net/http"
+	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
@@ -187,6 +189,65 @@ func (a *API) createCollection(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	return created(toCollection(*c))
+}
+
+// PlanPreview is what settings that are not stored would do, in JSON. A number that
+// nobody knows yet is null.
+type PlanPreview struct {
+	Folders        []PreviewFolder `json:"folders"`
+	Estimated      bool            `json:"estimated"`
+	Files          *int64          `json:"files"`
+	Bytes          *int64          `json:"bytes"`
+	WaitingBytes   *int64          `json:"waiting_bytes"`
+	Items          *int64          `json:"items"`
+	MarkedItems    *int64          `json:"marked_items"`
+	LargestItem    *int64          `json:"largest_item_bytes"`
+	PackedFiles    *int64          `json:"packed_files"`
+	Packs          *int64          `json:"packs"`
+	TapesNeeded    *int64          `json:"tapes_needed"`
+	TapeGeneration *string         `json:"tape_generation"`
+}
+
+// PreviewFolder says how much of a folder a PlanPreview is based on, in JSON.
+type PreviewFolder struct {
+	Path      string           `json:"path"`
+	Known     collection.Known `json:"known"`
+	ScannedAt *time.Time       `json:"scanned_at"`
+}
+
+func toPlanPreview(p app.CollectionPreview) PlanPreview {
+	result := PlanPreview{
+		Folders: each(p.Folders, func(f collection.PreviewFolder) PreviewFolder {
+			return PreviewFolder{f.Path, f.Known, utc(f.ScannedAt)}
+		}),
+		Estimated: !p.Exact(), Files: p.Files, Bytes: p.Bytes, WaitingBytes: p.Waiting, Items: p.Items, MarkedItems: p.Marked,
+		LargestItem: p.LargestItem, PackedFiles: p.Packed, Packs: p.Packs, TapesNeeded: p.TapesNeeded,
+	}
+	if p.Generation != 0 {
+		result.TapeGeneration = new(p.Generation.String())
+	}
+	return result
+}
+
+func (a *API) previewCollection(r *http.Request) (*response, error) {
+	var body struct {
+		Collection string           `json:"collection"`
+		Kind       *collection.Kind `json:"kind"`
+		Folders    *[]newFolder     `json:"folders"`
+		Archive    *archiveChanges  `json:"archive"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	request := collection.PreviewRequest{Collection: body.Collection, Kind: body.Kind, Archive: (*collection.ArchiveChanges)(body.Archive)}
+	if body.Folders != nil {
+		request.Folders = new(each(*body.Folders, newFolder.toDomain))
+	}
+	preview, err := a.app.PreviewCollection(r.Context(), request)
+	if err != nil {
+		return nil, err
+	}
+	return ok(toPlanPreview(*preview))
 }
 
 func (a *API) updateCollection(r *http.Request) (*response, error) {

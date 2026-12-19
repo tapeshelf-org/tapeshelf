@@ -84,6 +84,12 @@ func (c *Collections) RemoveFolder(ctx context.Context, id string, folder int64)
 			return err
 		}
 		s.sources = slices.Delete(s.sources, at, at+1)
+		// Another folder of the collection can be above this one, with the folder of
+		// another collection in between that is gone now. Then the files stay, and their
+		// items begin further up.
+		if err := s.tx.ItemsChanged(row.ID); err != nil {
+			return err
+		}
 		err = s.leave(path)
 		changed = s.changed
 		return err
@@ -95,6 +101,7 @@ func (c *Collections) RemoveFolder(ctx context.Context, id string, folder int64)
 	if !slices.Contains(changed, id) {
 		c.publish(id)
 	}
+	c.arrangeSoon()
 	return nil
 }
 

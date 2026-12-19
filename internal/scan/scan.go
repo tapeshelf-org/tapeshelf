@@ -86,6 +86,9 @@ type Config struct {
 	Layout func(context.Context) (collection.Layout, error)
 	Files  Files
 	Root   string // the storage folder, as the user knows it
+	// Arrange puts the files into their items after a marker has come or gone.
+	// *collection.Collections has it.
+	Arrange func(context.Context) error
 	// Nightly returns when to scan every day, or nil for never.
 	Nightly func(context.Context) (*schedule.Daily, error)
 	// Busy returns the number of a job that uses files of the user now, or 0.
@@ -414,6 +417,10 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 		s.mu.Unlock()
 		r = newRun(s, id, started, options)
 		changed, err = r.do(scanCtx)
+		// Also after a scan that was cancelled, because what it has recorded stays.
+		if arrangeErr := s.Arrange(ctx); err == nil {
+			err = arrangeErr
+		}
 	}
 	if ctx.Err() != nil {
 		return false // The server stops. The next process finds a scan without an end.

@@ -108,6 +108,32 @@ paths:
               schema: { $ref: "#/components/schemas/Collection" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/collections/preview:
+    post:
+      operationId: previewCollection
+      security: [{ token: [read] }]
+      summary: Says what settings would do, without storing them.
+      description: |
+        Send `collection` with what changes, or `kind` and `folders` for a collection that
+        does not exist yet. The answer comes from the last scan. Nothing is stored, and the
+        storage folder is not looked at, so a folder that does not exist is not an error.
+
+        A folder that belongs to another collection counts as if it was moved to this one.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlanRequest" }
+      responses:
+        "200":
+          description: What the settings would do.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlanPreview" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/collections/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
@@ -1281,6 +1307,45 @@ components:
         snapshot: { $ref: "#/components/schemas/SnapshotChanges" }
         photos: { $ref: "#/components/schemas/PhotoChanges" }
         folders: { type: array, items: { $ref: "#/components/schemas/NewFolder" } }
+    PlanRequest:
+      type: object
+      properties:
+        collection: { type: string, description: The id of the collection that the settings are for., examples: [retro-games] }
+        kind: { $ref: "#/components/schemas/CollectionKind" }
+        folders: { type: array, items: { $ref: "#/components/schemas/NewFolder" }, description: "All folders, instead of those that the collection has." }
+        archive: { $ref: "#/components/schemas/ArchiveChanges" }
+    PlanPreview:
+      type: object
+      description: Every number counts what is on the NAS, also what is on tape already. It is null as long as no scan has found it out.
+      required: [folders, estimated, files, bytes, waiting_bytes, items, marked_items, largest_item_bytes, packed_files, packs, tapes_needed, tape_generation]
+      properties:
+        folders:
+          type: array
+          items:
+            type: object
+            required: [path, known, scanned_at]
+            properties:
+              path: { type: string }
+              known:
+                type: string
+                description: |
+                  What the numbers are based on. `files`: a complete scan. `totals`: the number
+                  and size of the files in the folders near the top, because the folder was in no
+                  collection. `part`: what was found so far, because no scan has gone through all
+                  of it. `nothing`: no scan has seen it, and all numbers are null.
+                enum: [files, totals, part, nothing]
+              scanned_at: { type: [string, "null"], format: date-time, description: Null for `part` and `nothing`. }
+        estimated: { type: boolean, description: Whether a folder is known less well than `files`. Then no number is exact. }
+        files: { type: [integer, "null"], format: int64 }
+        bytes: { type: [integer, "null"], format: int64 }
+        waiting_bytes: { type: [integer, "null"], format: int64, description: What no tape has yet. }
+        items: { type: [integer, "null"], format: int64 }
+        marked_items: { type: [integer, "null"], format: int64, description: "Those of `items` that have a `.tapeshelf-item` file." }
+        largest_item_bytes: { type: [integer, "null"], format: int64 }
+        packed_files: { type: [integer, "null"], format: int64, description: The files that go into packs. }
+        packs: { type: [integer, "null"], format: int64 }
+        tapes_needed: { type: [integer, "null"], format: int64, description: "How many tapes one copy of `waiting_bytes` takes, by its size alone. Always an estimate. Null without a drive that writes." }
+        tape_generation: { type: [string, "null"], description: "The generation of `tapes_needed`.", examples: [lto5] }
     CollectionChanges:
       type: object
       required: [version]

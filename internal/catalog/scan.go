@@ -18,7 +18,7 @@ type Found struct {
 	// SHA256 is nil if the scan did not read the file.
 	SHA256 *SHA256
 	// Item is the path of the item that the file belongs to: the file itself or a
-	// folder above it. "" leaves the item as it is.
+	// folder above it. With "", the file gets one from Batch.Belongs if it needs one.
 	Item string
 	// MovedFrom is the File that was at another path until now, or 0. Both must
 	// have the same known hash.
@@ -36,12 +36,19 @@ type Batch struct {
 	// into MovedFrom.
 	Gone []int64
 	// Belongs is called in the transaction. It returns a function that says whether the
-	// files directly in a folder belong to the collection now; collection.Owns makes
-	// one. A scan takes long, and the user can change the folders meanwhile. So with
-	// it, RecordScan leaves out what does not belong there any more, and what has
-	// changed in the catalog since the scan looked. Without it, everything is recorded.
-	Belongs func(Tx) (func(folder string) bool, error)
+	// files directly in a folder belong to the collection now, and to which items;
+	// collection.Owns makes one. A scan takes long, and the user can change the folders
+	// and the settings meanwhile. So with it, RecordScan leaves out what does not belong
+	// there any more, and what has changed in the catalog since the scan looked. Without
+	// it, everything is recorded.
+	Belongs func(Tx) (Belongs, error)
 }
+
+// Belongs returns nil for a folder whose files do not belong to the collection, and
+// otherwise a function that returns the path of the item for a file directly in it. It
+// is asked for the item only if the file needs one: if it is new or comes back, and no
+// item that a tape has contains it already.
+type Belongs func(folder string) (func(name string) (item string, err error), error)
 
 // Changes count what a batch changed.
 type Changes struct {
@@ -87,19 +94,29 @@ func (c *Catalog) RecordScan(ctx context.Context, batch Batch) (Changes, error) 
 	err := c.store.WriteTx(ctx, func(q *gen.Queries) error {
 		changes = Changes{}
 		s := scanWriter{ctx: ctx, q: q, batch: batch, dirs: map[string]int64{}, items: map[string]int64{}, changes: &changes}
-		belongs := func(string) bool { return true }
+		belongs := func(string) (func(string) (string, error), error) {
+			return func(string) (string, error) { return "", nil }, nil
+		}
 		if batch.Belongs != nil {
 			var err error
 			if belongs, err = batch.Belongs(In(ctx, q)); err != nil {
 				return err
 			}
 		}
-		for _, f := range batch.Found {
-			if folder, _ := split(f.Path); !belongs(folder) {
-				continue
-			}
-			if err := s.found(f); err != nil {
-				return fmt.Errorf("record %q: %w", f.Path, err)
+		// The markers first, because they decide about the items of the others.
+		for _, markers := range []bool{true, false} {
+			for _, f := range batch.Found {
+				folder, name := split(f.Path)
+				if (name == Marker) != markers {
+					continue
+				}
+				itemOf, err := belongs(folder)
+				if err == nil && itemOf != nil {
+					err = s.found(f, itemOf)
+				}
+				if err != nil {
+					return fmt.Errorf("record %q: %w", f.Path, err)
+				}
 			}
 		}
 		for _, id := range batch.Gone {
@@ -121,16 +138,12 @@ type scanWriter struct {
 	changes *Changes
 }
 
-func (s *scanWriter) found(f Found) error {
+func (s *scanWriter) found(f Found, itemOf func(string) (string, error)) error {
 	if err := checkPath(f.Path); err != nil {
 		return err
 	}
 	folder, name := split(f.Path)
 	dir, err := s.dir(folder)
-	if err != nil {
-		return err
-	}
-	item, err := s.item(f)
 	if err != nil {
 		return err
 	}
@@ -143,13 +156,35 @@ func (s *scanWriter) found(f Found) error {
 
 	var id int64
 	current, err := s.q.FindFile(s.ctx, gen.FindFileParams{DirID: dir, Name: name})
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	needs := f.Item == "" && (err != nil || current.ItemID == nil)
+	if f.Item == "" && !needs && current.Nas != 0 {
+		// It comes back, and the settings can have changed meanwhile.
+		item, err := s.q.GetItem(s.ctx, *current.ItemID)
+		if err != nil {
+			return err
+		}
+		needs = item.Written == 0
+	}
+	if needs {
+		var err error
+		if f.Item, err = itemOf(name); err != nil {
+			return err
+		}
+	}
+	item, itemErr := s.item(f)
+	if itemErr != nil {
+		return itemErr
+	}
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		s.changes.New++
 		id, err = s.q.AddFile(s.ctx, gen.AddFileParams{
 			DirID: dir, Name: name, ItemID: pointer(item), Size: seen.size, Mtime: seen.mtime, ContentID: pointer(seen.content), ScanID: s.batch.Scan,
 		})
-	case err == nil:
+	default:
 		id = current.ID
 		seen.content, err = s.update(current, seen, item)
 	}
@@ -187,6 +222,11 @@ func (s *scanWriter) update(f gen.File, seen version, item int64) (content int64
 	}
 	if err := setFile(s.ctx, s.q, after); err != nil {
 		return 0, err
+	}
+	if f.ItemID != nil && *f.ItemID != *after.ItemID {
+		if err := s.q.DeleteItemsWithoutFiles(s.ctx, []int64{*f.ItemID}); err != nil {
+			return 0, err
+		}
 	}
 	return next.content, dropUnused(s.ctx, s.q, f, after)
 }
@@ -279,16 +319,22 @@ func (s *scanWriter) item(f Found) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	found, err := s.q.FindItem(s.ctx, gen.FindItemParams{DirID: dir, Name: name})
-	id := found.ID
-	if errors.Is(err, sql.ErrNoRows) {
-		id, err = s.q.AddItem(s.ctx, gen.AddItemParams{CollectionID: s.batch.Collection, DirID: dir, Name: name})
-	}
+	id, err := itemIn(s.ctx, s.q, s.batch.Collection, dir, name)
 	if err != nil {
 		return 0, err
 	}
 	s.items[f.Item] = id
 	return id, nil
+}
+
+// itemIn returns the item that is a directory, or with a name a file in it, and creates
+// it if it is new.
+func itemIn(ctx context.Context, q *gen.Queries, collection, dir int64, name string) (int64, error) {
+	found, err := q.FindItem(ctx, gen.FindItemParams{DirID: dir, Name: name})
+	if errors.Is(err, sql.ErrNoRows) {
+		return q.AddItem(ctx, gen.AddItemParams{CollectionID: collection, DirID: dir, Name: name})
+	}
+	return found.ID, err
 }
 
 // contentID returns the content with a hash and creates it if it is new.

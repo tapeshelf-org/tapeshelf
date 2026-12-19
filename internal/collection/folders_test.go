@@ -178,7 +178,7 @@ func TestFilesFollowTheirFolder(t *testing.T) {
 
 	retro, err := l.add(b, "games/retro", true)
 	l.must(err)
-	want("retro went to B", a, statistics{files: 3, waiting: 3, gone: 1, items: 4, onTape: 10})
+	want("retro went to B", a, statistics{files: 3, waiting: 3, gone: 1, items: 3, onTape: 10})
 	want("retro went to B, not scanned yet", b, statistics{})
 	if got := l.published(); got != "a b" {
 		t.Errorf("events for %q, want both", got)
@@ -189,7 +189,7 @@ func TestFilesFollowTheirFolder(t *testing.T) {
 	if _, err := l.SetExclusions(t.Context(), []string{l.path("games/vm")}); err != nil {
 		t.Fatal(err)
 	}
-	want("vm is left out", a, statistics{files: 2, waiting: 2, gone: 1, items: 3, onTape: 10})
+	want("vm is left out", a, statistics{files: 2, waiting: 2, gone: 1, items: 2, onTape: 10})
 	if got := l.published(); got != "a" {
 		t.Errorf("events for %q, want only A", got)
 	}
@@ -199,7 +199,7 @@ func TestFilesFollowTheirFolder(t *testing.T) {
 		t.Errorf("the folders are %+v", folders)
 	}
 	l.must(l.RemoveFolder(t.Context(), a, folders[0].ID))
-	want("without games", a, statistics{files: 1, waiting: 1, gone: 1, items: 2, onTape: 10})
+	want("without games", a, statistics{files: 1, waiting: 1, gone: 1, items: 1, onTape: 10})
 	want("A lost games", b, statistics{files: 2, waiting: 2, items: 2})
 
 	l.must(l.RemoveFolder(t.Context(), b, retro.ID))

@@ -291,6 +291,13 @@ type LabelLayout struct {
     Version int // a print changes it too, because it moves NextFree
 }
 type LabelSheet struct { Layout LabelLayout; Cells []LabelCell } // {index, state: used|now|free, tape, lines, url}
+type PlanPreview struct {
+    Folders []PreviewFolder // Path; Known "files|totals|part|nothing"; ScannedAt *time.Time
+    Estimated bool
+    // Each is null if it is not known.
+    Files, Bytes, WaitingBytes, Items, MarkedItems, LargestItemBytes, PackedFiles, Packs, TapesNeeded *int64
+    TapeGeneration *string // "lto5"
+}
 type Plan struct { Order []PlanRow; Later []string; TapesNeeded, BlankTapes int; TotalBytes int64; WriteSeconds int }
 type PlanRow struct { Collection string; SizeBytes int64; FirstTape, LastTape int }
 ```
@@ -339,7 +346,7 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 | POST `/collections` | create | `Collection` without ID → `Collection` | M | NewCollection · Create; SetupSources · + New collection |
 | GET `/collections/{id}` | one, with volumes | → `Collection` | R | CollectionEdit, Snapshots |
 | PATCH `/collections/{id}` | name, label name, color, kind, state, settings, copies, places | partial + `version` → `Collection` | M | CollectionEdit · Save; TapeLost, Tapes · Keep 2 copies |
-| POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | settings → `PlanPreview` | R | CollectionEdit, SetupSources · Refresh |
+| POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | `{collection, kind, folders, archive}` → `PlanPreview` | R | CollectionEdit, SetupSources · Refresh |
 | POST `/collections/{id}/folders`, DELETE `/collections/{id}/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` → `Folder` | M | + Add folder, × |
 | POST `/collections/{id}/stop` | stop archiving; tapes remain | none | M | CollectionEdit · Stop archiving |
 | DELETE `/collections/{id}` | only when nothing is on tape | none | M | SetupSources · ⋯ |
@@ -360,6 +367,7 @@ What `docs/product.md`, "Collections", does not say:
 - **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in `docs/product.md`. `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files.
 - **`copy_places`** is always `[]` and cannot be anything else before there are places. `next_at` is not there yet either and is `null`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
 
+- **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes` and `tapes_needed`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` goes by size and is always an estimate.
 - **Volumes** are those that a job has begun or is going to write, also in `GET /collections`. `stats.volumes` counts only those that have a tape. `used_bytes` and `capacity_bytes` are those of the first copy that counts. A copy is `queued` as soon as a job has a number for its tape, also while the tape that it replaces is lost; `GET /tapes/{id}` still says so. The tape of a `lost` copy is lost, damaged or destroyed.
 
 ### Scans

@@ -230,6 +230,10 @@ type FolderDetails struct {
 	Kinds map[string]Amount `json:"kinds"`
 }
 
+// StatsDepth is how far down a folder has statistics of its own: three levels are
+// /storage/home/ann/Downloads. What is further down counts for the folder above it.
+const StatsDepth = 3
+
 const day = 24 * time.Hour
 
 // AgeLimits are the ages in FolderDetails.Ages.
@@ -242,7 +246,11 @@ var SizeLimits = [...]int64{64 << 10, 1 << 20, 16 << 20, 1 << 30}
 // FolderStats returns the statistics of all folders that have them, each after the
 // one above it.
 func (c *Catalog) FolderStats(ctx context.Context) ([]FolderStats, error) {
-	rows, err := c.store.Read().ListFolderStats(ctx)
+	return folderStats(ctx, c.store.Read())
+}
+
+func folderStats(ctx context.Context, q *gen.Queries) ([]FolderStats, error) {
+	rows, err := q.ListFolderStats(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -11,7 +11,8 @@ import (
 )
 
 const addCollection = `-- name: AddCollection :one
-INSERT INTO collections (slug, name, kind, state, label_name, copies, color, settings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+INSERT INTO collections (slug, name, kind, state, label_name, copies, color, settings, created_at, items_behind)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0) RETURNING id
 `
 
 type AddCollectionParams struct {
@@ -26,6 +27,7 @@ type AddCollectionParams struct {
 	CreatedAt int64
 }
 
+// It has no files yet, so their items are current.
 func (q *Queries) AddCollection(ctx context.Context, arg AddCollectionParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, addCollection,
 		arg.Slug,
@@ -619,7 +621,7 @@ func (q *Queries) FindFile(ctx context.Context, arg FindFileParams) (File, error
 }
 
 const findItem = `-- name: FindItem :one
-SELECT id, collection_id, dir_id, name, files, bytes, waiting_files, waiting_bytes, gone_files FROM items WHERE dir_id = ? AND name = ?
+SELECT id, collection_id, dir_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, written FROM items WHERE dir_id = ? AND name = ?
 `
 
 type FindItemParams struct {
@@ -640,7 +642,31 @@ func (q *Queries) FindItem(ctx context.Context, arg FindItemParams) (Item, error
 		&i.WaitingFiles,
 		&i.WaitingBytes,
 		&i.GoneFiles,
+		&i.Written,
 	)
+	return i, err
+}
+
+const findItemDir = `-- name: FindItemDir :one
+SELECT d.id,
+    CAST(EXISTS (SELECT 1 FROM files f WHERE f.dir_id = d.id AND f.name = '.tapeshelf-item' AND f.nas = 0) AS INTEGER) AS marked
+FROM dirs d WHERE d.parent_id = ? AND d.name = ?
+`
+
+type FindItemDirParams struct {
+	ParentID *int64
+	Name     string
+}
+
+type FindItemDirRow struct {
+	ID     int64
+	Marked int64
+}
+
+func (q *Queries) FindItemDir(ctx context.Context, arg FindItemDirParams) (FindItemDirRow, error) {
+	row := q.db.QueryRowContext(ctx, findItemDir, arg.ParentID, arg.Name)
+	var i FindItemDirRow
+	err := row.Scan(&i.ID, &i.Marked)
 	return i, err
 }
 
@@ -790,7 +816,7 @@ func (q *Queries) GetFile(ctx context.Context, id int64) (GetFileRow, error) {
 }
 
 const getItem = `-- name: GetItem :one
-SELECT id, collection_id, dir_id, name, files, bytes, waiting_files, waiting_bytes, gone_files FROM items WHERE id = ?
+SELECT id, collection_id, dir_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, written FROM items WHERE id = ?
 `
 
 func (q *Queries) GetItem(ctx context.Context, id int64) (Item, error) {
@@ -806,6 +832,7 @@ func (q *Queries) GetItem(ctx context.Context, id int64) (Item, error) {
 		&i.WaitingFiles,
 		&i.WaitingBytes,
 		&i.GoneFiles,
+		&i.Written,
 	)
 	return i, err
 }
@@ -973,7 +1000,7 @@ func (q *Queries) ListChangedSinceWritten(ctx context.Context, dirs []int64) ([]
 }
 
 const listCollections = `-- name: ListCollections :many
-SELECT collections.id, collections.slug, collections.name, collections.kind, collections.state, collections.label_name, collections.copies, collections.version, collections.created_at, collections.items, collections.on_tape_bytes, collections.settings, collections.color, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files
+SELECT collections.id, collections.slug, collections.name, collections.kind, collections.state, collections.label_name, collections.copies, collections.version, collections.created_at, collections.items, collections.on_tape_bytes, collections.settings, collections.color, collections.items_behind, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files
 FROM collections CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
 ORDER BY collections.id
 `
@@ -1011,6 +1038,7 @@ func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, er
 			&i.Collection.OnTapeBytes,
 			&i.Collection.Settings,
 			&i.Collection.Color,
+			&i.Collection.ItemsBehind,
 			&i.Files,
 			&i.Bytes,
 			&i.WaitingFiles,
@@ -1477,6 +1505,59 @@ func (q *Queries) ListFilesNowWithContent(ctx context.Context, contentID *int64)
 	return items, nil
 }
 
+const listFilesToPreview = `-- name: ListFilesToPreview :many
+SELECT f.name, f.size,
+    CAST(NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0) AS INTEGER) AS waiting,
+    i.dir_id AS item_dir, i.name AS item_name
+FROM files f LEFT JOIN items i ON i.id = f.item_id AND i.written > 0
+WHERE f.dir_id = ?1 AND f.name > ?2 AND f.nas = 0 ORDER BY f.name LIMIT ?3
+`
+
+type ListFilesToPreviewParams struct {
+	Dir   int64
+	After string
+	Count int64
+}
+
+type ListFilesToPreviewRow struct {
+	Name     string
+	Size     int64
+	Waiting  int64
+	ItemDir  *int64
+	ItemName *string
+}
+
+// What a preview needs of the files of a folder. The item is the one that a tape has, if
+// there is one.
+func (q *Queries) ListFilesToPreview(ctx context.Context, arg ListFilesToPreviewParams) ([]ListFilesToPreviewRow, error) {
+	rows, err := q.db.QueryContext(ctx, listFilesToPreview, arg.Dir, arg.After, arg.Count)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFilesToPreviewRow
+	for rows.Next() {
+		var i ListFilesToPreviewRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Size,
+			&i.Waiting,
+			&i.ItemDir,
+			&i.ItemName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFilesWithContent = `-- name: ListFilesWithContent :many
 SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
 WHERE f.id IN (
@@ -1654,6 +1735,42 @@ func (q *Queries) ListFolders(ctx context.Context, collectionID int64) ([]ListFo
 	return items, nil
 }
 
+const listItemDirs = `-- name: ListItemDirs :many
+SELECT d.id, d.name,
+    CAST(EXISTS (SELECT 1 FROM files f WHERE f.dir_id = d.id AND f.name = '.tapeshelf-item' AND f.nas = 0) AS INTEGER) AS marked
+FROM dirs d WHERE d.parent_id = ? AND d.files > 0 ORDER BY d.name
+`
+
+type ListItemDirsRow struct {
+	ID     int64
+	Name   string
+	Marked int64
+}
+
+// The folders with files on the NAS, and whether they have a marker.
+func (q *Queries) ListItemDirs(ctx context.Context, parentID *int64) ([]ListItemDirsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listItemDirs, parentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemDirsRow
+	for rows.Next() {
+		var i ListItemDirsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Marked); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKnownFiles = `-- name: ListKnownFiles :many
 SELECT id, name, nas, size, mtime, content_id FROM files WHERE dir_id = ?1 AND name > ?2 ORDER BY name LIMIT ?3
 `
@@ -1723,6 +1840,60 @@ func (q *Queries) ListLastScans(ctx context.Context, limit int64) ([]Scan, error
 			&i.FinishedAt,
 			&i.Result,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMisplacedFiles = `-- name: ListMisplacedFiles :many
+SELECT f.id, f.name, f.item_id FROM files f
+WHERE f.dir_id = ?1 AND f.name > ?2 AND f.nas = 0
+    AND coalesce((SELECT i.written = 0 AND (i.dir_id <> ?3 OR i.name <> iif(CAST(?4 AS INTEGER), f.name, ''))
+        FROM items i WHERE i.id = f.item_id), 1)
+ORDER BY f.name LIMIT ?5
+`
+
+type ListMisplacedFilesParams struct {
+	Dir     int64
+	After   string
+	ItemDir int64
+	Single  int64
+	Count   int64
+}
+
+type ListMisplacedFilesRow struct {
+	ID     int64
+	Name   string
+	ItemID *int64
+}
+
+// The files of a folder that should be in another item: in that of the directory
+// item_dir, or with single each in its own, and then item_dir is the folder. Those of an
+// item that a tape has stay where they are.
+func (q *Queries) ListMisplacedFiles(ctx context.Context, arg ListMisplacedFilesParams) ([]ListMisplacedFilesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMisplacedFiles,
+		arg.Dir,
+		arg.After,
+		arg.ItemDir,
+		arg.Single,
+		arg.Count,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMisplacedFilesRow
+	for rows.Next() {
+		var i ListMisplacedFilesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.ItemID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2056,7 +2227,7 @@ func (q *Queries) ListUnreadFiles(ctx context.Context, arg ListUnreadFilesParams
 }
 
 const listWaitingItems = `-- name: ListWaitingItems :many
-SELECT id, collection_id, dir_id, name, files, bytes, waiting_files, waiting_bytes, gone_files FROM items WHERE collection_id = ?1 AND waiting_files > 0 AND id > ?2 ORDER BY id LIMIT ?3
+SELECT id, collection_id, dir_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, written FROM items WHERE collection_id = ?1 AND waiting_files > 0 AND id > ?2 ORDER BY id LIMIT ?3
 `
 
 type ListWaitingItemsParams struct {
@@ -2084,6 +2255,7 @@ func (q *Queries) ListWaitingItems(ctx context.Context, arg ListWaitingItemsPara
 			&i.WaitingFiles,
 			&i.WaitingBytes,
 			&i.GoneFiles,
+			&i.Written,
 		); err != nil {
 			return nil, err
 		}
@@ -2266,6 +2438,21 @@ func (q *Queries) SetFile(ctx context.Context, arg SetFileParams) error {
 	return err
 }
 
+const setFileItem = `-- name: SetFileItem :exec
+UPDATE files SET item_id = ?1 WHERE files.id = ?2 AND nas = 0
+    AND NOT EXISTS (SELECT 1 FROM items i WHERE i.id = files.item_id AND i.written > 0)
+`
+
+type SetFileItemParams struct {
+	Item *int64
+	ID   int64
+}
+
+func (q *Queries) SetFileItem(ctx context.Context, arg SetFileItemParams) error {
+	_, err := q.db.ExecContext(ctx, setFileItem, arg.Item, arg.ID)
+	return err
+}
+
 const setFilesLeft = `-- name: SetFilesLeft :exec
 UPDATE files SET nas = 3 WHERE dir_id IN (/*SLICE:dirs*/?) AND nas = 0
 `
@@ -2324,6 +2511,34 @@ func (q *Queries) SetFolderStats(ctx context.Context, arg SetFolderStatsParams) 
 		arg.Details,
 	)
 	return err
+}
+
+const setItemsBehind = `-- name: SetItemsBehind :exec
+UPDATE collections SET items_behind = items_behind + 1 WHERE id = ?
+`
+
+// Something has changed on which the items of a collection depend.
+func (q *Queries) SetItemsBehind(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, setItemsBehind, id)
+	return err
+}
+
+const setItemsCurrent = `-- name: SetItemsCurrent :execrows
+UPDATE collections SET items_behind = 0 WHERE id = ? AND items_behind = ?
+`
+
+type SetItemsCurrentParams struct {
+	ID          int64
+	ItemsBehind int64
+}
+
+// It changes nothing if something has changed again.
+func (q *Queries) SetItemsCurrent(ctx context.Context, arg SetItemsCurrentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setItemsCurrent, arg.ID, arg.ItemsBehind)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setScanResult = `-- name: SetScanResult :exec

@@ -86,11 +86,15 @@ type Collections struct {
 	store   *store.Store
 	bus     *events.Bus
 	folders *storage.Folders
+
+	arranging chan struct{} // has a value while the items are arranged
+	wake      chan struct{} // for Run
 }
 
-// New returns the collections of st. folders is where theirs are.
+// New returns the collections of st. folders is where theirs are. Run keeps their items
+// current.
 func New(st *store.Store, bus *events.Bus, folders *storage.Folders) *Collections {
-	return &Collections{store: st, bus: bus, folders: folders}
+	return &Collections{store: st, bus: bus, folders: folders, arranging: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
 }
 
 // List returns all collections, the oldest first.
@@ -234,6 +238,9 @@ func (c *Collections) change(ctx context.Context, id string, change func(*catalo
 			if err := s.tx.Set(after); err != nil {
 				return err
 			}
+			if err := s.itemsChanged(before, after); err != nil {
+				return err
+			}
 		}
 		result, err = s.view(after)
 		return err
@@ -243,8 +250,22 @@ func (c *Collections) change(ctx context.Context, id string, change func(*catalo
 	}
 	if changed {
 		c.publish(id)
+		c.arrangeSoon()
 	}
 	return result, c.withKinds(ctx, result.Folders)
+}
+
+// itemsChanged notes that a change of the settings gives files another item.
+func (s *state) itemsChanged(before, after catalog.Collection) error {
+	old, err := decode(Kind(before.Kind), before.Settings)
+	if err != nil {
+		return err
+	}
+	settings, err := decode(Kind(after.Kind), after.Settings)
+	if err != nil || old.Items().Depth == settings.Items().Depth {
+		return err
+	}
+	return s.tx.ItemsChanged(after.ID)
 }
 
 // mayChangeKind refuses another kind as soon as there is a tape, because each kind

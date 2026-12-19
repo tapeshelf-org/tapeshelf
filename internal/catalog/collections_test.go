@@ -88,8 +88,8 @@ func TestLeave(t *testing.T) {
 		t.Errorf("the changed file has %+v, want only the version that the tape has", f)
 	}
 	s, err := l.Statistics(t.Context(), l.collection)
-	if err != nil || s.Items != 2 || s.WaitingFiles != 1 {
-		t.Errorf("statistics = %+v, %v; want the items a/one and b, and only b/stays waiting", s, err)
+	if err != nil || s.Items != 1 || s.WaitingFiles != 1 {
+		t.Errorf("statistics = %+v, %v; want only the item b, because a/one has no files on the NAS, and only b/stays waiting", s, err)
 	}
 
 	// The folder comes back. A scan sends everything that it finds.

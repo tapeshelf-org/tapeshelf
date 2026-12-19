@@ -51,7 +51,6 @@ extended:
   - name: scale
     tag: scale
     limit: 30m
-    no_checks_yet: true
   # Container image build and smoke test.
   - name: image
     tag: image

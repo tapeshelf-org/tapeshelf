@@ -63,8 +63,32 @@ A collection is a set of folders under `/storage` that share their own tapes and
 
 - An item is the unit that is never split across tapes: a file or folder at a configurable depth (1–3 levels), or any folder containing a `.tapeshelf-item` file.
 - Changing the depth re-plans only what isn't on tape yet.
-- Small files are packed into tar packs (defaults: files under 1 MB, packs up to 1 GB, both configurable). A pack never mixes items. Restoring one small file reads only its bytes inside the pack.
+- Small files are packed into tar packs (defaults: files under 1 MB, packs up to 1 GB, both configurable). A pack never mixes items. Restoring one small file reads only its bytes inside the pack. 0 as the size of small files turns packs off.
 - The only thing ever split is a single file bigger than a whole tape; it continues on the next volume and both tapes say so.
+
+**Which item a file belongs to**
+
+- The depth counts from the folder of the collection. At depth 1, every folder directly in it is an item with everything inside, and every file directly in it is one too. At depth 2, the items are one level further down, and every file above that level is an item of its own.
+- A marker always wins. The nearest folder above a file with a `.tapeshelf-item` decides, whether it is above or below the depth. Its content does not matter. A marker in the folder of the collection itself makes all of it one item. The marker is archived like any other file.
+- If a collection has two folders inside each other, the nearer one counts for the depth. What lies in between and belongs to another collection, or is left out, is not a part of the item.
+- Snapshot collections have items of depth 1 and the default packs. There is no setting for it.
+
+**When the depth, a marker or a folder changes**
+
+- An item of which nothing is on tape is made anew from the rules of now.
+- An item of which a job has written something, even a single file, keeps all the files that it has, also those that still wait. So the rest of an item that is half on tape is not torn apart. It goes to the same tape if there is room, and otherwise together to the next one.
+- A new file follows the rules of now. With the same settings as before, it joins the item that is on tape, as an addition to it. What waits of an item always goes to one tape together. Nothing that is on tape is written again.
+- A file or folder that was moved or renamed belongs to the item of its new place. Its content is still on tape, so it does not wait. This does not count as "written" for the item of the new place: if that changes later, the file follows.
+- Nothing changes while a job of the collection is writing. It is made up for right after the job.
+
+**What goes into a pack**
+
+- Only files that still wait are grouped, so a pack on a tape never changes. The packs follow the order of the folders, and the same files always give the same packs.
+- A pack has at most 20,000 files.
+- A file that is an item of its own is not packed, however small it is, because it would be alone in its pack. For a folder with thousands of small loose files, put a `.tapeshelf-item` into it.
+- A name that a tape cannot hold, for example one with a line break, with invalid UTF-8 or longer than 255 bytes, is no reason to leave a file out: the file goes into a pack, whatever its size is and also when packs are off. If the folder of the item has such a name, the pack goes into the nearest folder above that a tape can hold.
+
+**The preview of settings** comes from the last scan and changes nothing. For a folder that is in no collection yet, only the number and the size of its files are known, for the first three levels of the storage folder. Then the numbers are estimates, and nobody knows about markers. The number of tapes goes by size alone.
 
 ### Filling tapes
 

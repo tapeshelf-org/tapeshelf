@@ -1,5 +1,7 @@
+-- It has no files yet, so their items are current.
 -- name: AddCollection :one
-INSERT INTO collections (slug, name, kind, state, label_name, copies, color, settings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
+INSERT INTO collections (slug, name, kind, state, label_name, copies, color, settings, created_at, items_behind)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0) RETURNING id;
 
 -- The totals are those of the root. CROSS JOIN keeps SQLite from sorting.
 -- name: ListCollections :many
@@ -127,6 +129,48 @@ DELETE FROM items WHERE items.id IN (sqlc.slice(ids))
     AND items.files + items.gone_files
         + coalesce((SELECT sum(h.files + h.gone_files) FROM total_changes h WHERE h.item_id = items.id), 0) = 0
     AND NOT EXISTS (SELECT 1 FROM packs p WHERE p.item_id = items.id);
+
+-- Something has changed on which the items of a collection depend.
+-- name: SetItemsBehind :exec
+UPDATE collections SET items_behind = items_behind + 1 WHERE id = ?;
+
+-- It changes nothing if something has changed again.
+-- name: SetItemsCurrent :execrows
+UPDATE collections SET items_behind = 0 WHERE id = ? AND items_behind = ?;
+
+-- The folders with files on the NAS, and whether they have a marker.
+-- name: ListItemDirs :many
+SELECT d.id, d.name,
+    CAST(EXISTS (SELECT 1 FROM files f WHERE f.dir_id = d.id AND f.name = '.tapeshelf-item' AND f.nas = 0) AS INTEGER) AS marked
+FROM dirs d WHERE d.parent_id = ? AND d.files > 0 ORDER BY d.name;
+
+-- name: FindItemDir :one
+SELECT d.id,
+    CAST(EXISTS (SELECT 1 FROM files f WHERE f.dir_id = d.id AND f.name = '.tapeshelf-item' AND f.nas = 0) AS INTEGER) AS marked
+FROM dirs d WHERE d.parent_id = ? AND d.name = ?;
+
+-- The files of a folder that should be in another item: in that of the directory
+-- item_dir, or with single each in its own, and then item_dir is the folder. Those of an
+-- item that a tape has stay where they are.
+-- name: ListMisplacedFiles :many
+SELECT f.id, f.name, f.item_id FROM files f
+WHERE f.dir_id = @dir AND f.name > @after AND f.nas = 0
+    AND coalesce((SELECT i.written = 0 AND (i.dir_id <> @item_dir OR i.name <> iif(CAST(@single AS INTEGER), f.name, ''))
+        FROM items i WHERE i.id = f.item_id), 1)
+ORDER BY f.name LIMIT @count;
+
+-- name: SetFileItem :exec
+UPDATE files SET item_id = @item WHERE files.id = @id AND nas = 0
+    AND NOT EXISTS (SELECT 1 FROM items i WHERE i.id = files.item_id AND i.written > 0);
+
+-- What a preview needs of the files of a folder. The item is the one that a tape has, if
+-- there is one.
+-- name: ListFilesToPreview :many
+SELECT f.name, f.size,
+    CAST(NOT coalesce((SELECT c.archived FROM contents c WHERE c.id = f.content_id), 0) AS INTEGER) AS waiting,
+    i.dir_id AS item_dir, i.name AS item_name
+FROM files f LEFT JOIN items i ON i.id = f.item_id AND i.written > 0
+WHERE f.dir_id = @dir AND f.name > @after AND f.nas = 0 ORDER BY f.name LIMIT @count;
 
 -- name: ListWaitingItems :many
 SELECT * FROM items WHERE collection_id = @collection AND waiting_files > 0 AND id > @after ORDER BY id LIMIT @count;

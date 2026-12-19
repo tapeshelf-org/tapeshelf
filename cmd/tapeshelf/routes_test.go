@@ -68,6 +68,7 @@ var accepted = exceptions{
 		"PATCH /api/v1/settings":                        "the Settings screens are not built yet",
 		"PUT /api/v1/storage/exclusions":                noCollections,
 		"POST /api/v1/collections":                      noCollections,
+		"POST /api/v1/collections/preview":              noCollections,
 		"PATCH /api/v1/collections/{id}":                noCollections,
 		"DELETE /api/v1/collections/{id}":               noCollections,
 		"POST /api/v1/collections/{id}/folders":         noCollections,

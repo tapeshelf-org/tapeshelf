@@ -97,7 +97,7 @@ type Totals struct {
 // Statistics are the numbers of a collection.
 type Statistics struct {
 	Totals
-	Items int64
+	Items int64 // with files on the NAS
 	// OnTapeBytes counts every content once, also if it has several copies or is
 	// gone from the NAS.
 	OnTapeBytes int64
@@ -118,7 +118,7 @@ func (c *Catalog) Statistics(ctx context.Context, collection int64) (Statistics,
 // Overview counts what is in the whole catalog.
 type Overview struct {
 	Collections int64
-	Items       int64
+	Items       int64 // with files on the NAS
 	Files       int64 // on the NAS
 	Gone        int64 // deleted or moved away, and not in Files
 	Bytes       int64 // of the database

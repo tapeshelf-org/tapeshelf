@@ -174,7 +174,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape. `catalogtest/` fills a catalog with realistic files. See "Catalog" |
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
-| `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape. It has no tables. See "Who a folder belongs to" |
+| `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack. It has no tables. See "Who a folder belongs to" and "Items and packs" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies. See "Tape registry" |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database |
@@ -195,6 +195,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `test/browser/screenshots` | the list of screens for `make screenshots`, and the page that compares them with the mockups |
 | `test/e2e` | the `e2e` tier: scenarios with the whole application, simulated drives and the fake clock. See "Scenarios" |
 | `test/golden` | the golden test harness and the expected HTML |
+| `test/scale` | the `scale` tier: what a catalog with hundreds of thousands of files must still do |
 | `test/image` | the `image` tier: builds the production image and runs it with `compose.yml` |
 | `tools/screenshots` | the command behind `make screenshots` |
 | `tools/scsiredact` | removes serial numbers and names from recorded SCSI commands before they become fixtures |
@@ -208,7 +209,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | Path | Will contain |
 | --- | --- |
 | `internal/catalog` | also search and rebuild |
-| `internal/collection` | also which files are an item |
 | `internal/plan` | packing items into volumes, thresholds (pure functions) |
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
@@ -545,7 +545,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color` and `add_scan_results`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results` and `add_item_rules`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -611,6 +611,18 @@ if err == nil {
 
 The settings of a kind are one JSON value in `collections.settings`, because only `internal/collection` looks into it. A new setting needs a field and a default in `settings.go`, and no migration. Read them through `Collections.Get`, never from the column.
 
+### Items and packs
+
+`docs/product.md`, "Items", has the rules. `internal/collection/items.go` has them as pure functions: `enter` decides about a folder, and `ItemRules.Split` groups the files of an item into packs. Nothing else may decide either of them.
+
+- **The catalog is current after a scan.** `RecordScan` asks `collection.Owns` for the item of a file that is new or comes back. Everything else is `Collections.Arrange`: it goes through a collection after a marker, the depth or a folder has changed, and writes only the files that change their item. `collections.items_behind` is above 0 until that is done. Triggers count the markers; code that changes something else on which items depend calls `catalog.Tx.ItemsChanged`.
+- **A job that writes a collection** calls `ArrangeFor(ctx, slug, run.ID)` before it makes its list of items, and stops if the answer is `false`: another job of the collection is writing. From then on no file changes its item until the job ends.
+- **`items.written`** counts the entries in `tape_files` with something of the item. Above 0, its files stay in it. Triggers keep it.
+- **Split gets only what waits.** It returns the packs and the files that are written under their own paths. Every path in the second list is one that a tape can hold (`tape.ValidatePath`). One that a tape cannot hold is always in a pack, even if it is larger than a pack. A job must report such a file if it is larger than a tape, because a pack is not split.
+- **The name of a pack** needs a folder that a tape can hold too: take the nearest one above.
+- **Tapes needed** in the preview goes by size, in `App.PreviewCollection`. The planner of volumes takes that place.
+- Measured on an Apple M-series computer with 415,000 files (`make test-scale`): a preview takes 0.5 s, `Arrange` 0.4 s when no file moves and 4 s when every file does. Another writer waited for 84 ms at most.
+
 ### Scans
 
 `server.Run` creates one `scan.Scanner`, and `app` has `Scan`, `StartScan` and `CancelScan`.
@@ -619,7 +631,7 @@ The settings of a kind are one JSON value in `collections.settings`, because onl
 - **Folders outside of collections** have no files in the catalog. `catalog.FolderStats` has their totals by age, size and extension, down to the third level. Suggestions are made from that.
 - **The hash of a new file** can be missing for a while (`File.SHA256` is nil), and on a cloud mount for good. Whoever reads the file anyway records its hash: `RecordWritten` does.
 - **The disk belongs to jobs.** The scanner asks `App.JobWithFiles` every two seconds, so a job need not tell it anything.
-- **Never record what a long walk has found without `Batch.Belongs`.** The user can change the folders of a collection meanwhile.
+- **Never record what a long walk has found without `Batch.Belongs`.** The user can change the folders of a collection meanwhile. It also gives new files their items.
 
 ### Size
 

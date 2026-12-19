@@ -11,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
@@ -194,6 +195,46 @@ func (c *client) archive(id, path string, size int64) {
 	}}})
 	must(err)
 	must(cat.Verified(ctx, ids, catalogtest.Now))
+}
+
+func TestCollectionPreview(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		const url = "/api/v1/collections/preview"
+		retro := w.storage + "/games/retro"
+		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Retro","kind":"archive","folders":[{"path":%q}]}`, retro))
+		unknown := fmt.Sprintf(`{"folders":[{"path":%q,"known":"nothing","scanned_at":null}],"estimated":true,"files":null,"bytes":null,"waiting_bytes":null,`+
+			`"items":null,"marked_items":null,"largest_item_bytes":null,"packed_files":null,"packs":null,"tapes_needed":null,"tape_generation":"lto5"}`, retro)
+		w.want(200, unknown, "POST", url, `{"collection":"retro"}`)
+
+		cat, ctx := catalog.New(w.store), t.Context()
+		scan, err := cat.StartScan(ctx, catalogtest.Now)
+		w.must(err)
+		batch := catalog.Batch{Scan: scan, Collection: 1, Belongs: collection.Owns(1)}
+		for path, size := range map[string]int64{"ff7/cd1": 1.4e12, "ff7/cue": 100, "saves/1/.tapeshelf-item": 0, "saves/1/a": 500, "saves/b": 5, "rom": 200e9} {
+			batch.Found = append(batch.Found, catalog.Found{Path: "games/retro/" + path, Size: size, ModTime: catalogtest.Now})
+		}
+		_, err = cat.RecordScan(ctx, batch)
+		w.must(err)
+		w.must(cat.FinishScan(ctx, scan, catalogtest.Now, []int64{1}))
+		known := fmt.Sprintf(`{"folders":[{"path":%q,"known":"files","scanned_at":"2026-12-18T21:05:00Z"}],"estimated":false,"files":6,"bytes":1600000000605,"waiting_bytes":1600000000605,`+
+			`"items":4,"marked_items":1,"largest_item_bytes":1400000000100,"packed_files":4,"packs":3,"tapes_needed":2,"tape_generation":"lto5"}`, retro)
+		w.want(200, known, "POST", url, `{"collection":"retro"}`)
+		w.want(200, strings.NewReplacer(`"items":4`, `"items":5`, `1400000000100`, `1400000000000`, `"packed_files":4,"packs":3`, `"packed_files":0,"packs":0`).Replace(known),
+			"POST", url, fmt.Sprintf(`{"kind":"archive","folders":[{"path":%q}],"archive":{"item_depth":2,"pack_below_bytes":0}}`, retro))
+		if rec := w.call("GET", "/api/v1/collections/retro", ""); !strings.Contains(rec.Body.String(), `"item_depth":1`) || !strings.Contains(rec.Body.String(), `"version":1`) {
+			t.Errorf("after a preview, the collection is %s", rec.Body)
+		}
+
+		for _, wrong := range []string{`{}`, `{"kind":"archive"}`, `{"folders":[]}`, `{"kind":"snapshot","folders":[],"archive":{"item_depth":2}}`,
+			`{"collection":"retro","archive":{"item_depth":4}}`, `{"collection":"retro","folders":[{"path":"/etc"}]}`, `{"collection":"retro","name":"x"}`} {
+			if rec, _ := w.send("POST", url, wrong); rec.Code != http.StatusBadRequest {
+				t.Errorf("%s = %d %s", wrong, rec.Code, rec.Body)
+			}
+		}
+		w.wantError(404, "not_found", "POST", url, `{"collection":"nobody"}`)
+		w.caller = withScope(access.Read)
+		w.want(200, known, "POST", url, `{"collection":"retro"}`)
+	})
 }
 
 func TestScopesOfCollections(t *testing.T) {

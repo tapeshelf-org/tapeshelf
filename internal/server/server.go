@@ -98,10 +98,11 @@ func Run(ctx context.Context, o Options) error {
 	a.UseStorage(folders, current.Get)
 	collections := collection.New(st, bus, folders)
 	a.UseCollections(collections)
+	defer runUntilReturn(ctx, func(ctx context.Context) { collections.Run(ctx, log) })()
 	a.UseLibrary(tapes)
 	a.UseLabels(printing.New(st, tapes, current))
 	scanner := scan.New(scan.Config{
-		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Files: folders, Root: cfg.StorageDir.Value,
+		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
 		Nightly: scanTime(current), Busy: a.JobWithFiles,
 	})
 	a.UseScanner(scanner)

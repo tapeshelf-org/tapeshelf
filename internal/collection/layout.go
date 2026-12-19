@@ -68,12 +68,32 @@ func (l *Layout) SameIn(folder string, other *Layout) bool {
 }
 
 // Owns makes the function for catalog.Batch.Belongs.
-func Owns(collection int64) func(catalog.Tx) (func(folder string) bool, error) {
-	return func(tx catalog.Tx) (func(string) bool, error) {
+func Owns(collection int64) func(catalog.Tx) (catalog.Belongs, error) {
+	return func(tx catalog.Tx) (catalog.Belongs, error) {
 		layout, err := layoutIn(tx)
-		return func(folder string) bool {
+		if err != nil {
+			return nil, err
+		}
+		rows, err := tx.Collections()
+		if err != nil {
+			return nil, err
+		}
+		items := itemsIn{tx: tx, collection: collection, known: map[string]pathLevel{}}
+		for _, row := range rows {
+			if row.ID == collection {
+				settings, err := decode(Kind(row.Kind), row.Settings)
+				if err != nil {
+					return nil, err
+				}
+				items.depth = settings.Items().Depth
+			}
+		}
+		return func(folder string) (func(string) (string, error), error) {
 			s := layout.nearest(folder)
-			return s != nil && s.Collection == collection
-		}, err
+			if s == nil || s.Collection != collection {
+				return nil, nil
+			}
+			return func(name string) (string, error) { return items.of(s.Path, folder, name) }, nil
+		}, nil
 	}
 }

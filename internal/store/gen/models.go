@@ -27,6 +27,7 @@ type Collection struct {
 	OnTapeBytes int64
 	Settings    string
 	Color       string
+	ItemsBehind int64
 }
 
 type Content struct {
@@ -127,6 +128,7 @@ type Item struct {
 	WaitingFiles int64
 	WaitingBytes int64
 	GoneFiles    int64
+	Written      int64
 }
 
 type Job struct {

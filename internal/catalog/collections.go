@@ -25,6 +25,9 @@ type Collection struct {
 	Settings  string // a JSON object that the catalog does not look into; "" is {}
 	Version   int64  // of everything above
 	CreatedAt time.Time
+	// ItemsBehind is above 0 while the files are not in the items that the settings and
+	// the markers ask for. Every change that matters adds 1.
+	ItemsBehind int64
 	// Statistics are as they were before the transaction.
 	Statistics Statistics
 }
@@ -51,7 +54,7 @@ func (t Tx) Collections() ([]Collection, error) {
 		c := r.Collection
 		all[i] = Collection{
 			ID: c.ID, Slug: c.Slug, Name: c.Name, Kind: c.Kind, State: c.State, LabelName: c.LabelName, Copies: int(c.Copies),
-			Colour: c.Color, Settings: c.Settings, Version: c.Version, CreatedAt: time.Unix(c.CreatedAt, 0),
+			Colour: c.Color, Settings: c.Settings, Version: c.Version, CreatedAt: time.Unix(c.CreatedAt, 0), ItemsBehind: c.ItemsBehind,
 			Statistics: Statistics{
 				Totals: Totals{r.Files, r.Bytes, r.WaitingFiles, r.WaitingBytes, r.GoneFiles},
 				Items:  c.Items, OnTapeBytes: c.OnTapeBytes,

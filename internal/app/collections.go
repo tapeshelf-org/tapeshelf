@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // UseCollections sets what the methods in this file use. Call it before anything
@@ -23,6 +25,46 @@ func (a *App) Collection(ctx context.Context, id string) (*collection.Collection
 // CreateCollection adds a collection. Its id is made from the name.
 func (a *App) CreateCollection(ctx context.Context, set collection.Changes, folders []collection.NewFolder) (*collection.Collection, error) {
 	return a.collections.Create(ctx, set, folders)
+}
+
+// CollectionPreview is what certain settings would do.
+type CollectionPreview struct {
+	collection.Preview
+	// TapesNeeded is for one copy of what waits. It is nil without a drive that writes,
+	// and if the size is not known.
+	TapesNeeded *int64
+	Generation  tape.Generation // of those tapes; 0 without such a drive
+}
+
+// PreviewCollection says what settings that are not stored would do. It changes nothing.
+func (a *App) PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*CollectionPreview, error) {
+	preview, err := a.collections.Preview(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	result := &CollectionPreview{Preview: *preview, Generation: writesTo(a.drives.List())}
+	if capacity, _ := result.Generation.Native(); capacity > 0 && preview.Waiting != nil {
+		// By size only. The planner of volumes (tapeshelf-kys.7) replaces it: it knows
+		// the volume that is open, and that an item stays on one tape.
+		result.TapesNeeded = new((*preview.Waiting + capacity - 1) / capacity)
+	}
+	return result, nil
+}
+
+// writesTo returns the newest generation of tape that a drive writes, or 0. A drive that is
+// switched off counts only if there is no other.
+func writesTo(all []drives.Drive) (newest tape.Generation) {
+	for _, gone := range []bool{false, true} {
+		for _, d := range all {
+			if d.Role != drives.RoleReadOnly && (d.State == drives.StateGone) == gone {
+				newest = max(newest, d.Generation)
+			}
+		}
+		if newest > 0 {
+			break
+		}
+	}
+	return newest
 }
 
 // UpdateCollection changes a collection. version is the one that the user has
