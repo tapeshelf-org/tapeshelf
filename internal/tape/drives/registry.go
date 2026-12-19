@@ -49,9 +49,11 @@ type Registry struct {
 	// stopping is closed when the context of Run has ended.
 	stopping chan struct{}
 
-	// changing is held by whoever changes a drive, from reading the old facts until
-	// the event is published. So facts and events have the same order.
-	changing sync.Mutex
+	// changing is full while somebody changes a drive, from reading the old facts until
+	// the event is published. So facts and events have the same order. It is not a
+	// mutex, because its holder waits for the database: the fake clock of the tests
+	// stands still while a goroutine waits for a mutex, and then SQLite never wakes up.
+	changing chan struct{}
 
 	mu     sync.Mutex // never held while waiting
 	drives map[string]*drive
@@ -112,7 +114,7 @@ type poll struct {
 // about their state before Run. A nil source means that there are no drives,
 // which is a normal state.
 func Open(ctx context.Context, log *slog.Logger, st *store.Store, bus *events.Bus, source Source) (*Registry, error) {
-	r := &Registry{log: log, store: st, bus: bus, source: source, stopping: make(chan struct{}), drives: map[string]*drive{}}
+	r := &Registry{log: log, store: st, bus: bus, source: source, stopping: make(chan struct{}), changing: make(chan struct{}, 1), drives: map[string]*drive{}}
 	if r.source == nil {
 		r.source = func(context.Context) ([]tape.Drive, error) { return nil, nil }
 	}
@@ -314,8 +316,8 @@ func (f *facts) state() State {
 // restart, makes the change visible and then publishes it, if there is anything
 // to see. When f returns an error, nothing has changed.
 func (r *Registry) change(d *drive, f func(*facts) error) error {
-	r.changing.Lock()
-	defer r.changing.Unlock()
+	r.changing <- struct{}{}
+	defer func() { <-r.changing }()
 	next := d.facts
 	if err := f(&next); err != nil {
 		return err

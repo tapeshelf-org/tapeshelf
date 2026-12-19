@@ -160,7 +160,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
 | `internal/eventstream` | what `/events` and `/api/v1/events` share: continuing after `Last-Event-ID`, heartbeats, the check of access, slow clients, the end of the server |
-| `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind and a list of drives for tests |
+| `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind, a list of drives and a drive that interrupts a job, for tests |
 | `internal/label` | lays out labels for cartridges and cases on A4 sheets; one list of shapes becomes the SVG of the preview and the PDF. Its package comment says how, `code39.go` has the geometry of the barcode, `colour.go` the palette of the collections |
 | `internal/label/printing` | which labels are printed, on which place of the sheets, and what was printed; the layouts of the sheets. The preview and the PDF come from its function `plan` |
 | `internal/storage` | what is mounted under the storage folder, how fast it reads, the advice about it, and the folder tree. Its package comment says how it deals with a share that does not answer and with symbolic links |
@@ -442,6 +442,24 @@ Rules:
 Run the engine on the fake clock with `storetest.New(t)`, a fake drive in a `jobtest.Drives`, and `events.New()`. `jobtest.Drives` answers at once; `internal/job/registry_test.go` shows how to use the real registry instead. Wait with `jobtest.Settle()` and not with `synctest.Wait()`, which can return while SQLite sleeps for a moment between two tries. `storetest.AfterCrash(t, st)` returns the database as the next process would find it; start a second engine on it. `drive.OnPowerOff` is the place to call it for a power cut in the middle of a sync.
 
 SQLite is about 20 times slower under the race detector: a query takes a millisecond, and opening a store takes 50 to 100. So do not ask for the state of a job every second, but wait for `events.JobUpdated`, and give a simulated drive a `Speed` of 10 or more if the test does not measure time. Otherwise the engine also looks at its queue hundreds of times. `follow` and `with` in `internal/tape/selftest/rig_test.go` show both.
+
+Interrupt a job twice for every operation of the drive: in the middle of it, and between its end and the `run.Save` after it. `jobtest.Watch(drive)` is a drive for the registry that knows both moments:
+
+```go
+watch := jobtest.Watch(drive)
+begun := watch.Begins(2) // closed when the second operation from now on begins
+// or:
+held, release := watch.HoldAfter(2) // closed when it has ended; the job does not know that yet
+defer release()
+// … queue the job
+<-held
+found := storetest.AfterCrash(t, st) // a power cut: first the copy, then the drive
+drive.PowerOff()
+release()     // the old process gets only tape.ErrDriveGone now
+engine.Stop() // then change the tape, drive.PowerOn(), and start an engine on found
+```
+
+Then put each of these into the drive: the same tape, the same cartridge with a volume of somebody else, and another cartridge. Give the foreign volumes the name and the files that the job expects, so that only the UUID or the cartridge number can tell them apart. `interruptAfter` in `internal/tape/selftest/selftest_test.go` does all this. Afterwards, break every condition in front of a write, `Format` or `Erase` once on purpose, and see that a test fails.
 
 A kind that formats or erases also needs a wrapper around the fake drive that checks every `Format` and `Erase`, and tests with a foreign tape and with interruptions at every moment. `internal/tape/selftest/rig_test.go` has both.
 

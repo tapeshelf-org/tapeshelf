@@ -8,10 +8,12 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
@@ -343,6 +345,27 @@ func TestDriveDisappearsDuringAJob(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The registry stores something while the database is busy, and a job wants the drive
+// at the same moment. With a mutex, the fake clock would stand still for ever.
+func TestUseWhileTheCatalogIsBusy(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		d := r.withDrive()
+		written := make(chan error)
+		go func() {
+			written <- r.store.WriteTx(t.Context(), func(*gen.Queries) error { time.Sleep(time.Minute); return nil })
+		}()
+		synctest.Wait()
+		r.insert(d, fake.TapeOptions{}) // this counts as a load, which is stored
+		time.Sleep(10 * time.Second)
+		used := false
+		err := r.Use(t.Context(), "HU1", 1, func(tape.Drive) error { used = true; return nil })
+		if err != nil || !used {
+			t.Errorf("Use = %v, and the job got the drive: %v", err, used)
+		}
+		must(t, <-written)
+	})
 }
 
 // TestEverybodyAtOnce looks for data races and for two users at the same time. It

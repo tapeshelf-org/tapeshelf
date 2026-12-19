@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -38,86 +37,21 @@ type guard struct {
 
 	mu sync.Mutex
 	// made has the cartridge of every volume that the job has formatted, by UUID.
-	made    map[string]string
+	made map[string]string
+	// names has the name of every volume that the job has wanted.
+	names   map[string]bool
 	formats int
 	erases  int
 	// answer changes what the drive says, if it is set.
 	answer func(*tape.Status)
-	// begun has the operations since the last call of reach. reached is closed when
-	// there are wanted ones.
-	begun   []string
-	wanted  int
-	reached chan struct{}
 	// broken means that the volume needs a repair, which the simulated drive never
 	// says after an interrupted ReadOnly mount. The contract allows it.
 	broken bool
-}
-
-// begin notes an operation, which is everything that takes the drive time.
-func (g *guard) begin(operation string) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.begun = append(g.begun, operation)
-	if len(g.begun) == g.wanted {
-		close(g.reached)
-	}
-}
-
-// reach forgets the operations so far. The result is closed when the nth one from
-// now on begins.
-func (g *guard) reach(n int) <-chan struct{} {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.begun, g.wanted, g.reached = nil, n, make(chan struct{})
-	return g.reached
-}
-
-// operations returns those since the last call of reach.
-func (g *guard) operations() string {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return strings.Join(g.begun, " ")
-}
-
-// watched is a mounted volume that tells the guard what it does.
-type watched struct {
-	tape.Volume
-	g *guard
-	// unmounted means that another Unmount does nothing. The registry of the drives
-	// calls it once more when the job is over.
-	unmounted bool
-}
-
-func (v *watched) Create(ctx context.Context, path string, modTime time.Time) (tape.FileWriter, error) {
-	v.g.begin("write")
-	return v.Volume.Create(ctx, path, modTime)
-}
-
-func (v *watched) Open(ctx context.Context, path string, offset, length int64) (io.ReadCloser, error) {
-	v.g.begin("read")
-	return v.Volume.Open(ctx, path, offset, length)
-}
-
-func (v *watched) Sync() error {
-	v.g.begin("sync")
-	return v.Volume.Sync()
-}
-
-func (v *watched) Unmount() error {
-	if !v.unmounted {
-		v.g.begin("unmount")
-		v.unmounted = true
-	}
-	return v.Volume.Unmount()
-}
-
-func (g *guard) Load(ctx context.Context) error {
-	g.begin("load")
-	return g.Drive.Load(ctx)
+	// listError is the answer of every mounted volume to List, if it is set.
+	listError error
 }
 
 func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
-	g.begin("mount")
 	g.mu.Lock()
 	broken := g.broken
 	g.broken = broken && mode == tape.ReadOnly
@@ -129,7 +63,20 @@ func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	if err != nil {
 		return nil, err
 	}
-	return &watched{Volume: v, g: g}, nil
+	return &unlisted{v, g}, nil
+}
+
+// unlisted is a volume whose List can fail.
+type unlisted struct {
+	tape.Volume
+	g *guard
+}
+
+func (v *unlisted) List(ctx context.Context) ([]tape.File, error) {
+	files, err := v.Volume.List(ctx)
+	v.g.mu.Lock()
+	defer v.g.mu.Unlock()
+	return files, errors.Join(err, v.g.listError)
 }
 
 func (g *guard) Status(ctx context.Context) (tape.Status, error) {
@@ -159,10 +106,17 @@ func (g *guard) inside() *tape.Tape {
 }
 
 func (g *guard) Format(ctx context.Context, opts tape.FormatOptions) error {
-	g.begin("format")
-	if in := g.inside(); in != nil && in.Content != tape.ContentBlank {
-		g.t.Errorf("the job formats a tape with the content %q", in.Content)
+	// What the drive has told the job counts here. If that was wrong, Format refuses
+	// the tape.
+	if status, err := g.Status(ctx); err == nil && status.Tape != nil && status.Tape.Content != tape.ContentBlank {
+		g.t.Errorf("the job formats a tape with the content %q", status.Tape.Content)
 	}
+	g.mu.Lock()
+	if g.names[opts.Name] {
+		g.t.Errorf("the job uses the name %q for a second volume", opts.Name)
+	}
+	g.names[opts.Name] = true
+	g.mu.Unlock()
 	err := g.Drive.Format(ctx, opts)
 	if in := g.inside(); err == nil && in != nil {
 		g.mu.Lock()
@@ -174,13 +128,13 @@ func (g *guard) Format(ctx context.Context, opts tape.FormatOptions) error {
 }
 
 func (g *guard) Erase(ctx context.Context, cartridge string) error {
-	g.begin("erase")
-	if in := g.inside(); in != nil {
+	// With another number, Erase refuses the tape.
+	if in := g.inside(); in != nil && in.Cartridge == cartridge {
 		g.mu.Lock()
 		made := g.made[in.Volume.UUID]
 		g.erases++
 		g.mu.Unlock()
-		if made != cartridge || in.Cartridge != cartridge {
+		if made != cartridge {
 			g.t.Errorf("the job erases a tape that it has not formatted: %+v", in)
 		}
 		for _, tp := range g.shelf.Tapes() {
@@ -207,6 +161,8 @@ type rig struct {
 	dir   string
 	shelf *fake.Shelf
 	drive *guard
+	// watch is what the server gets: the same drive, which notes its operations.
+	watch *jobtest.Drive
 	*server
 }
 
@@ -231,7 +187,8 @@ func with(t *testing.T, generation tape.Generation, speed float64, f func(*testi
 		r.must(err)
 		drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: generation, Speed: speed})
 		r.must(err)
-		r.drive = &guard{Drive: drive, t: t, shelf: r.shelf, made: map[string]string{}}
+		r.drive = &guard{Drive: drive, t: t, shelf: r.shelf, made: map[string]string{}, names: map[string]bool{}}
+		r.watch = jobtest.Watch(r.drive)
 		r.start(storetest.New(t))
 		defer func() { r.stop() }()
 		f(t, r)
@@ -252,7 +209,7 @@ func (r *rig) start(st *store.Store) {
 		r.must(r.store.Close())
 	}
 	log, bus := slog.New(slog.DiscardHandler), events.New()
-	registry, err := drives.Open(r.t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{r.drive}, nil })
+	registry, err := drives.Open(r.t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{r.watch}, nil })
 	r.must(err)
 	ctx, cancel := context.WithCancel(r.t.Context())
 	done := make(chan struct{})
@@ -347,6 +304,16 @@ func (r *rig) follow(id int64, done func(*job.Job) bool) *job.Job {
 	}
 }
 
+// await waits for a moment that r.watch tells about.
+func (r *rig) await(id int64, moment <-chan struct{}) {
+	r.t.Helper()
+	select {
+	case <-moment:
+	case <-time.After(time.Hour):
+		r.t.Fatalf("the drive does only %v: %s", r.watch.Operations(), summary(r.get(id)))
+	}
+}
+
 // until waits for a state, or for the step that is called by that name to run.
 func (r *rig) until(id int64, what string) *job.Job {
 	r.t.Helper()
@@ -431,10 +398,10 @@ func (r *rig) print(tp *fake.Tape) string {
 }
 
 // useElsewhere takes a tape by force and lets another program write a file to it
-// on another drive, as a volume of its own or, if add is set, into the volume that
-// is there. It returns what the tape looks like then. The tape is on the shelf
+// on another drive: into a new volume with a name, or without a name into the volume
+// that is there. It returns what the tape looks like then. The tape is on the shelf
 // afterwards.
-func (r *rig) useElsewhere(tp *fake.Tape, add bool) string {
+func (r *rig) useElsewhere(tp *fake.Tape, name, file string) string {
 	r.t.Helper()
 	if tp.State().Drive != "" {
 		r.must(r.drive.PullOut())
@@ -443,14 +410,17 @@ func (r *rig) useElsewhere(tp *fake.Tape, add bool) string {
 	other, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("OTHER-", time.Now().UnixNano()), Generation: r.drive.Info().Generation, Speed: fake.Instant})
 	r.must(err)
 	r.must(errors.Join(other.Insert(tp), other.Load(ctx)))
-	if !add {
+	if name != "" {
 		status, err := other.Status(ctx)
 		r.must(err)
-		r.must(errors.Join(other.Erase(ctx, status.Tape.Cartridge), other.Format(ctx, tape.FormatOptions{Name: "HOLIDAYS", Barcode: "HOLI00L5"})))
+		r.must(errors.Join(other.Erase(ctx, status.Tape.Cartridge), other.Format(ctx, tape.FormatOptions{Name: name, Barcode: "HOLI00L5"})))
 	}
 	v, err := other.Mount(ctx, tape.ReadWrite)
 	r.must(err)
-	w, err := v.Create(ctx, "holidays.jpg", time.Time{})
+	if err := v.Remove(file); !errors.Is(err, fs.ErrNotExist) {
+		r.must(err)
+	}
+	w, err := v.Create(ctx, file, time.Time{})
 	r.must(err)
 	_, err = w.Write([]byte("the only copy"))
 	r.must(errors.Join(err, w.Close(), v.Unmount(), other.Eject(), other.TakeOut()))

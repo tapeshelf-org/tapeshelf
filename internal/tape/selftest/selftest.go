@@ -396,12 +396,8 @@ func (t *test) format(ctx context.Context) (job.Outcome, error) {
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	in, err = t.loaded(ctx)
-	if err != nil {
-		return job.Outcome{}, err
-	}
-	if in == nil {
-		return job.Outcome{}, tape.ErrNoTape
+	if in, out, err = t.own(ctx); in == nil {
+		return out, err
 	}
 	if !t.c.has(in) {
 		return job.Outcome{}, failure(nil, "The tape was formatted, but the drive does not show the new volume. "+leftovers)
