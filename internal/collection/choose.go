@@ -211,7 +211,7 @@ type ItemFilter struct {
 type ItemEntry struct {
 	Path   string // absolute
 	Folder *catalog.Folder
-	Item   *catalog.Item
+	Item   *Item
 }
 
 // Items lists the items of a collection in one folder: first the folders that have items
@@ -229,32 +229,42 @@ func (c *Collections) Items(ctx context.Context, id string, filter ItemFilter, p
 			return result, err
 		}
 	}
-	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		s, row, err := c.one(ctx, q, id)
+	err = c.viewFiles(ctx, func(v files) error {
+		row, err := v.collection(id)
 		if err != nil {
 			return err
 		}
-		if folder != "" && !s.hasFolder(row.ID, folder) {
+		if folder != "" && !v.hasFolder(row.ID, folder) {
 			return fault.New(fault.NotFound, "%s is no folder of %s.", filter.Folder, row.Name)
 		}
 		if folder == "" && filter.Names == "" {
-			result, err = s.topFolders(row.ID, page)
+			result, err = v.topFolders(row.ID, page)
 			return err
 		}
-		found, err := s.tx.ItemsIn(row.ID, folder, filter.Show, filter.Names, page)
+		found, err := v.tx.ItemsIn(row.ID, folder, filter.Show, filter.Names, page)
+		if err != nil {
+			return err
+		}
+		var list []catalog.Item
+		for _, e := range found.Items {
+			if e.Item != nil {
+				list = append(list, *e.Item)
+			}
+		}
+		items, err := v.items(list)
+		if err != nil {
+			return err
+		}
 		result = paging.Page[ItemEntry]{Items: make([]ItemEntry, len(found.Items)), Next: found.Next}
 		for i, e := range found.Items {
-			result.Items[i] = ItemEntry{Folder: e.Folder, Item: e.Item}
+			if e.Folder != nil {
+				result.Items[i] = ItemEntry{Path: v.absolute(e.Folder.Path), Folder: e.Folder}
+				continue
+			}
+			result.Items[i], items = ItemEntry{Path: items[0].Path, Item: &items[0]}, items[1:]
 		}
-		return err
+		return nil
 	})
-	for i, e := range result.Items {
-		if e.Folder != nil {
-			result.Items[i].Path = join(c.folders.Root, e.Folder.Path)
-		} else {
-			result.Items[i].Path = join(c.folders.Root, e.Item.Path)
-		}
-	}
 	return result, err
 }
 
@@ -278,13 +288,13 @@ func (s *state) topFolders(collection int64, page paging.Request) (paging.Page[I
 			return paging.Page[ItemEntry]{}, err
 		}
 		ids[source.Path] = source.ID
-		entries = append(entries, ItemEntry{Folder: &folder})
+		entries = append(entries, ItemEntry{Path: s.absolute(folder.Path), Folder: &folder})
 	}
 	return paging.Cut(entries, page.Limit, func(e ItemEntry) any { return afterSource{ids[e.Folder.Path]} }), nil
 }
 
 // oneOf lists values for a message: "a, b or c".
-func oneOf(values []catalog.Show) string {
+func oneOf[T ~string](values []T) string {
 	names := make([]string, len(values))
 	for i, v := range values {
 		names[i] = string(v)

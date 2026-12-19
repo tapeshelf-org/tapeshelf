@@ -13,7 +13,7 @@ API v1 covers every button in the 36 mockups. HTML action routes are the same pa
 | JSON naming | `snake_case`; unknown request fields → 400. A missing body is the same as `{}` |
 | Responses | every field is always there (the examples below leave some out): `null` where the struct has a pointer without a value, `""` and `[]` for an empty string or list. 201 for something new, 204 where the tables say "none" |
 | Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings (formatting belongs to `web/format`) |
-| Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. Only lists of files and photos, the search and the job history paginate |
+| Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. Only lists of files, folders of a collection and photos, the search and the job history paginate. A page can have fewer entries than `limit`, even none; the list ends only where `next_cursor` is `null` |
 | Errors | `{"error": {"code", "message", "details", "request_id"}}` with stable machine codes. `details` is `{}` when there is nothing to say; `details.field` names a wrong field or parameter. If several settings are wrong, `details.problems` has all of them; see "Changing settings". `request_id` is also in the header `X-Request-Id` of every response, and leads to the server log |
 | Idempotency | `Idempotency-Key` header on any POST; the first response is replayed for 24 h, with the header `Idempotency-Replayed: true`. See "Repeating a request" |
 | Long actions | `202` with a `Job`; `?dry_run=true` returns the plan (tapes needed, sizes, estimates) with `200` and without queueing. An endpoint without a dry run answers `400`, and so does any other query parameter on a request that changes something, so that a typing error never starts the real action |
@@ -193,18 +193,30 @@ type Exposure struct {
     AfterNextTrip struct { Volumes int; Bytes int64 }
 }
 
-type Item struct { ID int; Collection, Path string; SizeBytes int64; Files int; Volume *int; Status string }
+type Item struct {
+    ID int; Collection, Path string
+    Status string // as in FolderNode
+    SizeBytes, Files, GoneFiles int64
+    WaitingBytes, WaitingFiles, LaterBytes, LaterFiles int64 // what no tape has; only two of them can have a value
+    Choice *string // "now" | "later"; null if everything is on tape
+    ChangedAt time.Time // the newest time that a file of it ever had
+    Volume *int // the one that has most of it
+    OnTapes []TapeShare
+}
+type FolderNode struct { // a folder in the catalog, with everything below it
+    Name, Path string; ItemID *int; HasFolders bool
+    Status string // "waiting": a file waits for a tape | "later": all that no tape has is kept for later | "on_tape" | "gone": none of its files is on the NAS any more
+    SizeBytes, Files, WaitingBytes, WaitingFiles, LaterBytes, LaterFiles, GoneFiles int64
+    OnTapes []TapeShare
+}
+type TapeShare struct { Tape string; CopyNumber int; Condition string; Files, SizeBytes int64 }
+type FolderEntry struct { Folder *FolderNode; File *File } // one of them is null
+type TapeEntry struct { Folder *FolderNode; File *File; Version *int; Location *Location }
 type ItemEntry struct { // of the list of items; one of them is null
     Folder *struct { Path string; SizeBytes int64; Files, Items int; Now, Later ItemAmount }
-    Item   *ItemToChoose
+    Item   *Item
 }
 type ItemAmount struct { Items int; Bytes int64 } // of what no tape has
-type ItemToChoose struct { // an Item with its choice
-    ID int; Collection, Path string; SizeBytes int64; Files int; Status string
-    Choice *string // "now" | "later"; null if everything is on tape
-    WaitingBytes, LaterBytes int64 // what no tape has; one of them is 0
-    ChangedAt time.Time // the newest time of a file in it
-}
 type Choice struct { // the result of a choice, saved or not
     Version       int    // of the collection, for the next choice
     Now, Later    ItemAmount // Now is what waits
@@ -214,15 +226,26 @@ type Choice struct { // the result of a choice, saved or not
     RemovedJobs   []int  // queued jobs that have nothing left to write
 }
 type File struct {
-    ID int; Collection string; ItemID int; Path string
+    ID int; Collection string; ItemID *int; Path string
     SizeBytes int64; ModifiedAt time.Time; SHA256 string
     NASStatus  string // "present" | "deleted" | "moved" | "left": its folder was taken out of the collection
+    MovedTo    string // the new path, or ""
     TapeStatus string // "on_tape" | "queued" | "waiting" | "later" | "only_copy" | "lost"
     Versions []FileVersion
     Meta *FileMeta // owner, mode, mime, xattrs, taken_at, camera, duration_seconds, gps
 }
-type FileVersion struct { N int; WrittenAt time.Time; Job int; SHA256 string; SizeBytes int64; Locations []Location }
-type Location struct { Tape string; Pack string; Offset int64; Partition string; StartBlock int64 }
+type FileVersion struct {
+    N int; SHA256 string; SizeBytes int64; ModifiedAt time.Time
+    WrittenAt *time.Time; Job *int // of the first tape; null if it was never written
+    Locations []Location
+}
+type Location struct {
+    Tape string; CopyNumber int; Condition string
+    Counts bool  // it was read back, and the tape counts
+    Pack string; Offset int64; Partition string; StartBlock int64
+    PartOffset, SizeBytes int64 // a file larger than a tape has several parts
+    WrittenAt time.Time; VerifiedAt *time.Time
+}
 type Snapshot struct { ID int; Collection string; Tape string; TakenAt time.Time; Kind string; SizeBytes int64; Files int }
 type Preview struct { FileID int; Px int; URL string; Available string } // "local" | "on_tape"
 
@@ -457,13 +480,23 @@ What `docs/product.md`, "Collections", does not say:
 
 | Method and path | Purpose | Response | Scope | Screen |
 | --- | --- | --- | --- | --- |
-| GET `/collections/{id}/tree?path=` | folder nodes with counts | `[]TreeNode` | R | CollectionFiles |
-| GET `/collections/{id}/files?path=&status=&cursor=` | files and items in a folder | page of `File` | R | CollectionFiles · filters, Show next 50 |
-| GET `/tapes/{id}/files?path=&order=folder\|written&cursor=` | contents of one tape | page of `File` | R | TapeFiles |
+| GET `/collections/{id}/tree?path=` | the folders directly in a folder, with counts | page of `FolderNode` | R | CollectionFiles |
+| GET `/collections/{id}/files?path=&status=&cursor=` | folders, items and files directly in a folder | page of `FolderEntry` | R | CollectionFiles · filters, Show next 50 |
+| GET `/tapes/{id}/files?path=&order=folder\|written&cursor=` | contents of one tape | page of `TapeEntry` | R | TapeFiles |
 | GET `/files/{id}`, GET `/items/{id}` | versions and locations | `File`, `Item` | R | row detail |
 | GET `/collections/{id}/items?path=&show=not_on_tape\|waiting\|later\|on_tape\|all&q=&cursor=` | the items in a folder, and the folders above items, with their choice | page of `ItemEntry` | R | ChooseItems · list, Show, Filter |
 | POST `/collections/{id}/choice` | keep items for later, or tick them | `{version, changes}` → `Choice`; `?dry_run=true` | M | ChooseItems · Save, With this choice |
 | GET `/search?q=&collection=&include_deleted=&cursor=` | catalog search | page of `File` | R | Restore · Search; Home · Find |
+
+- **What a list shows.** `path` is an absolute path, and without it the list is that of the storage folder. First come the folders, then the files, both by name in the order of the bytes. An item that is a folder is a folder with an `item_id`. Folders of which neither the NAS nor a tape has anything are left out. A folder that the collection never had is `not_found`.
+- **Counts** are files and not items, with everything below. `files` are on the NAS; `waiting_files` and `later_files` are two parts of them, and `gone_files` are not. If a folder has both parts, its `status` is `waiting`, because something is still to be written.
+- **`status`** of `GET /collections/{id}/files` is `not_on_tape`, `later`, `only_on_tape` or `deleted`; without it, the list has everything. `docs/product.md`, "Looking at the catalog", says what they mean. A folder is in the list if a file anywhere below it matches.
+- **`on_tapes`** says what was written under this path, with earlier versions and deleted files, also if it was not read back yet or the tape is lost. `condition` and `copy_number` are there for that reason. A folder that was moved has nothing under its new path, although its files are on tape; each file has all its locations.
+- **Contents of a tape.** `order=folder` (the default) is the list above with only what was written to the tape, and the newest version of each file there. `order=written` has every file below `path` in the order of its place, with each version, and no folders. Both show a file at the path that it had when it was written. `/_tapeshelf/` is not in them.
+- **`pack`** is the number of the tar file in the catalog, or empty. `queued` is there for later: until a job writes files of a collection, a file that waits is `waiting`, and so is its item. `meta` is always `null` so far.
+- **Pages.** One request reads only a part of the catalog. With a filter or in a search, a page can therefore be short or empty although there is more: go on until `next_cursor` is `null`. Files that a scan adds or removes meanwhile never make an entry come twice or go missing.
+- **Search.** `docs/product.md`, "Looking at the catalog", has the rules. `q` has at most 200 characters, and at least one that is not a space; otherwise the answer is `bad_request`. An absolute path works too. Files that are not at their path on the NAS any more need `include_deleted=true`. The results are files, in the order in which tapeshelf found them on the NAS; `item_id` leads to the item.
+- **Names that are not UTF-8** have U+FFFD in place of the wrong bytes. Such a file has its `id`, and a search finds it, but a folder with such a name cannot be opened with `path`.
 
 **Choosing items.** `docs/product.md`, "Choosing what goes on tape", has the rules. What it does not say:
 

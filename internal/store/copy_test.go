@@ -32,6 +32,9 @@ var inCopies = map[string]string{
 	"exclusions":    "a recovered catalog must not archive folders that the user has left out on purpose",
 	"total_changes": "it is always empty",
 
+	"search": searchIndex, "search_data": searchIndex, "search_idx": searchIndex, "search_docsize": searchIndex, "search_config": searchIndex,
+	"search_progress": searchIndex,
+
 	"places": "they say where the tapes are, which matters most when the catalog of a burned house is recovered",
 	"trips":  "a tape on the way is neither here nor there", "trip_tapes": "a tape on the way is neither here nor there",
 	"copy_places": "they belong to the collections",
@@ -43,6 +46,8 @@ var inCopies = map[string]string{
 	"folder_stats":   "they belong to the scans, and are at most 20,000 rows",
 	"gone_totals":    "the sums of what files has; triggers keep them, so they must not be missing",
 }
+
+const searchIndex = "it needs 10 bytes for each file, and without it a recovered catalog could not be searched quickly at first"
 
 func TestCopyDecidesAboutEveryTable(t *testing.T) {
 	s := mustOpen(t, t.TempDir(), nil)

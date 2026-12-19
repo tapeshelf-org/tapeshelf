@@ -259,11 +259,17 @@ func walkFrom(ctx context.Context, q *gen.Queries, top int64, after afterPath, f
 // nextDir returns the directory below top that comes after filter.Dir in the
 // order of folders, or sql.ErrNoRows.
 func nextDir(ctx context.Context, q *gen.Queries, top int64, filter gen.ListFilesParams) (int64, error) {
-	dir, after := filter.Dir, ""
+	return climb(ctx, q, top, filter.Dir, func(parent int64, after string) (int64, error) {
+		return q.NextDir(ctx, gen.NextDirParams{Parent: &parent, After: after, Present: filter.Present, Waiting: filter.Waiting, Later: filter.Later, Tape: filter.Tape})
+	})
+}
+
+// climb is nextDir for any condition. inside returns the first directory directly in
+// another one that comes after a name and has something to find.
+func climb(ctx context.Context, q *gen.Queries, top, dir int64, inside func(parent int64, after string) (int64, error)) (int64, error) {
+	after := ""
 	for {
-		next, err := q.NextDir(ctx, gen.NextDirParams{
-			Parent: &dir, After: after, Present: filter.Present, Waiting: filter.Waiting, Later: filter.Later, Tape: filter.Tape,
-		})
+		next, err := inside(dir, after)
 		if !errors.Is(err, sql.ErrNoRows) || dir == top {
 			return next, err
 		}
@@ -411,16 +417,6 @@ type Item struct {
 
 // Open says whether something of the item is on no readable tape, so that it has a choice.
 func (i Item) Open() bool { return i.WaitingFiles+i.LaterFiles > 0 }
-
-// TapeStatus returns what the files of the item have together. queued says whether a job is
-// going to write it.
-func (i Item) TapeStatus(queued bool) TapeStatus {
-	facts := Facts{OnNAS: i.Files > 0, Queued: queued, Later: i.Later}
-	if !i.Open() {
-		facts.Copies = 1
-	}
-	return facts.TapeStatus()
-}
 
 // Item returns an item.
 func (c *Catalog) Item(ctx context.Context, id int64) (item Item, err error) {

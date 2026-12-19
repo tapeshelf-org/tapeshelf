@@ -279,6 +279,19 @@ type SchemaMigration struct {
 	AppliedAt int64
 }
 
+type Search struct {
+	Pieces string
+}
+
+type SearchBlock struct {
+	Block  int64
+	Pieces string
+}
+
+type SearchProgress struct {
+	NextBlock int64
+}
+
 type Setting struct {
 	Key   string
 	Value string

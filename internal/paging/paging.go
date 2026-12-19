@@ -62,10 +62,48 @@ func Cut[T any](entries []T, limit int, position func(T) any) Page[T] {
 	if len(entries) <= limit {
 		return Page[T]{Items: entries}
 	}
-	entries = entries[:limit]
-	content, err := json.Marshal(position(entries[limit-1]))
+	return Page[T]{Items: entries[:limit], Next: cursor(position(entries[limit-1]))}
+}
+
+// Filler makes a page from a list of which only some entries belong on it, so that
+// nobody knows how many have to be read. The reader passes on what belongs there and
+// ends with End, or with Stop before the end of the list.
+type Filler[T any] struct {
+	limit int
+	items []T
+	last  any
+}
+
+// Fill begins a page.
+func Fill[T any](r Request) *Filler[T] { return &Filler[T]{limit: r.Limit} }
+
+// Add puts an entry on the page. position is as for Cut. It returns false when the page
+// is full already; then the entry is the first of the next page, so call Stop.
+func (f *Filler[T]) Add(entry T, position any) bool {
+	if len(f.items) == f.limit {
+		return false
+	}
+	f.items, f.last = append(f.items, entry), position
+	return true
+}
+
+// End returns the last page.
+func (f *Filler[T]) End() Page[T] { return Page[T]{Items: f.items} }
+
+// Stop returns a page with another one behind it. position is how far the list was read.
+// So a reader can stop after it has done enough for one request, even if it has found
+// nothing: a page may have fewer entries than the limit.
+func (f *Filler[T]) Stop(position any) Page[T] {
+	if len(f.items) == f.limit {
+		position = f.last
+	}
+	return Page[T]{Items: f.items, Next: cursor(position)}
+}
+
+func cursor(position any) string {
+	content, err := json.Marshal(position)
 	if err != nil {
 		panic(fmt.Sprintf("paging: the position is not a plain struct: %v", err))
 	}
-	return Page[T]{Items: entries, Next: base64.RawURLEncoding.EncodeToString(content)}
+	return base64.RawURLEncoding.EncodeToString(content)
 }

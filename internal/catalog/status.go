@@ -71,6 +71,97 @@ func (f Facts) TapeStatus() TapeStatus {
 	}
 }
 
+// FolderStatus says how safe the files of a folder or an item are together.
+type FolderStatus string
+
+const (
+	// SomeWaiting means that at least one file on the NAS waits for a tape. Others can be
+	// kept for later, and the totals say how many.
+	SomeWaiting FolderStatus = "waiting"
+	// SomeLater means that what no tape has is all kept for later.
+	SomeLater FolderStatus = "later"
+	// AllOnTape means that a tape has everything that is on the NAS.
+	AllOnTape FolderStatus = "on_tape"
+	// AllGone means that none of its files is at its path on the NAS any more. Each
+	// file says whether a tape has it.
+	AllGone FolderStatus = "gone"
+)
+
+// Status derives the status of a folder or an item from its totals.
+func (t Totals) Status() FolderStatus {
+	switch {
+	case t.WaitingFiles > 0:
+		return SomeWaiting
+	case t.LaterFiles > 0:
+		return SomeLater
+	case t.Files > 0:
+		return AllOnTape
+	default:
+		return AllGone
+	}
+}
+
+// Filter selects files by their status.
+type Filter string
+
+const (
+	AllFiles Filter = ""
+	// NotOnTape are the files of Totals.WaitingFiles and Totals.LaterFiles.
+	NotOnTape Filter = "not_on_tape"
+	// KeptForLater are only those of Totals.LaterFiles.
+	KeptForLater Filter = "later"
+	// OnlyOnTape are files whose content is gone from the NAS and on at least one tape.
+	OnlyOnTape Filter = "only_on_tape"
+	// DeletedFiles were found missing, and not at another path. A tape need not have them.
+	DeletedFiles Filter = "deleted"
+)
+
+// Filters has all of them except AllFiles.
+var Filters = []Filter{NotOnTape, KeptForLater, OnlyOnTape, DeletedFiles}
+
+// count returns how many files of a folder belong to the selection, as far as its totals
+// know that. Otherwise ok is false, and the number is the most that there can be.
+func (f Filter) count(t Totals) (files int64, ok bool) {
+	switch f {
+	case NotOnTape:
+		return t.WaitingFiles + t.LaterFiles, true
+	case KeptForLater:
+		return t.LaterFiles, true
+	case OnlyOnTape, DeletedFiles:
+		return t.Gone, false
+	}
+	return t.Files + t.Gone, true
+}
+
+// shows says whether a file belongs to the selection.
+func (f Filter) shows(file File) bool {
+	switch f {
+	case NotOnTape:
+		status := file.TapeStatus(false)
+		return file.NAS == Present && (status == Waiting || status == Later)
+	case KeptForLater:
+		return file.NAS == Present && file.TapeStatus(false) == Later
+	case OnlyOnTape:
+		return !file.contentOnNAS && file.TapeStatus(false) != Lost
+	case DeletedFiles:
+		return file.NAS == Deleted
+	}
+	return true
+}
+
+// mayShow says the same as far as the row of the file tells, without its locations.
+func (f Filter) mayShow(nas int64, archived bool) bool {
+	switch f {
+	case NotOnTape, KeptForLater:
+		return nas == 0 && !archived
+	case OnlyOnTape:
+		return nas != 0 && archived
+	case DeletedFiles:
+		return nas == 1
+	}
+	return true
+}
+
 // Location is a place on a tape that has a content or a part of it.
 type Location struct {
 	TapeFile  int64 // the number of what was written there, as returned by RecordWritten

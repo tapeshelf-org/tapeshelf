@@ -281,16 +281,16 @@ func TestItemsIn(t *testing.T) {
 		l.must(err)
 		items[item.ID] = item
 	}
-	status := map[catalog.Show][]catalog.TapeStatus{
-		catalog.ShowOpen: {catalog.Waiting, catalog.Later}, catalog.ShowWaiting: {catalog.Waiting}, catalog.ShowLater: {catalog.Later},
-		catalog.ShowOnTape: {catalog.OnTape}, catalog.ShowAll: {catalog.Waiting, catalog.Later, catalog.OnTape},
+	status := map[catalog.Show][]catalog.FolderStatus{
+		catalog.ShowOpen: {catalog.SomeWaiting, catalog.SomeLater}, catalog.ShowWaiting: {catalog.SomeWaiting}, catalog.ShowLater: {catalog.SomeLater},
+		catalog.ShowOnTape: {catalog.AllOnTape}, catalog.ShowAll: {catalog.SomeWaiting, catalog.SomeLater, catalog.AllOnTape},
 	}
 	for _, folder := range []string{"", "a", "a/a1", "b", "b/a0", "b/a0/a", "none"} {
 		for _, show := range catalog.Shows {
 			for _, names := range []string{"", "A", "5"} {
 				var above, want []string
 				for _, i := range items {
-					if !slices.Contains(status[show], i.TapeStatus(false)) {
+					if !slices.Contains(status[show], i.Status()) {
 						continue
 					}
 					parent, name := i.Path[:max(strings.LastIndexByte(i.Path, '/'), 0)], i.Path[strings.LastIndexByte(i.Path, '/')+1:]

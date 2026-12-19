@@ -72,3 +72,40 @@ func TestInvalidCursors(t *testing.T) {
 		}
 	}
 }
+
+// A reader that looks at four entries in a request, of which every third belongs on the
+// page.
+func TestFiller(t *testing.T) {
+	for limit := 1; limit <= 4; limit++ {
+		var got []int
+		pages := 0
+		for r := (Request{Limit: limit}); ; pages++ {
+			var after position
+			if err := r.After(&after); err != nil || pages > 20 {
+				t.Fatal(pages, err)
+			}
+			page := func() Page[int] {
+				f, id := Fill[int](r), after.ID
+				for range 4 {
+					if id++; id > 20 {
+						return f.End()
+					}
+					if id%3 == 0 && !f.Add(id, position{id}) {
+						return f.Stop(position{id})
+					}
+				}
+				return f.Stop(position{id})
+			}()
+			if len(page.Items) > limit {
+				t.Errorf("a page with %d entries, limit %d", len(page.Items), limit)
+			}
+			got = append(got, page.Items...)
+			if r.Cursor = page.Next; r.Cursor == "" {
+				break
+			}
+		}
+		if want := []int{3, 6, 9, 12, 15, 18}; !slices.Equal(got, want) {
+			t.Errorf("limit %d: %v, want %v", limit, got, want)
+		}
+	}
+}

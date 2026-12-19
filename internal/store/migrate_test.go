@@ -416,6 +416,61 @@ func TestOldCatalogsGetTheChoiceOfItems(t *testing.T) {
 	}
 }
 
+// The search and the choice of items were made side by side, so a catalog can have got
+// either one first. Both have triggers for the table files.
+func TestTheSearchAndTheChoiceComeInAnyOrder(t *testing.T) {
+	var schemas []string
+	for _, late := range []string{"202612191441_add_search.sql", "202612191448_add_item_choice.sql"} {
+		before := testMigrations(t, nil).(fstest.MapFS)
+		if before[late] == nil {
+			t.Fatalf("there is no migration %s", late)
+		}
+		delete(before, late)
+		dir := t.TempDir()
+		s, err := open(t.Context(), dir, before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, s, `INSERT INTO collections (id, slug, name, kind, label_name, created_at) VALUES (1, 'c', 'C', 'archive', 'C', 0);
+			INSERT INTO scans (id, started_at) VALUES (1, 0);
+			INSERT INTO dirs (id, parent_id, collection_id, name) VALUES (1, NULL, 1, '');
+			INSERT INTO items (id, collection_id, dir_id, name) VALUES (1, 1, 1, 'x')`)
+		mustClose(t, s)
+
+		s = mustOpen(t, dir, nil)
+		schemas = append(schemas, query[string](t, s.readers, "SELECT group_concat(sql, char(10)) FROM (SELECT sql FROM sqlite_schema WHERE type = 'trigger' ORDER BY name)"))
+		mustExec(t, s, "UPDATE items SET folder_id = 1; UPDATE search_progress SET next_block = 3") // as if there had been 128 files
+		if err := s.WriteTx(t.Context(), func(q *gen.Queries) error {
+			_, err := q.AddFile(t.Context(), gen.AddFileParams{DirID: 1, Name: "x", ItemID: new(int64(1)), Size: 5, ScanID: 1})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.WriteTx(t.Context(), func(q *gen.Queries) error {
+			_, err := Choose(t.Context(), q, true, Items{IDs: []int64{1}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		const state = `SELECT concat_ws(' ', (SELECT next_block FROM search_progress), i.later_files, i.later_bytes, d.files, d.waiting_files, d.later_files, d.later_items)
+			FROM items i JOIN dirs d ON d.id = i.dir_id`
+		if got, want := query[string](t, s.readers, state), "1 1 5 1 0 1 1"; got != want {
+			t.Errorf("with %s at the end, the catalog has %s, want %s", late, got, want)
+		}
+		// The block is made again only for a file that is in the index.
+		for id, want := range map[int]int64{128: 2, 129: 3} {
+			mustExec(t, s, fmt.Sprintf(`UPDATE search_progress SET next_block = 3;
+				INSERT INTO files (id, dir_id, name, size, mtime, n, nas, scan_id) VALUES (%d, 1, 'f%[1]d', 1, 1, 1, 0, 1)`, id))
+			if got := query[int64](t, s.readers, "SELECT next_block FROM search_progress"); got != want {
+				t.Errorf("after file %d, the index goes to block %d, want %d", id, got, want)
+			}
+		}
+	}
+	if schemas[0] != schemas[1] {
+		t.Errorf("the triggers depend on the order:\n%s\n\n%s", schemas[0], schemas[1])
+	}
+}
+
 func TestLoadMigrationsRefusesOtherNames(t *testing.T) {
 	for _, name := range []string{"0002_tapes.sql", "202612312359.sql", "202612312359_Tapes.sql", "notes.txt"} {
 		if _, err := loadMigrations(fstest.MapFS{name: &fstest.MapFile{}}); err == nil {

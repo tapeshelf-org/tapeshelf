@@ -178,7 +178,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/selftest` | the job kind `drive_test`; its package comment says when it may erase a tape |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |
-| `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape. `catalogtest/` fills a catalog with realistic files. See "Catalog" |
+| `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape; the lists of files and the search. `catalogtest/` fills a catalog with realistic files. See "Catalog" and "Lists and search" |
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack. It has no tables. See "Who a folder belongs to" and "Items and packs" |
@@ -218,7 +218,7 @@ These are planned. Create a package when the task that needs it arrives, with th
 
 | Path | Will contain |
 | --- | --- |
-| `internal/catalog` | also search and rebuild |
+| `internal/catalog` | also rebuild |
 | `internal/tape/...` | `ltfs/` also as a `Drive`: the production backend |
 | `internal/preview` | previews through exiftool, vipsthumbnail and ffmpeg; the previews database |
 | `internal/notify` | also quiet hours and the weekly summary |
@@ -574,7 +574,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals` and `add_item_choice`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search` and `add_item_choice`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -592,13 +592,14 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `dir_tapes` | how much of a directory is on a tape |
 | `gone_totals` | what one scan found moved or deleted in a collection, as long as it is gone |
 | `total_changes` | always empty outside a write transaction, see below |
+| `search`, `search_progress` | the pieces of the paths of 64 files, and how far that index goes. See "Lists and search" |
 
 - **Tapes hold contents, not paths.** Files and versions refer to contents. So a moved file, a duplicate in the same collection and a file that comes back are on tape without another write. Data that depends only on the bytes, such as the metadata of a photo, belongs to `contents`.
 - **A row in `files` or `dirs` keeps its path for ever.** A move is a new row, and the old one gets `moved_to`. A tape may know the old path.
 - **A copy of a tape has the same packs.** It adds one row to `tape_files` for each pack, not one for each file.
 - **What left its collection stays if a tape has it.** `catalog.Tx.Leave` gives such files the status `left`, in the version that the tape has, and deletes the rest, so nothing of it waits for a tape. It takes about 12 seconds for a million files, in one transaction.
 - **A row in `tape_files` needs a tape that is open and has the same collection.** Triggers refuse anything else. In tests, `catalogtest.Tape` adds such a tape.
-- **Status is derived, not stored.** `catalog.Facts.TapeStatus` and `catalog.Copies` are pure functions. Only `contents.archived` is stored, because lists filter by it.
+- **Status is derived, not stored.** `catalog.Facts.TapeStatus`, `catalog.Copies`, `Totals.Status` and `catalog.Filter` in `status.go` are pure functions, and nothing else decides what a status means. Only `contents.archived` is stored, because lists filter by it.
 - **`tape_files.readable` says whether a copy counts.** It is 0 until the copy was read back, and again while the tape is lost or replaced (`Tx.SetReadable`, which only `internal/library` calls). Nothing is deleted for a lost tape.
 - **Totals are stored and cannot drift.** Triggers write every difference to `total_changes`, and `store.WriteTx` adds it to all directories above before it commits. Never write to a total yourself.
 - **What waits is defined once: the generated column `items.state`.** 0 waits for a tape, 1 is kept for later, 2 is completely on tape, 3 has no file on the NAS. The counters (`waiting_*` and `later_*` of items and directories), the plan, the lists and the changes all follow from it, and `TestEverythingAgreesOnWhatWaits` compares them. "Unsaved" is something else: what no tape has, whatever was chosen. For one file, `catalog.Facts.TapeStatus` is the only place that says `waiting` or `later`.
@@ -743,11 +744,33 @@ err = folder.Check(ctx)
 - **The disk belongs to jobs.** The scanner asks `App.JobWithFiles` every two seconds, so a job need not tell it anything.
 - **Never record what a long walk has found without `Batch.Belongs`.** The user can change the folders of a collection meanwhile. It also gives new files their items.
 
+### Lists and search
+
+`collection/files.go` has what the API and the pages call; `catalog/list.go` and `catalog/search.go` do the work.
+
+- **A request reads only a part.** A list with a filter reads at most 5,000 files, and a search compares at most 3,840. Then the page ends, full or not, and its cursor says how far it got. `paging.Filler` makes such pages. So never take a short page for the last one.
+- **Which folders match.** The totals say whether something in a folder waits or is kept for later (`Filter.count`). Nothing stored says whether something is only on tape or deleted, so the list looks into the folders with `gone_files` until it finds a file.
+- **The index does not know files, only blocks of 64 files** with numbers that follow each other: `files.id` 1 to 64 is block 1. The FTS5 table `search` has one row for a block, with each piece of three letters of the paths in it once. A search asks for the blocks with all pieces of all words, and then compares the paths in these blocks. So the index can name a block for nothing, but it must never miss one.
+- **What is not in the index yet is compared without it.** `search_progress` has the first block that is missing. `RecordScan` adds the blocks that are complete, and `Catalog.IndexFiles` the rest when the server starts, after an update from a version without the index. So a search is always right, only slower.
+- **`fold`** decides what is the same letter. If you change it or the pieces, add a migration that empties the index with `INSERT INTO search (search) VALUES ('delete-all')` and sets `next_block` to 1. Without the first step, making it again holds up other writers for seconds.
+- **Why blocks.** The catalog is in every backup and on every tape, so bytes matter more than the last millisecond. Measured with a million files each:
+
+  | Index | Bytes for each file | Finds |
+  | --- | --- | --- |
+  | the names of the files, one row for each | 17 to 19 | no folders, so no "photos 2019 dsc" |
+  | the same with positions, the default of FTS5 | 60 | the same |
+  | only different names | at least 25 for the index from a name to its files | no folders either |
+  | only names of folders | under 1 | no files |
+  | blocks of 64 files, the whole path | 6 to 9.6 | everything |
+
+  Blocks of 256 would take 2.3 to 5.6 bytes, but a search would compare four times as many files for the same result.
+- Measured on an Apple M-series computer with five million files (`make test-scale`): a search takes 28 ms at most for a page, and the usual ones less than 10 ms; a page of a folder or of a tape 7 ms. The index has 6.1 of the 300 bytes for each file. It adds 5 seconds to the 19 that recording a million new files takes, and an older catalog gets it at about the same speed, while other writers wait for 0.13 s at most.
+
 ### Size
 
 Width matters: five million files make 1.5 GB at 300 bytes each. `TestBytesPerFile` prints what every table and index takes, and fails above 320 bytes. Before you add a column or an index to `files`, `contents` or `pack_members`, look for a place with fewer rows. An index needs a query that uses it.
 
-After you add or change a query in `queries/catalog.sql` or `queries/changes.sql`, add the index that it must use to `TestCatalogQueryPlans` in `internal/store`. The test fails for a query without a line, for a scan of a large table, and for a sort. SQLite may start a join from the wrong table, because it has no statistics; `CROSS JOIN` fixes the order.
+After you add or change a query in `queries/catalog.sql`, `changes.sql`, `files.sql` or `search.sql`, add the index that it must use to `TestCatalogQueryPlans` in `internal/store`. The test fails for a query without a line, for a scan of a large table, and for a sort. SQLite may start a join from the wrong table, because it has no statistics; `CROSS JOIN` fixes the order.
 
 `EXPLAIN` shows a plan, not a speed. `catalogtest.Fill` makes a catalog of any size to measure.
 
@@ -845,7 +868,7 @@ A handler has no other logic than this. It calls exactly one method of `app`, an
 | --- | --- |
 | a JSON body | `readBody(r, &body)`; it refuses unknown fields |
 | a number in the path | `readID(r, "id")`; for text, `r.PathValue("id")` |
-| `?limit=` and `?cursor=` | `readPage(r)`, then pass the result on to the domain, which uses `paging.Request.After` and `paging.Cut` |
+| `?limit=` and `?cursor=` | `readPage(r)`, then pass the result on to the domain, which uses `paging.Request.After` and `paging.Cut` or `paging.Fill` |
 
 | To answer with | Use |
 | --- | --- |

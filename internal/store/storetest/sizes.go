@@ -78,3 +78,17 @@ func checkIntegrity(t testing.TB, dir string) {
 		t.Errorf("%d rows refer to missing ones, %v", missing, err)
 	}
 }
+
+// WithoutSearchIndex empties the index of the search in the database in dir, as if it
+// came from a version without one. No store may have it open.
+func WithoutSearchIndex(t testing.TB, dir string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(dir, store.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO search (search) VALUES ('delete-all'); UPDATE search_progress SET next_block = 1"); err != nil {
+		t.Fatal(err)
+	}
+}

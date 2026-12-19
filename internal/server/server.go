@@ -91,7 +91,13 @@ func Run(ctx context.Context, o Options) error {
 
 	log.Info("listening", "addr", ln.Addr().String())
 	a := app.New(log, st, registry, jobs, o.Versions)
-	a.UseCatalog(catalog.New(st), backups)
+	files := catalog.New(st)
+	defer runUntilReturn(ctx, func(ctx context.Context) {
+		if err := files.IndexFiles(ctx); err != nil && ctx.Err() == nil {
+			log.Error("cannot make the index for the search", "err", err)
+		}
+	})()
+	a.UseCatalog(files, backups)
 	a.UseSettings(current)
 	folders := storage.New(storage.Config{
 		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,

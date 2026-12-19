@@ -507,6 +507,26 @@ func TestEverythingAgreesOnWhatWaits(t *testing.T) {
 				inLater.Bytes += f.Size
 			}
 		}
+		// The page Files, by opening every folder that it shows for a filter.
+		opened := func(filter catalog.Filter) (bytes int64) {
+			for folders := []string{""}; len(folders) > 0; folders = folders[1:] {
+				list, err := l.Files(t.Context(), "games", collection.FolderFilter{Folder: folders[0], Status: filter}, paging{Limit: 1000})
+				l.must(err)
+				for _, e := range list.Items {
+					if e.Folder != nil {
+						folders = append(folders, e.Folder.Path)
+					} else {
+						bytes += e.File.Size
+					}
+				}
+			}
+			return bytes
+		}
+		if step%4 == 0 { // it takes as long as everything else
+			if all, kept := opened(catalog.NotOnTape), opened(catalog.KeptForLater); all != s.WaitingBytes+s.LaterBytes || kept != s.LaterBytes {
+				t.Fatalf("step %d: Files shows %d bytes that are not on tape and %d for later, the counters are %+v", step, all, kept, s)
+			}
+		}
 		top := l.list("", "", "")[0].Folder
 		c := changes.Collections[0]
 		for what, got := range map[string][4]int64{

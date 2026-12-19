@@ -3,7 +3,6 @@ package collection
 import (
 	"cmp"
 	"context"
-	"path"
 	"slices"
 	"strings"
 	"time"
@@ -341,11 +340,9 @@ func (c *Collections) ChangedFiles(ctx context.Context, filter ChangeFilter, pag
 		}
 		kinds = []catalog.ChangeKind{filter.Kind}
 	}
-	var folder string
-	if filter.Folder != "" && path.Clean(filter.Folder) != c.folders.Root {
-		if folder, err = c.folders.Relative(filter.Folder); err != nil {
-			return result, err
-		}
+	folder, err := c.relative(filter.Folder)
+	if err != nil {
+		return result, err
 	}
 	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
 		s, err := c.load(ctx, q)

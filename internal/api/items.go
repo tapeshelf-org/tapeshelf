@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -17,7 +16,7 @@ type ItemAmount struct {
 // ItemEntry is an entry of the list of items in JSON. One of its fields is null.
 type ItemEntry struct {
 	Folder *FolderOfItems `json:"folder"`
-	Item   *ItemToChoose  `json:"item"`
+	Item   *Item          `json:"item"`
 }
 
 // FolderOfItems is a folder that has items inside, in JSON.
@@ -28,20 +27,6 @@ type FolderOfItems struct {
 	Items     int64      `json:"items"`
 	Now       ItemAmount `json:"now"`
 	Later     ItemAmount `json:"later"`
-}
-
-// ItemToChoose is an item with its choice in JSON. One that is completely on tape has none.
-type ItemToChoose struct {
-	ID           int64              `json:"id"`
-	Collection   string             `json:"collection"`
-	Path         string             `json:"path"`
-	SizeBytes    int64              `json:"size_bytes"`
-	Files        int64              `json:"files"`
-	Status       catalog.TapeStatus `json:"status"`
-	Choice       *string            `json:"choice"`
-	WaitingBytes int64              `json:"waiting_bytes"`
-	LaterBytes   int64              `json:"later_bytes"`
-	ChangedAt    time.Time          `json:"changed_at"`
 }
 
 // Choice is the result of a choice in JSON.
@@ -55,28 +40,17 @@ type Choice struct {
 	RemovedJobs []int64    `json:"removed_jobs"`
 }
 
-func toItemEntry(id string) func(collection.ItemEntry) ItemEntry {
-	return func(e collection.ItemEntry) (result ItemEntry) {
-		if f := e.Folder; f != nil {
-			result.Folder = &FolderOfItems{
-				Path: e.Path, SizeBytes: f.Bytes, Files: f.Files, Items: f.Items,
-				Now: ItemAmount{f.WaitingItems, f.WaitingBytes}, Later: ItemAmount{f.LaterItems, f.LaterBytes},
-			}
-			return result
-		}
-		i := e.Item
-		result.Item = &ItemToChoose{
-			ID: i.ID, Collection: id, Path: e.Path, SizeBytes: i.Bytes, Files: i.Files, Status: i.TapeStatus(false),
-			WaitingBytes: i.WaitingBytes, LaterBytes: i.LaterBytes, ChangedAt: i.ChangedAt.UTC(),
-		}
-		if i.Open() {
-			result.Item.Choice = new(collection.ItemsNow)
-			if i.Later {
-				result.Item.Choice = new(collection.ItemsLater)
-			}
-		}
-		return result
+func toItemEntry(e collection.ItemEntry) (result ItemEntry) {
+	if e.Item != nil {
+		result.Item = new(toItem(*e.Item))
 	}
+	if f := e.Folder; f != nil {
+		result.Folder = &FolderOfItems{
+			Path: e.Path, SizeBytes: f.Bytes, Files: f.Files, Items: f.Items,
+			Now: ItemAmount{f.WaitingItems, f.WaitingBytes}, Later: ItemAmount{f.LaterItems, f.LaterBytes},
+		}
+	}
+	return result
 }
 
 func (a *API) listCollectionItems(r *http.Request) (*response, error) {
@@ -84,14 +58,14 @@ func (a *API) listCollectionItems(r *http.Request) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	query, id := r.URL.Query(), r.PathValue("id")
-	items, err := a.app.CollectionItems(r.Context(), id, collection.ItemFilter{
+	query := r.URL.Query()
+	items, err := a.app.CollectionItems(r.Context(), r.PathValue("id"), collection.ItemFilter{
 		Folder: query.Get("path"), Show: catalog.Show(query.Get("show")), Names: query.Get("q"),
 	}, page)
 	if err != nil {
 		return nil, err
 	}
-	return okPage(items, toItemEntry(id))
+	return okPage(items, toItemEntry)
 }
 
 func (a *API) chooseItems(r *http.Request) (*response, error) {

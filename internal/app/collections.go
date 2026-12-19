@@ -174,3 +174,30 @@ func (a *App) ChangedFolders(ctx context.Context, filter collection.ChangeFilter
 func (a *App) ChangedFiles(ctx context.Context, filter collection.ChangeFilter, page paging.Request) (paging.Page[collection.ChangedFile], error) {
 	return a.collections.ChangedFiles(ctx, filter, page)
 }
+
+// Files returns a page of what is directly in a folder of a collection. The folders have
+// counts, and with filter.OnlyFolders they are the tree.
+func (a *App) Files(ctx context.Context, id string, filter collection.FolderFilter, page paging.Request) (paging.Page[collection.Entry], error) {
+	return a.collections.Files(ctx, id, filter, page)
+}
+
+// TapeFiles returns a page of what was written to a tape: what is directly in a folder, or
+// everything below it in the order of its place on the tape.
+func (a *App) TapeFiles(ctx context.Context, id, folder string, inOrder bool, page paging.Request) (paging.Page[collection.OnTapeEntry], error) {
+	return a.collections.TapeFiles(ctx, id, folder, inOrder, page)
+}
+
+// File returns a file of the catalog with all its versions and where they are.
+func (a *App) File(ctx context.Context, id int64) (collection.File, error) {
+	return a.collections.File(ctx, id)
+}
+
+// Item returns an item of the catalog.
+func (a *App) Item(ctx context.Context, id int64) (collection.Item, error) {
+	return a.collections.Item(ctx, id)
+}
+
+// Search returns a page of the files whose paths have all words of a text.
+func (a *App) Search(ctx context.Context, search collection.Search, page paging.Request) (paging.Page[collection.File], error) {
+	return a.collections.Search(ctx, search, page)
+}

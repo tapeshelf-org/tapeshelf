@@ -267,6 +267,27 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - The catalog is backed up nightly to the NAS (keep last 30) and copied to every tape. See "Backups of the catalog". If `/data` is lost, the newest catalog is rebuilt from any tape plus the tapes written after it (Recovery screen).
 - Change detection by size and mtime, then sha256. Moved or renamed files with the same content are recorded in the catalog only, not written again.
 
+### Looking at the catalog
+
+| Filter | Files in the list |
+| --- | --- |
+| Not on tape yet | on the NAS, and no tape that counts has their content. These are the files that are "waiting" and those that are kept for later. A file comes back here when its only tape is lost |
+| Later | the part of "Not on tape yet" that is kept for later; see "Choosing what goes on tape" |
+| Only on tape | their content is not on the NAS any more, and at least one tape that counts has it. A file that was moved, or that has a duplicate in the collection, is not among them |
+| Deleted from the NAS | the last scan did not find them, and not at another path either, whether a tape has them or not |
+
+- A folder with something that waits is "not on tape yet", also if other files in it are kept for later. It is "later" if everything in it that no tape has is kept for later. Both amounts are shown beside each other.
+- A file that is gone from the NAS and whose tapes are all lost, damaged, destroyed, replaced or retired is "lost". It stays in the catalog, with its versions and the tapes, because a lost tape can be found.
+- The contents of a tape stay visible after it was lost or replaced. They are what was written to it, at the paths of that time.
+
+**Search** finds a file if every word is somewhere in its path: in its name or in a folder above, also in the middle of a name, in any order.
+
+- Capital letters and accents make no difference, in both directions: `zdjecia` finds `Zdjęcia`, and `Łódź` finds `lodz`. `ß` is the same as `ss`, and curly quotes and long dashes are the same as those on the keyboard.
+- No character has a special meaning: `*`, `"`, `(`, `-` or `AND` are looked for as they are. A word can have `/` in it, so a part of a path works.
+- One or two letters work, also in Chinese or Japanese. A word in a name with spaces is found as several words.
+- Files that are not on the NAS any more are found only if the user asks for them, as the page Restore does.
+- The order is that in which tapeshelf found the files on the NAS, so files of one folder mostly follow each other. There is no ranking.
+
 ### Backups of the catalog
 
 - **When:** every day at 04:00, in the time zone of the variable `TZ`, after every tape that was finished, and with "Back up now". The time is not a setting. If tapeshelf was off at 04:00, it makes one backup five minutes after it starts. After a failure it tries again every hour.

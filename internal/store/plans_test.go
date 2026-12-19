@@ -197,13 +197,28 @@ func TestCatalogQueryPlans(t *testing.T) {
 	want["ListGoneTotals"] = []string{"PRIMARY KEY (collection_id=? AND scan_id>?)"}
 	want["ListGoneFiles"] = []string{"files_gone (scan_id=? AND nas=? AND rowid>?)", "SEARCH d " + byID}
 	want["ListScansByID"] = []string{byID}
+	// The lists of files and the search.
+	maps.Copy(want, map[string][]string{
+		"ListFilesIn":           {"files_by_name (dir_id=? AND name>?)", "SEARCH d " + byID, "SEARCH c " + byID},
+		"NextDirWithGone":       {"dirs_by_name (parent_id=? AND name>?)"},
+		"ListTapesIn":           {"PRIMARY KEY (dir_id=?)"},
+		"ListFilesThatAreItems": {"SEARCH i " + byID, "files_by_name (dir_id=? AND name=?)"},
+		"ListItemsAtDirs":       {"(dir_id=? AND name=?)"},
+		"ListDirsWithDirs":      {"SEARCH d " + byID, "dirs_by_name (parent_id=?)"},
+		"GetSearchProgress":     {}, "SetSearchProgress": {},
+		"GetLastFile":      {"SEARCH files"},
+		"ListPathsOfFiles": {"USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)"},
+		// M is the index of FTS5, and > and < mean that it reads only these blocks.
+		"FindBlocks": {"SCAN s VIRTUAL TABLE INDEX 64:M1><"},
+	})
 	want["ListFilesNowWithContents"] = []string{"files_by_content (content_id=?)"}
 	want["ListFilesOnceWithContents"] = []string{"past_versions_by_content (content_id=?)"}
 	want["ListItemsByID"] = []string{byID}
 	s := mustOpen(t, t.TempDir(), nil)
 	queries := generated(t, "catalog")
-	maps.Copy(queries, generated(t, "changes"))
-	maps.Copy(queries, generated(t, "manifest"))
+	for _, file := range []string{"changes", "manifest", "files", "search"} {
+		maps.Copy(queries, generated(t, file))
+	}
 	for name, query := range queries {
 		if strings.Contains(query, "\nINSERT ") {
 			// An insert looks for nothing, except the rows that its foreign keys and

@@ -263,6 +263,214 @@ paths:
               schema: { type: array, items: { $ref: "#/components/schemas/Volume" } }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/collections/{id}/tree:
+    get:
+      operationId: collectionTree
+      security: [{ token: [read] }]
+      summary: The folders directly in a folder of a collection, with their counts.
+      description: |
+        As the catalog knows them, by name in the order of the bytes. Folders of which the
+        NAS and the tapes have nothing are left out. A folder that the collection never had
+        is `not_found`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the collection.
+          schema: { type: string, examples: [retro-games] }
+        - name: path
+          in: query
+          description: The absolute path of a folder. Leave it out for the storage folder itself.
+          schema: { type: string, examples: [/storage/games/retro] }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/FolderNode" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/files:
+    get:
+      operationId: listFiles
+      security: [{ token: [read] }]
+      summary: What is directly in a folder of a collection.
+      description: |
+        First the folders, then the files, both by name in the order of the bytes. Most
+        folders are items, and then `item_id` is set. With `status`, the list has the files
+        that match, and the folders with such a file anywhere in them.
+
+        A page can have fewer entries than `limit`, even none, and still have a `next_cursor`:
+        each request reads only a part of the catalog. The list ends where `next_cursor` is
+        null.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the collection.
+          schema: { type: string, examples: [retro-games] }
+        - name: path
+          in: query
+          description: The absolute path of a folder. Leave it out for the storage folder itself.
+          schema: { type: string, examples: [/storage/games/retro] }
+        - name: status
+          in: query
+          description: |
+            Only a part of the files. `not_on_tape`: on the NAS, and no tape that counts has
+            them as they are now, also if they are kept for later. `later`: only those of them
+            that are kept for later. `only_on_tape`: their content is gone from the NAS, but at
+            least one tape has it. `deleted`: gone from the NAS, whether a tape has them or
+            not, and not found at another path.
+          schema: { type: string, enum: [not_on_tape, later, only_on_tape, deleted] }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/FolderEntry" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/tapes/{id}/files:
+    get:
+      operationId: listTapeFiles
+      security: [{ token: [read] }]
+      summary: What was written to a tape.
+      description: |
+        Also when the tape is lost or was replaced, and also files that were not read back
+        yet; `location.counts` says whether it is a copy. A file is listed under the path that
+        it had when it was written.
+
+        A page can have fewer entries than `limit`, even none, and still have a `next_cursor`:
+        each request reads only a part of the catalog. The list ends where `next_cursor` is
+        null.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The number of the tape.
+          schema: { type: string, examples: [T007] }
+        - name: path
+          in: query
+          description: The absolute path of a folder. Leave it out for the storage folder itself.
+          schema: { type: string, examples: [/storage/games/retro] }
+        - name: order
+          in: query
+          description: |
+            `folder`: what is directly in the folder, first the folders and then the files.
+            `written`: all files in the folder and below it, without folders, in the order in
+            which they lie on the tape. If a tape has two versions of a file, that list has
+            both, and the other one the newest.
+          schema: { type: string, enum: [folder, written], default: folder }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/TapeEntry" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/files/{id}:
+    get:
+      operationId: getFile
+      security: [{ token: [read] }]
+      summary: A file with all its versions and where they are.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/File" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/items/{id}:
+    get:
+      operationId: getItem
+      security: [{ token: [read] }]
+      summary: An item, which is a folder or a single file that is never split across tapes.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: The item.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/search:
+    get:
+      operationId: search
+      security: [{ token: [read] }]
+      summary: Finds files by parts of their paths.
+      description: |
+        A file is found if each word is somewhere in its path, in a name, across a `/`, in any
+        order. Capital letters and accents do not matter: `zdjecia` finds `Zdjęcia`. No
+        character has a special meaning. The file that tapeshelf found first on the NAS comes
+        first, so files of the same folder mostly follow each other.
+
+        A page can have fewer entries than `limit`, even none, and still have a `next_cursor`:
+        each request reads only a part of the catalog. The list ends where `next_cursor` is
+        null.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: The words, with spaces between them. An absolute path is fine too.
+          schema: { type: string, maxLength: 200, examples: [dsc_0144 2019] }
+        - name: collection
+          in: query
+          description: The id of a collection. Leave it out for all.
+          schema: { type: string, examples: [photos] }
+        - name: include_deleted
+          in: query
+          description: |
+            Finds also files that are not at their path on the NAS any more: deleted, moved,
+            or in a folder that was taken out of its collection.
+          schema: { type: boolean, default: false }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/File" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/collections/{id}/items:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
@@ -1803,25 +2011,9 @@ components:
             now: { $ref: "#/components/schemas/ItemAmount", description: What waits for a tape. }
             later: { $ref: "#/components/schemas/ItemAmount", description: What is kept for later. }
         item:
-          type: [object, "null"]
-          required: [id, collection, path, size_bytes, files, status, choice, waiting_bytes, later_bytes, changed_at]
-          properties:
-            id: { type: integer, format: int64 }
-            collection: { type: string, examples: [retro-games] }
-            path: { type: string, examples: [/storage/games/retro/SNES/Super Metroid.zip] }
-            size_bytes: { type: integer, format: int64 }
-            files: { type: integer, format: int64 }
-            status:
-              type: string
-              enum: [on_tape, queued, waiting, later, only_copy, lost]
-              description: Of its files that are the furthest from a safe copy.
-            choice:
-              type: [string, "null"]
-              enum: [now, later, null]
-              description: Null if tapes have everything, so that there is nothing to choose.
-            waiting_bytes: { type: integer, format: int64, description: "What no tape has, if the choice is `now`." }
-            later_bytes: { type: integer, format: int64, description: "What no tape has, if the choice is `later`." }
-            changed_at: { type: string, format: date-time, description: The newest time of a file in it. }
+          anyOf:
+            - { $ref: "#/components/schemas/Item" }
+            - { type: "null" }
     ItemAmount:
       type: object
       required: [items, bytes]
@@ -2430,6 +2622,151 @@ components:
                 description: Of the tape. Only `ok` counts.
               written_at: { type: string, format: date-time }
               verified: { type: boolean, description: Whether it was read back. }
+
+    File:
+      type: object
+      required: [id, collection, item_id, path, size_bytes, modified_at, sha256, nas_status, moved_to, tape_status, versions, meta]
+      properties:
+        id: { type: integer, format: int64 }
+        collection: { type: string, examples: [retro-games] }
+        item_id: { type: [integer, "null"], format: int64, description: The item to which it belongs. null until it has one. }
+        path: { type: string, description: "It never changes: a file that is moved becomes another one. Bytes that are not UTF-8 are shown as U+FFFD.", examples: [/storage/photos/2019/07/DSC_0144.NEF] }
+        size_bytes: { type: integer, format: int64 }
+        modified_at: { type: string, format: date-time }
+        sha256: { type: string, description: Empty while nobody has read the file. }
+        nas_status:
+          type: string
+          enum: [present, deleted, moved, left]
+          description: |
+            What the last scan found at the path. `left`: its folder was taken out of the
+            collection, so nobody looks any more.
+        moved_to: { type: string, description: "The path where the scan found the content, or empty." }
+        tape_status:
+          type: string
+          enum: [on_tape, queued, waiting, later, only_copy, lost]
+          description: |
+            How safe the current content is. Only a copy that was read back counts, on a tape
+            that is not lost, damaged, destroyed, replaced or retired. `on_tape`: it has a copy
+            and is on the NAS, or it has several copies. `waiting`: only the NAS has it; that
+            includes a file whose only tape was lost. `queued`: the same, and a job is going to
+            write it. `later`: only the NAS has it, and its item is kept for later.
+            `only_copy`: it is gone from the NAS, and one tape has it. `lost`: it is
+            gone from the NAS, and no tape that counts has it. The content is on the NAS also
+            if another file of the collection has it.
+        versions:
+          type: array
+          description: The oldest first. The last one is the current one.
+          items: { $ref: "#/components/schemas/FileVersion" }
+        meta: { type: [object, "null"], description: "Owner, type and the data of photos. null as long as tapeshelf does not read them." }
+    FileVersion:
+      type: object
+      required: [n, written_at, job, sha256, size_bytes, modified_at, locations]
+      properties:
+        n: { type: integer, minimum: 1 }
+        written_at: { type: [string, "null"], format: date-time, description: When it was written to a tape first. null if it never was. }
+        job: { type: [integer, "null"], format: int64, description: "The job that did it, if it is known." }
+        sha256: { type: string, description: Empty while nobody has read it. }
+        size_bytes: { type: integer, format: int64 }
+        modified_at: { type: string, format: date-time }
+        locations: { type: array, description: "All places on tapes, copies included. The first one written comes first.", items: { $ref: "#/components/schemas/Location" } }
+    Location:
+      type: object
+      required: [tape, copy_number, condition, counts, pack, offset, partition, start_block, part_offset, size_bytes, written_at, verified_at]
+      properties:
+        tape: { type: string, examples: [T007] }
+        copy_number: { type: integer, minimum: 1, maximum: 3 }
+        condition: { $ref: "#/components/schemas/TapeCondition" }
+        counts: { type: boolean, description: "It is a copy: it was read back, and the tape counts." }
+        pack: { type: string, description: "The number of the tar file in the catalog that has the content, or empty if it is a file of its own.", examples: ["412"] }
+        offset: { type: integer, format: int64, description: Of the first byte of the content in the tar file. }
+        partition: { type: string, description: Of LTFS. Empty for an empty file. }
+        start_block: { type: integer, format: int64, description: Where the file or the tar file begins. }
+        part_offset: { type: integer, format: int64, description: Of a file that is larger than a tape the place in the content where this part begins. }
+        size_bytes: { type: integer, format: int64, description: How much of the content is here. }
+        written_at: { type: string, format: date-time }
+        verified_at: { type: [string, "null"], format: date-time, description: When it was read back first. }
+    TapeCondition:
+      type: string
+      enum: [ok, lost, damaged, destroyed, replaced, retired]
+      description: Of the tape. Only `ok` counts.
+    FolderStatus:
+      type: string
+      enum: [waiting, later, on_tape, gone]
+      description: |
+        `waiting`: at least one file waits for a tape. Others can be kept for later, and
+        `later_files` says how many. `later`: no tape has some of the files, and all of those
+        are kept for later. `on_tape`: tapes have everything that is on the NAS. `gone`: none
+        of its files is on the NAS any more; each file says whether a tape has it.
+    TapeShare:
+      type: object
+      description: |
+        How much was written to a tape under this path: earlier versions and files that are
+        gone count too, and so does what does not count as a copy.
+      required: [tape, copy_number, condition, files, size_bytes]
+      properties:
+        tape: { type: string, examples: [T007] }
+        copy_number: { type: integer, minimum: 1, maximum: 3 }
+        condition: { $ref: "#/components/schemas/TapeCondition" }
+        files: { type: integer, format: int64 }
+        size_bytes: { type: integer, format: int64 }
+    FolderNode:
+      type: object
+      description: A folder in the catalog. Its numbers count everything in it and in all folders below.
+      required: [name, path, item_id, has_folders, status, files, size_bytes, waiting_files, waiting_bytes, later_files, later_bytes, gone_files, on_tapes]
+      properties:
+        name: { type: string, examples: [psx] }
+        path: { type: string, examples: [/storage/games/retro/psx] }
+        item_id: { type: [integer, "null"], format: int64, description: "The item that is this folder, if it is one." }
+        has_folders: { type: boolean }
+        status: { $ref: "#/components/schemas/FolderStatus" }
+        files: { type: integer, format: int64, description: On the NAS. }
+        size_bytes: { type: integer, format: int64 }
+        waiting_files: { type: integer, format: int64, description: "Of these, the ones that no tape has and that are not kept for later." }
+        waiting_bytes: { type: integer, format: int64 }
+        later_files: { type: integer, format: int64, description: "Of `files`, the ones that no tape has and that are kept for later." }
+        later_bytes: { type: integer, format: int64 }
+        gone_files: { type: integer, format: int64, description: "Not at their path on the NAS any more, and not in `files`." }
+        on_tapes: { type: array, items: { $ref: "#/components/schemas/TapeShare" } }
+    FolderEntry:
+      type: object
+      description: A folder or a file. The other one is null.
+      required: [folder, file]
+      properties:
+        folder: { anyOf: [{ $ref: "#/components/schemas/FolderNode" }, { type: "null" }] }
+        file: { anyOf: [{ $ref: "#/components/schemas/File" }, { type: "null" }] }
+    TapeEntry:
+      type: object
+      description: A folder or a file on a tape. The other one is null.
+      required: [folder, file, version, location]
+      properties:
+        folder: { anyOf: [{ $ref: "#/components/schemas/FolderNode" }, { type: "null" }] }
+        file: { anyOf: [{ $ref: "#/components/schemas/File" }, { type: "null" }] }
+        version: { type: [integer, "null"], description: The version of the file that is there. null for a folder. }
+        location:
+          description: Where it is on this tape. null for a folder.
+          anyOf: [{ $ref: "#/components/schemas/Location" }, { type: "null" }]
+    Item:
+      type: object
+      required: [id, collection, path, status, files, size_bytes, waiting_files, waiting_bytes, later_files, later_bytes, gone_files, choice, changed_at, volume, on_tapes]
+      properties:
+        id: { type: integer, format: int64 }
+        collection: { type: string, examples: [retro-games] }
+        path: { type: string, examples: ["/storage/games/retro/psx/Final Fantasy VII (USA)"] }
+        status: { $ref: "#/components/schemas/FolderStatus" }
+        files: { type: integer, format: int64, description: On the NAS. }
+        size_bytes: { type: integer, format: int64 }
+        waiting_files: { type: integer, format: int64, description: "What no tape has, if the choice is `now`." }
+        waiting_bytes: { type: integer, format: int64 }
+        later_files: { type: integer, format: int64, description: "What no tape has, if the choice is `later`." }
+        later_bytes: { type: integer, format: int64 }
+        gone_files: { type: integer, format: int64 }
+        choice:
+          type: [string, "null"]
+          enum: [now, later, null]
+          description: null if tapes have everything, so that there is nothing to choose.
+        changed_at: { type: string, format: date-time, description: The newest time that a file of it ever had. }
+        volume: { type: [integer, "null"], description: The volume that has most of it. null if no tape that counts has anything. }
+        on_tapes: { type: array, items: { $ref: "#/components/schemas/TapeShare" } }
 
     TreeNode:
       type: object

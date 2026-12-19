@@ -63,12 +63,13 @@ func TestItemsAndTheirChoice(t *testing.T) {
 			return fmt.Sprintf(`{"folder":{"path":"$/%s","size_bytes":%d,"files":%d,"items":%d,"now":%s,"later":%s},"item":null}`, path, size, files, items, now, later)
 		}
 		item := func(id int, path string, size, files int, state, choice string, changed int) string {
-			waits, later := size, 0
+			waits, later := [2]int{files, size}, [2]int{}
 			if state == "later" {
-				waits, later = 0, size
+				waits, later = later, waits
 			}
-			return fmt.Sprintf(`{"folder":null,"item":{"id":%d,"collection":"games","path":"$/%s","size_bytes":%d,"files":%d,"status":%q,"choice":%q,"waiting_bytes":%d,"later_bytes":%d,"changed_at":%q}}`,
-				id, path, size, files, state, choice, waits, later, catalogtest.Now.Add(time.Duration(changed)*time.Hour).UTC().Format(time.RFC3339))
+			return fmt.Sprintf(`{"folder":null,"item":{"id":%d,"collection":"games","path":"$/%s","status":%q,"files":%d,"size_bytes":%d,"waiting_files":%d,"waiting_bytes":%d,"later_files":%d,"later_bytes":%d,`+
+				`"gone_files":0,"choice":%q,"changed_at":%q,"volume":null,"on_tapes":[]}}`,
+				id, path, state, files, size, waits[0], waits[1], later[0], later[1], choice, catalogtest.Now.Add(time.Duration(changed)*time.Hour).UTC().Format(time.RFC3339))
 		}
 		const none = `{"items":0,"bytes":0}`
 		list("", folder("games", 1460e9, 4, 3, `{"items":3,"bytes":1460000000000}`, none))

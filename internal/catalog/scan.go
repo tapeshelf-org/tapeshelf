@@ -126,6 +126,10 @@ func (c *Catalog) RecordScan(ctx context.Context, batch Batch) (Changes, error) 
 				return fmt.Errorf("record that file %d is gone: %w", id, err)
 			}
 		}
+		// Twice as many as there are new ones, so that it also makes up for others.
+		if _, err := indexFiles(ctx, q, 2*changes.New/blockSize+1); err != nil {
+			return fmt.Errorf("make the index for the search: %w", err)
+		}
 		return s.newItems.inherit(ctx, q)
 	})
 	return changes, err

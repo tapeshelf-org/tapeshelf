@@ -32,6 +32,13 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/collections/{id}/items", scope: access.Read, do: a.listCollectionItems},
 		{on: "POST /api/v1/collections/{id}/choice", scope: access.Manage, do: a.chooseItems, dryRun: a.planChoice},
 
+		{on: "GET /api/v1/collections/{id}/tree", scope: access.Read, do: a.collectionTree},
+		{on: "GET /api/v1/collections/{id}/files", scope: access.Read, do: a.listFiles},
+		{on: "GET /api/v1/tapes/{id}/files", scope: access.Read, do: a.listTapeFiles},
+		{on: "GET /api/v1/files/{id}", scope: access.Read, do: a.getFile},
+		{on: "GET /api/v1/items/{id}", scope: access.Read, do: a.getItem},
+		{on: "GET /api/v1/search", scope: access.Read, do: a.search},
+
 		{on: "GET /api/v1/tapes", scope: access.Read, do: a.listTapes},
 		{on: "GET /api/v1/tapes/{id}", scope: access.Read, do: a.getTape},
 		{on: "PATCH /api/v1/tapes/{id}", scope: access.Manage, do: a.updateTape},
