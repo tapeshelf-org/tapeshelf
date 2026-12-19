@@ -61,10 +61,23 @@ var accepted = exceptions{
 
 		"POST /api/v1/tokens":        "the Settings › Access screen is not built yet",
 		"DELETE /api/v1/tokens/{id}": "the Settings › Access screen is not built yet",
+
+		"POST /api/v1/jobs":              "the Restore screen is not built yet",
+		"DELETE /api/v1/jobs/{id}":       "the Jobs screen is not built yet",
+		"POST /api/v1/jobs/{id}/pause":   "the Jobs screen is not built yet",
+		"POST /api/v1/jobs/{id}/resume":  "the Jobs screen is not built yet",
+		"POST /api/v1/jobs/{id}/cancel":  "the Jobs screen is not built yet",
+		"POST /api/v1/jobs/{id}/move":    "the Jobs screen is not built yet",
+		"POST /api/v1/jobs/{id}/run-now": "the Jobs screen is not built yet",
+		"POST /api/v1/jobs/{id}/skip":    "the Insert tape screen is not built yet",
+		"POST /api/v1/jobs/{id}/snooze":  "the Insert tape screen is not built yet",
+		"POST /api/v1/drives/{id}/eject": "the Insert tape screen is not built yet",
+		"POST /api/v1/drives/{id}/test":  "the setup screen of the drive is not built yet",
 	},
 	withoutApp: map[string]string{
 		"GET /healthz":             "it says only that the server answers",
 		"GET /api/v1/openapi.yaml": "the document is a part of the API itself",
+		"GET /api/v1/events":       "each event loads its resource with a method of app",
 	},
 	open: map[string]string{
 		"GET /healthz":                    "Docker asks without a token, and the answer says nothing about the installation",
@@ -77,7 +90,7 @@ type walk func(visit func(pattern string, scope access.Scope, handlers ...any))
 
 func TestRoutes(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
-	for _, problem := range routeProblems(web.Routes(log, nil, nil, &simulator.Simulator{}).Walk, api.New(log, nil).Walk, accepted) {
+	for _, problem := range routeProblems(web.Routes(log, nil, nil, &simulator.Simulator{}).Walk, api.New(log, nil, nil).Walk, accepted) {
 		t.Error(problem)
 	}
 }

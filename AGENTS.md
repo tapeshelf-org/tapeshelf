@@ -356,8 +356,8 @@ A kind is a type with the five methods of `job.Kind`, in the package of its doma
 
 1. Write the kind and its tests.
 2. Register it in `main.go`, before `jobs.Start`, under its name in the API: `jobs.Register(selftest.Name, selftest.New(registry))`.
-3. Add a method to `app` for its button, such as `TestDrive`, which calls `QueueJob`.
-4. Describe its parameters in `docs/api.md`.
+3. Add a method to `app` for its button, such as `TestDrive`, which calls `QueueJob`. If that endpoint needs another scope than `queue`, add the kind to `kindScopes` in `internal/app/jobs.go`, because `POST /jobs` creates every kind.
+4. Describe its parameters in `docs/api.md`, and in `openapi.yaml` under `POST /api/v1/jobs`. The handler needs no change.
 
 | Method | What it does |
 | --- | --- |
@@ -584,6 +584,8 @@ err := s.store.WriteTx(ctx, func(q *gen.Queries) error {
    }
    ```
 
+   If the resource has events, add them to `resource` in `events.go`, which then sends them to scripts, and to the test next to it.
+
 4. **The route,** a line in `internal/api/routes.go` with the scope from the tables in `docs/api.md`: `{on: "PATCH /api/v1/collections/{id}", scope: access.Manage, do: a.changeCollection}`. `openapi.yaml` has it as `security: [{ token: [manage] }]`. Tests compare all three.
 5. **Tests** with `newClient(t, …)`: the successful answer, and the errors that this endpoint has of its own. Each call also compares the request and the answer with the contract.
 
@@ -608,6 +610,7 @@ A handler has no other logic than this. It calls exactly one method of `app`, an
 
 - Convert every time with `.UTC()`.
 - The route of an action with a dry run has a second handler: `{on: …, scope: …, do: a.archive, dryRun: a.planArchive}`. Without one, `?dry_run=true` is refused.
+- A route whose answer stays open has `stream` in place of `do`, an `http.HandlerFunc`. Only its scope is checked; everything else is up to it. `/api/v1/events` is the only one.
 - Nothing is needed for the check of the scope, `Idempotency-Key`, request ids, the log and the size limit. `api.go` does it for all.
 
 ### Buttons and endpoints
@@ -801,14 +804,14 @@ func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 
 A page has one stream. `<body>` opens it, with the fragments of the page in its address: `/events?show=jobs-queue,shell-job-badge`. Nothing else is loaded or sent, and an event that changes none of them costs nothing. Several events that wait need one rendering, and all open pages share it.
 
-`internal/eventstream` serves it, and the stream for scripts. The rules, for a third one or a change:
+`internal/eventstream` serves it, and the stream for scripts, `/api/v1/events` in `internal/api/events.go`. They differ only in the messages of rule 4: scripts get named events with a resource in JSON, as in `docs/api.md`, "Event stream". The rules, for a third one or a change:
 
 1. `live.Page` asks for the id of the last event **before** the page loads its state. The browser sends it as `Last-Event-ID`, so nothing is lost between loading the page and opening the stream.
 2. The stream continues after the `Last-Event-ID` of the request. If the events after it are complete, it sends `event: heartbeat` with that id at once, then the events that were missed, then new ones.
 3. If they are not complete, as after a restart, it first sends `event: stale` **without** an id. `<main>` then loads the page again and morphs into it: the page is current, and what the user has typed stays. `app.js` tries it every 10 seconds until it works.
 4. Every other message has the `id:` of the last event in it and no `event:`. Its data are `<hx-partial>`, rendered from the state **now**.
 5. The stream ends when the subscriber falls behind, when the client takes nothing for 4 seconds while the connection is full, and when the server stops. The context of the server tells it the last, so the order in which things stop does not matter.
-6. Every 25 seconds it sends `event: heartbeat` again and calls `app.StillAllowed`; see "Access". It is an event and not a comment, because htmx and `EventSource` hide comments from the page.
+6. Every 25 seconds it sends `event: heartbeat` again and calls `app.StillAllowed`; see "Access". It is an event and not a comment, because htmx and `EventSource` hide comments from the page. Both events have the data `{}`, because `EventSource` also hides an event without data.
 7. The headers ask a proxy not to keep the answer (`no-store`), not to compress it (`no-transform`) and not to collect it (`X-Accel-Buffering: no`). `docs/product.md`, "Reverse proxy", says what the owner must do.
 
 htmx connects again after about 0.5, 1, 2, 4 and 8 seconds and then every 10, each up to 30% more or less, and starts from the beginning after a success. A hidden tab closes its stream, and catches up when it is visible again. If the very first connection fails, htmx gives up; `hx-trigger="load, every 5s"` on `<body>` is for that. `app.js` adds what htmx does not know:

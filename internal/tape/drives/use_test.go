@@ -215,6 +215,52 @@ func TestEject(t *testing.T) {
 	})
 }
 
+// stuck is a drive whose Eject takes as long as it is told, and then fails.
+type stuck struct {
+	tape.Drive
+	takes time.Duration
+}
+
+func (s stuck) Eject() error {
+	time.Sleep(s.takes)
+	panic("the tape is torn")
+}
+
+func TestNobodyWaitsForEverForAnEject(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		r.connect(stuck{deviceOf(r.addDrive("HU1")), time.Hour})
+		r.run()
+		start := time.Now()
+		wantError(t, "Eject", r.Eject(t.Context(), "HU1"), tape.ErrDriveGone)
+		if waited := time.Since(start); waited != ejectLimit {
+			t.Errorf("Eject waited %v, want %v", waited, ejectLimit)
+		}
+		// It may still be at work, so nobody else gets it.
+		wantFault(t, "Use", r.Use(t.Context(), "HU1", 57, func(tape.Drive) error { return nil }), fault.DriveBusy)
+		settle(time.Hour)
+		if r.log.count("the tape is torn") != 1 {
+			t.Errorf("the log does not say how it ended: %s", r.log)
+		}
+		must(t, r.Use(t.Context(), "HU1", 57, func(tape.Drive) error { return nil }))
+	})
+}
+
+func TestEjectDoesNotKeepTheServerFromStopping(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		d := r.withDrive()
+		r.insertBlank(d)
+		start, ended := time.Now(), make(chan error)
+		go func() { ended <- r.Eject(t.Context(), "HU1") }()
+		settle(time.Second)
+		r.stop()
+		wantError(t, "Eject", <-ended, errStopping)
+		if waited := time.Since(start); waited != time.Second {
+			t.Errorf("Eject returned after %v", waited)
+		}
+		settle(time.Minute) // the drive finishes, and nobody is left
+	})
+}
+
 // While a job waits for another tape it does not hold the drive, so the wrong one
 // can be ejected.
 func TestWaitingJobLooksAndLetsOthersEject(t *testing.T) {

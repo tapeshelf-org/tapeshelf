@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -211,6 +212,15 @@ func TestOrderOfTheQueue(t *testing.T) {
 		}
 		if got := order(t, e); got != s.want {
 			t.Errorf("%s: %s, want %s", s.name, got, s.want)
+		}
+		var listed []int64
+		for _, place := range strings.Fields(s.want) {
+			id, _, _ := strings.Cut(place, "#")
+			n, _ := strconv.ParseInt(id, 10, 64)
+			listed = append(listed, n)
+		}
+		if ids, err := e.Order(ctx); err != nil || !slices.Equal(ids, listed) {
+			t.Errorf("%s: Order = %v, %v, want %v", s.name, ids, err, listed)
 		}
 	}
 }

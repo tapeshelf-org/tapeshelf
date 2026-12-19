@@ -129,7 +129,7 @@ func run(environ []string, logOutput io.Writer) error {
 		// A message that is under way does not delay the stop.
 		a.UseNotifier(notify.New(ctx, log, current.Get, cfg.Secrets))
 		gate := access.NewGate(current.Get, a.CallerWithToken, cfg.Hosts.Value)
-		return web.Serve(ctx, ln, handler(gate, web.Routes(log, a, bus, sim), api.New(log, a)))
+		return web.Serve(ctx, ln, handler(gate, web.Routes(log, a, bus, sim), api.New(log, a, bus)))
 	}, st)
 	if err != nil {
 		return err

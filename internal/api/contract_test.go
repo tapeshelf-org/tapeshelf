@@ -26,6 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 )
@@ -45,7 +46,7 @@ func TestMain(m *testing.M) {
 		if err != nil {
 			panic(err)
 		}
-		a := New(slog.New(slog.DiscardHandler), nil)
+		a := New(slog.New(slog.DiscardHandler), nil, nil)
 		if untested := spec.untested(a); len(untested) > 0 {
 			fmt.Fprintf(os.Stderr, "no test gets a successful answer from these endpoints; call them with newClient:\n  %s\n", strings.Join(untested, "\n  "))
 			code = 1
@@ -83,7 +84,7 @@ func newClient(t *testing.T, versions app.Versions) *client {
 	}
 	log := &strings.Builder{}
 	logger := slog.New(slog.NewTextHandler(log, nil))
-	return &client{t, New(logger, app.New(logger, storetest.New(t), nil, nil, versions)), spec, log, accesstest.Owner}
+	return &client{t, New(logger, app.New(logger, storetest.New(t), nil, nil, versions), events.New()), spec, log, accesstest.Owner}
 }
 
 // call sends a request. body may be empty, and headers are names and values.

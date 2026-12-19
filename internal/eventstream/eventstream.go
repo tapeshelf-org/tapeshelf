@@ -28,7 +28,9 @@ const (
 	writeTimeout = 4 * time.Second
 )
 
-// These events are in every stream besides those of the bus. They have no data.
+// These events are in every stream besides those of the bus. Their data are {},
+// because a client that follows the standard, such as EventSource, drops an event
+// without data.
 const (
 	// Heartbeat comes at once, so that the client knows that it has reached
 	// tapeshelf and not the login page of a proxy, and then regularly. Its id is
@@ -46,6 +48,12 @@ type Message struct {
 	Name string // empty for an unnamed message
 	Data string
 }
+
+// StaleMessage is for a convert that cannot load what it has to send: the client
+// then learns that something has changed, and loads its state again.
+var StaleMessage = Message{Name: Stale, Data: "{}"}
+
+func heartbeatAfter(id uint64) Message { return Message{ID: id, Name: Heartbeat, Data: "{}"} }
 
 // Streams serves the events of a bus. It is safe for concurrent use.
 type Streams struct {
@@ -82,9 +90,9 @@ func (s *Streams) Serve(w http.ResponseWriter, r *http.Request, convert func(wai
 	newest := s.bus.LastID()
 	sub, complete := s.bus.SubscribeAfter(last)
 	defer sub.Close()
-	first := Message{ID: last, Name: Heartbeat}
+	first := heartbeatAfter(last)
 	if !complete {
-		last, first = newest, Message{Name: Stale}
+		last, first = newest, StaleMessage
 	}
 
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -124,7 +132,7 @@ func (s *Streams) Serve(w http.ResponseWriter, r *http.Request, convert func(wai
 			}
 			last = waiting[len(waiting)-1].ID
 		case <-heartbeat.C:
-			if s.allowed(r.Context()) != nil || !send(Message{ID: last, Name: Heartbeat}) {
+			if s.allowed(r.Context()) != nil || !send(heartbeatAfter(last)) {
 				return
 			}
 		case <-r.Context().Done():

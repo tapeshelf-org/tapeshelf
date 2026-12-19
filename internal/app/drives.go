@@ -16,9 +16,9 @@ func (a *App) Drives() []drives.Drive { return a.drives.List() }
 func (a *App) Drive(serial string) (drives.Drive, error) { return a.drives.Get(serial) }
 
 // EjectDrive ejects the tape and returns when it is out, which can take two
-// minutes. It goes on when ctx is cancelled. It is refused while a job uses the
-// drive, but not while a job only waits for another tape. Without a tape it does
-// nothing.
+// minutes. It goes on when ctx is cancelled, and the drive also when the server
+// stops. It is refused while a job uses the drive, but not while a job only waits
+// for another tape. Without a tape it does nothing.
 func (a *App) EjectDrive(ctx context.Context, serial string) error {
 	return a.drives.Eject(ctx, serial)
 }

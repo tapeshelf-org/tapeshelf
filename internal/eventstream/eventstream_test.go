@@ -121,7 +121,7 @@ func (c *client) expect(want string) {
 	}
 }
 
-func heartbeatOf(id uint64) string { return fmt.Sprintf("event: heartbeat\nid: %d\n", id) }
+func heartbeatOf(id uint64) string { return fmt.Sprintf("event: heartbeat\nid: %d\ndata: {}\n", id) }
 
 func TestContinuing(t *testing.T) {
 	withServer(t, func(s *server) {
@@ -151,7 +151,7 @@ func TestStale(t *testing.T) {
 		s.bus.Publish(events.QueueChanged{})
 		for _, header := range []string{"", "nonsense", "-1", "1"} {
 			c := s.connect(header)
-			c.expect("event: stale\n")
+			c.expect("event: stale\ndata: {}\n")
 			// By now the client has its state. What follows has ids again.
 			c.expect(heartbeatOf(s.bus.LastID()))
 			c.conn.Close()
@@ -237,7 +237,7 @@ func TestSlowClient(t *testing.T) {
 func TestEncode(t *testing.T) {
 	for want, m := range map[string]Message{
 		"id: 7\ndata: a\ndata: b\ndata: c\ndata: event: x\n\n": {ID: 7, Data: "a\nb\r\nc\revent: x"},
-		"event: stale\n\n": {Name: Stale},
+		"event: stale\ndata: {}\n\n":                           StaleMessage,
 	} {
 		if got := m.encode(); got != want {
 			t.Errorf("%+v = %q, want %q", m, got, want)

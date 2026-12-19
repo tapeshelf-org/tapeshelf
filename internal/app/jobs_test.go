@@ -10,13 +10,16 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 )
 
 // Every row of "Jobs and queue" in docs/api.md has a method here that does what
@@ -98,6 +101,13 @@ func TestJobs(t *testing.T) {
 		}
 		if _, err := a.QueueJob(t.Context(), job.Spec{Kind: "test", AddedBy: "somebody"}); err == nil {
 			t.Error("a request without a caller added a job")
+		}
+		// The endpoint of the drive test needs admin, so this way needs it too.
+		for _, scope := range []access.Scope{access.Read, access.Queue, access.Manage} {
+			caller := access.With(t.Context(), access.Caller{Name: "nas-cron", Via: access.ViaToken, Scope: scope, Token: "1"})
+			if _, err := a.QueueJob(caller, selftest.Spec(simulator.Serial)); Explain(err).Code != fault.ForbiddenScope {
+				t.Errorf("QueueJob of a drive test with the scope %s = %v, want forbidden_scope", scope, err)
+			}
 		}
 
 		// While it is paused, the queue stands still.

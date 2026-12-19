@@ -236,7 +236,7 @@ func (a shelfAPI) sortShelf(r *http.Request) (*response, error) {
 // sampleJob is the job in docs/api.md, "Worked examples", with all fields.
 const sampleJob = `{"id":62,"kind":"restore","title":"Restore 3 files","collection":"","tapes":["T003"],"drive":"",` +
 	`"state":"queued","wait":null,"position":4,"added_by":"mikolaj","automatic":false,` +
-	`"steps":[{"name":"plan","state":"done","started_at":null,"finished_at":null,"detail":""}],` +
+	`"steps":[{"name":"plan","state":"done","started_at":null,"finished_at":null,"detail":"","rate_bytes_per_second":0}],` +
 	`"progress":{"done_bytes":0,"total_bytes":144703488,"rate_bytes_per_second":0,"eta_seconds":null,"files_done":0,"files_total":3},` +
 	`"problem":null,"created_at":"2026-12-19T08:14:02Z","started_at":null,"finished_at":null,"scheduled_at":null}`
 

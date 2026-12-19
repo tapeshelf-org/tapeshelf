@@ -45,6 +45,8 @@ type Registry struct {
 	bus     *events.Bus
 	source  Source
 	scanned problemLog
+	// stopping is closed when the context of Run has ended.
+	stopping chan struct{}
 
 	// changing is held by whoever changes a drive, from reading the old facts until
 	// the event is published. So facts and events have the same order.
@@ -109,7 +111,7 @@ type poll struct {
 // about their state before Run. A nil source means that there are no drives,
 // which is a normal state.
 func Open(ctx context.Context, log *slog.Logger, st *store.Store, bus *events.Bus, source Source) (*Registry, error) {
-	r := &Registry{log: log, store: st, bus: bus, source: source, drives: map[string]*drive{}}
+	r := &Registry{log: log, store: st, bus: bus, source: source, stopping: make(chan struct{}), drives: map[string]*drive{}}
 	if r.source == nil {
 		r.source = func(context.Context) ([]tape.Drive, error) { return nil, nil }
 	}
@@ -141,6 +143,7 @@ func newDrive(row gen.Drive) (*drive, error) {
 // when nothing of it runs any more; what others do with a drive goes on. Call
 // it once.
 func (r *Registry) Run(ctx context.Context) {
+	context.AfterFunc(ctx, func() { close(r.stopping) })
 	var watchers sync.WaitGroup
 	defer watchers.Wait()
 	watched := map[*drive]bool{}

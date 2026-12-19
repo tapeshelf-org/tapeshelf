@@ -141,7 +141,7 @@ func TestServeEndsEventStreams(t *testing.T) {
 	defer res.Body.Close()
 
 	stop()
-	if body, err := io.ReadAll(res.Body); err != nil || string(body) != "event: stale\n\n" {
+	if body, err := io.ReadAll(res.Body); err != nil || string(body) != "event: stale\ndata: {}\n\n" {
 		t.Errorf("the stream had %q, %v, want a proper end", body, err)
 	}
 	if err := receive(t, result, "serve to return"); err != nil {

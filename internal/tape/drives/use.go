@@ -3,8 +3,11 @@ package drives
 import (
 	"context"
 	"errors"
+	"fmt"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -37,14 +40,54 @@ func (r *Registry) Use(ctx context.Context, serial string, job int64, f func(tap
 	return f(l)
 }
 
+// ejectLimit is how long Eject waits. A healthy drive needs two minutes at most.
+const ejectLimit = 3 * time.Minute
+
+// errStopping is the error of Eject when the application stops.
+var errStopping = errors.New("tapeshelf stops while the drive ejects a tape; the drive finishes that by itself")
+
 // Eject ejects the tape for a person. It returns when the tape is out, which can
 // take two minutes; it cannot be interrupted. Without a tape it does nothing.
 // While a job uses the drive it fails with fault.DriveBusy.
+//
+// It gives up waiting when the context of Run ends, so that a server can stop, and
+// with tape.ErrDriveGone when the drive has not answered within ejectLimit. Nobody
+// else gets the drive before it has answered.
 func (r *Registry) Eject(ctx context.Context, serial string) error {
 	l, err := r.take(ctx, serial, user{})
 	if err != nil {
 		return err
 	}
+	ended, left := make(chan error), make(chan struct{})
+	defer close(left)
+	go func() {
+		err := l.ejectForPerson()
+		select {
+		case ended <- err:
+		case <-left:
+			if err != nil {
+				r.log.Error("a tape that nobody waited for any more was not ejected", "serial", serial, "err", err)
+			}
+		}
+	}()
+	select {
+	case err := <-ended:
+		return err
+	case <-r.stopping:
+		return errStopping
+	case <-time.After(ejectLimit):
+		return fmt.Errorf("the drive did not eject the tape within %v: %w", ejectLimit, tape.ErrDriveGone)
+	}
+}
+
+// ejectForPerson runs on a goroutine of its own, where a panic would end the
+// process and with it the jobs of all other drives.
+func (l *lease) ejectForPerson() (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("panic: %v\n%s", p, debug.Stack())
+		}
+	}()
 	defer l.giveBack()
 	return l.Eject()
 }

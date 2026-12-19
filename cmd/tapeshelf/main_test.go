@@ -124,7 +124,7 @@ func TestRunStopsWithOpenStreams(t *testing.T) {
 		}
 	})
 	defer stream.Body.Close()
-	if body, err := io.ReadAll(stream.Body); err != nil || string(body) != "event: stale\n\n" {
+	if body, err := io.ReadAll(stream.Body); err != nil || string(body) != "event: stale\ndata: {}\n\n" {
 		t.Errorf("the stream had %q, %v, want a proper end", body, err)
 	}
 }

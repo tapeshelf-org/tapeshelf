@@ -1,0 +1,280 @@
+package api
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
+)
+
+// workshop is a client for the whole application on the fake clock, with the
+// simulated drive of TAPESHELF_DEV=1 and jobs that run.
+type workshop struct {
+	*client
+	app      *app.App
+	bus      *events.Bus
+	store    *store.Store
+	sim      *simulator.Simulator
+	registry *drives.Registry
+	stop     context.CancelFunc // as a signal does
+}
+
+const (
+	jobsURL   = "/api/v1/jobs"
+	drivesURL = "/api/v1/drives"
+	driveURL  = drivesURL + "/" + simulator.Serial
+)
+
+// withWorkshop runs a test after the drive has answered. Besides the drive test
+// there are the kinds of the map.
+func withWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *testing.T, w *workshop)) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		w := &workshop{client: newClient(t, app.Versions{}), bus: events.New(), store: storetest.New(t)}
+		log := slog.New(slog.NewTextHandler(io.Discard, nil))
+		var err error
+		w.sim, err = simulator.Open(t.TempDir())
+		w.must(err)
+		w.registry, err = drives.Open(t.Context(), log, w.store, w.bus, w.sim.Find)
+		w.must(err)
+		ctx, stop := context.WithCancel(t.Context())
+		w.stop = stop
+		engine := job.New(job.Config{Log: log, Store: w.store, Bus: w.bus, Drives: w.registry, Explain: app.Explain})
+		engine.Register(selftest.Name, selftest.New(w.registry))
+		for name, kind := range kinds {
+			engine.Register(name, kind)
+		}
+		registryEnded := make(chan struct{})
+		go func() { defer close(registryEnded); w.registry.Run(ctx) }()
+		w.must(engine.Start(ctx))
+		w.app = app.New(log, w.store, w.registry, engine, app.Versions{})
+		w.api = New(slog.New(slog.NewTextHandler(w.log, nil)), w.app, w.bus)
+		time.Sleep(6 * time.Second)
+		jobtest.Settle()
+		test(t, w)
+		engine.Stop()
+		stop()
+		<-registryEnded
+	})
+}
+
+func (w *workshop) must(err error) {
+	w.t.Helper()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// insertBlank puts a new blank tape into the drive.
+func (w *workshop) insertBlank() {
+	w.t.Helper()
+	w.must(w.sim.AddTape(simulator.TapeBlank, 5, false))
+	tapes := w.sim.State().Tapes
+	w.must(w.sim.Insert(tapes[len(tapes)-1].ID))
+}
+
+// job sends a request whose answer is a job.
+func (w *workshop) job(method, url, body string, headers ...string) Job {
+	w.t.Helper()
+	rec := w.call(method, url, body, headers...)
+	want := http.StatusAccepted
+	if method == http.MethodGet {
+		want = http.StatusOK
+	}
+	var j Job
+	if err := json.Unmarshal(rec.Body.Bytes(), &j); err != nil || rec.Code != want {
+		w.t.Fatalf("%s %s %s = %d %s, want a job", method, url, body, rec.Code, rec.Body)
+	}
+	jobtest.Settle()
+	return j
+}
+
+func (w *workshop) jobs(query string) (ids []int64, next string) {
+	w.t.Helper()
+	rec := w.call("GET", jobsURL+query, "")
+	var page struct {
+		Items      []Job   `json:"items"`
+		NextCursor *string `json:"next_cursor"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != http.StatusOK {
+		w.t.Fatalf("GET %s%s = %d %s", jobsURL, query, rec.Code, rec.Body)
+	}
+	for _, j := range page.Items {
+		ids = append(ids, j.ID)
+	}
+	if page.NextCursor != nil {
+		next = *page.NextCursor
+	}
+	return ids, next
+}
+
+func (w *workshop) drive() Drive {
+	w.t.Helper()
+	rec := w.call("GET", driveURL, "")
+	var d Drive
+	if err := json.Unmarshal(rec.Body.Bytes(), &d); err != nil || rec.Code != http.StatusOK {
+		w.t.Fatalf("GET %s = %d %s", driveURL, rec.Code, rec.Body)
+	}
+	return d
+}
+
+// jobURL returns the URL of a job, with an action such as "/pause".
+func jobURL(id int64, action string) string { return fmt.Sprintf("%s/%d%s", jobsURL, id, action) }
+
+// event is one server-sent event.
+type event struct {
+	name, id, data string
+	at             time.Time
+}
+
+// job returns the data of an event about a job.
+func (e event) job(t *testing.T) Job {
+	t.Helper()
+	var j Job
+	if err := json.Unmarshal([]byte(e.data), &j); err != nil {
+		t.Fatalf("%+v has no job: %v", e, err)
+	}
+	return j
+}
+
+// stream is an open request for the events. Nothing is buffered on the way.
+type stream struct {
+	client *client
+	lines  *bufio.Reader
+	opened time.Time
+	close  func()
+}
+
+// listener is the http.ResponseWriter of a stream.
+type listener struct {
+	*io.PipeWriter
+	header http.Header
+	status int
+}
+
+func (l *listener) Header() http.Header    { return l.header }
+func (l *listener) WriteHeader(status int) { l.status = status }
+func (l *listener) Flush()                 {}
+func (l *listener) Write(p []byte) (int, error) {
+	if l.status == 0 {
+		l.status = http.StatusOK
+	}
+	return l.PipeWriter.Write(p)
+}
+
+// listen opens the event stream.
+func (c *client) listen(lastEventID string) *stream {
+	c.t.Helper()
+	ctx, cancel := context.WithCancel(c.t.Context())
+	r := httptest.NewRequestWithContext(ctx, "GET", "/api/v1/events", nil)
+	if lastEventID != "" {
+		r.Header.Set("Last-Event-ID", lastEventID)
+	}
+	here, there := io.Pipe()
+	l := &listener{PipeWriter: there, header: http.Header{}}
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		requestid.Middleware(accesstest.As(c.caller, c.api)).ServeHTTP(l, r)
+		there.Close()
+	}()
+	s := &stream{client: c, lines: bufio.NewReader(here), opened: time.Now(), close: func() { cancel(); here.Close(); <-ended }}
+	if _, err := s.lines.Peek(1); err != nil {
+		c.t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	maps.Copy(rec.Header(), l.header)
+	rec.WriteHeader(l.status)
+	if err := c.spec.check("GET /api/v1/events", r, "", rec); err != nil {
+		c.t.Error(err)
+	}
+	return s
+}
+
+// next returns the next event, and checks its data against the contract.
+func (s *stream) next() event {
+	s.client.t.Helper()
+	var e event
+	for {
+		line, err := s.lines.ReadString('\n')
+		if err != nil {
+			return event{name: "end"}
+		}
+		if line == "\n" {
+			break
+		}
+		field, value, _ := strings.Cut(strings.TrimSuffix(line, "\n"), ": ")
+		switch field {
+		case "event":
+			e.name = value
+		case "id":
+			e.id = value
+		case "data":
+			e.data += value
+		}
+	}
+	e.at = time.Now()
+	if e.at.Sub(s.opened) > time.Hour { // heartbeats come for ever
+		s.client.t.Fatal("what the test waits for has not come within an hour")
+	}
+	if schema := map[string]string{"job.updated": "Job", "job.progress": "Job", "drive.updated": "Drive"}[e.name]; schema != "" {
+		if err := s.client.spec.checkSchema(schema, e.data); err != nil {
+			s.client.t.Errorf("%s: %s\nis not what the OpenAPI document says: %v", e.name, e.data, err)
+		}
+	}
+	return e
+}
+
+// until returns the next event with one of the names, and skips the others.
+func (s *stream) until(names ...string) event {
+	s.client.t.Helper()
+	for {
+		e := s.next()
+		for _, name := range names {
+			if e.name == name {
+				return e
+			}
+		}
+		if e.name == "end" {
+			s.client.t.Fatalf("the stream has ended without %q", names)
+		}
+	}
+}
+
+// checkSchema compares JSON with a schema under components.
+func (c *contract) checkSchema(name, text string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	schema, err := c.compiler.Compile(documentURL + "#/components/schemas/" + name)
+	if err != nil {
+		return err
+	}
+	value, err := jsonschema.UnmarshalJSON(strings.NewReader(text))
+	if err != nil {
+		return err
+	}
+	return schema.Validate(value)
+}

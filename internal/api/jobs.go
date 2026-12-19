@@ -1,0 +1,250 @@
+package api
+
+import (
+	"encoding/json"
+	"math"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+)
+
+// Job is a job in JSON.
+type Job struct {
+	ID          int64      `json:"id"`
+	Kind        string     `json:"kind"`
+	Title       string     `json:"title"`
+	Collection  string     `json:"collection"`
+	Tapes       []string   `json:"tapes"`
+	Drive       string     `json:"drive"`
+	State       job.State  `json:"state"`
+	Wait        *JobWait   `json:"wait"`
+	Position    int        `json:"position"`
+	AddedBy     string     `json:"added_by"`
+	Automatic   bool       `json:"automatic"`
+	Steps       []JobStep  `json:"steps"`
+	Progress    *Progress  `json:"progress"`
+	Problem     *int64     `json:"problem"`
+	CreatedAt   time.Time  `json:"created_at"`
+	StartedAt   *time.Time `json:"started_at"`
+	FinishedAt  *time.Time `json:"finished_at"`
+	ScheduledAt *time.Time `json:"scheduled_at"`
+}
+
+// JobWait is what a job waits for in JSON.
+type JobWait struct {
+	Reason       job.Reason `json:"reason"`
+	Tape         string     `json:"tape"`
+	Generation   string     `json:"generation"`
+	WrongTape    string     `json:"wrong_tape"`
+	SnoozedUntil *time.Time `json:"snoozed_until"`
+}
+
+// JobStep is a step of a job in JSON.
+type JobStep struct {
+	Name       string        `json:"name"`
+	State      job.StepState `json:"state"`
+	StartedAt  *time.Time    `json:"started_at"`
+	FinishedAt *time.Time    `json:"finished_at"`
+	Detail     string        `json:"detail"`
+	Rate       int64         `json:"rate_bytes_per_second"`
+}
+
+// Progress is the progress of a job in JSON.
+type Progress struct {
+	DoneBytes  int64  `json:"done_bytes"`
+	TotalBytes int64  `json:"total_bytes"`
+	Rate       int64  `json:"rate_bytes_per_second"`
+	ETA        *int64 `json:"eta_seconds"`
+	FilesDone  int64  `json:"files_done"`
+	FilesTotal int64  `json:"files_total"`
+}
+
+// JobLogLine is a line of the log of a job in JSON.
+type JobLogLine struct {
+	At   time.Time `json:"at"`
+	Text string    `json:"text"`
+}
+
+func toJob(j job.Job) Job {
+	result := Job{
+		ID: j.ID, Kind: j.Kind, Title: j.Title, Collection: j.Collection, Tapes: each(j.Tapes, same[string]),
+		Drive: j.Drive, State: j.State, Position: j.Position, AddedBy: j.AddedBy, Automatic: j.Automatic,
+		Steps: each(j.Steps, toJobStep), Problem: j.Problem, CreatedAt: j.CreatedAt.UTC(),
+		StartedAt: utc(j.StartedAt), FinishedAt: utc(j.FinishedAt), ScheduledAt: utc(j.ScheduledAt),
+	}
+	if w := j.Wait; w != nil {
+		result.Wait = &JobWait{Reason: w.Reason, Tape: w.Tape, Generation: generation(w.Generation), WrongTape: w.WrongTape, SnoozedUntil: utc(w.SnoozedUntil)}
+	}
+	if p := j.Progress; p != nil {
+		result.Progress = &Progress{DoneBytes: p.Done.Bytes, TotalBytes: p.Total.Bytes, Rate: p.Rate, FilesDone: p.Done.Files, FilesTotal: p.Total.Files}
+		if p.Remaining > 0 {
+			seconds := int64(math.Ceil(p.Remaining.Seconds()))
+			result.Progress.ETA = &seconds
+		}
+	}
+	return result
+}
+
+func toJobStep(s job.Step) JobStep {
+	return JobStep{Name: s.Name, State: s.State, StartedAt: utc(s.StartedAt), FinishedAt: utc(s.FinishedAt), Detail: s.Detail, Rate: s.Rate}
+}
+
+func toJobLogLine(l job.LogLine) JobLogLine { return JobLogLine{At: l.At.UTC(), Text: l.Text} }
+
+func (a *API) listJobs(r *http.Request) (*response, error) {
+	page, err := readPage(r)
+	if err != nil {
+		return nil, err
+	}
+	var states []job.State
+	for _, list := range r.URL.Query()["state"] {
+		for name := range strings.SplitSeq(list, ",") {
+			states = append(states, job.State(name))
+		}
+	}
+	jobs, err := a.app.Jobs(r.Context(), states, page)
+	if err != nil {
+		return nil, err
+	}
+	return okPage(jobs, toJob)
+}
+
+func (a *API) getJob(r *http.Request) (*response, error) {
+	id, err := readID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	j, err := a.app.Job(r.Context(), id)
+	if err != nil {
+		return nil, err
+	}
+	return ok(toJob(*j))
+}
+
+func (a *API) getJobLog(r *http.Request) (*response, error) {
+	id, err := readID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	lines, err := a.app.JobLog(r.Context(), id)
+	if err != nil {
+		return nil, err
+	}
+	return ok(each(lines, toJobLogLine))
+}
+
+// createJob knows no kind: everything in the body except kind belongs to the kind,
+// which checks it in job.Kind.Describe.
+func (a *API) createJob(r *http.Request) (*response, error) {
+	params := map[string]json.RawMessage{}
+	if err := readBody(r, &params); err != nil {
+		return nil, err
+	}
+	var kind string
+	if raw, given := params["kind"]; given && json.Unmarshal(raw, &kind) != nil {
+		return nil, fault.Invalid("kind", "must be a text.")
+	}
+	delete(params, "kind")
+	rest, err := json.Marshal(params)
+	if err != nil {
+		return nil, err
+	}
+	j, err := a.app.QueueJob(r.Context(), job.Spec{Kind: kind, Params: rest})
+	if err != nil {
+		return nil, err
+	}
+	return accepted(toJob(*j))
+}
+
+func (a *API) pauseJob(r *http.Request) (*response, error) {
+	id, err := readID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	return acceptedJob(a.app.PauseJob(r.Context(), id))
+}
+
+func (a *API) resumeJob(r *http.Request) (*response, error) {
+	id, err := readID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	return acceptedJob(a.app.ResumeJob(r.Context(), id))
+}
+
+func (a *API) cancelJob(r *http.Request) (*response, error) {
+	id, err := readID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	return acceptedJob(a.app.CancelJob(r.Context(), id))
+}
+
+func (a *API) removeJob(r *http.Request) (*response, error) {
+	id, err := readID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	if err := a.app.RemoveJob(r.Context(), id); err != nil {
+		return nil, err
+	}
+	return done()
+}
+
+func (a *API) moveJob(r *http.Request) (*response, error) {
+	id, err := readID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	var body struct {
+		To job.Direction `json:"to"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	return acceptedJob(a.app.MoveJob(r.Context(), id, body.To))
+}
+
+func (a *API) runJobNow(r *http.Request) (*response, error) {
+	id, err := readID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	return acceptedJob(a.app.RunJobNow(r.Context(), id))
+}
+
+func (a *API) skipJob(r *http.Request) (*response, error) {
+	id, err := readID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	return acceptedJob(a.app.SkipJob(r.Context(), id))
+}
+
+func (a *API) snoozeJob(r *http.Request) (*response, error) {
+	id, err := readID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	var body struct {
+		Seconds int64 `json:"seconds"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	// A larger number would not fit into a time.Duration, and could become one that
+	// is allowed.
+	delay := time.Duration(max(0, min(body.Seconds, math.MaxInt32))) * time.Second
+	return acceptedJob(a.app.SnoozeJob(r.Context(), id, delay))
+}
+
+// acceptedJob answers with the job that a method of app has returned.
+func acceptedJob(j *job.Job, err error) (*response, error) {
+	if err != nil {
+		return nil, err
+	}
+	return accepted(toJob(*j))
+}

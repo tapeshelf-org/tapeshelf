@@ -19,6 +19,8 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
@@ -29,10 +31,11 @@ const maxBody = 1 << 20
 
 // API answers the requests of its routes, and all others with an error in JSON.
 type API struct {
-	log    *slog.Logger
-	app    *app.App
-	routes []route
-	mux    *http.ServeMux
+	log     *slog.Logger
+	app     *app.App
+	streams *eventstream.Streams
+	routes  []route
+	mux     *http.ServeMux
 }
 
 // A handler answers one request. The answer comes from a function in response.go,
@@ -48,11 +51,15 @@ type route struct {
 	// dryRun answers instead of do when the request has ?dry_run=true. It changes
 	// nothing. Without it, such a request is refused.
 	dryRun handler
+	// stream answers instead of do when the answer stays open. The route is a GET.
+	// Only the scope is checked before.
+	stream http.HandlerFunc
 }
 
-// New returns the API of app.
-func New(log *slog.Logger, app *app.App) *API {
-	a := &API{log: log, app: app}
+// New returns the API of app. bus is the one on which everything publishes its
+// changes.
+func New(log *slog.Logger, app *app.App, bus *events.Bus) *API {
+	a := &API{log: log, app: app, streams: eventstream.New(bus, app.StillAllowed)}
 	a.register(a.table())
 	return a
 }
@@ -62,7 +69,13 @@ func (a *API) register(routes []route) {
 	a.mux = http.NewServeMux()
 	for _, rt := range routes {
 		a.mux.HandleFunc(rt.on, func(w http.ResponseWriter, r *http.Request) {
-			write(w, a.answer(w, r, rt))
+			if rt.stream == nil {
+				write(w, a.answer(w, r, rt))
+			} else if err := access.Check(r.Context(), rt.scope); err != nil {
+				write(w, a.fail(r, err))
+			} else {
+				rt.stream(w, r)
+			}
 		})
 	}
 }
@@ -72,10 +85,13 @@ func (a *API) register(routes []route) {
 // routes.
 func (a *API) Walk(visit func(pattern string, scope access.Scope, handlers ...any)) {
 	for _, rt := range a.routes {
-		if rt.dryRun == nil {
-			visit(rt.on, rt.scope, rt.do)
-		} else {
+		switch {
+		case rt.stream != nil:
+			visit(rt.on, rt.scope, rt.stream)
+		case rt.dryRun != nil:
 			visit(rt.on, rt.scope, rt.do, rt.dryRun)
+		default:
+			visit(rt.on, rt.scope, rt.do)
 		}
 	}
 }

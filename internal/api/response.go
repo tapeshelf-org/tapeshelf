@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -59,6 +60,18 @@ func each[T, U any](list []T, convert func(T) U) []U {
 		result = append(result, convert(entry))
 	}
 	return result
+}
+
+// same is for each with a list that stays as it is.
+func same[T any](v T) T { return v }
+
+// utc converts a time that may be missing.
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
 }
 
 func asJSON(status int, body any) (*response, error) {

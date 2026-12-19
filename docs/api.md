@@ -76,15 +76,17 @@ The answer is `401 unauthorized` if the row says so, and `403 forbidden_scope` i
 
 **Creating jobs.** `POST /jobs` with a `kind` is the single primitive. Buttons tied to one resource use fixed shortcuts (`POST /collections/{id}/archive`, `POST /tapes/{id}/check`, …); a shortcut is `POST /jobs` with `kind` and target filled in, and both call `app.QueueJob(spec)`. Restore spans tapes and collections, so it exists only on `POST /jobs`.
 
+The other fields of `POST /jobs` are the parameters of the kind, which checks them. A kind that this version does not know is `bad_request`, and the message names the known ones. If the shortcut of a kind needs a larger scope than `queue`, `POST /jobs` needs it for this kind too; otherwise it would be a way around the scope. So `drive_test` needs `admin`.
+
 ### Event stream
 
-`GET /api/v1/events` (SSE, scope `read`, supports `Last-Event-ID`). Each event's `data` is the full current resource, so clients never patch. (The web UI has its own HTML stream at `GET /events`; see the implementation plan.)
+`GET /api/v1/events` (SSE, scope `read`, supports `Last-Event-ID`). Each event's `data` is the full resource as `GET` returns it, at the moment when the event is sent, so clients never patch. (The web UI has its own HTML stream at `GET /events`; see the implementation plan.)
 
 | Event | Data |
 | --- | --- |
 | `job.updated` | `Job` (state or step change) |
 | `job.progress` | `Job` (at most once a second while running) |
-| `queue.changed` | ordered list of job IDs |
+| `queue.changed` | the IDs of all unfinished jobs, in the order of `GET /jobs` |
 | `drive.updated` | `Drive` (tape in or out, TapeAlert, new drive found) |
 | `tape.updated` | `Tape` |
 | `collection.updated` | `Collection` |
@@ -93,6 +95,22 @@ The answer is `401 unauthorized` if the row says so, and `403 forbidden_scope` i
 | `trip.updated` | `Trip` |
 | `catalog.backed_up` | `CatalogStatus` |
 | `setup.updated` | `SetupState` |
+
+Two more events are not about a resource. Their data are `{}`:
+
+- `stale`: tapeshelf cannot say what you have missed. Load the state that you need, then go on with the events that follow.
+- `heartbeat`: the stream works, and you have missed nothing up to its `id`.
+
+How to use the stream:
+
+- A script connects, gets `stale`, loads what it needs with `GET`, and follows the events. Nothing is lost between loading and following, because the stream is open already.
+- After a lost connection, send the `id` of the last event as `Last-Event-ID`; `EventSource` does it by itself. The stream then begins with `heartbeat`, and the events that you have missed follow. It begins with `stale` instead if the ID is missing, too old (about 1,000 events) or from before a restart of tapeshelf. `stale` has no `id`, so you get it again if the connection is lost before you have loaded everything.
+- `stale` can also come later, if tapeshelf could not load a resource.
+- `heartbeat` comes every 25 seconds. If you get nothing for 60 seconds, connect again. It is an event and not a comment, because most clients hide comments from the script.
+- Several events about the same resource that wait for you are sent as one, with the `id` of the last one. If one of them was `job.updated`, so is this one. So you see every last state, but not every state in between.
+- An event about something that was removed in the meantime is not sent. A job that was removed is missing in `queue.changed`. A drive that is switched off stays, with the state `gone`.
+- The stream ends when the server stops, when its token is revoked, at the latest with the next heartbeat, and when the client takes nothing for too long.
+- All events need only `read`, as the `GET` of their resources does. The events of resources that are not in the API yet are not sent yet.
 
 ## Resource model
 
@@ -184,11 +202,14 @@ type Job struct {
 }
 type Drive struct {
     ID, Vendor, Model, Generation, Device, Firmware string
-    Role   string // "all" | "new_volumes" | "read_only"
+    Role   string // "all" | "new_volumes" | "read_only"; "" for a new drive, until it is adopted
+    Version int   // for PATCH
     State  string // "new" | "idle" | "busy" | "needs_cleaning" | "gone"
     Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign}
-    Job *int; TapeAlerts []string
-    PowerOnHours, Loads int; LastCleanedAt *time.Time
+    Job *int               // that uses the drive now; not one that only waits for a tape
+    TapeAlerts []string    // the names in the SCSI standard, e.g. "Clean Now"
+    PowerOnHours, Loads int
+    LastCleanedAt *time.Time // null if it is not known
 }
 type Problem struct {
     ID int; Kind string // power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty
@@ -335,16 +356,17 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
-| GET `/jobs?state=&cursor=` | running, queue, history | → page of `Job` | R | JobsSimple |
-| GET `/jobs/{id}`, GET `/jobs/{id}/log` | detail, log lines | → `Job` | R | Details, Open job |
+| GET `/jobs?state=&cursor=` | running, queue, history; `state` is one or more states, separated by commas | → page of `Job` | R | JobsSimple |
+| GET `/jobs/{id}` | detail | → `Job` | R | Details, Open job |
+| GET `/jobs/{id}/log` | the newest 500 log lines, the oldest first | → `[]{at, text}` | R | Details, Open job |
 | POST `/jobs` | create any job | `{kind, …}` → Job | Q | Restore · add to queue; Snapshots · Restore |
 | POST `/jobs/{id}/pause`, POST `/jobs/{id}/resume` | pause after the current file | → Job | Q | Pause after this file |
 | POST `/jobs/{id}/cancel` | cancel a running job | → Job | Q | Cancel job |
 | DELETE `/jobs/{id}` | remove a queued job | none | Q | Remove |
-| POST `/jobs/{id}/move` | reorder | `{to: "front" \| "up" \| "down"}` | Q | ↑ ↓, Move to the front |
+| POST `/jobs/{id}/move` | reorder | `{to: "front" \| "up" \| "down"}` → Job | Q | ↑ ↓, Move to the front |
 | POST `/jobs/{id}/run-now` | start a scheduled job early | → Job | Q | Run now |
 | POST `/jobs/{id}/skip` | leave it waiting, run the next | → Job | Q | InsertTape · Skip, run the next job |
-| POST `/jobs/{id}/snooze` | delay the reminder | `{seconds}` | Q | Remind me in 1 h |
+| POST `/jobs/{id}/snooze` | delay the reminder | `{seconds}` → Job | Q | Remind me in 1 h |
 
 How the queue works:
 
@@ -354,9 +376,10 @@ How the queue works:
 - `cancel` works on every job that is not finished. A running one ends a moment later. `DELETE` is for a job that has never started.
 - `move` changes the order of the queue. Moving the first job up or the last one down does nothing. Scheduled jobs join the end of the queue at their time, and `run-now` puts them to the front.
 - `snooze` changes only `wait.snoozed_until`, which becomes `null` again at that time. `seconds` is 1 to 604800.
-- A step that has failed or has met a problem has the message in `detail`.
+- An action that does not fit the state of the job, such as removing a running one, is `conflict`, and the message says what the state is. The same happens if the job has begun since you read it.
+- A step that has failed or has met a problem has the message in `detail`. A job has no other field for it: the reason why a job has `failed` is the `detail` of its step with the state `failed`.
 - `rate_bytes_per_second` of a step is how fast it has moved its data, and stays in the history; `0` means that it has not measured anything. It is the average over the transfer alone, without formatting, mounting, positioning and the final sync. Because of that, the last part of a write may still be in the buffer of the drive (256 MB to 1 GB), and a short write looks a little faster than the tape is. The field of the same name in `progress` is the current rate of the last 30 seconds.
-- `GET /jobs` lists first the unfinished jobs, then the history, the newest first.
+- `GET /jobs` lists first the unfinished jobs, then the history, the newest first. Jobs that finish while you read the history page by page do not shift it. Read all unfinished jobs in one page, because they can change their order.
 
 ### Drives and migration
 
@@ -372,6 +395,13 @@ How the queue works:
 | POST `/migration/apply` | apply per-collection choices | same body | A | DriveChange · Apply plan |
 | POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q | MigratePlan · Start with PS5 |
 | POST `/jobs/{id}/replace` | swap verified new tapes into the library | → `[]Tape` | A | MigrateVerify · Replace in library |
+
+How drives work:
+
+- `GET /drives` lists every drive that was ever connected, also one that is `gone`.
+- The first drive gets the role `all`. One that is connected later is `new`, has the role `""` and gets no jobs until it is adopted.
+- `eject` answers when the tape is out, which can take two minutes. If you stop waiting, the drive goes on, and `drive.updated` tells you the result. Without a tape it does nothing.
+- `eject` is `drive_busy` while a job uses the drive, with the job in `details.job`, and while another `eject` runs. It is allowed while a job only waits for a tape. A drive that is gone, or that has not answered for three minutes, is `no_drive`.
 
 How a drive test works (`POST /drives/{id}/test`, the same as `POST /jobs` with `kind: "drive_test"` and `drive`, the serial number):
 
@@ -453,6 +483,15 @@ Response `202`:
  "steps": [{"name": "plan", "state": "done"}, {"name": "read", "state": "pending"}, {"name": "verify", "state": "pending"}],
  "progress": {"done_bytes": 0, "total_bytes": 144703488},
  "created_at": "2026-12-19T08:14:02Z"}
+```
+
+A script that tests the drive and watches it. `curl` does not connect again by itself:
+
+```bash
+api=http://nas:8420/api/v1; auth="Authorization: Bearer $(cat token)"
+job=$(curl -fsS -H "$auth" -H "Idempotency-Key: $(uuidgen)" -d '{"kind":"drive_test","drive":"HU10427XJK"}' $api/jobs | jq .id)
+curl -fsSN -H "$auth" $api/events | sed -un 's/^data: //p' |
+  jq --unbuffered -r --argjson job "$job" 'select(type == "object" and .id == $job) | "\(.state) \(.progress.done_bytes // 0)"'
 ```
 
 SSE event:

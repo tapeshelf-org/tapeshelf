@@ -1,12 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 )
 
 // These methods are the rows of "Jobs and queue" in docs/api.md. The methods of
@@ -16,7 +18,8 @@ import (
 // as a collection, have methods of their own, which fill in the Spec and call
 // this one.
 //
-// It fills in AddedBy with the caller. Only an Automatic job needs none.
+// It fills in AddedBy with the caller, and checks whether the caller may create
+// jobs of this kind. Only an Automatic job needs no caller.
 func (a *App) QueueJob(ctx context.Context, spec job.Spec) (*job.Job, error) {
 	spec.AddedBy = ""
 	if !spec.Automatic {
@@ -24,10 +27,21 @@ func (a *App) QueueJob(ctx context.Context, spec job.Spec) (*job.Job, error) {
 		if err != nil {
 			return nil, err
 		}
+		if err := access.Check(ctx, scopeOf(spec.Kind)); err != nil {
+			return nil, err
+		}
 		spec.AddedBy = caller.Name
 	}
 	return a.jobs.Queue(ctx, spec)
 }
+
+// kindScopes has the kinds of jobs whose own endpoint needs a larger scope than
+// queue. POST /jobs creates every kind, so it would be a way around that scope.
+var kindScopes = map[string]access.Scope{
+	selftest.Name: access.Admin, // POST /drives/{id}/test
+}
+
+func scopeOf(kind string) access.Scope { return cmp.Or(kindScopes[kind], access.Queue) }
 
 // Jobs lists the jobs with one of the states, or all of them if there are none:
 // what runs, then the queue, then the history.
@@ -37,6 +51,9 @@ func (a *App) Jobs(ctx context.Context, states []job.State, page paging.Request)
 
 // JobsUnderWay returns the number next to Jobs in the sidebar.
 func (a *App) JobsUnderWay(ctx context.Context) (int64, error) { return a.jobs.UnderWay(ctx) }
+
+// JobOrder returns the ids of all jobs that are not finished, in the order of Jobs.
+func (a *App) JobOrder(ctx context.Context) ([]int64, error) { return a.jobs.Order(ctx) }
 
 // Job returns one job.
 func (a *App) Job(ctx context.Context, id int64) (*job.Job, error) { return a.jobs.Get(ctx, id) }

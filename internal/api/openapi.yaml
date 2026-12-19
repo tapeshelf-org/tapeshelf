@@ -19,6 +19,347 @@ servers:
 security: []
 
 paths:
+  /api/v1/drives/{id}/test:
+    parameters:
+      - { name: id, in: path, required: true, description: The serial number., schema: { type: string }, example: HU10427XJK }
+    post:
+      operationId: testDrive
+      security: [{ token: [admin] }]
+      summary: Tests a drive with a blank tape.
+      description: |
+        The same as `POST /jobs` with the kind `drive_test`. The test is refused while a job
+        holds the drive, also one that waits or is paused, and while there is another test
+        of the drive.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The new job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs:
+    get:
+      operationId: listJobs
+      security: [{ token: [read] }]
+      summary: "All jobs: first the unfinished ones, then the history, the newest first."
+      description: |
+        Jobs that finish while you read the history neither repeat nor hide older
+        ones. An unfinished job that changes its place between two pages may be on
+        both or on none, so read all unfinished jobs in one page.
+      parameters:
+        - name: state
+          in: query
+          description: One or more states, separated by commas. Leave it out for all jobs.
+          style: form
+          explode: false
+          schema: { type: array, items: { $ref: "#/components/schemas/JobState" } }
+          example: [running, queued]
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Job" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createJob
+      security: [{ token: [queue] }]
+      summary: Creates a job of any kind.
+      description: |
+        The fields besides `kind` are the parameters of that kind. A kind that this
+        version does not know is refused, and the message names the known ones.
+
+        A kind with an endpoint of its own that needs a larger scope needs it here
+        too: `drive_test` needs admin.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { $ref: "#/components/schemas/JobKind" }
+                drive: { type: string, description: "For `drive_test`: the serial number of the drive." }
+      responses:
+        "202":
+          description: The new job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: getJob
+      security: [{ token: [read] }]
+      summary: One job.
+      responses:
+        "200":
+          description: The job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: removeJob
+      security: [{ token: [queue] }]
+      summary: Removes a job that has never started.
+      responses:
+        "204":
+          description: The job is gone.
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs/{id}/log:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: getJobLog
+      security: [{ token: [read] }]
+      summary: What has happened in a job.
+      responses:
+        "200":
+          description: The newest 500 lines, the oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [at, text]
+                  properties:
+                    at: { type: string, format: date-time }
+                    text: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs/{id}/pause:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: pauseJob
+      security: [{ token: [queue] }]
+      summary: Pauses a job after the current file.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The job, as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs/{id}/resume:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: resumeJob
+      security: [{ token: [queue] }]
+      summary: Continues a job that is paused or has stopped.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The job, as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs/{id}/cancel:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: cancelJob
+      security: [{ token: [queue] }]
+      summary: Ends a job.
+      description: |
+        A job that runs is still `running` in the answer and ends a moment later.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The job, as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs/{id}/move:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: moveJob
+      security: [{ token: [queue] }]
+      summary: Changes the place of a job in the queue.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { type: string, enum: [front, up, down] }
+      responses:
+        "202":
+          description: The job, as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs/{id}/run-now:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: runJobNow
+      security: [{ token: [queue] }]
+      summary: Starts a scheduled job before its time.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The job, as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs/{id}/skip:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: skipJob
+      security: [{ token: [queue] }]
+      summary: Leaves a job waiting and lets the next one run.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The job, as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs/{id}/snooze:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: snoozeJob
+      security: [{ token: [queue] }]
+      summary: Delays the reminder for what a job waits for.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seconds]
+              properties:
+                seconds: { type: integer, minimum: 1, maximum: 604800 }
+      responses:
+        "202":
+          description: The job, as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/drives:
+    get:
+      operationId: listDrives
+      security: [{ token: [read] }]
+      summary: All drives that were ever connected.
+      responses:
+        "200":
+          description: The drives, the oldest first. There may be none.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Drive" } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/drives/{id}:
+    parameters:
+      - { name: id, in: path, required: true, description: The serial number., schema: { type: string }, example: HU10427XJK }
+    get:
+      operationId: getDrive
+      security: [{ token: [read] }]
+      summary: One drive.
+      responses:
+        "200":
+          description: The drive.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Drive" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/drives/{id}/eject:
+    parameters:
+      - { name: id, in: path, required: true, description: The serial number., schema: { type: string }, example: HU10427XJK }
+    post:
+      operationId: ejectDrive
+      security: [{ token: [queue] }]
+      summary: Ejects the tape.
+      description: |
+        The answer comes when the tape is out, which can take two minutes. The drive
+        goes on when you disconnect. Without a tape, nothing happens.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "204":
+          description: There is no tape in the drive any more.
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/events:
+    get:
+      operationId: events
+      security: [{ token: [read] }]
+      summary: What changes, as a stream of server-sent events.
+      description: |
+        The data of `job.updated` and `job.progress` is a Job, that of
+        `drive.updated` a Drive, each as it is when the event is sent, and that of
+        `queue.changed` a list of the ids of all unfinished jobs in their order. Ignore
+        events that you do not know.
+
+        `stale` comes first unless the stream can continue after your Last-Event-ID.
+        It can also come later. Load the state that you need then. `heartbeat` comes
+        when a stream continues, and then every 25 seconds. The data of both is {}.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          description: The id of the last event that you have got. The stream continues after it.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The stream. It ends when the server stops, when the token is revoked or when you read too slowly. Connect again then.
+          content:
+            text/event-stream: {}
+        "503":
+          description: The server is stopping.
+          content:
+            text/plain: {}
+        default: { $ref: "#/components/responses/Error" }
+
   /healthz:
     get:
       operationId: healthz
@@ -317,18 +658,16 @@ components:
          problem, created_at, started_at, finished_at, scheduled_at]
       properties:
         id: { type: integer }
-        kind:
-          type: string
-          enum: [write, snapshot, copy, check, restore, rebuild, migrate, load_previews, catalog_rebuild, drive_test, clean]
+        kind: { $ref: "#/components/schemas/JobKind" }
         title: { type: string }
         collection: { type: string }
         tapes: { type: array, items: { type: string } }
         drive: { type: string, description: "The serial number, or empty." }
-        state:
-          type: string
-          enum: [scheduled, queued, waiting, running, pausing, paused, stopped, done, cancelled, failed]
+        state: { $ref: "#/components/schemas/JobState" }
         wait: { anyOf: [{ $ref: "#/components/schemas/JobWait" }, { type: "null" }] }
-        position: { type: integer, description: The place in the queue. }
+        position:
+          type: integer
+          description: The place from 1 among the jobs that are queued and, after them, those that are scheduled. 0 for all others.
         added_by: { type: string }
         automatic: { type: boolean }
         steps: { type: array, items: { $ref: "#/components/schemas/JobStep" } }
@@ -338,24 +677,35 @@ components:
         started_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
         scheduled_at: { type: [string, "null"], format: date-time }
+    JobKind:
+      type: string
+      enum: [write, snapshot, copy, check, restore, rebuild, migrate, load_previews, catalog_rebuild, drive_test, clean]
+    JobState:
+      type: string
+      enum: [scheduled, queued, waiting, running, pausing, paused, stopped, done, cancelled, failed]
     JobWait:
       type: object
       required: [reason, tape, generation, wrong_tape, snoozed_until]
       properties:
         reason: { type: string, enum: [tape, blank_tape, drive, source, cleaning, decision] }
-        tape: { type: string }
-        generation: { type: string, examples: [lto5] }
+        tape: { type: string, description: "The number of the tape to insert, or empty." }
+        generation: { type: string, description: "The generation of the tape to insert, or empty.", examples: [lto5] }
         wrong_tape: { type: string, description: "The tape that is in the drive instead, or empty." }
         snoozed_until: { type: [string, "null"], format: date-time }
     JobStep:
       type: object
-      required: [name, state, started_at, finished_at, detail]
+      required: [name, state, started_at, finished_at, detail, rate_bytes_per_second]
       properties:
         name: { type: string, enum: [plan, format, read, write, verify, finalize] }
-        state: { type: string, examples: [pending, running, done] }
+        state: { type: string, enum: [pending, running, done, cancelled, failed] }
         started_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
-        detail: { type: string }
+        detail:
+          type: string
+          description: What the step does now. For a step that has failed, the reason. For one that waits, what to do.
+        rate_bytes_per_second:
+          type: integer
+          description: How fast the step has moved its data. 0 if it has not measured that.
     Progress:
       type: object
       required: [done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total]
@@ -366,3 +716,40 @@ components:
         eta_seconds: { type: [integer, "null"], description: null while it is unknown. }
         files_done: { type: integer }
         files_total: { type: integer }
+
+    Drive:
+      type: object
+      required:
+        [id, vendor, model, generation, device, firmware, role, version, state, loaded, job, tape_alerts, power_on_hours,
+         loads, last_cleaned_at]
+      properties:
+        id: { type: string, description: The serial number., examples: [HU10427XJK] }
+        vendor: { type: string }
+        model: { type: string }
+        generation: { type: string, description: "Empty if it is not known.", examples: [lto5] }
+        device: { type: string, description: Where the drive is attached now., examples: [/dev/sg3] }
+        firmware: { type: string }
+        role:
+          type: string
+          enum: ["", all, new_volumes, read_only]
+          description: Which jobs the drive gets. Empty for a new drive, which gets none until somebody accepts it.
+        version: { type: integer, description: Changes when somebody changes the drive. }
+        state: { type: string, enum: [new, idle, busy, needs_cleaning, gone] }
+        loaded: { anyOf: [{ $ref: "#/components/schemas/LoadedTape" }, { type: "null" }] }
+        job: { type: [integer, "null"], description: "The job that uses the drive now, not one that only waits for a tape." }
+        tape_alerts:
+          type: array
+          items: { type: string, examples: [Clean Now] }
+          description: The names of the active TapeAlert flags.
+        power_on_hours: { type: integer }
+        loads: { type: integer, description: How often a tape was loaded. }
+        last_cleaned_at: { type: [string, "null"], format: date-time, description: null if it is not known. }
+    LoadedTape:
+      type: object
+      required: [tape, blank, write_protected, ltfs, foreign]
+      properties:
+        tape: { type: string, description: "The number of the tape, or empty if it is not in the catalog." }
+        blank: { type: boolean }
+        write_protected: { type: boolean }
+        ltfs: { type: boolean, description: There is a volume that can be mounted. }
+        foreign: { type: boolean, description: The tape is not blank and not in the catalog. }

@@ -173,6 +173,20 @@ func (e *Engine) List(ctx context.Context, states []State, page paging.Request) 
 	return result, err
 }
 
+// Order returns the ids of the unfinished jobs in the order of List. QueueChanged
+// announces every change of it.
+func (e *Engine) Order(ctx context.Context) ([]int64, error) {
+	jobs, err := unfinishedJobs(ctx, e.store.Read())
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for _, j := range jobs {
+		ids = append(ids, j.ID)
+	}
+	return ids, nil
+}
+
 // UnderWay returns how many jobs have begun and not ended: those that run, wait for
 // something, are paused, or have stopped with a problem. Only JobUpdated announces
 // that the number may have changed.
