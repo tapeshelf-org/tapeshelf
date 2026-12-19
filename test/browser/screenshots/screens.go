@@ -7,8 +7,8 @@ import (
 )
 
 // Screens are the ones that `make screenshots` renders, in demo mode: all mockups in the
-// order of design/README.md. Those that are not ported yet show a placeholder. Mockup is
-// the name of its file in design/screenshots, without .png.
+// order of design/README.md, except those of Waiting. Those that are not ported yet show a
+// placeholder. Mockup is the name of its file in design/screenshots, without .png.
 var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.DevUI())},
 	{URL: in(fixture.Everyday, routes.Tape("T101"))}, // the code on a case leads here
@@ -64,6 +64,13 @@ var Screens = []Screen{
 		Folder:  "/storage/movies/family",
 		Changes: `[{"path":"/storage/projects/old-2015","choice":"later"},{"item":1,"path":"/storage/movies/family/2026","choice":"later"}]`,
 	})), Mockup: "36-ChooseItems"},
+}
+
+// Waiting are the mockups of pages that do not exist yet, without .png. The task that
+// builds such a page moves its mockup to Screens.
+var Waiting = []string{ // tapeshelf-on4.8, and tapeshelf-on4.9 for the page on a tape
+	"37-CollectionSummary", "38-CollectionSummaryFailed", "39-CollectionSummaryList", "40-CollectionSummaryNone",
+	"41-TapeSummary",
 }
 
 func in(s fixture.Scenario, page string) string { return demo.URL(s, page) }

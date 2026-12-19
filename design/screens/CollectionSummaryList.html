@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Summary of a collection · a list</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+.nav a{color:#AEB6C2}.nav a:hover{color:#E7EAEE;background:#1C212A}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th,.t td{border-bottom:1px solid #262C36;padding:12px 14px;text-align:left;vertical-align:middle}
+.t thead th{white-space:nowrap;font-size:12px;font-weight:500;color:#9AA3AF;text-transform:uppercase;letter-spacing:.04em;background:#161A21}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+
+/* The page inside the frame. */
+.v{box-sizing:border-box;padding:18px 20px;border-radius:14px;border:1px solid #262C36;background:#13161C;display:flex;flex-direction:column;gap:14px}
+.v input[type=search]{height:40px;width:100%;box-sizing:border-box;padding:0 12px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+.v label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9AA3AF}
+.v-body{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.v-grid{flex:3 1 260px;min-width:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:18px 14px}
+.v-tile{min-width:0;display:flex;flex-direction:column;gap:4px;color:#E7EAEE}
+.v-tile b{margin-top:4px;font-size:13px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.v-tile small{font-size:12px;color:#9AA3AF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v-tags{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.v-tile .v-tags{column-gap:8px}
+.v-entry{flex:1 1 260px;max-width:320px;min-width:0;box-sizing:border-box;padding:18px 20px;border-radius:14px;border:1px solid #39414E;background:#161A21;display:flex;flex-direction:column;gap:14px}
+@media (max-width:780px){.v{padding:14px}.v-entry{order:-1;max-width:none;flex-basis:100%;padding:14px}.v label:has(select){flex:1 1 110px}.v select{width:100%!important}}
+/* Only in the mockup: the mark of what is inside the frame. */
+.mock{position:relative;outline:1px dashed #6E559E;outline-offset:6px;border-radius:14px}
+.mock-note{margin:0;color:#A68BD9;font:11px/1.5 'JetBrains Mono',monospace}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<nav class="nav" aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 24px 16px; border-right: 1px solid #262C36; background: #12151B; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 12px 20px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px; color: #E7EAEE">tapeshelf</span>
+</div>
+<a href="Home.html" style="padding: 10px 12px; border-radius: 8px">Overview</a>
+<a href="Collections.html" aria-current="page" style="padding: 10px 12px; border-radius: 8px; background: #1C212A; color: #E7EAEE; font-weight: 500">Collections</a>
+<a href="TapesSimple.html" style="padding: 10px 12px; border-radius: 8px">Tapes</a>
+<a href="CollectionFiles.html" style="padding: 10px 12px; border-radius: 8px">Files</a>
+<a href="JobsSimple.html" style="padding: 10px 12px; border-radius: 8px">Jobs <span style="margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #3A2A14; color: #F5C27F; font-size: 12px">1</span></a>
+<a href="Drives.html" style="padding: 10px 12px; border-radius: 8px">Settings</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+<div style="flex: 1 1 420px; min-width: 0"><a href="Collections.html" style="font-size: 13px">← Collections</a><h1 style="margin: 6px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Family archive</h1><p style="margin: 4px 0 0; color: #9AA3AF; max-width: 820px">Summary. 2,318 documents from the exporter scan-list, Dec 18, 2026 18:20 · 4,201 items have no entry.<br>None of it is on tape yet: Vol. 1 is queued as T010, and the tape gets this summary too.</p></div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px"><a href="CollectionEdit.html" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px; white-space: nowrap">Settings</a><a href="#" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px; white-space: nowrap">Update now</a></div>
+</header>
+<p class="mock-note">mockup: inside the dashed line is the frame with the summary. This exporter reads a spreadsheet and has no pictures, so the summary opens as a list.</p>
+<section class="v mock" aria-label="Summary">
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+<label style="flex: 1 1 240px; min-width: 0">Search<input type="search" placeholder="Title, description or tag"></label>
+<label>Kind<select style="width: 150px"><option selected>All</option><option>Agreement</option><option>Certificate</option><option>Deed</option><option>Keepsake</option><option>Letter</option><option>Medical</option><option>Notebook</option><option>Permit</option><option>School</option></select></label><label>Person<select style="width: 150px"><option selected>All</option><option>Anna</option><option>Helena</option><option>Józef</option><option>Maria</option><option>Stanisław</option></select></label>
+<div role="group" aria-label="Show as" style="display: flex; gap: 2px; padding: 2px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218"><button type="button" aria-pressed="false" style="height: 34px; padding: 0 14px; border: 0; border-radius: 6px; background: transparent; color: #AEB6C2; font: inherit; font-size: 13px; font-weight: 400; cursor: pointer">Grid</button><button type="button" aria-pressed="true" style="height: 34px; padding: 0 14px; border: 0; border-radius: 6px; background: #262C36; color: #E7EAEE; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">List</button></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13px; color: #9AA3AF"><b style="font-weight: 600; color: #E7EAEE">2,318 documents</b><span>by title</span></div>
+<div class="v-body">
+<div style="flex: 3 1 260px; min-width: 0; border-radius: 10px; border: 1px solid #262C36; overflow-x: auto"><table class="t"><thead><tr><th scope="col">Document</th><th scope="col">Kind</th><th scope="col">Person</th><th scope="col">Place</th><th scope="col" style="text-align: right">Year</th><th scope="col" style="text-align: right">Pages</th></tr></thead><tbody>
+<tr><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">Allotment garden lease</a><div style="color: #9AA3AF; font-size: 12px">Plot 47, with a plan of the garden</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Agreement</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Stanisław</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Poznań</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1978</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">3</td></tr>
+<tr><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">Birth certificate of Helena Zawadzka</a><div style="color: #9AA3AF; font-size: 12px">Certified copy from 1952</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Certificate</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Helena</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Łódź</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1931</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1</td></tr>
+<tr><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">Building permit for the house</a><div style="color: #9AA3AF; font-size: 12px">With the drawings of the architect</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Permit</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Stanisław</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Luboń</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1974</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">12</td></tr>
+<tr><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">Grandma Helena’s recipes</a><div style="color: #9AA3AF; font-size: 12px">Notebook, handwritten</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Notebook</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Helena</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Poznań</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1962</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">84</td></tr>
+<tr><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">Health record book of Anna</a><div style="color: #9AA3AF; font-size: 12px">Vaccinations and school check-ups</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Medical</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Anna</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Poznań</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1958</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">22</td></tr>
+<tr><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">Land register extract</a><div style="color: #9AA3AF; font-size: 12px">The plot in Luboń</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Deed</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Stanisław</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Luboń</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1973</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">4</td></tr>
+<tr aria-current=true style="background: #18202D"><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">Letters from Vilnius</a><div style="color: #9AA3AF; font-size: 12px">From aunt Maria, 1946 to 1948</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Letter</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Helena</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Vilnius</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1946</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">31</td></tr>
+<tr><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">Marriage certificate of Helena and Stanisław</a><div style="color: #9AA3AF; font-size: 12px">Civil registry office</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Certificate</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Helena, Stanisław</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Łódź</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1955</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">2</td></tr>
+<tr><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">Primary school reports of Anna</a><div style="color: #9AA3AF; font-size: 12px">Eight school years</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">School</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Anna</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Poznań</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1965</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">16</td></tr>
+<tr><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">Purchase agreement for the Fiat 126p</a><div style="color: #9AA3AF; font-size: 12px">Yellow, the first car of the family</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Agreement</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Stanisław</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Poznań</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1979</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">2</td></tr>
+<tr><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">Ration cards</a><div style="color: #9AA3AF; font-size: 12px">Sugar, butter and meat, not used</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Keepsake</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Helena</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Poznań</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1981</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">5</td></tr>
+<tr><td style="padding: 10px 14px"><a href="#" style="color: #E7EAEE; font-weight: 600">University diploma of Anna</a><div style="color: #9AA3AF; font-size: 12px">Chemistry, with the supplement</div></td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Certificate</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Anna</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px">Poznań</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">1982</td><td style="padding: 10px 14px; color: #AEB6C2; font-size: 13px; text-align: right">4</td></tr>
+</tbody></table></div>
+<aside class="v-entry" aria-label="Letters from Vilnius">
+<div style="display: flex; gap: 14px; align-items: flex-start"><div style="flex: 1; min-width: 0"><h2 style="margin: 0; font-size: 18px; font-weight: 600; line-height: 1.25">Letters from Vilnius</h2><div style="margin-top: 4px; color: #AEB6C2; font-size: 13px">From aunt Maria, 1946 to 1948</div></div><button type="button" aria-label="Close" style="flex: none; width: 28px; height: 28px; margin: -4px -8px 0 0; border: 0; background: transparent; color: #8D96A3; font: inherit; font-size: 18px; cursor: pointer">×</button></div>
+<p style="margin: 0; color: #C9CFD8; font-size: 13px; line-height: 1.55">Maria stayed in Vilnius when the rest of the family moved west in 1945. She writes about the winter, the neighbours who left, and the piano she could not sell. The last letter says that she has a train ticket to Łódź. The pages are in the order of the postmarks; one page from June 1947 is missing.</p>
+<div class="v-tags"><span style="padding: 2px 8px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px">grandparents</span><span style="padding: 2px 8px; border-radius: 10px; background: #1B2740; color: #9CC3FF; font-size: 12px">typed out</span></div>
+<dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px"><dt style="color: #9AA3AF">Kind</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere">Letter</dd><dt style="color: #9AA3AF">Person</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere">Helena</dd><dt style="color: #9AA3AF">Place</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere">Vilnius</dd><dt style="color: #9AA3AF">Year</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere">1946</dd><dt style="color: #9AA3AF">Pages</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere">31</dd><dt style="color: #9AA3AF">Original</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere">blue folder, top shelf</dd></dl>
+<div style="padding: 10px 12px; border-radius: 8px; background: #0F1218; border: 1px solid #222832; font-size: 13px; display: flex; flex-direction: column; gap: 6px"><b>Not on tape yet</b><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #C9CFD8; overflow-wrap: anywhere">home/scans/scan-2207.tif</span><span style="color: #9AA3AF; font-size: 12px">So far it is only on the NAS.</span></div>
+</aside>
+</div>
+<div style="padding-top: 12px; border-top: 1px solid #222832; color: #9AA3AF; font-size: 12px">More documents appear as you scroll.</div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

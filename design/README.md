@@ -1,6 +1,6 @@
 # Design mockups
 
-36 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
+41 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
 
 The screens are plain HTML with inline styles, exported from the design canvas. Each file repeats the sidebar and the shared `<style>` block, so a change to the sidebar has to be made in every file. When the app is built, these files are the reference for the templ components, not code to reuse.
 
@@ -25,11 +25,11 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | # | File | Screen | Shows |
 | --- | --- | --- | --- |
 | 8 | `Home.html` | Overview | tiles, one row per collection with its volumes, drive, next up |
-| 9 | `Collections.html` | Collections | every collection, volumes and copies, items kept for later (PS4), folders not in a collection |
-| 10 | `CollectionEdit.html` | Collection settings | items depth, packs, new items by themselves or by choice, fill thresholds, copies, previews, label name |
+| 9 | `Collections.html` | Collections | every collection, volumes and copies, items kept for later (PS4), folders not in a collection; the link “Summary” where there is an exporter |
+| 10 | `CollectionEdit.html` | Collection settings | items depth, packs, new items by themselves or by choice, fill thresholds, copies, previews, the exporter, label name |
 | 11 | `NewCollection.html` | New collection | kind (Archive / Snapshot / Photos), folders, preview size, "Let me choose the items first" |
 | 12 | `TapesSimple.html` | Tapes | all tapes, copies, place, status; side panel for one tape |
-| 13 | `JobsSimple.html` | Jobs | running job with steps, queue with reorder, not queued yet, done |
+| 13 | `JobsSimple.html` | Jobs | running job with steps, queue with reorder, not queued yet, done; below, two states of the step “Summary” |
 | 14 | `Changes.html` | What changed | new / moved / deleted compared with the tapes, per collection |
 
 ## Browse files, photos, restore, copies and places
@@ -73,3 +73,10 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | # | File | Screen | Shows |
 | --- | --- | --- | --- |
 | 36 | `ChooseItems.html` | Collection · choose items | which items go on tape and which are kept for later, by folder or one by one; what the choice needs before it is saved; what happens to new items |
+| 37 | `CollectionSummary.html` | Summary of a collection | what the exporter knows about each game: covers, search, filters, one entry opened; a tile without a picture, one whose files are gone from the NAS, one not on tape yet |
+| 38 | `CollectionSummaryFailed.html` | Summary · the exporter failed | the warning with “Try again” above the last good summary; two filters in use; an entry that is gone from the NAS, opened |
+| 39 | `CollectionSummaryList.html` | Summary · a list | documents without pictures through the same mechanism, with columns from their fields; nothing is on tape yet |
+| 40 | `CollectionSummaryNone.html` | Summary · no exporter | what an exporter is, and where to add one |
+| 41 | `TapeSummary.html` | Summary on a tape | the page `/_tapeshelf/summary/index.html` of T007, opened from the tape without tapeshelf; a search |
+
+The summary screens have notes in violet that begin with “mockup:”, and a dashed line of the same colour around what is inside the frame. Both are only in the mockups. The covers are drawn from plain shapes; no real cover art is used.
