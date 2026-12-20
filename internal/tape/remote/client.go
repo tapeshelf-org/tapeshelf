@@ -1,0 +1,458 @@
+package remote
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"sync"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// Connection is the side of the main program.
+type Connection struct {
+	log    *slog.Logger
+	http   *http.ClientConn
+	ctx    context.Context // ends with the connection
+	cancel context.CancelFunc
+
+	mu     sync.Mutex
+	err    error // why the connection has ended
+	list   driveList
+	drives map[int64]*drive // all that were ever in the list
+	listed bool             // the call /drives runs, until the connection ends
+}
+
+// Offer is a drive of the Agent.
+type Offer struct {
+	Info tape.DriveInfo
+	// Spool is how large its spool can become, and Without says why it has none.
+	Spool   int64
+	Without string
+	// Work is what still runs there because of an earlier connection. Drive is nil then.
+	Work  Work
+	Drive tape.Drive
+}
+
+// Connect takes over a connection that an Agent serves, and returns when it has the first list of
+// the drives. Afterwards, ctx has no meaning any more. After an error, conn is closed.
+func Connect(ctx context.Context, conn net.Conn, log *slog.Logger) (*Connection, error) {
+	return connect(ctx, conn, log, usual)
+}
+
+func connect(ctx context.Context, conn net.Conn, log *slog.Logger, t timing) (*Connection, error) {
+	c := &Connection{log: log, drives: map[int64]*drive{}}
+	c.ctx, c.cancel = context.WithCancel(context.Background())
+	once := make(chan net.Conn, 1)
+	once <- conn
+	transport := &http.Transport{
+		// The window of the connection is the usual one, because every stream has an end that reads.
+		Protocols: protocols(), HTTP2: settings(t), DisableCompression: true, MaxResponseHeaderBytes: mostHeaders,
+		// There is only this one connection, so nothing can ever be sent again on another one.
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			select {
+			case conn := <-once:
+				return conn, nil
+			default:
+				return nil, errClosed
+			}
+		},
+	}
+	var err error
+	if c.http, err = transport.NewClientConn(ctx, "http", "agent:80"); err != nil {
+		conn.Close()
+		c.cancel()
+		return nil, fmt.Errorf("the computer with the drive cannot be talked to (%v): %w", err, tape.ErrDriveGone)
+	}
+
+	ctx, stop := context.WithTimeout(ctx, t.hello)
+	defer stop()
+	inTime := context.AfterFunc(ctx, func() { c.fail(fmt.Errorf("it has not said which drives it has: %w", ctx.Err())) })
+	listed := make(chan struct{})
+	go c.follow(listed)
+	select {
+	case <-listed:
+		if inTime() {
+			return c, nil
+		}
+		<-c.ctx.Done()
+	case <-c.ctx.Done():
+	}
+	return nil, c.Err()
+}
+
+// follow keeps the list of the drives. It closes listed after the first one.
+func (c *Connection) follow(listed chan<- struct{}) {
+	k, err := c.start("/drives", nil, nil)
+	if err != nil {
+		return
+	}
+	c.mu.Lock()
+	c.listed = true
+	c.mu.Unlock()
+	for first := true; ; first = false {
+		kind, payload, err := k.in.next(largestFrame)
+		var list driveList
+		switch {
+		case err != nil:
+		case kind != change:
+			err = fmt.Errorf("%w: a frame %q in the list of the drives", errDamaged, kind)
+		default:
+			if err = decode(payload, &list); err == nil {
+				err = list.check()
+			}
+		}
+		if err != nil {
+			c.fail(err)
+			return
+		}
+		c.mu.Lock()
+		c.list = list
+		for _, d := range list.Drives {
+			if c.drives[d.Number] == nil {
+				c.drives[d.Number] = &drive{c: c, number: d.Number, info: d.Info}
+			}
+		}
+		c.mu.Unlock()
+		if first {
+			close(listed)
+		}
+	}
+}
+
+// Computer says who is on the other side.
+func (c *Connection) Computer() Computer {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.list.Computer
+}
+
+// Offers returns all drives that the Agent has now. Offer.Drive is the same pointer as long as the
+// drive is attached there, as drives.Source needs it.
+func (c *Connection) Offers() []Offer {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.err != nil {
+		return nil
+	}
+	offers := make([]Offer, 0, len(c.list.Drives))
+	for _, d := range c.list.Drives {
+		o := Offer{Info: d.Info, Spool: d.Spool, Without: d.Without, Work: d.Work}
+		if d.Work == "" {
+			o.Drive = c.drives[d.Number]
+		}
+		offers = append(offers, o)
+	}
+	return offers
+}
+
+// Ping asks whether the other side answers.
+func (c *Connection) Ping(ctx context.Context) error { return c.ask(ctx, "/ping", nil) }
+
+// Done is closed when the connection has ended. Every call fails with tape.ErrDriveGone then.
+func (c *Connection) Done() <-chan struct{} { return c.ctx.Done() }
+
+// Err returns why the connection has ended, or nil. It is a tape.ErrDriveGone.
+func (c *Connection) Err() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.err
+}
+
+// Close ends the connection.
+func (c *Connection) Close() { c.fail(errClosed) }
+
+// fail ends the connection. The first reason counts. It returns the error for everybody.
+func (c *Connection) fail(why error) error {
+	c.mu.Lock()
+	first := c.err == nil
+	if first {
+		// Without its type: an io.EOF or a context.Canceled of the connection must not look like one of
+		// the tape.
+		c.err = fmt.Errorf("the connection to the computer with the drive has ended (%v): %w", why, tape.ErrDriveGone)
+	}
+	err := c.err
+	c.mu.Unlock()
+	if first {
+		c.cancel()
+		c.http.Close()
+	}
+	return err
+}
+
+// lost ends the connection after an error of a call that did not get through. If the connection was
+// already over, net/http says only that it is "not usable". The call /drives hears the reason then.
+func (c *Connection) lost(err error) error {
+	c.mu.Lock()
+	listed := c.listed
+	c.mu.Unlock()
+	if !listed || c.http.Err() == nil {
+		return c.fail(err)
+	}
+	c.http.Close() // it ends /drives, if that has not ended yet
+	<-c.ctx.Done()
+	return c.Err()
+}
+
+// running is a call that the Agent has got.
+type running struct {
+	c      *Connection
+	number string
+	body   io.Closer
+	in     frames
+	once   sync.Once
+}
+
+// start sends a call and returns when the Agent has it. upload is the content of a file, or nil.
+func (c *Connection) start(path string, args any, upload *upload) (*running, error) {
+	return c.startWith(c.ctx, path, args, upload)
+}
+
+func (c *Connection) startWith(ctx context.Context, path string, args any, upload *upload) (*running, error) {
+	if err := c.Err(); err != nil {
+		return nil, err
+	}
+	first, err := message(arguments, args)
+	if err != nil {
+		return nil, err
+	}
+	var body io.Reader = bytes.NewReader(first)
+	if upload != nil {
+		upload.first = first
+		body = upload
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://agent"+path, body)
+	if err != nil {
+		return nil, err
+	}
+	res, err := c.http.RoundTrip(req)
+	if err != nil {
+		if ctx.Err() != nil && c.ctx.Err() == nil {
+			return nil, ctx.Err()
+		}
+		return nil, c.lost(err)
+	}
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		if res.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("the computer with the drive does not know %s, so its version of tapeshelf is another one", path)
+		}
+		return nil, c.fail(fmt.Errorf("it has answered %s to %s", res.Status, path))
+	}
+	return &running{c: c, number: res.Header.Get(callHeader), body: res.Body, in: frames{r: res.Body}}, nil
+}
+
+// tell sends a word to a call that runs. If it does not arrive, the connection has ended, which the
+// call itself notices.
+func (k *running) tell(word string) {
+	req, err := http.NewRequestWithContext(k.c.ctx, http.MethodPost, "http://agent/calls/"+k.number+"/"+word, nil)
+	if err != nil {
+		return
+	}
+	if res, err := k.c.http.RoundTrip(req); err == nil {
+		res.Body.Close()
+	}
+}
+
+// cancel lets the Agent end the call. It still answers.
+func (k *running) cancel() { k.once.Do(func() { k.tell("cancel") }) }
+
+// reply waits for the next reply.
+func (k *running) reply() (r replyFrame, err error) {
+	kind, payload, err := k.in.next(largestFrame)
+	if err != nil {
+		return r, k.c.fail(err)
+	}
+	return k.asReply(kind, payload)
+}
+
+func (k *running) asReply(kind byte, payload []byte) (r replyFrame, err error) {
+	if kind != reply {
+		return r, k.c.fail(fmt.Errorf("%w: a frame %q in place of an answer", errDamaged, kind))
+	}
+	if err := decode(payload, &r); err != nil {
+		return r, k.c.fail(err)
+	}
+	if r.End {
+		k.body.Close()
+	}
+	return r, nil
+}
+
+// run makes a call from its beginning to its end. When ctx ends, it cancels the call and waits for
+// the answer. ready is called when the Agent asks for a word, and may be nil. seen is the last
+// change that the call has made on a volume.
+func (c *Connection) run(ctx context.Context, path string, args, value any, ready func(*running)) (seen int64, err error) {
+	k, err := c.start(path, args, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer context.AfterFunc(ctx, k.cancel)()
+	for {
+		r, err := k.reply()
+		switch {
+		case err != nil:
+			return 0, err
+		case r.End && r.Error != nil:
+			return r.Seen, said(ctx, r.Error)
+		case r.End && value != nil:
+			if err := decode(r.Value, value); err != nil {
+				return r.Seen, c.fail(err)
+			}
+			return r.Seen, nil
+		case r.End:
+			return r.Seen, nil
+		case ready != nil:
+			ready(k)
+		}
+	}
+}
+
+// ask is for a question that changes nothing, so nobody has to wait for the Agent when ctx ends.
+func (c *Connection) ask(ctx context.Context, path string, value any) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	defer context.AfterFunc(c.ctx, stop)()
+	k, err := c.startWith(ctx, path, nil, nil)
+	if err != nil {
+		return err
+	}
+	defer k.body.Close()
+	kind, payload, err := k.in.next(largestFrame)
+	if err != nil {
+		if c.ctx.Err() == nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return c.fail(err)
+	}
+	r, err := k.asReply(kind, payload)
+	switch {
+	case err != nil:
+		return err
+	case r.Error != nil:
+		return said(ctx, r.Error)
+	case value != nil:
+		if err := decode(r.Value, value); err != nil {
+			return c.fail(err)
+		}
+	}
+	return nil
+}
+
+// said is the error of a call for its caller. The Agent knows only that a call was cancelled, and not
+// why. If the caller did not want that, the Agent did it because it ends.
+func said(ctx context.Context, e *wireError) error {
+	err := e.decode()
+	if errors.Is(err, context.Canceled) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("the computer with the drive has ended the call: %w", tape.ErrDriveGone)
+	}
+	return err
+}
+
+// drive is a drive of the Agent.
+type drive struct {
+	c      *Connection
+	number int64
+	info   tape.DriveInfo
+}
+
+var _ tape.Drive = (*drive)(nil)
+
+func (d *drive) path(method string) string { return fmt.Sprintf("/drives/%d/%s", d.number, method) }
+
+func (d *drive) Info() tape.DriveInfo { return d.info }
+
+func (d *drive) Status(ctx context.Context) (s tape.Status, err error) {
+	err = d.c.ask(ctx, d.path("status"), &s)
+	return s, err
+}
+
+func (d *drive) Load(ctx context.Context) error { return d.run(ctx, "load", nil, nil) }
+
+func (d *drive) Eject() error { return d.run(context.Background(), "eject", nil, nil) }
+
+func (d *drive) run(ctx context.Context, method string, args any, ready func(*running)) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := d.c.run(ctx, d.path(method), args, nil, ready)
+	return err
+}
+
+// Format implements tape.Drive.
+func (d *drive) Format(ctx context.Context, o tape.FormatOptions) error {
+	// A name that is no valid text would arrive as another one.
+	if err := o.Validate(); err != nil {
+		return err
+	}
+	return d.agreed(ctx, "format", formatArguments(o))
+}
+
+// Erase implements tape.Drive.
+func (d *drive) Erase(ctx context.Context, cartridge string) error {
+	return d.agreed(ctx, "erase", eraseArguments{cartridge})
+}
+
+// agreed is for what cannot be undone. The Agent begins only if the main program still wants it when
+// the Agent is ready.
+func (d *drive) agreed(ctx context.Context, method string, args any) error {
+	return d.run(ctx, method, args, func(k *running) {
+		if ctx.Err() == nil {
+			k.tell("go")
+		}
+	})
+}
+
+// Mount implements tape.Drive.
+func (d *drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	k, err := d.c.start(d.path("mount"), mountArguments{Write: mode == tape.ReadWrite}, nil)
+	if err != nil {
+		return nil, err
+	}
+	wanted := context.AfterFunc(ctx, k.cancel)
+	r, err := k.reply()
+	if err != nil {
+		wanted()
+		return nil, err
+	}
+	if r.End {
+		wanted()
+		if r.Error == nil {
+			return nil, d.c.fail(fmt.Errorf("%w: a mount without a volume", errDamaged))
+		}
+		return nil, said(ctx, r.Error)
+	}
+	var m mountedVolume
+	if err := decode(r.Value, &m); err != nil {
+		wanted()
+		return nil, d.c.fail(err)
+	}
+	v := newVolume(d.c, m)
+	go v.follow(k)
+	err = v.complete()
+	if !wanted() { // the Agent unmounts it
+		<-v.done
+		return nil, ctx.Err()
+	}
+	switch {
+	case err != nil:
+		return nil, err
+	case m.Spooled:
+		return spooledVolume{v}, nil
+	}
+	return v, nil
+}

@@ -2,7 +2,7 @@
 
 tapeshelf runs all day on the NAS, and the tape drive is in another computer, which is on only for backups. That computer runs `tapeshelf drive-agent`, called the agent here. For the main program on the NAS, the agent is a tape drive: one more implementation of `tape.Drive` and `tape.Volume`. The catalog, the plan and the queue stay in the main program. The agent knows drives, tapes and files, and nothing about collections.
 
-This is the design, for whoever builds it. **Only the spool exists yet**, in `internal/tape/spool`, and nothing uses it. The epic is `tapeshelf-63w`, and "What is built where" at the end says which issue has which part.
+This is the design, for whoever builds it. **Two parts exist: the spool**, in `internal/tape/spool`, **and the protocol**, in `internal/tape/remote`. Nothing uses them yet. The epic is `tapeshelf-63w`, and "What is built where" at the end says which issue has which part.
 
 ## The decisions
 
@@ -48,7 +48,9 @@ The agent does fetch the prepared content, as the owner has put it, in the sense
 **Settings that matter.** They were tried; see "What the prototype has shown".
 
 - Both sides send a ping when nothing has arrived for 15 seconds, and give up 15 seconds later (`HTTP2Config.SendPingTimeout` and `PingTimeout`). So a peer that is gone or hangs is noticed within 30 seconds, and nginx, which closes a silent connection after 60 seconds, never sees one. No call has a time limit of its own because of the network: a load can take hours, and so can a sync of a full spool.
-- The window of one stream must be smaller than that of the connection: 1 MiB, and just below 4 MiB. With equal ones, a file for which the spool has no room blocks every other call that has a body.
+- On the side of the agent, the window of one stream must be smaller than that of the connection: 1 MiB, and just below 4 MiB. With equal ones, a file for which the spool has no room blocks every other call that has a body. The main program leaves the window of the connection as Go has it, because it reads every stream to its end.
+- So at most 1 MiB is on the way for one file. That is 1 MiB for each round trip: 1,000 MB/s at 1 ms, and 50 MB/s at 20 ms, as between two homes.
+- A ping waits behind what was sent before it. A connection that cannot bring 1 MiB in 15 seconds, so less than about 70 kB/s, therefore counts as one that hangs.
 - The deadlines of the HTTP server must be taken off the connection after `Hijack`. `Server.Shutdown` does not close it, so the main program does.
 
 **The reverse proxy.** Requests with `Bearer ts_` pass without sign-in already (`docs/install.md`). Traefik and Caddy pass on an upgrade by themselves. nginx needs `proxy_set_header Upgrade $http_upgrade`, `proxy_set_header Connection $connection_upgrade` and a `map` for the second one. Without them the main program gets a request without `Upgrade`. It answers `426`, and both the log of the agent and Settings › Drives say what is missing in the proxy.
@@ -77,34 +79,37 @@ The versions of the programs may differ as long as this number is the same. It g
 
 ## The drive and its volume over the network
 
-Bodies are JSON, except for the content of files. `{d}` is a serial number and `{v}` the number of a mount, which is never used twice, so a late call cannot reach another mount. In package `internal/tape/remote`, one half turns calls into requests, and the other one requests into calls.
+In package `internal/tape/remote`, `Connection` turns calls into requests for the main program, and `Agent` turns requests into calls. Both get a `net.Conn`. Every request is a `POST`, because none may be repeated or kept by anybody. `{d}` is the number of a drive, `{v}` that of a mount and `{c}` that of a call. None is ever used twice while the agent runs, so a late call cannot reach another mount, or a drive that was attached since.
 
 | Method | Request | Remarks |
 | --- | --- | --- |
-| the drives | `GET /drives` | stays open. Each line has the whole list, with `DriveInfo`, the size of the spool, and what still runs from an earlier connection. Also the name and version of the agent, its LTFS, and the id of the start of its computer |
+| the drives | `/drives` | stays open. Each change sends the whole list, with `DriveInfo`, the size of the spool or why there is none, and what still runs from an earlier connection. Also the name and version of the agent, its LTFS, and the id of the start of its computer |
 | `Info` | none | from that list |
-| `Status` | `GET /drives/{d}/status` | |
-| `Load`, `Eject` | `POST /drives/{d}/load`, `…/eject` | |
-| `Format`, `Erase` | `POST /drives/{d}/format`, `…/erase` | with the agreement below |
-| `Mount` | `POST /drives/{d}/mount` | answers with `{v}`, `VolumeInfo`, and whether there is a spool |
-| what the volume has | `GET /volumes/{v}/changes` | stays open: first every file, then positions, usage and the state of the spool whenever they change. The positions of files come before the mark that makes them safe |
-| `Info`, `Usage`, `List`, `Stat`, `Spool` | none | from that stream. They have no context and are called often, so they must not wait for a network |
-| `Create`, `Write`, `Close` | `PUT /volumes/{v}/files` | one request for a file. The answer comes after `Close` and has the new usage |
-| `Abort` | the same | a last piece that says so. The main program waits for the answer, so that the next `Create` finds the volume free |
-| `Open` | `GET /volumes/{v}/files` | with offset and length |
-| `Remove`, `Rename`, `SetLabel`, `Sync`, `Unmount` | `POST /volumes/{v}/…` | |
-| `Begin`, `Mark`, `Stop`, `Leave` | `POST /volumes/{v}/…` | see "The spool" |
-| `Digest` | `POST /volumes/{v}/digest` | see "Reading a tape back" |
+| `Status`, `Load`, `Eject` | `/drives/{d}/status`, `…/load`, `…/eject` | |
+| `Format`, `Erase` | `/drives/{d}/format`, `…/erase` | with the agreement below |
+| `Mount` | `/drives/{d}/mount` | stays open as long as the volume is mounted, so neither side can have a volume that the other one has given up. First `{v}`, `VolumeInfo` and whether there is a spool; then every file; then positions, usage and the state of the spool whenever they change |
+| `Info`, `Usage`, `List`, `Stat`, `Spool` | none | from the answer to `Mount`. They have no context and are called often, so they must not wait for a network |
+| `Create`, `Write`, `Close` | `/volumes/{v}/create` | one request for a file. The answer comes after `Close` |
+| `Open` | `/volumes/{v}/open` | with offset and length |
+| `Remove`, `Rename`, `SetLabel`, `Sync`, `Unmount` | `/volumes/{v}/…` | |
+| `Begin`, `Mark`, `Stop`, `Leave` | `/volumes/{v}/…` | see "The spool" |
+| `Done` | none | the end of the answer to `Mount` |
+| the end of a context, `Abort` | `/calls/{c}/cancel` | see "Cancellation" |
+| | `/calls/{c}/go` | see "Erase and Format" |
+| | `/ping` | asks whether the other side answers |
+| `Digest` | `/volumes/{v}/digest` | does not exist yet, see "Reading a tape back" |
 
-- **Content** travels in pieces of up to 1 MiB, each with its length and a CRC-32C. A last piece of length 0 completes the file, so a file that was cut off never looks complete. The agent checks that when a piece arrives. The spool stores its own pieces with a sum of its own, and checks that when the tape gets them, so that it needs nothing but `Write`. What happens in between, in the memory of the agent, only reading the tape back shows.
-- **One file at a time.** The main program's side answers `ErrBusy` by itself, as any volume does. The agent lets a call wait for the one before it, so that a cancelled file and the next one cannot overtake each other.
-- **Cancellation.** The end of a context ends the request (`RST_STREAM`), and the handler of the agent sees the end of its own context. What it does then is what the local drive does. A method without a context ends only with its answer or with the connection.
-- **Errors** are `{"code", "message"}`. There is a code for each error of `internal/tape/errors.go`, and for `fs.ErrExist`, `fs.ErrNotExist`, `context.Canceled` and `context.DeadlineExceeded`, so `errors.Is` gives the same answer as beside the drive. A test walks over all of them. Every other error keeps its message, for the log. An error that is final for the volume is remembered by the main program's side.
-- **The end of the connection** ends every call with `ErrDriveGone`, and so does every later call to that volume. A new connection brings a new drive value for the registry, and no volume survives it.
+- **Frames.** Requests and answers consist of frames: a letter for the kind, the length, a CRC-32C, and then JSON or up to 1 MiB of a file. A frame of its own completes a file, so one that was cut off never looks complete. The last frame of an answer says that it is the last one; without it, the call has failed. The agent checks the sum when a piece arrives. The spool stores its own pieces with a sum of its own, and checks that when the tape gets them, so that it needs nothing but `Write`. What happens in between, in the memory of the agent, only reading the tape back shows.
+- **What the main program knows of the volume** comes in numbered changes. The answer to every call has the number of the last change that the call has made, and the main program returns from the call when that change is here. So a file that was closed is in `List`, and `Stat` has the positions of all files in front of a mark that is safe. LTFS cannot say how much room there is while it writes an index, so between two answers the agent subtracts the bytes that came.
+- **One file at a time.** The main program's side answers `ErrBusy` by itself, as any volume does.
+- **Cancellation.** When a context ends, the main program sends `cancel` and waits for the answer to the call. The agent ends the context of the local call, and what that does is what the local drive does. Only a question that changes nothing, such as `Status`, ends without waiting. **What else was possible:** to reset the stream. Then nobody knows when the call has ended, and the next one finds the drive busy. And a word at the end of the content, for `Abort`, does not arrive while the spool has no room for what is in front of it. A method without a context ends only with its answer or with the connection.
+- **Errors** are a list of codes and a message. There is a code for each error of package `tape`, and for `fs.ErrExist`, `fs.ErrNotExist`, `context.Canceled`, `context.DeadlineExceeded` and `io.ErrUnexpectedEOF`, so `errors.Is` gives the same answer as beside the drive, also for an error that is two of them. A test reads the source of package `tape` and finds each one without a code. Every other error keeps its message, for the log.
+- **Limits.** Each side trusts the other one to want nothing bad, and not to be without mistakes. A frame has at most 1 MiB, the arguments of a call 64 KiB, an error 4,000 bytes; there are at most 100 calls at once, 64 drives, and 10 million files on a volume, because the main program has them in memory. What breaks a limit or has a wrong sum ends the connection, because then nobody knows what the other side believes.
+- **The end of the connection** ends every call with `ErrDriveGone`, and so does every later call to that volume. A new connection brings a new drive value for the registry, and no volume survives it. The agent cancels what runs. A `Sync` or `Unmount` cannot be cancelled, so it ends first, also if the whole spool has to go to the tape.
 
 ### Erase and Format
 
-A request can arrive late: the computer was asleep, and wakes up an hour after the main program has given up and somebody has decided otherwise. So both methods take three steps within one request. The agent answers `ready`. The main program, if it still wants it, sends `go`. The agent begins only if that arrives within ten seconds by its clock, which also counts the time asleep.
+A request can arrive late: the computer was asleep, and wakes up an hour after the main program has given up and somebody has decided otherwise. So both methods take three steps. The agent answers `ready`. The main program, if it still wants it, sends `go`. The agent begins only if that arrives within ten seconds by both of its clocks: the steady one, which nobody can set, and the one on the wall, which also counts the time asleep. Otherwise the call fails with `ErrDriveGone`, and nothing has changed on the tape.
 
 - If the context ends, the agent cancels it as the local drive does.
 - If the connection ends after `go`, the agent **finishes** the Format or Erase. Somebody wanted it, and a tape in the middle of it is of no use to anybody.
@@ -127,6 +132,7 @@ The agent offers a drive to a new connection **only when nothing from an earlier
 | `Spool` | how far the tape is (`Safe` is the last mark that is on the tape with an index), how much waits, and what was measured |
 | `Stop` | ends after the file that the tape gets now, or after a part of it when its context ends. The rest stays in the spool. After `Leave`, it does the same with what the backend does alone, and waits for the unmount |
 | `Leave` | does not wait at all. A tape that runs goes on up to the last mark; one that has not started does not start. Then the backend unmounts |
+| `Done` | is closed when the tape is unmounted, also some time after `Leave` |
 
 `tape.As` finds it behind the types that wrap a volume. A second interface of that kind is for "Reading a tape back", and does not exist yet:
 
@@ -305,6 +311,15 @@ A throwaway program, on 2026-12-20, with Go 1.26.8 on an ARM Mac and nginx 1.29 
 | The main program killed during an Erase | the handler could tell the end of the connection from a cancellation |
 | An Erase that arrived while the agent was stopped, and was given up meanwhile | `go` came 12 seconds after `ready`, or never, and nothing was erased |
 
+`internal/tape/remote` itself, on the same day and the same busy Mac, with both sides in one process and a drive that takes no time (`go test -run=- -bench=Content ./internal/tape/remote`):
+
+| Direction | Speed | Computing time, both sides together |
+| --- | --- | --- |
+| to the tape | 1,000 to 1,800 MB/s | about 1.1 s for each GB |
+| from the tape | 1,300 to 1,900 MB/s | about 1.0 s for each GB |
+
+An LTO-9 drive needs 400 MB/s. At that speed, the connection needs less than half of one core of this Mac for both sides together. The processor of a NAS is several times slower, and SHA-256 and the spool come on top.
+
 Not tried: two computers, a real network, the processor of a NAS, and sleep. The spool came later, and has run only with the fake drive and a disk in memory; see "Assumptions".
 
 ## Assumptions
@@ -330,7 +345,7 @@ Only a real drive or the real computers can confirm these. Each is in the notes 
 | --- | --- |
 | `tapeshelf-63w.2` (built) | `Spooled` and `As` in package `tape`, and `internal/tape/spool`: a drive around any other drive that gives its volumes a spool |
 | `tapeshelf-63w.5` | the write job, copies and rebuilt tapes use `Mark`, `Begin`, `Stop` and `Leave` |
-| `tapeshelf-63w.3` | `internal/tape/remote`: both halves of the protocol over a connection, with `tapetest` |
+| `tapeshelf-63w.3` (built) | `internal/tape/remote`: both halves of the protocol over a connection, with `tapetest` |
 | `tapeshelf-63w.6` | the command `drive-agent`, the route, the scope, the source for the registry, configuration, and the tests with two processes |
 | `tapeshelf-63w.7` | `Digester`: comparing a tape on the side of the agent |
 | `tapeshelf-63w.4` | Settings › Drives, the messages about waiting jobs, and `docs/install.md` |

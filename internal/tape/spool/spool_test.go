@@ -763,7 +763,12 @@ func TestLeave(t *testing.T) {
 		r.is(err, tape.ErrUnmounted)
 		_, err = r.drive.Mount(t.Context(), tape.ReadWrite)
 		r.is(err, tape.ErrBusy)
-		time.Sleep(10 * time.Minute)
+		select {
+		case <-r.volume.Done():
+			t.Error("Done before the tape has the files")
+		default:
+		}
+		<-r.volume.Done()
 		if s := r.volume.Spool(); s.Safe != 1 || s.Writing {
 			t.Errorf("%+v", s)
 		}

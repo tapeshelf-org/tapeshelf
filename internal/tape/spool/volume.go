@@ -29,6 +29,7 @@ type volume struct {
 	speeds      speeds
 	piece, part int64 // the sizes of both on the disk; see store
 	blocks      int   // pieces in memory between the disk and the tape
+	done        chan struct{}
 
 	mu      sync.Mutex
 	changed *sync.Cond // something below
@@ -128,7 +129,7 @@ func newVolume(d *Drive, behind tape.Volume, s speeds, room int64) *volume {
 		d: d, behind: behind, speeds: s, room: room,
 		store: &store{files: d.files, guard: &d.guard, log: d.o.Log},
 		log:   d.o.Log.With("volume", behind.Info().Name),
-		piece: d.piece,
+		piece: d.piece, done: make(chan struct{}),
 	}
 	v.part = max(smallestPart*v.piece, d.o.Size/32)
 	v.blocks = int(max(4, d.o.Memory/v.piece))
@@ -446,6 +447,7 @@ func (v *volume) unmount() error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.gone, v.goneErr = true, err
+	close(v.done)
 	v.changed.Broadcast()
 	return err
 }
@@ -733,6 +735,9 @@ func (v *volume) Leave() error {
 	}()
 	return nil
 }
+
+// Done implements tape.Spooled.
+func (v *volume) Done() <-chan struct{} { return v.done }
 
 // dropWaiting forgets the files from the one with an index on. They stay on the disk. It needs mu.
 func (v *volume) dropWaiting(i int) {

@@ -209,6 +209,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/ejecting` | ejects a tape that no job needs any more, if the user has switched that on. `job.NeedsTape` decides whether one does, next to how the queue chooses a job. Its package comment has the rules |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
 | `internal/tape/spool` | a drive around any other one that gives its volumes a spool: files wait on a disk next to the drive. Its package comment has when the tape runs and what can fail, and `docs/drive-agent.md` what it is for. Nothing uses it yet |
+| `internal/tape/remote` | a drive in another computer, over one connection: `Agent` is the side with the drives, `Connection` that of the main program. Its package comment has the protocol, and `docs/drive-agent.md` what it is for. A new error in package `tape` needs a code in `wire.go`. Nothing uses it yet |
 | `internal/tape/selftest` | the job kind `drive_test`; its package comment says when it may erase a tape |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |

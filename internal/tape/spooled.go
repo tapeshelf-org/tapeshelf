@@ -84,6 +84,9 @@ type Spooled interface {
 	// until that is done the drive fails with ErrBusy, as with any mounted volume. Unmount does
 	// nothing after Leave. It is for a program that has to end now.
 	Leave() error
+
+	// Done is closed when the tape is unmounted: by Unmount, or some time after Leave.
+	Done() <-chan struct{}
 }
 
 // Mark is a place in the order of everything that was written since a mount. 0 is its beginning.
