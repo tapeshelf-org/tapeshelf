@@ -317,6 +317,11 @@ func TestLost(t *testing.T) {
 	if vm := newLost(of(t, fixture.Everyday, "T001"), golden.Now); !vm.Ask.Reasons[1].Checked {
 		t.Errorf("after a failed check, the reasons are %+v", vm.Ask.Reasons)
 	}
+	// A job that only waits for the tape does not keep anybody from giving it up.
+	rests := func(p *app.RecoveryPlan) { p.JobRests = true }
+	if ask := newLost(of(t, fixture.Everyday, "T005", needsJob, rests), golden.Now).Ask; ask.Blocked != "" || len(ask.Reasons) != 3 {
+		t.Errorf("while a job waits for the tape: %+v", ask)
+	}
 	// Nobody is asked to write what is nowhere, or what is being written already.
 	for name, change := range map[string]func(*app.RecoveryPlan){"only there": onlyThere, "in its place": inPlace, "under way": rebuilds} {
 		if do := newLost(of(t, fixture.Everyday, "T005", change), golden.Now).Ask.Reasons[0].Do; do.RebuildURL != "" {

@@ -439,12 +439,15 @@ func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, sta
 	if r.Wait.Reason != job.ReasonTape {
 		return k.Blank.Look(ctx, *r.Wait, drive, status)
 	}
-	if status.Tape == nil {
-		return job.NotYet, nil
-	}
 	var c checkpoint
 	if err := r.Load(&c); err != nil {
 		return job.NotYet, err
+	}
+	if why, err := k.unusable(ctx, &c, drive); why != "" || err != nil {
+		return job.Right, err // Step goes on without it
+	}
+	if status.Tape == nil {
+		return job.NotYet, nil
 	}
 	if c.foreign(status.Tape) == "" && !status.Tape.WriteProtected {
 		return job.Right, nil
@@ -584,6 +587,15 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		w.c.Without = true
 		if err := w.save(nil); err != nil {
 			return w.explain(ctx, job.Outcome{}, err)
+		}
+	}
+	if !w.c.Described {
+		why, err := k.unusable(ctx, &w.c, w.drive.Info())
+		if err != nil {
+			return w.explain(ctx, job.Outcome{}, storeError{err})
+		}
+		if why != "" {
+			return w.explain(ctx, job.End(job.StepPlan), w.leaveTape(why))
 		}
 	}
 	step := map[string]func(context.Context) (job.Outcome, error){

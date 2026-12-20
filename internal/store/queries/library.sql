@@ -54,6 +54,10 @@ INSERT INTO blank_tapes (id, count) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET
 -- name: TakeBlankTape :execrows
 UPDATE blank_tapes SET count = count - 1 WHERE count > 0;
 
+-- Nobody has counted them any more.
+-- name: ForgetBlankTapes :execrows
+DELETE FROM blank_tapes;
+
 -- name: SetTapeErased :exec
 UPDATE tapes SET erased_at = ? WHERE id = ?;
 

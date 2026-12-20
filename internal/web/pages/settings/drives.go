@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -11,9 +12,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
@@ -31,6 +34,8 @@ type DrivesApp interface {
 	DriveHistories(ctx context.Context) ([]app.DriveHistory, error)
 	DriveDevice() string
 	ManyDrives() bool
+	TryAdoptDrive(ctx context.Context, serial string, mode app.AdoptMode) (app.DriveChange, error)
+	AdoptDrive(ctx context.Context, serial string, mode app.AdoptMode) (drives.Drive, error)
 }
 
 // The fragments. They are the ids of their elements.
@@ -51,7 +56,7 @@ type DrivesHandler struct {
 func NewDrives(rd render.Renderer, live *sse.Live, a DrivesApp, now func() time.Time) *DrivesHandler {
 	h := &DrivesHandler{render: rd, live: live, app: a, now: now}
 	live.Add(summaryID, access.Read, h.summary, events.DriveUpdated{})
-	live.Add(drivesID, access.Read, h.list, events.DriveUpdated{}, events.JobUpdated{})
+	live.Add(drivesID, access.Read, h.list, events.DriveUpdated{}, events.JobUpdated{}, events.TapeUpdated{})
 	live.Add(tapesID, access.Read, h.tapes, events.DriveUpdated{}, events.TapeUpdated{})
 	return h
 }
@@ -69,6 +74,12 @@ func (h *DrivesHandler) Page(w http.ResponseWriter, r *http.Request) {
 		vm.Frame.Action = ui.BtnProps{Label: copy.SettingsDriveBuy, Href: routes.Migration(), Size: ui.Size40}
 	}
 	h.render.OK(w, r, DrivesPage(vm))
+}
+
+// Adopt gives the jobs to a drive. The setup has the same button.
+func (h *DrivesHandler) Adopt(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.AdoptDrive(r.Context(), r.PathValue("id"), app.AdoptMode(r.FormValue("mode")))
+	h.live.Answer(w, r, drivesID, err)
 }
 
 func (h *DrivesHandler) summary(context.Context) (templ.Component, error) {
@@ -91,7 +102,22 @@ func (h *DrivesHandler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newDriveList(h.app.Drives(), histories, jobs.Items, len(tapes), h.now(), h.app.ManyDrives())
+	list, many := h.app.Drives(), h.app.ManyDrives()
+	vm := newDriveList(list, histories, jobs.Items, len(tapes), h.now(), many)
+	for i, d := range list {
+		if many || d.Chosen() || d.State == drives.StateGone {
+			continue
+		}
+		c, err := h.app.TryAdoptDrive(ctx, d.Serial, app.AdoptReplace)
+		busy, _ := errors.AsType[*fault.Error](err)
+		if errors.Is(err, tape.ErrDriveGone) {
+			continue // since a moment ago, and an event follows
+		}
+		if err != nil && (busy == nil || busy.Code != fault.DriveBusy) {
+			return nil, err
+		}
+		vm.Cards[i].Switch = new(newSwitch(c, busy))
+	}
 	vm.How = howToConnect(h.app.DriveDevice())
 	vm.Refused = newRefused(h.app.RefusedDrives())
 	return DriveList(vm), nil

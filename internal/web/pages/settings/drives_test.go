@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -83,11 +86,16 @@ func TestDriveStates(t *testing.T) {
 	history := func(h drives.History) []app.DriveHistory {
 		return []app.DriveHistory{{Serial: "HU10427XJK", History: h}}
 	}
+	old := drive(t, 5, in(drives.StateGone))
+	second := drive(t, 7, func(d *drives.Drive) { d.State, d.Role = drives.StateNew, "" })
+	chosen := drive(t, 7, nil)
 	for name, tt := range map[string]struct {
 		drives    []drives.Drive
 		histories []app.DriveHistory
 		jobs      []job.Job
-		one       bool // only one drive can work, as in the real application
+		one       bool             // only one drive can work, as in the real application
+		change    *app.DriveChange // what the button of the drive with the state new changes
+		busy      int64            // the job that is in the way of that
 	}{
 		"none":  {},
 		"gone":  {drives: []drives.Drive{drive(t, 5, in(drives.StateGone))}, histories: history(drives.History{TapesWritten: 11, Reads: &drives.Reads{Since: months, Uses: 3, Corrected: new(int64(1204)), Failed: 2}})},
@@ -119,11 +127,15 @@ func TestDriveStates(t *testing.T) {
 		"tape-reads": {drives: []drives.Drive{drive(t, 7, func(d *drives.Drive) {
 			d.Loaded = &drives.Loaded{Tape: "T001", LTFS: true, Cartridge: tape.Tape{Generation: 5, Content: tape.ContentVolume}}
 		})}},
-		"second": {one: true, drives: []drives.Drive{
-			drive(t, 5, nil),
-			drive(t, 7, func(d *drives.Drive) { d.State, d.Role = drives.StateNew, "" }),
-			drive(t, 5, func(d *drives.Drive) { d.Serial, d.Role = "HU3", drives.RoleReadOnly }),
+		// A newer drive in place of a broken one.
+		"second": {one: true, drives: []drives.Drive{old, second}, change: &app.DriveChange{
+			Change: drives.Change{From: []drives.Drive{old}, To: second}, Tapes: library.ForDrive{ReadsOnly: []string{"T001", "T008"}, Closes: []string{"T008"}}, CountBlank: true,
 		}},
+		// The old one has come back while a job works on the new one.
+		"replaced": {one: true, busy: 57, drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) { d.State, d.Role, d.Version = drives.StateNew, "", 2 }), chosen}, change: &app.DriveChange{
+			Change: drives.Change{From: []drives.Drive{chosen}, To: drive(t, 5, nil)}, Tapes: library.ForDrive{Writes: []string{"T001"}, Unreadable: []string{"T009"}},
+		}},
+		"replaced-gone": {one: true, drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) { d.State, d.Role, d.Version = drives.StateGone, "", 2 }), chosen}},
 		"checking": {
 			drives:    []drives.Drive{drive(t, 5, nil), drive(t, 7, func(d *drives.Drive) { d.State, d.Role = drives.StateBusy, drives.RoleNewVolumes })},
 			histories: check(3, "T004"),
@@ -138,6 +150,15 @@ func TestDriveStates(t *testing.T) {
 	} {
 		vm := newDriveList(tt.drives, tt.histories, tt.jobs, 11, golden.Now, !tt.one)
 		vm.How = howToConnect(config.AnyDrive)
+		for i, c := range vm.Cards {
+			if c.New && tt.change != nil {
+				var busy *fault.Error
+				if tt.busy > 0 {
+					busy = &fault.Error{Code: fault.DriveBusy, Details: map[string]any{"job": tt.busy}}
+				}
+				vm.Cards[i].Switch = new(newSwitch(*tt.change, busy))
+			}
+		}
 		golden.Check(t, "drives-"+name, DriveList(vm))
 	}
 }
@@ -159,12 +180,14 @@ func TestSummary(t *testing.T) {
 	}
 }
 
-// TestOneDrive: as long as only one drive can work, nothing leads to a second one.
+// TestOneDrive: as long as only one drive can work, another one can only take its place.
 func TestOneDrive(t *testing.T) {
 	first, second := drive(t, 5, nil), drive(t, 7, func(d *drives.Drive) { d.State, d.Role = drives.StateNew, "" })
 	for want, list := range map[string][]drives.Drive{
 		"1 drive": {first, drive(t, 7, in(drives.StateGone))},
-		"2 drives · tapeshelf works with one of them so far": {first, second},
+		"2 drives · tapeshelf works with one of them so far":     {first, second},
+		"1 drive · it gets no jobs until you choose it":          {drive(t, 5, in(drives.StateGone)), second},
+		"2 drives · none of them gets jobs until you choose one": {second, second},
 	} {
 		if got := newSummary(list, 0, false); got != want {
 			t.Errorf("got %q, want %q", got, want)
@@ -174,13 +197,72 @@ func TestOneDrive(t *testing.T) {
 		t.Errorf("with refused drives: %q", got)
 	}
 	rec := ask(handlers(oneDrive{fixture.Open(fixture.Migration)}).drives.Page, "GET", "/settings/drives", nil)
-	for _, wrong := range []string{"/migration", copy.SettingsDriveRole + "<", `name="role"`, copy.SettingsDriveIsNew, "/adopt", copy.SettingsHotplugAuto} {
+	for _, wrong := range []string{"/migration", copy.SettingsDriveRole + "<", `name="role"`, copy.SettingsDriveIsNew, copy.SettingsDriveKeep, copy.SettingsHotplugAuto} {
 		if strings.Contains(rec.Body.String(), wrong) {
 			t.Errorf("the page has %q", wrong)
 		}
 	}
-	if !strings.Contains(rec.Body.String(), copy.SettingsDriveSecond) || !strings.Contains(rec.Body.String(), "/dev/nst0</code>") {
-		t.Errorf("%s", rec.Body)
+	for _, want := range []string{"/drives/CZ17HK2041/adopt", copy.SettingsDriveInstead + "<", copy.SettingsDriveSecond("HP Ultrium 3000"), "/dev/nst0</code>"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("the page does not have %q: %s", want, rec.Body)
+		}
+	}
+}
+
+func TestWhatAnotherDriveCanDo(t *testing.T) {
+	five, seven := drive(t, 5, nil), drive(t, 7, nil)
+	twin := drive(t, 5, func(d *drives.Drive) { d.Serial = "HU3" })
+	many := []string{"T001", "T002", "T003", "T004", "T005", "T006"}
+	for name, tt := range map[string]struct {
+		change app.DriveChange
+		label  string
+		want   []string
+	}{
+		"nothing was chosen": {app.DriveChange{Change: drives.Change{To: five}}, copy.SettingsDriveUse, []string{copy.SettingsDriveNoneYet}},
+		"the same model": {
+			app.DriveChange{Change: drives.Change{From: []drives.Drive{five}, To: twin}, Tapes: library.ForDrive{Writes: many}}, copy.SettingsDriveInstead,
+			[]string{copy.SettingsDriveSecond("HP Ultrium 3000 HU10427XJK"), copy.SettingsDriveMoves("HP Ultrium 3000 HU10427XJK"), "It can read and write all your 6 tapes."},
+		},
+		"newer": {
+			app.DriveChange{Change: drives.Change{From: []drives.Drive{five}, To: seven}, Tapes: library.ForDrive{Writes: many[:1], ReadsOnly: many, Unreadable: many[:2], Closes: many[:3]}, CountBlank: true}, copy.SettingsDriveInstead,
+			[]string{
+				copy.SettingsDriveSecond("HP Ultrium 3000"), copy.SettingsDriveMoves("HP Ultrium 3000"), "It can read and write T001.", "It can read 6 tapes, but not write there.",
+				"No more files go on T001, T002 and T003, which will be closed for good. What waits goes on new LTO-7 tapes.",
+				"It cannot read T001 and T002. Nothing changes there, but only another drive can read the files.", copy.SettingsDriveCountsNew,
+			},
+		},
+	} {
+		if vm := newSwitch(tt.change, nil); vm.Use.Label != tt.label || !slices.Equal(vm.Text, tt.want) || vm.Blocked != "" {
+			t.Errorf("%s: %+v", name, vm)
+		}
+	}
+}
+
+// adopting records what the page asks for.
+type adopting struct {
+	oneDrive
+	err   error
+	asked []string
+}
+
+func (a *adopting) AdoptDrive(_ context.Context, serial string, mode app.AdoptMode) (drives.Drive, error) {
+	a.asked = append(a.asked, serial+" "+string(mode))
+	return drives.Drive{}, a.err
+}
+
+func TestUseThisDrive(t *testing.T) {
+	a := &adopting{oneDrive: oneDrive{fixture.Open(fixture.Migration)}}
+	press := func() *httptest.ResponseRecorder {
+		mux := http.NewServeMux()
+		mux.HandleFunc("POST /drives/{id}/adopt", handlers(a).drives.Adopt)
+		return ask(mux.ServeHTTP, "POST", "/drives/CZ17HK2041/adopt", url.Values{"mode": {"replace"}})
+	}
+	if rec := press(); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="settings-drives-list"`) || !slices.Equal(a.asked, []string{"CZ17HK2041 replace"}) {
+		t.Errorf("%d %s, asked for %v", rec.Code, rec.Body, a.asked)
+	}
+	a.err = fault.New(fault.DriveBusy, "Job 57 is in the way.")
+	if rec := press(); !strings.Contains(rec.Body.String(), "Job 57 is in the way.") {
+		t.Errorf("%d %s", rec.Code, rec.Body)
 	}
 }
 

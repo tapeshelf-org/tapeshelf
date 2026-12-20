@@ -66,7 +66,7 @@ func (t *Tx) Case(of string) (Case, error) {
 	if err := t.prepare(); err != nil {
 		return Case{}, err
 	}
-	result.Tape, result.Places, result.InDrive, result.Job = t.view(row), t.Places(), t.inDrive(row), t.facts.inUse[of]
+	result.Tape, result.Places, result.InDrive, result.Job = t.view(row), t.Places(), t.inDrive(row), t.facts.inUse[of].Job
 	result.Belongs, result.Reason = t.belongs(row, t.now)
 	result.Original = t.Original(result.Tape)
 	files, err := catalog.In(t.ctx, t.q).FilesOnTapes()

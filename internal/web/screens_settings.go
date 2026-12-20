@@ -21,6 +21,7 @@ func settingsScreens(s *site) {
 		h := settings.NewDrives(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /settings", access.Read, h.Page)
 		s.mux.HandleFunc("GET /settings/drives", access.Read, h.Page)
+		s.mux.HandleFunc("POST /drives/{id}/adopt", access.Admin, h.Adopt)
 	}
 	s.mux.Later("PATCH /drives/{id}", access.Admin)
 

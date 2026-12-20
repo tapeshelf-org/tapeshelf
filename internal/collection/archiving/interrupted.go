@@ -62,6 +62,10 @@ func (k *Kind) Resume(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	if err := run.Load(&w.c); err != nil {
 		return job.Outcome{}, err
 	}
+	// A tape that the job leaves needs no repair, so there is nothing to ask.
+	if why, err := k.unusable(ctx, &w.c, w.drive.Info()); why != "" || err != nil {
+		return w.explain(ctx, job.Continue(), err)
+	}
 	ask, err := w.powerWasGone(ctx)
 	if err != nil || !ask {
 		return w.explain(ctx, job.Continue(), err)

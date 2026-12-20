@@ -169,6 +169,7 @@ const (
 	JobDriveCleaning = "Needs cleaning"
 	JobDriveCleans   = "Cleaning now"
 	JobDriveNew      = "New"
+	JobDriveReplaced = "Not in use"
 	JobDriveGone     = "Not connected"
 )
 

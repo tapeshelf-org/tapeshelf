@@ -532,3 +532,44 @@ func TestPartIsDeleted(t *testing.T) {
 		r.wantNew(before, below("back", "g/one/huge"))
 	})
 }
+
+// After another drive was chosen, the job goes on with what that one can read, and nobody has
+// to bring a tape only to hear that it is of no use.
+func TestAnotherDriveCannotReadTheTape(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/large", 200_000)
+		g := r.collect("g")
+		r.scan()
+		_, first := r.tape(g, 1, 1, func(h *hand) { h.files("g/one/large") })
+		id := r.queue(object{"files": r.selected("g/one/large"), "to": r.path("back")})
+		r.asks(id, first)
+		newer, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1-NEWER", Generation: 8, Speed: 1000})
+		r.must(err)
+		r.drive = &guard{Drive: newer, t: t}
+		r.restart()
+		_, err = r.engine.Skip(t.Context(), id) // so that any drive can have it
+		r.must(err)
+		r.wait(time.Minute)
+		if j := r.get(id); !j.State.Finished() && j.State != job.Stopped {
+			t.Errorf("the job is %s", r.summary(id))
+		}
+		r.says(id, "T001 is an LTO-5 tape, which this drive cannot read")
+	})
+}
+
+// Nobody inserts a tape that was lost, so the job does not wait for that.
+func TestLostWhileTheJobWaits(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/large", 200_000)
+		g := r.collect("g")
+		r.scan()
+		write := func(h *hand) { h.files("g/one/large") }
+		_, first := r.tape(g, 1, 1, write)
+		_, second := r.tape(g, 1, 2, write)
+		id := r.queue(object{"files": r.selected("g/one/large"), "to": r.path("back")})
+		r.asks(id, first)
+		_, err := r.library.Mark(t.Context(), first, library.Lost)
+		r.must(err)
+		r.asks(id, second)
+	})
+}

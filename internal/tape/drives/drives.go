@@ -27,6 +27,14 @@
 //
 // A drive is identified by its serial number. One that comes back under another
 // device name is the same drive, with its role.
+//
+// # Which drive gets the jobs
+//
+// One drive at a time. An instance that finds exactly one drive when it looks for the
+// first time takes that one. From then on only Registry.Choose changes it, so only a
+// person does: a drive that is gone may just be switched off, and one that appears may be
+// there for something else. A drive without a role gets no job. docs/product.md, "Another
+// drive takes over", has the rules for the user.
 package drives
 
 import (
@@ -39,7 +47,8 @@ import (
 // what its pointers and slices lead to.
 type Drive struct {
 	tape.DriveInfo
-	// Role is empty for a new drive, until the user has accepted it.
+	// Role is empty for a drive that gets no jobs: nobody has chosen it yet, or another one
+	// was chosen in its place.
 	Role Role
 	// Version counts the changes of the user, see fault.CheckVersion.
 	Version int64
@@ -95,7 +104,8 @@ type State string
 const (
 	// StateGone means that the drive is switched off, disconnected or broken.
 	StateGone State = "gone"
-	// StateNew means that the user has not decided yet what to do with the drive.
+	// StateNew means that the drive gets no jobs, because nobody has chosen it. It can be an
+	// old one in whose place another one was chosen.
 	StateNew State = "new"
 	// StateBusy means that a job or another program uses the drive, or that it
 	// moves a tape, cleans itself or has not answered yet.
@@ -103,6 +113,36 @@ const (
 	StateNeedsCleaning State = "needs_cleaning"
 	StateIdle          State = "idle"
 )
+
+// Chosen says whether the drive gets jobs.
+func (d Drive) Chosen() bool { return d.Role != "" }
+
+// Replaced says whether the drive got jobs once, until another one was chosen in its place.
+func (d Drive) Replaced() bool { return !d.Chosen() && d.Version > 1 }
+
+// Forgotten says that the drive is gone and gets no jobs, such as a broken one that was
+// replaced. Nobody has to do anything about it.
+func (d Drive) Forgotten() bool { return !d.Chosen() && d.State == StateGone }
+
+// Around returns the drives that are not forgotten.
+func Around(all []Drive) (some []Drive) {
+	for _, d := range all {
+		if !d.Forgotten() {
+			some = append(some, d)
+		}
+	}
+	return some
+}
+
+// ChosenOf returns the drives that get jobs, also one that is switched off.
+func ChosenOf(all []Drive) (chosen []Drive) {
+	for _, d := range all {
+		if d.Chosen() {
+			chosen = append(chosen, d)
+		}
+	}
+	return chosen
+}
 
 // Role says which jobs a drive gets.
 type Role string

@@ -11,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
 // Automatic adds the write jobs that nobody has to ask for. Collections.NotQueued has the
@@ -22,6 +23,9 @@ type Automatic struct {
 	Collections *collection.Collections
 	Drives      Drives
 	Jobs        *job.Engine
+
+	// writes is the generation of the tapes of which the queue knows.
+	writes tape.Generation
 }
 
 // retryAfter is when it looks again after an error of the database.
@@ -74,14 +78,15 @@ func (a *Automatic) Run(ctx context.Context) {
 }
 
 // look adds the jobs that are missing now. After a scan, the jobs in the queue get what it
-// has found.
+// has found. After a change of the drive, they learn how much goes on a tape now.
 func (a *Automatic) look(ctx context.Context, scanned bool) error {
-	if scanned {
+	tapes := collection.TapesFor(a.Drives.List())
+	if scanned || tapes.New != a.writes {
 		if err := a.follow(ctx); err != nil {
 			return err
 		}
+		a.writes = tapes.New
 	}
-	tapes := collection.TapesFor(a.Drives.List())
 	all, err := a.Collections.NotQueued(ctx, tapes)
 	if err != nil {
 		return err

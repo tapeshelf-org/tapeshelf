@@ -44,7 +44,8 @@ const (
 
 	SetupDriveGone     = "The drive was here before, but it is not connected now. Check its power and its cable."
 	SetupDriveNew      = "The drive is new, so it gets no jobs until you decide what it is for."
-	SetupDriveSecond   = "tapeshelf works with one drive so far, and that is the one that was here first. This one gets no jobs."
+	SetupDriveSecond   = "tapeshelf works with one drive at a time, and that is another one. This one gets no jobs."
+	SetupDriveChoose   = "No drive gets jobs yet. tapeshelf works with one at a time, and you choose which one."
 	SetupDriveReadOnly = "The drive is set to only read, so tapeshelf writes no tape with it. Change that, or connect another drive."
 	SetupDriveRoles    = "Settings for drives"
 

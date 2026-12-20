@@ -76,7 +76,7 @@ func (k *Kind) Describe(_ context.Context, raw json.RawMessage) (job.Description
 	case d.State == drives.StateGone:
 		return job.Description{}, tape.ErrDriveGone
 	case d.Role == "":
-		return job.Description{}, fault.New(fault.Conflict, "The drive %s is new. Accept it first, then clean it.", d.Serial)
+		return job.Description{}, fault.New(fault.Conflict, "The drive %s gets no jobs. Choose it first, then clean it.", d.Serial)
 	}
 	return job.Description{
 		Title:  strings.TrimSpace("Cleaning of the drive " + d.Vendor + " " + d.Model),

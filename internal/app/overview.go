@@ -166,8 +166,8 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 		}
 	}
 
-	connected := a.drives.List()
-	tapes := collection.TapesFor(connected)
+	connected := drives.ChosenOf(a.drives.List())
+	tapes := collection.TapesFor(a.drives.List())
 	var blank library.Blank
 	if o.ForWaiting, blank, err = a.collections.TapesForWaiting(ctx, tapes); err != nil {
 		return Overview{}, err

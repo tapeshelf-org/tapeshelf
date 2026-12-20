@@ -72,6 +72,19 @@ func (q *Queries) DeleteVolumesWithoutTape(ctx context.Context) error {
 	return err
 }
 
+const forgetBlankTapes = `-- name: ForgetBlankTapes :execrows
+DELETE FROM blank_tapes
+`
+
+// Nobody has counted them any more.
+func (q *Queries) ForgetBlankTapes(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, forgetBlankTapes)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const formatTape = `-- name: FormatTape :exec
 UPDATE tapes SET job_id = NULL, volume_uuid = ?, formatted_at = ?, capacity_bytes = ?, used_bytes = ?,
     place = (SELECT slug FROM places WHERE has_drive = 1)

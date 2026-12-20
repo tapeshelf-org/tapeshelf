@@ -155,7 +155,7 @@ func (w *work) wait(ctx context.Context, n need, why string, wrong *tape.Tape) j
 }
 
 // needs returns the tapes that the job still has to read, and stores them for Look. It finds
-// another tape for what is on one that does not count any more.
+// another tape for what is on one that does not count any more or that this drive cannot read.
 func (w *work) needs(ctx context.Context) ([]need, error) {
 	for {
 		sums, err := w.Store.Read().SumRestoreReads(ctx, w.run.ID)
@@ -167,20 +167,25 @@ func (w *work) needs(ctx context.Context) ([]need, error) {
 			return nil, storeError{err}
 		}
 		var tapes []library.Tape
-		gone := int64(0)
+		gone, why := int64(0), ""
 		for _, s := range sums {
 			if s.TapeID == 0 {
 				continue
 			}
 			i := slices.IndexFunc(all, func(t library.Tape) bool { return t.Row == s.TapeID })
 			if i < 0 || all[i].Condition != library.OK {
-				gone = s.TapeID
+				gone, why = s.TapeID, "its tape does not count any more"
+				break
+			}
+			// The job can have begun with another drive, or be older than this one.
+			if g := all[i].Generation; !w.drive.Info().Generation.Reads(g) {
+				gone, why = s.TapeID, fmt.Sprintf("%s is an %s tape, which this drive cannot read", all[i].ID, g.Printed())
 				break
 			}
 			tapes = append(tapes, all[i])
 		}
 		if gone != 0 {
-			if err := w.withoutTape(ctx, gone, "its tape does not count any more"); err != nil {
+			if err := w.withoutTape(ctx, gone, why); err != nil {
 				return nil, err
 			}
 			continue

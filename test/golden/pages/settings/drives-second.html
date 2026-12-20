@@ -10,14 +10,12 @@
             <code>HU10427XJK</code>
           </p>
         </div>
-        <span class="pill pill--ok">Idle</span>
+        <span class="pill pill--bad">Not connected</span>
       </div>&#32;
       <dl class="settings-facts">
         <div>
           <dt>Device</dt>
-          <dd>
-            <code>/dev/nst0</code>
-          </dd>
+          <dd>–</dd>
         </div>
         <div>
           <dt>Firmware</dt>
@@ -48,6 +46,9 @@
           <dd>not counted yet</dd>
         </div>
       </dl>&#32;
+      <div class="box box--inset">
+        <p class="small">This drive is not connected, so the numbers are the last known ones. Check its power and its cable. It goes on by itself when it is back. If it is broken, connect another one and choose it here.</p>
+      </div>&#32;
     </div>
   </article>
   <article id="settings-drives-list-CZ17HK2041" aria-label="HP Ultrium 15000">
@@ -100,73 +101,15 @@
         </div>
       </dl>
       <div class="box box--info">
-        <p class="small">tapeshelf works with one drive so far, and that is the one that was here first. This one gets no jobs, also not in place of a broken one.</p>
+        <p class="small">This drive gets no jobs. tapeshelf works with one drive at a time, and that is the HP Ultrium 3000.</p>
+        <p class="small">If you choose this one, it gets all jobs, also those that have begun or wait for the HP Ultrium 3000. That one gets none any more, also if it comes back, until you choose it again.</p>
+        <p class="small">It can read T001 and T008, but not write there.</p>
+        <p class="small">No more files go on T008, which will be closed for good. What waits goes on new LTO-7 tapes.</p>
+        <p class="small">It cannot write the blank tapes that you have counted for the old drive, so count the ones for this drive again.</p>&#32;
+        <div class="row">
+          <button type="button" id="settings-drives-list:post:/drives/CZ17HK2041/adopt:replace" class="btn btn--primary" hx-action="/drives/CZ17HK2041/adopt" hx-method="post" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;replace&#34;}" aria-label="Use this drive instead, CZ17HK2041">Use this drive instead</button>
+        </div>
       </div>&#32;
-    </div>
-  </article>
-  <article id="settings-drives-list-HU3" aria-label="HP Ultrium 3000">
-    <div class="box box--raised">
-      <div class="row">
-        <code class="settings-generation">LTO-5</code>
-        <div class="grow">
-          <h2>HP Ultrium 3000</h2>
-          <p class="caption">
-            Serial&#32;
-            <code>HU3</code>
-          </p>
-        </div>
-        <span class="pill pill--ok">Idle</span>
-      </div>&#32;
-      <dl class="settings-facts">
-        <div>
-          <dt>Device</dt>
-          <dd>
-            <code>/dev/nst0</code>
-          </dd>
-        </div>
-        <div>
-          <dt>Firmware</dt>
-          <dd>Z51U</dd>
-        </div>
-        <div>
-          <dt>Power-on hours</dt>
-          <dd>1,320</dd>
-        </div>
-        <div>
-          <dt>Tape loads</dt>
-          <dd>3,412</dd>
-        </div>
-        <div>
-          <dt>Last cleaning</dt>
-          <dd>41 days ago</dd>
-        </div>
-        <div>
-          <dt>TapeAlert</dt>
-          <dd>none</dd>
-        </div>
-        <div>
-          <dt>Tapes it wrote</dt>
-          <dd>0</dd>
-        </div>
-        <div>
-          <dt>Read errors, 90 days</dt>
-          <dd>not counted yet</dd>
-        </div>
-      </dl>
-      <form id="settings-drives-list-HU3-role" class="row row--end" hx-patch="/drives/HU3" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop">
-        <input type="hidden" name="version" value="1">
-        <div class="grow">
-          <label class="field">
-            Role
-            <select name="role">
-              <option value="all">Write everything</option>
-              <option value="new_volumes">Write new volumes</option>
-              <option value="read_only" selected>Read only</option>
-            </select>
-          </label>
-        </div>
-        <button class="btn btn--40" type="submit">Save</button>
-      </form>&#32;
     </div>
   </article>
 </section>

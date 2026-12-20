@@ -138,8 +138,8 @@ func Takes(t library.Tape) time.Duration {
 	return changeTape + time.Duration(float64(t.Usage.Used())/float64(speed)*float64(time.Second))
 }
 
-// Check refuses a tape that cannot be checked, or not now. inDrives are the drives that there
-// are.
+// Check refuses a tape that cannot be checked, or not now. inDrives are the drives that get
+// jobs; without any, nobody knows which tapes can be read.
 func Check(t library.Tape, inDrives []drives.Drive) error {
 	switch {
 	case t.UUID == "" || t.WrittenAt == nil:
@@ -164,7 +164,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	if err != nil {
 		return job.Description{}, err
 	}
-	if err := Check(t, k.Drives.List()); err != nil {
+	if err := Check(t, drives.ChosenOf(k.Drives.List())); err != nil {
 		return job.Description{}, err
 	}
 	sum, err := k.Catalog.SumToCheck(ctx, t.Row)
@@ -186,13 +186,21 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 }
 
 // Look implements job.Kind.
-func (k *Kind) Look(_ context.Context, r job.Record, _ tape.DriveInfo, status tape.Status) (job.Sight, error) {
-	if r.Wait.Reason != job.ReasonTape || status.Tape == nil {
+func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, status tape.Status) (job.Sight, error) {
+	if r.Wait.Reason != job.ReasonTape {
 		return job.NotYet, nil
 	}
 	var c checkpoint
 	if err := r.Load(&c); err != nil {
 		return job.NotYet, err
+	}
+	// Nobody has to insert it if it was lost meanwhile, or if the drive is another one now that
+	// cannot read it.
+	if t, err := k.Library.Tape(ctx, c.Tape); err != nil || Check(t, nil) != nil || !drive.Generation.Reads(t.Generation) {
+		return job.Right, err // Step says why it ends
+	}
+	if status.Tape == nil {
+		return job.NotYet, nil
 	}
 	if c.is(status.Tape) && (!c.Locked || status.Tape.WriteProtected) {
 		return job.Right, nil

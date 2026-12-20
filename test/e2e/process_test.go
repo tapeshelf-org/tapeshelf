@@ -31,7 +31,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -79,8 +78,8 @@ func newProcess(s *scenario, dir string) *process {
 	return p
 }
 
-// acceptDrives gives every drive the role all. The first drive of an instance has it
-// by itself, and the API cannot give it to another one yet.
+// acceptDrives gives every drive the role all. The only drive of a new instance has it by
+// itself, and the API takes it from the others when it gives it to one.
 func (p *process) acceptDrives() {
 	p.s.must(p.store.WriteTx(p.s.t.Context(), func(q *gen.Queries) error {
 		for _, d := range p.s.drives {
@@ -108,10 +107,6 @@ func (p *process) start() {
 	ctx, quit := context.WithCancel(p.s.t.Context())
 	p.quit = quit
 	boot := fmt.Sprint("boot ", p.s.cuts)
-	var found []tape.Drive
-	for _, d := range p.s.drives {
-		found = append(found, d.Drive)
-	}
 	var previews *server.Previews
 	if p.previews != nil {
 		previews = &server.Previews{
@@ -129,7 +124,7 @@ func (p *process) start() {
 			Log: slog.New(slog.NewTextHandler(p, &slog.HandlerOptions{ReplaceAttr: onlyTheTime})), Config: p.config, Store: p.store, Listener: ln,
 			Versions:     app.Versions{Tapeshelf: "e2e", LTFS: "simulated"},
 			Boot:         boot,
-			Drives:       func(context.Context) ([]tape.Drive, error) { return found, nil },
+			Drives:       p.s.connected,
 			DialExporter: p.s.dialExporter,
 		})
 	}()

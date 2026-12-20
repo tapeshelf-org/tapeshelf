@@ -1918,6 +1918,49 @@ paths:
               schema: { $ref: "#/components/schemas/Drive" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/drives/{id}/adopt:
+    parameters:
+      - { name: id, in: path, required: true, description: The serial number., schema: { type: string }, example: HU10427XJK }
+    post:
+      operationId: adoptDrive
+      security: [{ token: [admin] }]
+      summary: Gives all jobs to this drive, in place of the one that has them now.
+      description: |
+        One drive at a time gets jobs. A drive that is connected later, and one that has been
+        replaced, has the state `new` until this request. The old drive gets no job any more,
+        also if it comes back, until somebody chooses it again.
+
+        The jobs that have begun with the old drive or wait for it go on with this one. An open
+        tape that this drive can only read is closed, and what waits goes on new tapes. With
+        `dry_run`, the answer is which tapes that is about. All of it happens at once, and the
+        same request again changes nothing.
+
+        It is refused with `drive_busy` while a job works on the old drive; `details.job` has its
+        number. If the drive is not connected, the answer is `no_drive`.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { $ref: "#/components/parameters/DryRun" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [replace], description: "`replace` takes the jobs from every other drive. Two drives cannot work at the same time yet." }
+            example: { mode: replace }
+      responses:
+        "200":
+          description: The drive, or with `dry_run` what would change.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/Drive" }
+                  - { $ref: "#/components/schemas/DriveChange" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/drives/{id}/eject:
     parameters:
       - { name: id, in: path, required: true, description: The serial number., schema: { type: string }, example: HU10427XJK }
@@ -4659,12 +4702,12 @@ components:
         role:
           type: string
           enum: ["", all, new_volumes, read_only]
-          description: Which jobs the drive gets. Empty for a new drive, which gets none until somebody accepts it.
+          description: "Which jobs the drive gets. Empty for one that gets none, because nobody has chosen it or another one has replaced it."
         version: { type: integer, description: Changes when somebody changes the drive. }
         state:
           type: string
           enum: [new, idle, busy, needs_cleaning, gone, unusable]
-          description: "`unusable` means that tapeshelf cannot use the drive. Then `refusal` says why, `role` is empty, and there is nothing else to do with it."
+          description: "`new` means that the drive gets no jobs until somebody chooses it. It can be an old one that another drive has replaced. `unusable` means that tapeshelf cannot use the drive. Then `refusal` says why, `role` is empty, and there is nothing else to do with it."
         loaded: { anyOf: [{ $ref: "#/components/schemas/LoadedTape" }, { type: "null" }] }
         job: { type: [integer, "null"], description: "The job that uses the drive now, not one that only waits for a tape." }
         cleaning: { type: boolean, description: "A cleaning cartridge is at work now. The state is `busy` then." }
@@ -4685,6 +4728,17 @@ components:
             When tapeshelf noticed that the drive measures a new LTO-9 tape, or null. That is normal, happens once for
             each new tape and can take up to two hours. The drive is `busy` meanwhile, and `loaded` is null.
         refusal: { type: string, description: "Why tapeshelf cannot use the drive, for the user, or empty.", examples: ["This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer."] }
+    DriveChange:
+      type: object
+      description: What is different when a drive gets the jobs. The tapes are those that count, with their numbers.
+      required: [replaces, writes, only_reads, cannot_read, closes, count_blank_tapes]
+      properties:
+        replaces: { type: array, items: { type: string }, description: The serial numbers of the drives that get no jobs any more. There is one at most., examples: [[HU10427XJK]] }
+        writes: { type: array, items: { type: string }, description: Tapes that the drive can read and write., examples: [[T012]] }
+        only_reads: { type: array, items: { type: string }, description: Tapes that it can only read., examples: [[T001, T008]] }
+        cannot_read: { type: array, items: { type: string }, description: Tapes that it cannot even read. Nothing changes there. }
+        closes: { type: array, items: { type: string }, description: Those of `only_reads` that are open. They are closed for good., examples: [[T008]] }
+        count_blank_tapes: { type: boolean, description: The drive cannot write the blank tapes that somebody has counted for the old one. Nobody has counted any then. }
     DriveReads:
       type: object
       description: How well the drive has read in the last 90 days.

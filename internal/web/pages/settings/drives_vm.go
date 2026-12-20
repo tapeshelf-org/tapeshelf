@@ -11,6 +11,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -58,13 +59,22 @@ type DriveCardVM struct {
 	Note                         string // what is going on, if that needs an explanation
 	Facts                        []FactVM
 	Gone                         bool
+	Chosen                       bool
 	New                          bool
-	Decide                       []ui.Action // about a new drive; empty if it cannot be used
+	Switch                       *SwitchVM   // for a drive that can take the place of another one
+	Decide                       []ui.Action // about a new drive, if several can work
 	ChangesURL                   string
 	Role                         *RoleVM  // nil if there is nothing to say about it
 	Limits                       []string // what cannot be done with the tape in the drive
 	Check                        *CheckVM
 	Clean, Expired               bool
+}
+
+// SwitchVM says what changes if a drive gets the jobs.
+type SwitchVM struct {
+	Text    []string
+	Use     ui.Action
+	Blocked string // why it cannot be now, or ""
 }
 
 type FactVM struct {
@@ -135,6 +145,10 @@ func newSummary(list []drives.Drive, refused int, many bool) string {
 	text = slices.Insert(text, 0, format.CountOf(len(here), "drive", "drives"))
 	ready := slices.DeleteFunc(slices.Clone(here), func(d drives.Drive) bool { return d.State == drives.StateNew })
 	switch {
+	case !many && len(ready) == 0 && len(here) == 1:
+		text = append(text, copy.SettingsDrivesUnused)
+	case !many && len(ready) == 0:
+		text = append(text, copy.SettingsDrivesChoose)
 	case !many && len(here) > 1:
 		text = append(text, copy.SettingsDrivesOneUsed)
 	case !many:
@@ -182,7 +196,7 @@ func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job
 		}
 		c := DriveCardVM{
 			ID: drivesID + "-" + d.Serial, Generation: format.Generation(d.Generation), Name: strings.TrimSpace(d.Vendor + " " + d.Model),
-			Serial: d.Serial, Facts: newFacts(d, history, tapes, now), Gone: d.State == drives.StateGone, New: d.State == drives.StateNew,
+			Serial: d.Serial, Facts: newFacts(d, history, tapes, now), Gone: d.State == drives.StateGone, Chosen: d.Chosen(), New: d.State == drives.StateNew,
 			Limits: newLimits(d), Check: newCheck(d, history.Check),
 			Clean:   d.WantsCleaning() && !d.Cleaning,
 			Expired: !d.Cleaning && slices.Contains(d.Alerts, tape.AlertCleaningExpired),
@@ -378,6 +392,56 @@ func decisions(d drives.Drive, all []drives.Drive) []ui.Action {
 		return []ui.Action{adopt(copy.SettingsDriveUse, "add", ui.BtnPrimary)}
 	}
 	return []ui.Action{adopt(copy.SettingsDriveKeep, "add", ""), adopt(copy.SettingsDriveReplace, "replace", "")}
+}
+
+// newSwitch describes a change that only needs a press of the button. busy is the error if a
+// job is in the way, or nil.
+func newSwitch(c app.DriveChange, busy *fault.Error) SwitchVM {
+	vm := SwitchVM{Use: ui.Action{
+		Label: copy.SettingsDriveUse, Of: c.To.Serial, URL: routes.DriveAdopt(c.To.Serial), Name: "mode", Value: string(app.AdoptReplace),
+		Target: "#" + drivesID, Kind: ui.BtnPrimary,
+	}}
+	if len(c.From) == 0 {
+		vm.Text = []string{copy.SettingsDriveNoneYet}
+	} else {
+		other := strings.TrimSpace(c.From[0].Vendor + " " + c.From[0].Model)
+		if c.From[0].Model == c.To.Model {
+			other += " " + c.From[0].Serial
+		}
+		vm.Use.Label = copy.SettingsDriveInstead
+		vm.Text = []string{copy.SettingsDriveSecond(other), copy.SettingsDriveMoves(other)}
+	}
+	t := c.Tapes
+	if len(t.Writes) > 1 && len(t.ReadsOnly)+len(t.Unreadable) == 0 {
+		vm.Text = append(vm.Text, copy.SettingsDriveWritesAll(format.CountOf(len(t.Writes), "tape", "tapes")))
+	} else if len(t.Writes) > 0 {
+		vm.Text = append(vm.Text, copy.SettingsDriveWrites(tapeNames(t.Writes)))
+	}
+	if len(t.ReadsOnly) > 0 {
+		vm.Text = append(vm.Text, copy.SettingsDriveOnlyReads(tapeNames(t.ReadsOnly)))
+	}
+	if len(t.Closes) > 0 {
+		vm.Text = append(vm.Text, copy.SettingsDriveCloses(tapeNames(t.Closes), format.Generation(c.To.Generation)))
+	}
+	if len(t.Unreadable) > 0 {
+		vm.Text = append(vm.Text, copy.SettingsDriveCannotRead(tapeNames(t.Unreadable)))
+	}
+	if c.CountBlank {
+		vm.Text = append(vm.Text, copy.SettingsDriveCountsNew)
+	}
+	if busy != nil {
+		job, _ := busy.Details["job"].(int64)
+		vm.Blocked = copy.SettingsDriveBusy(strconv.FormatInt(job, 10))
+	}
+	return vm
+}
+
+// tapeNames names a few tapes, and counts more.
+func tapeNames(ids []string) string {
+	if len(ids) > 5 {
+		return format.CountOf(len(ids), "tape", "tapes")
+	}
+	return copy.And(ids...)
 }
 
 // checkedShown is how many tapes a running check lists.

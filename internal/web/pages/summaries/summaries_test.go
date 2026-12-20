@@ -118,6 +118,15 @@ func TestPage(t *testing.T) {
 	}
 }
 
+// The page reads the summary and its view one after the other, and the first summary can come
+// in between.
+func TestTheFirstSummaryComesMeanwhile(t *testing.T) {
+	rec := get(&changed{App: fixture.Open(fixture.Everyday), summary: func(s *describing.Summary) { s.Last = nil }}, routes.CollectionSummary("retro-games"))
+	if body := rec.Body.String(); rec.Code != http.StatusOK || strings.Contains(body, "<iframe") || !strings.Contains(body, "There is no summary yet") {
+		t.Errorf("status %d, %s", rec.Code, body)
+	}
+}
+
 // Whatever a view sends as a path, the page shows a path that the catalog has, or nothing.
 func TestTheLineAboutAnEntry(t *testing.T) {
 	const path = "games/retro/psx/Tomba! (USA)"

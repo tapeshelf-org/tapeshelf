@@ -136,7 +136,8 @@ func queued(c collection.Collection) (volume, tape string) {
 
 func newBody(c collection.Collection, s describing.Summary, v *app.SummaryView) BodyVM {
 	vm := BodyVM{ID: sse.ID(bodyID, c.ID)}
-	if v != nil {
+	// The first summary can have come after s was read. Then its event brings the frame.
+	if v != nil && s.Last != nil {
 		vm.FrameURL, vm.FrameTitle = routes.CollectionSummaryView(c.ID, v.Key), copy.SummaryFrame(c.Name)
 		vm.Sandbox, vm.EntryURL = summary.ViewSandbox, routes.CollectionSummaryEntry(c.ID)
 		vm.Chosen = ChosenVM{ID: sse.ID(chosenID, c.ID), Hint: copy.SummaryChoose(s.Last.Entry.One)}

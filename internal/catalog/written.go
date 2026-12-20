@@ -226,6 +226,27 @@ func (t Tx) Forget(ids []int64) error {
 	return nil
 }
 
+// ForgetUnread removes everything on a tape that was not read back, because nobody is going
+// to do that. It never counted.
+func (t Tx) ForgetUnread(tape int64) error {
+	for {
+		rows, err := t.q.ListUnverified(t.ctx, gen.ListUnverifiedParams{Tape: tape, Count: forgetAtOnce})
+		if err != nil || len(rows) == 0 {
+			return err
+		}
+		ids := make([]int64, len(rows))
+		for i, row := range rows {
+			ids[i] = row.TapeFile.ID
+		}
+		if err := t.Forget(ids); err != nil {
+			return err
+		}
+	}
+}
+
+// forgetAtOnce is how many files ForgetUnread reads at once.
+const forgetAtOnce = 1000
+
 // SetReadable says whether a tape counts. It does not while it is lost,
 // destroyed or replaced. Nothing else changes, so true undoes false. What was
 // never verified does not count in any case.

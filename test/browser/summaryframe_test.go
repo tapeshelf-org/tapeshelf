@@ -37,8 +37,14 @@ func newSummarySite(t *testing.T, files ...string) *summarySite {
 	if _, err := s.app.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: &kind}, []collection.NewFolder{{Path: s.root + "/work", IncludeSubfolders: true}}); err != nil {
 		t.Fatal(err)
 	}
-	s.write()
+	s.write() // only starts the scan, and an entry for a file that it has not found yet is left out
 	c, err := s.app.Collection(t.Context(), "work")
+	for deadline := time.Now().Add(20 * time.Second); err == nil && int(c.Statistics.WaitingItems) != len(files); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the scan has found %+v", c.Statistics)
+		}
+		c, err = s.app.Collection(t.Context(), "work")
+	}
 	if err == nil {
 		_, err = s.app.UpdateCollection(t.Context(), "work", c.Version, collection.Changes{Exporter: &collection.ExporterChanges{Address: new(s.exporter.URL())}})
 	}

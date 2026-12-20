@@ -306,7 +306,7 @@ Its numbers are those of the other pages. What those do not explain:
 - **The page first says what is safe without the tape**, with numbers, and then what is not. Each file is in one of three groups: the NAS has the same content, as of the last scan and at whatever path; or another tape that counts has it; or nothing else has it. The page names the folders of the third group and has a list of its files.
 - **To mark a tape deletes nothing.** The tape does not count as a copy any more, and restores do not ask for it. Its files stay in the catalog. Those that are on the NAS and on no other tape wait for a tape again.
 - "Lost" can be undone, as long as no other tape is complete in its place. "Damaged" is undone only by a check that reads the whole tape without an error, and "destroyed" by nothing, so both ask first.
-- A tape that a job needs cannot be marked. A tape in the drive is neither lost nor destroyed.
+- A tape cannot be marked while a job that needs it is in the queue or at work. If that job waits for somebody, is paused or has stopped, the tape can be marked, and the job goes on without it: a tape that is stuck in a broken drive never comes out. A tape in the drive is neither lost nor destroyed.
 - **Rebuilding is a step of its own.** "Mark lost and rebuild" marks the tape and shows the plan; nothing is written before "Rebuild now". The files come from the closest place: what the old tape can still read, then the NAS, then another tape. If that one is away, the new tape can be written without its files and get them later, or the job waits for it.
 - **What a damaged tape still has comes from its last check**, so nobody has to insert it again only to find out. The plan says when the check was. A file counts as readable only if the check has read it and it had its sha256; in a pack, the files before and after a bad place can. Each other file has one of these sources, in this order: the NAS, another tape that counts, or none. If it has none, it is "gone" if the check could not read it, and "not read yet" if the check has not come to it, because it was cancelled, for example.
 - A check says nothing about what happens later. So the plan forgets it when a tape is marked as damaged whose last check was fine, when a lost tape turns up damaged, and when a job has trouble writing to the tape. Then it calls unknown what the tape still has, and offers a check. The job that rebuilds the volume does not need one, because it asks for the old tape and tries what it can read.
@@ -733,7 +733,7 @@ With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks every five seconds which tap
 
 - The kernel says in `/sys` which device is a tape drive, of which generation and with which serial number. tapeshelf never opens another device, such as a disk or the robot of a tape library, and no drive that it cannot use; see "Generations". The first command to a drive is INQUIRY, which changes nothing.
 - A drive is its serial number. It keeps its role and its history when it gets another device name, also when two drives swap their names. While a job uses a drive, it keeps the device that it began with; if the drive is gone, the job notices that itself.
-- The first drive of an instance gets all jobs. One that appears later is new and gets none until somebody accepts it. Accepting it, the roles of drives and the migration come after version 1. Until then Settings › Drives shows a second drive with its numbers and says that it gets no jobs.
+- One drive gets all jobs, and another one only takes its place after a click; see "Another drive takes over". Two drives that work at the same time, the roles of drives and the migration come after version 1.
 - A drive without a serial number is not used. Of two with the same number, only one is: the one that is known already, or else the first.
 - A drive that nobody uses is asked every 10 seconds whether a tape is in it. Every 5 minutes, and after each job, each new tape and each cleaning, tapeshelf also reads the power-on hours, the number of loads and the TapeAlert flags. Nothing is asked while a job uses the drive.
 - **What the drive does not say is unknown**, on the pages and in the API, never 0 and never "healthy". Some drives have no counters, and some do not say whether they raise a TapeAlert.
@@ -754,6 +754,41 @@ Docker gives the container access to new drives without a restart through the vo
 - With one line such as `/dev/sg1:/dev/sg1` under `devices:`, the container has this one device. A drive that gets another name is lost until the container starts again, and Docker does not start it while the device is missing.
 - The host needs the kernel module `sg` (`modprobe sg`) before the container starts. Docker can leave out the rule for a kind of device that the kernel does not know yet, and then the drive stays closed until the container starts again. The container sees `/sys` of the host without a setting.
 - If the host itself does not notice a drive that was switched on later, let it look: `echo "- - -" > /sys/class/scsi_host/host0/scan`, with the number of the controller.
+
+### Another drive takes over
+
+Exactly one drive gets jobs. Settings › Drives and the page Drive of the setup offer "Use this drive instead" for every other one that is connected. Settings › Drives says before the click which tapes the new drive can write, which it can only read, which it cannot read, and which are closed. During the setup there are no tapes yet.
+
+- **A click is always needed.** tapeshelf cannot know whether a drive that is gone is broken, switched off or on its way to another port. A drive that somebody has borrowed or tries out must not begin to format tapes, and closing a tape cannot be undone. Nothing is lost while the jobs wait for the click. The only exception is a new instance: if the first drive that it ever sees is the only one, it gets the jobs. If there are two from the start, none gets any until somebody chooses.
+- The drive that was replaced stays in the list with its history and gets no jobs, also when it comes back, until it is chosen again. That is the same click in the other direction. A drive that is not connected, or that tapeshelf cannot use, cannot be chosen.
+- The serial number decides. The same drive at another port or with another device name is no other drive, and goes on by itself.
+- Everything happens at once or not at all, and the same click again changes nothing.
+
+What happens to a job, by its state at the click:
+
+| Job | With the new drive |
+| --- | --- |
+| In the queue, or planned for later | Runs there when it is its turn. |
+| At work on the old drive | The click is refused, and the page names the job: pause or cancel it first. If the old drive is gone, the job notices that within some minutes and waits for the drive. |
+| Waits for a tape, a blank tape or the drive | Moves over and looks anew at what it needs. It can ask for another tape than before. |
+| Was in the middle of writing | As after a power cut: what was read back counts. The job asks for its tape and goes on behind that, or takes another tape if the new drive cannot write this one. |
+| Waits with a question about the tape in the old drive, or about cleaning | The question is withdrawn. If the same tape goes into the new drive, the job asks again. |
+| Has stopped, because the old drive was gone again and again | Goes on by itself. |
+| Has stopped for another reason, such as a power cut, a full tape or a failed write | The question stays. The answer is carried out with the new drive. |
+| Paused | Stays paused, and goes on with the new drive. |
+| Waits for files on the NAS | Goes on waiting and is tried again as before. |
+| Tests or cleans the old drive | Is cancelled. |
+
+**A tape that does not come out of the old drive.** Mark it as damaged or lost on its page. The job that waits for it goes on with another tape by itself, and writes there what is not on any other tape that counts. A restore reads the files from another copy, or says that there is none. If the tape comes out later, "lost" can be undone, and "damaged" by a check.
+
+**Another generation.** What a drive can do with which tape is in "Generations".
+
+- Open tapes that the new drive can only read are closed for good, because no drive adds to them any more. Files there that were not read back never counted, so they wait and go on a new tape.
+- Open tapes that it cannot even read stay as they are. The page says that only another drive can read them. If the old drive is chosen again, it adds to them as before.
+- New tapes are of the generation of the new drive, and plans use its capacity. Jobs in the queue get new plans at once.
+- The number of blank tapes is forgotten if the new drive cannot write the generation of the old one, because those tapes are of no use any more. Somebody counts the new ones; until then the pages say that nobody has.
+- A check of a tape that only the old drive can read is refused and says why, and the check stays due. A restore takes the files from another tape, or says which tape it would need.
+- A copy that nobody has finished is not closed, because it must not look like a whole one.
 
 ## Demo mode
 
@@ -936,7 +971,7 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 
 ## Drive changes and migration
 
-- A new drive is detected automatically. The user chooses "keep both drives" (old one finishes its volumes and makes copies) or "the new drive replaces it".
+- A new drive is detected automatically. The user chooses "keep both drives" (old one finishes its volumes and makes copies) or "the new drive replaces it". Only the second one works in version 1, without a plan: see "Another drive takes over".
 - Per collection the plan says what changes (e.g. open LTO-5 volume finishes on LTO-5, next volume on LTO-7; snapshot chains start fresh on the new generation).
 - Optional migration copies whole collections onto new-generation tapes, verifies every file against the catalog, then replaces the old tapes in the library. Old tapes get "replaced" in the cartridge chip, a `REPLACED.txt`, and a sticker; they can become copy 2 or be retired.
 - The plan can be looked at for every generation that is newer than the oldest tape, also without such a drive. The suggestion is the generation of a connected newer drive, or else the newest that still reads the old tapes. The choices are in the address of the page. Without such a drive, nothing can be applied or started.

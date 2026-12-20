@@ -351,15 +351,6 @@ func TestLaterDriveIsNew(t *testing.T) {
 	})
 }
 
-func TestTwoDrivesOfAFreshInstallAreBothAccepted(t *testing.T) {
-	bubble(t, func(t *testing.T, r *room) {
-		r.connect(r.addDrive("HU1"), r.addDrive("HU2"))
-		r.run()
-		r.wantState("HU1", StateIdle)
-		r.wantState("HU2", StateIdle)
-	})
-}
-
 // A catalog from development must not bring a simulated drive into production.
 func TestSimulatedDriveExistsOnlyWhileItIsSimulated(t *testing.T) {
 	bubble(t, func(t *testing.T, r *room) {

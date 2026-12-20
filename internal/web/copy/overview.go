@@ -251,6 +251,7 @@ const (
 	OverviewManageDrives = "Manage"
 	OverviewOpenJobs     = "Open Jobs"
 	OverviewNotSetUp     = "not set up yet"
+	OverviewReplaced     = "gets no jobs"
 )
 
 // OverviewDriveJob is the job of a drive: "job #57".

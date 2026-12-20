@@ -137,8 +137,8 @@ func (a *App) Problems(ctx context.Context) (Problems, error) {
 		if err != nil {
 			return p, err
 		}
-		// Nobody has to look after a drive that is switched off.
-		if shown.Kind != ProblemDriveDirty || shown.Dirty != nil && shown.Dirty.State != drives.StateGone {
+		// Nobody has to look after a drive that is switched off or gets no jobs.
+		if shown.Kind != ProblemDriveDirty || shown.Dirty != nil && shown.Dirty.State != drives.StateGone && shown.Dirty.Chosen() {
 			p.All = append(p.All, shown)
 		}
 	}

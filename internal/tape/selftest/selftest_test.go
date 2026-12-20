@@ -842,7 +842,7 @@ func TestAJobThatIsNotPossible(t *testing.T) {
 		}
 	})
 	for role, want := range map[drives.Role]string{
-		"":                    "The drive HU1 is new. Accept it first, then test it.",
+		"":                    "The drive HU1 gets no jobs. Choose it first, then test it.",
 		drives.RoleReadOnly:   "The drive HU1 is only for reading, and the test writes to a tape. Change its role first.",
 		drives.RoleNewVolumes: "",
 	} {

@@ -12,6 +12,9 @@ UPDATE drives SET vendor = ?, model = ?, firmware = ?, device = ?, generation = 
     power_on_hours = ?, loads = ?, tape_alerts = ?, cleaned_at = ?
 WHERE serial = ?;
 
+-- name: SetDriveRole :exec
+UPDATE drives SET role = ?, version = version + 1 WHERE serial = ?;
+
 -- name: AddDriveReads :exec
 INSERT INTO drive_reads (drive, job, at, corrected, failed) VALUES (?, ?, ?, ?, ?);
 

@@ -185,6 +185,20 @@ func (q *Queries) ListDrives(ctx context.Context) ([]Drive, error) {
 	return items, nil
 }
 
+const setDriveRole = `-- name: SetDriveRole :exec
+UPDATE drives SET role = ?, version = version + 1 WHERE serial = ?
+`
+
+type SetDriveRoleParams struct {
+	Role   *string
+	Serial string
+}
+
+func (q *Queries) SetDriveRole(ctx context.Context, arg SetDriveRoleParams) error {
+	_, err := q.db.ExecContext(ctx, setDriveRole, arg.Role, arg.Serial)
+	return err
+}
+
 const updateDriveFacts = `-- name: UpdateDriveFacts :exec
 UPDATE drives SET vendor = ?, model = ?, firmware = ?, device = ?, generation = ?,
     power_on_hours = ?, loads = ?, tape_alerts = ?, cleaned_at = ?

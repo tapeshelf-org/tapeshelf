@@ -330,8 +330,8 @@ func SetCopyPlaces(ctx context.Context, q *gen.Queries, collection int64, places
 // facts are what only trips and the exposure need to know. prepare loads them.
 type facts struct {
 	loaded     bool
-	unverified map[int64]bool   // the tapes with something that was not read back
-	inUse      map[string]int64 // the unfinished job that needs a tape, by its number
+	unverified map[int64]bool     // the tapes with something that was not read back
+	inUse      map[string]job.Use // the unfinished job that needs a tape, by its number
 }
 
 func (t *Tx) prepare() error {
@@ -392,7 +392,7 @@ func (t *Tx) belongs(row *gen.Tape, day time.Time) (string, Reason) {
 		return "", ""
 	}
 	// A damaged tape too, if a job still wants to read it.
-	if t.facts.inUse[number(row)] != 0 {
+	if t.facts.inUse[number(row)].Job != 0 {
 		return t.home(), ForJob
 	}
 	if row.VolumeUuid == nil || Condition(row.Condition) != OK {
@@ -446,8 +446,8 @@ func (t *Tx) mayLeave(row *gen.Tape, from string) error {
 		return nil // whatever it needs, it gets it where the drive is
 	case t.inDrive(row):
 		return refuse("is in the drive. Eject it first.")
-	case t.facts.inUse[number(row)] != 0:
-		return refuse("is needed by job #%d.", t.facts.inUse[number(row)])
+	case t.facts.inUse[number(row)].Job != 0:
+		return refuse("is needed by job #%d.", t.facts.inUse[number(row)].Job)
 	case Condition(row.Condition) == OK && !t.complete(row):
 		return refuse("is not complete: something on it is missing or was not read back. It has to stay with the drive.")
 	}

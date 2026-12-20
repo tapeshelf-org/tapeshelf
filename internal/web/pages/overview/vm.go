@@ -654,6 +654,9 @@ func newDrives(list []drives.Drive, under []job.Job, now time.Time) DrivesVM {
 		one := DriveVM{DriveVM: d}
 		if list[i].State == drives.StateNew {
 			one.Tape, one.Code, one.Job = "", "", copy.OverviewNotSetUp
+			if list[i].Replaced() {
+				one.Job = copy.OverviewReplaced
+			}
 		}
 		if at := slices.IndexFunc(under, func(j job.Job) bool { return j.Drive == list[i].Serial && (j.HoldsDrive || j.ID == list[i].Job) }); at >= 0 {
 			state, tone, percent := doing(under[at])

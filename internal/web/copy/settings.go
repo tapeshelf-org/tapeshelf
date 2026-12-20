@@ -43,6 +43,8 @@ const (
 	SettingsDrivesHow     = "Connect a drive, or switch it on. It appears here within a few seconds. If it does not, tapeshelf may not see the tape devices: the box below has what compose.yml needs, and the log says what is in the way."
 	SettingsDrivesNotSet  = "TAPESHELF_DRIVE_DEVICE is not set, so tapeshelf does not look for a drive. The box below has the lines that compose.yml needs. Then start the container again."
 	SettingsDrivesOneUsed = "tapeshelf works with one of them so far"
+	SettingsDrivesChoose  = "none of them gets jobs until you choose one"
+	SettingsDrivesUnused  = "it gets no jobs until you choose it"
 	SettingsDrivesStaging = "copies of tapes go through the staging folder"
 	SettingsDrivesDirect  = "tape copies go straight from one to the other, no staging folder needed"
 	SettingsDrivesNewOne  = "a new drive waits for your decision"
@@ -80,15 +82,19 @@ const (
 	SettingsDriveCleanAfter = "; tapeshelf notes the date."
 	SettingsDriveExpired    = "The cleaning cartridge is used up. Clean the drive with another one."
 
-	SettingsDriveGone = "This drive is not connected, so the numbers are the last known ones. Check its power and its cable. It goes on by itself when it is back."
+	SettingsDriveGone    = "This drive is not connected, so the numbers are the last known ones. Check its power and its cable. It goes on by itself when it is back. If it is broken, connect another one and choose it here."
+	SettingsDriveGoneOld = "This drive is not connected, so the numbers are the last known ones. Nothing waits for it: it gets no jobs any more."
 
 	SettingsDriveIsNew   = "This drive is new. It gets no jobs until you decide what it is for."
 	SettingsDriveChanges = "See what changes"
 	SettingsDriveUse     = "Use this drive"
 	SettingsDriveKeep    = "Keep both drives"
 	SettingsDriveReplace = "It replaces the old drive"
-	// SettingsDriveSecond is for as long as only one drive can work.
-	SettingsDriveSecond = "tapeshelf works with one drive so far, and that is the one that was here first. This one gets no jobs, also not in place of a broken one."
+
+	// For as long as only one drive can work.
+	SettingsDriveInstead   = "Use this drive instead"
+	SettingsDriveNoneYet   = "No drive gets jobs yet. tapeshelf works with one at a time, and you choose which one."
+	SettingsDriveCountsNew = "It cannot write the blank tapes that you have counted for the old drive, so count the ones for this drive again."
 
 	SettingsDriveTapeUnread = "This drive cannot read the tape that is in it. tapeshelf changes nothing on such a tape."
 
@@ -97,6 +103,34 @@ const (
 	SettingsDriveCheckOnce = "Each tape is checked once, so a drive with slightly different heads is caught now, not on the day you restore."
 	SettingsDriveCheckDone = "This drive can read all of them."
 )
+
+// SettingsDriveSecond is about a drive that gets no jobs, and names the one that gets them.
+func SettingsDriveSecond(other string) string {
+	return "This drive gets no jobs. tapeshelf works with one drive at a time, and that is the " + other + "."
+}
+
+// SettingsDriveMoves says what becomes of the other one.
+func SettingsDriveMoves(other string) string {
+	return "If you choose this one, it gets all jobs, also those that have begun or wait for the " + other + ". That one gets none any more, also if it comes back, until you choose it again."
+}
+
+// These have the numbers of tapes, such as "T001 and T002", or "12 tapes".
+func SettingsDriveWritesAll(n string) string  { return "It can read and write all your " + n + "." }
+func SettingsDriveWrites(tapes string) string { return "It can read and write " + tapes + "." }
+func SettingsDriveOnlyReads(tapes string) string {
+	return "It can read " + tapes + ", but not write there."
+}
+func SettingsDriveCloses(tapes, generation string) string {
+	return "No more files go on " + tapes + ", which will be closed for good. What waits goes on new " + generation + " tapes."
+}
+func SettingsDriveCannotRead(tapes string) string {
+	return "It cannot read " + tapes + ". Nothing changes there, but only another drive can read the files."
+}
+
+// SettingsDriveBusy is about a job on the other drive.
+func SettingsDriveBusy(job string) string {
+	return "Job #" + job + " is working on the other drive. Pause or cancel it first. If the drive is gone, tapeshelf notices it within some minutes."
+}
 
 func SettingsDriveUsed(hours string) string    { return hours + " (used)" }
 func SettingsDriveOf(wrote, all string) string { return wrote + " of " + all }

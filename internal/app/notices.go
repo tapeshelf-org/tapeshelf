@@ -120,7 +120,7 @@ func (a *App) tapeNotices(ctx context.Context, _ notices.Moment) (all []notices.
 			}
 		}
 		text = append(text, copy.NoticeWaits(number(j), j.Title))
-		if all := a.drives.List(); len(all) > 1 {
+		if all := drives.Around(a.drives.List()); len(all) > 1 {
 			if i := slices.IndexFunc(all, func(d drives.Drive) bool { return d.Serial == j.Drive }); i >= 0 {
 				text = append(text, copy.NoticeInto(strings.TrimSpace(all[i].Vendor+" "+all[i].Model), j.Drive))
 			}

@@ -1,0 +1,49 @@
+<section id="setup-drive-checks" class="setup-checks" aria-label="What tapeshelf has found">
+  <div id="setup-drive-checks-HU1" class="box setup-check">
+    <span class="setup-mark setup-mark--warn" aria-hidden="true">!</span>
+    <div>
+      <h2>HP Ultrium 3000 HU1 · LTO-5</h2>
+      <p class="small">tapeshelf works with one drive at a time, and that is another one. This one gets no jobs.&#32;</p>
+      <button type="button" id="setup-drive-checks:post:/drives/HU1/adopt:replace" class="btn btn--primary" hx-action="/drives/HU1/adopt" hx-method="post" hx-target="#setup-drive-checks" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;replace&#34;}" aria-label="Use this drive instead, HP Ultrium 3000 HU1">Use this drive instead</button>
+    </div>
+  </div>
+  <div id="setup-drive-checks-HU2" class="box setup-check">
+    <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>
+    <div>
+      <h2>HP Ultrium 3000 HU2 · LTO-5</h2>
+      <p class="small">
+        On&#32;
+        <code>/dev/nst0</code>
+        &#32;· serial number HU2 · firmware Z51U&#32;
+      </p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-ltfs" class="box setup-check">
+    <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>
+    <div>
+      <h2>LTFS is installed</h2>
+      <p class="small">ltfs 2.4.9.0. Tapes are formatted so any computer with LTFS and a drive that takes them can open them like a USB disk, without tapeshelf.&#32;</p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-HU1-health" class="box setup-check">
+    <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>
+    <div>
+      <h2>HP Ultrium 3000 HU1: Drive looks healthy</h2>
+      <p class="small">Switched on for 1,284 hours in its life. Used drives often have many more. The drive itself reports no problem.&#32;</p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-HU2-health" class="box setup-check">
+    <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>
+    <div>
+      <h2>HP Ultrium 3000 HU2: Drive looks healthy</h2>
+      <p class="small">Switched on for 1,284 hours in its life. Used drives often have many more. The drive itself reports no problem.&#32;</p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-cleaning" class="box setup-check">
+    <span class="setup-mark setup-mark--info" aria-hidden="true">i</span>
+    <div>
+      <h2>Keep a cleaning tape nearby</h2>
+      <p class="small">The drive tells you when it needs cleaning. Don&#39;t clean it more often than that: it wears the head.&#32;</p>
+    </div>
+  </div>
+</section>

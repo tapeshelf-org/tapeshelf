@@ -139,9 +139,23 @@ func TestWhereToLookForADrive(t *testing.T) {
 	}
 	tested := []app.TestedDrive{{Drive: drive(nil)}, {Drive: drive(func(d *drives.Drive) { d.Serial, d.Role, d.State = "HU2", "", drives.StateNew })}}
 	second := newDriveChecks(tested, nil, "2.4", config.AnyDrive, false).Checks[1]
-	if tests := newDriveTests(tested, now, false).Tests; second.Text != copy.SetupDriveSecond || second.Link.Href != "" || len(tests) != 1 {
+	if tests := newDriveTests(tested, now, false).Tests; second.Text != copy.SetupDriveSecond || second.Link.Href != "" || len(tests) != 1 ||
+		len(second.Do) != 1 || second.Do[0].Label != copy.SettingsDriveInstead || second.Do[0].Target != "#"+driveChecksID || !strings.HasSuffix(second.Do[0].URL, "/adopt") {
 		t.Errorf("the second drive: %+v, and there are %d tests", second, len(tests))
 	}
+
+	// A broken drive that another one has replaced is of no interest here.
+	for i := range tested {
+		tested[i].Role, tested[i].State = "", drives.StateNew
+	}
+	tested[0].State = drives.StateGone
+	checks := newDriveChecks(tested, nil, "2.4", config.AnyDrive, false).Checks
+	if strings.HasSuffix(checks[0].ID, tested[0].Serial) || checks[0].Text != copy.SetupDriveChoose || checks[0].Do[0].Label != copy.SettingsDriveUse {
+		t.Errorf("without a drive that gets jobs: %+v", checks[0])
+	}
+	tested[1].Role, tested[1].State = drives.RoleAll, drives.StateIdle
+	tested[0].State = drives.StateNew
+	check(t, "drive-checks-instead", DriveChecks(newDriveChecks(tested, nil, "2.4.9.0", config.AnyDrive, false)))
 }
 
 func TestDriveTests(t *testing.T) {

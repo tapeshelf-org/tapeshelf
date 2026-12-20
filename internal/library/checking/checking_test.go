@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
@@ -540,5 +541,43 @@ func TestPlaces(t *testing.T) {
 	}
 	if n, names := p.rest(); n != 3 || names[0] != "x" {
 		t.Errorf("after a pause, %d files are left: %q", n, names)
+	}
+}
+
+// Nobody has to bring a tape that was lost meanwhile, or that another drive cannot read.
+func TestTheTapeIsNotNeededAnyMore(t *testing.T) {
+	for name, tt := range map[string]struct {
+		do   func(r *rig, number string)
+		says string
+	}{
+		"lost": {func(r *rig, number string) {
+			_, err := r.library.Mark(r.t.Context(), number, library.Lost)
+			r.must(err)
+		}, "is lost"},
+		"another drive": {func(r *rig, _ string) {
+			newer, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1-NEWER", Generation: 8})
+			r.must(err)
+			r.drive = &guard{Drive: newer, t: r.t}
+			r.stop()
+			r.start(r.store)
+			page, err := r.engine.List(r.t.Context(), []job.State{job.Waiting}, paging.Request{Limit: 1})
+			r.must(err)
+			_, err = r.engine.Skip(r.t.Context(), page.Items[0].ID) // so that any drive can have it
+			r.must(err)
+		}, "T001 is an LTO-5 tape, which this drive cannot read."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			with(t, func(t *testing.T, r *rig) {
+				_, number := r.tape(1, all)
+				id := r.queue(number)
+				r.until(id, job.Waiting)
+				tt.do(r, number)
+				r.wait(time.Minute)
+				if j := r.get(id); j.State != job.Failed && j.State != job.Stopped {
+					t.Errorf("the job is %s", r.summary(id))
+				}
+				r.says(id, tt.says)
+			})
+		})
 	}
 }

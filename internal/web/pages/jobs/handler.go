@@ -8,6 +8,7 @@ package jobs
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -167,7 +168,7 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Drives(NewDrives(h.app.Drives(), page.Items, h.now())), nil
+	return Drives(NewDrives(slices.DeleteFunc(h.app.Drives(), drives.Drive.Forgotten), page.Items, h.now())), nil
 }
 
 // The actions. Each has a twin in the API that calls the same method of app.

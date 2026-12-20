@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -40,6 +41,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 )
 
@@ -51,6 +53,7 @@ type workshop struct {
 	bus      *events.Bus
 	store    *store.Store
 	sim      *simulator.Simulator
+	plugged  atomic.Pointer[fake.Drive] // one more drive, besides that of sim
 	registry *drives.Registry
 	library  *library.Library
 	setup    *setup.Setup
@@ -106,7 +109,13 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	var err error
 	w.sim, err = simulator.OpenWith(t.TempDir(), append(drive, 5)[0])
 	w.must(err)
-	w.registry, err = drives.Open(t.Context(), log, w.store, w.bus, w.sim.Find)
+	w.registry, err = drives.Open(t.Context(), log, w.store, w.bus, func(ctx context.Context) ([]tape.Drive, error) {
+		found, err := w.sim.Find(ctx)
+		if d := w.plugged.Load(); d != nil {
+			found = append(found, d)
+		}
+		return found, err
+	})
 	w.must(err)
 	current := openSettings(t, w.store)
 	w.library = library.New(w.store, w.bus, current)

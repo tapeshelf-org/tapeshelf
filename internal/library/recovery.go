@@ -15,6 +15,9 @@ type Recovery struct {
 	Tape    Tape
 	InDrive bool  // as far as anybody knows
 	Job     int64 // the unfinished job that needs the tape, or 0
+	// JobRests means that the job only waits for somebody, so the tape can be marked all the
+	// same; see job.Use.
+	JobRests bool
 	// Can are the conditions that somebody can give the tape with Mark.
 	Can []Condition
 	// Successor is the tape that has taken its place, or is being made for it, or "".
@@ -66,9 +69,9 @@ func CanMark(is Condition) (can []Condition) {
 }
 
 // Mark records what somebody says about a tape: that it is lost, damaged or destroyed,
-// or with OK that a lost one was found. It is refused while a job needs the tape, and a
-// tape in the drive is neither lost nor destroyed. Jobs use Damage and the like, which
-// do not look at that.
+// or with OK that a lost one was found. It is refused while a job works with the tape or is
+// about to; one that only waits goes on without it, see job.Use. A tape in the drive
+// is neither lost nor destroyed. Jobs use Damage and the like, which do not look at that.
 func (t *Tx) Mark(id string, is Condition) (Tape, error) {
 	i := slices.IndexFunc(marks, func(a action) bool { return a.to == is })
 	if i < 0 {
@@ -84,8 +87,8 @@ func (t *Tx) Mark(id string, is Condition) (Tape, error) {
 	if err := t.prepare(); err != nil {
 		return Tape{}, err
 	}
-	if job := t.facts.inUse[id]; job != 0 && is != OK {
-		return Tape{}, fault.New(fault.Conflict, "%s is needed by job #%d. Cancel the job first.", id, job)
+	if use := t.facts.inUse[id]; use.Job != 0 && !use.Rests && is != OK {
+		return Tape{}, fault.New(fault.Conflict, "%s is needed by job #%d. Cancel or pause the job first.", id, use.Job)
 	}
 	if t.inDrive(row) && (is == Lost || is == Destroyed) {
 		return Tape{}, fault.New(fault.Conflict, "%s is in the drive, so it is not %s.", id, is)
@@ -109,7 +112,8 @@ func (t *Tx) Recovery(id string) (r Recovery, err error) {
 	if err := t.prepare(); err != nil {
 		return r, err
 	}
-	r = Recovery{Tape: t.view(row), InDrive: t.inDrive(row), Job: t.facts.inUse[id], Can: CanMark(Condition(row.Condition))}
+	use := t.facts.inUse[id]
+	r = Recovery{Tape: t.view(row), InDrive: t.inDrive(row), Job: use.Job, JobRests: use.Rests, Can: CanMark(Condition(row.Condition))}
 	if other := t.successor(row); other != nil {
 		r.Successor = number(other)
 	}

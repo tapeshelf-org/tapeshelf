@@ -125,7 +125,7 @@ func (k *Kind) Describe(_ context.Context, raw json.RawMessage) (job.Description
 	case d.State == drives.StateGone:
 		return job.Description{}, tape.ErrDriveGone
 	case d.Role == "":
-		return job.Description{}, fault.New(fault.Conflict, "The drive %s is new. Accept it first, then test it.", d.Serial)
+		return job.Description{}, fault.New(fault.Conflict, "The drive %s gets no jobs. Choose it first, then test it.", d.Serial)
 	case d.Role == drives.RoleReadOnly:
 		return job.Description{}, fault.New(fault.Conflict, "The drive %s is only for reading, and the test writes to a tape. Change its role first.", d.Serial)
 	}

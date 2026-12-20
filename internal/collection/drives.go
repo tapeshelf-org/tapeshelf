@@ -7,10 +7,13 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
-// TapesFor says what the drives can write. For an open volume, one that is switched off
-// counts too, because a plan says what will happen, and jobs wait for their drives. One that
-// is new and has no role yet counts as in writesTo.
+// TapesFor says what the drives can write that get the jobs. One that is switched off counts
+// too, because a plan says what will happen, and jobs wait for their drives. As long as nobody
+// has chosen a drive, all of them count, so that the setup has a plan already.
 func TapesFor(all []drives.Drive) Tapes {
+	if chosen := drives.ChosenOf(all); len(chosen) > 0 {
+		all = chosen
+	}
 	blank := 0
 	for _, d := range all {
 		if d.Loaded != nil && d.Loaded.Blank && d.Refusal() == "" {

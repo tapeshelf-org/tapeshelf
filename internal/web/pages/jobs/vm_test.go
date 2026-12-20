@@ -334,6 +334,8 @@ func TestDrives(t *testing.T) {
 	drive := func(state drives.State, loaded *drives.Loaded) drives.Drive {
 		return drives.Drive{DriveInfo: tape.DriveInfo{Model: "Ultrium 3000", Generation: 5}, State: state, Loaded: loaded}
 	}
+	replaced, broken := drive(drives.StateNew, nil), drive(drives.StateGone, nil)
+	replaced.Version, broken.Role = 2, drives.RoleAll
 	for _, tt := range []struct {
 		drive drives.Drive
 		want  DriveVM
@@ -342,7 +344,9 @@ func TestDrives(t *testing.T) {
 		{drive(drives.StateIdle, nil), DriveVM{State: "Idle", Tone: ui.Ok, Tape: "No tape is in the drive"}},
 		{drive(drives.StateNeedsCleaning, &drives.Loaded{Blank: true}), DriveVM{State: "Needs cleaning", Tone: ui.Warn, Tape: "Blank tape"}},
 		{drive(drives.StateNew, &drives.Loaded{Foreign: true}), DriveVM{State: "New", Tone: ui.Violet, Tape: "A tape that is not in the catalog"}},
-		{drive(drives.StateGone, nil), DriveVM{State: "Not connected", Tone: ui.Bad}},
+		{replaced, DriveVM{State: "Not in use", Tone: ui.Muted, Tape: "No tape is in the drive"}},
+		{drive(drives.StateGone, nil), DriveVM{State: "Not connected", Tone: ui.Muted}},
+		{broken, DriveVM{State: "Not connected", Tone: ui.Bad}},
 	} {
 		tt.want.Model = "LTO-5 · Ultrium 3000"
 		if got := newDrive(tt.drive, 0, golden.Now); got != tt.want {

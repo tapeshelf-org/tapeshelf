@@ -540,8 +540,14 @@ func newDrive(d drives.Drive, holder int64, now time.Time) DriveVM {
 		vm.State, vm.Tone = copy.JobDriveCleaning, ui.Warn
 	case drives.StateNew:
 		vm.State, vm.Tone = copy.JobDriveNew, ui.Violet
+		if d.Replaced() {
+			vm.State, vm.Tone = copy.JobDriveReplaced, ui.Muted
+		}
 	case drives.StateGone:
 		vm.State, vm.Tone, vm.Tape = copy.JobDriveGone, ui.Bad, ""
+		if !d.Chosen() {
+			vm.Tone = ui.Muted // no job waits for it
+		}
 	default: // drives.StateBusy
 		vm.State, vm.Tone = copy.JobDriveBusy, ui.Info
 		if d.Cleaning {

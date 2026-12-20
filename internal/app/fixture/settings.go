@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
@@ -59,6 +61,40 @@ func (*App) DriveDevice() string { return config.AnyDrive }
 
 // ManyDrives is true, because the sample data shows what is planned.
 func (*App) ManyDrives() bool { return true }
+
+// TryAdoptDrive compares the drive with the tapes of the household. No job is in the way.
+func (a *App) TryAdoptDrive(_ context.Context, serial string, _ app.AdoptMode) (app.DriveChange, error) {
+	i := slices.IndexFunc(a.home.drives, func(d drives.Drive) bool { return d.Serial == serial })
+	if i < 0 {
+		return app.DriveChange{}, fault.New(fault.NotFound, "There is no drive %s.", serial)
+	}
+	c := app.DriveChange{Change: drives.Change{To: a.home.drives[i]}}
+	for _, d := range drives.ChosenOf(a.home.drives) {
+		if d.Serial != serial {
+			c.From = append(c.From, d)
+			c.CountBlank = !c.To.Generation.Writes(d.Generation)
+		}
+	}
+	for _, t := range a.home.tapes {
+		switch g := c.To.Generation; {
+		case g.Writes(t.Generation):
+			c.Tapes.Writes = append(c.Tapes.Writes, t.ID)
+		case g.Reads(t.Generation):
+			c.Tapes.ReadsOnly = append(c.Tapes.ReadsOnly, t.ID)
+			if !t.Full && t.Copy == 1 {
+				c.Tapes.Closes = append(c.Tapes.Closes, t.ID)
+			}
+		default:
+			c.Tapes.Unreadable = append(c.Tapes.Unreadable, t.ID)
+		}
+	}
+	return c, nil
+}
+
+// AdoptDrive is refused.
+func (a *App) AdoptDrive(context.Context, string, app.AdoptMode) (drives.Drive, error) {
+	return drives.Drive{}, Refused()
+}
 
 // DriveHistories has an entry for every drive. The drive that was there from the start
 // has written all tapes. One that nobody has accepted yet has done nothing.

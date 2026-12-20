@@ -67,6 +67,7 @@ func whenTold(t *testing.T, at schedule.Daily, f func(r *told)) {
 			must(err)
 			both = append(both, d)
 		}
+		chooseAll(t, st, both)
 		registry, err := drives.Open(r.ctx, log, st, bus, func(context.Context) ([]tape.Drive, error) { return both, nil })
 		must(err)
 		ctx, stop := context.WithCancel(t.Context())

@@ -30,7 +30,15 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 		}
 	}
 	if w.c.End != damaged && !w.c.Undescribed {
-		if out, done, err := w.checkDescription(ctx); !done || err != nil {
+		why, err := w.unusable(ctx, &w.c, w.drive.Info())
+		if err != nil {
+			return job.Outcome{}, storeError{err}
+		}
+		if why != "" {
+			if err := w.log("%s, so its description was not read back.", why); err != nil {
+				return job.Outcome{}, err
+			}
+		} else if out, done, err := w.checkDescription(ctx); !done || err != nil {
 			return out, err
 		}
 	}

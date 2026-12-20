@@ -97,11 +97,9 @@ templ driveCard(c DriveCardVM) {
 					</div>
 				}
 			</dl>
-			if c.New && len(c.Decide) == 0 {
-				@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
-					<p class="small">{ copy.SettingsDriveSecond }</p>
-				}
-			} else if c.New {
+			if c.Switch != nil {
+				@driveSwitch(*c.Switch)
+			} else if c.New && len(c.Decide) > 0 {
 				@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
 					<p>{ copy.SettingsDriveIsNew } <a href={ c.ChangesURL }>{ copy.SettingsDriveChanges }</a></p>
 					<div class="row">
@@ -119,7 +117,11 @@ templ driveCard(c DriveCardVM) {
 			}
 			if c.Gone {
 				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
-					<p class="small">{ copy.SettingsDriveGone }</p>
+					if c.Chosen {
+						<p class="small">{ copy.SettingsDriveGone }</p>
+					} else {
+						<p class="small">{ copy.SettingsDriveGoneOld }</p>
+					}
 				}
 			}
 			for _, text := range c.Limits {
@@ -142,6 +144,22 @@ templ driveCard(c DriveCardVM) {
 			}
 		}
 	</article>
+}
+
+// driveSwitch says what the button changes, because there is no question after it.
+templ driveSwitch(s SwitchVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+		for _, text := range s.Text {
+			<p class="small">{ text }</p>
+		}
+		if s.Blocked != "" {
+			<p>{ s.Blocked }</p>
+		} else {
+			<div class="row">
+				@ui.ActionBtn(s.Use)
+			</div>
+		}
+	}
 }
 
 templ roleForm(r RoleVM) {

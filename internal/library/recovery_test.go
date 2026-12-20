@@ -99,9 +99,24 @@ func TestMarkWhileAJobNeedsTheTape(t *testing.T) {
 	for _, is := range []library.Condition{library.Lost, library.Damaged, library.Destroyed} {
 		s.refusesMark("T002", is, fault.Conflict, "T002 is needed by job #1")
 	}
-	if r, err := s.Recovery(t.Context(), "T002"); err != nil || r.Job != 1 {
+	if r, err := s.Recovery(t.Context(), "T002"); err != nil || r.Job != 1 || r.JobRests {
 		t.Errorf("job %d needs T002, %v, want 1", r.Job, err)
 	}
+
+	// One that waits for somebody goes on without it. The tape can be stuck in a drive.
+	for i, state := range []string{"waiting", "paused", "stopped"} {
+		id := s.write(ps5(0, 1))
+		s.job(state, id)
+		if r, err := s.Recovery(t.Context(), id); err != nil || r.Job == 0 || !r.JobRests {
+			t.Errorf("the job that is %s and needs %s: %+v, %v", state, id, r, err)
+		}
+		s.mark(id, []library.Condition{library.Lost, library.Damaged, library.Destroyed}[i])
+	}
+	// But not if another one is about to use it.
+	id := s.write(ps5(0, 1))
+	s.job("waiting", id)
+	s.job("pausing", id)
+	s.refusesMark(id, library.Damaged, fault.Conflict, id+" is needed by job #")
 }
 
 func TestRecovery(t *testing.T) {

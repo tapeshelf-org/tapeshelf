@@ -82,6 +82,9 @@ templ checkRow(c CheckVM) {
 					<a href={ c.Link.Href }>{ c.Link.Label }</a>
 				}
 			</p>
+			for _, a := range c.Do {
+				@ui.ActionBtn(a)
+			}
 		</div>
 	</div>
 }

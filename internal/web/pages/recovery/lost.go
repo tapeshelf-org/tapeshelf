@@ -159,7 +159,7 @@ func newAsk(d data) AskVM {
 	if t.Condition != library.OK {
 		ask.Title = copy.LostWhatElse(t.ID)
 	}
-	if p.Job != 0 {
+	if p.Job != 0 && !p.JobRests {
 		ask.Blocked, ask.Link = copy.LostInUse(t.ID, number(p.Job)), ui.Link{Label: copy.RecoverySeeJob, Href: routes.Jobs()}
 		return ask
 	}

@@ -130,6 +130,7 @@ func TestTapeRequest(t *testing.T) {
 			}
 			both = append(both, d)
 		}
+		chooseAll(t, st, both)
 		registry, err := drives.Open(ctx, log, st, bus, func(context.Context) ([]tape.Drive, error) { return both, nil })
 		if err != nil {
 			t.Fatal(err)

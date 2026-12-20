@@ -135,6 +135,7 @@ type CheckVM struct {
 	Code  string // a device, after Text
 	More  string // after Code
 	Link  ui.Link
+	Do    []ui.Action // one at most
 }
 
 // DriveCanVM has a part for each model.
@@ -215,7 +216,7 @@ func drivesOf(list []app.TestedDrive) []drives.Drive {
 }
 
 // newDriveChecks begins with the drives, and ends with what is only advice.
-// device is app.App.DriveDevice, and many is whether a second drive can get jobs.
+// device is app.App.DriveDevice, and many is whether two drives can get jobs at the same time.
 func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, device string, many bool) DriveChecksVM {
 	var vm DriveChecksVM
 	if len(connected(list))+len(refused) == 0 {
@@ -230,7 +231,22 @@ func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, devi
 	vm.Checks = newRefusedChecks(refused)
 	names := nameDrives(drivesOf(list))
 	for i, d := range list {
-		vm.Checks = append(vm.Checks, newDriveCheck(d.Drive, names[i], many))
+		if d.Forgotten() {
+			continue
+		}
+		c := newDriveCheck(d.Drive, names[i])
+		if d.State == drives.StateNew && !many {
+			use := ui.Action{
+				Label: copy.SettingsDriveInstead, Of: names[i], URL: routes.DriveAdopt(d.Serial), Name: "mode", Value: string(app.AdoptReplace),
+				Target: "#" + driveChecksID, Kind: ui.BtnPrimary,
+			}
+			c.Link, c.Text = ui.Link{}, copy.SetupDriveSecond
+			if !slices.ContainsFunc(drivesOf(list), drives.Drive.Chosen) {
+				c.Text, use.Label = copy.SetupDriveChoose, copy.SettingsDriveUse
+			}
+			c.Do = []ui.Action{use}
+		}
+		vm.Checks = append(vm.Checks, c)
 	}
 	program := CheckVM{ID: driveChecksID + "-ltfs", Tone: ui.Ok, Title: copy.SetupDriveLTFS, Text: copy.SetupDriveLTFSVersion(ltfs) + " " + copy.SetupDriveLTFSOpen}
 	if ltfs == "" {
@@ -264,15 +280,12 @@ func newRefusedChecks(list []drives.Refused) (checks []CheckVM) {
 }
 
 // newDriveCheck says whether the drive can be used for what comes next.
-func newDriveCheck(d drives.Drive, name string, many bool) CheckVM {
+func newDriveCheck(d drives.Drive, name string) CheckVM {
 	c := CheckVM{ID: driveChecksID + "-" + d.Serial, Tone: ui.Warn, Title: copy.SetupDriveName(name, format.Generation(d.Generation))}
 	settings := ui.Link{Label: copy.SetupDriveRoles, Href: routes.SettingsDrives()}
 	switch {
 	case d.State == drives.StateGone:
 		c.Tone, c.Text = ui.Bad, copy.SetupDriveGone
-		return c
-	case d.State == drives.StateNew && !many:
-		c.Text = copy.SetupDriveSecond
 		return c
 	case d.State == drives.StateNew:
 		c.Text, c.Link = copy.SetupDriveNew, settings

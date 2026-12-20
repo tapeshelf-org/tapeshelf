@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -15,8 +16,10 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
 func TestDrives(t *testing.T) {
@@ -241,5 +244,91 @@ func TestDriveTest(t *testing.T) {
 			t.Errorf("at the end, the job is %+v", j)
 		}
 		jobtest.Settle()
+	})
+}
+
+// TestAnotherDrive is about a drive that breaks, and a newer one that only reads its tapes.
+func TestAnotherDrive(t *testing.T) {
+	kinds := map[string]*jobtest.Kind{"write": {OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+		for ctx.Err() == nil {
+			if _, err := run.Drive().Status(ctx); err != nil {
+				return job.Outcome{}, err
+			}
+			select {
+			case <-time.After(time.Second):
+			case <-ctx.Done():
+			}
+		}
+		return job.Outcome{}, ctx.Err()
+	}}}
+	withWorkshop(t, kinds, func(t *testing.T, w *workshop) {
+		const adopt, replace = drivesURL + "/NEW/adopt", `{"mode":"replace"}`
+		w.call("POST", "/api/v1/collections", `{"name":"PS5","kind":"archive"}`)
+		w.addTape(101, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
+		w.must(w.library.SetBlankTapes(t.Context(), 3))
+		w.wantError(404, "not_found", "POST", adopt, replace)
+
+		shelf, err := fake.Open(t.TempDir())
+		w.must(err)
+		newer, err := shelf.AddDrive(fake.DriveOptions{Serial: "NEW", Generation: 7})
+		w.must(err)
+		w.plugged.Store(newer)
+		w.pass(6 * time.Second)
+		states := func() (text string) {
+			t.Helper()
+			var list []Drive
+			w.must(json.Unmarshal(w.call("GET", drivesURL, "").Body.Bytes(), &list))
+			for _, d := range list {
+				text += fmt.Sprintf("%s %s %s, ", d.ID, d.State, d.Role)
+			}
+			return text
+		}
+		if got := states(); got != "SIMULATOR idle all, NEW new , " && got != "NEW new , SIMULATOR idle all, " {
+			t.Errorf("a drive was connected: %s", got)
+		}
+
+		id := w.job("POST", jobsURL, writeJob).ID
+		if details := w.wantError(409, "drive_busy", "POST", adopt, replace); details["job"] != float64(id) {
+			t.Errorf("job %d is in the way, but the details are %v", id, details)
+		}
+		w.wantError(409, "drive_busy", "POST", adopt+"?dry_run=true", replace)
+		w.must(w.sim.FailDrive(simulator.FaultPowerOff, 0))
+		w.pass(time.Minute)
+		plan := `{"replaces":["SIMULATOR"],"writes":[],"only_reads":["T001"],"cannot_read":[],"closes":["T001"],"count_blank_tapes":true}`
+		w.want(200, plan, "POST", adopt+"?dry_run=true", replace)
+		if details := w.wantError(400, "bad_request", "POST", adopt, `{"mode":"replace","x":1}`); details["field"] != "x" {
+			t.Errorf("the details are %v", details)
+		}
+		if rec, _ := w.send("POST", adopt, `{"mode":"add"}`); rec.Code != 400 || !strings.Contains(rec.Body.String(), "one drive at a time") {
+			t.Errorf("a second drive: %d %s", rec.Code, rec.Body)
+		}
+
+		for range 2 { // the second time changes nothing
+			var d Drive
+			if rec := w.call("POST", adopt, replace); rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &d) != nil || d.ID != "NEW" || d.Role != "all" || d.Version != 2 {
+				t.Errorf("%d %s", rec.Code, rec.Body)
+			}
+			w.pass(time.Minute)
+		}
+		if j := w.job("GET", jobURL(id, ""), ""); j.State != "running" || j.Drive != "NEW" {
+			t.Errorf("the job is %+v", j)
+		}
+		if got := w.call("GET", tapesURL+"/T001", "").Body.String(); !strings.Contains(got, `"state":"full"`) && !strings.Contains(got, `"full":true`) {
+			t.Errorf("T001 is open: %s", got)
+		}
+		if blank, err := w.library.BlankTapes(t.Context()); err != nil || blank.Count != nil {
+			t.Errorf("the blank tapes of the old drive count still: %+v, %v", blank, err)
+		}
+
+		// The old one is repaired. It gets jobs only after somebody has chosen it again.
+		w.must(w.sim.FailDrive(simulator.FaultPowerOn, 0))
+		w.pass(time.Minute)
+		if got := states(); !strings.Contains(got, "SIMULATOR new ,") {
+			t.Errorf("the old drive is back: %s", got)
+		}
+		w.wantError(409, "conflict", "POST", driveURL+"/test", "")
+		w.job("POST", jobURL(id, "/cancel"), "")
+		w.pass(time.Minute)
+		w.want(200, `{"replaces":["NEW"],"writes":["T001"],"only_reads":[],"cannot_read":[],"closes":[],"count_blank_tapes":false}`, "POST", driveURL+"/adopt?dry_run=true", replace)
 	})
 }

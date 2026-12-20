@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -73,9 +74,11 @@ type scenario struct {
 	// generation is that of the drives and of new tapes.
 	generation tape.Generation
 	// drive is the first of drives.
-	drive  *drive
-	drives []*drive
-	nas    *nas
+	drive *drive
+	// drives changes only in connect, and plugging belongs to it while the application runs.
+	drives   []*drive
+	plugging sync.Mutex
+	nas      *nas
 	// exporter answers at every address, if it is set. Real connections are for real ones.
 	exporter *summarytest.Exporter
 	// process is the application that runs now, and cuts how often the power was gone.
@@ -155,6 +158,36 @@ func open(t *testing.T, with setup) *scenario {
 		}
 	}
 	return s
+}
+
+// connect plugs in one more drive, which nobody has chosen yet.
+func (s *scenario) connect(id string, g tape.Generation) *drive {
+	s.t.Helper()
+	d := &drive{s: s, id: id}
+	var err error
+	d.Drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: id, Generation: g, Speed: 100})
+	s.must(err)
+	s.plugging.Lock()
+	s.drives = append(s.drives, d)
+	s.plugging.Unlock()
+	s.pass(6 * time.Second)
+	return d
+}
+
+// connected is what the application finds.
+func (s *scenario) connected(context.Context) (found []tape.Drive, err error) {
+	s.plugging.Lock()
+	defer s.plugging.Unlock()
+	for _, d := range s.drives {
+		found = append(found, d.Drive)
+	}
+	return found, nil
+}
+
+// breaks switches off only this drive, and the computer goes on.
+func (d *drive) breaks() {
+	d.OnPowerOff(nil)
+	d.PowerOff()
 }
 
 // close also runs after a failure, which ends f early.

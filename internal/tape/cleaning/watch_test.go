@@ -3,6 +3,7 @@ package cleaning_test
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -104,5 +106,39 @@ func TestADirtyDriveIsStored(t *testing.T) {
 		if opened != 2 || resolved != 1 {
 			t.Errorf("%d events say that a problem was opened, and %d that one was resolved", opened, resolved)
 		}
+	})
+}
+
+// listed is the registry with the role of the drive taken away.
+type listed struct {
+	*drives.Registry
+	replaced atomic.Bool
+}
+
+func (l *listed) List() []drives.Drive {
+	all := l.Registry.List()
+	if l.replaced.Load() {
+		all[0].Role, all[0].State = "", drives.StateNew
+	}
+	return all
+}
+
+// Nobody has to clean a drive that gets no jobs any more.
+func TestADirtyDriveIsReplaced(t *testing.T) {
+	t.Parallel()
+	with(t, func(t *testing.T, r *rig) {
+		list := &listed{Registry: r.registry}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		w := &cleaning.Watcher{Log: slog.New(slog.DiscardHandler), Store: r.store, Bus: r.bus, Drives: list}
+		go func() { defer close(done); w.Run(ctx) }()
+		defer func() { cancel(); <-done }()
+		r.drive.RaiseAlert(tape.AlertCleanNow)
+		r.wait(time.Minute)
+		r.wantProblems("a dirty drive", 1, 1)
+		list.replaced.Store(true)
+		r.bus.Publish(events.DriveUpdated{Drive: serial})
+		r.wait(time.Minute)
+		r.wantProblems("after another one was chosen", 1, 0)
 	})
 }

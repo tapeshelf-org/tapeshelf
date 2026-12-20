@@ -34,6 +34,14 @@ func TestTapesFor(t *testing.T) {
 			t.Errorf("a drive with the role %q: what it can add to is wrong", role)
 		}
 	}
+	// Only the drive that gets the jobs counts, also if it is switched off.
+	instead := []drives.Drive{
+		{DriveInfo: tape.DriveInfo{Generation: 5}, Role: drives.RoleAll, State: drives.StateGone},
+		{DriveInfo: tape.DriveInfo{Generation: 7}, State: drives.StateNew, Loaded: &drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 7}}},
+	}
+	if got := TapesFor(instead); got.New != 5 || got.Blank != 0 || got.Append(7) {
+		t.Errorf("a drive that nobody has chosen counts: %+v", got)
+	}
 	has := func(l drives.Loaded, of tape.Tape) drives.Drive {
 		l.Cartridge = of
 		return drives.Drive{DriveInfo: tape.DriveInfo{Generation: 8}, Loaded: &l}

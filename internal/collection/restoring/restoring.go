@@ -409,13 +409,21 @@ func size(bytes int64) string {
 
 // Look implements job.Kind. Any tape that the job still needs is right, whatever it has
 // asked for.
-func (k *Kind) Look(_ context.Context, r job.Record, _ tape.DriveInfo, status tape.Status) (job.Sight, error) {
-	if r.Wait.Reason != job.ReasonTape || status.Tape == nil {
+func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, status tape.Status) (job.Sight, error) {
+	if r.Wait.Reason != job.ReasonTape {
 		return job.NotYet, nil
 	}
 	var c checkpoint
 	if err := r.Load(&c); err != nil {
 		return job.NotYet, err
+	}
+	// If it was lost meanwhile, or if the drive is another one now that cannot read it, Step
+	// looks for another tape.
+	if t, err := k.Library.Tape(ctx, r.Wait.Tape); err != nil || t.Condition != library.OK || !drive.Generation.Reads(t.Generation) {
+		return job.Right, err
+	}
+	if status.Tape == nil {
+		return job.NotYet, nil
 	}
 	for _, t := range c.Tapes {
 		if t.is(status.Tape) && (!t.Locked || status.Tape.WriteProtected) {

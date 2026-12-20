@@ -354,7 +354,8 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - The job engine calls `Use` for every job. A kind of job gets the drive from `run.Drive()` and never calls `Use` itself.
 - Code that waits for a person, for example for another tape, must return from the function first. Otherwise nobody can eject the tape. `registry.Status(serial)` has the last answer of the drive without asking it; look there every few seconds, because events can be lost.
 - `List` and `Get` return a `drives.Drive` with the state and the loaded tape in the words of the API. A busy drive is not a lost one: check for `drives.StateGone`. `Loaded.Tape` is looked up in the tape registry at every call, so it is right also after a job has made a tape of a blank one.
-- The first drive of an instance gets the role `all`. One that is connected later has the state `new` and no role until the user accepts it, so it must not get jobs by itself.
+- One drive gets the jobs, and only a person gives them to another one: `App.AdoptDrive`. Every other drive has the state `new` and no role. Plan for `drives.ChosenOf(list)`, not for every drive of `List`. `docs/product.md`, "Another drive takes over", has the rules.
+- A job can get another drive whenever it waits, is paused or has stopped. The new one can be of another generation, and the tape can be gone for good. So a step asks `run.Drive()` and `library.Tape` each time what is possible, and `Look` returns `job.Right` when the tape that the job asks for is of no use any more. `archiving/leave.go` is the example.
 - What a drive does not say is nil in `tape.Status` and `drives.Drive`, and `AlertsKnown` is false. Show it as unknown, never as 0 or as healthy.
 - When a job gives the drive back, the registry stores the read errors and which volumes were written. A job that reads a file and finds other content than it should have calls `drives.ReadWrong(drive)`; failed reads are counted without it.
 - There may be no drive at all. That is a normal state.
@@ -569,7 +570,7 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 - A scenario takes less than a second. What costs time is the number of queries, not the fake time itself: the application looks at its drives every two seconds, so an hour of waiting is 1,800 rounds. Drives are 100 times as fast as real ones; `setup{speed: 1000}` makes them faster.
 - `setup{generation: 8}` gives drives and tapes of another generation than LTO-5, and `onTwoGenerations` in place of `play` runs a scenario with both. Use it for what the capacity or the speed of a tape can change.
 - Do not test here what a test of one package can show. The whole tier has two minutes.
-- The second drive of `setup{drives: 2}` is accepted from the beginning, because the API cannot do that yet.
+- With `setup{drives: 2}` both drives get jobs from the beginning, which nobody can choose yet. `s.connect(id, generation)` plugs one in that nobody has chosen, and `drive.breaks()` switches off only one.
 
 ## Notifications
 

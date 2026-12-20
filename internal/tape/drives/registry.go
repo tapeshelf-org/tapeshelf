@@ -311,6 +311,10 @@ func (f *facts) view() (Drive, bool) {
 	if f.row.Simulated != 0 && f.device == nil {
 		return Drive{}, false
 	}
+	return f.drive(), true
+}
+
+func (f *facts) drive() Drive {
 	v := Drive{
 		DriveInfo: tape.DriveInfo{
 			Serial:     f.row.Serial,
@@ -343,7 +347,7 @@ func (f *facts) view() (Drive, bool) {
 	if f.user != nil {
 		v.Job = f.user.job
 	}
-	return v, true
+	return v
 }
 
 func (f *facts) state() State {
@@ -447,13 +451,12 @@ func (r *Registry) scan(ctx context.Context) {
 	problems := []error{err}
 	listed := map[string]bool{}
 	if err == nil {
-		// Without any drive there is nothing to decide about the first ones, so they
-		// are accepted at once. A simulated drive says nothing about real ones.
-		first := map[bool]bool{true: true, false: true}
+		known := map[bool]int{} // a simulated drive says nothing about real ones
 		for _, d := range r.all() {
-			first[d.simulated] = false
+			known[d.simulated]++
 		}
 		var refused []Refused
+		var added []tape.Drive
 		for _, device := range found {
 			info := device.Info()
 			if why := tape.Refusal(info, nil); why != "" {
@@ -467,7 +470,15 @@ func (r *Registry) scan(ctx context.Context) {
 			listed[info.Serial] = true
 			if d := r.find(info.Serial); d != nil {
 				r.attach(d, device)
-			} else if err := r.add(device, first[info.Simulated]); err != nil {
+			} else {
+				known[info.Simulated]++
+				added = append(added, device)
+			}
+		}
+		for _, device := range added {
+			// With a single drive there is nothing to decide. Of two, nobody knows which one
+			// the user means.
+			if err := r.add(device, known[device.Info().Simulated] == 1); err != nil {
 				problems = append(problems, err) // the next scan tries again
 			}
 		}
@@ -512,7 +523,7 @@ func (r *Registry) attach(d *drive, device tape.Drive) {
 }
 
 // add stores a drive that was never connected before.
-func (r *Registry) add(device tape.Drive, accepted bool) error {
+func (r *Registry) add(device tape.Drive, chosen bool) error {
 	info := device.Info()
 	row := gen.AddDriveParams{
 		Serial: info.Serial, Vendor: info.Vendor, Model: info.Model, Firmware: info.Firmware, Device: info.Device,
@@ -521,7 +532,7 @@ func (r *Registry) add(device tape.Drive, accepted bool) error {
 	if info.Simulated {
 		row.Simulated = 1
 	}
-	if accepted {
+	if chosen {
 		row.Role = new(string(RoleAll))
 	}
 	var d *drive

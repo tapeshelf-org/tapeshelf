@@ -62,10 +62,10 @@ func (w *Watcher) follow(ctx context.Context) {
 }
 
 // look compares the problems with the drives. A drive that is gone keeps its problem, because
-// nobody knows better, and one that is not accepted yet has none.
+// nobody knows better, and one that gets no jobs has none.
 func (w *Watcher) look(ctx context.Context) error {
 	for _, d := range w.Drives.List() {
-		if d.State == drives.StateGone || d.State == drives.StateNew {
+		if d.Chosen() && d.State == drives.StateGone {
 			continue
 		}
 		if err := w.compare(ctx, d); err != nil {
@@ -77,7 +77,8 @@ func (w *Watcher) look(ctx context.Context) error {
 
 func (w *Watcher) compare(ctx context.Context, d drives.Drive) error {
 	open, err := problem.OfDrive(ctx, w.Store.Read(), problem.DriveDirty, d.Serial)
-	if err != nil || open == nil && !d.WantsCleaning() {
+	asks := d.WantsCleaning() && d.Chosen()
+	if err != nil || open == nil && !asks {
 		return err
 	}
 	facts := problem.DirtyFacts{Expired: slices.Contains(d.Alerts, tape.AlertCleaningExpired)}
@@ -93,7 +94,7 @@ func (w *Watcher) compare(ctx context.Context, d drives.Drive) error {
 			id, err := problem.Open(ctx, q, 0, n, time.Now())
 			event = events.ProblemOpened{Problem: id}
 			return err
-		case !d.WantsCleaning():
+		case !asks:
 			event = events.ProblemResolved{Problem: open.ID}
 			return problem.Resolve(ctx, q, open.ID, "", time.Now())
 		case open.Message != n.Message:

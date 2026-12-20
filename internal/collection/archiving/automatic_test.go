@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -153,6 +154,36 @@ func TestAJobBeginsByItself(t *testing.T) {
 			t.Errorf("%v wait", waiting)
 		}
 		r.compare(g)
+	})
+}
+
+// The jobs in the queue say at once what another drive will do, not only after the next scan.
+func TestTheQueueFollowsTheDrive(t *testing.T) {
+	t.Parallel()
+	itself(t, func(t *testing.T, r *rig) {
+		r.begin()
+		var last int64
+		for _, name := range []string{"g", "h"} {
+			r.item(name + "/1")
+			slug := r.collect(name)
+			r.setThreshold(slug, 1e12)
+			r.scan()
+			r.insert(r.blank())
+			r.until(r.queueByHand(slug), "done")
+			r.insert(nil)
+			r.item(name + "/2")
+		}
+		r.scan()
+		for _, slug := range []string{"g", "h"} {
+			last = r.queueByHand(slug)
+		}
+		r.wantJob(last, "h: 1 new item → Vol. 1", "T003", itemSize)
+		r.breakDrive(7)
+		r.bus.Publish(events.DriveUpdated{})
+		r.wait(time.Second)
+		if j := r.until(last, "queued"); j.Title != "h: 1 new item → Vol. 2" || slices.Contains(j.Tapes, "T003") {
+			t.Errorf("job %d is %q to %v", last, j.Title, j.Tapes)
+		}
 	})
 }
 

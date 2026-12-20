@@ -69,6 +69,9 @@ func (w *work) check(ctx context.Context, number string) (job.Outcome, error) {
 
 // read mounts the tape and reads what is left of it. done is false if the job has to wait.
 func (w *work) read(ctx context.Context, t library.Tape) (out job.Outcome, done bool, err error) {
+	if !w.drive.Info().Generation.Reads(t.Generation) { // nobody has to insert it
+		return out, false, stopError{fmt.Sprintf("%s is an %s tape, which this drive cannot read. Nothing on the tape has changed.", t.ID, t.Generation.Printed())}
+	}
 	in, err := tape.Inside(ctx, w.drive)
 	switch {
 	case err != nil:
@@ -79,8 +82,6 @@ func (w *work) read(ctx context.Context, t library.Tape) (out job.Outcome, done 
 		return w.wait(ctx, fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in), false, w.drive.Eject()
 	case w.c.Locked && !in.WriteProtected:
 		return w.wait(ctx, w.locked(), nil), false, w.drive.Eject()
-	case !w.drive.Info().Generation.Reads(t.Generation):
-		return out, false, stopError{fmt.Sprintf("%s is an %s tape, which this drive cannot read. Nothing on the tape has changed.", t.ID, t.Generation.Printed())}
 	}
 	v, err := w.drive.Mount(ctx, tape.ReadOnly)
 	switch {

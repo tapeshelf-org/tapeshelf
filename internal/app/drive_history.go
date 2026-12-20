@@ -42,8 +42,8 @@ func (a *App) UseDriveDevice(device string) { a.driveDevice = device }
 // or "" if it does not look at all.
 func (a *App) DriveDevice() string { return a.driveDevice }
 
-// ManyDrives reports whether a second drive can get jobs. It cannot yet (tapeshelf-hrr), so
-// nobody is asked what it is for.
+// ManyDrives reports whether two drives can get jobs at the same time. They cannot yet
+// (tapeshelf-hrr), so a drive can only take the place of the other one.
 func (a *App) ManyDrives() bool { return false }
 
 // DriveCheck is how far a drive has read the tapes that other drives have written.

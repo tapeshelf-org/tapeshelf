@@ -155,3 +155,54 @@ func (a *API) testDrive(r *http.Request) (*response, error) {
 func (a *API) cleanDrive(r *http.Request) (*response, error) {
 	return acceptedJob(a.app.CleanDrive(r.Context(), r.PathValue("id")))
 }
+
+// DriveChange is what is different when a drive gets the jobs, in JSON.
+type DriveChange struct {
+	// Replaces are serial numbers. The lists of tapes have their numbers.
+	Replaces    []string `json:"replaces"`
+	Writes      []string `json:"writes"`
+	OnlyReads   []string `json:"only_reads"`
+	CannotRead  []string `json:"cannot_read"`
+	Closes      []string `json:"closes"`
+	CountsBlank bool     `json:"count_blank_tapes"`
+}
+
+func readMode(r *http.Request) (app.AdoptMode, error) {
+	var body struct {
+		Mode app.AdoptMode `json:"mode"`
+	}
+	err := readBody(r, &body)
+	return body.Mode, err
+}
+
+func (a *API) adoptDrive(r *http.Request) (*response, error) {
+	mode, err := readMode(r)
+	if err != nil {
+		return nil, err
+	}
+	d, err := a.app.AdoptDrive(r.Context(), r.PathValue("id"), mode)
+	if err != nil {
+		return nil, err
+	}
+	one, err := a.driveResource(r.Context(), d)
+	if err != nil {
+		return nil, err
+	}
+	return ok(one)
+}
+
+func (a *API) planDrive(r *http.Request) (*response, error) {
+	mode, err := readMode(r)
+	if err != nil {
+		return nil, err
+	}
+	c, err := a.app.TryAdoptDrive(r.Context(), r.PathValue("id"), mode)
+	if err != nil {
+		return nil, err
+	}
+	list := func(ids []string) []string { return append([]string{}, ids...) }
+	return ok(DriveChange{
+		Replaces: each(c.From, func(d drives.Drive) string { return d.Serial }), Writes: list(c.Tapes.Writes), OnlyReads: list(c.Tapes.ReadsOnly),
+		CannotRead: list(c.Tapes.Unreadable), Closes: list(c.Tapes.Closes), CountsBlank: c.CountBlank,
+	})
+}

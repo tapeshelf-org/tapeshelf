@@ -77,7 +77,7 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (TapeRequest, error) {
 	}
 	r.Blank = blank.Count
 	all := a.drives.List()
-	r.SeveralDrives = len(all) > 1
+	r.SeveralDrives = len(drives.Around(all)) > 1 // the tape must go into the one that gets the jobs
 	if i := slices.IndexFunc(all, func(d drives.Drive) bool { return d.Serial == j.Drive }); i >= 0 && j.HoldsDrive {
 		r.Drive = &all[i]
 	}

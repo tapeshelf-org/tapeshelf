@@ -335,6 +335,8 @@ func TestJobsAndDrivesThatDoNotExist(t *testing.T) {
 				body = `{"to":"up"}`
 			case strings.HasSuffix(path, "/snooze"):
 				body = `{"seconds":60}`
+			case strings.HasSuffix(path, "/adopt"):
+				body = `{"mode":"replace"}`
 			}
 			for _, id := range []string{"999", "x"} {
 				w.wantError(404, "not_found", method, strings.Replace(path, "{id}", id, 1), body)

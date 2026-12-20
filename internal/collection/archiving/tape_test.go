@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -210,8 +211,8 @@ func must[T any](v T, err error) T {
 func TestRegistryHasTheLastWord(t *testing.T) {
 	t.Parallel()
 	for says, act := range map[string]func(*library.Tx) error{
-		"T001 was marked as lost in the meantime": func(tx *library.Tx) error { return tx.Lose("T001") },
-		"T001 was closed in the meantime":         func(tx *library.Tx) error { return tx.Fill("T001") },
+		"T001 is marked as lost": func(tx *library.Tx) error { return tx.Lose("T001") },
+		"T001 was closed":        func(tx *library.Tx) error { return tx.Fill("T001") },
 	} {
 		t.Run(says, func(t *testing.T) {
 			t.Parallel()
@@ -221,10 +222,16 @@ func TestRegistryHasTheLastWord(t *testing.T) {
 				id := r.queue(slug)
 				r.until(id, "waiting")
 				r.must(r.library.Change(t.Context(), act))
+				// Nobody has to insert it: the job goes on by itself, with the next tape.
 				before := r.print(own)
-				r.insert(own)
-				if j := r.until(id, "failed"); !strings.Contains(current(j).Detail, says) || r.print(own) != before {
+				j := r.follow(id, asksForBlank)
+				if !asksForBlank(j) || slices.Contains(j.Tapes, "T001") || !strings.Contains(r.lines(id), says+", so the job goes on with another tape.") {
 					t.Errorf("the job is %s", summary(j))
+				}
+				r.insert(own)
+				r.wait(time.Minute)
+				if j := r.get(id); !asksForBlank(j) || r.print(own) != before {
+					t.Errorf("with the old tape in the drive, the job is %s", summary(j))
 				}
 			})
 		})

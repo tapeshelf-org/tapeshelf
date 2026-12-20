@@ -96,7 +96,8 @@ func (a *App) OnlyOnTape(ctx context.Context, id string) ([]catalog.NowhereElse,
 	return files, err
 }
 
-// MarkTape records that a tape is lost, damaged or destroyed.
+// MarkTape records that a tape is lost, damaged or destroyed. A job that waits for it goes on
+// without it.
 func (a *App) MarkTape(ctx context.Context, id string, reason library.Condition) (library.Tape, error) {
 	if reason == library.OK {
 		return library.Tape{}, fault.Invalid("reason", "must be lost, damaged or destroyed.")

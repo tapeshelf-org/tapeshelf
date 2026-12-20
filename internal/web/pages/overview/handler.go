@@ -9,6 +9,7 @@ package overview
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -248,7 +249,7 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newDrives(h.app.Drives(), jobs, h.now())
+	vm := newDrives(slices.DeleteFunc(h.app.Drives(), drives.Drive.Forgotten), jobs, h.now())
 	if o, is := h.onFirstDay(ctx); is {
 		vm.Insert = insertTape(o.FirstDay, h.app.Drives(), ofCollections(jobs))
 	}
