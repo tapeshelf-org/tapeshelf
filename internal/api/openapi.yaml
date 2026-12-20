@@ -1139,6 +1139,60 @@ paths:
               schema: { type: array, items: { $ref: "#/components/schemas/Snapshot" } }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/collections/{id}/snapshots/files:
+    get:
+      operationId: listPastFiles
+      security: [{ token: [read] }]
+      summary: What a snapshot had in a folder, or what changed there.
+      description: |
+        First the folders, then the files, both by name, as they were when the snapshot was taken.
+        With `only`, the list has a part of the files, and the folders with such a file anywhere in
+        them: `deleted` are those that this snapshot has and the next one does not, so this is
+        where they can come back from. A file that was moved is deleted at one path and new at the
+        other one.
+
+        `folder.files` counts the whole folder. For the storage folder, it is the number that
+        `GET /collections/{id}/snapshots` has: `new`, `changed` and `left_out` of this snapshot,
+        and `deleted` and `changed` of the next one for `deleted` and `replaced`.
+
+        To restore what the list shows, send the same `as_of` to `POST /jobs`, with the ids of the
+        files, or with a folder that has the same `only`.
+
+        A page can have fewer entries than `limit`, even none, and still have a `next_cursor`.
+      parameters:
+        - { name: id, in: path, required: true, description: The id of a collection of the kind Snapshot., schema: { type: string, examples: [projects-docs] } }
+        - name: as_of
+          in: query
+          description: The last snapshot that was taken at this time or before. Without it, the newest one.
+          schema: { type: string, format: date-time }
+        - name: only
+          in: query
+          description: |
+            Only a part of the files. `new`: the snapshot before did not have them. `changed`: it
+            had another content. `left_out`: they were there, but could not be read as they were, so
+            the snapshot does not have them. `deleted`: the next snapshot does not have them.
+            `replaced`: it has another content. The last two need a next snapshot.
+          schema: { type: string, enum: [new, changed, left_out, deleted, replaced] }
+        - name: path
+          in: query
+          description: The absolute path of a folder. Leave it out for the storage folder itself.
+          schema: { type: string, examples: [/storage/docs] }
+        - name: q
+          in: query
+          description: |
+            Words that the path must have, as for `GET /search`. Then the list has no folders, but
+            all files in the folder and below it.
+          schema: { type: string, maxLength: 200 }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PastFiles" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/collections/{id}/snapshot:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string }, example: projects-docs }
@@ -1959,6 +2013,7 @@ paths:
                     properties:
                       collection: { type: string, description: The id of the collection. }
                       path: { type: string, description: The absolute path of the folder. }
+                      only: { type: string, enum: [new, changed, deleted, replaced], description: "With `as_of`: only this part of the snapshot, as `GET /collections/{id}/snapshots/files` lists it." }
                 photos:
                   type: array
                   description: "For `restore`: the photos and videos of whole months that a tape has, as `GET /collections/{id}/photos/months` counts them."
@@ -3609,6 +3664,49 @@ components:
         kind: { type: string, enum: [full, changes], description: "`full` was written as a whole. `changes` needs the older snapshots on this tape." }
         size_bytes: { type: integer, format: int64, description: How much was written for it. }
         lacks: { type: integer, format: int64, description: Files of the snapshot that this tape does not have, because they had changed before they were written there. }
+    PastFiles:
+      type: object
+      required: [snapshot, taken_at, next_taken_at, only, folder, items, next_cursor]
+      properties:
+        snapshot: { type: integer, format: int64, description: The id of the snapshot. }
+        taken_at: { type: string, format: date-time }
+        next_taken_at: { type: [string, "null"], format: date-time, description: When the next snapshot was taken. Null for the newest one. }
+        only: { type: string, description: As in the request. Empty for all files. }
+        folder: { $ref: "#/components/schemas/PastFolder" }
+        items:
+          type: array
+          items:
+            type: object
+            description: A folder or a file. The other one is null.
+            required: [folder, file]
+            properties:
+              folder: { anyOf: [{ $ref: "#/components/schemas/PastFolder" }, { type: "null" }] }
+              file: { anyOf: [{ $ref: "#/components/schemas/PastFile" }, { type: "null" }] }
+        next_cursor: { type: [string, "null"] }
+    PastFolder:
+      type: object
+      description: A folder as it was, with the totals of everything below it.
+      required: [path, files, size_bytes, left_out_files]
+      properties:
+        path: { type: string, examples: [/storage/docs/umowy] }
+        files: { type: integer, format: int64, description: "Those that the list is about: with `only`, only this part." }
+        size_bytes: { type: integer, format: int64 }
+        left_out_files: { type: integer, format: int64, description: Files that were there and that the snapshot does not have. }
+    PastFile:
+      type: object
+      description: A file as it was.
+      required: [id, path, size_bytes, modified_at, sha256, left_out, same, nas_status, moved_to, locations]
+      properties:
+        id: { type: integer, format: int64 }
+        path: { type: string, examples: [/storage/docs/umowy/umowa-najmu-2021.pdf] }
+        size_bytes: { type: integer, format: int64, description: 0 if it was left out. }
+        modified_at: { type: [string, "null"], format: date-time, description: Null if it was left out. }
+        sha256: { type: string, description: Empty if it was left out. }
+        left_out: { type: boolean, description: "The snapshot does not have it, so it cannot come back from there." }
+        same: { type: boolean, description: The file on the NAS has the same content. }
+        nas_status: { type: string, enum: [present, deleted, moved, left], description: "What the last scan found at the path, as for a `File`." }
+        moved_to: { type: string, description: "The path where the last scan found the content, or empty." }
+        locations: { type: array, items: { $ref: "#/components/schemas/Location" } }
     Summary:
       type: object
       required: [collection, exporter, running, last, failure]

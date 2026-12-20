@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 )
 
 // The snapshots, the tape and the collection are three places with the same facts.
@@ -55,6 +58,52 @@ func TestSnapshots(t *testing.T) {
 		if _, err := Open(Everyday).Snapshots(t.Context(), id); !isNotFound(err) {
 			t.Errorf("%s: %v, want that there are none", id, err)
 		}
+	}
+}
+
+// The lists of the files have the numbers of the table, in every folder.
+func TestPastFiles(t *testing.T) {
+	a := Open(Everyday)
+	all, err := a.SnapshotList(t.Context(), docs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range all {
+		parts := map[catalog.Only]int64{catalog.AllOfSnapshot: s.Files}
+		if !s.Full {
+			parts[catalog.OnlyNew], parts[catalog.OnlyChanged] = s.New, s.Changed
+		}
+		if i > 0 {
+			parts[catalog.OnlyDeleted], parts[catalog.OnlyReplaced] = all[i-1].Deleted, all[i-1].Changed
+		}
+		for only, want := range parts {
+			filter := collection.PastFilter{AsOf: s.TakenAt, Only: only, AtOnce: 200}
+			list, err := a.PastFiles(t.Context(), docs, filter, paging.Request{Limit: 50})
+			if err != nil || list.Here.Files != want || list.Flat != (only != "" && want <= 200) || list.Flat && int64(len(list.Items)) != want {
+				t.Errorf("snapshot %d, %q: %d entries of %d files, %v, want %d", s.ID, only, len(list.Items), list.Here.Files, err, want)
+			}
+			sum := int64(0)
+			for _, e := range list.Items {
+				if e.Folder != nil {
+					sum += e.Folder.Files
+				} else if sum++; e.File.Versions[0].Locations[0].Tape.ID != "T009" || e.File.Path == "" {
+					t.Errorf("snapshot %d, %q: %+v", s.ID, only, e.File)
+				}
+			}
+			if sum != want {
+				t.Errorf("snapshot %d, %q: the entries have %d files, want %d", s.ID, only, sum, want)
+			}
+			selected, err := a.SelectedPast(t.Context(), collection.Selection{Snapshot: s.ID, Folders: []collection.SelectedFolder{{Collection: docs, Path: storageDir, Only: only}}})
+			if err != nil || selected.Amount != list.Here.Amount {
+				t.Errorf("snapshot %d, %q: %+v are selected, %v, want %+v", s.ID, only, selected.Amount, err, list.Here.Amount)
+			}
+		}
+	}
+	if _, sum, _ := pastIn(1, catalog.AllOfSnapshot, storageDir); (sum.Bytes-all[2].Bytes)/gb != 0 {
+		t.Errorf("the files of the first snapshot have %d bytes, and %d were written", sum.Bytes, all[2].Bytes)
+	}
+	if _, err := a.PastFiles(t.Context(), docs, collection.PastFilter{AsOf: Now, Only: catalog.OnlyDeleted}, paging.Request{Limit: 50}); err == nil {
+		t.Error("something was deleted after the newest snapshot")
 	}
 }
 

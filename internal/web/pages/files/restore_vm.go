@@ -33,23 +33,27 @@ type RestoreVM struct {
 	Text        string
 	Collections []OptionVM
 	Include     []OptionVM
+	AsOfs       []OptionVM // the snapshots, for a collection that has some
+	Only        []OptionVM // the parts of the one that is shown
 	Hidden      []OptionVM // fields that nobody sees
 	Note        string     // about the path in the address
 	Wrong       string
 
-	Title   string // of the list; "" if there is none
-	Sub     string
-	Crumbs  []OptionVM // the folders above: where a button leads, and its text
-	Name    string
-	Tape    string // only files on it
-	Hits    []HitVM
-	CanPick bool // something in the list
-	Empty   string
-	More    string // why to leave something out of an empty list
-	Looking *LookingVM
-	Partly  string
-	First   bool
-	Next    string // the cursor
+	Title  string // of the list; "" if there is none
+	Sub    string
+	Past   *PastVM
+	Crumbs []OptionVM // the folders above: where a button leads, and its text
+	Name   string
+	Tape   string // only files on it
+	Hits   []HitVM
+	// SelectAll is the button for that, or "" if nothing in the list can be selected.
+	SelectAll string
+	Empty     string
+	More      string // why to leave something out of an empty list
+	Looking   *LookingVM
+	Partly    string
+	First     bool
+	Next      string // the cursor
 
 	Also      []HitVM // selected, and not in the list
 	Summary   string  // read out by screen readers
@@ -59,6 +63,7 @@ type RestoreVM struct {
 	Notes     []string
 	TooMany   string
 	AsOf      string
+	Jump      string // the link to all of this
 	Tapes     []NeededVM
 	TapeTitle string
 
@@ -100,7 +105,10 @@ type HitVM struct {
 	ID          string
 	Name, Value string // of the checkbox; Value is "" if nothing can be restored
 	Checked     bool
+	Covered     bool   // by a folder that is selected, so it cannot be left out
+	Line        string // the class of a folder above its files in the same list, or of these files
 	Path        string
+	Label       string // what is selected, if that is not Path
 	Open        string // the folder that a button opens
 	Note        string
 	Collection  string
@@ -129,13 +137,14 @@ func newRestore(d restoreData, now time.Time) RestoreVM {
 	}
 	for _, f := range []OptionVM{
 		{Value: fieldWas, Label: ask.Collection}, {Value: fieldOf, Label: ask.listKey()}, {Value: fieldCursor, Label: ask.cursor},
-		{Value: "path", Label: fieldPath(ask.Path)}, {Value: "tape", Label: ask.Tape}, {Value: "as_of", Label: ask.AsOf},
+		{Value: "path", Label: fieldPath(ask.Path)}, {Value: "tape", Label: ask.Tape}, {Value: fieldThen, Label: ask.AsOf},
 	} {
 		// The server has to know that the form was sent once, so the first one is always there.
 		if f.Label != "" || f.Value == fieldWas {
 			vm.Hidden = append(vm.Hidden, f)
 		}
 	}
+	snapshotFields(&vm, d, now)
 	listOfHits(&vm, d, names, now)
 	selection(&vm, d, names, now)
 	return vm
@@ -166,11 +175,20 @@ func listOfHits(vm *RestoreVM, d restoreData, names map[string]string, now time.
 	if d.wrong != "" {
 		return
 	}
+	if d.past.is() {
+		pastHits(vm, d, now)
+	}
 	files := 0
 	for _, one := range d.hits {
+		if one.past != nil {
+			files++
+			continue
+		}
 		hit := newHit(one, d, names, now)
 		vm.Hits = append(vm.Hits, hit)
-		vm.CanPick = vm.CanPick || hit.Value != ""
+		if hit.Value != "" {
+			vm.SelectAll = copy.RestoreSelectShown
+		}
 		if one.item == nil {
 			files++
 		}
@@ -181,7 +199,7 @@ func listOfHits(vm *RestoreVM, d restoreData, names map[string]string, now time.
 	}
 	vm.Next = d.next
 	switch {
-	case files > 0 && d.next != "" && files < atOnce:
+	case files > 0 && d.next != "" && len(d.hits) < atOnce:
 		vm.Partly = copy.FilesPartly
 	case files > 0:
 	case d.next == "" && !d.searches:
@@ -388,13 +406,18 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 					also.Path += "/"
 				}
 				also.Size, also.Note = sizeOf(e.Bytes, e.About), ""
-				if e.Files == 0 {
+				if e.Files == 0 && d.past.is() {
+					also.Note = copy.RestoreNotThen
+				} else if e.Files == 0 {
 					also.Note = copy.RestoreLostTapes
 					if e.File != nil {
 						also.Note = fileNote(*e.File, e.Version, false, now)
 					}
 				} else if e.File != nil && e.Version != e.File.N {
 					also.Note = copy.RestoreVersion(number(e.Version))
+				} else if e.Only != catalog.AllOfSnapshot {
+					also.Note = copy.RestorePart(format.Count(e.Files), string(e.Only), e.Files == 1)
+					also.Label = also.Note + " " + copy.RestoreIn(also.Path)
 				}
 				if e.File != nil {
 					also.Picture = d.pictures.of(e.File)
@@ -421,23 +444,31 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 	}
 	if s.Files > 0 {
 		files := countFiles(s.Files)
-		vm.Heading, vm.Size = copy.RestoreWhat(files), sizeOf(s.Bytes, s.About)
+		vm.Heading, vm.Size, vm.Jump = copy.RestoreWhat(files), sizeOf(s.Bytes, s.About), copy.RestoreJump(files)
 		vm.Summary = copy.RestoreSelected(files, vm.Size)
 		if s.About {
 			vm.Notes = append(vm.Notes, copy.RestoreEstimate)
 		}
 	}
-	if at, err := time.Parse(time.RFC3339, ask.AsOf); err == nil {
+	if d.past.is() {
+		vm.AsOf = copy.RestoreAsOf(d.past.name(d.past.at.ID, now))
+	} else if at, err := time.Parse(time.RFC3339, ask.AsOf); err == nil {
 		vm.AsOf = copy.RestoreAsOf(at.In(now.Location()).Format("Jan 2, 2006"))
 		vm.Notes = append(vm.Notes, copy.RestoreAsOfNote)
 	}
 	vm.Tapes, vm.TapeTitle = needed(s.Tapes, nil, nil, d.places, d.trips)
+	if d.past.is() {
+		vm.Tapes = nil // only the plan knows all of them
+	}
 	vm.Ready = s.Files > 0
 	newDestination(vm, d)
 	if !vm.Ready {
 		return
 	}
 	vm.Queue = ui.Action{Label: copy.RestoreButton, URL: routes.QueueJob(), Target: "#" + restoreID, Kind: ui.BtnPrimary, Size: ui.Size44}
+	if d.past.is() {
+		vm.Queue.Label = copy.RestoreButtonAsOf(d.past.name(d.past.at.ID, now))
+	}
 	if !ask.noFolder() {
 		vm.Plan, vm.PlanID = &ui.LazyProps{ID: ask.planID(), URL: ask.plan()}, ask.planID()+"-place"
 	}
@@ -536,7 +567,7 @@ func valuesOf(e collection.SelectedEntry) []string {
 	case e.Photos != nil:
 		return []string{"photos=" + photosField(*e.Photos)}
 	}
-	return []string{"folder=" + selectFolder(e.Collection, e.Path)}
+	return []string{"folder=" + folderValue(collection.SelectedFolder{Collection: e.Collection, Path: e.Path, Only: e.Only})}
 }
 
 func countEntries(n int) string { return format.CountOf(n, "entry", "entries") }

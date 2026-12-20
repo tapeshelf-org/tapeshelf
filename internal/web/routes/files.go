@@ -59,12 +59,16 @@ type RestoreView struct {
 	Collection string
 	Include    string // "nas" without the files that are gone from the NAS
 	Path, Tape string // only files in a folder or on a tape
-	AsOf       string // the time of a snapshot
-	To         string // "" for a folder of its own, and "other" for Other
-	Other      string
+	AsOf       string // the time of a snapshot; what is selected comes back as it was then
+	// Only shows a part of that snapshot, with the words of catalog.Only: "deleted" are the files
+	// that the next one does not have any more.
+	Only  string
+	To    string // "" for a folder of its own, and "other" for Other
+	Other string
 	// Files are like "88213", or "88213:2" for the second version. Folders are like
 	// "retro-games:/storage/games/retro/psx", or "retro-games%2Fstorage%0A" with everything after
 	// the collection encoded, if the path has something in it that no field of a form can have.
+	// With AsOf, "projects-docs.deleted:/storage/docs" has only a part of the snapshot.
 	Files, Items, Folders []string
 	// Photos are whole months, like "photos:2010-01..2021-12:T003", and Picked has many files in
 	// one value. The page Photos makes both; the package files says how they are written.
@@ -87,7 +91,7 @@ func RestorePlan(v RestoreView) string {
 }
 
 func restoreWith(page string, v RestoreView) string {
-	url := with(page, "q", v.Text, "collection", v.Collection, "include", v.Include, "path", v.Path, "tape", v.Tape, "as_of", v.AsOf, "to", v.To, "other", v.Other, "picked", v.Picked)
+	url := with(page, "q", v.Text, "collection", v.Collection, "include", v.Include, "path", v.Path, "tape", v.Tape, "as_of", v.AsOf, "only", v.Only, "to", v.To, "other", v.Other, "picked", v.Picked)
 	for _, list := range []struct {
 		name   string
 		values []string

@@ -197,7 +197,7 @@ func TestChains(t *testing.T) {
 	if vm.Chains[0].NextVolume != "Docs Vol. 3" || !strings.Contains(vm.Chains[0].Pace, "6 more snapshots, roughly 6 months") {
 		t.Errorf("the pace is %q %q", vm.Chains[0].Pace, vm.Chains[0].NextVolume)
 	}
-	if second := vm.Chains[1]; second.Copy != "copy 2" || second.Rows[1].Files != "997 files, without 3 that had changed by then" || !second.Rows[2].Full {
+	if second := vm.Chains[1]; second.Copy != "copy 2" || second.Rows[1].Files[0].Text != "997 files, without 3 that had changed by then" || !second.Rows[2].Full {
 		t.Errorf("the second chain is %+v", second)
 	}
 	first := vm.Chains[2]
@@ -269,8 +269,8 @@ func TestOneChain(t *testing.T) {
 	if len(chain.Parts) != 2 || len(chain.Legend) != 2 || !strings.Contains(chain.Pace, "about 59 more snapshots, roughly 30 years") || chain.NextVolume != "Docs Vol. 2" {
 		t.Errorf("with changes and nothing scheduled: %+v", chain)
 	}
-	if got := chain.Rows[0].Files; got != "1,000 files, without 4 that changed meanwhile or could not be read" {
-		t.Errorf("a snapshot without some files has %q", got)
+	if got := chain.Rows[0].Files; len(got) != 2 || got[0].Text != "1,000 files" || got[1].Text != "without 4 that changed meanwhile or could not be read" || !strings.HasSuffix(got[1].URL, "only=left_out") {
+		t.Errorf("a snapshot without some files has %+v", got)
 	}
 	one := all.Taken[0]
 	one.ID, one.TakenAt = 3, one.TakenAt.Add(time.Hour)
@@ -291,6 +291,34 @@ func TestOneChain(t *testing.T) {
 }
 
 // What the page says about the next snapshot, and whether one can be taken.
+// Each number leads to the list of its files. What was deleted is in the snapshot before.
+func TestNumbers(t *testing.T) {
+	taken := []app.Snapshot{
+		snapshot(3, "T002", time.July, 400, true), snapshot(2, "T001", time.April, 10, false), snapshot(1, "T001", time.January, 400, true),
+	}
+	taken[1].New, taken[1].Deleted = 0, 0
+	vm := page(docs(collection.SnapshotSettings{EveryMonths: 3}), app.Snapshots{Taken: taken},
+		[]library.Tape{tapeWith("T001", 1, 410, "home"), tapeWith("T002", 2, 400, "home")}, "")
+	got := ""
+	for _, chain := range vm.Chains {
+		for _, row := range chain.Rows {
+			got += row.Day + ":"
+			for _, n := range slices.Concat(row.Changed, row.Deleted, row.Files) {
+				_, query, _ := strings.Cut(n.URL, "?collection=docs&as_of=")
+				got += " " + n.Text + " [" + strings.NewReplacer("T01%3A00%3A00Z", "", "T00%3A00%3A00Z", "").Replace(query) + "]"
+			}
+			got += "\n"
+		}
+	}
+	// The full copy on a new tape is compared with the snapshot before too.
+	if want := `Jul 1, 2026: 1 changed [2026-07-01&only=changed] 2 new [2026-07-01&only=new] 3 deleted [2026-04-01&only=deleted] 1,000 files [2026-07-01]
+Apr 1, 2026: 1 changed [2026-04-01&only=changed] 0 new [] 0 deleted [] 1,000 files [2026-04-01]
+Jan 1, 2026: everything [] – [] 1,000 files [2026-01-01]
+`; got != want {
+		t.Errorf("the numbers are\n%s, want\n%s", got, want)
+	}
+}
+
 func TestStatus(t *testing.T) {
 	was := app.Snapshots{Taken: []app.Snapshot{snapshot(1, "T001", time.November, 300, true)}}
 	with := func(change func(*app.Snapshots)) app.Snapshots {
@@ -383,12 +411,6 @@ func TestTapeOfAChain(t *testing.T) {
 	c.Copies = 2
 	if vm := page(c, all, []library.Tape{tapeWith("T001", 1, 310, "home")}, ""); vm.Risk.Text == "" || vm.Settings.Copies != "2 · the second one begins with the next snapshot" {
 		t.Errorf("with a second copy that is missing: %q, %q", vm.Risk, vm.Settings.Copies)
-	}
-	// The full copy of the second tape is compared with the snapshot before. The very first one is not.
-	all.Taken = []app.Snapshot{snapshot(2, "T002", time.November, 300, true), snapshot(1, "T001", time.August, 300, true)}
-	vm := page(c, all, []library.Tape{tapeWith("T001", 1, 310, "home"), tapeWith("T002", 2, 310, "home")}, "")
-	if newer, first := vm.Chains[0].Rows[0], vm.Chains[1].Rows[0]; newer.Deleted != "3 deleted" || first.Deleted != copy.SnapshotsNothing {
-		t.Errorf("two full copies have %q and %q", newer.Deleted, first.Deleted)
 	}
 }
 

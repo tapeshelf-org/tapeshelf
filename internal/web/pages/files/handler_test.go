@@ -43,6 +43,7 @@ func TestMain(m *testing.M) { golden.Main(m) }
 
 // recorder is the sample data with a few differences.
 type recorder struct {
+	past func(*collection.PastPage) // changes every list of a snapshot
 	*fixture.App
 	lost     string // a tape
 	empty    int    // how many pages of a list have nothing before the first one that has
@@ -143,6 +144,14 @@ func (a *recorder) Selected(ctx context.Context, s collection.Selection) (collec
 	return a.App.Selected(ctx, s)
 }
 
+func (a *recorder) PastFiles(ctx context.Context, id string, filter collection.PastFilter, page paging.Request) (collection.PastPage, error) {
+	list, err := a.App.PastFiles(ctx, id, filter, page)
+	if a.past != nil {
+		a.past(&list)
+	}
+	return list, err
+}
+
 func (a *recorder) QueueJob(_ context.Context, spec job.Spec) (*job.Job, error) {
 	a.queued = append(a.queued, spec)
 	return &job.Job{ID: 62}, a.err
@@ -230,6 +239,7 @@ func TestPages(t *testing.T) {
 		"restore":            {fixture.Everyday, routes.RestoreWith(routes.RestoreView{Text: "DSC_0144", Files: []string{raw2019, xmp2019}}), nil},
 		"restore-plan":       {fixture.Everyday, routes.RestorePlan(routes.RestoreView{Files: []string{raw2019, "3196267"}, To: "/storage"}), nil},
 		"restore-path":       {fixture.Everyday, routes.RestorePath("photos/2019/07/DSC_0144.NEF"), nil},
+		"restore-past":       {fixture.Everyday, routes.RestoreWith(routes.RestoreView{Collection: "projects-docs", AsOf: midYear, Only: "deleted", Path: "/storage/docs", Files: []string{"6500004"}}), nil},
 		"restore-empty":      {fixture.FreshInstall, routes.Restore(), nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -542,7 +552,8 @@ func TestQueue(t *testing.T) {
 		{"files", "file=1&file=2:1&to=/storage/restore/2026-12-18", `{"files":[{"id":1},{"id":2,"version":1}],"items":[],"folders":[],"as_of":null,"to":"/storage/restore/2026-12-18","on_conflict":"rename"}`},
 		{"items and folders", "item=7&folder=photos:/storage/photos/&to=/storage", `{"files":[],"items":[7],"folders":[{"collection":"photos","path":"/storage/photos"}],"as_of":null,"to":"/storage","on_conflict":"rename"}`},
 		{"another folder", "file=1&to=other&other=/storage/x+y+", `{"files":[{"id":1}],"items":[],"folders":[],"as_of":null,"to":"/storage/x y","on_conflict":"rename"}`},
-		{"a snapshot", "was=d&folder=d:/storage/docs&as_of=2026-09-30T00:00:00Z&to=/storage", `{"files":[],"items":[],"folders":[{"collection":"d","path":"/storage/docs"}],"as_of":"2026-09-30T00:00:00Z","to":"/storage","on_conflict":"rename"}`},
+		{"a snapshot", "was=d&collection=d&then=2026-09-30T00:00:00Z&folder=d:/storage/docs&as_of=2026-09-30T00:00:00Z&to=/storage", `{"files":[],"items":[],"folders":[{"collection":"d","path":"/storage/docs"}],"as_of":"2026-09-30T00:00:00Z","to":"/storage","on_conflict":"rename"}`},
+		{"a part of a snapshot", "folder=d.deleted:/storage&as_of=2026-09-30T00:00:00Z&to=/storage", `{"files":[],"items":[],"folders":[{"collection":"d","path":"/storage","only":"deleted"}],"as_of":"2026-09-30T00:00:00Z","to":"/storage","on_conflict":"rename"}`},
 	} {
 		a := newRecorder(fixture.Everyday)
 		r := httptest.NewRequest("POST", "/jobs", strings.NewReader(tt.form))
@@ -578,6 +589,7 @@ func TestRefused(t *testing.T) {
 		"a bad folder":    {"file=1&to=other&other=/storage/a%26b", fault.Invalid("to", "is in /storage/a, which is a folder of a collection."), toErrorID, "/storage/a&amp;b is in /storage/a, which", true},
 		"a full disk":     {"file=1&to=/storage", full, toErrorID, "Only 3 MB are free at /storage.", true},
 		"nothing":         {"to=/storage", fault.Invalid("files", "must have something, or items or folders."), filesErrorID, "must have something", true},
+		"another time":    {"file=1&as_of=2026-09-30T00:00:00Z&collection=d&was=d", nil, filesErrorID, copy.RestoreDropped, false},
 		"a snapshot":      {"file=1&as_of=2026-09-30T00:00:00Z", fault.Invalid("as_of", "is before the first snapshot of Docs."), filesErrorID, "The date is before the first snapshot of Docs.", true},
 	} {
 		a := newRecorder(fixture.Everyday)
@@ -742,6 +754,9 @@ func TestPathLink(t *testing.T) {
 	}
 }
 
+// midYear is when the second snapshot of the samples was taken.
+const midYear = "2026-06-30T01:00:00Z"
+
 func TestDestination(t *testing.T) {
 	a := newRecorder(fixture.Everyday)
 	chosen := regexp.MustCompile(`type="radio" name="to" value="([^"]*)" checked`)
@@ -764,12 +779,8 @@ func TestDestination(t *testing.T) {
 
 	// A link from the snapshots.
 	address := routes.RestoreWith(routes.RestoreView{Collection: "projects-docs", AsOf: "2026-09-30T00:00:00Z", Path: "/storage/docs/", To: "/storage/restore/"})
-	body := a.get(address).Body.String()
-	if got := ticked(body); got != "folder=projects-docs:/storage/docs" || !strings.Contains(body, "As it was on Sep 30, 2026") || !strings.Contains(body, copy.RestoreAsOfNote) || !strings.Contains(body, "A folder for this snapshot in /storage/restore/") {
-		t.Errorf("a snapshot selects %q", got)
-	}
-	if body = a.form(address + "&was=projects-docs&latest=1&folder=projects-docs:/storage/docs").Body.String(); strings.Contains(body, "As it was on") || ticked(body) == "" {
-		t.Error("the time of the snapshot stays")
+	if body := a.get(address + "&folder=projects-docs:/storage/docs").Body.String(); !strings.HasSuffix(ticked(body), " folder=projects-docs:/storage/docs") || !strings.Contains(body, "A folder for this snapshot in /storage/restore/") {
+		t.Errorf("a snapshot selects %q", ticked(body))
 	}
 }
 
@@ -777,8 +788,12 @@ func TestFoldersWithAnyName(t *testing.T) {
 	// A path with bytes that are not UTF-8 comes back as it was.
 	for _, path := range []string{"/storage/a:b%c", "/storage/a\xffb ü%:", "/storage/two\r\nlines", "/storage/%2F", ""} {
 		value := selectFolder("retro", path)
-		if id, got := selectedFolder(value); id != "retro" || got != path || !utf8.ValidString(value) {
-			t.Errorf("%q becomes %q, and then %q of %s", path, value, got, id)
+		if got := selectedFolder(value); got != (collection.SelectedFolder{Collection: "retro", Path: path}) || !utf8.ValidString(value) {
+			t.Errorf("%q becomes %q, and then %+v", path, value, got)
+		}
+		part := collection.SelectedFolder{Collection: "retro", Path: path, Only: catalog.OnlyDeleted}
+		if got := selectedFolder(folderValue(part)); got != part {
+			t.Errorf("a part of %q becomes %q, and then %+v", path, folderValue(part), got)
 		}
 		if field := fieldPath(path); pathOf(field) != path || strings.ContainsAny(field, "\r\n") {
 			t.Errorf("%q becomes the field %q, and then %q", path, field, pathOf(field))

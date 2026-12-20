@@ -76,8 +76,17 @@ const (
 
 func SnapshotsOn(tape string) string { return "Snapshots on " + tape }
 
-func SnapshotsRowChanged(changed, added string) string {
-	return changed + " changed · " + added + " new"
+func SnapshotsRowChanged(files string) string { return files + " changed" }
+func SnapshotsRowNew(files string) string     { return files + " new" }
+
+// SnapshotsOnDay and SnapshotsByDay are for somebody who hears a number without its row: "22,240
+// files on Sep 30, 2026" and "88 deleted by Sep 30, 2026".
+func SnapshotsOnDay(day string) string { return "on " + day }
+func SnapshotsByDay(day string) string { return "by " + day }
+
+// SnapshotsWithout are files that were there when a snapshot was taken, but are not in it.
+func SnapshotsWithout(files string) string {
+	return "without " + files + " that changed meanwhile or could not be read"
 }
 
 // SnapshotsLeftOut comes after the number of files that a snapshot has.
@@ -146,6 +155,7 @@ const (
 	SnapshotsChecking = "Looking up every file of the snapshot…"
 	SnapshotsOneFile  = "Looking for a single file, also one that you have deleted?"
 	SnapshotsFind     = "Search everything that was ever on tape"
+	SnapshotsLists    = "The numbers in the table lead to the files themselves: what was new, changed or deleted, and the folders as they were."
 	SnapshotsOthers   = "Choose single files, or another place for them"
 	SnapshotsInto     = "It goes into a folder of its own:"
 	SnapshotsStays    = "Your folders stay as they are. Nothing in them is changed or overwritten; you move the files yourself."

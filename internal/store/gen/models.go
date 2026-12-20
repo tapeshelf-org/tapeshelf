@@ -606,6 +606,16 @@ type SnapshotCopy struct {
 	Lacks      int64
 }
 
+type SnapshotDifference struct {
+	SnapshotID int64
+	FileID     int64
+	State      int64
+	Size       int64
+	Was        *int64
+	WasSize    *int64
+	Kind       interface{}
+}
+
 type SnapshotFile struct {
 	SnapshotID int64
 	FileID     int64
@@ -614,6 +624,21 @@ type SnapshotFile struct {
 	ContentID  *int64
 	Size       int64
 	Mtime      int64
+}
+
+type SnapshotFolder struct {
+	DirID        int64
+	SnapshotID   int64
+	Files        int64
+	Bytes        int64
+	New          int64
+	NewBytes     int64
+	Changed      int64
+	ChangedBytes int64
+	WasBytes     int64
+	Deleted      int64
+	DeletedBytes int64
+	LeftOut      int64
 }
 
 type SnapshotHold struct {

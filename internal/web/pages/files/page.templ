@@ -85,6 +85,9 @@ templ bar(current string, pick PickVM) {
 					</select>
 				</label>
 				@ui.Btn(ui.BtnProps{Label: copy.FilesShow, Submit: true})
+				if pick.SnapshotsURL != "" {
+					@ui.Btn(ui.BtnProps{Label: copy.Snapshots, Href: pick.SnapshotsURL})
+				}
 				if pick.SummaryURL != "" {
 					@ui.Btn(ui.BtnProps{Label: copy.Summary, Href: pick.SummaryURL})
 				}

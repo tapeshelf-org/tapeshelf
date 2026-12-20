@@ -2475,6 +2475,31 @@ input.tapes-count {
 	.restore-open { padding-block: var(--space-14); }
 }
 .restore-what code, .restore-also code, .restore-left-out code, .files-name code { unicode-bidi: isolate; }
+/* The past has the colour of a warning wherever somebody can select or restore. */
+.restore-as-of select {
+	border-color: var(--warn-line);
+	background: var(--warn-panel);
+}
+.restore-past .grow { flex: 1 1 280px; }
+.restore-past p { margin: var(--space-2) 0 0; }
+.restore-head { background: var(--raised); }
+.restore-head code { font-weight: 600; }
+.restore-inside .restore-what { padding-left: var(--space-24); }
+/* On a small screen, the restore is below a list that can be long. */
+.restore-jump { display: none; }
+@media (max-width: 900px) {
+	.restore-jump {
+		position: sticky;
+		z-index: 1;
+		bottom: var(--space-8);
+		display: block;
+		padding: var(--space-12) var(--space-16);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-8);
+		background: var(--raised);
+		text-align: center;
+	}
+}
 /* The field for another folder belongs to its choice. */
 .restore-to:not(:has([value="other"]:checked)) .restore-other { display: none; }
 /* The answer to the button is newer than what the plan says. */

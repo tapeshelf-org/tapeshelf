@@ -607,6 +607,7 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 | POST `/collections/{id}/snapshot` | snapshot now | → Job | Q | Home · Snapshot now; Snapshots · Take a snapshot now |
 | GET `/collections/{id}/volumes` | volumes and copies | → `[]Volume` | R | Collections, Home |
 | GET `/collections/{id}/snapshots` | snapshot chain | → `[]Snapshot` | R | Snapshots |
+| GET `/collections/{id}/snapshots/files?as_of=&only=&path=&q=&cursor=` | what a snapshot had in a folder, or what changed there | page of `PastFiles` | R | Snapshots · the numbers; RestoreAsOf |
 
 What `docs/product.md`, "Collections", does not say:
 
@@ -624,6 +625,7 @@ What `docs/product.md`, "Collections", does not say:
 - **`next_at`** of a snapshot collection is when the next snapshot begins by itself. `docs/product.md`, "The schedule of the snapshots", has the rule. It cannot be sent. It is `null` before the first snapshot, while a job takes one, and while the collection is stopped, kept for later or without files.
 - **`POST /collections/{id}/snapshot`** is `POST /jobs` with `kind: "snapshot"`. If the next snapshot is scheduled, the answer is that job, which begins now, before the rest of the queue. Otherwise it is a new job at the end of the queue. `409 conflict` with `details.job` if one has joined the queue or runs already.
 - **`GET /collections/{id}/snapshots`** has the complete ones, the newest first. Those with the same `tape` are a chain. `copies` has the tapes of the other chains that have the same snapshot; `lacks` is how many of its files such a tape does not have. It is `404 not_found` for another kind.
+- **`GET /collections/{id}/snapshots/files`** has the folders and files directly in a folder as a snapshot had them. `as_of` chooses the snapshot as for a restore, and without it, it is the newest one. `only` leaves a part: `new`, `changed` and `left_out` compare the snapshot with the one before, `deleted` and `replaced` with the next one, so what they list can come back from this snapshot. They are `bad_request` for the newest one. `folder` has the totals of the whole folder, and for the storage folder these are the numbers of `GET /collections/{id}/snapshots`. `q` lists files in all folders below. What was left out is in the list with `left_out: true` and without a size.
 
 ```json
 [{"id":2,"collection":"projects-docs","tape":"T009","taken_at":"2026-09-30T00:00:00Z","kind":"changes","size_bytes":31000000000,"files":22240,"new":312,"changed":1204,"deleted":88,"left_out":0,"copies":[{"copy":2,"tape":"T109","kind":"full","size_bytes":340000000000,"lacks":2}]},
@@ -961,7 +963,8 @@ How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples")
 - **`as_of`** is a time. `files`, `items` and `folders` of one collection of the kind Snapshot come back as the last snapshot at that time or before has them, so a time to come means the newest. The `taken_at` of a snapshot means exactly this one, also if the clock was wrong and a later snapshot has an earlier time. `null` or nothing means the last versions, as above. Not with `version` or `photos`. Without `to`, the folder is `restore/<collection>-<date>-<time>` with the time of the snapshot.
   - `bad_request` with the `details.field` `as_of`: the collection is of another kind, has no snapshot yet, or its first one is later, or the request has several collections.
   - `conflict` with the same field: the snapshot has nothing of what is selected.
-  - Nothing is estimated. The answer of a dry run names what was there and is not in the snapshot. "Restoring a snapshot" in `docs/product.md` has the rules.
+  - A folder can have `only` with `new`, `changed`, `deleted` or `replaced`: then only that part of it comes back, as `GET /collections/{id}/snapshots/files` lists it. `bad_request` with the field `only` if it needs a next snapshot and there is none.
+  - The numbers are exact. Only if two entries ask for different parts of the same folder are they estimated, because a file can be in both. The answer of a dry run names what was there and is not in the snapshot. "Restoring a snapshot" in `docs/product.md` has the rules.
 - The answer is `conflict` if no tape that counts has any of it, and if there is certainly not enough room; then `details` has `free_bytes` and `needed_bytes`.
 - Steps: `plan` makes the list of files and tapes, `read` reads one tape after the other, in its order, and `verify` checks the files that were in parts. All others are checked while they are read, before they get their names.
 - The job waits with `tape` for one tape after the other, but takes each that it still needs. `POST /jobs/{id}/skip` lets other jobs run meanwhile, as for every job that waits. `tape_index` and `tape_count` count the tapes.
@@ -1160,6 +1163,8 @@ A request with a token is always let in, so a script can change everything. If n
 Without `version`, it is the current one. A folder is `{"collection": "retro-games", "path": "/storage/games/retro/psx"}`. All photos of 2019 on T003 but one are `"photos": [{"collection": "photos", "first_month": "2019-01", "last_month": "2019-12", "tape": "T003", "except": [88214]}]`. Files come back below `to` with their paths in the storage folder.
 
 A folder as it was on a date is `{"kind": "restore", "folders": [{"collection": "projects-docs", "path": "/storage/docs"}], "as_of": "2026-09-30T23:59:59Z"}`.
+
+Everything that was deleted between June 30 and September 30, as it was before, is `{"kind": "restore", "folders": [{"collection": "projects-docs", "path": "/storage", "only": "deleted"}], "as_of": "2026-06-30T23:59:59Z"}`.
 
 Response `202`:
 

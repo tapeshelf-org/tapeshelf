@@ -11,6 +11,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -118,9 +119,16 @@ type RowVM struct {
 	Day              string
 	Full             bool
 	Written          string
-	Changed, Deleted string
-	Files            string
+	Changed, Deleted []NumberVM
+	Files            []NumberVM
 	Restore          string // link to this page with the snapshot in the form
+}
+
+// NumberVM is a number of files, which leads to the list of them.
+type NumberVM struct {
+	Text  string
+	URL   string // "" without any
+	Title string // more than Text for somebody who does not see the row
 }
 
 // RestoreVM is the form. It asks for PlanVM, which has the button for the restore.
@@ -434,7 +442,7 @@ func newChains(d pageData, months int) []ChainVM {
 		}
 		vm.PartsLabel = strings.Join(titles, "; ")
 		for _, s := range taken {
-			vm.Rows = append(vm.Rows, newRow(c.ID, s, labels[s.ID], s.ID == all.Taken[len(all.Taken)-1].ID))
+			vm.Rows = append(vm.Rows, newRow(c.ID, s, before(all.Taken, s.ID), labels))
 		}
 		vms = append(vms, vm)
 	}
@@ -478,27 +486,55 @@ func pace(room, months int) string {
 	return copy.SnapshotsNoRoom
 }
 
-func newRow(collection string, s onTape, label string, first bool) RowVM {
+// before returns the snapshot before another one, or nil for the first.
+func before(all []app.Snapshot, id int64) *app.Snapshot {
+	i := slices.IndexFunc(all, func(o app.Snapshot) bool { return o.ID == id })
+	for ; i < len(all); i++ {
+		if all[i].ID != id {
+			return &all[i]
+		}
+	}
+	return nil
+}
+
+// newRow compares a snapshot with the one before, also if it is the full copy on a new tape. What
+// was deleted is still in the one before, so its list is one of that.
+func newRow(collection string, s onTape, before *app.Snapshot, labels map[int64]string) RowVM {
+	day := labels[s.ID]
 	row := RowVM{
-		ID: fmt.Sprintf("snapshots-row-%d", s.ID), Day: label, Full: s.Full, Written: format.Bytes(s.SizeBytes),
-		Changed: copy.SnapshotsEverything, Deleted: copy.SnapshotsNothing, Files: format.CountOf(s.Files, "file", "files"),
+		ID: fmt.Sprintf("snapshots-row-%d", s.ID), Day: day, Full: s.Full, Written: format.Bytes(s.SizeBytes),
 		Restore: routes.SnapshotsAsOf(collection, stamp(s.TakenAt)) + "#snapshots-restore",
 	}
 	if s.copy > 1 {
 		row.ID += "-" + s.Tape + "-" + strconv.Itoa(s.copy)
 	}
+	list := func(of app.Snapshot, only catalog.Only, count int64, text string) NumberVM {
+		n := NumberVM{Text: text}
+		if count > 0 {
+			n.URL = routes.RestoreWith(routes.RestoreView{Collection: collection, AsOf: stamp(of.TakenAt), Only: string(only)})
+			if n.Title = copy.SnapshotsByDay(day); only == catalog.AllOfSnapshot || only == catalog.OnlyLeftOut {
+				n.Title = copy.SnapshotsOnDay(day)
+			}
+		}
+		return n
+	}
+	has := format.CountOf(s.Files-s.lacks, "file", "files")
 	if s.lacks > 0 {
-		row.Files = format.CountOf(s.Files-s.lacks, "file", "files") + copy.SnapshotsLacks(format.Count(s.lacks))
+		has += copy.SnapshotsLacks(format.Count(s.lacks))
 	}
+	row.Files = []NumberVM{list(s.Snapshot, catalog.AllOfSnapshot, s.Files, has)}
 	if s.LeftOut > 0 {
-		row.Files += copy.SnapshotsLeftOut(format.Count(s.LeftOut))
+		row.Files = append(row.Files, list(s.Snapshot, catalog.OnlyLeftOut, s.LeftOut, copy.SnapshotsWithout(format.Count(s.LeftOut))))
 	}
-	if !s.Full {
-		row.Changed = copy.SnapshotsRowChanged(format.Count(s.Changed), format.Count(s.New))
+	if before == nil {
+		row.Changed, row.Deleted = []NumberVM{{Text: copy.SnapshotsEverything}}, []NumberVM{{Text: copy.SnapshotsNothing}}
+		return row
 	}
-	if !first { // the full copy of a new tape is compared with the snapshot before too
-		row.Deleted = copy.SnapshotsRowDeleted(format.Count(s.Deleted))
+	row.Changed = []NumberVM{
+		list(s.Snapshot, catalog.OnlyChanged, s.Changed, copy.SnapshotsRowChanged(format.Count(s.Changed))),
+		list(s.Snapshot, catalog.OnlyNew, s.New, copy.SnapshotsRowNew(format.Count(s.New))),
 	}
+	row.Deleted = []NumberVM{list(*before, catalog.OnlyDeleted, s.Deleted, copy.SnapshotsRowDeleted(format.Count(s.Deleted)))}
 	return row
 }
 
@@ -616,37 +652,24 @@ func newPlan(c *collection.Collection, taken []app.Snapshot, plan files.AsOfVM, 
 	default:
 		vm.Queue.Label = copy.SnapshotsRestoreMany(format.Count(n))
 	}
-	vm.Others = routes.RestoreWith(routes.RestoreView{Collection: c.ID, AsOf: plan.AsOf})
+	view := routes.RestoreView{Collection: c.ID, AsOf: plan.AsOf}
+	if folder != root {
+		view.Path = folder
+	}
+	vm.Others = routes.RestoreWith(view)
 	return vm
 }
 
 // stamp is a time as the API writes it.
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-// labelsOf names each snapshot by its day, always with the year, because snapshots are kept for
-// many. Those of the same day also get the time, and as much more as it takes to tell them
-// apart: in the night when the clocks go back, 02:30 comes twice.
+// labelsOf names each snapshot by its day.
 func labelsOf(taken []app.Snapshot, now time.Time) map[int64]string {
-	labels := map[int64]string{}
-	layouts := []string{"Jan 2, 2006", "Jan 2, 2006, 15:04", "Jan 2, 2006, 15:04 MST", "Jan 2, 2006, 15:04:05", "Jan 2, 2006, 15:04:05 MST"}
-	for i, layout := range layouts {
-		same := map[string][]int64{}
-		for _, s := range taken {
-			if labels[s.ID] == "" {
-				text := s.TakenAt.In(now.Location()).Format(layout)
-				same[text] = append(same[text], s.ID)
-			}
-		}
-		for text, all := range same {
-			if len(all) > 1 && i < len(layouts)-1 {
-				continue
-			}
-			for _, id := range all {
-				labels[id] = text
-			}
-		}
+	times := map[int64]time.Time{}
+	for _, s := range taken {
+		times[s.ID] = s.TakenAt
 	}
-	return labels
+	return format.Moments(times, now)
 }
 
 func percent(part, whole int64) string {

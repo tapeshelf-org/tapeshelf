@@ -62,9 +62,15 @@
                   <td>
                     <code>300 GB</code>
                   </td>
-                  <td class="snapshots-wrap">everything</td>
-                  <td>–</td>
-                  <td class="snapshots-wrap">1,000 files</td>
+                  <td class="snapshots-wrap">&#32;everything</td>
+                  <td>&#32;–</td>
+                  <td class="snapshots-wrap">
+                    &#32;
+                    <a href="/restore?collection=docs&amp;as_of=2026-11-01T01%3A00%3A00Z">
+                      1,000 files
+                      <span class="visually-hidden">&#32;on Nov 1, 2026</span>
+                    </a>
+                  </td>
                   <td class="num">
                     <a href="/collections/docs/snapshots?as_of=2026-11-01T01%3A00%3A00Z#snapshots-restore">
                       Restore
@@ -101,7 +107,7 @@
           <p class="hint">
             Files are picked from the full copy and the later changes as needed. Folders come back exactly as they were at that moment, without files deleted before it, into a folder of their own. Looking for a single file, also one that you have deleted?&#32;
             <a href="/restore?collection=docs">Search everything that was ever on tape</a>
-            .
+            . The numbers in the table lead to the files themselves: what was new, changed or deleted, and the folders as they were.
           </p>
           <div id="snapshots-plan-place" aria-live="polite" hx-morph-skip>
             <section id="snapshots-plan" hidden></section>

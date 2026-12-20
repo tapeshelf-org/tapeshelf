@@ -318,14 +318,17 @@ WHERE f.dir_id IN (sqlc.slice(dirs)) AND EXISTS (SELECT 1 FROM past_versions v W
 UPDATE files SET nas = 1, moved_to = NULL WHERE files.moved_to IN (
     SELECT f.id FROM files f WHERE f.dir_id IN (sqlc.slice(dirs))
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
-    AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id));
+    AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id)
+    AND NOT EXISTS (SELECT 1 FROM snapshot_changes s WHERE s.file_id = f.id));
 
--- The files without a version that a tape has.
+-- The files without a version that a tape has. What a snapshot knows stays too, or its numbers
+-- would not be those of its files any more.
 -- name: DeleteFilesWithoutTape :many
 DELETE FROM files
 WHERE files.dir_id IN (sqlc.slice(dirs)) AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = files.id)
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = files.content_id)
     AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = files.content_id)
+    AND NOT EXISTS (SELECT 1 FROM snapshot_changes s WHERE s.file_id = files.id)
 RETURNING content_id, item_id;
 
 -- name: SetFilesLeft :exec

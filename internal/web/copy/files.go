@@ -227,7 +227,7 @@ const (
 	// RestoreOtherMissing is the error next to the field for another folder.
 	RestoreOtherMissing = "Type the folder to which the files go."
 	RestoreSnapshots    = "Snapshot collections"
-	RestoreSnapshotHow  = "To get a folder back as it was on a date, open the collection and pick the snapshot."
+	RestoreSnapshotHow  = "What each snapshot changed and deleted is on the page of the collection."
 	RestoreAsOfNote     = "Files that the snapshot does not have are left out, and others come back in their version of that day. The exact numbers are next to the tapes."
 )
 

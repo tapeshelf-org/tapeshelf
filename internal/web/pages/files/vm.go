@@ -38,6 +38,7 @@ type PickVM struct {
 	URL, Name, Label string
 	Options          []OptionVM
 	SummaryURL       string // of a collection with an exporter
+	SnapshotsURL     string // of a collection with snapshots
 }
 
 type OptionVM struct {
@@ -128,6 +129,9 @@ func newCollectionPicker(all []collection.Collection, id string) PickVM {
 		vm.Options = append(vm.Options, OptionVM{c.ID, c.Name, c.ID == id})
 		if c.ID == id && c.Settings.Exporter != nil {
 			vm.SummaryURL = routes.CollectionSummary(id)
+		}
+		if c.ID == id && c.Kind == collection.Snapshot {
+			vm.SnapshotsURL = routes.Snapshots(id)
 		}
 	}
 	return vm

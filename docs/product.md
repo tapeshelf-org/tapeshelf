@@ -258,6 +258,7 @@ A snapshot is the state of all folders of the collection at one moment. Each one
 - The second chain has its own place in the list, with "copy 2" beside its tape. It says for each snapshot how many files are missing there. What it waits for stands above the chains, after the state of the first one. If some snapshots are on one tape only, the page says how many, and on which tapes.
 - "Take a snapshot now" rests while a job for a snapshot is in the queue. "Snapshot now" on Overview does the same.
 - A page that stays open shows each new snapshot by itself. What somebody has chosen in the form for a restore stays.
+- **Each number of files is a link to these files:** what was new, changed or deleted, what was left out, and the folders as they were. "Looking at the past" says how that works. A full copy on a new tape is compared with the snapshot before too. Only the very first one has nothing to be compared with, and says "everything".
 
 `docs/tape-format.md`, "Tapes with snapshots", says how each one can be put together from its tape without tapeshelf.
 
@@ -735,6 +736,20 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - The catalog keeps only totals for folders. So the size of a folder with deleted files or old versions is an estimate, and the page says "about".
 - A name can have anything in it. A byte that is not valid UTF-8 and a mark that turns the direction of the text are shown as `�`, and a line break as `␊`. The file is found by its number and is restored with the right name.
 
+### Looking at the past
+
+Somebody has deleted something in spring and does not know its name. "Find and restore" shows the folders of a collection of the kind Snapshot as they were, so that nobody has to know it. There is no other page for that: the search, the folders, the selection and the restore are the same.
+
+- **Two fields say what the list has.** "As of" is now or one of the snapshots. "Show" is everything that this snapshot had, or a part of it, each with its number of files: what was new or had changed since the snapshot before, what the next one does not have any more or has with another content, and what was left out. The numbers on the page Snapshots lead here, and the page "By collection" leads to that one.
+- **What was deleted is shown as of the snapshot before**, because that one still has it. "88 deleted" of Sep 30 is the list "Deleted by Sep 30" of Jun 30.
+- **The same number everywhere:** the table, the field "Show", the list and the restore of everything in it. A file that was moved is deleted at its old path and new at the other one, and the list says where it is now. A file that was left out is not deleted and not changed, but left out. If a folder leaves the collection, its files are deleted in the next snapshot, and the older lists stay as they are.
+- **Up to 200 files of a part are in one list**, with a line for each folder. Of more, the list has the folders with their numbers, and the user opens them. "Select all" and the checkbox of a folder select only the part that is shown: with "Deleted", a folder brings back what was deleted there and nothing else. What lies in a folder that is selected is ticked and cannot be taken out.
+- **The past is marked** wherever somebody can select or restore: above the list, in the field "As of", above the selection and on the button, which says "Restore as of Jun 30, 2026".
+- **A selection belongs to one time.** If somebody changes to another snapshot, to now or to another collection, nothing is selected any more, and the page says so. So nothing comes back in another state than the one in which it was ticked.
+- A line says what is different now: the file was moved, has changed since, is on the NAS again, or was deleted. Nothing is said about a file that is as the list makes one expect.
+- A snapshot that a job is still writing is not there, as on the page Snapshots.
+- The search looks only for files that the snapshot had, or that belong to the part that is shown.
+
 ### Restoring a snapshot
 
 A collection of the kind Snapshot comes back as it was at a time. The form "Restore as of" on the page Snapshots and `as_of` in the API do that; without it, a restore brings the last versions, as for every other collection. Everything in "Finding and restoring files" holds here too.
@@ -751,11 +766,12 @@ A collection of the kind Snapshot comes back as it was at a time. The form "Rest
 - Somebody chooses one of the snapshots, and everything or one folder of the collection. There is no field for a time, so nobody has to know the time zone, and nobody gets another snapshot than the one he sees. Two snapshots of one day have their times, and two of the hour that comes twice in autumn also have their time zones.
 - **What comes back stands there before anything begins:** the snapshot, the files and their size, what was left out, what no tape has any more, the tape with its place, how long it takes, and the folder. Only then there is a button, and it says which tape to insert. It restores what is written above it, also if somebody has changed the form since or if there is a newer snapshot.
 - The page always restores into a folder of its own, and says so. For another place, for a smaller folder or for single files it leads to "Find and restore" with the same snapshot.
-- **A single file that was deleted long ago** is easier to find there: the search knows every file that was ever on a tape, with its versions, and needs no date.
+- **A single file that was deleted long ago** is easier to find there: the search knows every file that was ever on a tape, with its versions, and needs no date. Whoever does not know the name either begins with the number of deleted files in the table; see "Looking at the past".
 
 **What comes back**
 
 - The whole collection, a folder, an item or a single file, as it was then. What had been deleted is not there, what was moved later is at its old path, and a content that was in two places comes twice. A folder that has left the collection since then is there too. The storage folder as `path` means everything that the collection had.
+- Of a folder, only a part if somebody wants that: what was new, changed, deleted by the next snapshot or replaced by it. If two parts of the same folder are selected, the same file can be in both. It comes back once, and the plan says "about".
 - **What the snapshot had to leave out,** because it could not be read or was changed at that moment, does not come back, and no other version takes its place. The plan has the number and up to 100 names, and so has the log of the job.
 - **What does not come back:** empty folders and links, which no collection has. A file that only got another time has the time at which a snapshot first had this content. Owner, permissions and extended attributes are not part of a snapshot: a file gets those that it last had with this content.
 

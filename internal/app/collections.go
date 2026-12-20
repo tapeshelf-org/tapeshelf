@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -192,6 +194,26 @@ func (a *App) Item(ctx context.Context, id int64) (collection.Item, error) {
 // Search returns a page of the files whose paths have all words of a text.
 func (a *App) Search(ctx context.Context, search collection.Search, page paging.Request) (paging.Page[collection.File], error) {
 	return a.collections.Search(ctx, search, page)
+}
+
+// PastFiles returns a page of what a snapshot had in a folder, or of what it or the next one has
+// changed there.
+func (a *App) PastFiles(ctx context.Context, id string, filter collection.PastFilter, page paging.Request) (collection.PastPage, error) {
+	return a.collections.Past(ctx, id, filter, page)
+}
+
+// SnapshotList returns the complete snapshots of a collection, the newest first. Snapshots also
+// says what comes next, which takes longer.
+func (a *App) SnapshotList(ctx context.Context, id string) ([]catalog.Snapshot, error) {
+	return a.collections.Snapshots(ctx, id)
+}
+
+// SnapshotFor returns the place of the snapshot that counts for a time in a SnapshotList, or -1.
+func SnapshotFor(all []catalog.Snapshot, at time.Time) int { return collection.SnapshotFor(all, at) }
+
+// SelectedPast says what a snapshot has of a selection, without the tapes for its folders.
+func (a *App) SelectedPast(ctx context.Context, selection collection.Selection) (collection.Selected, error) {
+	return a.collections.SelectedPast(ctx, selection)
 }
 
 // Selected says what the tapes have of a selection, and which of them a restore needs.

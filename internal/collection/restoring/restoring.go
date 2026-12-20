@@ -32,7 +32,8 @@
 // it begins and keeps its number, so one that is taken later changes nothing. Its list has the
 // files that the snapshot has, each with the content of that time, and the rest of the job is
 // the same. Only the choice of the tape is another one: that with most of the files comes
-// first; see collection.SelectedAsOf.
+// first; see collection.SelectedAsOf. A folder can come back in part: only what the next snapshot
+// has deleted, for example.
 //
 // # What is true when the job ends at any moment
 //
@@ -109,6 +110,9 @@ type File struct {
 type Folder struct {
 	Collection string `json:"collection"`
 	Path       string `json:"path"`
+	// Only leaves out the files that are not a part of the snapshot of AsOf, such as those that
+	// the next one has deleted.
+	Only catalog.Only `json:"only,omitempty"`
 }
 
 // Photos are the photos of some months that a tape has, as the page Photos counts them.
@@ -218,7 +222,7 @@ func read(raw json.RawMessage) (r Request, err error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&r); err != nil {
-		return r, fault.New(fault.BadRequest, "A restore has the parameters files, a list of objects with id and version, items, a list of numbers, folders, a list of objects with collection and path, photos, a list of objects with collection, first_month, last_month, tape and except, as_of, to and on_conflict.")
+		return r, fault.New(fault.BadRequest, "A restore has the parameters files, a list of objects with id and version, items, a list of numbers, folders, a list of objects with collection, path and only, photos, a list of objects with collection, first_month, last_month, tape and except, as_of, to and on_conflict.")
 	}
 	r.OnConflict = cmp.Or(r.OnConflict, storage.Rename)
 	n := len(r.Files) + len(r.Items) + len(r.Folders) + len(r.Photos)
@@ -239,6 +243,10 @@ func read(raw json.RawMessage) (r Request, err error) {
 		return r, fault.Invalid("photos", "must be empty with as_of, because only collections of the kind Snapshot have snapshots.")
 	case r.AsOf != nil && slices.ContainsFunc(r.Files, func(f File) bool { return f.Version != 0 }):
 		return r, fault.Invalid("files", "must not have a version together with as_of. The snapshot says which version it is.")
+	case r.AsOf == nil && slices.ContainsFunc(r.Folders, func(f Folder) bool { return f.Only != catalog.AllOfSnapshot }):
+		return r, fault.Invalid("folders", "must not have only without as_of, because that is a part of a snapshot.")
+	case slices.ContainsFunc(r.Folders, func(f Folder) bool { return f.Only != catalog.AllOfSnapshot && partNames[f.Only] == "" }):
+		return r, fault.Invalid("folders", "must have new, changed, deleted or replaced as only.")
 	case !slices.Contains(storage.Conflicts, r.OnConflict):
 		return r, fault.Invalid("on_conflict", "must be rename, skip or overwrite.")
 	}
@@ -482,8 +490,17 @@ func title(s *collection.Selected, asOf *time.Time) string {
 	return titleOf(s)
 }
 
+// partNames are the parts of a snapshot that can come back, as titles name them.
+var partNames = map[catalog.Only]string{
+	catalog.OnlyNew: "what was new in", catalog.OnlyChanged: "what was changed in",
+	catalog.OnlyDeleted: "what was deleted from", catalog.OnlyReplaced: "what was replaced in",
+}
+
 func titleOf(s *collection.Selected) string {
 	if len(s.Entries) == 1 && s.Entries[0].Photos == nil {
+		if part := partNames[s.Entries[0].Only]; part != "" {
+			return "Restore " + part + " " + shown(path.Base(s.Entries[0].Path))
+		}
 		return "Restore " + shown(path.Base(s.Entries[0].Path))
 	}
 	photos := slices.ContainsFunc(s.Entries, func(e collection.SelectedEntry) bool { return e.Photos != nil })

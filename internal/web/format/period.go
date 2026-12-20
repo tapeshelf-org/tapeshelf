@@ -35,3 +35,29 @@ func Period(from, to, now time.Time) string {
 	}
 	return begin + "–" + end
 }
+
+// Moments names each of some times by its day, always with the year, such as for snapshots, which
+// are kept for many. Those of the same day also get the time, and as much more as it takes to tell
+// them apart: in the night when the clocks go back, 02:30 comes twice. The keys are any numbers.
+func Moments(times map[int64]time.Time, now time.Time) map[int64]string {
+	labels := map[int64]string{}
+	layouts := []string{"Jan 2, 2006", "Jan 2, 2006, 15:04", "Jan 2, 2006, 15:04 MST", "Jan 2, 2006, 15:04:05", "Jan 2, 2006, 15:04:05 MST"}
+	for i, layout := range layouts {
+		same := map[string][]int64{}
+		for id, at := range times {
+			if labels[id] == "" {
+				text := at.In(now.Location()).Format(layout)
+				same[text] = append(same[text], id)
+			}
+		}
+		for text, all := range same {
+			if len(all) > 1 && i < len(layouts)-1 {
+				continue
+			}
+			for _, id := range all {
+				labels[id] = text
+			}
+		}
+	}
+	return labels
+}

@@ -36,8 +36,12 @@ type SelectedFile struct {
 	Version int64 // 0 for the current one
 }
 
-// SelectedFolder is everything that a collection has in a folder.
-type SelectedFolder struct{ Collection, Path string }
+// SelectedFolder is everything that a collection has in a folder. With a snapshot, Only can make it
+// a part of that.
+type SelectedFolder struct {
+	Collection, Path string
+	Only             catalog.Only
+}
 
 // SelectedPhotos is what the page Photos shows of some months and what a tape has. An empty
 // field leaves nothing out.
@@ -74,6 +78,10 @@ type SelectedEntry struct {
 
 	Collection string // slug
 	Path       string // absolute; "" for photos
+	// Only is that of the SelectedFolder. Parts are those to which File belongs, among all that
+	// are selected.
+	Only  catalog.Only
+	Parts []catalog.Only
 	// Amount is what can be restored of it. It is 0 if no tape that counts has anything.
 	catalog.Amount
 	About bool
@@ -305,7 +313,7 @@ func (c *Collections) Chosen(ctx context.Context, selection Selection, at Select
 			case items < len(selection.Items):
 				page, err = v.tx.FilesOfItem(selection.Items[items], request)
 			case folders < len(selection.Folders):
-				page, err = c.inFolder(v, selection.Folders[folders], request)
+				page, err = c.inFolder(v, selection.Folders[folders], selection.Snapshot, request)
 			case photos < len(selection.Photos):
 				page, err = v.inPhotos(selection.Photos[photos], request)
 			default:
@@ -338,7 +346,7 @@ func (c *Collections) Chosen(ctx context.Context, selection Selection, at Select
 	return list, next, unknown, err
 }
 
-func (c *Collections) inFolder(v files, one SelectedFolder, page paging.Request) (paging.Page[catalog.File], error) {
+func (c *Collections) inFolder(v files, one SelectedFolder, snapshot int64, page paging.Request) (paging.Page[catalog.File], error) {
 	folder, err := c.relative(one.Path)
 	if err != nil {
 		return paging.Page[catalog.File]{}, err
@@ -347,7 +355,14 @@ func (c *Collections) inFolder(v files, one SelectedFolder, page paging.Request)
 	if err != nil {
 		return paging.Page[catalog.File]{}, err
 	}
-	return v.tx.FilesBelow(row.ID, folder, page)
+	if snapshot == 0 || one.Only == catalog.AllOfSnapshot {
+		return v.tx.FilesBelow(row.ID, folder, page)
+	}
+	part, err := v.partOf(row, snapshot, one.Only)
+	if err != nil {
+		return paging.Page[catalog.File]{}, err
+	}
+	return v.tx.FilesOfPast(row.ID, folder, part, page)
 }
 
 // FilesByID returns files of the catalog, by their ids. One that does not exist is missing.
@@ -524,6 +539,9 @@ func (s *Selected) Sum() {
 		if e.Photos != nil && slices.ContainsFunc(s.Entries[:i], func(other SelectedEntry) bool { return e.Photos.mayOverlap(other) }) {
 			s.About = true
 		}
+		if slices.ContainsFunc(s.Entries[:i], e.mayShare) {
+			s.About = true
+		}
 		for _, j := range around {
 			other := s.Entries[j]
 			if i != j && e.Within == "" && e.in(other) && (!other.in(*e) || j < i) {
@@ -551,5 +569,20 @@ func (e SelectedEntry) in(folder SelectedEntry) bool {
 	if e.File != nil && e.Version != e.File.N {
 		return false
 	}
-	return e.Path == folder.Path || strings.HasPrefix(e.Path, strings.TrimSuffix(folder.Path, "/")+"/")
+	return folder.has(e)
+}
+
+// has says whether everything of another entry of the same collection is in this one.
+func (e SelectedEntry) has(other SelectedEntry) bool {
+	if e.Only != catalog.AllOfSnapshot && e.Only != other.Only && !slices.Contains(other.Parts, e.Only) {
+		return false
+	}
+	return e.Path == other.Path || e.File == nil && below(other.Path, strings.TrimSuffix(e.Path, "/"))
+}
+
+// mayShare says whether a part of a snapshot can have files in common with another entry, but
+// neither has all of the other one.
+func (e SelectedEntry) mayShare(other SelectedEntry) bool {
+	return e.Only != other.Only && e.File == nil && other.File == nil && e.Collection == other.Collection && !e.has(other) && !other.has(e) &&
+		(e.Path == other.Path || below(e.Path, other.Path) || below(other.Path, e.Path))
 }

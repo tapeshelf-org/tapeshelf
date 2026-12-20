@@ -20,6 +20,8 @@ type SnapshotOf struct {
 	catalog.Snapshot
 	Collection string // its id
 	Name       string
+	// Before and Next are the snapshots of the collection around it, or nil.
+	Before, Next *catalog.Snapshot
 }
 
 // SnapshotAt returns the snapshot that counts for a time: the last complete one of the
@@ -61,27 +63,14 @@ func (c *Collections) SnapshotAt(ctx context.Context, selection Selection, at ti
 		case len(from) > 1:
 			return fault.Invalid("as_of", "works for one collection at a time, because each has snapshots of its own.")
 		}
-		row := v.row(from[0])
-		if Kind(row.Kind) != Snapshot {
-			return fault.Invalid("as_of", "works only for a collection of the kind Snapshot, and "+row.Name+" is of another one.")
-		}
-		all, err := v.tx.Snapshots(row.ID)
-		if err != nil {
+		if result, err = v.snapshotAt(v.row(from[0]), at); err != nil {
 			return err
 		}
-		if len(all) == 0 {
-			return fault.Invalid("as_of", "needs a snapshot, and "+row.Name+" has none yet.")
+		for _, f := range selection.Folders {
+			if _, err := result.part(f.Only); err != nil {
+				return err
+			}
 		}
-		// Somebody who has chosen a snapshot by its time gets that one, also if a clock that was
-		// wrong has given a later one an earlier time. The newest comes first.
-		i := slices.IndexFunc(all, func(s catalog.Snapshot) bool { return s.TakenAt.Equal(at) })
-		if i < 0 {
-			i = slices.IndexFunc(all, func(s catalog.Snapshot) bool { return !s.TakenAt.After(at) })
-		}
-		if i < 0 {
-			return fault.Invalid("as_of", "is before the first snapshot of "+row.Name+", which was taken at "+all[len(all)-1].TakenAt.UTC().Format(time.RFC3339)+".")
-		}
-		result = SnapshotOf{all[i], row.Slug, row.Name}
 		return nil
 	})
 	return result, err
@@ -89,7 +78,7 @@ func (c *Collections) SnapshotAt(ctx context.Context, selection Selection, at ti
 
 // SelectedAsOf is a selection with what a snapshot has of it.
 type SelectedAsOf struct {
-	Selected // About is always false
+	Selected // About is false, unless two parts of the snapshot overlap
 	// LeftOut is how many files were there, but are not in the snapshot, and LeftOutFiles has
 	// the absolute paths of the first MaxLeftOut.
 	LeftOut      int64
@@ -116,6 +105,7 @@ func (c *Collections) SelectedAsOf(ctx context.Context, selection Selection, nev
 	err = c.viewFiles(ctx, func(v files) error {
 		result = SelectedAsOf{}
 		var all []snapshotEntry
+		var parts []catalog.Past
 		for part := range slices.Chunk(selection.Files, selectAtOnce) {
 			found, err := v.filesAsOf(selection.Snapshot, part)
 			if err != nil {
@@ -145,7 +135,15 @@ func (c *Collections) SelectedAsOf(ctx context.Context, selection Selection, nev
 				if row, err = v.collection(one.Collection); err == nil {
 					var in catalog.Scope
 					if in, err = v.tx.InFolder(row.ID, folder); err == nil {
-						all, err = v.scopeAsOf(selection.Snapshot, all, row.Slug, strings.TrimSuffix(v.absolute(folder), "/"), in)
+						var part catalog.Past
+						if part, err = v.partOf(row, selection.Snapshot, one.Only); err != nil {
+							return err
+						}
+						if one.Only != catalog.AllOfSnapshot {
+							parts = append(parts, part)
+						}
+						all, err = v.scopeAsOf(selection.Snapshot, all, row.Slug, strings.TrimSuffix(v.absolute(folder), "/"), in.Of(part))
+						all[len(all)-1].Only = one.Only
 					}
 				}
 			}
@@ -156,16 +154,14 @@ func (c *Collections) SelectedAsOf(ctx context.Context, selection Selection, nev
 			}
 		}
 		// What is selected twice comes back once.
-		var around []string
-		for _, e := range all {
-			if e.File == nil {
-				around = append(around, strings.TrimSuffix(e.Path, "/")+"/")
-			}
+		if err := v.findParts(all, parts); err != nil {
+			return err
 		}
-		seen := map[string]bool{}
-		for i, e := range all {
-			all[i].twice = seen[e.Path] || slices.ContainsFunc(around, func(folder string) bool { return strings.HasPrefix(e.Path, folder) })
-			seen[e.Path] = true
+		for i := range all {
+			all[i].twice = slices.ContainsFunc(all[:i], func(o snapshotEntry) bool { return o.has(all[i].SelectedEntry) }) ||
+				slices.ContainsFunc(all[i+1:], func(o snapshotEntry) bool {
+					return o.has(all[i].SelectedEntry) && !all[i].has(o.SelectedEntry)
+				})
 		}
 		if err := result.name(v, all); err != nil {
 			return err
@@ -177,6 +173,35 @@ func (c *Collections) SelectedAsOf(ctx context.Context, selection Selection, nev
 		return SelectedAsOf{}, err
 	}
 	return result, nil
+}
+
+// findParts says for each single file to which of some parts of the snapshot it belongs.
+func (v files) findParts(all []snapshotEntry, parts []catalog.Past) error {
+	var single []catalog.File
+	for _, e := range all {
+		if e.File != nil {
+			single = append(single, e.File.File)
+		}
+	}
+	done := map[catalog.Only]bool{}
+	for _, p := range parts {
+		if done[p.Only] {
+			continue
+		}
+		done[p.Only] = true
+		for some := range slices.Chunk(single, selectAtOnce) {
+			those, err := v.tx.ThoseOf(p, some)
+			if err != nil {
+				return err
+			}
+			for i, e := range all {
+				if e.File != nil && slices.ContainsFunc(those, func(f catalog.File) bool { return f.ID == e.File.ID }) {
+					all[i].Parts = append(all[i].Parts, p.Only)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // snapshotEntry is an entry of a selection while its tapes are chosen.

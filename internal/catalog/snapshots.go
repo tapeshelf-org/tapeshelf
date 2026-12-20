@@ -177,16 +177,12 @@ func (t Tx) PutSnapshotOnTape(snapshot, tape, bytes int64, full bool) (Snapshot,
 	if err := t.q.LeaveOutOfSnapshot(t.ctx, gen.LeaveOutOfSnapshotParams{Snapshot: snapshot, Tape: tape}); err != nil {
 		return Snapshot{}, err
 	}
-	files, err := t.q.CountSnapshotFiles(t.ctx, snapshot)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	changes, err := t.q.CountSnapshotChanges(t.ctx, snapshot)
+	here, err := t.sumSnapshotFolders(snapshot)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	p := gen.PutSnapshotOnTapeParams{
-		ID: snapshot, Tape: tape, Bytes: bytes, Files: files.Files, LeftOut: files.LeftOut, New: changes.New, Changed: changes.Changed, Deleted: changes.Deleted,
+		ID: snapshot, Tape: tape, Bytes: bytes, Files: here.Files, LeftOut: here.LeftOut, New: here.New, Changed: here.Changed, Deleted: here.Deleted,
 	}
 	if full {
 		p.Full = 1
@@ -196,6 +192,32 @@ func (t Tx) PutSnapshotOnTape(snapshot, tape, bytes int64, full bool) (Snapshot,
 	}, t.q.PutSnapshotOnTape(t.ctx, p)
 }
 
+// sumSnapshotFolders stores how the folders of a snapshot differ from the snapshot before, and
+// returns the sums of all of them.
+func (t Tx) sumSnapshotFolders(snapshot int64) (all gen.GetDirAsOfRow, err error) {
+	if err := t.q.DeleteSnapshotFolders(t.ctx, snapshot); err != nil {
+		return all, err
+	}
+	rows, err := t.q.SumSnapshotFolders(t.ctx, snapshot)
+	if err != nil {
+		return all, err
+	}
+	for _, r := range rows {
+		err := t.q.AddSnapshotFolder(t.ctx, gen.AddSnapshotFolderParams{
+			DirID: r.DirID, SnapshotID: snapshot, Files: r.Files, Bytes: r.Bytes, New: r.New, NewBytes: r.NewBytes,
+			Changed: r.Changed, ChangedBytes: r.ChangedBytes, WasBytes: r.WasBytes, Deleted: r.Deleted, DeletedBytes: r.DeletedBytes, LeftOut: r.LeftOut,
+		})
+		if err != nil {
+			return all, err
+		}
+	}
+	root, err := t.q.GetRootDirOfSnapshot(t.ctx, snapshot)
+	if err != nil {
+		return all, err
+	}
+	return t.q.GetDirAsOf(t.ctx, gen.GetDirAsOfParams{Snapshot: snapshot, ChangedIn: snapshot, Dir: root})
+}
+
 // SnapshotDone says that the tape describes a snapshot. From now on everybody sees it.
 func (t Tx) SnapshotDone(snapshot int64) error { return t.q.FinishSnapshot(t.ctx, snapshot) }
 
@@ -203,6 +225,9 @@ func (t Tx) SnapshotDone(snapshot int64) error { return t.q.FinishSnapshot(t.ctx
 // snapshot. It has to be written to another one.
 func (t Tx) TakeSnapshotOffTape(snapshot int64) error {
 	if err := t.q.TakeSnapshotOffTape(t.ctx, snapshot); err != nil {
+		return err
+	}
+	if err := t.q.DeleteSnapshotFolders(t.ctx, snapshot); err != nil {
 		return err
 	}
 	return t.q.RetryLeftOut(t.ctx, snapshot)
@@ -494,8 +519,20 @@ func (t Tx) AsOf(snapshot int64, files []File) (had, leftOut []File, err error) 
 	return had, leftOut, nil
 }
 
-// Scope is a folder of a collection with everything below it, or an item.
-type Scope struct{ dir, item int64 }
+// Scope is a folder of a collection with everything below it, or an item. With Of, it is only a
+// part of that.
+type Scope struct {
+	dir, item       int64
+	kind, changedIn int64 // in snapshot_differences, or 0
+}
+
+// Of returns only those files of a scope that belong to a part of a snapshot.
+func (s Scope) Of(p Past) Scope {
+	if s.kind = p.Only.kind(); s.kind != 0 {
+		s.changedIn = p.changedIn()
+	}
+	return s
+}
 
 // InFolder returns the scope of a folder, "" for the whole collection.
 func (t Tx) InFolder(collection int64, folder string) (Scope, error) {
@@ -506,7 +543,7 @@ func (t Tx) InFolder(collection int64, folder string) (Scope, error) {
 // InItem returns the scope of everything that an item has or ever had.
 func (t Tx) InItem(item int64) (Scope, error) {
 	r, err := t.q.GetItem(t.ctx, item)
-	return Scope{r.DirID, item}, unlessMissing(err, "There is no such item.")
+	return Scope{dir: r.DirID, item: item}, unlessMissing(err, "There is no such item.")
 }
 
 // SnapshotPart are files of a snapshot that are on the same tapes.
@@ -520,7 +557,7 @@ type SnapshotPart struct {
 // SumAsOf returns what a snapshot has in a scope, and how many files that were there are not
 // in the snapshot. It looks at each file, so a large collection takes seconds.
 func (t Tx) SumAsOf(snapshot int64, in Scope) (parts []SnapshotPart, leftOut int64, err error) {
-	rows, err := t.q.SumSnapshotBelow(t.ctx, gen.SumSnapshotBelowParams{Snapshot: snapshot, Dir: in.dir, Item: in.item})
+	rows, err := t.q.SumSnapshotBelow(t.ctx, gen.SumSnapshotBelowParams{Snapshot: snapshot, Dir: in.dir, Item: in.item, Kind: in.kind, ChangedIn: in.changedIn})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -548,7 +585,7 @@ func (t Tx) SumAsOf(snapshot int64, in Scope) (parts []SnapshotPart, leftOut int
 
 // LeftOutAsOf returns the paths of the first files in a scope that were left out of a snapshot.
 func (t Tx) LeftOutAsOf(snapshot int64, in Scope, limit int) ([]string, error) {
-	ids, err := t.q.ListLeftOutBelow(t.ctx, gen.ListLeftOutBelowParams{Snapshot: snapshot, Dir: in.dir, Item: in.item, Count: int64(limit)})
+	ids, err := t.q.ListLeftOutBelow(t.ctx, gen.ListLeftOutBelowParams{Snapshot: snapshot, Dir: in.dir, Item: in.item, Kind: in.kind, ChangedIn: in.changedIn, Count: int64(limit)})
 	if err != nil {
 		return nil, err
 	}

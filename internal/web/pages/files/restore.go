@@ -48,6 +48,9 @@ type RestoreApp interface {
 	AtPath(ctx context.Context, path string) (collection.SelectedEntry, error)
 	RestoreFolders() app.RestoreFolders
 	Thumbnails(ctx context.Context, files []int64) (map[int64]app.Thumbnail, error)
+	SnapshotList(ctx context.Context, id string) ([]catalog.Snapshot, error)
+	PastFiles(ctx context.Context, id string, filter collection.PastFilter, page paging.Request) (collection.PastPage, error)
+	SelectedPast(ctx context.Context, selection collection.Selection) (collection.Selected, error)
 	QueueJob(ctx context.Context, spec job.Spec) (*job.Job, error)
 }
 
@@ -70,6 +73,7 @@ const (
 	fieldCursor  = "cursor"   // where the page of the list begins
 	fieldOf      = "of"       // the list to which the cursor belongs
 	fieldWas     = "was"      // the collection to which the folder belongs
+	fieldThen    = "then"     // the time to which the selection belongs
 	fieldNext    = "next"     // the button for the next page, with its cursor
 	fieldFirst   = "first"    // the button for the first page
 	fieldOpen    = "open"     // the button of a folder
@@ -78,7 +82,7 @@ const (
 	fieldAnytape = "anywhere" // the button that looks on all tapes
 	fieldRound   = "round"    // how often the page has gone on by itself
 	fieldStop    = "stop"     // the button that stops that
-	fieldLatest  = "latest"   // the button that forgets the time of a snapshot
+	fieldLatest  = "latest"   // the button that goes back from a snapshot to now
 
 	otherFolder = "other" // of RestoreView.To
 )
@@ -112,31 +116,46 @@ type request struct {
 	round  int
 	stop   bool
 	moves  bool // to another list, so that the button Back has something to go back to
+	opens  bool // the page, so nothing was chosen in the form yet
+	turns  bool // to another snapshot, or from one to now
+	drops  bool // what was selected, because it belonged to another time
+}
+
+// deselect forgets everything that is selected.
+func (r *request) deselect() {
+	r.Files, r.Items, r.Folders, r.Photos = nil, nil, nil, nil
+	r.pick(nil)
 }
 
 // listKey names the list that a cursor is for.
 func (r request) listKey() string {
 	h := fnv.New32a()
 	fmt.Fprintf(h, "%q %q %q %q %q", r.Text, r.Collection, r.Include, r.Path, r.Tape)
+	if r.AsOf != "" {
+		fmt.Fprintf(h, "%q %q", r.AsOf, r.Only)
+	}
 	return strconv.FormatUint(uint64(h.Sum32()), 36)
 }
 
 func readRequest(q url.Values) request {
 	r := request{RestoreView: routes.RestoreView{
 		Text: strings.TrimSpace(q.Get("q")), Collection: q.Get("collection"), Include: q.Get("include"), Path: pathOf(q.Get("path")), Tape: q.Get("tape"),
-		AsOf: q.Get("as_of"), To: strings.TrimSuffix(q.Get("to"), "/"), Other: strings.TrimSpace(q.Get("other")), Files: q["file"], Items: q["item"], Folders: q["folder"], Photos: q["photos"],
+		AsOf: q.Get("as_of"), Only: q.Get("only"), To: strings.TrimSuffix(q.Get("to"), "/"), Other: strings.TrimSpace(q.Get("other")), Files: q["file"], Items: q["item"], Folders: q["folder"], Photos: q["photos"],
 	}, at: q.Get("select")}
 	if r.Path != "" {
 		r.Path = asked(cleaned(r.Path))
 	}
-	if q.Has(fieldWas) {
-		if q.Get(fieldWas) != r.Collection {
-			r.Path, r.Tape = "", "" // they belong to the other one
-		}
-	} else if r.AsOf != "" && r.Path != "" && r.Collection != "" {
-		// A link from the snapshots, which have chosen the folder.
-		r.Folders = append(r.Folders, selectFolder(r.Collection, r.Path))
+	if r.opens = !q.Has(fieldWas); !r.opens && q.Get(fieldWas) != r.Collection {
+		r.Path, r.Tape, r.AsOf, r.Only = "", "", "", "" // they belong to the other one
 	}
+	if q.Has(fieldLatest) {
+		r.AsOf, r.moves = "", true
+	}
+	if r.AsOf == "" {
+		r.Only = ""
+	}
+	// Nobody should get back another state than the one in which they have selected something.
+	r.turns = !r.opens && q.Get(fieldThen) != r.AsOf
 	if q.Has(fieldOpen) {
 		r.Path, r.moves = asked(cleaned(pathOf(q.Get(fieldOpen)))), true
 	}
@@ -154,18 +173,20 @@ func readRequest(q url.Values) request {
 		r.cursor, r.moves = "", true
 	}
 	if q.Has(fieldClear) {
-		r.Files, r.Items, r.Folders, r.Photos = nil, nil, nil, nil
+		r.deselect()
 	} else {
 		r.pick(readPicked(q.Get("picked")))
 	}
-	if q.Has(fieldLatest) {
-		r.AsOf, r.moves = "", true
+	if r.turns && r.selected() > 0 {
+		r.deselect()
+		r.drops = true
 	}
 	r.all, r.stop = q.Has(fieldAll), q.Has(fieldStop)
 	r.round, _ = strconv.Atoi(q.Get(fieldRound))
 	for i, value := range r.Folders {
-		id, folder := selectedFolder(value)
-		r.Folders[i] = selectFolder(id, cleaned(folder))
+		one := selectedFolder(value)
+		one.Path = cleaned(one.Path)
+		r.Folders[i] = folderValue(one)
 	}
 	for i, value := range r.Photos {
 		r.Photos[i] = photosField(selectedPhotos(value))
@@ -216,16 +237,26 @@ func selectFolder(collection, path string) string {
 	return collection + ":" + path
 }
 
-// selectedFolder is the opposite of selectFolder.
-func selectedFolder(value string) (collection, path string) {
-	i := strings.IndexAny(value, ":%")
-	if i < 0 {
-		return value, ""
+// folderValue is selectFolder also for a part of a snapshot: "projects-docs.deleted:/storage/docs".
+func folderValue(f collection.SelectedFolder) string {
+	if f.Only != catalog.AllOfSnapshot {
+		f.Collection += "." + string(f.Only)
 	}
-	if value[i] == ':' {
-		return value[:i], value[i+1:]
+	return selectFolder(f.Collection, f.Path)
+}
+
+// selectedFolder is the opposite of folderValue.
+func selectedFolder(value string) (f collection.SelectedFolder) {
+	f.Collection = value
+	if i := strings.IndexAny(value, ":%"); i >= 0 {
+		f.Collection, f.Path = value[:i], pathOf(value[i:])
+		if value[i] == ':' {
+			f.Path = value[i+1:]
+		}
 	}
-	return value[:i], pathOf(value[i:])
+	id, only, _ := strings.Cut(f.Collection, ".") // no id has a dot
+	f.Collection, f.Only = id, catalog.Only(only)
+	return f
 }
 
 func (r request) selected() int {
@@ -258,8 +289,7 @@ func (r request) selection() (s collection.Selection) {
 		s.Items = append(s.Items, id)
 	}
 	for _, one := range r.Folders {
-		id, folder := selectedFolder(one)
-		s.Folders = append(s.Folders, collection.SelectedFolder{Collection: id, Path: folder})
+		s.Folders = append(s.Folders, selectedFolder(one))
 	}
 	for _, one := range r.Photos {
 		s.Photos = append(s.Photos, selectedPhotos(one))
@@ -423,6 +453,12 @@ func (h *RestoreHandler) Queue(w http.ResponseWriter, r *http.Request) {
 		h.refuse(w, r, ask, fault.Invalid("to", copy.RestoreOtherMissing))
 		return
 	}
+	if ask.drops {
+		f := fault.New(fault.BadRequest, copy.RestoreDropped)
+		f.Details = map[string]any{"field": "files"}
+		h.refuse(w, r, ask, f)
+		return
+	}
 	params, err := json.Marshal(ask.job())
 	if err == nil {
 		_, err = h.app.QueueJob(r.Context(), job.Spec{Kind: restoring.Name, Params: params})
@@ -466,6 +502,7 @@ type hit struct {
 	file   *collection.File
 	folder *collection.FolderEntry
 	item   *collection.Item
+	past   *collection.PastEntry // of a snapshot
 }
 
 // pictures has the small pictures of files that are photos, by their ids.
@@ -494,6 +531,7 @@ type restoreData struct {
 	selected    collection.Selected
 	folders     app.RestoreFolders
 	pictures    pictures
+	past        pastData
 }
 
 func (h *RestoreHandler) load(ctx context.Context, ask request) (d restoreData, err error) {
@@ -514,15 +552,25 @@ func (h *RestoreHandler) load(ctx context.Context, ask request) (d restoreData, 
 			return d, err
 		}
 	}
-	err = h.find(ctx, &d)
+	if err = h.findSnapshot(ctx, &d); err != nil {
+		return d, err
+	}
+	if d.past.is() {
+		err = h.findPast(ctx, &d)
+	} else {
+		err = h.find(ctx, &d)
+	}
 	if d.wrong, err = explained(err); err != nil {
 		return d, err
 	}
-	if ask.all {
+	if ask.all && d.past.is() && !d.searches {
+		d.ask.add("folder", d.past.valueOf(d.past.page.Here.Path))
+		d.ask.unique()
+	} else if ask.all {
 		before := d.ask
 		before.Files, before.Items, before.Folders = slices.Clone(before.Files), slices.Clone(before.Items), slices.Clone(before.Folders)
 		for _, one := range d.hits {
-			if name, value := valueOf(one, d.ask.Collection, d.home()); value != "" {
+			if name, value := d.valueOf(one); value != "" {
 				d.ask.add(name, value)
 			}
 		}
@@ -536,7 +584,11 @@ func (h *RestoreHandler) load(ctx context.Context, ask request) (d restoreData, 
 		return d, nil // nothing is added up, and nothing dropped
 	}
 	if d.ask.selected() > 0 {
-		if d.selected, err = h.app.Selected(ctx, d.ask.selection()); err != nil {
+		selection, selected := d.ask.selection(), h.app.Selected
+		if d.past.is() {
+			selection.Snapshot, selected = d.past.at.ID, h.app.SelectedPast
+		}
+		if d.selected, err = selected(ctx, selection); err != nil {
 			return d, err
 		}
 		d.ask.keep(d.selected.Entries)
@@ -638,6 +690,13 @@ func (d restoreData) home() string {
 		}
 	}
 	return ""
+}
+
+func (d restoreData) valueOf(one hit) (name, value string) {
+	if one.past != nil {
+		return d.past.checkbox(*one.past)
+	}
+	return valueOf(one, d.ask.Collection, d.home())
 }
 
 // valueOf returns the name and the value of the checkbox for a hit. The value is empty if

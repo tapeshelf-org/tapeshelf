@@ -1,6 +1,6 @@
 # Design mockups
 
-49 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
+50 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
 
 The screens are plain HTML with inline styles, exported from the design canvas. Each file repeats the sidebar and the shared `<style>` block, so a change to the sidebar has to be made in every file. When the app is built, these files are the reference for the templ components, not code to reuse.
 
@@ -42,7 +42,7 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 16 | `TapeFiles.html` | Files by tape | everything on one tape, where on the tape; the link “Summary” if the exporter knows something on it |
 | 17 | `PhotosBrowse.html` | Photos | month grid of previews, selection across tapes, preview settings |
 | 18 | `Restore.html` | Find and restore | catalog search, restore destination, tape needed |
-| 19 | `Snapshots.html` | Projects & docs | snapshot chain on one tape, restore as of a date |
+| 19 | `Snapshots.html` | Projects & docs | snapshot chain on one tape, restore as of a date; the numbers lead to `RestoreAsOf.html` |
 | 20 | `CopyTape.html` | Copy a tape | tape-to-tape copy steps |
 | 21 | `Transfers.html` | Places & trips | next trip, packed / arrived, places, history |
 | 22 | `LabelsCol.html` | Print labels | A4 sheet layout, label sizes, what to buy, printer offset |
@@ -86,6 +86,7 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 47 | `SummaryPanelStates.html` | Summary · the states of the panel | planned: the panel for one tape, two copies, a lost tape, no tape yet, a game that is gone from the NAS, a folder on two tapes, and several selected; a sheet, not a page |
 | 48 | `RestoreSummaries.html` | Find and restore · summaries | planned: the strip “In summaries” above the files, with a game ticked; below, an opened stack, hits in two collections, and entries without pictures |
 | 49 | `SummaryPhone.html` | Find and restore on a phone | planned: three windows of 390 px, from “tomba” to the last button, and the panel over the page Summary; a sheet, not a page |
+| 50 | `RestoreAsOf.html` | Files → Search, in the past | Projects & docs as it was on Jun 30: what was deleted by Sep 30, by folder, selected and restored without knowing a name |
 
 46 to 49 are not built yet; `docs/product.md`, "Planned: from a summary to a restore", has their rules. Until then, 18 and 37 are what the pages look like.
 

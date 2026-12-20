@@ -239,7 +239,7 @@ func TestScopesMatchTheDocument(t *testing.T) {
 	// One of each kind, so that a change of the tables cannot make this test blind.
 	for pattern, want := range map[string]access.Scope{
 		"GET /healthz": access.None, "POST /api/v1/scan": access.Queue, "GET /api/v1/scan": access.Read,
-		"DELETE /api/v1/places/{id}": access.Manage, "GET /api/v1/collections/{id}/files": access.Read,
+		"DELETE /api/v1/places/{id}": access.Manage, "GET /api/v1/collections/{id}/files": access.Read, "GET /api/v1/collections/{id}/snapshots/files": access.Read,
 		"POST /api/v1/jobs/{id}/resume": access.Queue, "GET /api/v1/overview": access.Read, "PATCH /api/v1/settings": access.Admin,
 	} {
 		if documented[pattern] != want {

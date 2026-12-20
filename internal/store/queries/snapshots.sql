@@ -57,19 +57,34 @@ WHERE s.snapshot_id = @snapshot AND s.state = 0
         WHERE m.content_id = s.content_id AND t.tape_id = @tape AND t.readable = 1)
 ON CONFLICT (file_id, snapshot_id) DO UPDATE SET state = 2, content_id = NULL;
 
--- name: CountSnapshotFiles :one
-SELECT CAST(coalesce(sum(state = 0), 0) AS INTEGER) AS files, CAST(coalesce(sum(state = 2), 0) AS INTEGER) AS left_out
-FROM snapshot_files WHERE snapshot_id = ?;
+-- The sums of a snapshot for each directory in which something differs, as in the migration
+-- add_snapshot_folders.
+-- name: SumSnapshotFolders :many
+WITH RECURSIVE up (dir_id, files, bytes, new, new_bytes, changed, changed_bytes, was_bytes, deleted, deleted_bytes, left_out) AS (
+    SELECT f.dir_id,
+        sum((x.state = 0) - (x.was IS 0)), sum(iif(x.state = 0, x.size, 0) - iif(x.was = 0, x.was_size, 0)),
+        sum(x.kind = 1), sum(iif(x.kind = 1, x.size, 0)),
+        sum(x.kind = 2), sum(iif(x.kind = 2, x.size, 0)), sum(iif(x.kind = 2 AND x.was = 0, x.was_size, 0)),
+        sum(x.kind = 3), sum(iif(x.kind = 3 AND x.was = 0, x.was_size, 0)), sum(x.kind = 4)
+    FROM snapshot_differences x CROSS JOIN files f ON f.id = x.file_id WHERE x.snapshot_id = @snapshot GROUP BY f.dir_id
+    UNION ALL
+    SELECT d.parent_id, up.files, up.bytes, up.new, up.new_bytes, up.changed, up.changed_bytes, up.was_bytes, up.deleted, up.deleted_bytes, up.left_out
+    FROM up CROSS JOIN dirs d ON d.id = up.dir_id WHERE d.parent_id IS NOT NULL)
+SELECT CAST(dir_id AS INTEGER) AS dir_id,
+    CAST(sum(files) AS INTEGER) AS files, CAST(sum(bytes) AS INTEGER) AS bytes, CAST(sum(new) AS INTEGER) AS new, CAST(sum(new_bytes) AS INTEGER) AS new_bytes,
+    CAST(sum(changed) AS INTEGER) AS changed, CAST(sum(changed_bytes) AS INTEGER) AS changed_bytes, CAST(sum(was_bytes) AS INTEGER) AS was_bytes,
+    CAST(sum(deleted) AS INTEGER) AS deleted, CAST(sum(deleted_bytes) AS INTEGER) AS deleted_bytes, CAST(sum(left_out) AS INTEGER) AS left_out
+FROM up GROUP BY dir_id;
 
--- earlier is what the snapshot before had of the file, or -1. One that was left out there counts
--- as changed, because nobody knows.
--- name: CountSnapshotChanges :one
-SELECT CAST(coalesce(sum(state = 0 AND earlier IN (-1, 1)), 0) AS INTEGER) AS new,
-    CAST(coalesce(sum(state = 0 AND earlier IN (0, 2)), 0) AS INTEGER) AS changed,
-    CAST(coalesce(sum(state = 1), 0) AS INTEGER) AS deleted
-FROM (SELECT c.state, coalesce((SELECT p.state FROM snapshot_changes p
-        WHERE p.file_id = c.file_id AND p.snapshot_id < c.snapshot_id ORDER BY p.snapshot_id DESC LIMIT 1), -1) AS earlier
-    FROM snapshot_changes c WHERE c.snapshot_id = ?);
+-- name: AddSnapshotFolder :exec
+INSERT INTO snapshot_folders (dir_id, snapshot_id, files, bytes, new, new_bytes, changed, changed_bytes, was_bytes, deleted, deleted_bytes, left_out)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetRootDirOfSnapshot :one
+SELECT d.id FROM snapshots s JOIN dirs d ON d.collection_id = s.collection_id WHERE s.id = ? AND d.parent_id IS NULL;
+
+-- name: DeleteSnapshotFolders :exec
+DELETE FROM snapshot_folders WHERE snapshot_id = ?;
 
 -- The first snapshot on a volume is a full copy, whatever the settings say.
 -- name: PutSnapshotOnTape :exec
@@ -157,14 +172,16 @@ INSERT OR REPLACE INTO snapshot_skips (collection_id, skipped_at) VALUES (?, ?);
 SELECT tape_id AS id, count(*) AS snapshots FROM snapshot_tapes WHERE job_id IS NULL GROUP BY tape_id;
 
 -- What a snapshot has of a directory and everything below it, by the tapes that have it: one
--- row for each different set of tapes. With an item, only the files of that one. tapes has the
+-- row for each different set of tapes. With a kind, only the files that differ in that way in the
+-- snapshot changed_in, see snapshot_differences. With an item, only the files of that one. tapes has the
 -- number of each tape times 2, plus 1 if what it has counts as a copy. A tape that has it twice is there twice. CROSS JOIN fixes the
 -- order, which follows the files and never a tape.
 -- name: SumSnapshotBelow :many
 WITH RECURSIVE tree (id) AS (
     SELECT CAST(@dir AS INTEGER)
     UNION ALL
-    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id
+    WHERE CAST(@kind AS INTEGER) = 0 OR EXISTS (SELECT 1 FROM snapshot_folders s WHERE s.dir_id = d.id AND s.snapshot_id = @changed_in))
 SELECT s.state, CAST(s.tapes AS TEXT) AS tapes, count(*) AS files, CAST(sum(s.size) AS INTEGER) AS bytes
 FROM (SELECT c.state, c.size, iif(c.state <> 0, '', coalesce((SELECT group_concat(has.tape, ' ') FROM (
             SELECT t.tape_id * 2 + t.readable AS tape FROM tape_files t WHERE t.content_id = c.content_id AND t.size = c.size
@@ -172,7 +189,8 @@ FROM (SELECT c.state, c.size, iif(c.state <> 0, '', coalesce((SELECT group_conca
             SELECT t.tape_id * 2 + t.readable FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = c.content_id) has), '')) AS tapes
     FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN snapshot_changes c ON c.file_id = f.id
         AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id AND x.snapshot_id <= @snapshot)
-    WHERE c.state <> 1 AND (CAST(@item AS INTEGER) = 0 OR f.item_id = @item)) s
+    WHERE c.state <> 1 AND (CAST(@item AS INTEGER) = 0 OR f.item_id = @item)
+        AND (CAST(@kind AS INTEGER) = 0 OR EXISTS (SELECT 1 FROM snapshot_differences x WHERE x.file_id = f.id AND x.snapshot_id = @changed_in AND x.kind = @kind))) s
 GROUP BY s.state, s.tapes;
 
 -- Some of the files there that were left out of a snapshot.
@@ -180,7 +198,84 @@ GROUP BY s.state, s.tapes;
 WITH RECURSIVE tree (id) AS (
     SELECT CAST(@dir AS INTEGER)
     UNION ALL
-    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id
+    WHERE CAST(@kind AS INTEGER) = 0 OR EXISTS (SELECT 1 FROM snapshot_folders s WHERE s.dir_id = d.id AND s.snapshot_id = @changed_in))
 SELECT f.id FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN snapshot_changes c ON c.file_id = f.id
     AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id AND x.snapshot_id <= @snapshot)
-WHERE c.state = 2 AND (CAST(@item AS INTEGER) = 0 OR f.item_id = @item) LIMIT @count;
+WHERE c.state = 2 AND (CAST(@item AS INTEGER) = 0 OR f.item_id = @item)
+        AND (CAST(@kind AS INTEGER) = 0 OR EXISTS (SELECT 1 FROM snapshot_differences x WHERE x.file_id = f.id AND x.snapshot_id = @changed_in AND x.kind = @kind)) LIMIT @count;
+
+-- Some directories in one, by name, with what a snapshot has in each of them, and with the sums of
+-- the snapshot changed_in. Most have nothing to show, so the caller reads on.
+-- name: ListDirsAsOf :many
+SELECT sqlc.embed(dirs),
+    CAST(coalesce(sum(iif(s.snapshot_id <= @snapshot, s.files, 0)), 0) AS INTEGER) AS files,
+    CAST(coalesce(sum(iif(s.snapshot_id <= @snapshot, s.bytes, 0)), 0) AS INTEGER) AS bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = @snapshot, s.left_out, 0)), 0) AS INTEGER) AS left_out,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.new + s.changed + s.deleted + s.left_out, 0)), 0) AS INTEGER) AS different,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.new, 0)), 0) AS INTEGER) AS new,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.new_bytes, 0)), 0) AS INTEGER) AS new_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.changed, 0)), 0) AS INTEGER) AS changed,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.changed_bytes, 0)), 0) AS INTEGER) AS changed_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.was_bytes, 0)), 0) AS INTEGER) AS was_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.deleted, 0)), 0) AS INTEGER) AS deleted,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.deleted_bytes, 0)), 0) AS INTEGER) AS deleted_bytes
+FROM dirs LEFT JOIN snapshot_folders s ON s.dir_id = dirs.id AND s.snapshot_id <= max(@snapshot, @changed_in)
+WHERE dirs.id IN (SELECT d.id FROM dirs d WHERE d.parent_id = @parent AND d.name > @after ORDER BY d.name LIMIT @count)
+GROUP BY dirs.id ORDER BY dirs.name;
+
+-- The same for one directory.
+-- name: GetDirAsOf :one
+SELECT CAST(coalesce(sum(iif(s.snapshot_id <= @snapshot, s.files, 0)), 0) AS INTEGER) AS files,
+    CAST(coalesce(sum(iif(s.snapshot_id <= @snapshot, s.bytes, 0)), 0) AS INTEGER) AS bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = @snapshot, s.left_out, 0)), 0) AS INTEGER) AS left_out,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.new + s.changed + s.deleted + s.left_out, 0)), 0) AS INTEGER) AS different,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.new, 0)), 0) AS INTEGER) AS new,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.new_bytes, 0)), 0) AS INTEGER) AS new_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.changed, 0)), 0) AS INTEGER) AS changed,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.changed_bytes, 0)), 0) AS INTEGER) AS changed_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.was_bytes, 0)), 0) AS INTEGER) AS was_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.deleted, 0)), 0) AS INTEGER) AS deleted,
+    CAST(coalesce(sum(iif(s.snapshot_id = @changed_in, s.deleted_bytes, 0)), 0) AS INTEGER) AS deleted_bytes
+FROM snapshot_folders s WHERE s.dir_id = @dir AND s.snapshot_id <= max(@snapshot, @changed_in);
+
+-- Those of the next files in a directory, by name, that differ in one way in a snapshot. It looks
+-- at as many as read_at_once.
+-- name: ListDifferencesIn :many
+SELECT f.id, f.name FROM (SELECT files.id, files.name FROM files WHERE files.dir_id = @dir AND files.name > @after ORDER BY files.name LIMIT @read_at_once) f
+    CROSS JOIN snapshot_differences x ON x.file_id = f.id AND x.snapshot_id = @snapshot
+WHERE x.kind = CAST(@kind AS INTEGER) ORDER BY f.name;
+
+-- The last one of these files, if there are as many.
+-- name: GetFileNameAhead :one
+SELECT files.name FROM files WHERE files.dir_id = @dir AND files.name > @after ORDER BY files.name LIMIT 1 OFFSET @skip;
+
+-- The files in a directory and everything below it that differ in one way in a snapshot, by their
+-- numbers. This one goes through all differences of the snapshot.
+-- name: ListDifferencesBelow :many
+WITH RECURSIVE tree (id) AS (
+    SELECT CAST(@dir AS INTEGER)
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id
+    WHERE EXISTS (SELECT 1 FROM snapshot_folders s WHERE s.dir_id = d.id AND s.snapshot_id = @snapshot))
+SELECT x.file_id FROM snapshot_differences x CROSS JOIN files f ON f.id = x.file_id
+WHERE x.snapshot_id = @snapshot AND x.file_id > @after AND f.dir_id IN (SELECT tree.id FROM tree) AND x.kind = CAST(@kind AS INTEGER)
+ORDER BY x.file_id LIMIT @count;
+
+-- This one goes through the files of the directories that have such files somewhere, but not through
+-- more than read_at_once. So it finds too few if there are more.
+-- name: ListDifferencesInTree :many
+WITH RECURSIVE tree (id) AS (
+    SELECT CAST(@dir AS INTEGER)
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id
+    WHERE EXISTS (SELECT 1 FROM snapshot_folders s WHERE s.dir_id = d.id AND s.snapshot_id = @snapshot
+        AND CASE CAST(@kind AS INTEGER) WHEN 1 THEN s.new WHEN 2 THEN s.changed WHEN 3 THEN s.deleted ELSE s.left_out END > 0))
+SELECT f.id FROM (SELECT files.id FROM tree CROSS JOIN files ON files.dir_id = tree.id LIMIT @read_at_once) f
+    CROSS JOIN snapshot_differences x ON x.file_id = f.id AND x.snapshot_id = @snapshot
+WHERE x.kind = CAST(@kind AS INTEGER);
+
+-- Which of some files differ in one way in a snapshot.
+-- name: ListDifferencesOf :many
+SELECT x.file_id FROM files f CROSS JOIN snapshot_differences x ON x.file_id = f.id AND x.snapshot_id = @snapshot
+WHERE x.kind = CAST(@kind AS INTEGER) AND f.id IN (sqlc.slice(files));

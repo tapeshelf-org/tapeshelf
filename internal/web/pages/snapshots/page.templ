@@ -164,9 +164,15 @@ templ Chain(vm ChainVM) {
 								}
 							</td>
 							<td><code>{ row.Written }</code></td>
-							<td class="snapshots-wrap">{ row.Changed }</td>
-							<td>{ row.Deleted }</td>
-							<td class="snapshots-wrap">{ row.Files }</td>
+							<td class="snapshots-wrap">
+								@numbers(row.Changed)
+							</td>
+							<td>
+								@numbers(row.Deleted)
+							</td>
+							<td class="snapshots-wrap">
+								@numbers(row.Files)
+							</td>
 							<td class="num">
 								<a href={ row.Restore }>{ copy.SnapshotsRestore }<span class="visually-hidden">{ " " + row.Day }</span></a>
 							</td>
@@ -176,6 +182,20 @@ templ Chain(vm ChainVM) {
 			}
 		}
 	</section>
+}
+
+// numbers are links to the lists of these files.
+templ numbers(all []NumberVM) {
+	for i, n := range all {
+		if i > 0 {
+			<span class="muted">{ " · " }</span>
+		}
+		if n.URL != "" {
+			<a href={ n.URL }>{ n.Text }<span class="visually-hidden">{ " " + n.Title }</span></a>
+		} else {
+			{ n.Text }
+		}
+	}
 }
 
 // Restore is the form. Every change asks what comes back, and only the button in that answer
@@ -191,6 +211,7 @@ templ Restore(vm RestoreVM) {
 			<p class="hint">
 				{ copy.SnapshotsRestoreHow }
 				{ copy.SnapshotsOneFile } <a href={ vm.Find }>{ copy.SnapshotsFind }</a>.
+				{ copy.SnapshotsLists }
 			</p>
 			@planPlace(vm.Plan)
 		}

@@ -417,7 +417,9 @@ func TestTheSummariesOfTwoTapes(t *testing.T) {
 		// tapeshelf has the pages of both, also without a drive, and makes no job for them.
 		jobs := len(get[struct{ Items []api.Job }](s, "/api/v1/jobs").Items)
 		s.must(errors.Join(s.drive.Eject(), s.drive.TakeOut()))
+		s.plugging.Lock() // the server looks for drives meanwhile
 		s.drives = nil
+		s.plugging.Unlock()
 		s.restart()
 		send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/lost", object{"reason": library.Lost})
 		if page := s.wantPages(games, "T001", tapes[0]); !strings.Contains(page, "is lost") {

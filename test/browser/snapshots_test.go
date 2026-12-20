@@ -123,7 +123,7 @@ func TestSnapshots(t *testing.T) {
 	p.waitUntil("the plan is that of the newer one", shows(plan, "2 files")+` && !location.search.includes("`+strings.ReplaceAll(older, ":", "%3A")+`") && location.search.includes("as_of")`)
 
 	// The link in the table chooses the older one, and the page shows what comes back.
-	p.run(`document.querySelector(".snapshots-rows tr:last-child a").focus()`)
+	p.run(`document.querySelector(".snapshots-rows tr:last-child td:last-child a").focus()`)
 	p.press(kb.Enter)
 	p.waitUntil("the older one is chosen", shows(plan, "3 files")+` && document.querySelector("#snapshots-as-of").value === "`+older+`" && location.hash === "#snapshots-restore"`)
 	p.run(`document.querySelector('#snapshots-plan ` + button(routes.QueueJob()) + `').focus()`)
@@ -145,5 +145,30 @@ func TestSnapshots(t *testing.T) {
 	}
 	if got := n.below("work"); !maps.Equal(got, after) {
 		t.Errorf("the folder has %q now, want %q", got, after)
+	}
+	must(os.RemoveAll(back[0]))
+
+	// Somebody has deleted something and does not know its name. The number of the newer snapshot
+	// leads to it, and only that comes back.
+	p.run(`location.assign("` + routes.Snapshots("docs") + `")`)
+	p.waitUntil("the table is there again", rows("2"))
+	p.run(`document.querySelector('.snapshots-rows tr:first-child a[href$="only=deleted"]').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("the list is there", `location.pathname === "/restore" && `+shows("#restore-form", "1 file was deleted by")+" && "+shows("#restore-form", "deleted later.txt")+" && "+shows("#restore-form", "This is the past: Docs"))
+	p.run(`document.querySelector('[name="all"]').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("it is selected", shows("#restore-panel", "Restore 1 file")+" && "+shows(".restore-jump", "1 file selected")+" && "+shows("#restore-panel", "from the snapshot of"))
+	if got := value[string](p, `document.querySelector('[name="only"]').value + " " + document.documentElement.scrollWidth`); got != "deleted 390" {
+		t.Errorf("the list and its width are %q", got)
+	}
+	// On this screen, the restore is below the list.
+	p.run(`document.querySelector(".restore-jump").focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("the restore is in sight", `document.activeElement.id === "restore-panel" && document.querySelector("#restore-panel").getBoundingClientRect().top < innerHeight`)
+	p.run(`document.querySelector('` + button(routes.QueueJob()) + `').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("this job is on Jobs too", `location.pathname === "/jobs" && `+shows("#jobs-done", "1 file was restored to "+n.root+"/restore/docs-"))
+	if got := n.below(strings.TrimPrefix(back[0], n.root)); !maps.Equal(got, map[string]string{"work/deleted later.txt": before["deleted later.txt"]}) {
+		t.Errorf("%q came back", got)
 	}
 }

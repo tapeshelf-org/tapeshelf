@@ -103,6 +103,7 @@ func init() {
 	if code := sqlite3.Xsqlite3_config(tls, sqlite3.SQLITE_CONFIG_MALLOC, libc.VaList(arguments, uintptr(unsafe.Pointer(&methods)))); code != sqlite3.SQLITE_OK {
 		panic(fmt.Sprintf("storetest: SQLite does not accept the allocator: %d", code))
 	}
+	useSleep(tls)
 }
 
 // function returns the pointer to a function in the form in which the engine, C that was

@@ -146,7 +146,7 @@ func TestSnapshotsOfAFolder(t *testing.T) {
 		}
 		taken := s.wantSnapshots(tp, want...)
 		s.wantArchived(docs)
-		s.wantOnPage(docs, "Projects &amp; docs", "T001", "Full copy", "1 changed · 2 new", "2 deleted", "65 files")
+		s.wantOnPage(docs, "Projects &amp; docs", "T001", "Full copy", ">1 changed<", ">2 new<", ">2 deleted<", ">65 files<")
 		for i, tree := range want {
 			s.wantPage(planOf(docs, taken[i].TakenAt), "Everything as it was on", fmt.Sprintf("%d files", len(tree)), "T001 · Projects & docs Vol. 1 · in the drive", "Your folders stay as they are.")
 		}
@@ -161,6 +161,12 @@ func TestSnapshotsOfAFolder(t *testing.T) {
 			part := maps.Clone(tree)
 			maps.DeleteFunc(part, func(name, _ string) bool { return !strings.HasPrefix(name, "docs/library/") })
 			s.restoreAsOf(docs, "docs/library", taken[i].TakenAt, part)
+			// And so does what the next one does not have any more, without a name.
+			if i+1 < len(want) {
+				gone := maps.Clone(tree)
+				maps.DeleteFunc(gone, func(name, _ string) bool { _, kept := want[i+1][name]; return kept })
+				s.wantDeleted(docs, taken[i].TakenAt, taken[i+1].Deleted, gone)
+			}
 		}
 	})
 }
@@ -168,6 +174,30 @@ func TestSnapshotsOfAFolder(t *testing.T) {
 // planOf is the address of what the page Snapshots shows for one of them.
 func planOf(slug string, takenAt time.Time) string {
 	return "/collections/" + slug + "/snapshots/restore?as_of=" + takenAt.UTC().Format(time.RFC3339)
+}
+
+// wantDeleted checks that the list of what was deleted after a snapshot has as many files as the
+// table says, and that everything in it comes back as it was.
+func (s *scenario) wantDeleted(slug string, at time.Time, count int64, want map[string]string) {
+	s.t.Helper()
+	list := get[api.PastFiles](s, fmt.Sprintf("/api/v1/collections/%s/snapshots/files?only=deleted&as_of=%s", slug, at.UTC().Format(time.RFC3339)))
+	if list.Folder.Files != count || count != int64(len(want)) {
+		s.t.Errorf("%d files were deleted after %v, the list has %d, want %d", count, at, list.Folder.Files, len(want))
+	}
+	if count == 0 {
+		return
+	}
+	params := object{"kind": "restore", "folders": []object{{"collection": slug, "path": s.nas.root, "only": "deleted"}}, "as_of": at}
+	to := send[api.RestorePlan](s, http.MethodPost, "/api/v1/jobs?dry_run=true", params).To
+	s.restore(params)
+	got, back := map[string]string{}, strings.TrimPrefix(to, s.nas.root+"/")
+	for name, content := range s.nas.content(back) {
+		got[strings.TrimPrefix(name, back+"/")] = content
+	}
+	if !maps.Equal(got, want) {
+		s.t.Errorf("what was deleted after %v is %q, want %q", at, slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
+	}
+	s.must(os.RemoveAll(to))
 }
 
 // restoreAsOf restores a folder as it was and compares it with want, file for file. Then it

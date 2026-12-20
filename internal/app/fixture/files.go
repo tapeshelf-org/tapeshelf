@@ -729,25 +729,6 @@ func (a *App) RestoreFolders() app.RestoreFolders {
 	return app.RestoreFolders{Own: restoring.Own(storageDir, Now), Original: storageDir}
 }
 
-// snapshotAt finds the snapshot for a restore, which the samples have only for folders.
-func (a *App) snapshotAt(ctx context.Context, restore app.Restore) (of collection.SnapshotOf, err error) {
-	if len(restore.Folders) > 0 {
-		of.Collection = restore.Folders[0].Collection
-	}
-	all, err := a.Snapshots(ctx, of.Collection)
-	if err != nil {
-		return of, fault.Invalid("as_of", "works only for a collection of the kind Snapshot.")
-	}
-	for _, s := range all.Taken { // the newest comes first
-		if !s.TakenAt.After(*restore.AsOf) {
-			// The folders are about as large as they were at the first one.
-			of.TakenAt, of.Files, of.Bytes = s.TakenAt, s.Files, all.Taken[len(all.Taken)-1].SizeBytes
-			return of, nil
-		}
-	}
-	return of, fault.Invalid("as_of", "is before the first snapshot.")
-}
-
 // DryRunJob takes two minutes for each tape to find the files, and the time to read them.
 func (a *App) DryRunJob(ctx context.Context, _ string, params json.RawMessage) (*restoring.Plan, error) {
 	var restore app.Restore
@@ -755,29 +736,23 @@ func (a *App) DryRunJob(ctx context.Context, _ string, params json.RawMessage) (
 		return nil, err
 	}
 	folders, free := a.RestoreFolders(), int64(3_200_000_000_000)
-	selection, whole := restore.Selection(), catalog.Amount{}
+	selection, selected := restore.Selection(), a.Selected
 	var asOf *time.Time
 	if restore.AsOf != nil {
-		of, err := a.snapshotAt(ctx, restore)
+		id := docs // the only one of the samples with snapshots
+		if len(selection.Folders) > 0 {
+			id = selection.Folders[0].Collection
+		}
+		of, err := a.pastAt(ctx, id, *restore.AsOf)
 		if err != nil {
 			return nil, err
 		}
 		folders.Own, asOf = restoring.OwnOf(storageDir, of), &of.TakenAt
-		// The storage folder itself means everything in the collection, as it was then.
-		if len(selection.Folders) == 1 && selection.Folders[0].Path == storageDir {
-			selection.Folders, whole = nil, catalog.Amount{Files: of.Files, Bytes: of.Bytes}
-			for _, folder := range a.home.collection(of.Collection).Folders {
-				selection.Folders = append(selection.Folders, collection.SelectedFolder{Collection: of.Collection, Path: folder.Path})
-			}
-		}
+		selection.Snapshot, selected = of.ID, a.SelectedPast
 	}
-	s, err := a.Selected(ctx, selection)
+	s, err := selected(ctx, selection)
 	if err != nil {
 		return nil, err
-	}
-	if whole.Files > 0 {
-		s.Amount, s.About = whole, false
-		s.Tapes[0].Amount = whole // all snapshots of the samples are on one
 	}
 	plan := &restoring.Plan{
 		To: cmp.Or(restore.To, folders.Own), Amount: s.Amount, About: s.About, Tapes: s.Tapes, Free: &free,

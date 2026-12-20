@@ -19,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -29,9 +30,11 @@ import (
 )
 
 // A collection with 300,000 files in 2,000 folders, and 40 snapshots with 3,000 changed files
-// each. The plan of a restore as of any of them is exact, and takes a few seconds at most.
+// each, and one more that has changed 200,000 and deleted 50. The plan of a restore as of any of them
+// is exact, and takes a few seconds at most. A page that shows what one has changed is there at once.
 func TestRestoreAsOf(t *testing.T) {
 	const files, folders, snapshots, changed, limit = 300_000, 2000, 40, 3000, 5 * time.Second
+	const changedLast, deletedLast = 200_000, 50
 	must := func(err error) {
 		if err != nil {
 			t.Helper()
@@ -72,8 +75,8 @@ func TestRestoreAsOf(t *testing.T) {
 		f.SHA256 = catalogtest.Hash(fmt.Sprint(f.Path, version))
 		return f
 	}
-	taken := make([]time.Time, snapshots)
-	for n := range snapshots {
+	taken := make([]time.Time, snapshots+1)
+	for n := range snapshots + 1 {
 		at := catalogtest.Now.Add(time.Duration(n) * 24 * time.Hour)
 		taken[n] = at
 		scan, err := cat.StartScan(ctx, at)
@@ -84,6 +87,16 @@ func TestRestoreAsOf(t *testing.T) {
 		if n > 0 {
 			first, last = (n-1)*changed, n*changed
 		}
+		if n == snapshots {
+			first, last = 0, changedLast
+			gone := catalog.Batch{Scan: scan, Collection: id}
+			for i := range deletedLast {
+				gone.Gone = append(gone.Gone, files-int64(i)) // the last ones, each in another folder
+			}
+			_, err := cat.RecordScan(ctx, gone)
+			must(err)
+		}
+		begin := first
 		for ; first < last; first += 10_000 {
 			batch := catalog.Batch{Scan: scan, Collection: id}
 			for i := first; i < min(first+10_000, last); i++ {
@@ -96,8 +109,7 @@ func TestRestoreAsOf(t *testing.T) {
 			snapshot, err = catalog.In(ctx, q).Freeze("docs", 1, at)
 			return err
 		}))
-		first = max(0, (n-1)*changed)
-		for ; first < last; first += 10_000 {
+		for first = begin; first < last; first += 10_000 {
 			var written []catalog.Written
 			for i := first; i < min(first+10_000, last); i++ {
 				block++
@@ -111,7 +123,11 @@ func TestRestoreAsOf(t *testing.T) {
 		}
 		must(st.WriteTx(ctx, func(q *gen.Queries) error {
 			tx := catalog.In(ctx, q)
+			began := time.Now()
 			_, err := tx.PutSnapshotOnTape(snapshot, row, 1, n == 0)
+			if n == 0 || n >= snapshots-1 {
+				t.Logf("%-40s %8v", fmt.Sprintf("snapshot %d is put on its tape", n+1), time.Since(began).Round(time.Millisecond))
+			}
 			return errors.Join(err, tx.SnapshotDone(snapshot))
 		}))
 	}
@@ -166,7 +182,7 @@ func TestRestoreAsOf(t *testing.T) {
 		all, err := a.Snapshots(ctx, "docs")
 		must(err)
 		took = min(took, time.Since(began))
-		if len(all.Taken) != snapshots || all.Next == nil {
+		if len(all.Taken) != snapshots+1 || all.Next == nil {
 			t.Fatalf("the page has %d snapshots, and the next one is %+v", len(all.Taken), all.Next)
 		}
 	}
@@ -174,20 +190,94 @@ func TestRestoreAsOf(t *testing.T) {
 	if took > 100*time.Millisecond {
 		t.Errorf("the page takes %v", took)
 	}
-	// The list that the job makes, page by page. A page must not take longer near the end.
-	selection := collection.Selection{Folders: []collection.SelectedFolder{{Collection: "docs", Path: root + "/docs"}}}
-	snapshot, err := collections.SnapshotAt(ctx, selection, taken[snapshots/2])
-	must(err)
-	selection.Snapshot = snapshot.ID
-	listed, longest, began := 0, time.Duration(0), time.Now()
-	for at := (collection.SelectionCursor{}); !at.Done; {
-		page := time.Now()
-		some, next, _, err := collections.Chosen(ctx, selection, at, 500)
+	// What a snapshot had, and what it or the next one has changed. All pages of a list are as fast.
+	list := func(n int, only catalog.Only, folder string, want int64) {
+		t.Helper()
+		what := fmt.Sprintf("snapshot %d, %q in %q", n+1, only, folder)
+		filter := collection.PastFilter{AsOf: taken[n], Only: only, Folder: root + folder, AtOnce: 200}
+		pages, entries, slowest := 0, 0, time.Duration(0)
+		for cursor := ""; pages == 0 || cursor != "" && pages < 30; pages++ {
+			took := time.Hour
+			var page collection.PastPage
+			for range 3 {
+				began := time.Now()
+				var err error
+				page, err = collections.Past(ctx, "docs", filter, paging.Request{Limit: 100, Cursor: cursor})
+				must(err)
+				took = min(took, time.Since(began))
+			}
+			if page.Here.Files != want {
+				t.Errorf("%s: it has %d files, want %d", what, page.Here.Files, want)
+			}
+			if want <= 200 && !page.Flat && only != catalog.AllOfSnapshot {
+				t.Errorf("%s: somebody has to open folder after folder for %d files", what, want)
+			}
+			if len(page.Items) == 0 {
+				t.Errorf("%s: page %d has nothing", what, pages+1)
+			}
+			entries, cursor, slowest = entries+len(page.Items), page.Next, max(slowest, took)
+		}
+		t.Logf("%-40s %8v, %d entries on %d pages", what, slowest.Round(time.Microsecond), entries, pages)
+		if slowest > 100*time.Millisecond {
+			t.Errorf("%s: a page takes %v", what, slowest)
+		}
+		// After every click, the page also asks what is selected.
+		selection := collection.Selection{Folders: []collection.SelectedFolder{{Collection: "docs", Path: root + folder, Only: only}}}
+		snapshot, err := collections.SnapshotAt(ctx, selection, taken[n])
 		must(err)
-		listed, at, longest = listed+len(some), next, max(longest, time.Since(page))
+		selection.Snapshot = snapshot.ID
+		began := time.Now()
+		selected, err := collections.SelectedPast(ctx, selection)
+		must(err)
+		if took := time.Since(began); selected.Files != want || took > 100*time.Millisecond {
+			t.Errorf("%s: %d files are selected after %v, want %d", what, selected.Files, took, want)
+		}
 	}
-	t.Logf("%-40s %8v, a page %v at most", "the list of files", time.Since(began).Round(time.Millisecond), longest.Round(time.Millisecond))
-	if listed != files || longest > time.Second {
-		t.Errorf("the list has %d files, want %d, and a page took %v", listed, files, longest)
+	const before, big = snapshots - 1, snapshots
+	list(snapshots/2, catalog.AllOfSnapshot, "", files)
+	list(snapshots/2, catalog.AllOfSnapshot, "/docs", files)
+	list(snapshots/2, catalog.AllOfSnapshot, "/docs/folder 0003", files/folders)
+	list(snapshots/2, catalog.OnlyChanged, "/docs", changed)
+	list(snapshots/2, catalog.OnlyReplaced, "/docs/folder 0003", changed/folders+1)
+	list(big, catalog.OnlyChanged, "/docs", changedLast)
+	list(big, catalog.OnlyChanged, "/docs/folder 0003", changedLast/folders)
+	list(before, catalog.OnlyReplaced, "", changedLast)
+	list(before, catalog.OnlyDeleted, "", deletedLast)
+	list(before, catalog.OnlyDeleted, "/docs/folder 1999", 1)
+	for _, text := range []string{"0003", "29999", "txt"} {
+		within := time.Hour
+		for range 3 {
+			began := time.Now()
+			_, err := collections.Past(ctx, "docs", collection.PastFilter{AsOf: taken[before], Only: catalog.OnlyDeleted, Text: text}, paging.Request{Limit: 100})
+			must(err)
+			within = min(within, time.Since(began))
+		}
+		t.Logf("%-40s %8v", fmt.Sprintf("a search for %q in what was deleted", text), within.Round(time.Microsecond))
+		if within > 500*time.Millisecond {
+			t.Errorf("the search takes %v", within)
+		}
+	}
+
+	// The list that the job makes, page by page. A page must not take longer near the end.
+	for _, one := range []struct {
+		at   int
+		only catalog.Only
+		want int
+	}{{snapshots / 2, catalog.AllOfSnapshot, files}, {before, catalog.OnlyReplaced, changedLast}, {before, catalog.OnlyDeleted, deletedLast}} {
+		selection := collection.Selection{Folders: []collection.SelectedFolder{{Collection: "docs", Path: root + "/docs", Only: one.only}}}
+		snapshot, err := collections.SnapshotAt(ctx, selection, taken[one.at])
+		must(err)
+		selection.Snapshot = snapshot.ID
+		listed, longest, began := 0, time.Duration(0), time.Now()
+		for at := (collection.SelectionCursor{}); !at.Done; {
+			page := time.Now()
+			some, next, _, err := collections.Chosen(ctx, selection, at, 500)
+			must(err)
+			listed, at, longest = listed+len(some), next, max(longest, time.Since(page))
+		}
+		t.Logf("%-40s %8v, a page %v at most", fmt.Sprintf("the list of files, %q", one.only), time.Since(began).Round(time.Millisecond), longest.Round(time.Millisecond))
+		if listed != one.want || longest > time.Second {
+			t.Errorf("the list has %d files, want %d, and a page took %v", listed, one.want, longest)
+		}
 	}
 }

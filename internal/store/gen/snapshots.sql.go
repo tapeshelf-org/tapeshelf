@@ -36,6 +36,44 @@ func (q *Queries) AddSnapshot(ctx context.Context, arg AddSnapshotParams) (AddSn
 	return i, err
 }
 
+const addSnapshotFolder = `-- name: AddSnapshotFolder :exec
+INSERT INTO snapshot_folders (dir_id, snapshot_id, files, bytes, new, new_bytes, changed, changed_bytes, was_bytes, deleted, deleted_bytes, left_out)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type AddSnapshotFolderParams struct {
+	DirID        int64
+	SnapshotID   int64
+	Files        int64
+	Bytes        int64
+	New          int64
+	NewBytes     int64
+	Changed      int64
+	ChangedBytes int64
+	WasBytes     int64
+	Deleted      int64
+	DeletedBytes int64
+	LeftOut      int64
+}
+
+func (q *Queries) AddSnapshotFolder(ctx context.Context, arg AddSnapshotFolderParams) error {
+	_, err := q.db.ExecContext(ctx, addSnapshotFolder,
+		arg.DirID,
+		arg.SnapshotID,
+		arg.Files,
+		arg.Bytes,
+		arg.New,
+		arg.NewBytes,
+		arg.Changed,
+		arg.ChangedBytes,
+		arg.WasBytes,
+		arg.Deleted,
+		arg.DeletedBytes,
+		arg.LeftOut,
+	)
+	return err
+}
+
 const countLacking = `-- name: CountLacking :many
 SELECT c.snapshot_id, (SELECT count(*) FROM snapshot_files s WHERE s.snapshot_id = c.snapshot_id AND s.state = 0
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = c.tape_id AND t.readable = 1)
@@ -75,47 +113,6 @@ func (q *Queries) CountLacking(ctx context.Context, tapeID int64) ([]CountLackin
 	return items, nil
 }
 
-const countSnapshotChanges = `-- name: CountSnapshotChanges :one
-SELECT CAST(coalesce(sum(state = 0 AND earlier IN (-1, 1)), 0) AS INTEGER) AS new,
-    CAST(coalesce(sum(state = 0 AND earlier IN (0, 2)), 0) AS INTEGER) AS changed,
-    CAST(coalesce(sum(state = 1), 0) AS INTEGER) AS deleted
-FROM (SELECT c.state, coalesce((SELECT p.state FROM snapshot_changes p
-        WHERE p.file_id = c.file_id AND p.snapshot_id < c.snapshot_id ORDER BY p.snapshot_id DESC LIMIT 1), -1) AS earlier
-    FROM snapshot_changes c WHERE c.snapshot_id = ?)
-`
-
-type CountSnapshotChangesRow struct {
-	New     int64
-	Changed int64
-	Deleted int64
-}
-
-// earlier is what the snapshot before had of the file, or -1. One that was left out there counts
-// as changed, because nobody knows.
-func (q *Queries) CountSnapshotChanges(ctx context.Context, snapshotID int64) (CountSnapshotChangesRow, error) {
-	row := q.db.QueryRowContext(ctx, countSnapshotChanges, snapshotID)
-	var i CountSnapshotChangesRow
-	err := row.Scan(&i.New, &i.Changed, &i.Deleted)
-	return i, err
-}
-
-const countSnapshotFiles = `-- name: CountSnapshotFiles :one
-SELECT CAST(coalesce(sum(state = 0), 0) AS INTEGER) AS files, CAST(coalesce(sum(state = 2), 0) AS INTEGER) AS left_out
-FROM snapshot_files WHERE snapshot_id = ?
-`
-
-type CountSnapshotFilesRow struct {
-	Files   int64
-	LeftOut int64
-}
-
-func (q *Queries) CountSnapshotFiles(ctx context.Context, snapshotID int64) (CountSnapshotFilesRow, error) {
-	row := q.db.QueryRowContext(ctx, countSnapshotFiles, snapshotID)
-	var i CountSnapshotFilesRow
-	err := row.Scan(&i.Files, &i.LeftOut)
-	return i, err
-}
-
 const countSnapshotsOnTapes = `-- name: CountSnapshotsOnTapes :many
 SELECT tape_id AS id, count(*) AS snapshots FROM snapshot_tapes WHERE job_id IS NULL GROUP BY tape_id
 `
@@ -147,6 +144,15 @@ func (q *Queries) CountSnapshotsOnTapes(ctx context.Context) ([]CountSnapshotsOn
 		return nil, err
 	}
 	return items, nil
+}
+
+const deleteSnapshotFolders = `-- name: DeleteSnapshotFolders :exec
+DELETE FROM snapshot_folders WHERE snapshot_id = ?
+`
+
+func (q *Queries) DeleteSnapshotFolders(ctx context.Context, snapshotID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteSnapshotFolders, snapshotID)
+	return err
 }
 
 const deleteSnapshotHold = `-- name: DeleteSnapshotHold :exec
@@ -219,6 +225,90 @@ func (q *Queries) FreezeFiles(ctx context.Context, arg FreezeFilesParams) error 
 	return err
 }
 
+const getDirAsOf = `-- name: GetDirAsOf :one
+SELECT CAST(coalesce(sum(iif(s.snapshot_id <= ?1, s.files, 0)), 0) AS INTEGER) AS files,
+    CAST(coalesce(sum(iif(s.snapshot_id <= ?1, s.bytes, 0)), 0) AS INTEGER) AS bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?1, s.left_out, 0)), 0) AS INTEGER) AS left_out,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.new + s.changed + s.deleted + s.left_out, 0)), 0) AS INTEGER) AS different,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.new, 0)), 0) AS INTEGER) AS new,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.new_bytes, 0)), 0) AS INTEGER) AS new_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.changed, 0)), 0) AS INTEGER) AS changed,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.changed_bytes, 0)), 0) AS INTEGER) AS changed_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.was_bytes, 0)), 0) AS INTEGER) AS was_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.deleted, 0)), 0) AS INTEGER) AS deleted,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.deleted_bytes, 0)), 0) AS INTEGER) AS deleted_bytes
+FROM snapshot_folders s WHERE s.dir_id = ?3 AND s.snapshot_id <= max(?1, ?2)
+`
+
+type GetDirAsOfParams struct {
+	Snapshot  int64
+	ChangedIn int64
+	Dir       int64
+}
+
+type GetDirAsOfRow struct {
+	Files        int64
+	Bytes        int64
+	LeftOut      int64
+	Different    int64
+	New          int64
+	NewBytes     int64
+	Changed      int64
+	ChangedBytes int64
+	WasBytes     int64
+	Deleted      int64
+	DeletedBytes int64
+}
+
+// The same for one directory.
+func (q *Queries) GetDirAsOf(ctx context.Context, arg GetDirAsOfParams) (GetDirAsOfRow, error) {
+	row := q.db.QueryRowContext(ctx, getDirAsOf, arg.Snapshot, arg.ChangedIn, arg.Dir)
+	var i GetDirAsOfRow
+	err := row.Scan(
+		&i.Files,
+		&i.Bytes,
+		&i.LeftOut,
+		&i.Different,
+		&i.New,
+		&i.NewBytes,
+		&i.Changed,
+		&i.ChangedBytes,
+		&i.WasBytes,
+		&i.Deleted,
+		&i.DeletedBytes,
+	)
+	return i, err
+}
+
+const getFileNameAhead = `-- name: GetFileNameAhead :one
+SELECT files.name FROM files WHERE files.dir_id = ?1 AND files.name > ?2 ORDER BY files.name LIMIT 1 OFFSET ?3
+`
+
+type GetFileNameAheadParams struct {
+	Dir   int64
+	After string
+	Skip  int64
+}
+
+// The last one of these files, if there are as many.
+func (q *Queries) GetFileNameAhead(ctx context.Context, arg GetFileNameAheadParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, getFileNameAhead, arg.Dir, arg.After, arg.Skip)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
+const getRootDirOfSnapshot = `-- name: GetRootDirOfSnapshot :one
+SELECT d.id FROM snapshots s JOIN dirs d ON d.collection_id = s.collection_id WHERE s.id = ? AND d.parent_id IS NULL
+`
+
+func (q *Queries) GetRootDirOfSnapshot(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getRootDirOfSnapshot, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const leaveOutOfSnapshot = `-- name: LeaveOutOfSnapshot :exec
 INSERT INTO snapshot_changes (file_id, snapshot_id, state, content_id, size, mtime)
 SELECT s.file_id, s.snapshot_id, 2, NULL, s.size, s.mtime FROM snapshot_files s
@@ -238,6 +328,300 @@ type LeaveOutOfSnapshotParams struct {
 func (q *Queries) LeaveOutOfSnapshot(ctx context.Context, arg LeaveOutOfSnapshotParams) error {
 	_, err := q.db.ExecContext(ctx, leaveOutOfSnapshot, arg.Snapshot, arg.Tape)
 	return err
+}
+
+const listDifferencesBelow = `-- name: ListDifferencesBelow :many
+WITH RECURSIVE tree (id) AS (
+    SELECT CAST(?5 AS INTEGER)
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id
+    WHERE EXISTS (SELECT 1 FROM snapshot_folders s WHERE s.dir_id = d.id AND s.snapshot_id = ?1))
+SELECT x.file_id FROM snapshot_differences x CROSS JOIN files f ON f.id = x.file_id
+WHERE x.snapshot_id = ?1 AND x.file_id > ?2 AND f.dir_id IN (SELECT tree.id FROM tree) AND x.kind = CAST(?3 AS INTEGER)
+ORDER BY x.file_id LIMIT ?4
+`
+
+type ListDifferencesBelowParams struct {
+	Snapshot int64
+	After    int64
+	Kind     int64
+	Count    int64
+	Dir      int64
+}
+
+// The files in a directory and everything below it that differ in one way in a snapshot, by their
+// numbers. This one goes through all differences of the snapshot.
+func (q *Queries) ListDifferencesBelow(ctx context.Context, arg ListDifferencesBelowParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listDifferencesBelow,
+		arg.Snapshot,
+		arg.After,
+		arg.Kind,
+		arg.Count,
+		arg.Dir,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var file_id int64
+		if err := rows.Scan(&file_id); err != nil {
+			return nil, err
+		}
+		items = append(items, file_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDifferencesIn = `-- name: ListDifferencesIn :many
+SELECT f.id, f.name FROM (SELECT files.id, files.name FROM files WHERE files.dir_id = ?1 AND files.name > ?2 ORDER BY files.name LIMIT ?3) f
+    CROSS JOIN snapshot_differences x ON x.file_id = f.id AND x.snapshot_id = ?4
+WHERE x.kind = CAST(?5 AS INTEGER) ORDER BY f.name
+`
+
+type ListDifferencesInParams struct {
+	Dir        int64
+	After      string
+	ReadAtOnce int64
+	Snapshot   int64
+	Kind       int64
+}
+
+type ListDifferencesInRow struct {
+	ID   int64
+	Name string
+}
+
+// Those of the next files in a directory, by name, that differ in one way in a snapshot. It looks
+// at as many as read_at_once.
+func (q *Queries) ListDifferencesIn(ctx context.Context, arg ListDifferencesInParams) ([]ListDifferencesInRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDifferencesIn,
+		arg.Dir,
+		arg.After,
+		arg.ReadAtOnce,
+		arg.Snapshot,
+		arg.Kind,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDifferencesInRow
+	for rows.Next() {
+		var i ListDifferencesInRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDifferencesInTree = `-- name: ListDifferencesInTree :many
+WITH RECURSIVE tree (id) AS (
+    SELECT CAST(?4 AS INTEGER)
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id
+    WHERE EXISTS (SELECT 1 FROM snapshot_folders s WHERE s.dir_id = d.id AND s.snapshot_id = ?2
+        AND CASE CAST(?3 AS INTEGER) WHEN 1 THEN s.new WHEN 2 THEN s.changed WHEN 3 THEN s.deleted ELSE s.left_out END > 0))
+SELECT f.id FROM (SELECT files.id FROM tree CROSS JOIN files ON files.dir_id = tree.id LIMIT ?1) f
+    CROSS JOIN snapshot_differences x ON x.file_id = f.id AND x.snapshot_id = ?2
+WHERE x.kind = CAST(?3 AS INTEGER)
+`
+
+type ListDifferencesInTreeParams struct {
+	ReadAtOnce int64
+	Snapshot   int64
+	Kind       int64
+	Dir        int64
+}
+
+// This one goes through the files of the directories that have such files somewhere, but not through
+// more than read_at_once. So it finds too few if there are more.
+func (q *Queries) ListDifferencesInTree(ctx context.Context, arg ListDifferencesInTreeParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listDifferencesInTree,
+		arg.ReadAtOnce,
+		arg.Snapshot,
+		arg.Kind,
+		arg.Dir,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDifferencesOf = `-- name: ListDifferencesOf :many
+SELECT x.file_id FROM files f CROSS JOIN snapshot_differences x ON x.file_id = f.id AND x.snapshot_id = ?1
+WHERE x.kind = CAST(?2 AS INTEGER) AND f.id IN (/*SLICE:files*/?)
+`
+
+type ListDifferencesOfParams struct {
+	Snapshot int64
+	Kind     int64
+	Files    []int64
+}
+
+// Which of some files differ in one way in a snapshot.
+func (q *Queries) ListDifferencesOf(ctx context.Context, arg ListDifferencesOfParams) ([]int64, error) {
+	query := listDifferencesOf
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Snapshot)
+	queryParams = append(queryParams, arg.Kind)
+	if len(arg.Files) > 0 {
+		for _, v := range arg.Files {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:files*/?", strings.Repeat(",?", len(arg.Files))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:files*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var file_id int64
+		if err := rows.Scan(&file_id); err != nil {
+			return nil, err
+		}
+		items = append(items, file_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDirsAsOf = `-- name: ListDirsAsOf :many
+SELECT dirs.id, dirs.parent_id, dirs.collection_id, dirs.name, dirs.files, dirs.bytes, dirs.waiting_files, dirs.waiting_bytes, dirs.gone_files, dirs.later_files, dirs.later_bytes, dirs.items, dirs.waiting_items, dirs.later_items,
+    CAST(coalesce(sum(iif(s.snapshot_id <= ?1, s.files, 0)), 0) AS INTEGER) AS files,
+    CAST(coalesce(sum(iif(s.snapshot_id <= ?1, s.bytes, 0)), 0) AS INTEGER) AS bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?1, s.left_out, 0)), 0) AS INTEGER) AS left_out,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.new + s.changed + s.deleted + s.left_out, 0)), 0) AS INTEGER) AS different,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.new, 0)), 0) AS INTEGER) AS new,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.new_bytes, 0)), 0) AS INTEGER) AS new_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.changed, 0)), 0) AS INTEGER) AS changed,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.changed_bytes, 0)), 0) AS INTEGER) AS changed_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.was_bytes, 0)), 0) AS INTEGER) AS was_bytes,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.deleted, 0)), 0) AS INTEGER) AS deleted,
+    CAST(coalesce(sum(iif(s.snapshot_id = ?2, s.deleted_bytes, 0)), 0) AS INTEGER) AS deleted_bytes
+FROM dirs LEFT JOIN snapshot_folders s ON s.dir_id = dirs.id AND s.snapshot_id <= max(?1, ?2)
+WHERE dirs.id IN (SELECT d.id FROM dirs d WHERE d.parent_id = ?3 AND d.name > ?4 ORDER BY d.name LIMIT ?5)
+GROUP BY dirs.id ORDER BY dirs.name
+`
+
+type ListDirsAsOfParams struct {
+	Snapshot  int64
+	ChangedIn int64
+	Parent    *int64
+	After     string
+	Count     int64
+}
+
+type ListDirsAsOfRow struct {
+	Dir          Dir
+	Files        int64
+	Bytes        int64
+	LeftOut      int64
+	Different    int64
+	New          int64
+	NewBytes     int64
+	Changed      int64
+	ChangedBytes int64
+	WasBytes     int64
+	Deleted      int64
+	DeletedBytes int64
+}
+
+// Some directories in one, by name, with what a snapshot has in each of them, and with the sums of
+// the snapshot changed_in. Most have nothing to show, so the caller reads on.
+func (q *Queries) ListDirsAsOf(ctx context.Context, arg ListDirsAsOfParams) ([]ListDirsAsOfRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDirsAsOf,
+		arg.Snapshot,
+		arg.ChangedIn,
+		arg.Parent,
+		arg.After,
+		arg.Count,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDirsAsOfRow
+	for rows.Next() {
+		var i ListDirsAsOfRow
+		if err := rows.Scan(
+			&i.Dir.ID,
+			&i.Dir.ParentID,
+			&i.Dir.CollectionID,
+			&i.Dir.Name,
+			&i.Dir.Files,
+			&i.Dir.Bytes,
+			&i.Dir.WaitingFiles,
+			&i.Dir.WaitingBytes,
+			&i.Dir.GoneFiles,
+			&i.Dir.LaterFiles,
+			&i.Dir.LaterBytes,
+			&i.Dir.Items,
+			&i.Dir.WaitingItems,
+			&i.Dir.LaterItems,
+			&i.Files,
+			&i.Bytes,
+			&i.LeftOut,
+			&i.Different,
+			&i.New,
+			&i.NewBytes,
+			&i.Changed,
+			&i.ChangedBytes,
+			&i.WasBytes,
+			&i.Deleted,
+			&i.DeletedBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLastSnapshots = `-- name: ListLastSnapshots :many
@@ -276,19 +660,23 @@ func (q *Queries) ListLastSnapshots(ctx context.Context, takenAt int64) ([]ListL
 
 const listLeftOutBelow = `-- name: ListLeftOutBelow :many
 WITH RECURSIVE tree (id) AS (
-    SELECT CAST(?4 AS INTEGER)
+    SELECT CAST(?6 AS INTEGER)
     UNION ALL
-    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id
+    WHERE CAST(?3 AS INTEGER) = 0 OR EXISTS (SELECT 1 FROM snapshot_folders s WHERE s.dir_id = d.id AND s.snapshot_id = ?4))
 SELECT f.id FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN snapshot_changes c ON c.file_id = f.id
     AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id AND x.snapshot_id <= ?1)
-WHERE c.state = 2 AND (CAST(?2 AS INTEGER) = 0 OR f.item_id = ?2) LIMIT ?3
+WHERE c.state = 2 AND (CAST(?2 AS INTEGER) = 0 OR f.item_id = ?2)
+        AND (CAST(?3 AS INTEGER) = 0 OR EXISTS (SELECT 1 FROM snapshot_differences x WHERE x.file_id = f.id AND x.snapshot_id = ?4 AND x.kind = ?3)) LIMIT ?5
 `
 
 type ListLeftOutBelowParams struct {
-	Snapshot int64
-	Item     int64
-	Count    int64
-	Dir      int64
+	Snapshot  int64
+	Item      int64
+	Kind      int64
+	ChangedIn int64
+	Count     int64
+	Dir       int64
 }
 
 // Some of the files there that were left out of a snapshot.
@@ -296,6 +684,8 @@ func (q *Queries) ListLeftOutBelow(ctx context.Context, arg ListLeftOutBelowPara
 	rows, err := q.db.QueryContext(ctx, listLeftOutBelow,
 		arg.Snapshot,
 		arg.Item,
+		arg.Kind,
+		arg.ChangedIn,
 		arg.Count,
 		arg.Dir,
 	)
@@ -855,9 +1245,10 @@ func (q *Queries) SetSnapshotSkip(ctx context.Context, arg SetSnapshotSkipParams
 
 const sumSnapshotBelow = `-- name: SumSnapshotBelow :many
 WITH RECURSIVE tree (id) AS (
-    SELECT CAST(?3 AS INTEGER)
+    SELECT CAST(?5 AS INTEGER)
     UNION ALL
-    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id
+    WHERE CAST(?3 AS INTEGER) = 0 OR EXISTS (SELECT 1 FROM snapshot_folders s WHERE s.dir_id = d.id AND s.snapshot_id = ?4))
 SELECT s.state, CAST(s.tapes AS TEXT) AS tapes, count(*) AS files, CAST(sum(s.size) AS INTEGER) AS bytes
 FROM (SELECT c.state, c.size, iif(c.state <> 0, '', coalesce((SELECT group_concat(has.tape, ' ') FROM (
             SELECT t.tape_id * 2 + t.readable AS tape FROM tape_files t WHERE t.content_id = c.content_id AND t.size = c.size
@@ -865,14 +1256,17 @@ FROM (SELECT c.state, c.size, iif(c.state <> 0, '', coalesce((SELECT group_conca
             SELECT t.tape_id * 2 + t.readable FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = c.content_id) has), '')) AS tapes
     FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN snapshot_changes c ON c.file_id = f.id
         AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id AND x.snapshot_id <= ?1)
-    WHERE c.state <> 1 AND (CAST(?2 AS INTEGER) = 0 OR f.item_id = ?2)) s
+    WHERE c.state <> 1 AND (CAST(?2 AS INTEGER) = 0 OR f.item_id = ?2)
+        AND (CAST(?3 AS INTEGER) = 0 OR EXISTS (SELECT 1 FROM snapshot_differences x WHERE x.file_id = f.id AND x.snapshot_id = ?4 AND x.kind = ?3))) s
 GROUP BY s.state, s.tapes
 `
 
 type SumSnapshotBelowParams struct {
-	Snapshot int64
-	Item     int64
-	Dir      int64
+	Snapshot  int64
+	Item      int64
+	Kind      int64
+	ChangedIn int64
+	Dir       int64
 }
 
 type SumSnapshotBelowRow struct {
@@ -883,11 +1277,18 @@ type SumSnapshotBelowRow struct {
 }
 
 // What a snapshot has of a directory and everything below it, by the tapes that have it: one
-// row for each different set of tapes. With an item, only the files of that one. tapes has the
+// row for each different set of tapes. With a kind, only the files that differ in that way in the
+// snapshot changed_in, see snapshot_differences. With an item, only the files of that one. tapes has the
 // number of each tape times 2, plus 1 if what it has counts as a copy. A tape that has it twice is there twice. CROSS JOIN fixes the
 // order, which follows the files and never a tape.
 func (q *Queries) SumSnapshotBelow(ctx context.Context, arg SumSnapshotBelowParams) ([]SumSnapshotBelowRow, error) {
-	rows, err := q.db.QueryContext(ctx, sumSnapshotBelow, arg.Snapshot, arg.Item, arg.Dir)
+	rows, err := q.db.QueryContext(ctx, sumSnapshotBelow,
+		arg.Snapshot,
+		arg.Item,
+		arg.Kind,
+		arg.ChangedIn,
+		arg.Dir,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -900,6 +1301,75 @@ func (q *Queries) SumSnapshotBelow(ctx context.Context, arg SumSnapshotBelowPara
 			&i.Tapes,
 			&i.Files,
 			&i.Bytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sumSnapshotFolders = `-- name: SumSnapshotFolders :many
+WITH RECURSIVE up (dir_id, files, bytes, new, new_bytes, changed, changed_bytes, was_bytes, deleted, deleted_bytes, left_out) AS (
+    SELECT f.dir_id,
+        sum((x.state = 0) - (x.was IS 0)), sum(iif(x.state = 0, x.size, 0) - iif(x.was = 0, x.was_size, 0)),
+        sum(x.kind = 1), sum(iif(x.kind = 1, x.size, 0)),
+        sum(x.kind = 2), sum(iif(x.kind = 2, x.size, 0)), sum(iif(x.kind = 2 AND x.was = 0, x.was_size, 0)),
+        sum(x.kind = 3), sum(iif(x.kind = 3 AND x.was = 0, x.was_size, 0)), sum(x.kind = 4)
+    FROM snapshot_differences x CROSS JOIN files f ON f.id = x.file_id WHERE x.snapshot_id = ?1 GROUP BY f.dir_id
+    UNION ALL
+    SELECT d.parent_id, up.files, up.bytes, up.new, up.new_bytes, up.changed, up.changed_bytes, up.was_bytes, up.deleted, up.deleted_bytes, up.left_out
+    FROM up CROSS JOIN dirs d ON d.id = up.dir_id WHERE d.parent_id IS NOT NULL)
+SELECT CAST(dir_id AS INTEGER) AS dir_id,
+    CAST(sum(files) AS INTEGER) AS files, CAST(sum(bytes) AS INTEGER) AS bytes, CAST(sum(new) AS INTEGER) AS new, CAST(sum(new_bytes) AS INTEGER) AS new_bytes,
+    CAST(sum(changed) AS INTEGER) AS changed, CAST(sum(changed_bytes) AS INTEGER) AS changed_bytes, CAST(sum(was_bytes) AS INTEGER) AS was_bytes,
+    CAST(sum(deleted) AS INTEGER) AS deleted, CAST(sum(deleted_bytes) AS INTEGER) AS deleted_bytes, CAST(sum(left_out) AS INTEGER) AS left_out
+FROM up GROUP BY dir_id
+`
+
+type SumSnapshotFoldersRow struct {
+	DirID        int64
+	Files        int64
+	Bytes        int64
+	New          int64
+	NewBytes     int64
+	Changed      int64
+	ChangedBytes int64
+	WasBytes     int64
+	Deleted      int64
+	DeletedBytes int64
+	LeftOut      int64
+}
+
+// The sums of a snapshot for each directory in which something differs, as in the migration
+// add_snapshot_folders.
+func (q *Queries) SumSnapshotFolders(ctx context.Context, snapshot int64) ([]SumSnapshotFoldersRow, error) {
+	rows, err := q.db.QueryContext(ctx, sumSnapshotFolders, snapshot)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SumSnapshotFoldersRow
+	for rows.Next() {
+		var i SumSnapshotFoldersRow
+		if err := rows.Scan(
+			&i.DirID,
+			&i.Files,
+			&i.Bytes,
+			&i.New,
+			&i.NewBytes,
+			&i.Changed,
+			&i.ChangedBytes,
+			&i.WasBytes,
+			&i.Deleted,
+			&i.DeletedBytes,
+			&i.LeftOut,
 		); err != nil {
 			return nil, err
 		}

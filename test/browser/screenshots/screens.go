@@ -76,6 +76,9 @@ var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.Tape("T007")), Mockup: "43-TapeCase"},
 	{URL: in(fixture.FreshInstall, routes.Jobs()), Mockup: "44-JobsBuffer"},
 	{URL: in(fixture.FreshInstall, routes.SettingsBuffer()), Mockup: "45-Buffer"},
+	{URL: in(fixture.Everyday, routes.RestoreWith(routes.RestoreView{
+		Collection: "projects-docs", AsOf: "2026-06-30T01:00:00Z", Only: "deleted", Files: []string{"6500004", "6500005"},
+	})), Mockup: "50-RestoreAsOf"},
 }
 
 // NotServed are the mockups of pages that no address of tapeshelf shows, without .png. 41 is

@@ -10,11 +10,13 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -99,6 +101,47 @@ func TestSnapshotsInJSON(t *testing.T) {
 		w.emptyGames()
 		w.wantError(404, "not_found", "GET", gamesURL+"/snapshots", "")
 		w.wantError(404, "not_found", "GET", "/api/v1/collections/nothing/snapshots", "")
+	})
+}
+
+func TestPastFiles(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.docs()
+		w.snapshot(true)
+		first := time.Now().UTC().Format(time.RFC3339)
+		w.pass(48 * time.Hour)
+		files, err := w.app.PastFiles(t.Context(), "docs", collection.PastFilter{AsOf: time.Now()}, paging.Request{Limit: 10})
+		w.must(err)
+		gone := files.Items[0].Folder.Path
+		w.must(w.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			return q.SetFile(t.Context(), gen.SetFileParams{ID: 1, N: 1, Size: 30e9, Nas: 1, ScanID: 1, ItemID: new(int64(1))})
+		}))
+		w.snapshot(false)
+		second := time.Now().UTC().Format(time.RFC3339)
+
+		list := docsURL + "/snapshots/files"
+		newest := get[PastFiles](w, list)
+		if newest.Snapshot != 2 || newest.TakenAt.Format(time.RFC3339) != second || newest.NextAt != nil || newest.Folder.Path != w.storage || newest.Folder.LeftOutFiles != 1 {
+			t.Errorf("the newest snapshot has %+v", newest)
+		}
+		deleted := get[PastFiles](w, list+"?only=deleted&as_of="+first)
+		if deleted.Snapshot != 1 || deleted.Only != "deleted" || deleted.NextAt == nil || deleted.NextAt.Format(time.RFC3339) != second || deleted.Folder.Files != 1 ||
+			len(deleted.Items) != 1 || deleted.Items[0].Folder == nil || deleted.Items[0].File != nil || deleted.Next != nil {
+			t.Errorf("what was deleted is %+v", deleted)
+		}
+		all := get[PastFiles](w, list+"?q=docs&as_of="+first+"&path="+gone)
+		if len(all.Items) != 2 || all.Items[0].File == nil || !all.Items[0].File.LeftOut || all.Items[0].File.Same || all.Items[0].File.ModifiedAt != nil || all.Items[0].File.NASStatus == all.Items[1].File.NASStatus {
+			t.Errorf("the files are %+v", all)
+		}
+		for query, field := range map[string]string{"?only=gone": "only", "?only=deleted": "only", "?as_of=yesterday": "as_of", "?as_of=1990-01-01T00:00:00Z": "as_of", "?cursor=x": "cursor", "?path=relative": "path"} {
+			if details := w.wantError(400, "bad_request", "GET", list+query, ""); details["field"] != field {
+				t.Errorf("%s: the error is about %v, want %s", query, details["field"], field)
+			}
+		}
+		w.wantError(404, "not_found", "GET", list+"?path="+w.storage+"/nothing", "")
+		w.wantError(404, "not_found", "GET", "/api/v1/collections/nothing/snapshots/files", "")
+		w.emptyGames()
+		w.wantError(400, "bad_request", "GET", gamesURL+"/snapshots/files", "")
 	})
 }
 
