@@ -1103,6 +1103,59 @@ paths:
               schema: { $ref: "#/components/schemas/RecoveryPlan" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/tapes/{id}/check:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: T001 }
+    post:
+      operationId: checkTape
+      security: [{ token: [queue] }]
+      summary: Adds a job that reads a whole tape back.
+      description: |
+        The job compares every file with the catalog and never writes to the tape. If it cannot
+        read a file, the tape becomes `suspect`, and a problem of the kind `tape_failed_check`
+        opens. Refused while there is another check of the tape, for a tape without anything on
+        it, for one that is lost, destroyed, replaced or retired, and if no drive can read it. A
+        tape in another place is not refused; the job waits until somebody brings it.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The new job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/tapes/{id}/unreadable:
+    get:
+      operationId: listUnreadableFiles
+      security: [{ token: [read] }]
+      summary: The files that the last check of a tape could not read, and where else each of them is.
+      description: |
+        In the order in which they were written. A check that reads a file again takes it off
+        the list. A page can have fewer entries than `limit`, even none, and still have a
+        `next_cursor`. The list ends where `next_cursor` is null.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: T001 }
+        - name: lost
+          in: query
+          description: Only the files that are neither on the NAS nor on another tape.
+          schema: { type: boolean, default: false }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/UnreadableFile" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/tapes/{id}/lost:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string }, example: T005 }
@@ -1585,10 +1638,11 @@ paths:
     get:
       operationId: listNotQueued
       security: [{ token: [read] }]
-      summary: What waits without a job that is going to write it, and why.
+      summary: What waits without a job, and why.
       description: |
         Collections with something that no tape has, unless a job is going to write it. Those
-        that get a job in a moment come first. Collections of snapshots are not among them.
+        that get a job in a moment come first. Collections of snapshots are not among them. After
+        them, the tapes to check that have no job for that; tapeshelf never adds one by itself.
       responses:
         "200":
           description: The list.
@@ -3047,13 +3101,14 @@ components:
         contracts: { type: array, items: { type: integer }, description: The versions of the contract that it knows. }
     NotQueued:
       type: object
-      required: [kind, collection, reason, waiting_bytes, missing_bytes, later, job, can_force]
+      required: [kind, collection, tape, reason, waiting_bytes, missing_bytes, later, job, can_force]
       properties:
         kind: { $ref: "#/components/schemas/JobKind" }
         collection: { type: string, examples: [photos] }
+        tape: { type: string, description: "For the kind `check`, the number of the tape for `POST /tapes/{id}/check`. Otherwise empty." }
         reason:
           type: string
-          enum: [soon, stopped, later, too_little, cancelled, failed, nothing_written, unreachable, first_tape, scan, blank_tape, no_drive, too_large]
+          enum: [soon, stopped, later, too_little, cancelled, failed, nothing_written, unreachable, first_tape, scan, blank_tape, no_drive, too_large, check_due, suspect]
           description: |
             `soon`: the job is added in a moment. `stopped`: the collection. `later`: the
             collection, or everything in it that waits. `too_little`: less waits than begins a
@@ -3062,7 +3117,9 @@ components:
             reached. `first_tape`: the first job of a library is for somebody to start.
             `scan`: one runs, or the last one did not come to its end. `blank_tape`: there is
             none that is not promised to another job. `no_drive`: none can write it. `too_large`:
-            no tape has room for it.
+            no tape has room for it. For a check, `check_due`: the last one, or the writing, is
+            too long ago, see the settings. `suspect`: something on the tape could not be
+            written or read.
         waiting_bytes: { type: integer, format: int64, description: What waits. 0 if everything is kept for later. }
         missing_bytes: { type: integer, format: int64, description: "How much more has to wait before that is enough, or 0." }
         later: { $ref: "#/components/schemas/ItemAmount", description: What is kept for later. }
@@ -4147,7 +4204,7 @@ components:
         snoozed_until: { type: [string, "null"], format: date-time }
     Problem:
       type: object
-      required: [id, kind, job, tape, drive, message, actions, action, opened_at, resolved_at, erase]
+      required: [id, kind, job, tape, drive, message, actions, action, opened_at, resolved_at, erase, check]
       properties:
         id: { type: integer }
         kind:
@@ -4176,6 +4233,43 @@ components:
         opened_at: { type: string, format: date-time }
         resolved_at: { type: [string, "null"], format: date-time }
         erase: { anyOf: [{ $ref: "#/components/schemas/EraseQuestion" }, { type: "null" }] }
+        check: { anyOf: [{ $ref: "#/components/schemas/CheckFacts" }, { type: "null" }] }
+    CheckFacts:
+      type: object
+      description: |
+        For the kind `tape_failed_check`, what the check has found. Every file that could not be
+        read counts once: in `on_nas` if the NAS has the same content, or else in `on_tapes`, or
+        else in `lost`. These numbers do not change after the check; `GET /tapes/{id}/unreadable`
+        says how it is now.
+      required: [files, unreadable, on_nas, on_tapes, lost, description_damaged]
+      properties:
+        files: { type: integer, format: int64, description: What is on the tape. }
+        unreadable: { type: integer, format: int64 }
+        on_nas: { type: integer, format: int64 }
+        on_tapes: { type: integer, format: int64 }
+        lost: { type: integer, format: int64, description: Nowhere else. }
+        description_damaged: { type: boolean, description: "The folder `_tapeshelf`, with which the tape describes itself, cannot be read completely." }
+    UnreadableFile:
+      type: object
+      required: [path, sha256, size_bytes, part_offset, part_size_bytes, on_nas, tapes]
+      properties:
+        path: { type: string, description: The absolute path that the file had when it was written. }
+        sha256: { type: string, description: Of the whole file. }
+        size_bytes: { type: integer, format: int64, description: Of the whole file. }
+        part_offset: { type: integer, format: int64, description: "Where the part on this tape begins, for a file that is larger than a tape. Otherwise 0." }
+        part_size_bytes: { type: integer, format: int64, description: The size of that part. It is size_bytes for every other file. }
+        on_nas: { type: boolean, description: The NAS has a file with the same content. }
+        tapes:
+          type: array
+          description: The other tapes that count and have the same content, or the same part of it.
+          items:
+            type: object
+            required: [tape, place, verified_at, suspect]
+            properties:
+              tape: { type: string, examples: [T101] }
+              place: { type: string, description: The name of the place where the tape is., examples: [Family house] }
+              verified_at: { type: [string, "null"], format: date-time, description: When the file was read back there the last time. }
+              suspect: { type: boolean, description: The other tape has to be checked itself. }
     EraseQuestion:
       type: object
       description: For the kind `erase`, the tape in the drive that is not blank.

@@ -31,6 +31,8 @@ type Overview struct {
 	TapeChanges []TapeChange
 	// MissingCopies are those of active collections that no job makes yet.
 	MissingCopies []MissingCopy
+	// ChecksDue are the tapes that have to be read back; see App.ChecksDue.
+	ChecksDue []CheckDue
 	// Undecided are the folders that belong to no collection and are not left out either.
 	Undecided collection.Unassigned
 	// Notifies means that somebody gets a message when a job needs a tape.
@@ -42,9 +44,6 @@ type Overview struct {
 	MakesCopies bool
 	// Ejects means that the drive ejects a tape when its job is done.
 	Ejects bool
-	// ChecksDue are the tapes that have to be read back, without those for which there
-	// is a job already. See tapeshelf-mwp.1.
-	ChecksDue []library.Tape
 	// NewDrives are those about which the user has not decided, and has not said "Later".
 	// See tapeshelf-hrr.5.
 	NewDrives []NewDrive
@@ -188,6 +187,9 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 	}
 	o.CopyPlaces = copyPlaces(all, places)
 	if o.Undecided, err = a.collections.Unassigned(ctx); err != nil {
+		return Overview{}, err
+	}
+	if o.ChecksDue, err = a.ChecksDue(ctx); err != nil {
 		return Overview{}, err
 	}
 	if o.FirstDay, err = a.FirstDay(ctx); err != nil {
@@ -370,13 +372,17 @@ func (q tapeQueue) loaded(number string) bool {
 	return slices.ContainsFunc(q.drives, func(d drives.Drive) bool { return d.Loaded != nil && d.Loaded.Tape == number })
 }
 
-// all is how long a job needs the drive that has not begun: to write everything, and to read
-// it back.
+// all is how long a job needs the drive that has not begun: to write everything and to read it
+// back, or only to read it.
 func (q tapeQueue) all(j job.Job) time.Duration {
 	if j.Progress == nil {
 		return 0
 	}
-	return 2 * atSpeed(j.Progress.Total.Bytes, q.speed)
+	once := atSpeed(j.Progress.Total.Bytes, q.speed)
+	if len(j.Steps) > 0 && !slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepWrite }) {
+		return once
+	}
+	return 2 * once
 }
 
 // left is how long a job that runs still needs the drive, or 0 if nobody can say.

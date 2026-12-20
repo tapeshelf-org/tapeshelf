@@ -724,6 +724,12 @@ func newNext(o app.Overview, now time.Time) NextVM {
 		if t.CheckedAt != nil {
 			text = copy.OverviewLastRead(t.ID, format.Date(*t.CheckedAt, now))
 		}
+		if t.Suspect {
+			text = copy.OverviewSuspect(t.ID)
+		}
+		if t.At != "" {
+			text += copy.OverviewAway(t.At)
+		}
 		add("check-"+t.ID, EntryVM{Title: copy.OverviewCheck(volume), Text: text, Action: ui.Action{
 			Label: copy.OverviewAddToQueue, Of: t.ID, URL: routes.TapeCheck(t.ID), Target: "#" + nextID, Size: ui.Size32,
 		}})

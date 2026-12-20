@@ -365,6 +365,17 @@ type Problem struct {
     Action string    // the answer; "" if there was none
     OpenedAt time.Time; ResolvedAt *time.Time
     Erase *EraseQuestion // only for the kind erase
+    Check *CheckFacts    // only for the kind tape_failed_check
+}
+type CheckFacts struct { // as the check has found it
+    Files, Unreadable, OnNAS, OnTapes, Lost int // each unreadable file is in one of the last three
+    DescriptionDamaged bool // of the folder _tapeshelf on the tape
+}
+type UnreadableFile struct {
+    Path, SHA256 string; SizeBytes int
+    PartOffset, PartSizeBytes int // not the whole file only if it is larger than a tape
+    OnNAS bool
+    Tapes []struct { Tape, Place string; VerifiedAt *time.Time; Suspect bool }
 }
 type EraseQuestion struct { // the tape that would be erased
     Name, Cartridge, Generation string
@@ -676,7 +687,8 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | GET `/tapes`, GET `/tapes/{id}` | list, one | → `Tape` | R | TapesSimple |
 | PATCH `/tapes/{id}` | note, place | partial + `version` → `Tape` | M | TapesSimple, CopyTape · Change |
 | GET, PUT `/inventory/blank-tapes` | blank tapes on the shelf, as somebody has counted them; 0 before that | `{count}` → `{count}` | R / M | TapesSimple · − +; SetupPlan · Blank tapes you have; Jobs · Change the count |
-| POST `/tapes/{id}/check` | read-back check | → Job | Q | Check now |
+| POST `/tapes/{id}/check` | read-back check | → Job | Q | Check now; Jobs, Overview · Add to queue |
+| GET `/tapes/{id}/unreadable?lost=true&cursor=` | what the last check could not read, and where else it is | page of `UnreadableFile` | R | Problems · Show the files |
 | POST `/tapes/{id}/copy` | one extra copy | `{place}` → Job | Q | Copy just this tape |
 | GET `/tapes/{id}/recovery-plan` | where each file still exists | → `RecoveryPlan` | R | TapeLost, Rebuild |
 | POST `/tapes/{id}/lost` | mark lost, damaged or destroyed | `{reason?: lost\|damaged\|destroyed}` → `Tape` | M | Mark lost and rebuild, Only mark as lost |
@@ -689,6 +701,8 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 - **`place`** is the id of a place. Only a tape that does not exist any more can have none, so `""` is refused. A change of the place means that the tape is there now, as with `/tapes/{id}/arrive`; "Places and trips" has the rules. To send the place that the tape has already changes nothing.
 - **`trip`** is the trip on which the tape is on the way, or `null`. `place` is where it was last seen until somebody confirms its arrival.
 - **`recovery-plan`** works for every tape, also for one that counts: then it says what would be lost with it. Each file on the tape is in exactly one of `on_nas`, `on_tapes` and `nowhere`. It looks at every file, so ask for it once and not in a loop.
+- **`check`** adds a job that reads the whole tape; "Jobs and the queue" says how it works. It is refused with `conflict` for a tape without anything on it, for one that is lost, destroyed, replaced or retired, if no drive can read it, and while there is another check of it. A tape in another place is not refused: the job waits for it.
+- **`unreadable`** has the files that the last check could not read, in the order in which they were written. Each one says whether the NAS has the same content now, and which other tapes that count have it: their number, their place, when the file was read back there, and whether that tape is `suspect` itself. A file that is larger than a tape has one entry for each part; then `tapes` has all that are needed for that part. With `lost=true`, the list has only files that are nowhere else. A check that can read a file again takes it off the list.
 - **`lost`** only records what happened, and never queues a job. "Mark lost and rebuild" records it and opens the plan, from which `/tapes/{id}/rebuild` starts the job. It is refused while a job needs the tape. "Damaged" is undone by a check without errors, not by `found`.
 - **`written_at`** is the last time, and `null` while the tape has no files. `last_check_at` is `null` until the whole tape was read back once more after it was written. `next_check_at` is `null` for a tape that does not count any more.
 
@@ -834,6 +848,15 @@ How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples")
 - The job waits with `tape` for one tape after the other, but takes each that it still needs. `POST /jobs/{id}/skip` lets other jobs run meanwhile, as for every job that waits. `tape_index` and `tape_count` count the tapes.
 - A job that is done says in its last step and in its log how many files came back, got another name, were left out or could not be read. It becomes `stopped` if the disk is full or the share is gone, and `resume` goes on.
 
+How a check works (`POST /jobs` with `kind: "check"` and `tape`, which is the same as `POST /tapes/{id}/check`):
+
+- It has the one step `verify`. It mounts the tape so that nothing can be written, reads every file once in the order of the tape, and compares it with the sha256 that the catalog has. The folder `/_tapeshelf/` is compared with its list of checksums. A pack is read as one file, and each file in it is compared. Files that the writing has never read back are not compared; they go on waiting anyway.
+- It waits with `tape` for that tape, as a restore does, and goes on at the same place after a pause or a restart.
+- The first file that cannot be read makes the tape `suspect` and closes it at once. From then on, the file on this tape does not count as a copy any more. In a pack, only the files that cannot be read are on the list, but the pack does not count as a whole, as after the writing.
+- A check that has read everything sets `last_check_at`. The tape is not `suspect` or `damaged` any more, every file counts again, and an open `tape_failed_check` is over. A tape that was closed stays closed.
+- A check that has not read everything opens `tape_failed_check`, and the job is `done` all the same.
+- Files on the tape that the catalog does not have are only in the log of the job. If LTFS cannot open the tape although it is the right one, nothing on it can be read.
+
 With `?dry_run=true`, nothing is stored, and the answer is:
 
 ```go
@@ -853,8 +876,9 @@ What is not queued (`GET /jobs/not-queued`):
 
 ```go
 type NotQueued struct {
-    Kind, Collection string // the kind of the job that is missing: "write"
-    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|blank_tape|no_drive|too_large
+    Kind, Collection string // the kind of the job that is missing: "write" or "check"
+    Tape string   // for a check
+    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|blank_tape|no_drive|too_large, and for a check check_due|suspect
     WaitingBytes, MissingBytes int64 // MissingBytes is how much more has to wait for too_little, cancelled, failed, nothing_written and unreachable
     Later ItemAmount
     Job *int64    // the one that has ended, if that is the reason
@@ -862,7 +886,8 @@ type NotQueued struct {
 }
 ```
 
-- It has every collection with something that no tape has, unless a write job of it is not done. "When something starts by itself" in `docs/product.md` explains the reasons. `soon` means that the job is there in a moment. Other kinds of work, such as copies and checks, will have a `kind` of their own.
+- It has every collection with something that no tape has, unless a write job of it is not done. "When something starts by itself" in `docs/product.md` explains the reasons. `soon` means that the job is there in a moment. Copies will have a `kind` of their own.
+- After them come the tapes to check that have no job for that, the suspect ones first: `POST /tapes/{tape}/check` adds it. tapeshelf never does that by itself. The numbers of bytes are 0, and `can_force` is false.
 - The order is that in which jobs are added. Load it again after `scan.done`, `collection.updated`, `job.updated`, `queue.changed`, `tape.updated`, `drive.updated` and `blank_tapes.changed`.
 
 ### Problems
@@ -885,7 +910,7 @@ The other kinds, with their `actions`:
 - **`write_error`**, **`verify_failed`**: `use_blank_tape`. The job is `stopped`, and its tape is closed and `suspect`. The answer puts the job into the queue again, and it asks for a blank tape. If nothing is left to write, there is no problem; the tape is `suspect` all the same. To clean the drive first, send `POST /drives/{id}/clean` before the answer: the cleaning stays before the job.
 - **`drive_gone`**: `continue`. The job is `stopped` after the drive was gone three times at the same place.
 - **`power_cut`**: `continue`, `later`. `later` takes the problem away and leaves the job `stopped`. Nothing opens this kind yet; tapeshelf-89u.10 does.
-- **`tape_failed_check`**: `check_again` adds a job of the kind `check` for the tape. Nothing opens this kind yet; tapeshelf-mwp.1 does, and adds the kind of job.
+- **`tape_failed_check`**: `check_again` adds a job of the kind `check` for the tape. It is over without an answer when a later check reads everything, or when the tape is marked as lost or destroyed or another one takes its place. `check` in the problem has the numbers as the check has found them: `files`, `unreadable`, and how many of those are `on_nas`, else `on_tapes`, else `lost`. `description_damaged` says that the folder `_tapeshelf` on the tape cannot be read completely, also if every file can. `GET /tapes/{id}/unreadable` has the files.
 - **`drive_dirty`**: none, and there is no `job`. It is over when the drive does not ask any more.
 
 Answers:

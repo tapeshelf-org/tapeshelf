@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
@@ -70,10 +71,8 @@ type Problem struct {
 	// Written is for ProblemWriteError and ProblemVerifyFailed: the bytes that are on the tape
 	// and were read back.
 	Written int64
-	// These are for ProblemTapeCheck. Lost are the files that cannot be read and exist
-	// nowhere else. CopyPlace is the place with another copy of the tape, or "".
-	Files, Unreadable, Lost int64
-	CopyPlace               string
+	// Check is for ProblemTapeCheck.
+	Check problem.CheckFacts
 }
 
 // ProblemKind says what has happened.
@@ -259,10 +258,7 @@ func (p *Problem) setFacts(stored *problem.Problem, all *drives.Registry) error 
 		p.Written = f.Bytes
 		return err
 	case problem.TapeCheck:
-		var f problem.CheckFacts
-		err := stored.Facts(&f)
-		p.Files, p.Unreadable, p.Lost, p.CopyPlace = f.Files, f.Unreadable, f.Lost, f.CopyPlace
-		return err
+		return stored.Facts(&p.Check)
 	case problem.DriveDirty:
 		if all == nil { // as in a test without drives
 			return nil
@@ -296,9 +292,6 @@ func (p Problem) Trying() bool {
 // GaveUp says whether tapeshelf does not try again by itself any more.
 func (p Problem) GaveUp() bool { return p.Job != nil && p.Job.State == job.Stopped }
 
-// checkJob is the kind of job that reads a whole tape. tapeshelf-mwp.1 adds it.
-const checkJob = "check"
-
 // ResolveProblem answers a problem with one of its actions. confirm is the word that the user
 // has typed, for an action that destroys something. An answer counts only as long as the
 // problem is open; afterwards it is a fault.Conflict, also if it is the same one again.
@@ -315,8 +308,8 @@ func (a *App) ResolveProblem(ctx context.Context, id int64, action, confirm stri
 		_, err = a.blank.Answer(ctx, a.jobs, id, confirm)
 	case problem.CheckAgain:
 		var params []byte
-		if params, err = json.Marshal(map[string]string{"tape": stored.Tape}); err == nil {
-			_, err = a.QueueJob(ctx, job.Spec{Kind: checkJob, Params: params, Answers: &job.Answered{Problem: id, Action: action}})
+		if params, err = json.Marshal(checking.Request{Tape: stored.Tape}); err == nil {
+			_, err = a.QueueJob(ctx, job.Spec{Kind: checking.Name, Params: params, Answers: &job.Answered{Problem: id, Action: action}})
 		}
 	default:
 		_, err = a.jobs.Answer(ctx, id, action, nil)

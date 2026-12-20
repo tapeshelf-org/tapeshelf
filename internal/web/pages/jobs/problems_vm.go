@@ -51,6 +51,9 @@ type ProblemVM struct {
 type ProblemButtonVM struct {
 	Link   ui.BtnProps
 	Action ui.Action
+	// Needs is the action that the page behind Link is for. Without it, or if the user may
+	// not do it, the link is not there. "" needs nothing.
+	Needs string
 }
 
 func (vm *ProblemVM) addLink(l ui.BtnProps) {
@@ -159,13 +162,15 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 	case app.ProblemTapeCheck:
 		vm.Title, vm.Meta = copy.ProblemTapeCheck(p.Tape), copy.ProblemCheck+" · "+cmp.Or(p.Volume, p.CollectionName)
 		vm.Box = ui.BoxBad
-		unreadable, files := format.Count(p.Unreadable), format.CountOf(p.Files, "file", "files")
-		vm.Text = []string{copy.ProblemTapeCheckText(unreadable, files, p.CopyPlace)}
-		if p.Lost > 0 {
-			vm.Text = []string{copy.ProblemTapeCheckLost(unreadable, files, format.Count(p.Lost))}
-		}
-		vm.addLink(ui.BtnProps{Label: copy.ProblemRebuild, Href: routes.TapeRebuild(p.Tape), Kind: ui.BtnPrimary})
+		vm.Text = tapeCheckText(p.Check)
+		// The page shows only the plan as long as nothing can carry it out.
+		vm.Buttons = append(vm.Buttons, ProblemButtonVM{
+			Link: ui.BtnProps{Label: copy.ProblemRebuild, Href: routes.TapeRebuild(p.Tape), Kind: ui.BtnPrimary}, Needs: routes.TapeRebuild(p.Tape),
+		})
 		answer(ui.BtnOutline, copy.ProblemCheckAgain, problem.CheckAgain)
+		if p.Check.Unreadable > 0 {
+			vm.addLink(ui.BtnProps{Label: copy.ProblemShowUnreadable, Href: routes.TapeUnreadable(p.Tape, false, "")})
+		}
 	case app.ProblemFolder:
 		newFolderProblem(&vm, p, at(p.OpenedAt))
 	case app.ProblemDriveDirty:
@@ -184,6 +189,21 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		newJobProblem(&vm, *p.Job)
 	}
 	return vm
+}
+
+// tapeCheckText says how much cannot be read, and where else it is.
+func tapeCheckText(f problem.CheckFacts) (text []string) {
+	unreadable, files := format.Count(f.Unreadable), format.CountOf(f.Files, "file", "files")
+	switch {
+	case f.Lost > 0:
+		text = append(text, copy.ProblemTapeCheckLost(unreadable, files, format.Count(f.Lost), f.Lost == f.Unreadable))
+	case f.Unreadable > 0:
+		text = append(text, copy.ProblemTapeCheckText(unreadable, files, f.OnNAS > 0, f.OnTapes > 0, f.CopyPlace))
+	}
+	if f.Description {
+		text = append(text, copy.ProblemTapeDescription)
+	}
+	return text
 }
 
 // sourceText says what cannot be reached, how much of the job is left, and what tapeshelf does

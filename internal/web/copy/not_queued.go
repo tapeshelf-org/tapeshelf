@@ -3,7 +3,7 @@ package copy
 // What is not queued yet: on the page Jobs, and where a collection says what it waits for.
 const (
 	NotQueued     = "Not queued yet"
-	NotQueuedNote = "a job is added by itself as soon as nothing is in the way"
+	NotQueuedNote = "a job that writes is added by itself as soon as nothing is in the way"
 
 	NotQueuedStart = "Start now anyway"
 	NotQueuedAdd   = "Add to queue"
@@ -55,6 +55,28 @@ func NotQueuedNotWrittenNote(job string) string {
 }
 func NotQueuedNotReachedNote(job string) string {
 	return "job #" + job + " was finished without the files that it couldn't reach, so they wait until you add them"
+}
+
+// The checks of tapes. tapeshelf never adds one by itself, because somebody has to insert the
+// tape.
+
+const (
+	NotQueuedDue         = "due"
+	NotQueuedSuspect     = "suspect"
+	NotQueuedSuspectNote = "something on it could not be written or read"
+)
+
+// NotQueuedDueNote has when the tape was read back the last time, or formatted if it never was.
+func NotQueuedDueNote(day string, read bool) string {
+	if !read {
+		return "not read back since it was formatted on " + day
+	}
+	return "last read back on " + day
+}
+func NotQueuedTakes(time string) string  { return "about " + time }
+func NotQueuedInsert(tape string) string { return "insert " + tape }
+func NotQueuedAway(tape, place string) string {
+	return "bring " + tape + " back from " + place + " first"
 }
 
 // NotQueuedUnless is added to these four.

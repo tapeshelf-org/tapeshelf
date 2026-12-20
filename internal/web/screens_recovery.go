@@ -17,6 +17,7 @@ func recoveryScreens(s *site) {
 		s.mux.HandleFunc("GET /tapes/{id}/lost/files", access.Read, h.Files)
 		s.mux.HandleFunc("POST /tapes/{id}/lost", access.Manage, h.Mark)
 		s.mux.HandleFunc("POST /tapes/{id}/found", access.Manage, h.Find)
+		s.mux.HandleFunc("GET /tapes/{id}/unreadable", access.Read, h.Unreadable)
 		s.mux.HandleFunc("GET /tapes/{id}/rebuild", access.Read, h.RebuildPage)
 	}
 	s.mux.Later("POST /tapes/{id}/rebuild", access.Queue)

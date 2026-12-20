@@ -3132,6 +3132,7 @@ details > .settings-token { margin-top: var(--space-12); }
 .recovery-intro { max-width: 780px; }
 .recovery-tape { font-size: var(--text-18); }
 .recovery-buttons { margin-top: var(--space-12); }
+.recovery-path { overflow-wrap: anywhere; }
 .recovery-fresh { flex: 0 1 520px; }
 .recovery-fresh > form { margin-top: var(--space-14); }
 

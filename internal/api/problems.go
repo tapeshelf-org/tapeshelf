@@ -21,6 +21,17 @@ type Problem struct {
 	OpenedAt   time.Time       `json:"opened_at"`
 	ResolvedAt *time.Time      `json:"resolved_at"`
 	Erase      *EraseQuestion  `json:"erase"`
+	Check      *CheckFacts     `json:"check"`
+}
+
+// CheckFacts is what a check could not read, in JSON.
+type CheckFacts struct {
+	Files       int64 `json:"files"`
+	Unreadable  int64 `json:"unreadable"`
+	OnNAS       int64 `json:"on_nas"`
+	OnTapes     int64 `json:"on_tapes"`
+	Lost        int64 `json:"lost"`
+	Description bool  `json:"description_damaged"`
 }
 
 // EraseQuestion is the tape that would be erased in JSON. Files is null if nobody can read
@@ -47,6 +58,9 @@ func toProblem(p app.Problem) Problem {
 	}
 	if p.Job != nil {
 		result.Job = &p.Job.ID
+	}
+	if c := p.Check; p.Kind == app.ProblemTapeCheck {
+		result.Check = &CheckFacts{c.Files, c.Unreadable, c.OnNAS, c.OnTapes, c.Lost, c.Description}
 	}
 	if q := p.Erase; q != nil {
 		e := &EraseQuestion{Name: q.Name, Cartridge: q.Cartridge, Generation: generation(q.Generation), Folders: []string{}}

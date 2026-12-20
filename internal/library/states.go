@@ -1,12 +1,14 @@
 package library
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -99,10 +101,27 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 	if err := t.save(row); err != nil {
 		return err
 	}
+	if a.to != OK && a.to != Damaged {
+		// Whoever has lost a tape or does not need it any more cannot do anything about what
+		// its check has found.
+		if err := t.endProblem(id(row.Prefix, row.Number, row.Digits)); err != nil {
+			return err
+		}
+	}
 	if (before == OK) == (a.to == OK) {
 		return nil
 	}
 	return catalog.In(t.ctx, t.q).SetReadable(row.ID, a.to == OK)
+}
+
+// endProblem closes the problem that a tape has failed its check, if it is open.
+func (t *Tx) endProblem(number string) error {
+	p, err := problem.OfTape(t.ctx, t.q, problem.TapeCheck, number)
+	if err != nil || p == nil {
+		return err
+	}
+	t.endedProblems = append(t.endedProblems, p.ID)
+	return problem.Resolve(t.ctx, t.q, p.ID, "", t.now)
 }
 
 func (t *Tx) moveTape(a action, id string) error {
@@ -267,6 +286,36 @@ func (t *Tx) Checked(id string) error {
 	}
 	row.CheckedAt, row.SuspectAt = new(t.now.Unix()), nil
 	return t.save(row)
+}
+
+// CheckPassed records that a check of a whole tape has found nothing wrong, which ends the
+// problem that an earlier one has found. A tape that was marked as damaged counts again, unless
+// another one has taken its place; then counts is false, and it stays damaged.
+func (t *Tx) CheckPassed(id string) (counts bool, err error) {
+	row, err := t.tape(id)
+	if err != nil {
+		return false, err
+	}
+	if Condition(row.Condition) == Damaged {
+		if t.inPlaceOf(row) != nil {
+			return false, t.endProblem(id)
+		}
+		if err := t.move(repair, row); err != nil {
+			return false, err
+		}
+	}
+	return true, errors.Join(t.Checked(id), t.endProblem(id))
+}
+
+// CheckFailed records that a check has found something on a tape that cannot be read. Nothing
+// more is written to it, and it is suspect. What the check could not read must be stored in
+// the same transaction; see catalog.Tx.Checked. A tape that does not count stays as it is.
+func (t *Tx) CheckFailed(id string) error {
+	row, err := t.tape(id)
+	if err != nil || Condition(row.Condition) != OK {
+		return err
+	}
+	return errors.Join(t.Fill(id), t.Suspect(id))
 }
 
 func (t *Tx) state(row *gen.Tape) State {

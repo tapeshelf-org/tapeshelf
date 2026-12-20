@@ -1,0 +1,266 @@
+package checking
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// check reads what is left of the tape and stores the result.
+func (w *work) check(ctx context.Context, number string) (job.Outcome, error) {
+	if !w.c.Ended {
+		t, err := w.Library.Tape(ctx, number)
+		if err != nil {
+			return job.Outcome{}, err
+		}
+		if err := Check(t, nil); err != nil {
+			return job.Outcome{}, err // it was retired meanwhile, for example
+		}
+		if w.c.Tape == "" {
+			sum, err := w.Catalog.SumToCheck(ctx, t.Row)
+			if err != nil {
+				return job.Outcome{}, storeError{err}
+			}
+			w.c = checkpoint{Tape: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Collection: t.Collection, Total: job.Amount{Bytes: sum.Bytes, Files: sum.Files}}
+			if err := w.save(); err != nil { // Look needs it
+				return job.Outcome{}, err
+			}
+		}
+		w.run.Progress(w.c.Done, w.c.Total)
+		if !w.c.Read {
+			out, done, err := w.read(ctx, t)
+			if !done || err != nil {
+				return out, err
+			}
+		}
+		if err := w.end(ctx); err != nil {
+			return job.Outcome{}, err
+		}
+	}
+	w.run.Detail(w.c.Result)
+	return job.End(), nil
+}
+
+// read mounts the tape and reads what is left of it. done is false if the job has to wait.
+func (w *work) read(ctx context.Context, t library.Tape) (out job.Outcome, done bool, err error) {
+	in, err := tape.Inside(ctx, w.drive)
+	switch {
+	case err != nil:
+		return out, false, err
+	case in == nil:
+		return w.wait(ctx, w.whereIs(ctx, t), nil), false, nil
+	case !w.c.is(in):
+		return w.wait(ctx, fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in), false, w.drive.Eject()
+	case w.c.Locked && !in.WriteProtected:
+		return w.wait(ctx, w.locked(), nil), false, w.drive.Eject()
+	case !w.drive.Info().Generation.Reads(t.Generation):
+		return out, false, stopError{fmt.Sprintf("%s is an %s tape, which this drive cannot read. Nothing on the tape has changed.", t.ID, t.Generation.Printed())}
+	}
+	v, err := w.drive.Mount(ctx, tape.ReadOnly)
+	switch {
+	case err == nil && v.Info().UUID != w.c.UUID:
+		// The drive could not say which volume it was.
+		if err := v.Unmount(); err != nil {
+			return out, false, err
+		}
+		return w.wait(ctx, "The tape in the drive has another volume.", in), false, w.drive.Eject()
+	case err == nil:
+		out, done, err = w.mounted(ctx, v)
+		return out, done, errors.Join(err, v.Unmount())
+	case errors.Is(err, tape.ErrNeedsRepair) && !w.c.Locked:
+		w.c.Locked = true
+		if err := w.save(); err != nil {
+			return out, false, err
+		}
+		if err := w.log("%s was in the drive when the power or tapeshelf went, so it needs a repair, which writes to it. A check only reads, so it asks for the tape with its write-protect tab closed.", t.ID); err != nil {
+			return out, false, err
+		}
+		return w.wait(ctx, w.locked(), nil), false, w.drive.Eject()
+	case errors.Is(err, tape.ErrMedia), errors.Is(err, tape.ErrNoVolume):
+		// It is the right tape, and this is what its check is for.
+		w.Log.WarnContext(ctx, "cannot mount a tape to check it", "job", w.run.ID, "tape", t.ID, "err", err)
+		if err := w.log("LTFS cannot open %s any more, so nothing on it can be read in this drive.", t.ID); err != nil {
+			return out, false, err
+		}
+		return out, true, w.nothing(ctx)
+	case errors.Is(err, tape.ErrNoTape), errors.Is(err, tape.ErrDriveGone), errors.Is(err, tape.ErrBusy), ctx.Err() != nil:
+		return out, false, err
+	}
+	// The tape may be fine, so this says nothing about it.
+	w.Log.WarnContext(ctx, "cannot mount a tape to check it", "job", w.run.ID, "tape", t.ID, "err", err)
+	return out, false, stopError{"LTFS could not mount " + t.ID + ", and the log of tapeshelf says why. Nothing on the tape has changed. Resume the job to try again."}
+}
+
+func (w *work) locked() string {
+	return w.c.Tape + " was not ejected properly the last time. Nothing must change on it now: close its write-protect tab, so that the word or the lock shows."
+}
+
+// whereIs says where the tape is if it is not at home. The drive cannot read it there.
+func (w *work) whereIs(ctx context.Context, t library.Tape) string {
+	if name, home := w.place(ctx, t.Place); name != "" && !home {
+		return t.ID + " is at " + name + "."
+	}
+	return ""
+}
+
+// place returns the name of a place, or "" if nobody knows it. It is only for a text, so an
+// error does not matter.
+func (w *work) place(ctx context.Context, id string) (name string, home bool) {
+	all, err := w.Library.Places(ctx)
+	if err != nil {
+		w.Log.ErrorContext(ctx, "cannot read the places", "err", err)
+	}
+	for _, p := range all {
+		if p.ID == id {
+			return p.Name, p.HasDrive
+		}
+	}
+	return "", false
+}
+
+// entry is a file that the catalog has on the tape, with the one that is there.
+type entry struct {
+	catalog.ToCheck
+	at    tape.File
+	there bool
+	// unknown is how many files before it on the tape are not in the catalog. names has the
+	// first of them.
+	unknown int64
+	names   []string
+}
+
+// places finds the files of a volume in the order in which the catalog has them: first the
+// empty ones, which have no place, and then the others from the beginning of the tape to its
+// end. So it needs no other list than that of the volume.
+type places struct {
+	empty map[string]*emptyFile // by ontape.Original
+	whole bool                  // everything in empty was looked for since it was made
+	files []tape.File           // the others that were not passed yet
+	last  tape.File             // the last one that was
+	// unknown and names are for the next entry.
+	unknown int64
+	names   []string
+}
+
+type emptyFile struct {
+	tape.File
+	known bool
+}
+
+// newPlaces takes over all, and begins behind a file.
+func newPlaces(all []tape.File, after catalog.Recorded) *places {
+	p := &places{empty: map[string]*emptyFile{}, whole: after.ID == 0}
+	p.files = slices.DeleteFunc(all, func(f tape.File) bool {
+		if ontape.Own(f.Path) {
+			return true
+		}
+		if f.Size == 0 {
+			p.empty[ontape.Original(f.Path)] = &emptyFile{File: f}
+		}
+		return f.Size == 0
+	})
+	slices.SortStableFunc(p.files, func(a, b tape.File) int { return comparePlaces(a.Position, b.Position) })
+	for len(p.files) > 0 && after.Partition != "" && comparePlaces(p.files[0].Position, placeOf(after)) <= 0 {
+		p.last, p.files = p.files[0], p.files[1:]
+	}
+	return p
+}
+
+func placeOf(r catalog.Recorded) tape.Position {
+	return tape.Position{Partition: r.Partition, Block: r.Block}
+}
+
+func comparePlaces(a, b tape.Position) int {
+	return cmp.Or(cmp.Compare(a.Partition, b.Partition), cmp.Compare(a.Block, b.Block))
+}
+
+func (p *places) skip(f tape.File) {
+	if p.unknown++; len(p.names) < maxTold {
+		p.names = append(p.names, f.Path)
+	}
+}
+
+// skipEmpty counts the empty files for which the catalog has not asked, when it is past them.
+func (p *places) skipEmpty() {
+	if p.whole {
+		for _, f := range p.empty {
+			if !f.known {
+				p.skip(f.File)
+			}
+		}
+	}
+	p.whole = false
+}
+
+// next finds a file. Each call must have one that is behind the one before.
+func (p *places) next(f catalog.ToCheck) entry {
+	e := entry{ToCheck: f}
+	if f.Partition == "" {
+		if one := p.empty[f.Path]; one != nil {
+			one.known = true
+			e.at, e.there = one.File, true
+		}
+		return e
+	}
+	p.skipEmpty()
+	at := placeOf(f.Recorded)
+	for len(p.files) > 0 && comparePlaces(p.files[0].Position, at) < 0 {
+		p.skip(p.files[0])
+		p.files = p.files[1:]
+	}
+	if len(p.files) > 0 && p.files[0].Position == at {
+		p.last, p.files = p.files[0], p.files[1:]
+	}
+	// It can be the one before: the catalog can have the same place for several files.
+	e.at, e.there = p.last, p.last.Path != "" && p.last.Position == at && p.last.Size == f.Size
+	e.unknown, e.names, p.unknown, p.names = p.unknown, p.names, 0, nil
+	return e
+}
+
+// rest counts what is behind the last file of the catalog.
+func (p *places) rest() (unknown int64, names []string) {
+	p.skipEmpty()
+	for _, f := range p.files {
+		p.skip(f)
+	}
+	p.files = nil
+	return p.unknown, p.names
+}
+
+// description compares the files in /_tapeshelf/ with what they must be.
+func (w *work) description(ctx context.Context, v tape.Volume) error {
+	w.run.Detail("The description of the tape is read")
+	f, err := ontape.Open(ctx, v)
+	if err == nil && f.VolumeUUID != w.c.UUID {
+		err = fmt.Errorf("%w: it is that of another volume", ontape.ErrDamaged)
+	}
+	if err == nil {
+		err = f.Check(ctx)
+	}
+	switch {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil || tape.IsFinal(err):
+		return err
+	case errors.Is(err, ontape.ErrNone):
+		// A job that writes ends with it, but it can have been interrupted before that.
+		return w.log("%s does not describe itself yet. The next job that writes to it adds that.", w.c.Tape)
+	case errors.Is(err, ontape.ErrNewer):
+		newer, _ := errors.AsType[*fault.Error](err)
+		return w.log("The files are compared with the catalog, but not the description of the tape. %s", newer.Message)
+	case errors.Is(err, ontape.ErrDamaged), errors.Is(err, tape.ErrMedia):
+		w.Log.WarnContext(ctx, "the description of a tape is not what was written", "job", w.run.ID, "tape", w.c.Tape, "err", err)
+		w.c.Description = true
+		return w.log("The description of %s in the folder _tapeshelf is not what was written. tapeshelf does not need it, but a rescue without tapeshelf does.", w.c.Tape)
+	}
+	return err
+}

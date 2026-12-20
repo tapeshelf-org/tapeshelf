@@ -141,17 +141,12 @@ func (a *App) Problems(context.Context) (app.Problems, error) {
 		},
 		{
 			ID: 5, Kind: app.ProblemTapeCheck, OpenedAt: on(16, 30), Collection: ps5, Volume: first.Name, Tape: first.ID,
-			Files: h.contents[first.ID].files, Unreadable: 2_140, CopyPlace: h.copyOf(ps5, first.Volume, 2).Place,
+			Check: h.checkFacts(*first),
 		},
 	}}
 	for i := range p.All {
 		one := &p.All[i]
 		one.CollectionName = h.collection(one.Collection).Name
-		for _, place := range h.places {
-			if place.ID == one.CopyPlace {
-				one.CopyPlace = place.Name
-			}
-		}
 	}
 	return p, nil
 }

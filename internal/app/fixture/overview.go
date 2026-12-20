@@ -116,9 +116,7 @@ func (h *household) missingCopies() []app.MissingCopy {
 	return all
 }
 
-func (h *household) checksDue() []library.Tape {
-	return slices.DeleteFunc(slices.Clone(h.tapes), func(t library.Tape) bool { return t.State != library.StateCheckDue })
-}
+func (h *household) checksDue() []app.CheckDue { return app.DueChecks(h.tapes, h.jobs, h.places) }
 
 func (h *household) newDrives() []app.NewDrive {
 	var all []app.NewDrive

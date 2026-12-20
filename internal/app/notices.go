@@ -12,7 +12,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -330,7 +329,7 @@ func list(names []string) string {
 // Copies that are missing come here too, as soon as the user can do something about them:
 // tapeshelf-c5o.1 makes the jobs, and adds those that it cannot queue by itself.
 func (a *App) dueNotices(ctx context.Context, m notices.Moment) (all []notices.Notice, err error) {
-	due, err := a.dueForCheck(ctx)
+	due, err := a.ChecksDue(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -349,24 +348,6 @@ func (a *App) dueNotices(ctx context.Context, m notices.Moment) (all []notices.N
 		all = append(all, n)
 	}
 	return all, nil
-}
-
-// dueForCheck returns the tapes of dueNotices. The library decides when a tape is due.
-// tapeshelf-mwp.1 brings ChecksDue, which is the same for the pages and takes its place.
-func (a *App) dueForCheck(ctx context.Context) ([]library.Tape, error) {
-	tapes, err := a.library.Tapes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(tapes, func(t library.Tape) bool {
-		return t.State != library.StateCheckDue || slices.ContainsFunc(page.Items, func(j job.Job) bool {
-			return j.Kind == checkJob && slices.Contains(j.Tapes, t.ID)
-		})
-	}), nil
 }
 
 // weeklyNotices returns the summary of this week. It comes on Monday morning. An instance
@@ -402,7 +383,7 @@ func (a *App) weeklySummary(ctx context.Context, since, now time.Time) (string, 
 	if err != nil {
 		return "", err
 	}
-	due, err := a.dueForCheck(ctx)
+	due, err := a.ChecksDue(ctx)
 	if err != nil {
 		return "", err
 	}

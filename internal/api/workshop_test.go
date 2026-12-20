@@ -139,6 +139,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	go func() { defer close(registryEnded); w.registry.Run(ctx) }()
 	w.must(engine.Start(ctx))
 	w.app = app.New(log, w.store, w.registry, engine, app.Versions{})
+	w.app.UseCatalog(catalog.New(w.store), nil)
 	w.app.UseCollections(collections)
 	w.app.UseSummaries(summaries)
 	w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))

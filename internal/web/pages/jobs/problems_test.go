@@ -12,9 +12,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
@@ -104,8 +106,9 @@ func TestProblemCards(t *testing.T) {
 		buttons     string
 	}
 	sample := sampleProblems(t, fixture.Everyday).All
-	stored, lost := stored(t), sample[4]
-	lost.Lost, lost.CopyPlace = 3, ""
+	stored, lost, damaged := stored(t), sample[4], sample[4]
+	lost.Check.Lost, lost.Check.OnTapes = 3, 6
+	damaged.Check = problem.CheckFacts{Files: 5, Description: true}
 	changed := folder("/storage/new", scan.Changed, nil)
 	changed.CollectionName, changed.Collection = "", ""
 	for _, tt := range []struct {
@@ -116,8 +119,9 @@ func TestProblemCards(t *testing.T) {
 		{sample[1], card{"A folder can't be reached", "job #58 · Family archive → T010", ui.BoxWarn, "28 of 6,519 items are left. tapeshelf tries again every 15 min for 6 h.", "Try now=retry, Finish without them, add them later=finish_without"}},
 		{sample[2], card{"A folder is empty, and not everything from it is on tape", "scan, Dec 18, 21:05 · Retro Games", ui.BoxWarn, "Safe on tape: 371,540 files. Not on tape: 41,589 files, 630 GB.", "Look again, Show the files /collections/retro-games/files, I deleted them?"}},
 		{sample[3], card{"Write error on T011", "job #59 · Retro Games Vol. 2", ui.BoxBad, "a media error at 420 GB", "*Insert a blank tape=use_blank_tape, Clean the drive first"}},
-		{sample[4], card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "2,140 of 12,903 files can't be read. Every one of them still exists on the NAS or on another copy at Family house.", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
-		{lost, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "3 of them exist nowhere else", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
+		{sample[4], card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "2,140 of 12,903 files can't be read. Every one of them still exists on the NAS or on another copy at Family house.", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again, Show the files /tapes/T001/unreadable"}},
+		{lost, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "3 of them exist nowhere else", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again, Show the files /tapes/T001/unreadable"}},
+		{damaged, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "The description that the tape has of itself", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
 		{real(t)[0], card{"Stopped with a problem", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxBad, "T008 is full. Other jobs may use the drive", "*Continue, Cancel job?"}},
 		{real(t)[1], card{"Waiting for a folder", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxWarn, "A folder on the NAS cannot be read. The job goes on by itself", "Skip, run the next job, Remind me in 1 h=3600, Cancel job?"}},
 		{real(t)[2], card{"A folder is empty, and not everything from it is on tape", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "Safe on tape: 88 files. Not on tape: 2 files, 10 GB.", "Look again, Show the files /collections/movies/files, I deleted them?"}},
@@ -162,6 +166,22 @@ func TestProblemCards(t *testing.T) {
 		}
 		if got.says = tt.want.says; got != tt.want {
 			t.Errorf("%+v\nwant %+v", got, tt.want)
+		}
+	}
+}
+
+// Every way in which files can exist somewhere else has its words.
+func TestTapeCheckText(t *testing.T) {
+	for want, f := range map[string]problem.CheckFacts{
+		"1 of 9 files can't be read. Every one of them still exists on the NAS.":                              {Files: 9, Unreadable: 1, OnNAS: 1},
+		"2 of 9 files can't be read. Every one of them still exists on another copy at Office.":               {Files: 9, Unreadable: 2, OnTapes: 2, CopyPlace: "Office"},
+		"3 of 9 files can't be read. Every one of them still exists on the NAS or on another copy.":           {Files: 9, Unreadable: 3, OnNAS: 1, OnTapes: 2},
+		"3 of 9 files can't be read. 1 of them exists nowhere else, and the others do.":                       {Files: 9, Unreadable: 3, OnNAS: 2, Lost: 1},
+		"3 of 9 files can't be read. tapeshelf knows no other place with them.":                               {Files: 9, Unreadable: 3, Lost: 3},
+		"1 of 1 file can't be read. tapeshelf knows no other place with them. " + copy.ProblemTapeDescription: {Files: 1, Unreadable: 1, Lost: 1, Description: true},
+	} {
+		if got := strings.Join(tapeCheckText(f), " "); got != want {
+			t.Errorf("%+v: %s", f, got)
 		}
 	}
 }

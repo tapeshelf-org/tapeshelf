@@ -79,6 +79,10 @@ func (a *recorder) SkipJob(_ context.Context, id int64) (*job.Job, error) { retu
 func (a *recorder) SnoozeJob(_ context.Context, id int64, delay time.Duration) (*job.Job, error) {
 	return a.act("snooze "+delay.String(), id)
 }
+func (a *recorder) CheckTape(_ context.Context, id string) (*job.Job, error) {
+	a.did = append(a.did, "check "+id)
+	return &job.Job{ID: 70}, a.err
+}
 func (a *recorder) EjectDrive(_ context.Context, serial string) error {
 	a.did = append(a.did, "eject "+serial)
 	return a.err
@@ -161,6 +165,7 @@ func TestActions(t *testing.T) {
 		{h.Snooze, "POST", "/jobs/{id}/snooze", "/jobs/58/snooze?seconds=3600", "snooze 1h0m0s 58", runningCardID},
 		{h.Snooze, "POST", "/jobs/{id}/snooze", "/jobs/58/snooze?seconds=soon", "snooze 0s 58", runningCardID},
 		{h.Eject, "POST", "/drives/{id}/eject", "/drives/HU%201/eject", "eject HU 1", drivesID},
+		{h.Check, "POST", "/tapes/{id}/check", "/tapes/T001/check", "check T001", notQueuedID},
 		{h.ConfirmDeleted, "POST", "/scan/confirm-deleted", "/scan/confirm-deleted?path=/storage/a+b&version=v1", "deleted /storage/a b v1", problemsID},
 	} {
 		a.did, a.err = nil, nil

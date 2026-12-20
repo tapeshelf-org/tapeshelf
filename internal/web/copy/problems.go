@@ -289,17 +289,42 @@ func ProblemSourceGivenUp(limit string) string {
 
 const ProblemSourceTrying = "tapeshelf is trying again now."
 
-// ProblemTapeCheckText has the place of another copy, or "".
-func ProblemTapeCheckText(unreadable, files, copyPlace string) string {
-	text := unreadable + " of " + files + " can't be read. Every one of them still exists on the NAS"
-	if copyPlace != "" {
-		text += " or on another copy at " + copyPlace
+// ProblemTapeCheckText says where files are that exist somewhere else. copyPlace is the place
+// of the other tapes, or "" if they are at several ones.
+func ProblemTapeCheckText(unreadable, files string, onNAS, onTapes bool, copyPlace string) string {
+	text := unreadable + " of " + files + " can't be read. Every one of them still exists on "
+	if onNAS {
+		text += "the NAS"
+	}
+	if onNAS && onTapes {
+		text += " or on "
+	}
+	if onTapes {
+		text += "another copy"
+	}
+	if onTapes && copyPlace != "" {
+		text += " at " + copyPlace
 	}
 	return text + "."
 }
-func ProblemTapeCheckLost(unreadable, files, lost string) string {
-	return unreadable + " of " + files + " can't be read. " + lost + " of them exist nowhere else, and the others do."
+
+// ProblemTapeCheckLost is about files of which all or some exist nowhere else.
+func ProblemTapeCheckLost(unreadable, files, lost string, all bool) string {
+	text := unreadable + " of " + files + " can't be read. "
+	if all {
+		return text + "tapeshelf knows no other place with them."
+	}
+	if lost == "1" {
+		return text + "1 of them exists nowhere else, and the others do."
+	}
+	return text + lost + " of them exist nowhere else, and the others do."
 }
+
+const (
+	ProblemShowUnreadable = "Show the files"
+	// ProblemTapeDescription is about the folder _tapeshelf on the tape.
+	ProblemTapeDescription = "The description that the tape has of itself can't be read completely. tapeshelf doesn't need it, but you would to read the tape without tapeshelf."
+)
 
 // The question about a folder without files. The owner empties folders on purpose, so it
 // does not sound like an accident.

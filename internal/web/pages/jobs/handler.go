@@ -15,7 +15,6 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -34,7 +33,8 @@ type App interface {
 	Job(ctx context.Context, id int64) (*job.Job, error)
 	JobLog(ctx context.Context, id int64) ([]job.LogLine, error)
 	Drives() []drives.Drive
-	NotQueued(ctx context.Context) ([]collection.NotQueued, error)
+	NotQueuedYet(ctx context.Context) (app.NotQueuedYet, error)
+	CheckTape(ctx context.Context, id string) (*job.Job, error)
 
 	PauseJob(ctx context.Context, id int64) (*job.Job, error)
 	ResumeJob(ctx context.Context, id int64) (*job.Job, error)
@@ -200,6 +200,13 @@ func (h *Handler) Move(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 	err := h.app.RemoveJob(r.Context(), jobID(r))
 	h.live.Answer(w, r, queueID, err)
+}
+
+// Check adds the job that reads a tape back. Other pages have the button too, with fragments
+// of their own.
+func (h *Handler) Check(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.CheckTape(r.Context(), r.PathValue("id"))
+	h.live.Answer(w, r, notQueuedID, err)
 }
 
 // jobID returns the number in the path, also that of a problem.

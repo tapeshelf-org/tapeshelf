@@ -14,8 +14,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
-// NotQueued has the collections that wait for something else than their turn. It takes no
-// room if there are none.
+// NotQueued has the collections that wait for something else than their turn, and the tapes to
+// check. It takes no room if there are none.
 func NotQueued(vm NotQueuedVM) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

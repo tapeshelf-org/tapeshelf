@@ -388,9 +388,11 @@ func TestNext(t *testing.T) {
 			"Make copy 2 of A Vol. 1 /  / Copy the tape\n"},
 		{"a copy that nobody can make yet", app.Overview{MissingCopies: []app.MissingCopy{missing}, Totals: app.Totals{BlankTapes: app.BlankTapes{Blank: 2, ForCopies: 1}}},
 			"Copy 2 of A Vol. 1 is missing / \n"},
-		{"tapes to check", app.Overview{ChecksDue: []library.Tape{
-			{ID: "T001", Name: "A Vol. 1", Copy: 1, FormattedAt: *day(time.January, 2)}, {ID: "T101", Name: "A Vol. 1", Copy: 2, CheckedAt: day(time.March, 4)},
-		}}, "Check A Vol. 1 / T001 was not read back since it was formatted on Jan 2 / Add to queue\nCheck copy 2 of A Vol. 1 / T101 was last read back on Mar 4 / Add to queue\n"},
+		{"tapes to check", app.Overview{ChecksDue: []app.CheckDue{
+			{Tape: library.Tape{ID: "T001", Name: "A Vol. 1", Copy: 1, FormattedAt: *day(time.January, 2)}},
+			{Tape: library.Tape{ID: "T101", Name: "A Vol. 1", Copy: 2, CheckedAt: day(time.March, 4)}, At: "Office"},
+			{Tape: library.Tape{ID: "T002", Name: "A Vol. 2", Copy: 1, Suspect: true}},
+		}}, "Check A Vol. 1 / T001 was not read back since it was formatted on Jan 2 / Add to queue\nCheck copy 2 of A Vol. 1 / T101 was last read back on Mar 4, and it is at Office / Add to queue\nCheck A Vol. 2 / something on T002 could not be written or read / Add to queue\n"},
 	} {
 		if got := entries(newNext(tt.o, golden.Now)); got != tt.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", tt.name, got, tt.want)

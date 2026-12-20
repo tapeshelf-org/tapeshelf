@@ -944,6 +944,9 @@ func (l *library) randomSteps(steps int) {
 		case action > 10:
 			l.choose(l.anyChoices(r, files)...)
 		default:
+			if len(written) > 0 {
+				l.checked(written[r.IntN(len(written))], false, []int64{0}[:r.IntN(2)]...)
+			}
 			l.setReadable(int64(1+r.IntN(4)), r.IntN(2) == 0)
 		}
 		files = l.checkTotals(step%10 == 9)

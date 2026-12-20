@@ -1,0 +1,189 @@
+package e2e
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+)
+
+const checkURL = "/api/v1/tapes/T001/check"
+
+// check adds the check of T001 with the button, and returns the number of its job.
+func (s *scenario) check() int64 {
+	s.t.Helper()
+	return send[api.Job](s, http.MethodPost, checkURL, nil).ID
+}
+
+// outside does something to a tape that nobody can do while a drive has it.
+func (s *scenario) outside(tp *fake.Tape, change func() error) {
+	s.t.Helper()
+	s.drive.eject()
+	s.must(change())
+	s.insert(tp)
+}
+
+// failed returns the problem that a check has opened.
+func (s *scenario) failed() api.Problem {
+	s.t.Helper()
+	open := s.problems()
+	if len(open) != 1 || open[0].Kind != app.ProblemTapeCheck || open[0].Tape != "T001" || open[0].Check == nil || !slices.Equal(open[0].Actions, []string{problem.CheckAgain}) {
+		s.t.Fatalf("the open problems are %+v, want one about the check of T001", open)
+	}
+	return open[0]
+}
+
+// toCheck returns why tapes have to be checked that have no job for that.
+func (s *scenario) toCheck() (all []string) {
+	s.t.Helper()
+	for _, n := range get[[]api.NotQueued](s, "/api/v1/jobs/not-queued") {
+		if n.Kind == "check" {
+			all = append(all, n.Tape+" "+string(n.Reason))
+		}
+	}
+	return all
+}
+
+// A tape is right. Nothing is written to it, also when the power is cut in between.
+func TestCheckOfATape(t *testing.T) {
+	onTwoGenerations(t, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 3)
+		games := s.collectSmall("PS5", collection.Archive, "games")
+		s.scan()
+		tp := s.first(games)
+		check := s.untouched(tp)
+		s.pass(time.Hour)
+
+		s.drive.eject()
+		job := s.check()
+		s.refused("conflict", checkURL, nil)
+		s.waitFor(job, "tape", "T001")
+		s.insert(tp)
+		s.wait(job, "verify")
+		s.cutPower()
+		s.wait(job, "done")
+		check()
+		one := get[api.Tape](s, "/api/v1/tapes/T001")
+		if one.LastCheckAt == nil || one.Suspect || one.State != library.StateOpen || !one.NextCheckAt.Equal(one.LastCheckAt.AddDate(1, 0, 0)) {
+			t.Errorf("after the check, the tape is %+v", one)
+		}
+		if open := s.problems(); len(open) > 0 {
+			t.Errorf("the open problems are %+v", open)
+		}
+		s.wantArchived(games)
+
+		// The tape gets more as before.
+		s.nas.games("games", 4)
+		s.scan()
+		s.wait(s.archive(games), "done")
+		s.wantArchived(games)
+		s.checkTapes()
+	})
+}
+
+// Two files cannot be read. The NAS has one of them, and the other one is nowhere else. It was
+// only the drive, so the next check takes everything back.
+func TestCheckFindsUnreadableFiles(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		const one, two = "games/Game 01 (Europe)/disc.iso", "games/Game 02 (Europe)/disc.iso"
+		s.nas.games("games", 3)
+		games := s.collectSmall("PS5", collection.Archive, "games")
+		s.scan()
+		tp, lost := s.first(games), s.file(games, two)
+		s.must(os.Remove(s.nas.path(two)))
+		s.scan()
+		s.outside(tp, func() error { return tp.MakeUnreadable(one, 700_000) })
+		s.outside(tp, func() error { return tp.Corrupt(two, 500_000) })
+		check := s.untouched(tp)
+
+		s.wait(s.check(), "done")
+		check()
+		p := s.failed()
+		if *p.Check != (api.CheckFacts{Files: 61, Unreadable: 2, OnNAS: 1, Lost: 1}) {
+			t.Errorf("the problem says %+v", *p.Check)
+		}
+		list := func(query string) (all []string) {
+			for _, f := range get[struct{ Items []api.UnreadableFile }](s, "/api/v1/tapes/T001/unreadable"+query).Items {
+				all = append(all, fmt.Sprintf("%s %v %d", strings.TrimPrefix(f.Path, s.nas.root+"/"), f.OnNAS, len(f.Tapes)))
+			}
+			return all
+		}
+		if got := list(""); !slices.Equal(got, []string{one + " true 0", two + " false 0"}) {
+			t.Errorf("the list is %v", got)
+		}
+		if got := list("?lost=true"); !slices.Equal(got, []string{two + " false 0"}) {
+			t.Errorf("nowhere else are %v", got)
+		}
+		s.wantSuspect("T001")
+		if got := s.waiting(games); !slices.Equal(got, []string{one}) {
+			t.Errorf("after the check, %v wait", got)
+		}
+		if got := s.toCheck(); !slices.Equal(got, []string{"T001 suspect"}) {
+			t.Errorf("to check are %v", got)
+		}
+		if plan := send[api.ArchivePlan](s, http.MethodPost, "/api/v1/collections/"+games+"/archive?dry_run=true", object{"force": true}); plan.Volume.Tape == nil || *plan.Volume.Tape == "T001" {
+			t.Errorf("the file that cannot be read would go to the same tape again: %+v", plan.Volume)
+		}
+
+		// The next check is the answer, and has to find the same as long as the fault is there.
+		again := func() int64 {
+			t.Helper()
+			send[api.Problem](s, http.MethodPost, resolve(p.ID), object{"action": problem.CheckAgain})
+			s.refused("conflict", resolve(p.ID), object{"action": problem.CheckAgain})
+			jobs := s.unfinished()
+			if len(jobs) != 1 || jobs[0].Kind != "check" || len(s.toCheck()) > 0 {
+				t.Fatalf("after Check again, there are the jobs %+v", jobs)
+			}
+			return jobs[0].ID
+		}
+		s.wait(again(), "done")
+		if next := s.failed(); next.ID == p.ID || *next.Check != *p.Check {
+			t.Errorf("the second check says %+v", *next.Check)
+		}
+		p = s.failed()
+		s.outside(tp, tp.ClearFaults)
+		s.wait(again(), "done")
+		if open := s.problems(); len(open) > 0 {
+			t.Errorf("after the last check, the open problems are %+v", open)
+		}
+		if got := list(""); len(got) > 0 {
+			t.Errorf("after the last check, the list is %v", got)
+		}
+		s.wantSuspect()
+		s.wantArchived(games)
+		if one := get[api.Tape](s, "/api/v1/tapes/T001"); one.State != library.StateFull {
+			t.Errorf("the tape that was closed is %s", one.State)
+		}
+		s.restore(object{"files": []object{{"id": lost}}, "to": s.nas.root})
+		s.checkTapes()
+	})
+}
+
+// The folder in which the tape describes itself is checked too. No file is in danger then.
+func TestCheckFindsADamagedDescription(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 1)
+		games := s.collectSmall("PS5", collection.Archive, "games")
+		s.scan()
+		tp := s.first(games)
+		s.outside(tp, func() error { return tp.Corrupt("_tapeshelf/manifest.csv.zst", 20) })
+		job := s.check()
+		s.wait(job, "done")
+		if p := s.failed(); !p.Check.Description || p.Check.Unreadable != 0 {
+			t.Errorf("the problem says %+v", *p.Check)
+		}
+		s.wantLog(job, "The description of T001", "is not what was written")
+		s.wantSuspect("T001")
+		s.wantWaiting(games, 0)
+	})
+}

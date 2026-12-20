@@ -266,7 +266,7 @@ Its numbers are those of the other pages. What those do not explain:
 
 - Tape numbers are assigned when a tape is first written, never reused: prefix + digits, default `T` + 3 (`T007`). Another prefix or another count of digits is only for tapes that get their number later. See "Tape numbers".
 - States: open, full, check due, lost, damaged, destroyed, replaced, retired. See "States of a tape".
-- Every tape is checked (read back) once a year by default. The year begins with the last check of the whole tape, or with its format.
+- Every tape is checked (read back) once a year by default. The year begins with the last check of the whole tape, or with its format. See "Checking a tape".
 - A tape can be marked lost, damaged (tapeshelf reads what it still can) or destroyed. tapeshelf then shows where every file still exists (NAS, other copy, nowhere) and can rebuild the volume onto a new tape with the same name.
 - The list of tapes keeps its filter and the chosen tape in its address (`/tapes?place=home&tape=T007`), so they survive a reload and "back", and a link leads somebody else to the same view. `/tapes/T007` is a page of its own: the one behind the code on the case.
 - See "Lost and damaged tapes" for what happens then.
@@ -309,6 +309,21 @@ Its numbers are those of the other pages. What those do not explain:
 - A tape that a job needs cannot be marked. A tape in the drive is neither lost nor destroyed.
 - **Rebuilding is a step of its own.** "Mark lost and rebuild" marks the tape and shows the plan; nothing is written before "Rebuild now". The files come from the closest place: what the old tape can still read, then the NAS, then another tape. If that one is away, the new tape can be written without its files and get them later, or the job waits for it.
 - **The old tape is kept until the new one was read back.** No page suggests to erase it or to throw it away before.
+
+### Checking a tape
+
+- **A check reads everything on the tape once and compares it with the catalog**, each file in a pack and each part of a large file too, and the description that the tape has of itself. It never writes to the tape, not even to repair it. If LTFS would have to do that first, the job asks to close the write-protect tab of the tape.
+- **tapeshelf says when a check is due, and somebody adds it.** It is on Overview and under "Not queued yet" on the page Jobs, the suspect tapes first. No check begins by itself, because somebody has to find the tape and insert it, and the drive is busy for hours. A tape that is lost, destroyed, replaced or retired is never due.
+- A tape in another place is due like any other one. The row says where it is, and its check can be added; the job waits until somebody brings the tape back. See "Trips".
+- The job can be paused, skipped and cancelled as any other one, and goes on where it was, also after a power cut. It takes its turn in the queue; nothing stops a job that runs so that another one can go first.
+- **The result is for the whole tape**: when it was read back without any error. For single files, tapeshelf keeps only those that could not be read.
+- **What cannot be read does not count any more**, from that moment on. If it is on the NAS, it waits for a tape again; a restore takes it from another tape. The tape gets nothing more and is suspect. All its other files still count. A pack with such a file does not count as a whole, as when it is written, because a pack is read in one go; a restore still reads the other files in it if nothing else has them.
+- **A check that could not read everything is a problem.** Its card says how many files these are and whether every one of them exists somewhere else. "Show the files" lists them, each with the places where it is now: the NAS, or another tape with its place and when it was read back there, or nowhere else.
+- **"Check again" may take back what a check has said**, because a dirty drive can be the reason. A check that reads everything makes the tape normal again, also a damaged one, and the problem is over. A tape that was closed stays closed.
+- If such a check is cancelled, no problem is open any more, but the tape is still suspect and its check is due.
+- If LTFS cannot open the tape at all, although it is the right one, nothing on it can be read. Errors that can come from the drive or the computer say nothing about the tape: the job fails, and the tape stays what it was.
+- If only the description of the tape cannot be read, that is a problem too, though no file is in danger.
+- Files on the tape that the catalog does not have do no harm. The log of the job names some of them.
 
 ### What is on every tape
 
@@ -409,7 +424,7 @@ What each kind does to its job, and what the user can answer:
 | A tape does not keep what is written to it, also the second time | the same | the same |
 | The drive was gone three times at the same place | has stopped | Continue |
 | Stopped by a power cut | has stopped | Continue, Later |
-| A tape has failed its check | is over | Rebuild the tape, Check again |
+| A tape has failed its check | is over. The tape is closed and suspect | Rebuild the tape, Check again; the list of the files |
 | The drive asks for cleaning | goes on | Clean the drive first. It ends when the drive does not ask any more |
 
 - An answer counts once, and only as long as the problem is open. If somebody has answered in another window, or has cancelled the job, a second answer is refused and changes nothing.

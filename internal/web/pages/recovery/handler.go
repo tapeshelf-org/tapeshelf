@@ -21,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
@@ -33,6 +34,7 @@ import (
 type App interface {
 	RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, error)
 	OnlyOnTape(ctx context.Context, id string) ([]catalog.NowhereElse, error)
+	UnreadableFiles(ctx context.Context, id string, lost bool, page paging.Request) (paging.Page[app.UnreadableFile], error)
 	MarkTape(ctx context.Context, id string, reason library.Condition) (library.Tape, error)
 	FindTape(ctx context.Context, id string) (library.Tape, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)

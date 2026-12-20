@@ -4,9 +4,11 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/a-h/templ"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
@@ -14,7 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
-// NotQueuedVM is what no tape has and no job is going to write.
+// NotQueuedVM is what no tape has and no job is going to write, and the tapes to check.
 type NotQueuedVM struct{ Rows []NotQueuedRowVM }
 
 type NotQueuedRowVM struct {
@@ -26,16 +28,16 @@ type NotQueuedRowVM struct {
 }
 
 func (h *Handler) notQueued(ctx context.Context) (templ.Component, error) {
-	all, err := h.app.NotQueued(ctx)
+	all, err := h.app.NotQueuedYet(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return NotQueued(newNotQueued(all)), nil
+	return NotQueued(newNotQueued(all, h.now())), nil
 }
 
-func newNotQueued(all []collection.NotQueued) NotQueuedVM {
+func newNotQueued(all app.NotQueuedYet, now time.Time) NotQueuedVM {
 	var vm NotQueuedVM
-	for _, n := range all {
+	for _, n := range all.Collections {
 		why := WhyNot(n)
 		row := NotQueuedRowVM{ID: notQueuedID + "-" + n.Collection, Title: n.Name, Caption: why.Note, Pill: why.Short, Tone: why.Tone}
 		if n.Waiting > 0 {
@@ -50,7 +52,39 @@ func newNotQueued(all []collection.NotQueued) NotQueuedVM {
 		}
 		vm.Rows = append(vm.Rows, row)
 	}
+	for _, c := range all.Checks {
+		vm.Rows = append(vm.Rows, newCheckRow(c, now))
+	}
 	return vm
+}
+
+func newCheckRow(c app.CheckDue, now time.Time) NotQueuedRowVM {
+	takes := format.Duration(c.Takes.Round(time.Minute))
+	if c.Takes >= 2*time.Hour {
+		takes = format.Duration(c.Takes.Round(time.Hour))
+	}
+	volume := c.Name
+	if c.Copy > 1 {
+		volume = copy.OverviewCopyOf(format.Count(c.Copy), volume)
+	}
+	row := NotQueuedRowVM{
+		ID: notQueuedID + "-check-" + c.ID, Title: copy.OverviewCheck(volume), Pill: copy.NotQueuedDue, Tone: ui.Warn,
+		Actions: []ui.Action{{Label: copy.NotQueuedAdd, Of: c.ID, URL: routes.TapeCheck(c.ID), Target: "#" + notQueuedID}},
+	}
+	last, read := c.FormattedAt, false
+	if c.CheckedAt != nil {
+		last, read = *c.CheckedAt, true
+	}
+	row.Caption = copy.NotQueuedDueNote(format.Date(last, now), read)
+	if c.Suspect {
+		row.Pill, row.Tone, row.Caption = copy.NotQueuedSuspect, ui.Bad, copy.NotQueuedSuspectNote
+	}
+	first := copy.NotQueuedInsert(c.ID)
+	if c.At != "" {
+		first = copy.NotQueuedAway(c.ID, c.At)
+	}
+	row.Caption = strings.Join([]string{row.Caption, copy.NotQueuedTakes(takes), first}, " · ")
+	return row
 }
 
 // Archive is the button that adds the job all the same. Every page that has it names its

@@ -399,10 +399,11 @@ UPDATE tape_files SET verified_at = coalesce(verified_at, ?), readable = 1 WHERE
 -- name: SetTapeFileReadable :exec
 UPDATE tape_files SET readable = ? WHERE id = ?;
 
--- What was never read back stays unreadable.
+-- What was never read back stays unreadable, and so does what the last check could not read.
 -- name: SetTapeFilesReadable :exec
 UPDATE tape_files SET readable = 1 - readable
-WHERE tape_id = @tape AND readable <> CAST(@readable AS INTEGER) AND verified_at IS NOT NULL;
+WHERE tape_files.tape_id = @tape AND readable <> CAST(@readable AS INTEGER) AND verified_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM unreadable_files u WHERE u.tape_file = tape_files.id);
 
 -- For parts that do not make the content together.
 -- name: SetPartsUnreadable :exec

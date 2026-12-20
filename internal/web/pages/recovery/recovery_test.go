@@ -3,6 +3,7 @@ package recovery
 import (
 	"bufio"
 	"context"
+	"html"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +27,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -92,10 +95,12 @@ func TestPages(t *testing.T) {
 	h := handler(&fake{App: fixture.Open(fixture.Everyday)})
 	all := checkPage(t, "page-lost", send(h.LostPage, "GET", routes.TapeLost("T005"), "T005", ""))
 	all += checkPage(t, "page-rebuild", send(h.RebuildPage, "GET", routes.TapeRebuild("T001"), "T001", ""))
+	first := checkPage(t, "page-unreadable", send(h.Unreadable, "GET", routes.TapeUnreadable("T001", false, ""), "T001", ""))
+	all += first
 	for _, s := range fixture.Scenarios {
 		all += checkPage(t, "page-catalog-"+string(s), send(catalogHandler(s).Page, "GET", routes.Recovery(), "", ""))
 	}
-	for _, page := range []http.HandlerFunc{h.LostPage, h.RebuildPage, h.Files} {
+	for _, page := range []http.HandlerFunc{h.LostPage, h.RebuildPage, h.Files, h.Unreadable} {
 		// T010 has only a number: a job is going to write it.
 		for _, id := range []string{"T999", "T010", "<b>"} {
 			if rec := send(page, "GET", "/", id, ""); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "There is no tape") || !strings.Contains(rec.Body.String(), `<nav class="sidebar"`) {
@@ -115,6 +120,46 @@ func TestPages(t *testing.T) {
 				t.Errorf("app.css has no rule for .%s", class)
 			}
 		}
+	}
+}
+
+// The list goes on until its end, and says where each file is.
+func TestUnreadable(t *testing.T) {
+	h := handler(&fake{App: fixture.Open(fixture.Everyday)})
+	more := regexp.MustCompile(`href="(/tapes/T001/unreadable\?after=[^"]*)"`)
+	files, pages := 0, 0
+	for url := routes.TapeUnreadable("T001", false, ""); url != ""; pages++ {
+		body := send(h.Unreadable, "GET", url, "T001", "").Body.String()
+		files += strings.Count(body, `<th scope="row"`)
+		url = ""
+		if next := more.FindStringSubmatch(body); next != nil {
+			url = html.UnescapeString(next[1])
+		}
+	}
+	if files != 2_140 || pages != 22 {
+		t.Errorf("%d pages have %d files", pages, files)
+	}
+	for id, want := range map[string]string{"T001": copy.UnreadableNoneLost, "T002": copy.UnreadableNoneLost} {
+		if body := send(h.Unreadable, "GET", routes.TapeUnreadable(id, true, ""), id, "").Body.String(); !strings.Contains(html.UnescapeString(body), want) {
+			t.Errorf("%s has nothing that is nowhere else, and says %s", id, body)
+		}
+	}
+
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	vm := newUnreadable("T001", false, false, paging.Page[app.UnreadableFile]{Next: "x", Items: []app.UnreadableFile{
+		{Unreadable: catalog.Unreadable{Path: "/a", Size: 5e9, PartSize: 5e9, OnNAS: true}, Tapes: []app.OtherCopy{{Tape: "T101", Place: "Office", Verified: &now}, {Tape: "T002"}}},
+		{Unreadable: catalog.Unreadable{Path: "/b", Size: 5e12, PartSize: 2e12}, Tapes: []app.OtherCopy{{Tape: "T101", Place: "Office", Suspect: true}}},
+		{Unreadable: catalog.Unreadable{Path: "/c", Size: 5, PartSize: 5}},
+	}}, golden.Now)
+	var got []string
+	for _, r := range vm.Rows {
+		got = append(got, r.Path+" "+r.Size+": "+strings.Join(r.Where, " / "))
+	}
+	if want := []string{"/a 5.0 GB: Your NAS / T101 at Office, read back on Dec 9 / T002", "/b 2.00 TB of 5.00 TB: T101 at Office, but suspect itself", "/c 5 B: "}; !slices.Equal(got, want) {
+		t.Errorf("the rows are %q, want %q", got, want)
+	}
+	if vm = newUnreadable("T001", true, true, paging.Page[app.UnreadableFile]{Next: "x"}, golden.Now); vm.None != copy.UnreadableNoneHere || vm.Next != "/tapes/T001/unreadable?after=x&lost=true" {
+		t.Errorf("a page without a file says %q, and leads to %s", vm.None, vm.Next)
 	}
 }
 

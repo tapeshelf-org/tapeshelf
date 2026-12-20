@@ -66,6 +66,8 @@ var inCopies = map[string]string{
 	"label_layouts":  "the sheets that the user has measured, and how far the one in the drawer is used",
 	"printed_labels": "without them, a recovered instance would want to print the labels of all tapes again",
 
+	"unreadable_files": "a recovered instance must not rely on what a check could not read",
+
 	"scanned_mounts": "without them, the first scan after a recovery would take the empty folder of a share that is not mounted for its files",
 	"folder_stats":   "they belong to the scans, and are at most 20,000 rows",
 	"gone_totals":    "the sums of what files has; triggers keep them, so they must not be missing",

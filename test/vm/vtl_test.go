@@ -292,6 +292,7 @@ func (m machine) killed() {
 		m.t.Errorf("%d bytes wait for a tape after the job", n)
 	}
 	m.restore("photos", "K00001L5")
+	m.check("T001")
 	m.end()
 	m.eject(hp, "K00001L5")
 	m.compare("photos", "K00001L5")
@@ -351,6 +352,17 @@ func (m machine) restore(folder string, tapes ...string) {
 	}
 	if want, got := list("/mnt/nas/"+folder), list("/mnt/nas/restore/back/"+folder); got != want {
 		m.t.Errorf("what came back is\n%s\nand on the NAS is\n%s\n%s", got, want, m.log(j.ID))
+	}
+}
+
+// check reads the tape in the drive back, with everything that tapeshelf has written to it.
+func (m machine) check(number string) {
+	m.t.Helper()
+	var j job
+	m.must(m.ask("POST", "/tapes/"+number+"/check", nil, &j))
+	m.finished(j.ID)
+	if log := m.log(j.ID); !strings.Contains(log, "Nothing is wrong.") {
+		m.t.Errorf("the check of %s says\n%s", number, log)
 	}
 }
 

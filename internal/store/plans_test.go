@@ -192,7 +192,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"SetTapeFileVerified":     {byID},
 		"SetTapeFileReadable":     {byID},
 		"SetPartsUnreadable":      {"tape_files_by_content (content_id=?)", byID},
-		"SetTapeFilesReadable":    {"tape_files_by_position (tape_id=?)"},
+		"SetTapeFilesReadable":    {"tape_files_by_position (tape_id=?)", "SEARCH u USING PRIMARY KEY (tape_file=?)"},
 		"DeleteTapeFile":          {byID},
 		"ListTapeFiles":           {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))"},
 		"ListWritten":             {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))", "PRIMARY KEY (pack_id=? AND offset>?)"},
@@ -271,6 +271,13 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListNamesWithContents": {"files_by_content (content_id=?)"},
 		"ListTakenOf":           {byID},
 	})
+	// The check of a tape.
+	maps.Copy(want, map[string][]string{
+		"ListToCheck":           {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))", "SEARCH c " + byID, "SEARCH u USING PRIMARY KEY (tape_file=?)"},
+		"SumToCheck":            {"tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)"},
+		"DeleteUnreadableFiles": {"PRIMARY KEY (tape_file=?)"},
+		"ListUnreadableFiles":   {"unreadable_files_by_tape (tape_id=? AND tape_file>?)", "SEARCH t " + byID, "PRIMARY KEY (pack_id=? AND offset=?)"},
+	})
 	// Both look for every file of one tape, on the NAS and on the other tapes.
 	elsewhere := []string{"tape_files_by_position (tape_id=?)", "files_by_content (content_id=?)", "tape_files_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)", "pack_members_by_content (content_id=?)"}
 	want["SumElsewhere"], want["ListNowhereElse"] = elsewhere, elsewhere
@@ -298,7 +305,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 	})
 	s := mustOpen(t, t.TempDir(), nil)
 	queries := generated(t, "catalog")
-	for _, file := range []string{"changes", "manifest", "filemeta", "files", "search", "recovery", "photos", "summaries"} {
+	for _, file := range []string{"changes", "manifest", "filemeta", "files", "search", "recovery", "photos", "summaries", "check"} {
 		maps.Copy(queries, generated(t, file))
 	}
 	for name, query := range queries {

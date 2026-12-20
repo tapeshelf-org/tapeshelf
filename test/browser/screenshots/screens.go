@@ -15,6 +15,7 @@ var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.Tapes())},      // on a phone, the list without a tape
 	{URL: in(fixture.Everyday, routes.JobHistory(""))},
 	{URL: in(fixture.Everyday, routes.JobLog(56))},
+	{URL: in(fixture.Everyday, routes.TapeUnreadable("T001", false, ""))},
 	{URL: in(fixture.Everyday, routes.CollectionSettings("projects-docs"))}, // the settings of a snapshot
 
 	{URL: in(fixture.FreshInstall, routes.Setup()), Mockup: "01-SetupDrive"},

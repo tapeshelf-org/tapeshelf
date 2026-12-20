@@ -90,7 +90,7 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 // damage is the example of a tape that failed its check. All files that the NAS does not
 // have are among those that cannot be read.
 func (h *household) damage(p app.RecoveryPlan, problem app.Problem) *app.TapeDamage {
-	files := problem.Unreadable
+	files := problem.Check.Unreadable
 	d := &app.TapeDamage{
 		At: problem.OpenedAt, Percent: 71, CleanedAt: new(at(2026, time.December, 15, 19, 0)), OthersRead: true,
 		Unreadable: catalog.Amount{Files: files, Bytes: p.Files.Bytes / p.Files.Files * files}, OnTapes: p.OnTapes, Nowhere: p.Nowhere,

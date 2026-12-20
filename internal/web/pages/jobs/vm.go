@@ -10,6 +10,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
@@ -479,7 +480,10 @@ func newDoneRow(j job.Job, now time.Time) DoneRowVM {
 		row.Result = copy.JobResultCancelled
 	default: // job.Done
 		row.Result, row.Tone = copy.JobResultDone, ui.Ok
-		if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone }) {
+		if j.Kind == checking.Name {
+			// Such a job is done too when the tape has failed, and only What says which.
+			row.Result, row.Tone = copy.JobResultChecked, ui.Muted
+		} else if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone }) {
 			row.Result = copy.JobResultVerified
 		}
 	}

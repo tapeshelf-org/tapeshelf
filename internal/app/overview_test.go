@@ -37,6 +37,8 @@ func TestTapeChanges(t *testing.T) {
 		{Number: 2, State: library.VolumePlanned, Copies: []library.Copy{{Number: 1, Tape: "T002", State: library.CopyQueued}}},
 	}}}
 	day := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	check := job1(4, job.Queued, 1, "T001")
+	check.Steps = []job.Step{{Name: job.StepVerify}}
 	trips := []library.Trip{{State: library.TripPlanned, Date: day, Tapes: []library.TripTape{{Tape: "T101"}}}}
 
 	for _, tt := range []struct {
@@ -52,6 +54,8 @@ func TestTapeChanges(t *testing.T) {
 		// 30 minutes to write, and the 2 hours of everything to read back.
 		{"one writes", one, []job.Job{running, job1(4, job.Queued, 1, "T002"), job1(5, job.Queued, 1, "T001", "T101")},
 			"4: in 2h30m0s blank T002 A Vol. 2 copy 1, 5: in 4h30m0s blank T101 A Vol. 1 copy 2 trip Dec 25"},
+		// Half an hour is left, and a check only reads, so it takes one hour.
+		{"a check comes between", one, []job.Job{running, check, job1(5, job.Queued, 1, "T002")}, "4: in 2h30m0s T001 A Vol. 1 copy 1, 5: in 3h30m0s blank T002 A Vol. 2 copy 1"},
 		{"one writes, and nobody knows how long", one, []job.Job{unknown, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
 		{"one asks something and holds the drive", one, []job.Job{stuck, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
 		{"two drives", append(one, one...), []job.Job{running, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},

@@ -543,3 +543,28 @@ func RecoveryDamagedNote(read bool) string {
 	}
 	return text
 }
+
+// The list of the files that the last check of a tape could not read.
+
+const (
+	UnreadableSub      = "As its last check has found them, with every other place where they are now."
+	UnreadableTabs     = "Files that can't be read"
+	UnreadableAll      = "All"
+	UnreadableLost     = "Nowhere else"
+	UnreadableFile     = "File"
+	UnreadableSize     = "Size"
+	UnreadableWhere    = "Where else"
+	UnreadableMore     = "More files"
+	UnreadableNone     = "The last check of this tape has read everything, or there was none yet."
+	UnreadableNoneLost = "Every file that can't be read here exists somewhere else."
+	UnreadableNoneHere = "There are none in this part of the list."
+)
+
+func UnreadableTitle(tape string) string { return "Files that can't be read on " + tape }
+
+// UnreadablePart is about a file that is larger than a tape.
+func UnreadablePart(part, whole string) string { return part + " of " + whole }
+
+// UnreadableRead is added to RecoveryCopyAt.
+func UnreadableRead(where, day string) string { return where + ", read back on " + day }
+func UnreadableSuspect(where string) string   { return where + ", but suspect itself" }

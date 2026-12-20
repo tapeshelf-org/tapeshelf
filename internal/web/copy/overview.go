@@ -334,6 +334,12 @@ func OverviewCheck(volume string) string          { return "Check " + volume }
 func OverviewLastRead(tape, day string) string {
 	return tape + " was last read back on " + day
 }
+func OverviewSuspect(tape string) string {
+	return "something on " + tape + " could not be written or read"
+}
+
+// OverviewAway is added to these three.
+func OverviewAway(place string) string { return ", and it is at " + place }
 func OverviewNeverRead(tape, day string) string {
 	return tape + " was not read back since it was formatted on " + day
 }

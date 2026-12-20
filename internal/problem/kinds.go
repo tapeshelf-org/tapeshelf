@@ -154,14 +154,22 @@ type WrittenFacts struct {
 	Files int64 `json:"files"`
 }
 
-// CheckFacts are those of TapeCheck.
+// CheckFacts are those of TapeCheck. They are as the last check has found them. What is true
+// now can be read with catalog.Unreadable.
 type CheckFacts struct {
 	Files      int64 `json:"files"` // on the tape
 	Unreadable int64 `json:"unreadable"`
-	// Lost are those of them that exist nowhere else.
-	Lost int64 `json:"lost"`
-	// CopyPlace is the place with another copy of the tape, or "".
+	// Each of them is in one of these: the NAS has it, or otherwise another tape, or nothing
+	// else has it.
+	OnNAS   int64 `json:"on_nas"`
+	OnTapes int64 `json:"on_tapes"`
+	Lost    int64 `json:"lost"`
+	// CopyPlace is the name of the place of those tapes, or "" if there are none, if they are
+	// at several places, or if nobody has said where they are.
 	CopyPlace string `json:"copy_place"`
+	// Description means that the tape does not describe itself any more as it did: something
+	// in /_tapeshelf/ cannot be read. That can be so without an unreadable file.
+	Description bool `json:"description"`
 }
 
 // DirtyFacts are those of DriveDirty.

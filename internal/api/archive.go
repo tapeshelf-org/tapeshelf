@@ -5,6 +5,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 )
 
 // ArchivePlan is what a job for a collection would write, in JSON.
@@ -39,6 +40,7 @@ type ArchiveVolume struct {
 type NotQueued struct {
 	Kind         string            `json:"kind"` // of the job that is missing
 	Collection   string            `json:"collection"`
+	Tape         string            `json:"tape"` // to check, or empty
 	Reason       collection.WhyNot `json:"reason"`
 	WaitingBytes int64             `json:"waiting_bytes"`
 	MissingBytes int64             `json:"missing_bytes"`
@@ -78,6 +80,20 @@ func toNotQueued(n collection.NotQueued) NotQueued {
 	return result
 }
 
+// The reasons of a check.
+const (
+	checkDue collection.WhyNot = "check_due"
+	suspect  collection.WhyNot = "suspect"
+)
+
+func toDueCheck(c app.CheckDue) NotQueued {
+	result := NotQueued{Kind: checking.Name, Collection: c.Collection, Tape: c.ID, Reason: checkDue}
+	if c.Suspect {
+		result.Reason = suspect
+	}
+	return result
+}
+
 func readForce(r *http.Request) (force bool, err error) {
 	var body struct {
 		Force bool `json:"force"`
@@ -107,9 +123,9 @@ func (a *API) planArchive(r *http.Request) (*response, error) {
 }
 
 func (a *API) listNotQueued(r *http.Request) (*response, error) {
-	all, err := a.app.NotQueued(r.Context())
+	all, err := a.app.NotQueuedYet(r.Context())
 	if err != nil {
 		return nil, err
 	}
-	return ok(each(all, toNotQueued))
+	return ok(append(each(all.Collections, toNotQueued), each(all.Checks, toDueCheck)...))
 }

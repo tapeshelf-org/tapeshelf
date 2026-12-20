@@ -19,7 +19,8 @@
 // # The others
 //
 // A problem without a job only reports something. Whoever opens it closes it when it is over:
-// package cleaning those about drives.
+// package cleaning those about drives. Package checking opens those about tapes, and package
+// library closes them, when a check finds nothing wrong or when nobody needs the tape any more.
 package problem
 
 import (
@@ -170,11 +171,21 @@ func List(ctx context.Context, q *gen.Queries, open bool, page paging.Request) (
 // OfDrive returns the open problem of a kind that has no job and is about a drive, or nil.
 func OfDrive(ctx context.Context, q *gen.Queries, kind Kind, drive string) (*Problem, error) {
 	row, err := q.GetProblemOfDrive(ctx, gen.GetProblemOfDriveParams{Kind: string(kind), Drive: drive})
+	return orNil(row, err, "drive", drive)
+}
+
+// OfTape returns the open problem of a kind that has no job and is about a tape, or nil.
+func OfTape(ctx context.Context, q *gen.Queries, kind Kind, number string) (*Problem, error) {
+	row, err := q.GetProblemOfTape(ctx, gen.GetProblemOfTapeParams{Kind: string(kind), Tape: number})
+	return orNil(row, err, "tape", number)
+}
+
+func orNil(row gen.Problem, err error, what, which string) (*Problem, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read the problem of drive %s: %w", drive, err)
+		return nil, fmt.Errorf("read the problem of %s %s: %w", what, which, err)
 	}
 	p := fromRow(row)
 	return &p, nil

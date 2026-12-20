@@ -12,8 +12,10 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -340,28 +342,28 @@ func TestEveryKindTakesItsActionsOnly(t *testing.T) {
 // The answer is a new job, which comes together with the end of the problem or not at all.
 func TestCheckAgain(t *testing.T) {
 	t.Parallel()
-	for _, known := range []bool{false, true} {
-		kinds := map[string]*jobtest.Kind{}
-		if known {
-			kinds["check"] = &jobtest.Kind{}
+	refuse := false
+	kind := &jobtest.Kind{OnDescribe: func(json.RawMessage) (job.Description, error) {
+		if refuse {
+			return job.Description{}, fault.New(fault.Conflict, "T001 is lost.")
 		}
-		withWorkshop(t, kinds, func(t *testing.T, w *workshop) {
-			p := w.open(problem.TapeCheck)
-			url := fmt.Sprintf("%s/%d/resolve", problemsURL, p.ID)
-			if !known { // as long as no version knows the kind
-				w.wantError(400, "bad_request", "POST", url, `{"action":"check_again"}`)
-				if p = w.problem(p.ID); p.ResolvedAt != nil {
-					t.Errorf("the problem is %+v", p)
-				}
-				return
-			}
-			if p = w.readProblem("POST", url, `{"action":"check_again"}`); p.ResolvedAt == nil || p.Action != "check_again" {
-				t.Errorf("the problem is %+v", p)
-			}
-			w.wantError(409, "conflict", "POST", url, `{"action":"check_again"}`)
-			if ids, _ := w.jobs(""); len(ids) != 1 {
-				t.Errorf("there are %d jobs, want one", len(ids))
-			}
-		})
-	}
+		return job.Description{Title: "Check", Access: job.ReadTape, Steps: []string{job.StepVerify}}, nil
+	}}
+	withWorkshop(t, map[string]*jobtest.Kind{checking.Name: kind}, func(t *testing.T, w *workshop) {
+		p := w.open(problem.TapeCheck)
+		url := fmt.Sprintf("%s/%d/resolve", problemsURL, p.ID)
+		refuse = true
+		w.wantError(409, "conflict", "POST", url, `{"action":"check_again"}`)
+		if p = w.problem(p.ID); p.ResolvedAt != nil || p.Check == nil {
+			t.Errorf("the problem is %+v", p)
+		}
+		refuse = false
+		if p = w.readProblem("POST", url, `{"action":"check_again"}`); p.ResolvedAt == nil || p.Action != "check_again" {
+			t.Errorf("the problem is %+v", p)
+		}
+		w.wantError(409, "conflict", "POST", url, `{"action":"check_again"}`)
+		if ids, _ := w.jobs(""); len(ids) != 1 {
+			t.Errorf("there are %d jobs, want one", len(ids))
+		}
+	})
 }

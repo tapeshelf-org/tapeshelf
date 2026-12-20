@@ -17,6 +17,9 @@ SELECT * FROM problems WHERE resolved_at IS NULL AND id < sqlc.arg(before) ORDER
 -- name: GetProblemOfDrive :one
 SELECT * FROM problems WHERE resolved_at IS NULL AND job IS NULL AND kind = ? AND drive = ?;
 
+-- name: GetProblemOfTape :one
+SELECT * FROM problems WHERE resolved_at IS NULL AND job IS NULL AND kind = ? AND tape = ?;
+
 -- No row changes if it is over already.
 -- name: ResolveProblem :execrows
 UPDATE problems SET resolved_at = ?, action = ? WHERE id = ? AND resolved_at IS NULL;

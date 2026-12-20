@@ -21,7 +21,6 @@ func tapeScreens(s *site) {
 	} else {
 		s.mux.HandleFunc("GET /tapes", access.Read, s.soon.Section(layout.Tapes, copy.Tapes))
 	}
-	s.mux.Later("POST /tapes/{id}/check", access.Queue)
 
 	// The codes on the cases lead here, so this address must never change. The details of
 	// a tape in the list have an address of their own, /tapes?tape=T007.

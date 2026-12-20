@@ -79,12 +79,12 @@ func TestEveryPageFitsAPhone(t *testing.T) {
 		t.Run("", func(t *testing.T) {
 			t.Parallel()
 			p := openSized(t, server+part[0].URL, 390, 844)
-			for i, screen := range part {
+			for _, screen := range part {
+				// The first page comes again too, because it has to be a touch screen from its
+				// beginning: the grid of photos looks at that only once.
 				p.resize(390)
-				if i > 0 {
-					if err := p.tab.Open(server + screen.URL); err != nil {
-						t.Fatal(err)
-					}
+				if err := p.tab.Open(server + screen.URL); err != nil {
+					t.Fatal(err)
 				}
 				for _, width := range []int{390, 320, 1024} { // the tablet has the layout of a desktop
 					if width != 390 {

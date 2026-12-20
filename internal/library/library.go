@@ -218,6 +218,9 @@ func (l *Library) Publish(t *Tx) {
 	for _, id := range t.changedTrips {
 		l.bus.Publish(events.TripUpdated{Trip: id})
 	}
+	for _, id := range t.endedProblems {
+		l.bus.Publish(events.ProblemResolved{Problem: id})
+	}
 	if t.changedPlaces {
 		l.bus.Publish(events.PlacesChanged{})
 	}
@@ -439,7 +442,7 @@ type Tx struct {
 	facts       facts
 
 	changedTapes, changedCollections []string
-	changedTrips                     []int64
+	changedTrips, endedProblems      []int64
 	changedPlaces, changedBlank      bool
 }
 

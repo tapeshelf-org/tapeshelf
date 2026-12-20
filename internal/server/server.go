@@ -30,6 +30,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
@@ -160,6 +161,9 @@ func Run(ctx context.Context, o Options) error {
 	jobs.Register(restoring.Name, restoring.New(restoring.Config{
 		Log: log, Store: st, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Folders: folders, Settings: current.Get,
 		StorageDir: cfg.StorageDir.Value,
+	}))
+	jobs.Register(checking.Name, checking.New(checking.Config{
+		Log: log, Store: st, Bus: bus, Catalog: files, Library: tapes, Drives: registry, Settings: current.Get,
 	}))
 	if err := jobs.Start(ctx); err != nil {
 		return fail(err)

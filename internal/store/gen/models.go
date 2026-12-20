@@ -629,6 +629,12 @@ type TripTape struct {
 	ArrivedAt *int64
 }
 
+type UnreadableFile struct {
+	TapeFile int64
+	Offset   int64
+	TapeID   int64
+}
+
 type Volume struct {
 	ID           int64
 	CollectionID int64

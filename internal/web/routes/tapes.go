@@ -43,6 +43,22 @@ func TapeCopy(id string) string { return Tape(id) + "/copy" }
 // TapeCheck queues a job that reads the whole tape back.
 func TapeCheck(id string) string { return Tape(id) + "/check" }
 
+// TapeUnreadable is the list of what the last check could not read, or only of what is nowhere
+// else. after is the cursor of a page, or empty for the first one.
+func TapeUnreadable(id string, lost bool, after string) string {
+	q := url.Values{}
+	if lost {
+		q.Set("lost", "true")
+	}
+	if after != "" {
+		q.Set("after", after)
+	}
+	if len(q) == 0 {
+		return Tape(id) + "/unreadable"
+	}
+	return Tape(id) + "/unreadable?" + q.Encode()
+}
+
 // TapeLabels is the page Print labels with one tape chosen.
 func TapeLabels(id string) string {
 	return Labels() + "?" + url.Values{"select": {"tapes"}, "tapes": {id}}.Encode()

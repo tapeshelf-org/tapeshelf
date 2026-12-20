@@ -4,7 +4,7 @@
       <div class="heading">
         <div class="heading-text">
           <h2>Not queued yet</h2>
-          <span class="caption">a job is added by itself as soon as nothing is in the way</span>
+          <span class="caption">a job that writes is added by itself as soon as nothing is in the way</span>
         </div>
       </div>
     </div>
@@ -26,6 +26,14 @@
         </div>
         <span class="pill">126 GB to go</span>
         <button type="button" id="jobs-not-queued:post:/collections/photos/archive:true" class="btn" hx-action="/collections/photos/archive" hx-method="post" hx-target="#jobs-not-queued" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Start now anyway, Photos">Start now anyway</button>
+      </li>
+      <li id="jobs-not-queued-check-T001">
+        <div class="grow">
+          <b>Check PS5 Vol. 1</b>
+          <div class="caption">last read back on Dec 9, 2025 · about 3 h · insert T001&#32;</div>
+        </div>
+        <span class="pill pill--warn">due</span>
+        <button type="button" id="jobs-not-queued:post:/tapes/T001/check" class="btn" hx-action="/tapes/T001/check" hx-method="post" hx-target="#jobs-not-queued" hx-swap="outerMorph" hx-sync="drop" aria-label="Add to queue, T001">Add to queue</button>
       </li>
     </ul>
   </div>

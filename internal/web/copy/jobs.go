@@ -48,6 +48,7 @@ const (
 	JobScheduled       = "scheduled"
 	JobResultVerified  = "✓ verified"
 	JobResultDone      = "✓ done"
+	JobResultChecked   = "finished"
 	JobResultFailed    = "✕ failed"
 	JobResultCancelled = "cancelled"
 )

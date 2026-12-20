@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -39,7 +40,7 @@ func TestNewNotQueued(t *testing.T) {
 		{collection.NotQueued{Reason: "something_new", Waiting: 210e9}, "Films · 210 GB||something new|muted||Add to queue"},
 	} {
 		tt.n.Collection, tt.n.Name = "films", "Films"
-		row := newNotQueued([]collection.NotQueued{tt.n}).Rows[0]
+		row := newNotQueued(app.NotQueuedYet{Collections: []collection.NotQueued{tt.n}}, golden.Now).Rows[0]
 		var buttons []string
 		for _, a := range row.Actions {
 			buttons = append(buttons, a.Label)
@@ -64,17 +65,17 @@ func TestEveryReason(t *testing.T) {
 }
 
 func TestNotQueuedFragment(t *testing.T) {
-	all, err := fixture.Open(fixture.Everyday).NotQueued(t.Context())
+	all, err := fixture.Open(fixture.Everyday).NotQueuedYet(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	golden.Check(t, "not-queued", NotQueued(newNotQueued(all)))
+	golden.Check(t, "not-queued", NotQueued(newNotQueued(all, golden.Now)))
 	golden.Check(t, "not-queued-none", NotQueued(NotQueuedVM{}))
 
 	// Whoever may only read sees the reasons, and no button.
 	ctx := ui.WithMay(t.Context(), func(method, _ string) bool { return method == "GET" })
 	var page strings.Builder
-	if err := NotQueued(newNotQueued(all)).Render(ctx, &page); err != nil || strings.Contains(page.String(), "<button") || !strings.Contains(page.String(), "126 GB to go") {
+	if err := NotQueued(newNotQueued(all, golden.Now)).Render(ctx, &page); err != nil || strings.Contains(page.String(), "<button") || !strings.Contains(page.String(), "126 GB to go") {
 		t.Errorf("a reader gets %v\n%s", err, page.String())
 	}
 }

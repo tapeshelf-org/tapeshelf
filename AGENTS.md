@@ -212,6 +212,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/collection/describing` | asks the exporters of collections, for a write job or on request, and has the answers stored. Whatever an exporter does, the last good answer stays. Afterwards it has small pictures made. See "Summaries" |
 | `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, and `Automatic`, which adds such jobs. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
+| `internal/library/checking` | the job kind `check`, which reads a whole tape and compares it with the catalog. Its package comment has what is compared and what is stored. See "Check tapes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
 | `internal/preview` | previews and details of the photos and videos in Photos collections, through `exiftool`, `vipsthumbnail` and `ffmpeg`; `previewtest/` makes small photos for tests, and programs that misbehave. `entries.go` makes and keeps the pictures of the entries of summaries. See "Previews" and "Summaries" |
 | `internal/setup` | what the setup and the first day have to remember: whether the setup has ended, the list of what is left to do, and whether a test message got through. `StepOf` says where it goes on, from what the user has done. `setuptest` ends it for tests |
@@ -668,6 +669,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `dir_tapes` | how much of a directory is on a tape |
 | `gone_totals` | what one scan found moved or deleted in a collection, as long as it is gone |
 | `write_holds` | a collection whose last write job has ended without its work, or was finished without files that could not be reached, so that no other one is added by itself |
+| `unreadable_files` | a file on a tape, or in a pack there, that the last check could not read. See "Check tapes" |
 | `restore_files`, `restore_reads` | what an unfinished job still has to bring back, see "Restore files" |
 | `summaries`, `summary_entries` | what the exporter of a collection has answered last, and one thing that it has said about a file or a folder. Read the entries from the view `current_summaries`. See "Summaries" |
 | `total_changes` | always empty outside a write transaction, see below |
@@ -856,6 +858,17 @@ err = folder.Check(ctx)
 - **A restore changes no tape.** It mounts read-only, and the rig of its tests fails at anything else. `tape.ErrNeedsRepair` therefore never leads to a mount for writing.
 - **Errors of the disk** go through `storage.WhyNot`. Only a reason that belongs to one file leaves this file out; with any other the job stops.
 - **To test an interruption**, `Kind.reached` is called at each moment that matters.
+
+### Check tapes
+
+`internal/library/checking` is the job. `docs/product.md`, "Checking a tape", has the rules.
+
+- **`tape_files.readable` is the only thing that says whether a place on a tape counts**, after a check too. `catalog.Tx.Checked` sets it, with the rows in `unreadable_files`, which only say which files these are. Do not ask that table whether something is safe.
+- **`Tx.SetReadable` leaves out what a check could not read**, so a tape that is found again does not become better by that.
+- **There is no time for each file.** `Tape.CheckedAt` holds for the whole tape.
+- **`library.Tx.CheckFailed` and `CheckPassed` are the results for the tape.** The first one is called at the first file that cannot be read, so a cancelled check leaves the tape suspect. The last transaction of the job opens or closes the problem.
+- **`App.ChecksDue` has the tapes to check**, for Overview, the page Jobs and the API.
+- **The drive of the tests fails at anything but a read-only mount.**
 
 ### The first archive
 

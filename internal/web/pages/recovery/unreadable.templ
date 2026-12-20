@@ -1,0 +1,53 @@
+package recovery
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Unreadable is the page about the files that the last check of a tape could not read.
+templ Unreadable(vm UnreadableVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(vm.Header)
+		@ui.Tabs(copy.UnreadableTabs, vm.Tabs)
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			if len(vm.Rows) == 0 {
+				@ui.BoxPart() {
+					<p>{ vm.None }</p>
+				}
+			} else {
+				@ui.Table(ui.TableProps{Label: copy.UnreadableTabs}) {
+					<thead>
+						<tr>
+							<th scope="col">{ copy.UnreadableFile }</th>
+							<th scope="col">{ copy.UnreadableSize }</th>
+							<th scope="col">{ copy.UnreadableWhere }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range vm.Rows {
+							<tr>
+								<th scope="row" class="recovery-path">{ row.Path }</th>
+								<td class="nowrap soft">{ row.Size }</td>
+								<td>
+									if len(row.Where) == 0 {
+										@ui.Pill(copy.RecoveryNowhere, ui.Bad)
+									}
+									for _, where := range row.Where {
+										<div>{ where }</div>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				}
+			}
+			if vm.Next != "" {
+				@ui.BoxPart() {
+					<a class="small" href={ vm.Next }>{ copy.UnreadableMore }</a>
+				}
+			}
+		}
+	}
+}

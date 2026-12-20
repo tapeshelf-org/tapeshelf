@@ -125,6 +125,33 @@ func (q *Queries) GetProblemOfDrive(ctx context.Context, arg GetProblemOfDrivePa
 	return i, err
 }
 
+const getProblemOfTape = `-- name: GetProblemOfTape :one
+SELECT id, kind, job, tape, drive, facts, opened_at, resolved_at, "action", message FROM problems WHERE resolved_at IS NULL AND job IS NULL AND kind = ? AND tape = ?
+`
+
+type GetProblemOfTapeParams struct {
+	Kind string
+	Tape string
+}
+
+func (q *Queries) GetProblemOfTape(ctx context.Context, arg GetProblemOfTapeParams) (Problem, error) {
+	row := q.db.QueryRowContext(ctx, getProblemOfTape, arg.Kind, arg.Tape)
+	var i Problem
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Job,
+		&i.Tape,
+		&i.Drive,
+		&i.Facts,
+		&i.OpenedAt,
+		&i.ResolvedAt,
+		&i.Action,
+		&i.Message,
+	)
+	return i, err
+}
+
 const listOpenProblems = `-- name: ListOpenProblems :many
 SELECT id, kind, job, tape, drive, facts, opened_at, resolved_at, "action", message FROM problems WHERE resolved_at IS NULL AND id < ?1 ORDER BY id DESC LIMIT ?2
 `

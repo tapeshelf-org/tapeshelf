@@ -3552,7 +3552,8 @@ func (q *Queries) SetTapeFileVerified(ctx context.Context, arg SetTapeFileVerifi
 
 const setTapeFilesReadable = `-- name: SetTapeFilesReadable :exec
 UPDATE tape_files SET readable = 1 - readable
-WHERE tape_id = ?1 AND readable <> CAST(?2 AS INTEGER) AND verified_at IS NOT NULL
+WHERE tape_files.tape_id = ?1 AND readable <> CAST(?2 AS INTEGER) AND verified_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM unreadable_files u WHERE u.tape_file = tape_files.id)
 `
 
 type SetTapeFilesReadableParams struct {
@@ -3560,7 +3561,7 @@ type SetTapeFilesReadableParams struct {
 	Readable int64
 }
 
-// What was never read back stays unreadable.
+// What was never read back stays unreadable, and so does what the last check could not read.
 func (q *Queries) SetTapeFilesReadable(ctx context.Context, arg SetTapeFilesReadableParams) error {
 	_, err := q.db.ExecContext(ctx, setTapeFilesReadable, arg.Tape, arg.Readable)
 	return err

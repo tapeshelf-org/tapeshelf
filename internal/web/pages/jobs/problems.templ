@@ -79,7 +79,9 @@ templ problemCard(vm ProblemVM) {
 				<div class="row problem-buttons">
 					for _, b := range vm.Buttons {
 						if b.Link.Href != "" {
-							@ui.Btn(b.Link)
+							if b.Needs == "" || ui.May(ctx, "POST", b.Needs) {
+								@ui.Btn(b.Link)
+							}
 						} else {
 							@ui.ActionBtn(b.Action)
 						}

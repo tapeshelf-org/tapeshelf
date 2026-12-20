@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -40,6 +41,12 @@ func (a *App) NotQueued(context.Context) ([]collection.NotQueued, error) {
 		all = append(all, n)
 	}
 	return all, nil
+}
+
+// NotQueuedYet returns that, and the tapes to check.
+func (a *App) NotQueuedYet(ctx context.Context) (app.NotQueuedYet, error) {
+	all, err := a.NotQueued(ctx)
+	return app.NotQueuedYet{Collections: all, Checks: a.home.checksDue()}, err
 }
 
 // The actions.

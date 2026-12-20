@@ -18,8 +18,10 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -634,6 +636,66 @@ func TestCheckDue(t *testing.T) {
 		s.set("checks.every_months", 6)
 		due(start.AddDate(1, 6, 0))
 	})
+}
+
+// A check closes a tape in which it finds something wrong, and the problem of it is over as soon
+// as the tape is right again or nobody relies on it any more.
+func TestResultsOfChecks(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	defer s.events.Close()
+	s.write(ps5(0, 1))
+	open := func(tape string) func() bool {
+		t.Helper()
+		var id int64
+		s.must(s.store.WriteTx(t.Context(), func(q *gen.Queries) (err error) {
+			id, err = problem.Open(t.Context(), q, 0, problem.New{Kind: problem.TapeCheck, Tape: tape, Message: "T", Facts: problem.CheckFacts{}}, time.Now())
+			return err
+		}))
+		return func() bool {
+			p, err := problem.Get(t.Context(), s.store.Read(), id)
+			s.must(err)
+			return p.ResolvedAt == nil
+		}
+	}
+	pass := func(tape string) (counts bool) {
+		t.Helper()
+		s.do(func(t *library.Tx) (err error) { counts, err = t.CheckPassed(tape); return err })
+		return counts
+	}
+	s.do(func(t *library.Tx) error { return t.CheckFailed("T001") })
+	if got := s.tape("T001"); !got.Suspect || !got.Full || got.State != library.StateCheckDue {
+		t.Errorf("after a failed check, the tape is %+v", got)
+	}
+	isOpen := open("T001")
+	if counts := pass("T001"); !counts || isOpen() {
+		t.Errorf("after a good check, the tape counts: %v, and its problem is open: %v", counts, isOpen())
+	}
+	s.want("after a good check", string(s.tape("T001").State), "full")
+
+	// A damaged tape counts again, unless another one has taken its place.
+	s.mark("T001", library.Damaged)
+	s.do(func(t *library.Tx) error { return t.CheckFailed("T001") })
+	s.want("a damaged tape that has failed", string(s.tape("T001").State), "damaged")
+	if counts := pass("T001"); !counts {
+		t.Error("a damaged tape does not count after a good check")
+	}
+	s.want("a damaged tape that is right", string(s.tape("T001").State), "full")
+	s.mark("T001", library.Damaged)
+	second := s.write(ps5(1, 1)) // in place of T001, but it is damaged before it is complete
+	s.mark(second, library.Damaged)
+	other := s.write(ps5(1, 1))
+	s.do(func(t *library.Tx) error { return t.Complete(other) })
+	isOpen = open(second)
+	if counts := pass(second); counts || s.tape(second).State != "damaged" || isOpen() {
+		t.Errorf("a tape whose place is taken counts again: %+v, and its problem is open: %v", s.tape(second), isOpen())
+	}
+
+	isOpen = open(other)
+	s.mark(other, library.Lost)
+	if isOpen() {
+		t.Error("the check of a lost tape is still a problem")
+	}
 }
 
 // A suspect tape still counts, but its check is due at once, and only that makes it a normal

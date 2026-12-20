@@ -74,28 +74,42 @@ func (c *Catalog) Unverified(ctx context.Context, tape int64, after Recorded, li
 		if err != nil {
 			return err
 		}
-		var ids []int64
-		for _, r := range rows {
-			if r.TapeFile.FileID != nil {
-				ids = append(ids, *r.TapeFile.FileID)
-			}
+		written := make([]gen.TapeFile, len(rows))
+		for i, r := range rows {
+			written[i] = r.TapeFile
 		}
-		paths, err := filePaths(ctx, q, ids)
+		paths, err := writtenAs(ctx, q, written)
 		if err != nil {
 			return err
 		}
 		files = make([]Unverified, len(rows))
 		for i, r := range rows {
-			u := Unverified{Recorded: toRecorded(r.TapeFile), Item: value(r.FileItem) + value(r.PackItem), File: value(r.TapeFile.FileID), PartOffset: r.TapeFile.PartOffset}
-			if u.Pack == 0 {
-				u.Path, u.WholeSize, u.PartSHA256 = paths[u.File], value(r.ContentSize), hashOf(r.TapeFile.PartSha256)
-				copy(u.SHA256[:], r.Sha256)
-			}
-			files[i] = u
+			files[i] = toUnverified(r.TapeFile, r.Sha256, r.ContentSize, paths)
+			files[i].Item = value(r.FileItem) + value(r.PackItem)
 		}
 		return nil
 	})
 	return files, err
+}
+
+// writtenAs returns the paths of the files that are not in packs, by their numbers.
+func writtenAs(ctx context.Context, q *gen.Queries, files []gen.TapeFile) (map[int64]string, error) {
+	var ids []int64
+	for _, t := range files {
+		if t.FileID != nil {
+			ids = append(ids, *t.FileID)
+		}
+	}
+	return filePaths(ctx, q, ids)
+}
+
+func toUnverified(t gen.TapeFile, hash []byte, size *int64, paths map[int64]string) Unverified {
+	u := Unverified{Recorded: toRecorded(t), File: value(t.FileID), PartOffset: t.PartOffset}
+	if u.Pack == 0 {
+		u.Path, u.WholeSize, u.PartSHA256 = paths[u.File], value(size), hashOf(t.PartSha256)
+		copy(u.SHA256[:], hash)
+	}
+	return u
 }
 
 // PackedFile is a file in a pack, as it must be there.
