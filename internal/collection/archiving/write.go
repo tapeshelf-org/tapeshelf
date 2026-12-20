@@ -14,6 +14,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -49,15 +50,7 @@ func (w *work) write(ctx context.Context) (out job.Outcome, err error) {
 	if v == nil {
 		return out, err
 	}
-	defer func() {
-		unmounted := v.Unmount()
-		if w.c.End == damaged {
-			// The tape takes no index any more. What counts was synced before.
-			w.Log.InfoContext(ctx, "a damaged tape was unmounted", "job", w.run.ID, "err", unmounted)
-			return
-		}
-		err = errors.Join(err, unmounted)
-	}()
+	defer func() { out, err = w.unmount(ctx, v, out, err) }()
 	if err := w.adopt(ctx, v); err != nil {
 		return job.Outcome{}, err
 	}
@@ -85,6 +78,29 @@ func (w *work) write(ctx context.Context) (out job.Outcome, err error) {
 		return job.Outcome{}, err
 	}
 	return t.all(ctx)
+}
+
+// unmount ends the step write. A tape that refuses something besides a file, such as to let go of
+// one, is like one that takes no file: the job is done with it, and goes on with another.
+func (w *work) unmount(ctx context.Context, v *mounted, out job.Outcome, err error) (job.Outcome, error) {
+	unmounted := v.Unmount()
+	if w.c.End == damaged {
+		// The tape takes no index any more. What counts was synced before.
+		w.Log.InfoContext(ctx, "a damaged tape was unmounted", "job", w.run.ID, "err", unmounted)
+		return out, err
+	}
+	err = errors.Join(err, unmounted)
+	_, told := errors.AsType[*fault.Error](err)
+	_, storing := errors.AsType[storeError](err)
+	if told || storing || ctx.Err() != nil || !errors.Is(err, tape.ErrMedia) && !errors.Is(err, tape.ErrNoSpace) {
+		return out, err
+	}
+	w.Log.WarnContext(ctx, "a tape cannot be written any more", "job", w.run.ID, "tape", w.c.Tape, "err", err)
+	if err := w.log("The drive could not write on %s any more. Nothing more is written to it.", w.c.Tape); err != nil {
+		return job.Outcome{}, err
+	}
+	w.c.End = damaged
+	return job.End(), w.save(nil)
 }
 
 // list makes the list of the job. The plan is asked once more, because only now the volume
@@ -143,7 +159,10 @@ func (w *work) list(ctx context.Context, v *mounted) (again bool, err error) {
 			return false, storeError{err}
 		}
 		if plan.Empty(usage.Capacity, usage.Free, files[w.c.Row]) {
-			return false, failure(nil, "%s", text) // it would be the same with every tape
+			// It would be the same with every tape like this one. The plan has thought that a new
+			// tape has room, so this one is smaller than its generation says. That happens to the
+			// small tapes of tests, and to a real one only if it has less than plan.Capacity.
+			return false, failure(nil, "%s A larger item depth or a .tapeshelf-item file in the folders inside it makes smaller items.", text)
 		}
 		// The tape has less room than the registry says, for example because a job that was
 		// cancelled has met its end. This one brings the tape to an end, the catalog learns
@@ -226,10 +245,12 @@ func (w *work) dropHalves(ctx context.Context, v *mounted, elsewhere map[int64]b
 	if err != nil || len(ids) == 0 {
 		return err
 	}
-	if err := w.takeOff(v, names); err != nil {
+	err = w.takeOff(v, names)
+	if err != nil && !errors.Is(err, tape.ErrMedia) {
 		return err
 	}
-	return w.forget(ids)
+	// Also if they stay there: such a tape is closed now, and the items go on another one.
+	return errors.Join(err, w.forget(ids))
 }
 
 // writing is one call of the step write with a mounted volume.
@@ -396,7 +417,10 @@ func (t *writing) end(ctx context.Context, err error) (job.Outcome, error) {
 		return job.End(), nil
 	case storing:
 	case errors.Is(err, pipeline.ErrStopped):
-		return job.Pause(), t.flush(false)
+		if err := t.flush(false); err != nil {
+			return t.end(ctx, err) // the tape can end here as well as at any other file
+		}
+		return job.Pause(), nil
 	case ctx.Err() != nil:
 		// What is written must not be written again, so the sync is worth the wait.
 		return job.Outcome{}, errors.Join(ctx.Err(), t.flush(false))

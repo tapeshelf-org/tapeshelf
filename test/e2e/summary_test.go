@@ -611,8 +611,8 @@ func TestLongSummariesFitOnAFullTape(t *testing.T) {
 		s.waitForBlank(id, 2)
 		s.insert(s.blank())
 		s.wait(id, "done")
-		if got := len(s.written(first)); got != 10 {
-			t.Errorf("the first tape has %d files of five games", got)
+		if got := len(s.written(first)); got != 12 {
+			t.Errorf("the first tape has %d files of six games", got)
 		}
 		if got := len(s.titles(games)); got != 100 { // it asks for no more
 			t.Errorf("the catalog has %d entries", got)

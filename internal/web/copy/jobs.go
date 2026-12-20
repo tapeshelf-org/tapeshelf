@@ -189,6 +189,26 @@ const JobDetails = "Details"
 // the last one.
 func JobLastOf(tapes, last string) string { return tapes + " tapes. The last one: " + last }
 
+// JobNotBegun is about a job that was cancelled before its first step.
+const JobNotBegun = "It had not begun."
+
+// JobCameTo says how far a cancelled job has come: to the step with this title, such as "Write to
+// T010". amount is what the step has moved, such as "60 of 96 GB", and tape such as "tape 2 of 3".
+// Both can be "".
+func JobCameTo(step, amount, tape string) string {
+	text := "It came to the step “" + step + "”"
+	if amount != "" {
+		text += ", " + amount
+	}
+	if tape != "" {
+		text += ", for " + tape
+	}
+	return text + "."
+}
+
+// JobTapeBefore has what such a job says about the last tape that is done.
+func JobTapeBefore(result string) string { return "The tape before: " + result }
+
 // What has held up a job. JobLate puts it between two times.
 const (
 	JobLatePower = "the power was gone"

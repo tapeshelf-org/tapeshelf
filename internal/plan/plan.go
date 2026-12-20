@@ -317,7 +317,7 @@ func (p *planner) openSpaces() []*space {
 	open := slices.SortedFunc(slices.Values(p.Open), func(a, b Open) int { return cmp.Compare(a.Number, b.Number) })
 	spaces := make([]*space, 0, len(open))
 	for i, o := range open {
-		s := p.space(Volume{Number: o.Number, Capacity: o.Capacity, Free: o.Free}, o.Files)
+		s := p.space(Volume{Number: o.Number, Capacity: o.Capacity, Free: o.Free}, o.Files, o.Empty)
 		// Nothing can fill the gaps before the newest volume any more.
 		s.Closes = !o.Empty && Closes(o.Capacity, o.Free, p.Rules.KeepOpenAbove) || !p.Rules.FillGaps && i < len(open)-1
 		s.empty = o.Empty
@@ -334,7 +334,7 @@ func (p *planner) fillOpen(spaces []*space) {
 		}
 	}
 	for _, s := range spaces {
-		if s.empty && !s.Closes && !s.Used() && len(p.rest) > 0 {
+		if s.empty && !s.Closes && !s.Used() && len(p.rest) > 0 && !p.before(s, spaces) {
 			p.begin(s)
 		}
 		if !s.Closes && (s.Part == nil || s.Part.Last) {
@@ -342,6 +342,14 @@ func (p *planner) fillOpen(spaces []*space) {
 		}
 		p.finish(s)
 	}
+}
+
+// before says whether a volume comes before one that gets the part of a file, or has to read one
+// back, after which the file goes on. The volumes are written in this order, so the next part
+// cannot be on this one.
+func (p *planner) before(s *space, all []*space) bool {
+	first := p.Items[p.rest[p.first()]].ID
+	return slices.ContainsFunc(all, func(o *space) bool { return o.Number > s.Number && o.Part != nil && o.Part.Item == first })
 }
 
 // fillBegun gives a volume the rest of the items of which it has something, and first of all
@@ -531,11 +539,17 @@ type space struct {
 }
 
 func (p *planner) newSpace(number int) *space {
-	return p.space(Volume{Number: number, New: true, Capacity: p.Capacity, Free: p.Capacity}, 0)
+	return p.space(Volume{Number: number, New: true, Capacity: p.Capacity, Free: p.Capacity}, 0, false)
 }
 
-func (p *planner) space(v Volume, files int64) *space {
+func (p *planner) space(v Volume, files int64, empty bool) *space {
 	o := newOverhead(v.Capacity, files, p.CatalogFiles, p.SummaryBytes, p.SummaryPictures, p.PreviewBytes)
+	if empty {
+		// It got its first description with the format, and has that much less free. If that
+		// counted twice, an item that has just enough room on a new tape would not fit any more
+		// as soon as the tape is formatted for it, and the same on every other tape.
+		o.fixed -= o.description
+	}
 	v.Keeps = endReserve(v.Capacity) + o.fixed
 	return &space{
 		Volume: v, room: v.Free - endReserve(v.Capacity) - o.fixed, fixed: o.fixed, perFile: o.perFile, perEntry: o.perEntry,

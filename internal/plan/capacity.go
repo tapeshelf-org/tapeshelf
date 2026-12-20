@@ -122,7 +122,9 @@ type overhead struct {
 	// fixed is for a write, whatever it adds: /_tapeshelf/ is written again as a whole,
 	// with what it says about the files that the tape has already, and the old one stays
 	// on the tape until a format; see descriptions.
-	fixed             int64
+	fixed int64
+	// description is one of them, which a volume that is Empty has already.
+	description       int64
 	perFile, perEntry int64 // see Item
 }
 
@@ -135,10 +137,12 @@ func newOverhead(capacity, files, catalogFiles, summaryBytes, summaryPictures, p
 	// A real tape gets maxIndexes of them with the setting that syncs most often. On a
 	// simulated one of some megabytes, an index does not grow with the files.
 	indexes := min(max(capacity/10e9, 1), maxIndexes)
+	description := base + catalogFiles*catalogRow + summaryBytes + files*line
 	return overhead{
-		fixed:    descriptions*(base+catalogFiles*catalogRow+summaryBytes+files*line) + summaryPictures,
-		perFile:  line + previewBytes*pictureTimes/10,
-		perEntry: indexEntry * (indexes + 1) / 2,
+		fixed:       descriptions*description + summaryPictures,
+		description: description,
+		perFile:     line + previewBytes*pictureTimes/10,
+		perEntry:    indexEntry * (indexes + 1) / 2,
 	}
 }
 

@@ -1427,8 +1427,8 @@ func TestProgressIsStoredFromTimeToTime(t *testing.T) {
 		r = r.crash(one(&jobtest.Kind{OnStep: func(ctx context.Context, _ *job.Run) (job.Outcome, error) {
 			return job.End(), sleep(ctx, time.Hour)
 		}}))
-		// No drive, so it only waits.
-		if j := r.wantState(id, job.Waiting); j.Progress.Done.Bytes < 60 || j.Progress.Rate != 0 || j.Steps[0].Detail == "" {
+		// No drive, so it only waits, and does not say that it works.
+		if j := r.wantState(id, job.Waiting); j.Progress.Done.Bytes < 60 || j.Progress.Rate != 0 || j.Steps[0].Detail != "" {
 			t.Errorf("after the crash, the job shows %+v, %q", j.Progress, j.Steps[0].Detail)
 		}
 	})

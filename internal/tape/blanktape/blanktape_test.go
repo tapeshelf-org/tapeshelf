@@ -363,10 +363,12 @@ func TestTapeThatCountsAgain(t *testing.T) {
 		// And once more by the job, if it happens after the answer.
 		r.must(r.counts(library.Destroyed))
 		var once sync.Once
-		armed := false
 		r.drive.set(func() {
 			r.drive.onStatus = func() {
-				if armed {
+				// The first look of the job at the drive comes before it asks the library.
+				working := false
+				r.drive.set(func() { working = r.drive.inStep })
+				if working {
 					once.Do(func() {
 						if err := r.counts(library.OK); err != nil {
 							t.Error(err)
@@ -376,7 +378,6 @@ func TestTapeThatCountsAgain(t *testing.T) {
 			}
 		})
 		r.must(r.answer(p, blanktape.Word))
-		r.drive.set(func() { armed = true })
 		r.wait(settled)
 		r.want(id, "waiting blank_tape")
 		r.wantEjected(tp, true)

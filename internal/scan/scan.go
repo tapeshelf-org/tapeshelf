@@ -77,6 +77,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path"
 	"slices"
 	"sync"
@@ -134,7 +135,8 @@ type Scanner struct {
 	next     *Options // a scan that follows the one that runs
 	stopped  error    // why the scan that runs has to end
 	stop     context.CancelCauseFunc
-	quiet    bool // every file that can be read has been read since the last scan
+	changed  map[int64]bool // the collections in which the scan that runs has found something new
+	quiet    bool           // every file that can be read has been read since the last scan
 	progress *events.Progress
 }
 
@@ -320,7 +322,7 @@ func (s *Scanner) begin(o Options) {
 		State: Walking, StartedAt: &now, Unread: s.status.Unread,
 		Report: Report{Expected: expected, Problems: []Problem{}},
 	}
-	s.options, s.last, s.stopped, s.quiet = o, now, nil, false
+	s.options, s.last, s.stopped, s.quiet, s.changed = o, now, nil, false, map[int64]bool{}
 	s.Bus.Publish(events.ScanProgress{})
 	s.progress = events.NewProgress(s.Bus, events.ScanProgress{})
 }
@@ -505,6 +507,13 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	if err != nil && ctx.Err() == nil {
 		s.Log.ErrorContext(ctx, "cannot count the files that nobody has read", "err", err)
 	}
+	s.mu.Lock()
+	ids := maps.Clone(s.changed)
+	s.mu.Unlock()
+	changedIn, err := s.Catalog.SlugsOf(ctx, ids)
+	if err != nil && ctx.Err() == nil {
+		s.Log.ErrorContext(ctx, "cannot say which collections have changed", "err", err)
+	}
 	for _, p := range report.Problems {
 		s.Log.WarnContext(ctx, "the scan has a problem", "path", p.Path, "reason", p.Reason)
 	}
@@ -519,6 +528,10 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	s.stop = nil
 	s.status.State, s.status.FinishedAt, s.status.WaitsForJob, s.status.Report = Idle, &finished, 0, report
 	s.status.Unread = catalog.Amount{Files: files, Bytes: bytes}
+	// Their numbers are others now. One event for each is enough, however many files there are.
+	for _, slug := range changedIn {
+		s.Bus.Publish(events.CollectionUpdated{Collection: slug})
+	}
 	s.progress.Done(events.ScanDone{})
 	s.progress = nil
 	// The folders of the collections have changed, so some were not looked at.

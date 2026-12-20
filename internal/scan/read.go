@@ -316,7 +316,7 @@ func (s *Scanner) readRest(ctx context.Context) error {
 	return eachDisk(ctx, places, func(ctx context.Context, on []*place) error {
 		var since catalog.Amount // since the last batch
 		w := newWriter(s, scan)
-		w.after = func(catalog.Changes) {
+		w.after = func(int64, catalog.Changes) {
 			s.mu.Lock()
 			s.status.Unread.Add(catalog.Amount{Files: -since.Files, Bytes: -since.Bytes})
 			s.mu.Unlock()

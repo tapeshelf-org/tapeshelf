@@ -6,7 +6,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -274,6 +276,19 @@ func (r *rig) restart() {
 	r.open(r.data)
 }
 
+// withoutTimes takes out of onTapes when the tapes were written the last time.
+func withoutTimes(all string) (rest string, times []int) {
+	rest = regexp.MustCompile(`volume_uuid=.*`).ReplaceAllStringFunc(all, func(row string) string {
+		return regexp.MustCompile(`(written|full)_at=\d+`).ReplaceAllStringFunc(row, func(one string) string {
+			name, at, _ := strings.Cut(one, "=")
+			n, _ := strconv.Atoi(at)
+			times = append(times, n)
+			return name
+		})
+	})
+	return rest, times
+}
+
 // Parts of a file that is larger than a tape, and older versions, come back from the lists too.
 func TestRecoverPartsAndVersions(t *testing.T) {
 	with(t, func(r *rig) {
@@ -300,7 +315,11 @@ func TestRecoverPartsAndVersions(t *testing.T) {
 		r.read(second)
 		r.has(true, "T001 read, T002 read, T003 read")
 		// The tape does not say how often a file was changed, only which version is the newest.
-		if got := r.onTapes(); got != want {
+		got := r.onTapes()
+		rest, times := withoutTimes(got)
+		wantRest, wantTimes := withoutTimes(want)
+		// A tape is described a moment before the catalog stores that, which can be another second.
+		if rest != wantRest || !slices.EqualFunc(times, wantTimes, func(got, want int) bool { return got == want || got == want-1 }) {
 			r.Errorf("the catalog has\n%s\nwant\n%s", got, want)
 		}
 	})

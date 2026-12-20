@@ -69,6 +69,8 @@ type guard struct {
 	answer func(*tape.Status)
 	// listError is the answer of every mounted volume to List, if it is set.
 	listError error
+	// removeError is the same for Remove.
+	removeError error
 	// formatError is the answer to the next Format, if it is set.
 	formatError error
 	// uuid is what every mounted volume says, if it is set.
@@ -197,6 +199,10 @@ func (v *guardedVolume) Remove(name string) error {
 				return nil
 			}))
 		}
+	}
+	var refused error
+	if v.g.set(func() { refused = v.g.removeError }); refused != nil {
+		return refused
 	}
 	return v.Volume.Remove(name)
 }

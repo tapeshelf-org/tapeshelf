@@ -265,6 +265,7 @@ func (m *matcher) paths(ctx context.Context, content int64) (before, after []cat
 }
 
 func (m *matcher) moved(ctx context.Context, from, to catalog.Known) error {
+	m.update(func(*Status) { m.changed[from.Collection] = true }) // the other one is that of the batch
 	return m.writer.found(ctx, to.Collection, catalog.Found{Path: to.Path, Size: to.Size, ModTime: to.ModTime(), MovedFrom: from.ID})
 }
 

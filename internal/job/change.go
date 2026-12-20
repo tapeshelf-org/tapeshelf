@@ -114,8 +114,8 @@ func (c *change) to(j *gen.Job, state State) error {
 	from := State(j.State)
 	j.State = string(state)
 	if state != Waiting {
-		// Nobody can answer the question any more, so nothing may ask it.
-		if w := waitOf(j); w != nil && w.Reason == ReasonDecision {
+		// Nobody has to do it any more, so nothing may ask for it.
+		if w := waitOf(j); from == Waiting || w != nil && w.Reason == ReasonDecision {
 			if err := c.dropQuestion(j.ID); err != nil {
 				return err
 			}

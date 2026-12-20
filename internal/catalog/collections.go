@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -314,6 +315,23 @@ func findDir(ctx context.Context, q *gen.Queries, collection int64, path string)
 		}
 	}
 	return dir, nil
+}
+
+// SlugsOf returns the slugs of some collections, the oldest first.
+func (c *Catalog) SlugsOf(ctx context.Context, ids map[int64]bool) (slugs []string, err error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := c.store.Read().ListCollections(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list the collections: %w", err)
+	}
+	for _, r := range rows {
+		if ids[r.Collection.ID] {
+			slugs = append(slugs, r.Collection.Slug)
+		}
+	}
+	return slugs, nil
 }
 
 // AddCollection stores a collection in a transaction of its own. See Tx.Add.

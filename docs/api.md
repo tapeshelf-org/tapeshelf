@@ -92,12 +92,12 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `label_layout.updated` | `LabelLayout` (changed, or a print has used labels of the sheet) |
 | `places.changed` | `[]Place`, all places as in `GET /places` (one was added, changed or deleted; not when only its number of tapes is another one) |
 | `blank_tapes.changed` | `{count}`, as in `GET /inventory/blank-tapes` (somebody has counted them, or one was formatted) |
-| `collection.updated` | `Collection`, as in `GET /collections` |
+| `collection.updated` | `Collection`, as in `GET /collections` (also once at the end of a scan that has found changes in it) |
 | `snapshot.taken` | `Snapshot`, the new one (it was read back, and its tape describes it) |
 | `summary.updated` | `Summary` of a collection (its exporter is being asked, or that has ended, well or not, or some of its pictures were made) |
 | `scan.progress`, `scan.done` | `ScanStatus` |
 | `previews.progress` | `CatalogStatus`, when the work on the previews begins and ends, and at most once a second in between; also while a job loads some from a tape, and when some were deleted |
-| `problem.opened`, `problem.resolved` | `Problem` (resolved also means that the question went away without an answer; then `action` is empty) |
+| `problem.opened`, `problem.resolved` | `Problem` (resolved also means that the question went away without an answer; then `action` is empty). Not for a folder that a scan could not judge: that has no number, and is in `problems` of `scan.done` |
 | `trip.updated` | `Trip` (somebody has changed or packed it, or a tape on it has arrived; not for a proposal, which changes with its tapes) |
 | `catalog.backed_up` | `CatalogStatus` (a backup has ended, also one that failed) |
 | `setup.updated` | `SetupState` (also after a change of the plan) |
@@ -814,6 +814,7 @@ How the queue works:
 - `since` of `skip` and `snooze` is optional. It is `wait.since` of the job as you have seen it. If the job waits for something else by now, nothing changes, and the answer is `conflict`. The buttons of the web UI always send it.
 - An action that does not fit the state of the job, such as removing a running one, is `conflict`, and the message says what the state is. The same happens if the job has begun since you read it.
 - A step that has failed or has met a problem has the message in `detail`. A job has no other field for it: the reason why a job has `failed` is the `detail` of its step with the state `failed`.
+- What a step asks for, such as a blank tape, is in `detail` only as long as the job waits for it. A step that is `cancelled` has a `detail` only if it says what the job has left behind.
 - `warning` of a step that is `done` means that it could not do what it should, and the job went on; `detail` says what was wrong. The step `summary` has one if the exporter gives no new summary, and the step `verify` of a check if something on the tape is wrong.
 - `rate_bytes_per_second` of a step is how fast it has moved its data, and stays in the history; `0` means that it has not measured anything. It is the average over the transfer alone, without formatting, mounting, positioning and the final sync. Because of that, the last part of a write may still be in the buffer of the drive (256 MB to 1 GB), and a short write looks a little faster than the tape is. The field of the same name in `progress` is the current rate of the last 30 seconds.
 - `GET /jobs` lists first the unfinished jobs, then the history, the newest first. Jobs that finish while you read the history page by page do not shift it. Read all unfinished jobs in one page, because they can change their order.
@@ -858,7 +859,7 @@ How a drive test works (`POST /drives/{id}/test`, the same as `POST /jobs` with 
 - It is refused with `drive_busy` while a job holds the drive, also one that waits or is paused, or while another test of the drive is not done; `details.job` names it. Jobs in the queue do not matter. A drive that is gone answers `no_drive`, and one without the role `all` `conflict`.
 - A tape that is not certainly blank is ejected unchanged, or the job asks about it; see "How a job gets a blank tape".
 - If the tape of the test was taken out in the meantime, the job waits with the reason `tape`. This tape has no number, so `wait.tape` is empty, and `detail` of the step has the number of the cartridge.
-- A test that fails or is cancelled leaves the tape with the test data on it, so it is not blank, and no later test erases it. `detail` and the log say so.
+- A test that fails or is cancelled leaves the tape with the test data on it, so it is not blank, and no later test erases it. The log says so, and `detail` too if the test was at work.
 
 How a job gets a blank tape, in the step `format`:
 

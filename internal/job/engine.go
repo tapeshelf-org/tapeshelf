@@ -158,7 +158,9 @@ func recoverJobs(c *change) error {
 		default:
 			// Its drive may be gone. As a waiting job, the user can skip it then.
 			setWait(j, &Wait{Reason: ReasonDrive, Since: c.now})
-			err = c.to(j, Waiting)
+			if err = c.dropQuestion(j.ID); err == nil { // it says what the job did
+				err = c.to(j, Waiting)
+			}
 		}
 		if err != nil {
 			return err

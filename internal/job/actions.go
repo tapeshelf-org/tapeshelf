@@ -388,13 +388,15 @@ func (e *Engine) Cancel(ctx context.Context, id int64) (*Job, error) {
 	})
 }
 
-// cancel ends a job whose kind is not at work.
+// cancel ends a job whose kind is not at work. So what its step says is about something that
+// will not happen any more, such as the tape that it asks for.
 func (c *change) cancel(j *gen.Job) error {
 	step, _, err := c.currentStep(j.ID)
 	if err != nil {
 		return err
 	}
 	if StepState(step.State) == StepRunning {
+		step.Detail = ""
 		if err := c.setStep(step, StepCancelled); err != nil {
 			return err
 		}
@@ -575,12 +577,17 @@ func (c *change) withdraw(j *gen.Job) error {
 
 // dropQuestion takes the question out of the step, which says what a job waits for.
 func (c *change) dropQuestion(job int64) error {
-	step, _, err := c.currentStep(job)
+	steps, err := c.q.ListJobSteps(c.ctx, []int64{job})
 	if err != nil {
-		return err
+		return fmt.Errorf("list the steps of job %d: %w", job, err)
 	}
-	step.Detail = ""
-	return c.setStep(step, StepState(step.State))
+	for i := range steps {
+		if step := &steps[i]; StepState(step.State) == StepRunning {
+			step.Detail = ""
+			return c.setStep(step, StepRunning)
+		}
+	}
+	return nil
 }
 
 // Answer gives a job the answer to the problem because of which it waits or has stopped. The

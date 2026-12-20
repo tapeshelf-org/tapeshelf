@@ -195,10 +195,6 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, id int64, sights m
 			}
 		}
 
-		step, _, err := c.currentStep(j.ID)
-		if err != nil {
-			return err
-		}
 		if j.StartedAt == nil {
 			now := c.now.Unix()
 			j.StartedAt = &now
@@ -217,6 +213,10 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, id int64, sights m
 		}
 		j.Drive, j.HoldsDrive, j.Interrupted = w.serial, 1, 1
 		if err := c.to(j, Running); err != nil {
+			return err
+		}
+		step, _, err := c.currentStep(j.ID)
+		if err != nil {
 			return err
 		}
 		if err := c.setStep(step, StepRunning); err != nil {
@@ -403,10 +403,16 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 		}
 	case Paused:
 		line = "Paused."
+		if how == waits {
+			step.Detail = "" // nobody has to do it now
+		}
 	case Done:
 		line = "Done."
 	case Cancelled:
 		line = "The job has ended."
+		if stepState == StepCancelled && (how != failed || !run.explained()) {
+			step.Detail = "" // it says what the job did, or what it asks for
+		}
 	}
 	if err := c.setStep(step, stepState); err != nil {
 		return "", nil, err

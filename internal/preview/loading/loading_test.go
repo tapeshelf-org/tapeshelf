@@ -224,9 +224,12 @@ func TestInterrupted(t *testing.T) {
 			r.drive.PowerOn()
 			r.start(r.store)
 		},
-		"the drive is gone": func(r *rig, _ int64) {
+		"the drive is gone": func(r *rig, id int64) {
 			r.drive.PowerOff()
 			r.wait(time.Minute)
+			if j := r.get(id); j.State != job.Waiting || j.Steps[0].Detail != "The drive was gone. The job goes on when it is back." {
+				r.t.Errorf("without the drive, the job is %s and says %q", j.State, j.Steps[0].Detail)
+			}
 			r.drive.PowerOn()
 		},
 	} {

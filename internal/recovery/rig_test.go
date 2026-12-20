@@ -79,6 +79,7 @@ type guard struct {
 	t       *testing.T
 	mu      sync.Mutex
 	reading bool
+	onMount func() // is called once, before the next mount
 }
 
 func (g *guard) check(what string, harmless bool) {
@@ -101,6 +102,10 @@ func (g *guard) Erase(ctx context.Context, cartridge string) error {
 
 func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
 	g.check("mounts so that it can change", mode == tape.ReadOnly)
+	if f := g.onMount; f != nil {
+		g.onMount = nil
+		f()
+	}
 	return g.Drive.Mount(ctx, mode)
 }
 

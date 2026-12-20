@@ -78,7 +78,10 @@ type Run struct {
 	// pausing follows the state in the database. asked remembers for one call that
 	// the kind has seen it.
 	pausing, asked bool
-	outage         outage
+	// cancelled means that the kind knows that the user has cancelled the job, and last that it
+	// has said something since.
+	cancelled, last bool
+	outage          outage
 	// retrying means that the job tries again by itself, and that its problem is still open.
 	// skipped means that it did not have a drive meanwhile.
 	retrying, skipped bool
@@ -279,12 +282,21 @@ func (r *Run) Progress(done, total Amount) {
 	r.progress.Report()
 }
 
-// Detail sets the short text next to the current step, such as "item 2 of 5".
+// Detail sets the short text next to the current step, such as "item 2 of 5". It goes when the
+// job is cancelled, unless the kind sets it after its context has ended: then it says what the
+// job leaves behind, and stays in the history.
 func (r *Run) Detail(text string) {
 	r.mu.Lock()
-	r.detail = cut(text)
+	r.detail, r.last = cut(text), r.cancelled
 	r.mu.Unlock()
 	r.progress.Report()
+}
+
+// explained reports whether the kind has said what a cancelled job leaves behind.
+func (r *Run) explained() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.last
 }
 
 // Measured sets the rate of the current step in bytes per second, once it is
@@ -364,6 +376,9 @@ func (r *Run) watch(ctx context.Context, cancel context.CancelCauseFunc) {
 				r.engine.log.ErrorContext(ctx, "cannot read a running job", "job", r.ID, "err", err)
 			}
 		case j.Cancelling == 1:
+			r.mu.Lock()
+			r.cancelled = true
+			r.mu.Unlock()
 			cancel(errCancelled)
 			return
 		default:

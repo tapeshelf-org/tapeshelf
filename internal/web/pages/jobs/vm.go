@@ -579,6 +579,9 @@ func newHistory(shell layout.ShellVM, page paging.Page[job.Job], late map[int64]
 // newDoneRow gets the problems that the job got over.
 func newDoneRow(j job.Job, late []app.Setback, now time.Time) DoneRowVM {
 	row := DoneRowVM{Title: j.Title, What: lastDetail(j), LogURL: routes.JobLog(j.ID)}
+	if j.State == job.Cancelled {
+		row.What = howFar(j)
+	}
 	if j.FinishedAt != nil {
 		row.When = format.Date(*j.FinishedAt, now)
 		if row.What == "" && j.StartedAt != nil {
@@ -651,6 +654,37 @@ func lastDetail(j job.Job) string {
 		}
 	}
 	return ""
+}
+
+// howFar says at which step a job was when it was cancelled, and what it has left behind.
+func howFar(j job.Job) string {
+	at := slices.IndexFunc(j.Steps, func(s job.Step) bool { return s.State != job.StepDone })
+	if at < 0 || j.StartedAt == nil {
+		return copy.JobNotBegun
+	}
+	step := j.Steps[at]
+	var amount, tape string
+	// The other steps move no data, and the progress is still that of an earlier one.
+	moves := step.Name == job.StepRead || step.Name == job.StepWrite || step.Name == job.StepVerify
+	if p := j.Progress; p != nil && moves && step.State == job.StepCancelled && p.Done.Bytes > 0 && p.Done.Bytes < p.Total.Bytes {
+		amount = format.BytesOf(p.Done.Bytes, p.Total.Bytes)
+	}
+	if j.TapeCount > 1 {
+		tape = copy.JobTapeOf(strconv.Itoa(j.TapeIndex), strconv.Itoa(j.TapeCount))
+	}
+	parts := []string{copy.JobCameTo(stepTitle(step.Name, j), amount, tape)}
+	if step.Detail != "" {
+		parts = append(parts, step.Detail)
+	}
+	if writes(j) { // what it has put on the tapes before this one
+		for _, s := range slices.Backward(j.Steps[:at]) {
+			if s.Name == job.StepFinalize && s.Detail != "" {
+				parts = append(parts, copy.JobTapeBefore(s.Detail))
+				break
+			}
+		}
+	}
+	return strings.Join(parts, " ")
 }
 
 // NewDrives gets the jobs that are under way too, because a drive is idle for the

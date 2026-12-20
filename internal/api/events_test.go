@@ -34,7 +34,9 @@ func TestProgressEvents(t *testing.T) {
 				continue
 			}
 			n++
-			if gap := e.at.Sub(last.at); n > 1 && gap < time.Second {
+			// The stream reads the job for each event, and SQLite may sleep for some microseconds
+			// when many read at once. internal/events tests the second itself.
+			if gap := e.at.Sub(last.at); n > 1 && gap < time.Second-time.Millisecond {
 				t.Errorf("two progress events came within %v", gap)
 			}
 			j := e.job(t)

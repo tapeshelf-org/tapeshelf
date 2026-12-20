@@ -417,6 +417,23 @@ func (r *rig) cutsPower(first, moments, groups int) {
 	}
 }
 
+// Without its drive, the job does not say that it reads.
+func TestTheDriveIsGone(t *testing.T) {
+	with(t, func(r *rig) {
+		tp := r.one()
+		r.lose()
+		r.insert(tp)
+		r.drive.onMount = r.drive.PowerOff
+		j, err := r.engine.Queue(r.Context(), Spec())
+		r.must(err)
+		if told := r.until(j.ID, job.Waiting); !strings.HasPrefix(told, "waiting\nThe drive was gone. The job goes on when it is back.") {
+			r.Errorf("the job says: %s", told)
+		}
+		r.drive.PowerOn()
+		r.until(j.ID, job.Done)
+	})
+}
+
 // The process ends while the catalog is replaced: before it, and after everything was prepared.
 func TestSettleAgain(t *testing.T) {
 	with(t, func(r *rig) {

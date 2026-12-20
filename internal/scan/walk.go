@@ -379,16 +379,19 @@ type writer struct {
 	scan    int64
 	batches map[int64]*catalog.Batch // by collection
 	count   int
-	// after is called with the changes of a batch that is in the catalog.
-	after func(catalog.Changes)
+	// after is called with the changes of a batch of a collection that is in the catalog.
+	after func(collection int64, c catalog.Changes)
 }
 
 func newWriter(s *Scanner, scan int64) *writer {
 	return &writer{Scanner: s, scan: scan, batches: map[int64]*catalog.Batch{}, after: s.addChanges}
 }
 
-func (s *Scanner) addChanges(c catalog.Changes) {
+func (s *Scanner) addChanges(of int64, c catalog.Changes) {
 	s.update(func(status *Status) {
+		if c.Unchanged = 0; c != (catalog.Changes{}) {
+			s.changed[of] = true
+		}
 		to := &status.Changes
 		to.New += c.New
 		to.Changed += c.Changed
@@ -449,7 +452,7 @@ func (w *writer) flush(ctx context.Context) error {
 			return errors.Join(context.Cause(ctx), err)
 		}
 		delete(w.batches, collection)
-		w.after(changes)
+		w.after(collection, changes)
 	}
 	w.count = 0
 	return nil

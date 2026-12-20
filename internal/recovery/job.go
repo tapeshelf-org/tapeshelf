@@ -149,6 +149,8 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 		return job.Stop("The data folder has no room for the catalog of this tape: it needs about three times the size of the catalog. Make room, and then resume the job.", 0), nil
 	case errors.Is(err, tape.ErrNoTape), errors.Is(err, tape.ErrWrongTape):
 		return w.wait("The tape left the drive."), nil
+	case errors.Is(err, tape.ErrDriveGone):
+		w.run.Detail("The drive was gone. The job goes on when it is back.")
 	}
 	return out, err
 }

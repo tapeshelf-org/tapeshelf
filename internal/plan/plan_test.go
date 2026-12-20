@@ -357,6 +357,26 @@ func TestExactFit(t *testing.T) {
 	}
 }
 
+// A tape was formatted for an item that has just enough room there. It is as good as new, so it
+// gets the item, although its first description has taken some room. The same goes for a large
+// file that is not larger than a tape: it is not split.
+func TestExactFitAfterTheFormat(t *testing.T) {
+	t.Parallel()
+	for _, single := range []bool{false, true} {
+		in := Input{Capacity: Capacity(5), Rules: Rules{KeepOpenAbove: 50 * gb}, CatalogFiles: 500_000, SummaryBytes: 30e6, SummaryPictures: 700e6}
+		s := (&planner{Input: in}).newSpace(1)
+		in.Items = []Item{{ID: 1, Bytes: s.room - s.perFile - s.perEntry, Files: 1, Entries: 1, Single: single}}
+		if p := Make(in); len(p.TooLarge) > 0 || len(p.Volumes) != 1 || p.Volumes[0].Part != nil {
+			t.Fatalf("before the format: %+v", p)
+		}
+		first := newOverhead(in.Capacity, 0, in.CatalogFiles, in.SummaryBytes, in.SummaryPictures, 0).description
+		in.Taken, in.Open = []int{1}, []Open{{Number: 1, Capacity: in.Capacity, Free: in.Capacity - first, Empty: true}}
+		if p := Make(in); len(p.Volumes) != 1 || len(p.Volumes[0].Items) != 1 || p.Volumes[0].Part != nil || p.Volumes[0].Keeps < endReserve(in.Capacity)+first {
+			t.Errorf("after the format, with single %v: %+v", single, p)
+		}
+	}
+}
+
 // An item that is too large for the open volume is written, however many small ones come
 // every day and fill the gap.
 func TestNothingWaitsForEver(t *testing.T) {
@@ -414,6 +434,9 @@ func check(t *testing.T, in Input, p Plan) {
 			capacity, free = o.Capacity, o.Free
 		}
 		overhead := newOverhead(capacity, o.Files, in.CatalogFiles, in.SummaryBytes, in.SummaryPictures, in.PreviewBytes)
+		if o.Empty {
+			overhead.fixed -= overhead.description // it was written with the format
+		}
 		size, bytes, more := int64(0), int64(0), v.Part != nil
 		if v.Used() {
 			size = overhead.fixed

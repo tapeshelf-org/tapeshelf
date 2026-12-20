@@ -350,7 +350,7 @@ func TestDone(t *testing.T) {
 		{job.Job{Kind: "write", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Detail: "All of it."}}},
 			[]app.Setback{{Kind: app.ProblemPowerCut, From: *at(19, 0), Until: *at(19, 5)}, {Kind: app.ProblemSource, Path: "/storage/a", From: *at(19, 10), Until: *at(19, 30)}},
 			DoneRowVM{When: "Dec 18", What: "Held up on Dec 18, 19:00: the power was gone. That was over on Dec 18, 19:30. All of it.", Result: "↻ finished late", Tone: ui.Warn, LogURL: "/jobs/0/log"}},
-		{job.Job{State: job.Cancelled, FinishedAt: at(20, 4)}, nil, DoneRowVM{When: "Dec 18", Result: "cancelled", LogURL: "/jobs/0/log"}},
+		{job.Job{State: job.Cancelled, FinishedAt: at(20, 4)}, nil, DoneRowVM{When: "Dec 18", What: "It had not begun.", Result: "cancelled", LogURL: "/jobs/0/log"}},
 		{job.Job{State: job.Failed, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepWrite, State: job.StepFailed, Detail: "The tape is damaged."}, {Name: job.StepVerify}}}, nil,
 			DoneRowVM{When: "Dec 18", What: "The tape is damaged.", Result: "✕ failed", Tone: ui.Bad, LogURL: "/jobs/0/log"}},
 	} {

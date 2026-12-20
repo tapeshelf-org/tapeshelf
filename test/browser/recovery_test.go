@@ -213,7 +213,8 @@ func TestTheWholeRecovery(t *testing.T) {
 	p.run(`document.querySelector('` + read + `').focus()`)
 	p.press(kb.Enter)
 	const finish = `#recovery-finish button[hx-action="/setup/complete"]`
-	p.waitUntil("the catalog was compared with the NAS", shows("#recovery-steps", "Most files of the catalog are not in "+filepath.Join(root, "docs"))+` && document.querySelector('`+finish+`')`)
+	// The scan stores what it has not found a moment before it ends, and the page can show that.
+	p.waitUntil("the catalog was compared with the NAS", shows("#recovery-steps", "Most files of the catalog are not in "+filepath.Join(root, "docs"))+` && `+shows("#recovery-steps", "On your NAS and in the catalog:")+` && document.querySelector('`+finish+`')`)
 	for _, want := range []string{
 		"On your NAS and in the catalog: 1 file,", "Nothing new waits for a tape.", "HP Ultrium", "so nobody gets a message", "Command before a snapshot of Docs", "The old tokens do not work any more.",
 	} {
