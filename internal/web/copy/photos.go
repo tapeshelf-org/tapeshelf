@@ -2,7 +2,7 @@ package copy
 
 // The page with the photos of a collection. The texts of the grid itself are in
 // static/photogrid.js, because that script is also on every tape with photos. The page
-// gives it only PhotosOnTape and the functions after it.
+// gives it only PhotosOnTape, PhotosMaybeOnTape and the functions after it.
 const (
 	Photos       = "Photos"
 	PhotosSearch = "find what you need by looking, then insert the tape it's on."
@@ -35,6 +35,7 @@ const (
 	PhotosGridSmall = "Small"
 	PhotosGridMid   = "Medium"
 	PhotosGridLarge = "Large"
+	PhotosWhole     = "Select whole"
 )
 
 func PhotosTapeName(tape, name string) string { return tape + " · " + name }
@@ -47,13 +48,16 @@ const PhotosOnTape = "These previews are only on {tape}. Load them from there, a
 func PhotosWaitFor(size string) string { return "waits for " + size }
 func PhotosGoTo(volume string) string  { return "goes to " + volume }
 
+// PhotosMaybeOnTape is there if nobody knows what the tape has.
+const PhotosMaybeOnTape = "Some of these photos are not on the NAS any more. {tape} may have their previews."
+
 func PhotosLoad(tape string) string { return "Load from " + tape }
 
 // What is selected.
 const (
 	PhotosSelection    = "Selection"
 	PhotosNoSelection  = "Nothing selected"
-	PhotosSelectHow    = "Click a photo, or go to it with the arrow keys and press Space. What you select stays selected while you look at other months and tapes."
+	PhotosSelectHow    = "Click a photo, or go to it with the arrow keys and press Space. For a whole month or year, use the buttons above the photos. What you select stays selected while you look at other months and tapes."
 	PhotosClear        = "Clear"
 	PhotosRestore      = "Restore"
 	PhotosRestoreOrder = "Picks from different tapes are restored in one job, one tape after another."
@@ -97,5 +101,8 @@ const (
 	PhotosWithoutHow  = "Open it in any browser after mounting the tape with LTFS: the same grid, by month, with file names."
 )
 
-func PhotosPixels(n string) string             { return n + " px" }
+func PhotosPixels(n string) string { return n + " px" }
+func PhotosPreviewsMaybe(tape string) string {
+	return "Some photos are only on tape, and tapeshelf does not know which previews " + tape + " has. It may have those that are missing here."
+}
 func PhotosPreviewsUse(size, of string) string { return size + " · " + of }

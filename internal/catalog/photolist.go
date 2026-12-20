@@ -2,8 +2,6 @@ package catalog
 
 import (
 	"cmp"
-	"database/sql"
-	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -402,19 +400,38 @@ type Picture struct {
 	SHA256 *SHA256
 }
 
+// PicturesOf returns what stands for some files, by their ids. One that does not exist is
+// missing.
+func (t Tx) PicturesOf(files []int64) (map[int64]Picture, error) {
+	rows, err := t.q.ListPicturesOfFiles(t.ctx, files)
+	if err != nil {
+		return nil, err
+	}
+	var contents []int64
+	for _, r := range rows {
+		if r.ContentID != nil {
+			contents = append(contents, *r.ContentID)
+		}
+	}
+	hashes, err := t.hashes(contents)
+	pictures := make(map[int64]Picture, len(rows))
+	for _, r := range rows {
+		p := Picture{Collection: r.CollectionID, Photo: media.KindOf(r.Name) != media.Other}
+		if r.ContentID != nil {
+			if hash, ok := hashes[*r.ContentID]; ok {
+				p.SHA256 = &hash
+			}
+		}
+		pictures[r.ID] = p
+	}
+	return pictures, err
+}
+
 // PictureOf returns what stands for a file.
 func (t Tx) PictureOf(file int64) (Picture, error) {
-	r, err := t.q.GetPhotoContent(t.ctx, file)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Picture{}, errNoSuchFile
-	}
-	p := Picture{Collection: r.CollectionID, Photo: media.KindOf(r.Name) != media.Other}
-	if err != nil || r.ContentID == nil {
+	all, err := t.PicturesOf([]int64{file})
+	if p, ok := all[file]; ok || err != nil {
 		return p, err
 	}
-	hashes, err := t.hashes([]int64{*r.ContentID})
-	if hash, ok := hashes[*r.ContentID]; ok {
-		p.SHA256 = &hash
-	}
-	return p, err
+	return Picture{}, errNoSuchFile
 }

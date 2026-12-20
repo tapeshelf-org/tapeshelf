@@ -77,6 +77,8 @@ type Request struct {
 	// Items and Folders come back with everything that is in them.
 	Items   []int64  `json:"items"`
 	Folders []Folder `json:"folders"`
+	// Photos are whole months of the page Photos.
+	Photos []Photos `json:"photos,omitempty"`
 	// AsOf is the time of a snapshot. nil means the last version that a tape has.
 	AsOf *time.Time `json:"as_of"`
 	// To is a folder. Every file comes back below it with its path in the storage folder,
@@ -100,13 +102,30 @@ type Folder struct {
 	Path       string `json:"path"`
 }
 
-func (r *Request) selection() collection.Selection {
+// Photos are the photos of some months that a tape has, as the page Photos counts them.
+type Photos struct {
+	Collection string `json:"collection"`
+	// FirstMonth and LastMonth are such as "2019-12". "" leaves the range open at that end.
+	FirstMonth string `json:"first_month,omitempty"`
+	LastMonth  string `json:"last_month,omitempty"`
+	// Tape is that of the first copy that counts, or "" for every tape. The photos can come
+	// from another copy.
+	Tape string `json:"tape,omitempty"`
+	// Except are the ids of the files that stay out.
+	Except []int64 `json:"except,omitempty"`
+}
+
+// Selection returns what comes back.
+func (r *Request) Selection() collection.Selection {
 	s := collection.Selection{Items: r.Items}
 	for _, f := range r.Files {
 		s.Files = append(s.Files, collection.SelectedFile(f))
 	}
 	for _, f := range r.Folders {
 		s.Folders = append(s.Folders, collection.SelectedFolder(f))
+	}
+	for _, p := range r.Photos {
+		s.Photos = append(s.Photos, collection.SelectedPhotos(p))
 	}
 	return s
 }
@@ -176,20 +195,29 @@ func (k *Kind) pipeline(serial string) *pipeline.Pipeline {
 	return k.pipelines[serial]
 }
 
-// maxSelected is how many files, items and folders one request can have. A folder with any
-// number of files counts as one.
+// maxSelected is how many files, items, folders and exceptions one request can have. A folder
+// or a range of months with any number of files counts as one.
 const maxSelected = 10000
 
 func read(raw json.RawMessage) (r Request, err error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&r); err != nil {
-		return r, fault.New(fault.BadRequest, "A restore has the parameters files, a list of objects with id and version, items, a list of numbers, folders, a list of objects with collection and path, as_of, to and on_conflict.")
+		return r, fault.New(fault.BadRequest, "A restore has the parameters files, a list of objects with id and version, items, a list of numbers, folders, a list of objects with collection and path, photos, a list of objects with collection, first_month, last_month, tape and except, as_of, to and on_conflict.")
 	}
 	r.OnConflict = cmp.Or(r.OnConflict, storage.Rename)
-	switch n := len(r.Files) + len(r.Items) + len(r.Folders); {
+	n := len(r.Files) + len(r.Items) + len(r.Folders) + len(r.Photos)
+	for _, p := range r.Photos {
+		n += len(p.Except)
+		for _, month := range []string{p.FirstMonth, p.LastMonth} {
+			if _, err := catalog.ParseMonth(month); month != "" && err != nil {
+				return r, fault.Invalid("photos", "must have months such as 2019-12.")
+			}
+		}
+	}
+	switch {
 	case n == 0:
-		return r, fault.Invalid("files", "must have something, or items or folders.")
+		return r, fault.Invalid("files", "must have something, or items, folders or photos.")
 	case n > maxSelected:
 		return r, fault.Invalid("files", fmt.Sprintf("must not have more than %d entries together with items and folders. Select the folder around them.", maxSelected))
 	case r.AsOf != nil:
@@ -284,7 +312,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 // selected is collection.Selected, with the places that the job takes for a single file: it
 // knows which tape is in the drive, and has a last resort.
 func (k *Kind) selected(ctx context.Context, r Request, better func(a, b library.Tape) int) (collection.Selected, error) {
-	s, err := k.Collections.Selected(ctx, r.selection())
+	s, err := k.Collections.Selected(ctx, r.Selection())
 	if err != nil {
 		return s, err
 	}
@@ -373,10 +401,14 @@ func places(v collection.FileVersion, failed []int64, better func(a, b library.T
 }
 
 func title(s *collection.Selected) string {
-	if len(s.Entries) == 1 {
+	if len(s.Entries) == 1 && s.Entries[0].Photos == nil {
 		return "Restore " + shown(path.Base(s.Entries[0].Path))
 	}
-	if s.Files == 1 || s.About {
+	photos := slices.ContainsFunc(s.Entries, func(e collection.SelectedEntry) bool { return e.Photos != nil })
+	switch {
+	case photos && s.About:
+		return "Restore about " + count(s.Files, "file", "files")
+	case !photos && (s.Files == 1 || s.About):
 		return "Restore " + count(len(s.Entries), "file or folder", "files and folders")
 	}
 	return "Restore " + count(s.Files, "file", "files")

@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
@@ -34,14 +35,17 @@ type data struct {
 type PageVM struct {
 	Shell             layout.ShellVM
 	Changed, Progress templ.Component
+	// Head and PreviewsBox are Head and Previews of the same view model.
+	Head, PreviewsBox templ.Component
 
-	Name, Intro string
-	SettingsURL string
-	Empty       bool // there is no photo, so there is no grid either
-	Filter      FilterVM
-	Grid        GridVM
-	Collection  string // for the form that restores
-	Previews    PreviewsVM
+	HeadID, PreviewsID string
+	Name, Intro        string
+	SettingsURL        string
+	Empty              bool // there is no photo, so there is no grid either
+	Filter             FilterVM
+	Grid               GridVM
+	Collection         string // for the form that restores
+	Previews           PreviewsVM
 }
 
 // FilterVM is the form above the grid.
@@ -60,7 +64,6 @@ type OptionVM struct {
 type GridVM struct {
 	MonthsURL, PhotosURL string
 	Data                 GridData
-	Load                 []LoadVM
 }
 
 // GridData is in the page as JSON. The head of photogrid.js says what it means.
@@ -78,6 +81,7 @@ type GridTape struct {
 
 type GridTexts struct {
 	OnTape string `json:"on_tape"`
+	Maybe  string `json:"maybe_on_tape"`
 	Waits  string `json:"waits"`
 }
 
@@ -85,6 +89,9 @@ type GridTexts struct {
 type LoadVM struct {
 	Tape   string
 	Action ui.Action
+	// Maybe means that nobody knows whether the tape has previews. Then the button is seen here
+	// too, because most months in the grid have nothing that would lead there.
+	Maybe bool
 }
 
 // PreviewsVM is what is kept of the pictures. It is changed on the page with the settings.
@@ -93,17 +100,19 @@ type PreviewsVM struct {
 	Here            string
 	OnTape          string // the tapes, or ""
 	Delete          ui.Action
+	Load            []LoadVM
 }
 
 func newPage(d data, q url.Values, now time.Time) PageVM {
 	c := d.collection
 	vm := PageVM{
+		HeadID: sse.ID(headID, c.ID), PreviewsID: sse.ID(previewsID, c.ID),
 		Name: c.Name, SettingsURL: routes.CollectionSettings(c.ID), Collection: c.ID, Empty: len(d.months) == 0,
 		Grid:     GridVM{MonthsURL: routes.PhotosMonths(c.ID), PhotosURL: routes.PhotosFiles(c.ID)},
 		Previews: newPreviews(d),
 	}
 	vm.Grid.Data.Tapes = []GridTape{}
-	vm.Grid.Data.Texts = GridTexts{OnTape: copy.PhotosOnTape, Waits: waitsFor(c)}
+	vm.Grid.Data.Texts = GridTexts{OnTape: copy.PhotosOnTape, Maybe: copy.PhotosMaybeOnTape, Waits: waitsFor(c)}
 	if len(c.Folders) == 1 {
 		vm.Grid.Data.Root = strings.TrimSuffix(c.Folders[0].Path, "/") + "/"
 	}
@@ -121,11 +130,6 @@ func newPage(d data, q url.Values, now time.Time) PageVM {
 			waiting = true
 		} else if !slices.Contains(tapes, m.Tape) {
 			tapes = append(tapes, m.Tape)
-		}
-		if m.Previews == app.PreviewOnTape && !slices.ContainsFunc(vm.Grid.Load, func(l LoadVM) bool { return l.Tape == m.Tape }) {
-			vm.Grid.Load = append(vm.Grid.Load, LoadVM{m.Tape, ui.Action{
-				Label: copy.PhotosLoad(m.Tape), URL: routes.CollectionPreviewsLoad(c.ID), Name: "tape", Value: m.Tape, Target: "#" + changedID,
-			}})
 		}
 	}
 	slices.Sort(tapes)
@@ -243,6 +247,17 @@ func newPreviews(d data) PreviewsVM {
 		if m.Tape != "" && !slices.Contains(tapes, m.Tape) {
 			tapes = append(tapes, m.Tape)
 		}
+		from, maybe := m.PreviewsTape, m.Previews != app.PreviewOnTape
+		if from == "" {
+			continue
+		}
+		if i := slices.IndexFunc(vm.Load, func(l LoadVM) bool { return l.Tape == from }); i >= 0 {
+			vm.Load[i].Maybe = vm.Load[i].Maybe || maybe
+			continue
+		}
+		vm.Load = append(vm.Load, LoadVM{Tape: from, Maybe: maybe, Action: ui.Action{
+			Label: copy.PhotosLoad(from), URL: routes.CollectionPreviewsLoad(d.collection.ID), Name: "tape", Value: from, Target: "#" + changedID,
+		}})
 	}
 	slices.Sort(tapes)
 	vm.OnTape = strings.Join(tapes, ", ")

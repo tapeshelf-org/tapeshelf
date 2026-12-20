@@ -46,6 +46,8 @@ type onTape struct {
 	good bool
 	// safe means that nobody doubts that tape, so it can go here.
 	safe bool
+	// volumes are the UUIDs of the tapes that have it, at the beginning those where it was right.
+	volumes []string
 }
 
 // tapesThatCount returns the tapes that are not lost, destroyed or replaced, by their volumes.
@@ -86,6 +88,11 @@ func (s *Service) onTapes(ctx context.Context, collection int64, hashes [][]byte
 		one.found = true
 		one.good = one.good || r.Good == 1
 		one.safe = one.safe || r.Good == 1 && !t.Suspect
+		if r.Good == 1 {
+			one.volumes = slices.Insert(one.volumes, 0, r.Uuid)
+		} else {
+			one.volumes = append(one.volumes, r.Uuid)
+		}
 		found[catalog.SHA256(r.Sha256)] = one
 	}
 	return found, nil

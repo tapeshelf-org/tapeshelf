@@ -685,6 +685,9 @@ func (a *App) Selected(ctx context.Context, selection collection.Selection) (res
 			result.Unknown++
 		}
 	}
+	for i := range selection.Photos {
+		a.selectPhotos(&selection.Photos[i], &result)
+	}
 	result.Sum()
 	return result, nil
 }
@@ -732,14 +735,7 @@ func (a *App) DryRunJob(ctx context.Context, _ string, params json.RawMessage) (
 	if err := json.Unmarshal(params, &restore); err != nil {
 		return nil, err
 	}
-	selection := collection.Selection{Items: restore.Items}
-	for _, f := range restore.Files {
-		selection.Files = append(selection.Files, collection.SelectedFile(f))
-	}
-	for _, f := range restore.Folders {
-		selection.Folders = append(selection.Folders, collection.SelectedFolder(f))
-	}
-	s, err := a.Selected(ctx, selection)
+	s, err := a.Selected(ctx, restore.Selection())
 	if err != nil {
 		return nil, err
 	}

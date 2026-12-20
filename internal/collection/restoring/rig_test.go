@@ -343,9 +343,10 @@ func (r *rig) write(name string, content []byte, at time.Time) {
 }
 
 // collect creates a collection of a folder with the same name.
-func (r *rig) collect(name string) string {
+func (r *rig) collect(name string) string { r.t.Helper(); return r.collectAs(name, collection.Archive) }
+
+func (r *rig) collectAs(name string, kind collection.Kind) string {
 	r.t.Helper()
-	kind := collection.Archive
 	c, err := r.collections.Create(r.t.Context(), collection.Changes{Name: &name, Kind: &kind}, []collection.NewFolder{{Path: r.path(name), IncludeSubfolders: true}})
 	r.must(err)
 	return c.ID

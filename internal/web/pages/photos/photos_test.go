@@ -58,8 +58,10 @@ func get(t *testing.T, a source, address string) *httptest.ResponseRecorder {
 func send(t *testing.T, a source, r *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	rd := render.New(slog.New(slog.DiscardHandler))
-	h := New(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, func() time.Time { return golden.Now })
+	live := sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
+	h := New(rd, live, a, func() time.Time { return golden.Now })
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /frag/{name}", live.ServeFragment)
 	mux.HandleFunc("GET /collections/{id}/photos", h.Page)
 	mux.HandleFunc("GET /collections/{id}/photos/months", h.Months)
 	mux.HandleFunc("GET /collections/{id}/photos/files", h.Files)
@@ -182,6 +184,30 @@ func TestJSON(t *testing.T) {
 	}
 }
 
+// The text above the grid and the box about the previews follow the collection without the rest
+// of the page.
+func TestFragments(t *testing.T) {
+	a := fixture.Open(fixture.Everyday)
+	page := get(t, a, "/collections/photos/photos").Body.String()
+	for id, want := range map[string]string{
+		"photos-head-photos":     "48,211 photos and videos",
+		"photos-previews-photos": `data-photogrid-load="T003"`,
+	} {
+		rec := get(t, a, "/frag/"+id)
+		if body := rec.Body.String(); rec.Code != 200 || !strings.Contains(body, `id="`+id+`"`) || !strings.Contains(body, want) {
+			t.Errorf("%s: status %d: %s", id, rec.Code, body)
+		}
+		if !strings.Contains(page, `id="`+id+`"`) || !strings.Contains(page, id+",") {
+			t.Errorf("the page does not have %s, or does not follow it", id)
+		}
+	}
+	for _, id := range []string{"photos-head-nothing", "photos-previews-ps5"} {
+		if rec := get(t, a, "/frag/"+id); rec.Code != 404 {
+			t.Errorf("%s: status %d: %s", id, rec.Code, rec.Body)
+		}
+	}
+}
+
 func someData() data {
 	d := data{
 		collection: &collection.Collection{
@@ -211,7 +237,7 @@ func TestNewPage(t *testing.T) {
 		t.Errorf("the photo says %q", vm.Grid.Data.Texts.Waits)
 	}
 
-	d.months = append(d.months, app.PhotoMonth{Month: "2012-02", Tape: "T002", Files: 9, Gone: 9, Previews: app.PreviewOnTape}, app.PhotoMonth{Month: "2012-01", Tape: "T002", Files: 3, Gone: 2, Previews: app.PreviewOnTape})
+	d.months = append(d.months, app.PhotoMonth{Month: "2012-02", Tape: "T002", Files: 9, Gone: 9, Previews: app.PreviewOnTape, PreviewsTape: "T102"}, app.PhotoMonth{Month: "2012-01", Tape: "T002", Files: 3, Gone: 2, Previews: app.PreviewOnTape, PreviewsTape: "T102"})
 	d.previews.Usage = []previewing.Usage{{Collection: "trips", Bytes: 2e6}}
 	d.collection.Folders = append(d.collection.Folders, collection.Folder{Path: "/storage/more"})
 	vm = newPage(d, url.Values{"tape": {"none"}}, golden.Now)
@@ -224,8 +250,12 @@ func TestNewPage(t *testing.T) {
 	if want := (OptionVM{"none", "Not on tape yet", true}); len(vm.Filter.Tapes) != 3 || vm.Filter.Tapes[2] != want || vm.Filter.Tapes[0].Selected {
 		t.Errorf("the tapes in the filter are %+v", vm.Filter.Tapes)
 	}
-	if len(vm.Grid.Load) != 1 || vm.Grid.Load[0].Action.Value != "T002" || !strings.HasPrefix(vm.Grid.Data.Texts.OnTape, "These previews are only on {tape}.") {
-		t.Errorf("the previews on the tape: %+v, %q", vm.Grid.Load, vm.Grid.Data.Texts.OnTape)
+	if load := vm.Previews.Load; len(load) != 1 || load[0].Tape != "T102" || load[0].Action.Value != "T102" || load[0].Maybe || !strings.HasPrefix(vm.Grid.Data.Texts.OnTape, "These previews are only on {tape}.") {
+		t.Errorf("the previews on the tape: %+v, %q", vm.Previews.Load, vm.Grid.Data.Texts.OnTape)
+	}
+	d.months[2].Previews = app.PreviewNone
+	if load := newPage(d, nil, golden.Now).Previews.Load; len(load) != 1 || !load[0].Maybe {
+		t.Errorf("nobody knows what the tape has: %+v", load)
 	}
 	if vm.Previews.Here != "2.0 MB · 2026" || vm.Previews.OnTape != "T002" || vm.Previews.Delete.URL == "" {
 		t.Errorf("the previews: %+v", vm.Previews)

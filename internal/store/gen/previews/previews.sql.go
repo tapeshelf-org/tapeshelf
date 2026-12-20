@@ -243,6 +243,34 @@ func (q *Queries) ListPreviewUsage(ctx context.Context) ([]Usage, error) {
 	return items, nil
 }
 
+const listPreviewVolumes = `-- name: ListPreviewVolumes :many
+SELECT uuid FROM tapes
+`
+
+// The tapes of which somebody knows what previews they have.
+func (q *Queries) ListPreviewVolumes(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPreviewVolumes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var uuid string
+		if err := rows.Scan(&uuid); err != nil {
+			return nil, err
+		}
+		items = append(items, uuid)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPreviews = `-- name: ListPreviews :many
 SELECT sha256, px, version, made_at, failure, image_id, bytes, loaded_at FROM previews
 WHERE collection_id = ? AND sha256 IN (/*SLICE:hashes*/?)

@@ -21,6 +21,9 @@ type RestoreFile = restoring.File
 // RestoreFolder is a folder of a collection.
 type RestoreFolder = restoring.Folder
 
+// RestorePhotos are whole months of the page Photos.
+type RestorePhotos = restoring.Photos
+
 // RestoreFolders are the folders that a restore offers.
 type RestoreFolders struct {
 	// Own is the folder that a restore gets if nobody chooses another one, such as

@@ -29,7 +29,10 @@ type Known struct {
 	// Failed means that none can be made.
 	Failed bool
 	// Tag is another one for another picture. It is "" unless the picture is here.
-	Tag string
+	Tag    string
+	Pixels int // its longer side, or a little more
+	// Volumes are the UUIDs of the tapes that have it, if it is OnTape.
+	Volumes []string
 }
 
 // Known returns what there is for some contents of a collection. One that is missing in
@@ -54,12 +57,12 @@ func (s *Service) Known(ctx context.Context, collection int64, contents []catalo
 		if err != nil {
 			return nil, err
 		}
-		for content := range found {
-			result[content] = Known{Place: OnTape}
+		for content, on := range found {
+			result[content] = Known{Place: OnTape, Volumes: on.volumes}
 		}
 		for _, r := range rows {
 			if r.ImageID != nil { // also after a failure: then it is the picture from before
-				result[catalog.SHA256(r.Sha256)] = Known{Place: Local, Tag: fmt.Sprintf("%x-%d-%d-%d", r.Sha256[:6], r.Px, r.Version, r.MadeAt)}
+				result[catalog.SHA256(r.Sha256)] = Known{Place: Local, Tag: fmt.Sprintf("%x-%d-%d-%d", r.Sha256[:6], r.Px, r.Version, r.MadeAt), Pixels: int(r.Px)}
 			}
 		}
 	}

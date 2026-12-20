@@ -66,6 +66,10 @@ type RestoreView struct {
 	// "retro-games:/storage/games/retro/psx", or "retro-games%2Fstorage%0A" with everything after
 	// the collection encoded, if the path has something in it that no field of a form can have.
 	Files, Items, Folders []string
+	// Photos are whole months, like "photos:2010-01..2021-12:T003", and Picked has many files in
+	// one value. The page Photos makes both; the package files says how they are written.
+	Photos []string
+	Picked string
 }
 
 func RestoreWith(v RestoreView) string { return restoreWith(Restore(), v) }
@@ -79,15 +83,15 @@ func RestorePath(path string) string { return with(Restore(), "select", path) }
 // RestorePlan is what a restore of the selection would need: the part of the page that asks
 // the drives and the disks. It is the same for the same selection and the same folder.
 func RestorePlan(v RestoreView) string {
-	return restoreWith(Restore()+"/plan", RestoreView{AsOf: v.AsOf, To: v.To, Other: v.Other, Files: v.Files, Items: v.Items, Folders: v.Folders})
+	return restoreWith(Restore()+"/plan", RestoreView{AsOf: v.AsOf, To: v.To, Other: v.Other, Files: v.Files, Items: v.Items, Folders: v.Folders, Photos: v.Photos, Picked: v.Picked})
 }
 
 func restoreWith(page string, v RestoreView) string {
-	url := with(page, "q", v.Text, "collection", v.Collection, "include", v.Include, "path", v.Path, "tape", v.Tape, "as_of", v.AsOf, "to", v.To, "other", v.Other)
+	url := with(page, "q", v.Text, "collection", v.Collection, "include", v.Include, "path", v.Path, "tape", v.Tape, "as_of", v.AsOf, "to", v.To, "other", v.Other, "picked", v.Picked)
 	for _, list := range []struct {
 		name   string
 		values []string
-	}{{"file", v.Files}, {"item", v.Items}, {"folder", v.Folders}} {
+	}{{"file", v.Files}, {"item", v.Items}, {"folder", v.Folders}, {"photos", v.Photos}} {
 		for _, value := range list.values {
 			url = add(url, list.name, value)
 		}

@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=photos-changed,photos-progress,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=photos-changed,photos-progress,photos-head-photos,photos-previews-photos,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -34,14 +34,17 @@
       <a class="sidebar-link" href="/settings">Settings&#32;</a>
     </nav>
     <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
-      <header class="header">
-        <div class="header-text">
-          <a class="header-back" href="/collections">← Collections</a>
-          <h1>Photos</h1>
-          <p>3.02 TB · 48,211 photos and videos · 2010–2026 · 109 more only on tape · find what you need by looking, then insert the tape it&#39;s on.&#32;</p>
-        </div>
-        <a class="btn btn--44" href="/collections/photos/settings">Settings</a>
-      </header>
+      <div id="photos-head-photos">
+        <header class="header">
+          <div class="header-text">
+            <a class="header-back" href="/collections">← Collections</a>
+            <h1>Photos</h1>
+            <p>3.02 TB · 48,211 photos and videos · 2010–2026 · 109 more only on tape · find what you need by looking, then insert the tape it&#39;s on.&#32;</p>
+          </div>
+          <a class="btn btn--44" href="/collections/photos/settings">Settings</a>
+        </header>
+      </div>
+      <div id="photos-head-photos-error" class="error action-error" role="alert"></div>
       <form id="photos-filter" class="photos-filter" role="search" aria-label="Filter" action="/collections/photos/photos" data-photogrid-filter hx-morph-skip>
         <label class="field">
           Jump to
@@ -74,9 +77,18 @@
       <div id="photos-progress" class="photos-progress"></div>
       <div id="photos-progress-error" class="error action-error" role="alert"></div>
       <div class="photos-page">
-        <div id="photos-grid" class="photogrid" data-photogrid data-months="/collections/photos/photos/months" data-photos="/collections/photos/photos/files" hx-morph-skip>
-          <script id="photos-data" type="application/json">{"tapes":[{"id":"T003","name":"Photos Vol. 1","place":"Home"},{"id":"T005","name":"Photos Vol. 2","place":"Home"}],"texts":{"on_tape":"These previews are only on {tape}. Load them from there, and they stay here for at least 30 days.","waits":"waits for 200 GB"},"root":"/storage/photos/"}
+        <div class="photos-main">
+          <div id="photos-whole" class="photos-whole" data-photogrid-whole hidden hx-morph-skip>
+            <label>
+              Select whole&#32;
+              <select autocomplete="off"></select>
+            </label>&#32;
+            <button type="button" class="btn btn--32"></button>
+          </div>
+          <div id="photos-grid" class="photogrid" data-photogrid data-months="/collections/photos/photos/months" data-photos="/collections/photos/photos/files" hx-morph-skip>
+            <script id="photos-data" type="application/json">{"tapes":[{"id":"T003","name":"Photos Vol. 1","place":"Home"},{"id":"T005","name":"Photos Vol. 2","place":"Home"}],"texts":{"on_tape":"These previews are only on {tape}. Load them from there, and they stay here for at least 30 days.","maybe_on_tape":"Some of these photos are not on the NAS any more. {tape} may have their previews.","waits":"waits for 200 GB"},"root":"/storage/photos/"}
 </script>
+          </div>
         </div>
         <aside class="photos-side">
           <section id="photos-selection" class="photos-selection" aria-label="Selection" data-photogrid-selection hx-morph-skip>
@@ -96,12 +108,12 @@
                 <input type="hidden" name="collection" value="photos">
                 <button class="btn btn--primary btn--44" type="submit">Restore</button>
               </form>
-              <p class="hint" data-photogrid-none>Click a photo, or go to it with the arrow keys and press Space. What you select stays selected while you look at other months and tapes.</p>
+              <p class="hint" data-photogrid-none>Click a photo, or go to it with the arrow keys and press Space. For a whole month or year, use the buttons above the photos. What you select stays selected while you look at other months and tapes.</p>
               <p class="hint" data-photogrid-some hidden>Picks from different tapes are restored in one job, one tape after another.</p>
               <p class="visually-hidden" role="status" data-photogrid-status></p>
             </div>
           </section>
-          <div class="photos-settings">
+          <div id="photos-previews-photos" class="photos-settings">
             <div class="box box--raised">
               <div class="heading">
                 <div class="heading-text">
@@ -128,10 +140,14 @@
                 <dt>GPS location</dt>
                 <dd>not saved</dd>
               </dl>
+              <div class="stack" data-photogrid-load="T003" hidden>
+                <button type="button" id="photos-changed:post:/collections/photos/previews/load:T003" class="btn" hx-action="/collections/photos/previews/load" hx-method="post" hx-target="#photos-changed" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;tape&#34;:&#34;T003&#34;}">Load from T003</button>
+              </div>&#32;
               <button type="button" id="photos-changed:delete:/collections/photos/previews" class="btn" hx-action="/collections/photos/previews" hx-method="delete" hx-target="#photos-changed" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the previews of this collection from tapeshelf? Those that no tape has stay. The photos and the tapes stay as they are. Until you load the previews from a tape again, you only see names here.">Delete these previews from tapeshelf</button>&#32;
               <p class="hint">A new size is made from the NAS right away. Tapes already written keep the size they have, also when you load previews from them. Deleting only frees space here; the copies on tape stay. A video shows one frame.</p>
             </div>
           </div>
+          <div id="photos-previews-photos-error" class="error action-error" role="alert"></div>
           <div class="box box--raised">
             <div class="heading">
               <div class="heading-text">
@@ -146,9 +162,6 @@
           </div>
         </aside>
       </div>
-      <div data-photogrid-load="T003" hidden>
-        <button type="button" id="photos-changed:post:/collections/photos/previews/load:T003" class="btn" hx-action="/collections/photos/previews/load" hx-method="post" hx-target="#photos-changed" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;tape&#34;:&#34;T003&#34;}">Load from T003</button>
-      </div>&#32;
       <script src="/static/VERSION/photogrid.js" defer></script>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>

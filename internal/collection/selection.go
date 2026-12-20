@@ -24,6 +24,7 @@ type Selection struct {
 	Files   []SelectedFile
 	Items   []int64
 	Folders []SelectedFolder
+	Photos  []SelectedPhotos
 }
 
 // SelectedFile is a version of a file.
@@ -35,9 +36,18 @@ type SelectedFile struct {
 // SelectedFolder is everything that a collection has in a folder.
 type SelectedFolder struct{ Collection, Path string }
 
+// SelectedPhotos is what the page Photos shows of some months and what a tape has. An empty
+// field leaves nothing out.
+type SelectedPhotos struct {
+	Collection            string
+	FirstMonth, LastMonth string // such as "2019-12"
+	Tape                  string // that of the first copy that counts, as on the page
+	Except                []int64
+}
+
 // Selected is a selection with what the tapes have of it.
 type Selected struct {
-	// Entries are the files, then the items, then the folders.
+	// Entries are the files, then the items, the folders and the photos.
 	Entries []SelectedEntry
 	// Amount is what can be restored. What is selected twice counts once.
 	catalog.Amount
@@ -47,25 +57,28 @@ type Selected struct {
 	// Tapes are those that a restore reads, by number. Of several copies it is the one
 	// where the drive is.
 	Tapes []OnTapes
-	// Unknown is how many files, items and folders the catalog does not have (any more).
+	// Unknown is how many entries of the selection the catalog does not have (any more).
 	Unknown int
 }
 
-// SelectedEntry is one file, item or folder of a selection. The others are nil.
+// SelectedEntry is one file, item or folder of a selection, or photos. The others are nil.
 type SelectedEntry struct {
 	File    *File
 	Version int64 // of File
 	Item    *Item
 	Folder  *FolderEntry
+	Photos  *SelectedPhotos
 
 	Collection string // slug
-	Path       string // absolute
+	Path       string // absolute; "" for photos
 	// Amount is what can be restored of it. It is 0 if no tape that counts has anything.
 	catalog.Amount
 	About bool
 	Tapes []OnTapes
 	// Within is the path of a folder that is selected too and has this already, or "".
 	Within string
+	// InPhotos means that File is one of the photos of another entry.
+	InPhotos bool
 }
 
 // Selected looks up everything in a selection.
@@ -125,7 +138,7 @@ func (c *Collections) Selected(ctx context.Context, selection Selection) (result
 				return err
 			}
 		}
-		return nil
+		return v.selectPhotos(selection.Photos, home, &result)
 	})
 	if err != nil {
 		return Selected{}, err
@@ -230,9 +243,9 @@ func (v files) byID(list []SelectedFile) (map[int64]File, error) {
 // SelectionCursor is how far somebody is with the files of a selection. The zero value is the
 // beginning. It can be stored.
 type SelectionCursor struct {
-	// Entry counts the files, then the items, then the folders.
+	// Entry counts the files, then the items, the folders and the photos.
 	Entry int    `json:",omitempty"`
-	Page  string `json:",omitempty"` // in that item or folder
+	Page  string `json:",omitempty"` // in that entry
 	// Done means that there are no more.
 	Done bool `json:",omitempty"`
 }
@@ -273,13 +286,17 @@ func (c *Collections) Chosen(ctx context.Context, selection Selection, at Select
 		for !next.Done && len(list) < limit {
 			var page paging.Page[catalog.File]
 			request := paging.Request{Limit: limit - len(list), Cursor: next.Page}
-			at := next.Entry - len(selection.Files)
+			items := next.Entry - len(selection.Files)
+			folders := items - len(selection.Items)
+			photos := folders - len(selection.Folders)
 			var err error
 			switch {
-			case at < len(selection.Items):
-				page, err = v.tx.FilesOfItem(selection.Items[at], request)
-			case at < len(selection.Items)+len(selection.Folders):
-				page, err = c.inFolder(v, selection.Folders[at-len(selection.Items)], request)
+			case items < len(selection.Items):
+				page, err = v.tx.FilesOfItem(selection.Items[items], request)
+			case folders < len(selection.Folders):
+				page, err = c.inFolder(v, selection.Folders[folders], request)
+			case photos < len(selection.Photos):
+				page, err = v.inPhotos(selection.Photos[photos], request)
 			default:
 				next.Done = true
 				return nil
@@ -467,13 +484,19 @@ func (s *Selected) Sum() {
 	s.Amount, s.About, s.Tapes = catalog.Amount{}, false, nil
 	var around []int // the entries that can have others in them
 	for i, e := range s.Entries {
-		if e.File == nil {
+		if e.File == nil && e.Photos == nil {
 			around = append(around, i)
 		}
 	}
 	for i := range s.Entries {
 		e := &s.Entries[i]
 		e.Within = ""
+		if e.InPhotos {
+			continue
+		}
+		if e.Photos != nil && slices.ContainsFunc(s.Entries[:i], func(other SelectedEntry) bool { return e.Photos.mayOverlap(other) }) {
+			s.About = true
+		}
 		for _, j := range around {
 			other := s.Entries[j]
 			if i != j && e.Within == "" && e.in(other) && (!other.in(*e) || j < i) {
@@ -495,7 +518,7 @@ func (s *Selected) Sum() {
 // in says whether a folder or an item has the entry too. An old version of a file is in
 // none, because they come back as they were last.
 func (e SelectedEntry) in(folder SelectedEntry) bool {
-	if folder.File != nil || folder.Files == 0 || e.Collection != folder.Collection {
+	if folder.File != nil || e.Photos != nil || folder.Files == 0 || e.Collection != folder.Collection {
 		return false
 	}
 	if e.File != nil && e.Version != e.File.N {

@@ -303,7 +303,7 @@ func (a *App) photoRuns(id string) ([]photoRun, error) {
 			case a.scenario == FreshInstall: // it is the first evening
 				month.Previews = app.PreviewNone
 			case month.Tape != "" && month.Month < firstPreview(c.Settings.Photos.KeepLocal):
-				month.Previews = app.PreviewOnTape
+				month.Previews, month.PreviewsTape = app.PreviewOnTape, month.Tape
 			}
 			i, runs = len(runs), append(runs, photoRun{PhotoMonth: month})
 		}
@@ -418,7 +418,7 @@ func (a *App) photoMonths(id string, filter app.PhotoFilter) (months []app.Photo
 	}
 	err = a.photos(id, filter, 0, func(r photoRun, f found) bool {
 		if n := len(months); n == 0 || months[n-1].Month != r.Month || months[n-1].Tape != r.Tape {
-			months = append(months, app.PhotoMonth{Month: r.Month, Tape: r.Tape, Previews: r.Previews, Version: r.Version})
+			months = append(months, app.PhotoMonth{Month: r.Month, Tape: r.Tape, Previews: r.Previews, PreviewsTape: r.PreviewsTape, Version: r.Version})
 		}
 		last := &months[len(months)-1]
 		last.Files++
@@ -447,6 +447,44 @@ func (a *App) Photos(_ context.Context, id string, filter app.PhotoFilter, page 
 	return paging.Cut(photos, page.Limit, func(app.Photo) any { return afterPhoto{after.N + int64(page.Limit)} }), err
 }
 
+// selectPhotos adds an entry for whole months. Every volume has its first copy at home.
+func (a *App) selectPhotos(one *collection.SelectedPhotos, result *collection.Selected) {
+	runs, err := a.photoRuns(one.Collection)
+	if err != nil {
+		result.Unknown++
+		return
+	}
+	entry := collection.SelectedEntry{Photos: one, Collection: one.Collection}
+	for _, r := range runs {
+		if r.Tape == "" || one.Tape != "" && one.Tape != r.Tape || r.Month < one.FirstMonth || one.LastMonth != "" && r.Month > one.LastMonth {
+			continue
+		}
+		in := func(id int64) (found, bool) {
+			f, err := a.byNumber(id-1, false)
+			return f, err == nil && r.has(f)
+		}
+		sum := catalog.Amount{Files: r.Files, Bytes: r.Bytes}
+		for _, id := range one.Except {
+			if f, ok := in(id); ok {
+				sum = catalog.Amount{Files: sum.Files - 1, Bytes: sum.Bytes - f.leaf.all().bytes}
+			}
+		}
+		for i, e := range result.Entries {
+			if e.File != nil && !slices.Contains(one.Except, e.File.ID) {
+				_, ok := in(e.File.ID)
+				result.Entries[i].InPhotos = e.InPhotos || ok
+			}
+		}
+		entry.Add(sum)
+		if i := slices.IndexFunc(entry.Tapes, func(on collection.OnTapes) bool { return on.Tape.ID == r.Tape }); i >= 0 {
+			entry.Tapes[i].Add(sum)
+		} else {
+			entry.Tapes = append(entry.Tapes, collection.OnTapes{Tape: *a.home.tape(r.Tape), Amount: sum})
+		}
+	}
+	result.Entries = append(result.Entries, entry)
+}
+
 // Preview returns one of a few pictures. They are drawn here, so nobody else has a right
 // to them, and nobody is on them.
 func (a *App) Preview(_ context.Context, file int64, _ int) (app.PreviewImage, error) {
@@ -460,7 +498,7 @@ func (a *App) Preview(_ context.Context, file int64, _ int) (app.PreviewImage, e
 		return app.PreviewImage{}, err
 	}
 	for _, r := range runs {
-		if !slices.ContainsFunc(r.folders, func(folder found) bool { return folder.path == path.Dir(f.path) }) {
+		if !r.has(f) {
 			continue
 		}
 		switch a.photo(r, f).Preview {
@@ -473,6 +511,36 @@ func (a *App) Preview(_ context.Context, file int64, _ int) (app.PreviewImage, e
 		return app.PreviewImage{Tag: "demo", Content: all[(file*2654435761>>12)%int64(len(all))]}, nil
 	}
 	return app.PreviewImage{}, missing
+}
+
+// Thumbnails returns the previews of those of some files that are photos.
+func (a *App) Thumbnails(_ context.Context, files []int64) (map[int64]app.Thumbnail, error) {
+	all := map[int64]app.Thumbnail{}
+	runs := map[string][]photoRun{}
+	for _, id := range files {
+		f, err := a.byNumber(id-1, false)
+		if err != nil || a.home.collection(f.collection).Kind != collection.Photos {
+			continue
+		}
+		if runs[f.collection] == nil {
+			if runs[f.collection], err = a.photoRuns(f.collection); err != nil {
+				return nil, err
+			}
+		}
+		for _, r := range runs[f.collection] {
+			if r.has(f) {
+				if p := a.photo(r, f); p.Preview == app.PreviewLocal {
+					all[id] = app.Thumbnail{Pixels: p.Pixels, Tag: p.Tag}
+				}
+			}
+		}
+	}
+	return all, nil
+}
+
+// has says whether a file is in one of the folders of a run.
+func (r photoRun) has(f found) bool {
+	return slices.ContainsFunc(r.folders, func(folder found) bool { return folder.path == path.Dir(f.path) })
 }
 
 // pictures are landscapes of two hills and a sun, or the moon, in a few colours.

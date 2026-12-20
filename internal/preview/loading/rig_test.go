@@ -176,6 +176,9 @@ func (camera) Close() {}
 
 func (c camera) Make(_ context.Context, f preview.File, w preview.Want) (preview.Result, error) {
 	path := "photos/" + filepath.Base(f.Path)
+	if strings.HasPrefix(filepath.Base(f.Path), "broken") {
+		return preview.Result{Failure: "this is no picture"}, nil
+	}
 	result := preview.Result{JPEG: thumbnail(path)}
 	if w.Details {
 		taken := time.Date(c.r.taken[path], 7, 1, 12, 0, 0, 0, time.UTC)

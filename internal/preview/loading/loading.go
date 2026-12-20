@@ -368,6 +368,12 @@ func (w *work) load(ctx context.Context, v tape.Volume) (job.Outcome, error) {
 			return job.Outcome{}, err
 		}
 	}
+	if !l.damaged {
+		// From now on, it is known what the tape has, also if that is nothing.
+		if err := w.Previews.OnTape(ctx, l.collection, l.tape.UUID, 0, nil); err != nil {
+			return job.Outcome{}, storeError{err}
+		}
+	}
 	return l.end()
 }
 

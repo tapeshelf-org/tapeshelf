@@ -88,26 +88,6 @@ func (q *Queries) ForgetPhotoChanges(ctx context.Context) error {
 	return err
 }
 
-const getPhotoContent = `-- name: GetPhotoContent :one
-SELECT d.collection_id, f.name, coalesce(p.content_id, f.content_id) AS content_id
-FROM files f JOIN dirs d ON d.id = f.dir_id LEFT JOIN photos p ON p.file_id = f.id WHERE f.id = ?
-`
-
-type GetPhotoContentRow struct {
-	CollectionID int64
-	Name         string
-	ContentID    *int64
-}
-
-// The content whose picture stands for a file: that of the version that the page Photos
-// shows, or the current one.
-func (q *Queries) GetPhotoContent(ctx context.Context, id int64) (GetPhotoContentRow, error) {
-	row := q.db.QueryRowContext(ctx, getPhotoContent, id)
-	var i GetPhotoContentRow
-	err := row.Scan(&i.CollectionID, &i.Name, &i.ContentID)
-	return i, err
-}
-
 const listContentOwners = `-- name: ListContentOwners :many
 SELECT sha256, collection_id FROM contents WHERE sha256 IN (/*SLICE:hashes*/?)
 `
@@ -693,6 +673,108 @@ func (q *Queries) ListPhotosOfMonth(ctx context.Context, arg ListPhotosOfMonthPa
 			&i.Photo.Gone,
 			&i.Name,
 			&i.DirID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPhotosOnTapes = `-- name: ListPhotosOnTapes :many
+SELECT file_id FROM photos NOT INDEXED
+WHERE file_id > ?1 AND collection_id = ?2 AND month >= ?3 AND month <= ?4
+    AND tape_id > 0 AND (CAST(?5 AS INTEGER) = 0 OR tape_id = ?5)
+ORDER BY file_id LIMIT ?6
+`
+
+type ListPhotosOnTapesParams struct {
+	After      int64
+	Collection int64
+	FirstMonth int64
+	LastMonth  int64
+	Tape       int64
+	Count      int64
+}
+
+// The photos of some months that a tape has, in the order in which the catalog got them. So
+// a photo that gets another month in between is neither missing nor there twice, as it could
+// be in the order of the page. It goes on after a file. A collection with many photos has
+// most of the rows here, so it reads the table and not the index.
+func (q *Queries) ListPhotosOnTapes(ctx context.Context, arg ListPhotosOnTapesParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listPhotosOnTapes,
+		arg.After,
+		arg.Collection,
+		arg.FirstMonth,
+		arg.LastMonth,
+		arg.Tape,
+		arg.Count,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var file_id int64
+		if err := rows.Scan(&file_id); err != nil {
+			return nil, err
+		}
+		items = append(items, file_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPicturesOfFiles = `-- name: ListPicturesOfFiles :many
+SELECT f.id, d.collection_id, f.name, coalesce(p.content_id, f.content_id) AS content_id
+FROM files f JOIN dirs d ON d.id = f.dir_id LEFT JOIN photos p ON p.file_id = f.id WHERE f.id IN (/*SLICE:files*/?)
+`
+
+type ListPicturesOfFilesRow struct {
+	ID           int64
+	CollectionID int64
+	Name         string
+	ContentID    *int64
+}
+
+// The contents whose pictures stand for some files: those of the versions that the page
+// Photos shows, or the current ones.
+func (q *Queries) ListPicturesOfFiles(ctx context.Context, files []int64) ([]ListPicturesOfFilesRow, error) {
+	query := listPicturesOfFiles
+	var queryParams []interface{}
+	if len(files) > 0 {
+		for _, v := range files {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:files*/?", strings.Repeat(",?", len(files))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:files*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPicturesOfFilesRow
+	for rows.Next() {
+		var i ListPicturesOfFilesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CollectionID,
+			&i.Name,
+			&i.ContentID,
 		); err != nil {
 			return nil, err
 		}

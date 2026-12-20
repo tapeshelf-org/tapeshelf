@@ -51,6 +51,10 @@ const (
 	changedID = "photos-changed"
 	// progressID says how far the previews are, while some are missing.
 	progressID = "photos-progress"
+	// headID and previewsID are the text above the grid and the box about the previews, once
+	// for each collection.
+	headID     = "photos-head"
+	previewsID = "photos-previews"
 )
 
 type Handler struct {
@@ -68,7 +72,35 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 		status, err := a.Previews(ctx)
 		return Progress(newProgress(status.Progress)), err
 	}, events.PreviewsProgress{})
-	return &Handler{render: rd, live: live, app: a, now: now}
+	h := &Handler{render: rd, live: live, app: a, now: now}
+	// While previews are made, the second one comes every second. It asks only for sums.
+	live.AddFor(headID, access.Read, h.part(func(vm PageVM) templ.Component { return Head(vm) }), events.CollectionUpdated{}, events.TapeUpdated{})
+	live.AddFor(previewsID, access.Read, h.part(func(vm PageVM) templ.Component { return Previews(vm) }),
+		events.CollectionUpdated{}, events.TapeUpdated{}, events.PreviewsProgress{})
+	return h
+}
+
+// part returns what loads a part of the page for a collection.
+func (h *Handler) part(show func(PageVM) templ.Component) sse.LoadFor {
+	return func(ctx context.Context, id string) (templ.Component, error) {
+		d, err := h.loadOnce(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return show(newPage(d, nil, h.now())), nil
+	}
+}
+
+// onceKey is the key of what Page adds to a context.
+type onceKey struct{}
+
+// loadOnce returns what Page has loaded, so that all parts of a page say the same, or loads it
+// for a fragment that comes alone.
+func (h *Handler) loadOnce(ctx context.Context, id string) (data, error) {
+	if d, ok := ctx.Value(onceKey{}).(data); ok && d.collection.ID == id {
+		return d, nil
+	}
+	return h.load(ctx, id)
 }
 
 // The names of the fields of the filter, which are also in the address. at is the month
@@ -82,14 +114,16 @@ const (
 
 // Page is the frame around the grid.
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
-	live := h.live.Page(r)
 	d, err := h.load(r.Context(), r.PathValue("id"))
 	if err != nil {
-		live.Fail(w, layout.Collections, err)
+		h.live.Page(r).Fail(w, layout.Collections, err)
 		return
 	}
+	r = r.WithContext(context.WithValue(r.Context(), onceKey{}, d))
+	live := h.live.Page(r)
 	vm := newPage(d, r.URL.Query(), h.now())
 	vm.Changed, vm.Progress = live.Fragment(changedID), live.Fragment(progressID)
+	vm.Head, vm.PreviewsBox = live.Fragment(sse.ID(headID, d.collection.ID)), live.Fragment(sse.ID(previewsID, d.collection.ID))
 	vm.Shell = live.Shell(d.collection.Name, layout.Collections)
 	h.render.OK(w, r, Page(vm))
 }

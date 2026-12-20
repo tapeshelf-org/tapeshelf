@@ -49,7 +49,7 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 		if w.run.PauseRequested() {
 			return job.Pause(), nil
 		}
-		list, next, _, err := w.Collections.Chosen(ctx, w.r.selection(), w.c.At, listAtOnce)
+		list, next, _, err := w.Collections.Chosen(ctx, w.r.Selection(), w.c.At, listAtOnce)
 		if err != nil {
 			return job.Outcome{}, storeError{err}
 		}

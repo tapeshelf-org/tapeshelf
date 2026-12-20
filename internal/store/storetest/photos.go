@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -67,6 +68,54 @@ func FillPhotos(t testing.TB, s *store.Store, collection, scan, tape int64, coun
 	}
 	// The rest happens at the end of a transaction of the store.
 	if err := s.WriteTx(t.Context(), func(*gen.Queries) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// previews gives the photos of FillPhotos previews. Those taken before $SINCE are only on the
+// tape, if it has them.
+const previews = `
+INSERT INTO tapes (id, uuid, collection_id) VALUES (1, '$UUID', $COLLECTION);
+CREATE TEMP TABLE n AS WITH RECURSIVE c (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < $PHOTOS)
+SELECT i, CAST(printf('%032d', i) AS BLOB) AS sha256, i % 5 = 0 OR 978307200 + (i * 7919 % 9000) * 86400 >= $SINCE AS here FROM c;
+INSERT INTO on_tapes (sha256, tape, zip, good) SELECT sha256, 1, 1, 1 FROM n WHERE i <= $PHOTOS / 2;
+INSERT INTO previews (sha256, collection_id, px, version, made_at, image_id, bytes)
+SELECT sha256, $COLLECTION, 64, 1, 1600000000, iif(here, 1 + i % $IMAGES, NULL), iif(here, 1000, 0) FROM n;
+DROP TABLE n;
+`
+
+// FillPreviews gives the photos of FillPhotos their previews, in the database previews.db of
+// a folder, which nobody else may have open. The tape has the previews of its photos, and those
+// of photos from before since are only there. There can be fewer images than photos.
+func FillPreviews(t testing.TB, dir string, collection int64, volume string, count int, since time.Time, images [][]byte) {
+	t.Helper()
+	dsn := url.URL{Scheme: "file", Path: filepath.Join(dir, store.PreviewsFileName), RawQuery: "_txlock=immediate"}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for i, image := range images {
+		if _, err := tx.ExecContext(t.Context(), "INSERT INTO images (id, jpeg) VALUES (?, ?)", i+1, image); err != nil {
+			t.Fatal(err)
+		}
+	}
+	value := func(name string) string {
+		if name == "UUID" {
+			return volume
+		}
+		n := map[string]int64{"PHOTOS": int64(count), "COLLECTION": collection, "SINCE": since.Unix(), "IMAGES": int64(len(images))}[name]
+		return strconv.FormatInt(n, 10)
+	}
+	if _, err := tx.ExecContext(t.Context(), os.Expand(previews, value)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 }

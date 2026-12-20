@@ -500,8 +500,9 @@ Three switches in the settings decide what else tapeshelf keeps about a file.
 The pages "By collection" and "By tape" show the catalog, and "Find and restore" selects what comes back. Search, filter, folder and page are in the address, so a link, a reload and the button Back keep them.
 
 - A large catalog is read in parts. While there is more to read, a page never says that nothing was found: it goes on by itself for some time, with a button to stop it, and then asks.
-- **What can be selected:** files, an older version of a file, whole items and whole folders. The selection stays while the user searches, opens folders and turns pages. It is in the address, too, so it has at most 100 entries, and fewer if their paths are very long; a folder counts as one, with any number of files in it. Over that, the page says so and restores nothing. The API takes 10,000.
+- **What can be selected:** files, an older version of a file, whole items and whole folders. The page Photos leads here with photos and whole months; see "Selecting photos". The selection stays while the user searches, opens folders and turns pages. It is in the address, too, so it has at most 100 entries, and fewer if their paths are very long; a folder counts as one, with any number of files in it, and so do months of photos that follow each other. More than 40 single photos from the page Photos are one entry together, with room for about 2,000, or for 5,000 that follow each other. Over that, the page says so and restores nothing. The API takes 10,000.
 - **What it takes** stands below the selection: the tapes in the order in which the job asks for them, with their places or "in the drive", about how long it takes, and how much room there is. The page asks for it again only when the selection or the folder changes.
+- **A small picture** is in front of each photo that has its preview in tapeshelf.
 - **A refusal** stands next to what it concerns, the folder or the selection, and what was typed stays. The button is checked again when somebody presses it.
 - **A link with a path** (`/restore?select=…`) selects a file or a folder, also one that is gone from the NAS. The path is absolute, or begins below the storage folder. Of a file it is the newest version that a tape has. If several collections have had the path, it is the one whose tapes have it, and then the one to which the path belongs now. If the catalog does not have it, the page says so and looks for the last part of it.
 - What overlaps is restored once. An older version of a file is something of its own.
@@ -546,7 +547,7 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - A file that cannot be read costs only its own preview. The reason is noted, and the file is not tried again until it changes, the size of the previews changes, or a new version of tapeshelf makes previews in another way. A share that does not answer is not the fault of the file: the next scan tries again.
 - The same photo twice in a collection is read once. If another Photos collection has it with the same size of previews, its preview is copied.
 - **Another size** makes the previews again that are in tapeshelf and that the collection keeps. The old one of each photo stays until the new one is there. Photos that are gone from the NAS keep the old size, and so do previews that only a tape has.
-- `previews.db` can be deleted while tapeshelf is stopped. Everything is made again from the files on the NAS. For photos that are gone from there, load the previews from their tapes; as nobody knows then which tape has which preview, the page Photos offers it only for other photos, and `POST /api/v1/collections/{id}/previews/load` works for every tape. The pictures of summaries come with the next answer of the exporter, except those of entries that only a tape still has. A damaged database is replaced by itself. It is in no backup of the catalog.
+- `previews.db` can be deleted while tapeshelf is stopped. Everything is made again from the files on the NAS. For photos that are gone from there, load the previews from their tapes. Nobody knows then which tape has which preview, so the page Photos offers it for each volume with such photos, and says that the tape may have them. The pictures of summaries come with the next answer of the exporter, except those of entries that only a tape still has. A damaged database is replaced by itself. It is in no backup of the catalog.
 
 **Previews on tape.** A tape with photos gets the previews of all photos and videos on it, in `previews.zip` under the hash of each photo, and the page `index.html`. The page shows them by month, also in many years: it needs a browser, and neither tapeshelf nor internet. Somebody who selects a photo there sees where its original is on the tape.
 
@@ -562,7 +563,7 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - **A check of a tape reads its previews too.** Those in a file that is damaged are not safe any more: they stay here, or are made again after the next scan if the photo is still on the NAS.
 - **When.** After each scan, and soon after the setting was changed. It stops while a job or a scan needs the disk, and goes on afterwards. The file `previews.db` becomes smaller in small steps.
 - **A preview that only a tape has is not made again**, although the photo may still be on the NAS: the setting says that nobody wants it here, and loading it from the tape is faster than reading every photo. No job waits for it.
-- **To keep more again**, change the setting. That alone brings nothing back, because it would need a tape. The page Photos shows the names of such photos and "Load from T003".
+- **To keep more again**, change the setting. That alone brings nothing back, because it would need a tape. The page Photos shows the names of such photos and "Load from T003". Of several copies that have the previews, it names the one that a restore would take.
 - **"Load from T003"** adds a job that reads what is missing here, and only that, in the order of the tape. The pictures appear in the page while it runs. It never writes to the tape. After an interruption, it goes on with what is still missing. A damaged file costs only the previews in it that cannot be read. It leaves 1 GB free in the data folder, and stops with a message if that is not enough.
 - **What was loaded stays for 30 days at least**, also if the setting would not keep it. Otherwise the next scan would delete what somebody has just fetched a tape for.
 - **"Delete these previews from tapeshelf"** deletes all that are safe on a tape, also those that were just loaded and those that the setting keeps. The catalog and the tapes stay as they are. While a job loads previews of the collection, it is refused.
@@ -592,8 +593,15 @@ Photos collections also keep the camera and the length of videos. Positions are 
 - If a photo is gone and the tape has only an earlier version, that version is there.
 - A photo that nobody has read yet is in the month of its modification time, without a preview. It moves to its real month as soon as the date is known.
 - Other files, such as the `.xmp` next to a photo, are neither there nor counted. The page Files has them.
-- The numbers above the grid follow by themselves. The grid waits until nobody has scrolled or typed for a second, and what somebody looks at or has selected stays in its place.
+- The numbers above the grid and in the box "Previews" follow by themselves. The grid waits until nobody has scrolled or typed for a second, and what somebody looks at or has selected stays in its place.
 - While previews are missing, the page says how many are made, or what they wait for. These numbers are for all Photos collections together.
+
+**Selecting photos.** A click, or Space on the keyboard, selects one photo. "Select all" next to a month selects the whole month, and "Select whole" above the grid a year or everything that is shown, such as everything on one tape. A photo can be taken out again.
+
+- A whole month is the month itself and not a list of its photos. So it costs nothing to select 50,000 photos, and the page Find and restore shows years that follow each other as one line. Only photos on a tape are in it.
+- With a text in the filter, "Select all" selects the photos that it has found.
+- The selection stays in this tab of the browser: while somebody looks at other months and tapes, after the way to Find and restore and back, and after a reload. The page says how many files it has, how large they are and on which tapes they are.
+- If a tape is lost meanwhile, its months go over to the copy.
 
 ## Summaries
 

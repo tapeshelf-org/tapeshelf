@@ -94,11 +94,21 @@ ORDER BY p.taken DESC, p.file_id DESC LIMIT @count;
 SELECT p.collection_id, p.month, p.tape_id, p.size, p.gone, p.content_id, f.name, f.dir_id FROM files f CROSS JOIN photos p ON p.file_id = f.id
 WHERE f.id BETWEEN @first AND @last;
 
--- The content whose picture stands for a file: that of the version that the page Photos
--- shows, or the current one.
--- name: GetPhotoContent :one
-SELECT d.collection_id, f.name, coalesce(p.content_id, f.content_id) AS content_id
-FROM files f JOIN dirs d ON d.id = f.dir_id LEFT JOIN photos p ON p.file_id = f.id WHERE f.id = ?;
+-- The contents whose pictures stand for some files: those of the versions that the page
+-- Photos shows, or the current ones.
+-- name: ListPicturesOfFiles :many
+SELECT f.id, d.collection_id, f.name, coalesce(p.content_id, f.content_id) AS content_id
+FROM files f JOIN dirs d ON d.id = f.dir_id LEFT JOIN photos p ON p.file_id = f.id WHERE f.id IN (sqlc.slice(files));
 
 -- name: ListHashes :many
 SELECT id, sha256 FROM contents WHERE id IN (sqlc.slice(contents));
+
+-- The photos of some months that a tape has, in the order in which the catalog got them. So
+-- a photo that gets another month in between is neither missing nor there twice, as it could
+-- be in the order of the page. It goes on after a file. A collection with many photos has
+-- most of the rows here, so it reads the table and not the index.
+-- name: ListPhotosOnTapes :many
+SELECT file_id FROM photos NOT INDEXED
+WHERE file_id > @after AND collection_id = @collection AND month >= @first_month AND month <= @last_month
+    AND tape_id > 0 AND (CAST(@tape AS INTEGER) = 0 OR tape_id = @tape)
+ORDER BY file_id LIMIT @count;

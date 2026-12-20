@@ -10,9 +10,7 @@ import (
 // Page is the whole page.
 templ Page(vm PageVM) {
 	@layout.Shell(vm.Shell) {
-		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Collections, Href: routes.Collections()}, Title: vm.Name, Sub: vm.Intro}) {
-			@ui.Btn(ui.BtnProps{Label: copy.PhotosSet, Href: vm.SettingsURL, Size: ui.Size44})
-		}
+		@vm.Head
 		if !vm.Empty {
 			@Filter(vm.Filter)
 		}
@@ -25,28 +23,35 @@ templ Page(vm PageVM) {
 					<p>{ copy.PhotosNoneText }</p>
 				}
 			} else {
-				@Grid(vm.Grid)
+				<div class="photos-main">
+					@whole()
+					@Grid(vm.Grid)
+				</div>
 			}
 			<aside class="photos-side">
 				if !vm.Empty {
 					@Selection(vm.Collection)
 				}
-				@previews(vm.Previews, vm.SettingsURL)
+				@vm.PreviewsBox
 				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 					@ui.H2(copy.PhotosWithout, "")
 					<p>{ copy.PhotosWithoutHas } <code>{ copy.PhotosWithoutFile }</code>. { copy.PhotosWithoutHow }</p>
 				}
 			</aside>
 		</div>
-		for _, load := range vm.Grid.Load {
-			<div data-photogrid-load={ load.Tape } hidden>
-				@ui.ActionBtn(load.Action)
-			</div>
-		}
 		if !vm.Empty {
 			<script src={ routes.Static("photogrid.js") } defer></script>
 		}
 	}
+}
+
+// Head is the top of the page, with the numbers of the collection.
+templ Head(vm PageVM) {
+	<div id={ vm.HeadID }>
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Collections, Href: routes.Collections()}, Title: vm.Name, Sub: vm.Intro}) {
+			@ui.Btn(ui.BtnProps{Label: copy.PhotosSet, Href: vm.SettingsURL, Size: ui.Size44})
+		}
+	</div>
 }
 
 // Changed is empty. It only arrives when something has changed; see changedID.
@@ -72,7 +77,7 @@ templ Progress(vm ProgressVM) {
 	</div>
 }
 
-// The script fills in the three elements below, so nothing that comes later replaces them.
+// The script fills in the four elements below, so nothing that comes later replaces them.
 
 // Filter narrows the grid. The script has the years for the first field.
 templ Filter(vm FilterVM) {
@@ -98,6 +103,18 @@ templ options(name string, all []OptionVM) {
 			<option value={ one.Value } selected?={ one.Selected }>{ one.Label }</option>
 		}
 	</select>
+}
+
+// whole selects a whole year. The script has the years, and writes on the button how many
+// files it is about.
+templ whole() {
+	<div id="photos-whole" class="photos-whole" data-photogrid-whole hidden hx-morph-skip>
+		<label>
+			{ copy.PhotosWhole }
+			<select autocomplete="off"></select>
+		</label>
+		<button type="button" class="btn btn--32"></button>
+	</div>
 }
 
 // Grid is the place for the photos.
@@ -133,37 +150,51 @@ templ Selection(collection string) {
 	</section>
 }
 
-templ previews(vm PreviewsVM, settings string) {
-	<div class="photos-settings">
-		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
-			@ui.H2(copy.PhotosPreviews, copy.PhotosPreviewsFor) {
-				<a class="small" href={ settings }>{ copy.PhotosPreviewsChange }<span class="visually-hidden">{ " " + copy.PhotosPreviews }</span></a>
-			}
-			@ui.KV() {
-				@ui.KVRow(copy.PhotosPreviewsSize) {
-					{ vm.Size }
-				}
-				@ui.KVRow(copy.PhotosPreviewsKeep) {
-					{ vm.Keep }
-				}
-				@ui.KVRow(copy.PhotosPreviewsHere) {
-					{ vm.Here }
-				}
-				@ui.KVRow(copy.PhotosPreviewsOnTape) {
-					if vm.OnTape == "" {
-						{ copy.PhotosPreviewsNoTape }
-					} else {
-						{ vm.OnTape } · <code class="caption">{ copy.PhotosPreviewsFile }</code>
-					}
-				}
-				@ui.KVRow(copy.PhotosPreviewsGPS) {
-					{ vm.GPS }
-				}
-			}
-			if vm.Delete.URL != "" {
-				@ui.ActionBtn(vm.Delete)
-			}
-			<p class="hint">{ copy.PhotosPreviewsHint }</p>
-		}
+// Previews is the box about the previews of the collection. The buttons that load some are in
+// it, and the grid presses them.
+templ Previews(vm PageVM) {
+	<div id={ vm.PreviewsID } class="photos-settings">
+		@previews(vm.Previews, vm.SettingsURL)
 	</div>
+}
+
+templ previews(vm PreviewsVM, settings string) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.PhotosPreviews, copy.PhotosPreviewsFor) {
+			<a class="small" href={ settings }>{ copy.PhotosPreviewsChange }<span class="visually-hidden">{ " " + copy.PhotosPreviews }</span></a>
+		}
+		@ui.KV() {
+			@ui.KVRow(copy.PhotosPreviewsSize) {
+				{ vm.Size }
+			}
+			@ui.KVRow(copy.PhotosPreviewsKeep) {
+				{ vm.Keep }
+			}
+			@ui.KVRow(copy.PhotosPreviewsHere) {
+				{ vm.Here }
+			}
+			@ui.KVRow(copy.PhotosPreviewsOnTape) {
+				if vm.OnTape == "" {
+					{ copy.PhotosPreviewsNoTape }
+				} else {
+					{ vm.OnTape } · <code class="caption">{ copy.PhotosPreviewsFile }</code>
+				}
+			}
+			@ui.KVRow(copy.PhotosPreviewsGPS) {
+				{ vm.GPS }
+			}
+		}
+		for _, load := range vm.Load {
+			<div class="stack" data-photogrid-load={ load.Tape } hidden?={ !load.Maybe }>
+				if load.Maybe {
+					<p class="small">{ copy.PhotosPreviewsMaybe(load.Tape) }</p>
+				}
+				@ui.ActionBtn(load.Action)
+			</div>
+		}
+		if vm.Delete.URL != "" {
+			@ui.ActionBtn(vm.Delete)
+		}
+		<p class="hint">{ copy.PhotosPreviewsHint }</p>
+	}
 }

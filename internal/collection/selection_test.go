@@ -108,10 +108,15 @@ func (s *shelf) selected(selection collection.Selection) string {
 	}
 	for _, e := range result.Entries {
 		text := strings.TrimPrefix(e.Path, s.storage+"/")
-		if e.File == nil {
+		if p := e.Photos; p != nil {
+			text = p.FirstMonth + ".." + p.LastMonth
+		} else if e.File == nil {
 			text += "/"
 		}
 		text += fmt.Sprint(" ", e.Bytes)
+		if e.InPhotos {
+			text += " in the photos"
+		}
 		if e.Within != "" {
 			text += " in " + strings.TrimPrefix(e.Within, s.storage+"/")
 		}

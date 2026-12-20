@@ -13,6 +13,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -808,7 +809,7 @@ func TestPictures(t *testing.T) {
 				t.Errorf("%s has the picture %q, %+v, %v", text, content, known, err)
 			}
 			all, err := r.Known(r.t.Context(), r.number("photos"), []catalog.SHA256{hash("nothing"), hash(text)})
-			if err != nil || all[hash(text)] != known {
+			if err != nil || !reflect.DeepEqual(all[hash(text)], known) {
 				t.Errorf("%s is %+v in a list, and %+v by itself, %v", text, all, known, err)
 			}
 			return known.Tag
@@ -826,7 +827,7 @@ func TestPictures(t *testing.T) {
 		first := picture("1", "256 of a.jpg", preview.Local, false)
 		picture("2", "", preview.None, true)
 		r.create("family", collection.Photos)
-		if _, known, err := r.Picture(r.t.Context(), r.number("family"), hash("1")); err != nil || known != (preview.Known{}) {
+		if _, known, err := r.Picture(r.t.Context(), r.number("family"), hash("1")); err != nil || known.Place != "" || known.Failed {
 			t.Errorf("another collection has the picture: %+v, %v", known, err)
 		}
 

@@ -79,6 +79,10 @@ UPDATE on_tapes SET good = 0 WHERE tape = @tape AND (zip = @zip OR @zip = 0);
 SELECT o.sha256, o.good, t.uuid FROM on_tapes o CROSS JOIN tapes t ON t.id = o.tape
 WHERE t.collection_id = @collection AND o.sha256 IN (sqlc.slice(hashes));
 
+-- The tapes of which somebody knows what previews they have.
+-- name: ListPreviewVolumes :many
+SELECT uuid FROM tapes;
+
 -- How many previews a tape has, and how many of them are not here. It reads all rows, and
 -- somebody who asks for it is going to fetch a tape.
 -- name: CountPreviewsOnTape :one

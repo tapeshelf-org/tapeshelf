@@ -24,6 +24,8 @@ type bucket struct {
 	SizeBytes int64            `json:"size_bytes"`
 	Version   int64            `json:"version"`
 	Previews  app.PreviewState `json:"previews"`
+	// PreviewsTape is the one to load from.
+	PreviewsTape string `json:"previews_tape"`
 }
 
 type photo struct {
@@ -66,7 +68,7 @@ func listOf[T, U any](page paging.Page[T], convert func(T) U) list[U] {
 }
 
 func newBucket(m app.PhotoMonth) bucket {
-	return bucket{m.Month, m.Tape, m.Files, m.Bytes, m.Version, m.Previews}
+	return bucket{m.Month, m.Tape, m.Files, m.Bytes, m.Version, m.Previews, m.PreviewsTape}
 }
 
 func newPhoto(p app.Photo) photo {

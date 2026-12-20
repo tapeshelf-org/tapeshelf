@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta/filemetatest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -325,6 +326,9 @@ func TestRefused(t *testing.T) {
 			"an unknown parameter":       {object{"files": large, "dest": "/x"}, fault.BadRequest, "parameters"},
 			"numbers":                    {object{"files": []int{1}}, fault.BadRequest, "parameters"},
 			"another conflict":           {object{"files": large, "on_conflict": "ask"}, fault.BadRequest, "rename, skip or overwrite"},
+			"photos of no photos":        {object{"photos": []object{{"collection": g}}}, fault.BadRequest, "does not have 1 entry"},
+			"photos of no month":         {object{"photos": []object{{"collection": g, "first_month": "May"}}}, fault.BadRequest, "months such as"},
+			"too many exceptions":        {object{"photos": []object{{"collection": g, "except": make([]int64, maxSelected)}}}, fault.BadRequest, "must not have more than"},
 			"a time":                     {object{"files": large, "as_of": "2026-01-01T00:00:00Z"}, fault.BadRequest, "as of a time"},
 			"an unknown file":            {object{"files": []object{{"id": 4711}}}, fault.BadRequest, "does not have 1 entry"},
 			"an unknown version":         {object{"files": []object{{"id": large[0]["id"], "version": 9}}}, fault.BadRequest, "does not have 1 entry"},
@@ -357,6 +361,35 @@ func TestRefused(t *testing.T) {
 		if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != fault.Conflict || f.Details["needed_bytes"] != int64(300_000) || f.Details["field"] != "to" {
 			t.Errorf("without room: %v", err)
 		}
+	})
+}
+
+// Whole months of the page Photos come back, without the photos that were taken out.
+func TestPhotos(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		for name, at := range map[string]time.Time{
+			"g/a/1.jpg": day.AddDate(-1, 0, 0), "g/a/2.jpg": day, "g/b/3.jpg": day, "g/b/4.jpg": day.AddDate(0, 1, 0), "g/b/5.jpg": day.AddDate(1, 0, 0),
+			"g/b/waits.jpg": day, "g/b/4.xmp": day,
+		} {
+			r.write(name, []byte(name), at)
+		}
+		g := r.collectAs("g", collection.Photos)
+		r.scan()
+		tp, number := r.tape(g, 1, 1, func(h *hand) {
+			h.pack("g/pack-0001.tar", "g/a/1.jpg", "g/a/2.jpg", "g/b/3.jpg", "g/b/4.jpg", "g/b/5.jpg", "g/b/4.xmp")
+		})
+		r.insert(tp)
+		before := r.tree()
+		params := object{"photos": []object{{"collection": g, "first_month": "2019-05", "last_month": "2019-12", "tape": number, "except": []int64{r.known("g/b/3.jpg").ID}}}, "to": r.path("back")}
+		d, err := r.engine.DryRun(t.Context(), r.spec(params))
+		r.must(err)
+		if p := d.Details.(*Plan); p.Title != "Restore 2 files" || p.Files != 2 || p.About || p.Missing != 0 || len(p.Tapes) != 1 || d.Collection != g {
+			t.Errorf("the plan is %+v of %s", p, d.Collection)
+		}
+		id := r.queue(params)
+		r.until(id, job.Done)
+		r.wantNew(before, below("back", "g/a/2.jpg", "g/b/4.jpg"))
+		r.says(id, "2 files were restored")
 	})
 }
 

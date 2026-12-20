@@ -11,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview/loading"
@@ -44,6 +45,9 @@ type PhotoMonth struct {
 	// Version is another one after each change of these photos.
 	Version  int64
 	Previews PreviewState // local if some of them have one here
+	// PreviewsTape is the tape from which somebody can load those that are missing here. It is
+	// "" if nothing is missing that a tape can have.
+	PreviewsTape string
 }
 
 // Photo is a photo or a video. Its File.Photo has the details of the version that is
@@ -103,6 +107,10 @@ func (a *App) PhotoMonths(ctx context.Context, id string, filter PhotoFilter, cu
 		some = append(some, m.Some...)
 	}
 	known, err := a.previewsOf(ctx, list.Items[0].Collection, some)
+	if err != nil {
+		return page, err
+	}
+	from, err := a.previewSources(ctx)
 	page.Next = list.Next
 	for _, m := range list.Items {
 		one := PhotoMonth{Month: m.Month.String(), Tape: m.Tape, Files: m.Files, Bytes: m.Bytes, Gone: m.Gone, Version: m.Version, Previews: PreviewNone}
@@ -111,9 +119,94 @@ func (a *App) PhotoMonths(ctx context.Context, id string, filter PhotoFilter, cu
 				one.Previews = place
 			}
 		}
+		one.PreviewsTape = from.of(one, m.Some, known)
 		page.Items = append(page.Items, one)
 	}
 	return page, err
+}
+
+// previewSources knows from which tape previews can be loaded.
+type previewSources struct {
+	tapes []library.Tape // that have something and that nobody has lost, the best one first
+	known map[string]bool
+}
+
+// previewSources prefers a tape that nobody doubts, then one that is in a drive, then one at
+// home, as a restore does.
+func (a *App) previewSources(ctx context.Context) (s previewSources, err error) {
+	if a.previews == nil {
+		return s, nil
+	}
+	if s.known, err = a.previews.Volumes(ctx); err != nil {
+		return s, err
+	}
+	if s.tapes, err = a.library.Tapes(ctx); err != nil {
+		return s, err
+	}
+	places, err := a.library.Places(ctx)
+	if err != nil {
+		return s, err
+	}
+	home := ""
+	if i := slices.IndexFunc(places, func(p library.Place) bool { return p.HasDrive }); i >= 0 {
+		home = places[i].ID
+	}
+	inside := map[string]bool{}
+	if a.drives != nil {
+		for _, d := range a.drives.List() {
+			if d.Loaded != nil && d.Loaded.Cartridge.Volume.UUID != "" {
+				inside[d.Loaded.Cartridge.Volume.UUID] = true
+			}
+		}
+	}
+	s.tapes = slices.DeleteFunc(s.tapes, func(t library.Tape) bool { return t.Condition != library.OK || t.UUID == "" || t.WrittenAt == nil })
+	nearer, rank := collection.Nearer(home), func(t library.Tape) int {
+		switch {
+		case t.Suspect:
+			return 2
+		case inside[t.UUID]:
+			return 0
+		}
+		return 1
+	}
+	slices.SortFunc(s.tapes, func(a, b library.Tape) int { return cmp.Or(cmp.Compare(rank(a), rank(b)), nearer(a, b)) })
+	return s, nil
+}
+
+// of returns the tape for a month. some are contents of the month, which stand for all.
+func (s previewSources) of(m PhotoMonth, some []catalog.SHA256, known map[catalog.SHA256]preview.Known) string {
+	if m.Previews == PreviewOnTape {
+		best, most := "", 0
+		for _, t := range s.tapes {
+			has := 0
+			for _, content := range some {
+				if slices.Contains(known[content].Volumes, t.UUID) {
+					has++
+				}
+			}
+			if has > most {
+				best, most = t.ID, has
+			}
+		}
+		return best
+	}
+	// After the database with the previews was lost, nobody knows any more what is on the tapes.
+	// The previews of what is on the NAS are made again, and the others only a tape can have.
+	i := slices.IndexFunc(s.tapes, func(t library.Tape) bool { return t.ID == m.Tape })
+	if m.Gone == 0 || i < 0 {
+		return ""
+	}
+	best := ""
+	for _, t := range s.tapes {
+		if t.Collection != s.tapes[i].Collection || t.Volume != s.tapes[i].Volume {
+			continue
+		}
+		if s.known[t.UUID] {
+			return ""
+		}
+		best = cmp.Or(best, t.ID)
+	}
+	return best
 }
 
 // Photos returns a page of the photos of a collection, from the newest to the oldest. If
@@ -150,6 +243,44 @@ func (a *App) previewsOf(ctx context.Context, collection int64, contents []catal
 		return nil, nil
 	}
 	return a.previews.Known(ctx, collection, contents)
+}
+
+// Thumbnail is the preview of a file that is here, for a list of any files.
+type Thumbnail struct {
+	Pixels int
+	Tag    string
+}
+
+// Thumbnails returns the previews that are here of some files, by the ids of the files. Only
+// files in collections of photos have any.
+func (a *App) Thumbnails(ctx context.Context, files []int64) (map[int64]Thumbnail, error) {
+	if a.previews == nil || len(files) == 0 {
+		return nil, nil
+	}
+	pictures, err := a.collections.PicturesOf(ctx, files)
+	if err != nil || len(pictures) == 0 {
+		return nil, err
+	}
+	contents := map[int64][]catalog.SHA256{} // by the collection
+	for _, p := range pictures {
+		if p.Photo && p.SHA256 != nil {
+			contents[p.Collection] = append(contents[p.Collection], *p.SHA256)
+		}
+	}
+	thumbnails := map[int64]Thumbnail{}
+	for of, some := range contents {
+		known, err := a.previewsOf(ctx, of, some)
+		if err != nil {
+			return nil, err
+		}
+		for file, p := range pictures {
+			if p.Collection == of && p.SHA256 != nil && known[*p.SHA256].Place == PreviewLocal {
+				k := known[*p.SHA256]
+				thumbnails[file] = Thumbnail{k.Pixels, k.Tag}
+			}
+		}
+	}
+	return thumbnails, nil
 }
 
 // Preview returns the preview of a file. There is one size for each collection, so pixels

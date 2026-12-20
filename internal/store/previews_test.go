@@ -171,7 +171,7 @@ func TestPreviewQueryPlans(t *testing.T) {
 	s := &Store{writer: p.writer}
 	readAll := []string{
 		"CountPreviewsOnTape", "DoubtPreviewsOnTape",
-		"ListPreviewUsage",                           // a row for each collection
+		"ListPreviewUsage", "ListPreviewVolumes", // a row for each collection or tape
 		"DeleteDroppedImages", "ForgetDroppedImages", // they stop after the first ones
 	}
 	for name, text := range generated(t, "previews/previews") {

@@ -1672,6 +1672,18 @@ paths:
                     properties:
                       collection: { type: string, description: The id of the collection. }
                       path: { type: string, description: The absolute path of the folder. }
+                photos:
+                  type: array
+                  description: "For `restore`: the photos and videos of whole months that a tape has, as `GET /collections/{id}/photos/months` counts them."
+                  items:
+                    type: object
+                    required: [collection]
+                    properties:
+                      collection: { type: string, description: The id of a collection of the kind Photos. }
+                      first_month: { type: string, description: "Such as `2019-01`. Leave it out to begin with the oldest one." }
+                      last_month: { type: string, description: "Such as `2019-12`. Leave it out to end with the newest one." }
+                      tape: { type: string, description: "Only the photos in the buckets of this tape. They can come from another copy of it. Leave it out for all tapes." }
+                      except: { type: array, items: { type: integer, format: int64 }, description: The ids of files that stay out. }
                 as_of: { type: "null", description: "For `restore`: kept for the time of a snapshot, which this version cannot restore." }
                 to: { type: string, description: "For `restore`: an absolute path in the storage folder. It must not be in a folder of a collection. The storage folder itself means the places where the files were. Without it, it is `restore/<date>` in the storage folder." }
                 on_conflict: { type: string, enum: [rename, skip, overwrite], default: rename, description: "For `restore`: what happens if a file is there already. `rename` gives the one that comes back another name, such as `x.restored`." }
@@ -4081,7 +4093,7 @@ components:
     MonthBucket:
       type: object
       description: The photos and videos of one month whose first copy that counts is on the same tape, or that no tape has.
-      required: [month, tape, files, size_bytes, gone_files, version, previews]
+      required: [month, tape, files, size_bytes, gone_files, version, previews, previews_tape]
       properties:
         month: { type: string, examples: ["2019-12"] }
         tape: { type: string, description: Empty while no tape has them. }
@@ -4090,6 +4102,7 @@ components:
         gone_files: { type: integer, format: int64, description: Those of `files` that only a tape still has. }
         version: { type: integer, format: int64, description: Another number after each change of the photos in it. }
         previews: { $ref: "#/components/schemas/PreviewAvailable" }
+        previews_tape: { type: string, description: "The tape from which previews that are missing here can be loaded: the best one if several have them. Empty if nothing is missing that a tape can have.", examples: [T003] }
     PreviewAvailable:
       type: string
       enum: [local, on_tape, none]

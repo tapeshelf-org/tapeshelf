@@ -34,7 +34,7 @@
 // the picture. wanted() says whether somebody still wants to see it.
 //
 // The element gets an event "photogrid:selected" when the selection changes. Its detail has
-// the ids of the photos.
+// the ids of the photos, without those of whole months.
 //
 // The JSON in the page can also have these, in each of the three cases:
 //   tapes   [{id, name, place}], for the names in the headings and in the filter
@@ -47,6 +47,13 @@
 // place [data-photogrid-selection] for what is selected, and a button in
 // [data-photogrid-load="T003"], which the button in the grid presses.
 //
+// If that place has a <form data-photogrid-restore>, whole months can be selected too: in the
+// heading of a month, and by year in [data-photogrid-whole], which has a list and a button.
+// Such a month is one entry and not its photos, so nobody has to load them. The form gets the
+// selection in the fields photos, file and picked; the package web/pages/files reads them. The
+// selection then stays while the tab of the browser is open.
+//
+// Of a MonthBucket it reads month, tape, files, size_bytes, version, previews and previews_tape.
 // Of a Photo it reads day, file.id, file.path, file.size_bytes, file.modified_at,
 // file.nas_status, file.meta.taken_at, file.meta.duration_seconds, preview.url and
 // preview.available. Only file.id and file.path must be there.
@@ -64,6 +71,7 @@
 		show_all: "Show all {n}",
 		show_fewer: "Show fewer",
 		on_tape: "These previews are only on {tape}.",
+		maybe_on_tape: "{tape} may have the previews of photos that are gone from the NAS.",
 		no_previews: "no previews yet",
 		load: "Load from {tape}",
 		loading: "Loading …",
@@ -83,6 +91,14 @@
 		restore_one: "Restore 1 file",
 		restore: "Restore {n} files",
 		announce: "{n} selected, {size}, on {tapes}.",
+		select_all: "Select all",
+		unselect_all: "Unselect all",
+		everything: "Everything shown",
+		select_files: "Select {files}",
+		unselect_files: "Unselect {files}",
+		months_label: "Months",
+		months: "{n} whole months",
+		to: "{first} to {last}",
 	};
 
 	// Pixels. app.css has the rest of the looks in the block "Photos".
@@ -101,6 +117,7 @@
 	const FIRST_PAGE = 60; // enough for them in each size of the grid
 	const PAGE = 500;
 	const REQUESTS = 4; // at the same time
+	const ONE_BY_ONE = 40; // more selected photos go into one field
 
 	// Milliseconds between two refreshes, after the last movement before one, and the longest
 	// that movement can hold one back.
@@ -126,6 +143,31 @@
 	const length = (seconds) => Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
 	const plain = (text) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ł", "l").replaceAll("ß", "ss");
 	const keyOf = (month, tape) => month + "/" + (tape || "none");
+	const monthAfter = (month) => {
+		const [year, number] = month.split("-").map(Number);
+		return new Date(Date.UTC(year, number)).toISOString().slice(0, 7);
+	};
+
+	// pick writes many ids in one short text: each as the distance from the one before it, and
+	// how often a distance of 1 follows. readPicked in web/pages/files reads it.
+	function pick(ids) {
+		const parts = [];
+		let before = 0, run = 0;
+		const end = () => {
+			if (run) parts.push(run > 1 ? "1-" + run.toString(36) : "1");
+			run = 0;
+		};
+		for (const id of [...ids].sort((a, b) => a - b)) {
+			if (id - before === 1) run++;
+			else {
+				end();
+				parts.push((id - before).toString(36));
+			}
+			before = id;
+		}
+		end();
+		return parts.join(".");
+	}
 
 	// set changes only what is different, so that a screen reader does not read it again.
 	function set(element, text) {
@@ -165,6 +207,7 @@
 						sum.files += bucket.files;
 						sum.size_bytes += bucket.size_bytes;
 						if (sum.previews === "none" || bucket.previews === "local") sum.previews = bucket.previews;
+						sum.previews_tape ||= bucket.previews_tape;
 					}
 					cursor = page.next_cursor;
 				} while (cursor);
@@ -214,6 +257,8 @@
 		const form = page.querySelector("[data-photogrid-filter]");
 		const panel = page.querySelector("[data-photogrid-selection]");
 		const fields = form?.elements ?? {};
+		const restoreForm = panel?.querySelector("form[data-photogrid-restore]"); // without it, only single photos can be selected
+		const wholes = restoreForm && page.querySelector("[data-photogrid-whole]");
 
 		const canvas = create("div", "photogrid-canvas");
 		const message = create("div", "photogrid-message");
@@ -229,6 +274,8 @@
 		let opened = new Set(); // the buckets of which all photos are shown
 		let unfolded = new Set(); // those that are not put together with others any more
 		const chosen = new Map(); // the selected photos by their id: {key, tape, path, size}
+		const whole = new Map(); // the selected months by their key: {month, tape, files, size, except}, where except has the sizes of photos by their id
+		const monthsOn = new Map(); // all months of a tape, the oldest first
 		let cursor = null; // the photo for the keyboard: {key, index}
 		let columns = 1, side = 1, head = HEAD, note = NOTE, width = 0;
 		let requests = 0, counting = false, stop = new AbortController();
@@ -241,20 +288,26 @@
 			return { tape: value("tape"), q: value("q"), size: value("size") in SMALLEST ? value("size") : "medium" };
 		}
 
+		// fromTape returns the tape with the previews that a month does not have here, or "".
+		function fromTape(bucket) {
+			if (bucket.previews === "local") return "";
+			return bucket.previews_tape || (bucket.previews === "on_tape" ? bucket.tape : "");
+		}
+
 		function build() {
 			sections = [];
 			let before = null;
 			for (const bucket of buckets) {
 				const key = keyOf(bucket.month, bucket.tape);
-				const away = bucket.previews === "on_tape";
+				const away = bucket.previews === "on_tape", from = fromTape(bucket);
 				const folded = away && !view.q && !unfolded.has(key);
 				const last = sections.at(-1);
-				if (folded && last?.folded && last.tape === bucket.tape) {
+				if (folded && last?.folded && last.tape === bucket.tape && last.from === from) {
 					last.buckets.push(bucket);
 					last.files += bucket.files;
 				} else {
-					const first = away && !folded && !(before?.previews === "on_tape" && before.tape === bucket.tape && !last.folded);
-					sections.push({ key, tape: bucket.tape, buckets: [bucket], files: bucket.files, folded, note: first });
+					const first = from && !folded && !(before && before.previews === bucket.previews && fromTape(before) === from && !last.folded);
+					sections.push({ key, tape: bucket.tape, from, buckets: [bucket], files: bucket.files, folded, note: first });
 				}
 				before = bucket;
 			}
@@ -333,6 +386,7 @@
 				drawPhotos(element, s, indices, tab);
 			});
 			follow(inWindow);
+			for (const [key, state] of loaded) if (state.busy && !wanted.some((s) => s.key === key)) state.stop.abort();
 			load(wanted);
 		}
 
@@ -377,11 +431,15 @@
 			const more = create("button", "photogrid-more");
 			more.type = "button";
 			const bar = create("div", "photogrid-head");
-			bar.append(title, tape, files, more);
+			const all = create("button", "photogrid-all");
+			all.type = "button";
+			all.hidden = true;
+			bar.append(title, tape, files, all, more);
 			const pictures = create("div", "photogrid-pictures");
 			element.setAttribute("aria-labelledby", title.id);
 			element.append(bar, pictures);
-			element.parts = { title, tape, files, more, pictures };
+			element.parts = { title, tape, files, all, more, pictures };
+			all.addEventListener("click", () => chooseAll(element.photogrid));
 			more.addEventListener("click", () => toggleMonth(element.photogrid));
 			return element;
 		}
@@ -398,24 +456,27 @@
 		const filesText = (n) => (n === 1 ? texts.file : fill(texts.files, { n: count.format(n) }));
 
 		function drawHead(element, s) {
-			const { title, tape, files, more, pictures } = element.parts;
+			const { title, tape, files, all, more, pictures } = element.parts;
 			set(title, titleOf(s));
 			set(tape, s.tape ? tapeText(s.tape) : texts.on_no_tape);
 			let text = filesText(s.files);
-			const keys = new Set(s.buckets.map((b) => keyOf(b.month, b.tape)));
-			let selected = 0;
-			for (const one of chosen.values()) if (keys.has(one.key)) selected++;
+			const selected = countChosen(s.buckets);
 			if (selected) text = fill(texts.in_month, { files: text, n: count.format(selected) });
 			if (s.buckets[0].previews === "none" && !loaded.get(s.key)?.items.some((one) => one.preview?.url || one.preview?.load)) text += " · " + texts.no_previews;
 			if (!s.tape && texts.waits) text += " · " + texts.waits;
 			set(files, text);
+			all.hidden = !restoreForm || !s.tape || !s.buckets[0].month;
+			if (!all.hidden) {
+				set(all, selected >= s.files ? texts.unselect_all : texts.select_all);
+				all.setAttribute("aria-label", all.textContent + ", " + title.textContent);
+			}
 			more.hidden = !s.more;
 			const open = !s.folded && opened.has(s.key);
 			set(more, open ? texts.show_fewer : fill(texts.show_all, { n: count.format(s.files) }));
 			more.setAttribute("aria-label", more.textContent + ", " + title.textContent);
 			more.ariaExpanded = String(open);
 			let nas = element.querySelector(".photogrid-nas");
-			if (!s.tape && !s.more && !nas) element.parts.more.before((nas = create("span", "photogrid-nas", texts.only_on_nas)));
+			if (!s.tape && !s.more && !nas) element.parts.all.before((nas = create("span", "photogrid-nas", texts.only_on_nas)));
 			if (nas) nas.hidden = Boolean(s.tape) || s.more;
 			pictures.style.top = s.begin + "px";
 
@@ -424,16 +485,22 @@
 			if (!line) {
 				line = create("div", "photogrid-note");
 				line.append(create("p"));
-				const real = page.querySelector(`[data-photogrid-load="${CSS.escape(s.tape)}"] button`);
-				if (real) {
-					const button = create("button", "btn", fill(texts.load, { tape: s.tape }));
-					button.type = "button";
-					button.addEventListener("click", () => real.click());
-					line.append(button);
-				}
 				pictures.before(line);
 			}
-			set(line.firstChild, fill(texts.on_tape, { tape: s.tape }));
+			// The button of the page can come or go while the month stays here.
+			const real = () => page.querySelector(`[data-photogrid-load="${CSS.escape(element.photogrid.from)}"] button`);
+			let button = line.querySelector("button");
+			if (!real()) {
+				button?.remove();
+			} else {
+				if (!button) {
+					line.append((button = create("button", "btn")));
+					button.type = "button";
+					button.addEventListener("click", () => real()?.click());
+				}
+				set(button, fill(texts.load, { tape: s.from }));
+			}
+			set(line.firstChild, fill(s.buckets[0].previews === "on_tape" ? texts.on_tape : texts.maybe_on_tape, { tape: s.from }));
 			line.style.top = head + "px";
 			line.style.height = (s.folded ? s.height - head : note) + "px";
 		}
@@ -458,7 +525,7 @@
 				tile.tabIndex = tab?.key === s.key && tab.index === i ? 0 : -1;
 				tile.ariaPosInSet = String(i + 1);
 				tile.ariaSetSize = String(s.files);
-				drawPhoto(tile, state?.items[i]);
+				drawPhoto(tile, state?.items[i], s.key);
 			});
 			let failed = element.querySelector(".photogrid-failed");
 			if (!state?.failed) return failed?.remove();
@@ -504,8 +571,8 @@
 			return parts.join(", ");
 		}
 
-		function drawPhoto(tile, photo) {
-			if (photo) tile.ariaSelected = String(chosen.has(photo.file.id));
+		function drawPhoto(tile, photo, key) {
+			if (photo) tile.ariaSelected = String(isChosen(photo.file.id, key));
 			if (!photo || tile.photo === photo) return;
 			tile.photo = photo;
 			tile.ariaBusy = null;
@@ -540,7 +607,10 @@
 			stop.abort();
 			const mine = (stop = new AbortController());
 			requests = 0;
-			for (const state of loaded.values()) state.busy = false;
+			for (const state of loaded.values()) {
+				state.stop?.abort();
+				state.busy = false;
+			}
 			counting = true;
 			root.ariaBusy = "true";
 			if (!buckets.length) tell(texts.loading);
@@ -634,17 +704,19 @@
 			fit(s, state);
 		}
 
-		// work runs requests for a month. If its photos have changed since the first page, it is
-		// loaded from the beginning.
+		// work runs requests for a month, until somebody has scrolled by. If its photos have
+		// changed since the first page, it is loaded from the beginning.
 		async function work(state, requestsOf) {
-			const signal = stop.signal;
+			const all = stop.signal, mine = (state.stop = new AbortController()).signal;
 			state.busy = true;
 			requests++;
 			try {
-				await requestsOf(signal);
+				await requestsOf(mine);
 			} catch (e) {
-				if (signal.aborted) return;
-				if (e.status === 409) {
+				if (all.aborted) return;
+				if (mine.aborted) {
+					// Nobody needs it now.
+				} else if (e.status === 409) {
 					state.stale = true;
 					refresh();
 				} else {
@@ -652,7 +724,7 @@
 					state.stale = false;
 				}
 			}
-			if (signal.aborted) return;
+			if (all.aborted) return;
 			state.busy = false;
 			requests--;
 		}
@@ -664,6 +736,7 @@
 			bucket.files = state.items.length;
 			state.counted = signature(bucket);
 			again(() => (buckets = buckets.filter((b) => b.files > 0)));
+			recount();
 		}
 
 		// again computes everything anew. The photo with the focus stays where it is in the window,
@@ -721,7 +794,12 @@
 		}
 
 		// scrollTo brings a height of the canvas to the top of the window.
-		const scrollTo = (y) => window.scrollTo(0, Math.max(0, scrollY + topOfCanvas() + y));
+		const height = () => scrollY + root.getBoundingClientRect().top;
+		let above = height(); // what is above the grid
+		function scrollTo(y) {
+			above = height(); // a change of it is in y already
+			window.scrollTo(0, Math.max(0, scrollY + topOfCanvas() + y));
+		}
 
 		// What somebody does.
 
@@ -741,12 +819,125 @@
 			const photo = tile.photo;
 			if (!photo) return;
 			const s = tile.closest(".photogrid-month").photogrid;
-			if (!chosen.delete(photo.file.id)) {
-				chosen.set(photo.file.id, { key: s.key, tape: s.tape, path: photo.file.path, size: photo.file.size_bytes ?? 0 });
-			}
+			setChosen(photo, s, !isChosen(photo.file.id, s.key));
 			cursor = { key: s.key, index: tile.photogridIndex };
 			draw();
 			drawSelection();
+		}
+
+		const isChosen = (id, key) => chosen.has(id) || (whole.has(key) && !whole.get(key).except.has(id));
+
+		function setChosen({ file }, { key, tape }, on) {
+			const month = whole.get(key), size = file.size_bytes ?? 0;
+			if (!month) {
+				if (on) chosen.set(file.id, { key, tape, path: file.path, size });
+				else chosen.delete(file.id);
+			} else if (on) {
+				month.except.delete(file.id);
+			} else if (month.except.set(file.id, size).size >= month.files) {
+				whole.delete(key);
+			}
+		}
+
+		// setWhole selects a month with all that is in it, or nothing of it.
+		function setWhole({ month, tape, files, size_bytes: size = 0 }, on) {
+			const key = keyOf(month, tape);
+			for (const [id, one] of chosen) if (one.key === key) chosen.delete(id);
+			if (on) whole.set(key, { month, tape, files, size, except: new Map() });
+			else whole.delete(key);
+		}
+
+		// countChosen counts what is selected of some months. With a text in the filter, only what
+		// is loaded tells which of the photos of a whole month are shown.
+		function countChosen(some) {
+			let n = 0;
+			const loose = new Map();
+			for (const one of chosen.values()) loose.set(one.key, (loose.get(one.key) ?? 0) + 1);
+			for (const { month, tape, files } of some) {
+				const key = keyOf(month, tape), all = whole.get(key);
+				if (!all) n += loose.get(key) ?? 0;
+				else if (!view.q) n += files - all.except.size;
+				else n += files - (loaded.get(key)?.items.filter((one) => all.except.has(one.file.id)).length ?? 0);
+			}
+			return n;
+		}
+
+		// chooseAll selects all photos of a month, or none if all are selected.
+		async function chooseAll(s) {
+			const on = countChosen(s.buckets) < s.files;
+			if (view.q) await chooseFound(s, on);
+			else for (const bucket of s.buckets) setWhole(bucket, on);
+			draw();
+			drawSelection();
+		}
+
+		// chooseFound does it with the photos that the text in the filter has left. They are no
+		// whole month, so it has to load them.
+		async function chooseFound(s, on) {
+			const signal = stop.signal, found = [];
+			root.ariaBusy = "true";
+			try {
+				for (let next; next !== null; ) {
+					const answer = await ask(s, signal, next, PAGE);
+					if (signal.aborted) return;
+					found.push(...answer.items);
+					next = answer.next_cursor || null;
+				}
+			} catch {
+				if (!signal.aborted) tell(texts.failed, true);
+				return;
+			} finally {
+				if (!signal.aborted) root.ariaBusy = null;
+			}
+			for (const photo of found) setChosen(photo, s, on);
+		}
+
+		// recount brings the whole months up to date with the buckets. If a tape was lost, its
+		// photos are on the copy now, in another bucket with as many.
+		function recount() {
+			if (view.q) return drawWhole();
+			if (view.tape) monthsOn.delete(view.tape);
+			else monthsOn.clear();
+			const now = new Map();
+			for (const bucket of buckets.toReversed()) {
+				now.set(keyOf(bucket.month, bucket.tape), bucket);
+				if (!bucket.tape) continue;
+				if (!monthsOn.has(bucket.tape)) monthsOn.set(bucket.tape, []);
+				monthsOn.get(bucket.tape).push(bucket.month);
+			}
+			for (const [key, one] of [...whole]) {
+				if (view.tape && one.tape !== view.tape) continue; // nothing is known about it
+				let bucket = now.get(key);
+				if (!bucket) {
+					whole.delete(key);
+					bucket = view.tape ? undefined : buckets.find((b) => b.tape && b.month === one.month && b.files === one.files && !whole.has(keyOf(b.month, b.tape)));
+					if (!bucket) continue;
+				}
+				if (one.except.size >= bucket.files) {
+					whole.delete(key);
+					continue;
+				}
+				whole.set(keyOf(bucket.month, bucket.tape), { ...one, tape: bucket.tape, files: bucket.files, size: bucket.size_bytes ?? 0 });
+			}
+			for (const [id, one] of chosen) if (whole.has(one.key) && !whole.get(one.key).except.has(id)) chosen.delete(id);
+			drawSelection();
+			draw();
+		}
+
+		// ranges returns the whole months, with those that follow each other on a tape as one.
+		function ranges() {
+			const all = [];
+			for (const one of [...whole.values()].sort((a, b) => (a.tape + a.month < b.tape + b.month ? -1 : 1))) {
+				const last = all.at(-1), months = monthsOn.get(one.tape);
+				const next = last && (months ? months[months.indexOf(last.last) + 1] : monthAfter(last.last));
+				if (last?.tape === one.tape && next === one.month) {
+					last.last = one.month;
+					last.except.push(...one.except.keys());
+				} else {
+					all.push({ tape: one.tape, first: one.month, last: one.month, except: [...one.except.keys()] });
+				}
+			}
+			return all;
 		}
 
 		canvas.addEventListener("click", (e) => {
@@ -829,10 +1020,16 @@
 		function drawSelection() {
 			root.dispatchEvent(new CustomEvent("photogrid:selected", { detail: [...chosen.keys()] }));
 			if (!panel) return;
+			keep();
 			const part = (name) => panel.querySelector(`[data-photogrid-${name}]`);
-			const n = chosen.size;
-			const onTape = [...chosen.values()].filter((one) => one.tape);
-			const bytes = size([...chosen.values()].reduce((sum, one) => sum + one.size, 0));
+			const months = [...whole.values()].map((one) => ({
+				tape: one.tape, files: one.files - one.except.size, size: one.size - [...one.except.values()].reduce((sum, size) => sum + size, 0),
+			}));
+			const selected = [...months, ...[...chosen.values()].map(({ tape, size }) => ({ tape, size, files: 1 }))];
+			const onTape = selected.filter((one) => one.tape);
+			const filesOf = (some) => some.reduce((sum, one) => sum + one.files, 0);
+			const n = filesOf(selected), restorable = filesOf(onTape);
+			const bytes = size(selected.reduce((sum, one) => sum + one.size, 0));
 			panel.classList.toggle("photos-selection--some", n > 0);
 			set(part("count"), n ? fill(texts.selected, { n: count.format(n) }) : texts.none_selected);
 			if (part("bytes")) set(part("bytes"), n ? bytes : "");
@@ -847,12 +1044,17 @@
 						const fact = create("dd");
 						fact.append(create("code", "", id));
 						const rest = [tapes.get(id)?.name, tapes.get(id)?.place && fill(texts.at, { place: tapes.get(id).place })];
-						if (needed.length > 1) rest.push(filesText(onTape.filter((one) => one.tape === id).length));
+						if (needed.length > 1) rest.push(filesText(filesOf(onTape.filter((one) => one.tape === id))));
 						fact.append(rest.filter(Boolean).map((text) => " · " + text).join(""));
 						return fact;
 					}));
 				}
-				if (n) {
+				if (whole.size) {
+					const name = (month) => titleOf({ buckets: [{ month }] });
+					const all = ranges().map(({ first, last }) => (first === last ? name(first) : fill(texts.to, { first: name(first), last: name(last) })));
+					row(texts.months_label, create("dd", "", all.length > 3 ? fill(texts.months, { n: count.format(whole.size) }) : all.join(", ")));
+				}
+				if (chosen.size) {
 					const folders = [...new Set([...chosen.values()].map((one) => one.path.slice(0, one.path.lastIndexOf("/") + 1)))];
 					const short = (path) => (data.root && path.startsWith(data.root) ? path.slice(data.root.length) : path) || "/";
 					row(texts.folder_label, create("dd", "", folders.length > 3 ? fill(texts.folders, { n: count.format(folders.length) }) : folders.map(short).sort().join(", ")));
@@ -862,32 +1064,85 @@
 			}
 			const rest = part("rest");
 			if (rest) {
-				const none = n - onTape.length;
+				const none = n - restorable;
 				set(rest, none === 1 ? texts.nas_note_one : none ? fill(texts.nas_note, { n: count.format(none) }) : "");
 				rest.hidden = none === 0;
 			}
 			const restore = part("restore");
 			if (restore) {
-				restore.hidden = onTape.length === 0;
+				restore.hidden = restorable === 0;
 				const button = restore.querySelector("button");
-				if (onTape.length) set(button, onTape.length === 1 ? texts.restore_one : fill(texts.restore, { n: count.format(onTape.length) }));
+				if (restorable) set(button, restorable === 1 ? texts.restore_one : fill(texts.restore, { n: count.format(restorable) }));
 			}
 			for (const element of panel.querySelectorAll("[data-photogrid-some]")) element.hidden = n === 0;
 			for (const element of panel.querySelectorAll("[data-photogrid-none]")) element.hidden = n > 0;
 			set(part("status"), n ? fill(texts.announce, { n: count.format(n), size: bytes, tapes: needed.join(", ") || texts.on_no_tape }) : texts.none_selected);
+			drawWhole();
+		}
+
+		// The list of years and its button.
+
+		const wholeList = wholes?.querySelector("select"), wholeButton = wholes?.querySelector("button");
+		const bucketsOfYear = () => buckets.filter((b) => b.tape && b.month && b.month.startsWith(wholeList.value));
+		function drawWhole() {
+			if (!wholes) return;
+			const years = [...new Set(buckets.filter((b) => b.tape && b.month).map((b) => b.month.slice(0, 4)))];
+			wholes.hidden = years.length === 0 || view.q !== ""; // a text leaves no whole months
+			if (wholes.hidden) return;
+			if ([...wholeList.options].map((one) => one.value).join() !== ["", ...years].join()) { // the list may be open
+				const before = wholeList.value;
+				wholeList.replaceChildren(new Option(texts.everything, ""), ...years.map((year) => new Option(year, year)));
+				wholeList.value = years.includes(before) ? before : "";
+			}
+			const some = bucketsOfYear(), files = some.reduce((sum, b) => sum + b.files, 0);
+			set(wholeButton, fill(countChosen(some) < files ? texts.select_files : texts.unselect_files, { files: filesText(files) }));
+		}
+		wholeList?.addEventListener("change", drawWhole);
+		wholeButton?.addEventListener("click", () => {
+			const some = bucketsOfYear();
+			const on = countChosen(some) < some.reduce((sum, b) => sum + b.files, 0);
+			for (const bucket of some) setWhole(bucket, on);
+			draw();
+			drawSelection();
+		});
+
+		// The selection outlives the page, so that it is there after the way to the restore and back.
+
+		const storeAs = "photogrid:" + root.dataset.months;
+		function keep() {
+			if (!restoreForm) return;
+			try {
+				if (!chosen.size && !whole.size) sessionStorage.removeItem(storeAs);
+				else sessionStorage.setItem(storeAs, JSON.stringify({ chosen: [...chosen], whole: [...whole].map(([key, one]) => [key, { ...one, except: [...one.except] }]) }));
+			} catch { /* there may be no room, or no right */ }
+		}
+		function recall() {
+			if (!restoreForm) return;
+			try {
+				const kept = JSON.parse(sessionStorage.getItem(storeAs)) ?? { chosen: [], whole: [] };
+				for (const [id, one] of kept.chosen) chosen.set(id, one);
+				for (const [key, one] of kept.whole) whole.set(key, { ...one, except: new Map(one.except) });
+			} catch { /* then nothing is selected */ }
 		}
 
 		panel?.addEventListener("click", (e) => {
 			if (!e.target.closest("[data-photogrid-clear]")) return;
 			chosen.clear();
+			whole.clear();
 			drawSelection();
 			draw();
 			// The button has gone, and the focus with it.
 			if (cursor && sectionOf(cursor.key)) focusOn(cursor.key, cursor.index);
 		});
 		// The form has no field for each file, because there can be thousands.
-		panel?.querySelector("form")?.addEventListener("formdata", (e) => {
-			for (const [id, one] of chosen) if (one.tape) e.formData.append("file", id);
+		restoreForm?.addEventListener("formdata", (e) => {
+			const collection = e.formData.get("collection");
+			for (const { tape, first, last, except } of ranges()) {
+				e.formData.append("photos", [collection, first + ".." + last, tape, ...(except.length ? [pick(except)] : [])].join(":"));
+			}
+			const ids = [...chosen].filter(([, one]) => one.tape).map(([id]) => id);
+			if (ids.length > ONE_BY_ONE) e.formData.append("picked", pick(ids));
+			else for (const id of ids) e.formData.append("file", id);
 		});
 
 		// The filter, and the address of the page.
@@ -949,11 +1204,16 @@
 			build();
 			show();
 			years();
+			recount();
 			follow(-topOfCanvas());
+			// A job may have written what was selected before the page was loaded.
+			const there = new Set(buckets.map((b) => keyOf(b.month, b.tape)));
+			const gone = new Set([...chosen.values()].map((one) => one.key).filter((key) => !there.has(key)));
+			if (!view.tape && !view.q && gone.size) findChosen(gone, stop.signal);
 		}
 
 		// Everything that says that the photos of a month or their order have changed.
-		const signature = (b) => [b.files, b.size_bytes, b.previews, b.version].join();
+		const signature = (b) => [b.files, b.size_bytes, b.previews, b.previews_tape, b.version].join();
 
 		let planned = 0, refreshed = -REFRESH, asked = 0, refreshing = false;
 		// refresh looks for changes soon.
@@ -999,6 +1259,7 @@
 				again(() => (buckets = [...now.values()]));
 				tell(buckets.length ? "" : texts.nothing);
 				years();
+				recount();
 				follow(-topOfCanvas());
 				findChosen(changed, signal);
 			} else {
@@ -1077,8 +1338,6 @@
 
 		// Something above the grid comes or goes, such as how far the previews are. That does not
 		// move what somebody looks at.
-		const height = () => scrollY + root.getBoundingClientRect().top;
-		let above = height();
 		new ResizeObserver(() => {
 			const before = above;
 			above = height();
@@ -1087,6 +1346,7 @@
 
 		root.addEventListener("photogrid:refresh", refresh);
 
+		recall();
 		drawSelection();
 		reload().then(() => {
 			const at = new URL(location.href).searchParams.get("at");
@@ -1097,6 +1357,7 @@
 	}
 
 	photogrid.size = size;
+	photogrid.pick = pick;
 	photogrid.plain = plain;
 	window.photogrid = photogrid;
 

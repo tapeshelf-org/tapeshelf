@@ -183,7 +183,10 @@ templ hitRow(one HitVM) {
 			if one.Open != "" {
 				<button type="submit" class="restore-open" name="open" value={ one.Open } aria-label={ copy.RestoreOpen + " " + one.Path }><code>{ one.Path }</code></button>
 			} else {
-				<label for={ one.ID + "-pick" }><code>{ one.Path }</code></label>
+				<label for={ one.ID + "-pick" }>
+					@picture(one.Picture)
+					<code>{ one.Path }</code>
+				</label>
 			}
 			if one.Note != "" {
 				<div class="hint">{ one.Note }</div>
@@ -198,6 +201,13 @@ templ hitRow(one HitVM) {
 			}
 		</td>
 	</tr>
+}
+
+// picture is a small picture of a photo. The name next to it says what it is.
+templ picture(address string) {
+	if address != "" {
+		<img class="restore-picture" src={ address } alt="" loading="lazy" decoding="async"/>
+	}
 }
 
 // panel is what is selected, where it goes and what that takes.
@@ -225,6 +235,7 @@ templ panel(vm RestoreVM) {
 						<li id={ one.ID }>
 							<label class="choice">
 								<input type="checkbox" name={ one.Name } value={ one.Value } checked aria-label={ copy.RestoreSelect(one.Path) }/>
+								@picture(one.Picture)
 								<span class="choice-text">
 									<code>{ one.Path }</code>
 									<span class="hint">

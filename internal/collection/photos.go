@@ -2,6 +2,7 @@ package collection
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -206,4 +207,20 @@ func (c *Collections) PictureOf(ctx context.Context, file int64) (picture catalo
 		return err
 	})
 	return picture, err
+}
+
+// PicturesOf returns what stands for those of some files that are in collections of photos.
+func (c *Collections) PicturesOf(ctx context.Context, files []int64) (pictures map[int64]catalog.Picture, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		tx := catalog.In(ctx, q)
+		if pictures, err = tx.PicturesOf(files); err != nil {
+			return err
+		}
+		photos, err := PhotoCollections(tx)
+		maps.DeleteFunc(pictures, func(_ int64, p catalog.Picture) bool {
+			return !slices.ContainsFunc(photos, func(c PhotoCollection) bool { return c.ID == p.Collection })
+		})
+		return err
+	})
+	return pictures, err
 }

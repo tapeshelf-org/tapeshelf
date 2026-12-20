@@ -99,6 +99,7 @@ type HitVM struct {
 	Size        string
 	Tapes       string
 	Volume      string
+	Picture     string // the address of a small one
 }
 
 type NeededVM struct{ Tape, Text, Size string }
@@ -211,7 +212,7 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 	switch {
 	case one.file != nil:
 		f := *one.file
-		vm.ID = "file-" + number(f.ID)
+		vm.ID, vm.Picture = "file-"+number(f.ID), d.pictures.of(&f)
 		vm.Path, vm.Size, vm.Collection = format.Path(f.Path), format.Bytes(f.Size), names[f.Collection]
 		if !whole {
 			vm.Path = baseName(f.Path)
@@ -356,14 +357,24 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 	for _, list := range []struct {
 		name   string
 		values []string
-	}{{"file", ask.Files}, {"item", ask.Items}, {"folder", ask.Folders}} {
+	}{{"file", ask.Files}, {"item", ask.Items}, {"folder", ask.Folders}, {"photos", ask.Photos}} {
 		for _, value := range list.values {
 			e, known := entries[list.name+"="+value]
 			if inList(list.name, value) || !known && !d.tooMany {
 				continue
 			}
 			also := HitVM{ID: "also-" + list.name + "-" + hashOf(value), Name: list.name, Value: value, Checked: true, Path: value}
-			if known {
+			if list.name == "photos" {
+				also.Path = monthsOf(selectedPhotos(value), names)
+			}
+			if e.Photos != nil {
+				also.Size, also.Note = format.Bytes(e.Bytes), countFiles(e.Files)
+				if n := len(e.Photos.Except); n > 0 && e.Files > 0 {
+					also.Note += ", " + copy.RestoreExcept(format.Count(n))
+				} else if e.Files == 0 {
+					also.Note = copy.RestoreLostTapes
+				}
+			} else if known {
 				also.Path = format.Path(e.Path)
 				if e.File == nil {
 					also.Path += "/"
@@ -377,12 +388,21 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 				} else if e.File != nil && e.Version != e.File.N {
 					also.Note = copy.RestoreVersion(number(e.Version))
 				}
+				if e.File != nil {
+					also.Picture = d.pictures.of(e.File)
+				}
+				if e.InPhotos {
+					also.Note = copy.RestoreInPhotos
+				}
 				if e.Within != "" {
 					also.Note = copy.RestoreWithin(format.Path(e.Within))
 				}
 			}
 			vm.Also = append(vm.Also, also)
 		}
+	}
+	if len(ask.picked) > 0 {
+		vm.Also = append(vm.Also, pickedHit(ask, d.selected.Entries))
 	}
 	if d.tooMany {
 		return
@@ -476,6 +496,8 @@ func valuesOf(e collection.SelectedEntry) []string {
 		return all
 	case e.Item != nil:
 		return []string{"item=" + number(e.Item.ID)}
+	case e.Photos != nil:
+		return []string{"photos=" + photosField(*e.Photos)}
 	}
 	return []string{"folder=" + selectFolder(e.Collection, e.Path)}
 }

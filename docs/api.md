@@ -674,6 +674,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 - **Each photo counts once**, whatever the number of copies. `docs/product.md`, "The page Photos", says which files are there. Photos that only a tape still has are included, with `nas_status` `deleted` or `left`. A collection of another kind has no such list: `not_found`.
 - **`tape=none`** means the photos that no tape has yet. `q` works as in the search: each word is somewhere in the path, and accents and capital letters do not count.
 - **The counts** of the buckets are exact for the same `tape` and `q`, because the grid computes the height of each month from them. Without `q`, all buckets come at once. With `q`, one request compares only a part of the files: then `next_cursor` is not `null`, and the next page can have the same bucket again with more photos. Add them up until `next_cursor` is `null`. Only `files`, `size_bytes` and `gone_files` are parts then; `version` is that of the whole bucket.
+- **`previews_tape`** of a bucket is the tape for `POST …/previews/load`: one that has the previews that are missing here. Of several, it is one that nobody doubts, then the one in a drive, then one at home. It is also there for photos that are gone from the NAS if nobody knows what the tapes of their volume have, as after `previews.db` was lost. It is empty if nothing is missing that a tape can have.
 - **The pages of one month** have every photo once. If the photos of this month change in between, because somebody has read a date, or a tape has them now, the next page is `409 conflict`: begin again without a `cursor`. Without `month`, the list goes on after such a change, and a photo that has moved can come twice or not at all.
 - **`meta`** of a photo is that of the version that the list shows. If only an earlier version is on a tape and the file is gone, that is the earlier one.
 - **`GET /previews/{file_id}`** answers with a JPEG, whatever the photo was. It has no metadata, so it never says where a photo was taken. Each collection has one size, so `px` changes nothing; it only has to be 96, 160, 256 or 400. The `url` in a `Preview` has a tag of the picture in `v`. With the current one, a browser may keep the picture for ever (`Cache-Control: private, max-age=31536000, immutable`); otherwise it has to ask each time (`private, no-cache`), and gets `304` if its `If-None-Match` has the `ETag`.
@@ -845,7 +846,7 @@ How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionall
 
 How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples"):
 
-- **What:** `files` are files, each with an optional `version`; without it, it is the current one. `items` and `folders` come back with everything that is or was in them, each file in the last version that a tape has. There are at most 10,000 entries, and a folder counts as one. What is selected twice comes back once.
+- **What:** `files` are files, each with an optional `version`; without it, it is the current one. `items` and `folders` come back with everything that is or was in them, each file in the last version that a tape has. `photos` are the photos of whole months that a tape has, `{"collection", "first_month", "last_month", "tape", "except"}`, as the buckets of "Photos and previews" count them; everything but `collection` can be left out, and `except` has the ids of photos that stay out. There are at most 10,000 entries together with these ids, and a folder or a range of months counts as one. What is selected twice comes back once.
 - **Where:** `to` is a folder in the storage folder, and every file comes back below it with its path there. The storage folder itself means the places where the files were. Without `to`, it is `restore/<date>`. "Finding and restoring files" in `docs/product.md` says which folders are refused with `bad_request`, and which with `conflict` because nothing can be written there now. In both cases, `details.field` is `to`.
 - **`on_conflict`** is `rename`, `skip` or `overwrite`. The default is `rename`: the file that comes back is `x.restored`, or `x.restored-2`. `skip` reads nothing for a file that is there. `overwrite` replaces only files, not folders or links.
 - **`as_of`** has to be `null`. It is for snapshots, which do not exist yet.
@@ -1021,7 +1022,7 @@ A request with a token is always let in, so a script can change everything. If n
  "as_of": null, "to": "/storage/restore/2026-12-19", "on_conflict": "rename"}
 ```
 
-Without `version`, it is the current one. A folder is `{"collection": "retro-games", "path": "/storage/games/retro/psx"}`. Files come back below `to` with their paths in the storage folder.
+Without `version`, it is the current one. A folder is `{"collection": "retro-games", "path": "/storage/games/retro/psx"}`. All photos of 2019 on T003 but one are `"photos": [{"collection": "photos", "first_month": "2019-01", "last_month": "2019-12", "tape": "T003", "except": [88214]}]`. Files come back below `to` with their paths in the storage folder.
 
 Response `202`:
 

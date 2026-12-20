@@ -261,7 +261,8 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListPhotoMonthSamples": {"SEARCH m USING PRIMARY KEY (collection_id=?)", "SEARCH p USING INDEX " + inMonth + ")"},
 		"ListPhotosOfMonth":     {"SEARCH p USING INDEX " + inMonth + " AND taken<?)", "SEARCH f " + byID},
 		"ListPhotosByFile":      {"SEARCH f USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)", "SEARCH p " + byID},
-		"GetPhotoContent":       {"SEARCH f " + byID, "SEARCH p " + byID},
+		"ListPhotosOnTapes":     {"SEARCH photos USING INTEGER PRIMARY KEY (rowid>?)"},
+		"ListPicturesOfFiles":   {"SEARCH f " + byID, "SEARCH p " + byID},
 		"ListHashes":            {byID},
 		// What store.addPhotos asks.
 		"AnyPhotoChange": {}, "ForgetPhotoChanges": {},

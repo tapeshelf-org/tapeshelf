@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -368,5 +369,50 @@ func TestLoadAndDeletePreviews(t *testing.T) {
 			g.wantError(404, "not_found", "DELETE", strings.Replace(address, "/photos", "/"+other, 1), "")
 		}
 		g.wantError(400, "bad_request", "POST", load, `{"tapes":["T001"]}`)
+	})
+}
+
+// From which tape somebody can load the previews that are missing here.
+func TestWhereToLoadPreviewsFrom(t *testing.T) {
+	withGallery(t, func(g *gallery) {
+		g.scan("photos/old.jpg=old", "photos/new.jpg=new")
+		g.read("old", catalog.PhotoDetails{Taken: newYear()})
+		g.read("new", catalog.PhotoDetails{Taken: newYear().AddDate(1, 0, 0)})
+		first := g.addTape(1, library.Target{Collection: "photos", Volume: 1, Copy: 1}, tape.VolumeInfo{UUID: "u1"})
+		second := g.addTape(2, library.Target{Collection: "photos", Volume: 1, Copy: 2}, tape.VolumeInfo{UUID: "u2"})
+		t, ctx := g.t, g.t.Context() // those of the bubble
+		want := func(when, want string) {
+			t.Helper()
+			var page struct{ Items []MonthBucket }
+			g.must(json.Unmarshal(g.call("GET", "/api/v1/collections/photos/photos/months", "").Body.Bytes(), &page))
+			var all []string
+			for _, m := range page.Items {
+				all = append(all, fmt.Sprintf("%s %s %s", m.Month, m.Previews, cmp.Or(m.PreviewsTape, "-")))
+			}
+			if got := strings.Join(all, ", "); got != want {
+				t.Errorf("%s: %s, want %s", when, got, want)
+			}
+		}
+		g.made("new", "a picture", "", 5)
+		g.write(first, true, "photos/old.jpg=old", "photos/new.jpg=new")
+		g.write(second, true, "photos/old.jpg=old", "photos/new.jpg=new")
+		want("the photo is on the NAS, so its preview is made again", "2020-12 local -, 2019-12 none -")
+
+		number, err := g.catalog.StartScan(ctx, time.Now())
+		g.must(err)
+		_, err = g.catalog.RecordScan(ctx, catalog.Batch{Scan: number, Collection: 1, Gone: []int64{g.files["old.jpg"]}})
+		g.must(err)
+		want("nobody knows what the tapes have", "2020-12 local -, 2019-12 none T001")
+
+		g.must(g.service.OnTape(ctx, "photos", "u2", 0, nil))
+		want("a job has found nothing", "2020-12 local -, 2019-12 none -")
+		g.must(g.service.OnTape(ctx, "photos", "u2", 1, []catalog.SHA256{*catalogtest.Hash("old")}))
+		want("only the copy has it", "2020-12 local -, 2019-12 on_tape T101")
+		g.must(g.service.OnTape(ctx, "photos", "u1", 1, []catalog.SHA256{*catalogtest.Hash("old")}))
+		want("both have it", "2020-12 local -, 2019-12 on_tape T001")
+		g.must(g.library.Change(ctx, func(t *library.Tx) error { return t.Suspect(first) }))
+		want("somebody doubts the first one", "2020-12 local -, 2019-12 on_tape T101")
+		g.must(g.library.Change(ctx, func(t *library.Tx) error { return t.Lose(second) }))
+		want("the other one is lost", "2020-12 local -, 2019-12 on_tape T001")
 	})
 }

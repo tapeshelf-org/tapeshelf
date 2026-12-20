@@ -39,6 +39,7 @@ type RestoreApp interface {
 	App
 	AtPath(ctx context.Context, path string) (collection.SelectedEntry, error)
 	RestoreFolders() app.RestoreFolders
+	Thumbnails(ctx context.Context, files []int64) (map[int64]app.Thumbnail, error)
 	DryRunJob(ctx context.Context, kind string, params json.RawMessage) (*restoring.Plan, error)
 	QueueJob(ctx context.Context, spec job.Spec) (*job.Job, error)
 }
@@ -97,7 +98,8 @@ func NewRestore(rd render.Renderer, live *sse.Live, a RestoreApp, now func() tim
 // request is what the address of the page says.
 type request struct {
 	routes.RestoreView
-	at     string // the path of routes.RestorePath
+	picked []int64 // the files in Picked, the lowest number first
+	at     string  // the path of routes.RestorePath
 	cursor string
 	all    bool
 	round  int
@@ -115,7 +117,7 @@ func (r request) listKey() string {
 func readRequest(q url.Values) request {
 	r := request{RestoreView: routes.RestoreView{
 		Text: strings.TrimSpace(q.Get("q")), Collection: q.Get("collection"), Include: q.Get("include"), Path: pathOf(q.Get("path")), Tape: q.Get("tape"),
-		AsOf: q.Get("as_of"), To: strings.TrimSuffix(q.Get("to"), "/"), Other: strings.TrimSpace(q.Get("other")), Files: q["file"], Items: q["item"], Folders: q["folder"],
+		AsOf: q.Get("as_of"), To: strings.TrimSuffix(q.Get("to"), "/"), Other: strings.TrimSpace(q.Get("other")), Files: q["file"], Items: q["item"], Folders: q["folder"], Photos: q["photos"],
 	}, at: q.Get("select")}
 	if r.Path != "" {
 		r.Path = asked(cleaned(r.Path))
@@ -145,7 +147,9 @@ func readRequest(q url.Values) request {
 		r.cursor, r.moves = "", true
 	}
 	if q.Has(fieldClear) {
-		r.Files, r.Items, r.Folders = nil, nil, nil
+		r.Files, r.Items, r.Folders, r.Photos = nil, nil, nil, nil
+	} else {
+		r.pick(readPicked(q.Get("picked")))
 	}
 	if q.Has(fieldLatest) {
 		r.AsOf, r.moves = "", true
@@ -156,13 +160,19 @@ func readRequest(q url.Values) request {
 		id, folder := selectedFolder(value)
 		r.Folders[i] = selectFolder(id, cleaned(folder))
 	}
+	for i, value := range r.Photos {
+		r.Photos[i] = photosField(selectedPhotos(value))
+	}
 	r.unique()
 	return r
 }
 
+// pick sets the files that are in one field.
+func (r *request) pick(files []int64) { r.picked, r.Picked = files, writePicked(files) }
+
 // unique drops what is selected twice.
 func (r *request) unique() {
-	for _, list := range []*[]string{&r.Files, &r.Items, &r.Folders} {
+	for _, list := range []*[]string{&r.Files, &r.Items, &r.Folders, &r.Photos} {
 		var once []string
 		for _, value := range *list {
 			if !slices.Contains(once, value) {
@@ -211,11 +221,13 @@ func selectedFolder(value string) (collection, path string) {
 	return value[:i], pathOf(value[i:])
 }
 
-func (r request) selected() int { return len(r.Files) + len(r.Items) + len(r.Folders) }
+func (r request) selected() int {
+	return len(r.Files) + len(r.Items) + len(r.Folders) + len(r.Photos) + min(1, len(r.picked))
+}
 
 // tooMany says whether the selection has more than an address can hold.
 func (r request) tooMany() bool {
-	return r.selected() > routes.MaxSelected || len(routes.RestoreWith(r.RestoreView)) > maxAddress
+	return r.selected() > routes.MaxSelected || len(r.picked) > maxPicked || len(routes.RestoreWith(r.RestoreView)) > maxAddress
 }
 
 func fileOf(value string) (f collection.SelectedFile) {
@@ -229,6 +241,11 @@ func (r request) selection() (s collection.Selection) {
 	for _, one := range r.Files {
 		s.Files = append(s.Files, fileOf(one))
 	}
+	for _, id := range r.picked {
+		if !slices.ContainsFunc(s.Files[:len(r.Files)], func(f collection.SelectedFile) bool { return f.ID == id }) {
+			s.Files = append(s.Files, collection.SelectedFile{ID: id})
+		}
+	}
 	for _, one := range r.Items {
 		id, _ := strconv.ParseInt(one, 10, 64)
 		s.Items = append(s.Items, id)
@@ -236,6 +253,9 @@ func (r request) selection() (s collection.Selection) {
 	for _, one := range r.Folders {
 		id, folder := selectedFolder(one)
 		s.Folders = append(s.Folders, collection.SelectedFolder{Collection: id, Path: folder})
+	}
+	for _, one := range r.Photos {
+		s.Photos = append(s.Photos, selectedPhotos(one))
 	}
 	return s
 }
@@ -249,6 +269,9 @@ func (r request) job() app.Restore {
 	}
 	for _, f := range s.Folders {
 		result.Folders = append(result.Folders, app.RestoreFolder(f))
+	}
+	for _, p := range s.Photos {
+		result.Photos = append(result.Photos, app.RestorePhotos(p))
 	}
 	if result.Items == nil {
 		result.Items = []int64{}
@@ -426,6 +449,16 @@ type hit struct {
 	item   *collection.Item
 }
 
+// pictures has the small pictures of files that are photos, by their ids.
+type pictures map[int64]app.Thumbnail
+
+func (p pictures) of(f *collection.File) string {
+	if one, ok := p[f.ID]; ok {
+		return routes.Preview(f.ID, one.Pixels, one.Tag)
+	}
+	return ""
+}
+
 type restoreData struct {
 	ask         request
 	collections []collection.Collection
@@ -441,6 +474,7 @@ type restoreData struct {
 	notAll      bool // what the page shows was not added, because it would be too much
 	selected    collection.Selected
 	folders     app.RestoreFolders
+	pictures    pictures
 }
 
 func (h *RestoreHandler) load(ctx context.Context, ask request) (d restoreData, err error) {
@@ -488,6 +522,16 @@ func (h *RestoreHandler) load(ctx context.Context, ask request) (d restoreData, 
 		}
 		d.ask.keep(d.selected.Entries)
 	}
+	var files []int64
+	for _, one := range d.hits {
+		if one.file != nil {
+			files = append(files, one.file.ID)
+		}
+	}
+	for _, one := range d.ask.Files {
+		files = append(files, fileOf(one).ID)
+	}
+	d.pictures, err = h.app.Thumbnails(ctx, files)
 	return d, err
 }
 
@@ -543,8 +587,17 @@ func (r *request) keep(known []collection.SelectedEntry) {
 			values[value] = true
 		}
 	}
-	for name, list := range map[string]*[]string{"file": &r.Files, "item": &r.Items, "folder": &r.Folders} {
+	for name, list := range map[string]*[]string{"file": &r.Files, "item": &r.Items, "folder": &r.Folders, "photos": &r.Photos} {
 		*list = slices.DeleteFunc(slices.Clone(*list), func(value string) bool { return !values[name+"="+value] })
+	}
+	if len(r.picked) > 0 {
+		there := map[int64]bool{}
+		for _, e := range known {
+			if e.File != nil {
+				there[e.File.ID] = true
+			}
+		}
+		r.pick(slices.DeleteFunc(slices.Clone(r.picked), func(id int64) bool { return !there[id] }))
 	}
 }
 

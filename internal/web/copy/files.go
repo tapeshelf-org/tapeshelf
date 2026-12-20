@@ -205,6 +205,7 @@ const (
 	RestoreLostTapes    = "cannot be restored: no tape that can be read has it"
 
 	RestoreAlso     = "Also selected"
+	RestoreInPhotos = "already in the selected months"
 	RestoreGiveUp   = "Cannot be restored"
 	RestorePanel    = "What to restore"
 	RestoreNone     = "Nothing selected"
@@ -269,7 +270,40 @@ func RestoreUnknown(n string, one bool) string {
 	return n + " of the selected entries are not in the catalog any more."
 }
 func RestoreTooMany(max string) string {
-	return "At most " + max + " files and folders can be selected one by one. Select a whole folder instead, or restore in two steps. Nothing is restored as it is."
+	return "At most " + max + " files and folders can be selected one by one. Select a whole folder or whole months of photos instead, or restore in two steps. Nothing is restored as it is."
+}
+
+// RestorePhotos says which months of a collection are selected. A month or a tape can be "".
+func RestorePhotos(collection, first, last, tape string) string {
+	text := collection
+	switch {
+	case first == "" && last == "":
+		text = "Everything in " + collection
+	case first == last:
+		text += ", " + first
+	case first == "":
+		text += ", until " + last
+	case last == "":
+		text += ", since " + first
+	default:
+		text += ", " + first + " to " + last
+	}
+	if tape != "" {
+		text += ", on " + tape
+	}
+	return text
+}
+
+// RestoreExcept counts the photos that were taken out of whole months.
+func RestoreExcept(n string) string { return "without " + n }
+
+// RestorePicked are many photos that were selected one by one on the page Photos.
+func RestorePicked(n string) string { return n + " photos picked on the page Photos" }
+func RestorePickedNone(n string, one bool) string {
+	if one {
+		return "1 of them is on no tape that can be read"
+	}
+	return n + " of them are on no tape that can be read"
 }
 func RestoreOther(root string) string     { return "Another folder in " + root }
 func RestoreOtherPath(root string) string { return "The folder, such as " + root + "/from-tape" }

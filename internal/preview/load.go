@@ -61,6 +61,17 @@ func (s *Service) OnlyThere(ctx context.Context, volume string) (all, missing in
 	return row.Files, row.Missing, err
 }
 
+// Volumes returns the UUIDs of the tapes of which tapeshelf knows what previews they have. A
+// tape is not among them if none was ever read back there, or if the database was lost.
+func (s *Service) Volumes(ctx context.Context) (map[string]bool, error) {
+	list, err := s.Previews.Read().ListPreviewVolumes(ctx)
+	volumes := make(map[string]bool, len(list))
+	for _, uuid := range list {
+		volumes[uuid] = true
+	}
+	return volumes, err
+}
+
 // Row returns the number of a collection in the catalog, by its id.
 func (s *Service) Row(ctx context.Context, slug string) (int64, error) {
 	list, err := s.collections(ctx)

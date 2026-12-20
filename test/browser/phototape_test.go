@@ -93,18 +93,19 @@ func tapeWithPhotos(t *testing.T, photos ...string) (folder string) {
 		const event = (name, enough) => new Promise((done) => stream.addEventListener(name, (e) => enough(JSON.parse(e.data)) && done()));
 		await api("/setup/complete", {start_first_tape: false});
 		const photos = await api("/collections", {name: "Photos", kind: "photos", folders: [{path: ` + string(path) + `}]});
-		// The scan that runs already may have begun without the collection, so the first end is
-		// not always the right one.
-		const scanned = async () => {
-			for (;;) {
-				const ended = event("scan.done", () => true);
-				const now = await (await fetch("/api/v1/scan")).json();
-				if (now.state === "idle" && now.result === "complete") return;
-				await ended;
-			}
-		};
+		// The first scan can have begun without the collection, or have found the folder half
+		// empty.
 		await api("/scan", {});
-		await scanned();
+		for (;;) {
+			const ended = event("scan.done", () => true);
+			const scan = await (await fetch("/api/v1/scan")).json();
+			const found = await (await fetch("/api/v1/collections/" + photos.id)).json();
+			if (scan.state === "idle") {
+				if (scan.result === "complete" && found.stats.waiting_bytes > 0) break;
+				await api("/scan", {});
+			}
+			await ended;
+		}
 		const written = event("job.updated", (job) => job.state === "done");
 		await api("/jobs", {kind: "write", collection: photos.id, force: true});
 		await written;

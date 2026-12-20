@@ -288,3 +288,28 @@ func TestPreview(t *testing.T) {
 		t.Error("the first months with previews are wrong")
 	}
 }
+
+// Whole months are selected as the page counts them.
+func TestSelectedPhotos(t *testing.T) {
+	a := Open(Everyday)
+	first, err := a.Photos(t.Context(), "photos", app.PhotoFilter{Month: "2019-12"}, paging.Request{Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, two := first.Items[0], first.Items[1]
+	s, err := a.Selected(t.Context(), collection.Selection{
+		Files:  []collection.SelectedFile{{ID: one.ID}, {ID: two.ID}},
+		Photos: []collection.SelectedPhotos{{Collection: "photos", FirstMonth: "2019-12", LastMonth: "2019-12", Tape: "T003", Except: []int64{two.ID}}, {Collection: "ps5"}},
+	})
+	if err != nil || s.Files != 412 || s.About || s.Unknown != 1 || len(s.Tapes) != 1 || s.Tapes[0].Tape.ID != "T003" || !s.Entries[0].InPhotos || s.Entries[1].InPhotos {
+		t.Errorf("a month without one photo, and that one by itself: %+v, %v", s, err)
+	}
+	s, err = a.Selected(t.Context(), collection.Selection{Photos: []collection.SelectedPhotos{{Collection: "photos", Tape: "T003"}}})
+	if tape := a.home.tape("T003"); err != nil || s.Files != a.home.contents["T003"].files || s.Bytes != tape.Usage.Used() {
+		t.Errorf("everything on T003 is %+v, %v", s.Amount, err)
+	}
+	tiny, err := a.Thumbnails(t.Context(), []int64{one.ID, 7, 1 << 40})
+	if err != nil || len(tiny) != 1 || tiny[one.ID].Tag == "" || tiny[one.ID].Pixels == 0 {
+		t.Errorf("the thumbnails are %v, %v", tiny, err)
+	}
+}

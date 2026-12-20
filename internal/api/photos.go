@@ -39,6 +39,8 @@ type MonthBucket struct {
 	GoneFiles int64            `json:"gone_files"`
 	Version   int64            `json:"version"`
 	Previews  app.PreviewState `json:"previews"`
+	// PreviewsTape is the one to load from.
+	PreviewsTape string `json:"previews_tape"`
 }
 
 // Photo is a photo or a video in JSON.
@@ -95,7 +97,7 @@ func (a *API) listPhotoMonths(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	return okPage(months, func(m app.PhotoMonth) MonthBucket {
-		return MonthBucket{m.Month, m.Tape, m.Files, m.Bytes, m.Gone, m.Version, m.Previews}
+		return MonthBucket{m.Month, m.Tape, m.Files, m.Bytes, m.Gone, m.Version, m.Previews, m.PreviewsTape}
 	})
 }
 

@@ -304,3 +304,28 @@ func TestTheDatabaseIsLost(t *testing.T) {
 		r.want("and now tapeshelf knows that the tape has them")
 	})
 }
+
+// After a job, tapeshelf knows what the tape has, also if that is nothing. Otherwise the page
+// Photos would offer it for ever.
+func TestATapeWithoutPreviews(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.shoot(2019, "broken.jpg")
+		r.archive()
+		known := func() bool {
+			volumes, err := r.service.Volumes(t.Context())
+			r.must(err)
+			tape, err := r.library.Tape(t.Context(), "T001")
+			r.must(err)
+			return volumes[tape.UUID]
+		}
+		if known() {
+			t.Error("the previews of the tape are known although there are none")
+		}
+		id := r.queue()
+		r.until(id, job.Done)
+		r.says(id, "T001 has no preview that is missing in tapeshelf.")
+		if !known() {
+			t.Error("nobody remembers that the tape has no previews")
+		}
+	})
+}

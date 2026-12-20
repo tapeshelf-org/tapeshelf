@@ -373,15 +373,9 @@ func TestPhotoGridWritesSizes(t *testing.T) {
 	}
 }
 
-// TestPhotoGridChanges gives the grid a catalog that changes while somebody looks at it:
-// the service for previews finds dates, a scan finds photos, and a job writes them.
-func TestPhotoGridChanges(t *testing.T) {
-	t.Parallel()
-	p := standalone(t, `<form data-photogrid-filter><input name="q"></form>
-<div data-photogrid-selection><b data-photogrid-count></b><i data-photogrid-status></i><dl data-photogrid-facts></dl></div>
-<div id="grid" class="photogrid"></div><script>
-		// A clock that the test turns, because the grid waits for a quiet moment. It goes on by
-		// itself, a tenth of a second for each frame, unless the test has stopped it.
+// quickClock is a clock that the test turns, because the grid waits for a quiet moment. It goes
+// on by itself, a tenth of a second for each frame, unless the test has stopped it.
+const quickClock = `
 		let time = 0, last = 0;
 		const timers = new Map();
 		performance.now = () => time;
@@ -394,6 +388,16 @@ func TestPhotoGridChanges(t *testing.T) {
 		window.stopped = false;
 		const turn = () => { if (!stopped) pass(100); requestAnimationFrame(turn); };
 		turn();
+	`
+
+// TestPhotoGridChanges gives the grid a catalog that changes while somebody looks at it:
+// the service for previews finds dates, a scan finds photos, and a job writes them.
+func TestPhotoGridChanges(t *testing.T) {
+	t.Parallel()
+	p := standalone(t, `<form data-photogrid-filter><input name="q"></form>
+<div data-photogrid-selection><b data-photogrid-count></b><i data-photogrid-status></i><dl data-photogrid-facts></dl></div>
+<div id="grid" class="photogrid"></div><script>
+`+quickClock+`
 	</script><script src="photogrid.js"></script><script>
 		window.buckets = new Map();
 		window.counted = 0;
