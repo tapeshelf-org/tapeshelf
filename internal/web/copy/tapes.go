@@ -1,8 +1,5 @@
 package copy
 
-// TapeCopy is the title of the page about a copy, before anybody knows of which tape.
-const TapeCopy = "Copy a tape"
-
 // The tabs of the pages Tapes, Places & trips and Print labels.
 const (
 	TapesGroup = "Tapes and labels" // read out by screen readers
@@ -31,6 +28,8 @@ const (
 	TapesBlank     = "Blank tapes on the shelf"
 	TapesBlankMore = "One more"
 	TapesBlankLess = "One fewer"
+
+	TapesBlankUncounted = "Nobody has counted them yet. Type how many you have."
 )
 
 // The filter of the list.
@@ -61,7 +60,10 @@ const (
 
 func TapesEmptyBlank(tapes string) string { return "You have " + tapes + " on the shelf." }
 
-const TapesEmptyNoBlank = "You have no blank tapes on the shelf either."
+const (
+	TapesEmptyNoBlank   = "You have no blank tapes on the shelf either."
+	TapesEmptyUncounted = "Nobody has counted the blank tapes yet. Say at the top how many you have."
+)
 
 // The columns of the list.
 const (
@@ -96,6 +98,9 @@ const (
 	TapesCopyWhenFull = "when full"
 	TapesCopyNoTape   = "no tape"
 	TapesCopyNoJob    = "not queued"
+	TapesCopySoon     = "soon"
+	TapesCopyMaking   = "being made"
+	TapesCopyBegun    = "not finished"
 	TapesNothing      = "–"
 )
 
@@ -115,6 +120,8 @@ const (
 	TapesDestroyed = "Destroyed"
 	TapesReplaced  = "Replaced"
 	TapesRetired   = "Retired"
+	TapesSuspect   = "Suspect"
+	TapesLacks     = "Lacks files"
 )
 
 // The details of one tape.
@@ -130,6 +137,7 @@ const (
 	TapeCollection  = "Collection"
 	TapeLastCheck   = "Last check"
 	TapeNeverRead   = "not read back yet"
+	TapeReadOnce    = "none of the whole tape yet; each file was read back after it was written"
 	TapeBarcode     = "Barcode"
 	TapeNote        = "Note"
 	TapeBrowse      = "Browse files"
@@ -154,6 +162,12 @@ func TapeOnTheWay(from, to string) string { return "On the way from " + from + "
 func TapeOnTheWayNote(since, to string) string {
 	return "It left on " + since + ". Until somebody confirms that it is at " + to + ", it counts in both places."
 }
+
+// A tape about which something is wrong that came after its last check.
+const (
+	TapeSuspect     = "Check this tape first"
+	TapeSuspectNote = "Something on it could not be written or read. Until a check has read the whole tape without a problem, nothing is copied from it."
+)
 
 // The copies of the volume on a tape. copies is "2 copies".
 
@@ -182,14 +196,73 @@ const TapeAnotherPlace = "another place"
 
 func TapeKeepTwo(collection string) string { return "Keep 2 copies of " + collection }
 
+// What follows when a collection keeps two copies. It is a question, so each is a sentence.
+
+func KeepTwoAsk(collection string) string { return "Keep 2 copies of " + collection + "?" }
+
+func KeepTwoPlace(place string) string { return "Copy 2 goes to " + place + "." }
+
+const KeepTwoNoPlace = "There is no other place yet, so copy 2 stays with the first one until you add a place."
+
+// KeepTwoFull is about the volumes that are copied at once. takes is an estimate, or "".
+func KeepTwoFull(volumes, tapes, takes string, one bool) string {
+	text := volumes + " are copied next. That needs " + tapes
+	if one {
+		text = volumes + " is copied next. That needs " + tapes
+	}
+	if takes != "" {
+		text += " and " + takes + " of the drive"
+	}
+	return text + "."
+}
+
+func KeepTwoEnough(blank string) string {
+	return "You have " + blank + ", which is enough."
+}
+
+func KeepTwoBuy(blank, buy string) string {
+	return "You have " + blank + ". With everything else that waits, buy " + buy + " more."
+}
+
+const KeepTwoNotCounted = "Nobody has counted the blank tapes, so see whether you have enough."
+
+// KeepTwoLater is about the volumes that come later.
+func KeepTwoLater(others bool) string {
+	if others {
+		return "Every other volume is copied when it is full."
+	}
+	return "Each volume is copied when it is full, to a blank tape of its own."
+}
+
 func TapeCopyMissing(copy string) string { return "Copy " + copy + " is missing" }
 
-func TapeCopyMissingNote(collection, copies string, noBlank bool) string {
-	text := collection + " keeps " + copies + ", and no job makes this one."
-	if noBlank {
-		text += " The jobs in the queue need all blank tapes, so buy one more."
+// TapeCopyMissingNote has the reason as on the page Jobs, or "".
+func TapeCopyMissingNote(collection, copies, why string) string {
+	text := collection + " keeps " + copies + ", and no job makes this one"
+	if why != "" {
+		text += ": " + why
 	}
-	return text
+	return text + "."
+}
+
+func TapeCopyNoBlankNote(collection, copies string) string {
+	return collection + " keeps " + copies + ", and no job makes this one. No blank tape is left that isn't planned, so buy one more."
+}
+
+func TapeCopyUnderWay(copy string) string { return "Copy " + copy + " is being made" }
+
+func TapeCopyUnderWayNote(tape string) string {
+	return "It is on " + tape + ", and does not count until everything on it was read back."
+}
+
+func TapeCopyBegun(copy string) string { return "Copy " + copy + " is not finished" }
+
+func TapeCopyBegunNote(tape, why string) string {
+	text := "It is on " + tape + ", and does not count because something on it is missing or was not read back"
+	if why != "" {
+		text += ": " + why
+	}
+	return text + "."
 }
 
 func TapeCopyWaits(copy string) string { return "Copy " + copy + " is in the queue" }
@@ -245,8 +318,13 @@ const (
 )
 
 // TapeManifestNote has the files, and the items and packs if there are any.
+//
+// files is empty for a tape that does not count any more: the catalog does not add it up.
 func TapeManifestNote(files, items, packs string) string {
 	text := files
+	if files == "" {
+		text = "the list of its files"
+	}
 	switch {
 	case items != "" && packs != "":
 		text += " in " + items + " and " + packs
@@ -380,15 +458,19 @@ func CopyByItself(collection, copies, volume string) string {
 func CopyAddedBy(user string) string { return "Added by " + user + "." }
 
 // CopyStarts says when the job begins. after is the volume before it and in an
-// estimate; each can be "".
-func CopyStarts(after, in string) string {
+// estimate; each can be "". next means that no other job comes before it.
+func CopyStarts(after, in string, next bool) string {
 	switch {
 	case after != "" && in != "":
 		return "Starts after " + after + ", " + in + " from now."
+	case after != "":
+		return "Starts after " + after + "."
 	case in != "":
 		return "Starts " + in + " from now."
+	case next:
+		return "It is the next one, and starts when a drive is free."
 	}
-	return "It is the next one, and starts when a drive is free."
+	return "Starts when the jobs before it are done."
 }
 
 func CopyNotice(tape string) string { return "You'll get a notification to insert " + tape + "." }
@@ -410,9 +492,24 @@ func CopyOneMoreNote(collection, copies, volume string) string {
 	return collection + " keeps " + copies + ", and " + volume + " has that. You can still make one more, only of this tape."
 }
 
-const CopyWaitsForBlank = "The jobs in the queue need all blank tapes on the shelf. This one then waits until you have another."
+const CopyWaitsForBlank = "No blank tape is left that isn't planned. This one then waits until you have another."
 
 func CopyMake(place string) string { return "Make a copy for " + place }
+
+// A copy that was begun, and one that cannot be made now.
+
+const (
+	CopyGoOn    = "Go on with the copy"
+	CopyRefused = "Not possible now"
+)
+
+func CopyGoesOnNote(tape string) string {
+	return "A job has begun it on " + tape + ", and the next one goes on there."
+}
+
+func CopyLeavesNote(tape string) string {
+	return "It was begun on " + tape + ", but no drive here can write to that tape. A new tape takes its place."
+}
 
 // Why a tape cannot be copied.
 
@@ -428,6 +525,10 @@ func CopyOpenNote(copies string) string {
 func CopyChainTitle(collection string) string { return collection + " has a chain of snapshots" }
 
 const CopyChainNote = "Snapshot collections are different: they keep their second copy as a separate chain written from the NAS. Set the collection to 2 copies to get one."
+
+func CopySuspectTitle(tape string) string { return "Check " + tape + " first" }
+
+const CopySuspectNote = "Something on this tape could not be written or read. A copy would have the same problem, so nothing is copied before a check has read the whole tape without one."
 
 func CopyGoneTitle(tape string) string { return tape + " does not count any more" }
 
@@ -459,6 +560,7 @@ func CopyGoesTo(place string) string { return "goes to " + place }
 const (
 	CopyGoesWhere = "goes where you choose"
 	CopyNewTape   = "new tape"
+	CopyNoPlace   = "nobody has said where it goes"
 )
 
 func CopyPlaceIsSet(collection, copy, place string) string {
@@ -489,7 +591,13 @@ func CopyStepReadNote(room string) string {
 const CopyStepSwap = "Swap tapes"
 
 func CopyStepSwapNote(tape string) string {
-	return tape + " comes out, you insert a blank tape. You get a notification."
+	return tape + " comes out, you insert a blank tape."
+}
+
+const CopyStepNotice = "You get a notification."
+
+func CopyStepSwapBegun(from, to string) string {
+	return from + " comes out, you insert " + to + "."
 }
 
 func CopyStepInsert(tape string) string { return "Insert " + tape + " and a blank tape" }
@@ -504,6 +612,10 @@ const (
 
 func CopyStepWriteNote(to, from string) string {
 	return "The blank tape becomes " + to + ". Items and packs are written exactly as on " + from + "."
+}
+
+func CopyStepGoOnNote(to, from string) string {
+	return "The job goes on with " + to + " where the last one stopped. Items and packs are written exactly as on " + from + "."
 }
 
 const CopyStepCheckNote = "Read back and compare every file."
@@ -532,6 +644,20 @@ func CopyBlankShelfWithThis(blank, planned string) string {
 	return blank + " on the shelf, and the jobs in the queue need " + planned + ", with this one."
 }
 
+// CopyBlankUncounted has how many the jobs in the queue need, or "" for none.
+func CopyBlankUncounted(planned string) string {
+	text := "Nobody has counted the blank tapes on the shelf."
+	if planned != "" {
+		text += " The jobs in the queue need " + planned + "."
+	}
+	return text
+}
+
+// For a copy that was begun.
+const CopyBlankNone = "No blank tape"
+
+func CopyBlankNoneNote(tape string) string { return "The copy goes on with " + tape + "." }
+
 const CopyBlankBuy = "Buy one more before this copy."
 
 func CopyBlankSafe(tape string) string {
@@ -541,7 +667,7 @@ func CopyBlankSafe(tape string) string {
 // The staging folder.
 const (
 	CopyStaging       = "Staging folder"
-	CopyStagingSecond = "With a second drive, tapes are copied directly and no staging space is needed."
+	CopyStagingKept   = "The files wait here between the two tapes. The job needs this room only until the copy is checked."
 	CopyStagingDirect = "With two drives, the tape is copied directly. Nothing goes through this folder."
 	CopyStagingUsed   = "How much of the free space the copy needs" // read out by screen readers
 )

@@ -28,7 +28,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -120,6 +122,7 @@ func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.
 	a.UseSetup(setuptest.Done(t, st, bus))
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)
+	a.UseCopies(copying.New(relay.Config{Store: st, Catalog: catalog.New(st), Library: tapes}))
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	log := slog.New(slog.DiscardHandler)
 	files := storage.New(storage.Config{Root: t.TempDir(), Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus})

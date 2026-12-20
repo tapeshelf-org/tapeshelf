@@ -23,8 +23,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
-// App is what the page needs. fixture.App has it with the sample data, and app.App will
-// have it. The buttons for the job are actions of the page Jobs, which answer with the
+// App is what the page needs. app.App has it, and fixture.App has it with the sample
+// data. The buttons for the job are actions of the page Jobs, which answer with the
 // fragment of this page.
 type App interface {
 	TapeCopyPlan(ctx context.Context, id string) (app.TapeCopyPlan, error)

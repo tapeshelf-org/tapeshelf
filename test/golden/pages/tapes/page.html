@@ -43,7 +43,9 @@
         <div id="tapes-blank" class="tapes-blank" role="group" aria-label="Blank tapes on the shelf">
           <span class="caption">Blank tapes on the shelf</span>
           <button type="button" id="tapes-blank:put:/inventory/blank-tapes:fewer" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;count&#34;:&#34;2&#34;}" aria-label="One fewer">−</button>
-          <output class="tapes-count">3</output>
+          <form id="tapes-blank-form" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="queue last">
+            <input id="tapes-blank-count" class="tapes-count" type="number" name="count" value="3" min="0" max="9999" required autocomplete="off" placeholder="–" aria-label="How many blank tapes you have">
+          </form>
           <button type="button" id="tapes-blank:put:/inventory/blank-tapes:more" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;count&#34;:&#34;4&#34;}" aria-label="One more">+</button>
         </div>
         <div id="tapes-blank-error" class="error action-error" role="alert"></div>
@@ -417,7 +419,13 @@
                   <h3>One copy, as the collection asks</h3>
                   <p class="small">Retro Games is set to keep 1 copy. With 2, this full volume would be copied to a new tape for Family house.</p>
                   <div class="row">
-                    <a class="btn btn--solid" href="/collections/retro-games/settings">Keep 2 copies of Retro Games</a>
+                    <form id="tapes-panel-T007-keep-two-retro-games">
+                      <input type="hidden" name="was.copies" value="1">
+                      <input type="hidden" name="copies" value="2">
+                      <input type="hidden" name="was.copy_places" value="">
+                      <input type="hidden" name="copy_places" value="family-house">
+                      <button type="button" id="tapes-panel-T007:patch:/collections/retro-games" class="btn btn--solid" hx-action="/collections/retro-games" hx-method="patch" hx-target="#tapes-panel-T007" hx-swap="outerMorph" hx-sync="#tapes-panel-T007:queue all" form="tapes-panel-T007-keep-two-retro-games" hx-confirm="Keep 2 copies of Retro Games? Copy 2 goes to Family house. 1 full volume is copied next. That needs 1 blank tape and about 9 h of the drive. You have 3 blank tapes. With everything else that waits, buy 2 more. Every other volume is copied when it is full.">Keep 2 copies of Retro Games</button>
+                    </form>
                     <a class="btn btn--solid" href="/tapes/T007/copy">Copy just this tape</a>
                   </div>
                 </div>&#32;

@@ -1,0 +1,9 @@
+<div id="tapes-blank" class="tapes-blank" role="group" aria-label="Blank tapes on the shelf">
+  <span class="caption">Blank tapes on the shelf</span>
+  <button type="button" id="tapes-blank:put:/inventory/blank-tapes:fewer" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;count&#34;:&#34;0&#34;}" aria-label="One fewer" aria-disabled="true">−</button>
+  <form id="tapes-blank-form" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="queue last">
+    <input id="tapes-blank-count" class="tapes-count" type="number" name="count" value="" min="0" max="9999" required autocomplete="off" placeholder="–" aria-label="How many blank tapes you have" aria-describedby="tapes-blank-note">
+  </form>
+  <button type="button" id="tapes-blank:put:/inventory/blank-tapes:more" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;count&#34;:&#34;1&#34;}" aria-label="One more">+</button>
+  <p id="tapes-blank-note" class="hint tapes-blank-note">Nobody has counted them yet. Type how many you have.</p>
+</div>

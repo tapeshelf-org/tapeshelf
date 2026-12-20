@@ -9,6 +9,8 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
@@ -116,6 +118,11 @@ func TestRowsInOtherStates(t *testing.T) {
 		}
 	}
 	golden.Check(t, "list-states", List(vm))
+	away := everyday(t)
+	leave(&away, "T101")
+	if got := newPanel(away, "T001", now).Notices; !slices.ContainsFunc(got, func(n NoticeVM) bool { return n.Text == "T001 at Home, T101 on the way to Family house." }) {
+		t.Errorf("a copy on the way: %+v", got)
+	}
 
 	// A tape that was formatted and not written yet, and one whose collection is gone.
 	d := everyday(t)
@@ -137,12 +144,48 @@ func TestRowsInOtherStates(t *testing.T) {
 	}
 }
 
+func shelf(n int) library.Blank { return library.Blank{Count: &n} }
+
+// Each reason for which no job makes a copy has words in the list and next to it.
 func TestMissingCopies(t *testing.T) {
-	d := everyday(t)
-	d.blank = 4 // one more than the queue needs
-	if got := row(t, newList(d, routes.TapesView{}, now), "T004").Copies; got != (PillVM{"1/2 · not queued", ui.Bad}) {
-		t.Errorf("with a blank tape: %+v", got)
+	d := everyday(t) // copy 2 of T004 is missing
+	for _, tt := range []struct {
+		change            func(*app.CopyDue)
+		pill, title, text string
+	}{
+		{func(*app.CopyDue) {}, "1/2 · no tape", "Copy 2 is missing", "buy one more"},
+		{func(c *app.CopyDue) { c.Reason = collection.NotYet }, "1/2 · soon", "Copy 2 is missing", "about to be added"},
+		{func(c *app.CopyDue) { c.Reason, c.Job = collection.NotCancelled, 12 }, "1/2 · not queued", "Copy 2 is missing", "job #12 was cancelled"},
+		{func(c *app.CopyDue) { c.Reason = copying.NotChecked }, "1/2 · not queued", "Copy 2 is missing", "finds nothing wrong with T004"},
+		{func(c *app.CopyDue) { c.Copy = 3 }, "1/2 · not queued", "Copy 2 is missing", "no job makes this one."}, // nobody says why
+	} {
+		due := d.due[0]
+		tt.change(&due)
+		changed := d
+		changed.due = []app.CopyDue{due}
+		if got := row(t, newList(changed, routes.TapesView{}, now), "T004").Copies.Text; got != tt.pill {
+			t.Errorf("%s: the list says %q", due.Reason, got)
+		}
+		if got := newPanel(changed, "T004", now).Notices[0]; got.Title != tt.title || !strings.Contains(got.Text, tt.text) || len(got.Links) != 1 {
+			t.Errorf("%s: %+v", due.Reason, got)
+		}
 	}
+
+	// A tape that a job writes, and one with which no job goes on. Neither protects anything yet.
+	for i := range d.collections {
+		if v := d.collections[i].Volumes; d.collections[i].ID == "ps4" {
+			v[1].Copies[1].State, v[1].Copies[1].Tape, v[1].Copies[1].Incomplete = library.CopyWritten, "T104", true
+		}
+	}
+	if got := newPanel(d, "T004", now).Notices[0]; row(t, newList(d, routes.TapesView{}, now), "T004").Copies.Text != "1/2 · not finished" || got.Title != "Copy 2 is not finished" || !strings.Contains(got.Text, "T104") {
+		t.Errorf("a copy that was begun: %+v", got)
+	}
+	without := d
+	without.due = nil
+	if got := newPanel(without, "T004", now).Notices[0]; row(t, newList(without, routes.TapesView{}, now), "T004").Copies.Text != "1/2 · being made" || got.Title != "Copy 2 is being made" {
+		t.Errorf("a copy that a job writes: %+v", got)
+	}
+
 	for i := range d.collections {
 		if d.collections[i].ID == "projects-docs" {
 			d.collections[i].Copies = 2
@@ -217,7 +260,7 @@ func TestFilter(t *testing.T) {
 			t.Errorf("%s offers %v %v, want %s", form.Selects[i].Name, all, chosen, want)
 		}
 	}
-	if form := newFilter(data{blank: 3}, routes.TapesView{}); len(form.Selects) != 0 {
+	if form := newFilter(data{blank: shelf(3)}, routes.TapesView{}); len(form.Selects) != 0 {
 		t.Errorf("without tapes, there is a filter: %+v", form)
 	}
 	// What was chosen stays in the form, also when no tape is like that any more.
@@ -228,7 +271,8 @@ func TestFilter(t *testing.T) {
 
 func TestWithoutTapes(t *testing.T) {
 	golden.Check(t, "list-empty", List(newList(data{}, routes.TapesView{}, now)))
-	golden.Check(t, "list-only-blank", List(newList(data{blank: 5}, routes.TapesView{}, now)))
+	golden.Check(t, "list-empty-counted", List(newList(data{blank: shelf(0)}, routes.TapesView{}, now)))
+	golden.Check(t, "list-only-blank", List(newList(data{blank: shelf(5)}, routes.TapesView{}, now)))
 	golden.Check(t, "list-none-found", List(newList(everyday(t), routes.TapesView{Tape: "T007", Text: "x"}, now)))
 	if got := newSummary(data{}).Text; got != "No tapes yet. Blank tapes get their number when they are first written." {
 		t.Errorf("the summary is %q", got)
@@ -271,14 +315,18 @@ func TestSummary(t *testing.T) {
 }
 
 func TestBlank(t *testing.T) {
-	vm := newBlank(3)
+	vm := newBlank(new(3))
 	if vm.Count != "3" || vm.Fewer.Value != "2" || vm.More.Value != "4" || vm.Fewer.Disabled || vm.More.Method != "PUT" {
 		t.Errorf("%+v", vm)
 	}
-	if vm := newBlank(0); !vm.Fewer.Disabled || vm.Fewer.Value != "0" || vm.More.Disabled {
+	if vm := newBlank(new(0)); !vm.Fewer.Disabled || vm.Fewer.Value != "0" || vm.More.Disabled {
 		t.Errorf("without tapes: %+v", vm)
 	}
-	golden.Check(t, "blank", Blank(newBlank(0)))
+	if vm := newBlank(nil); vm.Count != "" || !vm.Fewer.Disabled || vm.More.Value != "1" {
+		t.Errorf("nobody has counted them: %+v", vm)
+	}
+	golden.Check(t, "blank-uncounted", Blank(newBlank(nil)))
+	golden.Check(t, "blank", Blank(newBlank(new(0))))
 }
 
 func TestPanel(t *testing.T) {
@@ -358,6 +406,45 @@ func TestPanelSaysWhatIsMissing(t *testing.T) {
 	}
 }
 
+// A tape about which something is wrong says so before everything else.
+func TestSuspectTape(t *testing.T) {
+	d := everyday(t)
+	d.change("T007", func(t *library.Tape) { t.Suspect, t.State = true, library.StateCheckDue })
+	d.change("T003", func(t *library.Tape) { t.Missing = 2 })
+	vm := newList(d, routes.TapesView{}, now)
+	if a, b := row(t, vm, "T007").Status, row(t, vm, "T003").Status; a != (PillVM{"Suspect", ui.Bad}) || b != (PillVM{"Lacks files", ui.Bad}) {
+		t.Errorf("the list says %+v and %+v", a, b)
+	}
+	if got := newPanel(d, "T007", now); got.Notices[0].Title != "Check this tape first" || got.Check.URL == "" {
+		t.Errorf("the details are %+v", got)
+	}
+	if got := newPanel(d, "T007", now).Facts[1].Text; strings.Contains(got, "OK") {
+		t.Errorf("the last check is %q", got)
+	}
+	gone(d, "T007", library.Damaged)
+	if got := status(d.tapes[slices.IndexFunc(d.tapes, func(t library.Tape) bool { return t.ID == "T007" })]).Text; got != "Damaged" {
+		t.Errorf("a damaged tape is %q", got)
+	}
+}
+
+// The application knows no items, only files, and those only of tapes that count.
+func TestWithoutItems(t *testing.T) {
+	d := everyday(t)
+	d.contents = map[string]app.TapeContents{
+		"T007": {Files: 371_540, CatalogAt: &now, CatalogTapes: 1}, "T003": {CatalogAt: &now, CatalogTapes: 1},
+	}
+	if got := row(t, newList(d, routes.TapesView{}, now), "T007").About; got != "371,540 files" {
+		t.Errorf("the list says %q", got)
+	}
+	if got := newPanel(d, "T007", now); got.Status != "Full · 1.47 TB · 371,540 files · Home" || got.Files.Files[1].Text != "371,540 files, with sha256" {
+		t.Errorf("the details are %+v", got)
+	}
+	gone(d, "T003", library.Lost)
+	if got := newPanel(d, "T003", now).Files.Files[1].Text; got != "the list of its files, with sha256" {
+		t.Errorf("of a lost tape, %q", got)
+	}
+}
+
 func TestFacts(t *testing.T) {
 	d := everyday(t)
 	text := func(id string) string {
@@ -371,7 +458,7 @@ func TestFacts(t *testing.T) {
 		"T007": "Collection: Retro Games Vol. 2 queued as T011\nLast check: Dec 12 · written and read back, 1,832 of 1,832 items OK\nBarcode: T00007L5 9 loads",
 		"T002": "Collection: PS4\nLast check: Nov 20 · read back, 172 of 172 items OK\nBarcode: T00002L5 6 loads",
 		"T001": "Collection: PS5\nLast check: Dec 9, 2025 · written and read back, 96 of 96 items OK. The next one has been due since Dec 9.\nBarcode: T00001L5 7 loads",
-		"T009": "Collection: Projects & docs\nLast check: not read back yet\nBarcode: T00009L5 4 loads",
+		"T009": "Collection: Projects & docs\nLast check: none of the whole tape yet; each file was read back after it was written\nBarcode: T00009L5 4 loads",
 	} {
 		if got := text(id); got != want {
 			t.Errorf("%s:\n%s\nwant\n%s", id, got, want)

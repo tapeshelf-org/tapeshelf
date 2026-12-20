@@ -12,6 +12,7 @@ import (
 	"github.com/chromedp/chromedp/kb"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -75,6 +76,7 @@ func newTripsSite(t *testing.T) *tripsSite {
 	a.UseSetup(setuptest.Done(t, st, bus))
 	a.UseLibrary(tapes)
 	a.UseCollections(collections)
+	a.UseCatalog(catalog.New(st), nil)
 	return &tripsSite{t, web.Routes(log, a, bus, nil), tapes}
 }
 
@@ -236,6 +238,35 @@ func TestATripByPhone(t *testing.T) {
 		t.Errorf("the question was %q", question)
 	}
 	p.waitUntil("nothing is at risk", `document.querySelector("#trips-exposure").textContent.includes("Every volume has a copy in another place")`)
+}
+
+// Somebody plans a trip, packs it and confirms it, while the table of the tapes is open in
+// another tab with one of them. Both follow.
+func TestATripReachesTheTable(t *testing.T) {
+	t.Parallel()
+	s := newTripsSite(t)
+	server := serve(t, behindGate(t, s.pages))
+	table, p := open(t, server+routes.TapesWith(routes.TapesView{Tape: "T102"})), open(t, server+routes.Trips())
+	where := func(want string) {
+		t.Helper()
+		table.waitUntil("the table says "+want, `document.querySelector("#tapes-list-row-T102").cells[4].textContent === "`+want+`" && document.querySelector(".tapes-one [role=status]").textContent.includes("`+want+`")`)
+	}
+	where("Home")
+	table.click(".tapes-edit summary")
+	table.run(`document.querySelector(".tapes-form [name=note]").value = "half written"`)
+
+	p.click(tick("T101"))
+	p.click(tick("T103"))
+	p.waitUntil("only one tape goes", ticked+` === "T102" && document.querySelector('#trips-next-tapes-1 [name="version"]').value === "3"`)
+	p.click("#trips-next .trip-buttons .btn--primary")
+	where("on the way to Family house")
+	p.waitUntil("the trip is packed", `document.querySelector("#trips-next-1-arrival-T102 button") !== null`)
+	p.click("#trips-next-1-arrival-T102 button")
+	where("Family house")
+	table.waitUntil("the volume is safe", `document.querySelector(".tapes-one").textContent.includes("T002 at Home, T102 at Family house")`)
+	if got := value[string](table, `document.querySelector(".tapes-form [name=note]").value`); got != "half written" {
+		t.Errorf("the note that somebody types is %q", got)
+	}
 }
 
 // What somebody types about a place stays there while tapes come and go, and gives way

@@ -41,6 +41,12 @@ func sample(t *testing.T, s fixture.Scenario) (next library.Trip, all []library.
 		t.Fatal(err)
 	}
 	k.jobs = page.Items
+	if k.ready, err = h.app.TapesReady(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if k.due, err = h.app.CopiesNotQueued(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	return next, all, k
 }
 
@@ -120,7 +126,7 @@ func TestPlanned(t *testing.T) {
 
 	next, all, k = sample(t, fixture.Everyday)
 	p = newNext(next, all, k).Planned
-	if one := p.List.Tapes[0]; one.Name != "PS5 Vol. 2 · copy 2" || one.Note != "Job #60 makes it, 3rd in the queue" || one.Details != "/tapes/T006/copy" {
+	if one := p.List.Tapes[0]; one.Name != "PS5 Vol. 2 · copy 2" || one.Note != "Job #60 makes it, 3rd in the queue, ready about Dec 19" || one.Details != "/tapes/T006/copy" {
 		t.Errorf("the tape that a job is going to make is %+v", one)
 	}
 	if !p.Pack.Disabled || p.PackNote == "" || !p.ArriveHint.Disabled {
@@ -128,6 +134,63 @@ func TestPlanned(t *testing.T) {
 	}
 	if len(p.Missing) != 1 || p.Missing[0].URL != "/tapes/T004/copy" {
 		t.Errorf("the missing copies are %+v", p.Missing)
+	}
+	if got := p.Missing[0].Note; got != "Not made yet: no blank tape is left that isn't planned. Buy one by Dec 22 to take it too." {
+		t.Errorf("PS4 Vol. 2: %q", got)
+	}
+}
+
+// What the page says about the time of jobs, and nothing if nobody knows it.
+func TestWhenItIsReady(t *testing.T) {
+	next, all, k := sample(t, fixture.Everyday)
+	notes := func() string {
+		p := newNext(next, all, k).Planned
+		return p.List.Tapes[0].Note + " | " + p.Missing[0].Note
+	}
+	const job, missing, buy = "Job #60 makes it, 3rd in the queue", " | Not made yet: ", "no blank tape is left that isn't planned, so buy one more."
+	next.Date = on(time.December, 19, 0).Add(-5 * time.Minute) // the copy is ready on that day, but the next one is not
+	if got := notes(); got != job+", ready about Dec 19"+missing+buy {
+		t.Errorf("a trip tomorrow: %s", got)
+	}
+	next.Date = on(time.December, 18, 0)
+	if got := notes(); got != job+", ready about Dec 19, after this trip"+missing+buy {
+		t.Errorf("a trip today: %s", got)
+	}
+	next.Date = on(time.December, 24, 0)
+	ready := k.ready["T106"]
+	k.ready["T106"] = 5 * 24 * time.Hour // the copies before it take until Dec 23
+	if got := notes(); !strings.HasSuffix(got, missing+buy) {
+		t.Errorf("a long queue: %s", got)
+	}
+	delete(k.ready, "T106")
+	if got := notes(); got != job+missing+buy {
+		t.Errorf("a job of unknown length: %s", got)
+	}
+	k.ready["T106"] = ready
+	k.due[0].Reason, k.due[0].Job = collection.NotCancelled, 12
+	if got := notes(); got != job+", ready about Dec 19"+missing+"job #12 was cancelled, so it doesn't come back by itself." {
+		t.Errorf("a job that was cancelled: %s", got)
+	}
+	k.due[0].Reason, k.due[0].Takes = collection.NotBlank, 0
+	delete(k.ready, "T106")
+	if got := notes(); got != job+missing+buy {
+		t.Errorf("nobody knows any time: %s", got)
+	}
+	k.due = nil
+	if got := notes(); got != job+" | Not made yet, and no job makes it." {
+		t.Errorf("nobody knows why: %s", got)
+	}
+}
+
+// Only a collection that could keep a second copy somewhere else is asked to.
+func TestWhoCouldKeepTwo(t *testing.T) {
+	_, _, k := sample(t, fixture.Everyday)
+	if c, ok := oneCopy(k); !ok || c.ID != "photos" {
+		t.Errorf("the collection is %q", c.ID)
+	}
+	k.places = k.places[:1]
+	if c, ok := oneCopy(k); ok {
+		t.Errorf("with one place, it is %q", c.ID)
 	}
 }
 

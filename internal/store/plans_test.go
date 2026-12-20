@@ -105,8 +105,8 @@ var first = map[string]bool{"HasAttributeSets": true, "SumBeforeUnreadable": tru
 // sorts has queries that may sort. SumElsewhere adds up the files of one tape, into as many
 // rows as there are folders with files that exist nowhere else. SumBeforeUnreadable looks for
 // the first of the files that cannot be read. CountMissingOnTapes counts a file once for each tape.
-// ListTapesBelow keeps each tape once, of a few.
-var sorts = map[string]bool{"SumElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "ListTapesBelow": true}
+// ListTapesBelow keeps each tape once, of a few, and ListMonthsOnTapes sorts months.
+var sorts = map[string]bool{"SumElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "ListTapesBelow": true, "ListMonthsOnTapes": true}
 
 // These are the stand-ins for the benchmark with five million files.
 func TestCatalogQueryPlans(t *testing.T) {
@@ -261,6 +261,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 	const inMonth = "photos_by_month (collection_id=? AND month=? AND tape_id=?"
 	maps.Copy(want, map[string][]string{
 		"ListPhotoMonths":       {"SEARCH photo_months USING PRIMARY KEY (collection_id=?)"},
+		"ListMonthsOnTapes":     {"SCAN photo_months"}, // a row for each month, not for each photo
 		"ListPhotoMonthSamples": {"SEARCH m USING PRIMARY KEY (collection_id=?)", "SEARCH p USING INDEX " + inMonth + ")"},
 		"ListPhotosOfMonth":     {"SEARCH p USING INDEX " + inMonth + " AND taken<?)", "SEARCH f " + byID},
 		"ListPhotosByFile":      {"SEARCH f USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)", "SEARCH p " + byID},

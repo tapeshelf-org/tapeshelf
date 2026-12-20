@@ -202,7 +202,12 @@ func TestTheWholeRecovery(t *testing.T) {
 	if err := os.Rename(filepath.Join(root, "docs"), filepath.Join(root, "not mounted")); err != nil {
 		t.Fatal(err)
 	}
-	p := openSized(t, program(t, root, source, nil)+routes.Overview(), 390, 844)
+	p := openSized(t, program(t, root, source, nil)+routes.Setup(), 390, 844)
+	// The first step of the setup does not lead on by itself when the drive has read what the tape is.
+	p.run(`(async () => {
+		while ((await (await fetch("/api/v1/setup")).json()).step !== "recovery") await new Promise((done) => setTimeout(done, 50));
+	})()`)
+	p.run(`location.href = "` + routes.Overview() + `"`)
 	const read = `[id^="recovery-steps:post:/recovery/read-tape"]`
 	p.waitUntil("the recovery begins with the tape in the drive", at(routes.Recovery(), read)+` && !document.querySelector('`+read+`').ariaDisabled`)
 	p.run(`document.querySelector('` + read + `').focus()`)

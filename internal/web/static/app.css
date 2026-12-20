@@ -2047,7 +2047,8 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 .tapes-blank {
 	display: flex;
 	align-items: center;
-	gap: var(--space-10);
+	flex-wrap: wrap;
+	gap: var(--space-6) var(--space-10);
 	padding: var(--space-6) var(--space-6) var(--space-6) var(--space-14);
 	border: 1px solid var(--line);
 	border-radius: var(--radius-10);
@@ -2061,7 +2062,16 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 	font-variant-numeric: tabular-nums;
 	text-align: center;
 }
-.btn + .tapes-count { padding-right: 0; }
+input.tapes-count {
+	width: 64px;
+	height: var(--control-36);
+	padding-right: 0;
+}
+.tapes-blank-note { /* a line of its own that does not make the box wider */
+	flex-grow: 1;
+	width: 0;
+	min-width: 100%;
+}
 .tapes-bar {
 	display: flex;
 	flex-wrap: wrap;

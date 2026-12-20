@@ -2,6 +2,7 @@ package trips
 
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
@@ -41,7 +42,7 @@ templ planned(vm PlannedVM) {
 		</p>
 	}
 	<h3 class="trip-part">{ copy.TripTake }</h3>
-	if len(vm.List.Tapes) == 0 {
+	if len(vm.List.Tapes) == 0 && len(vm.Missing) == 0 {
 		<p>{ copy.TripNothing }</p>
 	}
 	if ui.May(ctx, "PATCH", vm.List.URL) {
@@ -55,7 +56,7 @@ templ planned(vm PlannedVM) {
 				<li class="trip-tape">
 					<span class="trip-tape-main">
 						<span>{ m.Name }</span>
-						<span class="caption">{ copy.TripNotMade } <a href={ m.URL }>{ copy.TripMakeCopy }</a></span>
+						<span class="caption">{ m.Note } <a href={ m.URL }>{ copy.TripMakeCopy }</a></span>
 					</span>
 				</li>
 			}
@@ -269,6 +270,9 @@ templ Exposure(vm ExposureVM) {
 						}
 					}
 				}
+			}
+			if vm.KeepTwo.Button.Label != "" {
+				@collections.KeepTwo(vm.KeepTwo)
 			}
 		}
 	</section>

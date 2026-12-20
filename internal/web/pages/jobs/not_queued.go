@@ -79,7 +79,7 @@ func newNotQueued(all app.NotQueuedYet, now time.Time) NotQueuedVM {
 
 func newCopyRow(c app.CopyDue) NotQueuedRowVM {
 	number := strconv.Itoa(c.Copy)
-	why := whyNoCopy(c)
+	why := WhyNoCopy(c)
 	row := NotQueuedRowVM{
 		ID: notQueuedID + "-copy-" + c.From.ID + "-" + number, Title: copy.NotQueuedCopy(number, c.From.Name), Pill: why.Short, Tone: why.Tone,
 		Caption: copy.NotQueuedKeeps(c.Name, format.CountOf(c.Plan.Keeps, "copy", "copies")) + " · " + why.Note,
@@ -99,7 +99,8 @@ func newCopyRow(c app.CopyDue) NotQueuedRowVM {
 	return row
 }
 
-func whyNoCopy(c app.CopyDue) Why {
+// WhyNoCopy puts into words why no job makes a copy.
+func WhyNoCopy(c app.CopyDue) Why {
 	// Most words are those for a collection, and only some sentences are about its files.
 	why := WhyNot(collection.NotQueued{Reason: c.Reason, Waiting: 1, Job: c.Job})
 	switch c.Reason {

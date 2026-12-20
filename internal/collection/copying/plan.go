@@ -33,7 +33,8 @@ type Plan struct {
 	// it and takes a new one.
 	Leaves string
 	// Place is the id of the place where the copy belongs, or "". PlaceIsSet means that it comes
-	// from the settings of the collection.
+	// from the settings of the collection. A copy that a job makes or has begun keeps its place,
+	// whatever the request says.
 	Place      string
 	PlaceIsSet bool
 	// Job makes this copy already, or 0.
@@ -146,6 +147,16 @@ func (k *Kind) plan(tx *library.Tx, c catalog.Collection, from library.Tape, r R
 		if p.GoesOn && !p.NoDrive && !p.writes.Writes(begun.Generation) {
 			p.Leaves, p.GoesOn = begun.ID, false
 		}
+	}
+	if begun != nil && p.Leaves == "" {
+		set, err := tx.PlaceOfCopy(one)
+		if err != nil {
+			return nil, err
+		}
+		if p.Place, err = tx.PlaceOfTape(begun.ID); err != nil {
+			return nil, err
+		}
+		p.PlaceIsSet = set != "" && p.Place == set
 	}
 	if begun == nil || p.Leaves != "" {
 		if p.To, err = tx.Preview(library.Target{Collection: one.Collection, Volume: one.Volume, Copy: one.Copy}); err != nil {

@@ -1,7 +1,10 @@
 package tapes
 
 import (
+	"cmp"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
@@ -10,13 +13,37 @@ templ Summary(vm SummaryVM) {
 	<p id="tapes-summary">{ vm.Text }</p>
 }
 
-// Blank is the number of blank tapes, which only the user knows.
+// Blank is the number of blank tapes, which only the user knows. It can be typed, too.
 templ Blank(vm BlankVM) {
 	<div id="tapes-blank" class="tapes-blank" role="group" aria-label={ copy.TapesBlank }>
 		<span class="caption">{ copy.TapesBlank }</span>
 		@ui.ActionBtn(vm.Fewer)
-		<output class="tapes-count">{ vm.Count }</output>
+		if ui.May(ctx, "PUT", routes.BlankTapes()) {
+			@ui.InstantForm(ui.InstantProps{ID: "tapes-blank-form", URL: routes.BlankTapes(), Method: "PUT", Target: "#" + blankID}) {
+				<input
+					id="tapes-blank-count"
+					class="tapes-count"
+					type="number"
+					name="count"
+					value={ vm.Count }
+					min="0"
+					max="9999"
+					required
+					autocomplete="off"
+					placeholder="–"
+					aria-label={ copy.JobsBlankChange }
+					if vm.Count == "" {
+						aria-describedby="tapes-blank-note"
+					}
+				/>
+			}
+		} else {
+			<span class="tapes-count">{ cmp.Or(vm.Count, copy.TapesNothing) }</span>
+		}
 		@ui.ActionBtn(vm.More)
+		if vm.Count == "" {
+			<p id="tapes-blank-note" class="hint tapes-blank-note">{ copy.TapesBlankUncounted }</p>
+		}
 	</div>
 }
 
@@ -160,8 +187,11 @@ templ notice(n NoticeVM) {
 	@ui.Box(ui.BoxProps{Kind: n.Kind}) {
 		<h3>{ n.Title }</h3>
 		<p class="small">{ n.Text }</p>
-		if len(n.Links) > 0 {
+		if len(n.Links) > 0 || n.KeepTwo.Button.Label != "" {
 			<div class="row">
+				if n.KeepTwo.Button.Label != "" {
+					@collections.KeepTwo(n.KeepTwo)
+				}
 				for _, l := range n.Links {
 					@ui.Btn(ui.BtnProps{Label: l.Label, Href: l.Href, Kind: ui.BtnSolid})
 				}

@@ -1,6 +1,10 @@
 package app
 
-import "context"
+import (
+	"context"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+)
 
 // TapesToBuy says how many blank tapes somebody has to buy. needed is how many are going to
 // be written, have is how many of them are there, and spare is how many should be left
@@ -19,6 +23,12 @@ func TapesToBuy(needed, have, spare int) int {
 func (a *App) BlankTapes(ctx context.Context) (int, error) {
 	b, err := a.library.BlankTapes(ctx)
 	return orZero(b.Count), err
+}
+
+// BlankShelf returns the same with more detail: whether somebody has counted them at all, and how
+// many of them the jobs in the queue were promised.
+func (a *App) BlankShelf(ctx context.Context) (library.Blank, error) {
+	return a.library.BlankTapes(ctx)
 }
 
 // SetBlankTapes records how many blank tapes there are. tapeshelf takes off each one that

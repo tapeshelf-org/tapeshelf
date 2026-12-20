@@ -77,6 +77,39 @@ func (q *Queries) CountSnapshotFiles(ctx context.Context, snapshotID int64) (Cou
 	return i, err
 }
 
+const countSnapshotsOnTapes = `-- name: CountSnapshotsOnTapes :many
+SELECT tapes.id, (SELECT count(*) FROM snapshots s WHERE s.volume_id = tapes.volume_id AND s.job_id IS NULL) AS snapshots FROM tapes
+`
+
+type CountSnapshotsOnTapesRow struct {
+	ID        int64
+	Snapshots int64
+}
+
+// How many snapshots are on each tape, without the one in the making.
+func (q *Queries) CountSnapshotsOnTapes(ctx context.Context) ([]CountSnapshotsOnTapesRow, error) {
+	rows, err := q.db.QueryContext(ctx, countSnapshotsOnTapes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountSnapshotsOnTapesRow
+	for rows.Next() {
+		var i CountSnapshotsOnTapesRow
+		if err := rows.Scan(&i.ID, &i.Snapshots); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteUnfinishedSnapshot = `-- name: DeleteUnfinishedSnapshot :exec
 DELETE FROM snapshots WHERE job_id = ?
 `

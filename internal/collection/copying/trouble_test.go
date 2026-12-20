@@ -173,7 +173,9 @@ func TestCancel(t *testing.T) {
 		t.Run(step, func(t *testing.T) {
 			with(t, func(t *testing.T, r *rig) {
 				tp, number := r.original()
-				id, err := r.queue(Request{Tape: number, Copy: 2})
+				office, err := r.library.AddPlace(t.Context(), library.PlaceChanges{Name: new("Office")})
+				r.must(err)
+				id, err := r.queue(Request{Tape: number, Copy: 2, Place: office.ID})
 				r.must(err)
 				r.insert(tp)
 				blank := r.blank()
@@ -216,6 +218,10 @@ func TestCancel(t *testing.T) {
 				p, err := r.kind.Plan(t.Context(), Request{Tape: number})
 				if err != nil || p.GoesOn != goesOn || p.To != "T101" || p.Copy != 2 {
 					t.Fatalf("the next job would do %+v, %v", p, err)
+				}
+				// The tape that was begun still belongs where somebody has chosen.
+				if place := map[bool]string{true: office.ID}[goesOn]; p.Place != place || p.PlaceIsSet {
+					t.Errorf("the copy belongs to %q, set %t, want %q", p.Place, p.PlaceIsSet, place)
 				}
 				id, err = r.queue(Request{Tape: number, Copy: 2})
 				r.must(err)

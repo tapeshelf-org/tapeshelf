@@ -93,7 +93,7 @@ func TestHead(t *testing.T) {
 }
 
 func TestJob(t *testing.T) {
-	const buy = " The jobs in the queue need all blank tapes on the shelf. This one then waits until you have another."
+	const buy = " No blank tape is left that isn't planned. This one then waits until you have another."
 	for _, tt := range []struct {
 		name, id   string
 		change     func(*app.TapeCopyPlan)
@@ -110,6 +110,17 @@ func TestJob(t *testing.T) {
 		{"missing", "T004", nil, "Copy 2 is missing", "PS4 keeps 2 copies, and no job makes this one of Vol. 2." + buy, []string{"Make a copy for Family house"}},
 		{"one more", "T007", nil, "One more than 1 copy", "Retro Games keeps 1 copy, and Vol. 1 has that. You can still make one more, only of this tape." + buy,
 			[]string{"Make a copy for Family house", "Make a copy for Home"}},
+		{"after one that nobody can time", "T006", func(p *app.TapeCopyPlan) { p.In, p.Notifies = 0, false },
+			"Queued · 3rd", "Added by itself because PS5 keeps 2 copies and Vol. 2 is full. Starts after Retro Games Vol. 2.", []string{"Move to the front", "Remove"}},
+		{"nobody knows what comes before", "T006", func(p *app.TapeCopyPlan) { p.In, p.After, p.Notifies = 0, "", false },
+			"Queued · 3rd", "Added by itself because PS5 keeps 2 copies and Vol. 2 is full. Starts when the jobs before it are done.", []string{"Move to the front", "Remove"}},
+		{"refused", "T004", func(p *app.TapeCopyPlan) { p.Refused = "No drive here can read T004." }, "Not possible now", "No drive here can read T004.", nil},
+		{"begun", "T004", func(p *app.TapeCopyPlan) { p.GoesOn = true }, "Copy 2 is missing",
+			"PS4 keeps 2 copies, and no job makes this one of Vol. 2. A job has begun it on T104, and the next one goes on there.", []string{"Go on with the copy"}},
+		{"begun on a tape of a newer drive", "T004", func(p *app.TapeCopyPlan) { p.Leaves, p.To, p.Blank = "T104", "T204", 9 }, "Copy 2 is missing",
+			"PS4 keeps 2 copies, and no job makes this one of Vol. 2. It was begun on T104, but no drive here can write to that tape. A new tape takes its place.", []string{"Make a copy for Family house"}},
+		{"nobody has counted the blank tapes", "T004", func(p *app.TapeCopyPlan) { p.Blank, p.NotCounted = 0, true }, "Copy 2 is missing",
+			"PS4 keeps 2 copies, and no job makes this one of Vol. 2.", []string{"Make a copy for Family house"}},
 		{"with a blank tape", "T004", func(p *app.TapeCopyPlan) { p.Blank = 4 }, "Copy 2 is missing", "PS4 keeps 2 copies, and no job makes this one of Vol. 2.", []string{"Make a copy for Family house"}},
 	} {
 		d := of(t, tt.id)
@@ -137,6 +148,7 @@ func TestBlocked(t *testing.T) {
 	for block, want := range map[app.TapeCopyBlock]string{
 		app.CopyWhenFull: "PS5 Vol. 2 is not full yet", app.CopyOwnChain: "PS5 has a chain of snapshots",
 		app.CopyNotCounted: "T006 does not count any more", app.CopyEnough: "PS5 Vol. 2 has 1 copy",
+		app.CopySuspect: "Check T006 first",
 	} {
 		d.plan.Block = block
 		plan, job := newPlan(d, golden.Now), newJob(d)
@@ -185,6 +197,41 @@ func TestPlan(t *testing.T) {
 	if vm := newPlan(of(t, "T004"), golden.Now); vm.Blank.Buy == "" || !strings.HasPrefix(vm.Blank.Shelf, "3 blank tapes on the shelf, and the jobs in the queue need 3.") {
 		t.Errorf("T004: %+v", vm.Blank)
 	}
+}
+
+// What nobody knows is not there, and no number stands in for it.
+func TestPlanWithoutNumbers(t *testing.T) {
+	d := of(t, "T006")
+	d.plan.Read, d.plan.Write, d.plan.Check, d.plan.Notifies, d.plan.NotCounted, d.plan.Blank = 0, 0, 0, false, true, 0
+	d.plan.Place, d.plan.PlaceIsSet, d.plan.Trip = "", false, nil
+	vm := newPlan(d, golden.Now)
+	if vm.Steps.Note != "" || vm.Steps.Steps[0].Aside != "" || vm.Steps.Steps[2].Aside != "" || strings.Contains(vm.Steps.Steps[1].Text, "notification") {
+		t.Errorf("the steps are %+v", vm.Steps)
+	}
+	if vm.Blank.Shelf != "Nobody has counted the blank tapes on the shelf. The jobs in the queue need 3." || vm.Blank.Buy != "" {
+		t.Errorf("the blank tapes: %+v", vm.Blank)
+	}
+	if vm.To.Where != "nobody has said where it goes" || vm.PlaceNote == "" || len(vm.Steps.Steps[4].Parts) != 1 {
+		t.Errorf("without a place: %+v, %q, %+v", vm.To, vm.PlaceNote, vm.Steps.Steps[4])
+	}
+	golden.Check(t, "plan-unknown", Plan(vm))
+
+	// The files of a job that has begun are in the folder already.
+	d.plan.Job.State, d.plan.Staging.Free = job.Running, 0
+	if got := newPlan(d, golden.Now).Staging.Short; got != "" {
+		t.Errorf("a job that runs needs more room: %q", got)
+	}
+}
+
+func TestPlanThatGoesOn(t *testing.T) {
+	d := of(t, "T004")
+	d.plan.GoesOn, d.plan.PlaceIsSet = true, false
+	vm := newPlan(d, golden.Now)
+	if vm.To.New != "" || vm.To.Where != "goes to Family house" || vm.PlaceNote != "" || vm.Blank.Title != "No blank tape" || vm.Blank.Buy != "" ||
+		vm.Steps.Steps[1].Text != "T004 comes out, you insert T104. You get a notification." || !strings.HasPrefix(vm.Steps.Steps[2].Text, "The job goes on with T104") {
+		t.Errorf("%+v", vm)
+	}
+	golden.Check(t, "plan-goes-on", Plan(vm))
 }
 
 // A misspelt class does nothing in a browser.

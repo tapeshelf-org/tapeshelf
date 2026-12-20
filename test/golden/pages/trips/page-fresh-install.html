@@ -103,9 +103,6 @@
               <h3 class="trip-part">Bring back</h3>
               <p>Nothing is due.</p>
               <p>“Mark as packed” records which tapes left. On arrival, scan the QR code on each case with your phone, or confirm here. Tapes are not encrypted, so any LTFS drive can read them; encrypt anything private before it goes to tape.</p>
-              <p>
-                <b>Nothing on the list can be packed yet.</b>
-              </p>
               <div class="row trip-buttons">
                 <button type="button" id="trips-next:post:/trips/1/pack" class="btn btn--primary btn--48" hx-action="/trips/1/pack" hx-method="post" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="#trips-next:queue all" form="trips-next-tapes-1" aria-disabled="true">Mark as packed</button>
                 <button type="button" id="trips-next:post:/trips/1/arrive" class="btn btn--48" hx-action="/trips/1/arrive" hx-method="post" hx-target="#trips-next" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Confirm arrival</button>
@@ -122,7 +119,7 @@
                   <h2>Nothing is on tape yet</h2>
                 </div>
               </div>&#32;
-              <p>When it is, this says how much has every copy in one place.</p>
+              <p>When it is, this says how much has every copy in one place.</p>&#32;
             </div>
           </section>
           <div id="trips-exposure-error" class="error action-error" role="alert"></div>

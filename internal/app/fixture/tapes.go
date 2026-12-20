@@ -73,6 +73,33 @@ func (a *App) TapeContents(context.Context) (map[string]app.TapeContents, error)
 // BlankTapes returns how many are on the shelf, as the user has counted them.
 func (a *App) BlankTapes(context.Context) (int, error) { return a.home.blank, nil }
 
+// BlankShelf returns the same, and how many the jobs in the queue were promised.
+func (a *App) BlankShelf(context.Context) (library.Blank, error) {
+	return library.Blank{Count: &a.home.blank, Promised: len(a.home.promised)}, nil
+}
+
+// CopiesNotQueued returns the copies that are missing.
+func (a *App) CopiesNotQueued(context.Context) ([]app.CopyDue, error) { return a.home.copiesDue(), nil }
+
+// TapesReady says when the jobs in the queue are done with their tapes.
+func (a *App) TapesReady(context.Context) (map[string]time.Duration, error) {
+	_, ready := a.home.tapeTimes()
+	return ready, nil
+}
+
+// SecondCopies says what would follow if a collection kept two copies.
+func (a *App) SecondCopies(ctx context.Context, id string) (app.SecondCopies, error) {
+	c, err := a.Collection(ctx, id)
+	if err != nil {
+		return app.SecondCopies{}, err
+	}
+	s := app.SecondCopiesOf(*c)
+	s.Takes, s.Blank = 3*reading(s.Bytes), a.Totals().BlankTapes
+	s.Blank.ForCopies += s.Full
+	s.Blank.ToBuy = app.TapesToBuy(s.Blank.Needed(), s.Blank.Blank, 0) // as in Totals
+	return s, nil
+}
+
 // SetBlankTapes is refused, as every other action.
 func (a *App) SetBlankTapes(context.Context, int) (int, error) { return 0, Refused() }
 
@@ -90,7 +117,7 @@ func (a *App) TapeCopyPlan(ctx context.Context, id string) (app.TapeCopyPlan, er
 	}
 	h := a.home
 	c := h.collection(t.Collection)
-	p := app.TapeCopyPlan{From: t, Items: h.contents[h.original(t)].items, Keeps: c.Copies, Blank: h.blank, BlankPlanned: len(h.promised)}
+	p := app.TapeCopyPlan{From: t, Items: h.contents[h.original(t)].items, Keeps: c.Copies, Blank: h.blank, BlankPlanned: len(h.promised), Notifies: true}
 	var next library.Copy
 	for number := 1; next.Number == 0; number++ {
 		switch one := h.copyOf(t.Collection, t.Volume, number); one.State {

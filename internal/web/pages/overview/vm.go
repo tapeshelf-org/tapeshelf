@@ -744,7 +744,7 @@ func newNext(o app.Overview, now time.Time) NextVM {
 func countThem(needed int) EntryVM {
 	return EntryVM{
 		Title: copy.OverviewCountThem, Text: copy.OverviewCountWhy(countTapes(needed)),
-		Link: ui.Link{Label: copy.OverviewCountNow, Href: routes.SetupPlan()},
+		Link: ui.Link{Label: copy.OverviewCountNow, Href: routes.Tapes()},
 	}
 }
 

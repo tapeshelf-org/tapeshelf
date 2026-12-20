@@ -283,7 +283,7 @@ The page Snapshots shows the tapes with their chains, and how many more snapshot
 - As for collections, a job that was cancelled or has failed does not come back by itself. "Add to queue" starts it again, and so does a change of the collection. After a job that has failed, a check of the original that finds nothing wrong does it too.
 - Nothing is copied by itself for a stopped collection, or before the setup has ended.
 
-**One more copy by hand.** "Copy just this tape" makes the first copy that is missing, or one more than the collection keeps, up to 3. It also works for a stopped collection. It can have a place of its own; without one it belongs where the collection keeps that copy.
+**One more copy by hand.** "Copy just this tape" makes the first copy that is missing, or one more than the collection keeps, up to 3. It also works for a stopped collection. It can have a place of its own; without one it belongs where the collection keeps that copy. The page shows the plan before: which number the copy gets, where it belongs, what is ahead of it, and how long each step takes. The times are those of the drive as fast as it was lately, or else at full speed, and there are none without a drive that can do it. If a job for this copy has begun a tape already, the page says that the new job goes on with it, and the place stays what it was.
 
 ### Where a tape is and where it belongs
 
@@ -305,7 +305,7 @@ The page Snapshots shows the tapes with their chains, and how many more snapshot
 - A trip takes tapes from one place to another. There is always one next trip, and there can be any number of places.
 - **The next trip is a proposal** until somebody changes or packs it: the tapes that belong somewhere else, from one place to one other. It changes with the tapes. First comes a trip that can start now, then one that starts at the drive, then the one with the most tapes. It has no date.
 - After somebody has changed the trip, its list stays. Tapes that should go the same way since then are only suggested. Tapes that should come back are listed too; they need a trip of their own, because a trip goes one way.
-- A copy that a job is still making is on the list, but not ready. **Only a tape that is complete and read back can leave the place with the drive.** It must not be in the drive, and no job may need it.
+- A copy that a job is still making is on the list, but not ready. **Only a tape that is complete and read back can leave the place with the drive.** It must not be in the drive, and no job may need it. The page says when a copy will be ready, and until when a blank tape must be there for the copy to come along. It says so only if the trip has a date and the time of every job before is known.
 - "Mark as packed" takes the tapes that are ready; the others stay for the next trip. The date becomes today if there is none or if it has passed.
 - **A tape is on the way until somebody confirms that it has arrived,** however long that takes. Some tapes of a trip can arrive before the others. After packing, only the list of tapes can change: for one that was forgotten, and for one that stayed. Without any tape left, the trip was not packed after all.
 - The page saves every change of the trip at once; there is no button for it. If somebody else has changed the trip since the page showed it, neither a change nor "Mark as packed" does anything, and the page says so. Choosing one end of the trip as the other one turns it around.
@@ -317,6 +317,7 @@ The page Snapshots shows the tapes with their chains, and how many more snapshot
 - **A tape on the way counts in both places**, where it was and where it goes, because nobody knows in which one it is. So packing a copy does not make anything look safer; only its arrival does. With a copy at home, the volume still has every copy in one place until then.
 - The size is that of the first copy, so every volume counts once.
 - "After the next trip" is what stays when everything on the way and everything on the next trip has arrived, also the copies that are still being made.
+- **"Keep 2 copies" of a collection** is a button on Tapes and on Places & trips. It asks first, and says what follows: which place the second copies get, how many full volumes are copied at once, how many blank tapes that takes, how many to buy, and how long the drive is busy with it. It leaves out what nobody knows. The place is the one in the settings of the collection, or else the first one without the drive. Snapshot collections have no such button.
 
 ### What Overview says
 
@@ -345,6 +346,9 @@ Its numbers are those of the other pages. What those do not explain:
 - A tape can be marked lost, damaged (tapeshelf reads what it still can) or destroyed. tapeshelf then shows where every file still exists (NAS, other copy, nowhere) and can rebuild the volume onto a new tape with the same name.
 - The list of tapes keeps its filter and the chosen tape in its address (`/tapes?place=home&tape=T007`), so they survive a reload and "back", and a link leads somebody else to the same view. `/tapes/T007` is a page of its own: the one behind the code on the case.
 - See "Lost and damaged tapes" for what happens then.
+- The list says what is on each tape with the number of its files, and for a tape of snapshots with the number of those. Photos have the years that they are from. It comes from sums that the catalog keeps, so a library of 200 tapes opens as quickly as a small one.
+- **A copy that a volume lacks is in the list too**, with what happens to it: a job is making it, a job for it waits, it is planned and needs a blank tape, or nothing is queued and why.
+- **The blank tapes are counted at the top of the page Tapes.** Every page that asks for the number leads there. "–" stands for "nobody has counted them", which is not 0.
 - A page about a copy says that the original is only read, which blank tape the copy needs, and where the copy goes. tapeshelf never chooses a tape that has data for a copy.
 - Blank tapes are counted by hand ("Blank tapes on the shelf"); the plan says how many to buy. There is one number for all generations. It has every tape on which tapeshelf has written nothing, also one that is in a drive already. tapeshelf takes off each tape that it formats for a collection, so nobody has to do that. A drive test leaves its tape blank and changes nothing. A tape that was in the library and is erased counts as a blank one again. A tape of another program does not, because nobody knows whether somebody has counted it: whoever keeps it as a blank one adds it. If the number is 0 already, somebody has forgotten a tape, and it stays 0.
 

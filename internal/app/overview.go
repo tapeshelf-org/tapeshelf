@@ -93,6 +93,13 @@ type BlankTapes struct {
 // Needed returns how many tapes are going to be written.
 func (b BlankTapes) Needed() int { return b.Planned + b.ForWaiting + b.ForCopies }
 
+// With returns the same if there were some more copies to make.
+func (b BlankTapes) With(copies int) BlankTapes {
+	b.ForCopies += copies
+	b.advise()
+	return b
+}
+
 // advise fills in what to buy.
 func (b *BlankTapes) advise() {
 	if b.NotCounted {
@@ -156,26 +163,10 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, err
 	}
 	o := Overview{Collections: len(all), Totals: totalsOf(all), MakesCopies: a.copies != nil}
-	for _, c := range all {
-		if c.State != collection.Active {
-			continue // no tape is planned for it
-		}
-		for _, v := range c.Volumes {
-			for _, missing := range v.MissingCopies() {
-				o.MissingCopies = append(o.MissingCopies, MissingCopy{Name: library.VolumeName(c.LabelName, v.Number), Copy: missing.Number, From: tapeWith(v)})
-			}
-		}
-	}
-
-	connected := drives.ChosenOf(a.drives.List())
-	tapes := collection.TapesFor(a.drives.List())
-	var blank library.Blank
-	if o.ForWaiting, blank, err = a.collections.TapesForWaiting(ctx, tapes); err != nil {
+	o.MissingCopies = missingCopies(all)
+	if o.BlankTapes, err = a.blankTapes(ctx, len(o.MissingCopies)); err != nil {
 		return Overview{}, err
 	}
-	o.Blank, o.NotCounted, o.InDrives = orZero(blank.Count), blank.Count == nil, tapes.Blank
-	o.Planned, o.ForCopies = blank.Promised, len(o.MissingCopies)
-	o.advise()
 
 	exposure, err := a.library.Exposure(ctx)
 	if err != nil {
@@ -200,22 +191,82 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, err
 	}
 
-	// The jobs that have not ended are few, so one page has them all.
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
-	if err != nil {
-		return Overview{}, err
-	}
 	trips, err := a.library.Trips(ctx)
 	if err != nil {
 		return Overview{}, err
 	}
-	q := tapeQueue{volumes: all, drives: connected, trips: trips}
-	if q.speeds, err = a.speeds(ctx, a.drives.List()); err != nil {
-		return Overview{}, err
+	o.TapeChanges, err = a.tapeChanges(ctx, all, trips)
+	return o, err
+}
+
+// tapeChanges returns when somebody has to insert a tape, as far as the queue goes.
+func (a *App) tapeChanges(ctx context.Context, all []collection.Collection, trips []library.Trip) ([]TapeChange, error) {
+	q, jobs, err := a.tapeQueue(ctx, all, trips)
+	return q.changes(jobs), err
+}
+
+// tapeQueue returns the jobs that have not ended, and what knows when they need a tape.
+func (a *App) tapeQueue(ctx context.Context, all []collection.Collection, trips []library.Trip) (q tapeQueue, jobs []job.Job, err error) {
+	// They are few, so one page has them all.
+	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return q, nil, err
 	}
-	q.calibration = calibrating(tapes.New, 1)
-	o.TapeChanges = q.changes(page.Items)
-	return o, nil
+	connected := a.drives.List()
+	q = tapeQueue{volumes: all, drives: drives.ChosenOf(connected), trips: trips}
+	q.speeds, err = a.speeds(ctx, connected)
+	q.calibration = calibrating(collection.TapesFor(connected).New, 1)
+	return q, page.Items, err
+}
+
+// TapesReady returns in how much time at the earliest the jobs in the queue are done with their
+// tapes, by the numbers of the tapes. Those about which nobody can say anything are missing.
+func (a *App) TapesReady(ctx context.Context) (map[string]time.Duration, error) {
+	all, err := a.collections.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	q, jobs, err := a.tapeQueue(ctx, all, nil)
+	if err != nil {
+		return nil, err
+	}
+	_, done := q.times(jobs)
+	ready := map[string]time.Duration{}
+	for _, j := range jobs {
+		if in, known := done[j.ID]; known {
+			for _, tape := range j.Tapes {
+				ready[tape] = max(in, ready[tape]) // a tape can be in several jobs
+			}
+		}
+	}
+	return ready, nil
+}
+
+// missingCopies returns the copies that active collections want and that no job makes yet.
+func missingCopies(all []collection.Collection) (missing []MissingCopy) {
+	for _, c := range all {
+		if c.State != collection.Active {
+			continue // no tape is planned for it
+		}
+		for _, v := range c.Volumes {
+			for _, one := range v.MissingCopies() {
+				missing = append(missing, MissingCopy{Name: library.VolumeName(c.LabelName, v.Number), Copy: one.Number, From: tapeWith(v)})
+			}
+		}
+	}
+	return missing
+}
+
+// blankTapes says whether there are enough for everything that waits and for some copies that no
+// job makes yet.
+func (a *App) blankTapes(ctx context.Context, forCopies int) (b BlankTapes, err error) {
+	tapes := collection.TapesFor(a.drives.List())
+	var blank library.Blank
+	if b.ForWaiting, blank, err = a.collections.TapesForWaiting(ctx, tapes); err != nil {
+		return b, err
+	}
+	b.Blank, b.NotCounted, b.InDrives, b.Planned = orZero(blank.Count), blank.Count == nil, tapes.Blank, blank.Promised
+	return b.With(forCopies), nil
 }
 
 // totalsOf adds up what the collections know.
@@ -299,10 +350,24 @@ type tapeQueue struct {
 // that gets each tape at once, so they are about the earliest ones. With several drives, nobody knows which one takes a job, and
 // with a job that does not go on by itself, nobody knows when the next one begins. Then
 // there are no times.
-func (q tapeQueue) changes(jobs []job.Job) (all []TapeChange) {
+func (q tapeQueue) changes(jobs []job.Job) []TapeChange {
+	all, _ := q.times(jobs)
+	return all
+}
+
+// times also returns when each job is done at the earliest, as far as anybody can say.
+func (q tapeQueue) times(jobs []job.Job) (all []TapeChange, done map[int64]time.Duration) {
+	done = map[int64]time.Duration{}
 	var in time.Duration
 	known := q.speeds.best > 0 && len(q.drives) == 1
 	begun := false // a job that has begun comes first
+	sure := true   // how long every job so far takes is known
+	takes := func(j job.Job, left time.Duration) {
+		in += left
+		if sure = sure && left > 0; sure && known {
+			done[j.ID] = in
+		}
+	}
 	for _, j := range jobs {
 		c := TapeChange{Job: j.ID}
 		switch {
@@ -313,7 +378,7 @@ func (q tapeQueue) changes(jobs []job.Job) (all []TapeChange) {
 		case j.State == job.Running:
 			left := q.speeds.left(j).Sum()
 			known = known && left > 0 && (j.TapeCount < 2 || j.TapeIndex == j.TapeCount) // nobody knows about the next tapes
-			in += left
+			takes(j, left)
 			begun = true
 			continue
 		case j.State != job.Queued:
@@ -323,21 +388,21 @@ func (q tapeQueue) changes(jobs []job.Job) (all []TapeChange) {
 		q.describe(&c, j)
 		if !c.Due && (c.Tape == "" || !begun && q.loaded(c.Tape)) {
 			// It needs a tape only for itself, or begins at once with the one that is there.
-			in += q.speeds.left(j).Sum()
+			takes(j, q.speeds.left(j).Sum())
 			begun = true
 			continue
 		}
 		if known {
 			c.In = in
 		}
-		in += q.speeds.left(j).Sum()
 		if c.Blank {
 			in += q.calibration
 		}
+		takes(j, q.speeds.left(j).Sum())
 		begun = true
 		all = append(all, c)
 	}
-	return all
+	return all, done
 }
 
 // describe says which tape a job needs, and what for.
@@ -362,15 +427,21 @@ func (q tapeQueue) describe(c *TapeChange, j job.Job) {
 				if j.Kind == copying.Name && j.StartedAt == nil && number != j.Tapes[0] {
 					c.From = j.Tapes[0] // the job reads it first
 				}
-				for _, t := range q.trips {
-					if t.State != library.TripArrived && !t.Date.IsZero() && slices.ContainsFunc(t.Tapes, func(one library.TripTape) bool { return one.Tape == number && one.ArrivedAt == nil }) {
-						c.Trip = &t.Date
-					}
-				}
+				c.Trip = tripWith(q.trips, number)
 				return
 			}
 		}
 	}
+}
+
+// tripWith returns the day of the trip that takes a tape along, or nil.
+func tripWith(all []library.Trip, number string) (day *time.Time) {
+	for _, t := range all {
+		if t.State != library.TripArrived && !t.Date.IsZero() && slices.ContainsFunc(t.Tapes, func(one library.TripTape) bool { return one.Tape == number && one.ArrivedAt == nil }) {
+			day = &t.Date
+		}
+	}
+	return day
 }
 
 // loaded reports whether a tape is in a drive.

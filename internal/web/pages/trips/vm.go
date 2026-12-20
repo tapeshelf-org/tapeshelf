@@ -9,11 +9,15 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
@@ -87,7 +91,7 @@ type TapeVM struct {
 }
 
 // MissingVM is a copy that belongs to the other place and that nobody makes.
-type MissingVM struct{ Name, URL string }
+type MissingVM struct{ Name, Note, URL string }
 
 type BackVM struct{ Number, Name string }
 
@@ -112,6 +116,7 @@ type ExposureVM struct {
 	Title, Size, Text   string
 	ByPlace             []FactVM // only for several places
 	After, Next, NextTo string
+	KeepTwo             collections.KeepTwoVM // if no copy is missing
 }
 
 type FactVM struct{ Label, Text string }
@@ -248,7 +253,7 @@ func newPlanned(trip library.Trip, k known) PlannedVM {
 	slices.SortFunc(vm.List.Tapes, func(a, b TapeVM) int { return cmp.Compare(a.Number, b.Number) })
 	for _, m := range k.missing {
 		if m.place == trip.To && m.original.Place == trip.From {
-			vm.Missing = append(vm.Missing, MissingVM{copy.TripCopy(m.original.Name, format.Count(m.copy)), routes.TapeCopy(m.original.ID)})
+			vm.Missing = append(vm.Missing, MissingVM{copy.TripCopy(m.original.Name, format.Count(m.copy)), k.whyMissing(m, trip), routes.TapeCopy(m.original.ID)})
 		}
 	}
 
@@ -269,7 +274,7 @@ func newPlanned(trip library.Trip, k known) PlannedVM {
 	vm.Pack = ui.Action{Label: copy.TripPack, URL: routes.TripPack(trip.ID), Target: target, Kind: ui.BtnPrimary, Size: ui.Size48, Disabled: !ready, Form: vm.List.ID}
 	// It shows what comes after packing.
 	vm.ArriveHint = ui.Action{Label: copy.TripArrive, URL: routes.TripArrive(trip.ID), Target: target, Size: ui.Size48, Disabled: true}
-	if !ready {
+	if !ready && len(vm.List.Tapes)+len(vm.Missing) > 0 {
 		vm.PackNote = copy.TripNotReady
 	}
 	return vm
@@ -305,9 +310,9 @@ func newTape(trip library.Trip, number string, k known) TapeVM {
 		case !k.tapes[number].FormattedAt.IsZero():
 			t.Note = copy.TripJobNeeds(id)
 		case j.Position > 0:
-			t.Note = copy.TripJobQueued(id, format.Ordinal(j.Position))
+			t.Note = copy.TripJobQueued(id, format.Ordinal(j.Position)) + k.readyNote(number, trip)
 		default:
-			t.Note = copy.TripJobMakes(id)
+			t.Note = copy.TripJobMakes(id) + k.readyNote(number, trip)
 		}
 		if j.Tapes[0] != number && k.tapes[number].Copy > 1 {
 			t.Details = routes.TapeCopy(j.Tapes[0]) // the page about the job that copies it
@@ -315,6 +320,87 @@ func newTape(trip library.Trip, number string, k known) TapeVM {
 		return t
 	}
 	return t
+}
+
+// day is the beginning of the day of a moment.
+func (k known) day(t time.Time) time.Time {
+	y, m, d := t.In(k.now.Location()).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, k.now.Location())
+}
+
+// readyNote says on which day a job is done with a tape, or nothing if nobody can say.
+func (k known) readyNote(number string, trip library.Trip) string {
+	in, known := k.ready[number]
+	if !known {
+		return ""
+	}
+	ready := k.day(k.now.Add(in))
+	return copy.TripJobReady(format.Date(ready, k.now), !trip.Date.IsZero() && ready.After(trip.Date))
+}
+
+// whyMissing says why no job makes a copy, and if only a blank tape is missing, by when to buy
+// one so that the copy can still come along.
+func (k known) whyMissing(m missing, trip library.Trip) string {
+	i := slices.IndexFunc(k.due, func(c app.CopyDue) bool { return c.From.ID == m.original.ID && c.Copy == m.copy })
+	if i < 0 {
+		return copy.TripNotMade
+	}
+	if k.due[i].Reason != collection.NotBlank {
+		return copy.TripNotMadeWhy(jobs.WhyNoCopy(k.due[i]).Note)
+	}
+	if by := k.buyBy(k.due[i].Takes, trip); !by.IsZero() {
+		return copy.TripNotMadeBuyBy(format.Date(by, k.now))
+	}
+	return copy.TripNotMadeBuy
+}
+
+// buyBy returns the last day to buy a tape for a copy that is made after everything in the
+// queue, and that should be ready before the trip. It is zero if it is too late, or if nobody
+// knows how long one of the jobs takes.
+func (k known) buyBy(takes time.Duration, trip library.Trip) time.Time {
+	if takes == 0 || trip.Date.IsZero() {
+		return time.Time{}
+	}
+	var queue time.Duration
+	for _, j := range k.jobs {
+		if j.State == job.Scheduled {
+			continue // it can wait for a copy
+		}
+		for _, number := range j.Tapes {
+			in, known := k.ready[number]
+			if !known {
+				return time.Time{}
+			}
+			queue = max(queue, in)
+		}
+	}
+	begin := trip.Date.Add(-takes)
+	by := k.day(begin).AddDate(0, 0, -1) // on the next day, the job begins
+	if k.now.Add(queue).After(begin) || by.Before(k.day(k.now)) {
+		return time.Time{}
+	}
+	return by
+}
+
+// oneCopy returns the collection with the most data on tape of those that could keep a second
+// copy and do not. Without a second place, that would not help.
+func oneCopy(k known) (best collection.Collection, ok bool) {
+	if !slices.ContainsFunc(k.places, func(p library.Place) bool { return !p.HasDrive }) {
+		return best, false
+	}
+	var most int64
+	for _, c := range k.collections {
+		var bytes int64
+		for _, t := range k.tapes {
+			if t.Collection == c.ID && t.Condition == library.OK {
+				bytes += t.Usage.Used()
+			}
+		}
+		if bytes > most && collections.CanKeepTwo(c) {
+			best, most, ok = c, bytes, true
+		}
+	}
+	return best, ok
 }
 
 // namedTapes is how many tapes a sentence names.
@@ -342,8 +428,7 @@ func nextCheck(trip library.Trip, k known) string {
 		if t.Place != trip.To || t.Trip != 0 || t.NextCheckAt == nil {
 			continue
 		}
-		y, m, d := t.NextCheckAt.In(k.now.Location()).Date()
-		day := time.Date(y, m, d, 0, 0, 0, 0, k.now.Location())
+		day := k.day(*t.NextCheckAt)
 		if first.IsZero() || day.Before(first) {
 			first, due = day, nil
 		}

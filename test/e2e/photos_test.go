@@ -73,6 +73,7 @@ func TestPreviewsOnTheTape(t *testing.T) {
 		s.wait(job, "done")
 		s.wantLog(job, "The page /_tapeshelf/index.html on T001 shows 16 photos, 1 of them without a preview.")
 		s.wantArchived(photos)
+		s.wantPage("/tapes?tape=T001", "Photos Vol. 1 Photos 2024", "1/1")
 		s.wantPreviews(tp, photos, 15)
 
 		// The next job adds its photos to the same tape, with one more file of previews.

@@ -182,6 +182,8 @@ func TestCopies(t *testing.T) {
 			t.Errorf("the open problems are %+v", open)
 		}
 		s.refused("conflict", "/api/v1/tapes/T002/copy", nil)
+		s.wantPage("/tapes?tape=T002", "Check this tape first", "in the drive Today Suspect")
+		s.wantPage("/tapes/T002/copy", "Check T002 first")
 		s.wantEmptyStaging()
 	})
 }

@@ -43,17 +43,28 @@ func (h *household) copyPlaces() []string {
 // tapeChanges has one for every job in the queue, because each of them writes a tape of
 // its own. The times are those of one drive that reads and writes one after the other.
 func (h *household) tapeChanges() []app.TapeChange {
+	all, _ := h.tapeTimes()
+	return all
+}
+
+// tapeTimes also says when the jobs are done with their tapes.
+func (h *household) tapeTimes() (all []app.TapeChange, ready map[string]time.Duration) {
+	ready = map[string]time.Duration{}
 	var in time.Duration
 	sizes := map[int64]int64{}
+	tapes := map[int64][]string{}
 	for _, j := range h.jobs {
+		tapes[j.ID] = j.Tapes
 		if j.State == job.Running {
 			in = h.left(j)
+			for _, number := range j.Tapes {
+				ready[number] = in
+			}
 		}
 		if j.Progress != nil {
 			sizes[j.ID] = j.Progress.Total.Bytes
 		}
 	}
-	var all []app.TapeChange
 	for _, p := range h.promised {
 		c := app.TapeChange{Job: p.job, In: in, Tape: p.tape, Blank: true, Name: h.volumeName(p.collection, p.volume), Copy: p.copy, Trip: h.tripOf(p.tape)}
 		if p.copy > 1 {
@@ -62,9 +73,12 @@ func (h *household) tapeChanges() []app.TapeChange {
 		} else {
 			in += h.writing(sizes[p.job]) + reading(sizes[p.job])
 		}
-		all = append(all, c)
+		all, ready[c.Tape] = append(all, c), in
+		for _, number := range tapes[p.job] {
+			ready[number] = in
+		}
 	}
-	return all
+	return all, ready
 }
 
 // reading is how long the drive reads, as fast as it can.

@@ -142,6 +142,8 @@ func TestSnapshotsOfAFolder(t *testing.T) {
 		s.wantSnapshots(tp, want...)
 		s.wantArchived(docs)
 		s.wantOnPage(docs, "Projects &amp; docs", "T001", "Full copy", "1 changed · 2 new", "2 deleted", "65 files")
+		s.wantPage("/tapes?tape=T001", "Projects & docs Vol. 1 Snapshot 3 snapshots", "In the drive now")
+		s.wantPage("/tapes/T001/copy", "Projects & docs has a chain of snapshots")
 	})
 }
 

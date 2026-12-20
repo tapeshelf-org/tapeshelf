@@ -96,7 +96,7 @@ func TestPage(t *testing.T) {
 			t.Fatalf("%s: status %d", name, rec.Code)
 		}
 		body := rec.Body.String()
-		if n := strings.Count(body, "<form id="); n != tt.forms {
+		if n := strings.Count(body, `<form id="tapes-edit-`); n != tt.forms {
 			t.Errorf("%s has %d forms for a tape, want %d", name, n, tt.forms)
 		}
 		golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(body, "")))
@@ -115,7 +115,7 @@ func TestLinkToTheSummary(t *testing.T) {
 func TestPageWithoutTapes(t *testing.T) {
 	a := newRecorder(fixture.Everyday)
 	a.tapes = []library.Tape{}
-	if body := get(a.handler(), routes.TapesView{}).Body.String(); !strings.Contains(body, "You have 3 blank tapes on the shelf.") || strings.Contains(body, "<form") {
+	if body := get(a.handler(), routes.TapesView{}).Body.String(); !strings.Contains(body, "You have 3 blank tapes on the shelf.") || strings.Contains(body, `class="tapes-filter"`) {
 		t.Errorf("the page without tapes is\n%s", body)
 	}
 	a.broken = errors.New("disk I/O error")

@@ -15,6 +15,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -24,6 +25,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
@@ -40,6 +42,9 @@ type App interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Drives() []drives.Drive
+	TapesReady(ctx context.Context) (map[string]time.Duration, error)
+	CopiesNotQueued(ctx context.Context) ([]app.CopyDue, error)
+	SecondCopies(ctx context.Context, collection string) (app.SecondCopies, error)
 
 	EditTrip(ctx context.Context, id, version int64, set library.TripChanges) (library.Trip, error)
 	PackTrip(ctx context.Context, id, version int64, tapes *[]string) (library.Trip, error)
@@ -69,8 +74,10 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	// A proposal changes with everything on which it depends.
 	live.Add(nextID, access.Read, h.next,
-		events.TripUpdated{}, events.TapeUpdated{}, events.PlacesChanged{}, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{})
-	live.Add(exposureID, access.Read, h.exposure, events.TripUpdated{}, events.TapeUpdated{}, events.PlacesChanged{}, events.CollectionUpdated{})
+		events.TripUpdated{}, events.TapeUpdated{}, events.PlacesChanged{}, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{},
+		events.BlankTapesChanged{}, events.DriveUpdated{})
+	live.Add(exposureID, access.Read, h.exposure, events.TripUpdated{}, events.TapeUpdated{}, events.PlacesChanged{}, events.CollectionUpdated{},
+		events.QueueChanged{}, events.BlankTapesChanged{})
 	live.Add(placesID, access.Read, h.places, events.PlacesChanged{}, events.TapeUpdated{}, events.TripUpdated{})
 	live.Add(historyID, access.Read, h.history, events.TripUpdated{}, events.PlacesChanged{})
 	return h
@@ -94,12 +101,16 @@ var unfinished = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, 
 
 // known is what the page says about tapes and places by their number and id.
 type known struct {
-	places  []library.Place
-	tapes   map[string]library.Tape
-	missing []missing
-	drives  []drives.Drive
-	jobs    []job.Job
-	now     time.Time
+	places      []library.Place
+	tapes       map[string]library.Tape
+	collections []collection.Collection
+	missing     []missing
+	drives      []drives.Drive
+	jobs        []job.Job
+	// ready says in how much time a job is done with a tape, and due why no job makes a copy.
+	ready map[string]time.Duration
+	due   []app.CopyDue
+	now   time.Time
 }
 
 // known loads it. on are the tapes of the next trip.
@@ -128,8 +139,8 @@ func (h *Handler) known(ctx context.Context, on []library.TripTape) (known, erro
 		}
 		k.tapes[one.Tape] = c.Tape
 	}
-	collections, err := h.app.Collections(ctx)
-	k.missing = missingCopies(collections, k.tapes)
+	k.collections, err = h.app.Collections(ctx)
+	k.missing = missingCopies(k.collections, k.tapes)
 	return k, err
 }
 
@@ -151,6 +162,12 @@ func (h *Handler) next(ctx context.Context) (templ.Component, error) {
 		return nil, err
 	}
 	k.jobs = page.Items
+	if k.ready, err = h.app.TapesReady(ctx); err != nil {
+		return nil, err
+	}
+	if k.due, err = h.app.CopiesNotQueued(ctx); err != nil {
+		return nil, err
+	}
 	return Next(newNext(next, all, k)), nil
 }
 
@@ -171,7 +188,15 @@ func (h *Handler) exposure(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Exposure(newExposure(e, next, all, k)), nil
+	vm := newExposure(e, next, all, k)
+	if c, ok := oneCopy(k); ok && vm.Next == "" && vm.Size != "" {
+		follows, err := h.app.SecondCopies(ctx, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		vm.KeepTwo = collections.NewKeepTwo(c, follows, k.places, exposureID)
+	}
+	return Exposure(vm), nil
 }
 
 func (h *Handler) places(ctx context.Context) (templ.Component, error) {

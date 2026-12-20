@@ -75,6 +75,11 @@ SELECT content_id, taken FROM photo_details WHERE content_id IN (sqlc.slice(cont
 -- name: ListPhotoMonths :many
 SELECT * FROM photo_months WHERE collection_id = ?;
 
+-- From which month to which one the photos on each tape are.
+-- name: ListMonthsOnTapes :many
+SELECT tape_id, CAST(min(month) AS INTEGER) AS oldest, CAST(max(month) AS INTEGER) AS newest
+FROM photo_months WHERE tape_id <> 0 GROUP BY tape_id;
+
 -- The newest and the oldest photo of each month; content_id is NULL if nobody has read it.
 -- name: ListPhotoMonthSamples :many
 SELECT m.month, m.tape_id,

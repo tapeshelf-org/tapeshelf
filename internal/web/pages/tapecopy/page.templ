@@ -130,12 +130,14 @@ templ steps(vm StepsVM) {
 
 templ blank(vm BlankVM) {
 	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
-		@ui.H2(copy.CopyBlank, "")
+		@ui.H2(vm.Title, "")
 		<p class="small">{ vm.Shelf }</p>
 		if vm.Buy != "" {
 			<p class="small text-warn">{ vm.Buy }</p>
 		}
-		<p class="small">{ vm.Safe }</p>
+		if vm.Safe != "" {
+			<p class="small">{ vm.Safe }</p>
+		}
 	}
 }
 

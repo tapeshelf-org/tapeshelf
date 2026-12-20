@@ -88,7 +88,7 @@ type PartVM struct {
 }
 
 type BlankVM struct {
-	Shelf, Buy, Safe string
+	Title, Shelf, Buy, Safe string
 }
 
 type StagingVM struct {
@@ -156,7 +156,18 @@ func newJob(d data) JobVM {
 			vm.Kind, vm.Tone, vm.Pill = ui.BoxWarn, ui.Warn, copy.CopyMissing(strconv.Itoa(p.Copy))
 			vm.Text = copy.CopyMissingNote(d.collection.Name, keeps, d.volume())
 		}
-		if p.Blank <= p.BlankPlanned {
+		switch {
+		case p.Refused != "":
+			vm.Kind, vm.Tone, vm.Pill, vm.Text = ui.BoxWarn, ui.Bad, copy.CopyRefused, p.Refused
+			return vm
+		case p.GoesOn:
+			vm.Text += " " + copy.CopyGoesOnNote(p.To)
+			vm.Actions = []ui.Action{{Label: copy.CopyGoOn, URL: routes.TapeCopy(t.ID), Target: target, Kind: ui.BtnPrimary, Size: ui.Size40}}
+			return vm // its place is known since it was begun
+		case p.Leaves != "":
+			vm.Text += " " + copy.CopyLeavesNote(p.Leaves)
+		}
+		if !p.NotCounted && p.Blank <= p.BlankPlanned {
 			vm.Text += " " + copy.CopyWaitsForBlank
 		}
 		add := func(place string, kind ui.BtnKind) {
@@ -188,7 +199,10 @@ func newJob(d data) JobVM {
 	if p.In > 0 {
 		in = format.About(p.In)
 	}
-	vm.Text = strings.Join([]string{why, copy.CopyStarts(p.After, in), copy.CopyNotice(t.ID)}, " ")
+	vm.Text = why + " " + copy.CopyStarts(p.After, in, j.Position <= 1)
+	if p.Notifies {
+		vm.Text += " " + copy.CopyNotice(t.ID)
+	}
 	vm.Actions = []ui.Action{
 		{Label: copy.CopyToFront, Of: j.Title, URL: routes.JobMove(j.ID), Name: "to", Value: string(job.ToFront), Target: target, Size: ui.Size40, Disabled: j.Position <= 1},
 		{Label: copy.CopyRemove, Of: j.Title, URL: routes.Job(j.ID), Method: "DELETE", Target: target, Size: ui.Size40},
@@ -210,29 +224,47 @@ func newPlan(d data, now time.Time) PlanVM {
 	if !from.HasDrive {
 		vm.From.Where, vm.From.Away = copy.CopyIsAway(from.Name), true
 	}
-	number := strconv.Itoa(p.Copy)
-	vm.To = TapeVM{Label: copy.CopyTo, Name: t.Name, Copy: copy.TapesCopyNumber(number), New: copy.CopyNewTape, Number: p.To, Where: copy.CopyGoesTo(to.Name)}
+	number, fresh := strconv.Itoa(p.Copy), copy.CopyNewTape
+	if p.GoesOn {
+		fresh = ""
+	}
+	vm.To = TapeVM{Label: copy.CopyTo, Name: t.Name, Copy: copy.TapesCopyNumber(number), New: fresh, Number: p.To, Where: copy.CopyGoesTo(to.Name)}
 	vm.PlaceNote, vm.PlaceURL = copy.CopyPlaceIsOpen(d.collection.Name), routes.CollectionSettings(d.collection.ID)
 	switch {
 	case p.PlaceIsSet:
 		vm.PlaceNote = copy.CopyPlaceIsSet(d.collection.Name, number, to.Name)
-	case p.Job != nil:
-		vm.PlaceNote = ""
+	case p.Job != nil && p.Place == "":
+		vm.To.Where = copy.CopyNoPlace
+	case p.Job != nil || p.GoesOn:
+		vm.PlaceNote = "" // somebody has chosen the place for this copy
 	default:
 		vm.To.Where = copy.CopyGoesWhere
 	}
 
 	vm.Steps, vm.Staging = newSteps(d, now), newStaging(p)
-	vm.Blank = BlankVM{Safe: copy.CopyBlankSafe(t.ID)}
-	shelf := copy.CopyBlankShelf
-	if p.Job != nil {
-		shelf = copy.CopyBlankShelfWithThis
+	vm.Blank = newBlank(p)
+	vm.Why = copy.CopyWhyNote(t.Name)
+	return vm
+}
+
+func newBlank(p app.TapeCopyPlan) BlankVM {
+	vm := BlankVM{Title: copy.CopyBlank, Safe: copy.CopyBlankSafe(p.From.ID)}
+	planned := format.Count(p.BlankPlanned)
+	switch {
+	case p.GoesOn:
+		return BlankVM{Title: copy.CopyBlankNone, Shelf: copy.CopyBlankNoneNote(p.To)}
+	case p.NotCounted && p.BlankPlanned == 0:
+		vm.Shelf = copy.CopyBlankUncounted("")
+	case p.NotCounted:
+		vm.Shelf = copy.CopyBlankUncounted(planned)
+	case p.Job != nil:
+		vm.Shelf = copy.CopyBlankShelfWithThis(countBlank(p.Blank), planned)
+	default:
+		vm.Shelf = copy.CopyBlankShelf(countBlank(p.Blank), planned)
 	}
 	if p.ToBuy() > 0 {
-		vm.Blank.Buy = copy.CopyBlankBuy
+		vm.Buy = copy.CopyBlankBuy
 	}
-	vm.Blank.Shelf = shelf(countBlank(p.Blank), format.Count(p.BlankPlanned))
-	vm.Why = copy.CopyWhyNote(t.Name)
 	return vm
 }
 
@@ -251,6 +283,8 @@ func newBlock(d data) BlockVM {
 		return BlockVM{copy.CopyOpenTitle(t.Name), copy.CopyOpenNote(keeps), []ui.Link{tapeLink, settings}}
 	case app.CopyOwnChain:
 		return BlockVM{copy.CopyChainTitle(d.collection.Name), copy.CopyChainNote, []ui.Link{settings, tapeLink}}
+	case app.CopySuspect:
+		return BlockVM{copy.CopySuspectTitle(t.ID), copy.CopySuspectNote, []ui.Link{tapeLink}}
 	case app.CopyEnough:
 		return BlockVM{copy.CopyEnoughTitle(t.Name, countCopies(d.plan.Has)), copy.CopyEnoughNote, []ui.Link{tapeLink}}
 	}
@@ -262,7 +296,16 @@ const swap = time.Minute
 
 func newSteps(d data, now time.Time) StepsVM {
 	p, from := d.plan, d.plan.From.ID
-	vm := StepsVM{Title: copy.CopySteps(p.Direct), Note: copy.CopyTakes(format.About(p.Read + p.Write + p.Check + swap))}
+	vm := StepsVM{Title: copy.CopySteps(p.Direct)}
+	if work := p.Read + p.Write + p.Check; work > 0 {
+		vm.Note = copy.CopyTakes(format.About(work + swap))
+	}
+	takes := func(step time.Duration) string {
+		if step == 0 {
+			return "" // nobody can say
+		}
+		return format.About(step)
+	}
 	add := func(title, text, aside string) {
 		vm.Steps = append(vm.Steps, StepVM{StepProps: ui.StepProps{Title: title, Number: strconv.Itoa(len(vm.Steps) + 1), Aside: aside}, Text: text})
 	}
@@ -271,12 +314,23 @@ func newSteps(d data, now time.Time) StepsVM {
 		add(copy.CopyStepInsert(from), copy.CopyStepInsertNote, copy.CopyMinute)
 	} else {
 		room := copy.CopyStagingRoom(format.Bytes(p.Staging.Needed), format.Bytes(p.Staging.Free))
-		add(copy.CopyStepRead(from, p.Staging.Dir), copy.CopyStepReadNote(room), format.About(p.Read))
-		add(copy.CopyStepSwap, copy.CopyStepSwapNote(from), copy.CopyMinute)
+		add(copy.CopyStepRead(from, p.Staging.Dir), copy.CopyStepReadNote(room), takes(p.Read))
+		change := copy.CopyStepSwapNote(from)
+		if p.GoesOn {
+			change = copy.CopyStepSwapBegun(from, p.To)
+		}
+		if p.Notifies {
+			change += " " + copy.CopyStepNotice
+		}
+		add(copy.CopyStepSwap, change, copy.CopyMinute)
 		check = copy.CopyStepCheckStaged(p.Staging.Dir)
 	}
-	add(copy.CopyStepWrite, copy.CopyStepWriteNote(p.To, from), format.About(p.Write))
-	add(copy.CopyStepCheck, check, format.About(p.Check))
+	write := copy.CopyStepWriteNote(p.To, from)
+	if p.GoesOn {
+		write = copy.CopyStepGoOnNote(p.To, from)
+	}
+	add(copy.CopyStepWrite, write, takes(p.Write))
+	add(copy.CopyStepCheck, check, takes(p.Check))
 	add(copy.CopyStepLabel(p.To), "", "")
 	label := &vm.Steps[len(vm.Steps)-1]
 	label.Parts = []PartVM{{copy.CopyLabelFrom, ui.Link{Label: copy.Labels, Href: routes.Labels()}}}
@@ -284,7 +338,7 @@ func newSteps(d data, now time.Time) StepsVM {
 	switch to := d.place(p.Place); {
 	case p.Trip != nil:
 		label.Parts = append(label.Parts, PartVM{copy.CopyJoins(format.Date(*p.Trip, now)), trips})
-	case !to.HasDrive && (p.PlaceIsSet || p.Job != nil):
+	case p.Place != "" && !to.HasDrive && (p.PlaceIsSet || p.Job != nil || p.GoesOn):
 		label.Parts = append(label.Parts, PartVM{copy.CopyTakeAlong(to.Name), trips})
 	}
 	return vm
@@ -296,10 +350,11 @@ func newStaging(p app.TapeCopyPlan) StagingVM {
 	}
 	needed, free := p.Staging.Needed, p.Staging.Free
 	vm := StagingVM{
-		Dir: p.Staging.Dir, Pct: format.Percent(needed, free), Note: copy.CopyStagingSecond,
+		Dir: p.Staging.Dir, Pct: format.Percent(needed, free), Note: copy.CopyStagingKept,
 		Room: copy.CopyStagingNeeds(format.Bytes(needed), format.Bytes(free)),
 	}
-	if needed > free {
+	// A job that has begun has put its files there already.
+	if needed > free && (p.Job == nil || p.Job.State == job.Queued) {
 		vm.Pct, vm.Short = 100, copy.CopyStagingShort(format.Bytes(needed-free))
 	}
 	return vm

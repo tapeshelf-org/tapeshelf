@@ -10,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -49,26 +50,29 @@ func TestTapeChanges(t *testing.T) {
 		drives []drives.Drive
 		jobs   []job.Job
 		want   string
+		done   string // the jobs, and when each is done
 	}{
-		{"nothing", one, nil, ""},
-		{"a scheduled one needs nobody yet", one, []job.Job{job1(1, job.Scheduled, 1, "T002")}, ""},
-		{"waits", one, []job.Job{waits}, "2: now blank T002 A Vol. 2 copy 1"},
-		{"waits, and another one is next", one, []job.Job{waits, job1(4, job.Queued, 1, "T001")}, "2: now blank T002 A Vol. 2 copy 1, 4: in 2h0m0s T001 A Vol. 1 copy 1"},
+		{"nothing", one, nil, "", ""},
+		{"a scheduled one needs nobody yet", one, []job.Job{job1(1, job.Scheduled, 1, "T002")}, "", ""},
+		{"waits", one, []job.Job{waits}, "2: now blank T002 A Vol. 2 copy 1", "2:2h0m0s"},
+		{"waits, and another one is next", one, []job.Job{waits, job1(4, job.Queued, 1, "T001")}, "2: now blank T002 A Vol. 2 copy 1, 4: in 2h0m0s T001 A Vol. 1 copy 1", "2:2h0m0s 4:4h0m0s"},
 		// 30 minutes to write, and the 2 hours of everything to read back.
 		{"one writes", one, []job.Job{running, job1(4, job.Queued, 1, "T002"), job1(5, job.Queued, 1, "T001", "T101")},
-			"4: in 2h30m0s blank T002 A Vol. 2 copy 1, 5: in 4h30m0s blank T101 A Vol. 1 copy 2 trip Dec 25"},
+			"4: in 2h30m0s blank T002 A Vol. 2 copy 1, 5: in 4h30m0s blank T101 A Vol. 1 copy 2 trip Dec 25", "1:2h30m0s 4:4h30m0s 5:6h30m0s"},
 		// Half an hour is left, and a check only reads, so it takes one hour.
-		{"a check comes between", one, []job.Job{running, check, job1(5, job.Queued, 1, "T002")}, "4: in 2h30m0s T001 A Vol. 1 copy 1, 5: in 3h30m0s blank T002 A Vol. 2 copy 1"},
+		{"a check comes between", one, []job.Job{running, check, job1(5, job.Queued, 1, "T002")}, "4: in 2h30m0s T001 A Vol. 1 copy 1, 5: in 3h30m0s blank T002 A Vol. 2 copy 1", "1:2h30m0s 4:3h30m0s 5:5h30m0s"},
 		// It reads, writes and reads once more.
-		{"a copy", one, []job.Job{copies, job1(7, job.Queued, 1, "T002")}, "6: from T001 blank T101 A Vol. 1 copy 2 trip Dec 25, 7: in 3h0m0s blank T002 A Vol. 2 copy 1"},
-		{"one writes, and nobody knows how long", one, []job.Job{unknown, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
-		{"one asks something and holds the drive", one, []job.Job{stuck, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
-		{"two drives", append(one, one...), []job.Job{running, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
-		{"no drive", nil, []job.Job{job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
-		{"its tape is in the drive", loaded, []job.Job{job1(4, job.Queued, 1, "T001"), job1(5, job.Queued, 1, "T002")}, "5: in 2h0m0s blank T002 A Vol. 2 copy 1"},
+		{"a copy", one, []job.Job{copies, job1(7, job.Queued, 1, "T002")}, "6: from T001 blank T101 A Vol. 1 copy 2 trip Dec 25, 7: in 3h0m0s blank T002 A Vol. 2 copy 1", "6:3h0m0s 7:5h0m0s"},
+		{"one writes, and nobody knows how long", one, []job.Job{unknown, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1", ""},
+		{"nobody knows how long the next one takes", one, []job.Job{job1(4, job.Queued, 0, "T001"), job1(5, job.Queued, 1, "T002")}, "4: T001 A Vol. 1 copy 1, 5: blank T002 A Vol. 2 copy 1", ""},
+		{"one asks something and holds the drive", one, []job.Job{stuck, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1", ""},
+		{"two drives", append(one, one...), []job.Job{running, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1", ""},
+		{"no drive", nil, []job.Job{job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1", ""},
+		{"its tape is in the drive", loaded, []job.Job{job1(4, job.Queued, 1, "T001"), job1(5, job.Queued, 1, "T002")}, "5: in 2h0m0s blank T002 A Vol. 2 copy 1", "4:2h0m0s 5:4h0m0s"},
 	} {
 		var got []string
-		for _, c := range (tapeQueue{volumes: volumes, drives: tt.drives, trips: trips, speeds: speeds{best: 100}}).changes(tt.jobs) {
+		all, done := (tapeQueue{volumes: volumes, drives: tt.drives, trips: trips, speeds: speeds{best: 100}}).times(tt.jobs)
+		for _, c := range all {
 			text := fmt.Sprintf("%d:", c.Job)
 			if c.Due {
 				text += " now"
@@ -90,6 +94,9 @@ func TestTapeChanges(t *testing.T) {
 		}
 		if got := strings.Join(got, ", "); got != tt.want {
 			t.Errorf("%s:\n%s\nwant\n%s", tt.name, got, tt.want)
+		}
+		if got := strings.Trim(fmt.Sprint(done), "map[]"); got != tt.done {
+			t.Errorf("%s: the jobs are done in %s, want %s", tt.name, got, tt.done)
 		}
 	}
 }
@@ -114,6 +121,26 @@ func TestReplacedVolumesDoNotCount(t *testing.T) {
 		{Number: 2, State: library.VolumeClosed, Copies: []library.Copy{written, written}},
 	}}})
 	if got.Volumes != 1 || got.Copies != 1 || got.OneCopy != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// A second copy is for what was written and has none, also if the first tape is not the only one.
+func TestSecondCopiesOf(t *testing.T) {
+	first := library.Copy{Number: 1, Tape: "T001", State: library.CopyWritten}
+	used := tape.Usage{Capacity: 10, Free: 3}
+	volume := func(state library.VolumeState, copies ...library.Copy) library.Volume {
+		return library.Volume{State: state, Copies: copies, Usage: used}
+	}
+	got := SecondCopiesOf(collection.Collection{Volumes: []library.Volume{
+		volume(library.VolumeClosed, first), volume(library.VolumeClosed, first),
+		volume(library.VolumeClosed, first, library.Copy{Number: 2, Tape: "T103", State: library.CopyWritten}),
+		volume(library.VolumeClosed, first, library.Copy{Number: 2, Tape: "T104", State: library.CopyQueued}),
+		volume(library.VolumeReplaced, first), volume(library.VolumeOpen, first),
+		volume(library.VolumeClosed, library.Copy{Number: 1, State: library.CopyLost}),
+		volume(library.VolumePlanned, library.Copy{Number: 1, Tape: "T008", State: library.CopyQueued}),
+	}})
+	if got.Full != 2 || got.Open != 1 || got.Bytes != 14 {
 		t.Errorf("%+v", got)
 	}
 }

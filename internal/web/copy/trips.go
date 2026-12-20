@@ -34,14 +34,31 @@ const (
 	TripInDrive     = "It is in the drive. Eject it first."
 	TripNotComplete = "It is not finished: something on it is missing or was not read back yet."
 	TripBelongs     = "It belongs there too, but it is not on the list."
-	TripNotMade     = "Not made yet, and no job makes it. It needs a blank tape."
+	TripNotMade     = "Not made yet, and no job makes it."
+	TripNotMadeBuy  = "Not made yet: no blank tape is left that isn't planned, so buy one more."
 	TripMakeCopy    = "Make this copy"
 )
+
+// TripNotMadeWhy has the reason as on the page Jobs.
+func TripNotMadeWhy(why string) string { return "Not made yet: " + why + "." }
+
+func TripNotMadeBuyBy(day string) string {
+	return "Not made yet: no blank tape is left that isn't planned. Buy one by " + day + " to take it too."
+}
 
 func TripJobQueued(job, place string) string {
 	return "Job #" + job + " makes it, " + place + " in the queue"
 }
 func TripJobMakes(job string) string { return "Job #" + job + " makes it" }
+
+// TripJobReady follows one of these. late means that the trip is over by then.
+func TripJobReady(day string, late bool) string {
+	text := ", ready about " + day
+	if late {
+		text += ", after this trip"
+	}
+	return text
+}
 func TripJobNeeds(job string) string { return "Job #" + job + " needs it in the drive" }
 
 func TripCopy(volume, copy string) string { return volume + " · copy " + copy }

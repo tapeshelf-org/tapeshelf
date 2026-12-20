@@ -1,0 +1,15 @@
+package collections
+
+import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+
+// KeepTwo is the button and what it sends.
+templ KeepTwo(vm KeepTwoVM) {
+	if ui.May(ctx, "PATCH", vm.Button.URL) {
+		<form id={ vm.ID }>
+			for _, v := range vm.Values {
+				<input type="hidden" name={ v.Name } value={ v.Value }/>
+			}
+			@ui.ActionBtn(vm.Button)
+		</form>
+	}
+}

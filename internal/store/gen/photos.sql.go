@@ -173,6 +173,41 @@ func (q *Queries) ListHashes(ctx context.Context, contents []int64) ([]ListHashe
 	return items, nil
 }
 
+const listMonthsOnTapes = `-- name: ListMonthsOnTapes :many
+SELECT tape_id, CAST(min(month) AS INTEGER) AS oldest, CAST(max(month) AS INTEGER) AS newest
+FROM photo_months WHERE tape_id <> 0 GROUP BY tape_id
+`
+
+type ListMonthsOnTapesRow struct {
+	TapeID int64
+	Oldest int64
+	Newest int64
+}
+
+// From which month to which one the photos on each tape are.
+func (q *Queries) ListMonthsOnTapes(ctx context.Context) ([]ListMonthsOnTapesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMonthsOnTapes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMonthsOnTapesRow
+	for rows.Next() {
+		var i ListMonthsOnTapesRow
+		if err := rows.Scan(&i.TapeID, &i.Oldest, &i.Newest); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNamesWithContents = `-- name: ListNamesWithContents :many
 SELECT id, name, nas, content_id FROM files WHERE content_id IN (/*SLICE:contents*/?)
 `

@@ -100,6 +100,20 @@ func (t *Tx) PlaceOfCopy(c CopyOf) (string, error) {
 	return t.placeOfCopy(of.ID, int64(c.Copy)), err
 }
 
+// PlaceOfTape returns the place where a copy belongs that a job makes or has begun, or "". Somebody
+// can have chosen another one for it than the one in the settings.
+func (t *Tx) PlaceOfTape(tape string) (string, error) {
+	if err := t.prepare(); err != nil {
+		return "", err
+	}
+	for _, row := range t.tapes {
+		if row.VolumeID != nil && number(row) == tape {
+			return t.keptAt(row), nil
+		}
+	}
+	return "", nil
+}
+
 // HasPlace returns an error for the user unless there is a place with an id.
 func (t *Tx) HasPlace(id string) error {
 	if err := t.prepare(); err != nil {

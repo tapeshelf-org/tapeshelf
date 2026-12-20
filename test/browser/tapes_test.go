@@ -37,10 +37,10 @@ type changingTapes struct {
 	many  bool // 200 tapes
 }
 
-func (a *changingTapes) BlankTapes(context.Context) (int, error) {
+func (a *changingTapes) BlankShelf(context.Context) (library.Blank, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.blank, nil
+	return library.Blank{Count: new(a.blank)}, nil
 }
 
 func (a *changingTapes) SetBlankTapes(_ context.Context, n int) (int, error) {
@@ -211,7 +211,7 @@ func TestBlankTapes(t *testing.T) {
 		p.press(kb.Enter)
 		// The button does nothing until its request has ended. The event can be faster than
 		// the answer, and then it has changed the number, and the class htmx-request is gone.
-		p.waitUntil("the counter says "+want, shows(".tapes-count", want)+fmt.Sprintf(" && window.answers === %d", i+1))
+		p.waitUntil("the counter says "+want, `document.querySelector("#tapes-blank-count").value === "`+want+`"`+fmt.Sprintf(" && window.answers === %d", i+1))
 	}
 	if !value[bool](p, `document.activeElement === document.querySelector("#tapes-blank button:last-of-type")`) {
 		t.Error("the button lost the focus")
@@ -221,5 +221,12 @@ func TestBlankTapes(t *testing.T) {
 	if _, err := a.SetBlankTapes(t.Context(), 4); err != nil {
 		t.Fatal(err)
 	}
-	p.waitUntil("the counter follows", shows(".tapes-count", "4"))
+	p.waitUntil("the counter follows", `document.querySelector("#tapes-blank-count").value === "4"`)
+
+	// Somebody types the number, and a button goes on from there.
+	p.run(`{ const i = document.querySelector("#tapes-blank-count"); i.focus(); i.select() }`)
+	p.press("12" + kb.Tab)
+	p.waitUntil("the number is saved", `document.querySelector("#tapes-blank button:last-of-type").getAttribute("hx-vals").includes("13")`)
+	p.run(`document.querySelector("#tapes-blank button").click()`)
+	p.waitUntil("the button goes on from it", `document.querySelector("#tapes-blank-count").value === "11"`)
 }

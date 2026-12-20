@@ -64,7 +64,7 @@ func (h *household) copiesDue() (due []app.CopyDue) {
 		if h.blank <= len(h.promised) {
 			n.Reason = collection.NotBlank
 		}
-		due = append(due, app.CopyDue{NotQueued: n})
+		due = append(due, app.CopyDue{NotQueued: n, Takes: 3 * reading(from.Usage.Used())})
 	}
 	return due
 }

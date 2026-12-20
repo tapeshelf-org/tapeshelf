@@ -107,3 +107,7 @@ SELECT * FROM snapshot_skips WHERE skipped_at <= ?;
 
 -- name: SetSnapshotSkip :exec
 INSERT OR REPLACE INTO snapshot_skips (collection_id, skipped_at) VALUES (?, ?);
+
+-- How many snapshots are on each tape, without the one in the making.
+-- name: CountSnapshotsOnTapes :many
+SELECT tapes.id, (SELECT count(*) FROM snapshots s WHERE s.volume_id = tapes.volume_id AND s.job_id IS NULL) AS snapshots FROM tapes;

@@ -26,18 +26,20 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
-// App is what the page needs. fixture.App has it with the sample data, and app.App will
-// have it.
+// App is what the page needs. app.App has it, and fixture.App has it with the sample data.
 type App interface {
 	Tapes(ctx context.Context) ([]library.Tape, error)
 	Tape(ctx context.Context, id string) (library.Tape, error)
 	TapeContents(ctx context.Context) (map[string]app.TapeContents, error)
-	BlankTapes(ctx context.Context) (int, error)
+	BlankShelf(ctx context.Context) (library.Blank, error)
+	CopiesNotQueued(ctx context.Context) ([]app.CopyDue, error)
+	SecondCopies(ctx context.Context, collection string) (app.SecondCopies, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Places(ctx context.Context) ([]library.Place, error)
 	Trips(ctx context.Context) ([]library.Trip, error)
@@ -73,9 +75,9 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 
 	// The state of the copies comes from the queue, and where a tape is from the trips
 	// and the drives.
-	live.AddFor(listID, access.Read, h.list, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{},
+	live.AddFor(listID, access.Read, h.list, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{}, events.PlacesChanged{},
 		events.DriveUpdated{}, events.QueueChanged{}, events.JobUpdated{}, events.BlankTapesChanged{})
-	live.AddFor(panelID, access.Read, h.panel, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{}, events.SummaryUpdated{},
+	live.AddFor(panelID, access.Read, h.panel, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{}, events.SummaryUpdated{}, events.PlacesChanged{},
 		events.DriveUpdated{}, events.QueueChanged{}, events.JobUpdated{}, events.BlankTapesChanged{})
 	live.AddFor(editID, access.Read, h.edit) // a form, so without events
 	return h
@@ -133,7 +135,10 @@ func (h *Handler) load(ctx context.Context) (d data, err error) {
 	if d.contents, err = h.app.TapeContents(ctx); err != nil {
 		return d, err
 	}
-	if d.blank, err = h.app.BlankTapes(ctx); err != nil {
+	if d.blank, err = h.app.BlankShelf(ctx); err != nil {
+		return d, err
+	}
+	if d.due, err = h.app.CopiesNotQueued(ctx); err != nil {
 		return d, err
 	}
 	d.drives = h.app.Drives()
@@ -149,11 +154,11 @@ func (h *Handler) summary(ctx context.Context) (templ.Component, error) {
 }
 
 func (h *Handler) blank(ctx context.Context) (templ.Component, error) {
-	n, err := h.app.BlankTapes(ctx)
+	b, err := h.app.BlankShelf(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return Blank(newBlank(n)), nil
+	return Blank(newBlank(b.Count)), nil
 }
 
 func (h *Handler) list(ctx context.Context, query string) (templ.Component, error) {
@@ -177,6 +182,13 @@ func (h *Handler) panel(ctx context.Context, tape string) (templ.Component, erro
 		if d.summary, err = h.app.TapeHasSummary(ctx, t); err != nil {
 			return nil, err
 		}
+	}
+	if t, ok := d.tape(tape); ok && counts(t) && collections.CanKeepTwo(d.collection(t.Collection)) {
+		follows, err := h.app.SecondCopies(ctx, t.Collection)
+		if err != nil {
+			return nil, err
+		}
+		d.second = &follows
 	}
 	return Panel(newPanel(d, tape, h.now())), nil
 }
