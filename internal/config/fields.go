@@ -34,6 +34,7 @@ func (c *Config) processFields() []field {
 func (c *Config) devFields() []field {
 	return []field{
 		text("", "TAPESHELF_DEV_DRIVE_DIR", &c.DevDriveDir, filepath.Join(c.DataDir.Value, "dev-drive"), absolutePath),
+		number("", "TAPESHELF_DEV_DRIVE_GENERATION", &c.DevDriveGeneration, 5, 5, 10),
 	}
 }
 
@@ -73,10 +74,10 @@ func (c *Config) settingsFields() []field {
 		// An hour before the backup of the catalog, which then has the changes.
 		text("scan.at", "TAPESHELF_SCAN_AT", &s.Scan.At, "03:00", timeOfDayOrOff),
 
-		// Both defaults are provisional until the hardware runs; see the issue
-		// tapeshelf-ebk.9. 47 MB/s is the lowest speed of an LTO-5 drive.
+		// The first default is provisional until the hardware runs; see the issue
+		// tapeshelf-ebk.9.
 		number("writing.buffer_mb", "TAPESHELF_BUFFER_MB", &s.Writing.BufferMB, 2000, 64, 64000),
-		number("writing.stage_below_mb_s", "TAPESHELF_STAGE_BELOW_MB_S", &s.Writing.StageBelowMBps, 47, 0, 1000),
+		number("writing.stage_below_mb_s", "TAPESHELF_STAGE_BELOW_MB_S", &s.Writing.StageBelowMBps, StageBelowSlowest, StageBelowSlowest, 1000),
 		number("writing.sync_every_gb", "TAPESHELF_SYNC_EVERY_GB", &s.Writing.SyncEveryGB, 10, 1, 1000),
 
 		text("web.base_url", "TAPESHELF_BASE_URL", &s.Web.BaseURL, "", optional(baseURL)),

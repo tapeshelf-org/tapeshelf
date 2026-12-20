@@ -22,14 +22,16 @@ const (
 	transfer = 1 << 20
 
 	// callLimit is how long LTFS may take to answer one call for a file or a sync,
-	// before the drive counts as gone and LTFS is killed. It is longer than the
-	// longest time that LTFS itself gives a SCSI command, 26 minutes, and covers two
-	// of them (tapeshelf-ebk.7).
-	callLimit = time.Hour
+	// before the drive counts as gone and LTFS is killed. It is right for every
+	// generation: longer than the two longest times that LTFS itself gives a SCSI
+	// command, one after the other, which are 66 minutes to find a place on an LTO-10
+	// tape and 39 to read there. With LTO-5 they are 45 and 32 minutes
+	// (tapeshelf-ebk.7).
+	callLimit = 2 * time.Hour
 
 	// unmountLimit is callLimit for the unmount, which first writes everything that
 	// LTFS still has in memory, then both indexes (tapeshelf-ebk.7).
-	unmountLimit = 2 * time.Hour
+	unmountLimit = 4 * time.Hour
 
 	// usageWait is how long a question for the free space may take before the last
 	// answer has to do. LTFS does not answer while it writes an index.
@@ -37,10 +39,20 @@ const (
 
 	// loadEvery is how often Load looks at the drive, loadLimit how long a tape may
 	// take to become ready, and loadGrace how long a drive that has accepted the
-	// command to load may say that it has no tape (tapeshelf-ebk.5).
+	// command to load may say that it has no tape (tapeshelf-ebk.5). IBM recommends to
+	// wait for 13 to 17 minutes with every generation.
 	loadEvery = time.Second
-	loadLimit = 15 * time.Minute
+	loadLimit = 20 * time.Minute
 	loadGrace = 15 * time.Second
+
+	// A new LTO-9 tape is calibrated first; see tape.Status.Calibrating. A drive that does
+	// not say so is believed to do it when the tape is not ready after
+	// calibrationAssumed: one that was calibrated before takes 30 seconds at most.
+	// calibrationLimit is how long it may take. The makers say up to two hours, and
+	// IBM recommends to wait for 2 hours and 12 minutes (LTO SCSI Reference,
+	// GA32-0928-06, recommended support timeouts for LOAD UNLOAD).
+	calibrationAssumed = 5 * time.Minute
+	calibrationLimit   = 3 * time.Hour
 
 	// pollEvery is how often the registry asks a drive that nobody uses whether a tape
 	// is in it: one TEST UNIT READY. Nobody has measured whether that keeps a drive

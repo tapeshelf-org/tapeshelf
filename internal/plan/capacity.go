@@ -14,17 +14,39 @@ import "github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 // for the index, and some tracks between them are lost. It is from table 2-1, "LTFS data
 // partition size", in IBM Spectrum Archive Enterprise Edition V1.3.2.2, SG24-8333. A volume
 // that exists says by itself how large it is.
+//
+// The table ends at LTO-9, so LTO-10 is calculated, on the safe side. mkltfs asks for a partition
+// of 1 GB, which the drive rounds up to the smallest one it makes (tape_format in
+// libltfs/tape.c). That is at least two wraps, the passes of the head along the tape, and
+// four are assumed here (LTO SCSI Reference, GA32-0928-06, 4.4.2 "Wrap-wise
+// partitioning"). Between two partitions, 32 wraps are lost, which are "around 2.7 TB" on the
+// tape with 40 TB (IBM LTO 10 Tape Drive Full Height Model, Performance Position Paper, LA
+// media vs. PA media, p. 6), and so 2.0 TB of 30. So 36 wraps of 40 TB are 3.04 TB, and of
+// 30 TB 2.28.
 var dataPartition = map[tape.Generation]int64{
-	5: 1_425e9,
-	6: 2_408e9,
-	7: 5_731e9,
-	8: 11_711e9,
-	9: 17_549e9,
+	5:  1_425e9,
+	6:  2_408e9,
+	7:  5_731e9,
+	8:  11_711e9,
+	9:  17_549e9,
+	10: 27_700e9,
 }
 
+// largeLTO10 is dataPartition for tape.VariantP.
+const largeLTO10 = 36_900e9
+
 // Capacity returns how many bytes the volume on a new tape has, or 0 for a generation that
-// is not known here.
+// is not known here. It is that of an ordinary tape: nobody knows before the tape is in the
+// drive whether it will be a larger one.
 func Capacity(g tape.Generation) int64 { return dataPartition[g] }
+
+// CapacityOf returns the same for a tape that is in a drive.
+func CapacityOf(t *tape.Tape) int64 {
+	if t.Generation == 10 && t.Variant == tape.VariantP {
+		return largeLTO10
+	}
+	return Capacity(t.Generation)
+}
 
 const (
 	// endReserveShare is the part of a tape that is never planned: one in 200, which is

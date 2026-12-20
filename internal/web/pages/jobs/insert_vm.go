@@ -161,6 +161,15 @@ func describe(r app.TapeRequest, now time.Time) RequestVM {
 	if r.SeveralDrives && r.Drive != nil {
 		vm.Where = append(vm.Where, copy.InsertIntoDrive(copy.JobDriveModel(format.Generation(r.Drive.Generation), r.Drive.Model), r.Drive.Serial))
 	}
+	if r.Drive != nil {
+		if note := Calibrates(*r.Drive, now); note != "" {
+			// The right tape may be in already, so nothing asks for another one.
+			vm.State, vm.Tone, vm.Box, vm.Title = copy.DriveCalibrating, ui.Info, ui.BoxInfo, copy.DriveCalibrating
+			vm.Where, vm.Links, vm.Kinds = []string{note}, nil, nil
+			vm.Actions, vm.ActionNotes = waitingActions(r, vm.ID)
+			return vm
+		}
+	}
 	vm.Wrong = newWrong(r, erase)
 	vm.Actions, vm.ActionNotes = waitingActions(r, vm.ID)
 	vm.Note = strings.TrimSuffix(waitNote(j, now), driveNote(j))
@@ -344,7 +353,10 @@ func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
 		Label: copy.DriveEject, Of: r.Drive.Serial, URL: routes.DriveEject(r.Drive.Serial), Target: "#" + requestID(j.ID),
 	}}
 	wantsBlank := j.Wait.Reason != job.ReasonTape
-	generation := loaded.Cartridge.Generation
+	generation, refusal := loaded.Cartridge.Generation, r.Drive.Refusal()
+	if generation == 0 && loaded.Cartridge.Variant == tape.Ordinary {
+		refusal = "" // nobody knows what it is, which the job finds out
+	}
 	switch {
 	case erase != nil:
 		vm.Title, vm.Text = erase.Title, erase.Text+" "+copy.EraseStaysAsItIs
@@ -354,12 +366,12 @@ func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
 			vm.Title += " " + copy.WrongNotBlank
 		}
 		vm.Text = copy.WrongCatalogNote + " " + copy.WrongPutBack(loaded.Tape)
+	case refusal != "" && (wantsBlank || !r.Drive.Generation.Reads(generation)):
+		vm.Title, vm.Text = copy.WrongRefused, refusal+" "+copy.WrongRefusedNote
 	case loaded.Foreign:
 		vm.Title, vm.Text = copy.WrongForeign, copy.WrongForeignNote
 	case loaded.Blank && !wantsBlank:
 		vm.Title, vm.Text = copy.WrongIsBlank, copy.WrongBlankNote
-	case wantsBlank && generation != 0 && !r.Drive.Generation.Writes(generation):
-		vm.Title, vm.Text = copy.WrongGeneration(format.Generation(generation)), copy.WrongGenerationNote
 	case wantsBlank && loaded.WriteProtected:
 		vm.Title, vm.Text = copy.WrongProtected, copy.WrongProtectedNote
 	default: // the right one, so the job goes on in a moment
@@ -404,7 +416,7 @@ func newSide(r app.TapeRequest, now time.Time) SideVM {
 	if r.Job.HoldsDrive {
 		holder = r.Job.ID
 	}
-	vm.Drive = new(newDrive(*r.Drive, holder))
+	vm.Drive = new(newDrive(*r.Drive, holder, now))
 	if b := r.Before; b != nil && b.FinishedAt != nil {
 		result := copy.InsertBeforeDone
 		if newDoneRow(*b, now).Result == copy.JobResultVerified {

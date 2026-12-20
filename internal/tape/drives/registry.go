@@ -32,6 +32,7 @@ import (
 //     attached under the same name, and another one afterwards, because
 //     tape.Drive.Info must not change.
 //   - A drive that is listed may still be switched off. Its Status says so.
+//   - It also lists a drive that tape.Refusal refuses. The registry only tells about it.
 //   - An error means that nothing can be said now. The registry keeps what it
 //     knows and asks again.
 type Source func(ctx context.Context) ([]tape.Drive, error)
@@ -60,8 +61,9 @@ type Registry struct {
 	// stands still while a goroutine waits for a mutex, and then SQLite never wakes up.
 	changing chan struct{}
 
-	mu     sync.Mutex // never held while waiting
-	drives map[string]*drive
+	mu      sync.Mutex // never held while waiting
+	drives  map[string]*drive
+	refused []Refused // of the last scan
 }
 
 // drive is one drive in the registry. The pointer stays the same for ever.
@@ -213,6 +215,24 @@ func (r *Registry) get(serial string) (Drive, error) {
 	return Drive{}, unknown(serial)
 }
 
+// Refused returns the drives that are connected but cannot be used, with the reason.
+func (r *Registry) Refused() []Refused {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.refused)
+}
+
+// refuse notes what the last scan has left out.
+func (r *Registry) refuse(list []Refused) {
+	r.mu.Lock()
+	same := slices.Equal(r.refused, list)
+	r.refused = list
+	r.mu.Unlock()
+	if !same {
+		r.bus.Publish(events.DriveUpdated{})
+	}
+}
+
 // Numbers returns the number of the tape for each UUID of a volume that is in the
 // library.
 type Numbers func(ctx context.Context, uuids []string) (map[string]string, error)
@@ -295,6 +315,9 @@ func (f *facts) view() (Drive, bool) {
 		Alerts:       f.status.Alerts,
 		PowerOnHours: f.status.PowerOnHours,
 		Loads:        f.status.Loads,
+	}
+	if f.contact == answered {
+		v.Calibrating = f.status.Calibrating
 	}
 	if f.row.Role != nil {
 		v.Role = Role(*f.row.Role)
@@ -415,8 +438,13 @@ func (r *Registry) scan(ctx context.Context) {
 		for _, d := range r.all() {
 			first[d.simulated] = false
 		}
+		var refused []Refused
 		for _, device := range found {
 			info := device.Info()
+			if why := tape.Refusal(info, nil); why != "" {
+				refused = append(refused, Refused{info, why})
+				continue
+			}
 			if info.Serial == "" || listed[info.Serial] {
 				problems = append(problems, fmt.Errorf("%s is ignored, because its serial number %q is empty or used twice", info.Device, info.Serial))
 				continue
@@ -428,6 +456,7 @@ func (r *Registry) scan(ctx context.Context) {
 				problems = append(problems, err) // the next scan tries again
 			}
 		}
+		r.refuse(refused)
 	}
 	r.scanned.report(r.log, "cannot find all tape drives", errors.Join(problems...))
 	for _, d := range r.all() {

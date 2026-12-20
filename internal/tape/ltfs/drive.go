@@ -82,6 +82,8 @@ type Drive struct {
 	refreshed time.Time // when the counters and the chip were read
 	cleanings scsi.Count
 	cleaning  bool // a cleaning cartridge was at work at the last look
+	// moving is since when every look has found that the tape is not ready, or zero.
+	moving time.Time
 
 	mu     sync.Mutex
 	user   string         // the operation that runs, or ""
@@ -348,7 +350,7 @@ func (d *Drive) note(st tape.Status, err error) {
 	}
 	if err != nil {
 		// Nobody has watched the drive.
-		d.known = nil
+		d.known, d.moving = nil, time.Time{}
 	}
 }
 
@@ -363,8 +365,9 @@ func (d *Drive) ask(ctx context.Context, dev *scsi.Device) (st tape.Status, err 
 			return st, err
 		}
 		d.log.Info("the drive has news", "news", err)
-		// The tape may be another one, or the same after a reset.
-		d.known = nil
+		// The tape may be another one, or the same after a reset, which begins everything
+		// again.
+		d.known, d.moving = nil, time.Time{}
 	}
 	// It goes on resetting, or somebody changes tapes all the time.
 	d.log.Warn("the drive does not come to rest", "news", err)
@@ -384,15 +387,39 @@ func (d *Drive) status(state tape.State) tape.Status {
 
 func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, error) {
 	state, err := readiness(dev)
+	incompatible := errors.Is(err, scsi.ErrIncompatible)
+	if incompatible {
+		// The cartridge is there and can be ejected, but the drive does nothing with it.
+		state, err = tape.StateLoaded, nil
+	}
 	if err != nil {
 		return tape.Status{}, err
+	}
+	switch {
+	case state != tape.StateMoving:
+		d.moving = time.Time{}
+	case d.moving.IsZero():
+		d.moving = time.Now()
 	}
 	if state != tape.StateLoaded {
 		d.known = nil
 	}
+	if calibrating, err := d.calibrates(dev, state); err != nil {
+		return tape.Status{}, err
+	} else if calibrating {
+		// Nothing more is sent to the drive than these two questions, which it answers from
+		// memory.
+		st := d.status(state)
+		st.Calibrating = d.moving
+		return st, nil
+	}
 	inserted := state == tape.StateLoaded && d.known == nil
 	if inserted {
-		id, err := identify(ctx, dev, d.info.Generation, d.log)
+		identify := func() (identity, error) { return identify(ctx, dev, d.info.Generation, d.log) }
+		if incompatible {
+			identify = func() (identity, error) { return identifyIncompatible(dev, d.info.Generation, d.log) }
+		}
+		id, err := identify()
 		if err != nil {
 			return tape.Status{}, err
 		}
@@ -400,7 +427,7 @@ func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, err
 			d.cleaning = true
 			return d.status(tape.StateCleaning), nil
 		}
-		d.log.Info("a tape is in the drive", "cartridge", id.Cartridge, "generation", id.Generation, "content", id.Content,
+		d.log.Info("a tape is in the drive", "cartridge", id.Cartridge, "generation", id.Generation, "variant", id.Variant, "content", id.Content,
 			"volume", id.Volume.Name, "barcode", id.Volume.Barcode, "write_protected", id.WriteProtected)
 		d.known = &id
 	}
@@ -419,6 +446,35 @@ func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, err
 	return st, nil
 }
 
+// calibrates reports whether the drive measures a new tape; see tape.Status.Calibrating.
+func (d *Drive) calibrates(dev *scsi.Device, state tape.State) (bool, error) {
+	if _, longest := d.info.Generation.Calibration(); longest == 0 || state != tape.StateMoving {
+		return false, nil
+	}
+	calibrating, err := dev.Calibrating()
+	if err != nil {
+		if about := deviceError(err); about != nil {
+			return false, about
+		}
+		d.log.Debug("the drive does not tell whether it calibrates a tape", "err", err)
+	}
+	if calibrating = calibrating || time.Since(d.moving) >= calibrationAssumed; !calibrating {
+		return false, nil
+	}
+	if !d.calibrating() {
+		usual, longest := d.info.Generation.Calibration()
+		d.log.Info("the drive calibrates a new tape, which is normal and happens once; do not switch it off", "usually", usual, "up_to", longest)
+	}
+	return true, nil
+}
+
+// calibrating reports whether the last look has found that.
+func (d *Drive) calibrating() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return !d.last.Calibrating.IsZero()
+}
+
 // readiness translates the answer to TEST UNIT READY.
 func readiness(dev *scsi.Device) (tape.State, error) {
 	err := dev.TestUnitReady()
@@ -434,6 +490,9 @@ func readiness(dev *scsi.Device) (tape.State, error) {
 	}
 	if about := deviceError(err); about != nil {
 		return 0, about
+	}
+	if errors.Is(err, scsi.ErrIncompatible) {
+		return 0, err
 	}
 	// Such as a hardware error. The drive is there, but it is no use.
 	return 0, fmt.Errorf("the drive reports a fault: %w", err)
@@ -549,13 +608,22 @@ func (d *Drive) Load(ctx context.Context) error {
 				continue
 			}
 		}
-		if !cleaned && time.Since(begun) > loadLimit {
+		every := loadEvery
+		switch {
+		case cleaned:
+		case !st.Calibrating.IsZero():
+			if time.Since(st.Calibrating) > calibrationLimit {
+				return fmt.Errorf("the drive has calibrated the new tape for more than %v", calibrationLimit)
+			}
+			every = pollEvery
+			begun = time.Now() // reading the tape comes after that
+		case time.Since(begun) > loadLimit:
 			return fmt.Errorf("the tape did not become ready within %v", loadLimit)
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(loadEvery):
+		case <-time.After(every):
 		}
 	}
 }
@@ -595,6 +663,8 @@ func (d *Drive) Eject() error {
 		return err
 	case st.State == tape.StateNoTape:
 		return nil
+	case !st.Calibrating.IsZero():
+		return fmt.Errorf("the drive calibrates a new tape, which must not be interrupted: %w", tape.ErrBusy)
 	case st.State != tape.StateLoaded:
 		return fmt.Errorf("the drive is %s: %w", st.State, tape.ErrBusy)
 	}
@@ -643,9 +713,10 @@ func (d *Drive) loaded(ctx context.Context, fresh bool) (*identity, error) {
 
 // writable returns why nothing can be written to the tape, or nil.
 func (d *Drive) writable(id *identity) error {
+	refusal := tape.Refusal(d.info, &id.Tape)
 	switch {
-	case !d.info.Generation.Writes(id.Generation):
-		return fmt.Errorf("a tape of %s in a drive of %s: %w", id.Generation, d.info.Generation, tape.ErrGeneration)
+	case refusal != "":
+		return fmt.Errorf("%w: %s", tape.ErrGeneration, refusal)
 	case id.kind == scsi.KindUnknown:
 		return fmt.Errorf("the chip in the cartridge does not say what the cartridge is: %w", tape.ErrMedia)
 	case id.kind != scsi.KindData:

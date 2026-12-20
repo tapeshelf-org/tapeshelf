@@ -10,6 +10,7 @@ The commands are a tool for these runs only. When the results are in, `internal/
 
 - **The NAS** with Docker, the drive switched on, and this repository. At least 4 GB of free memory; 6 GB if you want the `standard` matrix.
 - **One LTO-5 tape that may be erased**, for all runs. It can be new or used, but not write-protected. Have a second one ready in case the first is bad. Runs 1 to 4 need no other tape, so keep the tapes with data away from the drive.
+- **With a newer drive, a tape of its generation.** The commands work the same, and the sizes and times on this page are for LTO-5. A new LTO-9 tape is calibrated first, which takes up to two hours; see "Generations" in `docs/product.md`. Note when it begins and ends, and what `lab probe` says meanwhile: nobody has seen yet what a real drive reports.
 - **A folder with large files on a slow network share**, at least 170 GB, for the run with a real source. It is only read.
 - **Time.** About three hours with you nearby, and one night.
 

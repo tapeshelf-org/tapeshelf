@@ -40,13 +40,12 @@ func id(prefix string, number, digits int64) string {
 // "T00007L5". Every tape of one generation and prefix has another one, because the
 // number is filled up with zeros to the same length. So T007 and T0007 cannot both
 // exist.
-func barcode(prefix string, number int64, g tape.Generation) (string, error) {
-	// LTO-7 tapes can also be formatted as M8. tapeshelf never does that, and drives
-	// report such a tape as one of the generation 8.
-	if capacity, _ := g.Native(); capacity == 0 {
+func barcode(prefix string, number int64, g tape.Generation, v tape.Variant) (string, error) {
+	media := tape.MediaID(g, v)
+	if media == "" {
 		return "", fault.New(fault.Conflict, "The generation of the tape in the drive is not known, so it cannot get a barcode.")
 	}
-	return id(prefix, number, int64(characters-len(prefix))) + fmt.Sprintf("L%d", int(g)), nil
+	return id(prefix, number, int64(characters-len(prefix))) + media, nil
 }
 
 // tapeNumber is a number with everything that its text needs.
@@ -264,7 +263,7 @@ func (t *Tx) Begin(job int64, loaded tape.Tape) (Tape, error) {
 		number := id(known.Prefix, known.Number, known.Digits)
 		return Tape{}, fault.New(fault.Conflict, "This cartridge is %s, and the catalog still counts on it. If it was erased, mark %s as destroyed first.", number, number)
 	}
-	code, err := barcode(row.Prefix, row.Number, loaded.Generation)
+	code, err := barcode(row.Prefix, row.Number, loaded.Generation, loaded.Variant)
 	if err != nil {
 		return Tape{}, err
 	}

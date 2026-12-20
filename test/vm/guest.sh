@@ -49,8 +49,8 @@ if [ "$(cat /var/lib/guest-mhvtl 2> /dev/null)" != "$mhvtl $kernel" ]; then
 	echo "$mhvtl $kernel" > /var/lib/guest-mhvtl
 fi
 
-# Two LTO-5 drives. The first looks like the drive that tapeshelf is made for. The second is
-# of the maker of LTFS, which takes another way through it, and it has the early warning
+# The first looks like the drive of the first user. The others are of the newest generations,
+# and of the maker of LTFS, which takes another way through it. They have the early warning
 # before the end of a tape, which the first does not have in mhvtl.
 mkdir -p /etc/mhvtl /var/lib/mhvtl/10
 drive() { # number, target, vendor, model, firmware
@@ -71,7 +71,8 @@ END
 {
 	printf 'VERSION: 5\n\n'
 	drive 11 1 HP 'Ultrium 5-SCSI' Z64D
-	drive 12 2 IBM ULT3580-TD5 G360
+	drive 12 2 IBM ULT3580-TD9 Q3F5
+	drive 13 3 IBM ULT3580-TDA T3F0
 } > /etc/mhvtl/device.conf
 # One line for each SCSI command in the journal.
 printf 'MHVTL_HOME_PATH=/var/lib/mhvtl\nCAPACITY=1500\nVERBOSE=1\n' > /etc/mhvtl/mhvtl.conf
@@ -85,7 +86,7 @@ END
 systemctl daemon-reload
 modprobe -a sg st fuse mhvtl
 # One after the other, so that the first is always /dev/sg0.
-for n in 0 1; do
+for n in 0 1 2; do
 	systemctl start "vtltape@1$((n + 1))"
 	for _ in $(seq 50); do
 		[ -e "/dev/nst$n" ] && [ -e "/dev/sg$n" ] && continue 2

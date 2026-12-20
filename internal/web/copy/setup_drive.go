@@ -29,7 +29,7 @@ const (
 	SetupDriveHostLoad   = "modprobe sg"
 	SetupDriveHostUp     = "docker compose up -d"
 	SetupDriveNeeds      = "What you need"
-	SetupDriveNeedsDrive = "A drive of the generation LTO-5 or newer, from HP, HPE, IBM or Quantum, on SAS or Fibre Channel. Older ones cannot make tapes that a computer opens like a disk."
+	SetupDriveNeedsDrive = "A drive of the generation LTO-5 or newer, from HP, HPE, IBM or Quantum, on SAS or Fibre Channel. Older ones cannot use LTFS, in which tapeshelf keeps everything. LTO-10 drives have to be from IBM."
 	SetupDriveNeedsTapes = "Tapes of the same generation as the drive. tapeshelf says which ones when it has found the drive."
 	SetupDriveWithout    = "Without a drive, you can set up everything except the first tape. Nobody can say then how many tapes you need."
 )
@@ -43,7 +43,6 @@ const (
 	SetupDriveGone     = "The drive was here before, but it is not connected now. Check its power and its cable."
 	SetupDriveNew      = "The drive is new, so it gets no jobs until you decide what it is for."
 	SetupDriveReadOnly = "The drive is set to only read, so tapeshelf writes no tape with it. Change that, or connect another drive."
-	SetupDriveTooOld   = "The drive is too old to write tapes for tapeshelf, which needs LTO-5 or newer."
 	SetupDriveRoles    = "Settings for drives"
 
 	SetupDriveHealthy   = "Drive looks healthy"
@@ -101,6 +100,16 @@ func SetupDriveTapesEach(generation, capacity string) string {
 // SetupDriveUpTo has an estimate for a tape of the generation of the drive.
 func SetupDriveUpTo(rate, about string) string {
 	return "up to " + rate + " · " + about + " per full tape"
+}
+
+// SetupDriveNeedsSpeed has the lowest speed at which the drive writes a tape without
+// stopping, and what a network of one gigabit gives at best.
+func SetupDriveNeedsSpeed(generation, slowest, network string, enough bool) string {
+	text := "An " + generation + " tape runs without stops when data comes at " + slowest + " or more. "
+	if enough {
+		return text + "A network of one gigabit gives up to " + network + ", which is enough."
+	}
+	return text + "A network of one gigabit gives only " + network + ", so files from there are collected in the staging folder first, and then written in one go."
 }
 
 // SetupDriveBuy has the capacity of a tape, and the one that its maker promises.

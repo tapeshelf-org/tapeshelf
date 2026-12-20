@@ -150,11 +150,11 @@ const (
 )
 
 // Configured returns the options that the user can set. staging is the staging
-// folder of the process.
-func Configured(s config.WritingSettings, staging string) Options {
+// folder of the process, and g the generation of the tape.
+func Configured(s config.WritingSettings, staging string, g tape.Generation) Options {
 	return Options{
 		Buffer:     int64(s.BufferMB.Value) * 1e6,
-		StageBelow: int64(s.StageBelowMBps.Value) * 1e6,
+		StageBelow: s.StageBelow(g.Slowest()),
 		Staging:    staging,
 	}
 }

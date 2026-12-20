@@ -142,14 +142,14 @@ A tier without tests prints "no checks yet" and does not claim to have passed.
 
 ### Virtual drives
 
-`make test-vtl` starts a throwaway Debian in QEMU with two LTO-5 drives of [mhvtl](https://github.com/markh794/mhvtl), builds the production image there, and runs it with `compose.yml`. Only `TAPESHELF_DRIVE_DEVICE` is added. The tests are in `test/vm/vtl_test.go`: what a drive says, the conformance suite with a full tape, reading the drive while LTFS writes, a write job that is killed with `SIGKILL` and goes on by itself, a restore from its tape, a write-protected tape, and a tape that is full too early. What the jobs wrote is read back without tapeshelf and compared by checksum.
+`make test-vtl` starts a throwaway Debian in QEMU with three drives of [mhvtl](https://github.com/markh794/mhvtl), builds the production image there, and runs it with `compose.yml`. The drives are an HP LTO-5, an IBM LTO-9 and an IBM LTO-10. Only `TAPESHELF_DRIVE_DEVICE` is added. The tests are in `test/vm/vtl_test.go`: what a drive says, the conformance suite with a full tape, reading the drive while LTFS writes, a write job that is killed with `SIGKILL` and goes on by itself, a restore from its tape, a write-protected tape, and a tape that is full too early. What the jobs wrote is read back without tapeshelf and compared by checksum.
 
 - **Where it runs:** on an ARM Mac and on Linux x86-64 with KVM. Only the Mac was tried; the Linux VM was started once under emulation, without the tests. On any other computer, and without QEMU or KVM, the tier fails and says what is missing. It needs no root, 20 GB of free disk and 4 GB of memory.
 - **The VM** is `test/vm/vm.sh`, with `up`, `ssh`, `down` and `clean`; `guest.sh` sets it up from inside. Its disk and the download stay in `test/vm/.cache` for the next run; `TAPESHELF_VM_DIR` names another folder. The tests use a VM that runs already and leave it on, so start it with `test/vm/vm.sh up` while you work on them.
 - **The hand of the user** is mhvtl: `mktape` buys a tape, `vtlcmd 11 load` and `unload` insert and eject it, and `edit_tape -w on` moves its write protection. `vtlcmd` can also damage what is read or written (`inject`), which no test uses yet.
 - **Pinned** are the build of Debian and the commit of mhvtl. Debian deletes old builds; `vm.sh` then says so, and the top of it says where the newer ones are. The release 1.8-0 of mhvtl crashes with an HP LTO-5 drive.
 
-What differs from a real drive: a tape has 393 MB, so tapeshelf finds each one full too early. No virtual drive has the log pages for TapeAlert flags (12h) and repositions (34h), so `TestRealDrives` of `internal/tape/scsi` cannot pass, and tapeshelf goes on without them. The HP drive gives no early warning before the end of a tape; then LTFS refuses every change of a full tape, also a removal. The IBM one gives it. Speed, wear, firmware and what a power cut does to the drive itself need the real one; see `docs/hardware-runs.md`.
+What differs from a real drive: a tape has 393 MB, so tapeshelf finds each one full too early. No virtual drive has the log pages for TapeAlert flags (12h) and repositions (34h), so `TestRealDrives` of `internal/tape/scsi` cannot pass, and tapeshelf goes on without them. The HP drive gives no early warning before the end of a tape; then LTFS refuses every change of a full tape, also a removal. The IBM ones give it. Speed, wear, firmware and what a power cut does to the drive itself need the real one; see `docs/hardware-runs.md`.
 
 ### Adding to a tier
 
@@ -352,8 +352,11 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - `List` and `Get` return a `drives.Drive` with the state and the loaded tape in the words of the API. A busy drive is not a lost one: check for `drives.StateGone`. `Loaded.Tape` is looked up in the tape registry at every call, so it is right also after a job has made a tape of a blank one.
 - The first drive of an instance gets the role `all`. One that is connected later has the state `new` and no role until the user accepts it, so it must not get jobs by itself.
 - There may be no drive at all. That is a normal state.
+- A new LTO-9 tape is calibrated for up to two hours. `Drive.Calibrating` says since when, and `Load` waits for it. Give no other time limit to a tape that gets ready.
+- What cannot be used, a drive or a tape, is decided by `tape.Refusal` alone, which has a sentence for each reason. Show that sentence. `Generation.Reads` and `Writes` know only generations, and not WORM or M8.
+- No number is right for every generation. Ask `tape.Generation` (`Native`, `Slowest`, `Calibration`) or `internal/plan`, or take a share of the capacity.
 
-`TAPESHELF_DRIVE_DEVICE=auto` connects all real drives, and `/dev/sg1` only that one, except with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. `TAPESHELF_DEV=1` connects one simulated LTO-5 drive, 60 times as fast as a real one. `/dev/drive` creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
+`TAPESHELF_DRIVE_DEVICE=auto` connects all real drives, and `/dev/sg1` only that one, except with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. `TAPESHELF_DEV=1` connects one simulated drive, 60 times as fast as a real one. It is LTO-5, or what `TAPESHELF_DEV_DRIVE_GENERATION` says. `/dev/drive` creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
 
 ### Write files to a tape
 
@@ -555,6 +558,7 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 - `play` runs the scenario in parallel with the others, so do not call `t.Parallel`. Use the `t` that the function gets, not the one outside.
 - A failed scenario prints all jobs with their steps and logs, the drives, the files on the tapes and the end of the log of the server.
 - A scenario takes less than a second. What costs time is the number of queries, not the fake time itself: the application looks at its drives every two seconds, so an hour of waiting is 1,800 rounds. Drives are 100 times as fast as real ones; `setup{speed: 1000}` makes them faster.
+- `setup{generation: 8}` gives drives and tapes of another generation than LTO-5, and `onTwoGenerations` in place of `play` runs a scenario with both. Use it for what the capacity or the speed of a tape can change.
 - Do not test here what a test of one package can show. The whole tier has two minutes.
 - The second drive of `setup{drives: 2}` is accepted from the beginning, because the API cannot do that yet.
 

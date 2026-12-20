@@ -77,7 +77,7 @@ func TestFragments(t *testing.T) {
 	golden.Check(t, "new-drives-none", NewDrives(newNewDrives(nil)))
 	golden.Check(t, "collections-none", Collections(newCollections(rowData{now: golden.Now})))
 	golden.Check(t, "undecided-none", Undecided(newUndecided(app.Overview{})))
-	golden.Check(t, "drives-none", Drives(newDrives(nil, nil)))
+	golden.Check(t, "drives-none", Drives(newDrives(nil, nil, golden.Now)))
 	golden.Check(t, "next-none", Next(newNext(app.Overview{}, golden.Now)))
 	golden.Check(t, "tiles-none", Tiles(newTiles(app.Overview{})))
 
@@ -409,7 +409,7 @@ func TestNextWithTheSampleData(t *testing.T) {
 func TestDrives(t *testing.T) {
 	list := []drives.Drive{{DriveInfo: tape.DriveInfo{Serial: "HU1"}, State: drives.StateIdle}, {DriveInfo: tape.DriveInfo{Serial: "HU2"}, State: drives.StateNew}}
 	paused := running(t, func(j *job.Job) { j.State, j.Drive, j.HoldsDrive = job.Paused, "HU1", true })
-	vm := newDrives(list, []job.Job{paused})
+	vm := newDrives(list, []job.Job{paused}, golden.Now)
 	if d := vm.Drives[0]; d.State != "Paused" || d.Job != "job #57, 62%" {
 		t.Errorf("the drive of a paused job: %+v", d)
 	}

@@ -74,7 +74,7 @@ func (h *Handler) Clean(w http.ResponseWriter, r *http.Request) {
 	h.live.Answer(w, r, problemsID, err)
 }
 
-// Eject answers when the tape is out, which can take two minutes.
+// Eject answers when the tape is out, which can take some minutes.
 func (h *Handler) Eject(w http.ResponseWriter, r *http.Request) {
 	err := h.app.EjectDrive(r.Context(), r.PathValue("id"))
 	h.live.Answer(w, r, drivesID, err)

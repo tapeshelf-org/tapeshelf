@@ -279,7 +279,7 @@ func (w *work) newWriting(ctx context.Context, v *mounted) (*writing, error) {
 	if t.sources, err = w.newSources(ctx); err != nil {
 		return nil, err
 	}
-	if t.options, err = w.options(ctx, w.StagingDir); err != nil {
+	if t.options, err = w.options(ctx, w.StagingDir, v.known.Generation); err != nil {
 		return nil, err
 	}
 	t.every = plan.SyncEvery(usage.Capacity, int64(s.Writing.SyncEveryGB.Value)*1e9)

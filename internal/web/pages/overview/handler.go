@@ -229,7 +229,7 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newDrives(h.app.Drives(), jobs)
+	vm := newDrives(h.app.Drives(), jobs, h.now())
 	if o, is := h.onFirstDay(ctx); is {
 		vm.Insert = insertTape(o.FirstDay, h.app.Drives(), ofCollections(jobs))
 	}

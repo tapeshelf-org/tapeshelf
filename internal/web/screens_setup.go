@@ -46,7 +46,7 @@ func setupScreens(s *site) {
 	}
 
 	if a, ok := appFor[setup.FirstTapeApp](s); ok {
-		h := setup.NewFirstTape(s.render, s.live, a)
+		h := setup.NewFirstTape(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /setup/first-tape", access.Read, h.Page)
 		s.mux.HandleFunc("POST /setup/complete", access.Admin, h.Complete)
 	}

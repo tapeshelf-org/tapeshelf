@@ -23,6 +23,7 @@ type Drive struct {
 	saved     driveFile
 	tape      *Tape     // in the drive, loaded or ejected
 	readyAt   time.Time // until then the tape moves or the drive is cleaned
+	loadedAt  time.Time // when it began to pull in the tape
 	head      int64     // offset of the head on the tape
 	alerts    map[tape.Alert]bool
 	operating bool    // Format, Erase, Mount or Eject runs
@@ -223,11 +224,15 @@ func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
 		Loads:        d.saved.Loads,
 		CleanedAt:    d.saved.CleanedAt,
 	}
+	if d.calibrates() {
+		st.Calibrating = d.loadedAt
+	}
 	if st.State == tape.StateLoaded {
 		m := d.tape.meta
 		st.Tape = &tape.Tape{
 			Cartridge:      m.Serial,
 			Generation:     m.Generation,
+			Variant:        m.Variant,
 			WriteProtected: m.WriteProtected,
 			Content:        m.Content,
 			Volume:         m.Volume,
@@ -284,7 +289,7 @@ func (d *Drive) Eject() error {
 	switch {
 	case !d.on:
 		return tape.ErrDriveGone
-	case d.operating || d.vol != nil || d.state() == tape.StateCleaning:
+	case d.operating || d.vol != nil || d.state() == tape.StateCleaning || d.calibrates():
 		return tape.ErrBusy
 	case d.state() == tape.StateNoTape:
 		return nil
@@ -433,7 +438,7 @@ func (d *Drive) checkWritable() error {
 	if err := d.checkReadable(); err != nil {
 		return err
 	}
-	if !d.info.Generation.Writes(d.tape.meta.Generation) {
+	if tape.Refusal(d.info, &tape.Tape{Generation: d.tape.meta.Generation, Variant: d.tape.meta.Variant}) != "" {
 		return d.generationError()
 	}
 	if d.tape.meta.WriteProtected {
@@ -458,6 +463,11 @@ func (d *Drive) state() tape.State {
 	return tape.StateLoaded
 }
 
+// calibrates reports whether the drive measures a new tape now.
+func (d *Drive) calibrates() bool {
+	return d.state() == tape.StateMoving && !d.operating && d.tape.meta.Calibration > 0
+}
+
 // startLoading begins to pull in the tape. Nothing waits for the end; state and
 // settle look at the clock instead.
 func (d *Drive) startLoading() {
@@ -474,13 +484,21 @@ func (d *Drive) startLoading() {
 	} else {
 		d.saved.Loads++
 	}
-	d.readyAt = time.Now().Add(d.scale(duration))
+	d.loadedAt = time.Now()
+	d.readyAt = d.loadedAt.Add(d.scale(duration + d.tape.meta.Calibration))
 }
 
-// settle finishes a cleaning whose time is over. Every method calls it before
-// it looks at the state.
+// settle finishes a cleaning or a calibration whose time is over. Every method calls it
+// before it looks at the state.
 func (d *Drive) settle() error {
-	if !d.on || d.tape == nil || !d.tape.meta.Cleaning || d.saved.Ejected || time.Now().Before(d.readyAt) {
+	if !d.on || d.tape == nil || d.saved.Ejected || time.Now().Before(d.readyAt) {
+		return nil
+	}
+	if d.tape.meta.Calibration > 0 {
+		d.tape.meta.Calibration = 0
+		return d.tape.save()
+	}
+	if !d.tape.meta.Cleaning {
 		return nil
 	}
 	if d.tape.meta.CleaningsLeft > 0 {

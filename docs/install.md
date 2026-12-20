@@ -27,10 +27,11 @@ This page is for somebody who has a NAS with Docker and an LTO drive, and has ne
 
 - **A NAS or another computer with Linux** and an x86-64 processor, on which you may run commands as root.
 - **Docker** with Compose 2 or newer, and with Buildx, which builds the image. Both come with the packages of Docker.
-- **A tape drive** of LTO-5 to LTO-9, from HP, HPE, IBM or Quantum, on SAS or Fibre Channel. You can install tapeshelf without it and connect it later.
+- **A tape drive** of LTO-5 or newer, from HP, HPE, IBM or Quantum, on SAS or Fibre Channel. An LTO-10 drive has to be from IBM. Older drives and tapes cannot use LTFS, in which tapeshelf keeps everything. You can install tapeshelf without it and connect it later.
 - **Memory:** 4 GB that are free. tapeshelf takes up to 2 GB of them for each drive, and only while it writes a tape. `TAPESHELF_BUFFER_MB` changes that.
 - **A local disk** for the catalog. A network share does not work, because SQLite cannot lock files there. The catalog takes about 300 bytes for each of your files.
-- **Room for one whole tape on a disk**, 1.5 TB for LTO-5, if you want to copy tapes with only one drive. A small folder is enough for the beginning.
+- **Room for one whole tape on a disk**, from 1.5 TB for LTO-5 to 18 TB for LTO-9, if you want to copy tapes with only one drive. A small folder is enough for the beginning.
+- **With LTO-8 or newer and a network of one gigabit: a fast disk for `staging`.** Such a drive cannot write slowly enough for the 110 MB/s of the network. So tapeshelf collects files in `staging` first, up to 100 GB at a time, and writes them from there. The disk has to read faster than 112 MB/s for LTO-8, 177 for LTO-9 and 162 for LTO-10, while tapeshelf writes to it; an SSD does. LTO-5 to LTO-7 take files directly from the network. If your data is on disks in the same computer, look at the step Storage of the setup: it measures them.
 - **About 5 GB** for Docker to build the image. The image itself takes 1.1 GB.
 
 ## Install
@@ -547,8 +548,8 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_CHECK_EVERY_MONTHS` | `12` | how often every tape is read back, up to 120 months |
 | `TAPESHELF_SCAN_AT` | `03:00` | when the storage folder is scanned every day, in the time zone of the variable `TZ`; `off` means only with "Scan now". The catalog is backed up at 04:00, so choose another time |
 | `TAPESHELF_BUFFER_MB` | `2000` | memory for data that waits for a tape, in MB for each drive, 64 to 64000. It is taken only while tapeshelf writes. With less free memory, half of what is free is used |
-| `TAPESHELF_STAGE_BELOW_MB_S` | `47` | sources that read more slowly than this, in MB/s, are copied to the staging folder before they are written; `0` switches that off |
-| `TAPESHELF_SYNC_EVERY_GB` | `10` | after how much the tape gets an index with what was written, in GB, up to 1000. A power cut costs at most that much. A whole tape always gets between 20 and 100 of them, so on LTO-5 it is never less than 14 GB |
+| `TAPESHELF_STAGE_BELOW_MB_S` | `-1` | sources that read more slowly than this, in MB/s, are copied to the staging folder before they are written; `0` switches that off. `-1` takes the lowest speed at which a drive can write the tape: 47 for LTO-5, 54 for LTO-6, 102 for LTO-7, 112 for LTO-8, 177 for LTO-9 and 162 for LTO-10 |
+| `TAPESHELF_SYNC_EVERY_GB` | `10` | after how much the tape gets an index with what was written, in GB, up to 1000. A power cut costs at most that much. A whole tape always gets between 20 and 100 of them, so it is never less than 14 GB on LTO-5 and 175 GB on LTO-9 |
 | `TAPESHELF_DATA_DIR` | `/data` | the catalog and the previews; the directory must exist |
 | `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
 | `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |
@@ -559,6 +560,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_DRIVE_DEVICE` | none | `auto` for every tape drive of the computer, or one drive, as a SCSI generic device such as `/dev/sg1` or a link to it; see step 7. Without it, no real drive is touched. Not used together with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. Until the runs with a real drive are done, use it only with tapes that may be lost |
 | `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
 | `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |
+| `TAPESHELF_DEV_DRIVE_GENERATION` | `5` | the generation of the simulated drive, 5 to 10. Without `TAPESHELF_DEV` nothing reads it |
 | `TAPESHELF_DEMO` | `false` | serves sample data in place of everything that is real; see "Demo mode" in [product.md](product.md) |
 | `SSL_CERT_DIR` | none | folder in the container with the certificate of your own authority, as a PEM file, if your mail or ntfy server has one. The public authorities still work |
 
@@ -693,6 +695,8 @@ To remove everything, run `docker compose down`, then `docker image rm tapeshelf
 | `The reverse proxy did not say who is signed in` | The proxy does not send `Remote-User`, or sends another header. `TAPESHELF_USER_HEADER` names it. |
 | the page says that it may be out of date, and a reload does not help | The proxy holds back `/events`. See "What every proxy has to do". |
 | no drive is found | Is `TAPESHELF_DRIVE_DEVICE: auto` there? The log then says what is wrong with each drive. Does step 1 show the drive on the NAS? |
+| "Cannot be used" next to a drive | The page says why: it is older than LTO-5, or LTFS has no support for it. No setting changes that. |
+| "Calibrating a new tape" | That is normal with a new LTO-9 tape, once, and can take up to two hours. Leave the tape in and the drive on, or it begins again. You may stop and start tapeshelf meanwhile. |
 | `add "c 21:* rmw" to device_cgroup_rules` | The container may not open the drive. Compare your file with step 7. |
 
 ## What was tried

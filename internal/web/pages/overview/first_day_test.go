@@ -99,7 +99,7 @@ func TestFirstDayFragments(t *testing.T) {
 	golden.Check(t, "first-day-skipped", FirstDay(d.card()))
 	golden.Check(t, "first-day-skipped-collections", Collections(d.list()))
 	golden.Check(t, "first-day-skipped-next", Next(newFirstNext(d.o, d.under())))
-	vm := newDrives(d.drives, d.under())
+	vm := newDrives(d.drives, d.under(), golden.Now)
 	vm.Insert = insertTape(d.o.FirstDay, d.drives, d.under())
 	golden.Check(t, "first-day-skipped-drives", Drives(vm))
 

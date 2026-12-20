@@ -15,9 +15,43 @@ tapeshelf is a self-hosted manager for a home LTO tape archive. It runs as one D
 ## Hardware assumptions
 
 - 1–2 LTO drives on SAS. The reference setup is an HP Ultrium 3000 (LTO-5, 1.5 TB, about 140 MB/s); the migration screens assume a later LTO-7 drive (6 TB, about 300 MB/s).
-- Generation compatibility: a drive writes its own generation and one older, and reads two older (LTO-8 reads only LTO-7 and LTO-8). The Drives screen shows the table.
+- Nothing is made for LTO-5 alone: somebody can begin with any generation that LTFS can use. See "Generations".
 - No tape libraries or autoloaders in v1: a human inserts every tape.
 - Tapes are LTFS-formatted so any LTFS drive can read them without tapeshelf.
+
+### Generations
+
+| | LTO-5 | LTO-6 | LTO-7 | LTO-8 | LTO-9 | LTO-10 |
+| --- | --- | --- | --- | --- | --- | --- |
+| On the box | 1.5 TB | 2.5 TB | 6 TB | 12 TB | 18 TB | 30 or 40 TB |
+| For files, with LTFS | 1,425 GB | 2,408 GB | 5,731 GB | 11,711 GB | 17,549 GB | 27,700 or 36,900 GB |
+| Drive writes at most, half height | 140 MB/s | 160 MB/s | 300 MB/s | 300 MB/s | 300 MB/s | 400 MB/s |
+| Drive writes at least | 47 MB/s | 54 MB/s | 102 MB/s | 112 MB/s | 177 MB/s | 162 MB/s |
+| Reads | 5 | 5, 6 | 5, 6, 7 | 7, 8 | 8, 9 | 10 |
+| Writes | 5 | 5, 6 | 6, 7 | 7, 8 | 8, 9 | 10 |
+| Barcode ends with | L5 | L6 | L7 | L8 | L9 | LA or PA |
+
+The speeds are from data sheets, without compression. Makers differ, and the table has the more careful number. What LTFS leaves of LTO-10 is calculated; the others are from IBM. Nobody has measured any of this here yet.
+
+**What cannot be used.** Everything is LTFS, so tapeshelf uses nothing that LTFS cannot. The log, the API, the pages and the jobs say the same sentence about it, with the reason. tapeshelf never formats, erases or writes a tape that it refuses.
+
+- LTO-4 and older, drives and tapes: they have no partitions, which LTFS needs.
+- A tape of a generation that the drive cannot write. If the drive can read it, its files can still be restored.
+- WORM tapes, which can be written only once. LTFS does not support them.
+- M8, an LTO-7 tape that was formatted with 9 TB for an LTO-8 drive. tapeshelf reads one in an LTO-8 drive, and never writes or makes one.
+- LTO-10 drives that are not from IBM, because LTFS has no support for them so far.
+- Every drive that is not LTO, and a generation that is newer than this version of tapeshelf.
+
+A refused drive is listed under Settings › Drives, in the setup and in the API, and nothing is ever sent to it.
+
+**A new LTO-9 tape is calibrated first.** The drive measures each new LTO-9 tape when it is loaded for the first time. That is normal and happens once in the life of a tape. It usually takes 40 minutes, and up to two hours.
+
+- tapeshelf says so wherever it speaks of the drive, with the time since when it has been seeing it. Nobody can say how far it is.
+- Nothing disturbs the drive meanwhile: tapeshelf asks only whether it is ready, and refuses to eject the tape. If the tape is taken out or the power is cut, it begins again.
+- A job that waits for a blank tape goes on by itself afterwards. It can be cancelled, and tapeshelf can be stopped and started: the drive goes on alone.
+- The plan and the last step of the setup count 40 minutes for each new tape. A drive that says nothing about it is believed to calibrate when a tape is not ready after five minutes.
+
+**A network of one gigabit** gives about 110 MB/s. That is enough for LTO-5 to LTO-7. A drive of LTO-8 or newer would stop and go back again and again, which wears the tape, so the files are copied to `/staging` first. They are written from there at full speed, if that disk reads faster than the lowest speed of the drive.
 
 ## Collections
 
@@ -163,7 +197,7 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 
 **How much fits**
 
-- A tape holds less than its data sheet says: LTFS leaves 1,425 GB of an LTO-5 tape for files, 2,408 GB of LTO-6, 5,731 GB of LTO-7, 11,711 GB of LTO-8 and 17,549 GB of LTO-9.
+- A tape holds less than its data sheet says: LTFS leaves 1,425 GB of an LTO-5 tape for files. "Generations" has the others. With LTO-10, the plan counts tapes of 30 TB, and one of 40 TB as soon as it is in the drive.
 - 0.5 % of a tape is never planned, because a drive reports the end early. The index of LTFS, `/_tapeshelf/` with the manifest, the catalog copy and the previews, and the headers in the packs are counted too. All of this is an estimate on the safe side. Compression is not counted.
 - A plan changes with the files on the NAS and with the space that is really left on a tape. So a job makes it again before each volume.
 
@@ -247,7 +281,7 @@ Its numbers are those of the other pages. What those do not explain:
 - Whatever cannot be "original + 100" gets the next number for new tapes: the second T106 after the first one was lost, and a copy of a tape that took the place of another copy.
 - A copy has the prefix and the digits of its original, whatever the settings say now.
 - When the digits run out, the number gets one more: T901 to T1000. Each prefix counts from 1. T007 and T0007 cannot both exist, because they have the same barcode.
-- The barcode (VOLSER) is the prefix, the number filled up with zeros to six characters, and two characters for the generation: `T00007L5`, L6, L7, L8, L9. With M8, an LTO-7 tape formatted for an LTO-8 drive, tapeshelf reads a tape but never makes one.
+- The barcode (VOLSER) is the prefix, the number filled up with zeros to six characters, and two characters for the generation: `T00007L5`, L6, L7, L8, L9, and for LTO-10 LA, or PA for a tape of 40 TB. A label that is printed in advance has LA, because nobody knows before the tape is in the drive. With M8, an LTO-7 tape formatted for an LTO-8 drive, tapeshelf reads a tape but never makes one.
 
 ### States of a tape
 
@@ -297,7 +331,7 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - One job runs per drive at a time. When the next job needs another tape, the job waits and the user gets a notification naming the tape.
 - A file whose size or date changes while it is written is not kept on the tape. It is written again at the end, once. If that fails too, it goes on waiting for the next job, like a file that is gone or cannot be read, and the log of the job says so. If its content is another one than the last scan has read, but its size and date are the same, the tape has what the file is now, and the catalog learns that.
 - If the share of a collection is not mounted, a write job waits before it touches a tape, or after what it has in hand. The same goes for many unreadable files in a row. The job tries again every 15 minutes for 6 hours and goes on by itself when the files are there. After that it stops, so that the drive is free for others. "Try now" tries at once. "Finish without them, add them later" ends the job with what it has: that counts, the rest goes on waiting, and no job begins for it by itself, as after a job that was cancelled. Files never look deleted because of a share that is gone.
-- A source that is too slow for the tape is copied to `/staging` first, and then written in one go. If that folder is missing, full or on the same disk, the file is written directly, and the tape stops more often.
+- A source that is too slow for the tape, which depends on its generation, is copied to `/staging` first, and then written in one go. If that folder is missing, full or on the same disk, the file is written directly, and the tape stops more often.
 - The number next to Jobs in the sidebar counts the jobs that have begun and not ended, also while one waits for a tape or is paused. Jobs that are only in the queue do not count.
 - Every write is read back and compared with sha256 before the files count as archived. The tape is unmounted and mounted again before that. An item counts as a whole, so after an interruption its files are read once more. A file that is not right is taken off the tape and written to it once more in the same job. If that is not right either, nobody can rely on the tape: it is closed and suspect, and the job asks before it goes on with the next blank tape. If the tape takes no change any more or has no room, the file goes to the next one or goes on waiting.
 - If a job is cancelled, what it has written stays on the tape. Files that were not read back do not count, so they go on waiting. They stay planned for that tape, also if it is full by now: the next job for it reads them back and does not write them again. The rest goes on the next tape.
@@ -329,7 +363,7 @@ A job that needs a blank tape, also a drive test, does this:
 | a blank tape on a cartridge of the library | Ejected, as long as the catalog counts on that cartridge. |
 | a tape with data that nobody here counts on | The job asks. The user types ERASE, or inserts another tape. |
 | a write-protected tape | Ejected, with a note about the red tab. |
-| a tape whose chip or data the drive cannot identify, or one of a generation that the drive cannot write | Ejected. There is no question about it. |
+| a tape whose chip or data the drive cannot identify, or one that cannot be used, see "Generations" | Ejected. There is no question about it. |
 | a cleaning cartridge | It cleans the drive, the date is recorded, and the job asks for its tape again. |
 
 **Tapes that were in the library.** The question comes only for a tape that the user has marked as destroyed or retired. It says which tape it was and how many of its files exist nowhere else. A tape that counts, and one marked as lost, damaged or replaced, is never offered, also if all its files have a copy elsewhere: a lost one was just found, a damaged one may have the last copy of a file, and a replaced one still has its files. The message says what to do instead. The same is true for a copy of the volume on another cartridge.
@@ -577,7 +611,7 @@ When the sign-in at the proxy has expired, an open stream goes on, because nginx
 
 With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks every five seconds which tape drives there are.
 
-- The kernel says in `/sys` which device is a tape drive, of which generation and with which serial number. tapeshelf never opens another device, such as a disk or the robot of a tape library, and no drive older than LTO-5 or newer than LTO-9. The first command to a drive is INQUIRY, which changes nothing.
+- The kernel says in `/sys` which device is a tape drive, of which generation and with which serial number. tapeshelf never opens another device, such as a disk or the robot of a tape library, and no drive that it cannot use; see "Generations". The first command to a drive is INQUIRY, which changes nothing.
 - A drive is its serial number. It keeps its role and its history when it gets another device name, also when two drives swap their names. While a job uses a drive, it keeps the device that it began with; if the drive is gone, the job notices that itself.
 - The first drive of an instance gets all jobs. One that appears later is new and gets none until somebody accepts it.
 - A drive without a serial number is not used. Of two with the same number, only one is: the one that is known already, or else the first.
@@ -686,7 +720,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - The suggested order follows the sizes, for example while the first scan runs. As soon as the user moves a collection, the order is the user's: it stays as it is when sizes change, and a new collection comes after all others. Whoever only keeps something for later has not chosen an order.
 - A collection that has a tape number already, because a job has begun its first tape or is going to, has a fixed place before all others. Nothing in the plan changes a number that a job was promised. The order of jobs is changed on the page Jobs. While a job of a collection has not ended, the collection cannot be kept for later in the plan.
 - The plan counts its tapes from 1, and each collection begins on a new one, whatever the order. How many there are comes from what LTFS leaves of a tape, 1,425 GB on LTO-5. So there can be more than when the sizes are divided by 1.5 TB, as in the mockup: its 11 tapes are 13. If two tabs change the plan at once, the second one is refused, gets the new plan, and says so.
-- The tapes and hours of a collection come from "Filling tapes". The hours are those of the drive at full speed, for writing and for reading back. A collection that is smaller than the threshold of a new volume gets no tape yet, and its row says how much more it takes. If items are too large for every tape, the row says how many, with a link to the settings of the collection. Without a drive that writes, nobody can say, and the page shows "–".
+- The tapes and hours of a collection come from "Filling tapes". The hours are those of the drive at full speed, for writing and for reading back, and for calibrating new LTO-9 tapes. A collection that is smaller than the threshold of a new volume gets no tape yet, and its row says how much more it takes. If items are too large for every tape, the row says how many, with a link to the settings of the collection. Without a drive that writes, nobody can say, and the page shows "–".
 - To buy is what is missing for the whole plan, and one tape to spare for new data. A plan that needs no tape needs no spare one.
 - Every change counts at once; there is no button to save. "Reset to our order" brings back the suggested order, with nothing kept for later.
 

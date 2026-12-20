@@ -1,0 +1,34 @@
+<section id="jobs-running-card" class="stack" aria-label="Under way">
+  <p class="visually-hidden" role="status">PS5 Vol. 1: Calibrating a new tape.</p>
+  <article id="jobs-running-card-7" aria-label="PS5 Vol. 1">
+    <div class="box box--warn">
+      <div class="row">
+        <span class="pill pill--info">Calibrating a new tape</span>
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>PS5 Vol. 1</h2>
+          </div>
+        </div>
+        <code class="caption">job #7</code>
+      </div>
+      <p>
+        <b>The drive has been measuring this new LTO-9 tape since Dec 18, 20:35. That is normal and happens once for each new tape. It usually takes about 40 min, and can take up to 2 h. Leave the tape in and the drive on, or it begins again.</b>
+      </p>&#32;
+      <ol class="steps">
+        <li class="step step--current" aria-current="step">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Format the tape</b>&#32;
+          </div>
+        </li>
+      </ol>
+      <div class="row">
+        <span class="grow caption">Waiting since Dec 18, 20:30. The drive is kept for this job, so no other job starts on it.</span>&#32;
+        <a class="btn btn--primary" href="/jobs/7/insert-tape">Insert the tape</a>
+        <button type="button" id="jobs-running-card:post:/jobs/7/skip" class="btn" hx-action="/jobs/7/skip" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" aria-label="Skip, run the next job, PS5 Vol. 1">Skip, run the next job</button>
+        <button type="button" id="jobs-running-card:post:/jobs/7/snooze:3600" class="btn" hx-action="/jobs/7/snooze" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;seconds&#34;:&#34;3600&#34;}" aria-label="Remind me in 1 h, PS5 Vol. 1">Remind me in 1 h</button>
+        <button type="button" id="jobs-running-card:post:/jobs/7/cancel" class="btn" hx-action="/jobs/7/cancel" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Cancel “PS5 Vol. 1”? A cancelled job cannot go on later." aria-label="Cancel job, PS5 Vol. 1">Cancel job</button>
+      </div>
+    </div>
+  </article>
+</section>

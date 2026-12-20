@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
@@ -36,7 +37,7 @@ func TestFirstTapePage(t *testing.T) {
 	for _, s := range fixture.Scenarios {
 		a := fixture.Open(s)
 		rd, live := newLive(a)
-		rec := ask(NewFirstTape(rd, live, a).Page, "GET", "/setup/first-tape")
+		rec := ask(NewFirstTape(rd, live, a, func() time.Time { return now }).Page, "GET", "/setup/first-tape")
 		checkPage(t, "first-tape-page-"+string(s), rec, firstTapeID, firstLabelID, firstStartID)
 	}
 }
@@ -82,15 +83,18 @@ func TestFirstTape(t *testing.T) {
 		"blank":            {[]drives.Drive{with(blank())}, "Blank tape found", true},
 		"protected":        {[]drives.Drive{change(func(t *tape.Tape) { t.WriteProtected = true })}, "red tab", false},
 		"unreadable":       {[]drives.Drive{change(func(t *tape.Tape) { t.Content = tape.ContentUnknown })}, "may hold data", false},
-		"wrong generation": {[]drives.Drive{change(func(t *tape.Tape) { t.Generation = 6 })}, "It is an LTO-6 tape, and this drive writes LTO-5.", false},
+		"wrong generation": {[]drives.Drive{change(func(t *tape.Tape) { t.Generation = 6 })}, "This is an LTO-6 tape, which the LTO-5 drive cannot use. It writes LTO-5 tapes. Nothing on it is changed.", false},
 		"of the library":   {[]drives.Drive{own}, "It is T007 of your library.", false},
 		"used":             {[]drives.Drive{change(func(t *tape.Tape) { t.Content, t.Volume.Name = tape.ContentVolume, "Old" })}, "It has the LTFS volume “Old”. Nothing on it is changed.", false},
-		"job":              {[]drives.Drive{busy}, "Job #57 is using the drive.", false},
-		"second is blank":  {[]drives.Drive{busy, second(with(blank()))}, "in HP Other drive", true},
-		"second is used":   {[]drives.Drive{drive(nil), second(own)}, "It is T007 of your library.", false},
-		"second is gone":   {[]drives.Drive{second(drive(func(d *drives.Drive) { d.State = drives.StateGone })), drive(nil)}, "No tape in the drive", false},
+		"calibrating": {[]drives.Drive{drive(nil), second(drive(func(d *drives.Drive) {
+			d.State, d.Generation, d.Calibrating = drives.StateBusy, 9, now.Add(-time.Hour)
+		}))}, "since Dec 18, 20:00. That is normal and happens once for each new tape. It usually takes about 40 min, and can take up to 2 h.", false},
+		"job":             {[]drives.Drive{busy}, "Job #57 is using the drive.", false},
+		"second is blank": {[]drives.Drive{busy, second(with(blank()))}, "in HP Other drive", true},
+		"second is used":  {[]drives.Drive{drive(nil), second(own)}, "It is T007 of your library.", false},
+		"second is gone":  {[]drives.Drive{second(drive(func(d *drives.Drive) { d.State = drives.StateGone })), drive(nil)}, "No tape in the drive", false},
 	} {
-		vm := newFirstTape(app.FirstTape{Drives: tt.drives, Next: nextTape(t)})
+		vm := newFirstTape(app.FirstTape{Drives: tt.drives, Next: nextTape(t)}, now)
 		var html strings.Builder
 		if err := FirstTape(vm).Render(t.Context(), &html); err != nil {
 			t.Fatal(err)
@@ -102,8 +106,11 @@ func TestFirstTape(t *testing.T) {
 			t.Errorf("%s: want the button to start: %t", name, tt.ready)
 		}
 	}
-	check(t, "first-tape-no-drive", FirstTape(newFirstTape(app.FirstTape{Next: nextTape(t)})))
-	check(t, "first-tape-start", FirstStart(newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Next: nextTape(t)})))
+	lto9 := nextTape(t)
+	lto9.Generation, lto9.Calibrate, lto9.Barcode = 9, 40*time.Minute, "T00001L9"
+	check(t, "first-tape-lto9", FirstTape(newFirstTape(app.FirstTape{Drives: []drives.Drive{drive(func(d *drives.Drive) { d.Generation = 9 })}, Next: lto9}, now)))
+	check(t, "first-tape-no-drive", FirstTape(newFirstTape(app.FirstTape{Next: nextTape(t)}, now)))
+	check(t, "first-tape-start", FirstStart(newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Next: nextTape(t)}, now)))
 }
 
 // What a job cannot write cannot be started, and the page says what to do instead.
@@ -113,7 +120,7 @@ func TestFirstTapeThatCannotBeWritten(t *testing.T) {
 	} {
 		n := nextTape(t)
 		n.Blocked = blocked
-		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Next: n})
+		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Next: n}, now)
 		if startable(t, vm) || !strings.Contains(vm.Next.Blocked, want) || vm.Hint != "" {
 			t.Errorf("%s: %+v", blocked, vm)
 		}
@@ -148,7 +155,7 @@ func TestFirstTapeAfterTheSetup(t *testing.T) {
 		// A catalog was recovered, and the setup goes on.
 		"recovered": {app.FirstTape{Drives: drive, Next: next, Begun: true}, true, false},
 	} {
-		vm := newFirstTape(tt.state)
+		vm := newFirstTape(tt.state, now)
 		if skip := vm.Skip.URL != ""; skip != tt.skip || startable(t, vm) != tt.start || vm.Over == tt.start {
 			t.Errorf("%s: skip %t, %+v", name, skip, vm)
 		}
@@ -176,7 +183,7 @@ func TestFirstTapeBeforeTheScan(t *testing.T) {
 		"scanning":  {[]collection.Collection{unscanned}, scan.Walking, copy.FirstTapeNotScanned, false},
 		"empty":     {[]collection.Collection{empty}, scan.Idle, copy.FirstTapeNoFiles, false},
 	} {
-		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}})
+		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}}, now)
 		vm.unscanned(tt.all, scan.Status{State: tt.state})
 		if vm.Empty.Text != tt.want || (vm.Unscanned.Scan != nil) != tt.scan || startable(t, vm) {
 			t.Errorf("%s: %+v", name, vm)
@@ -202,7 +209,7 @@ func (c *completing) CompleteSetup(_ context.Context, start bool, collection str
 func TestCompleteTheSetup(t *testing.T) {
 	a := &completing{App: fixture.Open(fixture.FreshInstall)}
 	rd, live := newLive(a.App)
-	h := NewFirstTape(rd, live, a)
+	h := NewFirstTape(rd, live, a, func() time.Time { return now })
 	send := func(form string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/setup/complete", strings.NewReader(form))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -228,7 +235,7 @@ func TestCompleteTheSetup(t *testing.T) {
 // Without a plan, not even a blank tape can be started.
 func TestNothingPlanned(t *testing.T) {
 	for name, later := range map[string]int{"none": 0, "later": 2} {
-		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Later: later})
+		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Later: later}, now)
 		check(t, "first-tape-plan-"+name, FirstTape(vm))
 		if startable(t, vm) {
 			t.Errorf("%s: nothing is planned, but it can be started", name)

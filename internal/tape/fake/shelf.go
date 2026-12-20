@@ -43,6 +43,7 @@ import (
 	"regexp"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -102,6 +103,12 @@ type TapeOptions struct {
 	// ContentOther is data of another program.
 	Content        tape.Content
 	WriteProtected bool
+	// Variant makes it a tape that is not the ordinary one of its generation.
+	Variant tape.Variant
+	// Calibration is how long a drive has to measure the tape before its first use, as with
+	// a new LTO-9 tape; see tape.Status.Calibrating. It begins again when it is interrupted.
+	// The default, 0, means that the tape was calibrated before.
+	Calibration time.Duration
 	// Cleaning makes it a cleaning cartridge. The fields above except ID do not
 	// matter then.
 	Cleaning bool
@@ -133,6 +140,8 @@ func (s *Shelf) AddTape(opts TapeOptions) (*Tape, error) {
 		Capacity:       opts.Capacity,
 		Content:        opts.Content,
 		WriteProtected: opts.WriteProtected,
+		Variant:        opts.Variant,
+		Calibration:    opts.Calibration,
 	}}
 	if opts.Cleaning {
 		t.meta = cartridge{Serial: t.meta.Serial, CleaningsLeft: newCleaningCartridge, Cleaning: true}
@@ -214,7 +223,8 @@ func (s *Shelf) AddDrive(opts DriveOptions) (*Drive, error) {
 	if s.drives[opts.Serial] != nil {
 		return nil, fmt.Errorf("drive %s exists already", opts.Serial)
 	}
-	if capacity, _ := opts.Generation.Native(); capacity == 0 {
+	// A drive that is too old is of no use either, but it can be connected.
+	if capacity, _ := opts.Generation.Native(); capacity == 0 && (opts.Generation < 1 || opts.Generation > 4) {
 		return nil, fmt.Errorf("no such drive generation: %d", opts.Generation)
 	}
 	if opts.Speed == 0 {

@@ -41,6 +41,7 @@ func number(b []byte) Count {
 
 const (
 	pageSequentialAccess  = 0x0C
+	pageDeviceStatus      = 0x11
 	pageTapeAlertResponse = 0x12
 	pageDeviceStatistics  = 0x14
 	pageTapeAlert         = 0x2E
@@ -154,4 +155,34 @@ func (d *Device) CleaningRequired() (bool, error) {
 		}
 	}
 	return false, malformed("LOG SENSE page 0Ch", "no parameter 0100h (cleaning required)")
+}
+
+// Calibrating reports whether the drive is measuring a new LTO-9 tape at this moment, which
+// the makers call media optimization. It reads log page 11h, which changes nothing, works
+// before the tape is ready, and is not allowed to take longer than a minute ([IBM] 5.2.9 and
+// annex on timeouts). A drive without the page returns ErrIllegalRequest.
+//
+// Until it is done, the drive answers everything that needs the tape with 2/0401h, which is
+// ErrBecomingReady and says nothing about the reason ([IBM] 4.1 and E.3, and "Behavior During
+// LTO9 Tape Calibration" in the Oracle SL4000 SCSI Reference Guide).
+func (d *Device) Calibrating() (bool, error) {
+	params, err := d.logPage(pageDeviceStatus)
+	if err != nil {
+		return false, err
+	}
+	return parseCalibrating(params)
+}
+
+func parseCalibrating(params []LogParameter) (bool, error) {
+	const (
+		veryHighFrequency = 0x0000 // the VHF data descriptor, [IBM] table 245
+		initialized       = 0x01   // DINIT in its first byte: the rest is valid
+		calibratingMedium = 0x0B   // DT DEVICE ACTIVITY, its third byte
+	)
+	for _, p := range params {
+		if p.Code == veryHighFrequency && len(p.Value) >= 4 {
+			return p.Value[0]&initialized != 0 && p.Value[2] == calibratingMedium, nil
+		}
+	}
+	return false, malformed("LOG SENSE page 11h", "no parameter 0000h (VHF data)")
 }

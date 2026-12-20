@@ -10,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
@@ -30,6 +31,9 @@ func (w *work) tapesHere(in *tape.Tape) collection.Tapes {
 	}}
 	if in != nil && tape.Unfit(in, info) == "" {
 		t.New = in.Generation
+		if t.Capacity == 0 { // a test says it otherwise
+			t.Capacity = plan.CapacityOf(in)
+		}
 	}
 	return t
 }

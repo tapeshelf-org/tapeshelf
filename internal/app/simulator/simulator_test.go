@@ -31,7 +31,7 @@ func wantFault(t *testing.T, what string, err error, code fault.Code) {
 // start opens a shelf with a drive that needs no time.
 func start(t *testing.T, dir string) *Simulator {
 	t.Helper()
-	s, err := open(dir, fake.Instant)
+	s, err := open(dir, 5, fake.Instant)
 	must(t, err)
 	return s
 }
@@ -258,4 +258,29 @@ func names(entries []fs.DirEntry) []string {
 		list = append(list, e.Name())
 	}
 	return list
+}
+
+// TestGenerations has every drive with a new tape of its own, and one that is too old.
+func TestGenerations(t *testing.T) {
+	dir := t.TempDir()
+	for _, g := range tape.Generations {
+		s, err := open(dir, g, fake.Instant)
+		must(t, err)
+		if got := s.State().Generation; got != g {
+			t.Errorf("the drive is %s, want %s", got, g)
+		}
+		must(t, s.AddTape(TapeBlank, int(g), false))
+		tapes := s.State().Tapes
+		must(t, s.Insert(tapes[len(tapes)-1].ID))
+		st, err := s.drive.Status(t.Context())
+		must(t, err)
+		if st.Tape == nil || tape.Unfit(st.Tape, s.drive.Info()) != "" {
+			t.Errorf("%s: %+v", g, st)
+		}
+		must(t, s.drive.Eject())
+		must(t, s.TakeOut())
+	}
+	s := start(t, dir)
+	wantFault(t, "AddTape", s.AddTape(TapeBlank, 3, false), fault.BadRequest)
+	wantFault(t, "AddTape", s.AddTape(TapeBlank, 11, false), fault.BadRequest)
 }

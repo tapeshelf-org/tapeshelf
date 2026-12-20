@@ -10,14 +10,15 @@ import (
 type slot int
 
 const (
-	slotEmpty      slot = iota
-	slotMoving          // the drive loads, ejects or has not answered yet
-	slotGone            // there is no drive
-	slotBlank           // can be written
-	slotProtected       // blank, but write-protected
-	slotGeneration      // of a generation that the drive cannot write
-	slotUnreadable      // nobody can say what is on it
-	slotUsed            // has data
+	slotEmpty       slot = iota
+	slotMoving           // the drive loads, ejects or has not answered yet
+	slotCalibrating      // the drive measures a new tape, see tape.Status.Calibrating
+	slotGone             // there is no drive
+	slotBlank            // can be written
+	slotProtected        // blank, but write-protected
+	slotRefused          // of a kind that cannot be used, see tape.Refusal
+	slotUnreadable       // nobody can say what is on it
+	slotUsed             // has data
 )
 
 func inspect(d drives.Drive) slot {
@@ -25,6 +26,8 @@ func inspect(d drives.Drive) slot {
 	switch {
 	case d.State == drives.StateGone:
 		return slotGone
+	case !d.Calibrating.IsZero():
+		return slotCalibrating
 	case l == nil && d.State == drives.StateBusy:
 		return slotMoving
 	case l == nil:
@@ -33,10 +36,10 @@ func inspect(d drives.Drive) slot {
 	switch t := l.Cartridge; {
 	case l.Tape != "" || t.Content == tape.ContentVolume || t.Content == tape.ContentOther:
 		return slotUsed
+	case d.Refusal() != "" && (t.Generation != 0 || t.Variant != tape.Ordinary):
+		return slotRefused
 	case t.Cartridge == "" || t.Generation == 0:
 		return slotUnreadable
-	case !d.Generation.Writes(t.Generation):
-		return slotGeneration
 	case t.Content != tape.ContentBlank:
 		return slotUnreadable
 	case t.WriteProtected:

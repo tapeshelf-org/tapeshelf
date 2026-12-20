@@ -43,7 +43,7 @@ var (
 	unsupported  = sense{key: 5, code: 0x2000}
 )
 
-// emulator is an LTO-5 drive that answers the SCSI commands of a Drive. It is a
+// emulator is an LTO-5 drive, if product and density say nothing else, that answers the SCSI commands of a Drive. It is a
 // scsi.Transport.
 type emulator struct {
 	mu   sync.Mutex
@@ -70,6 +70,7 @@ type emulator struct {
 
 	serial, product string
 	unknown         byte // a log page that the drive does not have
+	calibrating     bool // what the page 11h says
 
 	opened int // how often the device was opened
 	open   int // how many have it open now
@@ -199,7 +200,8 @@ func (e *emulator) answer(r scsi.Request) ([]byte, sense) {
 	case 0x4D: // LOG SENSE
 		return e.logPage(r.CDB[2] & 0x3F)
 	}
-	if ready != (sense{}) {
+	// The chip in the cartridge needs no tape in the drive.
+	if ready != (sense{}) && (ready.code != 0x3000 || op != 0x8C) {
 		return nil, ready
 	}
 	switch op {
@@ -280,6 +282,12 @@ func (e *emulator) logPage(page byte) ([]byte, sense) {
 			flags[(a-1)/8] |= 0x80 >> ((a - 1) % 8)
 		}
 		parameter(0, flags)
+	case 0x11:
+		activity := byte(0x02) // it loads a tape
+		if e.calibrating {
+			activity = 0x0B
+		}
+		parameter(0, []byte{1, 0, activity, 0})
 	case 0x14:
 		for code, n := range []uint32{e.loads, e.cleanings, e.powerOn} {
 			parameter(uint16(code), binary.BigEndian.AppendUint32(nil, n))

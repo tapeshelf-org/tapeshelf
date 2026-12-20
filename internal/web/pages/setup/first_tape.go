@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -50,7 +52,7 @@ type FirstTapeHandler struct {
 
 // NewFirstTape registers the fragments of the step First tape. They change when somebody
 // inserts a tape, changes the plan on another page, or starts the first tape there.
-func NewFirstTape(rd render.Renderer, live *sse.Live, a FirstTapeApp) *FirstTapeHandler {
+func NewFirstTape(rd render.Renderer, live *sse.Live, a FirstTapeApp, now func() time.Time) *FirstTapeHandler {
 	h := &FirstTapeHandler{render: rd, live: live, app: a}
 	add := func(id string, show func(FirstTapeVM) templ.Component) {
 		live.Add(id, access.Read, func(ctx context.Context) (templ.Component, error) {
@@ -58,7 +60,7 @@ func NewFirstTape(rd render.Renderer, live *sse.Live, a FirstTapeApp) *FirstTape
 			if err != nil {
 				return nil, err
 			}
-			vm := newFirstTape(first)
+			vm := newFirstTape(first, now())
 			if vm.Over {
 				return show(vm), nil
 			}
@@ -143,8 +145,8 @@ type EmptyVM struct {
 	Link        ui.Link
 }
 
-func newFirstTape(f app.FirstTape) FirstTapeVM {
-	vm := newPlanned(f)
+func newFirstTape(f app.FirstTape, now time.Time) FirstTapeVM {
+	vm := newPlanned(f, now)
 	if f.Job != nil || f.Begun {
 		vm = newBegun(f)
 	}
@@ -193,14 +195,14 @@ func newBegun(f app.FirstTape) FirstTapeVM {
 	return vm
 }
 
-func newPlanned(f app.FirstTape) FirstTapeVM {
+func newPlanned(f app.FirstTape, now time.Time) FirstTapeVM {
 	var vm FirstTapeVM
 	d, found := writer(f.Drives)
 	if !found {
 		vm.Box, vm.State, vm.Tone, vm.How = ui.BoxWarn, copy.FirstTapeNoDrive, ui.Warn, copy.FirstTapeNoDriveHow
 		vm.Link = ui.Link{Label: copy.FirstTapeSeeDrive, Href: routes.Setup()}
 	} else {
-		look(&vm, d)
+		look(&vm, d, now)
 		if len(f.Drives) > 1 {
 			vm.Facts = joined(vm.Facts, copy.FirstTapeInDrive(modelOf(d)))
 		}
@@ -239,6 +241,8 @@ func writer(list []drives.Drive) (drives.Drive, bool) {
 			return 3
 		case at == slotBlank:
 			return 0
+		case at == slotCalibrating:
+			return 1
 		case at == slotEmpty || at == slotMoving:
 			return 2 // a tape that cannot be used is worth telling first
 		}
@@ -249,10 +253,14 @@ func writer(list []drives.Drive) (drives.Drive, bool) {
 
 // look describes the tape in a drive. Nothing here offers to erase one: that is only
 // possible when a job asks for a blank tape.
-func look(vm *FirstTapeVM, d drives.Drive) {
+func look(vm *FirstTapeVM, d drives.Drive, now time.Time) {
 	mine := format.Generation(d.Generation)
 	vm.Box, vm.Tone, vm.How = ui.BoxWarn, ui.Warn, copy.FirstTapeUsedHow
 	at := inspect(d)
+	if at == slotCalibrating {
+		vm.Box, vm.State, vm.Tone, vm.How = ui.BoxInfo, copy.DriveCalibrating, ui.Info, jobs.Calibrates(d, now)
+		return
+	}
 	if d.Job != 0 && at != slotGone {
 		vm.Box, vm.State, vm.Tone, vm.How = ui.BoxInfo, copy.FirstTapeMoving, ui.Info, copy.FirstTapeUsedByJob(strconv.FormatInt(d.Job, 10))
 		return
@@ -274,9 +282,9 @@ func look(vm *FirstTapeVM, d drives.Drive) {
 		vm.State, vm.How = copy.FirstTapeProtected, copy.FirstTapeProtectedBy
 	case slotUnreadable:
 		vm.State, vm.How = copy.FirstTapeUnreadable, copy.FirstTapeUnreadHow
-	case slotGeneration:
+	case slotRefused:
 		vm.State = copy.FirstTapeWrongKind
-		vm.How = copy.FirstTapeWrongKindIs(format.Generation(d.Loaded.Cartridge.Generation), mine) + " " + copy.FirstTapeInsertBlank(mine)
+		vm.How = d.Refusal() + " " + copy.FirstTapeRefusedHow + " " + copy.FirstTapeInsertBlank(mine)
 	default: // slotUsed
 		vm.State = copy.FirstTapeUsed
 		what := copy.FirstTapeUsedOther
@@ -314,12 +322,18 @@ func newNextTape(n app.NextTape, ready bool) *NextTapeVM {
 	if n.Total > n.Bytes {
 		from += ". " + copy.FirstTapeRest(format.Bytes(n.Total))
 	}
-	for i, s := range []struct{ title, aside, detail string }{
+	type step struct{ title, aside, detail string }
+	steps := []step{
 		{copy.FirstTapeFormat, format.Duration(n.Format), copy.FirstTapeFormatAs(n.Name)},
 		{write, format.About(n.Write), from},
 		{copy.FirstTapeRead, format.About(n.Read), copy.FirstTapeReadHow},
 		{copy.FirstTapeFinish, format.Duration(n.Finish), copy.FirstTapeFinishWhat},
-	} {
+	}
+	if n.Calibrate > 0 {
+		_, longest := n.Generation.Calibration()
+		steps = slices.Insert(steps, 0, step{copy.FirstTapeCalibrate, format.About(n.Calibrate), copy.FirstTapeCalibrateHow(format.Generation(n.Generation), format.Duration(longest))})
+	}
+	for i, s := range steps {
 		if !known {
 			s.aside = ""
 		}

@@ -1,5 +1,5 @@
 #!/bin/sh
-# A throwaway Linux computer with two virtual LTO-5 drives, for `make test-vtl`.
+# A throwaway Linux computer with virtual tape drives of LTO-5, LTO-9 and LTO-10, for `make test-vtl`.
 #
 #   vm.sh up             create it, or start it again, and wait until it is ready
 #   vm.sh ssh [command]  run a command in it as root, or open a shell

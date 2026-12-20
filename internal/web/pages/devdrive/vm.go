@@ -22,6 +22,9 @@ type PageVM struct {
 	PoweredOn   bool
 	Tapes       []TapeVM
 	DriveFaults []DriveFaultVM
+	// Generations are the choices for a new tape.
+	Generations   []Option
+	GenerationTip string
 }
 
 // DriveVM is the drive as the application sees it. State is empty as long as it
@@ -95,9 +98,17 @@ var tapeKinds = []Option{
 	{string(simulator.TapeCleaning), copy.DevDriveCleaning},
 }
 
-var generations = []Option{generationOption(5), generationOption(6), generationOption(7), generationOption(8), generationOption(9), generationOption(4)}
-
-func generationOption(g tape.Generation) Option { return Option{strconv.Itoa(int(g)), generation(g)} }
+// generations are those of a new tape. The first one is that of the drive, because a browser
+// chooses it.
+func generations(drive tape.Generation) []Option {
+	options := []Option{{strconv.Itoa(int(drive)), generation(drive)}}
+	for g := tape.Generation(4); g <= 10; g++ {
+		if g != drive {
+			options = append(options, Option{strconv.Itoa(int(g)), generation(g)})
+		}
+	}
+	return options
+}
 
 // newPage builds the page. drive is nil as long as the application has not found
 // it.
@@ -109,6 +120,8 @@ func newPage(shell layout.ShellVM, drive *drives.Drive, state simulator.State, p
 		Slot:        copy.DevDriveEmpty,
 		PoweredOn:   state.PoweredOn,
 		DriveFaults: driveFaults,
+
+		Generations: generations(state.Generation), GenerationTip: copy.DevDriveGenerationTip(generation(state.Generation)),
 	}
 	if state.PoweredOn {
 		vm.Power = copy.DevDriveOn
@@ -146,6 +159,9 @@ func newDrive(d drives.Drive) DriveVM {
 		vm.State, vm.Tone = copy.DevDriveNewDrive, ui.Violet
 	case drives.StateGone:
 		vm.State, vm.Tone = copy.DevDriveGone, ui.Bad
+	}
+	if !d.Calibrating.IsZero() {
+		vm.State = copy.DriveCalibrating
 	}
 	if t := d.Loaded; t != nil {
 		vm.Tape = copy.DevDriveLoaded(content(t.Cartridge.Content, t.Cartridge.Volume.Name), generation(t.Cartridge.Generation), t.Cartridge.Cartridge)

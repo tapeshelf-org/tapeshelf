@@ -13,7 +13,7 @@ import (
 func TapesFor(all []drives.Drive) Tapes {
 	blank := 0
 	for _, d := range all {
-		if d.Loaded != nil && d.Loaded.Blank {
+		if d.Loaded != nil && d.Loaded.Blank && d.Refusal() == "" {
 			blank++
 		}
 	}

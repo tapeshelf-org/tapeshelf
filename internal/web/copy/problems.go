@@ -112,22 +112,20 @@ func WrongNamed(tape, name string) string { return "That's " + tape + ", " + nam
 func WrongOther(name string) string       { return "That was “" + name + "”, not the right tape." }
 
 const (
-	WrongNotBlank       = "It isn't blank."
-	WrongIsBlank        = "That's a blank tape."
-	WrongForeign        = "That tape is not in your catalog, and it is not blank."
-	WrongProtected      = "This tape is write-protected."
-	WrongCatalogNote    = "tapeshelf never writes over a tape from your catalog. Nothing was written."
-	WrongBlankNote      = "The job needs a tape that has something on it already. Nothing was written."
-	WrongForeignNote    = "It may hold data that exists nowhere else. Nothing was written."
-	WrongProtectedNote  = "Eject it, slide the red tab on the cartridge back, and insert it again. Nothing was written."
-	WrongEjected        = "It was ejected, and nothing was written to it."
-	WrongGenerationNote = "Nothing was written."
+	WrongNotBlank      = "It isn't blank."
+	WrongIsBlank       = "That's a blank tape."
+	WrongForeign       = "That tape is not in your catalog, and it is not blank."
+	WrongProtected     = "This tape is write-protected."
+	WrongCatalogNote   = "tapeshelf never writes over a tape from your catalog. Nothing was written."
+	WrongBlankNote     = "The job needs a tape that has something on it already. Nothing was written."
+	WrongForeignNote   = "It may hold data that exists nowhere else. Nothing was written."
+	WrongProtectedNote = "Eject it, slide the red tab on the cartridge back, and insert it again. Nothing was written."
+	WrongEjected       = "It was ejected, and nothing was written to it."
+	WrongRefused       = "tapeshelf cannot write to this tape."
+	WrongRefusedNote   = "Nothing was written."
 )
 
 func WrongPutBack(tape string) string { return "It goes back into the case marked " + tape + "." }
-func WrongGeneration(generation string) string {
-	return "This drive cannot write " + generation + " tapes."
-}
 
 // The question about a tape that is not blank.
 const (

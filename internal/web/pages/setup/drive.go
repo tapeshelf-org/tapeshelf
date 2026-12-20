@@ -29,6 +29,7 @@ import (
 // DriveApp is what the step Drive needs.
 type DriveApp interface {
 	DriveTests(ctx context.Context) ([]app.TestedDrive, error)
+	RefusedDrives() []drives.Refused
 	TestDrive(ctx context.Context, serial string) (*job.Job, error)
 	Versions() app.Versions
 }
@@ -89,7 +90,9 @@ func (h *DriveHandler) checks(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return DriveChecks(newDriveChecks(list, h.app.Versions().LTFS)), nil
+	vm := newDriveChecks(list, h.app.Versions().LTFS)
+	vm.Checks = append(newRefusedChecks(h.app.RefusedDrives()), vm.Checks...)
+	return DriveChecks(vm), nil
 }
 
 func (h *DriveHandler) can(ctx context.Context) (templ.Component, error) {
@@ -137,6 +140,7 @@ type DriveCanVM struct{ Drives []CanVM }
 
 type CanVM struct {
 	Title, Writes, Reads, Speed, Buy string
+	Needs                            string // how fast data has to come
 }
 
 // DriveTestsVM has the test of each drive.
@@ -230,6 +234,18 @@ func newDriveChecks(list []app.TestedDrive, ltfs string) DriveChecksVM {
 	return vm
 }
 
+// newRefusedChecks is about the drives that tapeshelf cannot use.
+func newRefusedChecks(list []drives.Refused) (checks []CheckVM) {
+	for i, d := range list {
+		title := strings.TrimSpace(d.Vendor + " " + d.Model)
+		if d.Generation > 0 {
+			title = copy.SetupDriveName(title, format.Generation(d.Generation))
+		}
+		checks = append(checks, CheckVM{ID: driveChecksID + "-refused-" + strconv.Itoa(i+1), Tone: ui.Bad, Title: title, Text: d.Why})
+	}
+	return checks
+}
+
 // newDriveCheck says whether the drive can be used for what comes next.
 func newDriveCheck(d drives.Drive, name string) CheckVM {
 	c := CheckVM{ID: driveChecksID + "-" + d.Serial, Tone: ui.Warn, Title: copy.SetupDriveName(name, format.Generation(d.Generation))}
@@ -240,9 +256,6 @@ func newDriveCheck(d drives.Drive, name string) CheckVM {
 		return c
 	case d.State == drives.StateNew:
 		c.Text, c.Link = copy.SetupDriveNew, settings
-		return c
-	case !d.Generation.Writes(d.Generation):
-		c.Tone, c.Text = ui.Bad, copy.SetupDriveTooOld
 		return c
 	case d.Role == drives.RoleReadOnly:
 		c.Text, c.Link = copy.SetupDriveReadOnly, settings
@@ -301,6 +314,9 @@ func newHealth(d drives.Drive) CheckVM {
 	return c
 }
 
+// gigabit is what a network of one gigabit per second gives at best, in bytes per second.
+const gigabit = 110e6
+
 // newDriveCan has every generation once. Without a drive there is nothing in it.
 func newDriveCan(list []app.TestedDrive) DriveCanVM {
 	var vm DriveCanVM
@@ -334,6 +350,8 @@ func newDriveCan(list []app.TestedDrive) DriveCanVM {
 		}
 		if capacity, speed := g.Native(); speed > 0 {
 			c.Speed = copy.SetupDriveUpTo(format.Rate(speed), format.About(atSpeed(capacity, speed)))
+			slowest := g.Slowest()
+			c.Needs = copy.SetupDriveNeedsSpeed(format.Generation(g), format.Rate(slowest), format.Rate(gigabit), slowest <= gigabit)
 			c.Buy = copy.SetupDriveBuy(format.Generation(g), format.Bytes(capacity), format.Bytes(promised(g, capacity)))
 		}
 		vm.Drives = append(vm.Drives, c)
@@ -385,6 +403,10 @@ func newTest(d app.TestedDrive, name string, now time.Time) TestVM {
 	j := d.Test
 	if j != nil && !j.State.Finished() {
 		underWay(&t, *j)
+		if note := jobs.Calibrates(d.Drive, now); note != "" {
+			t.Box, t.State, t.Tone, t.Problem = ui.BoxInfo, copy.DriveCalibrating, ui.Info, ""
+			t.Text = append([]string{note}, t.Text...)
+		}
 		return t
 	}
 
@@ -425,7 +447,7 @@ func beforeTest(d drives.Drive) string {
 	switch inspect(d) {
 	case slotEmpty, slotMoving:
 		return copy.SetupTestInsert
-	case slotBlank:
+	case slotBlank, slotCalibrating: // only a new tape needs that
 		return copy.SetupTestBlank
 	}
 	return copy.SetupTestWrong

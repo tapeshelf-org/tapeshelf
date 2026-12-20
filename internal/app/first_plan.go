@@ -33,6 +33,9 @@ type FirstPlan struct {
 	Generation tape.Generation
 	// FullWrite and FullRead are how long it takes to write a full tape and to read it back.
 	FullWrite, FullRead time.Duration
+	// Calibrate is how long the drives measure the new tapes of the plan before their first
+	// use, which only LTO-9 needs; see tape.Generation.Calibration.
+	Calibrate time.Duration
 	// Blank are the tapes on the shelf, as the user has counted them. NotCounted means that
 	// nobody has, and then Blank is 0.
 	Blank      int
@@ -79,7 +82,8 @@ func (p FirstPlan) Needed() (sum int) {
 }
 
 // Time returns how long the drive works for the whole plan.
-func (p FirstPlan) Time() (sum time.Duration) {
+func (p FirstPlan) Time() time.Duration {
+	sum := p.Calibrate
 	for _, r := range p.Order {
 		sum += r.Write + r.Read
 	}
@@ -167,7 +171,15 @@ func (a *App) FirstPlan(ctx context.Context) (FirstPlan, error) {
 	for _, r := range first.Later {
 		p.Later = append(p.Later, row(r))
 	}
+	p.Calibrate = calibrating(tapes.New, p.Needed()-p.Begun-p.InDrives)
 	return p, nil
+}
+
+// calibrating is how long a drive usually measures some new tapes, one after the other. One
+// that is in a drive already, or was used before, does not need it.
+func calibrating(g tape.Generation, tapes int) time.Duration {
+	usual, _ := g.Calibration()
+	return usual * time.Duration(max(tapes, 0))
 }
 
 // atSpeed is how long a drive takes for an amount at best, in bytes per second.

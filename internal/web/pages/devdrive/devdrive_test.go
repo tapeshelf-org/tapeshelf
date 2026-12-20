@@ -43,7 +43,7 @@ func sampleDrive() *drives.Drive {
 	}
 }
 
-var sampleShelf = simulator.State{PoweredOn: true, Tapes: []fake.TapeState{
+var sampleShelf = simulator.State{Generation: 5, PoweredOn: true, Tapes: []fake.TapeState{
 	{ID: "tape-1", Generation: 5, Capacity: 1_500_000, Content: tape.ContentBlank, WriteProtected: true, Drive: simulator.Serial},
 	{ID: "tape-2", Generation: 6, Capacity: 2_500_000, Content: tape.ContentVolume, Volume: tape.VolumeInfo{Name: "BACKUP"}, Faulty: true},
 	{ID: "tape-3", Generation: 4, Capacity: 800_000, Content: tape.ContentOther, WriteProtected: true},
@@ -52,7 +52,7 @@ var sampleShelf = simulator.State{PoweredOn: true, Tapes: []fake.TapeState{
 
 func TestPages(t *testing.T) {
 	golden.Check(t, "page", Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, sampleDrive(), sampleShelf, "")))
-	golden.Check(t, "empty", Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, nil, simulator.State{}, "tape-1 is in the drive. Eject it first.")))
+	golden.Check(t, "empty", Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, nil, simulator.State{Generation: 9}, "tape-1 is in the drive. Eject it first.")))
 }
 
 func TestTapeRows(t *testing.T) {
@@ -301,11 +301,11 @@ func TestFaults(t *testing.T) {
 func TestEveryKindAndGenerationCanBeAdded(t *testing.T) {
 	withPanel(t, func(p *panel) {
 		for _, kind := range tapeKinds {
-			for _, g := range generations {
+			for _, g := range generations(5) {
 				p.ok(p.AddTape, "kind", kind.Value, "generation", g.Value)
 			}
 		}
-		if n := len(p.simulator.State().Tapes); n != len(tapeKinds)*len(generations) {
+		if n := len(p.simulator.State().Tapes); n != len(tapeKinds)*len(generations(5)) {
 			p.Errorf("%d tapes", n)
 		}
 	})

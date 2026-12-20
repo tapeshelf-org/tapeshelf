@@ -24,6 +24,7 @@ import (
 // DrivesApp is what the page Drives needs. app.App has everything except DriveHistories.
 type DrivesApp interface {
 	Drives() []drives.Drive
+	RefusedDrives() []drives.Refused
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Tapes(ctx context.Context) ([]library.Tape, error)
 	DriveHistories(ctx context.Context) ([]app.DriveHistory, error)
@@ -84,7 +85,9 @@ func (h *DrivesHandler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return DriveList(newDriveList(h.app.Drives(), histories, jobs.Items, len(tapes), h.now())), nil
+	vm := newDriveList(h.app.Drives(), histories, jobs.Items, len(tapes), h.now())
+	vm.Refused = newRefused(h.app.RefusedDrives())
+	return DriveList(vm), nil
 }
 
 func (h *DrivesHandler) tapes(ctx context.Context) (templ.Component, error) {

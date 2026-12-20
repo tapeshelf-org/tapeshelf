@@ -30,17 +30,20 @@ type Simulator struct {
 	drive *fake.Drive
 }
 
-// Open opens the shelf in a directory, which is created if necessary.
+// Open opens the shelf in a directory, which is created if necessary, with an LTO-5 drive.
 // The tapes are still there after a restart, and one that was in the drive is
 // loaded again. Call it only with TAPESHELF_DEV=1.
-func Open(dir string) (*Simulator, error) { return open(dir, speed) }
+func Open(dir string) (*Simulator, error) { return OpenWith(dir, 5) }
 
-func open(dir string, speed float64) (*Simulator, error) {
+// OpenWith is Open with a drive of any generation. It may be another one than the last time.
+func OpenWith(dir string, g tape.Generation) (*Simulator, error) { return open(dir, g, speed) }
+
+func open(dir string, g tape.Generation, speed float64) (*Simulator, error) {
 	shelf, err := fake.Open(dir)
 	if err != nil {
 		return nil, err
 	}
-	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: Serial, Generation: 5, Speed: speed})
+	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: Serial, Generation: g, Speed: speed})
 	if err != nil {
 		return nil, err
 	}
@@ -52,12 +55,13 @@ func (s *Simulator) Find(context.Context) ([]tape.Drive, error) { return []tape.
 
 // State is what a person would see in the room.
 type State struct {
-	PoweredOn bool
-	Tapes     []fake.TapeState // also the one in the drive
+	Generation tape.Generation // of the drive
+	PoweredOn  bool
+	Tapes      []fake.TapeState // also the one in the drive
 }
 
 func (s *Simulator) State() State {
-	state := State{PoweredOn: s.drive.PoweredOn()}
+	state := State{Generation: s.drive.Info().Generation, PoweredOn: s.drive.PoweredOn()}
 	for _, t := range s.shelf.Tapes() {
 		state.Tapes = append(state.Tapes, t.State())
 	}
@@ -74,13 +78,15 @@ const (
 	TapeCleaning TapeKind = "cleaning"
 )
 
-// AddTape puts a new tape on the shelf. A cleaning cartridge has no generation
+// AddTape puts a new tape on the shelf. A blank one of LTO-9 has to be calibrated, as any that
+// comes out of its wrapping. A cleaning cartridge has no generation
 // and cannot be write-protected, so both are ignored then.
 func (s *Simulator) AddTape(kind TapeKind, generation int, writeProtected bool) error {
 	opts := fake.TapeOptions{Generation: tape.Generation(generation), WriteProtected: writeProtected}
 	switch kind {
 	case TapeBlank:
 		opts.Content = tape.ContentBlank
+		opts.Calibration, _ = opts.Generation.Calibration()
 	case TapeVolume:
 		opts.Content = tape.ContentVolume
 	case TapeOther:
@@ -90,8 +96,8 @@ func (s *Simulator) AddTape(kind TapeKind, generation int, writeProtected bool) 
 	default:
 		return fault.Invalid("kind", "must be one of the kinds in the list.")
 	}
-	if kind != TapeCleaning && (generation < 4 || generation > 9) {
-		return fault.Invalid("generation", "must be from 4 to 9.")
+	if kind != TapeCleaning && (generation < 4 || generation > 10) {
+		return fault.Invalid("generation", "must be from 4 to 10.")
 	}
 	_, err := s.shelf.AddTape(opts)
 	return err

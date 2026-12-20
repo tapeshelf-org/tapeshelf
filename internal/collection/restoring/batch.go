@@ -339,7 +339,7 @@ func (w *work) contents(ctx context.Context, v *volume, files []*incoming) error
 	if err != nil {
 		return storeError{err}
 	}
-	options := pipeline.Configured(settings.Writing, "")
+	options := pipeline.Configured(settings.Writing, "", 0) // nothing is written to the tape
 	options.Stop = w.run.PauseRequested
 	if w.tune != nil {
 		w.tune(&options)

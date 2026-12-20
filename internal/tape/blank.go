@@ -14,13 +14,14 @@ import (
 // that is certainly blank and that the drive can write. What the drive does not know
 // counts against the tape.
 func Unfit(t *Tape, drive DriveInfo) string {
+	refusal := Refusal(drive, t)
 	switch {
+	case refusal != "" && (t.Generation != 0 || t.Variant != Ordinary): // it says more than the next one
+		return refusal
 	case t.Cartridge == "":
 		return "The chip in the cartridge cannot be read, so tapeshelf cannot tell this tape from others."
-	case t.Generation == 0:
-		return "The drive cannot say which generation of tape this is."
-	case !drive.Generation.Writes(t.Generation):
-		return fmt.Sprintf("This drive cannot write %s tapes.", t.Generation.Printed())
+	case refusal != "":
+		return refusal
 	case t.Content == ContentUnknown:
 		return "The drive cannot read this tape, so it may hold data."
 	case t.Content != ContentBlank:
@@ -34,11 +35,12 @@ func Unfit(t *Tape, drive DriveInfo) string {
 // KnownAs returns what the user may recognise the tape by.
 func (t *Tape) KnownAs() string { return cmp.Or(t.Volume.Name, t.Label, t.Cartridge) }
 
-// Printed returns a generation as it is printed on a cartridge, such as "LTO-5".
-func (g Generation) Printed() string { return fmt.Sprintf("LTO-%d", int(g)) }
+// MediaID is MediaID for this tape.
+func (t *Tape) MediaID() string { return MediaID(t.Generation, t.Variant) }
 
 // Inside returns the tape in a drive, or nil. It waits for one that the drive is loading,
-// as after a power cut. It does not pull in a tape that was ejected.
+// as after a power cut, also if the drive has to calibrate a new one first. It does not pull in
+// a tape that was ejected.
 func Inside(ctx context.Context, d Drive) (*Tape, error) {
 	status, err := d.Status(ctx)
 	if err == nil && (status.State == StateMoving || status.State == StateCleaning) {

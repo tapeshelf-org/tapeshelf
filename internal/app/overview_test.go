@@ -82,6 +82,18 @@ func TestTapeChanges(t *testing.T) {
 	}
 }
 
+// The tape after a new LTO-9 one is needed later by the time that the drive measures the new one.
+func TestTapeChangesWithCalibration(t *testing.T) {
+	queued := func(id int64) job.Job {
+		return job.Job{ID: id, State: job.Queued, Tapes: []string{"T002"}, Progress: &job.Progress{Total: job.Amount{Bytes: 3600 * 100}}}
+	}
+	volumes := []collection.Collection{{Volumes: []library.Volume{{Number: 2, Copies: []library.Copy{{Number: 1, Tape: "T002", State: library.CopyQueued}}}}}}
+	all := tapeQueue{volumes: volumes, drives: []drives.Drive{{}}, speed: 100, calibration: calibrating(9, 1)}.changes([]job.Job{queued(1), queued(2)})
+	if len(all) != 2 || !all[0].Blank || all[1].In != 2*time.Hour+40*time.Minute {
+		t.Errorf("%+v", all)
+	}
+}
+
 // The files of a replaced volume are in another one, so the old copy 2 counts for neither.
 func TestReplacedVolumesDoNotCount(t *testing.T) {
 	written := library.Copy{State: library.CopyWritten}

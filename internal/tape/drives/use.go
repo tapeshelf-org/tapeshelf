@@ -40,20 +40,26 @@ func (r *Registry) Use(ctx context.Context, serial string, job int64, f func(tap
 	return f(l)
 }
 
-// ejectLimit is how long Eject waits. A healthy drive needs two minutes at most.
-const ejectLimit = 3 * time.Minute
+// ejectLimit is how long Eject waits. A healthy drive needs four minutes at most: up to a
+// minute to rewind a tape, and up to 180 seconds to unload it (Quantum LTO-9 HH SAS User's
+// Guide, 6-68132-04, table 1). LTO-5 takes two minutes.
+const ejectLimit = 6 * time.Minute
 
 // errStopping is the error of Eject when the application stops.
 var errStopping = errors.New("tapeshelf stops while the drive ejects a tape; the drive finishes that by itself")
 
 // Eject ejects the tape for a person. It returns when the tape is out, which can
-// take two minutes; it cannot be interrupted. Without a tape it does nothing.
-// While a job uses the drive it fails with fault.DriveBusy.
+// take some minutes; it cannot be interrupted. Without a tape it does nothing.
+// While a job uses the drive it fails with fault.DriveBusy, and also while the drive
+// calibrates a new tape, because that would begin again.
 //
 // It gives up waiting when the context of Run ends, so that a server can stop, and
 // with tape.ErrDriveGone when the drive has not answered within ejectLimit. Nobody
 // else gets the drive before it has answered.
 func (r *Registry) Eject(ctx context.Context, serial string) error {
+	if d, err := r.get(serial); err == nil && d.Job == 0 && !d.Calibrating.IsZero() {
+		return fault.New(fault.DriveBusy, "%s", Calibration(d.Generation))
+	}
 	l, err := r.take(ctx, serial, user{})
 	if err != nil {
 		return err
@@ -78,6 +84,13 @@ func (r *Registry) Eject(ctx context.Context, serial string) error {
 	case <-time.After(ejectLimit):
 		return fmt.Errorf("the drive did not eject the tape within %v: %w", ejectLimit, tape.ErrDriveGone)
 	}
+}
+
+// Calibration says what is going on while a drive measures a new tape, for a message.
+func Calibration(g tape.Generation) string {
+	_, longest := g.Calibration()
+	return fmt.Sprintf("The drive is calibrating a new %s tape. That is normal, happens once for each new tape and can take up to %.0f hours. "+
+		"Do not take the tape out and do not switch the drive off, or it begins again.", g.Printed(), longest.Hours())
 }
 
 // ejectForPerson runs on a goroutine of its own, where a panic would end the
@@ -196,7 +209,25 @@ func (l *lease) Status(ctx context.Context) (tape.Status, error) {
 }
 
 func (l *lease) Load(ctx context.Context) error {
-	return l.do(ctx, func() error { return l.device.Load(ctx) })
+	// It can take hours, see tape.Status.Calibrating, so the registry goes on looking.
+	looking, stop := context.WithCancel(ctx)
+	var looks sync.WaitGroup
+	looks.Go(func() {
+		for {
+			select {
+			case <-looking.Done():
+				return
+			case <-time.After(pollEvery):
+			}
+			status, err := l.device.Status(looking)
+			l.registry.note(l.drive, l.device, status, err)
+		}
+	})
+	return l.do(ctx, func() error {
+		defer looks.Wait()
+		defer stop()
+		return l.device.Load(ctx)
+	})
 }
 
 func (l *lease) Eject() error {

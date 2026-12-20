@@ -251,13 +251,14 @@
                 Generation
                 <select name="generation">
                   <option value="5">LTO-5</option>
+                  <option value="4">LTO-4</option>
                   <option value="6">LTO-6</option>
                   <option value="7">LTO-7</option>
                   <option value="8">LTO-8</option>
                   <option value="9">LTO-9</option>
-                  <option value="4">LTO-4</option>
+                  <option value="10">LTO-10</option>
                 </select>
-                <span class="hint">The drive is LTO-5. Tapes of other generations are of no use to it.</span>
+                <span class="hint">The drive is LTO-5, from TAPESHELF_DEV_DRIVE_GENERATION. A blank LTO-9 tape is calibrated first, which takes 40 seconds here.</span>
               </label>
               <label class="choice">
                 <input type="checkbox" name="protected" value="1">
@@ -311,7 +312,7 @@
               <label class="field">
                 Byte
                 <input type="number" name="number" value="1000" min="0">
-                <span class="hint">An LTO-5 tape has 1.5 million.</span>
+                <span class="hint">A tape has a millionth of the real capacity, such as 1.5 million with LTO-5.</span>
               </label>
               <div class="row">
                 <button class="btn" type="submit">Trigger</button>

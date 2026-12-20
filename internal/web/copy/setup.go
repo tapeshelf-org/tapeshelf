@@ -36,9 +36,20 @@ func PlanInOrder(collections string) string { return collections + ", in the ord
 func PlanTapesOf(n, generation string) string { return n + " × " + generation }
 func PlanSpare(n string) string               { return "plus " + n + " spare for new data" }
 
-// PlanEachTape has two estimates, such as "about 4 h".
-func PlanEachTape(write, read string) string {
-	return write + " to write and " + read + " to check a full tape · one tape a day works fine"
+// PlanEachTape has two estimates, such as "about 4 h". aDay means that a drive can do both
+// with a tape within a day.
+func PlanEachTape(write, read string, aDay bool) string {
+	text := write + " to write and " + read + " to check a full tape"
+	if aDay {
+		return text + " · one tape a day works fine"
+	}
+	return text
+}
+
+// PlanCalibrates is about tapes that the drive measures before their first use. The times are
+// such as "about 40 min" and "2 h".
+func PlanCalibrates(generation, usual, longest string) string {
+	return "The drive calibrates each new " + generation + " tape first, which takes " + usual + " and can take " + longest + "."
 }
 
 // What the blank tapes are enough for. tapes is the result of PlanTapeRange.

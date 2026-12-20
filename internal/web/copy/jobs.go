@@ -152,6 +152,7 @@ const (
 	JobDriveNone     = "No drive is connected."
 	JobDriveEmpty    = "No tape is in the drive"
 	JobDriveBlank    = "Blank tape"
+	JobDriveNewTape  = "A new tape"
 	JobDriveForeign  = "A tape that is not in the catalog"
 	JobDriveIdle     = "Idle"
 	JobDriveBusy     = "Busy"
@@ -159,6 +160,16 @@ const (
 	JobDriveNew      = "New"
 	JobDriveGone     = "Not connected"
 )
+
+// A drive that measures a new LTO-9 tape before its first use. Nobody knows how far it is.
+const DriveCalibrating = "Calibrating a new tape"
+
+// DriveCalibrates has a generation, two times, such as "about 40 min" and "2 h", and when
+// tapeshelf has noticed it first.
+func DriveCalibrates(generation, usual, longest, since string) string {
+	return "The drive has been measuring this new " + generation + " tape since " + since + ". That is normal and happens once for each new tape. It usually takes " +
+		usual + ", and can take up to " + longest + ". Leave the tape in and the drive on, or it begins again."
+}
 
 func JobDriveModel(generation, model string) string { return generation + " · " + model }
 

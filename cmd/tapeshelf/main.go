@@ -21,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ltfs"
 )
@@ -101,7 +102,7 @@ func run(environ []string, logOutput io.Writer) error {
 		var sim *simulator.Simulator
 		var source drives.Source
 		if cfg.Dev.Value {
-			if sim, err = simulator.Open(cfg.DevDriveDir.Value); err != nil {
+			if sim, err = simulator.OpenWith(cfg.DevDriveDir.Value, tape.Generation(cfg.DevDriveGeneration.Value)); err != nil {
 				return errors.Join(fmt.Errorf("%s: %w", cfg.DevDriveDir.EnvVar, err), ln.Close())
 			}
 			source = sim.Find

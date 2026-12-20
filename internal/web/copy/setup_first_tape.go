@@ -41,9 +41,9 @@ func FirstTapeUsedVolume(name string) string  { return "It has the LTFS volume �
 
 // FirstTapeUsedByJob is about a drive that works.
 func FirstTapeUsedByJob(job string) string { return "Job #" + job + " is using the drive." }
-func FirstTapeWrongKindIs(tape, drive string) string {
-	return "It is an " + tape + " tape, and this drive writes " + drive + ". Nothing on it is changed."
-}
+
+// FirstTapeRefusedHow comes after the reason.
+const FirstTapeRefusedHow = "Nothing on it is changed."
 
 // Of several drives, the one that this is about.
 func FirstTapeInDrive(drive string) string { return "in " + drive }
@@ -55,6 +55,7 @@ const (
 	FirstTapeWill    = "A blank tape becomes"
 	FirstTapeWhy     = "The first collection in your plan goes first."
 
+	FirstTapeCalibrate  = "Calibrate the new tape"
 	FirstTapeFormat     = "Format and name the tape"
 	FirstTapeWrite      = "Write the files"
 	FirstTapeWriteFull  = "Write the full copy"
@@ -63,6 +64,11 @@ const (
 	FirstTapeFinish     = "Write /_tapeshelf/"
 	FirstTapeFinishWhat = "README, manifest and the catalog, so the tape explains itself"
 )
+
+// FirstTapeCalibrateHow has a generation and a time, such as "2 h".
+func FirstTapeCalibrateHow(generation, longest string) string {
+	return "the drive does that by itself, once for each new " + generation + " tape, and it can take up to " + longest
+}
 
 func FirstTapeFormatAs(name string) string {
 	return "LTFS, and “" + name + "” in the cartridge chip"

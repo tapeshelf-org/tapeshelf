@@ -9,6 +9,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	wizard "github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
 const (
@@ -58,43 +59,48 @@ func (s *scenario) plan() (films, games string) {
 }
 
 // TestSetupUntilTheFirstTape goes from a new data folder to the first tape. What has begun goes
-// on after a restart, and the rest of the plan follows by itself.
+// on after a restart, and the rest of the plan follows by itself. That works with a drive of
+// every generation that tapeshelf supports.
 func TestSetupUntilTheFirstTape(t *testing.T) {
-	play(t, setup{fresh: true}, func(t *testing.T, s *scenario) {
-		films, games := s.plan()
-		// However much waits and whatever is in the drive, nothing begins before the user says so.
-		tp := s.blank()
-		s.insert(tp)
-		s.restart()
-		s.scan()
-		s.pass(time.Minute) // until the drive knows what the tape is
-		s.wantStep(wizard.StepFirstTape)
-		if jobs := s.unfinished(); len(jobs) != 0 {
-			t.Fatalf("during the setup there are the jobs %+v", jobs)
-		}
-		s.refused("setup_incomplete", "/api/v1/collections/"+games+"/archive", object{"force": true})
+	for _, g := range tape.Generations {
+		t.Run(g.Printed(), func(t *testing.T) { play(t, setup{fresh: true, generation: g}, setupUntilTheFirstTape) })
+	}
+}
 
-		j := *send[struct{ Job *api.Job }](s, http.MethodPost, completeURL, object{"start_first_tape": true, "collection": games}).Job
-		if j.Collection != games || !slices.Equal(j.Tapes, []string{"T001"}) {
-			t.Errorf("the first job is %+v", j)
-		}
-		s.wantStep("")
-		s.wait(j.ID, "write")
-		s.restart()
-		s.wantStep("")
-		s.wait(j.ID, "done")
-		s.wantArchived(games)
+func setupUntilTheFirstTape(t *testing.T, s *scenario) {
+	films, games := s.plan()
+	// However much waits and whatever is in the drive, nothing begins before the user says so.
+	tp := s.blank()
+	s.insert(tp)
+	s.restart()
+	s.scan()
+	s.pass(time.Minute) // until the drive knows what the tape is
+	s.wantStep(wizard.StepFirstTape)
+	if jobs := s.unfinished(); len(jobs) != 0 {
+		t.Fatalf("during the setup there are the jobs %+v", jobs)
+	}
+	s.refused("setup_incomplete", "/api/v1/collections/"+games+"/archive", object{"force": true})
 
-		// From now on, nobody has to ask.
-		next := s.unfinished()
-		if len(next) != 1 || next[0].Collection != films || !next[0].Automatic {
-			t.Fatalf("after the first tape there are the jobs %+v, want one for %s", next, films)
-		}
-		s.waitFor(next[0].ID, "blank_tape", "Insert a blank LTO-5 tape. It becomes T002.")
-		s.insert(s.blank())
-		s.wait(next[0].ID, "done")
-		s.wantArchived(films)
-	})
+	j := *send[struct{ Job *api.Job }](s, http.MethodPost, completeURL, object{"start_first_tape": true, "collection": games}).Job
+	if j.Collection != games || !slices.Equal(j.Tapes, []string{"T001"}) {
+		t.Errorf("the first job is %+v", j)
+	}
+	s.wantStep("")
+	s.wait(j.ID, "write")
+	s.restart()
+	s.wantStep("")
+	s.wait(j.ID, "done")
+	s.wantArchived(games)
+
+	// From now on, nobody has to ask.
+	next := s.unfinished()
+	if len(next) != 1 || next[0].Collection != films || !next[0].Automatic {
+		t.Fatalf("after the first tape there are the jobs %+v, want one for %s", next, films)
+	}
+	s.waitFor(next[0].ID, "blank_tape", "Insert a blank "+s.generation.Printed()+" tape. It becomes T002.")
+	s.insert(s.blank())
+	s.wait(next[0].ID, "done")
+	s.wantArchived(films)
 }
 
 // TestSkipTheFirstTape ends the setup without a tape. A blank tape that somebody inserts later

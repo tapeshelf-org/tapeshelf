@@ -27,12 +27,30 @@ type DrivesPageVM struct {
 }
 
 // DriveListVM has a card for each drive.
-type DriveListVM struct{ Cards []DriveCardVM }
+type DriveListVM struct {
+	Cards   []DriveCardVM
+	Refused []RefusedVM
+}
+
+// RefusedVM is a drive that tapeshelf cannot use, with the reason.
+type RefusedVM struct{ ID, Generation, Name, Why string }
+
+func newRefused(list []drives.Refused) (all []RefusedVM) {
+	for i, d := range list {
+		one := RefusedVM{ID: drivesID + "-refused-" + strconv.Itoa(i+1), Generation: "–", Name: strings.TrimSpace(d.Vendor + " " + d.Model), Why: d.Why}
+		if d.Generation > 0 {
+			one.Generation = format.Generation(d.Generation)
+		}
+		all = append(all, one)
+	}
+	return all
+}
 
 type DriveCardVM struct {
 	ID, Generation, Name, Serial string
 	State                        string
 	Tone                         ui.Tone
+	Note                         string // what is going on, if that needs an explanation
 	Facts                        []FactVM
 	Gone                         bool
 	New                          bool
@@ -131,7 +149,7 @@ func copiesDirectly(list []drives.Drive) bool {
 
 func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job.Job, tapes int, now time.Time) DriveListVM {
 	var vm DriveListVM
-	states := jobs.NewDrives(list, under).Drives
+	states := jobs.NewDrives(list, under, now).Drives
 	for i, d := range list {
 		history := app.DriveHistory{Serial: d.Serial}
 		if at := slices.IndexFunc(histories, func(h app.DriveHistory) bool { return h.Serial == d.Serial }); at >= 0 {
@@ -144,6 +162,7 @@ func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job
 			Clean:   d.State == drives.StateNeedsCleaning || slices.Contains(d.Alerts, tape.AlertCleanNow) || slices.Contains(d.Alerts, tape.AlertCleanPeriodic),
 			Expired: slices.Contains(d.Alerts, tape.AlertCleaningExpired),
 		}
+		c.Note = states[i].Note
 		c.State, c.Tone = newState(states[i], d, history.Check, under)
 		if c.New {
 			c.Decide, c.ChangesURL = decisions(d, list), routes.Migration()
@@ -159,11 +178,13 @@ func newState(shown jobs.DriveVM, d drives.Drive, check *app.DriveCheck, under [
 	switch {
 	case d.State == drives.StateGone || d.State == drives.StateNew:
 		return shown.State, shown.Tone
-	case check != nil && check.Next != "":
+	case check != nil && check.Next != "" && shown.Note == "":
 		return copy.SettingsDriveChecking + " · " + format.Count(len(check.Checked)) + " of " + format.Count(check.Total), ui.Info
-	case i >= 0:
+	case i >= 0 && shown.Note == "":
 		state, tone := working(under[i])
 		return state + " · " + copy.SettingsDriveJob(shown.Code, strconv.FormatInt(under[i].ID, 10)), tone
+	case shown.Note != "":
+		return shown.State, shown.Tone
 	case shown.Job != "":
 		return shown.State + " · " + shown.Job, shown.Tone
 	case shown.Code != "":

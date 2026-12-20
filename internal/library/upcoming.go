@@ -33,7 +33,7 @@ func (t *Tx) upcoming(g tape.Generation) (Upcoming, error) {
 	}
 	u := Upcoming{Tape: next.String()}
 	if g != 0 {
-		if u.Barcode, err = barcode(next.prefix, next.number, g); err != nil {
+		if u.Barcode, err = barcode(next.prefix, next.number, g, tape.Ordinary); err != nil {
 			return Upcoming{}, err
 		}
 	}

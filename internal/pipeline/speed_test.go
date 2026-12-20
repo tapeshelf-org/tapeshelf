@@ -119,7 +119,20 @@ func TestConfigured(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o := Configured(s.Writing, "/staging"); o.Buffer != 500e6 || o.StageBelow != 47e6 || o.Staging != "/staging" {
+	if o := Configured(s.Writing, "/staging", 5); o.Buffer != 500e6 || o.StageBelow != 47e6 || o.Staging != "/staging" {
 		t.Errorf("options = %+v", o)
+	}
+	// A gigabit network gives about 110 MB/s: enough for LTO-7, and too little for LTO-9.
+	if o := Configured(s.Writing, "/staging", 7); o.StageBelow > 110e6 {
+		t.Errorf("LTO-7: %+v", o)
+	}
+	if o := Configured(s.Writing, "/staging", 9); o.StageBelow != 177e6 {
+		t.Errorf("LTO-9: %+v", o)
+	}
+	for set, want := range map[int]int64{0: 0, 60: 60e6} {
+		s.Writing.StageBelowMBps.Value = set
+		if o := Configured(s.Writing, "/staging", 9); o.StageBelow != want {
+			t.Errorf("set to %d: %+v", set, o)
+		}
 	}
 }

@@ -140,6 +140,9 @@ templ DriveCan(vm DriveCanVM) {
 						}
 					}
 				}
+				if c.Needs != "" {
+					<p class="small">{ c.Needs }</p>
+				}
 				if c.Buy != "" {
 					<p class="small">{ c.Buy }</p>
 				}

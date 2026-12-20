@@ -273,7 +273,7 @@ func newTiles(d data) (tiles []TileVM) {
 	_, rate := g.Native()
 	speed := TileVM{Label: copy.MigrationSpeed, Value: format.Rate(rate), Note: copy.MigrationSpeedOpen, Warn: p.ThroughStaging}
 	if p.ThroughStaging {
-		speed.Note = copy.MigrationTooSlow(format.Rate(p.Source), to)
+		speed.Note = copy.MigrationTooSlow(format.Rate(p.Source), to, format.Rate(g.Slowest()))
 	} else if p.Source > 0 {
 		speed.Note = copy.MigrationFastEnough(format.Rate(p.Source))
 	}

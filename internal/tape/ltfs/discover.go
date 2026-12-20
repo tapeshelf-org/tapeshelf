@@ -59,8 +59,10 @@ type finder struct {
 	mu     sync.Mutex
 	tidied bool
 	drives map[string]*Drive // by serial number
-	probes map[string]probe  // by path: what INQUIRY has said
-	said   map[string]string // by path, or "" for all: what the log has already
+	// refused are the drives that the last look has left out because of their kind.
+	refused []tape.Drive
+	probes  map[string]probe  // by path: what INQUIRY has said
+	said    map[string]string // by path, or "" for all: what the log has already
 }
 
 // probe is the answer of a device.
@@ -145,12 +147,13 @@ func (f *finder) find(ctx context.Context) ([]tape.Drive, error) {
 	for _, serial := range slices.Sorted(maps.Keys(f.drives)) {
 		list = append(list, f.drives[serial])
 	}
-	return list, nil
+	return append(list, f.refused...), nil
 }
 
 // devices returns the tape drives that tapeshelf may use and can reach, and says in the
 // log why it leaves out others.
 func (f *finder) devices() ([]attached, error) {
+	f.refused = nil
 	if f.device != config.AnyDrive {
 		d, err := f.kernel.behind(f.device)
 		if err != nil && !absent(err) {
@@ -206,11 +209,13 @@ func (f *finder) devices() ([]attached, error) {
 // usable leaves out drives that LTFS cannot use, before anything opens them.
 func (f *finder) usable(all []attached) []attached {
 	return slices.DeleteFunc(all, func(a attached) bool {
-		if slices.Contains(tape.Generations, a.info.Generation) {
-			return false
+		why := tape.Refusal(a.info, nil)
+		if why != "" {
+			f.leaveOut(a, why, "")
+			a.info.Device = a.path
+			f.refused = append(f.refused, refused{a.info})
 		}
-		f.leaveOut(a, "tapeshelf cannot use this kind of drive", "use a drive of LTO-5 to LTO-9")
-		return true
+		return why != ""
 	})
 }
 

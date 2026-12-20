@@ -26,11 +26,15 @@ const root = "../.."
 
 // The drives of guest.sh.
 const (
-	hp  = "11" // /dev/sg0
-	ibm = "12" // /dev/sg1
+	hp    = "11" // /dev/sg0
+	ibm9  = "12" // /dev/sg1
+	ibm10 = "13" // /dev/sg2
 )
 
-var devices = map[string]string{hp: "/dev/sg0", ibm: "/dev/sg1"}
+var devices = map[string]string{hp: "/dev/sg0", ibm9: "/dev/sg1", ibm10: "/dev/sg2"}
+
+// media is how the names of the tapes for a drive end, as a barcode does.
+var media = map[string]string{hp: "L5", ibm9: "L9", ibm10: "LA"}
 
 func TestVirtualDrives(t *testing.T) {
 	m := start(t)
@@ -39,7 +43,7 @@ func TestVirtualDrives(t *testing.T) {
 	t.Run("recognised", func(t *testing.T) { m.with(t).recognised() })
 	t.Run("ltfs package", func(t *testing.T) {
 		// HP comes first, because it resembles the drive that tapeshelf is made for.
-		for _, drive := range []string{hp, ibm} {
+		for _, drive := range []string{hp, ibm9, ibm10} {
 			t.Run(devices[drive][len("/dev/"):], func(t *testing.T) { m.with(t).conformance(drive) })
 		}
 	})
@@ -118,7 +122,8 @@ func (m machine) install() {
 		# With the daemons, the tapes leave the drives.
 		systemctl restart vtltape@11
 		systemctl restart vtltape@12
-		rm -rf /var/lib/mhvtl/*L5`)
+		systemctl restart vtltape@13
+		rm -rf /var/lib/mhvtl/*L5 /var/lib/mhvtl/*L9 /var/lib/mhvtl/*[LP]A`)
 	host(`COPYFILE_DISABLE=1 tar cz Dockerfile .dockerignore Makefile compose.yml go.mod go.sum cmd internal |
 		test/vm/vm.sh ssh tar xz -C /srv/repo`)
 
@@ -145,11 +150,12 @@ func (m machine) install() {
 	m.t.Logf("the image was ready after %s", time.Since(began).Round(time.Second))
 }
 
-// blank makes a new tape with 1.5 GB, half of it for each partition. LTFS calls it an
-// LTO-5 tape of 393 MB.
+// blank makes a new tape with 1.5 GB, half of it for each partition. LTFS calls it a tape of
+// 393 MB.
 func (m machine) blank(name string) {
 	m.t.Helper()
-	m.run("mktape -l 10 -m " + name + " -s 1500 -t data -d LTO5")
+	density := map[string]string{"L5": "LTO5", "L9": "LTO9", "LA": "LTO10", "PA": "LTO10P"}[name[len(name)-2:]]
+	m.run("mktape -l 10 -m " + name + " -s 1500 -t data -d " + density)
 }
 
 // insert and eject are the hand of the user.
@@ -180,15 +186,17 @@ func (m machine) serial(drive string) string {
 
 // recognised reads what a drive and the chip of a tape say, through SG_IO.
 func (m machine) recognised() {
-	for drive, want := range map[string]string{
-		hp:  "HP Ultrium 5-SCSI, firmware Z64D, serial number VTLDRIVE01",
-		ibm: "IBM ULT3580-TD5, firmware G360, serial number VTLDRIVE02",
+	for name, tt := range map[string]struct{ drive, is, tape string }{
+		"P00001L5": {hp, "HP Ultrium 5-SCSI, firmware Z64D, serial number VTLDRIVE01", "LTO-5 data"},
+		"P00002L9": {ibm9, "IBM ULT3580-TD9, firmware Q3F5, serial number VTLDRIVE02", "LTO-9 data"},
+		"P00003LA": {ibm10, "IBM ULT3580-TDA, firmware T3F0, serial number VTLDRIVE03", "LTO-10 data"},
+		"P00004PA": {ibm10, "IBM ULT3580-TDA, firmware T3F0, serial number VTLDRIVE03", "LTO-10 P data"},
 	} {
-		name := "P000" + drive + "L5"
+		drive := tt.drive
 		m.blank(name)
 		m.insert(drive, name)
 		out, err := m.contain("", "tapeshelf lab probe --drive "+devices[drive])
-		for _, want := range []string{want, name + "_", "LTO-5 data", "tape ready: ok"} {
+		for _, want := range []string{tt.is, name + "_", tt.tape, "tape ready: ok"} {
 			if err != nil || !strings.Contains(out, want) {
 				m.t.Errorf("lab probe does not say %q: %v\n%s", want, err, out)
 			}
@@ -200,7 +208,7 @@ func (m machine) recognised() {
 // conformance runs the tests that a real drive has to pass, too. They fill the tape, and
 // they kill LTFS in the middle of a write.
 func (m machine) conformance(drive string) {
-	name := "S000" + drive + "L5"
+	name := "S000" + drive + media[drive]
 	m.blank(name)
 	m.insert(drive, name)
 	out, err := m.contain(fmt.Sprintf("-v /srv/bin:/srv/bin:ro -e TAPESHELF_HW_FILL=1 -e TAPESHELF_HW_ERASE=T00007 -e TAPESHELF_HW_DEVICE=%s -e TAPESHELF_HW_CARTRIDGE=%s", devices[drive], m.serial(drive)),
@@ -404,7 +412,7 @@ func (m machine) compare(folder string, tapes ...string) {
 func (m machine) begin() {
 	m.t.Helper()
 	m.run(m.compose + `down 2>&1
-		systemctl stop vtltape@12
+		systemctl stop vtltape@12 vtltape@13
 		systemctl restart vtltape@11
 		rm -rf /srv/tapeshelf/data/*`)
 	m.t.Cleanup(func() {

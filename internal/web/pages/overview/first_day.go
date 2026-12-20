@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -160,6 +161,10 @@ func newFirstTiles(o app.Overview) TilesVM {
 		Note: join(format.CountOf(len(p.Order), "collection", "collections"), copy.FirstDayPlanned(format.CountOf(p.Needed(), "tape", "tapes"))),
 	}
 	left := ui.TileProps{Label: copy.FirstDayLeft, Value: format.About(o.FirstDay.Left), Note: copy.FirstDayDaily(inDays(p.Needed()))}
+	const day = 24 * time.Hour
+	if days := int((o.FirstDay.Left + day - 1) / day); days > p.Needed() {
+		left.Note = copy.FirstDayNonstop(inDays(days)) // with a large tape, writing and checking takes longer than a day
+	}
 	blank := ui.TileProps{Label: copy.OverviewBlank, Value: format.Count(p.Blank)}
 	more := p.Needed() - p.Begun
 	if p.NotCounted {

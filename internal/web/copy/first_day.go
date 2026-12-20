@@ -69,6 +69,7 @@ const (
 
 func FirstDayPlanned(tapes string) string { return tapes + " planned" }
 func FirstDayDaily(days string) string    { return "one tape a day: done in about " + days }
+func FirstDayNonstop(days string) string  { return "without a break: done in about " + days }
 func FirstDayNeeds(n string) string       { return "the plan needs " + n }
 func FirstDayNeedsMore(n string) string   { return FirstDayNeeds(n) + " more" }
 

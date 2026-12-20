@@ -45,6 +45,8 @@ func (a *App) JobsUnderWay(context.Context) (int64, error) {
 // Drives returns the drives of the household.
 func (a *App) Drives() []drives.Drive { return slices.Clone(a.home.drives) }
 
+func (a *App) RefusedDrives() []drives.Refused { return nil }
+
 // Drive returns one drive.
 func (a *App) Drive(serial string) (drives.Drive, error) {
 	for _, d := range a.home.drives {

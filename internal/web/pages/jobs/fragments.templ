@@ -159,4 +159,7 @@ templ driveState(d DriveVM) {
 			· { d.Job }
 		}
 	</p>
+	if d.Note != "" {
+		<p class="caption">{ d.Note }</p>
+	}
 }

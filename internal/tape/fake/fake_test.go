@@ -361,6 +361,61 @@ func TestEjectWhileLoading(t *testing.T) {
 	})
 }
 
+// TestCalibration is a new LTO-9 tape, which begins again after a power cut.
+func TestCalibration(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, _ *Drive) {
+		d := addDrive(t, s, "HU9", 9)
+		blank, err := s.AddTape(TapeOptions{Generation: 9, Calibration: time.Hour})
+		must(t, err)
+		must(t, d.Insert(blank))
+		time.Sleep(50 * time.Minute)
+		if st := status(t, d); st.State != tape.StateMoving || time.Since(st.Calibrating) != 50*time.Minute {
+			t.Errorf("after 50 minutes: %+v", st)
+		}
+		wantError(t, "Eject", d.Eject(), tape.ErrBusy)
+		d.PowerOff()
+		d.PowerOn()
+		begun := time.Now()
+		must(t, d.Load(t.Context()))
+		if took := time.Since(begun); took < time.Hour || took > time.Hour+time.Minute {
+			t.Errorf("it took %v after the power cut, want the whole hour again", took)
+		}
+		if st := status(t, d); !st.Calibrating.IsZero() || st.Tape == nil {
+			t.Errorf("afterwards: %+v", st)
+		}
+		// It happens once.
+		must(t, d.Eject())
+		must(t, d.Insert(blank))
+		begun = time.Now()
+		must(t, d.Load(t.Context()))
+		if took := time.Since(begun); took > time.Minute {
+			t.Errorf("the second time it took %v", took)
+		}
+	})
+}
+
+// TestRefusedTapes are never written, whatever asks for it.
+func TestRefusedTapes(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, _ *Drive) {
+		d := addDrive(t, s, "HU8", 8)
+		for _, opts := range []TapeOptions{
+			{Generation: 8, Variant: tape.VariantM8}, {Generation: 8, Variant: tape.VariantWORM}, {Generation: 4}, {Generation: 6}, {Generation: 9},
+		} {
+			c, err := s.AddTape(opts)
+			must(t, err)
+			must(t, d.Insert(c))
+			time.Sleep(time.Minute)
+			st := status(t, d)
+			if st.Tape == nil || st.Tape.Variant != opts.Variant {
+				t.Fatalf("%+v: %+v", opts, st)
+			}
+			wantError(t, "Format", d.Format(t.Context(), tape.FormatOptions{Name: "PS5 Vol. 3", Barcode: "T00008L8"}), tape.ErrGeneration)
+			wantError(t, "Erase", d.Erase(t.Context(), st.Tape.Cartridge), tape.ErrGeneration)
+			must(t, d.Eject())
+		}
+	})
+}
+
 func TestInterruptedLoadGoesOn(t *testing.T) {
 	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
 		blank, err := s.AddTape(TapeOptions{Generation: 5})

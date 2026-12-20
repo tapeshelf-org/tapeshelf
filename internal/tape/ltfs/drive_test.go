@@ -227,19 +227,20 @@ func TestIdentify(t *testing.T) {
 
 func TestGenerationOfTape(t *testing.T) {
 	for _, tt := range []struct {
-		medium scsi.Generation
-		drive  tape.Generation
-		want   tape.Generation
-		id     string
+		medium  scsi.Generation
+		drive   tape.Generation
+		want    tape.Generation
+		variant tape.Variant
 	}{
-		{scsi.LTO5, 5, 5, "L5"}, {scsi.LTO3, 5, 3, "L3"}, {scsi.LTO10, 9, 10, "L10"}, {"", 5, 0, "L0"},
-		{scsi.LTO7, 8, 7, "L7"}, {scsi.LTOM8, 8, 8, "M8"}, {scsi.LTOM8, 7, 0, "M8"}, {scsi.LTOM8, 9, 0, "M8"},
+		{scsi.LTO5, 5, 5, ""}, {scsi.LTO3, 5, 3, ""}, {"", 5, 0, ""}, {scsi.LTO7, 8, 7, ""}, {scsi.LTO9, 9, 9, ""},
+		{scsi.LTO10, 9, 10, ""}, {scsi.LTO10, 10, 10, ""}, {scsi.LTOP10, 10, 10, tape.VariantP},
+		{scsi.LTOM8, 8, 8, tape.VariantM8}, {scsi.LTOM8, 7, 0, tape.VariantM8}, {scsi.LTOM8, 9, 0, tape.VariantM8},
 	} {
-		if got := tapeGeneration(tt.medium, tt.drive); got != tt.want {
-			t.Errorf("%s in a drive of %s is %s", tt.medium, tt.drive, got)
+		if got, v := tapeGeneration(tt.medium, tt.drive), variant(tt.medium, scsi.KindData); got != tt.want || v != tt.variant {
+			t.Errorf("%s in a drive of %s is %s %q", tt.medium, tt.drive, got, v)
 		}
-		if got := mediaID(tt.medium); got != tt.id {
-			t.Errorf("the media ID of %q is %s", tt.medium, got)
+		if v := variant(tt.medium, scsi.KindWORM); v != tape.VariantWORM {
+			t.Errorf("%s as WORM is %q", tt.medium, v)
 		}
 	}
 }

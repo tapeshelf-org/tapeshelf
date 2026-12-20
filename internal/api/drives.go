@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
@@ -26,7 +27,14 @@ type Drive struct {
 	PowerOnHours  int          `json:"power_on_hours"`
 	Loads         int          `json:"loads"`
 	LastCleanedAt *time.Time   `json:"last_cleaned_at"`
+	// CalibratingSince is when tapeshelf noticed that the drive measures a new tape.
+	CalibratingSince *time.Time `json:"calibrating_since"`
+	// Refusal says why tapeshelf cannot use the drive. Its State is stateUnusable then.
+	Refusal string `json:"refusal"`
 }
+
+// stateUnusable is for the drives that the registry leaves out.
+const stateUnusable drives.State = "unusable"
 
 // LoadedTape is the tape in a drive in JSON.
 type LoadedTape struct {
@@ -35,6 +43,8 @@ type LoadedTape struct {
 	WriteProtected bool   `json:"write_protected"`
 	LTFS           bool   `json:"ltfs"`
 	Foreign        bool   `json:"foreign"`
+	// Refusal says why tapeshelf never writes to this kind of tape in this drive.
+	Refusal string `json:"refusal"`
 }
 
 func toDrive(d drives.Drive) Drive {
@@ -45,13 +55,24 @@ func toDrive(d drives.Drive) Drive {
 		TapeAlerts: each(d.Alerts, func(a tape.Alert) string { return scsi.TapeAlert(a).String() }),
 	}
 	if l := d.Loaded; l != nil {
-		result.Loaded = &LoadedTape{Tape: l.Tape, Blank: l.Blank, WriteProtected: l.WriteProtected, LTFS: l.LTFS, Foreign: l.Foreign}
+		result.Loaded = &LoadedTape{Tape: l.Tape, Blank: l.Blank, WriteProtected: l.WriteProtected, LTFS: l.LTFS, Foreign: l.Foreign, Refusal: d.Refusal()}
 	}
 	if d.Job != 0 {
 		result.Job = &d.Job
 	}
 	if !d.CleanedAt.IsZero() {
 		result.LastCleanedAt = new(d.CleanedAt.UTC())
+	}
+	if !d.Calibrating.IsZero() {
+		result.CalibratingSince = new(d.Calibrating.UTC())
+	}
+	return result
+}
+
+func toListedDrive(d app.ListedDrive) Drive {
+	result := toDrive(d.Drive)
+	if result.Refusal = d.Refusal; d.Refusal != "" {
+		result.State = stateUnusable
 	}
 	return result
 }
@@ -65,15 +86,15 @@ func generation(g tape.Generation) string {
 }
 
 func (a *API) listDrives(*http.Request) (*response, error) {
-	return ok(each(a.app.Drives(), toDrive))
+	return ok(each(a.app.ListDrives(), toListedDrive))
 }
 
 func (a *API) getDrive(r *http.Request) (*response, error) {
-	d, err := a.app.Drive(r.PathValue("id"))
+	d, err := a.app.ListedDrive(r.PathValue("id"))
 	if err != nil {
 		return nil, err
 	}
-	return ok(toDrive(d))
+	return ok(toListedDrive(d))
 }
 
 func (a *API) ejectDrive(r *http.Request) (*response, error) {

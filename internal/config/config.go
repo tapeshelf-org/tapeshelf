@@ -42,6 +42,8 @@ type Config struct {
 	Demo Setting[bool]
 	// DevDriveDir holds the simulated drive and its tapes. It is used only with Dev.
 	DevDriveDir Setting[string]
+	// DevDriveGeneration is the generation of the simulated drive, such as 9 for LTO-9.
+	DevDriveGeneration Setting[int]
 
 	// Secrets is separate from Settings, so that nothing that returns or stores
 	// settings can include a secret.

@@ -30,10 +30,10 @@ func TestProcessSettings(t *testing.T) {
 		listen, data, storage, staging Setting[string]
 		dev, demo                      Setting[bool]
 		devDrive, hosts, drive         Setting[string]
-		previews                       Setting[int]
+		previews, devGeneration        Setting[int]
 	}
 	get := func(c *Config) values {
-		return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev, c.Demo, c.DevDriveDir, c.Hosts, c.DriveDevice, c.PreviewWorkers}
+		return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev, c.Demo, c.DevDriveDir, c.Hosts, c.DriveDevice, c.PreviewWorkers, c.DevDriveGeneration}
 	}
 
 	want := values{
@@ -47,6 +47,7 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"", FromDefault, "TAPESHELF_HOSTS"},
 		Setting[string]{"", FromDefault, "TAPESHELF_DRIVE_DEVICE"},
 		Setting[int]{2, FromDefault, "TAPESHELF_PREVIEW_WORKERS"},
+		Setting[int]{5, FromDefault, "TAPESHELF_DEV_DRIVE_GENERATION"},
 	}
 	if got := get(mustParse(t, "PATH=/bin", "TAPESHELF_LISTEN=", "TAPESHELF_DEV= ")); got != want {
 		t.Errorf("defaults = %+v\nwant %+v", got, want)
@@ -63,10 +64,11 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"nas.example.org,tapes", FromEnv, "TAPESHELF_HOSTS"},
 		Setting[string]{"/dev/sg1", FromEnv, "TAPESHELF_DRIVE_DEVICE"},
 		Setting[int]{4, FromEnv, "TAPESHELF_PREVIEW_WORKERS"},
+		Setting[int]{9, FromEnv, "TAPESHELF_DEV_DRIVE_GENERATION"},
 	}
 	got := get(mustParse(t, "TAPESHELF_LISTEN=127.0.0.1:9000", "TAPESHELF_DATA_DIR=/srv/data/",
 		"TAPESHELF_STORAGE_DIR=/mnt/nas", "TAPESHELF_STAGING_DIR=/srv/staging", "TAPESHELF_DEV=1",
-		"TAPESHELF_DEMO=1", "TAPESHELF_HOSTS=NAS.example.org, tapes", "TAPESHELF_DRIVE_DEVICE=/dev/sg1", "TAPESHELF_PREVIEW_WORKERS=4"))
+		"TAPESHELF_DEMO=1", "TAPESHELF_HOSTS=NAS.example.org, tapes", "TAPESHELF_DRIVE_DEVICE=/dev/sg1", "TAPESHELF_PREVIEW_WORKERS=4", "TAPESHELF_DEV_DRIVE_GENERATION=9"))
 	if got != want {
 		t.Errorf("from the environment = %+v\nwant %+v", got, want)
 	}
@@ -108,7 +110,7 @@ var settingCases = []struct {
 	{"checks.every_months", "TAPESHELF_CHECK_EVERY_MONTHS", `12`, "6", `6`, `24`},
 	{"scan.at", "TAPESHELF_SCAN_AT", `"03:00"`, "5:30", `"05:30"`, `"off"`},
 	{"writing.buffer_mb", "TAPESHELF_BUFFER_MB", `2000`, "1000", `1000`, `4000`},
-	{"writing.stage_below_mb_s", "TAPESHELF_STAGE_BELOW_MB_S", `47`, "0", `0`, `100`},
+	{"writing.stage_below_mb_s", "TAPESHELF_STAGE_BELOW_MB_S", `-1`, "0", `0`, `100`},
 	{"writing.sync_every_gb", "TAPESHELF_SYNC_EVERY_GB", `10`, "20", `20`, `30`},
 	{"web.base_url", "TAPESHELF_BASE_URL", `""`, "https://Tapes.example.org/", `"https://tapes.example.org"`, `"http://192.168.1.5:8420"`},
 }
@@ -351,6 +353,7 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_DEV", "hunter2"},
 		{"TAPESHELF_DEMO", "hunter2"},
 		{"TAPESHELF_DEV_DRIVE_DIR", "hunter2"},
+		{"TAPESHELF_DEV_DRIVE_GENERATION", "4"},
 		{"TAPESHELF_TRUSTED_PROXY", "hunter2"},
 		{"TAPESHELF_TRUSTED_PROXY", "172.20.0.0/hunter2"},
 		{"TAPESHELF_USER_HEADER", "hunter2: x"},
@@ -396,7 +399,7 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_SCAN_AT", "Off"},
 		{"TAPESHELF_BUFFER_MB", "2GB"},
 		{"TAPESHELF_BUFFER_MB", "63"},
-		{"TAPESHELF_STAGE_BELOW_MB_S", "-1"},
+		{"TAPESHELF_STAGE_BELOW_MB_S", "-2"},
 		{"TAPESHELF_SYNC_EVERY_GB", "0"},
 		{"TAPESHELF_BASE_URL", "hunter2"},
 		{"TAPESHELF_BASE_URL", "ftp://hunter2"},
@@ -575,7 +578,7 @@ func TestVariablesMatchTheDocuments(t *testing.T) {
 		"TAPESHELF_STORAGE_DIR": "the same",
 		"TAPESHELF_STAGING_DIR": "the same",
 		"TAPESHELF_NOTIFY_URLS": "TAPESHELF_NOTIFY_URLS_FILE is there, because the URLs have tokens in them",
-		"TAPESHELF_DEV":         "for developers", "TAPESHELF_DEV_DRIVE_DIR": "for developers",
+		"TAPESHELF_DEV":         "for developers", "TAPESHELF_DEV_DRIVE_DIR": "for developers", "TAPESHELF_DEV_DRIVE_GENERATION": "for developers",
 		"TAPESHELF_DEMO": "nobody installs the sample data",
 	}
 	compose := read("compose.yml")

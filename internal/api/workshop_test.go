@@ -33,6 +33,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -83,12 +84,23 @@ func inSetup(t *testing.T, kinds map[string]*jobtest.Kind, test func(t *testing.
 	})
 }
 
-func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind) (w *workshop, end func()) {
+// withDrive is withWorkshop with a drive of any generation.
+func withDrive(t *testing.T, g tape.Generation, test func(t *testing.T, w *workshop)) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		w, end := openWorkshop(t, nil, g)
+		w.must(w.setup.End(t.Context()))
+		test(t, w)
+		end()
+	})
+}
+
+func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Generation) (w *workshop, end func()) {
 	t.Helper()
 	w = &workshop{client: newClient(t, app.Versions{}), bus: events.New(), store: storetest.New(t)}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	var err error
-	w.sim, err = simulator.Open(t.TempDir())
+	w.sim, err = simulator.OpenWith(t.TempDir(), append(drive, 5)[0])
 	w.must(err)
 	w.registry, err = drives.Open(t.Context(), log, w.store, w.bus, w.sim.Find)
 	w.must(err)

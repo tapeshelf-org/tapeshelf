@@ -292,12 +292,14 @@ type Drive struct {
     ID, Vendor, Model, Generation, Device, Firmware string
     Role   string // "all" | "new_volumes" | "read_only"; "" for a new drive, until it is adopted
     Version int   // for PATCH
-    State  string // "new" | "idle" | "busy" | "needs_cleaning" | "gone"
-    Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign}
+    State  string // "new" | "idle" | "busy" | "needs_cleaning" | "gone" | "unusable"
+    Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign, refusal}
     Job *int               // that uses the drive now; not one that only waits for a tape
     TapeAlerts []string    // the names in the SCSI standard, e.g. "Clean Now"
     PowerOnHours, Loads int
     LastCleanedAt *time.Time // when tapeshelf noticed the last cleaning; null if it is not known
+    CalibratingSince *time.Time // since when it has been measuring a new LTO-9 tape, or null
+    Refusal string // why it is "unusable", for the user, or ""
 }
 type Mount struct {
     Path, Filesystem, Source, SourcePath, Subvolume string
@@ -394,7 +396,7 @@ type Settings struct {
     Catalog   struct{ BackupDir Setting[string]; BackupKeep Setting[int]; KeepOwner, KeepMime, KeepXattrs Setting[bool] }
     Checks    struct{ EveryMonths Setting[int] }
     Scan      struct{ At Setting[string] } // "03:00" | "off"
-    Writing   struct{ BufferMB, StageBelowMBps, SyncEveryGB Setting[int] } // buffer_mb, stage_below_mb_s, sync_every_gb
+    Writing   struct{ BufferMB, StageBelowMBps, SyncEveryGB Setting[int] } // buffer_mb, stage_below_mb_s (-1: the lowest speed at which a drive writes the tape), sync_every_gb
     Web       struct{ BaseURL Setting[string] } // base_url, "https://tapes.example.org"
 }
 type NotificationSettings struct {
@@ -757,11 +759,13 @@ How a migration works:
 
 How drives work:
 
-- `GET /drives` lists every drive that was ever connected, also one that is `gone`.
+- `GET /drives` lists every drive that was ever connected, also one that is `gone`. After them come the drives that are connected but cannot be used, such as an LTO-4 drive: `state` is `unusable`, and `refusal` says why. tapeshelf remembers nothing about them, so one that is disconnected is not in the list any more. Every other endpoint answers `not_found` for them.
+- `refusal` of `loaded` says why tapeshelf never writes to this kind of tape in this drive, such as "This is an LTO-4 tape. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer." The pages, the jobs and the log have the same sentences.
+- A new LTO-9 tape is calibrated when it is loaded for the first time, which usually takes 40 minutes and can take two hours. `calibrating_since` has the time when tapeshelf noticed it, `state` is `busy` and `loaded` is null. `drive.updated` tells you when it begins and ends. A job that waits for a blank tape goes on waiting, and goes on by itself afterwards. `eject` is `drive_busy` meanwhile.
 - The first drive gets the role `all`. One that is connected later is `new`, has the role `""` and gets no jobs until it is adopted.
-- `eject` answers when the tape is out, which can take two minutes. If you stop waiting, the drive goes on, and `drive.updated` tells you the result. Without a tape it does nothing.
+- `eject` answers when the tape is out, which can take some minutes. If you stop waiting, the drive goes on, and `drive.updated` tells you the result. Without a tape it does nothing.
 - `clean` adds a job before all others in the queue, with the one step `clean`. It ejects the tape that is in the drive, waits with the reason `cleaning`, and is done when the drive has counted the cleaning. It is the same as `POST /jobs` with `kind: "clean"` and `drive`. It is `drive_busy` while a job holds the drive, also one that waits or is paused, and `conflict` while another cleaning of the drive is not done; `details.job` names that job. A cleaning cartridge also works without it, at any time when no job uses the drive.
-- `eject` is `drive_busy` while a job uses the drive, with the job in `details.job`, and while another `eject` runs. It is allowed while a job only waits for a tape. A drive that is gone, or that has not answered for three minutes, is `no_drive`.
+- `eject` is `drive_busy` while a job uses the drive, with the job in `details.job`, and while another `eject` runs. It is allowed while a job only waits for a tape. A drive that is gone, or that has not answered for six minutes, is `no_drive`.
 
 How a drive test works (`POST /drives/{id}/test`, the same as `POST /jobs` with `kind: "drive_test"` and `drive`, the serial number):
 

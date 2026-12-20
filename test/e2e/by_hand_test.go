@@ -40,7 +40,7 @@ func (s *scenario) beginTape(collection string) *archive {
 	a.job = int64(len(s.shelf.Tapes()))
 	var err error
 	// The application does not see this drive.
-	a.drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: "HAND-" + a.tape.ID(), Generation: generation, Speed: fake.Instant})
+	a.drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: "HAND-" + a.tape.ID(), Generation: s.generation, Speed: fake.Instant})
 	s.must(err)
 	ctx := s.t.Context()
 	s.must(errors.Join(a.drive.Insert(a.tape), a.drive.Load(ctx)))

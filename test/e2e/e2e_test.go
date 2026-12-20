@@ -10,6 +10,7 @@
 package e2e
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -27,7 +28,6 @@ import (
 )
 
 const (
-	generation = tape.Generation(5)
 	// tapeSize is what a blank tape holds. Writing it takes three hours on a real
 	// drive, as for every simulated tape, and two minutes at the usual speed here.
 	tapeSize = 10_000_000
@@ -40,10 +40,12 @@ const (
 // setup is what a scenario begins with. The zero value is one drive and an instance
 // with the default settings, whose owner has gone through the wizard.
 type setup struct {
-	fresh  bool     // the wizard is still open, as in a new installation
-	drives int      // how many LTO-5 drives there are, at least 1
-	speed  float64  // how many times as fast as real ones they are. The default is 100
-	env    []string // more variables, such as "TAPESHELF_SCAN_AT=off"
+	fresh  bool    // the wizard is still open, as in a new installation
+	drives int     // how many drives there are, at least 1
+	speed  float64 // how many times as fast as real ones they are. The default is 100
+	// generation is that of the drives and of new tapes. The default is LTO-5.
+	generation tape.Generation
+	env        []string // more variables, such as "TAPESHELF_SCAN_AT=off"
 }
 
 // scenario is a home with a NAS, tape drives and a shelf of tapes, in which
@@ -53,6 +55,8 @@ type scenario struct {
 	t     *testing.T
 	env   []string
 	shelf *fake.Shelf
+	// generation is that of the drives and of new tapes.
+	generation tape.Generation
 	// drive is the first of drives.
 	drive  *drive
 	drives []*drive
@@ -83,10 +87,19 @@ func play(t *testing.T, with setup, f func(t *testing.T, s *scenario)) {
 	})
 }
 
+// onTwoGenerations runs a scenario with LTO-5 and with LTO-8, which stand for all of them:
+// almost everything is a share of the capacity or of the speed. LTO-8 needs its files faster
+// than a network of one gigabit brings them.
+func onTwoGenerations(t *testing.T, f func(t *testing.T, s *scenario)) {
+	for _, g := range []tape.Generation{5, 8} {
+		t.Run(g.Printed(), func(t *testing.T) { play(t, setup{generation: g}, f) })
+	}
+}
+
 func open(t *testing.T, with setup) *scenario {
 	t.Helper()
 	dir := t.TempDir()
-	s := &scenario{t: t, env: with.env, nas: newNAS(t)}
+	s := &scenario{t: t, env: with.env, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
 	var err error
 	s.shelf, err = fake.Open(filepath.Join(dir, "shelf"))
 	s.must(err)
@@ -95,7 +108,7 @@ func open(t *testing.T, with setup) *scenario {
 	}
 	for n := range max(with.drives, 1) {
 		d := &drive{s: s, id: fmt.Sprintf("DRIVE%d", n+1)}
-		d.Drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: d.id, Generation: generation, Speed: with.speed})
+		d.Drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: d.id, Generation: s.generation, Speed: with.speed})
 		s.must(err)
 		d.OnPowerOff(func() { s.process.losePower() })
 		s.drives = append(s.drives, d)
@@ -147,12 +160,12 @@ func (s *scenario) blank() *fake.Tape {
 	return s.tape(fake.TapeOptions{})
 }
 
-// tape puts another kind of tape on the shelf. It is for LTO-5 if options do not say
-// what it is.
+// tape puts another kind of tape on the shelf. It is of the generation of the drives if
+// options do not say what it is.
 func (s *scenario) tape(options fake.TapeOptions) *fake.Tape {
 	s.t.Helper()
 	if options.Generation == 0 {
-		options.Generation = generation
+		options.Generation = s.generation
 	}
 	if options.Capacity == 0 {
 		options.Capacity = tapeSize

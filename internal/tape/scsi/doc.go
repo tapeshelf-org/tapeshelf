@@ -35,7 +35,8 @@
 //	[IBM]  IBM LTO SCSI Reference, GA32-0928-06, 30 April 2024
 //	       https://www.ibm.com/support/pages/system/files/inline-files/%5BAPPROVED%5D%20LTO%20SCSI%20Reference%20GA32-0928-06.pdf
 //	[LTFS] The reference implementation, src/tape_drivers in
-//	       https://github.com/LinearTapeFileSystem/ltfs at 41b843f
+//	       https://github.com/LinearTapeFileSystem/ltfs at 41b843f; what the comments say
+//	       is the same at efc9e3a, which the Dockerfile builds
 //	[SG]   Linux 6.12, include/scsi/sg.h and drivers/scsi/sg.c
 //	[MHVTL] The virtual tape library, https://github.com/markh794/mhvtl at 6b22cc8
 package scsi

@@ -201,6 +201,8 @@ func (a *App) haveBlankTape() error {
 		case d.State == drives.StateGone:
 		case d.Job != 0:
 			why = fmt.Sprintf("Job %d is using the drive. Wait until it is done.", d.Job)
+		case !d.Calibrating.IsZero():
+			why = drives.Calibration(d.Generation)
 		case d.Loaded != nil:
 			unfit := tape.Unfit(&d.Loaded.Cartridge, d.DriveInfo)
 			if unfit == "" {
@@ -244,6 +246,7 @@ type FirstTape struct {
 type NextTape struct {
 	// Tape is the number that the blank tape gets, and Barcode what a label has for it.
 	Tape, Barcode string
+	Generation    tape.Generation // 0 without a drive that writes new tapes
 	Collection    collection.Collection
 	Volume        int
 	Name          string // of the volume, such as "Projects & docs Vol. 1"
@@ -252,6 +255,9 @@ type NextTape struct {
 	// Format, Write, Read and Finish are how long each step takes. Without a drive that writes
 	// new tapes, nobody knows, and they are 0. Then Barcode is "" too.
 	Format, Write, Read, Finish time.Duration
+	// Calibrate is how long the drive measures the tape before all that, or 0 if it does not
+	// need that or has done it.
+	Calibrate time.Duration
 	// Blocked says why no job can write it, or is "".
 	Blocked Blocked
 
@@ -321,7 +327,7 @@ func (a *App) FirstTape(ctx context.Context) (FirstTape, error) {
 		return f, nil // it was created a moment ago
 	}
 	c := all[i]
-	next := &NextTape{Collection: c, Volume: max(row.First.Number, 1), Bytes: row.Bytes, Total: row.Bytes, force: row.Tapes == 0}
+	next := &NextTape{Generation: tapes.New, Collection: c, Volume: max(row.First.Number, 1), Bytes: row.Bytes, Total: row.Bytes, force: row.Tapes == 0}
 	next.Name = library.VolumeName(c.LabelName, next.Volume)
 	if next.Tape, next.Barcode, err = a.library.PreviewLabel(ctx, library.Target{Collection: c.ID, Copy: 1}, tapes.New); err != nil {
 		return FirstTape{}, err
@@ -333,6 +339,9 @@ func (a *App) FirstTape(ctx context.Context) (FirstTape, error) {
 		_, speed := tapes.New.Native()
 		pass := atSpeed(row.First.Size, speed)
 		next.Bytes, next.Format, next.Write, next.Read, next.Finish = row.First.Bytes, moment, pass, pass, moment
+		if tapes.Blank == 0 {
+			next.Calibrate = calibrating(tapes.New, 1)
+		}
 		switch {
 		case c.Kind == collection.Snapshot:
 			next.Blocked = BlockedSnapshot
@@ -359,4 +368,4 @@ func topOf(order []collection.FirstRow) int {
 }
 
 // Time returns how long the drive works on the tape.
-func (n NextTape) Time() time.Duration { return n.Format + n.Write + n.Read + n.Finish }
+func (n NextTape) Time() time.Duration { return n.Calibrate + n.Format + n.Write + n.Read + n.Finish }

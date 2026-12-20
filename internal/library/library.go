@@ -334,7 +334,7 @@ func (l *Library) Preview(ctx context.Context, target Target) (id string, err er
 }
 
 // PreviewLabel returns the number that a job for a new tape would get now, and the barcode for
-// a tape of a generation. Without a generation there is no barcode.
+// an ordinary tape of a generation. Without a generation there is no barcode.
 func (l *Library) PreviewLabel(ctx context.Context, target Target, g tape.Generation) (number, code string, err error) {
 	err = l.read(ctx, func(t *Tx) error {
 		next, err := t.preview(target)
@@ -343,7 +343,7 @@ func (l *Library) PreviewLabel(ctx context.Context, target Target, g tape.Genera
 		}
 		number = next.String()
 		if g != 0 {
-			code, err = barcode(next.prefix, next.number, g)
+			code, err = barcode(next.prefix, next.number, g, tape.Ordinary)
 		}
 		return err
 	})

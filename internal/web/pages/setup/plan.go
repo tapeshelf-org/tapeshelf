@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -174,7 +175,10 @@ func writingTime(p app.FirstPlan) ui.TileProps {
 		t.Value, t.Note = copy.PlanUnknown, copy.PlanNoDrive
 	case p.Needed() > 0:
 		t.Value = format.About(p.Time())
-		t.Note = copy.PlanEachTape(format.About(p.FullWrite), format.About(p.FullRead))
+		t.Note = copy.PlanEachTape(format.About(p.FullWrite), format.About(p.FullRead), p.FullWrite+p.FullRead < 20*time.Hour)
+		if usual, longest := p.Generation.Calibration(); usual > 0 {
+			t.Note += ". " + copy.PlanCalibrates(format.Generation(p.Generation), format.About(usual), format.Duration(longest))
+		}
 	}
 	return t
 }

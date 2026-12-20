@@ -334,6 +334,35 @@ func TestCartridgePresence(t *testing.T) {
 	}
 }
 
+// TestCalibrating has page 11h as the table 245 of [IBM] describes it. No drive was recorded
+// yet (tapeshelf-ebk.9).
+func TestCalibrating(t *testing.T) {
+	page := func(value ...byte) Response {
+		b := append([]byte{0, 0, 3, byte(len(value))}, value...)
+		return Response{Data: append([]byte{0x11, 0, 0, byte(len(b))}, b...)}
+	}
+	for _, tt := range []struct {
+		name string
+		page Response
+		want bool
+		err  error
+	}{
+		{"calibrating", page(0x21, 0, 0x0B, 0), true, nil},
+		{"loading", page(0x21, 0, 0x02, 0), false, nil},
+		{"the drive starts", page(0x20, 0, 0x0B, 0), false, nil},
+		{"too short", page(0x21, 0), false, ErrMalformed},
+		{"a drive without the page", checkCondition(5, 0x24, 0), false, ErrIllegalRequest},
+	} {
+		a := &answer{Response: tt.page}
+		if got, err := New(a).Calibrating(); got != tt.want || !errors.Is(err, tt.err) {
+			t.Errorf("%s: %t, %v", tt.name, got, err)
+		}
+		if len(a.sent) != 1 || a.sent[0].CDB[0] != 0x4D || a.sent[0].CDB[2]&0x3F != 0x11 {
+			t.Errorf("%s: sent %+v, want one LOG SENSE for page 11h", tt.name, a.sent)
+		}
+	}
+}
+
 // Every way to damage an answer must give an error and not a wrong value.
 func TestDamagedAnswers(t *testing.T) {
 	for _, name := range []string{"mam-ltfs-lto5", "log-2e-flags", "log-12-flags", "log-14-hp-lto5", "serial-hp-lto5", "mode-hp-lto5"} {
@@ -456,6 +485,8 @@ func TestErrors(t *testing.T) {
 		{"loading", checkCondition(2, 0x04, 1), ErrBecomingReady, ErrNotReady, ""},
 		{"not loaded", checkCondition(2, 0x04, 2), ErrNotLoaded, ErrNotReady, ""},
 		{"unloading", checkCondition(2, 0x04, 0), ErrNotReady, nil, ""},
+		{"another kind of cartridge", checkCondition(2, 0x30, 0), ErrIncompatible, nil, "2/3000h"},
+		{"another format", checkCondition(3, 0x30, 2), ErrIncompatible, nil, ""},
 		{"cleaning cartridge", fixture(t, "sense-cleaning").response(), ErrCleaningCartridge, ErrNotReady, ""},
 		{"tape changed", checkCondition(6, 0x28, 0), ErrMediumChanged, ErrUnitAttention, "sense 6/2800h"},
 		{"reset", checkCondition(6, 0x29, 1), ErrReset, ErrUnitAttention, ""},

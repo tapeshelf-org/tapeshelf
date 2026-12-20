@@ -35,13 +35,30 @@ templ DriveList(vm DriveListVM) {
 		for _, c := range vm.Cards {
 			@driveCard(c)
 		}
-		if len(vm.Cards) == 0 {
+		for _, c := range vm.Refused {
+			@refusedCard(c)
+		}
+		if len(vm.Cards)+len(vm.Refused) == 0 {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 				@ui.H2(copy.SettingsDrivesNone, "")
 				<p class="small">{ copy.SettingsDrivesHow }</p>
 			}
 		}
 	</section>
+}
+
+// refusedCard is a drive that tapeshelf cannot use, so nothing can be set for it.
+templ refusedCard(c RefusedVM) {
+	<article id={ c.ID } aria-label={ c.Name }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+			<div class="row">
+				<code class="settings-generation">{ c.Generation }</code>
+				<h2 class="grow">{ c.Name }</h2>
+				@ui.Pill(copy.SettingsDriveRefused, ui.Bad)
+			</div>
+			<p class="small">{ c.Why }</p>
+		}
+	</article>
 }
 
 templ driveCard(c DriveCardVM) {
@@ -55,6 +72,9 @@ templ driveCard(c DriveCardVM) {
 				</div>
 				@ui.Pill(c.State, c.Tone)
 			</div>
+			if c.Note != "" {
+				<p class="small">{ c.Note }</p>
+			}
 			<dl class="settings-facts">
 				for _, f := range c.Facts {
 					<div>

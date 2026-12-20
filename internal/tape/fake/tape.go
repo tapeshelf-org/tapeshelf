@@ -33,6 +33,7 @@ type Tape struct {
 type cartridge struct {
 	Serial         string
 	Generation     tape.Generation
+	Variant        tape.Variant `json:",omitempty"`
 	Capacity       int64
 	Content        tape.Content
 	WriteProtected bool
@@ -42,6 +43,9 @@ type cartridge struct {
 	// Mounted is true from a ReadWrite mount until Unmount, so a tape that has it
 	// later was not unmounted properly.
 	Mounted bool
+
+	// Calibration is what TapeOptions.Calibration says, until a drive has done it.
+	Calibration time.Duration `json:",omitempty"`
 
 	Cleaning      bool
 	CleaningsLeft int

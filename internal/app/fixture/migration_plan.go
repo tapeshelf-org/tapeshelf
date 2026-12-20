@@ -62,9 +62,7 @@ func (h *household) migrate(r app.MigrationRequest) app.MigrationPlan {
 			p.Source = j.Progress.Rate
 		}
 	}
-	_, speed := r.Generation.Native()
-	// A drive can slow down to about a third of its speed. The source needs some margin.
-	p.ThroughStaging = p.Source > 0 && p.Source < speed/3*6/5
+	p.ThroughStaging = p.Source > 0 && p.Source < r.Generation.Slowest()
 
 	p.NextBarcode = barcode(h.newNumbers(1)[0], r.Generation)
 	p.Moves = h.moves(p)

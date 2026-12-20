@@ -80,7 +80,8 @@ type FirstVolume struct {
 }
 
 // smallArchive is up to which size an Archive counts among what nobody can get back. It is
-// well below one LTO-5 tape, so if the guess is wrong, the others wait for a day at most.
+// well below one tape of any generation, and even an LTO-5 drive writes it in some hours. So if
+// the guess is wrong, the others wait for a day at most.
 const smallArchive = 1_000_000_000_000
 
 // suggest puts collections into the order in which tapeshelf writes them if nobody says

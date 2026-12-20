@@ -91,7 +91,6 @@ func TestDriveChecks(t *testing.T) {
 		"none":      nil,
 		"gone":      {drive(func(d *drives.Drive) { d.State, d.Device = drives.StateGone, "" })},
 		"read-only": {drive(func(d *drives.Drive) { d.Role = drives.RoleReadOnly })},
-		"old":       {drive(func(d *drives.Drive) { d.Model, d.Generation = "Ultrium 1840", 4 })},
 		"two":       {drive(nil), second(func(d *drives.Drive) { d.Role, d.State = "", drives.StateNew })},
 		"unhealthy": {
 			drive(func(d *drives.Drive) {
@@ -112,7 +111,7 @@ func TestDriveChecks(t *testing.T) {
 			ltfs = ""
 		}
 		check(t, "drive-checks-"+name, DriveChecks(newDriveChecks(tested, ltfs)))
-		if name == "none" || name == "old" || name == "two" {
+		if name == "none" || name == "two" {
 			check(t, "drive-can-"+name, DriveCan(newDriveCan(tested)))
 		}
 		if summary := newDriveSummary(tested); strings.Contains(summary, "found one drive") != (len(connected(tested)) == 1) {
@@ -206,13 +205,18 @@ func TestInspect(t *testing.T) {
 		drive drives.Drive
 		want  slot
 	}{
-		"blank":                {with(blank()), slotBlank},
-		"nothing":              {drive(nil), slotEmpty},
-		"not known yet":        {drive(func(d *drives.Drive) { d.State = drives.StateBusy }), slotMoving},
-		"no drive":             {drive(func(d *drives.Drive) { d.State = drives.StateGone }), slotGone},
-		"write-protected":      {change(func(t *tape.Tape) { t.WriteProtected = true }), slotProtected},
-		"LTO-4":                {change(func(t *tape.Tape) { t.Generation = 4 }), slotGeneration},
-		"LTO-6":                {change(func(t *tape.Tape) { t.Generation = 6 }), slotGeneration},
+		"blank":            {with(blank()), slotBlank},
+		"nothing":          {drive(nil), slotEmpty},
+		"not known yet":    {drive(func(d *drives.Drive) { d.State = drives.StateBusy }), slotMoving},
+		"no drive":         {drive(func(d *drives.Drive) { d.State = drives.StateGone }), slotGone},
+		"write-protected":  {change(func(t *tape.Tape) { t.WriteProtected = true }), slotProtected},
+		"LTO-4":            {change(func(t *tape.Tape) { t.Generation = 4 }), slotRefused},
+		"LTO-6":            {change(func(t *tape.Tape) { t.Generation = 6 }), slotRefused},
+		"WORM":             {change(func(t *tape.Tape) { t.Variant = tape.VariantWORM }), slotRefused},
+		"M8 in this drive": {change(func(t *tape.Tape) { t.Generation, t.Variant = 0, tape.VariantM8 }), slotRefused},
+		"calibrating": {drive(func(d *drives.Drive) {
+			d.State, d.Generation, d.Calibrating = drives.StateBusy, 9, now
+		}), slotCalibrating},
 		"no generation":        {change(func(t *tape.Tape) { t.Generation = 0 }), slotUnreadable},
 		"no chip":              {change(func(t *tape.Tape) { t.Cartridge = "" }), slotUnreadable},
 		"cannot be read":       {change(func(t *tape.Tape) { t.Content = tape.ContentUnknown }), slotUnreadable},
@@ -220,15 +224,39 @@ func TestInspect(t *testing.T) {
 		"other data":           {change(func(t *tape.Tape) { t.Content = tape.ContentOther }), slotUsed},
 		"of the library":       {numbered, slotUsed},
 		"volume without chip":  {change(func(t *tape.Tape) { t.Content, t.Cartridge = tape.ContentVolume, "" }), slotUsed},
-		"blank and wrong kind": {change(func(t *tape.Tape) { t.Generation, t.WriteProtected = 6, true }), slotGeneration},
+		"blank and wrong kind": {change(func(t *tape.Tape) { t.Generation, t.WriteProtected = 6, true }), slotRefused},
 	} {
 		if got := inspect(tt.drive); got != tt.want {
 			t.Errorf("%s: %d, want %d", name, got, tt.want)
 		}
 		// Only a blank tape is announced as one that the test would use.
-		if text := beforeTest(tt.drive); strings.Contains(text, "would use the blank tape") != (tt.want == slotBlank) {
+		if text := beforeTest(tt.drive); strings.Contains(text, "would use the blank tape") != (tt.want == slotBlank || tt.want == slotCalibrating) {
 			t.Errorf("%s: the test says %q", name, text)
 		}
+	}
+}
+
+func TestRefusedDrives(t *testing.T) {
+	var refused []drives.Refused
+	for _, info := range []tape.DriveInfo{{Serial: "HU4", Vendor: "HP", Model: "Ultrium 1840", Generation: 4}, {Vendor: "HP", Model: "DAT 160"}} {
+		refused = append(refused, drives.Refused{DriveInfo: info, Why: tape.Refusal(info, nil)})
+	}
+	html := check(t, "drive-checks-refused", DriveChecks(DriveChecksVM{None: true, Checks: newRefusedChecks(refused)}))
+	for _, want := range []string{"HP Ultrium 1840 · LTO-4", "This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer.", "HP DAT 160", "no LTO drive"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+}
+
+// TestDriveTestWhileCalibrating is the test of an LTO-9 drive with a new tape.
+func TestDriveTestWhileCalibrating(t *testing.T) {
+	waiting := testJob(job.Waiting, 0, job.StepRunning, "Insert a blank LTO-9 tape.")
+	waiting.Wait = &job.Wait{Reason: job.ReasonBlankTape, Generation: 9}
+	d := drive(func(d *drives.Drive) { d.State, d.Generation, d.Calibrating = drives.StateBusy, 9, *at(-30) })
+	vm := newTest(app.TestedDrive{Drive: d, Test: waiting}, "HP", now)
+	if vm.State != "Calibrating a new tape" || vm.Problem != "" || !strings.Contains(vm.Text[0], "since Dec 18, 20:30") {
+		t.Errorf("%+v", vm)
 	}
 }
 
@@ -281,7 +309,7 @@ func TestNothingErases(t *testing.T) {
 	first := func() string {
 		html := ""
 		for _, d := range []drives.Drive{with(tape.Tape{Cartridge: "C", Generation: 5, Content: tape.ContentVolume}), with(tape.Tape{Cartridge: "C", Generation: 5, Content: tape.ContentOther})} {
-			vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{d}, Next: nextTape(t)})
+			vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{d}, Next: nextTape(t)}, now)
 			html += check(t, "first-tape-used-"+d.Loaded.Cartridge.Content.String(), FirstTape(vm)) + check(t, "first-tape-start-disabled", FirstStart(vm))
 		}
 		return html

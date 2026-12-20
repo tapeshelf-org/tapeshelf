@@ -47,6 +47,7 @@ const (
 	SettingsDriveBuy      = "What if I buy another drive…"
 
 	SettingsDriveSerial   = "Serial"
+	SettingsDriveRefused  = "Cannot be used"
 	SettingsDriveDevice   = "Device"
 	SettingsDriveFirmware = "Firmware"
 	SettingsDriveHours    = "Power-on hours"

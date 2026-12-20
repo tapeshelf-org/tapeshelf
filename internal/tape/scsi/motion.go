@@ -5,12 +5,18 @@ import (
 	"time"
 )
 
-// Limits of the commands that move the tape. They are the ones that [LTFS] gives
-// to LTO-5 drives (timeout_lto5 in hp_tape.c). They are not measured: the first
-// run on a real drive has to show that they are enough (tapeshelf-7yd.6).
+// Limits of the commands that move the tape. They are longer than the longest ones that
+// [LTFS] gives to a drive of any generation (the tables timeout_lto5 to timeout_lto10_hh in
+// ibm_tape.c): 3,940 s for LOCATE on LTO-10, 2,340 s for READ from LTO-7 on, and 1,020 s for
+// LOAD UNLOAD on LTO-5 and LTO-6. A limit that is too long only delays the news of a broken
+// drive, and one that is too short makes Linux reset a healthy one. They are not measured:
+// the first run on a real drive has to show that they are enough (tapeshelf-7yd.6).
+//
+// Calibrating a new LTO-9 tape takes longer than any of them. Load does not wait for it, and
+// no command that needs the tape is sent before the drive is ready.
 const (
-	moveTimeout = 20 * time.Minute // LOCATE, READ
-	loadTimeout = 10 * time.Minute // LOAD UNLOAD
+	moveTimeout = 70 * time.Minute // LOCATE, READ
+	loadTimeout = 20 * time.Minute // LOAD UNLOAD
 )
 
 // MaxBlock is the most that ReadBlock can ask for.

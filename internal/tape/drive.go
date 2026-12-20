@@ -60,12 +60,13 @@ type Drive interface {
 	// Load waits until the tape in the drive is ready and identified. A tape that
 	// was ejected but not taken out is pulled in again. It fails with ErrNoTape
 	// when there is none, also after a cleaning cartridge has done its work. When
-	// it is interrupted, the drive goes on loading.
+	// it is interrupted, the drive goes on loading. For a tape that the drive has to
+	// calibrate, see Status.Calibrating, that can take hours.
 	Load(ctx context.Context) error
 
 	// Eject rewinds and ejects the tape. Without a tape it does nothing. It never
 	// unmounts: with a mounted volume it fails with ErrBusy, as it does while the
-	// drive is being cleaned. A backend locks the eject button of the drive while
+	// drive is being cleaned or calibrates a tape. A backend locks the eject button of the drive while
 	// a volume is mounted.
 	Eject() error
 
@@ -112,6 +113,12 @@ type Status struct {
 	State State
 	// Tape is nil unless the state is StateLoaded.
 	Tape *Tape
+	// Calibrating is since when the drive has been measuring a new tape, as far as this Drive
+	// has seen, or zero if it does not. The state is StateMoving meanwhile. A drive does that
+	// with every new LTO-9 tape, once, and it can take two hours; see Generation.Calibration.
+	// It must not be interrupted, because then it begins again. So Eject fails with ErrBusy,
+	// Load waits for the end, and nothing that stops tapeshelf stops the drive.
+	Calibrating time.Time
 	// Alerts are the active TapeAlert flags in ascending order. Reading them from
 	// a drive may clear them there, so the backend keeps each one until the next
 	// tape is loaded, and a request for cleaning until the drive was cleaned.
@@ -183,7 +190,9 @@ type Tape struct {
 	Cartridge string
 	// Generation is 0 when it cannot be found out. See Generation.Reads and
 	// Generation.Writes for what the drive can do with the tape.
-	Generation     Generation
+	Generation Generation
+	// Variant is set for a tape that is not the ordinary one of its generation.
+	Variant        Variant
 	WriteProtected bool
 	Content        Content
 	// Volume is set only for ContentVolume.
@@ -197,7 +206,7 @@ type Content int
 
 const (
 	// ContentUnknown means that the tape cannot be read in this drive, because of
-	// its generation or a defect. Never treat it as blank.
+	// its kind or a defect. Never treat it as blank.
 	ContentUnknown Content = iota
 	ContentBlank
 	// ContentVolume is a volume that Mount can open. It is not necessarily one
@@ -238,9 +247,9 @@ type FormatOptions struct {
 	Barcode string
 }
 
-// A barcode is a volume serial of six characters and a media ID. LTFS stores
+// A barcode is a volume serial of six characters and a MediaID. LTFS stores
 // the two parts separately and accepts no other length.
-var barcodePattern = regexp.MustCompile(`^[A-Z0-9]{6}(L[5-9]|M8)$`)
+var barcodePattern = regexp.MustCompile(`^[A-Z0-9]{6}(L[5-9]|M8|[LP]A)$`)
 
 // Validate returns an error for names that a tape cannot store. Format calls it
 // before it touches the tape.

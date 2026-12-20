@@ -140,8 +140,9 @@ func MigrationOldUnreadable(to, old string, both bool) string {
 	return "on " + to + ", so you would need another " + old + " drive to restore from them"
 }
 
-func MigrationTooSlow(rate, to string) string {
-	return "your network gives about " + rate + ". " + to + " can only slow to about a third of its top speed, so network data goes through /staging first."
+// MigrationTooSlow has the lowest speed at which the new drive can write.
+func MigrationTooSlow(rate, to, slowest string) string {
+	return "your network gives about " + rate + ". An " + to + " drive cannot write more slowly than " + slowest + ", so network data goes through /staging first."
 }
 
 func MigrationFastEnough(rate string) string {

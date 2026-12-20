@@ -37,6 +37,7 @@ var (
 	ErrIllegalRequest  = errors.New("the drive does not support this request")
 	ErrCartridgeMemory = errors.New("the cartridge memory cannot be accessed")
 	ErrMedium          = errors.New("the tape has a medium error")
+	ErrIncompatible    = errors.New("the drive cannot use this kind of cartridge")
 	ErrHardware        = errors.New("the drive has a hardware error")
 	ErrWriteProtected  = errors.New("the tape is write-protected")
 	ErrFailed          = errors.New("the command failed")

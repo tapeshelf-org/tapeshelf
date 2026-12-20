@@ -23,9 +23,10 @@ func TestBarcode(t *testing.T) {
 		{"AB", 9999, 5, "AB9999L5"},
 		{"T", 7, 0, ""},
 		{"T", 7, 4, ""},
-		{"T", 7, 10, ""},
+		{"T", 7, 10, "T00007LA"},
+		{"T", 7, 11, ""},
 	} {
-		got, err := barcode(tt.prefix, tt.number, tt.generation)
+		got, err := barcode(tt.prefix, tt.number, tt.generation, tape.Ordinary)
 		if got != tt.want || (err != nil) != (tt.want == "") {
 			t.Errorf("%s %d on LTO-%d: %q, %v, want %q", tt.prefix, tt.number, tt.generation, got, err, tt.want)
 		}
@@ -35,6 +36,14 @@ func TestBarcode(t *testing.T) {
 		if err := (tape.FormatOptions{Name: "x", Barcode: got}).Validate(); err != nil {
 			t.Errorf("%s cannot be written to a tape: %v", got, err)
 		}
+	}
+}
+
+// The two tapes of LTO-10 have different media IDs. Nobody can tell from the number which one
+// a tape is, so the barcode says it.
+func TestBarcodeOfVariants(t *testing.T) {
+	if got, err := barcode("T", 7, 10, tape.VariantP); got != "T00007PA" || err != nil {
+		t.Errorf("the LTO-10 tape with 40 TB gets %q, %v", got, err)
 	}
 }
 

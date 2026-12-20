@@ -75,7 +75,7 @@ func (w *work) verify(ctx context.Context) (out job.Outcome, err error) {
 	if r.at, err = placesOf(ctx, v); err != nil {
 		return job.Outcome{}, err
 	}
-	if r.options, err = w.options(ctx, ""); err != nil {
+	if r.options, err = w.options(ctx, "", 0); err != nil {
 		return job.Outcome{}, err
 	}
 	r.options.Progress = func(p pipeline.Progress) { r.show(r.before + p.Bytes) }

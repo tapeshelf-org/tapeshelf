@@ -13,6 +13,41 @@ import (
 // be none.
 func (a *App) Drives() []drives.Drive { return a.drives.List() }
 
+// RefusedDrives returns the drives that are connected but that tapeshelf cannot use, such as
+// an LTO-4 drive. No other method knows them.
+func (a *App) RefusedDrives() []drives.Refused { return a.drives.Refused() }
+
+// ListedDrive is a drive for a list of everything that is connected. If Refusal is not "",
+// only its DriveInfo has a meaning.
+type ListedDrive struct {
+	drives.Drive
+	Refusal string
+}
+
+// ListDrives returns Drives, and then RefusedDrives.
+func (a *App) ListDrives() (all []ListedDrive) {
+	for _, d := range a.Drives() {
+		all = append(all, ListedDrive{Drive: d})
+	}
+	for _, d := range a.RefusedDrives() {
+		all = append(all, ListedDrive{drives.Drive{DriveInfo: d.DriveInfo}, d.Why})
+	}
+	return all
+}
+
+// ListedDrive returns a drive by its serial number, also one that cannot be used.
+func (a *App) ListedDrive(serial string) (ListedDrive, error) {
+	d, err := a.Drive(serial)
+	if err != nil {
+		for _, one := range a.ListDrives() {
+			if one.Serial == serial {
+				return one, nil
+			}
+		}
+	}
+	return ListedDrive{Drive: d}, err
+}
+
 // Drive returns the drive with a serial number, or a fault.NotFound.
 func (a *App) Drive(serial string) (drives.Drive, error) { return a.drives.Get(serial) }
 

@@ -160,8 +160,8 @@ func (f *Finder) find(ctx context.Context, run *job.Run, becomes string) (*tape.
 	eject := func(why string, number string) (*tape.Tape, job.Outcome, error) {
 		return nil, Wait(run, why+" It was ejected, and nothing was written to it.", &Ejected{in, number}, becomes), drive.Eject()
 	}
-	// Only a tape that the drive can identify, read and write is worth a question.
-	erasable := in.Cartridge != "" && drive.Info().Generation.Writes(in.Generation) && (in.Content == tape.ContentVolume || in.Content == tape.ContentOther)
+	// Only a tape that the drive can identify, and that tapeshelf would use, is worth a question.
+	erasable := in.Cartridge != "" && tape.Refusal(drive.Info(), in) == "" && (in.Content == tape.ContentVolume || in.Content == tape.ContentOther)
 	if unfit := tape.Unfit(in, drive.Info()); unfit != "" && !erasable {
 		return eject(unfit, "")
 	}

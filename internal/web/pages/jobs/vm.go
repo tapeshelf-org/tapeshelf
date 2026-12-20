@@ -93,11 +93,12 @@ type DriveVM struct {
 	Tone         ui.Tone
 	Tape, Code   string // Code is the number of the tape, such as "T008"
 	Job          string
+	Note         string // what is going on, if that needs an explanation
 	// Eject has no URL if there is no tape, or if a job uses it.
 	Eject ui.Action
 }
 
-func newRunningCard(jobs []job.Job, now time.Time) RunningCardVM {
+func newRunningCard(jobs []job.Job, list []drives.Drive, now time.Time) RunningCardVM {
 	if len(jobs) == 0 {
 		return RunningCardVM{Status: copy.JobsNone}
 	}
@@ -107,6 +108,11 @@ func newRunningCard(jobs []job.Job, now time.Time) RunningCardVM {
 		c := newCard(j, now)
 		if len(jobs) > 1 && j.Drive != "" {
 			c.Meta += " · " + copy.JobOnDrive(j.Drive)
+		}
+		if i := slices.IndexFunc(list, func(d drives.Drive) bool { return d.Serial == j.Drive }); i >= 0 && j.HoldsDrive && !j.Cancelling {
+			if note := Calibrates(list[i], now); note != "" {
+				c.State, c.Tone, c.Instruction = copy.DriveCalibrating, ui.Info, note
+			}
 		}
 		vm.Cards = append(vm.Cards, c)
 		states = append(states, copy.JobStatus(c.Title, c.State))
@@ -476,7 +482,7 @@ func lastDetail(j job.Job) string {
 
 // NewDrives gets the jobs that are under way too, because a drive is idle for the
 // registry while its job is paused.
-func NewDrives(list []drives.Drive, jobs []job.Job) DrivesVM {
+func NewDrives(list []drives.Drive, jobs []job.Job, now time.Time) DrivesVM {
 	var vm DrivesVM
 	for _, d := range list {
 		i := slices.IndexFunc(jobs, func(j job.Job) bool { return j.HoldsDrive && j.Drive == d.Serial })
@@ -484,7 +490,7 @@ func NewDrives(list []drives.Drive, jobs []job.Job) DrivesVM {
 		if i >= 0 {
 			holder = jobs[i].ID
 		}
-		one := newDrive(d, holder)
+		one := newDrive(d, holder, now)
 		// The tape of a paused job stays, because it goes on with it.
 		if d.Loaded != nil && d.State != drives.StateGone && d.Job == 0 && (holder == 0 || jobs[i].State == job.Waiting) {
 			one.Eject = ui.Action{Label: copy.DriveEject, Of: d.Serial, URL: routes.DriveEject(d.Serial), Target: "#" + drivesID}
@@ -494,7 +500,17 @@ func NewDrives(list []drives.Drive, jobs []job.Job) DrivesVM {
 	return vm
 }
 
-func newDrive(d drives.Drive, holder int64) DriveVM {
+// Calibrates explains why a drive with a new tape is busy for so long, or is "" if it does
+// not calibrate one.
+func Calibrates(d drives.Drive, now time.Time) string {
+	if d.Calibrating.IsZero() {
+		return ""
+	}
+	usual, longest := d.Generation.Calibration()
+	return copy.DriveCalibrates(format.Generation(d.Generation), format.About(usual), format.Duration(longest), format.DateTime(d.Calibrating, now))
+}
+
+func newDrive(d drives.Drive, holder int64, now time.Time) DriveVM {
 	vm := DriveVM{Model: copy.JobDriveModel(format.Generation(d.Generation), d.Model), Tape: copy.JobDriveEmpty}
 	switch d.State {
 	case drives.StateIdle:
@@ -526,6 +542,9 @@ func newDrive(d drives.Drive, holder int64) DriveVM {
 		if d.State == drives.StateIdle {
 			vm.State, vm.Tone = copy.JobDriveBusy, ui.Info
 		}
+	}
+	if note := Calibrates(d, now); note != "" {
+		vm.State, vm.Tone, vm.Tape, vm.Note = copy.DriveCalibrating, ui.Info, copy.JobDriveNewTape, note
 	}
 	return vm
 }

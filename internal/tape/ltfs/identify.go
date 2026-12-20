@@ -65,7 +65,7 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 	if generation == "" {
 		generation = chip.Generation
 	}
-	id.Generation = tapeGeneration(generation, drive)
+	id.Generation, id.Variant = tapeGeneration(generation, drive), variant(generation, chip.Kind)
 	if !drive.Reads(id.Generation) {
 		return id, nil
 	}
@@ -84,7 +84,7 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 	id.Volume = tape.VolumeInfo{UUID: content.uuid, Name: content.name}
 	// Another program may have formatted the tape without a serial.
 	if serial.MatchString(content.volser) {
-		id.Volume.Barcode = content.volser + mediaID(generation)
+		id.Volume.Barcode = content.volser + id.MediaID()
 		if strings.HasPrefix(chip.Barcode, content.volser) && barcode.MatchString(chip.Barcode) {
 			id.Volume.Barcode = chip.Barcode
 		}
@@ -98,7 +98,7 @@ func identify(ctx context.Context, dev *scsi.Device, drive tape.Generation, log 
 	return id, nil
 }
 
-var barcode = regexp.MustCompile(`^[A-Z0-9]{6}(L[5-9]|M8)$`)
+var barcode = regexp.MustCompile(`^[A-Z0-9]{6}(L[5-9]|M8|[LP]A)$`)
 
 // tapeGeneration returns the generation of a tape for tape.Generation. An LTO-7
 // cartridge that was initialized as M8 belongs to LTO-8 drives alone.
@@ -120,11 +120,29 @@ func generation(g scsi.Generation) tape.Generation {
 	return tape.Generation(n)
 }
 
-func mediaID(g scsi.Generation) string {
-	if g == scsi.LTOM8 {
-		return "M8"
+func variant(g scsi.Generation, kind scsi.CartridgeKind) tape.Variant {
+	switch {
+	case kind == scsi.KindWORM:
+		return tape.VariantWORM
+	case g == scsi.LTOM8:
+		return tape.VariantM8
+	case g == scsi.LTOP10:
+		return tape.VariantP
 	}
-	return fmt.Sprintf("L%d", generation(g))
+	return tape.Ordinary
+}
+
+// identifyIncompatible says what the chip knows about a cartridge that the drive cannot use.
+func identifyIncompatible(dev *scsi.Device, drive tape.Generation, log *slog.Logger) (identity, error) {
+	chip, err := dev.Cartridge(0)
+	if about := deviceError(err); about != nil {
+		return identity{}, about
+	} else if err != nil {
+		log.Warn("the chip in the cartridge cannot be read", "err", err)
+		chip = scsi.Cartridge{}
+	}
+	return identity{kind: chip.Kind, Tape: tape.Tape{Cartridge: chip.Serial, Label: chip.VolumeName,
+		Generation: tapeGeneration(chip.Generation, drive), Variant: variant(chip.Generation, chip.Kind)}}, nil
 }
 
 // beginning reads what is at the beginning of each partition. docs/tape-format.md and

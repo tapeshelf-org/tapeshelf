@@ -134,13 +134,14 @@ func (nothing) Write(p []byte) (int, error) { return len(p), nil }
 func (nothing) Close() error                { return nil }
 func (nothing) Abort()                      {}
 
-// options are those of the pipeline for reading without a tape that waits.
-func (w *work) options(ctx context.Context, staging string) (pipeline.Options, error) {
+// options are those of the pipeline. Without a staging folder they are for reading, when no
+// tape waits. g is the generation of the tape.
+func (w *work) options(ctx context.Context, staging string, g tape.Generation) (pipeline.Options, error) {
 	s, err := w.Settings(ctx)
 	if err != nil {
 		return pipeline.Options{}, storeError{err}
 	}
-	o := pipeline.Configured(s.Writing, staging)
+	o := pipeline.Configured(s.Writing, staging, g)
 	o.Stop = w.run.PauseRequested
 	if w.tune != nil {
 		w.tune(&o)
@@ -167,7 +168,7 @@ func (w *work) large(ctx context.Context, item int64) (f *bigFile, why, err erro
 		return nil, nil, ignoreGone(err)
 	}
 	f = &bigFile{File: files.Items[0]}
-	o, err := w.options(ctx, "")
+	o, err := w.options(ctx, "", 0)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -248,7 +249,7 @@ func (w *work) hash(ctx context.Context, f *bigFile) (why, err error) {
 	if c.unknown {
 		c = newChain(0, nil)
 	}
-	o, err := w.options(ctx, "")
+	o, err := w.options(ctx, "", 0)
 	if err != nil {
 		return nil, err
 	}

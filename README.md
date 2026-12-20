@@ -33,7 +33,7 @@ As of 2026-12-19:
 | --- | --- |
 | an x86-64 CPU and Docker with Compose | the image is built for `linux/amd64` only |
 | the kernel modules `sg` and `fuse` | LTFS reaches the drive through `/dev/sg*`, not `/dev/st*`, and mounts a tape with FUSE. Not every system loads `sg` by itself: check that `/dev/sg*` exists, or run `modprobe sg`. |
-| a drive that LTFS supports | LTO-5 or newer, on SAS or Fibre Channel, from HP, HPE, IBM or Quantum |
+| a drive that LTFS supports | LTO-5 or newer, on SAS or Fibre Channel, from HP, HPE, IBM or Quantum; LTO-10 only from IBM |
 
 | The container needs | Why |
 | --- | --- |

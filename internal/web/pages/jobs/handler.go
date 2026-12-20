@@ -79,7 +79,7 @@ type Handler struct {
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	// The progress of a job comes every second, so this card loads nothing else.
-	live.Add(runningCardID, access.Read, h.runningCard, events.JobUpdated{}, events.JobProgress{})
+	live.Add(runningCardID, access.Read, h.runningCard, events.JobUpdated{}, events.JobProgress{}, events.DriveUpdated{})
 	live.Add(queueID, access.Read, h.queue, events.QueueChanged{}, events.JobUpdated{})
 	live.Add(notQueuedID, access.Read, h.notQueued, events.JobUpdated{}, events.QueueChanged{}, events.CollectionUpdated{}, events.ScanDone{},
 		events.TapeUpdated{}, events.DriveUpdated{}, events.BlankTapesChanged{})
@@ -141,7 +141,7 @@ func (h *Handler) runningCard(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return RunningCard(newRunningCard(page.Items, h.now())), nil
+	return RunningCard(newRunningCard(page.Items, h.app.Drives(), h.now())), nil
 }
 
 func (h *Handler) queue(ctx context.Context) (templ.Component, error) {
@@ -165,7 +165,7 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Drives(NewDrives(h.app.Drives(), page.Items)), nil
+	return Drives(NewDrives(h.app.Drives(), page.Items, h.now())), nil
 }
 
 // The actions. Each has a twin in the API that calls the same method of app.

@@ -646,9 +646,9 @@ func newUndecided(o app.Overview) UndecidedVM {
 
 // The drives.
 
-func newDrives(list []drives.Drive, under []job.Job) DrivesVM {
+func newDrives(list []drives.Drive, under []job.Job, now time.Time) DrivesVM {
 	var vm DrivesVM
-	for i, d := range jobs.NewDrives(list, under).Drives {
+	for i, d := range jobs.NewDrives(list, under, now).Drives {
 		one := DriveVM{DriveVM: d}
 		if list[i].State == drives.StateNew {
 			one.Tape, one.Code, one.Job = "", "", copy.OverviewNotSetUp
@@ -659,7 +659,7 @@ func newDrives(list []drives.Drive, under []job.Job) DrivesVM {
 			if percent != "" {
 				one.Job += ", " + percent
 			}
-			if list[i].State != drives.StateGone {
+			if list[i].State != drives.StateGone && d.Note == "" {
 				one.State, one.Tone = state, tone
 			}
 		}

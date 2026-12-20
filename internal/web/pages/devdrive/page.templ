@@ -28,7 +28,7 @@ templ Page(vm PageVM) {
 		@tapes(vm.Tapes)
 		@ui.Two(ui.RatioEqual) {
 			<div>
-				@newTapeForm()
+				@newTapeForm(vm)
 			</div>
 			<div>
 				@damageForm(vm.Tapes)
@@ -190,15 +190,15 @@ templ tapeButton(id, fault, label string) {
 	</form>
 }
 
-templ newTapeForm() {
+templ newTapeForm(vm PageVM) {
 	@ui.Box(ui.BoxProps{}) {
 		@ui.H2(copy.DevDriveNew, "")
 		<form class="stack" method="post" action={ templ.SafeURL(routes.DevDriveTapes()) }>
 			@ui.Field(copy.DevDriveKind, "") {
 				@choices("kind", tapeKinds)
 			}
-			@ui.Field(copy.DevDriveGeneration, copy.DevDriveGenerationTip) {
-				@choices("generation", generations)
+			@ui.Field(copy.DevDriveGeneration, vm.GenerationTip) {
+				@choices("generation", vm.Generations)
 			}
 			@ui.Choice(ui.ChoiceProps{Name: "protected", Value: "1", Title: copy.DevDriveProtect})
 			<div class="row">

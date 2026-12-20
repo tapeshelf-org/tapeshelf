@@ -218,10 +218,12 @@ func TestWrongTapes(t *testing.T) {
 		"put in again":       {instead(again), "That tape is not in your catalog, and it is not blank.", "Nothing was written.", true, ""},
 		"exchanged":          {instead(other), "That tape is not in your catalog, and it is not blank.", "Nothing was written.", true, ""},
 		"write-protected":    {inDrive(drives.Loaded{Blank: true, WriteProtected: true, Cartridge: tape.Tape{Generation: 5}}), "This tape is write-protected.", "red tab", true, ""},
-		"too new":            {inDrive(drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 7}}), "This drive cannot write LTO-7 tapes.", "Nothing was written.", true, ""},
+		"too new":            {inDrive(drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 7}}), "tapeshelf cannot write to this tape.", "This is an LTO-7 tape, which the LTO-5 drive cannot use.", true, ""},
+		"too old":            {inDrive(drives.Loaded{Foreign: true, Cartridge: tape.Tape{Generation: 4}}), "tapeshelf cannot write to this tape.", "which needs LTO-5 or newer. Nothing was written.", true, ""},
+		"WORM":               {inDrive(drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 5, Variant: tape.VariantWORM}}), "tapeshelf cannot write to this tape.", "This is a WORM tape", true, ""},
 		"blank for an own one": {func(r *app.TapeRequest) {
 			wants(t, "T006", nothing)(r)
-			inDrive(drives.Loaded{Blank: true})(r)
+			inDrive(drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 5}})(r)
 		}, "That's a blank tape.", "Nothing was written.", true, ""},
 		"T004 for T006": {func(r *app.TapeRequest) {
 			wants(t, "T006", nothing)(r)
@@ -253,6 +255,20 @@ func TestWrongTapes(t *testing.T) {
 			t.Errorf("%s: screen readers hear %q", name, vm.Status)
 		}
 	}
+}
+
+// While a drive calibrates a tape, the page asks for no other one, and shows no way to eject it.
+func TestInsertWhileCalibrating(t *testing.T) {
+	r := waitsFor(t, func(r *app.TapeRequest) {
+		d := calibrating()
+		r.Drive = &d
+		r.Job.Wait.WrongTape = "PS4" // from before
+	})
+	vm := newRequest(r, golden.Now)
+	if vm.Wrong != nil || vm.Title != "Calibrating a new tape" || vm.Kinds != nil || len(vm.Actions) == 0 {
+		t.Errorf("%+v", vm)
+	}
+	golden.Check(t, "insert-calibrating", Request(vm))
 }
 
 // The form is the only thing on the page that can erase a tape, and it wants the word.

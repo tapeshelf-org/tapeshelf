@@ -200,6 +200,9 @@ func (c *computer) look() map[string]*Drive {
 	devices := map[string]bool{}
 	for _, d := range list {
 		i := d.Info()
+		if _, no := d.(refused); no {
+			continue
+		}
 		if found[i.Serial] != nil || devices[i.Device] {
 			c.t.Errorf("two drives for %+v", i)
 		}
@@ -274,8 +277,31 @@ func TestOnlyTapeDrivesAreOpened(t *testing.T) {
 	if c.wantStatus(got, nil).Tape.Cartridge != "TAPE-HU1" {
 		t.Error("the tape in the drive is another one")
 	}
-	if n := c.logs.count("cannot use this kind of drive"); n != 2 {
-		t.Errorf("the log names %d drives that cannot be used, want each of the two once", n)
+	// The two that tapeshelf cannot use are listed, so that the user learns why.
+	list, err := c.find(t.Context())
+	c.must(err)
+	for device, want := range map[string]string{
+		"sg4": "This is no LTO drive that tapeshelf knows.",
+		"sg5": "This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer.",
+	} {
+		i := slices.IndexFunc(list, func(d tape.Drive) bool { return filepath.Base(d.Info().Device) == device })
+		if i < 0 {
+			t.Errorf("%s is not listed", device)
+			continue
+		}
+		if why := tape.Refusal(list[i].Info(), nil); !strings.HasPrefix(why, want) || c.logs.count(want) != 1 {
+			t.Errorf("%s: %q, and it is in the log %d times, want once", device, why, c.logs.count(want))
+		}
+		for what, err := range map[string]error{
+			"Format": list[i].Format(t.Context(), options), "Erase": list[i].Erase(t.Context(), "X"), "Eject": list[i].Eject(), "Load": list[i].Load(t.Context()),
+		} {
+			if !errors.Is(err, tape.ErrGeneration) {
+				t.Errorf("%s of %s = %v", what, device, err)
+			}
+		}
+	}
+	if opened, _ := c.history(); slices.Contains(opened, "OTHER") {
+		t.Error("a drive that cannot be used was opened")
 	}
 }
 

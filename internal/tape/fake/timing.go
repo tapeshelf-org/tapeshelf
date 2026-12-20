@@ -8,7 +8,7 @@ import (
 // Instant as DriveOptions.Speed makes a drive that never waits.
 var Instant = math.Inf(1)
 
-// How long a drive takes, rounded from the data sheets of LTO-5 to LTO-8 and
+// How long a drive takes, rounded from the data sheets of LTO-5 to LTO-9 and
 // from experience with LTFS. The hardware runs will give better numbers.
 const (
 	loadTime    = 20 * time.Second // threading the tape and identifying it

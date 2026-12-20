@@ -107,15 +107,18 @@ func (a *App) describeStorage(ctx context.Context, mounts []storage.Mount) (Stor
 	}
 	s := Storage{
 		Mounts: mounts, Own: own, Drives: a.drives.List(),
-		Limits: storage.Limits{StageBelow: int64(settings.Writing.StageBelowMBps.Value) * 1e6, BackupDir: settings.Catalog.BackupDir.Value, RestoreDir: path.Join(a.storage.folders.Root, storage.RestoreFolder)},
+		Limits: storage.Limits{BackupDir: settings.Catalog.BackupDir.Value, RestoreDir: path.Join(a.storage.folders.Root, storage.RestoreFolder)},
 	}
+	slowest := int64(0) // of the drive that needs the most
 	for _, d := range s.Drives {
 		if d.State != drives.StateGone {
 			capacity, speed := d.Generation.Native()
 			s.Limits.TapeBytes = max(s.Limits.TapeBytes, capacity)
 			s.Limits.DriveBytesPerSecond = max(s.Limits.DriveBytesPerSecond, speed)
+			slowest = max(slowest, d.Generation.Slowest())
 		}
 	}
+	s.Limits.StageBelow = settings.Writing.StageBelow(slowest)
 	storage.Advise(s.Mounts, s.Limits)
 	for i, o := range s.Own {
 		s.Own[i].Advice = storage.AdviseOwn(o, s.Limits)

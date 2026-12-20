@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
 func TestFirstPlan(t *testing.T) {
@@ -35,9 +36,25 @@ func TestFirstPlan(t *testing.T) {
 	if p.Missing() != 3 {
 		t.Errorf("with 2 blank tapes in drives, %d are missing", p.Missing())
 	}
+	p.Calibrate = calibrating(9, 3)
+	if p.Time() != 8*time.Hour+4*time.Minute {
+		t.Errorf("with three new LTO-9 tapes it takes %v", p.Time())
+	}
 	p.Order = nil
 	if p.ToBuy() != 0 || p.Spare() != 0 || p.Needed() != 0 {
 		t.Errorf("a plan without collections: %d to buy", p.ToBuy())
+	}
+}
+
+func TestCalibratingTakesTime(t *testing.T) {
+	for _, tt := range []struct {
+		generation tape.Generation
+		tapes      int
+		want       time.Duration
+	}{{9, 1, 40 * time.Minute}, {9, 3, 2 * time.Hour}, {9, 0, 0}, {9, -1, 0}, {5, 3, 0}, {8, 3, 0}, {10, 3, 0}, {0, 3, 0}} {
+		if got := calibrating(tt.generation, tt.tapes); got != tt.want {
+			t.Errorf("%d tapes of %s take %v", tt.tapes, tt.generation, got)
+		}
 	}
 }
 

@@ -251,7 +251,7 @@ func (d *Device) Cartridge(partition uint8) (Cartridge, error) {
 // memoryAccessible reports whether an answer to TEST UNIT READY says that a
 // cartridge is there although no tape is ready.
 func memoryAccessible(err error) bool {
-	if isKind(err, ErrCleaningCartridge) || isKind(err, ErrNotLoaded) {
+	if isKind(err, ErrCleaningCartridge) || isKind(err, ErrNotLoaded) || isKind(err, ErrIncompatible) {
 		return true
 	}
 	// 3A04h: medium not present, medium auxiliary memory accessible.

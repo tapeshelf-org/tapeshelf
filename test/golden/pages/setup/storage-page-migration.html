@@ -167,12 +167,12 @@
                   </td>
                   <td>
                     <span class="setup-speed">
-                      <progress class="bar" max="100" value="16" aria-label="Read speed of /storage/home"></progress>
+                      <progress class="bar fill--red" max="100" value="16" aria-label="Read speed of /storage/home"></progress>
                       <span>96 MB/s</span>
                     </span>
                   </td>
                   <td>
-                    <span class="caption">No · checks for changes</span>
+                    <span class="caption">No · copied to staging first</span>
                   </td>
                 </tr>
                 <tr>
@@ -276,8 +276,8 @@
                     <span></span>
                   </span>
                   <div>
-                    <h3>4 network folders read at 96 to 108 MB/s, the drive writes up to 300 MB/s</h3>
-                    <p class="small">Fine: the drive slows down to match, as long as data comes at 47 MB/s or more. Below that it would stop and rewind over and over, which wears the tape. A full tape takes about 17 h then, and about 6 h at the speed of the drive.</p>
+                    <h3>3 network folders read at 108 MB/s, the drive writes up to 300 MB/s</h3>
+                    <p class="small">Fine: the drive slows down to match, as long as data comes at 102 MB/s or more. Below that it would stop and rewind over and over, which wears the tape. A full tape takes about 15 h then, and about 6 h at the speed of the drive.</p>
                   </div>
                 </div>
               </div>
@@ -300,8 +300,8 @@
                     <span></span>
                   </span>
                   <div>
-                    <h3>/storage/cloud reads at 18 MB/s</h3>
-                    <p class="small">Too slow to stream to tape. Files from it are copied to /staging first, then written in one go.</p>
+                    <h3>/storage/home and /storage/cloud read at 18 to 96 MB/s</h3>
+                    <p class="small">Too slow to stream to tape, which takes 102 MB/s or more. Files from it are copied to /staging first, then written in one go. So /staging should be on a disk that reads faster than that.</p>
                   </div>
                 </div>
               </div>

@@ -1,0 +1,56 @@
+<div id="setup-first-tape" class="stack">
+  <div class="box">
+    <div class="row" role="status">
+      <span class="pill">No tape in the drive</span>
+      <p class="setup-how">Insert a blank LTO-9 tape.&#32;</p>
+    </div>&#32;
+    <h2 class="setup-becomes">
+      A blank tape becomes&#32;
+      <code>T001</code>
+      &#32;· Projects &amp; docs Vol. 1
+    </h2>
+    <p>The first collection in your plan goes first. This one takes about 2 h including the check.</p>
+    <ol class="steps steps--lines">
+      <li class="step">
+        <span class="step-marker step-marker--number">1</span>
+        <div class="step-text">
+          <b>Calibrate the new tape</b>
+          <span class="caption">the drive does that by itself, once for each new LTO-9 tape, and it can take up to 2 h</span>
+        </div>
+        <span class="caption">about 40 min</span>
+      </li>
+      <li class="step">
+        <span class="step-marker step-marker--number">2</span>
+        <div class="step-text">
+          <b>Format and name the tape</b>
+          <span class="caption">LTFS, and “Projects &amp; docs Vol. 1” in the cartridge chip</span>
+        </div>
+        <span class="caption">1 min</span>
+      </li>
+      <li class="step">
+        <span class="step-marker step-marker--number">3</span>
+        <div class="step-text">
+          <b>Write the full copy</b>
+          <span class="caption">322 GB from /storage/projects and /storage/docs</span>
+        </div>
+        <span class="caption">about 55 min</span>
+      </li>
+      <li class="step">
+        <span class="step-marker step-marker--number">4</span>
+        <div class="step-text">
+          <b>Read it back</b>
+          <span class="caption">every file is compared with its sha256</span>
+        </div>
+        <span class="caption">about 40 min</span>
+      </li>
+      <li class="step">
+        <span class="step-marker step-marker--number">5</span>
+        <div class="step-text">
+          <b>Write /_tapeshelf/</b>
+          <span class="caption">README, manifest and the catalog, so the tape explains itself</span>
+        </div>
+        <span class="caption">1 min</span>
+      </li>
+    </ol>
+  </div>
+</div>

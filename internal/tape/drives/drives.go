@@ -47,6 +47,9 @@ type Drive struct {
 	// Loaded is nil without a tape, and while it is not known whether there is one.
 	// While a job writes, it is as old as the start of the writing.
 	Loaded *Loaded
+	// Calibrating is tape.Status.Calibrating: since when the drive has been measuring a new
+	// LTO-9 tape, or zero. The drive is busy then, and Loaded is nil.
+	Calibrating time.Time
 	// Job is the job that uses the drive right now, or 0. A job that only waits for
 	// a tape does not use it.
 	Job int64
@@ -58,6 +61,21 @@ type Drive struct {
 	// CleanedAt is when a cleaning cartridge last did its work while tapeshelf was
 	// there, or zero.
 	CleanedAt time.Time
+}
+
+// Refused is a drive that is connected, but that tapeshelf cannot use. It is never stored, and
+// no job gets it.
+type Refused struct {
+	tape.DriveInfo
+	Why string // from tape.Refusal
+}
+
+// Refusal is tape.Refusal for the tape in the drive. It is "" without one.
+func (d Drive) Refusal() string {
+	if d.Loaded == nil {
+		return ""
+	}
+	return tape.Refusal(d.DriveInfo, &d.Loaded.Cartridge)
 }
 
 // WantsCleaning reports whether the drive has asked for a cleaning cartridge. Unlike

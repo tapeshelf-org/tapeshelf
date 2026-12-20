@@ -255,7 +255,7 @@ func (s *scenario) first(slug string) *fake.Tape {
 }
 
 func TestAppendToAnOpenVolume(t *testing.T) {
-	play(t, setup{}, func(t *testing.T, s *scenario) {
+	onTwoGenerations(t, func(t *testing.T, s *scenario) {
 		s.nas.games("games", 2)
 		games := s.collectSmall("PS5", collection.Archive, "games")
 		s.scan()
@@ -289,7 +289,7 @@ func TestAppendToAnOpenVolume(t *testing.T) {
 
 // Both are read in the same place, and only one of them says so by itself.
 func TestReadBackFindsWhatIsWrong(t *testing.T) {
-	play(t, setup{}, func(t *testing.T, s *scenario) {
+	onTwoGenerations(t, func(t *testing.T, s *scenario) {
 		s.nas.games("games", 3)
 		games := s.collectSmall("PS5", collection.Archive, "games")
 		s.scan()
@@ -350,7 +350,7 @@ func (s *scenario) claimsNothingWrong() {
 func TestTapeEndsEarly(t *testing.T) {
 	for _, what := range []string{"it is full", "it is damaged"} {
 		t.Run(what, func(t *testing.T) {
-			play(t, setup{}, func(t *testing.T, s *scenario) {
+			onTwoGenerations(t, func(t *testing.T, s *scenario) {
 				s.nas.games("games", 5)
 				games := s.collectSmall("PS5", collection.Archive, "games")
 				s.scan()

@@ -30,7 +30,7 @@ type Limits struct {
 	// DriveBytesPerSecond is the speed of the fastest drive, or 0 without a drive.
 	DriveBytesPerSecond int64
 	// StageBelow is the speed below which files go through staging, or 0 if they
-	// never do.
+	// never do, or if nobody knows without a drive.
 	StageBelow int64
 	// TapeBytes is the capacity of the largest tape that a drive can write, or 0
 	// without a drive.

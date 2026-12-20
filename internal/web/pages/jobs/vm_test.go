@@ -67,12 +67,12 @@ func states(t *testing.T) map[string]job.Job {
 
 func TestFragments(t *testing.T) {
 	for name, j := range states(t) {
-		golden.Check(t, "running-card-"+name, RunningCard(newRunningCard([]job.Job{j}, golden.Now)))
+		golden.Check(t, "running-card-"+name, RunningCard(newRunningCard([]job.Job{j}, nil, golden.Now)))
 	}
-	golden.Check(t, "running-card-none", RunningCard(newRunningCard(nil, golden.Now)))
+	golden.Check(t, "running-card-none", RunningCard(newRunningCard(nil, nil, golden.Now)))
 	golden.Check(t, "queue-empty", Queue(newQueue(nil, golden.Now)))
 	golden.Check(t, "done-empty", Done(newDone(paging.Page[job.Job]{}, golden.Now)))
-	golden.Check(t, "drives-none", Drives(NewDrives(nil, nil)))
+	golden.Check(t, "drives-none", Drives(NewDrives(nil, nil, golden.Now)))
 }
 
 func TestCardStates(t *testing.T) {
@@ -203,7 +203,7 @@ func TestSeveralTapes(t *testing.T) {
 
 func TestSeveralDrives(t *testing.T) {
 	second := running(t, func(j *job.Job) { j.ID, j.Title, j.Drive, j.Tapes, j.State = 58, "Photos", "HU2", nil, job.Paused })
-	vm := newRunningCard([]job.Job{running(t, func(*job.Job) {}), second}, golden.Now)
+	vm := newRunningCard([]job.Job{running(t, func(*job.Job) {}), second}, nil, golden.Now)
 	if len(vm.Cards) != 2 || vm.Cards[0].Meta != "job #57 · T008 · drive HU10427XJK" || vm.Cards[1].Meta != "job #58 · drive HU2" {
 		t.Errorf("%+v", vm.Cards)
 	}
@@ -294,9 +294,36 @@ func TestDrives(t *testing.T) {
 		{drive(drives.StateGone, nil), DriveVM{State: "Not connected", Tone: ui.Bad}},
 	} {
 		tt.want.Model = "LTO-5 · Ultrium 3000"
-		if got := newDrive(tt.drive, 0); got != tt.want {
+		if got := newDrive(tt.drive, 0, golden.Now); got != tt.want {
 			t.Errorf("%s: %+v, want %+v", tt.drive.State, got, tt.want)
 		}
+	}
+}
+
+// calibrating is an LTO-9 drive that has been measuring a new tape for half an hour.
+func calibrating() drives.Drive {
+	return drives.Drive{DriveInfo: tape.DriveInfo{Serial: "HU9", Vendor: "HP", Model: "Ultrium 45000", Generation: 9}, State: drives.StateBusy, Calibrating: *at(20, 35)}
+}
+
+func TestCalibration(t *testing.T) {
+	list := []drives.Drive{calibrating()}
+	waits := job.Job{
+		ID: 7, Title: "PS5 Vol. 1", State: job.Waiting, HoldsDrive: true, Drive: "HU9", Wait: &job.Wait{Reason: job.ReasonBlankTape, Generation: 9, Since: *at(20, 30)},
+		Steps: []job.Step{{Name: job.StepFormat, State: job.StepRunning, Detail: "Insert a blank LTO-9 tape."}},
+	}
+	card := newRunningCard([]job.Job{waits}, list, golden.Now).Cards[0]
+	if card.State != "Calibrating a new tape" || card.Tone != ui.Info || !strings.Contains(card.Instruction, "since Dec 18, 20:35. That is normal") {
+		t.Errorf("the card of the job: %+v", card)
+	}
+	golden.Check(t, "running-card-calibrating", RunningCard(newRunningCard([]job.Job{waits}, list, golden.Now)))
+	vm := NewDrives(list, []job.Job{waits}, golden.Now)
+	if d := vm.Drives[0]; d.Eject.URL != "" || d.State != "Calibrating a new tape" || d.Job != "kept for job #7" {
+		t.Errorf("the drive: %+v", d)
+	}
+	golden.Check(t, "drives-calibrating", Drives(vm))
+	waits.Drive, waits.State = "HU1", job.Running
+	if card := newRunningCard([]job.Job{waits}, list, golden.Now).Cards[0]; card.State == "Calibrating a new tape" {
+		t.Error("a job at another drive waits for the calibration")
 	}
 }
 
@@ -304,7 +331,7 @@ func TestDrives(t *testing.T) {
 func TestDriveOfAPausedJob(t *testing.T) {
 	list := []drives.Drive{{DriveInfo: tape.DriveInfo{Serial: "HU1"}, State: drives.StateIdle}, {DriveInfo: tape.DriveInfo{Serial: "HU2"}, State: drives.StateIdle}}
 	jobs := []job.Job{{ID: 7, State: job.Paused, Drive: "HU1", HoldsDrive: true}, {ID: 8, State: job.Paused, Drive: "HU2"}}
-	vm := NewDrives(list, jobs)
+	vm := NewDrives(list, jobs, golden.Now)
 	if d := vm.Drives[0]; d.State != "Busy" || d.Job != "kept for job #7" {
 		t.Errorf("the drive of a paused job: %+v", d)
 	}
@@ -334,7 +361,7 @@ func TestEject(t *testing.T) {
 		"a job has begun":     {drive(drives.StateIdle, 0, loaded), holds(job.Running), false},
 		"the drive is dirty":  {drive(drives.StateNeedsCleaning, 0, loaded), nil, true},
 	} {
-		eject := NewDrives([]drives.Drive{tt.drive}, tt.jobs).Drives[0].Eject
+		eject := NewDrives([]drives.Drive{tt.drive}, tt.jobs, golden.Now).Drives[0].Eject
 		if (eject.URL == "/drives/HU%201/eject") != tt.want {
 			t.Errorf("%s: the button is %+v", name, eject)
 		}

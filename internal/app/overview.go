@@ -206,6 +206,7 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 	}
 	q := tapeQueue{volumes: all, drives: connected, trips: trips}
 	_, q.speed = tapes.New.Native()
+	q.calibration = calibrating(tapes.New, 1)
 	o.TapeChanges = q.changes(page.Items)
 	return o, nil
 }
@@ -281,12 +282,14 @@ type tapeQueue struct {
 	drives  []drives.Drive
 	trips   []library.Trip
 	speed   int64 // of a drive that writes, in bytes per second, or 0
+	// calibration is how long it measures a new tape before it writes to it, or 0.
+	calibration time.Duration
 }
 
 // changes returns the changes for the unfinished jobs, which are in the order of List.
 //
 // The times are those of one drive that works at its best and gets each tape at once, so
-// they are the earliest ones. With several drives, nobody knows which one takes a job, and
+// they are about the earliest ones. With several drives, nobody knows which one takes a job, and
 // with a job that does not go on by itself, nobody knows when the next one begins. Then
 // there are no times.
 func (q tapeQueue) changes(jobs []job.Job) (all []TapeChange) {
@@ -321,6 +324,9 @@ func (q tapeQueue) changes(jobs []job.Job) (all []TapeChange) {
 			c.In = in
 		}
 		in += q.all(j)
+		if c.Blank {
+			in += q.calibration
+		}
 		begun = true
 		all = append(all, c)
 	}

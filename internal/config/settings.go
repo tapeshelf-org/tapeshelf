@@ -174,12 +174,26 @@ type WritingSettings struct {
 	// in millions of bytes.
 	BufferMB Setting[int] `json:"buffer_mb"`
 	// StageBelowMBps is the speed, in millions of bytes per second, below which a
-	// source is copied to the staging folder first. 0 means never.
+	// source is copied to the staging folder first. 0 means never, and StageBelowSlowest
+	// that the tape decides. See StageBelow.
 	StageBelowMBps Setting[int] `json:"stage_below_mb_s"`
 	// SyncEveryGB is how much is written, in billions of bytes, until the tape gets an
 	// index that has it. A power cut costs at most that much. See plan.SyncEvery for its
 	// limits on a tape.
 	SyncEveryGB Setting[int] `json:"sync_every_gb"`
+}
+
+// StageBelowSlowest is the value of StageBelowMBps for the lowest speed at which a drive can
+// write the tape. That is 47 MB/s with LTO-5 and 177 with LTO-9, so no number is right for all.
+const StageBelowSlowest = -1
+
+// StageBelow returns StageBelowMBps in bytes per second. slowest is what it is for
+// StageBelowSlowest; see tape.Generation.Slowest.
+func (w WritingSettings) StageBelow(slowest int64) int64 {
+	if w.StageBelowMBps.Value == StageBelowSlowest {
+		return slowest
+	}
+	return int64(w.StageBelowMBps.Value) * 1e6
 }
 
 // WebSettings say how people open tapeshelf.

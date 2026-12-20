@@ -16,13 +16,13 @@ func TestMotionCommands(t *testing.T) {
 		limit time.Duration
 	}{
 		{"locate", func(d *Device) error { return d.Locate(1, 0x0102030405) },
-			[]byte{0x92, 2, 0, 1, 0, 0, 0, 1, 2, 3, 4, 5, 0, 0, 0, 0}, 0, 20 * time.Minute},
+			[]byte{0x92, 2, 0, 1, 0, 0, 0, 1, 2, 3, 4, 5, 0, 0, 0, 0}, 0, 70 * time.Minute},
 		{"read", func(d *Device) error { _, err := d.ReadBlock(64 << 10); return err },
-			[]byte{0x08, 2, 1, 0, 0, 0}, 64 << 10, 20 * time.Minute},
+			[]byte{0x08, 2, 1, 0, 0, 0}, 64 << 10, 70 * time.Minute},
 		{"read too much", func(d *Device) error { _, err := d.ReadBlock(1 << 30); return err },
-			[]byte{0x08, 2, 0x10, 0, 0, 0}, 1 << 20, 20 * time.Minute},
-		{"load", (*Device).Load, []byte{0x1B, 1, 0, 0, 1, 0}, 0, 10 * time.Minute},
-		{"unload", (*Device).Unload, []byte{0x1B, 0, 0, 0, 0, 0}, 0, 10 * time.Minute},
+			[]byte{0x08, 2, 0x10, 0, 0, 0}, 1 << 20, 70 * time.Minute},
+		{"load", (*Device).Load, []byte{0x1B, 1, 0, 0, 1, 0}, 0, 20 * time.Minute},
+		{"unload", (*Device).Unload, []byte{0x1B, 0, 0, 0, 0, 0}, 0, 20 * time.Minute},
 		{"allow removal", (*Device).AllowRemoval, []byte{0x1E, 0, 0, 0, 0, 0}, 0, time.Minute},
 	} {
 		a := &answer{}

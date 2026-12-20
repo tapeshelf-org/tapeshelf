@@ -13,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -114,10 +115,66 @@ func TestDateOfTheCleaning(t *testing.T) {
 	}
 }
 
+// TestDriveThatCannotBeUsed is an LTO-4 drive. Everything says the same about it.
+func TestDriveThatCannotBeUsed(t *testing.T) {
+	withDrive(t, 4, func(t *testing.T, w *workshop) {
+		const refusal = "This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer."
+		var list []Drive
+		w.must(json.Unmarshal(w.call("GET", drivesURL, "").Body.Bytes(), &list))
+		if len(list) != 1 || list[0].State != "unusable" || list[0].Refusal != refusal || list[0].ID != simulator.Serial || list[0].Generation != "lto4" || list[0].Role != "" {
+			t.Errorf("the list has %+v", list)
+		}
+		if d := w.drive(); d.Refusal != refusal {
+			t.Errorf("the drive is %+v", d)
+		}
+		for _, action := range []string{"/eject", "/test", "/clean"} {
+			w.wantError(404, "not_found", "POST", driveURL+action, "")
+		}
+	})
+}
+
+func TestCalibration(t *testing.T) {
+	withDrive(t, 9, func(t *testing.T, w *workshop) {
+		w.must(w.sim.AddTape(simulator.TapeBlank, 9, false))
+		w.must(w.sim.Insert(w.sim.State().Tapes[0].ID))
+		time.Sleep(10 * time.Second) // ten minutes of a real drive
+		d := w.drive()
+		if d.CalibratingSince == nil || time.Since(*d.CalibratingSince) > 10*time.Second || d.State != "busy" || d.Loaded != nil {
+			t.Errorf("a new tape is in the drive, which is %+v", d)
+		}
+		w.wantError(409, "drive_busy", "POST", driveURL+"/eject", "")
+		w.waiting(1, "films", "archive", 1300)
+		if rec := w.call("POST", completeURL, startFirst); rec.Code != 409 || !strings.Contains(rec.Body.String(), "No blank tape is ready. The drive is calibrating a new LTO-9 tape.") {
+			t.Errorf("starting the first tape is answered with %d %s", rec.Code, rec.Body)
+		}
+		id := w.job("POST", driveURL+"/test", "").ID // it waits for the drive, and then does its work
+		time.Sleep(10 * time.Second)
+		if j := w.job("GET", jobURL(id, ""), ""); j.State.Finished() {
+			t.Errorf("the test of the drive is %s while the tape is calibrated", j.State)
+		}
+		time.Sleep(10 * time.Minute)
+		if j := w.job("GET", jobURL(id, ""), ""); j.State != job.Done {
+			t.Errorf("the test of the drive is %s", j.State)
+		}
+		if d = w.drive(); d.CalibratingSince != nil || d.Loads == 0 {
+			t.Errorf("afterwards, the drive is %+v", d)
+		}
+
+		w.want(204, "", "POST", driveURL+"/eject", "")
+		w.must(w.sim.TakeOut())
+		w.must(w.sim.AddTape(simulator.TapeBlank, 7, false))
+		w.must(w.sim.Insert(w.sim.State().Tapes[1].ID))
+		time.Sleep(6 * time.Second)
+		if d = w.drive(); d.Loaded == nil || d.Loaded.Refusal != "This is an LTO-7 tape, which the LTO-9 drive cannot use. It writes LTO-8 and LTO-9 tapes." {
+			t.Errorf("with an LTO-7 tape, the drive has %+v", d.Loaded)
+		}
+	})
+}
+
 func TestNewDriveHasNoRole(t *testing.T) {
 	got, err := json.Marshal(toDrive(drives.Drive{DriveInfo: tape.DriveInfo{Serial: "HU1"}, Version: 1, State: drives.StateNew, Alerts: []tape.Alert{20, 40}}))
 	const want = `{"id":"HU1","vendor":"","model":"","generation":"","device":"","firmware":"","role":"","version":1,"state":"new","loaded":null,"job":null,` +
-		`"tape_alerts":["Clean Now","TapeAlert 40"],"power_on_hours":0,"loads":0,"last_cleaned_at":null}`
+		`"tape_alerts":["Clean Now","TapeAlert 40"],"power_on_hours":0,"loads":0,"last_cleaned_at":null,"calibrating_since":null,"refusal":""}`
 	if err != nil || string(got) != want {
 		t.Errorf("a new drive is\n%s, %v, want\n%s", got, err, want)
 	}

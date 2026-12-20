@@ -117,12 +117,15 @@ func (a *App) Storage(ctx context.Context) (app.Storage, error) {
 			{Path: "/data", Use: storage.DataFolder, Kind: storage.Local, Filesystem: "ext4", State: storage.Available, FreeBytes: 210 * gb},
 			{Path: "/staging", Use: storage.StagingFolder, Kind: storage.Local, Filesystem: "ext4", State: storage.Available, FreeBytes: 1800 * gb},
 		},
-		Limits: storage.Limits{StageBelow: int64(settings.Writing.StageBelowMBps.Value) * 1e6, BackupDir: settings.Catalog.BackupDir.Value, RestoreDir: "/storage/" + storage.RestoreFolder},
+		Limits: storage.Limits{BackupDir: settings.Catalog.BackupDir.Value, RestoreDir: "/storage/" + storage.RestoreFolder},
 	}
+	slowest := int64(0)
 	for _, d := range s.Drives {
 		capacity, speed := d.Generation.Native()
 		s.Limits.TapeBytes, s.Limits.DriveBytesPerSecond = max(s.Limits.TapeBytes, capacity), max(s.Limits.DriveBytesPerSecond, speed)
+		slowest = max(slowest, d.Generation.Slowest())
 	}
+	s.Limits.StageBelow = settings.Writing.StageBelow(slowest)
 	storage.Advise(s.Mounts, s.Limits)
 	for i, o := range s.Own {
 		s.Own[i].Advice = storage.AdviseOwn(o, s.Limits)

@@ -174,6 +174,8 @@ func TestTapeTable(t *testing.T) {
 		"LTO-7 · 6.00 TB": {no, no, w, w, no},
 		"LTO-8 · 12.0 TB": {no, no, no, w, w},
 		"LTO-9 · 18.0 TB": {no, no, no, no, w},
+
+		"LTO-10 · 30.0 TB": {no, no, no, no, no},
 	}
 	if len(vm.Rows) != len(want) {
 		t.Errorf("there are %d rows", len(vm.Rows))
@@ -207,7 +209,8 @@ func TestTapesInTheTable(t *testing.T) {
 		{some(5), "Your only tape is LTO-5 (highlighted).", "An LTO-8 drive does not read LTO-5 tapes. Before you ever move past LTO-7, they need to be copied."},
 		{some(7, 6, 7), "Your tapes are 1 LTO-6, 2 LTO-7 (highlighted).", "An LTO-8 drive does not read LTO-6 tapes. Before you ever move past LTO-7, they need to be copied."},
 		{some(7, 7), "All 2 of your tapes are LTO-7 (highlighted).", "An LTO-9 drive does not read LTO-7 tapes. Before you ever move past LTO-8, they need to be copied."},
-		{some(9), "Your only tape is LTO-9 (highlighted).", ""},
+		{some(9), "Your only tape is LTO-9 (highlighted).", "An LTO-10 drive does not read LTO-9 tapes. Before you ever move past LTO-9, they need to be copied."},
+		{some(10), "Your only tape is LTO-10 (highlighted).", ""},
 	} {
 		if vm := newTapeTable(nil, tt.tapes); vm.Caption != tt.caption || vm.Limit != tt.limit {
 			t.Errorf("got %q and %q, want %q and %q", vm.Caption, vm.Limit, tt.caption, tt.limit)
@@ -229,6 +232,15 @@ func TestDeviceInTheExample(t *testing.T) {
 			t.Errorf("got %s, want %s", got, tt.want)
 		}
 	}
+}
+
+func TestRefusedAndCalibrating(t *testing.T) {
+	info := tape.DriveInfo{Serial: "HU4", Vendor: "HP", Model: "Ultrium 1840", Generation: 4}
+	vm := newDriveList([]drives.Drive{drive(t, 7, func(d *drives.Drive) {
+		d.State, d.Generation, d.Calibrating = drives.StateBusy, 9, golden.Now.Add(-time.Hour)
+	})}, nil, nil, 0, golden.Now)
+	vm.Refused = newRefused([]drives.Refused{{DriveInfo: info, Why: tape.Refusal(info, nil)}, {DriveInfo: tape.DriveInfo{Vendor: "HP", Model: "DAT 160"}, Why: "This is no LTO drive."}})
+	golden.Check(t, "drives-refused", DriveList(vm))
 }
 
 // The role is text for somebody who may not change it, and also where the application

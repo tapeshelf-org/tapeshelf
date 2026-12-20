@@ -1717,10 +1717,10 @@ paths:
     get:
       operationId: listDrives
       security: [{ token: [read] }]
-      summary: All drives that were ever connected.
+      summary: All drives that were ever connected, and those that are connected but cannot be used.
       responses:
         "200":
-          description: The drives, the oldest first. There may be none.
+          description: The drives, the oldest first, then those that are `unusable`. There may be none.
           content:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/Drive" } }
@@ -1749,8 +1749,11 @@ paths:
       security: [{ token: [queue] }]
       summary: Ejects the tape.
       description: |
-        The answer comes when the tape is out, which can take two minutes. The drive
+        The answer comes when the tape is out, which can take some minutes. The drive
         goes on when you disconnect. Without a tape, nothing happens.
+
+        It is refused with `drive_busy` while a job uses the drive, and while the drive
+        calibrates a new tape, because that would begin again with the next one.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       responses:
@@ -2855,7 +2858,7 @@ components:
         bytes: { type: integer, format: int64, description: The size of the files. }
         size_on_tape_bytes: { type: integer, format: int64, description: "What they take on the tape, with everything that is written besides them." }
         missing_bytes: { type: integer, format: int64, description: "How much more has to wait before it is written by itself, or 0." }
-        write_seconds: { type: integer, format: int64, description: "How long the drive writes at its full speed, without formatting and winding. 0 if nobody knows." }
+        write_seconds: { type: integer, format: int64, description: "How long the drive writes at its full speed, without formatting and winding, and without calibrating a new LTO-9 tape. 0 if nobody knows." }
         verify_seconds: { type: integer, format: int64, description: How long it takes to read it back. }
         closes: { type: boolean, description: Nothing more is added to the volume afterwards. }
     NotQueued:
@@ -3268,7 +3271,13 @@ components:
           minProperties: 1
           properties:
             buffer_mb: { type: [integer, "null"], minimum: 64, maximum: 64000 }
-            stage_below_mb_s: { type: [integer, "null"], minimum: 0, maximum: 1000, description: 0 means never. }
+            stage_below_mb_s:
+              type: [integer, "null"]
+              minimum: -1
+              maximum: 1000
+              description: >-
+                0 means never, and -1 the lowest speed at which a drive can write the tape, which is 47 MB/s with
+                LTO-5 and 177 with LTO-9.
             sync_every_gb:
               type: [integer, "null"]
               minimum: 1
@@ -4284,7 +4293,7 @@ components:
       type: object
       required:
         [id, vendor, model, generation, device, firmware, role, version, state, loaded, job, tape_alerts, power_on_hours,
-         loads, last_cleaned_at]
+         loads, last_cleaned_at, calibrating_since, refusal]
       properties:
         id: { type: string, description: The serial number., examples: [HU10427XJK] }
         vendor: { type: string }
@@ -4297,7 +4306,10 @@ components:
           enum: ["", all, new_volumes, read_only]
           description: Which jobs the drive gets. Empty for a new drive, which gets none until somebody accepts it.
         version: { type: integer, description: Changes when somebody changes the drive. }
-        state: { type: string, enum: [new, idle, busy, needs_cleaning, gone] }
+        state:
+          type: string
+          enum: [new, idle, busy, needs_cleaning, gone, unusable]
+          description: "`unusable` means that tapeshelf cannot use the drive. Then `refusal` says why, `role` is empty, and there is nothing else to do with it."
         loaded: { anyOf: [{ $ref: "#/components/schemas/LoadedTape" }, { type: "null" }] }
         job: { type: [integer, "null"], description: "The job that uses the drive now, not one that only waits for a tape." }
         tape_alerts:
@@ -4307,12 +4319,23 @@ components:
         power_on_hours: { type: integer }
         loads: { type: integer, description: How often a tape was loaded. }
         last_cleaned_at: { type: [string, "null"], format: date-time, description: When tapeshelf noticed the last cleaning. Null if it is not known. }
+        calibrating_since:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When tapeshelf noticed that the drive measures a new LTO-9 tape, or null. That is normal, happens once for
+            each new tape and can take up to two hours. The drive is `busy` meanwhile, and `loaded` is null.
+        refusal: { type: string, description: "Why tapeshelf cannot use the drive, for the user, or empty.", examples: ["This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer."] }
     LoadedTape:
       type: object
-      required: [tape, blank, write_protected, ltfs, foreign]
+      required: [tape, blank, write_protected, ltfs, foreign, refusal]
       properties:
         tape: { type: string, description: "The number of the tape, or empty if it is not in the catalog." }
         blank: { type: boolean }
         write_protected: { type: boolean }
         ltfs: { type: boolean, description: There is a volume that can be mounted. }
         foreign: { type: boolean, description: The tape is not blank and not in the catalog. }
+        refusal:
+          type: string
+          description: Why tapeshelf never writes to this kind of tape in this drive, for the user, or empty.
+          examples: ["This is an LTO-5 tape. The LTO-7 drive can read it, but not write to it."]

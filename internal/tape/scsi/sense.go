@@ -110,18 +110,26 @@ func (s Sense) kind() error {
 			return ErrEndOfData
 		}
 		return ErrMedium
-	case keyNotReady:
+	case keyNotReady, keyMedium:
+		// Incompatible medium installed, and cannot read medium, incompatible format: [IBM]
+		// table B.4. A tape of another generation gets this answer.
+		if code == 0x3000 || code == 0x3002 {
+			return ErrIncompatible
+		}
+		if s.Key == keyMedium {
+			return ErrMedium
+		}
 		switch {
 		case s.ASC == 0x3A:
 			return ErrNoMedium
 		case code == 0x0401:
+			// Also for the two hours in which a drive calibrates a new LTO-9 tape: no sense
+			// code of its own says that. See Device.Calibrating.
 			return ErrBecomingReady
 		case code == 0x0402: // initializing command required
 			return ErrNotLoaded
 		}
 		return ErrNotReady
-	case keyMedium:
-		return ErrMedium
 	case keyHardware:
 		return ErrHardware
 	case keyIllegalRequest:

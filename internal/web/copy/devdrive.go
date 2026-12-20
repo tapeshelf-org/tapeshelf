@@ -47,11 +47,10 @@ const (
 	DevDriveProtected = "write-protected"
 	DevDriveDamaged   = "damaged"
 
-	DevDriveNew           = "New tape"
-	DevDriveKind          = "Kind"
-	DevDriveGeneration    = "Generation"
-	DevDriveGenerationTip = "The drive is LTO-5. Tapes of other generations are of no use to it."
-	DevDriveAdd           = "Add to the shelf"
+	DevDriveNew        = "New tape"
+	DevDriveKind       = "Kind"
+	DevDriveGeneration = "Generation"
+	DevDriveAdd        = "Add to the shelf"
 
 	DevDriveDamage     = "Damage a tape"
 	DevDriveDamageNote = "stays with the tape, also after a restart"
@@ -59,12 +58,17 @@ const (
 	DevDrivePath       = "File on the tape"
 	DevDrivePathTip    = "Only for the faults of a file. If it does not exist yet, the next file with this path is damaged."
 	DevDriveOffset     = "Byte"
-	DevDriveOffsetTip  = "An LTO-5 tape has 1.5 million."
+	DevDriveOffsetTip  = "A tape has a millionth of the real capacity, such as 1.5 million with LTO-5."
 
 	DevDriveFaults     = "Faults of the drive"
 	DevDriveFaultsNote = "also while a job runs"
 	DevDriveTrigger    = "Trigger"
 )
+
+// DevDriveGenerationTip has the generation of the drive.
+func DevDriveGenerationTip(drive string) string {
+	return "The drive is " + drive + ", from TAPESHELF_DEV_DRIVE_GENERATION. A blank LTO-9 tape is calibrated first, which takes 40 seconds here."
+}
 
 // The faults.
 const (

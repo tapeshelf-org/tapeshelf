@@ -7,16 +7,17 @@ import (
 )
 
 func TestGenerationCompatibility(t *testing.T) {
-	// The columns are tapes from LTO-4 to LTO-9: w can be written, r only read.
+	// The columns are tapes from LTO-4 to LTO-10: w can be written, r only read.
 	for drive, want := range map[Generation]string{
-		5: ".w....",
-		6: ".ww...",
-		7: ".rww..",
-		8: "...ww.",
-		9: "....ww",
+		5:  ".w.....",
+		6:  ".ww....",
+		7:  ".rww...",
+		8:  "...ww..",
+		9:  "....ww.",
+		10: "......w",
 	} {
 		var got strings.Builder
-		for tape := Generation(4); tape <= 9; tape++ {
+		for tape := Generation(4); tape <= 10; tape++ {
 			switch {
 			case drive.Writes(tape) && drive.Reads(tape):
 				got.WriteByte('w')
@@ -144,7 +145,9 @@ func TestUnfit(t *testing.T) {
 		"":                      func(*Tape) {},
 		"chip in the cartridge": func(t *Tape) { t.Cartridge = "" },
 		"which generation":      func(t *Tape) { t.Generation = 0 },
-		"cannot write LTO-6":    func(t *Tape) { t.Generation = 6 },
+		"drive cannot use":      func(t *Tape) { t.Generation = 6 },
+		"LTO-5 or newer":        func(t *Tape) { t.Generation, t.Cartridge = 4, "" }, // more than that the chip is unread
+		"WORM":                  func(t *Tape) { t.Variant = VariantWORM },
 		"may hold data":         func(t *Tape) { t.Content = ContentUnknown },
 		"“T001L5” is not blank": func(t *Tape) { t.Content = ContentVolume },
 		"write-protected":       func(t *Tape) { t.WriteProtected = true },
