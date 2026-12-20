@@ -115,11 +115,14 @@ func run(environ []string, logOutput io.Writer) error {
 			log.Warn("tapeshelf does not look for a tape drive, because the variable that says where is not set",
 				"variable", cfg.DriveDevice.EnvVar, "for_every_drive", config.AnyDrive, "help", "see docs/install.md, step 7")
 		}
+		// The photos and the entries of summaries have the same programs, and the same limit.
+		atOnce := preview.AtOnce(cfg.PreviewWorkers)
+		tools := preview.Tools{Slots: make(preview.Slots, atOnce)}
 		return server.Run(ctx, server.Options{
 			Log: log, Config: cfg, Store: st, Listener: ln, Drives: source, Simulator: sim,
 			Previews: &server.Previews{
-				Store: previews, Check: preview.Tools{}.Check, New: preview.Tools{}.New,
-				CheckEntries: preview.Tools{}.CheckEntryPictures, MakeEntry: preview.Tools{}.EntryPicture,
+				Store: previews, Check: tools.Check, New: tools.New,
+				CheckEntries: tools.CheckEntryPictures, MakeEntry: tools.EntryPicture, EntriesAtOnce: atOnce,
 			},
 			Versions: app.Versions{Tapeshelf: buildVersion(), LTFS: installed}, Boot: bootID(),
 		})

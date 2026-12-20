@@ -63,8 +63,12 @@ func (t Tools) CheckEntryPictures(ctx context.Context) error {
 	return nil
 }
 
+// withoutModules lets libvips find none of its modules. They are for types such as HEIC and PDF,
+// which no entry can have, and loading them takes a quarter of the time of a small picture.
+var withoutModules = []string{"VIPSHOME=/nonexistent"}
+
 func (m *maker) shrinkEntry(ctx context.Context, file *os.File) ([]byte, error) {
-	content, err := run(ctx, m.PictureLimit, maxPicture, file, m.VipsThumbnail, "stdin", "--vips-concurrency=1",
+	content, err := m.run(ctx, m.PictureLimit, maxPicture, file, withoutModules, m.VipsThumbnail, "stdin", "--vips-concurrency=1",
 		// As for a photo, and what is transparent becomes white, because a logo is often black.
 		// Of an animated picture, libvips takes the first one.
 		"--size", fmt.Sprintf("%dx%d>", EntryPx, EntryPx), "--export-profile", "srgb",

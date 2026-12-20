@@ -192,6 +192,7 @@ func TestEntryPicturesThatFail(t *testing.T) {
 		"hangs":      {[]string{"exec sleep 1000"}, photo, 200 * time.Millisecond, "did not finish within 200ms"},
 		"crash":      {[]string{"kill -SEGV $$"}, photo, 0, "crashed (segmentation fault)"},
 		"garbage":    {[]string{"echo '<svg>'"}, photo, 0, "no picture"},
+		"no modules": {[]string{`echo "in $VIPSHOME" >&2; exit 1`}, photo, 0, "in /nonexistent"},
 		"too large":  {[]string{"exec cat"}, photo, 0, "no picture of at most 400 pixels"},
 	} {
 		tools := preview.Tools{PictureLimit: test.limit}

@@ -494,8 +494,10 @@ func TestTheServerStops(t *testing.T) {
 		time.Sleep(time.Second)
 		began := time.Now()
 		r.stop()
-		if time.Since(began) != 0 || r.exporter.Ended() != 2 {
-			t.Errorf("the stop took %s", time.Since(began))
+		took := time.Since(began)
+		synctest.Wait() // the exporter learns a moment later that nobody listens any more
+		if ended := r.exporter.Ended(); took != 0 || ended != 2 {
+			t.Errorf("the stop took %s, and %d requests have ended", took, ended)
 		}
 		if _, err := r.Update(t.Context(), "films"); err == nil {
 			t.Error("a service that has stopped begins a run")

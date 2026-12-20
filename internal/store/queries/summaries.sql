@@ -89,7 +89,7 @@ SELECT * FROM current_summaries WHERE collection_id = @collection AND path > @af
 
 -- The entries with a picture, by path.
 -- name: ListCurrentPictures :many
-SELECT path, picture, picture_sha256 FROM current_summaries
+SELECT path, title, picture, picture_sha256 FROM current_summaries
 WHERE collection_id = @collection AND path > @after AND picture_sha256 IS NOT NULL ORDER BY path LIMIT @count;
 
 -- name: FindCurrentSummary :one

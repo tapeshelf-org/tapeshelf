@@ -394,7 +394,7 @@ func (q *Queries) KeepSummaryEntry(ctx context.Context, arg KeepSummaryEntryPara
 }
 
 const listCurrentPictures = `-- name: ListCurrentPictures :many
-SELECT path, picture, picture_sha256 FROM current_summaries
+SELECT path, title, picture, picture_sha256 FROM current_summaries
 WHERE collection_id = ?1 AND path > ?2 AND picture_sha256 IS NOT NULL ORDER BY path LIMIT ?3
 `
 
@@ -406,6 +406,7 @@ type ListCurrentPicturesParams struct {
 
 type ListCurrentPicturesRow struct {
 	Path          string
+	Title         string
 	Picture       string
 	PictureSha256 []byte
 }
@@ -420,7 +421,12 @@ func (q *Queries) ListCurrentPictures(ctx context.Context, arg ListCurrentPictur
 	var items []ListCurrentPicturesRow
 	for rows.Next() {
 		var i ListCurrentPicturesRow
-		if err := rows.Scan(&i.Path, &i.Picture, &i.PictureSha256); err != nil {
+		if err := rows.Scan(
+			&i.Path,
+			&i.Title,
+			&i.Picture,
+			&i.PictureSha256,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

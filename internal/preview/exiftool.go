@@ -46,7 +46,7 @@ func (e *exiftool) start() error {
 		return errors.Join(err, theirs.Close(), in.Close())
 	}
 	// Without -config, a file .ExifTool_config could run any code. It must come first.
-	p, err := start(e.name, []string{"-config", "", "-stay_open", "True", "-@", "-"}, theirs, theirsToo)
+	p, err := start(e.name, nil, []string{"-config", "", "-stay_open", "True", "-@", "-"}, theirs, theirsToo)
 	theirs.Close()
 	theirsToo.Close()
 	if err != nil {
@@ -73,7 +73,7 @@ func (e *exiftool) ask(ctx context.Context, most int, path string, args ...strin
 	if strings.ContainsAny(path, "\r\n") {
 		// Arguments for the process are lines. There is a way to write such a name, but
 		// in the version of Debian 13 it does not work with every other character.
-		return run(ctx, e.limit, int64(most), nil, e.name, slices.Concat([]string{"-config", ""}, args, []string{path})...)
+		return run(ctx, e.limit, int64(most), nil, nil, e.name, slices.Concat([]string{"-config", ""}, args, []string{path})...)
 	}
 	if e.p != nil && e.asked >= maxQuestions {
 		e.close()

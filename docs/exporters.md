@@ -265,7 +265,7 @@ Beside `index.html`, tapeshelf puts files with the data. They are scripts, becau
 | `data.js` | Calls `tapeshelfSummary({…})` once |
 | `pictures-001.js` | Calls `tapeshelfPictures("pictures-001.js", {…})`, with its own name and an object that has an address `data:image/jpeg;base64,…` for each id |
 
-There is any number of files with pictures, also none. Each has about 20 MB, so load one only when a picture from it is needed. Take the names from the entries and do not count them up. An id can be missing in its file, and a file can be missing or damaged on an old tape; show the entry without its picture then.
+There is any number of files with pictures, also none. Each has about 20 MB, so load one only when a picture from it is needed. Take the names from the entries and do not count them up. An id can be missing in its file, and a file can be missing or damaged on an old tape; show the entry without its picture then. In tapeshelf, an id can also be missing because the small picture is still being made. The page is loaded again when all are there, so a view need not care; one that wants to show them sooner can load the same file again after some seconds.
 
 ```js
 tapeshelfSummary({"version":1,"collection":{"id":"retro-games","name":"Retro Games"},"tape":{"id":"T007","name":"Retro Games Vol. 1"},"exporter":{"name":"romm","version":"0.1"},"generated_at":"2026-12-18T19:00:00Z","entry":{"one":"game","many":"games"},"fields":[{"name":"platform","label":"Platform","filter":true}],"panel":false,"entries":[

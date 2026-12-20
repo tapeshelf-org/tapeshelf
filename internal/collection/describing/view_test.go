@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -262,6 +264,14 @@ func TestPicturesAreInTheOrderOfTheTitles(t *testing.T) {
 		p.exporter.Sends(summarytest.Bundle(t, lines, files...))
 		p.asks()
 		v := p.view()
+		// They are also made in that order, a hundred in each round.
+		first := make([]int, 100)
+		for i := range first {
+			first[i], _ = strconv.Atoi(p.made[i])
+		}
+		if low, high := slices.Min(first), slices.Max(first); low != n-100 || high != n-1 {
+			t.Errorf("the first hundred that were made are from %d to %d", low, high)
+		}
 		entries := p.dataOf(v, nil).Entries
 		for i, want := range map[int]string{0: "pictures-002.js", 2: "pictures-002.js", 3: "pictures-001.js", n - 1: "pictures-001.js"} {
 			if got := entries[i].Picture; got == nil || got.File != want {

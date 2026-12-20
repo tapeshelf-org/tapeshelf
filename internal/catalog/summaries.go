@@ -667,9 +667,9 @@ func (c *Catalog) SummaryEntries(ctx context.Context, collection int64, after st
 
 // SummaryPicture is the picture of an entry.
 type SummaryPicture struct {
-	Path string // of the entry
-	Name string // in the bundle
-	Hash SHA256 // as SummaryEntry.PictureHash
+	Path, Title string // of the entry
+	Name        string // in the bundle
+	Hash        SHA256 // as SummaryEntry.PictureHash
 }
 
 // SummaryPictures returns the pictures of the entries that come after a path, as
@@ -678,7 +678,7 @@ func (c *Catalog) SummaryPictures(ctx context.Context, collection int64, after s
 	rows, err := c.store.Read().ListCurrentPictures(ctx, gen.ListCurrentPicturesParams{Collection: collection, After: after, Count: int64(limit)})
 	list := make([]SummaryPicture, len(rows))
 	for i, r := range rows {
-		list[i] = SummaryPicture{r.Path, r.Picture, SHA256(r.PictureSha256)}
+		list[i] = SummaryPicture{r.Path, r.Title, r.Picture, SHA256(r.PictureSha256)}
 	}
 	return list, err
 }

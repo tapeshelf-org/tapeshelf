@@ -89,6 +89,8 @@ type Previews struct {
 	// Without MakeEntry, there are none.
 	CheckEntries func(context.Context) error
 	MakeEntry    func(ctx context.Context, file *os.File) (jpeg []byte, failure string, err error)
+	// EntriesAtOnce is how many MakeEntry may have at the same time; see describing.Pictures.
+	EntriesAtOnce int
 }
 
 // Run serves until ctx ends, and returns when everything that it has started has
@@ -176,7 +178,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 		return filemeta.KeepOf(s.Catalog), err
 	}
 	// The jobs need the previews, and the previews ask for the jobs, which begin later.
-	var a *app.App
+	a := app.New(log, st, registry, jobs, o.Versions)
 	var scanner *scan.Scanner
 	var pictures *preview.Service
 	var previews archiving.Previews
@@ -195,7 +197,11 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 		jobs.Register(loading.Name, loading.New(loading.Config{Log: log, Bus: bus, Collections: collections, Library: tapes, Previews: pictures, Room: o.Previews.Store.Room}))
 	}
 	if o.Previews != nil && o.Previews.MakeEntry != nil {
-		entryPictures = &describing.Pictures{Store: &preview.Entries{Store: o.Previews.Store}, Check: o.Previews.CheckEntries, Make: o.Previews.MakeEntry}
+		entryPictures = &describing.Pictures{Store: &preview.Entries{Store: o.Previews.Store}, Check: o.Previews.CheckEntries, Make: o.Previews.MakeEntry,
+			AtOnce: o.Previews.EntriesAtOnce, Busy: func(ctx context.Context) (bool, error) {
+				job, err := a.JobWithFiles(ctx)
+				return job != 0, err
+			}}
 	}
 	summaries := describing.New(describing.Config{
 		Log: log, Collections: collections, Catalog: files, Bus: bus, Folder: filepath.Join(cfg.DataDir.Value, "summaries"),
@@ -249,7 +255,6 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	defer jobs.Stop()
 
 	log.Info("listening", "addr", ln.Addr().String())
-	a = app.New(log, st, registry, jobs, o.Versions)
 	defer runUntilReturn(ctx, func(ctx context.Context) {
 		if err := files.IndexFiles(ctx); err != nil && ctx.Err() == nil {
 			log.Error("cannot make the index for the search", "err", err)

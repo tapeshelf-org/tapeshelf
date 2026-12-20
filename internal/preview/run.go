@@ -39,8 +39,9 @@ const (
 
 // environment is all that the programs get. No configuration of a user is read, and
 // nothing else of tapeshelf's environment, which can have secrets, is passed on.
-func environment() []string {
-	return []string{
+// more is what a single program needs besides.
+func environment(more []string) []string {
+	return append([]string{
 		"PATH=" + os.Getenv("PATH"), "HOME=/nonexistent", "LANG=C.UTF-8", "LC_ALL=C.UTF-8",
 		// libvips then uses only the loaders that its authors trust with any file.
 		"VIPS_BLOCK_UNTRUSTED=1",
@@ -49,7 +50,7 @@ func environment() []string {
 		"VIPS_DISC_THRESHOLD=16g",
 		// Each thread would get an arena of its own.
 		"MALLOC_ARENA_MAX=2",
-	}
+	}, more...)
 }
 
 // program is a running program, the leader of a process group of its own.
@@ -63,10 +64,10 @@ type program struct {
 }
 
 // start runs a program. If it cannot be started, the error is not a failure.
-func start(name string, args []string, stdin, stdout *os.File) (*program, error) {
+func start(name string, env, args []string, stdin, stdout *os.File) (*program, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = "/"
-	cmd.Env = environment()
+	cmd.Env = environment(env)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if stdin != nil {
 		cmd.Stdin = stdin
@@ -142,8 +143,8 @@ func fromMemory(content []byte) (*os.File, error) {
 
 // run runs a program with a file as its standard input, and returns what it writes to
 // its standard output. Nothing is ever written to the disk. The error is a failure if
-// the file is to blame.
-func run(ctx context.Context, limit time.Duration, most int64, file *os.File, name string, args ...string) ([]byte, error) {
+// the file is to blame. env is for the environment, besides what every program has there.
+func run(ctx context.Context, limit time.Duration, most int64, file *os.File, env []string, name string, args ...string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -152,7 +153,7 @@ func run(ctx context.Context, limit time.Duration, most int64, file *os.File, na
 		return nil, err
 	}
 	defer from.Close()
-	p, err := start(name, args, file, to)
+	p, err := start(name, env, args, file, to)
 	to.Close()
 	if err != nil {
 		return nil, err

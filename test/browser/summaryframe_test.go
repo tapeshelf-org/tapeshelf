@@ -9,14 +9,17 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/static"
 )
 
 // summarySite is the program with a collection "work", whose exporter does what a test wants.
@@ -397,4 +400,62 @@ func TestTheExampleViewInTapeshelf(t *testing.T) {
 	p.press("\t\t\t\t") // over Grid, List and Show all
 	p.press("\r")
 	p.waitUntil("the line shows the other one", chosenLine+`.startsWith("work/b")`)
+}
+
+// Somebody opens the page while tapeshelf still makes the pictures. They appear by and by, and
+// the page goes on as it is.
+func TestPicturesThatComeLater(t *testing.T) {
+	t.Parallel()
+	const n = 4
+	var entries []summary.ViewEntry
+	var ids []string
+	for i := range n {
+		ids = append(ids, fmt.Sprint("id", i))
+		entries = append(entries, summary.ViewEntry{Entry: summary.Entry{Path: ids[i], Title: fmt.Sprint("Game ", i)}, OnNAS: true, Picture: &summary.ViewPicture{File: "pictures-001.js", ID: ids[i]}})
+	}
+	// The last one cannot be made, so it never comes.
+	var there atomic.Int32
+	var folders []http.Handler
+	for i := range n {
+		folders = append(folders, http.FileServer(http.Dir(ownView(t, games(), entries, map[string][]string{"pictures-001.js": ids[:i]}))))
+	}
+	// Time goes by a hundred times as fast, and the page notes how long it wants to wait.
+	const clock = `<script>window.waits = []; const real = setTimeout; window.setTimeout = (f, ms) => { if (ms >= 5000) waits.push(ms / 1000); return real(f, ms / 100) }</script>`
+	requests := record(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", summary.ViewPolicy)
+		w.Header().Set("Cache-Control", "no-store")
+		if r.URL.Path == "/" {
+			w.Header().Set("Content-Type", "text/html")
+			io.WriteString(w, strings.Replace(string(static.SummaryView()["index.html"]), "<script", clock+"<script", 1))
+			return
+		}
+		folders[there.Load()].ServeHTTP(w, r)
+	}))
+	p := open(t, serve(t, requests)+"/#q=game")
+	const shown = `[...document.querySelectorAll("#entries .cover")].map(c => c.className + c.textContent + c.querySelectorAll("img").length).join()`
+	for i := range n {
+		there.Store(int32(i))
+		var want []string
+		for j := range n {
+			if j < i {
+				want = append(want, "cover1")
+			} else {
+				want = append(want, fmt.Sprintf("cover cover--titleGame %d0", j))
+			}
+		}
+		p.waitUntil(fmt.Sprintf("%d pictures are there", i), shown+` === "`+strings.Join(want, ",")+`"`)
+	}
+	p.waitUntil("it waits longer each time", `waits.slice(0, 8).join() === "5,10,20,40,80,160,300,300"`)
+	// Nobody needs the file again when nothing is missing in sight.
+	p.typed("game 1", "1 of 4 games")
+	asked := value[int](p, `new Promise(done => real(() => done(waits.length), 3100))`)
+	if again := value[int](p, `new Promise(done => real(() => done(waits.length), 50))`); again != asked {
+		t.Errorf("the page waits for pictures that it has: %d times, and then %d", asked, again)
+	}
+	if got := value[string](p, `document.querySelector("#search").value`); got != "game 1" {
+		t.Errorf("the search is %q", got)
+	}
+	if all := len(requests.all("GET /pictures-001.js")); all < n || all > asked+1 {
+		t.Errorf("the file was loaded %d times, and the page has waited %d times", all, asked)
+	}
 }

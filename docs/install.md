@@ -580,7 +580,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_DATA_DIR` | `/data` | the catalog and the previews; the directory must exist |
 | `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
 | `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |
-| `TAPESHELF_PREVIEW_WORKERS` | `2` | how many previews of photos are made at the same time, 1 to 16; see "Photos and previews" in [product.md](product.md). The default is provisional until measurements on a NAS |
+| `TAPESHELF_PREVIEW_WORKERS` | `2` | how many previews of photos and pictures of summaries are made at the same time, 1 to 16. Without it, there are 2 previews of photos, and together with the pictures of summaries one for each processor, 8 at most; see "Photos and previews" in [product.md](product.md). The default is provisional until measurements on a NAS |
 | `TAPESHELF_LISTEN` | `:8420` | address of the web server |
 | `TAPESHELF_BASE_URL` | none | address under which you open tapeshelf, for the QR codes on labels and the links in notifications, e.g. `https://tapes.example.org` |
 | `TAPESHELF_HOSTS` | none | names under which tapeshelf is opened without sign-in, separated by commas, e.g. `nas.example.org`. IP addresses, names without a dot and private endings such as `.lan` and `.local` always work |

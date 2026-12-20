@@ -22,6 +22,9 @@ type Tools struct {
 	ExifTool, VipsThumbnail, FFmpeg string // names or paths
 
 	DetailsLimit, PictureLimit, VideoLimit time.Duration
+
+	// Slots are shared by all Tools that have them.
+	Slots Slots
 }
 
 // Programs are what has to be installed.
@@ -79,7 +82,7 @@ func (t Tools) Check(ctx context.Context) error {
 		return err
 	}
 	defer nothing.Close()
-	if _, err := run(ctx, m.PictureLimit, 1<<20, nothing, m.FFmpeg, "-version"); err != nil {
+	if _, err := m.run(ctx, m.PictureLimit, 1<<20, nothing, nil, m.FFmpeg, "-version"); err != nil {
 		return fmt.Errorf("%s does not work: %w", m.FFmpeg, err)
 	}
 	return nil
@@ -163,7 +166,7 @@ func (m *maker) shrinkBytes(ctx context.Context, content []byte, px int) ([]byte
 }
 
 func (m *maker) vips(ctx context.Context, file *os.File, px int) ([]byte, error) {
-	content, err := run(ctx, m.PictureLimit, maxPicture, file, m.VipsThumbnail, "stdin", "--vips-concurrency=1",
+	content, err := m.run(ctx, m.PictureLimit, maxPicture, file, nil, m.VipsThumbnail, "stdin", "--vips-concurrency=1",
 		// ">" never makes it larger. It is turned as the camera says, and nothing but the
 		// pixels gets into the preview: a position must not.
 		"--size", fmt.Sprintf("%dx%d>", px, px), "--export-profile", "srgb", "-o", fmt.Sprintf(".jpg[Q=%d,strip]", quality))
@@ -295,5 +298,5 @@ func (m *maker) frameAt(ctx context.Context, file *os.File, px int, seconds floa
 	args = append(args, "-i", "fd:", "-map", "0:V:0", "-frames:v", "1",
 		"-vf", fmt.Sprintf(`scale=w=max(1\,iw*sar*%[1]s):h=max(1\,ih*%[1]s),setsar=1,format=rgb24`, scale),
 		"-filter_threads", "1", "-threads", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1")
-	return run(ctx, m.VideoLimit, maxPicture, file, m.FFmpeg, args...)
+	return m.run(ctx, m.VideoLimit, maxPicture, file, nil, m.FFmpeg, args...)
 }

@@ -702,7 +702,7 @@ Without a backup, the catalog comes back from the tapes. Each has a list of its 
 **When previews are made.** After each scan, in the background, for the photos and videos of Photos collections whose checksum is known. Nothing is made for other kinds. A collection that becomes another kind loses its previews and details.
 
 - A job that uses files of the NAS, the scanner and the measurement of a folder come first. The previews stop within about two seconds, also in the middle of a file, and go on when the disk is free. After a restart they go on where they were.
-- `TAPESHELF_PREVIEW_WORKERS` says how many are made at the same time. The programs run with the lowest priority.
+- `TAPESHELF_PREVIEW_WORKERS` says how many are made at the same time, together with the pictures of summaries. Without it, there are two, and the pictures of summaries can take the other processors; see "Summaries". The programs run with the lowest priority.
 - The type of a file comes from its name. Photos: JPEG, PNG, GIF, WebP, TIFF, HEIC and AVIF. RAW: the formats of the usual cameras, such as NEF, CR2, CR3, ARW, DNG, RAF and ORF. Videos: MP4, MOV, M4V, 3GP, AVI, MKV, WebM, MTS, MPEG and WMV. Files that begin with `._` are none, because a Mac leaves them next to the real ones.
 - Files on a cloud mount get no previews, because reading them takes long and can cost money.
 - A file that cannot be read costs only its own preview. The reason is noted, and the file is not tried again until it changes, the size of the previews changes, or a new version of tapeshelf makes previews in another way. A share that does not answer is not the fault of the file: the next scan tries again.
@@ -788,7 +788,9 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 
 **Pictures.** tapeshelf makes a JPEG with at most 400 pixels on the longer side of each picture, and shows only those. What was transparent becomes white, and nothing else that was in the file, such as a position or a comment, stays.
 
-- They are made in the background after an answer, one at a time and with the lowest priority. Neither a job nor another answer waits for them.
+- They are made in the background after an answer, with the lowest priority. Neither a job nor another answer waits for them. What the page shows first is made first: the entries by title.
+- One is made for each processor at the same time, 8 at most. If `TAPESHELF_PREVIEW_WORKERS` is set, that number counts. The previews of photos are in the same limit.
+- While a job uses files of the NAS, one is made at a time, so that the job has the processor. They do not stop, because the tape that the job writes gets the pictures that are there at its end.
 - A picture that did not change is not made again, and one that several entries have is made once.
 - The picture of an entry stays as long as the entry, also if only a tape has its files.
 - A picture that cannot be used costs only itself, and is tried again with the next two answers of the exporter.
@@ -803,7 +805,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 - If the exporter was removed and some entries stay because a tape has their files, the page goes on showing them and says so. No link leads there any more, only the address. Without any entry, the page says what an exporter is.
 - The entries are in a frame: those that the exporter names and those that stay. The page in the frame is that of tapeshelf, or the one that the exporter has brought.
 - When somebody chooses an entry there, its path appears above the frame, with a link to Find and restore. The page shows only a path that the catalog has, whatever the frame says.
-- An open page gets a new summary by itself. The frame starts again then, without the search that somebody had typed. It also does so once, when all small pictures are made.
+- An open page gets a new summary by itself. The frame starts again then, without the search that somebody had typed. It also does so once, when all small pictures are made. Until then, the pictures in sight appear by and by, and the search stays. A page that an exporter has brought may show them only at the end.
 
 **The summary of one tape.** A menu on the page Summary has the tapes of which the collection has an entry. With a tape chosen, the frame shows what the tape has: the same entries and pictures that the next write would put on it. The page works without a drive, asks no drive and makes no job.
 

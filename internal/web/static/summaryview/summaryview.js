@@ -125,7 +125,8 @@
 	// Pictures.
 
 	const loaded = new Map(); // the pictures by the name of their file; the last one used is last
-	const loading = new Map(); // "now" or "failed", by the name of the file
+	const loading = new Map(); // "now", "failed", or "later" and then "due" for once more, by the name of the file
+	const pauses = new Map(); // how many seconds "later" is, by the name of the file
 	const maxLoaded = 6; // files, of about 20 MB each
 
 	window.tapeshelfPictures = function (file, pictures) { loaded.set(file, pictures); };
@@ -141,11 +142,18 @@
 		const address = file[p.id];
 		return typeof address === "string" && address.indexOf("data:image/") === 0 ? address : "";
 	}
+	// lacks says whether the file of a picture is there without it. In tapeshelf, the picture may
+	// still be made. On a tape, nothing changes any more.
+	function lacks(e) {
+		const file = e.picture && loaded.get(e.picture.file);
+		return Boolean(file) && !file[e.picture.id] && location.protocol !== "file:";
+	}
 	// cover fills in the picture of an entry, or its title if there is none.
 	function cover(place, e) {
 		const address = pictureOf(e);
-		place.entry = address === null ? e : null; // what is still to be done
+		place.entry = address === null || lacks(e) ? e : null; // what is still to be done
 		empty(place);
+		place.classList.remove("cover--title");
 		const noPicture = () => { empty(place); place.textContent = e.title; place.classList.add("cover--title"); };
 		if (address) {
 			const img = add(place, "img");
@@ -170,6 +178,17 @@
 		script.src = file;
 		document.head.appendChild(script);
 	}
+	// later has a file loaded once more. Each time it takes twice as long, because a picture that
+	// cannot be made looks the same.
+	function later(file) {
+		const pause = pauses.get(file) || 5;
+		pauses.set(file, Math.min(2 * pause, 300));
+		loading.set(file, "later");
+		setTimeout(() => {
+			if (loading.get(file) === "later") loading.set(file, "due");
+			loadPictures();
+		}, 1000 * pause);
+	}
 	// loadPictures asks for the files of what is in sight, two at a time.
 	function loadPictures() {
 		let now = 0;
@@ -179,11 +198,14 @@
 			if (!place.entry) continue;
 			const box = place.getBoundingClientRect();
 			if (box.bottom < 0 || box.top > window.innerHeight) continue;
-			const file = place.entry.picture.file;
-			if (/^pictures-[0-9]+\.js$/.test(file) && !loading.has(file)) {
-				load(file);
-				now++;
+			const file = place.entry.picture.file, how = loading.get(file), there = loaded.has(file);
+			if (!/^pictures-[0-9]+\.js$/.test(file) || how === "now" || how === "failed" || (there && how === "later")) continue;
+			if (there && how !== "due") {
+				later(file);
+				continue;
 			}
+			load(file);
+			now++;
 		}
 	}
 	let settled;

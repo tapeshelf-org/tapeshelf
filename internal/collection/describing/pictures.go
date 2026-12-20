@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
@@ -35,6 +36,12 @@ type Pictures struct {
 	// Check says whether Make works at all, and Make makes one; see preview.Tools.
 	Check func(context.Context) error
 	Make  func(ctx context.Context, file *os.File) (jpeg []byte, failure string, err error)
+	// AtOnce is how many Make may have at the same time. 0 is one. Make need not begin with all
+	// of them at once; see preview.Slots.
+	AtOnce int
+	// Busy says whether a job uses files of the user. Meanwhile, one picture is made at a time.
+	// nil means that there are no jobs.
+	Busy func(context.Context) (bool, error)
 }
 
 const (
@@ -42,6 +49,9 @@ const (
 	// as the programs may.
 	picturesAtOnce = 100
 	picturesFor    = 10 * time.Second
+	// askEvery is how often to ask whether there is a job. The programs that run then come to
+	// their end, which takes a moment and only processor time that nobody else wants.
+	askEvery = 2 * time.Second
 	// retryAfter is when to try again after something did not work that is not about a picture.
 	retryAfter = time.Hour
 	// endTime is how long it may take to store the last ones when the server stops.
@@ -175,22 +185,33 @@ type sent struct {
 	name string // in the bundle
 	// fresh is false for one that has failed with another run, or was made by an older version.
 	fresh bool
+	// title and place are those of the first entry in the order of the view that has it: the
+	// title as summary.TitleOrder has it, and the place by path, from 1 on.
+	title string
+	place int
+}
+
+// shownBy notes an entry that has the picture.
+func (p *sent) shownBy(e catalog.SummaryPicture, place int) {
+	if title := summary.TitleOrder(e.Title); p.place == 0 || title < p.title {
+		p.name, p.title, p.place = e.Name, title, place
+	}
 }
 
 // pictureWork is what is left to do for a collection.
 type pictureWork struct {
 	c    collection.Described
 	run  int64
-	todo []sent
+	todo []*sent // what people see first comes first, as in View.place
 }
 
 func (w *pictureWork) folder(s *Service) string {
 	return s.folder(w.c.ID).run(strconv.FormatInt(w.run, 10))
 }
 
-// pictures makes everything that is missing, one picture at a time. When somebody wakes it, it
-// looks at all collections again. The smallest rest comes first, so that thousands of pictures
-// of one collection do not hold up the others.
+// pictures makes everything that is missing, a hundred pictures of a collection at a time. When
+// somebody wakes it, it looks at all collections again. The smallest rest comes first, so that
+// thousands of pictures of one collection do not hold up the others.
 func (s *Service) pictures(ctx context.Context) error {
 	checked := false
 	for {
@@ -290,16 +311,36 @@ func (s *Service) look(ctx context.Context, c collection.Described) (w *pictureW
 	if err != nil {
 		return w, old, err
 	}
-	named := map[catalog.SHA256]string{}
-	if last != nil {
+	// Only what lies there can be left to do, so nothing else needs its title.
+	lying := map[catalog.SHA256]*sent{}
+	if last != nil && last.Run != 0 {
 		w.run = last.Run
+		files, err := os.ReadDir(filepath.Join(w.folder(s), picturesFolder))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return w, old, err
+		}
+		for _, f := range files {
+			if hash, ok := hashOf(f.Name()); ok {
+				lying[hash] = &sent{hash: hash}
+			} else {
+				old.files = append(old.files, f.Name())
+			}
+		}
+	}
+	named := map[catalog.SHA256]struct{}{}
+	if last != nil {
+		place := 0
 		for after, more := "", true; more; {
 			some, err := s.Catalog.SummaryPictures(ctx, c.Row, after, 10*atOnce)
 			if err != nil {
 				return w, old, err
 			}
 			for _, p := range some {
-				named[p.Hash], after = p.Name, p.Path
+				named[p.Hash], after = struct{}{}, p.Path
+				place++
+				if one := lying[p.Hash]; one != nil {
+					one.shownBy(p, place)
+				}
 			}
 			more = len(some) == 10*atOnce
 		}
@@ -316,23 +357,19 @@ func (s *Service) look(ctx context.Context, c collection.Described) (w *pictureW
 	}
 	n := counted{run: w.run}
 	if w.run != 0 {
-		files, err := os.ReadDir(filepath.Join(w.folder(s), picturesFolder))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return w, old, err
-		}
-		for _, f := range files {
-			hash, ok := hashOf(f.Name())
-			name, needed := named[hash]
+		for hash, one := range lying {
 			done, again := tried[hash]
-			if !ok || !needed || done {
-				old.files = append(old.files, f.Name())
+			if one.place == 0 || done {
+				old.files = append(old.files, hash.String())
 				continue
 			}
-			w.todo = append(w.todo, sent{hash, name, !again})
+			one.fresh = !again
+			w.todo = append(w.todo, one)
 			if !again {
 				n.waiting++
 			}
 		}
+		slices.SortFunc(w.todo, func(a, b *sent) int { return cmp.Or(strings.Compare(a.title, b.title), a.place-b.place) })
 		n.missing = int64(len(named)-len(tried)) - n.waiting
 	}
 	s.count(c.ID, func(now *counted) { *now = n })
@@ -361,8 +398,16 @@ func (s *Service) count(id string, change func(*counted)) {
 	}
 }
 
-// makeSome makes the next pictures of a collection, and stores them. An error is never about a
-// picture.
+// outcome is what came of a picture; see makeOne.
+type outcome struct {
+	*sent
+	made    *preview.MadeEntry
+	damaged bool
+	err     error
+}
+
+// makeSome makes the next pictures of a collection, several at the same time, and stores them.
+// An error is never about a picture.
 func (s *Service) makeSome(ctx context.Context, w *pictureWork) error {
 	if err := s.room(ctx); err != nil {
 		return err
@@ -373,26 +418,53 @@ func (s *Service) makeSome(ctx context.Context, w *pictureWork) error {
 		failed error
 		n      counted // how much less waits, and how much more is missing
 	)
-	for began := time.Now(); len(w.todo) > 0 && len(made) < picturesAtOnce && time.Since(began) < picturesFor && failed == nil; {
-		next := w.todo[0]
-		one, damaged, err := s.makeOne(ctx, w, next)
-		if err != nil {
-			failed = err
-			break
+	some := w.todo[:min(len(w.todo), picturesAtOnce)]
+	ended := make(chan outcome)
+	begun, running := 0, 0
+	wait := func() {
+		o := <-ended
+		running--
+		if o.err != nil {
+			failed = cmp.Or(failed, o.err)
+			return
 		}
-		w.todo = w.todo[1:]
-		if next.fresh {
+		if o.fresh {
 			n.waiting++
 		}
-		if one != nil {
-			made = append(made, *one)
-		} else if next.fresh {
+		if o.made != nil {
+			made = append(made, *o.made)
+		} else if o.fresh {
 			n.missing++
 		}
-		if one != nil || damaged {
-			files = append(files, hex.EncodeToString(next.hash[:]))
+		if o.made != nil || o.damaged {
+			files = append(files, o.hash.String())
 		}
 	}
+	limit, asked := 0, time.Time{}
+	for began := time.Now(); begun < len(some) && time.Since(began) < picturesFor && failed == nil; {
+		if limit == 0 || time.Since(asked) >= askEvery {
+			asked = time.Now()
+			if limit, failed = s.picturesNow(ctx); failed != nil {
+				break
+			}
+		}
+		if running >= limit {
+			wait()
+			continue
+		}
+		next := some[begun]
+		begun++
+		running++
+		go func() {
+			one, damaged, err := s.makeOne(ctx, w, next)
+			ended <- outcome{next, one, damaged, err}
+		}()
+	}
+	for running > 0 {
+		wait()
+	}
+	// After an error, somebody looks again at what is left.
+	w.todo = w.todo[begun:]
 	// What is done is kept, also when the server stops.
 	storing, cancel := context.WithTimeout(context.WithoutCancel(ctx), endTime)
 	defer cancel()
@@ -415,9 +487,19 @@ func (s *Service) makeSome(ctx context.Context, w *pictureWork) error {
 	return failed
 }
 
+// picturesNow says how many pictures may be made at the same time.
+func (s *Service) picturesNow(ctx context.Context) (int, error) {
+	if s.Pictures.Busy != nil {
+		if busy, err := s.Pictures.Busy(ctx); busy || err != nil {
+			return 1, err
+		}
+	}
+	return max(s.Pictures.AtOnce, 1), nil
+}
+
 // makeOne makes one picture. It returns nil if that is not possible now: the file is gone,
 // because another run has taken the place of this one, or it cannot be read, or it is damaged.
-func (s *Service) makeOne(ctx context.Context, w *pictureWork, next sent) (made *preview.MadeEntry, damaged bool, err error) {
+func (s *Service) makeOne(ctx context.Context, w *pictureWork, next *sent) (made *preview.MadeEntry, damaged bool, err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}

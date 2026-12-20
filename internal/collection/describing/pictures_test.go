@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -32,10 +33,15 @@ type pictured struct {
 	data    string // the directory with previews.db
 
 	mu     sync.Mutex
-	made   []string
-	broken error                                                  // what Check says
-	onMake func(ctx context.Context, text string) (string, error) // returns a failure
+	made   []string // in the order in which they were begun
+	broken error    // what Check says
+	// onMake returns a failure. It runs for several pictures at the same time.
+	onMake func(ctx context.Context, text string) (string, error)
+	busy   func() (bool, error) // whether there is a job
 }
+
+// together is how many pictures are made at the same time in these tests.
+const together = 3
 
 func picturing(t *testing.T, f func(t *testing.T, r *pictured)) {
 	t.Helper()
@@ -60,6 +66,13 @@ func (p *pictured) open() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		return p.broken
+	}, AtOnce: together, Busy: func(context.Context) (bool, error) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.busy == nil {
+			return false, nil
+		}
+		return p.busy()
 	}}
 }
 
@@ -134,7 +147,11 @@ func (p *pictured) wantStored(when string, want ...string) {
 	for _, e := range list {
 		content, err := p.entries.JPEG(p.t.Context(), p.row, e.Hash)
 		p.must(err)
-		got = append(got, strings.TrimPrefix(string(content), "small "))
+		text, isNew := strings.CutPrefix(string(content), "small ")
+		if isNew && e.Hash != hashOf(text) {
+			p.t.Errorf("%s: the picture %s is under the hash of another one", when, text)
+		}
+		got = append(got, text)
 	}
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
@@ -249,44 +266,33 @@ func TestAKeptEntryWaitsForItsPicture(t *testing.T) {
 // A start finds out what is left, whenever the process has ended.
 func TestPicturesAfterAStop(t *testing.T) {
 	picturing(t, func(t *testing.T, p *pictured) {
-		p.files("films/a", "films/b", "films/c")
-		p.sends("films/a=1", "films/b=2", "films/c=3")
+		p.files("films/a", "films/b", "films/c", "films/d", "films/e", "films/f")
+		p.sends("films/a=1", "films/b=2", "films/c=3", "films/d=4", "films/e=5", "films/f=6")
 		p.set(func() {
-			n := 0
 			p.onMake = func(ctx context.Context, text string) (string, error) {
-				if n++; n == 2 {
-					<-ctx.Done() // a program is killed
+				if text != "2" {
+					<-ctx.Done() // the programs are killed
 					return "", ctx.Err()
 				}
 				return "", nil
 			}
 		})
 		p.asks()
-		p.wantState("in the middle", "0 ready, 3 waiting, 0 left out, 0 missing")
+		p.wantState("in the middle", "0 ready, 6 waiting, 0 left out, 0 missing")
 		p.stop()
 		n, _, err := p.entries.Usage(t.Context(), p.row)
 		p.must(err)
-		if n != 1 || len(p.disk()) != 3 {
+		if n != 1 || len(p.disk()) != 6 {
 			t.Errorf("after the stop, %d are stored, and on the disk are %q", n, p.disk())
 		}
 		p.set(func() { p.onMake = nil })
-		p.wantMadeCount("before the stop", 2)
+		p.wantMade("before the stop", "1", "2", "3", "4") // the fourth took the place of the second
 		p.run()
-		p.wantMadeCount("after the start", 2) // and not the one that was stored
-		p.wantStored("after the start", "1", "2", "3")
-		p.wantState("after the start", "3 ready, 0 waiting, 0 left out, 0 missing")
+		p.wantMade("after the start", "1", "3", "4", "5", "6") // and not the one that was stored
+		p.wantStored("after the start", "1", "2", "3", "4", "5", "6")
+		p.wantState("after the start", "6 ready, 0 waiting, 0 left out, 0 missing")
 		p.wantDisk("after the start", 0)
 	})
-}
-
-func (p *pictured) wantMadeCount(when string, want int) {
-	p.t.Helper()
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if len(p.made) != want {
-		p.t.Errorf("%s: %q were made, want %d", when, p.made, want)
-	}
-	p.made = nil
 }
 
 // After a power cut, a file of the last answer can be a part of itself, and previews.db can be
@@ -447,9 +453,9 @@ func TestPicturesOfManyEntries(t *testing.T) {
 		p.sends(entries...)
 		gate := make(chan struct{})
 		p.set(func() {
-			n := 0
+			var n atomic.Int32
 			p.onMake = func(ctx context.Context, _ string) (string, error) {
-				if n++; n == 101 || n == 201 {
+				if n := n.Add(1); n == 101 || n == 201 {
 					select {
 					case <-gate:
 					case <-ctx.Done():
@@ -469,6 +475,172 @@ func TestPicturesOfManyEntries(t *testing.T) {
 		synctest.Wait()
 		p.wantState("at the end", "250 ready, 0 waiting, 0 left out, 0 missing")
 		p.wantDisk("at the end", 0)
+	})
+}
+
+// What people see first is made first, and never more than a few at the same time.
+func TestTheOrderOfThePictures(t *testing.T) {
+	picturing(t, func(t *testing.T, p *pictured) {
+		var paths, lines []string
+		var files []summarytest.File
+		for path, e := range map[string][2]string{
+			"films/1": {"Zulu", "b"}, "films/2": {"the Delta", "d"}, "films/3": {"Charlie", "c"}, "films/4": {"The Alpha", "a"},
+			"films/5": {"delta", "e"}, "films/6": {"Bravo", "b"}, "films/7": {"Golf", "g"}, "films/8": {"Foxtrot", "f"},
+		} {
+			paths = append(paths, path)
+			lines = append(lines, fmt.Sprintf(`{"title":%q,"path":%q,"picture":"pictures/%s"}`, e[0], path, e[1]))
+			if e[0] != "Zulu" { // has the same one as Bravo
+				files = append(files, summarytest.File{Name: "pictures/" + e[1], Content: summarytest.PNG + e[1]})
+			}
+		}
+		p.files(paths...)
+		p.exporter.Sends(summarytest.Bundle(t, lines, files...))
+		next := make(chan struct{})
+		p.set(func() { p.onMake = func(context.Context, string) (string, error) { <-next; return "", nil } })
+		p.asks()
+		for n := together; n <= 7; n++ {
+			p.mu.Lock()
+			if got := strings.Join(slices.Sorted(slices.Values(p.made)), ""); got != "abcdefg"[:n] {
+				t.Errorf("%d were begun: %s", n, got)
+			}
+			p.mu.Unlock()
+			next <- struct{}{}
+			synctest.Wait()
+		}
+		close(next)
+		synctest.Wait()
+		p.wantStored("at the end", "a", "b", "c", "d", "e", "f", "g")
+	})
+}
+
+// A job that uses files of the user leaves the processor to one picture at a time, and after it
+// there are several again.
+func TestPicturesDuringAJob(t *testing.T) {
+	picturing(t, func(t *testing.T, p *pictured) {
+		var files, entries []string
+		for n := range 90 {
+			path := fmt.Sprintf("films/%02d", n)
+			files, entries = append(files, path), append(entries, fmt.Sprintf("%s=%d", path, n))
+		}
+		p.files(files...)
+		p.sends(entries...)
+		var now atomic.Int32
+		p.set(func() {
+			p.onMake = func(context.Context, string) (string, error) {
+				now.Add(1)
+				defer now.Add(-1)
+				time.Sleep(time.Second)
+				return "", nil
+			}
+		})
+		job := func(is bool, err error) { p.set(func() { p.busy = func() (bool, error) { return is, err } }) }
+		p.asks()
+		time.Sleep(500 * time.Millisecond) // from here on, always in the middle of some
+		for _, is := range []bool{false, true, false, true, true, false} {
+			job(is, nil)
+			time.Sleep(4 * time.Second) // it asks every two seconds, and what has begun comes to its end
+			if got, want := now.Load(), map[bool]int32{false: together, true: 1}[is]; got != want {
+				t.Errorf("with a job: %v. %d are made at the same time, want %d", is, got, want)
+			}
+		}
+
+		// Nobody knows whether there is a job: that is no reason to lose what was made.
+		job(false, errors.New("the database is gone"))
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		s := p.state()
+		if s.Ready+s.Waiting != 90 || s.Ready < 30 || s.Trouble != "tapeshelf could not make or store them, and its log says why." {
+			t.Errorf("after an error, the state is %+v", s)
+		}
+		job(false, nil)
+		time.Sleep(2 * time.Hour)
+		synctest.Wait()
+		p.wantState("at the end", "90 ready, 0 waiting, 0 left out, 0 missing")
+		p.set(func() {
+			if len(p.made) != 90 {
+				t.Errorf("%d were made", len(p.made))
+			}
+		})
+	})
+}
+
+// Whatever goes wrong with some of those that are made at the same time, every other one gets
+// its own picture.
+func TestNoPictureCostsAnother(t *testing.T) {
+	picturing(t, func(t *testing.T, p *pictured) {
+		const n = 60
+		var files, entries, good []string
+		for i := range n {
+			path, text := fmt.Sprintf("films/%02d", i), fmt.Sprintf("good%02d", i)
+			switch i % 5 {
+			case 1:
+				text = fmt.Sprintf("crash%02d", i)
+			case 3:
+				text = fmt.Sprintf("damaged%02d", i)
+			default:
+				good = append(good, text)
+			}
+			files, entries = append(files, path), append(entries, path+"="+text)
+		}
+		p.files(files...)
+		p.sends(entries...)
+		p.set(func() { p.broken = errors.New("not yet") })
+		p.asks()
+		p.stop()
+		for i := 3; i < n; i += 5 {
+			hash := hashOf(fmt.Sprintf("damaged%02d", i))
+			p.must(os.WriteFile(filepath.Join(p.folder, "films/1/pictures", hash.String()), []byte(summarytest.PNG), 0o600))
+		}
+		p.set(func() {
+			p.broken = nil
+			p.onMake = func(_ context.Context, text string) (string, error) {
+				time.Sleep(time.Duration(text[len(text)-1]%7) * time.Second) // they end in another order
+				if strings.HasPrefix(text, "crash") {
+					return text + " crashed", nil
+				}
+				return "", nil
+			}
+		})
+		p.run()
+		time.Sleep(10 * time.Minute)
+		synctest.Wait()
+		p.wantStored("at the end", good...)
+		p.wantState("at the end", "36 ready, 0 waiting, 12 left out, 12 missing")
+		p.wantDisk("at the end", 0)
+		s, err := p.Summary(t.Context(), "films")
+		p.must(err)
+		for _, problem := range s.Pictures.Reasons {
+			if name := strings.TrimPrefix(problem.File, "pictures/"); problem.Reason != name+" crashed" {
+				t.Errorf("%s has the reason of another one: %s", name, problem.Reason)
+			}
+		}
+
+		// If the program itself stops working in the middle, what was made until then is kept.
+		p.sends("films/00=x1", "films/01=x2", "films/02=x3", "films/03=x4", "films/04=x5", "films/05=x6")
+		p.set(func() {
+			p.made = nil
+			p.onMake = func(_ context.Context, text string) (string, error) {
+				if text == "x3" {
+					return "", errors.New("start: no such file")
+				}
+				time.Sleep(time.Second)
+				return "", nil
+			}
+		})
+		p.asks()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		p.wantMade("without the program", "x1", "x2", "x3")
+		p.wantStored("without the program", "x1", "x2")
+		p.wantState("without the program", "2 ready, 4 waiting, 0 left out, 0 missing")
+		if s := p.state(); s.Trouble == "" {
+			t.Errorf("without the program, the state is %+v", s)
+		}
+		p.set(func() { p.onMake = nil })
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		p.wantMade("with it", "x3", "x4", "x5", "x6")
+		p.wantStored("with it", "x1", "x2", "x3", "x4", "x5", "x6")
 	})
 }
 
