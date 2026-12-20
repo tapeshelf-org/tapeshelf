@@ -1,0 +1,237 @@
+package restoring
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// This file decides which tape is read next.
+
+// read reads all tapes that are left, as far as they are in the drive.
+func (w *work) read(ctx context.Context) (job.Outcome, error) {
+	w.run.Progress(w.c.Done, w.c.Total)
+	if err := w.settle(ctx); err != nil {
+		return job.Outcome{}, err
+	}
+	if out, done, err := w.tape(ctx, nil, nil); !done {
+		return out, err
+	}
+	for {
+		needs, err := w.needs(ctx)
+		if err != nil || len(needs) == 0 {
+			return job.End(), err
+		}
+		in, err := tape.Inside(ctx, w.drive)
+		if err != nil {
+			return job.Outcome{}, err
+		}
+		if in == nil {
+			return w.wait(ctx, needs[0], "", nil), nil
+		}
+		at := slices.IndexFunc(needs, func(n need) bool { return n.is(in) })
+		if at < 0 {
+			return w.wait(ctx, needs[0], fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in), w.drive.Eject()
+		}
+		n := &needs[at] // in the checkpoint
+		if n.Locked && !in.WriteProtected {
+			return w.wait(ctx, *n, locked(n.ID), nil), w.drive.Eject()
+		}
+		v, err := w.drive.Mount(ctx, tape.ReadOnly)
+		switch {
+		case err == nil && v.Info().UUID != n.UUID:
+			// The drive could not say which volume it was.
+			if err := v.Unmount(); err != nil {
+				return job.Outcome{}, err
+			}
+			return w.wait(ctx, *n, "The tape in the drive has another volume.", in), w.drive.Eject()
+		case err == nil:
+		case errors.Is(err, tape.ErrNeedsRepair) && !n.Locked:
+			n.Locked = true
+			if err := w.save(nil); err != nil {
+				return job.Outcome{}, err
+			}
+			if err := w.log("%s was in the drive when the power or tapeshelf went, so it needs a repair, which writes to it. A restore only reads, so it asks for the tape with its write-protect tab closed.", n.ID); err != nil {
+				return job.Outcome{}, err
+			}
+			return w.wait(ctx, *n, locked(n.ID), nil), w.drive.Eject()
+		case errors.Is(err, tape.ErrNoTape), errors.Is(err, tape.ErrDriveGone), errors.Is(err, tape.ErrBusy), ctx.Err() != nil:
+			return job.Outcome{}, err
+		case !errors.Is(err, tape.ErrMedia) && !errors.Is(err, tape.ErrNoVolume) && !errors.Is(err, tape.ErrGeneration):
+			// The tape may be fine, so it must not count as unreadable.
+			w.Log.WarnContext(ctx, "cannot mount a tape to restore from it", "job", w.run.ID, "tape", n.ID, "err", err)
+			return job.Outcome{}, stopError{"LTFS could not mount " + n.ID + ", and the log of tapeshelf says why. What has come back stays. Resume the job to try again."}
+		default:
+			// Nothing on it can be read in this drive.
+			w.Log.WarnContext(ctx, "cannot mount a tape to restore from it", "job", w.run.ID, "tape", n.ID, "err", err)
+			if err := w.log("The drive cannot read %s.", n.ID); err != nil {
+				return job.Outcome{}, err
+			}
+			if err := w.withoutTape(ctx, n.Row, n.ID+" cannot be read"); err != nil {
+				return job.Outcome{}, err
+			}
+			if err := w.drive.Eject(); err != nil {
+				return job.Outcome{}, err
+			}
+			continue
+		}
+		out, done, err := w.mounted(ctx, v, *n)
+		if !done {
+			return out, err
+		}
+		w.c.Read = append(w.c.Read, n.ID)
+		if err := w.save(nil); err != nil {
+			return job.Outcome{}, err
+		}
+		// Without this, the next call would say that somebody has inserted a wrong one.
+		if len(needs) > 1 {
+			if err := w.drive.Eject(); err != nil {
+				return job.Outcome{}, err
+			}
+		}
+	}
+}
+
+func locked(id string) string {
+	return id + " was not ejected properly the last time. Nothing must change on it now: close its write-protect tab, so that the word or the lock shows."
+}
+
+// mounted reads everything from a tape, and unmounts it.
+func (w *work) mounted(ctx context.Context, v tape.Volume, n need) (out job.Outcome, done bool, err error) {
+	defer func() {
+		if closed := v.Unmount(); closed != nil {
+			done, err = false, errors.Join(err, closed)
+		}
+	}()
+	all, err := v.List(ctx)
+	if err != nil {
+		return out, false, err
+	}
+	// Only the place of a file is certain. Its name can be that of a later version.
+	names := make(map[tape.Position]string, len(all))
+	for _, f := range all {
+		if !ontape.Own(f.Path) && f.Size > 0 {
+			names[f.Position] = f.Path
+		}
+	}
+	return w.tape(ctx, &volume{v, names}, &n)
+}
+
+// volume is a tape while files are read from it.
+type volume struct {
+	tape.Volume
+	names map[tape.Position]string
+}
+
+// wait asks for a tape. wrong is the one that was in the drive instead, or nil.
+func (w *work) wait(ctx context.Context, n need, why string, wrong *tape.Tape) job.Outcome {
+	wait := job.Wait{Reason: job.ReasonTape, Tape: n.ID}
+	if wrong != nil {
+		wait.WrongTape = wrong.KnownAs()
+		if uuid := wrong.Volume.UUID; uuid != "" {
+			// It is only for a text, so an error does not matter.
+			numbers, err := w.Library.Numbers(ctx, []string{uuid})
+			if err != nil {
+				w.Log.ErrorContext(ctx, "cannot find out the number of a tape", "err", err)
+			}
+			wait.WrongNumber = numbers[uuid]
+		}
+		why += " It was ejected, and nothing was written to it."
+	}
+	insert := "Insert the tape " + n.ID + "."
+	if n.Locked {
+		insert = "Then insert " + n.ID + " again."
+	}
+	w.run.Detail(strings.TrimSpace(why + " " + insert))
+	return job.WaitFor(wait)
+}
+
+// needs returns the tapes that the job still has to read, and stores them for Look. It finds
+// another tape for what is on one that does not count any more.
+func (w *work) needs(ctx context.Context) ([]need, error) {
+	for {
+		sums, err := w.Store.Read().SumRestoreReads(ctx, w.run.ID)
+		if err != nil {
+			return nil, storeError{err}
+		}
+		all, err := w.Library.Tapes(ctx)
+		if err != nil {
+			return nil, storeError{err}
+		}
+		var tapes []library.Tape
+		gone := int64(0)
+		for _, s := range sums {
+			if s.TapeID == 0 {
+				continue
+			}
+			i := slices.IndexFunc(all, func(t library.Tape) bool { return t.Row == s.TapeID })
+			if i < 0 || all[i].Condition != library.OK {
+				gone = s.TapeID
+				break
+			}
+			tapes = append(tapes, all[i])
+		}
+		if gone != 0 {
+			if err := w.withoutTape(ctx, gone, "its tape does not count any more"); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		better, err := w.better(ctx)
+		if err != nil {
+			return nil, storeError{err}
+		}
+		slices.SortFunc(tapes, better)
+		needs := make([]need, len(tapes))
+		ids := make([]string, len(tapes))
+		for i, t := range tapes {
+			needs[i], ids[i] = need{ID: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge}, t.ID
+			needs[i].Locked = slices.ContainsFunc(w.c.Tapes, func(n need) bool { return n.ID == t.ID && n.Locked })
+		}
+		if slices.Equal(needs, w.c.Tapes) {
+			return w.c.Tapes, nil
+		}
+		w.c.Tapes = needs
+		if err := w.save(nil); err != nil {
+			return nil, err
+		}
+		if len(ids) == 0 {
+			ids = w.c.Read // for the history
+		}
+		if err := errors.Join(w.run.SetTapes(ids...), w.run.SetTapeCount(min(len(w.c.Read)+1, len(w.c.Read)+len(needs)), len(w.c.Read)+len(needs))); err != nil {
+			return nil, storeError{err}
+		}
+		return w.c.Tapes, nil
+	}
+}
+
+// withoutTape finds other places for everything that was to be read from a tape.
+func (w *work) withoutTape(ctx context.Context, row int64, why string) error {
+	for {
+		rows, err := w.Store.Read().ListRestoreReads(ctx, gen.ListRestoreReadsParams{Job: w.run.ID, Tape: row, Count: listAtOnce})
+		if err != nil {
+			return storeError{err}
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		failures := make([]failure, len(rows))
+		for i, r := range rows {
+			failures[i] = failure{r.RestoreFile, r.RestoreRead.TapeFile}
+		}
+		if err := w.again(ctx, failures, why); err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+}

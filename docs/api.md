@@ -711,7 +711,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | GET `/jobs?state=&cursor=` | running, queue, history; `state` is one or more states, separated by commas | → page of `Job` | R | JobsSimple |
 | GET `/jobs/{id}` | detail | → `Job` | R | Details, Open job |
 | GET `/jobs/{id}/log` | the newest 500 log lines, the oldest first | → `[]{at, text}` | R | Details, Open job |
-| POST `/jobs` | create any job | `{kind, …}` → Job | Q | Restore · add to queue; Snapshots · Restore |
+| POST `/jobs` | create any job; `?dry_run=true` for a restore says what it needs | `{kind, …}` → `Job`, or `RestorePlan` | Q | Restore · add to queue; Snapshots · Restore |
 | POST `/jobs/{id}/pause`, POST `/jobs/{id}/resume` | pause after the current file | → Job | Q | Pause after this file |
 | POST `/jobs/{id}/cancel` | cancel a running job | → Job | Q | Cancel job |
 | DELETE `/jobs/{id}` | remove a queued job | none | Q | Remove |
@@ -789,6 +789,32 @@ How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionall
 - A file that changes, cannot be read or is gone is left out after a second try, and goes on waiting for another job; the log names the first 20. A file that is larger than a tape is not tried twice. If the share of the collection is not mounted, or many files in a row fail, the job is `stopped`, and `resume` goes on.
 - A tape that is full or damaged earlier than planned is closed. The item that did not fit is taken off it, or stays there without being counted if the tape takes no change any more, and the job writes it as a whole to the next one.
 - A file that is larger than a tape and whose hash the catalog does not know is read once in the step `plan`, with `progress` in bytes of the file. No tape is needed for that.
+
+How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples"):
+
+- **What:** `files` are files, each with an optional `version`; without it, it is the current one. `items` and `folders` come back with everything that is or was in them, each file in the last version that a tape has. There are at most 10,000 entries, and a folder counts as one. What is selected twice comes back once.
+- **Where:** `to` is a folder in the storage folder, and every file comes back below it with its path there. The storage folder itself means the places where the files were. Without `to`, it is `restore/<date>`. "Finding and restoring files" in `docs/product.md` says which folders are refused with `bad_request`, and which with `conflict` because nothing can be written there now.
+- **`on_conflict`** is `rename`, `skip` or `overwrite`. The default is `rename`: the file that comes back is `x.restored`, or `x.restored-2`. `skip` reads nothing for a file that is there. `overwrite` replaces only files, not folders or links.
+- **`as_of`** has to be `null`. It is for snapshots, which do not exist yet.
+- The answer is `conflict` if no tape that counts has any of it, and if there is certainly not enough room; then `details` has `free_bytes` and `needed_bytes`.
+- Steps: `plan` makes the list of files and tapes, `read` reads one tape after the other, in its order, and `verify` checks the files that were in parts. All others are checked while they are read, before they get their names.
+- The job waits with `tape` for one tape after the other, but takes each that it still needs. `POST /jobs/{id}/skip` lets other jobs run meanwhile, as for every job that waits. `tape_index` and `tape_count` count the tapes.
+- A job that is done says in its last step and in its log how many files came back, got another name, were left out or could not be read. It becomes `stopped` if the disk is full or the share is gone, and `resume` goes on.
+
+With `?dry_run=true`, nothing is stored, and the answer is:
+
+```go
+type RestorePlan struct {
+    Title, To, OnConflict string
+    Files, Bytes int64
+    Estimated bool   // about right: the catalog has only totals for folders
+    Missing int      // entries of the request of which no tape has anything
+    FreeBytes *int64 // where the files go; null if that is on several disks
+    Tapes []struct { ID, Place string; InDrive bool; Files, Bytes int64 } // in the order in which the job asks for them
+    Seconds int64    // about how long it takes, without fetching the tapes
+    OwnFolder, OriginalFolder string // "to" for a folder of its own, and for where the files were
+}
+```
 
 What is not queued (`GET /jobs/not-queued`):
 
@@ -920,7 +946,7 @@ A request with a token is always let in, so a script can change everything. If n
  "as_of": null, "to": "/storage/restore/2026-12-19", "on_conflict": "rename"}
 ```
 
-Without `version`, it is the last one. A folder is `{"collection": "retro-games", "path": "/storage/games/retro/psx"}`. Files come back below `to` with their paths in the storage folder.
+Without `version`, it is the current one. A folder is `{"collection": "retro-games", "path": "/storage/games/retro/psx"}`. Files come back below `to` with their paths in the storage folder.
 
 Response `202`:
 

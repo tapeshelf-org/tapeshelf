@@ -161,24 +161,12 @@ func (c *Catalog) Files(ctx context.Context, folder int64, page paging.Request) 
 }
 
 // ItemFiles returns the files of an item in the order of folders.
-func (c *Catalog) ItemFiles(ctx context.Context, item int64, page paging.Request) (paging.Page[File], error) {
-	r, err := c.store.Read().GetItem(ctx, item)
-	if err != nil {
-		return paging.Page[File]{}, unlessMissing(err, "There is no such item.")
-	}
-	if r.Name == "" {
-		return c.walk(ctx, r.DirID, gen.ListFilesParams{Item: item}, page)
-	}
-	var files []File
-	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
-		f, err := q.FindFile(ctx, gen.FindFileParams{DirID: r.DirID, Name: r.Name})
-		if err != nil || value(f.ItemID) != item {
-			return ignoreMissing(err)
-		}
-		files, err = load(ctx, q, []row{{f, r.CollectionID}})
+func (c *Catalog) ItemFiles(ctx context.Context, item int64, page paging.Request) (files paging.Page[File], err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
+		files, err = In(ctx, q).FilesOfItem(item, page)
 		return err
 	})
-	return paging.Page[File]{Items: files}, err
+	return files, err
 }
 
 func ignoreMissing(err error) error {
@@ -215,20 +203,24 @@ func (c *Catalog) TapeFiles(ctx context.Context, tape, folder int64, page paging
 // walk returns the files below a folder that filter selects, in the order of
 // folders. It goes from directory to directory, each with a lookup in an index,
 // and skips those whose totals say that there is nothing to find.
-func (c *Catalog) walk(ctx context.Context, folder int64, filter gen.ListFilesParams, page paging.Request) (paging.Page[File], error) {
+func (c *Catalog) walk(ctx context.Context, folder int64, filter gen.ListFilesParams, page paging.Request) (found paging.Page[File], err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
+		found, err = walk(ctx, q, folder, filter, page)
+		return err
+	})
+	return found, err
+}
+
+func walk(ctx context.Context, q *gen.Queries, folder int64, filter gen.ListFilesParams, page paging.Request) (paging.Page[File], error) {
 	at := afterPath{Dir: folder}
 	if err := page.After(&at); err != nil {
 		return paging.Page[File]{}, err
 	}
-	var rows []row
-	var files []File
-	err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
-		if rows, err = walkFrom(ctx, q, folder, at, filter, page.Limit+1); err != nil {
-			return err
-		}
-		files, err = load(ctx, q, rows)
-		return err
-	})
+	rows, err := walkFrom(ctx, q, folder, at, filter, page.Limit+1)
+	if err != nil {
+		return paging.Page[File]{}, err
+	}
+	files, err := load(ctx, q, rows)
 	if err != nil {
 		return paging.Page[File]{}, err
 	}
@@ -240,6 +232,33 @@ func (c *Catalog) walk(ctx context.Context, folder int64, filter gen.ListFilesPa
 		_, name := split(f.Path)
 		return afterPath{Dir: dirs[f.ID], File: []byte(name)}
 	}), nil
+}
+
+// FilesBelow returns every file that a collection has or ever had in a folder and below it,
+// in the order of folders.
+func (t Tx) FilesBelow(collection int64, folder string, page paging.Request) (paging.Page[File], error) {
+	dir, err := findDir(t.ctx, t.q, collection, folder)
+	if err != nil {
+		return paging.Page[File]{}, unlessMissing(err, "There is no such folder in the catalog.")
+	}
+	return walk(t.ctx, t.q, dir.ID, gen.ListFilesParams{}, page)
+}
+
+// FilesOfItem returns every file that an item has or ever had, in the order of folders.
+func (t Tx) FilesOfItem(item int64, page paging.Request) (paging.Page[File], error) {
+	r, err := t.q.GetItem(t.ctx, item)
+	if err != nil {
+		return paging.Page[File]{}, unlessMissing(err, "There is no such item.")
+	}
+	if r.Name == "" {
+		return walk(t.ctx, t.q, r.DirID, gen.ListFilesParams{Item: item}, page)
+	}
+	f, err := t.q.FindFile(t.ctx, gen.FindFileParams{DirID: r.DirID, Name: r.Name})
+	if err != nil || value(f.ItemID) != item {
+		return paging.Page[File]{}, ignoreMissing(err)
+	}
+	files, err := load(t.ctx, t.q, []row{{f, r.CollectionID}})
+	return paging.Page[File]{Items: files}, err
 }
 
 // walkFrom returns the first files of a walk below top that come after a place.

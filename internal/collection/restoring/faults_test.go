@@ -1,0 +1,531 @@
+package restoring
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+)
+
+// What cannot be read from one tape comes from another one. What is nowhere else is
+// reported, and the rest comes back.
+func TestUnreadable(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		for _, name := range []string{"large", "broken", "flipped", "a", "b", "c", "d"} {
+			r.put("g/one/"+name, map[bool]int{true: 2000, false: 200_000}[len(name) == 1])
+		}
+		g := r.collect("g")
+		r.scan()
+		first, _ := r.tape(g, 1, 1, func(h *hand) {
+			h.files("g/one/large", "g/one/broken", "g/one/flipped")
+			h.pack("g/one/pack-0001.tar", "g/one/a", "g/one/b", "g/one/c", "g/one/d")
+			r.drive.spot = map[string]int64{"g/one/pack-0001.tar": h.entries[3].Pack.Members[1].Offset + 100} // in b
+		})
+		second, number := r.tape(g, 1, 2, func(h *hand) { h.files("g/one/broken") })
+		r.must(first.MakeUnreadable("g/one/broken", 100_000))
+		r.must(first.Corrupt("g/one/flipped", 100_000))
+		before := r.tree()
+		r.insert(first)
+		id := r.queue(object{"folders": []object{{"collection": g, "path": r.path("g")}}, "to": r.path("back")})
+		r.asks(id, number)
+		r.wantSome("back/g/one/large", "back/g/one/a", "back/g/one/c", "back/g/one/d")
+		r.insert(second)
+		r.until(id, job.Done)
+		r.wantNew(before, below("back", "g/one/large", "g/one/broken", "g/one/a", "g/one/c", "g/one/d"))
+		r.says(id, "“back/g/one/flipped” could not be restored: T001 does not have what was written to it", "“back/g/one/b” could not be restored: T001 cannot be read there", "2 could not be read")
+	})
+}
+
+// A job of which nothing came back has failed.
+func TestNothingIsReadable(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/large", 200_000)
+		g := r.collect("g")
+		r.scan()
+		tp, _ := r.tape(g, 1, 1, func(h *hand) { h.files("g/one/large") })
+		r.must(tp.Corrupt("g/one/large", 100))
+		before := r.tree()
+		r.insert(tp)
+		r.until(r.queue(object{"files": r.selected("g/one/large"), "to": r.path("back")}), job.Failed)
+		r.wantNew(before, nil)
+	})
+}
+
+// A part that cannot be read comes from another tape, and without it nothing is left of the
+// file.
+func TestUnreadablePart(t *testing.T) {
+	for _, copies := range []int{1, 2} {
+		t.Run(fmt.Sprint(copies), func(t *testing.T) {
+			with(t, func(t *testing.T, r *rig) {
+				r.put("g/one/huge", 500_000)
+				r.put("g/one/a", 900)
+				g := r.collect("g")
+				r.scan()
+				one, _ := r.tape(g, 1, 1, func(h *hand) { h.files("g/one/a"); h.part("g/one/huge", 0, 250_000) })
+				two, second := r.tape(g, 2, 1, func(h *hand) { h.part("g/one/huge", 250_000, 500_000) })
+				r.must(two.MakeUnreadable("g/one/huge.part-250000", 100))
+				var three *fake.Tape
+				var third string
+				if copies == 2 {
+					three, third = r.tape(g, 2, 2, func(h *hand) { h.part("g/one/huge", 250_000, 500_000) })
+				}
+				before := r.tree()
+				r.insert(one)
+				id := r.queue(object{"files": r.selected("g/one/huge", "g/one/a"), "to": r.path("back")})
+				r.asks(id, second)
+				want := below("back", "g/one/a")
+				if copies == 2 {
+					r.give(id, two, third)
+					r.insert(three)
+					want = below("back", "g/one/a", "g/one/huge")
+				} else {
+					r.insert(two)
+				}
+				r.until(id, job.Done)
+				r.wantNew(before, want)
+			})
+		})
+	}
+}
+
+// A tape that does not count any more while the job waits for it is not asked for again.
+func TestDamagedWhileTheJobWaits(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/large", 200_000)
+		g := r.collect("g")
+		r.scan()
+		write := func(h *hand) { h.files("g/one/large") }
+		_, first := r.tape(g, 1, 1, write)
+		second, _ := r.tape(g, 1, 2, write)
+		id := r.queue(object{"files": r.selected("g/one/large"), "to": r.path("back")})
+		r.asks(id, first)
+		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Damage(first) }))
+		r.insert(second) // this is the right one now
+		r.until(id, job.Done)
+		r.wantSome("back/g/one/large")
+	})
+}
+
+// An interruption at any moment leaves nothing behind, and no file comes back twice.
+func TestInterrupted(t *testing.T) {
+	for _, moment := range []string{"listed", "hand", "write", "ready", "named", "stored"} {
+		for _, crash := range []bool{false, true} {
+			for _, to := range []string{"back", ""} {
+				t.Run(fmt.Sprintf("%s, crash %v, to %q", moment, crash, to), func(t *testing.T) {
+					with(t, func(t *testing.T, r *rig) {
+						r.put("g/one/large", 300_000)
+						r.put("g/one/a", 700)
+						r.put("g/one/b", 800)
+						r.put("g/one/empty", 0)
+						r.put("g/one/huge", 400_000)
+						g := r.collect("g")
+						r.scan()
+						tp, _ := r.tape(g, 1, 1, func(h *hand) {
+							h.files("g/one/large", "g/one/empty")
+							h.pack("g/one/pack-0001.tar", "g/one/a", "g/one/b")
+							h.part("g/one/huge", 0, 200_000)
+							h.part("g/one/huge", 200_000, 400_000)
+						})
+						check := r.untouched(tp)
+						r.insert(tp)
+						before := r.tree()
+						want := below("back", "g/one/large", "g/one/a", "g/one/b", "g/one/empty", "g/one/huge")
+						if to == "" { // where they were, next to those that are there
+							want = map[string]string{}
+							for _, name := range []string{"g/one/large", "g/one/a", "g/one/b", "g/one/empty", "g/one/huge"} {
+								want[name+".restored"] = name
+							}
+						}
+						// At each time that the moment comes, up to the fourth.
+						for n := 1; n <= 4; n++ {
+							left, happened := n, make(chan func(), 1)
+							r.onReached(func(ctx context.Context, m string) error {
+								if m != moment {
+									return nil
+								}
+								if left--; left == 0 {
+									var restart func()
+									if crash {
+										restart = r.crash()
+									}
+									happened <- restart
+									// Nothing of the job may happen after the crash.
+									<-ctx.Done()
+									return ctx.Err()
+								}
+								return nil
+							})
+							id := r.queue(object{"folders": []object{{"collection": g, "path": r.path("g")}}, "to": r.nas + "/" + to})
+							ended := false
+							for !ended && len(happened) == 0 {
+								r.wait(50 * time.Millisecond)
+								ended = r.get(id).State.Finished()
+							}
+							r.onReached(nil)
+							if !ended {
+								if restart := <-happened; restart != nil {
+									restart()
+								} else {
+									r.restart()
+								}
+							}
+							r.until(id, job.Done)
+							r.wantNew(before, want)
+							check()
+							if n == 1 && ended {
+								t.Errorf("the job never gets to %q", moment)
+							}
+							for name := range want {
+								r.must(os.Remove(r.path(name)))
+							}
+							if ended {
+								break
+							}
+						}
+					})
+				})
+			}
+		}
+	}
+}
+
+// The job stops when the disk is full, and goes on when there is room again. The same goes for
+// a share that is gone or that is another one.
+func TestNoRoom(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/large", 300_000)
+		r.put("g/one/other", 200_000)
+		g := r.collect("g")
+		r.scan()
+		tp, _ := r.tape(g, 1, 1, func(h *hand) { h.files("g/one/large", "g/one/other") })
+		r.insert(tp)
+		before := r.tree()
+		writes := 0
+		r.onReached(func(ctx context.Context, m string) error {
+			if m == "write" {
+				if writes++; writes > 32 { // in the second file
+					return unix.ENOSPC
+				}
+			}
+			return nil
+		})
+		id := r.queue(object{"files": r.selected("g/one/large", "g/one/other"), "to": r.path("back")})
+		r.until(id, job.Stopped)
+		r.says(id, "is full. Make room there")
+		now := r.tree()
+		maps.DeleteFunc(now, func(name, _ string) bool { return before[name] != "" })
+		if len(now) != 1 || now["back/g/one/large"] == "" {
+			t.Errorf("on the full disk is %v", now)
+		}
+		r.onReached(nil)
+
+		free := int64(1000)
+		r.free = func() int64 { return free }
+		r.resume(id)
+		r.until(id, job.Stopped)
+		r.says(id, "Only 1 kB are free")
+		r.free = nil
+		r.resume(id)
+		r.until(id, job.Done)
+		r.wantNew(before, below("back", "g/one/large", "g/one/other"))
+	})
+}
+
+func (r *rig) resume(id int64) {
+	r.t.Helper()
+	_, err := r.engine.Resume(r.t.Context(), id)
+	r.must(err)
+	r.wait(10 * time.Millisecond)
+}
+
+// Nothing is written to the empty folder that a share leaves behind, nor to another share.
+func TestShareIsGone(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("share/g/one/large", 300_000)
+		g := r.collect("share/g")
+		identity := "nas:/share"
+		r.mounts = func(places []storage.Place) []storage.Place {
+			if identity != "" {
+				share := places[0]
+				share.ID, share.Path, share.Identity = 99, "share", identity
+				places = append(places, share)
+			}
+			return places
+		}
+		r.scan()
+		tp, number := r.tape(g, 1, 1, func(h *hand) { h.files("share/g/one/large") })
+		id := r.queue(object{"files": r.selected("share/g/one/large"), "to": r.path("share/back")})
+		r.asks(id, number)
+		before := r.tree()
+		for _, now := range []string{"", "nas:/other"} {
+			identity = now
+			r.insert(tp)
+			r.until(id, job.Stopped)
+			r.wantSome("share/g/one/large")
+			if now := r.tree(); !maps.Equal(now, before) {
+				t.Errorf("there is %v", now)
+			}
+			r.says(id, "Something else is mounted at "+r.path("share"))
+			identity = "nas:/share"
+			if now == "" {
+				r.insert(nil)
+				r.resume(id)
+				r.asks(id, number)
+			}
+		}
+		identity = ""
+		if _, err := r.engine.Queue(t.Context(), r.spec(object{"files": r.selected("share/g/one/large"), "to": r.path("share/back")})); err == nil || !strings.Contains(err.Error(), "is not there") {
+			t.Errorf("a share that is not mounted: %v", err)
+		}
+		identity = "nas:/share"
+		r.resume(id)
+		r.until(id, job.Done)
+		r.wantNew(before, below("share/back", "share/g/one/large"))
+
+		for what, change := range map[string]func(*storage.Place){
+			"read-only": func(p *storage.Place) { p.ReadOnly = true }, "in the container": func(p *storage.Place) { p.InContainer = true },
+		} {
+			r.mounts = func(places []storage.Place) []storage.Place {
+				change(&places[0])
+				return places
+			}
+			for _, to := range []string{"back", ""} {
+				if _, err := r.engine.Queue(t.Context(), r.spec(object{"files": r.selected("share/g/one/large"), "to": r.nas + "/" + to})); err == nil || !strings.Contains(err.Error(), what) {
+					t.Errorf("%s, to %q: %v", what, to, err)
+				}
+			}
+		}
+	})
+}
+
+// A link that is on the way is not followed, and what stands in the way of a file does not
+// stop the others.
+func TestLinkOnTheWay(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/a", 700)
+		r.put("g/two/b", 800)
+		r.put("g/three/c", 900)
+		g := r.collect("g")
+		r.scan()
+		tp, _ := r.tape(g, 1, 1, func(h *hand) { h.files("g/one/a", "g/two/b", "g/three/c") })
+		elsewhere := t.TempDir()
+		r.must(os.MkdirAll(r.path("back/g"), 0o755))
+		r.must(os.Symlink(elsewhere, r.path("back/g/one")))
+		r.must(os.WriteFile(r.path("back/g/two"), []byte("a file"), 0o600))
+		before := r.tree()
+		r.insert(tp)
+		id := r.queue(object{"folders": []object{{"collection": g, "path": r.path("g")}}, "to": r.path("back"), "on_conflict": "overwrite"})
+		r.until(id, job.Done)
+		r.wantNew(before, below("back", "g/three/c"))
+		r.says(id, "“back/g/one/a” could not be written, because", "2 could not be written")
+		if found, err := os.ReadDir(elsewhere); err != nil || len(found) > 0 {
+			t.Errorf("behind the link is %v, %v", found, err)
+		}
+	})
+}
+
+// A tape that was in the drive when the power went needs a repair, which writes to it. The job
+// asks for it with its tab closed instead.
+func TestTapeThatNeedsARepair(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/large", 300_000)
+		g := r.collect("g")
+		r.scan()
+		tp, number := r.tape(g, 1, 1, func(h *hand) { h.files("g/one/large") })
+		drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "OLD", Generation: 5, Speed: fake.Instant})
+		r.must(errors.Join(err, drive.Insert(tp), drive.Load(t.Context())))
+		_, err = drive.Mount(t.Context(), tape.ReadWrite)
+		r.must(err)
+		drive.PowerOff()
+		r.must(drive.PullOut())
+
+		before, check := r.tree(), r.untouched(tp)
+		r.insert(tp)
+		id := r.queue(object{"files": r.selected("g/one/large"), "to": r.path("back")})
+		r.asks(id, number)
+		r.says(id, "close its write-protect tab")
+		r.give(id, tp, number) // without doing that
+		r.insert(nil)
+		r.must(tp.SetWriteProtected(true))
+		r.insert(tp)
+		r.until(id, job.Done)
+		r.wantNew(before, below("back", "g/one/large"))
+		check()
+	})
+}
+
+// A job that is cancelled leaves what has come back, and nothing that is not complete.
+func TestCancelAndPause(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/huge", 400_000)
+		r.put("g/one/a", 900)
+		g := r.collect("g")
+		r.scan()
+		one, _ := r.tape(g, 1, 1, func(h *hand) { h.files("g/one/a"); h.part("g/one/huge", 0, 200_000) })
+		_, second := r.tape(g, 2, 1, func(h *hand) { h.part("g/one/huge", 200_000, 400_000) })
+		before := r.tree()
+		r.insert(one)
+		id := r.queue(object{"files": r.selected("g/one/huge", "g/one/a"), "to": r.path("back")})
+		r.asks(id, second)
+		if now := r.tree(); len(now) != len(before)+2 {
+			t.Errorf("while the job waits, there is %v", slices.Collect(maps.Keys(now)))
+		}
+		_, err := r.engine.Cancel(t.Context(), id)
+		r.must(err)
+		r.until(id, job.Cancelled)
+		r.wait(time.Minute)
+		r.wantNew(before, below("back", "g/one/a"))
+	})
+}
+
+// A job that is cancelled after a power cut still deletes what it had begun.
+func TestCancelAfterACrash(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/large", 300_000)
+		g := r.collect("g")
+		r.scan()
+		tp, _ := r.tape(g, 1, 1, func(h *hand) { h.files("g/one/large") })
+		r.insert(tp)
+		before := r.tree()
+		crashed := make(chan *store.Store, 1)
+		r.onReached(func(ctx context.Context, m string) error {
+			if m != "write" {
+				return nil
+			}
+			select {
+			case crashed <- storetest.AfterCrash(t, r.store):
+			default:
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		})
+		id := r.queue(object{"files": r.selected("g/one/large"), "to": r.path("back")})
+		found := <-crashed
+		r.onReached(nil)
+		r.drive.PowerOff() // it stays off
+		r.stop()
+		r.must(r.store.Close())
+		if now := r.tree(); len(now) != len(before)+1 {
+			t.Errorf("after the crash, there is %v", now)
+		}
+		r.start(found)
+		_, err := r.engine.Cancel(t.Context(), id)
+		r.must(err)
+		r.until(id, job.Cancelled)
+		r.wait(time.Minute)
+		r.wantNew(before, nil)
+	})
+}
+
+// Parts that are right one by one can still be those of different files.
+func TestPartsThatAreNotTheFile(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/huge", 500_000)
+		r.put("g/one/a", 900)
+		g := r.collect("g")
+		r.scan()
+		tp, _ := r.tape(g, 1, 1, func(h *hand) {
+			h.part("g/one/huge", 0, 250_000)
+			h.part("g/one/huge", 250_000, 500_000)
+			other := noise("another file", 250_000)
+			h.put("other", other)
+			h.names = []string{h.names[0], "other"}
+			h.entries[1].PartSHA256 = new(catalog.SHA256(sha256.Sum256(other)))
+			h.files("g/one/a")
+		})
+		r.insert(tp)
+		before := r.tree()
+		id := r.queue(object{"files": r.selected("g/one/huge", "g/one/a"), "to": r.path("back")})
+		r.until(id, job.Done)
+		r.wantNew(before, below("back", "g/one/a"))
+		r.says(id, "together they are not the file that was archived")
+	})
+}
+
+// A copy that nobody has read back is the last resort.
+func TestUnverifiedCopy(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/both", 100_000)
+		r.put("g/one/only", 100_000)
+		g := r.collect("g")
+		r.scan()
+		first, _ := r.tape(g, 1, 1, func(h *hand) { h.unverified = true; h.files("g/one/both", "g/one/only") })
+		second, number := r.tape(g, 1, 2, func(h *hand) { h.files("g/one/both") })
+		before := r.tree()
+		id := r.queue(object{"files": r.selected("g/one/both"), "to": r.path("back")})
+		r.asks(id, number)
+		r.insert(second)
+		r.until(id, job.Done)
+		r.insert(first)
+		r.until(r.queue(object{"files": r.selected("g/one/only"), "to": r.path("back")}), job.Done)
+		r.wantNew(before, below("back", "g/one/both", "g/one/only"))
+	})
+}
+
+// A tape without a volume that can be read is like one whose files cannot be read. Any other
+// trouble with a mount stops the job, and says nothing about the tape.
+func TestTapeCannotBeMounted(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/large", 200_000)
+		g := r.collect("g")
+		r.scan()
+		write := func(h *hand) { h.files("g/one/large") }
+		first, _ := r.tape(g, 1, 1, write)
+		second, number := r.tape(g, 1, 2, write)
+		before := r.tree()
+		r.insert(first)
+		fail := func(err error) {
+			r.drive.mu.Lock()
+			defer r.drive.mu.Unlock()
+			r.drive.mountError = err
+		}
+		fail(errors.New("ltfs: exit status 1"))
+		id := r.queue(object{"files": r.selected("g/one/large"), "to": r.path("back")})
+		r.until(id, job.Stopped)
+		r.says(id, "LTFS could not mount T001")
+		fail(tape.ErrMedia)
+		r.resume(id)
+		r.asks(id, number)
+		fail(nil)
+		r.insert(second)
+		r.until(id, job.Done)
+		r.wantNew(before, below("back", "g/one/large"))
+	})
+}
+
+// Somebody deletes the part of a file that is there already. Then its tapes are read again.
+func TestPartIsDeleted(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/huge", 500_000)
+		g := r.collect("g")
+		r.scan()
+		one, first := r.tape(g, 1, 1, func(h *hand) { h.part("g/one/huge", 0, 250_000) })
+		two, second := r.tape(g, 2, 1, func(h *hand) { h.part("g/one/huge", 250_000, 500_000) })
+		before := r.tree()
+		r.insert(one)
+		id := r.queue(object{"files": r.selected("g/one/huge"), "to": r.path("back")})
+		r.asks(id, second)
+		r.must(os.RemoveAll(r.path("back")))
+		r.give(id, two, first)
+		r.insert(one)
+		r.until(id, job.Done)
+		r.wantNew(before, below("back", "g/one/huge"))
+	})
+}

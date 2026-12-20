@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
@@ -115,6 +116,10 @@ func Run(ctx context.Context, o Options) error {
 		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Blank: blank, Folders: folders, Settings: current.Get,
 		Writer:     &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep},
 		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value,
+	}))
+	jobs.Register(restoring.Name, restoring.New(restoring.Config{
+		Log: log, Store: st, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Folders: folders, Settings: current.Get,
+		StorageDir: cfg.StorageDir.Value,
 	}))
 	if err := jobs.Start(ctx); err != nil {
 		return fail(err)

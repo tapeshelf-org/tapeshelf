@@ -47,6 +47,8 @@ services:
       # folder must exist: Docker would create an empty one on the wrong disk if the
       # share is not mounted yet.
       - /mnt/nas/backup/tapeshelf:/storage/backup/tapeshelf
+      # Where restored files go. Make this folder yourself too.
+      - /mnt/nas/restore:/storage/restore
 
     # All of these are optional. A value set here is locked in the user interface.
     # docs/install.md, "All variables", explains them.

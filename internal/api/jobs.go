@@ -142,24 +142,28 @@ func (a *API) getJobLog(r *http.Request) (*response, error) {
 // createJob knows no kind: everything in the body except kind belongs to the kind,
 // which checks it in job.Kind.Describe.
 func (a *API) createJob(r *http.Request) (*response, error) {
-	params := map[string]json.RawMessage{}
-	if err := readBody(r, &params); err != nil {
-		return nil, err
-	}
-	var kind string
-	if raw, given := params["kind"]; given && json.Unmarshal(raw, &kind) != nil {
-		return nil, fault.Invalid("kind", "must be a text.")
-	}
-	delete(params, "kind")
-	rest, err := json.Marshal(params)
+	spec, err := readSpec(r)
 	if err != nil {
 		return nil, err
 	}
-	j, err := a.app.QueueJob(r.Context(), job.Spec{Kind: kind, Params: rest})
+	j, err := a.app.QueueJob(r.Context(), spec)
 	if err != nil {
 		return nil, err
 	}
 	return accepted(toJob(*j))
+}
+
+func readSpec(r *http.Request) (spec job.Spec, err error) {
+	params := map[string]json.RawMessage{}
+	if err := readBody(r, &params); err != nil {
+		return spec, err
+	}
+	if raw, given := params["kind"]; given && json.Unmarshal(raw, &spec.Kind) != nil {
+		return spec, fault.Invalid("kind", "must be a text.")
+	}
+	delete(params, "kind")
+	spec.Params, err = json.Marshal(params)
+	return spec, err
 }
 
 func (a *API) pauseJob(r *http.Request) (*response, error) {

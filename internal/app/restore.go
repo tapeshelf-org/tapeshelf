@@ -1,34 +1,24 @@
 package app
 
-import "time"
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+)
 
 // Restore is what a job that restores files gets: the body of POST /jobs with the kind
 // "restore", and the form of the page Restore.
-type Restore struct {
-	Files []RestoreFile `json:"files"`
-	// Items and Folders come back with everything that is in them.
-	Items   []int64         `json:"items"`
-	Folders []RestoreFolder `json:"folders"`
-	// AsOf is the time of a snapshot. nil means the last version that a tape has.
-	AsOf *time.Time `json:"as_of"`
-	// To is a folder. Every file comes back below it with its path in the storage folder,
-	// so the storage folder itself is the place where the files were.
-	To string `json:"to"`
-	// OnConflict says what happens if there is a file already: "rename" keeps it.
-	OnConflict string `json:"on_conflict"`
-}
+type Restore = restoring.Request
 
 // RestoreFile is a version of a file.
-type RestoreFile struct {
-	ID      int64 `json:"id"`
-	Version int64 `json:"version,omitempty"` // 0 for the current one
-}
+type RestoreFile = restoring.File
 
 // RestoreFolder is a folder of a collection.
-type RestoreFolder struct {
-	Collection string `json:"collection"`
-	Path       string `json:"path"`
-}
+type RestoreFolder = restoring.Folder
 
 // RestorePlan is what somebody wants to know before the job is in the queue.
 type RestorePlan struct {
@@ -37,4 +27,23 @@ type RestorePlan struct {
 	Own, Original string
 	// Takes is an estimate, from the moment when the first tape is in the drive.
 	Takes time.Duration
+}
+
+// DryRunJob says what a job would do, and changes nothing. It returns the same errors as
+// QueueJob. Only restores have it: for what a collection would write, see PlanArchive.
+//
+// The page Find and restore does not use it yet. It is there as soon as App has the method
+// PlanRestore of files.RestoreApp, for which this has all answers (tapeshelf-96w.3).
+func (a *App) DryRunJob(ctx context.Context, kind string, params json.RawMessage) (*restoring.Plan, error) {
+	if kind != restoring.Name {
+		return nil, fault.Invalid("dry_run", "is only available for the kind restore.")
+	}
+	if err := a.setupEnded(ctx); err != nil {
+		return nil, err
+	}
+	d, err := a.jobs.DryRun(ctx, job.Spec{Kind: kind, Params: params})
+	if err != nil {
+		return nil, err
+	}
+	return d.Details.(*restoring.Plan), nil
 }

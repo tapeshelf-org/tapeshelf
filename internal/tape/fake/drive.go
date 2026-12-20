@@ -371,7 +371,9 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		return nil, tape.ErrNoVolume
 	}
 	duration := mountTime
-	repair := t.meta.Mounted
+	// LTFS repairs nothing on a tape that is write-protected, and reads it as of its last
+	// index.
+	repair := t.meta.Mounted && !t.meta.WriteProtected
 	if repair {
 		if mode == tape.ReadOnly {
 			return nil, tape.ErrNeedsRepair

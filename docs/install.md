@@ -206,6 +206,18 @@ sudo ls -l /mnt/nas/backup/tapeshelf
 -rw------- 1 root root 14839 … tapeshelf-catalog-3f9a1c02-20261219T030000Z.db.zst
 ```
 
+**A folder for restored files.** Files come back from the tapes to `/storage/restore`, unless you choose another folder. Make one with enough room, and add it to the `volumes` too, without `:ro`. Without it, tapeshelf refuses a restore, because the files would be in the container and gone with it.
+
+```bash
+sudo mkdir -p /mnt/nas/restore
+```
+
+```yaml
+      - /mnt/nas/restore:/storage/restore
+```
+
+To restore files to where they were, their folder must be without `:ro` as long as that takes.
+
 ### 7. Connect the tape drive
 
 **This step was never tried with a real drive.** Only put in a tape that may be lost.

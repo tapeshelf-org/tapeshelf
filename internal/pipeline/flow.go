@@ -32,6 +32,9 @@ type flow struct {
 	ended           bool // the call is over, and nobody needs anything
 	failure         error
 	panicked        *caught
+	// rest lets the reader wait for half of the blocks after it had to wait for one, and
+	// resting says that it does.
+	rest, resting bool
 
 	// What the reader does. current is nil between two files.
 	current *item
@@ -224,12 +227,15 @@ func (f *flow) reserve() []byte {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for !f.ended && !f.left {
-		if n := len(f.free); n > 0 {
+		if n := len(f.free); n > 0 && (!f.resting || n >= f.max/2) {
 			b := f.free[n-1]
 			f.free = f.free[:n-1]
+			f.resting = false
 			return b
 		}
-		if f.made < f.max {
+		if f.made >= f.max {
+			f.resting = f.rest
+		} else {
 			b, err := f.p.memory.get(f.o.Block)
 			if err == nil {
 				f.made++

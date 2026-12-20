@@ -1455,8 +1455,16 @@ paths:
 
         A kind with an endpoint of its own that needs a larger scope needs it here
         too: `drive_test` needs admin.
+
+        `restore` brings files back with their paths in the storage folder, below the folder
+        `to`. It needs something in `files`, `items` or `folders`, at most 10,000 entries
+        together. A folder counts as one, however many files it has. The answer is
+        `conflict` if no tape that counts has any of it, or if there is certainly not enough
+        room. With `dry_run`, the answer is which tapes it needs and how much it reads, or the
+        same error. The other kinds have no dry run here.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { $ref: "#/components/parameters/DryRun" }
       requestBody:
         required: true
         content:
@@ -1469,7 +1477,35 @@ paths:
                 drive: { type: string, description: "For `drive_test` and `clean`: the serial number of the drive." }
                 collection: { type: string, description: "For `write`: the id of the collection." }
                 force: { type: boolean, description: "For `write`: begin a volume however little waits." }
+                files:
+                  type: array
+                  description: "For `restore`: files."
+                  items:
+                    type: object
+                    required: [id]
+                    properties:
+                      id: { type: integer, format: int64, description: The id of a file. }
+                      version: { type: integer, format: int64, description: "Its version. Leave it out for the current one." }
+                items: { type: array, items: { type: integer, format: int64 }, description: "For `restore`: the ids of items. Everything that is or was in them comes back, each file in the last version that a tape has." }
+                folders:
+                  type: array
+                  description: "For `restore`: folders, with everything that is or was in them, as for `items`."
+                  items:
+                    type: object
+                    required: [collection, path]
+                    properties:
+                      collection: { type: string, description: The id of the collection. }
+                      path: { type: string, description: The absolute path of the folder. }
+                as_of: { type: "null", description: "For `restore`: kept for the time of a snapshot, which this version cannot restore." }
+                to: { type: string, description: "For `restore`: an absolute path in the storage folder. It must not be in a folder of a collection. The storage folder itself means the places where the files were. Without it, it is `restore/<date>` in the storage folder." }
+                on_conflict: { type: string, enum: [rename, skip, overwrite], default: rename, description: "For `restore`: what happens if a file is there already. `rename` gives the one that comes back another name, such as `x.restored`." }
+            example: { kind: restore, files: [{ id: 88213 }, { id: 88219, version: 2 }], folders: [{ collection: retro-games, path: /storage/games/retro/psx }], to: /storage/restore/2026-12-19, on_conflict: rename }
       responses:
+        "200":
+          description: What a restore would do, with `dry_run`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RestorePlan" }
         "202":
           description: The new job.
           content:
@@ -2733,6 +2769,31 @@ components:
             writes.
         jobs: { type: array, items: { type: integer, format: int64 }, description: "The jobs that follow the choice, because they have not begun to write." }
         removed_jobs: { type: array, items: { type: integer, format: int64 }, description: "The jobs that had nothing left to write. They are removed, or cancelled if they were waiting for a tape." }
+    RestorePlan:
+      type: object
+      required: [title, to, on_conflict, files, bytes, estimated, missing, free_bytes, tapes, seconds, own_folder, original_folder]
+      properties:
+        title: { type: string, description: The title of the job., examples: [Restore 3 files] }
+        to: { type: string, description: The folder., examples: [/storage/restore/2026-12-19] }
+        on_conflict: { type: string, enum: [rename, skip, overwrite] }
+        files: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+        estimated: { type: boolean, description: "True if `files`, `bytes` and the tapes are only about right. The catalog has only totals for folders." }
+        missing: { type: integer, description: How many entries of the request cannot come back because no tape that counts has them. }
+        free_bytes: { type: [integer, "null"], format: int64, description: How much is free where the files go. Null if that is on several disks. }
+        tapes: { type: array, items: { $ref: "#/components/schemas/RestoreTape" }, description: The tapes in the order in which the job asks for them. }
+        seconds: { type: integer, format: int64, description: "About how long it takes as soon as the first tape is in the drive, without the time to fetch the tapes." }
+        own_folder: { type: string, description: The folder that a restore without `to` gets. }
+        original_folder: { type: string, description: "The folder for `to` to have the files where they were." }
+    RestoreTape:
+      type: object
+      required: [id, place, in_drive, files, bytes]
+      properties:
+        id: { type: string, examples: [T007] }
+        place: { type: string, description: "The id of the place where it is.", examples: [home] }
+        in_drive: { type: boolean }
+        files: { type: integer, format: int64, description: How many files or parts of files are read from it. }
+        bytes: { type: integer, format: int64 }
     ArchivePlan:
       type: object
       required: [collection, title, volume, next_volumes, waiting_volumes, later, too_large, more_too_large, tapes_needed, blank_tapes]

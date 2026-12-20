@@ -83,7 +83,7 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/jobs/not-queued", scope: access.Read, do: a.listNotQueued},
 		{on: "GET /api/v1/jobs/{id}", scope: access.Read, do: a.getJob},
 		{on: "GET /api/v1/jobs/{id}/log", scope: access.Read, do: a.getJobLog},
-		{on: "POST /api/v1/jobs", scope: access.Queue, do: a.createJob},
+		{on: "POST /api/v1/jobs", scope: access.Queue, do: a.createJob, dryRun: a.planJob},
 		{on: "POST /api/v1/jobs/{id}/pause", scope: access.Queue, do: a.pauseJob},
 		{on: "POST /api/v1/jobs/{id}/resume", scope: access.Queue, do: a.resumeJob},
 		{on: "POST /api/v1/jobs/{id}/cancel", scope: access.Queue, do: a.cancelJob},

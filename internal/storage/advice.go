@@ -38,6 +38,9 @@ type Limits struct {
 	// BackupDir is the folder for the backups of the catalog. They are written by
 	// tapeshelf, so a mount with this folder has to be writable.
 	BackupDir string
+	// RestoreDir is the folder for files that come back from a tape. A mount only for them
+	// has to be writable.
+	RestoreDir string
 }
 
 // Advise fills in the Advice of every mount.
@@ -66,7 +69,8 @@ func advise(m Mount, l Limits, hasBackup bool) []Advice {
 	if m.Freeze == "" {
 		list = append(list, CannotFreeze)
 	}
-	if !m.ReadOnly && !hasBackup {
+	_, forRestores := within(l.RestoreDir, m.Path)
+	if !m.ReadOnly && !hasBackup && (l.RestoreDir == "" || !forRestores) {
 		list = append(list, Writable)
 	}
 	return list

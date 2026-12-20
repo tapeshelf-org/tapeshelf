@@ -1,0 +1,352 @@
+package restoring
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"unicode/utf8"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// This file makes the list, and changes it when a file cannot be read.
+
+// listAtOnce is how many files are in memory, and in one transaction.
+const listAtOnce = 500
+
+func (w *work) plan(ctx context.Context) (job.Outcome, error) {
+	if err := w.begin(ctx); err != nil {
+		if f, ok := errors.AsType[*fault.Error](err); ok {
+			return job.Outcome{}, stopError{f.Message + " Then resume the job, or begin a new one."}
+		}
+		return job.Outcome{}, err
+	}
+	// With the tape that is in the drive now, nobody has to change it at first.
+	var inDrive []string
+	if in, err := tape.Inside(ctx, w.drive); err != nil && !errors.Is(err, tape.ErrNoTape) {
+		return job.Outcome{}, err
+	} else if in != nil {
+		inDrive = append(inDrive, in.Volume.UUID)
+	}
+	better, err := w.better(ctx, inDrive...)
+	if err != nil {
+		return job.Outcome{}, storeError{err}
+	}
+	for !w.c.Listed {
+		if ctx.Err() != nil {
+			return job.Outcome{}, ctx.Err()
+		}
+		if w.run.PauseRequested() {
+			return job.Pause(), nil
+		}
+		list, next, _, err := w.Collections.Chosen(ctx, w.r.selection(), w.c.At, listAtOnce)
+		if err != nil {
+			return job.Outcome{}, storeError{err}
+		}
+		before := w.c
+		err = w.save(func(ctx context.Context, q *gen.Queries) error {
+			for i := range list {
+				if err := w.enter(ctx, q, &list[i], better); err != nil {
+					return err
+				}
+			}
+			w.c.At, w.c.Listed = next, next.Done
+			return nil
+		})
+		if err != nil {
+			w.c = before
+			return job.Outcome{}, err
+		}
+		w.run.Detail(count(w.c.Total.Files, "file", "files") + " found")
+		if err := w.reached(ctx, "listed"); err != nil {
+			return job.Outcome{}, err
+		}
+	}
+	if w.c.Files == 0 {
+		return job.Outcome{}, fault.New(fault.Conflict, "No tape that can be used has any of these files.")
+	}
+	if w.c.To != "" && w.r.OnConflict != storage.Skip {
+		places, err := w.look(ctx)
+		if err != nil {
+			return job.Outcome{}, err
+		}
+		at, err := places.of(ctx, w.c.To)
+		if err != nil {
+			return job.Outcome{}, err
+		}
+		free, err := w.Folders.FreeBytes(ctx, at)
+		if err != nil {
+			return job.Outcome{}, w.diskError(ctx, w.c.To, at, err)
+		}
+		if free < w.c.Total.Bytes {
+			return job.Outcome{}, stopError{fmt.Sprintf("Only %s are free at %s, and %s would come back there. Make room there, then resume the job.", size(free), path.Join(w.StorageDir, at.Path), size(w.c.Total.Bytes))}
+		}
+	}
+	if n := w.c.Result.NotOnTape; n > 0 {
+		if err := w.log("%s cannot come back, because no tape that can be used has them.", count(n, "file", "files")); err != nil {
+			return job.Outcome{}, err
+		}
+	}
+	if n := w.c.Result.Older; n > 0 {
+		if err := w.log("%s in an older version, because no tape that can be used has the current one.", count(n, "file comes back", "files come back")); err != nil {
+			return job.Outcome{}, err
+		}
+	}
+	if _, err := w.needs(ctx); err != nil {
+		return job.Outcome{}, err
+	}
+	w.run.Progress(w.c.Done, w.c.Total)
+	return job.End(), nil
+}
+
+// enter puts a file on the list, with the places from which it is read.
+func (w *work) enter(ctx context.Context, q *gen.Queries, f *collection.ChosenFile, better func(a, b library.Tape) int) error {
+	var version collection.FileVersion
+	var from []collection.Location
+	for _, v := range slices.Backward(f.Versions) { // the newest first
+		if f.Chosen != 0 && v.N != f.Chosen || v.SHA256 == nil {
+			continue
+		}
+		if from = places(v, nil, better); from != nil {
+			version = v
+			break
+		}
+	}
+	if from == nil {
+		w.c.Result.NotOnTape++
+		return nil
+	}
+	name := f.File.File.Path
+	if w.c.To != "" {
+		name = w.c.To + "/" + name
+	}
+	if err := storage.CheckName(name); err != nil {
+		w.c.Result.Refused++
+		w.Log.WarnContext(ctx, "a file cannot come back, because of its name", "job", w.run.ID, "file", shown(name), "err", err)
+		return nil
+	}
+	// Two versions of a file can come back, and so can the files that two collections had
+	// under one path.
+	for i, first := 1, name; ; i++ {
+		other, err := q.FindRestoreFile(ctx, gen.FindRestoreFileParams{Job: w.run.ID, Path: name})
+		if errors.Is(err, sql.ErrNoRows) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if [32]byte(other.Sha256) == [32]byte(*version.SHA256) {
+			return nil // it was selected twice
+		}
+		end := fmt.Sprintf(".version-%d", version.N)
+		if i > 1 {
+			end += fmt.Sprintf("-%d", i)
+		}
+		name = withEnd(first, end)
+	}
+	if f.Chosen == 0 && version.N != f.N {
+		w.c.Result.Older++
+	}
+	w.c.Files++
+	w.c.Total.Files, w.c.Total.Bytes = w.c.Total.Files+1, w.c.Total.Bytes+version.Size
+	err := q.AddRestoreFile(ctx, gen.AddRestoreFileParams{
+		Job: w.run.ID, N: w.c.Files, Path: name, FileID: f.ID, Version: version.N, Sha256: version.SHA256[:],
+	})
+	if err != nil {
+		return err
+	}
+	return w.enterReads(ctx, q, w.c.Files, version.Size, from)
+}
+
+// withEnd adds something to the name of a file, and shortens the name if it must.
+func withEnd(file, end string) string {
+	dir, name := path.Split(file)
+	if cut := 255 - len(end); len(name) > cut {
+		for cut > 0 && !utf8.RuneStart(name[cut]) {
+			cut--
+		}
+		name = name[:cut]
+	}
+	return dir + name + end
+}
+
+func (w *work) enterReads(ctx context.Context, q *gen.Queries, n, size int64, from []collection.Location) error {
+	for _, l := range from {
+		read := gen.AddRestoreReadParams{
+			Job: w.run.ID, TapeID: l.Location.Tape, Partition: l.Partition, StartBlock: l.Block, Offset: l.Offset, N: n, TapeFile: l.TapeFile, Size: l.Size,
+		}
+		if size == 0 {
+			read.TapeID = 0 // there is nothing to read
+		}
+		if err := q.AddRestoreRead(ctx, read); err != nil {
+			return err
+		}
+		if l.VerifiedAt == nil {
+			w.c.Result.Unverified++
+		}
+	}
+	return nil
+}
+
+// span is a part of a file, from its offset to its end.
+type span [2]int64
+
+// covered says whether some parts have all of another one.
+func covered(done []span, from, end int64) bool {
+	slices.SortFunc(done, func(a, b span) int { return int(min(1, max(-1, a[0]-b[0]))) })
+	for _, s := range done {
+		if s[0] <= from {
+			from = max(from, s[1])
+		}
+	}
+	return from >= end
+}
+
+// list reads a JSON list of restore_files.
+func list[T any](text string) (l []T) {
+	if text != "" {
+		// Only this package writes it. Without it, the job reads a part again.
+		_ = json.Unmarshal([]byte(text), &l)
+	}
+	return l
+}
+
+func listed[T any](l []T) string {
+	if len(l) == 0 {
+		return ""
+	}
+	text, err := json.Marshal(l)
+	if err != nil {
+		panic(err) // numbers are always valid
+	}
+	return string(text)
+}
+
+// failure is a file that could not be read from one place.
+type failure struct {
+	row  gen.RestoreFile
+	from int64 // in tape_files
+}
+
+// again finds other places for files that could not be read, or takes them off the list. why
+// completes the sentence "“x” could not be restored: …".
+func (w *work) again(ctx context.Context, failures []failure, why string) error {
+	if len(failures) == 0 {
+		return nil
+	}
+	ids := make([]int64, len(failures))
+	for i, f := range failures {
+		ids[i] = f.row.FileID
+	}
+	known, err := w.Collections.FilesByID(ctx, ids)
+	if err != nil {
+		return storeError{err}
+	}
+	better, err := w.better(ctx)
+	if err != nil {
+		return storeError{err}
+	}
+	before := w.c
+	var lost []gen.RestoreFile
+	err = w.save(func(ctx context.Context, q *gen.Queries) error {
+		for _, f := range failures {
+			// With another part of the same file, the row can have changed since.
+			row, err := q.GetRestoreFile(ctx, gen.GetRestoreFileParams{Job: w.run.ID, N: f.row.N})
+			if missing(err) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if slices.Contains(w.c.Hand, row.N) {
+				continue // it is given up, because of another part
+			}
+			row.Failed = listed(append(list[int64](row.Failed), f.from))
+			if err := q.SetRestoreFile(ctx, gen.SetRestoreFileParams{Failed: row.Failed, Done: row.Done, Job: w.run.ID, N: row.N}); err != nil {
+				return err
+			}
+			v, ok := versionOf(known[row.FileID], row)
+			if ok {
+				var enough bool
+				if enough, err = w.reread(ctx, q, row, v, better); err != nil {
+					return err
+				} else if enough {
+					continue
+				}
+			}
+			lost = append(lost, row)
+			w.c.Result.Unreadable++
+			w.c.Done.Files, w.c.Done.Bytes = w.c.Done.Files+1, w.c.Done.Bytes+v.Size-sum(list[span](row.Done))
+			// settle deletes what is on the disk of it, and then the row.
+			w.c.Hand = append(slices.Clone(w.c.Hand), row.N)
+			if err := q.DeleteRestoreReadsOf(ctx, gen.DeleteRestoreReadsOfParams{Job: w.run.ID, N: row.N}); err != nil {
+				return err
+			}
+			if err := q.SetRestoreFile(ctx, gen.SetRestoreFileParams{Failed: row.Failed, Job: w.run.ID, N: row.N}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		w.c = before
+		return err
+	}
+	for i, row := range lost {
+		if err := w.tell(w.c.Result.Unreadable-int64(len(lost)-1-i), "“%s” could not be restored: %s, and there is no other place to read it from.", shown(row.Path), why); err != nil {
+			return err
+		}
+	}
+	return w.settle(ctx)
+}
+
+func sum(done []span) (bytes int64) {
+	for _, s := range done {
+		bytes += s[1] - s[0]
+	}
+	return bytes
+}
+
+// reread replaces what has to be read of a file. It returns false if a part of it is nowhere.
+func (w *work) reread(ctx context.Context, q *gen.Queries, row gen.RestoreFile, v collection.FileVersion, better func(a, b library.Tape) int) (bool, error) {
+	from := places(v, list[int64](row.Failed), better)
+	if from == nil {
+		return false, nil
+	}
+	done := list[span](row.Done)
+	from = slices.DeleteFunc(from, func(l collection.Location) bool {
+		return len(done) > 0 && covered(done, l.PartOffset, l.PartOffset+l.Size)
+	})
+	if err := q.DeleteRestoreReadsOf(ctx, gen.DeleteRestoreReadsOfParams{Job: w.run.ID, N: row.N}); err != nil {
+		return false, err
+	}
+	return true, w.enterReads(ctx, q, row.N, v.Size, from)
+}
+
+// versionOf returns the version of a file that is on the list. Its number changes if the file
+// on the NAS gets that content again.
+func versionOf(f collection.File, row gen.RestoreFile) (collection.FileVersion, bool) {
+	same := func(v collection.FileVersion) bool {
+		return v.SHA256 != nil && [32]byte(*v.SHA256) == [32]byte(row.Sha256)
+	}
+	i := slices.IndexFunc(f.Versions, func(v collection.FileVersion) bool { return v.N == row.Version && same(v) })
+	if i < 0 {
+		i = slices.IndexFunc(f.Versions, same)
+	}
+	if i < 0 {
+		return collection.FileVersion{}, false
+	}
+	return f.Versions[i], true
+}
+
+func missing(err error) bool { return errors.Is(err, sql.ErrNoRows) }

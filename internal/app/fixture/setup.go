@@ -117,7 +117,7 @@ func (a *App) Storage(ctx context.Context) (app.Storage, error) {
 			{Path: "/data", Use: storage.DataFolder, Kind: storage.Local, Filesystem: "ext4", State: storage.Available, FreeBytes: 210 * gb},
 			{Path: "/staging", Use: storage.StagingFolder, Kind: storage.Local, Filesystem: "ext4", State: storage.Available, FreeBytes: 1800 * gb},
 		},
-		Limits: storage.Limits{StageBelow: int64(settings.Writing.StageBelowMBps.Value) * 1e6, BackupDir: settings.Catalog.BackupDir.Value},
+		Limits: storage.Limits{StageBelow: int64(settings.Writing.StageBelowMBps.Value) * 1e6, BackupDir: settings.Catalog.BackupDir.Value, RestoreDir: "/storage/" + storage.RestoreFolder},
 	}
 	for _, d := range s.Drives {
 		capacity, speed := d.Generation.Native()

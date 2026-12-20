@@ -364,6 +364,28 @@ type Problem struct {
 	Action     string
 }
 
+type RestoreFile struct {
+	Job     int64
+	N       int64
+	Path    string
+	FileID  int64
+	Version int64
+	Sha256  []byte
+	Failed  string
+	Done    string
+}
+
+type RestoreRead struct {
+	Job        int64
+	TapeID     int64
+	Partition  string
+	StartBlock int64
+	Offset     int64
+	N          int64
+	TapeFile   int64
+	Size       int64
+}
+
 type Scan struct {
 	ID         int64
 	StartedAt  int64

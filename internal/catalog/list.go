@@ -407,5 +407,15 @@ func (t Tx) FileByID(id int64) (File, error) {
 	return files[0], nil
 }
 
+// FilesByID returns files with all their versions, in no order. One that does not exist is
+// missing. The number of queries does not depend on the number of files.
+func (t Tx) FilesByID(ids []int64) ([]File, error) {
+	rows, err := t.q.ListFilesByID(t.ctx, distinct(ids))
+	if err != nil {
+		return nil, err
+	}
+	return load(t.ctx, t.q, toRows(rows, func(r gen.ListFilesByIDRow) row { return row(r) }))
+}
+
 // Paths returns the paths of files by their ids.
 func (t Tx) Paths(files []int64) (map[int64]string, error) { return filePaths(t.ctx, t.q, files) }

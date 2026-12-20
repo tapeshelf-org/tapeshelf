@@ -427,8 +427,14 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - **What can be selected:** files, an older version of a file, whole items and whole folders. The selection stays while the user searches, opens folders and turns pages. It is in the address, too, so it has at most 100 entries; a folder counts as one.
 - What overlaps is restored once. An older version of a file is something of its own.
 - A file can be restored if a tape that counts has the version, with every part of it. One on no tape yet, or only on tapes that are lost, damaged, destroyed, replaced or retired, cannot be selected, and the page says why.
-- Of several copies, the tape at home is read. If none is at home, it is the one with the lowest number.
-- **Where it goes:** into a folder of its own, `/storage/restore/<date>`, with the paths below the storage folder; to the places where the files were; or into another folder. It never overwrites: a file that comes to a place where one is already gets another name.
+- Of several copies, the one in the drive is read, then one at home, and then the one with the lowest number. A copy that was never read back is the last resort: the job takes it if no other tape has the file, because its checksum says whether it is right. The page does not offer such a file, and the API does.
+- **Where it goes:** into a folder of its own, `/storage/restore/<date>`, with the paths below the storage folder; to the places where the files were; or into another folder. It never overwrites: a file that comes to a place where one is already gets another name, such as `x.restored`, also if both are the same. The API can also leave such files out or replace what is there.
+- **Where nothing is restored to:** into or around a folder of a collection, because the next scan would take the files for new ones; only the places where the files were are possible there. Nor outside the storage folder, through a link, into the folder of the backups, or onto a share that is mounted read-only or not at all. In the container, the folder has to come from the NAS.
+- **A file has its name only when it is complete.** Until then it is `.tapeshelf-restore-…` in the same folder, which no scan sees. After an interruption the job goes on, and a job that is cancelled deletes what is not complete.
+- **What cannot be read** from one tape is read from another one that has it. If there is none, the log names the file, the first 100 of them, and the others come back. The job has failed only if nothing came back.
+- **Tapes are only read.** A tape that was in the drive when the power failed needs a repair, which would write to it. A restore does not do that: it ejects the tape and asks for it with its write-protect tab closed, and then reads what was there at the last sync.
+- **Room:** a restore that certainly does not fit is refused. If the disk fills up meanwhile, the job stops, keeps what has come back, and goes on after "Resume".
+- Several versions of one file come back beside each other: the second one is `x.version-2`.
 - The catalog keeps only totals for folders. So the size of a folder with deleted files or old versions is an estimate, and the page says "about".
 - A name that is not valid UTF-8 is shown with `�` for each wrong byte. The file is found by its number and is restored with the right name.
 
@@ -680,7 +686,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - Everything mounted under `/storage` is listed with its kind (network, local or cloud), where it comes from, and whether it can be frozen during a job (btrfs, ZFS). `/storage` itself is listed only if files lie directly in it or in a folder that is not a mount.
 - The speed is measured once when the server starts, unless a job is waiting or running, and with "Check again". The results are not kept over a restart.
 - The test reads real files of 1 MB or more for at most 20 seconds or 4 GB per mount, one mount after the other. It never writes. On Linux it first drops its own files from the memory of the computer, so that it measures the disk or the network. A cache in the NAS on the other side, of ZFS or of rclone can still make the result too high.
-- The advice: a mount slower than the drive is fine; one that is too slow to keep the tape moving goes through `/staging`; one that cannot be frozen has its files checked before and after writing; a writable one could be read-only. The mount with the backup folder has to be writable.
+- The advice: a mount slower than the drive is fine; one that is too slow to keep the tape moving goes through `/staging`; one that cannot be frozen has its files checked before and after writing; a writable one could be read-only. The mount with the backup folder has to be writable, and so has one for restored files.
 - A share that does not answer is shown as unreachable and holds up nothing else.
 - Symbolic links under `/storage` are neither listed nor followed. Mount the folder that a link points to instead.
 

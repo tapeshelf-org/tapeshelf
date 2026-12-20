@@ -40,6 +40,11 @@ type Place struct {
 	// can tell. Reading from two of them at the same time is slower than one after the
 	// other.
 	Disk string
+	// ReadOnly means that nothing can be written there.
+	ReadOnly bool
+	// InContainer means that the files are in the container itself, and go when that is made
+	// anew: something is mounted inside the storage folder, but not here.
+	InContainer bool
 
 	root string // the storage folder without links
 }
@@ -52,8 +57,10 @@ func (f *Folders) Places(ctx context.Context) ([]Place, error) {
 		return nil, err
 	}
 	mounted := v.below(v.root)
+	inContainer := false
 	if len(mounted) == 0 || mounted[0].path != v.root {
 		if on, ok := v.at(v.root); ok {
+			inContainer = on.filesystem == "overlay" && len(mounted) > 0
 			rest, _ := within(on.path, v.root)
 			on.root, on.path = path.Join(on.root, rest), v.root
 			mounted = slices.Insert(mounted, 0, on)
@@ -65,6 +72,7 @@ func (f *Folders) Places(ctx context.Context) ([]Place, error) {
 		places[i] = Place{
 			ID: m.id, Path: rest, Kind: kindOf(m.filesystem), Disk: diskOf(m), root: v.root,
 			Identity: strings.Join([]string{m.filesystem, m.source, m.root}, "\n"),
+			ReadOnly: m.readOnly, InContainer: inContainer && i == 0,
 		}
 	}
 	return places, nil
@@ -160,6 +168,9 @@ func (l *lister) next(count int) ([]Entry, error) {
 	found, err := l.dir.ReadDir(count)
 	entries := make([]Entry, 0, len(found))
 	for _, e := range found {
+		if strings.HasPrefix(e.Name(), temporary) {
+			continue // a job brings it back at this moment
+		}
 		entry := Entry{Name: e.Name(), Type: Other}
 		switch {
 		case e.IsDir():

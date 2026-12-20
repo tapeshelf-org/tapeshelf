@@ -1,6 +1,6 @@
 // Package storage knows where the data of the user comes from: what is mounted
 // under the storage folder, how fast it can be read, and which folders there are.
-// It never writes there.
+// It only writes there to bring files back from a tape; see newfile.go.
 //
 // # Shares that are gone
 //

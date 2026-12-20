@@ -213,6 +213,9 @@ func TestCreateJobRefuses(t *testing.T) {
 			}
 		}
 		w.wantError(404, "not_found", "POST", jobsURL, `{"kind":"drive_test","drive":"HU1"}`)
+		if details := w.wantError(400, "bad_request", "POST", jobsURL+"?dry_run=true", writeJob); details["field"] != "dry_run" {
+			t.Errorf("a dry run of a job that writes: %v", details)
+		}
 
 		// POST /drives/{id}/test needs the same scope, and this is not a way around it.
 		w.caller = withScope(access.Queue)

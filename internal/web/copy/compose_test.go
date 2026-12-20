@@ -83,9 +83,11 @@ func TestComposeExamples(t *testing.T) {
 	}
 
 	// The whole example works as it is, so it has everything from compose.yml, except the
-	// folder of the backup, which must exist before.
+	// folders for the backup and for restored files, which must exist before.
 	want := parse(compose)
-	want["volumes"] = slices.DeleteFunc(want["volumes"].([]any), func(v any) bool { return strings.Contains(v.(string), "backup") })
+	want["volumes"] = slices.DeleteFunc(want["volumes"].([]any), func(v any) bool {
+		return strings.Contains(v.(string), "backup") || strings.Contains(v.(string), "restore")
+	})
 	if got := parse(SetupCompose); !reflect.DeepEqual(got, want) {
 		t.Errorf("the page shows\n%v\nand compose.yml has\n%v", got, want)
 	}

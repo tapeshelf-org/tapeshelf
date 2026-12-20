@@ -71,7 +71,7 @@ func TestStorage(t *testing.T) {
 		// Before the first scan for drives, nothing is known about the speed of one.
 		s, err := a.Storage(ctx)
 		must(err)
-		if s.Limits != (storage.Limits{StageBelow: 60e6, BackupDir: "/elsewhere"}) || len(s.Drives) != 0 {
+		if s.Limits != (storage.Limits{StageBelow: 60e6, BackupDir: "/elsewhere", RestoreDir: root + "/restore"}) || len(s.Drives) != 0 {
 			t.Errorf("without a drive: %+v", s)
 		}
 		go registry.Run(ctx)

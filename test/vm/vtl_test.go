@@ -114,7 +114,7 @@ func (m machine) install() {
 		if [ -d /srv/repo ]; then cd /srv/repo && docker-compose down --timeout 60 > /dev/null 2>&1; fi
 		rm -rf /srv/repo /srv/tapeshelf /srv/bin /mnt/nas
 		mkdir -p /srv/repo /srv/bin /srv/tapeshelf/data /srv/tapeshelf/staging
-		mkdir -p /mnt/nas/photos /mnt/nas/projects /mnt/nas/backup/tapeshelf
+		mkdir -p /mnt/nas/photos /mnt/nas/projects /mnt/nas/backup/tapeshelf /mnt/nas/restore
 		# With the daemons, the tapes leave the drives.
 		systemctl restart vtltape@11
 		systemctl restart vtltape@12
@@ -253,7 +253,9 @@ func (m machine) killed() {
 		cd /mnt/nas/photos
 		mkdir 'Zażółć gęślą'
 		for i in $(seq 15); do head -c $((20000000 + i * 777)) /dev/urandom > "Zażółć gęślą/$i.raw"; done
-		for i in $(seq 200); do head -c $((i * 91)) /dev/urandom > "note $i.txt"; done`)
+		for i in $(seq 200); do head -c $((i * 91)) /dev/urandom > "note $i.txt"; done
+		chown 1234:2345 'note 7.txt'
+		chmod 640 'note 7.txt'`)
 	m.begin()
 	m.blank("K00001L5")
 	m.insert(hp, "K00001L5")
@@ -281,6 +283,7 @@ func (m machine) killed() {
 	if n := m.waiting("photos"); n != 0 {
 		m.t.Errorf("%d bytes wait for a tape after the job", n)
 	}
+	m.restore("photos", "K00001L5")
 	m.end()
 	m.eject(hp, "K00001L5")
 	m.compare("photos", "K00001L5")
@@ -315,9 +318,32 @@ func (m machine) full() {
 	if rest := m.waiting("projects"); rest != 0 {
 		m.t.Errorf("%d bytes wait for a tape after both", rest)
 	}
+	m.restore("projects", "F00002L5", "F00001L5")
 	m.end()
-	m.eject(hp, "F00002L5")
+	m.eject(hp, "F00001L5")
 	m.compare("projects", "F00001L5", "F00002L5")
+}
+
+// restore brings a folder back from its tapes and compares it with the NAS. The first tape is
+// in the drive, and the last one stays there.
+func (m machine) restore(folder string, tapes ...string) {
+	m.t.Helper()
+	var j job
+	m.must(m.ask("POST", "/jobs", map[string]any{
+		"kind": "restore", "folders": []any{map[string]any{"collection": folder, "path": "/storage/" + folder}}, "to": "/storage/restore/back",
+	}, &j))
+	for i, name := range tapes[1:] {
+		m.await("the job to wait for the next tape", func() bool { j := m.job(j.ID); return j.State == "waiting" && j.TapeIndex == i+2 })
+		m.eject(hp, tapes[i])
+		m.insert(hp, name)
+	}
+	m.finished(j.ID)
+	list := func(of string) string {
+		return m.run("cd " + of + " && find . -type f -printf '%P %s %T@ %m %U:%G\n' | sort && find . -type f -print0 | sort -z | xargs -0 sha256sum")
+	}
+	if want, got := list("/mnt/nas/"+folder), list("/mnt/nas/restore/back/"+folder); got != want {
+		m.t.Errorf("what came back is\n%s\nand on the NAS is\n%s\n%s", got, want, m.log(j.ID))
+	}
 }
 
 // protect moves the switch in the corner of a cartridge, which must not be in a drive.

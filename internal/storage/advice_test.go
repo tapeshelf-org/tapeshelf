@@ -28,6 +28,8 @@ func TestAdvise(t *testing.T) {
 		{"another limit", mount(60e6, "btrfs", true), with(func(l *Limits) { l.StageBelow = 80e6 }), []Advice{ThroughStaging}},
 		{"cannot be frozen", mount(0, "", true), limits, []Advice{CannotFreeze}},
 		{"writable", mount(0, "zfs", false), limits, []Advice{Writable}},
+		{"for restored files", mount(0, "zfs", false), with(func(l *Limits) { l.RestoreDir = "/storage/a" }), nil},
+		{"around the folder for restored files", mount(0, "zfs", false), with(func(l *Limits) { l.RestoreDir = "/storage/a/restore" }), []Advice{Writable}},
 		{"everything", mount(18e6, "", false), limits, []Advice{ThroughStaging, CannotFreeze, Writable}},
 	} {
 		mounts := []Mount{tt.mount}

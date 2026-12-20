@@ -1,9 +1,12 @@
 package pipeline
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"slices"
 	"testing"
@@ -123,6 +126,78 @@ func TestVerifyEnds(t *testing.T) {
 		_, err := r.p.Verify(t.Context(), r.volume, slices.Values(files), small(), func(Verified) error { return mine })
 		if err != mine {
 			t.Errorf("Verify = %v", err)
+		}
+		r.ok(r.volume.Unmount())
+	})
+}
+
+// slowWriter is a disk that takes a moment for each block.
+type slowWriter struct {
+	bytes.Buffer
+	takes time.Duration
+}
+
+func (w *slowWriter) Write(p []byte) (int, error) {
+	time.Sleep(w.takes)
+	return w.Buffer.Write(p)
+}
+
+func TestRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		files := r.written(0, 1, 30*block, 10*block, 10*block, 100)
+		r.ok(r.tape.Corrupt("3", 50))
+		r.ok(r.tape.MakeUnreadable("4", 5*block))
+		files = append(files, Expected{Name: "none"})
+
+		got := map[string]*slowWriter{}
+		var good []string
+		_, err := r.p.Read(t.Context(), r.volume, slices.Values(files), small(), func(e Expected) (io.Writer, error) {
+			if got[e.Name] != nil {
+				t.Errorf("%s has two writers", e.Name)
+			}
+			got[e.Name] = &slowWriter{takes: 10 * time.Millisecond}
+			return got[e.Name], nil
+		}, func(v Verified) error {
+			if v.Err == nil {
+				good = append(good, v.Name)
+				if w := got[v.Name]; int64(w.Len()) != v.Size || sha256.Sum256(w.Bytes()) != v.SHA256 {
+					t.Errorf("%s came with %d other bytes", v.Name, w.Len())
+				}
+			}
+			return nil
+		})
+		r.ok(err)
+		if want := []string{"0", "1", "2", "5"}; !slices.Equal(good, want) {
+			t.Errorf("right are %q, want %q", good, want)
+		}
+		if got["none"] != nil {
+			t.Error("a file that is not there has a writer")
+		}
+		r.ok(r.volume.Unmount())
+	})
+}
+
+func TestReadEndsWithTheErrorOfAWriter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		files := r.written(10*block, 10*block)
+		full := errors.New("the disk is full")
+		for _, to := range []func(Expected) (io.Writer, error){
+			func(Expected) (io.Writer, error) { return nil, full },
+			func(Expected) (io.Writer, error) {
+				in, out := io.Pipe()
+				in.CloseWithError(full)
+				return out, nil
+			},
+		} {
+			_, err := r.p.Read(t.Context(), r.volume, slices.Values(files), small(), to, func(v Verified) error {
+				t.Errorf("%s: %v", v.Name, v.Err)
+				return nil
+			})
+			if err != full {
+				t.Errorf("Read = %v", err)
+			}
 		}
 		r.ok(r.volume.Unmount())
 	})

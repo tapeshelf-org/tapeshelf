@@ -142,7 +142,7 @@ A tier without tests prints "no checks yet" and does not claim to have passed.
 
 ### Virtual drives
 
-`make test-vtl` starts a throwaway Debian in QEMU with two LTO-5 drives of [mhvtl](https://github.com/markh794/mhvtl), builds the production image there, and runs it with `compose.yml`. Only `TAPESHELF_DRIVE_DEVICE` is added. The tests are in `test/vm/vtl_test.go`: what a drive says, the conformance suite with a full tape, reading the drive while LTFS writes, a write job that is killed with `SIGKILL` and goes on by itself, a write-protected tape, and a tape that is full too early. What the jobs wrote is read back without tapeshelf and compared by checksum.
+`make test-vtl` starts a throwaway Debian in QEMU with two LTO-5 drives of [mhvtl](https://github.com/markh794/mhvtl), builds the production image there, and runs it with `compose.yml`. Only `TAPESHELF_DRIVE_DEVICE` is added. The tests are in `test/vm/vtl_test.go`: what a drive says, the conformance suite with a full tape, reading the drive while LTFS writes, a write job that is killed with `SIGKILL` and goes on by itself, a restore from its tape, a write-protected tape, and a tape that is full too early. What the jobs wrote is read back without tapeshelf and compared by checksum.
 
 - **Where it runs:** on an ARM Mac and on Linux x86-64 with KVM. Only the Mac was tried; the Linux VM was started once under emulation, without the tests. On any other computer, and without QEMU or KVM, the tier fails and says what is missing. It needs no root, 20 GB of free disk and 4 GB of memory.
 - **The VM** is `test/vm/vm.sh`, with `up`, `ssh`, `down` and `clean`; `guest.sh` sets it up from inside. Its disk and the download stay in `test/vm/.cache` for the next run; `TAPESHELF_VM_DIR` names another folder. The tests use a VM that runs already and leave it on, so start it with `test/vm/vm.sh up` while you work on them.
@@ -187,7 +187,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind, a list of drives and a drive that interrupts a job, for tests |
 | `internal/label` | lays out labels for cartridges and cases on A4 sheets; one list of shapes becomes the SVG of the preview and the PDF. Its package comment says how, `code39.go` has the geometry of the barcode, `colour.go` the palette of the collections |
 | `internal/label/printing` | which labels are printed, on which place of the sheets, and what was printed; the layouts of the sheets. The preview and the PDF come from its function `plan` |
-| `internal/storage` | what is mounted under the storage folder, how fast it reads, the advice about it, and the folder tree. Its package comment says how it deals with a share that does not answer and with symbolic links |
+| `internal/storage` | what is mounted under the storage folder, how fast it reads, the advice about it, the folder tree, and how a file comes back to it (`newfile.go`). Its package comment says how it deals with a share that does not answer and with symbolic links |
 | `internal/notify` | sends a message through ntfy, by email or to a service of shoutrrr; `explain.go` has a sentence for each kind of failure; `notifytest/` records messages in tests. See "Notifications" |
 | `internal/ontape` | the format of the tapes: the names of the files, and the folder `/_tapeshelf/` with README, manifest, catalog copy and `tape.json`, written and read. `docs/tape-format.md` is the specification. See "The description of a tape" |
 | `internal/pack` | tar files with many small files: how they are written, how one file is read back by its offset, their names. Its package comment has the format and the commands to unpack one by hand. See "Packs" |
@@ -206,6 +206,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
+| `internal/collection/restoring` | the job kind `restore`, which brings files back from the tapes. Its package comment has from which tape a file is read, and what an interruption leaves. See "Restore files" |
 | `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, and `Automatic`, which adds such jobs. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
@@ -376,6 +377,7 @@ stats, err := p.Write(ctx, volume, files, o, func(r pipeline.Result) error {
 - `files` is an `iter.Seq[pipeline.File]`. It is read ahead on another goroutine, so it must not depend on results. `pipeline.Disk` is a file under `/storage` or a part of one, and `pack.Pack` is a pack; see "Packs".
 - A file is on the volume only if it has a `Result` without an error, never in part. Its name is free otherwise, so pass it to `Write` again.
 - `Write` also ends with `pipeline.ErrStopped`, with the error of the context, or with a `*pipeline.TapeError`, in which `errors.Is` finds `tape.ErrNoSpace` or `tape.ErrDriveGone`.
+- `Read` is `Verify` with a writer for each file, for a restore. What the writer got counts only when `done` has no error. A slow disk stops the tape seldom: it goes on when half of the buffer is free.
 - `Verify` compares files with `r.Expected()`. Call `Sync` and `Unmount` and mount the volume again before it. Otherwise the content can come from a buffer instead of the tape.
 
 ## Events
@@ -641,6 +643,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `dir_tapes` | how much of a directory is on a tape |
 | `gone_totals` | what one scan found moved or deleted in a collection, as long as it is gone |
 | `write_holds` | a collection whose last write job has ended without its work, so that no other one is added by itself |
+| `restore_files`, `restore_reads` | what an unfinished job still has to bring back, see "Restore files" |
 | `total_changes` | always empty outside a write transaction, see below |
 | `search`, `search_progress` | the pieces of the paths of 64 files, and how far that index goes. See "Lists and search" |
 | `photos`, `photo_months` | a photo on the page Photos, and how many one month and tape have. See "Photos by month" |
@@ -812,6 +815,17 @@ err = folder.Check(ctx)
 - **The first tape is the user's.** `NotBegun` is the reason until the setup has ended and the library has a tape. `App.CompleteSetup` starts the first one, and `Collections.StillFirst` and `Setup.EndWith` are its check in the transaction.
 - **It is quick.** The sums of the catalog answer for every collection that has too little. Only the others are planned, and `duePlans` keeps the answer until something changes on which the plan depends. `make test-scale`: 0.9 s for a million items, and under a millisecond afterwards.
 
+### Restore files
+
+`internal/collection/restoring` is the job. `docs/product.md`, "Finding and restoring files", has the rules.
+
+- **Nothing writes below the storage folder except `storage.NewFile`.** Create gives a file a temporary name in its folder, Finish sets the time, the owner and the attributes, `Folders.Store` waits for the disk, and only `Folders.Settle` gives it its own name, in one step that cannot replace a file that appeared meanwhile. All paths are opened without following links. The scanner does not see temporary names. A job that writes there for another reason uses the same functions and cleans up in `Kind.Cleanup`.
+- **The list is in `restore_files` and `restore_reads`**, with the places in the order of each tape. `Collections.Chosen` returns the files of a selection page by page, so nothing has all of them in memory. Rows go when their files are done.
+- **`FileVersion.Reads` decides from where a version is read.** The dry run and the page use `Collections.Selected`, which calls it too; both read the totals of folders, so they can say only "about". `App.DryRunJob` has all that the page needs.
+- **A restore changes no tape.** It mounts read-only, and the rig of its tests fails at anything else. `tape.ErrNeedsRepair` therefore never leads to a mount for writing.
+- **Errors of the disk** go through `storage.WhyNot`. Only a reason that belongs to one file leaves this file out; with any other the job stops.
+- **To test an interruption**, `Kind.reached` is called at each moment that matters.
+
 ### The first archive
 
 `docs/product.md`, "The plan", has the rules. `internal/collection/first_archive.go` has the order, and `suggest` in it is the only place that guesses one. `App.FirstPlan` adds the hours.
@@ -856,7 +870,7 @@ err = folder.Check(ctx)
 `collection/files.go` has what the API and the pages call; `catalog/list.go` and `catalog/search.go` do the work.
 
 - **A request reads only a part.** A list with a filter reads at most 5,000 files, and a search compares at most 3,840. Then the page ends, full or not, and its cursor says how far it got. `paging.Filler` makes such pages. So never take a short page for the last one.
-- **What is selected for a restore** is added up by `Collections.Selected`: which tape each part comes from, and what overlaps. The pages only show it, and the job must ask the same function.
+- **What is selected for a restore** is added up by `Collections.Selected`: which tape each part comes from, and what overlaps. The pages only show it. The job asks `FileVersion.Reads`, which `Selected` uses too; see "Restore files".
 - **Which folders match.** The totals say whether something in a folder waits or is kept for later (`Filter.count`). Nothing stored says whether something is only on tape or deleted, so the list looks into the folders with `gone_files` until it finds a file.
 - **The index does not know files, only blocks of 64 files** with numbers that follow each other: `files.id` 1 to 64 is block 1. The FTS5 table `search` has one row for a block, with each piece of three letters of the paths in it once. A search asks for the blocks with all pieces of all words, and then compares the paths in these blocks. So the index can name a block for nothing, but it must never miss one.
 - **What is not in the index yet is compared without it.** `search_progress` has the first block that is missing. `RecordScan` adds the blocks that are complete, and `Catalog.IndexFiles` the rest when the server starts, after an update from a version without the index. So a search is always right, only slower.

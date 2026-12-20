@@ -44,15 +44,33 @@ const verifyBuffer = 64e6
 // Of the options, Buffer, Block, Stop and Progress apply. An error of the drive or
 // of the whole volume ends Verify with a *TapeError.
 func (p *Pipeline) Verify(ctx context.Context, v tape.Volume, files iter.Seq[Expected], o Options, done func(Verified) error) (Stats, error) {
+	return p.read(ctx, v, files, o, nil, done)
+}
+
+// Read is Verify that also writes the content of each file somewhere: to is called before
+// done, once for each file of which anything could be read. The writer gets the content in
+// blocks and must not keep them. Nothing that it got may be used before done was called for
+// the file without an Err, because only the last byte completes the hash.
+//
+// An error of to or of a writer ends Read, which returns it, as one of done does. A writer
+// that is slower than the tape fills the buffer. Then the tape stops, and goes on only when
+// half of the buffer is empty, so that it does not stop again at once.
+func (p *Pipeline) Read(ctx context.Context, v tape.Volume, files iter.Seq[Expected], o Options, to func(Expected) (io.Writer, error), done func(Verified) error) (Stats, error) {
+	return p.read(ctx, v, files, o, to, done)
+}
+
+func (p *Pipeline) read(ctx context.Context, v tape.Volume, files iter.Seq[Expected], o Options, to func(Expected) (io.Writer, error), done func(Verified) error) (Stats, error) {
 	f, err := p.begin(ctx, o)
 	if err != nil {
 		return Stats{}, err
 	}
 	defer p.end(f)
-	f.max = min(f.max, max(int(verifyBuffer/int64(f.o.Block)), 2))
+	if f.rest = to != nil; !f.rest {
+		f.max = min(f.max, max(int(verifyBuffer/int64(f.o.Block)), 2))
+	}
 
 	reading, cancel := context.WithCancel(ctx)
-	c := &comparer{f: f, ctx: ctx, done: done}
+	c := &comparer{f: f, ctx: ctx, to: to, done: done}
 	f.start(ctx, func() { (&tapeReader{reader{f: f}, reading, v}).run(files) })
 	defer f.stop(0) // the volume is free again only when the reader has closed it
 	defer cancel()
@@ -117,10 +135,12 @@ func (r *tapeReader) failed(i *item, err error) error {
 	return errGone
 }
 
-// comparer is the consumer of Verify.
+// comparer is the consumer of Verify and Read.
 type comparer struct {
 	f     *flow
 	ctx   context.Context
+	to    func(Expected) (io.Writer, error) // nil for Verify
+	w     io.Writer
 	done  func(Verified) error
 	files int
 	bytes int64 // of the complete files
@@ -144,7 +164,7 @@ func (c *comparer) run() error {
 			continue
 		}
 		c.read += int64(len(p.data))
-		if p.last || p.failed {
+		if err = c.write(p); err == nil && (p.last || p.failed) {
 			err = c.finish(p)
 		}
 		c.progress(p.Name)
@@ -155,8 +175,25 @@ func (c *comparer) run() error {
 	}
 }
 
+func (c *comparer) write(p piece) (err error) {
+	// A file that could not be read ends with a piece without data. The last piece of one
+	// with another content has some, and goes the way of the others.
+	if c.to == nil || p.data == nil {
+		return nil
+	}
+	if p.first {
+		if c.w, err = c.to(expected(p)); err != nil {
+			return err
+		}
+	}
+	_, err = c.w.Write(p.data)
+	return err
+}
+
+func expected(p piece) Expected { return Expected{p.Name, p.info.Size, *p.want} }
+
 func (c *comparer) finish(p piece) error {
-	result := Verified{Expected: Expected{p.Name, p.info.Size, *p.want}}
+	result := Verified{Expected: expected(p)}
 	if p.failed {
 		result.Err = p.item.err
 	} else {

@@ -10,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 )
 
 // This file says what can come back from the tapes. A version of a file can be restored if
@@ -73,24 +74,24 @@ func (c *Collections) Selected(ctx context.Context, selection Selection) (result
 		if err != nil {
 			return err
 		}
-		for _, one := range selection.Files {
-			found, err := v.tx.FileByID(one.ID)
-			if missing(err) {
-				result.Unknown++
-				continue
-			} else if err != nil {
-				return err
-			}
-			shown, err := v.all([]catalog.File{found})
+		for part := range slices.Chunk(selection.Files, selectAtOnce) {
+			known, err := v.byID(part)
 			if err != nil {
 				return err
 			}
-			entry, ok := shown[0].Select(one.Version, home)
-			if !ok {
-				result.Unknown++
-				continue
+			for _, one := range part {
+				f, ok := known[one.ID]
+				if !ok {
+					result.Unknown++
+					continue
+				}
+				entry, ok := f.Select(one.Version, home)
+				if !ok {
+					result.Unknown++
+					continue
+				}
+				result.Entries = append(result.Entries, entry)
 			}
-			result.Entries = append(result.Entries, entry)
 		}
 		for _, id := range selection.Items {
 			found, err := v.tx.ItemByID(id)
@@ -132,6 +133,129 @@ func (c *Collections) Selected(ctx context.Context, selection Selection) (result
 	return result, nil
 }
 
+const selectAtOnce = 500
+
+// byID returns the files of a part of a selection.
+func (v files) byID(list []SelectedFile) (map[int64]File, error) {
+	ids := make([]int64, len(list))
+	for i, one := range list {
+		ids[i] = one.ID
+	}
+	found, err := v.tx.FilesByID(ids)
+	if err != nil {
+		return nil, err
+	}
+	shown, err := v.all(found)
+	known := make(map[int64]File, len(shown))
+	for _, f := range shown {
+		known[f.ID] = f
+	}
+	return known, err
+}
+
+// SelectionCursor is how far somebody is with the files of a selection. The zero value is the
+// beginning. It can be stored.
+type SelectionCursor struct {
+	// Entry counts the files, then the items, then the folders.
+	Entry int    `json:",omitempty"`
+	Page  string `json:",omitempty"` // in that item or folder
+	// Done means that there are no more.
+	Done bool `json:",omitempty"`
+}
+
+// ChosenFile is a file of a selection.
+type ChosenFile struct {
+	File
+	// Chosen is the version that somebody has asked for, or 0: then it is the last one that a
+	// tape has.
+	Chosen int64
+}
+
+// Chosen returns the next files of a selection, about as many as limit, and where to go on.
+// So nobody needs all of them in memory. A file can come twice, if it is in two entries.
+// unknown is how many entries the catalog does not have (any more).
+func (c *Collections) Chosen(ctx context.Context, selection Selection, at SelectionCursor, limit int) (list []ChosenFile, next SelectionCursor, unknown int, err error) {
+	err = c.viewFiles(ctx, func(v files) error {
+		list, next, unknown = nil, at, 0
+		if next.Entry < len(selection.Files) {
+			part := selection.Files[next.Entry:min(next.Entry+limit, len(selection.Files))]
+			known, err := v.byID(part)
+			if err != nil {
+				return err
+			}
+			for _, one := range part {
+				f, ok := known[one.ID]
+				if !ok {
+					unknown++
+					continue
+				}
+				if one.Version == 0 {
+					one.Version = f.N
+				}
+				list = append(list, ChosenFile{f, one.Version})
+			}
+			next.Entry += len(part)
+		}
+		for !next.Done && len(list) < limit {
+			var page paging.Page[catalog.File]
+			request := paging.Request{Limit: limit - len(list), Cursor: next.Page}
+			at := next.Entry - len(selection.Files)
+			var err error
+			switch {
+			case at < len(selection.Items):
+				page, err = v.tx.FilesOfItem(selection.Items[at], request)
+			case at < len(selection.Items)+len(selection.Folders):
+				page, err = c.inFolder(v, selection.Folders[at-len(selection.Items)], request)
+			default:
+				next.Done = true
+				return nil
+			}
+			if missing(err) {
+				unknown++
+			} else if err != nil {
+				return err
+			}
+			shown, err := v.all(page.Items)
+			if err != nil {
+				return err
+			}
+			for _, f := range shown {
+				list = append(list, ChosenFile{File: f})
+			}
+			if next.Page = page.Next; next.Page == "" {
+				next.Entry++
+			}
+		}
+		return nil
+	})
+	return list, next, unknown, err
+}
+
+func (c *Collections) inFolder(v files, one SelectedFolder, page paging.Request) (paging.Page[catalog.File], error) {
+	folder, err := c.relative(one.Path)
+	if err != nil {
+		return paging.Page[catalog.File]{}, err
+	}
+	row, err := v.collection(one.Collection)
+	if err != nil {
+		return paging.Page[catalog.File]{}, err
+	}
+	return v.tx.FilesBelow(row.ID, folder, page)
+}
+
+// FilesByID returns files of the catalog, by their ids. One that does not exist is missing.
+func (c *Collections) FilesByID(ctx context.Context, ids []int64) (known map[int64]File, err error) {
+	list := make([]SelectedFile, len(ids))
+	for i, id := range ids {
+		list[i].ID = id
+	}
+	err = c.viewFiles(ctx, func(v files) (err error) {
+		known, err = v.byID(list)
+		return err
+	})
+	return known, err
+}
+
 // missing says whether an error only means that something in a selection does not exist.
 func missing(err error) bool {
 	var f *fault.Error
@@ -141,28 +265,45 @@ func missing(err error) bool {
 // Restorable says whether the version can be restored.
 func (v FileVersion) Restorable() bool { return v.from("") != nil }
 
-// from returns a tape for each part of the version, or nil if a part is missing. It takes
-// tapes at home before others, and otherwise the one with the lowest number.
-func (v FileVersion) from(home string) (tapes []OnTapes) {
-	for at := int64(0); at < v.Size || len(tapes) == 0; {
+// Reads returns the places from which all of the version can be read, the beginning of the
+// file first, or nil if a part is missing. Only places that usable accepts count. better
+// compares two tapes that have the same: the one that comes first is taken.
+func (v FileVersion) Reads(usable func(Location) bool, better func(a, b library.Tape) int) (places []Location) {
+	for at := int64(0); at < v.Size || len(places) == 0; {
 		var best *Location
 		for i, l := range v.Locations {
-			if l.Readable && l.PartOffset <= at && (at < l.PartOffset+l.Size || v.Size == 0) && (best == nil || nearer(l.Tape, best.Tape, home) < 0) {
+			if usable(l) && l.PartOffset <= at && (at < l.PartOffset+l.Size || v.Size == 0) && (best == nil || better(l.Tape, best.Tape) < 0) {
 				best = &v.Locations[i]
 			}
 		}
 		if best == nil {
 			return nil
 		}
-		end := best.PartOffset + best.Size
+		places = append(places, *best)
+		at = best.PartOffset + best.Size
+	}
+	return places
+}
+
+// from returns a tape for each part of the version, or nil if a part is missing.
+func (v FileVersion) from(home string) (tapes []OnTapes) {
+	at := int64(0)
+	for _, l := range v.Reads(func(l Location) bool { return l.Readable }, Nearer(home)) {
+		end := l.PartOffset + l.Size
 		one := catalog.Amount{Files: 1, Bytes: end - at}
-		if slices.ContainsFunc(tapes, func(t OnTapes) bool { return t.Tape.ID == best.Tape.ID }) {
+		if slices.ContainsFunc(tapes, func(t OnTapes) bool { return t.Tape.ID == l.Tape.ID }) {
 			one.Files = 0 // another piece of the same file
 		}
-		tapes = add(tapes, OnTapes{best.Tape, one})
+		tapes = add(tapes, OnTapes{l.Tape, one})
 		at = end
 	}
 	return tapes
+}
+
+// Nearer compares two tapes for somebody who wants to read one of them: those at home come
+// first, and then the one with the lower number.
+func Nearer(home string) func(a, b library.Tape) int {
+	return func(a, b library.Tape) int { return nearer(a, b, home) }
 }
 
 func nearer(a, b library.Tape, home string) int {
@@ -250,10 +391,17 @@ func selectMany(entry SelectedEntry, t catalog.Totals, all []OnTapes, home strin
 // Sum fills in everything that follows from the entries.
 func (s *Selected) Sum() {
 	s.Amount, s.About, s.Tapes = catalog.Amount{}, false, nil
+	var around []int // the entries that can have others in them
+	for i, e := range s.Entries {
+		if e.File == nil {
+			around = append(around, i)
+		}
+	}
 	for i := range s.Entries {
 		e := &s.Entries[i]
 		e.Within = ""
-		for j, other := range s.Entries {
+		for _, j := range around {
+			other := s.Entries[j]
 			if i != j && e.Within == "" && e.in(other) && (!other.in(*e) || j < i) {
 				e.Within = other.Path
 			}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"path"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -106,7 +107,7 @@ func (a *App) describeStorage(ctx context.Context, mounts []storage.Mount) (Stor
 	}
 	s := Storage{
 		Mounts: mounts, Own: own, Drives: a.drives.List(),
-		Limits: storage.Limits{StageBelow: int64(settings.Writing.StageBelowMBps.Value) * 1e6, BackupDir: settings.Catalog.BackupDir.Value},
+		Limits: storage.Limits{StageBelow: int64(settings.Writing.StageBelowMBps.Value) * 1e6, BackupDir: settings.Catalog.BackupDir.Value, RestoreDir: path.Join(a.storage.folders.Root, storage.RestoreFolder)},
 	}
 	for _, d := range s.Drives {
 		if d.State != drives.StateGone {
