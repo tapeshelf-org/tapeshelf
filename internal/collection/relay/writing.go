@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
@@ -92,9 +93,11 @@ func (w *Work) formatted(ctx context.Context) (out job.Outcome, err error) {
 	})
 }
 
-// mount opens the new tape; see worktape.Job.Mount.
-func (w *Work) mount(ctx context.Context, mode tape.MountMode) (*worktape.Mounted, job.Outcome, error) {
-	v, out, err := w.OnTape().Mount(ctx, mode, func() error {
+// mount opens the new tape; see worktape.Job.Mount. fills is for a step that writes the files, or nil.
+func (w *Work) mount(ctx context.Context, mode tape.MountMode, fills *tape.SpoolOptions) (*worktape.Mounted, job.Outcome, error) {
+	j := w.OnTape()
+	j.Fills = fills
+	v, out, err := j.Mount(ctx, mode, func() error {
 		w.Run.Detail(w.State.Beginning())
 		now := time.Now()
 		w.State.Session = &worktape.Session{Step: w.Run.Step(), Boot: w.Boot, Synced: now, Alive: now}
@@ -107,7 +110,7 @@ func (w *Work) mount(ctx context.Context, mode tape.MountMode) (*worktape.Mounte
 		return nil, catalog.In(ctx, q).Forget(v.Lost)
 	})
 	if err != nil {
-		return nil, job.Outcome{}, errors.Join(err, v.Unmount())
+		return nil, job.Outcome{}, v.End(ctx, err)
 	}
 	return v, out, nil
 }
@@ -132,12 +135,13 @@ type writing struct {
 	*Work
 	v       *worktape.Mounted
 	every   int64   // bytes between two syncs
-	pending []*File // on the tape since the last sync
+	pending []*File // written since the last sync, or mark
 	bytes   int64   // of them
+	batches []batch // with a spool
 	meter   *Meter
 	flow    pipeline.Meter // what Flows is told next
-	// last is called before the last transaction of a sync. It may be nil.
-	last func()
+	// last is the function of the batch that leave makes. It may be nil.
+	last func() (undo func())
 }
 
 // atOnce is how many files a transaction records, and how many are listed at once. One that is
@@ -154,11 +158,19 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	v, out, err := w.mount(ctx, tape.ReadWrite)
+	s, err := w.Settings(ctx)
+	if err != nil {
+		return job.Outcome{}, StoreError{err}
+	}
+	left, err := w.remaining(ctx)
+	if err != nil {
+		return job.Outcome{}, err
+	}
+	v, out, err := w.mount(ctx, tape.ReadWrite, fills(s, left))
 	if v == nil {
 		return out, err
 	}
-	defer func() { err = errors.Join(err, v.Unmount()) }()
+	defer func() { err = v.End(ctx, err) }()
 	if (w.Adds || w.Joins != nil) && !w.State.Named {
 		names, err := ontape.NamesAfter(ctx, v)
 		if err != nil {
@@ -185,14 +197,9 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 	if len(w.Files.Files) < w.State.Files || !whole && len(todo) > 0 {
 		return job.Outcome{}, ErrFolder
 	}
-	s, err := w.Settings(ctx)
-	if err != nil {
-		return job.Outcome{}, StoreError{err}
-	}
 	t := &writing{Work: w, v: v, every: plan.SyncEvery(v.Known.Usage.Capacity, int64(s.Writing.SyncEveryGB.Value)*1e9)}
 	if len(adopted) > 0 {
-		t.pending = adopted
-		if err := t.record(); err != nil {
+		if err := t.record(adopted, nil); err != nil {
 			return job.Outcome{}, err
 		}
 		if err := w.Tell("%s had reached %s before the interruption. Nothing of that is written again.", Count(len(adopted), "file"), w.State.Tape); err != nil {
@@ -203,40 +210,69 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	var left int64
+	if v.Spool != nil {
+		o = v.Spool.Options(o)
+	}
+	left = 0
 	for _, f := range todo {
 		left += f.Size
 	}
 	t.meter = NewMeter(w.Run, "The files go from the staging folder to "+w.State.Tape, job.Amount{Bytes: w.Files.Bytes, Files: int64(len(w.Files.Files))})
+	t.meter.spool = v.Spool
 	t.meter.Start(job.Amount{Bytes: w.Files.Bytes - left, Files: int64(len(w.Files.Files) - len(todo))})
-	o.Progress = func(p pipeline.Progress) { t.meter.Show(p.Bytes); t.alive(ctx) }
+	var moved atomic.Int64
+	o.Progress = func(p pipeline.Progress) { moved.Store(p.Bytes); t.meter.Show(p.Bytes); t.alive(ctx) }
 	o.Slowest, o.DriveMemory, o.Meter = v.Known.Generation.Slowest(), v.Known.Generation.Memory(), &t.flow
 	defer t.tell(ctx) // also after an error
 
 	next := 0
-	_, err = w.Pipeline(w.Drive.Info().Serial).Write(ctx, v, func(yield func(pipeline.File) bool) {
-		for _, f := range todo {
-			if !yield(pipeline.File{Name: f.Name, Source: pipeline.Disk{Path: w.Files.path(f.File)}, From: w.StagingDir}) {
-				return
+	err = t.fill(ctx, &moved, func(ctx context.Context) error {
+		_, err := w.Pipeline(w.Drive.Info().Serial).Write(ctx, v, func(yield func(pipeline.File) bool) {
+			for _, f := range todo {
+				if !yield(pipeline.File{Name: f.Name, Source: pipeline.Disk{Path: w.Files.path(f.File)}, From: w.StagingDir}) {
+					return
+				}
 			}
-		}
-	}, o, func(r pipeline.Result) error {
-		f := todo[next]
-		next++
-		return t.written(ctx, f, r)
+		}, o, func(r pipeline.Result) error {
+			f := todo[next]
+			next++
+			return t.written(ctx, f, r)
+		})
+		return err
 	})
+	if err == nil {
+		err = t.flush(ctx)
+	}
+	end := t.sync
+	if v.Spool != nil {
+		end = func() error { return t.leave(ctx) }
+	}
 	switch {
 	case errors.Is(err, ErrFolder):
-		if stored := t.sync(); stored != nil {
+		if stored := end(); stored != nil {
 			return job.Outcome{}, stored
 		}
 		return job.Outcome{}, err
 	case errors.Is(err, pipeline.ErrStopped):
-		return job.Pause(), t.sync()
+		return job.Pause(), end()
+	case ctx.Err() != nil && v.Spool != nil:
+		return job.Outcome{}, errors.Join(err, end())
 	case err != nil:
 		return job.Outcome{}, err
 	}
-	return job.End(), t.sync()
+	return job.End(), nil
+}
+
+// remaining is how much of the folder is not on the new tape, as far as the library knows.
+func (w *Work) remaining(ctx context.Context) (int64, error) {
+	if w.Adds || w.Joins != nil {
+		return w.Files.Bytes, nil // it has other files too
+	}
+	known, err := w.Library.Tape(ctx, w.State.Tape)
+	if err != nil {
+		return 0, StoreError{err}
+	}
+	return max(0, w.Files.Bytes-(known.Usage.Capacity-known.Usage.Free)), nil
 }
 
 // compare finds out which files of the folder are not on the tape yet. adopted are there, but
@@ -247,10 +283,19 @@ func (w *Work) compare(ctx context.Context, v *worktape.Mounted) (todo, adopted 
 		if f == nil {
 			return 0, false
 		}
+		if name == w.State.Wrong {
+			return -1, true
+		}
 		return f.Size, true
 	})
 	if err != nil {
 		return nil, nil, err
+	}
+	if w.State.Wrong != "" {
+		w.State.Wrong = ""
+		if err := w.Save(nil); err != nil {
+			return nil, nil, err
+		}
 	}
 	for _, f := range w.Files.Files {
 		if _, ok := there[f.Name]; !ok {
@@ -325,6 +370,11 @@ func (t *writing) written(ctx context.Context, f *File, r pipeline.Result) error
 	case r.Err != nil:
 		t.Log.Warn("a file in the staging folder cannot be read", "job", t.Run.ID, "err", r.Err)
 		return ErrFolder
+	case catalog.SHA256(r.SHA256) != f.hash() && t.v.Spool != nil:
+		// The tape would have to get the whole spool before the file can go, so the next call
+		// removes it.
+		t.State.Wrong = f.Name
+		return errors.Join(t.Save(nil), ErrFolder)
 	case catalog.SHA256(r.SHA256) != f.hash():
 		// It is on the tape already. Nobody has recorded it, so it only has to go.
 		if err := t.v.Remove(f.Name); err != nil {
@@ -334,6 +384,14 @@ func (t *writing) written(ctx context.Context, f *File, r pipeline.Result) error
 	}
 	t.pending, t.bytes = append(t.pending, f), t.bytes+f.Size
 	t.meter.Add(f.Size)
+	if t.v.Spool != nil {
+		if t.bytes >= t.every {
+			if err := t.mark(nil); err != nil {
+				return err
+			}
+		}
+		return t.collect()
+	}
 	if t.bytes < t.every {
 		return nil
 	}
@@ -344,9 +402,10 @@ func (t *writing) written(ctx context.Context, f *File, r pipeline.Result) error
 	return nil
 }
 
-// tell hands over how steadily the staging folder was read since the last time.
+// tell hands over how steadily the staging folder was read since the last time. With a spool, the tape
+// has waited for nothing, so that is no matter.
 func (t *writing) tell(ctx context.Context) {
-	if flows := t.flow.Take(); t.Flows != nil {
+	if flows := t.flow.Take(); t.Flows != nil && t.v.Spool == nil {
 		t.Flows.Keep(ctx, t.Run.ID, buffer.Tape{Generation: t.v.Known.Generation, Capacity: t.v.Known.Usage.Capacity}, flows)
 	}
 }
@@ -364,7 +423,19 @@ func (w *Work) alive(ctx context.Context) {
 	}
 }
 
-// sync brings everything that was written to the tape, and records it.
+// flush brings everything that was written to the tape, and records it. With a spool, a pause can end
+// that with pipeline.ErrStopped.
+func (t *writing) flush(ctx context.Context) error {
+	if t.v.Spool == nil {
+		return t.sync()
+	}
+	if err := t.mark(nil); err != nil {
+		return err
+	}
+	return t.drain(ctx, func() error { t.alive(ctx); t.meter.Again(); t.meter.Show(0); return t.collect() })
+}
+
+// sync is flush for a drive without a spool.
 func (t *writing) sync() error {
 	if len(t.pending) == 0 {
 		return nil
@@ -372,7 +443,11 @@ func (t *writing) sync() error {
 	if err := t.v.Sync(); err != nil {
 		return err
 	}
-	return t.record()
+	if err := t.record(t.pending, nil); err != nil {
+		return err
+	}
+	t.pending, t.bytes = nil, 0
+	return nil
 }
 
 // changed stores that something was written to the tape. also may be nil.
@@ -391,15 +466,19 @@ func (w *Work) changed(tx *library.Tx, usage tape.Usage, also func() error) erro
 	return f()
 }
 
-// record stores where the pending files are on the tape.
-func (t *writing) record() error {
+// record stores where files are that are on the tape. last changes the checkpoint for the last
+// transaction of that, and may be nil. undo is called if that fails.
+func (t *writing) record(files []*File, last func() (undo func())) error {
+	if len(files) == 0 {
+		return nil
+	}
 	usage, err := t.v.Usage()
 	if err != nil {
 		return err
 	}
 	synced := time.Now()
-	left := len(t.pending)
-	for page := range slices.Chunk(t.pending, atOnce) {
+	left := len(files)
+	for page := range slices.Chunk(files, atOnce) {
 		var all []catalog.Written
 		for _, f := range page {
 			on, err := t.v.Stat(f.Name)
@@ -413,8 +492,9 @@ func (t *writing) record() error {
 		if s := t.State.Session; s != nil {
 			s.Synced, s.Alive = synced, synced
 		}
-		if left -= len(page); left == 0 && t.last != nil {
-			t.last()
+		undo := func() {}
+		if left -= len(page); left == 0 && last != nil {
+			undo = last()
 		}
 		err := t.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 			known := all[:0:0]
@@ -436,9 +516,9 @@ func (t *writing) record() error {
 			})
 		})
 		if err != nil {
+			undo()
 			return err
 		}
 	}
-	t.pending, t.bytes = nil, 0
 	return nil
 }

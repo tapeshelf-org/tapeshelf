@@ -10,7 +10,10 @@ func init() { thorough = true }
 func TestInterruptedAtEveryMomentInEveryWay(t *testing.T) { interruptAll(t, 1) }
 
 // See TestRandomCourses.
-func TestManyRandomCourses(t *testing.T) { randomCourses(t, 1000, 1400) }
+func TestManyRandomCourses(t *testing.T) { randomCourses(t, 1000, 1400, 0) }
+
+// See TestRandomCoursesWithASpool.
+func TestManyRandomCoursesWithASpool(t *testing.T) { randomCourses(t, 2000, 2400, spoolSizes...) }
 
 // See TestSeveralVolumesInterrupted.
 func TestSeveralVolumesInterruptedInEveryWay(t *testing.T) { interruptVolumes(t, 1) }

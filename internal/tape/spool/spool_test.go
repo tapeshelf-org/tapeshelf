@@ -695,6 +695,52 @@ func TestStop(t *testing.T) {
 	})
 }
 
+// Drain starts the tape, and whoever calls it can do something else in between.
+func TestDrain(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		r := newRig(t, Options{Size: 10_000 * MB})
+		r.begin("key")
+		for i := range 8 {
+			r.write(fmt.Sprint(i), 1000*MB)
+			r.marked()
+		}
+		r.ok(r.volume.Remove("7")) // waits for the spool, like every Remove
+		r.write("8", 1000*MB)
+		for i := range 8 {
+			r.write(fmt.Sprint("more/", i), 1000*MB)
+			r.marked()
+		}
+		last, calls := r.marked(), 0
+		for {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			began := time.Now()
+			err := r.volume.Drain(ctx)
+			cancel()
+			if took := time.Since(began); took > time.Second {
+				t.Fatalf("Drain took %v", took)
+			}
+			if calls++; err == nil {
+				break
+			}
+			r.is(err, context.DeadlineExceeded)
+			if calls == 20 {
+				r.write("more/while it runs", 10*MB)
+				last = r.marked()
+			}
+		}
+		// 10 GB at 140 MB/s, and an index for each mark.
+		if s := r.volume.Spool(); s.Safe != last || s.Waiting != 0 || s.Writing || s.Stops != 0 || calls < 40 || calls > 300 {
+			t.Errorf("after %d calls: %+v, want mark %d", calls, s, last)
+		}
+		r.want("0", "1", "2", "3", "4", "5", "6", "8", "more/0", "more/1", "more/2", "more/3", "more/4", "more/5", "more/6", "more/7", "more/while it runs")
+		r.ok(r.volume.Stop(t.Context()))
+		r.ok(r.volume.Drain(t.Context()))
+		r.ok(r.volume.Unmount())
+		r.is(r.volume.Drain(t.Context()), tape.ErrUnmounted)
+	})
+}
+
 // Before the tape has started, there is nothing to finish.
 func TestStopBeforeTheTapeStarts(t *testing.T) {
 	t.Parallel()

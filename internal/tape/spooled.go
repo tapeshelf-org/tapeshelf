@@ -23,7 +23,8 @@ import (
 // the mark is safe, with the Position that Stat has then.
 //
 // Nobody knows when that will be, because a tape that has not started waits for more files. So a
-// caller that has to wait for a mark calls Sync, and does not look at Spool until it changes.
+// caller that has to wait for a mark calls Sync or Drain, and does not look at Spool until it
+// changes.
 //
 // # Errors that come late
 //
@@ -33,8 +34,8 @@ import (
 //
 // ErrNoSpace can come late, too, if the tape ends before the size that Usage promised. Then the
 // backend drops the first file that did not fit and everything after it, writes the index, and
-// every method that changes something returns ErrNoSpace. Sync does so only once, or Stop or
-// Unmount if Sync was not called. After that, Remove, Rename and SetLabel work as on any full
+// every method that changes something returns ErrNoSpace. Sync does so only once, or Drain, Stop
+// or Unmount if Sync was not called. After that, Remove, Rename and SetLabel work as on any full
 // tape, and Stat finds the files that are on the tape, and no others. The error names no file,
 // because the caller has long been at another one.
 //
@@ -62,6 +63,12 @@ type Spooled interface {
 	// and so on. Without a change since the last one, it returns that again. It fails with ErrBusy
 	// while a file is open, and with the error of the volume after a final one.
 	Mark() (Mark, error)
+
+	// Drain is Sync for a caller who cannot wait for all of it. When the context ends, it returns
+	// the error of that at once. The tape goes on with what waits, and everything else is as if
+	// Drain had not been called. So a caller can call it again and again, and look at Spool and at
+	// what the user wants in between.
+	Drain(ctx context.Context) error
 
 	// Spool returns at once and works at any time, also while a file is open, while Sync runs and
 	// after the volume is lost or unmounted. Safe never goes back and is never too high.

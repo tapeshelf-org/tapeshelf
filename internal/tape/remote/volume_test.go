@@ -409,6 +409,43 @@ func TestStopAndLeave(t *testing.T) {
 	})
 }
 
+// A cancelled Drain returns at once, and the tape goes on.
+func TestDrain(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		r, _, v := spoolRig(t)
+		for i := range 4 {
+			r.put(v, fmt.Sprint(i), 2000*MB)
+			r.marked(v)
+		}
+		var safe []tape.Mark
+		for {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			began := time.Now()
+			err := v.Drain(ctx)
+			cancel()
+			if took := time.Since(began); took > 6*time.Second {
+				t.Fatalf("Drain took %v", took)
+			}
+			safe = append(safe, v.Spool().Safe)
+			if err == nil {
+				break
+			}
+			r.is(err, context.DeadlineExceeded)
+		}
+		if len(safe) < 8 || safe[0] != 0 || !slices.IsSorted(safe) || safe[len(safe)-1] != 4 {
+			t.Errorf("after each call, these marks were safe: %v", safe)
+		}
+		for i := range 4 {
+			if f, err := v.Stat(fmt.Sprint(i)); err != nil || f.Position == (tape.Position{}) {
+				t.Errorf("%+v, %v", f, err)
+			}
+		}
+		r.ok(v.Unmount())
+		r.want("0", "1", "2", "3")
+	})
+}
+
 // A cancelled Begin returns, and keeps the rest.
 func TestBeginIsCancelled(t *testing.T) {
 	t.Parallel()

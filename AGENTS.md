@@ -190,7 +190,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/settings` | the settings in effect: environment, then values changed in the UI, then defaults |
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
 | `internal/eventstream` | what `/events` and `/api/v1/events` share: continuing after `Last-Event-ID`, heartbeats, the check of access, slow clients, the end of the server |
-| `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind, a list of drives and a drive that interrupts a job, for tests |
+| `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind, a list of drives, a drive that interrupts a job and one with a spool, for tests |
 | `internal/label` | lays out labels for cartridges and cases, and the paper inserts of cases, on A4 sheets; one list of shapes becomes the SVG of the preview and the PDF. Its package comment says how, `insert.go` has the insert, `code39.go` the geometry of the barcode, `colour.go` the palette of the collections |
 | `internal/label/printing` | which labels are printed, on which place of the sheets, and what was printed; the layouts of the sheets; what an insert says about the tape (`contents.go`). The preview and the PDF come from its function `plan` |
 | `internal/storage` | what is mounted under the storage folder, how fast it reads, the advice about it, the folder tree, how a file comes back to it (`newfile.go`), and how fast the disk of the staging folder is (`diskspeed.go`, the only place that writes there for a test). Its package comment says how it deals with a share that does not answer and with symbolic links |
@@ -209,7 +209,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/marking` | writes the note on an old tape, in its chip and in `REPLACED.txt`, when it is in a drive that nobody needs. It is the only code that writes to such a tape. Its package comment has the rules, and `library.Mark` is what is known about the note |
 | `internal/tape/ejecting` | ejects a tape that no job needs any more, if the user has switched that on. `job.NeedsTape` decides whether one does, next to how the queue chooses a job. Its package comment has the rules |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
-| `internal/tape/spool` | a drive around any other one that gives its volumes a spool: files wait on a disk next to the drive. Its package comment has when the tape runs and what can fail, and `docs/drive-agent.md` what it is for. Nothing uses it yet |
+| `internal/tape/spool` | a drive around any other one that gives its volumes a spool: files wait on a disk next to the drive. Its package comment has when the tape runs and what can fail, and `docs/drive-agent.md` what it is for. The jobs that write can use it; no drive has one yet |
 | `internal/tape/remote` | a drive in another computer, over one connection: `Agent` is the side with the drives, `Connection` that of the main program. Its package comment has the protocol, and `docs/drive-agent.md` what it is for. A new error in package `tape` needs a code in `wire.go`. Nothing uses it yet. `remotetest/` puts the drive of a test into another computer. Whatever reads a tape back is tested in both ways, because the code in between differs |
 | `internal/tape/selftest` | the job kind `drive_test`; its package comment says when it may erase a tape |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
@@ -229,7 +229,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library/checking` | the job kind `check`, which reads a whole tape and compares it with the catalog. Its package comment has what is compared and what is stored. See "Check tapes" |
 | `internal/library/checking/drivecheck` | the job kind `drive_check`, which reads a few files of the tapes that other drives have written; `Results` has what came of it |
-| `internal/library/worktape` | what every job that writes checks about its tape: is it blank, or its own, or somebody else's |
+| `internal/library/worktape` | what every job that writes checks about its tape: is it blank, or its own, or somebody else's. `spool.go` is how such a job uses a drive with a spool |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
 | `internal/preview` | previews and details of the photos and videos in Photos collections, through `exiftool`, `vipsthumbnail` and `ffmpeg`; `previewtest/` makes small photos for tests, and programs that misbehave. `entries.go` makes and keeps the pictures of the entries of summaries. See "Previews" and "Summaries" |
 | `internal/preview/loading` | the job kind `load_previews`, which brings previews back from a tape. Its package comment says what it reads, and what a damaged file costs |
@@ -555,6 +555,8 @@ engine.Stop() // then change the tape, drive.PowerOn(), and start an engine on f
 Then put each of these into the drive: the same tape, the same cartridge with a volume of somebody else, and another cartridge. Give the foreign volumes the name and the files that the job expects, so that only the UUID or the cartridge number can tell them apart. `interruptAfter` in `internal/tape/selftest/selftest_test.go` does all this. Afterwards, break every condition in front of a write, `Format` or `Erase` once on purpose, and see that a test fails.
 
 A kind that formats or erases also needs a wrapper around the fake drive that checks every `Format` and `Erase`, and tests with a foreign tape and with interruptions at every moment. `internal/tape/selftest/rig_test.go` has both.
+
+A kind that writes much also has to work with a drive that has a spool, where a file is on the tape long after it was closed: see "The write job" in `docs/drive-agent.md`. `jobtest.WithSpool` is such a drive, and `jobtest.StopAt` stops the job and the tape at any of the moments between a mark and its index. `TestSpoolInterrupted` in `internal/collection/archiving` shows both. `TAPESHELF_TEST_SPOOL=300000 go test -count=1 ./internal/collection/…` puts a spool under all tests. Some fail then, because they count the calls.
 
 These tests are for the cases of one kind. What a kind does together with the rest of the application, such as the scanner, the catalog and the API, belongs into a scenario.
 

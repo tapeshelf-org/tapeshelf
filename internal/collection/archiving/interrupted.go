@@ -2,7 +2,9 @@ package archiving
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -67,53 +69,73 @@ func (k *Kind) Resume(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	return job.Stop(p.Message, 0).Opening(p), nil
 }
 
-// announced is a file that the next sync puts on the tape.
+// announced is a unit that a sync puts on the tape. The job stores it before that. If it is
+// interrupted before it can record the unit, the next call knows what it is, and does not write it
+// again.
 type announced struct {
 	Name string
+	// ModTime is the one that the file gets on the tape. It is zero if an older version has
+	// announced it.
+	ModTime time.Time
 	catalog.Written
+
+	// The rest is only for the call that writes it.
+	item itemOnList
+	// before is how much of the list came in front of the item.
+	before job.Amount
+	piece  bool // of a file that is larger than a tape
+	// changed means that it has a file with another size or time than the last scan has found.
+	changed bool
 }
 
-// maxAnnounced limits how many files the checkpoint has, those in packs too.
-const maxAnnounced = 10_000
-
-// announce stores what the next sync puts on the tape. If the job is interrupted before it can
-// record that, the next call knows what these files are, and does not write them again. What
-// has no room there is written again.
-//
-// It is also the moment to leave out the items with a file that has changed since the last scan.
-// The catalog takes the version of the scan for the one on the NAS until the next one, so the
-// job would write the file to one tape after the other.
-func (t *writing) announce() error {
-	for _, f := range t.pending {
-		if f.changed() {
-			t.c.leave(f.u.item.id)
-		}
+// files is how many files it has, with those in a pack.
+func (a *announced) files() int {
+	if a.Pack != nil {
+		return 1 + len(a.Pack.Members)
 	}
-	t.c.Announced = nil
-	files := 0
-	for _, f := range t.pending {
-		if files += 1 + len(f.members); files > maxAnnounced {
-			break
-		}
-		t.c.Announced = append(t.c.Announced, announced{f.name, f.written(tape.Position{})})
-	}
-	return t.save(nil)
+	return 1
 }
 
-// adopt brings the catalog and a tape together that has more than the catalog knows. What the
-// last sync has put there is recorded now, and read back like everything else. LTFS can also
-// have written an index by itself, when tapeshelf was killed. Such files go off the tape if the
-// NAS still has exactly the same ones, because then they are written again. Everything else
-// stays, because nobody can tell whose it is.
-func (w *work) adopt(ctx context.Context, v *mounted) error {
+// is says whether a file on the tape is the announced one. The tape can also have an older one with
+// the same name.
+func (a *announced) is(f tape.File) bool {
+	return a.Size == f.Size && (a.ModTime.IsZero() || a.ModTime.Unix() == f.ModTime.Unix())
+}
+
+// announcements returns what earlier calls have announced for the tape of the job and not recorded.
+func (w *work) announcements(ctx context.Context) ([]announced, error) {
+	all := w.c.Announced
+	rows, err := w.run.Announced(ctx)
+	if err != nil {
+		return nil, storeError{err}
+	}
+	for _, row := range rows {
+		if row.Tape != w.c.Row {
+			continue // the job has left that one
+		}
+		var files []announced
+		if err := json.Unmarshal([]byte(row.Files), &files); err != nil {
+			return nil, storeError{fmt.Errorf("decode what job %d has announced: %w", w.run.ID, err)}
+		}
+		all = append(all, files...)
+	}
+	return all, nil
+}
+
+// adopt brings the catalog and a tape together that has more than the catalog knows. What was
+// announced is recorded now, and read back like everything else. LTFS can also have written an index
+// by itself, when tapeshelf was killed. Such files go off the tape if the NAS still has exactly the
+// same ones, because then they are written again. Everything else stays, because nobody can tell
+// whose it is.
+func (w *work) adopt(ctx context.Context, v *mounted, known []announced) error {
 	byName := map[string]announced{}
-	for _, a := range w.c.Announced {
+	for _, a := range known {
 		byName[a.Name] = a
 	}
 	var found []catalog.Written
 	var again []string
 	for _, f := range v.unknown {
-		if a, ok := byName[f.Path]; ok && a.Size == f.Size {
+		if a, ok := byName[f.Path]; ok && a.is(f) {
 			a.Partition, a.Block = f.Position.Partition, f.Position.Block
 			found = append(found, a.Written)
 			continue
@@ -135,14 +157,18 @@ func (w *work) adopt(ctx context.Context, v *mounted) error {
 			return err
 		}
 	}
-	if w.c.Announced = nil; len(found) == 0 {
-		return nil // the next checkpoint is early enough
+	if w.c.Announced = nil; len(found) == 0 && len(known) == 0 {
+		return nil
 	}
 	usage, err := v.Usage()
 	if err != nil {
 		return err
 	}
+	// What of it is not on the tape now never will be.
 	err = w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+		if err := q.DeleteAnnouncedFilesOfJob(ctx, w.run.ID); err != nil {
+			return nil, err
+		}
 		known, err := stillKnown(ctx, q, found)
 		if err != nil || len(known) == 0 {
 			return nil, err
@@ -152,7 +178,7 @@ func (w *work) adopt(ctx context.Context, v *mounted) error {
 		}
 		return w.in(ctx, q, func(tx *library.Tx) error { return tx.Written(w.c.Tape, usage) })
 	})
-	if err != nil {
+	if err != nil || len(found) == 0 {
 		return err
 	}
 	return w.log("%s had reached %s before the interruption. Nothing of that is written again.", count(len(found), "new file"), w.c.Tape)

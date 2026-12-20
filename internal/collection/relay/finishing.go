@@ -54,7 +54,7 @@ func (w *Work) Verify(ctx context.Context) (out job.Outcome, err error) {
 	if _, err := w.Open(); err != nil {
 		return job.Outcome{}, err
 	}
-	v, out, err := w.mount(ctx, tape.ReadOnly)
+	v, out, err := w.mount(ctx, tape.ReadOnly, nil)
 	if v == nil {
 		return out, err
 	}
@@ -246,11 +246,11 @@ func (w *Work) describe(ctx context.Context) (out job.Outcome, done bool, err er
 	if err != nil {
 		return out, false, err
 	}
-	v, out, err := w.mount(ctx, tape.ReadWrite)
+	v, out, err := w.mount(ctx, tape.ReadWrite, nil)
 	if v == nil {
 		return out, false, err
 	}
-	defer func() { err = errors.Join(err, v.Unmount()) }()
+	defer func() { err = v.End(ctx, err) }()
 	w.Run.Detail("Writing the manifest and a copy of the catalog on the tape.")
 	if w.State.DescribedFrom.IsZero() {
 		w.State.DescribedFrom = time.Now()
@@ -338,7 +338,7 @@ func CollectionOf(all []catalog.Collection, t library.Tape) catalog.Collection {
 
 // checkDescription reads the description back.
 func (w *Work) checkDescription(ctx context.Context) (out job.Outcome, done bool, err error) {
-	v, out, err := w.mount(ctx, tape.ReadOnly)
+	v, out, err := w.mount(ctx, tape.ReadOnly, nil)
 	if v == nil {
 		return out, false, err
 	}
@@ -375,6 +375,7 @@ type Meter struct {
 	before      int64 // what was done before the present call of the pipeline
 	from        int64 // what was done when the step began
 	began       time.Time
+	spool       *worktape.Spool // of the drive that writes, or nil
 }
 
 // NewMeter returns one for a step that does what, with this much in all.
@@ -385,11 +386,23 @@ func NewMeter(run *job.Run, what string, total job.Amount) *Meter {
 // Start is called once, with what was done before.
 func (m *Meter) Start(done job.Amount) {
 	m.done, m.before, m.from = done, done.Bytes, done.Bytes
+	if m.spool != nil {
+		m.spool.From(done)
+	}
 	m.Show(0)
 }
 
 // At says what is done in all. bytes is how much the present call of the pipeline has done of it.
-func (m *Meter) At(done job.Amount, bytes int64) { m.done, m.before = done, done.Bytes-bytes }
+func (m *Meter) At(done job.Amount, bytes int64) {
+	m.done, m.before = done, done.Bytes-bytes
+	m.handed()
+}
+
+func (m *Meter) handed() {
+	if m.spool != nil {
+		m.spool.Handed(m.done)
+	}
+}
 
 // Again is called before the next call of the pipeline.
 func (m *Meter) Again() { m.before = m.done.Bytes }
@@ -400,14 +413,21 @@ func (m *Meter) Add(bytes int64) { m.Got(job.Amount{Files: 1, Bytes: bytes}) }
 // Got counts several files.
 func (m *Meter) Got(some job.Amount) {
 	m.done.Files, m.done.Bytes = m.done.Files+some.Files, m.done.Bytes+some.Bytes
+	m.handed()
 	m.Show(m.done.Bytes - m.before)
 }
 
 // Show gets how much the present call of the pipeline has done.
 func (m *Meter) Show(bytes int64) {
-	m.run.Progress(job.Amount{Bytes: min(max(m.before+bytes, m.done.Bytes), m.total.Bytes), Files: m.done.Files}, m.total)
+	done, more := m.done, max(0, m.before+bytes-m.done.Bytes)
+	if m.spool != nil {
+		if done, more = m.spool.Gotten(done, more); done.Bytes == m.from {
+			m.began = time.Now() // the tape has not started
+		}
+	}
+	m.run.Progress(job.Amount{Bytes: min(done.Bytes+more, m.total.Bytes), Files: done.Files}, m.total)
 	m.run.Detail(m.what)
-	if spent := time.Since(m.began); spent >= time.Second && m.done.Bytes > m.from {
-		m.run.Measured(int64(float64(m.done.Bytes-m.from) / spent.Seconds()))
+	if spent := time.Since(m.began); spent >= time.Second && done.Bytes > m.from {
+		m.run.Measured(int64(float64(done.Bytes-m.from) / spent.Seconds()))
 	}
 }

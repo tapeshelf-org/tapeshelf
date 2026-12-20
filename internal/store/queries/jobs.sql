@@ -123,3 +123,16 @@ SELECT j.kind, s.name, s.rate FROM jobs j CROSS JOIN job_steps s ON s.job = j.id
 WHERE j.finished_at IS NOT NULL AND j.drive = sqlc.arg(drive) AND s.state = 'done' AND s.rate > 0
     AND s.finished_at - s.started_at >= CAST(sqlc.arg(min_seconds) AS INTEGER)
 ORDER BY j.finished_at DESC, j.id DESC, s.n DESC LIMIT sqlc.arg(limit);
+
+-- What a job is going to have on its tape, in the order of the tape.
+-- name: AddAnnouncedFiles :one
+INSERT INTO announced_files (job, tape, files) VALUES (?, ?, ?) RETURNING id;
+
+-- name: ListAnnouncedFiles :many
+SELECT tape, files FROM announced_files WHERE job = ? ORDER BY id;
+
+-- name: DeleteAnnouncedFiles :exec
+DELETE FROM announced_files WHERE id = ?;
+
+-- name: DeleteAnnouncedFilesOfJob :exec
+DELETE FROM announced_files WHERE job = ?;

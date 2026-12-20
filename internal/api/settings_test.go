@@ -123,7 +123,8 @@ func TestGetSettings(t *testing.T) {
 		`"stage_below_mb_s":{"value":-1,"source":"default","env_var":"TAPESHELF_STAGE_BELOW_MB_S"},`+
 		`"staging_gb":{"value":100,"source":"default","env_var":"TAPESHELF_STAGING_GB"},`+
 		`"stage_always":{"value":[],"source":"default","env_var":"TAPESHELF_STAGE_ALWAYS"},`+
-		`"sync_every_gb":{"value":10,"source":"default","env_var":"TAPESHELF_SYNC_EVERY_GB"}},`+
+		`"sync_every_gb":{"value":10,"source":"default","env_var":"TAPESHELF_SYNC_EVERY_GB"},`+
+		`"spool_start":{"value":"in_time","source":"default","env_var":"TAPESHELF_SPOOL_START"}},`+
 		`"web":{"base_url":{"value":"","source":"default","env_var":"TAPESHELF_BASE_URL"}}}`,
 		"GET", settingsURL, "")
 }
@@ -284,6 +285,7 @@ func TestRefusedChangesOfSettings(t *testing.T) {
 		`"catalog":{"backup_dir":"backup"}`:                           "catalog.backup_dir",
 		`"catalog":{"keep_mime":"yes"}`:                               "catalog.keep_mime",
 		`"writing":{"buffer_mb":1.5}`:                                 "writing.buffer_mb",
+		`"writing":{"spool_start":"full"}`:                            "writing.spool_start",
 		`"access":{"user_header":""}`:                                 "access.user_header",
 		`"access":{"proxy_only":true}`:                                "access.proxy_only", // without a proxy
 		`"access":{"trusted_proxy":"0.0.0.0/0"}`:                      "access.trusted_proxy",

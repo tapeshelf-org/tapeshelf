@@ -115,6 +115,7 @@ var settingCases = []struct {
 	{"writing.staging_gb", "TAPESHELF_STAGING_GB", `100`, "250", `250`, `20000`},
 	{"writing.stage_always", "TAPESHELF_STAGE_ALWAYS", `[]`, "/storage/tv/, /storage/movies,/storage/tv", `["/storage/movies","/storage/tv"]`, `["/storage/a, b"]`},
 	{"writing.sync_every_gb", "TAPESHELF_SYNC_EVERY_GB", `10`, "20", `20`, `30`},
+	{"writing.spool_start", "TAPESHELF_SPOOL_START", `"in_time"`, "complete", `"complete"`, `"in_time"`},
 	{"web.base_url", "TAPESHELF_BASE_URL", `""`, "https://Tapes.example.org/", `"https://tapes.example.org"`, `"http://192.168.1.5:8420"`},
 }
 
@@ -411,6 +412,7 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_STAGE_ALWAYS", "hunter2"},
 		{"TAPESHELF_STAGE_ALWAYS", "/storage/movies,,/storage/hunter2"},
 		{"TAPESHELF_SYNC_EVERY_GB", "0"},
+		{"TAPESHELF_SPOOL_START", "hunter2"},
 		{"TAPESHELF_BASE_URL", "hunter2"},
 		{"TAPESHELF_BASE_URL", "ftp://hunter2"},
 		{"TAPESHELF_BASE_URL", "https://me:hunter2@nas"},

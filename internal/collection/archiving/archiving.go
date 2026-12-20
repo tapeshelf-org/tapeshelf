@@ -74,6 +74,7 @@
 //
 // The tape can have more than the catalog knows, and never less of what counts. So the
 // order is always: the sync, then the transaction; the read-back, then the transaction.
+// Before the sync, another transaction stores what the files are; see syncing.go.
 //
 //	it ends …                         on the tape              in the catalog
 //	before the format                 blank                    the number is taken or free
@@ -83,7 +84,7 @@
 //	between two syncs                 what the last sync had,  that too, as not read back
 //	                                  perhaps more
 //	between a sync and its transaction  files that the         what was recorded before,
-//	                                  catalog does not know    and in the checkpoint what
+//	                                  catalog does not know    and in announced_files what
 //	                                                           the sync was about to save
 //	during verify                     everything               the items read back until a
 //	                                                           minute ago are archived
@@ -92,12 +93,16 @@
 //	between two volumes               nothing new              the number of the next tape is
 //	                                                           taken or free
 //
+// A drive with a spool (see tape.Spooled) has several syncs on their way at once. The first files
+// of them can be on the tape, and the others wait on the disk of the drive, where the next mount
+// of the same job finds them. All of them are in announced_files.
+//
 // Every step looks at the tape and the catalog first and goes on from there. Files that the
 // catalog has on the tape are not written again, also if another job wrote them and was
 // cancelled before it could read them back. Resume only finds out whether to ask the user
 // after a power cut.
 //
-// Files that are only on the tape are recorded if the checkpoint has them, and then they are
+// Files that are only on the tape are recorded if announced_files has them, and then they are
 // read back like all others. If it has not, such as when LTFS has gone on alone after the end
 // of tapeshelf, they leave the tape if the same files wait on the NAS, and are written again.
 // All others stay as the manifest has them, as unknown. interrupted.go is about this.
@@ -190,7 +195,9 @@ type Kind struct {
 	// transaction fail, and capacity is that of a new tape if it is not 0.
 	tune       func(*pipeline.Options)
 	beforeSave func() error
-	capacity   int64
+	// mostAnnounced is there instead of the constant, if it is not 0.
+	mostAnnounced int
+	capacity      int64
 	// commandLimit is how long the command before a snapshot may take.
 	commandLimit time.Duration
 
@@ -515,7 +522,7 @@ func (k *Kind) reserve(ctx context.Context, q *gen.Queries, id int64, of library
 func (k *Kind) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (func(), error) {
 	var c checkpoint
 	p, err := paramsOf(&ended)
-	if err := errors.Join(err, ended.Load(&c)); err != nil {
+	if err := errors.Join(err, ended.Load(&c), q.DeleteAnnouncedFilesOfJob(ctx, ended.ID)); err != nil {
 		return nil, err
 	}
 	release := func(tx *library.Tx) error {
@@ -626,8 +633,10 @@ type checkpoint struct {
 	Previewed     bool      `json:",omitempty"`
 	// Session is the last mount of the tape for writing, or nil.
 	Session *worktape.Session
-	// Announced is what the sync in hand puts on the tape, until it is recorded.
-	Announced []announced
+	// Announced is what an older version has announced, which had no table for it.
+	Announced []announced `json:",omitempty"`
+	// Expects is how many bytes the plan has for the volume, until there is a list.
+	Expects int64 `json:",omitempty"`
 
 	// Items is how many items the list of the job has, once it is made. All up to Next are
 	// done.
@@ -758,6 +767,8 @@ type work struct {
 	drive tape.Drive
 	p     params
 	c     checkpoint
+	// fills is set in the step that writes the files; see worktape.Job.
+	fills *tape.SpoolOptions
 }
 
 // storeError is an error of the catalog. The tape is fine, and the job can go on later.

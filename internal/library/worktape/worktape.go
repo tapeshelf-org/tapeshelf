@@ -10,6 +10,7 @@ package worktape
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -23,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -38,6 +40,9 @@ type Own struct {
 	UUID string
 	// Row is the tape in the catalog, together with UUID.
 	Row int64
+	// Key stands for the job and this tape in the spool of a drive; see Spool. It is empty until
+	// the job writes on such a drive.
+	Key string `json:",omitempty"`
 }
 
 // Foreign says why a tape is not the one of the job, or "".
@@ -79,6 +84,9 @@ type Job struct {
 	Own     *Own
 	// Adds means that the job adds to a tape that is full, because something is missing there.
 	Adds bool
+	// Fills is set if the job is going to write its files, and says what the spool of the drive has
+	// to know about them.
+	Fills *tape.SpoolOptions
 }
 
 // Number returns the number of a tape in the library, or "". It is only for a text, so an
@@ -150,6 +158,8 @@ type Mounted struct {
 	// Lost are the files in the catalog that were never read back and are not on a volume that
 	// is mounted for writing: a job had removed them and could not store that. Forget them.
 	Lost []int64
+	// Spool is that of the drive, or nil without one. It is only set with Job.Fills.
+	Spool *Spool
 }
 
 // Unwrap lets tape.As find the spool of a drive.
@@ -158,7 +168,8 @@ func (m *Mounted) Unwrap() tape.Volume { return m.Volume }
 // Mount opens the volume of the job. If the result is nil without an error, the outcome
 // says what the job waits for. A volume that is mounted for writing has everything that
 // counts in the catalog, and a description that this version may replace. begins is called
-// before it is mounted for writing, to store a Session.
+// before it is mounted for writing, to store a Session and Own. Unmount a volume that is mounted for
+// writing with Mounted.End.
 func (j *Job) Mount(ctx context.Context, mode tape.MountMode, begins func() error) (*Mounted, job.Outcome, error) {
 	known, out, err := j.Inside(ctx)
 	if known == nil {
@@ -168,6 +179,9 @@ func (j *Job) Mount(ctx context.Context, mode tape.MountMode, begins func() erro
 		return nil, job.Outcome{}, failure("%s was closed in the meantime, so nothing more is written to it.", known.ID)
 	}
 	if mode == tape.ReadWrite {
+		if j.Fills != nil && j.Own.Key == "" {
+			j.Own.Key = rand.Text()
+		}
 		if err := begins(); err != nil {
 			return nil, job.Outcome{}, err
 		}
@@ -198,10 +212,16 @@ func (j *Job) Mount(ctx context.Context, mode tape.MountMode, begins func() erro
 	if v.Info().UUID != j.Own.UUID {
 		err = tape.ErrWrongTape
 	} else if mode == tape.ReadWrite {
-		err = j.compare(ctx, m)
+		// First the tape gets what an earlier mount has left in the spool.
+		if err = j.beginSpool(ctx, m); err == nil {
+			err = j.compare(ctx, m)
+		}
+	}
+	if errors.Is(err, pipeline.ErrStopped) {
+		return nil, job.Pause(), m.End(ctx, nil)
 	}
 	if err != nil {
-		return nil, job.Outcome{}, errors.Join(err, v.Unmount())
+		return nil, job.Outcome{}, m.End(ctx, err)
 	}
 	return m, job.Outcome{}, nil
 }

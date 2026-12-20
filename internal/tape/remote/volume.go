@@ -270,6 +270,8 @@ func (v spooledVolume) Mark() (m tape.Mark, err error) {
 	return m, err
 }
 
+func (v spooledVolume) Drain(ctx context.Context) error { return v.do(ctx, "drain", nil, nil) }
+
 func (v spooledVolume) Spool() tape.SpoolState {
 	v.mu.Lock()
 	defer v.mu.Unlock()

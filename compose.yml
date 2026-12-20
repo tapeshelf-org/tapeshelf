@@ -85,6 +85,7 @@ services:
       # TAPESHELF_STAGING_GB: "100"
       # TAPESHELF_STAGE_ALWAYS: ""
       # TAPESHELF_SYNC_EVERY_GB: "10"
+      # TAPESHELF_SPOOL_START: in_time
       # TAPESHELF_PREVIEW_WORKERS: "2"
 
     # secrets: [ntfy_token, smtp_password, notify_urls]

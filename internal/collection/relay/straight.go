@@ -9,6 +9,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -67,7 +68,11 @@ func (w *Work) Straight(ctx context.Context, reads tape.Drive, read *checking.St
 			return out, false, err
 		}
 	}
-	v, out, err := w.mount(ctx, tape.ReadWrite)
+	settings, err := w.Settings(ctx)
+	if err != nil {
+		return out, false, StoreError{err}
+	}
+	v, out, err := w.mount(ctx, tape.ReadWrite, fills(settings, read.Total.Bytes-read.Done.Bytes))
 	if v == nil {
 		return w.BelongsIn(out, w.Drive), false, err
 	}
@@ -86,7 +91,7 @@ func (w *Work) Straight(ctx context.Context, reads tape.Drive, read *checking.St
 	if paused {
 		err = nil
 	}
-	if err = errors.Join(err, v.Unmount()); err != nil || paused {
+	if err = v.End(ctx, err); err != nil || paused {
 		return job.Pause(), false, err
 	}
 	// The old tape can have more to say than its files. If one of them was missing, there are also
@@ -216,8 +221,8 @@ func (s *straight) fill(ctx context.Context, cancel func()) error {
 		return StoreError{err}
 	}
 	s.every = plan.SyncEvery(s.v.Known.Usage.Capacity, int64(settings.Writing.SyncEveryGB.Value)*1e9)
-	s.writing.last = s.advance
 	s.meter = NewMeter(s.Run, "The files go straight from "+s.From+" to "+s.State.Tape, s.read.Total)
+	s.meter.spool = s.v.Spool
 	s.meter.Start(s.read.Done)
 
 	o := pipeline.Configured(settings.Writing, s.StagingDir, s.v.Known.Generation)
@@ -227,22 +232,34 @@ func (s *straight) fill(ctx context.Context, cancel func()) error {
 	o.StallAfter = 24 * time.Hour
 	o.Total = s.read.Total.Bytes - s.read.Done.Bytes
 	o.Stop = s.Run.PauseRequested
-	o.Progress = func(p pipeline.Progress) { s.progress(ctx, p) }
+	var moved atomic.Int64
+	o.Progress = func(p pipeline.Progress) { moved.Store(p.Bytes); s.progress(ctx, p) }
 	if s.Tune != nil {
 		s.Tune(&o)
 	}
+	if s.v.Spool != nil {
+		o = s.v.Spool.Options(o)
+	}
 	close(s.begin)
-	_, err = s.Pipeline(s.Drive.Info().Serial).Write(ctx, s.v, s.files, o, s.written)
+	err = s.writing.fill(ctx, &moved, func(ctx context.Context) error {
+		_, err := s.Pipeline(s.Drive.Info().Serial).Write(ctx, s.v, s.files, o, s.written)
+		return err
+	})
+	// What was written up to now counts, whatever the old tape is going to say.
+	if err == nil {
+		err = s.flush(ctx)
+	}
 	stopped := errors.Is(err, pipeline.ErrStopped)
-	if stopped {
+	switch {
+	case stopped:
 		s.stop()
 		cancel()
 		<-s.ended
-	} else if err != nil {
-		return err
+		err = s.leave(ctx)
+	case s.v.Spool != nil && ctx.Err() != nil:
+		return errors.Join(err, s.leave(ctx))
 	}
-	// What was written up to now counts, whatever the old tape is going to say.
-	if err := s.sync(); err != nil {
+	if err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -312,13 +329,63 @@ func (s *straight) written(r pipeline.Result) error {
 	s.wrote += a.Size
 	s.meter.At(job.Amount{Bytes: a.before.Bytes + a.Size, Files: a.before.Files}, s.wrote)
 	s.mu.Unlock()
-	if s.bytes += a.Size; s.bytes < s.every {
-		return nil
+	s.bytes += a.Size
+	if s.v.Spool == nil {
+		if s.bytes < s.every {
+			return nil
+		}
+		return s.sync()
 	}
-	return s.sync()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.bytes >= s.every {
+		if err := s.mark(); err != nil {
+			return err
+		}
+	}
+	return s.collect()
 }
 
-// sync brings everything that was written to the tape, and records it with what was there before.
+// flush brings everything that was written to the tape, and records it.
+func (s *straight) flush(ctx context.Context) error {
+	if s.v.Spool == nil {
+		return s.sync()
+	}
+	s.mu.Lock()
+	err := s.mark()
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return s.drain(ctx, func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.meter.Again()
+		s.meter.Show(0)
+		s.alive(ctx)
+		return s.collect()
+	})
+}
+
+// mark ends the interval for the spool. The caller has mu.
+func (s *straight) mark() error {
+	upTo := s.gather()
+	return s.writing.mark(s.advancing(upTo))
+}
+
+// leave ends the writing for a pause, or because the context has ended.
+func (s *straight) leave(ctx context.Context) error {
+	if s.v.Spool == nil {
+		return s.sync()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	upTo := s.gather()
+	s.writing.last = s.advancing(upTo)
+	return s.writing.leave(ctx)
+}
+
+// sync is flush for a drive without a spool.
 func (s *straight) sync() error {
 	if len(s.pending) > 0 {
 		if err := s.v.Sync(); err != nil {
@@ -327,22 +394,30 @@ func (s *straight) sync() error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	upTo := s.taken
-	if len(s.flying) > 0 {
-		upTo = s.flying[0] - 1
+	upTo := s.gather()
+	if err := s.record(s.pending, s.advancing(upTo)); err != nil {
+		return err
 	}
+	s.pending, s.bytes = nil, 0
+	return nil
+}
+
+// gather adds to pending what was on the new tape before, and returns up to which file everything
+// is there then. The caller has mu.
+func (s *straight) gather() (upTo int) {
+	upTo = s.landed()
 	for len(s.aside) > 0 && s.aside[0].n <= upTo {
 		s.pending, s.aside = append(s.pending, s.aside[0].File), s.aside[1:]
 	}
-	if len(s.pending) == 0 {
-		return nil
+	return upTo
+}
+
+// landed is the last file before the first one that the pipeline still has.
+func (s *straight) landed() int {
+	if len(s.flying) > 0 {
+		return s.flying[0] - 1
 	}
-	before := *s.safe
-	err := s.record()
-	if err != nil {
-		*s.safe = before
-	}
-	return err
+	return s.taken
 }
 
 // progress is called by the pipeline all the time.
@@ -372,16 +447,24 @@ func (s *straight) stop() {
 func (s *straight) keep() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.advance()
+	if !s.unrecorded() {
+		s.advance(s.landed())
+	}
 	return s.Work.Save(nil)
 }
 
-// advance moves safe. The caller has mu, and stores the checkpoint with everything that is pending.
-func (s *straight) advance() {
-	upTo := s.taken
-	if len(s.flying) > 0 {
-		upTo = s.flying[0] - 1
+// advancing is advance for a transaction that can fail.
+func (s *straight) advancing(upTo int) func() (undo func()) {
+	return func() func() {
+		safe, marks := *s.safe, s.marks
+		s.advance(upTo)
+		return func() { *s.safe, s.marks = safe, marks }
 	}
+}
+
+// advance moves safe, after everything up to that file was recorded. The caller has mu, and stores the
+// checkpoint with the last of it.
+func (s *straight) advance(upTo int) {
 	if len(s.aside) > 0 {
 		upTo = min(upTo, s.aside[0].n-1)
 	}
@@ -452,8 +535,8 @@ func (s *straight) Save(also func(context.Context, *gen.Queries) error) error {
 		s.marks = s.marks[:n-1]
 	}
 	s.marks = append(s.marks, mark{s.taken, s.read})
-	if len(s.pending) == 0 {
-		s.advance()
+	if !s.unrecorded() {
+		s.advance(s.landed())
 	}
 	return s.Run.Save(s.Checkpoint(), also)
 }

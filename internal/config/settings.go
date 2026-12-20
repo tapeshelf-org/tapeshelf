@@ -222,7 +222,16 @@ type WritingSettings struct {
 	// index that has it. A power cut costs at most that much. See plan.SyncEvery for its
 	// limits on a tape.
 	SyncEveryGB Setting[int] `json:"sync_every_gb"`
+	// SpoolStart says when the tape starts in a drive that has a spool: a folder on a disk next to
+	// it in which the files wait for the tape.
+	SpoolStart Setting[string] `json:"spool_start"`
 }
+
+// The values of WritingSettings.SpoolStart. The tape starts in any case when the spool is full.
+const (
+	SpoolInTime   = "in_time"  // as soon as the rest will come fast enough, so that the tape does not stop
+	SpoolComplete = "complete" // when everything is there
+)
 
 // StageBelowSlowest is the value of StageBelowMBps for the lowest speed at which a drive can
 // write the tape. That is 47 MB/s with LTO-5 and 177 with LTO-9, so no number is right for all.

@@ -38,6 +38,9 @@ var notInCopies = []string{
 	"ejections", "drive_tapes",
 	// Whether this very instance was recovered, and from which tapes.
 	"recovery_state",
+	// What is on its way to a tape at this moment. A recovered job finds the tape in another state,
+	// and writes what it does not know there once more.
+	"announced_files",
 }
 
 // notOnTapes has what is removed in addition from a copy for a tape, because other people

@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -62,7 +63,11 @@ type Job struct {
 	// can, also when that one has other work.
 	Blocked string
 
-	// These five are not in the API.
+	// These six are not in the API.
+
+	// Spool is what waits for the tape on the disk of the drive, or nil. It is only there while the
+	// job writes on a drive that has such a spool. Progress does not count what waits.
+	Spool *tape.SpoolState
 
 	// Pair is set as long as the job can use two drives at once.
 	Pair *Pair

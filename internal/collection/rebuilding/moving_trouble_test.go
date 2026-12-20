@@ -15,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -59,10 +60,17 @@ func TestPowerCutDuringAMove(t *testing.T) {
 		drive        string
 		two          bool
 		from, to, by int
-	}{{"the only drive", false, 1, 60, 5}, {"the one that writes", true, 1, 34, 4}, {"the one that reads", true, 2, 14, 5}} {
+		spool        int64
+	}{
+		{"the only drive", false, 1, 60, 5, jobtest.Everywhere},
+		{"the one that writes", true, 1, 34, 4, jobtest.Everywhere},
+		{"the one that reads", true, 2, 14, 5, jobtest.Everywhere},
+		{"the only drive, with a spool", false, 4, 60, 14, 5_000_000},
+		{"the one that writes, with a spool", true, 5, 34, 5, 5_000_000},
+	} {
 		for n := of.from; n <= of.to; n += max(of.by*step/2, 1) {
 			t.Run(fmt.Sprintf("%s %d", of.drive, n), func(t *testing.T) {
-				withMoves(t, of.two, func(t *testing.T, m *moving) {
+				withMovesTo(t, 7, of.two, of.spool, func(t *testing.T, m *moving) {
 					m.three()
 					drive := m.drive
 					if of.drive == "the one that reads" {
@@ -386,7 +394,7 @@ func TestMoveIsRefused(t *testing.T) {
 
 // A drive of a generation that cannot read the old tapes needs the old drive next to it.
 func TestMoveNeedsTheOldDrive(t *testing.T) {
-	withMovesTo(t, 9, true, func(t *testing.T, m *moving) {
+	withMovesTo(t, 9, true, jobtest.Everywhere, func(t *testing.T, m *moving) {
 		m.three()
 		m.drives.Set(m.drive)
 		m.refused(fault.Conflict, "The LTO-9 drive cannot read T001, which is an LTO-5 tape")

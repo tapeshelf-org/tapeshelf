@@ -212,7 +212,7 @@ func (w *work) choose(ctx context.Context, planned *collection.Planned, v *plan.
 	c := w.c.again()
 	c.Volume = v.Number
 	_, c.Count = c.tapes(&planned.Plan, w.p.Force)
-	c.New = v.New
+	c.New, c.Expects = v.New, v.Bytes
 	if !v.New {
 		t, err := w.Library.Tape(ctx, tapeOf(planned, v.Number, w.p.chain()))
 		if err != nil {

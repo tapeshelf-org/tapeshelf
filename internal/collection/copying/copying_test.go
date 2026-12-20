@@ -46,38 +46,40 @@ func TestPowerCutAnywhere(t *testing.T) {
 	t.Parallel()
 	var ended, adopted atomic.Int32
 	t.Cleanup(func() {
-		if ended.Load() == operations && adopted.Load() == 0 {
+		if ended.Load() >= operations && adopted.Load() == 0 {
 			t.Error("no job has found files on the tape that the catalog did not know")
 		}
 	})
-	for n := 1; n <= operations; n++ {
-		t.Run(fmt.Sprint(n), func(t *testing.T) {
-			with(t, func(t *testing.T, r *rig) {
-				tp, number := r.original()
-				same := r.untouched(tp)
-				held, release := r.drive.HoldAfter(n)
-				id, err := r.queue(Request{Tape: number, Copy: 2})
-				r.must(err)
-				if j := r.serve(id, tp, held); j.State.Finished() {
-					t.Fatalf("the job has only %d operations", len(r.drive.Operations()))
-				}
-				restart := r.crash()
-				go release()
-				restart()
-				j := r.serve(id, tp, nil)
-				if j.State != job.Done {
-					t.Fatal(r.says(id))
-				}
-				// An interrupted format uses up its tape.
-				r.wantCopy(tp, number, r.copies[len(r.copies)-1], j.Tapes[1], 2)
-				r.wantEmpty()
-				same()
-				ended.Add(1)
-				if strings.Contains(r.says(id), "Nothing of that is written again.") {
-					adopted.Add(1)
-				}
+	for _, with := range everyFew {
+		for n := 1; n <= operations; n += with.step {
+			t.Run(name(n, with.spool), func(t *testing.T) {
+				withSpool(t, with.spool, func(t *testing.T, r *rig) {
+					tp, number := r.original()
+					same := r.untouched(tp)
+					held, release := r.drive.HoldAfter(n)
+					id, err := r.queue(Request{Tape: number, Copy: 2})
+					r.must(err)
+					if j := r.serve(id, tp, held); j.State.Finished() {
+						t.Fatalf("the job has only %d operations", len(r.drive.Operations()))
+					}
+					restart := r.crash()
+					go release()
+					restart()
+					j := r.serve(id, tp, nil)
+					if j.State != job.Done {
+						t.Fatal(r.says(id))
+					}
+					// An interrupted format uses up its tape.
+					r.wantCopy(tp, number, r.copies[len(r.copies)-1], j.Tapes[1], 2)
+					r.wantEmpty()
+					same()
+					ended.Add(1)
+					if strings.Contains(r.says(id), "Nothing of that is written again.") {
+						adopted.Add(1)
+					}
+				})
 			})
-		})
+		}
 	}
 }
 

@@ -452,3 +452,7 @@ func (e *Engine) liveRun(job int64) *Run {
 }
 
 var errCancelled = errors.New("the user has cancelled the job")
+
+// EndedByUser says why the context of a step has ended: true if the user has cancelled the job, and
+// false if the server stops, so that the next one goes on with the job.
+func EndedByUser(ctx context.Context) bool { return errors.Is(context.Cause(ctx), errCancelled) }

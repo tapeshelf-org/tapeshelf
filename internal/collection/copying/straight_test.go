@@ -28,7 +28,13 @@ import (
 // nothing can go through it.
 func withTwo(t *testing.T, f func(*testing.T, *rig)) {
 	t.Helper()
-	with(t, func(t *testing.T, r *rig) {
+	withTwoAndSpool(t, jobtest.Everywhere, f)
+}
+
+// withTwoAndSpool gives the first one a spool for size bytes, if that is not 0.
+func withTwoAndSpool(t *testing.T, size int64, f func(*testing.T, *rig)) {
+	t.Helper()
+	withSpool(t, size, func(t *testing.T, r *rig) {
 		r.free, r.busy = 0, time.Hour
 		var err error
 		r.other, err = r.shelf.AddDrive(fake.DriveOptions{Serial: "HU2", Generation: 5, Speed: 1000})
@@ -165,57 +171,60 @@ func (r *rig) wantHonest(tp *fake.Tape, number string) {
 }
 
 func TestCopyWithTwoDrives(t *testing.T) {
-	withTwo(t, func(t *testing.T, r *rig) {
-		tp, number := r.original()
-		same := r.untouched(tp)
-		blank := r.blank()
-		r.insert(blank)
-		r.insert2(tp)
-		r.second.HoldAfter(-1) // forget what happened before
-		id, err := r.queue(Request{Tape: number, Copy: 2})
-		r.must(err)
-		asked, released := false, false
-		r.until(id, func(j *job.Job) bool {
-			asked = asked || j.State == job.Waiting
-			if !j.State.Finished() && slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepRunning }) && j.SecondDrive == "" {
-				released = true
-			}
-			return j.State == job.Done
-		})
-		if asked {
-			t.Errorf("the job has asked for a tape: %s", r.says(id))
-		}
-		if !released {
-			t.Error("the second drive was not free before the end")
-		}
-		r.wantCopyOf(tp, number, blank, "T101")
-		r.wantStraight(id)
-		r.wantSays(id, "Started on drive HU1, and HU2 reads for it.", "Everything on T001 is on T101: 7 files", "T101 is copy 2 of Games Vol. 1 now")
-		same()
-		if known := r.tapeOf(number); known.CheckedAt == nil || known.Suspect {
-			t.Error("reading the whole original does not count as a check")
-		}
-		if got := r.second.Operations(); slices.Contains(got, "write") || slices.Contains(got, "format") {
-			t.Errorf("the second drive has done %v", got)
-		}
-		// In the order of the original, so that it never has to wind the tape.
-		a, err := tp.Files()
-		r.must(err)
-		b, err := blank.Files()
-		r.must(err)
-		order := func(all []tape.File) (names []string) {
-			all = slices.DeleteFunc(slices.Clone(all), func(f tape.File) bool {
-				return f.Size == 0 || strings.HasPrefix(f.Path, "_tapeshelf") || f.Path == "d/new" || f.Path == "x/unknown"
+	t.Parallel()
+	eitherWay(t, "drive", func(t *testing.T, spool int64) {
+		withTwoAndSpool(t, spool, func(t *testing.T, r *rig) {
+			tp, number := r.original()
+			same := r.untouched(tp)
+			blank := r.blank()
+			r.insert(blank)
+			r.insert2(tp)
+			r.second.HoldAfter(-1) // forget what happened before
+			id, err := r.queue(Request{Tape: number, Copy: 2})
+			r.must(err)
+			asked, released := false, false
+			r.until(id, func(j *job.Job) bool {
+				asked = asked || j.State == job.Waiting
+				if !j.State.Finished() && slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepRunning }) && j.SecondDrive == "" {
+					released = true
+				}
+				return j.State == job.Done
 			})
-			slices.SortFunc(all, func(a, b tape.File) int { return int(a.Position.Block) - int(b.Position.Block) })
-			for _, f := range all {
-				names = append(names, f.Path)
+			if asked {
+				t.Errorf("the job has asked for a tape: %s", r.says(id))
 			}
-			return names
-		}
-		if !slices.Equal(order(a), order(b)) || len(order(a)) != 5 {
-			t.Errorf("the original has %v, and the copy %v", order(a), order(b))
-		}
+			if !released {
+				t.Error("the second drive was not free before the end")
+			}
+			r.wantCopyOf(tp, number, blank, "T101")
+			r.wantStraight(id)
+			r.wantSays(id, "Started on drive HU1, and HU2 reads for it.", "Everything on T001 is on T101: 7 files", "T101 is copy 2 of Games Vol. 1 now")
+			same()
+			if known := r.tapeOf(number); known.CheckedAt == nil || known.Suspect {
+				t.Error("reading the whole original does not count as a check")
+			}
+			if got := r.second.Operations(); slices.Contains(got, "write") || slices.Contains(got, "format") {
+				t.Errorf("the second drive has done %v", got)
+			}
+			// In the order of the original, so that it never has to wind the tape.
+			a, err := tp.Files()
+			r.must(err)
+			b, err := blank.Files()
+			r.must(err)
+			order := func(all []tape.File) (names []string) {
+				all = slices.DeleteFunc(slices.Clone(all), func(f tape.File) bool {
+					return f.Size == 0 || strings.HasPrefix(f.Path, "_tapeshelf") || f.Path == "d/new" || f.Path == "x/unknown"
+				})
+				slices.SortFunc(all, func(a, b tape.File) int { return int(a.Position.Block) - int(b.Position.Block) })
+				for _, f := range all {
+					names = append(names, f.Path)
+				}
+				return names
+			}
+			if !slices.Equal(order(a), order(b)) || len(order(a)) != 5 {
+				t.Errorf("the original has %v, and the copy %v", order(a), order(b))
+			}
+		})
 	})
 }
 
@@ -225,50 +234,52 @@ func TestPowerCutWithTwoDrives(t *testing.T) {
 	var ended, adopted atomic.Int32
 	const writes, reads = 27, 8
 	t.Cleanup(func() {
-		if ended.Load() == writes+reads && adopted.Load() == 0 {
+		if ended.Load() >= writes+reads && adopted.Load() == 0 {
 			t.Error("no job has found files on the tape that the catalog did not know")
 		}
 	})
-	for n := 1; n <= writes+reads; n++ {
-		t.Run(fmt.Sprint(n), func(t *testing.T) {
-			withTwo(t, func(t *testing.T, r *rig) {
-				tp, number := r.original()
-				same := r.untouched(tp)
-				r.insert(r.blank())
-				r.insert2(tp)
-				r.wait(time.Second)
-				drive, nth := r.drive, n
-				if n > writes {
-					drive, nth = r.second, n-writes
-				}
-				held, release := drive.HoldAfter(nth)
-				id, err := r.queue(Request{Tape: number, Copy: 2})
-				r.must(err)
-				if j := r.both(id, tp, held); j.State.Finished() {
-					t.Fatalf("the job has only %d operations: %v", len(drive.Operations()), drive.Operations())
-				}
-				restart := r.crash(func() { r.wantHonest(r.copies[len(r.copies)-1], "T101") })
-				go release()
-				restart()
-				before := r.recordedOn("T101")
-				j := r.both(id, tp, nil)
-				if j.State != job.Done {
-					t.Fatal(r.says(id))
-				}
-				r.wantCopyOf(tp, number, r.copies[len(r.copies)-1], j.Tapes[1])
-				for i, one := range before {
-					if now := r.recordedOn(j.Tapes[1]); j.Tapes[1] == "T101" && (now[i].Block != one.Block || now[i].ID != one.ID) {
-						t.Errorf("%+v was written again: %+v", one, now[i])
+	for _, with := range everyFew {
+		for n := 1; n <= writes+reads; n += with.step {
+			t.Run(name(n, with.spool), func(t *testing.T) {
+				withTwoAndSpool(t, with.spool, func(t *testing.T, r *rig) {
+					tp, number := r.original()
+					same := r.untouched(tp)
+					r.insert(r.blank())
+					r.insert2(tp)
+					r.wait(time.Second)
+					drive, nth := r.drive, n
+					if n > writes {
+						drive, nth = r.second, n-writes
 					}
-				}
-				r.wantStraight(id)
-				same()
-				ended.Add(1)
-				if strings.Contains(r.says(id), "Nothing of that is written again.") {
-					adopted.Add(1)
-				}
+					held, release := drive.HoldAfter(nth)
+					id, err := r.queue(Request{Tape: number, Copy: 2})
+					r.must(err)
+					if j := r.both(id, tp, held); j.State.Finished() {
+						t.Fatalf("the job has only %d operations: %v", len(drive.Operations()), drive.Operations())
+					}
+					restart := r.crash(func() { r.wantHonest(r.copies[len(r.copies)-1], "T101") })
+					go release()
+					restart()
+					before := r.recordedOn("T101")
+					j := r.both(id, tp, nil)
+					if j.State != job.Done {
+						t.Fatal(r.says(id))
+					}
+					r.wantCopyOf(tp, number, r.copies[len(r.copies)-1], j.Tapes[1])
+					for i, one := range before {
+						if now := r.recordedOn(j.Tapes[1]); j.Tapes[1] == "T101" && (now[i].Block != one.Block || now[i].ID != one.ID) {
+							t.Errorf("%+v was written again: %+v", one, now[i])
+						}
+					}
+					r.wantStraight(id)
+					same()
+					ended.Add(1)
+					if strings.Contains(r.says(id), "Nothing of that is written again.") {
+						adopted.Add(1)
+					}
+				})
 			})
-		})
+		}
 	}
 }
 
@@ -598,8 +609,8 @@ func TestBadCopyTapeWithTwoDrives(t *testing.T) {
 		"while it is written":   func(tp *fake.Tape) error { return tp.FailWritesAt(150_000) },
 		"when it is read again": func(tp *fake.Tape) error { return tp.Corrupt("a/2", 100) },
 	} {
-		t.Run(name, func(t *testing.T) {
-			withTwo(t, func(t *testing.T, r *rig) {
+		eitherWay(t, name, func(t *testing.T, spool int64) {
+			withTwoAndSpool(t, spool, func(t *testing.T, r *rig) {
 				tp, number := r.original()
 				bad := r.blank()
 				r.insert(bad)
@@ -732,53 +743,55 @@ func TestTheOriginalLeavesMeanwhile(t *testing.T) {
 // The user interrupts the copy at every operation of the drive that writes.
 func TestPauseAndCancelWithTwoDrives(t *testing.T) {
 	t.Parallel()
-	for n := 3; n <= 26; n++ {
-		for _, what := range []string{"pause", "cancel"} {
-			t.Run(fmt.Sprint(what, n), func(t *testing.T) {
-				withTwo(t, func(t *testing.T, r *rig) {
-					tp, number := r.original()
-					same := r.untouched(tp)
-					r.insert(r.blank())
-					r.insert2(tp)
-					r.wait(time.Second)
-					begins := r.drive.Begins(n)
-					id, err := r.queue(Request{Tape: number, Copy: 2})
-					r.must(err)
-					r.both(id, tp, begins)
-					if what == "cancel" {
-						_, err := r.engine.Cancel(t.Context(), id)
+	for _, with := range everyFew {
+		for n := 3; n <= 26; n += with.step {
+			for _, what := range []string{"pause", "cancel"} {
+				t.Run(name(fmt.Sprint(what, n), with.spool), func(t *testing.T) {
+					withTwoAndSpool(t, with.spool, func(t *testing.T, r *rig) {
+						tp, number := r.original()
+						same := r.untouched(tp)
+						r.insert(r.blank())
+						r.insert2(tp)
+						r.wait(time.Second)
+						begins := r.drive.Begins(n)
+						id, err := r.queue(Request{Tape: number, Copy: 2})
 						r.must(err)
-						r.until(id, func(j *job.Job) bool { return j.State.Finished() })
-						if j := r.get(id); j.State == job.Done {
-							return // it was too late
-						}
-						if r.tapeOf("T101").Full {
-							return // the copy was complete already
-						}
-						id, err = r.queue(Request{Tape: number, Copy: 2})
-						r.must(err)
-					} else {
-						if _, err := r.engine.Pause(t.Context(), id); err != nil {
-							return // it has ended
-						}
-						if j := r.until(id, func(j *job.Job) bool { return j.State == job.Paused || j.State.Finished() }); j.State == job.Paused {
-							if !j.HoldsDrive {
-								t.Error("the job has given back its drives")
-							}
-							r.wait(time.Hour)
-							r.wantHonest(r.copies[0], "T101")
-							_, err := r.engine.Resume(t.Context(), id)
+						r.both(id, tp, begins)
+						if what == "cancel" {
+							_, err := r.engine.Cancel(t.Context(), id)
 							r.must(err)
+							r.until(id, func(j *job.Job) bool { return j.State.Finished() })
+							if j := r.get(id); j.State == job.Done {
+								return // it was too late
+							}
+							if r.tapeOf("T101").Full {
+								return // the copy was complete already
+							}
+							id, err = r.queue(Request{Tape: number, Copy: 2})
+							r.must(err)
+						} else {
+							if _, err := r.engine.Pause(t.Context(), id); err != nil {
+								return // it has ended
+							}
+							if j := r.until(id, func(j *job.Job) bool { return j.State == job.Paused || j.State.Finished() }); j.State == job.Paused {
+								if !j.HoldsDrive {
+									t.Error("the job has given back its drives")
+								}
+								r.wait(time.Hour)
+								r.wantHonest(r.copies[0], "T101")
+								_, err := r.engine.Resume(t.Context(), id)
+								r.must(err)
+							}
 						}
-					}
-					if j := r.both(id, tp, nil); j.State != job.Done {
-						t.Fatal(r.says(id))
-					}
-					r.wantCopyOf(tp, number, r.copies[len(r.copies)-1], r.get(id).Tapes[1])
-					r.wantStraight(id)
-					same()
+						if j := r.both(id, tp, nil); j.State != job.Done {
+							t.Fatal(r.says(id))
+						}
+						r.wantCopyOf(tp, number, r.copies[len(r.copies)-1], r.get(id).Tapes[1])
+						r.wantStraight(id)
+						same()
+					})
 				})
-			})
+			}
 		}
 	}
 }

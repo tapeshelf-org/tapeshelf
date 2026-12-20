@@ -10,6 +10,13 @@ type AcceptedSuggestion struct {
 	Details      string
 }
 
+type AnnouncedFile struct {
+	ID    int64
+	Job   int64
+	Tape  int64
+	Files string
+}
+
 type AttributeSet struct {
 	ID         int64
 	Hash       int64

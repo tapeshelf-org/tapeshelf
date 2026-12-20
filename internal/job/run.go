@@ -91,6 +91,7 @@ type Run struct {
 	rate        int64
 	done, total Amount
 	samples     []sample
+	spool       *tape.SpoolState
 	// pausing follows the state in the database. asked remembers for one call that
 	// the kind has seen it.
 	pausing, asked bool
@@ -320,6 +321,22 @@ func (r *Run) Items(ctx context.Context, after, count int) ([]int64, error) {
 	return items, err
 }
 
+// Announced is a row of the table announced_files, which is for a job that writes.
+type Announced struct {
+	Tape  int64
+	Files string
+}
+
+// Announced returns what the job has stored there, in its order.
+func (r *Run) Announced(ctx context.Context) ([]Announced, error) {
+	rows, err := r.engine.store.Read().ListAnnouncedFiles(ctx, r.ID)
+	all := make([]Announced, len(rows))
+	for i, row := range rows {
+		all[i] = Announced(row)
+	}
+	return all, err
+}
+
 // Log adds a line to the log that the user sees, for something worth knowing
 // later. It is not for every file: the log keeps only the newest lines, and each
 // one is a transaction. Like the message of a fault, the text has no secrets and
@@ -347,6 +364,15 @@ func (r *Run) Progress(done, total Amount) {
 			r.samples = r.samples[1:]
 		}
 	}
+	r.mu.Unlock()
+	r.progress.Report()
+}
+
+// Spool tells how full the spool of the drive is, for a step that writes on one that has a spool. nil
+// means that nothing waits there for this job any more.
+func (r *Run) Spool(s *tape.SpoolState) {
+	r.mu.Lock()
+	r.spool = s
 	r.mu.Unlock()
 	r.progress.Report()
 }
@@ -391,6 +417,7 @@ func (r *Run) describe(j *Job) {
 	if i := int(r.step.N) - 1; i < len(j.Steps) && j.Steps[i].State == StepRunning {
 		j.Steps[i].Detail, j.Steps[i].Rate = r.detail, r.rate
 	}
+	j.Spool = r.spool
 	if r.done == (Amount{}) && r.total == (Amount{}) {
 		j.Progress = nil
 		return

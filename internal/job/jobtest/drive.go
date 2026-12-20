@@ -17,7 +17,7 @@ import (
 // safe for concurrent use.
 //
 // An operation is what takes a real drive time: load, format, erase, mount, unmount,
-// sync, write, from Create to Close of a file, and read, from Open to Close. Eject
+// sync, which Drain of a spool also is, write, from Create to Close of a file, and read, from Open to Close. Eject
 // is not one of them, because nothing is stored after it.
 type Drive struct {
 	tape.Drive
@@ -143,8 +143,45 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	if err != nil {
 		return nil, err
 	}
-	return &volume{Volume: v, d: d}, nil
+	watched := &volume{Volume: v, d: d}
+	if s, ok := tape.As[tape.Spooled](v); ok {
+		return &spooledVolume{volume: watched, s: s}, nil
+	}
+	return watched, nil
 }
+
+// spooledVolume is a volume of a drive that has a spool.
+type spooledVolume struct {
+	*volume
+	s tape.Spooled
+	// draining is the operation that has begun and not ended, or 0. A job calls Drain each second.
+	draining int
+}
+
+var _ tape.Spooled = (*spooledVolume)(nil)
+
+// Drain implements tape.Spooled, as do the methods below. The others are no operations.
+func (v *spooledVolume) Drain(ctx context.Context) error {
+	if v.draining == 0 {
+		v.draining = v.d.begin("sync")
+	}
+	err := v.s.Drain(ctx)
+	if err != nil {
+		return err
+	}
+	n := v.draining
+	v.draining = 0
+	return v.d.end(n, nil)
+}
+
+func (v *spooledVolume) Begin(ctx context.Context, key string, o tape.SpoolOptions) error {
+	return v.s.Begin(ctx, key, o)
+}
+func (v *spooledVolume) Mark() (tape.Mark, error)       { return v.s.Mark() }
+func (v *spooledVolume) Spool() tape.SpoolState         { return v.s.Spool() }
+func (v *spooledVolume) Stop(ctx context.Context) error { return v.s.Stop(ctx) }
+func (v *spooledVolume) Leave() error                   { return v.s.Leave() }
+func (v *spooledVolume) Done() <-chan struct{}          { return v.s.Done() }
 
 type volume struct {
 	tape.Volume

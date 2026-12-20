@@ -110,6 +110,11 @@ func (t *writing) pieces(ctx context.Context) error {
 func (t *writing) pieceDone(ctx context.Context, u *unit, r pipeline.Result) (counts bool, err error) {
 	if t.given {
 		if r.Err == nil {
+			if t.v.Spool != nil {
+				if err := t.drain(ctx); err != nil {
+					return false, err
+				}
+			}
 			if err := t.v.Remove(r.File.Name); err != nil {
 				return false, &pipeline.TapeError{Name: r.File.Name, Err: err}
 			}
@@ -143,6 +148,9 @@ func (t *writing) giveUp(ctx context.Context, item itemOnList, why error) error 
 	if !errors.Is(why, pipeline.ErrChanged) {
 		return nil
 	}
+	if _, err := t.settle(ctx, false); err != nil {
+		return err
+	}
 	var ids []int64
 	var names []string
 	at, err := worktape.PlacesOf(ctx, t.v)
@@ -163,8 +171,8 @@ func (t *writing) giveUp(ctx context.Context, item itemOnList, why error) error 
 	}
 	kept := t.pending[:0:0]
 	for _, f := range t.pending {
-		if f.u.piece != nil {
-			names = append(names, f.name)
+		if f.piece {
+			names = append(names, f.Name)
 		} else {
 			kept = append(kept, f)
 		}

@@ -10,6 +10,24 @@ import (
 	"strings"
 )
 
+const addAnnouncedFiles = `-- name: AddAnnouncedFiles :one
+INSERT INTO announced_files (job, tape, files) VALUES (?, ?, ?) RETURNING id
+`
+
+type AddAnnouncedFilesParams struct {
+	Job   int64
+	Tape  int64
+	Files string
+}
+
+// What a job is going to have on its tape, in the order of the tape.
+func (q *Queries) AddAnnouncedFiles(ctx context.Context, arg AddAnnouncedFilesParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, addAnnouncedFiles, arg.Job, arg.Tape, arg.Files)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const addJob = `-- name: AddJob :one
 INSERT INTO jobs (kind, title, collection, tapes, params, added_by, automatic, state, rank, access, only_drive,
     total_bytes, total_files, tape_index, tape_count, created_at, scheduled_at, next_tapes, pair)
@@ -130,6 +148,24 @@ func (q *Queries) CountJobsUnderWay(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const deleteAnnouncedFiles = `-- name: DeleteAnnouncedFiles :exec
+DELETE FROM announced_files WHERE id = ?
+`
+
+func (q *Queries) DeleteAnnouncedFiles(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteAnnouncedFiles, id)
+	return err
+}
+
+const deleteAnnouncedFilesOfJob = `-- name: DeleteAnnouncedFilesOfJob :exec
+DELETE FROM announced_files WHERE job = ?
+`
+
+func (q *Queries) DeleteAnnouncedFilesOfJob(ctx context.Context, job int64) error {
+	_, err := q.db.ExecContext(ctx, deleteAnnouncedFilesOfJob, job)
+	return err
+}
+
 const deleteJob = `-- name: DeleteJob :exec
 DELETE FROM jobs WHERE id = ?
 `
@@ -237,6 +273,38 @@ func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
 		&i.SecondDrive,
 	)
 	return i, err
+}
+
+const listAnnouncedFiles = `-- name: ListAnnouncedFiles :many
+SELECT tape, files FROM announced_files WHERE job = ? ORDER BY id
+`
+
+type ListAnnouncedFilesRow struct {
+	Tape  int64
+	Files string
+}
+
+func (q *Queries) ListAnnouncedFiles(ctx context.Context, job int64) ([]ListAnnouncedFilesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAnnouncedFiles, job)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAnnouncedFilesRow
+	for rows.Next() {
+		var i ListAnnouncedFilesRow
+		if err := rows.Scan(&i.Tape, &i.Files); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listFinishedJobs = `-- name: ListFinishedJobs :many

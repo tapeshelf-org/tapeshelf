@@ -49,10 +49,11 @@ type onOld struct {
 // withMoves is with, for a collection that is going to move. two adds an LTO-5 drive that reads.
 func withMoves(t *testing.T, two bool, f func(*testing.T, *moving)) {
 	t.Helper()
-	withMovesTo(t, 7, two, f)
+	withMovesTo(t, 7, two, jobtest.Everywhere, f)
 }
 
-func withMovesTo(t *testing.T, to tape.Generation, two bool, f func(*testing.T, *moving)) {
+// withMovesTo gives the drive that writes a spool for that many bytes, if it is not 0.
+func withMovesTo(t *testing.T, to tape.Generation, two bool, spool int64, f func(*testing.T, *moving)) {
 	t.Helper()
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -71,8 +72,9 @@ func withMovesTo(t *testing.T, to tape.Generation, two bool, f func(*testing.T, 
 			r.must(err)
 			r.second = &guard{Drive: jobtest.Watch(m.other), r: &rig{t: t}}
 		}
+		r.spools(spool)
 		r.start(storetest.New(t))
-		defer func() { r.stop() }()
+		defer r.end()
 		_, err = r.catalog.AddCollection(t.Context(), catalog.Collection{Slug: "games", Name: "Games", Kind: "archive", LabelName: "Games", Copies: 1, CreatedAt: time.Now()})
 		r.must(err)
 		r.must(r.catalog.SetScannedMount(t.Context(), "", "nas"))
@@ -415,9 +417,13 @@ func (m *moving) moved(id int64) *Moved {
 
 func TestMove(t *testing.T) {
 	t.Parallel()
-	for _, two := range []bool{false, true} {
-		t.Run(fmt.Sprintf("two drives %v", two), func(t *testing.T) {
-			withMoves(t, two, func(t *testing.T, m *moving) {
+	for _, with := range []struct {
+		two   bool
+		spool int64
+	}{{false, jobtest.Everywhere}, {true, jobtest.Everywhere}, {true, 5_000_000}} {
+		two := with.two
+		t.Run(fmt.Sprintf("two drives %v, spool %d", two, with.spool), func(t *testing.T) {
+			withMovesTo(t, 7, two, with.spool, func(t *testing.T, m *moving) {
 				m.three()
 				id := m.start()
 				m.done(id)

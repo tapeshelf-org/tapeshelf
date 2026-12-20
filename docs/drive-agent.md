@@ -2,7 +2,7 @@
 
 tapeshelf runs all day on the NAS, and the tape drive is in another computer, which is on only for backups. That computer runs `tapeshelf drive-agent`, called the agent here. For the main program on the NAS, the agent is a tape drive: one more implementation of `tape.Drive` and `tape.Volume`. The catalog, the plan and the queue stay in the main program. The agent knows drives, tapes and files, and nothing about collections.
 
-This is the design, for whoever builds it. **Two parts exist: the spool**, in `internal/tape/spool`, **and the protocol**, in `internal/tape/remote`, with the check of a tape. Nothing in the running program has such a drive yet. The epic is `tapeshelf-63w`, and "What is built where" at the end says which issue has which part.
+This is the design, for whoever builds it. **Three parts exist: the spool**, in `internal/tape/spool`, **the protocol**, in `internal/tape/remote`, with the check of a tape, **and the jobs that use a spool**. No drive has one yet, because the command `drive-agent` is missing. The epic is `tapeshelf-63w`, and "What is built where" at the end says which issue has which part.
 
 ## The decisions
 
@@ -92,7 +92,7 @@ In package `internal/tape/remote`, `Connection` turns calls into requests for th
 | `Create`, `Write`, `Close` | `/volumes/{v}/create` | one request for a file. The answer comes after `Close` |
 | `Open` | `/volumes/{v}/open` | with offset and length |
 | `Remove`, `Rename`, `SetLabel`, `Sync`, `Unmount` | `/volumes/{v}/…` | |
-| `Begin`, `Mark`, `Stop`, `Leave` | `/volumes/{v}/…` | see "The spool" |
+| `Begin`, `Mark`, `Drain`, `Stop`, `Leave` | `/volumes/{v}/…` | see "The spool" |
 | `Done` | none | the end of the answer to `Mount` |
 | the end of a context, `Abort` | `/calls/{c}/cancel` | see "Cancellation" |
 | | `/calls/{c}/go` | see "Erase and Format" |
@@ -130,6 +130,7 @@ The agent offers a drive to a new connection **only when nothing from an earlier
 | `Begin` | after the mount: writes what an earlier mount has left for the same job and the same tape, and says how much is going to come |
 | `Mark` | asks for a `Sync` at this place, and does not wait for it |
 | `Spool` | how far the tape is (`Safe` is the last mark that is on the tape with an index), how much waits, and what was measured |
+| `Drain` | is `Sync` for a caller that has to look at something else meanwhile: when its context ends, the call ends at once, and the tape goes on |
 | `Stop` | ends after the file that the tape gets now, or after a part of it when its context ends. The rest stays in the spool. After `Leave`, it does the same with what the backend does alone, and waits for the unmount |
 | `Leave` | does not wait at all. A tape that runs goes on up to the last mark; one that has not started does not start. Then the backend unmounts |
 | `Done` | is closed when the tape is unmounted, also some time after `Leave` |
@@ -140,13 +141,13 @@ The agent offers a drive to a new connection **only when nothing from an earlier
 | --- | --- |
 | `Digest` | reads ranges of files in the given order, and says the size and the SHA-256 of each, or its bytes if it is short and somebody wants them. The data comes from the tape, as with `Open`, and the volume is busy meanwhile |
 
-They are interfaces of their own and not new methods of `Volume`, so LTFS beside the program and the fake drive stay as they are. Who calls `Sync` now:
+They are interfaces of their own and not new methods of `Volume`, so LTFS beside the program and the fake drive stay as they are. Who calls `Sync` without a spool:
 
 | Caller | With a spool |
 | --- | --- |
-| `archiving`: `flush` while it writes | uses `Mark` if there is a spool, otherwise `Sync` as today |
-| `archiving`: `flush` at the end, `takeOff` | unchanged: `Sync` waits for the spool |
-| `relay`: `sync` (copies and rebuilt tapes) | correct without a change, but the network rests while the tape runs. It gets `Mark` with the write job |
+| `archiving` and `relay`, while they write | call `Mark`, and go on |
+| `archiving` and `relay`, at the end | call `Drain` each second, and record what has become safe. So a pause or the end of the program never waits for the whole spool |
+| `archiving`: `takeOff` | unchanged. `Drain` has emptied the spool before it |
 | `relay`: `compare`; `ontape`: the folder `/_tapeshelf/` | unchanged |
 | `drives`: `watched` | unchanged. It only notes which drive has written to a volume, which `Unmount` still tells it |
 
@@ -192,21 +193,36 @@ Each is 0 until it is known. `Both` needs ten seconds of reading, and `Alone` th
 
 ### The write job
 
-1. After the ReadWrite mount, it calls `Begin` with a random key from its checkpoint, and then compares the tape with the catalog, as today.
-2. At each interval, it stores what the files since the last mark are: name, size, time and SHA-256, for packs also every file in them. This is `announce` of today, but in a table with one row for each mark, because there can be 20 marks on the way. Only after that transaction it calls `Mark`.
-3. After each file, it looks at `Spool`. For each mark that has become safe it takes the positions from `Stat`, and records the files in the transaction that also deletes the row.
-4. At most 500,000 files may be announced and not recorded. Then the job calls `Sync`. It must not look at `Spool` until that changes, because a tape that has not started waits for more files. The checkpoint of today has a limit of 10,000.
-5. At the end it calls `Sync` and records the rest. Then it unmounts, mounts again and reads everything back, as today. Only that makes a file count as archived.
+This is `syncing.go` in `internal/collection/archiving`, and `spool.go` in `internal/library/worktape` for what it shares with copies and rebuilt tapes.
 
-The bar of the job shows what the tape has, and next to it how much waits in the spool. So the rule that a job stops after three failures "at the same place" also means what it says.
+1. After the ReadWrite mount, it calls `Begin` with a random key from its checkpoint, and then compares the tape with the catalog.
+2. At each interval, it stores what the files since the last mark are: name, size, time and SHA-256, for packs also every file in them. They go into the table `announced_files`, which jobs for a drive without a spool use too. There can be 20 marks on the way. Only after that transaction it calls `Mark`.
+3. After each file, it looks at `Spool`. For each mark that has become safe it takes the positions from `Stat`, and records the files in the transaction that also deletes their row. A row has about 5,000 files, also those in packs, so a mark can have several.
+4. At most 500,000 files may be announced and not recorded. Then the job calls `Drain`. It must not look at `Spool` until that changes, because a tape that has not started waits for more files.
+5. At the end it calls `Drain` and records the rest. Then it unmounts, mounts again and reads everything back. Only that makes a file count as archived.
+
+The bar of the job shows what the tape has. How much waits in the spool is in `job.Job.Spool`, for the page. So the rule that a job stops after three failures "at the same place" also means what it says.
+
+`SpoolOptions.Total` is what the job expects to send in this mount. It is an estimate, because what the plan has chosen can change on the NAS. If it is too high, the tape starts later, and if it is too low, the spool does not guess any more; nothing else depends on it.
 
 **After an interruption** there is one way for everything that can happen, and it is that of today: mount, `Begin`, then `adopt`. `Begin` puts what is left in the spool on the tape. `adopt` records the files that are on the tape and in a row, removes those that are in no row and still wait on the NAS, and deletes all rows. Everything else is sent again.
 
 So the checksum of every file in front of a mark is stored before the tape can have the file for good, and once the connection is gone, the agent writes nothing after the last mark. One case is left, as today: a file after the last mark that the tape got before the interruption. Nobody knows its checksum, so `adopt` removes it and it is sent again. That is at most one interval, and only if the spool was almost empty. **What else was possible:** a receipt with the checksum that the agent keeps until the main program has confirmed it. That would put a part of the catalog on a second computer, and would not know what is in a pack.
 
-**`ErrNoSpace`**, when it comes late: the job calls `Sync`, asks `Stat` for each file that waits, and records those that are there. The first one that is missing is the one that did not fit, and its item goes to the next tape as in `full`. **`ErrMedia`:** the job records up to `Safe`; `broken` deals with the rest as today.
+**`ErrNoSpace`**, when it comes late: the job calls `Drain` once more, asks `Stat` for each file that waits, and records those that are there. The first one that is missing is the one that did not fit, and its item goes to the next tape as in `full`. **`ErrMedia`:** the job records up to `Safe`; `broken` deals with the rest as today.
 
-**A pause** stores the row, calls `Mark` and `Stop`, records what the tape has, and unmounts. The spool keeps the rest, and the job keeps the rows, for `Begin` and `adopt` when it goes on. **A cancelled job** does the same without `Mark` and deletes its rows. The next job has another key, so its `Begin` drops what is left. **When tapeshelf itself stops,** the job stores the row, calls `Mark` and `Leave`, and the agent goes on alone. **After every other error** the job calls `Stop`, because otherwise the `Unmount` after it would wait for the whole spool.
+**A pause** stores the row, calls `Mark` and `Stop`, records what the tape has, and unmounts. The spool keeps the rest, and the job keeps the rows, for `Begin` and `adopt` when it goes on. **A cancelled job** does the same, but does not wait for the file in hand, and its rows are deleted. The next job has another key, so its `Begin` drops what is left. **When tapeshelf itself stops,** the job stores the row, calls `Mark` and `Leave`, and the agent goes on alone. **After every other error** the job calls `Stop`, because otherwise the `Unmount` after it would wait for the whole spool.
+
+**How long that takes.** None of these waits for the spool, but some wait for the tape:
+
+| What | At worst |
+| --- | --- |
+| A pause | the rest of the file that comes from the NAS, or 30 seconds if the spool takes nothing of it; then the rest of the file that the tape gets, and an index |
+| A cancelled job | an index. The tape drops the file in hand, and gets it from the NAS again if another job wants it |
+| tapeshelf stops | a transaction. The drive goes on alone |
+| Each of them, while `Begin` writes what an earlier mount has left | the rest of the file that the tape gets, and an index |
+
+**Copies, rebuilt tapes and moves** (`internal/collection/relay`) do the same without a table. After an interruption, the folder in `/staging` or the old tape says what the files on the new one are. With two drives, the old tape is read again from the last place that is recorded, because the spool keeps its files only for a job that sends the same ones again.
 
 ## When something breaks
 
@@ -269,7 +285,7 @@ The agent has no database and no web page. It needs a few variables. The first f
 | `AGENT_SPOOL_GB` | `200` | how large it can become, for each drive. 1 GB of the disk always stays free |
 | `TAPESHELF_DRIVE_DEVICE` | `auto` | as for tapeshelf |
 
-The size belongs to the computer with the disk, so only the agent has it. Whether the tape waits for everything is a setting of the main program, because it belongs to the jobs: "as soon as it can run without stopping", which is the default, or "when everything is there". A folder for the spool that is missing, cannot be written or has room for less than ten seconds of the tape does not switch off the drive: the volumes are then without a spool, and the job uses the buffers of the NAS. `spool.Drive.Room` says the reason, for the log and Settings › Drives.
+The size belongs to the computer with the disk, so only the agent has it. Whether the tape waits for everything is a setting of the main program, because it belongs to the jobs: "as soon as it can run without stopping", which is the default, or "when everything is there" (`TAPESHELF_SPOOL_START`). A folder for the spool that is missing, cannot be written or has room for less than ten seconds of the tape does not switch off the drive: the volumes are then without a spool, and the job uses the buffers of the NAS. `spool.Drive.Room` says the reason, for the log and Settings › Drives.
 
 ## What the prototype has shown
 
@@ -322,7 +338,7 @@ Only a real drive or the real computers can confirm these. Each is in the notes 
 | Issue | What |
 | --- | --- |
 | `tapeshelf-63w.2` (built) | `Spooled` and `As` in package `tape`, and `internal/tape/spool`: a drive around any other drive that gives its volumes a spool |
-| `tapeshelf-63w.5` | the write job, copies and rebuilt tapes use `Mark`, `Begin`, `Stop` and `Leave` |
+| `tapeshelf-63w.5` (built) | the write job, copies, rebuilt tapes and moves use `Begin`, `Mark`, `Drain`, `Stop` and `Leave`; the setting for the start of the tape |
 | `tapeshelf-63w.3` (built) | `internal/tape/remote`: both halves of the protocol over a connection, with `tapetest` |
 | `tapeshelf-63w.6` | the command `drive-agent`, the route, the scope, the source for the registry, configuration, and the tests with two processes |
 | `tapeshelf-63w.7` (built) | `Digester`: comparing a tape on the side of the agent |

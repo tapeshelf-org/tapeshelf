@@ -104,8 +104,8 @@ func TestBadCopyTape(t *testing.T) {
 		{"wrong content", func(tp *fake.Tape) error { return tp.Corrupt("b/pack-0001.tar", 100) }, problem.VerifyFailed, "T101 does not have what was written to it.", library.Damaged},
 		{"unreadable", func(tp *fake.Tape) error { return tp.MakeUnreadable("a/3", 0) }, problem.VerifyFailed, "T101 does not have what was written to it.", library.Damaged},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			with(t, func(t *testing.T, r *rig) {
+		eitherWay(t, tt.name, func(t *testing.T, spool int64) {
+			withSpool(t, spool, func(t *testing.T, r *rig) {
 				tp, number := r.original()
 				same := r.untouched(tp)
 				id := r.staged(tp, number)
@@ -260,8 +260,8 @@ func TestStagingLosesFiles(t *testing.T) {
 		},
 		"everything went": func(file string) error { return os.RemoveAll(filepath.Dir(file)) },
 	} {
-		t.Run(name, func(t *testing.T) {
-			with(t, func(t *testing.T, r *rig) {
+		eitherWay(t, name, func(t *testing.T, spool int64) {
+			withSpool(t, spool, func(t *testing.T, r *rig) {
 				tp, number := r.original()
 				id := r.staged(tp, number)
 				r.must(change(filepath.Join(r.kind.Folder(id), "2"))) // the first one is empty

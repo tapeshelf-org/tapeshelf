@@ -86,7 +86,8 @@ type rig struct {
 	hands   int
 	boot    int
 	free    atomic.Int64
-	mounted string // what is mounted on the NAS folder
+	mounted string                // what is mounted on the NAS folder
+	spool   *jobtest.SpooledDrive // around the drive that writes, or nil
 	*server
 }
 
@@ -141,6 +142,12 @@ type server struct {
 // with two copies of one volume: T001, and T101 at another house. The NAS still has every file.
 func with(t *testing.T, f func(*testing.T, *rig)) {
 	t.Helper()
+	withSpool(t, jobtest.Everywhere, f)
+}
+
+// withSpool is with for a drive that has a spool with room for size bytes, if that is not 0.
+func withSpool(t *testing.T, size int64, f func(*testing.T, *rig)) {
+	t.Helper()
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := &rig{t: t, dir: t.TempDir(), nas: t.TempDir(), staging: t.TempDir(), mounted: "nas"}
@@ -151,8 +158,9 @@ func with(t *testing.T, f func(*testing.T, *rig)) {
 		r.fake, err = r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: 1000})
 		r.must(err)
 		r.drive = &guard{jobtest.Watch(r.fake), r}
+		r.spools(size)
 		r.start(storetest.New(t))
-		defer func() { r.stop() }()
+		defer r.end()
 		_, err = r.catalog.AddCollection(t.Context(), catalog.Collection{Slug: "games", Name: "Games", Kind: "archive", LabelName: "Games", Copies: 2, CreatedAt: time.Now()})
 		r.must(err)
 		r.must(r.catalog.SetScannedMount(t.Context(), "", "nas"))
@@ -216,6 +224,9 @@ func (r *rig) start(st *store.Store) {
 	r.must(err)
 	s := &server{store: st, catalog: catalog.New(st), library: library.New(st, bus, current), drives: &jobtest.Drives{}}
 	setuptest.Done(r.t, st, bus)
+	if r.spool != nil {
+		r.spool.Free()
+	}
 	s.drives.Set(r.drive)
 	c := Config{StorageDir: r.nas, Folders: r, Config: relay.Config{
 		Log: log, Store: st, Catalog: s.catalog, Library: s.library, Drives: loaded{s.drives}, Settings: current.Get,
@@ -246,6 +257,24 @@ func (r *rig) start(st *store.Store) {
 	r.wait(time.Second)
 }
 
+// end stops the server at the end of a test.
+func (r *rig) end() {
+	r.stop()
+	if r.spool != nil {
+		r.spool.Free()
+	}
+}
+
+// spools puts a spool with room for size bytes between the jobs and the drive that writes, if that is
+// not 0.
+func (r *rig) spools(size int64) {
+	if size == 0 {
+		return
+	}
+	r.spool = jobtest.WithSpool(r.t, r.drive.Drive.Drive, size, slog.New(slog.DiscardHandler))
+	r.drive.Drive.Drive = r.spool
+}
+
 // crash ends the server as a power cut does, at this moment.
 func (r *rig) crash(meanwhile ...func()) (restart func()) {
 	found := storetest.AfterCrash(r.t, r.store)
@@ -254,6 +283,9 @@ func (r *rig) crash(meanwhile ...func()) (restart func()) {
 		r.stop()
 		r.must(r.store.Close())
 		r.boot++
+		if r.spool != nil {
+			r.spool.Restart()
+		}
 		r.fake.PowerOn()
 		for _, f := range meanwhile {
 			f()

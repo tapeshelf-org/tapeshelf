@@ -155,7 +155,11 @@ func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 			return nil, err
 		}
 	}
-	v, err := g.Drive.Mount(ctx, mode)
+	mount := g.Drive.Mount
+	if g.r.spool != nil {
+		mount = g.r.spool.Mount
+	}
+	v, err := mount(ctx, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -166,6 +170,9 @@ type guardedVolume struct {
 	tape.Volume
 	g *guard
 }
+
+// Unwrap lets tape.As find the spool.
+func (v *guardedVolume) Unwrap() tape.Volume { return v.Volume }
 
 func (v *guardedVolume) Info() tape.VolumeInfo {
 	info := v.Volume.Info()
@@ -239,6 +246,10 @@ type rig struct {
 	staging string
 	// cuts is how often the power was gone, so how often the computer was started.
 	cuts int
+	// spool is around the drive, or nil.
+	spool *jobtest.SpooledDrive
+	// far is the drive as it is at the other end of a connection, or nil.
+	far tape.Drive
 	*server
 }
 
@@ -295,20 +306,38 @@ func TestMain(m *testing.M) {
 // with runs f in a bubble with a drive that is speed times as fast as a real one.
 func with(t *testing.T, speed float64, f func(*testing.T, *rig)) {
 	t.Helper()
-	synctest.Test(t, func(t *testing.T) {
-		r := &rig{t: t, nas: t.TempDir()}
-		var err error
-		r.shelf, err = fake.Open(t.TempDir())
-		r.must(err)
-		drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: 5, Speed: speed})
-		r.must(err)
-		r.drive = &guard{Drive: drive, r: r}
-		r.watch = jobtest.Watch(r.drive)
-		r.tune = func(o *pipeline.Options) { o.Buffer, o.Block = 4_000_000, 10_000 }
-		r.start(storetest.New(t))
-		defer func() { r.stop() }()
-		f(t, r)
-	})
+	synctest.Test(t, func(t *testing.T) { inBubble(t, speed, jobtest.Everywhere, f) })
+}
+
+// withSpool is with for a drive that has a spool with room for size bytes, if that is not 0.
+func withSpool(t *testing.T, speed float64, size int64, f func(*testing.T, *rig)) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) { inBubble(t, speed, size, f) })
+}
+
+// inBubble is the body of both. The rules of tools/testbudget see a bubble only in a function that
+// calls synctest.Test itself.
+func inBubble(t *testing.T, speed float64, size int64, f func(*testing.T, *rig)) {
+	r := &rig{t: t, nas: t.TempDir()}
+	var err error
+	r.shelf, err = fake.Open(t.TempDir())
+	r.must(err)
+	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: 5, Speed: speed})
+	r.must(err)
+	r.drive = &guard{Drive: drive, r: r}
+	r.watch = jobtest.Watch(r.drive)
+	if size > 0 {
+		r.spool = jobtest.WithSpool(t, drive, size, slog.New(slog.NewTextHandler(&r.log, nil)))
+	}
+	r.tune = func(o *pipeline.Options) { o.Buffer, o.Block = 4_000_000, 10_000 }
+	r.start(storetest.New(t))
+	defer func() {
+		r.stop()
+		if r.spool != nil {
+			r.spool.Free()
+		}
+	}()
+	f(t, r)
 }
 
 // known lets the job know from the beginning how small the tapes are.
@@ -389,7 +418,13 @@ func (r *rig) start(st *store.Store) {
 		Busy:    func(context.Context) (int64, error) { return 0, nil },
 		Keep:    keep,
 	})
+	if r.spool != nil {
+		r.spool.Free()
+	}
 	s.drives.Set(r.watch)
+	if r.far != nil {
+		s.drives.Set(r.far)
+	}
 	writer := &ontape.Writer{Catalog: s.catalog, Backups: backups, TempDir: data, Program: "tapeshelf test", Keep: keep}
 	if !thorough {
 		writer.Backups = catalogCopy{backups}
@@ -461,6 +496,9 @@ func (r *rig) cutPower() (found *store.Store) {
 	r.drive.OnPowerOff(nil)
 	r.look(found)
 	r.drive.PowerOn()
+	if r.spool != nil {
+		r.spool.Restart()
+	}
 	return found
 }
 
@@ -561,6 +599,9 @@ func (r *rig) blank() *fake.Tape {
 // insert puts a tape into the drive, in place of one that is there. nil leaves it empty.
 func (r *rig) insert(tp *fake.Tape) {
 	r.t.Helper()
+	if r.spool != nil {
+		r.spool.Free()
+	}
 	r.must(r.drive.Drive.Eject())
 	if tp != nil {
 		r.must(r.drive.Insert(tp))

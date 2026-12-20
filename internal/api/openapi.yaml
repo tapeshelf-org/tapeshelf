@@ -4689,13 +4689,14 @@ components:
             eject_after_minutes: { $ref: "#/components/schemas/NumberSetting" }
         writing:
           type: object
-          required: [buffer_mb, stage_below_mb_s, staging_gb, stage_always, sync_every_gb]
+          required: [buffer_mb, stage_below_mb_s, staging_gb, stage_always, sync_every_gb, spool_start]
           properties:
             buffer_mb: { $ref: "#/components/schemas/NumberSetting" }
             stage_below_mb_s: { $ref: "#/components/schemas/NumberSetting" }
             staging_gb: { $ref: "#/components/schemas/NumberSetting" }
             stage_always: { $ref: "#/components/schemas/ListSetting" }
             sync_every_gb: { $ref: "#/components/schemas/NumberSetting" }
+            spool_start: { $ref: "#/components/schemas/TextSetting" }
         web:
           type: object
           required: [base_url]
@@ -4840,6 +4841,13 @@ components:
               minimum: 1
               maximum: 1000
               description: How much a power cut can cost at most. A whole tape gets between 20 and 100 syncs whatever this says.
+            spool_start:
+              type: [string, "null"]
+              enum: [in_time, complete, null]
+              description: >-
+                When the tape starts in a drive on another computer, which collects the files on a disk of its own first.
+                in_time is as soon as the rest will come in time, so that the tape does not have to stop, and complete
+                when everything is there. If that disk is full, the tape starts in any case.
         web:
           type: object
           minProperties: 1

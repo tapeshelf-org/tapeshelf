@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
@@ -255,12 +256,16 @@ func TestAMovedFolderIsLeftOut(t *testing.T) {
 
 // The share goes away while the job writes, in different ways. The job stops and goes on
 // later, and the files are never taken for deleted ones.
-func TestShareGoesAwayDuringTheWrite(t *testing.T) {
+func TestShareGoesAwayDuringTheWrite(t *testing.T) { shareGoesAway(t, jobtest.Everywhere) }
+
+func TestShareGoesAwayAndTheSpoolHasTheRest(t *testing.T) { shareGoesAway(t, 5_000_000) }
+
+func shareGoesAway(t *testing.T, spool int64) {
 	t.Parallel()
 	for _, how := range []string{"the folder is empty", "every file fails", "a read hangs"} {
 		t.Run(how, func(t *testing.T) {
 			t.Parallel()
-			with(t, 1000, func(t *testing.T, r *rig) {
+			withSpool(t, 1000, spool, func(t *testing.T, r *rig) {
 				for n := range 4 {
 					r.item(fmt.Sprintf("g/%d", n))
 				}
@@ -768,14 +773,14 @@ func itemOfPath(file string) string {
 // settings say in different ways when a volume is closed. Whatever happens, the catalog
 // claims nothing wrong, no other item is on two tapes, nothing is written to a closed volume
 // or counts twice, and in the end everything is archived.
-func TestRandomCourses(t *testing.T) { randomCourses(t, 1, 3) }
+func TestRandomCourses(t *testing.T) { randomCourses(t, 1, 3, jobtest.Everywhere) }
 
-func randomCourses(t *testing.T, from, to uint64) {
+func randomCourses(t *testing.T, from, to uint64, spools ...int64) {
 	t.Parallel()
 	for seed := from; seed < to; seed++ {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
-			with(t, 1000, func(t *testing.T, r *rig) { r.course(rand.New(rand.NewPCG(seed, 6))) })
+			withSpool(t, 1000, spools[seed%uint64(len(spools))], func(t *testing.T, r *rig) { r.course(rand.New(rand.NewPCG(seed, 6))) })
 		})
 	}
 }

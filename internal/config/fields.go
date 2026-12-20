@@ -83,6 +83,7 @@ func (c *Config) settingsFields() []field {
 		number("writing.staging_gb", "TAPESHELF_STAGING_GB", &s.Writing.StagingGB, 100, 1, 20000),
 		folders("writing.stage_always", "TAPESHELF_STAGE_ALWAYS", &s.Writing.StageAlways),
 		number("writing.sync_every_gb", "TAPESHELF_SYNC_EVERY_GB", &s.Writing.SyncEveryGB, 10, 1, 1000),
+		text("writing.spool_start", "TAPESHELF_SPOOL_START", &s.Writing.SpoolStart, SpoolInTime, oneOf(SpoolInTime, SpoolComplete)),
 
 		text("web.base_url", "TAPESHELF_BASE_URL", &s.Web.BaseURL, "", optional(baseURL)),
 	}

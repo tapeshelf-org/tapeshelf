@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -120,7 +121,7 @@ func TestTheDriveOfAMoveMayOnlyRead(t *testing.T) {
 			}
 			t.Run(at+map[bool]string{true: ", with two drives"}[two], func(t *testing.T) {
 				// With two drives, the new one cannot read the old tapes, so none can do it alone.
-				withMovesTo(t, map[bool]tape.Generation{false: 7, true: 8}[two], two, func(t *testing.T, m *moving) {
+				withMovesTo(t, map[bool]tape.Generation{false: 7, true: 8}[two], two, jobtest.Everywhere, func(t *testing.T, m *moving) {
 					m.three()
 					id := m.later(MoveRequest{Collection: "games"}.Spec())
 					switch at {

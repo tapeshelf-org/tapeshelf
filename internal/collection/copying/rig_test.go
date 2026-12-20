@@ -2,6 +2,7 @@ package copying
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -157,7 +158,9 @@ type rig struct {
 	free       int64
 	busy       time.Duration // how long the kind busy needs
 	env        []string
-	previews   []string // what Previews was told
+	previews   []string              // what Previews was told
+	spool      *jobtest.SpooledDrive // around the drive that writes, or nil
+	small      int64                 // the capacity of blank tapes, if it is not the usual one
 	*server
 }
 
@@ -178,26 +181,68 @@ type server struct {
 	stop func()
 }
 
+// everyFew are the sizes of the spool for a test that interrupts a job at every operation, and the
+// steps between these. Most jobs have none.
+var everyFew = []struct {
+	spool int64
+	step  int
+}{{jobtest.Everywhere, 1}, {5_000_000, 5}}
+
+// name is that of a subtest.
+func name(n any, spool int64) string {
+	if spool > 0 {
+		return fmt.Sprint(n, " with a spool")
+	}
+	return fmt.Sprint(n)
+}
+
+// eitherWay runs a test without a spool and with one.
+func eitherWay(t *testing.T, test string, f func(t *testing.T, spool int64)) {
+	for _, with := range everyFew {
+		t.Run(name(test, with.spool), func(t *testing.T) { f(t, with.spool) })
+	}
+}
+
 // with runs f in a bubble with a drive that is much faster than a real one, and a collection
 // games that keeps two copies of everything.
 func with(t *testing.T, f func(*testing.T, *rig), env ...string) {
 	t.Helper()
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		r := &rig{t: t, dir: t.TempDir(), staging: t.TempDir(), free: 1e15, env: env, generation: 5}
-		var err error
-		r.shelf, err = fake.Open(t.TempDir())
-		r.must(err)
-		r.fake, err = r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: 1000})
-		r.must(err)
-		r.drive = &guard{Drive: jobtest.Watch(r.fake), r: r, serial: "HU1"}
-		r.start(storetest.New(t))
-		defer func() { r.stop() }()
-		_, err = r.catalog.AddCollection(t.Context(), catalog.Collection{Slug: "games", Name: "Games", Kind: "photos", LabelName: "Games", Copies: 2, CreatedAt: time.Now()})
-		r.must(err)
-		r.scan(files...)
-		f(t, r)
-	})
+	synctest.Test(t, func(t *testing.T) { inBubble(t, jobtest.Everywhere, f, env) })
+}
+
+// withSpool is with for a drive that has a spool with room for size bytes, if that is not 0.
+func withSpool(t *testing.T, size int64, f func(*testing.T, *rig), env ...string) {
+	t.Helper()
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) { inBubble(t, size, f, env) })
+}
+
+// inBubble is the body of both. The rules of tools/testbudget see a bubble only in a function that
+// calls synctest.Test itself.
+func inBubble(t *testing.T, size int64, f func(*testing.T, *rig), env []string) {
+
+	r := &rig{t: t, dir: t.TempDir(), staging: t.TempDir(), free: 1e15, env: env, generation: 5}
+	var err error
+	r.shelf, err = fake.Open(t.TempDir())
+	r.must(err)
+	r.fake, err = r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: 1000})
+	r.must(err)
+	r.drive = &guard{Drive: jobtest.Watch(r.fake), r: r, serial: "HU1"}
+	if size > 0 {
+		r.spools(size)
+	}
+	r.start(storetest.New(t))
+	defer func() {
+		r.stop()
+		if r.spool != nil {
+			r.spool.Free()
+		}
+	}()
+	_, err = r.catalog.AddCollection(t.Context(), catalog.Collection{Slug: "games", Name: "Games", Kind: "photos", LabelName: "Games", Copies: 2, CreatedAt: time.Now()})
+	r.must(err)
+	r.scan(files...)
+	f(t, r)
 }
 
 func (r *rig) must(err error) {
@@ -236,6 +281,9 @@ func (r *rig) start(st *store.Store) {
 		s.drives = seeing{&jobtest.Drives{}, s.library}
 	}
 	setuptest.Done(r.t, st, bus)
+	if r.spool != nil {
+		r.spool.Free()
+	}
 	s.drives.Set(r.drive)
 	if r.second != nil {
 		s.drives.Set(r.drive, r.second)
@@ -272,6 +320,28 @@ func (r *rig) start(st *store.Store) {
 	r.wait(time.Second)
 }
 
+// spools puts a spool with room for size bytes between the jobs and the drive that writes.
+func (r *rig) spools(size int64) {
+	r.spool = jobtest.WithSpool(r.t, r.drive.Drive.Drive, size, slog.New(slog.DiscardHandler))
+	r.drive.Drive.Drive = r.spool
+}
+
+// serverDies ends only the server. The drive has lost the connection then, and gives the tape what is
+// in the spool up to the last mark.
+func (r *rig) serverDies(release func()) (restart func()) {
+	found := storetest.AfterCrash(r.t, r.store)
+	if v := r.spool.Volume(); v != nil {
+		v.Lose(release)
+	} else {
+		release()
+	}
+	return func() {
+		r.stop()
+		r.must(r.store.Close())
+		r.start(found)
+	}
+}
+
 // crash ends the server as a power cut does, at this moment.
 func (r *rig) crash(meanwhile ...func()) (restart func()) {
 	found := storetest.AfterCrash(r.t, r.store)
@@ -283,6 +353,9 @@ func (r *rig) crash(meanwhile ...func()) (restart func()) {
 		r.stop()
 		r.must(r.store.Close())
 		r.boot++
+		if r.spool != nil {
+			r.spool.Restart()
+		}
 		r.fake.PowerOn()
 		if r.other != nil {
 			r.other.PowerOn()
@@ -470,7 +543,7 @@ func (r *rig) insert(tp *fake.Tape) {
 
 func (r *rig) blank() *fake.Tape {
 	r.t.Helper()
-	tp, err := r.shelf.AddTape(fake.TapeOptions{Generation: r.generation, Capacity: capacity})
+	tp, err := r.shelf.AddTape(fake.TapeOptions{Generation: r.generation, Capacity: cmp.Or(r.small, capacity)})
 	r.must(err)
 	r.copies = append(r.copies, tp)
 	return tp

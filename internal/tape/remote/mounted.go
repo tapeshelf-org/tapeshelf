@@ -428,6 +428,13 @@ func (s *session) handleVolumes(handle func(string, func(*call) error)) {
 		v.askSpool()
 		return nil
 	}))
+	on("drain", spooled(func(c *call, v *mounted) error {
+		if err := v.spooled.Drain(c.ctx); err != nil {
+			return v.failed(err)
+		}
+		v.synced()
+		return nil
+	}))
 	on("stop", spooled(func(c *call, v *mounted) error {
 		c.finish() // it ends soon, and the file that the tape gets now is worth it
 		err := v.spooled.Stop(c.ctx)

@@ -580,6 +580,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_STAGING_GB` | `100` | how large the buffer for slow sources in the staging folder may get, in GB, 1 to 20000. It is filled before the tape starts, and again while the tape runs. The tape stops when the buffer is empty. If the disk has less room, the buffer is smaller, and 1 GB always stays free |
 | `TAPESHELF_STAGE_ALWAYS` | none | folders whose files go through the staging folder whatever their speed is, separated by commas, as `/storage/movies,/storage/nas2`. It is for a source that is fast enough on average, but stops now and then |
 | `TAPESHELF_SYNC_EVERY_GB` | `10` | after how much the tape gets an index with what was written, in GB, up to 1000. A power cut costs at most that much. A whole tape always gets between 20 and 100 of them, so it is never less than 14 GB on LTO-5 and 175 GB on LTO-9 |
+| `TAPESHELF_SPOOL_START` | `in_time` | when the tape starts in a drive on another computer, which collects the files on a disk of its own first: `in_time` as soon as the rest will come in time, so that the tape does not have to stop, or `complete` when everything is there. If that disk is full, the tape starts in any case |
 | `TAPESHELF_DATA_DIR` | `/data` | the catalog and the previews; the directory must exist |
 | `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
 | `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |

@@ -431,7 +431,7 @@ type Settings struct {
     Checks    struct{ EveryMonths Setting[int] }
     Scan      struct{ At Setting[string] } // "03:00" | "off"
     Drives    struct{ EjectAfterMinutes Setting[int] } // 0: a tape stays in the drive until somebody ejects it; or 5 to 1440
-    Writing   struct{ BufferMB, StageBelowMBps, StagingGB, SyncEveryGB Setting[int]; StageAlways Setting[[]string] } // buffer_mb, stage_below_mb_s (-1: the lowest speed at which a drive writes the tape), staging_gb, sync_every_gb, stage_always: ["/storage/movies"]
+    Writing   struct{ BufferMB, StageBelowMBps, StagingGB, SyncEveryGB Setting[int]; StageAlways Setting[[]string]; SpoolStart Setting[string] } // buffer_mb, stage_below_mb_s (-1: the lowest speed at which a drive writes the tape), staging_gb, sync_every_gb, stage_always: ["/storage/movies"], spool_start: "in_time" | "complete" (when the tape starts in a drive on another computer)
     Web       struct{ BaseURL Setting[string] } // base_url, "https://tapes.example.org"
 }
 type NotificationSettings struct {

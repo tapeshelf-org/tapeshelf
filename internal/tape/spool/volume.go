@@ -249,7 +249,7 @@ func (v *volume) Open(ctx context.Context, name string, offset, length int64) (i
 	if err := v.begin(false); err != nil {
 		return nil, err
 	}
-	if err := v.flush(false); err != nil && !errors.Is(err, tape.ErrNoSpace) && !errors.Is(err, tape.ErrMedia) {
+	if err := v.flush(context.Background(), false); err != nil && !errors.Is(err, tape.ErrNoSpace) && !errors.Is(err, tape.ErrMedia) {
 		v.end()
 		return nil, err
 	}
@@ -315,7 +315,7 @@ func (v *volume) change(f func() error) error {
 	if err := v.prepare(); err != nil {
 		return err
 	}
-	if err := v.flush(false); err != nil {
+	if err := v.flush(context.Background(), false); err != nil {
 		return err
 	}
 	if err := f(); err != nil {
@@ -336,7 +336,7 @@ func (v *volume) SetLabel(text string) error {
 	if err := v.prepare(); err != nil {
 		return err
 	}
-	if err := v.flush(false); err != nil {
+	if err := v.flush(context.Background(), false); err != nil {
 		return err
 	}
 	err := v.behind.SetLabel(text)
@@ -356,7 +356,10 @@ func final(err error) bool {
 	return errors.Is(err, tape.ErrDriveGone) || errors.Is(err, tape.ErrNoTape) || errors.Is(err, tape.ErrMedia) || errors.Is(err, tape.ErrUnmounted)
 }
 
-func (v *volume) Sync() error {
+func (v *volume) Sync() error { return v.Drain(context.Background()) }
+
+// Drain implements tape.Spooled.
+func (v *volume) Drain(ctx context.Context) error {
 	switch err := v.begin(true); {
 	case errors.Is(err, tape.ErrReadOnly):
 		return nil // Stop has done it
@@ -364,7 +367,7 @@ func (v *volume) Sync() error {
 		return err
 	}
 	defer v.end()
-	if err := v.sync(); err != nil {
+	if err := v.sync(ctx); err != nil {
 		return err
 	}
 	err := v.behind.Sync() // it has nothing to do, but knows whether the drive is there
@@ -373,8 +376,8 @@ func (v *volume) Sync() error {
 }
 
 // sync is flush for a caller who is told once that files were dropped.
-func (v *volume) sync() error {
-	err := v.flush(true)
+func (v *volume) sync(ctx context.Context) error {
+	err := v.flush(ctx, true)
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if errors.Is(err, tape.ErrNoSpace) {
@@ -384,8 +387,9 @@ func (v *volume) sync() error {
 }
 
 // flush waits until the spool is empty and the tape has an index of every file. all means that other
-// changes, such as a Remove, need an index too.
-func (v *volume) flush(all bool) error {
+// changes, such as a Remove, need an index too. When the context ends, only the waiting does.
+func (v *volume) flush(ctx context.Context, all bool) error {
+	defer context.AfterFunc(ctx, v.wake)()
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.flushing = true
@@ -393,6 +397,9 @@ func (v *volume) flush(all bool) error {
 	for v.run != nil || v.failed == nil && !v.stopping && (len(v.waiting)+len(v.written) > 0 || all && v.dirty) {
 		if v.run == nil || len(v.waiting) > 0 {
 			v.startPouring()
+		}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		v.changed.Wait()
 	}
@@ -404,6 +411,12 @@ func (v *volume) flush(all bool) error {
 		return errShort
 	}
 	return nil
+}
+
+func (v *volume) wake() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.changed.Broadcast()
 }
 
 var errShort = fmt.Errorf("the tape was shorter than it had said, and the last files are not on it: %w", tape.ErrNoSpace)
@@ -420,7 +433,7 @@ func (v *volume) Unmount() error {
 	}
 	v.busy = true
 	v.mu.Unlock()
-	err := v.sync()
+	err := v.sync(context.Background())
 	if behind := v.unmount(); err == nil {
 		err = behind
 	}
@@ -572,7 +585,7 @@ func (v *volume) restore(ctx context.Context, entries []*entry) error {
 	v.log.Info("writing what an earlier mount has left in the spool", "files", n, "bytes", bytes)
 
 	unwatch := context.AfterFunc(ctx, v.stopWriting)
-	err := v.flush(true)
+	err := v.flush(context.Background(), true)
 	unwatch()
 
 	v.mu.Lock()
@@ -723,7 +736,7 @@ func (v *volume) Leave() error {
 		}
 	}
 	go func() {
-		if err := v.flush(true); err != nil {
+		if err := v.flush(context.Background(), true); err != nil {
 			v.log.Warn("the tape did not get everything that was left for it", "err", err)
 		}
 		v.mu.Lock()

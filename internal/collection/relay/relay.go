@@ -21,6 +21,9 @@
 // catalog does not know are there when the job has ended between a sync and its transaction. They
 // have the names that the folder has for them, so they are recorded if their size is right, and
 // read back like the others.
+//
+// A drive with a spool has files on its disk that the tape gets later; see spooling.go. They are not
+// in the catalog until then, and the next mount of the same job writes them.
 package relay
 
 import (
@@ -142,6 +145,9 @@ type State struct {
 	// Names are the names on the new tape for the files of the old one that have another one there;
 	// see Joining.
 	Names map[string]string `json:",omitempty"`
+	// Wrong is a file that the tape has or gets, although it is not the right one, because the folder
+	// had something else. It has to go before anything else is written.
+	Wrong string `json:",omitempty"`
 	// Session is the last mount of the tape for writing, or nil.
 	Session *worktape.Session
 	// DescribedFrom is when the job began to write the description of the tape.
@@ -393,7 +399,7 @@ func (w *Work) suspect() error {
 func (w *Work) another(tx *library.Tx) error {
 	next, err := w.Reserve(tx)
 	w.State.Own, w.State.Session, w.State.DescribedFrom, w.State.Direct = worktape.Own{Tape: next.ID}, nil, time.Time{}, false
-	w.State.Named, w.State.Names = w.State.Named && w.Joins == nil, nil
+	w.State.Named, w.State.Names, w.State.Wrong = w.State.Named && w.Joins == nil, nil, ""
 	return err
 }
 

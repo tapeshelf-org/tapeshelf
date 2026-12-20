@@ -189,7 +189,7 @@ func (w *work) formatted(ctx context.Context) (out job.Outcome, err error) {
 			return job.Outcome{}, err
 		}
 	}
-	_, err = w.describe(ctx, &mounted{Volume: v, known: &made})
+	_, err = w.describe(ctx, &mounted{Mounted: &worktape.Mounted{Volume: v}, known: &made})
 	return job.End(), err
 }
 
@@ -199,7 +199,7 @@ func (w *work) describeNew(ctx context.Context) (out job.Outcome, err error) {
 	if v == nil {
 		return out, err
 	}
-	defer func() { err = errors.Join(err, v.Unmount()) }()
+	defer func() { err = v.End(ctx, err) }()
 	if _, err := ontape.Open(ctx, v); errors.Is(err, ontape.ErrNone) || errors.Is(err, ontape.ErrDamaged) {
 		_, err := w.describe(ctx, v)
 		return job.End(), err

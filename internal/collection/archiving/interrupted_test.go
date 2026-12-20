@@ -2,6 +2,8 @@ package archiving
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -34,6 +36,9 @@ func (r *rig) cutAtSync(n int, slug string) (id int64, found *store.Store) {
 	r.drive.OnPowerOff(nil)
 	r.look(found)
 	r.drive.PowerOn()
+	if r.spool != nil {
+		r.spool.Restart()
+	}
 	return id, found
 }
 
@@ -49,12 +54,14 @@ func TestTapeIsAheadOfTheCatalog(t *testing.T) {
 		says      string
 		kept      bool
 		unknown   []string
+		old       bool // the job was interrupted before an update of tapeshelf
 	}{
-		{"announced", true, func(*rig) {}, "2 new files had reached T001 before the interruption.", true, nil},
-		{"announced, and changed", true, func(r *rig) { r.put("g/two/large", 160_000) }, "2 new files had reached T001", true, nil},
-		{"not announced", false, func(*rig) {}, "T001 had 2 new files that nobody has recorded", false, nil},
-		{"not announced, and changed", false, func(r *rig) { r.write("g/two/large", []byte("new")) }, "T001 had 1 new file that nobody has recorded", false, []string{"g/two/large"}},
-		{"not announced, and changed in the pack", false, func(r *rig) { r.put("g/two/a", 800) }, "T001 had 1 new file that nobody has recorded", false, []string{"g/two/pack-0003.tar"}},
+		{"announced", true, func(*rig) {}, "2 new files had reached T001 before the interruption.", true, nil, false},
+		{"announced by an older version", true, func(*rig) {}, "2 new files had reached T001 before the interruption.", true, nil, true},
+		{"announced, and changed", true, func(r *rig) { r.put("g/two/large", 160_000) }, "2 new files had reached T001", true, nil, false},
+		{"not announced", false, func(*rig) {}, "T001 had 2 new files that nobody has recorded", false, nil, false},
+		{"not announced, and changed", false, func(r *rig) { r.write("g/two/large", []byte("new")) }, "T001 had 1 new file that nobody has recorded", false, []string{"g/two/large"}, false},
+		{"not announced, and changed in the pack", false, func(r *rig) { r.put("g/two/a", 800) }, "T001 had 1 new file that nobody has recorded", false, []string{"g/two/pack-0003.tar"}, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -74,6 +81,9 @@ func TestTapeIsAheadOfTheCatalog(t *testing.T) {
 				}
 				if !tt.announced {
 					r.forgetAnnounced(id, found)
+				}
+				if tt.old {
+					r.announcedByOldVersion(id, found)
 				}
 				tt.change(r)
 				files := must(own.Files())
@@ -101,24 +111,44 @@ func TestTapeIsAheadOfTheCatalog(t *testing.T) {
 	}
 }
 
-// forgetAnnounced removes from the checkpoint what the job was going to record.
+// forgetAnnounced removes from the database what the job was going to record.
 func (r *rig) forgetAnnounced(id int64, found *store.Store) {
 	r.t.Helper()
 	r.must(found.WriteTx(r.t.Context(), func(q *gen.Queries) error {
+		rows, err := q.ListAnnouncedFiles(r.t.Context(), id)
+		if len(rows) == 0 {
+			r.t.Error("the job has announced nothing")
+		}
+		return errors.Join(err, q.DeleteAnnouncedFilesOfJob(r.t.Context(), id))
+	}))
+}
+
+// announcedByOldVersion brings the database into the state that an older version leaves, which had
+// the announced files in the checkpoint, without their times.
+func (r *rig) announcedByOldVersion(id int64, found *store.Store) {
+	r.t.Helper()
+	r.must(found.WriteTx(r.t.Context(), func(q *gen.Queries) error {
+		rows, err := q.ListAnnouncedFiles(r.t.Context(), id)
+		if err != nil || len(rows) != 1 {
+			return fmt.Errorf("%d rows: %w", len(rows), err)
+		}
+		var files []map[string]any
+		r.must(json.Unmarshal([]byte(rows[0].Files), &files))
+		for _, f := range files {
+			delete(f, "ModTime")
+		}
 		row, err := q.GetJob(r.t.Context(), id)
 		if err != nil {
 			return err
 		}
-		var c checkpoint
-		if err := json.Unmarshal([]byte(*row.Checkpoint), &c); err != nil {
-			return err
-		}
-		if len(c.Announced) == 0 {
-			r.t.Error("the job has announced nothing")
-		}
-		c.Announced = nil
+		var c map[string]any
+		r.must(json.Unmarshal([]byte(*row.Checkpoint), &c))
+		c["Announced"] = files
 		text := string(must(json.Marshal(c)))
-		return q.SetJobCheckpoint(r.t.Context(), gen.SetJobCheckpointParams{Checkpoint: &text, ID: id})
+		return errors.Join(
+			q.SetJobCheckpoint(r.t.Context(), gen.SetJobCheckpointParams{Checkpoint: &text, ID: id}),
+			q.DeleteAnnouncedFilesOfJob(r.t.Context(), id),
+		)
 	}))
 }
 

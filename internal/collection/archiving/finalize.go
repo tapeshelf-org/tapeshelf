@@ -110,7 +110,7 @@ func (w *work) describeAll(ctx context.Context) (out job.Outcome, mounted bool, 
 	if v == nil {
 		return out, false, err
 	}
-	defer func() { err = errors.Join(err, v.Unmount()) }()
+	defer func() { err = v.End(ctx, err) }()
 	w.run.Detail("Writing the manifest and a copy of the catalog on the tape.")
 	if err := w.dropWrong(ctx, v); err != nil {
 		return job.Outcome{}, true, err

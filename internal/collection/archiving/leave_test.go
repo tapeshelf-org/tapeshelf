@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -32,6 +33,9 @@ func (r *rig) breakDrive(g tape.Generation) (old *fake.Drive) {
 	}))
 	old = r.drive.Drive
 	r.drive = &guard{Drive: d, r: r}
+	if r.spool != nil {
+		r.spool = r.spool.Replace(d)
+	}
 	r.drives.Set(r.drive)
 	return old
 }
@@ -54,7 +58,12 @@ func (r *rig) blankOf(g tape.Generation) *fake.Tape {
 
 // TestTheDriveBreaks is about a job that has begun with a tape that has files already, and then
 // loses its drive in the middle of them.
-func TestTheDriveBreaks(t *testing.T) {
+func TestTheDriveBreaks(t *testing.T) { theDriveBreaks(t, jobtest.Everywhere) }
+
+// What the spool of the broken drive had is gone with it.
+func TestTheDriveBreaksWithItsSpool(t *testing.T) { theDriveBreaks(t, 5_000_000) }
+
+func theDriveBreaks(t *testing.T, spool int64) {
 	t.Parallel()
 	for name, tt := range map[string]struct {
 		drive tape.Generation
@@ -77,7 +86,7 @@ func TestTheDriveBreaks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			with(t, 10, func(t *testing.T, r *rig) {
+			withSpool(t, 10, spool, func(t *testing.T, r *rig) {
 				slug, own := r.archived()
 				r.put("g/three/large", 600_000)
 				r.item("g/three")

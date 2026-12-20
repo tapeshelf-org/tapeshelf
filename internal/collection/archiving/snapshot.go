@@ -312,6 +312,9 @@ func (w *work) recordWritten(tx catalog.Tx, written []catalog.Written) error {
 // clear ends the writing on a tape that has no room for the whole snapshot. What the job has
 // written there belongs to no snapshot, so it goes off the tape.
 func (t *writing) clear(ctx context.Context) error {
+	if _, err := t.settle(ctx, true); err != nil {
+		return err
+	}
 	at, err := worktape.PlacesOf(ctx, t.v)
 	if err != nil {
 		return err
@@ -319,7 +322,7 @@ func (t *writing) clear(ctx context.Context) error {
 	var ids []int64
 	var names []string
 	for _, f := range t.pending {
-		names = append(names, f.name)
+		names = append(names, f.Name)
 	}
 	err = t.unverifiedPages(ctx, func(page []catalog.Unverified) error {
 		for _, u := range page {
