@@ -8,6 +8,9 @@ func Settings() string { return "/settings" }
 
 func SettingsDrives() string { return "/settings/drives" }
 
+// SettingsBuffer is the page about the buffer for slow folders.
+func SettingsBuffer() string { return "/settings/buffer" }
+
 func SettingsNotify() string { return "/settings/notifications" }
 
 // SettingsChange takes changes from all pages of the settings.
@@ -17,6 +20,15 @@ func SettingsNotifyTest() string { return "/settings/notifications/test" }
 
 // Drive is one drive, by its serial number. It takes a change of the role.
 func Drive(serial string) string { return drive(serial) }
+
+// BufferCheck looks at the staging folder again and measures its disk.
+func BufferCheck() string { return "/storage/buffer/check" }
+
+// BufferAnswer says what the user wants to hear about a source: "not_now", "never", or "" to be
+// asked again.
+func BufferAnswer(source, answer string) string {
+	return "/storage/buffer/answer?" + url.Values{"answer": {answer}, "source": {source}}.Encode()
+}
 
 func SettingsAccess() string { return "/settings/access" }
 

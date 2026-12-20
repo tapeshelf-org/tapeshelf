@@ -13,6 +13,10 @@ var settingsBuilders = map[string]builder{
 
 	"SettingsDrives": {"GET", routes.SettingsDrives(), "GET /settings/drives"},
 
+	"SettingsBuffer": {"GET", routes.SettingsBuffer(), "GET /settings/buffer"},
+	"BufferCheck":    {"POST", routes.BufferCheck(), "POST /storage/buffer/check"},
+	"BufferAnswer":   {"POST", routes.BufferAnswer("/storage/a b", "not_now"), "POST /storage/buffer/answer"},
+
 	"SettingsNotify": {"GET", routes.SettingsNotify(), "GET /settings/notifications"},
 
 	"SettingsChange":     {"PATCH", routes.SettingsChange(), "PATCH /settings"},

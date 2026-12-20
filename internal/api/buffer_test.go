@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 )
 
@@ -83,6 +85,24 @@ func TestBuffer(t *testing.T) {
 		w.wantError(404, "not_found", "POST", bufferURL+"/answer", `{"source":"/storage/other","answer":"never"}`)
 		w.caller = access.Caller{Name: "script", Via: access.ViaToken, Scope: access.Queue}
 		w.wantError(403, "forbidden_scope", "POST", bufferURL+"/answer", `{"source":"/storage/movies","answer":"never"}`)
+	})
+}
+
+// The check of the folder answers at once, and is for administrators.
+func TestCheckBuffer(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		rec := w.call("POST", bufferURL+"/check", "")
+		if b := decodeBuffer(t, rec.Body.String()); rec.Code != 202 || b.Folder.State != "missing" || b.Folder.Speed.State != storage.NotMeasured || b.Folder.Speed.ReadBytesPerSecond != nil {
+			t.Errorf("%d %s", rec.Code, rec.Body)
+		}
+		at := time.Date(2026, 12, 18, 21, 0, 0, 0, time.UTC)
+		b := toBuffer(app.Buffer{Least: 47e6, Speed: storage.DiskSpeed{State: storage.Measured, Write: 198e6, Read: 212e6, MeasuredAt: at}})
+		text, err := json.Marshal(b.Folder.Speed)
+		if want := `{"state":"measured","write_bytes_per_second":198000000,"read_bytes_per_second":212000000,"measured_at":"2026-12-18T21:00:00Z","needed_bytes_per_second":47000000}`; err != nil || string(text) != want {
+			t.Errorf("%s, %v\nwant\n%s", text, err, want)
+		}
+		w.caller = access.Caller{Name: "script", Via: access.ViaToken, Scope: access.Manage}
+		w.wantError(403, "forbidden_scope", "POST", bufferURL+"/check", "")
 	})
 }
 

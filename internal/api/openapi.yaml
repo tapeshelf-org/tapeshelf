@@ -2585,6 +2585,26 @@ paths:
               schema: { $ref: "#/components/schemas/Buffer" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/storage/buffer/check:
+    post:
+      operationId: checkBuffer
+      security: [{ token: [admin] }]
+      summary: Looks at the staging folder again and measures its disk.
+      description: |
+        Takes up to ten seconds and writes 1 GB at most, which is gone afterwards. Read the result
+        with `GET /api/v1/storage/buffer`, or wait for the event `buffer.updated`. Nothing is
+        measured if no disk of the host is mounted at the folder. It is refused with `conflict`
+        while a job runs, and ends without a result when one begins.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The same as from `GET`, as it is before the result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Buffer" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/storage/buffer/answer:
     post:
       operationId: answerBuffer
@@ -4044,7 +4064,7 @@ components:
         env_var: { type: string }
     NotifyEvent:
       type: string
-      enum: [tape_needed, problem, job_finished, check_or_copy_due, exporter_failed, tape_ejected, weekly_summary]
+      enum: [tape_needed, problem, job_finished, check_or_copy_due, exporter_failed, tape_ejected, buffer_needed, weekly_summary]
     # A group that is there has at least one setting.
     SettingsChange:
       type: object
@@ -4196,7 +4216,7 @@ components:
         folder:
           type: object
           description: The staging folder.
-          required: [path, state, own_mount, kind, filesystem, free_bytes]
+          required: [path, state, own_mount, kind, filesystem, free_bytes, speed]
           properties:
             path: { type: string, examples: [/staging] }
             state:
@@ -4207,6 +4227,16 @@ components:
             kind: { type: string, enum: [network, local, cloud] }
             filesystem: { type: string }
             free_bytes: { type: integer }
+            speed:
+              type: object
+              description: How fast the disk can be written and read at the same time, from the last test since the start.
+              required: [state, write_bytes_per_second, read_bytes_per_second, measured_at, needed_bytes_per_second]
+              properties:
+                state: { type: string, enum: [not_measured, waiting, measuring, measured, too_little_room, failed] }
+                write_bytes_per_second: { type: [integer, "null"] }
+                read_bytes_per_second: { type: [integer, "null"] }
+                measured_at: { type: [string, "null"], format: date-time }
+                needed_bytes_per_second: { type: [integer, "null"], description: "How fast it must be read at least for the drive, or null without one." }
         size_bytes: { type: integer, description: How much is collected before it goes to the tape; the setting `writing.staging_gb`. }
         stage_below_bytes_per_second: { type: integer, description: "Sources that are slower go through the folder. 0 means none, and also that there is no drive." }
         stage_always: { type: array, items: { type: string }, description: The setting `writing.stage_always`. }

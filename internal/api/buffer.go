@@ -27,6 +27,16 @@ type BufferFolder struct {
 	Kind       storage.Kind  `json:"kind"`
 	Filesystem string        `json:"filesystem"`
 	FreeBytes  int64         `json:"free_bytes"`
+	Speed      BufferSpeed   `json:"speed"`
+}
+
+// BufferSpeed is the result of the test of the staging folder in JSON.
+type BufferSpeed struct {
+	State                storage.SpeedState `json:"state"`
+	WriteBytesPerSecond  *int64             `json:"write_bytes_per_second"`
+	ReadBytesPerSecond   *int64             `json:"read_bytes_per_second"`
+	MeasuredAt           *time.Time         `json:"measured_at"`
+	NeededBytesPerSecond *int64             `json:"needed_bytes_per_second"`
 }
 
 // BufferSource is the advice for one source in JSON.
@@ -92,9 +102,16 @@ type JobFlow struct {
 
 func toBuffer(b app.Buffer) Buffer {
 	f := b.Folder
+	speed := BufferSpeed{
+		State: b.Speed.State, WriteBytesPerSecond: orNull(b.Speed.Write), ReadBytesPerSecond: orNull(b.Speed.Read), NeededBytesPerSecond: orNull(b.Least),
+	}
+	if at := b.Speed.MeasuredAt.UTC(); !at.IsZero() {
+		speed.MeasuredAt = &at
+	}
 	return Buffer{
 		Folder: BufferFolder{
 			Path: f.Path, State: f.State, OwnMount: f.State != storage.Missing && !f.InContainer, Kind: f.Kind, Filesystem: f.Filesystem, FreeBytes: f.FreeBytes,
+			Speed: speed,
 		},
 		SizeBytes: b.Size, StageBelowBytesPerSecond: b.StageBelow, StageAlways: each(b.Always, same[string]), Sources: each(b.Sources, toBufferSource),
 	}
@@ -152,6 +169,18 @@ func (a *API) getBuffer(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	return ok(toBuffer(b))
+}
+
+// checkBuffer answers before the test is done, as checkMounts does.
+func (a *API) checkBuffer(r *http.Request) (*response, error) {
+	if err := readBody(r, &struct{}{}); err != nil {
+		return nil, err
+	}
+	b, err := a.app.CheckBuffer(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	return accepted(toBuffer(b))
 }
 
 func (a *API) answerBuffer(r *http.Request) (*response, error) {

@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
 const mb = int64(1_000_000)
@@ -32,6 +33,8 @@ func sampleStorage(t *testing.T, change func(*app.Storage)) app.Storage {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// This scenario has no staging folder, which is a case of its own.
+	s.Own[1].State, s.Own[1].Filesystem, s.Own[1].FreeBytes = storage.Available, "ext4", 1800*gb
 	change(&s)
 	storage.Advise(s.Mounts, s.Limits)
 	for i, o := range s.Own {
@@ -68,7 +71,7 @@ func TestStorageStates(t *testing.T) {
 	} {
 		s := sampleStorage(t, change)
 		check(t, "storage-mounts-"+name, Mounts(newMounts(s)))
-		check(t, "storage-notes-"+name, StorageNotes(newStorageNotes(s)))
+		check(t, "storage-notes-"+name, StorageNotes(newStorageNotes(s, nil)))
 	}
 }
 
@@ -76,7 +79,7 @@ func TestStorageStates(t *testing.T) {
 func TestAdvice(t *testing.T) {
 	titles := func(s app.Storage) []string {
 		var all []string
-		for _, a := range newAdvice(s) {
+		for _, a := range newAdvice(s, nil) {
 			all = append(all, a.Title)
 		}
 		return all
@@ -116,9 +119,36 @@ func TestNoStaging(t *testing.T) {
 	if vm := newMounts(s).Rows[0]; vm.Freeze != copy.SetupMountChecked {
 		t.Errorf("the table says %q", vm.Freeze)
 	}
-	advice := newAdvice(s)
+	advice := newAdvice(s, nil)
 	if last := advice[len(advice)-1]; !strings.Contains(last.Text, "written directly") {
 		t.Errorf("the advice is %+v", last)
+	}
+}
+
+// A folder that would stop the tape is named before the first one is written, with the way to
+// the steps, and the advice for folders that go through the buffer does not say the opposite.
+func TestNeedsBuffer(t *testing.T) {
+	a := fixture.Open(fixture.FreshInstall)
+	b, err := a.Buffer(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	vm := newStorageNotes(sampleStorage(t, func(*app.Storage) {}), b.Sources)
+	first := vm.Advice[0]
+	if first.Title != "/storage/cloud is too slow for the drive" || first.Link.Href != routes.SettingsBuffer() ||
+		!strings.Contains(first.Text, "at 18 MB/s, and the drive needs at least 47 MB/s. A full LTO-5 tape would stop about 3,615 times") {
+		t.Errorf("%+v", first)
+	}
+	for _, a := range vm.Advice[1:] {
+		if strings.Contains(a.Title, "/storage/cloud") {
+			t.Errorf("the folder is there twice: %+v", a)
+		}
+	}
+	// What happens now is for the pages with the job.
+	for _, a := range vm.Advice {
+		if strings.Contains(a.Title, "/storage/projects is too slow") {
+			t.Errorf("%+v", a)
+		}
 	}
 }
 
@@ -129,7 +159,7 @@ func TestFasterThanTheDrive(t *testing.T) {
 		s.Mounts = s.Mounts[:1]
 		s.Mounts[0].Speed.BytesPerSecond = s.Limits.DriveBytesPerSecond - mb
 	})
-	if text := newAdvice(s)[0].Text; strings.Contains(text, "A full tape takes") {
+	if text := newAdvice(s, nil)[0].Text; strings.Contains(text, "A full tape takes") {
 		t.Errorf("it compares two times that are the same: %s", text)
 	}
 }

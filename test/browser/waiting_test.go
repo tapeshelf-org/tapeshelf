@@ -15,6 +15,7 @@ import (
 	"github.com/chromedp/chromedp/kb"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
@@ -53,6 +54,9 @@ type waitingSite struct {
 	shelf       *fake.Shelf
 	drive       *fake.Drive
 	other       atomic.Pointer[fake.Drive] // a second one, if it is connected
+	// flows has what jobs have counted, and staging is the folder for the buffer, which is missing.
+	flows   *buffer.Records
+	staging string
 }
 
 func openWaitingSite(t *testing.T) *waitingSite {
@@ -62,6 +66,7 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	s.must(err)
 	s.movies = filepath.Join(root, "movies")
 	s.must(os.Mkdir(s.movies, 0o755))
+	s.staging = filepath.Join(t.TempDir(), "staging")
 	s.shelf, err = fake.Open(t.TempDir())
 	s.must(err)
 	s.drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant})
@@ -118,8 +123,10 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	s.app.UseBlankTapes(blank)
 	s.jobs.Register(selftest.Name, selftest.New(registry, blank))
 	s.jobs.Register(cleaning.Name, cleaning.New(registry))
-	files := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
+	files := storage.New(storage.Config{Root: root, Staging: s.staging, Log: log, Bus: bus, Trial: 2 << 20})
 	s.app.UseStorage(files, current.Get)
+	s.flows = buffer.New(log, st, bus, func(context.Context) string { return "" })
+	s.app.UseFlows(s.flows)
 	collections := collection.New(st, bus, files)
 	s.app.UseCollections(collections)
 	scanner := scan.New(scan.Config{
@@ -132,12 +139,19 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	changes := bus.Subscribe()
 	defer changes.Close()
 	ctx, stop := context.WithCancel(context.Background())
-	ended := make(chan struct{}, 4)
+	ended := make(chan struct{}, 5)
 	dirty := cleaning.Watcher{Log: log, Store: st, Bus: bus, Drives: registry}
-	for _, run := range []func(context.Context){registry.Run, scanner.Run, dirty.Run, ejector.Run} {
+	for _, run := range []func(context.Context){registry.Run, scanner.Run, dirty.Run, ejector.Run, files.Run} {
 		go func() { run(ctx); ended <- struct{}{} }()
 	}
-	t.Cleanup(func() { stop(); <-ended; <-ended; <-ended; <-ended })
+	t.Cleanup(func() {
+		stop()
+		<-ended
+		<-ended
+		<-ended
+		<-ended
+		<-ended
+	})
 	s.must(s.jobs.Start(t.Context()))
 	t.Cleanup(s.jobs.Stop)
 	for found := false; !found; { // a test of the drive needs it

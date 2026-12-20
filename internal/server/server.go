@@ -5,6 +5,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -40,6 +41,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview/loading"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
@@ -79,6 +81,15 @@ type Options struct {
 	Simulator *simulator.Simulator
 	// Sender gets the notifications in place of the channels in the settings. Only tests set it.
 	Sender notify.Sender
+	// Small is for tests, whose tapes and disks have a few megabytes. nil is for real ones.
+	Small *Small
+}
+
+// Small makes reading and measuring fit a small tape.
+type Small struct {
+	Source func(pipeline.Disk) pipeline.Source // see archiving.Config
+	Tune   func(*pipeline.Options)
+	Trial  int64 // see storage.Config
 }
 
 // Previews is what the previews need besides the rest of the application.
@@ -174,8 +185,9 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	jobs.Register(selftest.Name, selftest.New(registry, blank))
 	jobs.Register(cleaning.Name, cleaning.New(registry))
 	files := catalog.New(st)
+	small := cmp.Or(o.Small, &Small{})
 	folders := storage.New(storage.Config{
-		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus,
+		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus, Trial: small.Trial,
 	})
 	collections := collection.New(st, bus, folders)
 	keep := func(ctx context.Context) (filemeta.Keep, error) {
@@ -231,6 +243,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 		Scanner:    scanner,
 		Flows:      flows,
 		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value, Boot: o.Boot,
+		Source: small.Source, Tune: small.Tune,
 	})
 	jobs.Register(archiving.Name, writes)
 	jobs.Register(archiving.SnapshotName, writes.Snapshots())
@@ -317,6 +330,9 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 		// In the background, because a share that does not answer takes a moment.
 		if err := a.FirstStorageCheck(ctx); err != nil && ctx.Err() == nil {
 			log.Error("cannot look at the storage folder", "err", err)
+		}
+		if err := a.FirstBufferCheck(ctx); err != nil && ctx.Err() == nil {
+			log.Error("cannot look at the staging folder", "err", err)
 		}
 		close(checked)
 		folders.Run(ctx)

@@ -122,7 +122,12 @@ templ StorageNotes(vm StorageNotesVM) {
 						}
 						<div>
 							<h3>{ a.Title }</h3>
-							<p class="small">{ a.Text }</p>
+							<p class="small">
+								{ a.Text }
+								if a.Link.Label != "" {
+									<a href={ a.Link.Href }>{ a.Link.Label }</a>
+								}
+							</p>
 						</div>
 					</div>
 				}

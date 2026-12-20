@@ -335,6 +335,8 @@ func SettingsNotifyEvent(event string) (name, note string) {
 		return "An exporter has failed", "once, until it answers again · tapes are written without it"
 	case "tape_ejected":
 		return "A tape came out by itself", "which tape it is, and where it belongs"
+	case "buffer_needed":
+		return "The tape keeps stopping", "once for each folder that needs a buffer, and once when it helps"
 	case "weekly_summary":
 		return "Weekly summary", "what was written, what's waiting, blank tapes left"
 	}

@@ -5,7 +5,7 @@
       <div class="setup-advice">
         <div>
           <h3>/storage/games and /storage/photos do not answer</h3>
-          <p class="small">The container has the mount, but nothing comes back from it. Check the NAS and the mount on the host, then check again. The other folders are not affected.</p>
+          <p class="small">The container has the mount, but nothing comes back from it. Check the NAS and the mount on the host, then check again. The other folders are not affected.&#32;</p>
         </div>
       </div>
     </div>
@@ -17,7 +17,7 @@
         </span>
         <div>
           <h3>/storage/movies and /storage/home read at 96 to 108 MB/s, the drive writes up to 140 MB/s</h3>
-          <p class="small">Fine: the drive slows down to match, as long as data comes at 47 MB/s or more. Below that it would stop and rewind over and over, which wears the tape. A full tape takes about 4 h then, and about 3 h at the speed of the drive.</p>
+          <p class="small">Fine: the drive slows down to match, as long as data comes at 47 MB/s or more. Below that it would stop and rewind over and over, which wears the tape. A full tape takes about 4 h then, and about 3 h at the speed of the drive.&#32;</p>
         </div>
       </div>
     </div>
@@ -29,7 +29,7 @@
         </span>
         <div>
           <h3>3 folders can&#39;t be frozen</h3>
-          <p class="small">tapeshelf notes each file&#39;s size and date before and after writing it. A file that changed in between is written again at the end of the tape. That&#39;s fine for collections that only grow; for Snapshot collections a local btrfs or ZFS snapshot is safer.</p>
+          <p class="small">tapeshelf notes each file&#39;s size and date before and after writing it. A file that changed in between is written again at the end of the tape. That&#39;s fine for collections that only grow; for Snapshot collections a local btrfs or ZFS snapshot is safer.&#32;</p>
         </div>
       </div>
     </div>
@@ -41,7 +41,7 @@
         </span>
         <div>
           <h3>/storage/cloud reads at 18 MB/s</h3>
-          <p class="small">Slow sources are then written directly, and the tape stops more often.</p>
+          <p class="small">Slow sources are then written directly, and the tape stops more often.&#32;</p>
         </div>
       </div>
     </div>
@@ -49,7 +49,7 @@
       <div class="setup-advice">
         <div>
           <h3>/storage/home is writable</h3>
-          <p class="small">tapeshelf never changes your files, but a read-only mount makes sure of it. Add :ro to the end of its line in compose.yml.</p>
+          <p class="small">tapeshelf never changes your files, but a read-only mount makes sure of it. Add :ro to the end of its line in compose.yml.&#32;</p>
         </div>
       </div>
     </div>

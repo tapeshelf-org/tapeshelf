@@ -28,6 +28,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/askbuffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
@@ -63,6 +64,8 @@ type App interface {
 	KeepTape(ctx context.Context, serial, stay string) error
 	CleanDrive(ctx context.Context, serial string) (*job.Job, error)
 
+	askbuffer.App
+
 	Problems(ctx context.Context) (app.Problems, error)
 	ResolveProblem(ctx context.Context, id int64, action, confirm string) (app.Problem, error)
 	ConfirmDeleted(ctx context.Context, path, version string) (scan.Status, error)
@@ -78,6 +81,7 @@ const (
 	problemNoteID = "jobs-problem-note"
 	blankID       = "jobs-blank-tapes"
 	notifyID      = "jobs-notifications"
+	bufferID      = "jobs-buffer"
 
 	// The page "Insert a tape". These two exist once for each job.
 	insertID     = "jobs-insert"
@@ -108,6 +112,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 
 	live.Add(blankID, access.Read, h.blank, events.BlankTapesChanged{}, events.QueueChanged{}, events.JobUpdated{}, events.TapeUpdated{}, events.CollectionUpdated{},
 		events.ScanDone{}, events.DriveUpdated{})
+	askbuffer.Add(live, bufferID, a)
 	live.Add(notifyID, access.Read, h.notify) // the settings are on another page
 
 	// A tape can arrive from a trip while somebody looks at the page.
@@ -126,6 +131,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
 	h.render.OK(w, r, Page(PageVM{
 		RunningCard: live.Fragment(runningCardID),
+		Buffer:      live.Fragment(bufferID),
 		Queue:       live.Fragment(queueID),
 		NotQueued:   live.Fragment(notQueuedID),
 		Done:        live.Fragment(doneID),

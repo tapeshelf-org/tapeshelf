@@ -28,7 +28,7 @@ type PageVM struct {
 	Shell                            layout.ShellVM
 	RunningCard, Queue, Done, Drives templ.Component
 	NotQueued, Problems              templ.Component
-	Blank, Notify                    templ.Component
+	Blank, Notify, Buffer            templ.Component
 }
 
 // RunningCardVM has a card for every job that has begun and not ended: one for each

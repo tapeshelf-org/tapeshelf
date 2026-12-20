@@ -1,0 +1,43 @@
+<section id="settings-buffer-folder" aria-label="The buffer">
+  <p class="visually-hidden" role="status">This disk is too slow for a buffer, so the tape would stop for it. Take another one.</p>
+  <div class="box box--raised">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>The buffer</h2>
+      </div>
+    </div>
+    <dl class="kv">
+      <dt>Folder</dt>
+      <dd>
+        <code>/staging</code>
+      </dd>
+      <dt>Disk</dt>
+      <dd>
+        <span class="text-ok">
+          <span aria-hidden="true">✓</span>
+          &#32;mounted, ext4
+        </span>
+      </dd>
+      <dt>Free</dt>
+      <dd>
+        <span class="text-ok">
+          <span aria-hidden="true">✓</span>
+          &#32;900 GB, 101 GB needed
+        </span>
+      </dd>
+      <dt>Speed</dt>
+      <dd>
+        <span class="text-warn">
+          <span aria-hidden="true">!</span>
+          &#32;reads 31 MB/s while it writes 30 MB/s, 47 MB/s needed
+        </span>
+      </dd>
+      <dt>Size</dt>
+      <dd>100 GB</dd>
+    </dl>
+    <p class="small text-warn">This disk is too slow for a buffer, so the tape would stop for it. Take another one.</p>&#32;
+    <div class="row">
+      <button type="button" id="settings-buffer-folder:post:/storage/buffer/check" class="btn btn--40" hx-action="/storage/buffer/check" hx-method="post" hx-target="#settings-buffer-folder" hx-swap="outerMorph" hx-sync="drop">Check again</button>
+    </div>
+  </div>
+</section>

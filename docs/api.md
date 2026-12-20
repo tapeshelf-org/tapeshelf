@@ -429,7 +429,7 @@ type NotificationSettings struct {
     NtfyURL, SMTPURL, MailTo Setting[string]; ExtraURLs Setting[[]string]
     QuietFrom, QuietTo Setting[string] // "23:00"
     Rules []NotifyRule                 // {event, phone, email, min_job_seconds}
-                                       // event: tape_needed|problem|job_finished|check_or_copy_due|exporter_failed|tape_ejected|weekly_summary
+                                       // event: tape_needed|problem|job_finished|check_or_copy_due|exporter_failed|tape_ejected|buffer_needed|weekly_summary
     WeeklySummary Setting[bool]        // false: none, whatever its rule says
 }
 type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastUsedAt *time.Time; Secret string } // secret only on create
@@ -448,9 +448,14 @@ type PlanPreview struct {
     TapeGeneration *string // "lto5"
 }
 type Buffer struct {
-    Folder struct{ Path, State string; OwnMount bool; Kind, Filesystem string; FreeBytes int64 } // State: available|missing|read_only|unreachable
+    Folder struct{ Path, State string; OwnMount bool; Kind, Filesystem string; FreeBytes int64; Speed BufferSpeed } // State: available|missing|read_only|unreachable
     SizeBytes, StageBelowBytesPerSecond int64; StageAlways []string                             // from the settings
     Sources []BufferSource
+}
+type BufferSpeed struct { // of the disk, written and read at the same time
+    State string // not_measured|waiting|measuring|measured|too_little_room|failed
+    WriteBytesPerSecond, ReadBytesPerSecond *int64; MeasuredAt *time.Time
+    NeededBytesPerSecond *int64 // for reading; null without a drive
 }
 type BufferSource struct {
     Path string; BytesPerSecond *int64
@@ -495,8 +500,9 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | POST `/drives/{id}/test` | drive self-test | → Job | A | SetupDrive · Run test |
 | GET `/storage/mounts` | mounts, kind, speed | → `[]Mount` | R | SetupStorage |
 | POST `/storage/mounts/check` | re-probe mounts | → `202` `[]Mount` | A | SetupStorage · Check again |
-| GET `/storage/buffer` | which sources stop the tape, why, and what a buffer would change | → `Buffer` | R | SetupStorage, JobsSimple |
-| POST `/storage/buffer/answer` | do not ask about a source: `not_now` for 30 days, `never`, or `null` to forget the answer | `{source, answer}` → `Buffer` | M | JobsSimple · Not now, Never ask again |
+| GET `/storage/buffer` | which sources stop the tape, why, and what a buffer would change | → `Buffer` | R | SetupStorage, JobsBuffer, Buffer |
+| POST `/storage/buffer/check` | look at the folder again and measure its disk | → `202` `Buffer` | A | Buffer · Check again |
+| POST `/storage/buffer/answer` | do not ask about a source: `not_now` for 30 days, `never`, or `null` to forget the answer | `{source, answer}` → `Buffer` | M | JobsBuffer, Buffer · Not now, Never ask about this folder, Ask again |
 | GET `/storage/tree?path=` | browse `/storage` | → `[]TreeNode` | R | SetupAddFolder |
 | GET `/scan`, POST `/scan` | scan status; start a scan | `{include_cloud}` → `202` `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
 | POST `/scan/cancel` | end the scan that runs | → `202` `ScanStatus` | Q | SetupSources · Stop the scan |
@@ -546,6 +552,7 @@ In `PUT /plan`, `order` and `later` together have every collection of the plan o
 
 - **`sources`** has an entry for every mount. Only one with `ask` needs a question. `reason` says why the tape stops, and `remedies` what to do, in this order. `raise_size`, `stage_below` and `stage_source` are settings, so `PATCH /settings` does them. The others need a change on the host.
 - **A source with the state `stops` and no `remedies`** waits for its next job. If the state is then `buffered` or `steady`, `before` has the job in which the tape stopped too often, so both can be compared.
+- **`folder.speed`** comes from `POST /storage/buffer/check`, or from the start of the server if a job has needed a buffer. The test writes a file of 1 GB at most, for five seconds alone and for five while it reads it again. It is `conflict` while a job runs, with the number of the job in `details.job`, and a job that begins ends it.
 - **`POST /storage/buffer/answer`** for a source that is not in the list is `not_found`.
 
 `GET /jobs/{id}/flow` has the numbers of one job, for every job that writes files to a tape. They are stored with each sync, so they may be some minutes old while it runs.

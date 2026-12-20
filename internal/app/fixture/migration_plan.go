@@ -75,7 +75,7 @@ func (h *household) migrate(r app.MigrationRequest) app.MigrationPlan {
 			p.Staging.Needed = max(p.Staging.Needed, t.Usage.Used())
 		}
 	}
-	p.Staging.Dir, p.Staging.Free = "/staging", stagingFree
+	p.Staging.Dir, p.Staging.Free = stagingDir, h.stagingFree()
 	p.CanMerge = after < before && (p.Direct || p.Reads())
 	if !p.CanMerge {
 		p.Request.OldTapes = app.KeepOldTapes

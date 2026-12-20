@@ -55,20 +55,25 @@ func (a *App) Storage(ctx context.Context) (Storage, error) {
 //
 // It is refused while a job uses the files, because both would slow each other.
 func (a *App) CheckStorage(ctx context.Context) (Storage, error) {
-	reading, err := a.readingJob(ctx, 0, job.Running, job.Pausing)
-	if err != nil {
+	if err := a.refuseWhileReading(ctx); err != nil {
 		return Storage{}, err
-	}
-	if reading != 0 {
-		f := fault.New(fault.Conflict, "Job %d is using the drive and your files now. Check again when it is done, because both would slow each other.", reading)
-		f.Details = map[string]any{"job": reading}
-		return Storage{}, f
 	}
 	mounts, err := a.storage.folders.Check(ctx)
 	if err != nil {
 		return Storage{}, err
 	}
 	return a.describeStorage(ctx, mounts)
+}
+
+// refuseWhileReading returns the error for a measurement that has to wait for a job.
+func (a *App) refuseWhileReading(ctx context.Context) error {
+	reading, err := a.readingJob(ctx, 0, job.Running, job.Pausing)
+	if err != nil || reading == 0 {
+		return err
+	}
+	f := fault.New(fault.Conflict, "Job %d is using the drive and your files now. Check again when it is done, because both would slow each other.", reading)
+	f.Details = map[string]any{"job": reading}
+	return f
 }
 
 // FirstStorageCheck measures the mounts when the server starts, so that the speeds

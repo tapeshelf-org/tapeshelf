@@ -8,6 +8,7 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/storage/mounts", scope: access.Read, do: a.listMounts},
 		{on: "POST /api/v1/storage/mounts/check", scope: access.Admin, do: a.checkMounts},
 		{on: "GET /api/v1/storage/buffer", scope: access.Read, do: a.getBuffer},
+		{on: "POST /api/v1/storage/buffer/check", scope: access.Admin, do: a.checkBuffer},
 		{on: "POST /api/v1/storage/buffer/answer", scope: access.Manage, do: a.answerBuffer},
 		{on: "GET /api/v1/storage/tree", scope: access.Read, do: a.storageTree},
 		{on: "GET /api/v1/scan", scope: access.Read, do: a.getScan},

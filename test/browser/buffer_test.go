@@ -1,0 +1,106 @@
+package browser
+
+import (
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/chromedp/chromedp/kb"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+)
+
+// TestSetUpABuffer follows the steps on a phone, with the keyboard alone: from the question,
+// which appears by itself, to the check of the new folder. To the next question, the answer is "not now".
+func TestSetUpABuffer(t *testing.T) {
+	t.Parallel()
+	s := openWaitingSite(t)
+	id := s.queue("Movies Vol. 1", job.Wait{Reason: job.ReasonTape, Tape: "T007"})
+	p := s.open(routes.Jobs(), 390, 844)
+	const card, steps, box = "#jobs-buffer", "#settings-buffer-steps", "#settings-buffer-folder"
+	if value[bool](p, shows(card, "buffer")) {
+		t.Error("there is a question before a job has written")
+	}
+	// The files come fast enough, but not steadily.
+	s.flows.Keep(t.Context(), id, buffer.TapeFor(5), map[string]pipeline.Flow{s.movies: {
+		Bytes: 200e9, Took: time.Hour, Stops: 150, Read: 200e9, ReadTime: 2000 * time.Second,
+	}})
+	p.waitUntil("the question appears", shows(card, "the tape has stopped 150 times in 1 h"))
+
+	// tab goes to the next control and returns its text.
+	tab := func() string {
+		t.Helper()
+		p.press("\t")
+		return value[string](p, `document.activeElement.textContent.trim()`)
+	}
+	p.run(`document.querySelector("` + card + `").previousElementSibling.querySelector("a[href], button")?.focus()`)
+	var all []string
+	for len(all) < 20 && !slices.Contains(all, "Show me how") {
+		all = append(all, tab())
+	}
+	if len(all) == 20 {
+		t.Fatalf("the keyboard does not get to the steps: %q", all)
+	}
+	p.press(kb.Enter)
+	p.waitUntil("the page has the steps", at(routes.SettingsBuffer(), steps)+` && document.body._htmx?.sse?.status === 200`)
+	if got := value[string](p, tooWide) + value[string](p, tooSmall); got != "" {
+		t.Errorf("on a phone: %s", got)
+	}
+
+	// Every step can be done from here: the lines can be copied, and the setting has a button.
+	p.run(`window.copied = []; navigator.clipboard.writeText = async text => { copied.push(text) }`)
+	p.run(`document.querySelector("` + steps + ` button").focus()`)
+	all = []string{value[string](p, `document.activeElement.textContent.trim()`)}
+	for range 5 {
+		text := tab()
+		all = append(all, text)
+		if text == "Copy" {
+			p.press(kb.Enter)
+		}
+	}
+	if want := []string{"Not now", "Never ask about this folder", "Copy", "Copy", "Always use it for " + s.movies, "Copy"}; !slices.Equal(all, want) {
+		t.Errorf("the keyboard goes to %q, want %q", all, want)
+	}
+	p.waitUntil("the lines are copied", `copied.length === 3`)
+	if got := value[string](p, `copied.join("|")`); got != "sudo mkdir -p /srv/tapeshelf/staging|      - /srv/tapeshelf/staging:"+s.staging+"|docker compose up -d" {
+		t.Errorf("copied %q", got)
+	}
+	p.run(`document.querySelector("` + steps + ` form button").focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("the setting is saved", shows(steps, "Saved ")+` && !document.querySelector("`+steps+` form")`)
+	now, err := s.app.Settings(t.Context())
+	s.must(err)
+	if got := now.Writing.StageAlways.Value; !slices.Equal(got, []string{s.movies}) {
+		t.Errorf("the setting is %q", got)
+	}
+
+	// The folder is there. What its disk can do depends on the computer.
+	s.must(os.Mkdir(s.staging, 0o700))
+	if !value[bool](p, shows(box, "nothing is mounted yet")) {
+		t.Error("the box does not say that there is no folder")
+	}
+	p.run(`document.querySelector("` + box + ` button").focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("the folder is checked", `!(`+shows(box, "nothing is mounted yet")+`) && `+shows(box+" button", "Check again"))
+	if left, err := os.ReadDir(s.staging); err != nil || len(left) > 0 {
+		t.Errorf("the check has left %v, %v", left, err)
+	}
+
+	// Everything is done for this folder, so there is no question. Another one gets "not now".
+	p = s.open(routes.Jobs(), 390, 844)
+	if value[bool](p, shows(card, "keeps stopping")) {
+		t.Error("the page Jobs asks for what is done")
+	}
+	s.flows.Keep(t.Context(), id, buffer.TapeFor(5), map[string]pipeline.Flow{"/storage/tv": {
+		Bytes: 200e9, Took: time.Hour, Stops: 150, Read: 200e9, ReadTime: 2000 * time.Second,
+	}})
+	notNow := button(routes.BufferAnswer("/storage/tv", "not_now"))
+	p.waitUntil("the next question appears", `document.querySelector('`+notNow+`')`)
+	p.run(`document.querySelector('` + notNow + `').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("nobody asks any more", `document.querySelector("`+card+`").textContent.trim() === ""`)
+}

@@ -106,9 +106,6 @@ func (a *App) SecondCopies(ctx context.Context, id string) (app.SecondCopies, er
 // SetBlankTapes is refused, as every other action.
 func (a *App) SetBlankTapes(context.Context, int) (int, error) { return 0, Refused() }
 
-// stagingFree is the room in the staging folder.
-const stagingFree = 1800 * gb
-
 // maxCopies is how many copies a volume can have.
 const maxCopies = 3
 
@@ -175,7 +172,7 @@ func (a *App) TapeCopyPlan(ctx context.Context, id string) (app.TapeCopyPlan, er
 	p.Direct, p.Write, p.Check = working > 1, pass, pass
 	if !p.Direct {
 		p.Read = pass
-		p.Staging = app.Staging{Dir: "/staging", Needed: t.Usage.Used(), Free: stagingFree}
+		p.Staging = app.Staging{Dir: stagingDir, Needed: t.Usage.Used(), Free: h.stagingFree()}
 	}
 	return p, nil
 }

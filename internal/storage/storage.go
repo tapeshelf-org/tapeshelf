@@ -1,6 +1,7 @@
 // Package storage knows where the data of the user comes from: what is mounted
 // under the storage folder, how fast it can be read, and which folders there are.
-// It only writes there to bring files back from a tape; see newfile.go.
+// It only writes there to bring files back from a tape; see newfile.go. It also measures the
+// staging folder, with a file of its own; see diskspeed.go.
 //
 // # Shares that are gone
 //
@@ -109,6 +110,8 @@ type Config struct {
 	Root, Data, Staging string // absolute and clean, as from the package config
 	Log                 *slog.Logger
 	Bus                 *events.Bus
+	// Trial is how many bytes CheckStaging writes at most. 0 is the default, 1 GB.
+	Trial int64
 }
 
 // Folders is the storage folder and tapeshelf's own folders. It is safe for
@@ -122,6 +125,7 @@ type Folders struct {
 	mu       sync.Mutex // never held while waiting
 	speeds   map[identity]Speed
 	queue    []target
+	staging  diskTest
 	problems map[string]string // the last one of each mount, so that the log has it once
 }
 
@@ -131,6 +135,8 @@ type system struct {
 	resolve func(path string) (string, error)
 	free    func(path string) (int64, error)
 	measure func(ctx context.Context, folder string, skip func(string) bool) (int64, error)
+	// trial is the test of the staging folder.
+	trial func(ctx context.Context, folder string) (write, read int64, err error)
 }
 
 // identity is the same as long as the same thing is mounted at the same place. A
@@ -148,9 +154,13 @@ type target struct {
 
 // New returns the folders. Nothing is measured before Run is called.
 func New(c Config) *Folders {
+	disk := defaultDiskMeter
+	if c.Trial > 0 {
+		disk.part = c.Trial / 2
+	}
 	return &Folders{
 		Config: c,
-		system: system{table: readTable, resolve: filepath.EvalSymlinks, free: FreeSpace, measure: defaultMeter.measure},
+		system: system{table: readTable, resolve: filepath.EvalSymlinks, free: FreeSpace, measure: defaultMeter.measure, trial: disk.measure},
 		wake:   make(chan struct{}, 1), speeds: map[identity]Speed{}, problems: map[string]string{},
 	}
 }
@@ -352,9 +362,11 @@ func (f *Folders) Check(ctx context.Context) ([]Mount, error) {
 }
 
 // Run measures the mounts that Check has found, one after the other, because they
-// often share a network. It returns soon after ctx ends, also while a share hangs.
+// often share a network, and the folder of CheckStaging. It returns soon after ctx ends,
+// also while a share hangs.
 func (f *Folders) Run(ctx context.Context) {
 	for ctx.Err() == nil {
+		f.measureStaging(ctx)
 		t, ok := f.next()
 		if !ok {
 			select {

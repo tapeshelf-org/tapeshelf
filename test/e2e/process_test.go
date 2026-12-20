@@ -126,6 +126,7 @@ func (p *process) start() {
 			Boot:         boot,
 			Drives:       p.s.connected,
 			DialExporter: p.s.dialExporter,
+			Small:        p.s.smallDisks(),
 		})
 	}()
 }

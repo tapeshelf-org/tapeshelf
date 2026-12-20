@@ -257,7 +257,7 @@
                     </span>
                   </td>
                   <td>
-                    <span class="caption">No · copied to staging first</span>
+                    <span class="caption">No · checks for changes</span>
                   </td>
                 </tr>
               </tbody>
@@ -271,6 +271,17 @@
           <div id="setup-storage-notes" class="stack">
             <section class="setup-checks" aria-label="What this means">
               <h2>What this means</h2>
+              <div class="box box--warn">
+                <div class="setup-advice">
+                  <div>
+                    <h3>/storage/cloud is too slow for the drive</h3>
+                    <p class="small">
+                      Its files come at 18 MB/s, and the drive needs at least 47 MB/s. A full LTO-5 tape would stop about 3,615 times, and each time wears the tape and the drive. A buffer on a fast disk prevents that. You can also set it up later, before you write from there.&#32;
+                      <a href="/settings/buffer">Show me how</a>
+                    </p>
+                  </div>
+                </div>
+              </div>
               <div class="box">
                 <div class="setup-advice">
                   <span class="dot">
@@ -279,7 +290,7 @@
                   </span>
                   <div>
                     <h3>4 network folders read at 96 to 108 MB/s, the drive writes up to 140 MB/s</h3>
-                    <p class="small">Fine: the drive slows down to match, as long as data comes at 47 MB/s or more. Below that it would stop and rewind over and over, which wears the tape. A full tape takes about 4 h then, and about 3 h at the speed of the drive.</p>
+                    <p class="small">Fine: the drive slows down to match, as long as data comes at 47 MB/s or more. Below that it would stop and rewind over and over, which wears the tape. A full tape takes about 4 h then, and about 3 h at the speed of the drive.&#32;</p>
                   </div>
                 </div>
               </div>
@@ -291,19 +302,7 @@
                   </span>
                   <div>
                     <h3>5 folders can&#39;t be frozen</h3>
-                    <p class="small">tapeshelf notes each file&#39;s size and date before and after writing it. A file that changed in between is written again at the end of the tape. That&#39;s fine for collections that only grow; for Snapshot collections a local btrfs or ZFS snapshot is safer.</p>
-                  </div>
-                </div>
-              </div>
-              <div class="box">
-                <div class="setup-advice">
-                  <span class="dot">
-                    <span class="dot-mark fill--violet" aria-hidden="true"></span>&#32;
-                    <span></span>
-                  </span>
-                  <div>
-                    <h3>/storage/cloud reads at 18 MB/s</h3>
-                    <p class="small">Too slow to stream to tape, which takes 47 MB/s or more. Files from it are copied to /staging first, then written in one go. So /staging should be on a disk that reads faster than that.</p>
+                    <p class="small">tapeshelf notes each file&#39;s size and date before and after writing it. A file that changed in between is written again at the end of the tape. That&#39;s fine for collections that only grow; for Snapshot collections a local btrfs or ZFS snapshot is safer.&#32;</p>
                   </div>
                 </div>
               </div>
@@ -311,7 +310,7 @@
                 <div class="setup-advice">
                   <div>
                     <h3>/storage/home is writable</h3>
-                    <p class="small">tapeshelf never changes your files, but a read-only mount makes sure of it. Add :ro to the end of its line in compose.yml.</p>
+                    <p class="small">tapeshelf never changes your files, but a read-only mount makes sure of it. Add :ro to the end of its line in compose.yml.&#32;</p>
                   </div>
                 </div>
               </div>
@@ -333,7 +332,7 @@
                     </div>
                   </li>
                   <li>
-                    <span class="text-ok" aria-hidden="true">✓</span>
+                    <span class="text-warn" aria-hidden="true">!</span>
                     <div>
                       <p>
                         <b>
@@ -341,7 +340,7 @@
                         </b>&#32;
                         <span class="muted">· room to copy tapes and slow sources</span>
                       </p>
-                      <p class="small">Local disk, 1.80 TB free. Enough for one full LTO-5 tape (1.50 TB).&#32;</p>
+                      <p class="small">This folder does not exist. Add it to the volumes in compose.yml, as in the example. Slow sources are then written directly, and the tape stops more often.&#32;</p>
                     </div>
                   </li>
                   <li>

@@ -396,6 +396,8 @@ func JobsNotifyEvent(event string) string {
 		return "exporters that have failed"
 	case "tape_ejected":
 		return "tapes that came out"
+	case "buffer_needed":
+		return "folders that make the tape stop"
 	case "weekly_summary":
 		return "weekly summary"
 	}

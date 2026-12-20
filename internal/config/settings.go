@@ -121,6 +121,7 @@ const (
 	EventCheckOrCopyDue NotifyEvent = "check_or_copy_due"
 	EventExporterFailed NotifyEvent = "exporter_failed"
 	EventTapeEjected    NotifyEvent = "tape_ejected"
+	EventBufferNeeded   NotifyEvent = "buffer_needed"
 	EventWeeklySummary  NotifyEvent = "weekly_summary"
 )
 

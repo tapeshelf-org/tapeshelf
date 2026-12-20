@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=overview-status,overview-new-drives,overview-tiles,overview-collections,overview-undecided,overview-drives,overview-next,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=overview-status,overview-new-drives,overview-buffer,overview-tiles,overview-collections,overview-undecided,overview-drives,overview-next,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -77,6 +77,8 @@
       <div id="overview-tiles-error" class="error action-error" role="alert"></div>
       <div class="two two--side">
         <div>
+          <section id="overview-buffer" class="visually-hidden" aria-label="A buffer for slow folders"></section>
+          <div id="overview-buffer-error" class="error action-error" role="alert"></div>
           <section id="overview-collections" aria-label="Collections">
             <div class="box box--flush">
               <div class="box-part">

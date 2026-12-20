@@ -1,0 +1,110 @@
+<div id="settings-buffer-steps" class="stack">
+  <p class="visually-hidden" role="status"></p>
+  <div class="box">
+    <div class="heading heading--large">
+      <div class="heading-text">
+        <h2>What happens now</h2>
+      </div>
+    </div>
+    <p>
+      <b>In job #7, the tape has stopped 20 times in 3 h</b>
+      , about 6 times an hour, because the files in&#32;
+      <code>/storage/tv</code>
+      &#32;come at 30 MB/s and the drive needs at least 112 MB/s.
+    </p>
+    <p>
+      The buffer at&#32;
+      <code>/staging</code>
+      &#32;is too small, or its disk has too little room.
+    </p>
+    <p>Each time, the drive brakes, winds the tape back a little and starts again. That wears the tape and the drive. Nothing is lost, and the job goes on.</p>
+    <p>With a buffer, tapeshelf first copies files to a fast disk, and then writes them to the tape from there at full speed.</p>&#32;
+    <div class="settings-buffer-table">
+      <div class="table-scroll">
+        <table class="table table--compact" aria-label="A full LTO-8 tape, about">
+          <thead>
+            <tr>
+              <th scope="col">A full LTO-8 tape, about</th>
+              <th scope="col">Now</th>
+              <th scope="col">With a buffer</th>
+            </tr>
+          </thead>&#32;
+          <tbody>
+            <tr>
+              <th scope="row">The tape stops</th>
+              <td>240 times</td>
+              <td>
+                <b>79 times</b>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Writing takes</th>
+              <td>36 h</td>
+              <td>
+                <b>36 h</b>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>&#32;
+    <div class="row">
+      <button type="button" id="settings-buffer-steps:post:/storage/buffer/answer?answer=not_now&amp;source=%2Fstorage%2Ftv" class="btn btn--40" hx-action="/storage/buffer/answer?answer=not_now&amp;source=%2Fstorage%2Ftv" hx-method="post" hx-target="#settings-buffer-steps" hx-swap="outerMorph" hx-sync="drop" aria-label="Not now, /storage/tv">Not now</button>
+      <button type="button" id="settings-buffer-steps:post:/storage/buffer/answer?answer=never&amp;source=%2Fstorage%2Ftv" class="btn btn--40" hx-action="/storage/buffer/answer?answer=never&amp;source=%2Fstorage%2Ftv" hx-method="post" hx-target="#settings-buffer-steps" hx-swap="outerMorph" hx-sync="drop" aria-label="Never ask about this folder, /storage/tv">Never ask about this folder</button>
+    </div>
+  </div>
+  <div class="box">
+    <div class="heading heading--large">
+      <div class="heading-text">
+        <h2>What to do</h2>
+      </div>
+    </div>&#32;
+    <ol class="steps">
+      <li class="step">
+        <span class="step-marker step-marker--number">1</span>
+        <div class="step-text">
+          <b>Make the buffer 150 GB large</b>
+          <div class="settings-buffer-step">
+            <p>
+              It is 100 GB now, so the tape stops too often to fill it again. compose.yml has this setting, so it cannot be changed here. Put this line there, below&#32;
+              <code>environment:</code>
+              , in place of the one with the same name.
+            </p>
+            <div class="settings-copy">
+              <pre class="code">      TAPESHELF_STAGING_GB: &#34;150&#34;</pre>
+              <div class="row">
+                <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
+                <span class="hint" role="status"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </li>
+      <li class="step">
+        <span class="step-marker step-marker--number">2</span>
+        <div class="step-text">
+          <b>Start tapeshelf again</b>
+          <div class="settings-buffer-step">
+            <p>In the folder with compose.yml. A job that is running goes on by itself afterwards.</p>
+            <div class="settings-copy">
+              <pre class="code">docker compose up -d</pre>
+              <div class="row">
+                <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
+                <span class="hint" role="status"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </li>
+      <li class="step">
+        <span class="step-marker step-marker--number">3</span>
+        <div class="step-text">
+          <b>Come back to this page</b>
+          <div class="settings-buffer-step">
+            <p>The box “The buffer” then says whether the folder is right. After the next job you see here what has changed.</p>
+          </div>
+        </div>
+      </li>
+    </ol>
+  </div>
+</div>

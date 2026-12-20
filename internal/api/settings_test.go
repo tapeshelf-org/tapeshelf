@@ -105,6 +105,7 @@ func TestGetSettings(t *testing.T) {
 		`{"event":"check_or_copy_due","phone":false,"email":true,"min_job_seconds":0},`+
 		`{"event":"exporter_failed","phone":false,"email":true,"min_job_seconds":0},`+
 		`{"event":"tape_ejected","phone":true,"email":false,"min_job_seconds":0},`+
+		`{"event":"buffer_needed","phone":true,"email":false,"min_job_seconds":0},`+
 		`{"event":"weekly_summary","phone":false,"email":true,"min_job_seconds":0}],`+
 		`"weekly_summary":{"value":true,"source":"default","env_var":"TAPESHELF_WEEKLY_SUMMARY"}},`+
 		`"numbering":{"prefix":{"value":"T","source":"default","env_var":"TAPESHELF_TAPE_PREFIX"},`+

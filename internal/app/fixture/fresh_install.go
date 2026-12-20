@@ -15,7 +15,7 @@ import (
 // freshInstall is another household: the setup is done, the first tape is being
 // written, and the plan is in the queue. The pages of the setup show the same data.
 func freshInstall() *household {
-	h := &household{blank: 5, places: places(), undecided: undecided(), cloudUnseen: true, tested: notify.Ntfy}
+	h := &household{blank: 5, places: places(), undecided: undecided(), cloudUnseen: true, noStaging: true, tested: notify.Ntfy}
 
 	h.addCollections()
 	h.collection(ps5).waiting = contents{4100 * gb, 212, 19_424}

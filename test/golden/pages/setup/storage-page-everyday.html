@@ -279,7 +279,7 @@
                   </span>
                   <div>
                     <h3>4 network folders read at 96 to 108 MB/s, the drive writes up to 140 MB/s</h3>
-                    <p class="small">Fine: the drive slows down to match, as long as data comes at 47 MB/s or more. Below that it would stop and rewind over and over, which wears the tape. A full tape takes about 4 h then, and about 3 h at the speed of the drive.</p>
+                    <p class="small">Fine: the drive slows down to match, as long as data comes at 47 MB/s or more. Below that it would stop and rewind over and over, which wears the tape. A full tape takes about 4 h then, and about 3 h at the speed of the drive.&#32;</p>
                   </div>
                 </div>
               </div>
@@ -291,7 +291,7 @@
                   </span>
                   <div>
                     <h3>5 folders can&#39;t be frozen</h3>
-                    <p class="small">tapeshelf notes each file&#39;s size and date before and after writing it. A file that changed in between is written again at the end of the tape. That&#39;s fine for collections that only grow; for Snapshot collections a local btrfs or ZFS snapshot is safer.</p>
+                    <p class="small">tapeshelf notes each file&#39;s size and date before and after writing it. A file that changed in between is written again at the end of the tape. That&#39;s fine for collections that only grow; for Snapshot collections a local btrfs or ZFS snapshot is safer.&#32;</p>
                   </div>
                 </div>
               </div>
@@ -303,7 +303,7 @@
                   </span>
                   <div>
                     <h3>/storage/cloud reads at 18 MB/s</h3>
-                    <p class="small">Too slow to stream to tape, which takes 47 MB/s or more. Files from it are copied to /staging first, then written in one go. So /staging should be on a disk that reads faster than that.</p>
+                    <p class="small">Too slow to stream to tape, which takes 47 MB/s or more. Files from it are copied to /staging first, then written in one go. So /staging should be on a disk that reads faster than that.&#32;</p>
                   </div>
                 </div>
               </div>
@@ -311,7 +311,7 @@
                 <div class="setup-advice">
                   <div>
                     <h3>/storage/home is writable</h3>
-                    <p class="small">tapeshelf never changes your files, but a read-only mount makes sure of it. Add :ro to the end of its line in compose.yml.</p>
+                    <p class="small">tapeshelf never changes your files, but a read-only mount makes sure of it. Add :ro to the end of its line in compose.yml.&#32;</p>
                   </div>
                 </div>
               </div>

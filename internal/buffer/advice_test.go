@@ -268,6 +268,73 @@ func TestWhetherItHelped(t *testing.T) {
 	}
 }
 
+// The first large file of a job is on its way before anybody knows how slow its folder is. A
+// longer job does not have more of that, so it is no share of a tape.
+func TestTheFirstFileDoesNotCount(t *testing.T) {
+	f := pipeline.Flow{Bytes: 66 * gb, Staged: 49 * gb, Refused: 17 * gb, Obstacle: pipeline.FoundLate, Stops: 14}
+	if s := adviceOf(t, usual(), wrote(f)); s.State != Buffered || s.Ask {
+		t.Errorf("%+v", s)
+	}
+	f.Bytes, f.Staged, f.Refused, f.Stops = 400*gb, 100*gb, 300*gb, 220 // a very large file
+	if s := adviceOf(t, usual(), wrote(f)); s.Reason != FoundLate || !s.Ask {
+		t.Errorf("%+v", s)
+	}
+}
+
+// What is worth a card and a message: a tape that has stopped, and one that does not any more.
+func TestNews(t *testing.T) {
+	now := usual()
+	now.Folder.State = storage.Missing
+	bad := wrote(pipeline.Flow{Stops: 220, Refused: 300 * gb, Obstacle: pipeline.NoFolder})
+	now.Mounts = append(now.Mounts, storage.Mount{Path: "/storage/cloud", Speed: storage.Speed{State: storage.Measured, BytesPerSecond: 18 * mb}})
+	paths := func(records ...Record) (list []string) {
+		for _, s := range News(Advise(records, now), now.At) {
+			list = append(list, s.Path)
+		}
+		return list
+	}
+	if got := paths(bad); !slices.Equal(got, []string{"/storage/movies"}) { // nobody has written from the cloud
+		t.Errorf("%q", got)
+	}
+	now.Answers["/storage/movies"] = Given{Never, today}
+	if got := paths(bad); len(got) > 0 {
+		t.Errorf("%q", got)
+	}
+
+	now = usual() // the folder is there
+	good := wrote(pipeline.Flow{Staged: 300 * gb, Refills: 2})
+	good.Job, good.At = 60, today.Add(time.Hour)
+	later := good
+	later.Job, later.At = 61, today.Add(48*time.Hour)
+	for after, want := range map[time.Duration]int{time.Hour: 1, 72 * time.Hour: 1, 73 * time.Hour: 0} {
+		now.At = today.Add(after)
+		if got := paths(later, good, bad); len(got) != want {
+			t.Errorf("after %s: %q, want %d", after, got, want)
+		}
+	}
+	if got := paths(later, good); len(got) > 0 {
+		t.Errorf("it was never bad: %q", got)
+	}
+}
+
+// As long as no job has needed a buffer, nobody looks at the mounts for it.
+func TestNeeded(t *testing.T) {
+	for _, tt := range []struct {
+		flow pipeline.Flow
+		want bool
+	}{
+		{pipeline.Flow{}, false},
+		{pipeline.Flow{Stops: 9}, false},
+		{pipeline.Flow{Stops: 220}, true},
+		{pipeline.Flow{Staged: 300 * gb, Refills: 2}, true},
+		{pipeline.Flow{Bytes: gb, Stops: 220}, false},
+	} {
+		if got := Needed([]Record{wrote(tt.flow)}); got != tt.want {
+			t.Errorf("%+v: %t", tt.flow, got)
+		}
+	}
+}
+
 // Copies and rebuilt tapes come from the staging folder, so only its disk can be too slow.
 func TestTheStagingFolderItself(t *testing.T) {
 	copied := Record{Job: 62, Source: "/staging", At: today, Tape: TapeFor(5), Disk: "device sdb", Flow: pipeline.Flow{

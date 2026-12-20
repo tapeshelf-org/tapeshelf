@@ -9,6 +9,7 @@ import (
 // The real application can do everything on these pages, so they need no placeholder.
 var (
 	_ settings.DrivesApp  = (*app.App)(nil)
+	_ settings.BufferApp  = (*app.App)(nil)
 	_ settings.NotifyApp  = (*app.App)(nil)
 	_ settings.AccessApp  = (*app.App)(nil)
 	_ settings.CatalogApp = (*app.App)(nil)
@@ -26,6 +27,14 @@ func settingsScreens(s *site) {
 		forms = append(forms, h)
 	}
 	s.mux.Later("PATCH /drives/{id}", access.Admin)
+
+	if a, ok := appFor[settings.BufferApp](s); ok {
+		h := settings.NewBuffer(s.render, s.live, a, s.now)
+		s.mux.HandleFunc("GET /settings/buffer", access.Read, h.Page)
+		s.mux.HandleFunc("POST /storage/buffer/check", access.Admin, h.Check)
+		s.mux.HandleFunc("POST /storage/buffer/answer", access.Manage, h.Answer) // for Overview and Jobs, too
+		forms = append(forms, h)
+	}
 
 	if a, ok := appFor[settings.NotifyApp](s); ok {
 		h := settings.NewNotify(s.render, s.live, a, s.now)

@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>A buffer for slow folders · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=settings-buffer-steps,settings-buffer-folder,settings-buffer-others,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings" aria-current="page">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <a class="header-back" href="/settings/drives">← Drives</a>
+          <h1>A buffer for slow folders</h1>
+          <p>A tape drive needs its files without a pause. The buffer is a folder on a fast disk where tapeshelf collects them first.&#32;</p>
+        </div>
+      </header>
+      <div class="two">
+        <div>
+          <div id="settings-buffer-steps" class="stack">
+            <p class="visually-hidden" role="status"></p>
+            <div class="box">
+              <div class="heading heading--large">
+                <div class="heading-text">
+                  <h2>What happens now</h2>
+                </div>
+              </div>
+              <p>
+                <b>In job #1, the tape has stopped 46 times in 21 min</b>
+                , about 128 times an hour, because the files in&#32;
+                <code>/storage/projects</code>
+                &#32;do not come steadily enough.
+              </p>
+              <p>On average they come at 95 MB/s, which is enough. But they stop now and then, for example while many small files are read, or while something else uses the disk. So tapeshelf does not use a buffer for them by itself.</p>
+              <p>Each time, the drive brakes, winds the tape back a little and starts again. That wears the tape and the drive. Nothing is lost, and the job goes on.</p>
+              <p>With a buffer, tapeshelf first copies files to a fast disk, and then writes them to the tape from there at full speed.</p>&#32;
+              <div class="settings-buffer-table">
+                <div class="table-scroll">
+                  <table class="table table--compact" aria-label="A full LTO-5 tape, about">
+                    <thead>
+                      <tr>
+                        <th scope="col">A full LTO-5 tape, about</th>
+                        <th scope="col">Now</th>
+                        <th scope="col">With a buffer</th>
+                      </tr>
+                    </thead>&#32;
+                    <tbody>
+                      <tr>
+                        <th scope="row">The tape stops</th>
+                        <td>563 times</td>
+                        <td>
+                          <b>14 times</b>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Writing takes</th>
+                        <td>4 h</td>
+                        <td>
+                          <b>7 h</b>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <p class="hint">It takes longer, because the buffer is filled first, then emptied to the tape, and then filled again.</p>&#32;
+              <div class="row">
+                <button type="button" id="settings-buffer-steps:post:/storage/buffer/answer?answer=not_now&amp;source=%2Fstorage%2Fprojects" class="btn btn--40" hx-action="/storage/buffer/answer?answer=not_now&amp;source=%2Fstorage%2Fprojects" hx-method="post" hx-target="#settings-buffer-steps" hx-swap="outerMorph" hx-sync="drop" aria-label="Not now, /storage/projects">Not now</button>
+                <button type="button" id="settings-buffer-steps:post:/storage/buffer/answer?answer=never&amp;source=%2Fstorage%2Fprojects" class="btn btn--40" hx-action="/storage/buffer/answer?answer=never&amp;source=%2Fstorage%2Fprojects" hx-method="post" hx-target="#settings-buffer-steps" hx-swap="outerMorph" hx-sync="drop" aria-label="Never ask about this folder, /storage/projects">Never ask about this folder</button>
+              </div>
+            </div>
+            <div class="box">
+              <div class="heading heading--large">
+                <div class="heading-text">
+                  <h2>What would happen</h2>
+                </div>
+              </div>
+              <p>
+                <b>A full LTO-5 tape would stop about 3,615 times</b>
+                , because the files in&#32;
+                <code>/storage/cloud</code>
+                &#32;come at 18 MB/s and the drive needs at least 47 MB/s.
+              </p>
+              <p>
+                There is no buffer yet: no disk is mounted at&#32;
+                <code>/staging</code>
+                .
+              </p>&#32;
+              <div class="settings-buffer-table">
+                <div class="table-scroll">
+                  <table class="table table--compact" aria-label="A full LTO-5 tape, about">
+                    <thead>
+                      <tr>
+                        <th scope="col">A full LTO-5 tape, about</th>
+                        <th scope="col">Without</th>
+                        <th scope="col">With a buffer</th>
+                      </tr>
+                    </thead>&#32;
+                    <tbody>
+                      <tr>
+                        <th scope="row">The tape stops</th>
+                        <td>3,615 times</td>
+                        <td>
+                          <b>14 times</b>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Writing takes</th>
+                        <td>23 h</td>
+                        <td>
+                          <b>26 h</b>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>&#32;
+              <div class="row">
+                <button type="button" id="settings-buffer-steps:post:/storage/buffer/answer?answer=not_now&amp;source=%2Fstorage%2Fcloud" class="btn btn--40" hx-action="/storage/buffer/answer?answer=not_now&amp;source=%2Fstorage%2Fcloud" hx-method="post" hx-target="#settings-buffer-steps" hx-swap="outerMorph" hx-sync="drop" aria-label="Not now, /storage/cloud">Not now</button>
+                <button type="button" id="settings-buffer-steps:post:/storage/buffer/answer?answer=never&amp;source=%2Fstorage%2Fcloud" class="btn btn--40" hx-action="/storage/buffer/answer?answer=never&amp;source=%2Fstorage%2Fcloud" hx-method="post" hx-target="#settings-buffer-steps" hx-swap="outerMorph" hx-sync="drop" aria-label="Never ask about this folder, /storage/cloud">Never ask about this folder</button>
+              </div>
+            </div>
+            <div class="box">
+              <div class="heading heading--large">
+                <div class="heading-text">
+                  <h2>What to do</h2>
+                </div>
+              </div>&#32;
+              <ol class="steps">
+                <li class="step">
+                  <span class="step-marker step-marker--number">1</span>
+                  <div class="step-text">
+                    <b>Choose a disk for the buffer</b>
+                    <div class="settings-buffer-step">
+                      <p>A disk in the computer that runs tapeshelf, with:</p>
+                      <ul class="list">
+                        <li>at least 101 GB free</li>
+                        <li>a read speed of at least 47 MB/s; an SSD has it, and most hard disks do</li>
+                        <li>
+                          not the disk that&#32;
+                          <code>/storage/projects</code>
+                          &#32;and&#32;
+                          <code>/storage/cloud</code>
+                          &#32;are on
+                        </li>
+                        <li>no network share, because it would be as slow as the files</li>
+                      </ul>
+                    </div>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-marker step-marker--number">2</span>
+                  <div class="step-text">
+                    <b>Make a folder on it</b>
+                    <div class="settings-buffer-step">
+                      <p>
+                        On the computer, not in the container. Put your own path in place of&#32;
+                        <code>/srv/tapeshelf/staging</code>
+                        .
+                      </p>
+                      <div class="settings-copy">
+                        <pre class="code">sudo mkdir -p /srv/tapeshelf/staging</pre>
+                        <div class="row">
+                          <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
+                          <span class="hint" role="status"></span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-marker step-marker--number">3</span>
+                  <div class="step-text">
+                    <b>Add this line to compose.yml</b>
+                    <div class="settings-buffer-step">
+                      <p>
+                        Below&#32;
+                        <code>volumes:</code>
+                        , next to the lines that are there. Your folder is on the left, and&#32;
+                        <code>/staging</code>
+                        &#32;on the right stays.
+                      </p>
+                      <div class="settings-copy">
+                        <pre class="code">      - /srv/tapeshelf/staging:/staging</pre>
+                        <div class="row">
+                          <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
+                          <span class="hint" role="status"></span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-marker step-marker--number">4</span>
+                  <div class="step-text">
+                    <b>Use the buffer for /storage/projects</b>
+                    <div class="settings-buffer-step">
+                      <p>tapeshelf does that by itself only for a folder that is slow all the time.</p>
+                      <form id="settings-buffer-always-0" hx-patch="/settings" hx-target="#settings-buffer-steps" hx-swap="outerMorph" hx-sync="drop">
+                        <input type="hidden" name="part" value="settings-buffer-steps">
+                        &#32;
+                        <input type="hidden" name="version" value="1">
+                        <input type="hidden" name="source" value="/storage/projects">
+                        <button class="btn btn--primary btn--40" type="submit">Always use it for /storage/projects</button>
+                      </form>
+                    </div>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-marker step-marker--number">5</span>
+                  <div class="step-text">
+                    <b>Start tapeshelf again</b>
+                    <div class="settings-buffer-step">
+                      <p>In the folder with compose.yml. A job that is running goes on by itself afterwards.</p>
+                      <div class="settings-copy">
+                        <pre class="code">docker compose up -d</pre>
+                        <div class="row">
+                          <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
+                          <span class="hint" role="status"></span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-marker step-marker--number">6</span>
+                  <div class="step-text">
+                    <b>Come back to this page</b>
+                    <div class="settings-buffer-step">
+                      <p>The box “The buffer” then says whether the folder is right. After the next job you see here what has changed.</p>
+                    </div>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </div>
+          <div id="settings-buffer-steps-error" class="error action-error" role="alert"></div>
+        </div>
+        <aside>
+          <section id="settings-buffer-folder" aria-label="The buffer">
+            <p class="visually-hidden" role="status"></p>
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>The buffer</h2>
+                </div>
+              </div>
+              <dl class="kv">
+                <dt>Folder</dt>
+                <dd>
+                  <code>/staging</code>
+                </dd>
+                <dt>Disk</dt>
+                <dd>nothing is mounted yet</dd>
+                <dt>Size</dt>
+                <dd>100 GB</dd>
+              </dl>&#32;
+              <div class="row">
+                <button type="button" id="settings-buffer-folder:post:/storage/buffer/check" class="btn btn--40" hx-action="/storage/buffer/check" hx-method="post" hx-target="#settings-buffer-folder" hx-swap="outerMorph" hx-sync="drop">Check again</button>
+              </div>
+            </div>
+          </section>
+          <div id="settings-buffer-folder-error" class="error action-error" role="alert"></div>
+          <section id="settings-buffer-others" aria-label="Your folders">
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Your folders</h2>
+                </div>
+              </div>
+              <ul class="settings-buffer-others">
+                <li>
+                  <code>/storage/cloud</code>&#32;
+                  <span class="small text-warn">would stop the tape</span>&#32;
+                </li>
+                <li>
+                  <code>/storage/docs</code>&#32;
+                  <span class="small text-ok">keeps the tape running</span>&#32;
+                </li>
+                <li>
+                  <code>/storage/games</code>&#32;
+                  <span class="small text-ok">keeps the tape running</span>&#32;
+                </li>
+                <li>
+                  <code>/storage/home</code>&#32;
+                  <span class="small text-ok">keeps the tape running</span>&#32;
+                </li>
+                <li>
+                  <code>/storage/movies</code>&#32;
+                  <span class="small text-ok">keeps the tape running</span>&#32;
+                </li>
+                <li>
+                  <code>/storage/photos</code>&#32;
+                  <span class="small text-ok">keeps the tape running</span>&#32;
+                </li>
+                <li>
+                  <code>/storage/projects</code>&#32;
+                  <span class="small text-warn">stops the tape</span>&#32;
+                </li>
+              </ul>
+            </div>
+          </section>
+          <div id="settings-buffer-others-error" class="error action-error" role="alert"></div>
+        </aside>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

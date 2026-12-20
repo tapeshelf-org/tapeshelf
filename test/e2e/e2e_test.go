@@ -58,6 +58,8 @@ type setup struct {
 	picture func(context.Context, *os.File) ([]byte, string, error)
 	// told gets the notifications. Without it, they go nowhere, because no channel is set up.
 	told *notifytest.Recorder
+	// share makes the NAS slow, with its speed in bytes per second.
+	share float64
 }
 
 // scenario is a home with a NAS, tape drives and a shelf of tapes, in which
@@ -70,6 +72,7 @@ type scenario struct {
 	// picture is that of setup, which needs a maker too.
 	picture func(context.Context, *os.File) ([]byte, string, error)
 	told    *notifytest.Recorder
+	share   float64
 	shelf   *fake.Shelf
 	// generation is that of the drives and of new tapes.
 	generation tape.Generation
@@ -128,7 +131,7 @@ func onTwoGenerations(t *testing.T, f func(t *testing.T, s *scenario)) {
 func open(t *testing.T, with setup) *scenario {
 	t.Helper()
 	dir := t.TempDir()
-	s := &scenario{t: t, env: with.env, maker: with.maker, picture: with.picture, told: with.told, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
+	s := &scenario{t: t, env: with.env, maker: with.maker, picture: with.picture, told: with.told, share: with.share, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
 	var err error
 	s.shelf, err = fake.Open(filepath.Join(dir, "shelf"))
 	s.must(err)

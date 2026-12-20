@@ -19,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -269,6 +270,7 @@ func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator,
 	a.UseSettings(current)
 	a.UseLibrary(tapes)
 	a.UseStorage(folders, current.Get)
+	a.UseFlows(buffer.New(log, st, bus, nil))
 	a.UseSetup(setuptest.Done(t, st, bus))
 	ctx, stop := context.WithCancel(t.Context())
 	var running sync.WaitGroup

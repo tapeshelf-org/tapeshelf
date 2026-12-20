@@ -174,6 +174,10 @@ type Config struct {
 	// another one, and not after a restart of the process or of its container. Without it, a
 	// job that finds its tape not unmounted asks as after a power cut.
 	Boot string
+	// Source and Tune are for tests with slow folders and small tapes. Source returns the content
+	// of a file on the NAS, and Tune changes the options of the pipeline. nil leaves both as they are.
+	Source func(pipeline.Disk) pipeline.Source
+	Tune   func(*pipeline.Options)
 }
 
 // Kind implements job.Kind, job.Ender and job.Follower. Snapshots and SnapshotCopies are the same
@@ -206,10 +210,10 @@ func New(c Config) *Kind {
 	if c.Boot == "" {
 		c.Boot = "process " + rand.Text() // the next process has another one
 	}
-	return &Kind{
-		Config: c, pipelines: map[string]*pipeline.Pipeline{}, commandLimit: commandLimit,
-		source: func(d pipeline.Disk) pipeline.Source { return d },
+	if c.Source == nil {
+		c.Source = func(d pipeline.Disk) pipeline.Source { return d }
 	}
+	return &Kind{Config: c, pipelines: map[string]*pipeline.Pipeline{}, commandLimit: commandLimit, source: c.Source, tune: c.Tune}
 }
 
 // pipeline returns the pipeline of a drive, which lives as long as the process; see there.

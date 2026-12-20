@@ -10,6 +10,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -27,6 +28,7 @@ import (
 type StorageApp interface {
 	Storage(ctx context.Context) (app.Storage, error)
 	CheckStorage(ctx context.Context) (app.Storage, error)
+	Buffer(ctx context.Context) (app.Buffer, error)
 }
 
 var _ StorageApp = (*app.App)(nil)
@@ -79,7 +81,11 @@ func (h *StorageHandler) notes(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return StorageNotes(newStorageNotes(s)), nil
+	b, err := h.app.Buffer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return StorageNotes(newStorageNotes(s, b.Sources)), nil
 }
 
 // StoragePageVM has the fragments, which load themselves.
@@ -126,6 +132,7 @@ type AdviceVM struct {
 	Box         ui.BoxKind
 	Fill        ui.Fill
 	Title, Text string
+	Link        ui.Link
 }
 
 type OwnVM struct {
@@ -243,8 +250,8 @@ func stagingWorks(s app.Storage) bool {
 	})
 }
 
-func newStorageNotes(s app.Storage) StorageNotesVM {
-	vm := StorageNotesVM{Advice: newAdvice(s), Own: newOwn(s)}
+func newStorageNotes(s app.Storage, sources []buffer.Source) StorageNotesVM {
+	vm := StorageNotesVM{Advice: append(needBuffer(sources), newAdvice(s, sources)...), Own: newOwn(s)}
 	if len(vm.Advice) > 0 {
 		return vm
 	}
@@ -261,7 +268,7 @@ func newStorageNotes(s app.Storage) StorageNotesVM {
 
 // newAdvice says everything once, however many mounts it is about. What is wrong comes
 // first.
-func newAdvice(s app.Storage) []AdviceVM {
+func newAdvice(s app.Storage, sources []buffer.Source) []AdviceVM {
 	var all []AdviceVM
 	which := func(is func(storage.Mount) bool) []storage.Mount {
 		return slices.DeleteFunc(slices.Clone(s.Mounts), func(m storage.Mount) bool { return !is(m) })
@@ -290,7 +297,9 @@ func newAdvice(s app.Storage) []AdviceVM {
 		{storage.ThroughStaging, "", ui.FillViolet},
 		{storage.Writable, ui.BoxWarn, ""},
 	} {
-		about := here(func(m storage.Mount) bool { return slices.Contains(m.Advice, a.advice) })
+		about := here(func(m storage.Mount) bool {
+			return slices.Contains(m.Advice, a.advice) && !(a.advice == storage.ThroughStaging && needsBuffer(m.Path, sources))
+		})
 		if len(about) == 0 {
 			continue
 		}
@@ -312,6 +321,27 @@ func newAdvice(s app.Storage) []AdviceVM {
 			vm.Text = copy.SetupOwnNoStaging
 		}
 		all = append(all, vm)
+	}
+	return all
+}
+
+// needsBuffer says whether needBuffer has something about a mount.
+func needsBuffer(path string, sources []buffer.Source) bool {
+	return slices.ContainsFunc(sources, func(s buffer.Source) bool { return s.Path == path && s.State == buffer.Expected && s.Proposal.Worth })
+}
+
+// needBuffer names every mount that would stop the tape, before the first one is written.
+func needBuffer(sources []buffer.Source) (all []AdviceVM) {
+	for _, s := range sources {
+		if !needsBuffer(s.Path, sources) {
+			continue
+		}
+		p := s.Proposal
+		all = append(all, AdviceVM{
+			Box: ui.BoxWarn, Title: copy.SetupAdviceBuffer(s.Path),
+			Text: copy.SetupAdviceBufferIs(format.Rate(s.Speed), format.Rate(p.DiskSpeed), format.Generation(p.Tape.Generation), format.CountOf(p.Without.Stops, "time", "times")),
+			Link: ui.Link{Label: copy.SetupAdviceBufferDo, Href: routes.SettingsBuffer()},
+		})
 	}
 	return all
 }

@@ -3134,6 +3134,32 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 .settings-eject:not(:has([type="checkbox"]:checked)) .settings-eject-after { display: none; }
 .settings-result:empty { margin-top: calc(-1 * var(--space-12)); } /* it takes no room */
 .box .box .settings-result:empty { margin-top: calc(-1 * var(--space-6)); }
+.settings-buffer-step {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+	min-width: 0;
+	margin-top: var(--space-4);
+}
+.settings-buffer-step .code { /* a line for compose.yml is read on a phone as well */
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.settings-buffer-table thead th { white-space: normal; } /* so that a phone shows all columns */
+.settings-buffer-others {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-10);
+	padding: 0;
+	list-style: none;
+}
+.settings-buffer-others li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-4) var(--space-12);
+}
 .settings-app { width: 120px; }
 .settings-wide { width: 340px; }
 .settings-mail { width: 260px; }

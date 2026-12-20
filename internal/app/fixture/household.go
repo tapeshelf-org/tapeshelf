@@ -65,6 +65,7 @@ type household struct {
 	// cloudUnseen means that no scan has looked into the cloud mount, so that nobody knows
 	// what is in it.
 	cloudUnseen bool
+	noStaging   bool // nothing is mounted at the staging folder
 }
 
 // collected is a collection with the facts that its statistics come from.

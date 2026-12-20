@@ -1,0 +1,88 @@
+package askbuffer
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Card is calm, because nothing is broken: the job goes on, and the card can wait.
+templ Card(vm CardVM) {
+	<section
+		id={ vm.ID }
+		if len(vm.Asks)+len(vm.Better) == 0 {
+			class="visually-hidden"
+		} else {
+			class="stack"
+		}
+		aria-label={ copy.BufferTitle }
+	>
+		for _, a := range vm.Asks {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+				@ui.H2Large(a.Title, "")
+				@story(a)
+				<div class="row">
+					@ui.Btn(ui.BtnProps{Label: copy.BufferHow, Href: a.HowURL, Kind: ui.BtnPrimary, Size: ui.Size40})
+					for _, answer := range a.Answer {
+						@ui.ActionBtn(answer)
+					}
+				</div>
+				if !a.Short {
+					<p class="hint">{ copy.BufferNotNowIs }</p>
+				}
+			}
+		}
+		for _, b := range vm.Better {
+			@Better(b)
+		}
+	</section>
+}
+
+templ story(a AskVM) {
+	@Happens(a.Story, !a.Short)
+	<p>
+		if !a.Short {
+			{ a.Story.With }
+		}
+		<b>{ a.Story.Change }</b>
+		{ a.Story.Takes }
+	</p>
+}
+
+// Happens is the part of the story without the buffer.
+templ Happens(s StoryVM, wears bool) {
+	<p>
+		<b>{ s.Stops }</b>
+		@Text(s.Why)
+	</p>
+	if s.Reason != "" {
+		<p>
+			@Text(s.Reason)
+		</p>
+	}
+	if wears {
+		<p>{ s.Wears }</p>
+	}
+}
+
+// Better says once what has changed.
+templ Better(b BetterVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxOk}) {
+		@ui.H2Large(b.Title, "")
+		<p>
+			@Text(b.Now)
+			{ b.Before }
+		</p>
+		<p class="hint">{ b.Full } { copy.BufferGone }</p>
+	}
+}
+
+// Text shows what is between two backquotes as a path.
+templ Text(text string) {
+	for _, p := range pieces(text) {
+		if p.Code {
+			<code>{ p.Text }</code>
+		} else {
+			{ p.Text }
+		}
+	}
+}

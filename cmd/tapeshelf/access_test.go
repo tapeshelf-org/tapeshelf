@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -70,6 +71,7 @@ func newInstance(t *testing.T, environ ...string) *instance {
 	i.app.UseSettings(current)
 	folders := storage.New(storage.Config{Root: t.TempDir(), Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus})
 	i.app.UseStorage(folders, current.Get)
+	i.app.UseFlows(buffer.New(log, st, bus, nil))
 	i.app.UseCollections(collection.New(st, bus, folders))
 	i.app.UseLibrary(library.New(st, bus, current))
 	gate := access.NewGate(current.Get, i.app.CallerWithToken, cfg.Hosts.Value)

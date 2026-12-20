@@ -28,6 +28,7 @@ import (
 type PageVM struct {
 	Shell                                                          layout.ShellVM
 	Status, NewDrives, Tiles, Collections, Undecided, Drives, Next templ.Component
+	Buffer                                                         templ.Component
 	// FirstDay is nil, except on the first day.
 	FirstDay templ.Component
 }

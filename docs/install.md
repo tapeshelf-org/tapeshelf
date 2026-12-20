@@ -103,7 +103,7 @@ cd /srv/tapeshelf
 | Folder | For |
 | --- | --- |
 | `data` | the catalog. On a local disk of the NAS, best on an SSD |
-| `staging` | room to copy tapes, and for files from slow sources. To copy a tape, it needs as much free space as the tape has data and about 100 GB more: 1.5 TB for a full LTO-5 tape. It may be a hard disk |
+| `staging` | room to copy tapes, and the buffer for files from slow sources; tapeshelf says so if one of your folders needs it, with the steps. To copy a tape, it needs as much free space as the tape has data and about 100 GB more: 1.5 TB for a full LTO-5 tape. It may be a hard disk |
 
 They can be anywhere else. Then use your paths in the next step too. All commands from here on are for the folder `/srv/tapeshelf`.
 

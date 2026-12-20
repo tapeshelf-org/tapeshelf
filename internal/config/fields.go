@@ -97,6 +97,7 @@ var defaultRules = []NotifyRule{
 	{Event: EventCheckOrCopyDue, Email: true},
 	{Event: EventExporterFailed, Email: true},
 	{Event: EventTapeEjected, Phone: true},
+	{Event: EventBufferNeeded, Phone: true},
 	{Event: EventWeeklySummary, Email: true},
 }
 

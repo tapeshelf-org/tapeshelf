@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
@@ -71,6 +72,10 @@ func (a *App) Notices() []notices.Event {
 		{
 			Name: config.EventTapeEjected, Find: a.ejectNotices,
 			Several: several(copy.NoticeEjects, "tape", "tapes"), Page: routes.Jobs(),
+		},
+		{
+			Name: config.EventBufferNeeded, Find: a.bufferNotices,
+			Several: several(copy.NoticeBuffers, "folder", "folders"), Page: routes.SettingsBuffer(),
 		},
 		{
 			Name: config.EventWeeklySummary, Priority: notify.Low, Find: a.weeklyNotices,
@@ -437,6 +442,37 @@ func (a *App) exporterNotices(ctx context.Context, m notices.Moment) (all []noti
 		all = append(all, notices.Notice{
 			Key: key, Returns: true, Page: routes.CollectionSettings(c.ID),
 			Message: notices.Text(copy.NoticeExporter(c.Name), lines(failure.Message, last)),
+		})
+	}
+	return all, nil
+}
+
+// bufferNotices returns the sources that stop the tape too often, as the card on Overview asks
+// about them, and those that do not any more. Each is one message however many jobs read from the
+// source, and one more when the time of "not now" is over.
+func (a *App) bufferNotices(ctx context.Context, _ notices.Moment) (all []notices.Notice, err error) {
+	news, err := a.BufferNews(ctx)
+	if err != nil {
+		return nil, err
+	}
+	times := func(n int) string { return format.CountOf(n, "time", "times") }
+	for _, s := range news.Sources {
+		if s.State != buffer.Stops {
+			all = append(all, notices.Notice{
+				Key: fmt.Sprintf("better/%s/%d", s.Path, s.Before.Job), Page: routes.SettingsBuffer(),
+				Message: notices.Text(copy.NoticeBufferOK(s.Path), copy.NoticeBufferNow(times(s.Last.ForTape()), format.Count(s.Before.ForTape()))),
+			})
+			continue
+		}
+		text := []string{copy.NoticeBufferStops(strconv.FormatInt(s.Last.Job, 10), times(s.Last.Stops+s.Last.Refills), format.Duration(s.Last.Took))}
+		if s.NeedsBuffer() {
+			text = append(text, copy.NoticeBufferHelps(times(s.Proposal.With.Stops), format.Count(s.Proposal.Without.Stops)))
+		} else {
+			text = append(text, copy.NoticeBufferChange)
+		}
+		all = append(all, notices.Notice{
+			Key: fmt.Sprintf("stops/%s/%d", s.Path, s.Given.At.Unix()), Page: routes.SettingsBuffer(),
+			Message: notices.Text(copy.NoticeBuffer(s.Path), lines(append(text, copy.NoticeBufferHow)...)),
 		})
 	}
 	return all, nil

@@ -24,6 +24,8 @@ const (
 	worthIt = 2
 	// LookBack is how old a record can be that still counts.
 	LookBack = 180 * 24 * time.Hour
+	// NewsFor is how long it is worth telling that a buffer works.
+	NewsFor = 3 * 24 * time.Hour
 )
 
 // State is what is known about the way from a source to the tape.
@@ -94,8 +96,29 @@ type Source struct {
 	Ask   bool
 	Given Given
 	// Last is what the last job has counted that has written enough, or nil. Before is the last one
-	// in which the tape stopped too often, if Last is better.
+	// in which the tape stopped too often, if Last is better, which began with the job of BetterAt.
 	Last, Before *Record
+	BetterAt     time.Time
+}
+
+// News returns the sources that are worth a word without being asked: the tape has stopped, and
+// there is something to do, or it does not stop any more. One that would only stop the tape can
+// wait until somebody writes from it.
+func News(all []Source, now time.Time) []Source {
+	return slices.DeleteFunc(slices.Clone(all), func(s Source) bool {
+		return !(s.Ask && s.State == Stops) && !s.Improved(now)
+	})
+}
+
+// NeedsBuffer says whether nothing is a buffer for the source yet. Otherwise there is one that
+// has to change, such as its disk.
+func (s *Source) NeedsBuffer() bool {
+	return len(s.Remedies) > 0 && slices.Contains([]Remedy{MountFolder, StageBelow, StageSource}, s.Remedies[0])
+}
+
+// Improved says whether it is news that the tape does not stop any more.
+func (s *Source) Improved(now time.Time) bool {
+	return s.Before != nil && now.Sub(s.BetterAt) < NewsFor
 }
 
 // Proposal is a buffer for a source.
@@ -150,12 +173,22 @@ func Advise(records []Record, now Now) []Source {
 	return list
 }
 
+// Needed says whether a job has written so much from a source that did not keep the tape running,
+// with or without a buffer, that a buffer matters.
+func Needed(records []Record) bool {
+	return slices.ContainsFunc(records, func(r Record) bool { return r.saysEnough() && (r.many(r.Stops+r.Refills) || r.Staged > 0) })
+}
+
 func (r *Record) saysEnough() bool {
 	return r.Tape.Capacity > 0 && r.Bytes >= r.Tape.Capacity/leastShare
 }
 
 // many says whether something has happened so often that it matters.
 func (r *Record) many(n int) bool { return n >= fewestStops && r.forTape(n) > MostStops }
+
+// ForTape returns how often the tape would stop on its way from the beginning to the end, with the
+// stops that are meant.
+func (r *Record) ForTape() int { return r.forTape(r.Stops + r.Refills) }
 
 // forTape returns how often something would happen on a full tape that has happened n times.
 func (r *Record) forTape(n int) int {
@@ -197,7 +230,7 @@ func (now Now) judge(s *Source, known []Record) {
 		s.State = Buffered
 	}
 	if i := slices.IndexFunc(known, func(r Record) bool { return r.reason(now) != "" }); i > 0 {
-		s.Before = &known[i]
+		s.Before, s.BetterAt = &known[i], known[i-1].At
 	}
 }
 
@@ -239,6 +272,8 @@ func (r *Record) reason(now Now) Reason {
 			return TooSmall
 		}
 		return "" // a stop for each buffer of the right size is meant
+	case r.Obstacle == pipeline.FoundLate && 2*r.Refused > direct && r.Stops <= MostStops:
+		return "" // it happens with the first large file of a job, and not again on the same tape
 	case r.Source == now.Folder.Path, r.Staged > 0 && r.DiskSpeed() > 0 && r.DiskSpeed() < r.Tape.Generation.Slowest():
 		return SlowDisk
 	case 2*r.Refused > direct:
@@ -301,7 +336,7 @@ func (now Now) propose(s *Source) *Proposal {
 	p.Without, p.With = m.Direct(), m.Through(p.Size, 0)
 	if r := s.Last; r != nil {
 		p.Measured = true
-		p.Without.Stops = r.forTape(r.Stops + r.Refills)
+		p.Without.Stops = r.ForTape()
 		if r.Took > 0 {
 			p.Without.Time = time.Duration(float64(r.Took) * float64(p.Tape.Capacity) / float64(r.Bytes)).Round(time.Second)
 			// The source takes as long as before, and the buffer has to be emptied too.

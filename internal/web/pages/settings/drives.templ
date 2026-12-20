@@ -3,6 +3,7 @@ package settings
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
@@ -12,6 +13,13 @@ templ DrivesPage(vm DrivesPageVM) {
 		@ui.Two(ui.RatioEqual) {
 			<div>
 				@vm.Tapes
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.BufferLink, "")
+					<p class="small">{ copy.BufferLinkIs }</p>
+					<div class="row">
+						@ui.Btn(ui.BtnProps{Label: copy.BufferOpen, Href: routes.SettingsBuffer()})
+					</div>
+				}
 			</div>
 			<div>
 				@vm.Eject

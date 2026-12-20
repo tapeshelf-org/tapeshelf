@@ -91,6 +91,10 @@ func TestComposeExamples(t *testing.T) {
 	if got := parse(SetupCompose); !reflect.DeepEqual(got, want) {
 		t.Errorf("the page shows\n%v\nand compose.yml has\n%v", got, want)
 	}
+	// The page about the buffer names one line of it.
+	if line := BufferMount("/staging"); !strings.Contains(SetupCompose, "\n"+line+"\n") {
+		t.Errorf("the example does not have the line %q", line)
+	}
 	if got := parse("services:\n  tapeshelf:\n" + DrivesCompose)["device_cgroup_rules"]; !reflect.DeepEqual(got, want["device_cgroup_rules"]) {
 		t.Errorf("the rules for devices are %v, and compose.yml has %v", got, want["device_cgroup_rules"])
 	}

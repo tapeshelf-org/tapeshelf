@@ -115,7 +115,7 @@ func (a *App) Storage(ctx context.Context) (app.Storage, error) {
 		Mounts: mounts(), Drives: a.duringSetup(),
 		Own: []storage.OwnFolder{
 			{Path: "/data", Use: storage.DataFolder, Kind: storage.Local, Filesystem: "ext4", State: storage.Available, FreeBytes: 210 * gb},
-			{Path: "/staging", Use: storage.StagingFolder, Kind: storage.Local, Filesystem: "ext4", State: storage.Available, FreeBytes: 1800 * gb},
+			a.ownStaging(),
 		},
 		Limits: storage.Limits{BackupDir: settings.Catalog.BackupDir.Value, RestoreDir: "/storage/" + storage.RestoreFolder},
 	}

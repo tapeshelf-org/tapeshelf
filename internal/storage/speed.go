@@ -33,6 +33,8 @@ const (
 	Measured    SpeedState = "measured"
 	// TooLittleData means that the mount is empty or has only small files.
 	TooLittleData SpeedState = "too_little_data"
+	// TooLittleRoom is only for the staging folder, whose test has to write something.
+	TooLittleRoom SpeedState = "too_little_room"
 	Failed        SpeedState = "failed"
 )
 

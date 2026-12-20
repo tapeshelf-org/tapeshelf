@@ -44,6 +44,7 @@ func TestMain(m *testing.M) { golden.Main(m) }
 // application is an App with what all pages and the sidebar need.
 type application interface {
 	DrivesApp
+	BufferApp
 	NotifyApp
 	AccessApp
 	CatalogApp
@@ -55,6 +56,7 @@ type application interface {
 type site struct {
 	live    *sse.Live
 	drives  *DrivesHandler
+	buffer  *BufferHandler
 	notify  *NotifyHandler
 	access  *AccessHandler
 	catalog *CatalogHandler
@@ -66,10 +68,10 @@ func handlers(a application) site {
 	live := sse.New(rd, a, eventstream.New(events.New(), func(context.Context) error { return nil }))
 	now := func() time.Time { return golden.Now }
 	s := site{
-		live: live, drives: NewDrives(rd, live, a, now), notify: NewNotify(rd, live, a, now),
+		live: live, drives: NewDrives(rd, live, a, now), buffer: NewBuffer(rd, live, a, now), notify: NewNotify(rd, live, a, now),
 		access: NewAccess(rd, live, a, now), catalog: NewCatalog(rd, live, a, now),
 	}
-	s.Save = NewSave(rd, live, a, now, s.drives, s.notify, s.access, s.catalog).Save
+	s.Save = NewSave(rd, live, a, now, s.drives, s.buffer, s.notify, s.access, s.catalog).Save
 	return s
 }
 
@@ -262,7 +264,7 @@ func TestSave(t *testing.T) {
 		t.Errorf("stored %+v", n)
 	}
 	want := config.NotifyRule{Event: config.EventProblem, Phone: true}
-	if n.Rules[1] != want || !n.Rules[6].Phone || !n.Rules[6].Email || n.Rules[2].MinJobSeconds != 600 {
+	if n.Rules[1] != want || !n.Rules[7].Phone || !n.Rules[7].Email || n.Rules[2].MinJobSeconds != 600 {
 		t.Errorf("stored the rules %+v", n.Rules)
 	}
 
@@ -373,13 +375,13 @@ func TestSwitchedOffSummary(t *testing.T) {
 	}
 	form.Set(fieldMailTo, "you@example.org")
 	ask(h.Save, "PATCH", "/settings", form)
-	if n := a.now(t).Notify; n.WeeklySummary.Value || !n.Rules[6].Email || n.MailTo.Value == "" {
+	if n := a.now(t).Notify; n.WeeklySummary.Value || !n.Rules[7].Email || n.MailTo.Value == "" {
 		t.Errorf("another change has touched the summary: %+v", n)
 	}
 	form.Set(fieldVersion, "3")
 	form["phone.weekly_summary"] = []string{"false", "true"}
 	ask(h.Save, "PATCH", "/settings", form)
-	if n := a.now(t).Notify; !n.WeeklySummary.Value || !n.Rules[6].Phone || n.Rules[6].Email {
+	if n := a.now(t).Notify; !n.WeeklySummary.Value || !n.Rules[7].Phone || n.Rules[7].Email {
 		t.Errorf("a tick does not switch it on: %+v", n)
 	}
 }

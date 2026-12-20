@@ -7,6 +7,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
@@ -18,6 +19,10 @@ func (a *App) UseFlows(flows *buffer.Records) { a.flows = flows }
 // Buffer is the staging folder as a buffer for slow sources, and which sources need one.
 type Buffer struct {
 	Folder storage.OwnFolder
+	// Speed is that of its disk, and Least how fast that has to be read for the drive that gets the
+	// jobs. Least is 0 without a drive.
+	Speed storage.DiskSpeed
+	Least int64
 	// Size is the setting, StageBelow the speed below which files go through the folder, and
 	// Always the folders whose files always do.
 	Size, StageBelow int64
@@ -50,7 +55,63 @@ func (a *App) Buffer(ctx context.Context) (Buffer, error) {
 	if err != nil {
 		return Buffer{}, err
 	}
-	return Buffer{now.Folder, now.Size, now.StageBelow, now.Always, buffer.Advise(records, now)}, nil
+	return Buffer{
+		now.Folder, a.storage.folders.StagingSpeed(now.Folder), now.Generation.Slowest(), now.Size, now.StageBelow, now.Always, buffer.Advise(records, now),
+	}, nil
+}
+
+// BufferNews is Buffer with only the sources that have something to tell now: those that stop the tape and for
+// which the user should be asked, and those that have improved. It is for what is asked often, so
+// it looks at no mount as long as no job has needed a buffer, and returns nothing then.
+func (a *App) BufferNews(ctx context.Context) (Buffer, error) {
+	if a.flows == nil { // as in a test
+		return Buffer{}, nil
+	}
+	records, err := a.flows.Since(ctx, time.Now().Add(-buffer.LookBack))
+	if err != nil || !buffer.Needed(records) {
+		return Buffer{}, err
+	}
+	b, err := a.Buffer(ctx)
+	b.Sources = buffer.News(b.Sources, time.Now())
+	return b, err
+}
+
+// CheckBuffer looks at the staging folder again, and begins to measure its disk if a folder of
+// the host is mounted there. It returns at once, and events.BufferUpdated says when there is
+// something new.
+//
+// It is refused while a job runs, because the job may use the folder, and both would slow each
+// other. The measurement ends by itself when a job begins.
+func (a *App) CheckBuffer(ctx context.Context) (Buffer, error) {
+	if err := a.refuseWhileReading(ctx); err != nil {
+		return Buffer{}, err
+	}
+	b, err := a.Buffer(ctx)
+	if err != nil || b.Folder.State != storage.Available || b.Folder.InContainer {
+		return b, err
+	}
+	a.storage.folders.CheckStaging(b.Folder, func(ctx context.Context) bool {
+		reading, err := a.readingJob(ctx, 0, job.Running, job.Pausing)
+		return err == nil && reading != 0
+	})
+	b.Speed = a.storage.folders.StagingSpeed(b.Folder)
+	return b, nil
+}
+
+// FirstBufferCheck measures the disk of the staging folder when the server starts, which is
+// after somebody has changed compose.yml. It does nothing if no job has needed a buffer, or if a
+// job may begin at any moment.
+func (a *App) FirstBufferCheck(ctx context.Context) error {
+	soon, err := a.readingJob(ctx, 0, job.Running, job.Pausing, job.Waiting, job.Queued)
+	if err != nil || soon != 0 {
+		return err
+	}
+	records, err := a.flows.Since(ctx, time.Now().Add(-buffer.LookBack))
+	if err != nil || !buffer.Needed(records) {
+		return err
+	}
+	_, err = a.CheckBuffer(ctx)
+	return err
 }
 
 // AnswerBuffer stores what the user says to the question whether a source needs a buffer. ""
