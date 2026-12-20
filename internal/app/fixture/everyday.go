@@ -85,7 +85,7 @@ func everyday() *household {
 	h.queue(job.Job{ID: 59, Automatic: true}, promise{tape: "T011", collection: retro, volume: 2, copy: 1})
 	h.queue(job.Job{ID: 60, Automatic: true}, promise{tape: "T106", collection: ps5, volume: 2, copy: 2})
 	h.wait(job.Job{
-		ID: 61, Kind: "write", Title: "Projects & docs · snapshot", Collection: docs, Tapes: []string{"T009"},
+		ID: 61, Kind: collection.SnapshotJob, Title: "Projects & docs · snapshot", Collection: docs, Tapes: []string{"T009"},
 		State: job.Scheduled, Automatic: true, ScheduledAt: new(at(2026, time.December, 30, 2, 0)),
 	})
 	h.jobs = append(h.jobs, history()...)

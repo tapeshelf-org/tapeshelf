@@ -405,6 +405,8 @@ func stepTitle(name string, j job.Job) string {
 	switch name {
 	case job.StepSummary:
 		return copy.JobSummary
+	case job.StepPrepare:
+		return copy.JobPrepare
 	case job.StepPlan:
 		return copy.JobPlan
 	case job.StepFormat:

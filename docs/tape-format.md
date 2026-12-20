@@ -130,6 +130,16 @@ A JSON object. Times are in UTC, as in RFC 3339. A reader looks at `format` and 
 | `summary.entries` | How many entries `summary.jsonl.zst` has |
 | `summary.pictures` | How many of them have a picture on this tape |
 | `summary.own_view` | `true` if the exporter has made the page in `summary/`, `false` if it is that of tapeshelf |
+| `snapshots` | Only on a tape with snapshots: all of them, the oldest first. See "Tapes with snapshots" |
+| `snapshots[].number` | Its number on this tape, from 1 on. The column `snapshots` of the manifest has these numbers |
+| `snapshots[].taken_at` | When the folders were as the snapshot has them |
+| `snapshots[].full` | `true` if every file was written for it. The first one on a tape always has `true` |
+| `snapshots[].files` | How many files it has |
+| `snapshots[].bytes` | How many bytes were written for it |
+| `snapshots[].new` | How many of its files were not in the snapshot before, which can be on another tape |
+| `snapshots[].changed` | How many files were there with another content or another time |
+| `snapshots[].deleted` | How many files of the snapshot before it does not have, because they were deleted |
+| `snapshots[].left_out` | How many files were there and are not in the snapshot, because they could not be read or were changed at that moment |
 | `files` | The other files of the folder, without those in `versions` |
 | `files[].name` | The name in the folder. It has no folder itself, except for `photos/` and `summary/`, below which there can be more folders |
 | `files[].size` | The size in bytes |
@@ -165,6 +175,7 @@ A reader finds the columns by their names in the header. Later writers can add c
 | `mode` | Its permissions as `chmod` takes them, such as `0644`. The first digit has setuid, setgid and sticky |
 | `attributes` | Its extended attributes with names that begin with `user.`, see below |
 | `part_sha256` | For a part of a file: the SHA-256 of these `length` bytes, in hexadecimal digits. Otherwise nothing |
+| `snapshots` | The numbers of the snapshots on this tape in which the file at `path` had this content, such as `1-3 5` for 1, 2, 3 and 5. Nothing on a tape without snapshots, and for a content that is in none. See "Tapes with snapshots" |
 
 | Kind | Meaning |
 | --- | --- |
@@ -188,7 +199,37 @@ A file that was deleted on the NAS still has its line. A path has a line for eac
 
 The database of tapeshelf at that moment, so every tape lists all others. tapeshelf of the same version or a newer one can work with it. Its tables are not part of this promise, because they change with the versions of tapeshelf. The README has queries that work with the copy beside it.
 
-Tapes are kept by other people at other places, so this is not in it: API tokens, the addresses for notifications, the commands that run before a snapshot, and the keys of repeated requests. Passwords are never in the catalog. Paths, names of places and hashes are in it.
+Tapes are kept by other people at other places, so this is not in it: API tokens, the addresses for notifications, the commands that run before a snapshot and what they have printed, and the keys of repeated requests. Passwords are never in the catalog. Paths, names of places and hashes are in it.
+
+## Tapes with snapshots
+
+A tape of a collection of the kind `snapshot` has one or more snapshots: the folders of the collection as they were at different times. Together they are a chain, which is never on two tapes. The first snapshot is a full copy. For a later one, the tape gets only the files whose content it does not have, or everything again if the user wants that. So every snapshot can be put together from its own tape alone.
+
+There is no other layout for them. The files have the names that they have on every tape: the first version of a file is at its path, and later ones are in `_tapeshelf/versions`. What belongs together is only in the manifest:
+
+- Snapshot N is all lines that have N in the column `snapshots`. `length` bytes of `file` from `offset` on are the file at `path`, as in every manifest. Nothing has to be put on top of something else.
+- A file that did not change is in many snapshots, and its line has all of their numbers. A file that was moved or that has a duplicate has a line of the kind `copy` for each path.
+- A file that was deleted does not have the numbers of the snapshots after that. It still has its line, so nothing says "deleted" besides the missing number and `snapshots[].deleted`.
+- If a content was written twice, such as for a full copy, there are several lines with the same `path`, `sha256` and numbers. Each of them will do.
+- A content without a number is the rest of a job that was cancelled.
+
+Example: `report.txt` was changed before snapshot 3 and deleted before snapshot 5.
+
+| file | path | snapshots |
+| --- | --- | --- |
+| docs/report.txt | docs/report.txt | 1-2 |
+| _tapeshelf/versions/2/docs/report.txt | docs/report.txt | 3-4 |
+
+The tape describes a snapshot only after everything that it needs was read back from the tape. If the tape ends before that, the snapshot goes as a whole on the next tape, and this one keeps those that it had.
+
+With the standard tools, the files of snapshot 3 of a tape at `$TAPE`:
+
+```sh
+zstd -dc "$TAPE/_tapeshelf/manifest.csv.zst" | awk -F'"' -v n=3 '{ split($9, e, ","); m = split(e[6], r, " ");
+  for (i = 1; i <= m; i++) { c = split(r[i], to, "-"); if (n >= to[1] + 0 && n <= to[c] + 0) print $2, "has", $4 } }'
+```
+
+The README of each tape with snapshots has the complete commands, also for the names that are escaped.
 
 ## Tapes with photos
 

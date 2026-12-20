@@ -142,6 +142,7 @@ const (
 // The names of steps.
 const (
 	StepSummary  = "summary" // asks the exporter of the collection
+	StepPrepare  = "prepare" // runs a command of the user, and scans
 	StepPlan     = "plan"
 	StepFormat   = "format"
 	StepRead     = "read"
@@ -151,7 +152,7 @@ const (
 	StepClean    = "clean"
 )
 
-var stepNames = []string{StepSummary, StepPlan, StepFormat, StepRead, StepWrite, StepVerify, StepFinalize, StepClean}
+var stepNames = []string{StepSummary, StepPrepare, StepPlan, StepFormat, StepRead, StepWrite, StepVerify, StepFinalize, StepClean}
 
 // Outcome is how a call of Step or Resume ended. Make it with End, Continue,
 // WaitFor, Pause or Stop.

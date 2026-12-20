@@ -221,6 +221,8 @@ func problemNotice(p Problem) notices.Notice {
 		title = copy.ProblemDirty
 	case ProblemDriveGone:
 		title = copy.ProblemDriveGone
+	case ProblemCommand:
+		title = copy.ProblemCommand(p.CollectionName)
 	case ProblemFolder:
 		n.Key, n.Returns = ofFolder+p.Path, true
 		switch title, text = copy.ProblemFolder, p.Scan.Message; p.Scan.Reason {

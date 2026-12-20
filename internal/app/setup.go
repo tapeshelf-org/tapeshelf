@@ -179,6 +179,9 @@ func (a *App) startFirstTape(ctx context.Context, first FirstTape, seen string) 
 	}
 	still, ended := a.setup.EndWith(a.collections.StillFirst(first.Next.order, a.haveBlankTape))
 	spec := archiving.Spec(first.Next.Collection.ID, first.Next.force)
+	if first.Next.Collection.Kind == collection.Snapshot {
+		spec = archiving.SnapshotSpec(first.Next.Collection.ID)
+	}
 	spec.Still = still
 	j, err := a.queueJob(ctx, spec)
 	if err != nil {
@@ -267,13 +270,10 @@ type NextTape struct {
 	order []string
 }
 
-// Blocked is what this version cannot write yet, or ever.
+// Blocked is what no job can write.
 type Blocked string
 
-const (
-	BlockedSnapshot Blocked = "snapshot"  // see tapeshelf-ot0.1
-	BlockedTooLarge Blocked = "too_large" // for any tape
-)
+const BlockedTooLarge Blocked = "too_large" // for any tape
 
 // moment is about how long a step takes that moves no data of the user.
 const moment = time.Minute
@@ -307,7 +307,7 @@ func (a *App) FirstTape(ctx context.Context) (FirstTape, error) {
 		return FirstTape{}, err
 	}
 	if i := slices.IndexFunc(page.Items, func(j job.Job) bool {
-		return j.Kind == archiving.Name && (!f.Begun || slices.Equal(begun, j.Tapes))
+		return (j.Kind == archiving.Name || j.Kind == archiving.SnapshotName) && (!f.Begun || slices.Equal(begun, j.Tapes))
 	}); i >= 0 {
 		f.Job = &page.Items[i]
 	}
@@ -342,10 +342,7 @@ func (a *App) FirstTape(ctx context.Context) (FirstTape, error) {
 		if tapes.Blank == 0 {
 			next.Calibrate = calibrating(tapes.New, 1)
 		}
-		switch {
-		case c.Kind == collection.Snapshot:
-			next.Blocked = BlockedSnapshot
-		case row.First.Number == 0:
+		if row.First.Number == 0 {
 			next.Blocked = BlockedTooLarge
 		}
 	}

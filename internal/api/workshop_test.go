@@ -140,9 +140,11 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	summariesEnded := make(chan struct{})
 	go func() { defer close(summariesEnded); summaries.Run(ctx) }()
 	if kinds[archiving.Name] == nil {
-		engine.Register(archiving.Name, archiving.New(archiving.Config{
+		writes := archiving.New(archiving.Config{
 			Log: log, Collections: collections, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Folders: folders, Summaries: summaries, Settings: current.Get, StorageDir: w.storage,
-		}))
+		})
+		engine.Register(archiving.Name, writes)
+		engine.Register(archiving.SnapshotName, writes.Snapshots())
 	}
 	for name, kind := range kinds {
 		engine.Register(name, kind)

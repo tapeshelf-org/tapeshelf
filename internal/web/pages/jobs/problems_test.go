@@ -11,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
@@ -68,12 +69,16 @@ func stored(t *testing.T) map[string]app.Problem {
 	trying, gaveUp := unreachable, unreachable
 	trying.Job, trying.Tape, trying.Items, trying.ItemsLeft = &runs, "T008", 2, 1
 	gaveUp.Job, gaveUp.Tape, gaveUp.Items, gaveUp.ItemsLeft = &stopped, "T008", 2, 1
+	snapshot, takes := unreachable, waits
+	takes.Kind = collection.SnapshotJob
+	snapshot.Job = &takes
 	write := app.Problem{ID: 12, Kind: app.ProblemWriteError, Job: &stopped, Drive: "HU1", Collection: "ps5", CollectionName: "PS5", Message: "The drive could not format the blank tape."}
 	verify := write
 	verify.ID, verify.Kind, verify.Tape, verify.Volume, verify.Message = 13, app.ProblemVerifyFailed, "T008", "PS5 Vol. 3", "T008 did not have what was written to it."
 	return map[string]app.Problem{
-		"unreachable": unreachable, "trying": trying, "gave up": gaveUp, "write": write, "verify": verify,
-		"drive": {ID: 14, Kind: app.ProblemDriveGone, Job: &stopped, Drive: "HU1", Message: "The drive was gone 3 times."},
+		"unreachable": unreachable, "trying": trying, "gave up": gaveUp, "write": write, "verify": verify, "snapshot": snapshot,
+		"command": {ID: 15, Kind: app.ProblemCommand, Job: &stopped, CollectionName: "Docs", Message: "The command that runs before each snapshot of Docs has failed with the exit code 3."},
+		"drive":   {ID: 14, Kind: app.ProblemDriveGone, Job: &stopped, Drive: "HU1", Message: "The drive was gone 3 times."},
 	}
 }
 
@@ -135,6 +140,8 @@ func TestProblemCards(t *testing.T) {
 		{stored["write"], card{"Write error on a blank tape", "job #57 · PS5", ui.BoxBad, "The drive could not format", "*Insert a blank tape=use_blank_tape, Clean the drive first"}},
 		{stored["verify"], card{"T008 does not keep what is written to it", "job #57 · PS5 Vol. 3", ui.BoxBad, "T008 did not have", "*Insert a blank tape=use_blank_tape, Clean the drive first"}},
 		{stored["drive"], card{"The drive was gone several times", "job #57 · PS5: 2 new items → Vol. 3", ui.BoxBad, "The drive was gone 3 times.", "*Continue=continue"}},
+		{stored["command"], card{"The command before the snapshot of Docs has failed", "job #57 · Docs", ui.BoxWarn, "failed with the exit code 3", "*Run it again=retry, Show its output /jobs/57/log"}},
+		{stored["snapshot"], card{"A folder can't be reached", "job #57 · PS5", ui.BoxWarn, "Mount it again.", "Try now=retry, Finish without a snapshot=finish_without"}},
 		{changed, card{"A folder has changed during the scan", "scan, Dec 18, 03:04", ui.BoxWarn, "", "Look again"}},
 		{folder("/storage/x", scan.Forbidden, nil), card{"A folder could not be scanned", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "", "Look again"}},
 	} {

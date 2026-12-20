@@ -17,6 +17,8 @@ type TapePath struct {
 	WrittenAs string
 	// Outdated says that the tape has something of a newer version of File too.
 	Outdated bool
+	// Snapshots are those on the tape in which File was like this, by their numbers there.
+	Snapshots SnapshotNumbers
 }
 
 // manifestPage is how many entries of a tape, or files, are read in one transaction.
@@ -31,6 +33,10 @@ const manifestPage = 1000
 // except for the numbers of the files that share a content. An error of each ends it.
 // While a job writes to the tape, the result is not complete.
 func (c *Catalog) TapePaths(ctx context.Context, tape int64, each func(TapePath) error) error {
+	snapshots, err := c.store.Read().ListSnapshotsOnTape(ctx, tape)
+	if err != nil {
+		return err
+	}
 	for after, last := (afterBlock{}), false; !last; {
 		var entries []TapeEntry
 		var paths []pathOf
@@ -47,8 +53,10 @@ func (c *Catalog) TapePaths(ctx context.Context, tape int64, each func(TapePath)
 		for part := range slices.Chunk(paths, manifestPage) {
 			var found []TapePath
 			err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
-				found, err = tapePaths(ctx, q, entries, part)
-				return err
+				if found, err = tapePaths(ctx, q, entries, part); err != nil {
+					return err
+				}
+				return markSnapshots(ctx, q, snapshots, found)
 			})
 			if err != nil {
 				return err

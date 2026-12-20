@@ -30,6 +30,9 @@ type (
 	BlankTapesChanged struct{}
 	// CollectionUpdated carries the slug of the collection.
 	CollectionUpdated struct{ Collection string }
+	// SnapshotTaken means that a collection has a new snapshot, which is whole and on its tape.
+	// It carries the slug of the collection.
+	SnapshotTaken struct{ Collection string }
 	// SummaryUpdated means that the exporter of a collection is being asked, or not any more,
 	// or that some pictures of its entries were made.
 	SummaryUpdated struct{ Collection string }
@@ -57,6 +60,7 @@ func (LabelLayoutUpdated) Name() string { return "label_layout.updated" }
 func (PlacesChanged) Name() string      { return "places.changed" }
 func (BlankTapesChanged) Name() string  { return "blank_tapes.changed" }
 func (CollectionUpdated) Name() string  { return "collection.updated" }
+func (SnapshotTaken) Name() string      { return "snapshot.taken" }
 func (SummaryUpdated) Name() string     { return "summary.updated" }
 func (ScanProgress) Name() string       { return "scan.progress" }
 func (ScanDone) Name() string           { return "scan.done" }

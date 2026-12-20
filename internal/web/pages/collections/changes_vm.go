@@ -192,7 +192,7 @@ func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, job
 func waitsFor(c collection.Collection, jobs []job.Job, waits []collection.NotQueued, now time.Time) string {
 	var writes []job.Job
 	for _, j := range jobs {
-		if j.Collection == c.ID && j.Kind == "write" {
+		if j.Collection == c.ID && (j.Kind == collection.WriteJob || j.Kind == collection.SnapshotJob) {
 			writes = append(writes, j)
 		}
 	}

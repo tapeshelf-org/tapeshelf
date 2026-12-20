@@ -2,7 +2,6 @@ package archiving
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -43,6 +42,10 @@ func (w *work) wrong(r *reading) (job.Outcome, error) {
 		return job.End(job.StepWrite, job.StepVerify, job.StepFinalize), w.save(nil)
 	case nothing:
 		w.c.End = untrue
+		return job.End(), w.save(nil)
+	case w.p.snapshot:
+		// Without these files it would not be whole, so it goes on another tape.
+		w.c.End = noSpace
 		return job.End(), w.save(nil)
 	}
 	return job.End(), nil
@@ -88,16 +91,14 @@ func (w *work) relist(ctx context.Context, v *mounted) error {
 		if err := catalog.In(ctx, q).Forget(ids); err != nil {
 			return nil, err
 		}
-		for _, id := range items {
-			item, err := q.GetItem(ctx, id)
-			if errors.Is(err, sql.ErrNoRows) {
-				continue
-			}
+		if w.p.snapshot {
+			need, err := w.stillNeeded(ctx, q)
 			if err != nil {
 				return nil, err
 			}
-			w.c.Total.Files += item.WaitingFiles
-			w.c.Total.Bytes += item.WaitingBytes
+			items, w.c.Items = need, len(need)
+		} else if err := w.addWaiting(ctx, q, items); err != nil {
+			return nil, err
 		}
 		return nil, w.run.SetItems(ctx, q, items, true)
 	})
@@ -124,7 +125,11 @@ func (w *work) suspect(ctx context.Context) (job.Outcome, error) {
 		}
 		return job.End(), w.run.SetTapeCount(len(w.c.Before), len(w.c.Before))
 	}
-	p.Message += " The rest goes on the next blank tape."
+	rest := " The rest goes on the next blank tape."
+	if w.p.snapshot {
+		rest = " The snapshot goes as a whole on the next blank tape."
+	}
+	p.Message += rest
 	return job.Stop(p.Message, 0).Opening(p), nil
 }
 
@@ -189,6 +194,9 @@ func (w *work) unformatted(ctx context.Context, cause error) (job.Outcome, error
 // finishWithout ends the writing on a tape because the user does not want to wait for the files
 // that could not be reached.
 func (w *work) finishWithout() (job.Outcome, error) {
+	if w.p.snapshot {
+		return job.End(), w.log("%s", noSnapshot)
+	}
 	if w.c.Rewrite == toRewrite {
 		return job.End(), nil // the files that were wrong stay off the tape
 	}

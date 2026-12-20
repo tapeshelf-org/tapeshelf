@@ -128,5 +128,5 @@ func (s *state) tapesForSnapshot(row catalog.Collection, in plan.Input) int {
 	if in.Capacity == 0 {
 		return 0
 	}
-	return int(in.TapesFor(bytes))
+	return int(min(in.TapesFor(bytes), 1)) // a snapshot never goes on two
 }

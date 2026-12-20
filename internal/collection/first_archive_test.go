@@ -101,17 +101,22 @@ func (l *library) changes() string {
 }
 
 // A file that is larger than a tape is on several, and the plan says so. A folder that is
-// too large as an item is not written, and the plan says that too.
+// too large as an item is not written, and the plan says that too. So is a snapshot, because it
+// goes on one tape as a whole.
 func TestPlanWithAFileLargerThanATape(t *testing.T) {
 	t.Parallel()
-	l := newLibrary(t, "disks", "films", "games")
+	l := newLibrary(t, "disks", "films", "games", "docs", "work")
+	l.create("Docs", collection.Snapshot, "docs")
+	l.create("Work", collection.Snapshot, "work")
+	l.sizes("docs", 1300, 300)
+	l.sizes("work", 700, 700)
 	for _, name := range []string{"Disks", "Films", "Games"} {
 		l.create(name, collection.Archive, strings.ToLower(name))
 	}
 	l.find("disks", "disks/image", 3000)
 	l.sizes("films", 1300, 1300)
 	l.sizes("games", 3000, 1300)
-	want := map[string]string{"disks": "3 true 0 1417", "films": "2 false 0 1300", "games": "1 false 1 1300"}
+	want := map[string]string{"disks": "3 true 0 1417", "films": "2 false 0 1300", "games": "1 false 1 1300", "docs": "0 false 1 0", "work": "1 false 0 1400"}
 	for _, r := range l.first().Order {
 		if got := fmt.Sprint(r.Tapes, r.Split, r.TooLarge, r.First.Bytes/gb); got != want[r.Collection] {
 			t.Errorf("%s: %s, want %s", r.Collection, got, want[r.Collection])
@@ -155,14 +160,14 @@ func TestFirstArchive(t *testing.T) {
 	l.wantPlan("photos is back", "docs 1, ps5 3, films 2, photos 2")
 
 	// The order of the user stays when sizes change and collections come, go or stop.
-	l.sizes("docs", 4000)
+	l.sizes("docs", 4000) // no tape has room for a snapshot of that
 	l.create("Music", collection.Archive)
 	l.create("Letters", collection.Photos, "letters")
 	l.sizes("letters", 300)
-	l.wantPlan("after a scan", "docs 3, ps5 3, films 2, photos 2, music 0, letters 1")
+	l.wantPlan("after a scan", "docs 0, ps5 3, films 2, photos 2, music 0, letters 1")
 	l.must(l.Delete(t.Context(), "music"))
 	l.must(l.Stop(t.Context(), "films"))
-	l.wantPlan("without films", "docs 3, ps5 3, photos 2, letters 1")
+	l.wantPlan("without films", "docs 0, ps5 3, photos 2, letters 1")
 
 	l.must(l.put(""))
 	l.wantPlan("all for later", " | later photos ps5 docs letters | suggested")
@@ -171,7 +176,7 @@ func TestFirstArchive(t *testing.T) {
 	if got := l.changes(); got != "photos ps5 docs letters setup" {
 		t.Errorf("the events of a reset are %q", got)
 	}
-	l.wantPlan("after a reset", "letters 1, photos 2, docs 3, ps5 3 | suggested")
+	l.wantPlan("after a reset", "letters 1, photos 2, docs 0, ps5 3 | suggested")
 	if got := l.get("films").State; got != collection.Stopped {
 		t.Errorf("after a reset, a stopped collection is %s", got)
 	}
@@ -185,7 +190,7 @@ func TestTheSuggestedOrderFollowsTheSizes(t *testing.T) {
 	l.must(l.put("docs photos films")) // in the order in which they are
 	l.wantPlan("ps5 for later", "docs 1, photos 2, films 2 | later ps5 | suggested")
 	l.sizes("docs", 5000)
-	l.wantPlan("docs is larger", "photos 2, docs 4, films 2 | later ps5 | suggested")
+	l.wantPlan("docs is larger", "photos 2, docs 0, films 2 | later ps5 | suggested")
 
 	l.must(l.ResetFirstArchive(t.Context()))
 	if after := l.first().Version; after != before {
@@ -193,7 +198,7 @@ func TestTheSuggestedOrderFollowsTheSizes(t *testing.T) {
 	}
 	// Somebody still sees the order from before the scan, and moves a row in it.
 	l.must(l.ChangeFirstArchive(t.Context(), before, []string{"docs", "ps5", "photos", "films"}, nil))
-	l.wantPlan("after a move", "docs 4, ps5 3, photos 2, films 2")
+	l.wantPlan("after a move", "docs 0, ps5 3, photos 2, films 2")
 }
 
 func TestPlanRefusals(t *testing.T) {

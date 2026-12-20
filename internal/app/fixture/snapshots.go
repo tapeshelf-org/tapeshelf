@@ -39,7 +39,8 @@ func (a *App) Snapshots(_ context.Context, id string) (app.Snapshots, error) {
 		}
 	}
 	if all.Next != nil && len(all.Taken) > 0 {
-		all.Room = int(h.tape(all.Taken[0].Tape).Usage.Free / all.Next.SizeBytes)
+		all.EachBytes = all.Next.SizeBytes
+		all.Room = int(h.tape(all.Taken[0].Tape).Usage.Free / all.EachBytes)
 	}
 	return all, nil
 }

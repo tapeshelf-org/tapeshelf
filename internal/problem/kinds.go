@@ -37,6 +37,9 @@ const (
 	// DriveGone means that the drive was gone several times at the same place of a job. Its
 	// facts are GoneFacts.
 	DriveGone Kind = "drive_gone"
+	// CommandFailed means that the command before a snapshot has failed or took too long. The
+	// log of the job has its output. It has no facts.
+	CommandFailed Kind = "command_failed"
 )
 
 // The answers. Erasing a tape and nothing else also needs a word that the user types.
@@ -81,6 +84,7 @@ var kinds = []struct {
 	{TapeCheck, Reports, []string{CheckAgain}}, // or POST /tapes/{id}/rebuild
 	{DriveDirty, Reports, nil},                 // only POST /drives/{id}/clean helps
 	{DriveGone, Stops, []string{Continue}},
+	{CommandFailed, Stops, []string{Retry}},
 }
 
 // Kinds returns all kinds.

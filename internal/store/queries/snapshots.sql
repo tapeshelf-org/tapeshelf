@@ -1,0 +1,98 @@
+-- Snapshots; see the migration add_snapshots and internal/catalog/snapshots.go. The state of a
+-- file is 0 for one that is there, 1 for deleted and 2 for left out.
+
+-- name: AddSnapshot :one
+INSERT INTO snapshots (collection_id, job_id, taken_at)
+SELECT c.id, @job, @taken_at FROM collections c WHERE c.slug = @slug RETURNING id, collection_id;
+
+-- What is not as in the newest snapshot before. It reads every file of the collection once.
+-- name: FreezeFiles :exec
+INSERT INTO snapshot_changes (file_id, snapshot_id, state, content_id, size, mtime)
+SELECT f.id, @snapshot, f.nas <> 0, CASE f.nas WHEN 0 THEN f.content_id END, f.size, f.mtime
+FROM dirs d CROSS JOIN files f ON f.dir_id = d.id
+    LEFT JOIN snapshot_changes c ON c.file_id = f.id AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id)
+WHERE d.collection_id = @collection
+    AND CASE f.nas WHEN 0 THEN c.state IS NOT 0 OR f.content_id IS NULL OR c.content_id IS NOT f.content_id ELSE c.state <> 1 END;
+
+-- What has to be written for a snapshot, by items: what tape does not have. With a job, only
+-- what that one has written counts as there, for a full copy next to an older one. A file that
+-- is not on the NAS any more cannot be written.
+-- name: ListSnapshotItems :many
+SELECT CAST(f.item_id AS INTEGER) AS item, i.name <> '' AS single, count(*) AS files, CAST(sum(s.size) AS INTEGER) AS bytes
+FROM snapshot_files s CROSS JOIN files f ON f.id = s.file_id CROSS JOIN items i ON i.id = f.item_id
+WHERE s.snapshot_id = @snapshot AND s.state = 0 AND f.nas = 0
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = @tape
+        AND (t.readable = 1 OR t.verified_at IS NULL) AND (CAST(@job AS INTEGER) = 0 OR t.job_id = @job))
+    AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = s.content_id AND t.tape_id = @tape
+        AND (t.readable = 1 OR t.verified_at IS NULL) AND (CAST(@job AS INTEGER) = 0 OR t.job_id = @job))
+GROUP BY f.item_id ORDER BY f.item_id;
+
+-- The state of some files in a snapshot.
+-- name: ListSnapshotFiles :many
+SELECT c.file_id, c.state, n.sha256, c.size, c.mtime
+FROM files f CROSS JOIN snapshot_changes c ON c.file_id = f.id
+    AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id AND x.snapshot_id <= @snapshot)
+    LEFT JOIN contents n ON n.id = c.content_id
+WHERE f.id IN (sqlc.slice(files));
+
+-- Everything that the snapshots up to one know about some files. The list has to be the last
+-- parameter, because sqlc numbers the others as if it was only one.
+-- name: ListSnapshotChanges :many
+SELECT c.file_id, c.snapshot_id, c.state, n.sha256 FROM snapshot_changes c LEFT JOIN contents n ON n.id = c.content_id
+WHERE c.snapshot_id <= @snapshot AND c.file_id IN (sqlc.slice(files)) ORDER BY c.file_id, c.snapshot_id;
+
+-- name: SetSnapshotContent :exec
+INSERT INTO snapshot_changes (file_id, snapshot_id, state, content_id, size, mtime) VALUES (?, ?, 0, ?, ?, ?)
+ON CONFLICT (file_id, snapshot_id) DO UPDATE SET state = 0, content_id = excluded.content_id, size = excluded.size, mtime = excluded.mtime;
+
+-- The files of which the tape has not got the content that they had.
+-- name: LeaveOutOfSnapshot :exec
+INSERT INTO snapshot_changes (file_id, snapshot_id, state, content_id, size, mtime)
+SELECT s.file_id, s.snapshot_id, 2, NULL, s.size, s.mtime FROM snapshot_files s
+WHERE s.snapshot_id = @snapshot AND s.state = 0
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = @tape AND t.readable = 1)
+    AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+        WHERE m.content_id = s.content_id AND t.tape_id = @tape AND t.readable = 1)
+ON CONFLICT (file_id, snapshot_id) DO UPDATE SET state = 2, content_id = NULL;
+
+-- name: CountSnapshotFiles :one
+SELECT CAST(coalesce(sum(state = 0), 0) AS INTEGER) AS files, CAST(coalesce(sum(state = 2), 0) AS INTEGER) AS left_out
+FROM snapshot_files WHERE snapshot_id = ?;
+
+-- earlier is what the snapshot before had of the file, or -1. One that was left out there counts
+-- as changed, because nobody knows.
+-- name: CountSnapshotChanges :one
+SELECT CAST(coalesce(sum(state = 0 AND earlier IN (-1, 1)), 0) AS INTEGER) AS new,
+    CAST(coalesce(sum(state = 0 AND earlier IN (0, 2)), 0) AS INTEGER) AS changed,
+    CAST(coalesce(sum(state = 1), 0) AS INTEGER) AS deleted
+FROM (SELECT c.state, coalesce((SELECT p.state FROM snapshot_changes p
+        WHERE p.file_id = c.file_id AND p.snapshot_id < c.snapshot_id ORDER BY p.snapshot_id DESC LIMIT 1), -1) AS earlier
+    FROM snapshot_changes c WHERE c.snapshot_id = ?);
+
+-- The first snapshot on a volume is a full copy, whatever the settings say.
+-- name: PutSnapshotOnTape :exec
+UPDATE snapshots SET volume_id = (SELECT t.volume_id FROM tapes t WHERE t.id = @tape), full = @full, bytes = @bytes,
+    files = @files, new = @new, changed = @changed, deleted = @deleted, left_out = @left_out
+WHERE snapshots.id = @id;
+
+-- name: FinishSnapshot :exec
+UPDATE snapshots SET job_id = NULL WHERE id = ? AND volume_id IS NOT NULL;
+
+-- name: TakeSnapshotOffTape :exec
+UPDATE snapshots SET volume_id = NULL WHERE id = ? AND job_id IS NOT NULL;
+
+-- What was left out may be readable when it is written to the next tape.
+-- name: RetryLeftOut :exec
+UPDATE snapshot_changes SET state = 0 WHERE snapshot_id = ? AND state = 2;
+
+-- name: DeleteUnfinishedSnapshot :exec
+DELETE FROM snapshots WHERE job_id = ?;
+
+-- The newest first, without the one in the making.
+-- name: ListSnapshots :many
+SELECT sqlc.embed(s), CAST(v.number AS INTEGER) AS volume FROM snapshots s JOIN volumes v ON v.id = s.volume_id
+WHERE s.collection_id = ? AND s.job_id IS NULL ORDER BY s.id DESC;
+
+-- Those of the volume on a tape, the oldest first, with the one that its job is about to finish.
+-- name: ListSnapshotsOnTape :many
+SELECT s.* FROM tapes t JOIN snapshots s ON s.volume_id = t.volume_id WHERE t.id = ? ORDER BY s.id;

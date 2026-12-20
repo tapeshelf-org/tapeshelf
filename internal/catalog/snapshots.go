@@ -1,0 +1,314 @@
+package catalog
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// This file has the snapshots of the collections that freeze their folders again and again. A
+// snapshot is a list of files with their contents, and all of these contents are on its tape.
+// The list is frozen by Freeze, once, from what the last scan has found. So a file is deleted
+// in a snapshot if the scan says so, and nothing else decides that.
+//
+// The tables have for each snapshot only what is not as in the one before. The snapshots on one
+// volume are a chain: the first one is a full copy, and the tape has all that the others need.
+
+// Snapshot is the folders of a collection at one time.
+type Snapshot struct {
+	ID      int64
+	Volume  int // its number
+	TakenAt time.Time
+	Full    bool  // everything was written for it
+	Bytes   int64 // that were written
+	Files   int64 // in the folders at that time, without those that were left out
+	// New, Changed and Deleted compare it with the snapshot before, also if it is a full copy.
+	New, Changed, Deleted int64
+	// LeftOut are the files that were there, but could not be read as they were.
+	LeftOut int64
+}
+
+// inSnapshot is the state of a file that is there, as in the table.
+const inSnapshot = 0 // 1 is deleted, and 2 left out
+
+// Freeze begins a snapshot of a collection with what its folders have now, and returns its
+// number. It only counts after SnapshotDone.
+func (t Tx) Freeze(slug string, job int64, at time.Time) (int64, error) {
+	s, err := t.q.AddSnapshot(t.ctx, gen.AddSnapshotParams{Slug: slug, Job: &job, TakenAt: at.Unix()})
+	if err != nil {
+		return 0, unlessMissing(err, "There is no such collection.")
+	}
+	return s.ID, t.q.FreezeFiles(t.ctx, gen.FreezeFilesParams{Snapshot: s.ID, Collection: s.CollectionID})
+}
+
+// SnapshotItem is what has to be written of an item for a snapshot.
+type SnapshotItem struct {
+	ID     int64
+	Single bool // the item is one file
+	Amount
+}
+
+// SnapshotItems returns what a snapshot needs that a tape does not have, by the age of the
+// items. tape is 0 for a new one. If job is not 0, only what it has written there counts.
+func (t Tx) SnapshotItems(snapshot, tape, job int64) ([]SnapshotItem, error) {
+	rows, err := t.q.ListSnapshotItems(t.ctx, gen.ListSnapshotItemsParams{Snapshot: snapshot, Tape: tape, Job: job})
+	items := make([]SnapshotItem, len(rows))
+	for i, r := range rows {
+		items[i] = SnapshotItem{ID: r.Item, Single: r.Single, Amount: Amount{Files: r.Files, Bytes: r.Bytes}}
+	}
+	return items, err
+}
+
+// InSnapshot returns those of some files that are in a snapshot with the version that they have
+// now. The others were deleted or changed since, or the snapshot never had them.
+func (c *Catalog) InSnapshot(ctx context.Context, snapshot int64, files []File) (map[int64]bool, error) {
+	ids := make([]int64, len(files))
+	for i, f := range files {
+		ids[i] = f.ID
+	}
+	rows, err := c.store.Read().ListSnapshotFiles(ctx, gen.ListSnapshotFilesParams{Snapshot: snapshot, Files: ids})
+	if err != nil {
+		return nil, err
+	}
+	had := map[int64]gen.ListSnapshotFilesRow{}
+	for _, r := range rows {
+		had[r.FileID] = r
+	}
+	in := map[int64]bool{}
+	for _, f := range files {
+		r, ok := had[f.ID]
+		switch hash := hashOf(r.Sha256); {
+		case !ok || r.State != inSnapshot || f.NAS != Present:
+		case hash != nil:
+			in[f.ID] = f.SHA256 != nil && *f.SHA256 == *hash
+		default: // nobody had read it
+			in[f.ID] = f.Size == r.Size && f.ModTime.UnixNano() == r.Mtime
+		}
+	}
+	return in, nil
+}
+
+// WrittenForSnapshot says that these files were written as the snapshot has them. Call it in
+// the transaction of RecordWritten. Only now everybody knows the content of a file that no scan
+// has read, and that a file has kept its size and its time with another content.
+func (t Tx) WrittenForSnapshot(snapshot int64, written []Written) error {
+	var all []WrittenContent
+	for _, w := range written {
+		if w.Content != nil {
+			all = append(all, *w.Content)
+		} else if w.Pack != nil {
+			for _, m := range w.Pack.Members {
+				all = append(all, m.WrittenContent)
+			}
+		}
+	}
+	for part := range slices.Chunk(all, atOnce) {
+		ids := make([]int64, len(part))
+		for i, w := range part {
+			ids[i] = w.File
+		}
+		rows, err := t.q.ListSnapshotFiles(t.ctx, gen.ListSnapshotFilesParams{Snapshot: snapshot, Files: ids})
+		if err != nil {
+			return err
+		}
+		known := map[int64]SHA256{}
+		for _, r := range rows {
+			if hash := hashOf(r.Sha256); hash != nil && r.State == inSnapshot {
+				known[r.FileID] = *hash
+			}
+		}
+		for _, w := range part {
+			if known[w.File] == w.SHA256 {
+				continue
+			}
+			f, err := t.q.GetFile(t.ctx, w.File)
+			if err != nil {
+				return unlessMissing(err, errNoSuchFile.Message)
+			}
+			content, err := contentID(t.ctx, t.q, f.CollectionID, w.SHA256, w.Size)
+			if err != nil {
+				return err
+			}
+			err = t.q.SetSnapshotContent(t.ctx, gen.SetSnapshotContentParams{
+				FileID: w.File, SnapshotID: snapshot, ContentID: &content, Size: w.Size, Mtime: w.ModTime.UnixNano(),
+			})
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// PutSnapshotOnTape completes a snapshot: everything that it needs is on a tape and was read
+// back. Files that are not there are left out of it. bytes is what was written for it. From now
+// on the tape describes the snapshot, but it only counts after SnapshotDone.
+func (t Tx) PutSnapshotOnTape(snapshot, tape, bytes int64, full bool) (Snapshot, error) {
+	if err := t.q.LeaveOutOfSnapshot(t.ctx, gen.LeaveOutOfSnapshotParams{Snapshot: snapshot, Tape: tape}); err != nil {
+		return Snapshot{}, err
+	}
+	files, err := t.q.CountSnapshotFiles(t.ctx, snapshot)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	changes, err := t.q.CountSnapshotChanges(t.ctx, snapshot)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	p := gen.PutSnapshotOnTapeParams{
+		ID: snapshot, Tape: tape, Bytes: bytes, Files: files.Files, LeftOut: files.LeftOut, New: changes.New, Changed: changes.Changed, Deleted: changes.Deleted,
+	}
+	if full {
+		p.Full = 1
+	}
+	return Snapshot{
+		ID: snapshot, Full: full, Bytes: bytes, Files: p.Files, New: p.New, Changed: p.Changed, Deleted: p.Deleted, LeftOut: p.LeftOut,
+	}, t.q.PutSnapshotOnTape(t.ctx, p)
+}
+
+// SnapshotDone says that the tape describes a snapshot. From now on everybody sees it.
+func (t Tx) SnapshotDone(snapshot int64) error { return t.q.FinishSnapshot(t.ctx, snapshot) }
+
+// TakeSnapshotOffTape undoes PutSnapshotOnTape, because the tape could not describe the
+// snapshot. It has to be written to another one.
+func (t Tx) TakeSnapshotOffTape(snapshot int64) error {
+	if err := t.q.TakeSnapshotOffTape(t.ctx, snapshot); err != nil {
+		return err
+	}
+	return t.q.RetryLeftOut(t.ctx, snapshot)
+}
+
+// ForgetSnapshotOf deletes the snapshot that a job has not completed, if there is one.
+func (t Tx) ForgetSnapshotOf(job int64) error { return t.q.DeleteUnfinishedSnapshot(t.ctx, &job) }
+
+// Snapshots returns the complete snapshots of a collection, the newest first.
+func (t Tx) Snapshots(collection int64) ([]Snapshot, error) {
+	rows, err := t.q.ListSnapshots(t.ctx, collection)
+	all := make([]Snapshot, len(rows))
+	for i, r := range rows {
+		all[i] = toSnapshot(r.Snapshot)
+		all[i].Volume = int(r.Volume)
+	}
+	return all, err
+}
+
+func toSnapshot(r gen.Snapshot) Snapshot {
+	return Snapshot{
+		ID: r.ID, TakenAt: time.Unix(r.TakenAt, 0), Full: r.Full == 1, Bytes: r.Bytes, Files: r.Files,
+		New: r.New, Changed: r.Changed, Deleted: r.Deleted, LeftOut: r.LeftOut,
+	}
+}
+
+// SnapshotsOnTape returns the snapshots that a tape has, the oldest first, without their
+// Volume. The tape numbers them in this order, from 1 on.
+func (t Tx) SnapshotsOnTape(tape int64) ([]Snapshot, error) {
+	rows, err := t.q.ListSnapshotsOnTape(t.ctx, tape)
+	all := make([]Snapshot, len(rows))
+	for i, r := range rows {
+		all[i] = toSnapshot(r)
+	}
+	return all, err
+}
+
+// SnapshotsOnTape is the method of Tx without a transaction.
+func (c *Catalog) SnapshotsOnTape(ctx context.Context, tape int64) ([]Snapshot, error) {
+	return In(ctx, c.store.Read()).SnapshotsOnTape(tape)
+}
+
+// markSnapshots sets in which of the snapshots on a tape each path has the version.
+func markSnapshots(ctx context.Context, q *gen.Queries, onTape []gen.Snapshot, paths []TapePath) error {
+	if len(onTape) == 0 || len(paths) == 0 {
+		return nil
+	}
+	ids := make([]int64, len(paths))
+	for i, p := range paths {
+		ids[i] = p.File.ID
+	}
+	rows, err := q.ListSnapshotChanges(ctx, gen.ListSnapshotChangesParams{Files: distinct(ids), Snapshot: onTape[len(onTape)-1].ID})
+	if err != nil {
+		return err
+	}
+	changes := map[int64][]gen.ListSnapshotChangesRow{}
+	for _, r := range rows {
+		changes[r.FileID] = append(changes[r.FileID], r)
+	}
+	for i := range paths {
+		content := paths[i].Version().SHA256
+		var in SnapshotNumbers
+		next, has := 0, false
+		of := changes[paths[i].File.ID]
+		for n, s := range onTape {
+			for ; next < len(of) && of[next].SnapshotID <= s.ID; next++ {
+				hash := hashOf(of[next].Sha256)
+				has = of[next].State == inSnapshot && hash != nil && content != nil && *hash == *content
+			}
+			if has {
+				in = in.with(n + 1)
+			}
+		}
+		paths[i].Snapshots = in
+	}
+	return nil
+}
+
+// SnapshotNumbers are numbers of snapshots on a tape as ranges, the smallest first. A file that
+// never changes is in all of them, so there is hardly ever more than one range.
+type SnapshotNumbers []SnapshotRange
+
+// SnapshotRange is all numbers from First to Last.
+type SnapshotRange struct{ First, Last int }
+
+func (s SnapshotNumbers) with(n int) SnapshotNumbers {
+	if last := len(s) - 1; last >= 0 && s[last].Last == n-1 {
+		s[last].Last = n
+		return s
+	}
+	return append(s, SnapshotRange{n, n})
+}
+
+// Has says whether a number is one of them.
+func (s SnapshotNumbers) Has(n int) bool {
+	return slices.ContainsFunc(s, func(r SnapshotRange) bool { return r.First <= n && n <= r.Last })
+}
+
+// String is such as "1-3 5".
+func (s SnapshotNumbers) String() string {
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(strconv.Itoa(r.First))
+		if r.Last > r.First {
+			b.WriteString("-" + strconv.Itoa(r.Last))
+		}
+	}
+	return b.String()
+}
+
+// ParseSnapshotNumbers reads what String has written.
+func ParseSnapshotNumbers(text string) (SnapshotNumbers, error) {
+	var all SnapshotNumbers
+	if text == "" {
+		return nil, nil
+	}
+	before := 0
+	for part := range strings.SplitSeq(text, " ") {
+		first, last, isRange := strings.Cut(part, "-")
+		if !isRange {
+			last = first
+		}
+		a, errA := strconv.Atoi(first)
+		b, errB := strconv.Atoi(last)
+		if errA != nil || errB != nil || a <= before || b < a {
+			return nil, fmt.Errorf("%q are no numbers of snapshots", text)
+		}
+		all, before = append(all, SnapshotRange{a, b}), b
+	}
+	return all, nil
+}

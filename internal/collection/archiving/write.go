@@ -62,7 +62,11 @@ func (w *work) write(ctx context.Context) (out job.Outcome, err error) {
 		return job.Outcome{}, err
 	}
 	if !w.c.Listed {
-		again, err := w.list(ctx, v)
+		list := w.list
+		if w.p.snapshot {
+			list = w.listSnapshot
+		}
+		again, err := list(ctx, v)
 		if err != nil {
 			return job.Outcome{}, err
 		}
@@ -101,7 +105,7 @@ func (w *work) list(ctx context.Context, v *mounted) (again bool, err error) {
 		return false, err
 	}
 	if planned.Collection.State == collection.Stopped {
-		return false, whyNot(planned)
+		return false, whyNot(planned, w.p)
 	}
 	var items []int64
 	toRead := false               // something is there that only has to be read back
@@ -120,7 +124,7 @@ func (w *work) list(ctx context.Context, v *mounted) (again bool, err error) {
 			if w.c.Part, err = w.partOf(ctx, p.Part); w.c.Part == nil || err != nil {
 				return err == nil, err
 			}
-			items = itemsOf(&p)
+			items = itemsOf(planned, &p)
 		}
 	}
 	if err := w.dropHalves(ctx, v, elsewhere); err != nil {
@@ -155,23 +159,31 @@ func (w *work) list(ctx context.Context, v *mounted) (again bool, err error) {
 		return false, storeError{err}
 	}
 	return false, w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
-		for i, id := range items {
-			if i == 0 && w.c.Part != nil {
-				w.c.Total = w.c.Part.amount()
-				continue
-			}
-			item, err := q.GetItem(ctx, id)
-			if errors.Is(err, sql.ErrNoRows) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			w.c.Total.Files += item.WaitingFiles
-			w.c.Total.Bytes += item.WaitingBytes
+		whole := items
+		if w.c.Part != nil {
+			w.c.Total, whole = w.c.Part.amount(), items[1:]
+		}
+		if err := w.addWaiting(ctx, q, whole); err != nil {
+			return nil, err
 		}
 		return nil, w.run.SetItems(ctx, q, items, true)
 	})
+}
+
+// addWaiting adds what waits of some items to the total of the job.
+func (w *work) addWaiting(ctx context.Context, q *gen.Queries, items []int64) error {
+	for _, id := range items {
+		item, err := q.GetItem(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		w.c.Total.Files += item.WaitingFiles
+		w.c.Total.Bytes += item.WaitingBytes
+	}
+	return nil
 }
 
 // dropHalves takes off the tape what a cancelled job has written of items that have no room
@@ -338,7 +350,9 @@ func (t *writing) all(ctx context.Context) (job.Outcome, error) {
 	}
 	dropped := 0
 	if err == nil {
-		if dropped, err = t.list.result(); err == nil && dropped > 0 {
+		if dropped, err = t.list.result(); err == nil && dropped > 0 && t.p.snapshot {
+			return t.end(ctx, t.clear(ctx))
+		} else if err == nil && dropped > 0 {
 			left, what := t.c.Items-dropped+1, "They wait"
 			if left == 1 {
 				what = "It waits"
@@ -528,6 +542,9 @@ func (t *writing) look(ctx context.Context, u *unit, i int, why error, source pi
 	} else if n == maxTold {
 		reason += " There are more such files"
 	}
+	if t.p.snapshot {
+		return t.log("“%s” is not in the snapshot. %s.", shown(f.Path), reason)
+	}
 	return t.log("“%s” was not written and goes on waiting. %s.", shown(f.Path), reason)
 }
 
@@ -603,7 +620,7 @@ func (t *writing) record(all bool, forget []int64, end ending) error {
 			if err != nil || len(known) == 0 {
 				return nil, err
 			}
-			if _, err := tx.RecordWritten(t.c.Row, t.run.ID, time.Now(), known); err != nil {
+			if err := t.recordWritten(tx, known); err != nil {
 				return nil, err
 			}
 			return t.in(ctx, q, func(tx *library.Tx) error { return tx.Written(t.c.Tape, usage) })
@@ -722,6 +739,9 @@ func stillKnown(ctx context.Context, q *gen.Queries, all []catalog.Written) ([]c
 // tape, so what this tape has of it is taken off again, or at least does not count. Only a
 // file that is larger than a tape goes on there after its last complete piece.
 func (t *writing) full(ctx context.Context, cause error) error {
+	if t.p.snapshot {
+		return t.clear(ctx)
+	}
 	item, begun := t.unfinished(cause)
 	var items []itemOnList
 	if begun {

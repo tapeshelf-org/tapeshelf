@@ -151,6 +151,8 @@ type Config struct {
 	Writer *ontape.Writer
 	// Previews may be nil.
 	Previews Previews
+	// Scanner looks at the folders before a snapshot. nil is for tests without one.
+	Scanner  Scanner
 	Settings func(context.Context) (config.Settings, error)
 	// StorageDir and StagingDir are those of the process.
 	StorageDir, StagingDir string
@@ -160,7 +162,7 @@ type Config struct {
 	Boot string
 }
 
-// Kind implements job.Kind, job.Ender and job.Follower.
+// Kind implements job.Kind, job.Ender and job.Follower. Snapshots is the same for the other name.
 type Kind struct {
 	Config
 	// source returns the content of a file on the NAS, or of a part of one.
@@ -170,6 +172,8 @@ type Kind struct {
 	tune       func(*pipeline.Options)
 	beforeSave func() error
 	capacity   int64
+	// commandLimit is how long the command before a snapshot may take.
+	commandLimit time.Duration
 
 	mu        sync.Mutex
 	pipelines map[string]*pipeline.Pipeline // by the serial number of the drive
@@ -181,13 +185,13 @@ var (
 	_ job.Follower = (*Kind)(nil)
 )
 
-// New returns the kind. Register it as Name.
+// New returns the kind. Register it as Name, and the result of Snapshots as SnapshotName.
 func New(c Config) *Kind {
 	if c.Boot == "" {
 		c.Boot = "process " + rand.Text() // the next process has another one
 	}
 	return &Kind{
-		Config: c, pipelines: map[string]*pipeline.Pipeline{},
+		Config: c, pipelines: map[string]*pipeline.Pipeline{}, commandLimit: commandLimit,
 		source: func(d pipeline.Disk) pipeline.Source { return d },
 	}
 }
@@ -218,11 +222,19 @@ type params struct {
 	Collection string `json:"collection"` // slug
 	// Force begins every volume that the job needs, however little waits: "Start now anyway".
 	Force bool `json:"force,omitempty"`
+
+	snapshot bool // the name of the kind says so
+}
+
+func paramsOf(r *job.Record) (p params, err error) {
+	err = r.Params(&p)
+	p.snapshot = r.Kind() == SnapshotName
+	return p, err
 }
 
 // Spec describes a job for a collection.
 func Spec(slug string, force bool) job.Spec {
-	content, err := json.Marshal(params{slug, force})
+	content, err := json.Marshal(params{Collection: slug, Force: force})
 	if err != nil {
 		panic(err) // a string is always valid
 	}
@@ -241,17 +253,25 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	if p.Collection == "" {
 		return job.Description{}, fault.Invalid("collection", "must be the id of a collection.")
 	}
-	planned, err := k.Collections.Plan(ctx, p.Collection, k.tapes(), p.Force)
+	return k.describeNow(ctx, p)
+}
+
+func (k *Kind) describeNow(ctx context.Context, p params) (job.Description, error) {
+	var c checkpoint
+	tapes := k.tapes()
+	if p.snapshot {
+		tapes.Snapshot = &collection.SnapshotWork{}
+	}
+	planned, err := k.Collections.Plan(ctx, p.Collection, tapes, p.Force)
 	if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.NotFound {
 		return job.Description{}, fault.Invalid("collection", "must be the id of a collection that exists.")
 	}
 	if err != nil {
 		return job.Description{}, err
 	}
-	var c checkpoint
 	v := c.starts(&planned.Plan)
-	if v == nil {
-		return job.Description{}, whyNot(planned)
+	if v == nil || (planned.Snapshot != nil) != p.snapshot {
+		return job.Description{}, whyNot(planned, p)
 	}
 	d := k.describe(planned, v, c, p.Force)
 	d.Details = &Details{planned, v}
@@ -269,11 +289,14 @@ type Details struct {
 func (k *Kind) describe(planned *collection.Planned, v *plan.Volume, c checkpoint, force bool) job.Description {
 	slug := planned.Collection.ID
 	d := job.Description{
-		Title: title(&planned.Collection, v), Collection: slug, Access: job.AppendToTape,
+		Title: title(planned, v), Collection: slug, Access: job.AppendToTape,
 		Steps:  append([]string{job.StepPlan}, steps(v.New)...),
 		Total:  job.Amount{Bytes: v.Bytes},
-		Items:  itemsOf(v),
+		Items:  itemsOf(planned, v),
 		Refuse: func(unfinished []job.Job) error { return refuse(&planned.Collection, unfinished) },
+	}
+	if planned.Snapshot != nil {
+		d.Steps = append([]string{job.StepPrepare}, d.Steps...)
 	}
 	if planned.Collection.Settings.Exporter != nil && k.Summaries != nil {
 		d.Steps = append([]string{job.StepSummary}, d.Steps...)
@@ -312,9 +335,9 @@ func both(first, second func()) func() {
 
 // Follow implements job.Follower.
 func (k *Kind) Follow(ctx context.Context, r job.Record) (job.Description, error) {
-	var p params
 	var c checkpoint
-	if err := errors.Join(r.Params(&p), r.Load(&c)); err != nil {
+	p, err := paramsOf(&r)
+	if err := errors.Join(err, r.Load(&c)); err != nil {
 		return job.Description{}, err
 	}
 	planned, v, err := k.next(ctx, p, &c, k.tapes())
@@ -322,7 +345,7 @@ func (k *Kind) Follow(ctx context.Context, r job.Record) (job.Description, error
 	case err != nil:
 		return job.Description{}, err
 	case v == nil && planned.Plan.Reason == plan.NoDrive:
-		return job.Description{}, whyNot(planned) // something is left, and nobody knows how much of it fits
+		return job.Description{}, whyNot(planned, p) // something is left, and nobody knows how much of it fits
 	case v == nil:
 		return job.Description{}, job.ErrNothingLeft
 	}
@@ -330,15 +353,19 @@ func (k *Kind) Follow(ctx context.Context, r job.Record) (job.Description, error
 }
 
 // whyNot says why there is nothing to write.
-func whyNot(p *collection.Planned) error {
+func whyNot(p *collection.Planned, of params) error {
 	c, d := &p.Collection, p.Plan.Decision
 	switch {
-	case c.Kind == collection.Snapshot:
-		return fault.New(fault.Conflict, "%s is a collection of snapshots, which a write job cannot make.", c.Name)
+	case c.Kind == collection.Snapshot && !of.snapshot:
+		return fault.New(fault.Conflict, "%s is a collection of snapshots. A job of the kind snapshot takes one.", c.Name)
+	case c.Kind != collection.Snapshot && of.snapshot:
+		return fault.New(fault.Conflict, "%s is not a collection of snapshots. A job of the kind write archives what waits in it.", c.Name)
 	case c.State == collection.Stopped:
 		return fault.New(fault.Conflict, "%s is stopped, so nothing more of it is written.", c.Name)
 	case c.State == collection.Later && d.Reason == plan.Nothing:
 		return fault.New(fault.Conflict, "%s waits until the other collections are done. Send force to begin with it now.", c.Name)
+	case len(p.Plan.TooLarge) > 0 && of.snapshot:
+		return fault.New(fault.Conflict, "%s has %s, which no tape has room for. A snapshot never goes on two tapes.", c.Name, size(p.Snapshot.Bytes))
 	case len(p.Plan.TooLarge) > 0 && d.Reason == plan.Nothing:
 		return fault.New(fault.Conflict, "What waits in %s is larger than a tape, so it cannot be written.", c.Name)
 	case d.Reason == plan.TooLittle:
@@ -374,7 +401,7 @@ func size(bytes int64) string {
 // refuse allows one job for a collection: two would put the same items on two tapes.
 func refuse(c *collection.Collection, unfinished []job.Job) error {
 	for _, j := range unfinished {
-		if j.Kind == Name && j.Collection == c.ID {
+		if (j.Kind == Name || j.Kind == SnapshotName) && j.Collection == c.ID {
 			f := fault.New(fault.Conflict, "Job %d writes %s already and is not done yet.", j.ID, c.Name)
 			f.Details = map[string]any{"job": j.ID}
 			return f
@@ -415,10 +442,16 @@ func (k *Kind) reserve(ctx context.Context, q *gen.Queries, id int64, slug strin
 // Ended implements job.Ender: the number of a tape that was never begun is free again, and
 // the collection knows what came of the job.
 func (k *Kind) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (func(), error) {
-	var p params
 	var c checkpoint
-	if err := errors.Join(ended.Params(&p), ended.Load(&c)); err != nil {
+	p, err := paramsOf(&ended)
+	if err := errors.Join(err, ended.Load(&c)); err != nil {
 		return nil, err
+	}
+	if p.snapshot {
+		if err := catalog.In(ctx, q).ForgetSnapshotOf(ended.ID); err != nil {
+			return nil, err
+		}
+		return k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(ended.ID) })
 	}
 	// If the last volume got nothing, another job would only use up the next blank tape.
 	n := len(c.Before)
@@ -481,6 +514,8 @@ type checkpoint struct {
 	// LeftBefore is how many files the job could not write to the volume Volume, if it has
 	// planned a second time for it.
 	LeftBefore leftBefore
+	// Snapshot is for a job that takes one.
+	Snapshot snapshotWork `json:",omitzero"`
 
 	// Volume is the number of the volume. It is 0 before the plan, and if there is nothing
 	// to write.
@@ -528,6 +563,8 @@ type checkpoint struct {
 	Again int
 	// Partly is how much was read back of a file that goes on on the next tape.
 	Partly int64
+	// Taken is the snapshot, once everything that it needs is on the tape.
+	Taken *catalog.Snapshot `json:",omitempty"`
 
 	// DescribedFrom is when the job began to write the last description. It can have done that
 	// several times since, and what it has read back begins there.
@@ -574,7 +611,9 @@ const (
 // Step implements job.Kind.
 func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	w := &work{Kind: k, run: run, drive: run.Drive()}
-	if err := errors.Join(run.Load(&w.c), run.Params(&w.p)); err != nil {
+	var err error
+	w.p, err = paramsOf(&run.Record)
+	if err := errors.Join(err, run.Load(&w.c)); err != nil {
 		return job.Outcome{}, err
 	}
 	if a := run.Wait; a != nil && a.Answer == problem.FinishWithout && !w.c.Without {
@@ -593,8 +632,8 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		}
 	}
 	step := map[string]func(context.Context) (job.Outcome, error){
-		job.StepSummary: w.ask,
-		job.StepPlan:    w.plan, job.StepFormat: w.format, job.StepWrite: w.write, job.StepVerify: w.verify, job.StepFinalize: w.finalize,
+		job.StepSummary: w.ask, job.StepPrepare: w.prepare,
+		job.StepPlan: w.plan, job.StepFormat: w.format, job.StepWrite: w.write, job.StepVerify: w.verify, job.StepFinalize: w.finalize,
 	}[run.Step()]
 	out, err := step(ctx)
 	if err == nil && run.Step() != job.StepFinalize {
@@ -652,7 +691,7 @@ func (w *work) log(format string, args ...any) error {
 
 // explain turns an error into what the user needs to know.
 func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Outcome, error) {
-	formatting := w.run.Step() == job.StepFormat || w.run.Step() == job.StepPlan
+	formatting := w.run.Step() == job.StepFormat || w.run.Step() == job.StepPlan || w.run.Step() == job.StepPrepare
 	_, told := errors.AsType[*fault.Error](err)
 	_, storing := errors.AsType[storeError](err)
 	if errors.Is(err, tape.ErrNoVolume) && !formatting {

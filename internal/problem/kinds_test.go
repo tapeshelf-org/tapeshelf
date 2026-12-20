@@ -16,14 +16,15 @@ import (
 
 // What the screen Problems offers for each kind, and docs/api.md.
 var answers = map[problem.Kind][]string{
-	problem.Erase:        {"erase"},
-	problem.PowerCut:     {"continue", "later"},
-	problem.Source:       {"retry", "finish_without"},
-	problem.WriteError:   {"use_blank_tape"},
-	problem.VerifyFailed: {"use_blank_tape"},
-	problem.TapeCheck:    {"check_again"},
-	problem.DriveDirty:   nil,
-	problem.DriveGone:    {"continue"},
+	problem.Erase:         {"erase"},
+	problem.PowerCut:      {"continue", "later"},
+	problem.Source:        {"retry", "finish_without"},
+	problem.WriteError:    {"use_blank_tape"},
+	problem.VerifyFailed:  {"use_blank_tape"},
+	problem.TapeCheck:     {"check_again"},
+	problem.DriveDirty:    nil,
+	problem.DriveGone:     {"continue"},
+	problem.CommandFailed: {"retry"},
 }
 
 func TestEveryKindTakesItsAnswersOnly(t *testing.T) {

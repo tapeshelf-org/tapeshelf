@@ -268,6 +268,10 @@ func ProblemTapeCheck(tape string) string    { return tape + " failed its check"
 
 const ProblemDriveGone = "The drive was gone several times"
 
+func ProblemCommand(collection string) string {
+	return "The command before the snapshot of " + collection + " has failed"
+}
+
 // What each is about: "PS5 → T008", "scan, 21:05 · Retro Games".
 // The tape can be "".
 func ProblemGoesTo(from, tape string) string {
@@ -378,6 +382,9 @@ const (
 	ProblemResume        = "Continue"
 	ProblemTryNow        = "Try now"
 	ProblemFinishWithout = "Finish without them, add them later"
+	ProblemNoSnapshot    = "Finish without a snapshot"
+	ProblemRunAgain      = "Run it again"
+	ProblemCommandLog    = "Show its output"
 	ProblemLater         = "Later"
 	ProblemLookAgain     = "Look again"
 	ProblemShowFiles     = "Show the files"

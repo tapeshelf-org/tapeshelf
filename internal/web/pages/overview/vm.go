@@ -558,7 +558,7 @@ func doing(j job.Job) (state string, tone ui.Tone, percent string) {
 	switch step {
 	case job.StepSummary:
 		state, percent = copy.OverviewAsking, ""
-	case job.StepPlan:
+	case job.StepPrepare, job.StepPlan:
 		state = copy.OverviewPreparing
 	case job.StepFormat:
 		state = copy.OverviewFormatting

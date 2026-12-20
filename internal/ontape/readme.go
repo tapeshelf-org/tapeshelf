@@ -44,9 +44,13 @@ type guide struct {
 	Copies                               bool
 	Outdated, Escaped, Unknown, Versions bool
 	Owners, Attributes                   bool
-	Page                                 bool // the one with the photos
-	Zips, MoreZips                       bool // with their previews
+	Page                                 bool       // the one with the photos
+	Zips, MoreZips                       bool       // with their previews
+	Newest                               []Snapshot // the last ones
 }
+
+// maxSnapshots is how many the README lists.
+const maxSnapshots = 20
 
 func newGuide(info *Info, f *facts) guide {
 	g := guide{
@@ -55,6 +59,7 @@ func newGuide(info *Info, f *facts) guide {
 		Copies: f.copies, Outdated: f.outdated, Escaped: f.escaped, Unknown: f.unknown, Versions: f.versions,
 		Owners: f.owners, Attributes: f.attributes,
 	}
+	g.Newest = info.Snapshots[max(0, len(info.Snapshots)-maxSnapshots):]
 	for _, file := range info.Files {
 		g.Page = g.Page || file.Name == pageFile
 		if zipName.MatchString(file.Name) {

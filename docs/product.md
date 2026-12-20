@@ -109,7 +109,7 @@ Two collections never have the same name, because their tapes would look the sam
 - The depth counts from the folder of the collection. At depth 1, every folder directly in it is an item with everything inside, and every file directly in it is one too. At depth 2, the items are one level further down, and every file above that level is an item of its own.
 - A marker always wins. The nearest folder above a file with a `.tapeshelf-item` decides, whether it is above or below the depth. Its content does not matter. A marker in the folder of the collection itself makes all of it one item. The marker is archived like any other file.
 - If a collection has two folders inside each other, the nearer one counts for the depth. What lies in between and belongs to another collection, or is left out, is not a part of the item.
-- Snapshot collections have items of depth 1 and the default packs. There is no setting for it.
+- Snapshot collections have items of depth 1 and the default packs. There is no setting for it. An item says only which small files share a pack: the whole snapshot goes on one tape or on none.
 
 **When the depth, a marker or a folder changes**
 
@@ -201,6 +201,39 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - A tape holds less than its data sheet says: LTFS leaves 1,425 GB of an LTO-5 tape for files. "Generations" has the others. With LTO-10, the plan counts tapes of 30 TB, and one of 40 TB as soon as it is in the drive.
 - 0.5 % of a tape is never planned, because a drive reports the end early. The index of LTFS, `/_tapeshelf/` with the manifest, the catalog copy and the previews, and the headers in the packs are counted too. All of this is an estimate on the safe side. Compression is not counted.
 - A plan changes with the files on the NAS and with the space that is really left on a tape. So a job makes it again before each volume.
+
+### Taking a snapshot
+
+A snapshot is the state of all folders of the collection at one moment. Each one has a job of its own, which is a write job with a few more rules.
+
+**What is in it**
+
+- First the command of the collection runs, if it has one, for example to dump a database. Then a scan looks at the folders, and what it has found is frozen. Nothing that comes later gets into this snapshot. Its time is the one at which the scan began.
+- **What is deleted comes from the scan alone,** with all the rules in "Scans". The job never takes a file for deleted because it cannot find it.
+- **It waits until each folder is there.** If a share is not mounted, or if a folder is empty that had files at the last scan, the job says so and tries again for 6 hours. If somebody has emptied the folder on purpose, the next scan settles it. "Finish without a snapshot" ends the job.
+- A file that has changed since the scan, or that cannot be read, is not in the snapshot: neither its old nor its new content would be right. The log names it, and the page Snapshots has the number. The next snapshot has it again.
+- If the job waits for a tape and there is another scan meanwhile, it freezes what that one has found.
+
+**What is written**
+
+- The first snapshot on a tape is a full copy. A later one adds each content that the tape does not have yet. A file that was moved, or is as it was in an older snapshot, is not written again. If nothing has changed, there is a snapshot all the same, and only the description of the tape is written.
+- With "everything" in the settings, each snapshot writes all files, also to a tape that has them.
+- **A chain never spans two tapes.** Before anything is written, the job decides whether the snapshot fits, with the same rule for the room as every other job. If not, a new tape begins with a full copy. The old one is closed and kept.
+- If the tape ends earlier than expected, what the job has written is taken off it, and the whole snapshot goes on a new tape. The old one keeps its snapshots, and each of them is whole. If the tape is damaged, it can keep files that belong to no snapshot.
+- If even a new tape has no room for all folders, the job fails and says so. What helps is a larger tape, or fewer folders in the collection.
+
+**When it counts**
+
+- A snapshot exists when everything was read back from the tape and the tape describes it. Until then no page shows it. After a restart or a power cut, the job goes on with the same snapshot.
+- A job that is cancelled leaves no snapshot. The files that it has written and read back stay on the tape, and the next snapshot uses them.
+
+**The command before it**
+
+- It is one line for a shell, and runs as root in the container for at most an hour. It is killed together with all that it has started. If it fails, the job stops before it has touched a tape, and waits for "Run it again".
+- The log of the job has the last lines of its output, at most 20. Neither the command nor this log is on any tape, because a password can be in them.
+- It comes only from the settings of the collection, and never from something that a scan or a tape has. `docs/install.md`, "Tokens for scripts", says who can set it.
+
+The page Snapshots shows the tapes with their chains, and how many more snapshots like the last ones fit. `docs/tape-format.md`, "Tapes with snapshots", says how each one can be put together from its tape without tapeshelf.
 
 ### Copies, places, trips
 
@@ -360,7 +393,7 @@ Its numbers are those of the other pages. What those do not explain:
 
 - `README.txt` — what this is and how to get files back without tapeshelf, with commands for this very tape;
 - `manifest.csv.zst` — one line per file: path, size, date, sha256, item, block or pack and offset;
-- `catalog.db.zst` — a copy of the whole catalog as of that write, without what is nobody's business: API tokens, the addresses for notifications and the commands that run before a snapshot;
+- `catalog.db.zst` — a copy of the whole catalog as of that write, without what is nobody's business: API tokens, the addresses for notifications, and the commands that run before a snapshot with what they have printed;
 - `tape.json` — which tape this is and the version of the format, for programs;
 - only on tapes with Photos: `previews.zip` and a standalone `index.html` (the same month grid, by file name). See "Previews on tape";
 - only on tapes of a collection with an exporter: `summary.jsonl.zst`, which says what the files are, and `summary/index.html`, a page that shows it in any browser, with the pictures. See "Summaries".
@@ -461,7 +494,8 @@ What each kind does to its job, and what the user can answer:
 | What has happened | The job | Answers |
 | --- | --- | --- |
 | The tape in the drive has data of somebody else | waits and keeps its drive | type ERASE, or insert another tape |
-| A folder can't be reached | waits and tries again every 15 minutes, and stops after 6 hours | Try now; Finish without them, add them later |
+| A folder can't be reached | waits and tries again every 15 minutes, and stops after 6 hours | Try now; Finish without them, add them later. For a snapshot: Finish without a snapshot |
+| The command before a snapshot has failed, or took longer than an hour | has stopped before it has touched a tape | Run it again |
 | Write error on a tape | has stopped. The tape is closed and suspect | Insert a blank tape; Clean the drive first |
 | A tape does not keep what is written to it, also the second time | the same | the same |
 | The drive was gone three times at the same place | has stopped | Continue |
@@ -882,7 +916,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - What the steps lead to works already: the folders and their collections, the test of the drive with the page Jobs, the problems, the places, the labels, the settings and the recovery. A drive test is the only job that can write to a tape, and it asks for ERASE if there is data on it.
 - "Skip" always ends the setup: without a drive, without a blank tape, without a collection, and with everything kept for later.
 - "Start writing tape 1" ends the setup only together with the job. If the blank tape is gone, or if the plan begins with another collection than the one on the page, nothing ends and no job is added, and the page says why. Pressed twice, also in two tabs, it makes one job.
-- Tape 1 is for the first collection in the plan that gets a tape. If each has less than its threshold, the first one that has anything is taken all the same. If it cannot be written, the page says so and leads to the plan: snapshots, and items too large for a tape. A collection whose folders no scan has seen yet is named there too, with "Scan now".
+- Tape 1 is for the first collection in the plan that gets a tape. If each has less than its threshold, the first one that has anything is taken all the same. If it cannot be written, because an item or a whole snapshot is too large for a tape, the page says so and leads to the plan. A collection whose folders no scan has seen yet is named there too, with "Scan now".
 - The setup ends once. After that its pages can still be opened, and what is changed there counts. The page First tape offers "Start writing tape 1" until a job for it is there, and then says how it goes on.
 - An installation from before this rule has its setup behind it if it has a collection or a tape.
 
@@ -974,7 +1008,7 @@ A scan compares the files in `/storage` with the catalog. It runs every night at
   - The folder stays in its collection, so new files in it are found. Removing it from the collection marks nothing as deleted: what is on tape stays in the catalog as "left".
   - Files that were moved are found first, also in another folder or another collection. Only the others are counted. A duplicate that was there before is not a copy on a tape, so such a file is asked about.
   - The confirmation is for exactly the files that the user has seen, and for what was on tape of them. If there is a file again, a tape was lost or the share is gone, it is refused. Otherwise it begins a scan, which looks once more and marks them.
-- **A share that has lost its disk looks like an emptied folder.** If everything is on tape, its files count as deleted until it is back, after a day or a month. Then they count as present again, and nothing is read or written twice. A snapshot that is taken in between does not have them, the ones before it still do, and the one after it has them again without writing them. tapeshelf never deletes a copy because a file is gone from the NAS.
+- **A share that has lost its disk looks like an emptied folder.** If everything is on tape, its files count as deleted until it is back, after a day or a month. Then they count as present again, and nothing is read or written twice. A snapshot waits as long as a folder is empty that had files at the last scan. If a scan has counted them as deleted already, a snapshot that is taken in between does not have them, the ones before it still do, and the one after it has them again without writing them. tapeshelf never deletes a copy because a file is gone from the NAS.
 - **Another share at the same place** is accepted if at least half of the known files are there, for example when a server has a new name.
 - **New files are read in the background** after the scan, so that they can be recognised when they are moved. One file at a time is read from each disk or server, and none while a job uses files of the user.
 - **Cloud mounts** outside of the collections are not even listed, unless the user asks for it. Inside a collection, their files are listed but not read in the background, because that costs time and sometimes money.

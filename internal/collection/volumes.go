@@ -34,6 +34,8 @@ type Tapes struct {
 	// Leave are items that cannot be written now, for example because they cannot be read.
 	// The plan is made without them.
 	Leave []int64
+	// Snapshot is there if a job asks that takes a snapshot.
+	Snapshot *SnapshotWork
 }
 
 // Planned is a collection with the plan for what waits of it.
@@ -44,6 +46,9 @@ type Planned struct {
 	Volumes []PlannedVolume
 	// TooLarge are the items of Plan.TooLarge with their paths, at most maxTooLarge.
 	TooLarge []TooLargeItem
+	// Snapshot is there if the plan is for one. Then the plan has one item, without a number,
+	// for everything that has to be written.
+	Snapshot *PlannedSnapshot
 }
 
 // PlannedVolume is a volume with what the plan adds to it.
@@ -68,9 +73,9 @@ const (
 // Plan says on which volumes everything goes that waits of a collection. With force, a new
 // volume begins however little waits: "Start now anyway".
 //
-// A stopped collection and one of snapshots have nothing to plan, and neither has one for
-// Later without force. A job calls ArrangeFor first, then this, and takes the first volume
-// that starts. Then it asks again for the next one.
+// A stopped collection has nothing to plan, and neither has one for Later without force. One of
+// snapshots has something only with Tapes.Snapshot, see planSnapshot. A job calls ArrangeFor
+// first, then this, and takes the first volume that starts. Then it asks again for the next one.
 //
 // It reads a row for each item that waits, but no files.
 func (c *Collections) Plan(ctx context.Context, id string, tapes Tapes, force bool) (*Planned, error) {
@@ -97,6 +102,15 @@ func (c *Collections) Plan(ctx context.Context, id string, tapes Tapes, force bo
 	}
 	in.Force = force
 	state, kind := State(row.State), Kind(row.Kind)
+	if kind == Snapshot && tapes.Snapshot != nil && state != Stopped {
+		work := *tapes.Snapshot
+		work.Full = work.Full || work.ID == 0 && result.Collection.Settings.Snapshot.Mode == SnapshotFull
+		if result.Snapshot, result.Plan, err = c.planSnapshot(ctx, row.Statistics, rules, work, in, open); err != nil {
+			return nil, err
+		}
+		result.Volumes = withPlan(result.Collection, result.Plan)
+		return result, c.withKinds(ctx, result.Collection.Folders)
+	}
 	if kind != Snapshot && (state == Active || state == Later && force) {
 		if err := c.itemsToPlan(ctx, row.ID, rules, open, tapes.Leave, &in); err != nil {
 			return nil, err
@@ -162,7 +176,7 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 		}
 		in.Taken = append(in.Taken, v.Number)
 		// Only the first copy gets files. The others are made from it when it is closed.
-		if settings.Archive != nil && v.State == library.VolumeOpen && v.Copies[0].State == library.CopyWritten &&
+		if v.State == library.VolumeOpen && v.Copies[0].State == library.CopyWritten &&
 			tapes.Append != nil && tapes.Append(v.Generation) {
 			usage := v.Usage
 			if mounted, ok := tapes.Usage[v.Number]; ok {

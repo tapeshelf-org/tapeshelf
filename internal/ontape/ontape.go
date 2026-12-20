@@ -104,7 +104,9 @@ type Info struct {
 	Photos *PhotoCount `json:"photos,omitempty"`
 	// Summary is nil on a tape without one.
 	Summary *SummaryInfo `json:"summary,omitempty"`
-	Files   []File       `json:"files"` // of the folder, except for tape.json
+	// Snapshots are those of a collection of snapshots, the oldest first.
+	Snapshots []Snapshot `json:"snapshots,omitempty"`
+	Files     []File     `json:"files"` // of the folder, except for tape.json
 }
 
 // Collection is the collection on a tape.
@@ -118,6 +120,21 @@ type Collection struct {
 type Content struct {
 	Files int64 `json:"files"` // in packs or not; what is here of a file that goes on on other tapes counts as one
 	Bytes int64 `json:"bytes"` // of these files
+}
+
+// Snapshot is the folders of the collection at one time. The manifest says which lines belong to
+// it, by its Number.
+type Snapshot struct {
+	Number  int       `json:"number"` // on this tape, from 1 on
+	TakenAt time.Time `json:"taken_at"`
+	Full    bool      `json:"full"`  // everything was written again for it
+	Files   int64     `json:"files"` // that it has
+	Bytes   int64     `json:"bytes"` // written for it
+	// New, Changed and Deleted compare it with the one before, which can be on another tape.
+	New     int64 `json:"new"`
+	Changed int64 `json:"changed"`
+	Deleted int64 `json:"deleted"`
+	LeftOut int64 `json:"left_out"` // files that could not be read as they were
 }
 
 // File is a file in the folder.

@@ -218,7 +218,7 @@ func (l *walk) split(item itemOnList, files []waiting) (units []*unit, err error
 		members := make([]pack.Member, len(files))
 		for i, f := range files {
 			d := known[f.ID].details
-			members[i] = pack.Member{Name: f.Path, Size: f.Size, Source: d.source(l.w.source(l.w.file(f.Path))), Owner: d.owner, Attributes: d.attributes}
+			members[i] = pack.Member{Name: f.Path, Size: f.Size, Source: d.source(l.w.source(l.w.disk(known[f.ID]))), Owner: d.owner, Attributes: d.attributes}
 		}
 		p, err := pack.New(members)
 		if err != nil {
@@ -227,7 +227,7 @@ func (l *walk) split(item itemOnList, files []waiting) (units []*unit, err error
 		add(&unit{Source: p, pack: p}, files)
 	}
 	for _, f := range single {
-		add(&unit{Source: known[f.ID].source(l.w.source(l.w.file(f.Path)))}, []collection.ItemFile{f})
+		add(&unit{Source: known[f.ID].source(l.w.source(l.w.disk(known[f.ID])))}, []collection.ItemFile{f})
 	}
 	return units, nil
 }
@@ -254,13 +254,20 @@ func (w *work) filesOf(ctx context.Context, folders []string, keep filemeta.Keep
 		if err != nil {
 			return "", nil, ignoreGone(err)
 		}
+		var in map[int64]bool
+		if w.p.snapshot {
+			if in, err = w.Catalog.InSnapshot(ctx, w.c.Snapshot.ID, some.Items); err != nil {
+				return "", nil, err
+			}
+		}
 		for _, f := range some.Items {
-			if f.NAS != catalog.Present || catalog.Copies(f.Size, f.Locations) > 0 {
+			needed, held := w.needs(f)
+			if f.NAS != catalog.Present || !needed || w.p.snapshot && !in[f.ID] {
 				continue
 			}
 			d := detailsOf(f, keep)
 			files = append(files, fileOfItem{
-				waiting{collection.ItemFile{ID: f.ID, Path: f.Path, Size: f.Size, Extra: d.extra(f.Path)}, f.SHA256, d}, f.HeldBy(w.c.Row),
+				waiting{collection.ItemFile{ID: f.ID, Path: f.Path, Size: f.Size, Extra: d.extra(f.Path)}, f.SHA256, d}, held,
 			})
 		}
 		if some.Next == "" {
@@ -268,6 +275,31 @@ func (w *work) filesOf(ctx context.Context, folders []string, keep filemeta.Keep
 		}
 		page.Cursor = some.Next
 	}
+}
+
+// needs says whether a file that is on the NAS has to be on the tape of the job. held means that
+// it is there, and only was not read back yet.
+func (w *work) needs(f catalog.File) (needed, held bool) {
+	if !w.p.snapshot {
+		return catalog.Copies(f.Size, f.Locations) == 0, f.HeldBy(w.c.Row)
+	}
+	needed = true
+	for _, l := range f.Locations {
+		if l.Tape == w.c.Row && (!w.c.Snapshot.Full || l.Job == w.run.ID) {
+			needed, held = needed && !l.Readable, held || l.VerifiedAt == nil
+		}
+	}
+	return needed, held
+}
+
+// disk is the source of a file. One for a snapshot is only written as it was when the snapshot
+// was frozen.
+func (w *work) disk(f waiting) pipeline.Disk {
+	d := w.file(f.Path)
+	if w.p.snapshot {
+		d.Expect = pipeline.Stamp{Size: f.Size, ModTime: f.modTime}
+	}
+	return d
 }
 
 // ignoreGone takes a fault.NotFound for no error.

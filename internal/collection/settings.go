@@ -64,7 +64,7 @@ const (
 // SnapshotSettings say when and how a snapshot is taken.
 type SnapshotSettings struct {
 	EveryMonths int    `json:"every_months"`
-	Mode        string `json:"mode"` // incremental or full
+	Mode        string `json:"mode"` // incremental or SnapshotFull
 	// PreCommand runs before the folders are read. "" is none.
 	PreCommand string `json:"pre_command"`
 }
@@ -308,7 +308,7 @@ func (s SnapshotSettings) check() error {
 	switch {
 	case !slices.Contains([]int{1, 3, 6}, s.EveryMonths):
 		return fault.Invalid("snapshot.every_months", "must be 1, 3 or 6.")
-	case s.Mode != "incremental" && s.Mode != "full":
+	case s.Mode != "incremental" && s.Mode != SnapshotFull:
 		return fault.Invalid("snapshot.mode", "must be incremental or full.")
 	case len(s.PreCommand) > maxCommand || strings.ContainsAny(s.PreCommand, "\x00\r\n"):
 		return fault.Invalid("snapshot.pre_command", "must be one line with at most 4096 bytes.")

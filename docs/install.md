@@ -522,7 +522,11 @@ Each scope includes those above it. Give a script the smallest one that is enoug
 | `manage` | also change collections, places, trips, labels and the plan, and **run commands in the container**; see below |
 | `admin` | everything: also change the settings and the sign-in, create tokens, recover the catalog and test a drive |
 
-**`manage` can run commands.** A snapshot collection can have a command that runs before each snapshot, its `pre_command`, for example to dump a database. Whoever may change collections may set it. The command runs as root in the container, with everything that the next section lists. So give `manage` only to programs that you would also let run commands on the NAS. tapeshelf makes no snapshots yet, so today it stores the command and does not run it.
+**`manage` can run commands.** A snapshot collection can have a command that runs before each snapshot, its `pre_command`, for example to dump a database. Whoever may change collections may set it. Whoever has `queue` can make it run by starting a snapshot, but cannot change it. The command runs as root in the container, with everything that the next section lists. So give `manage` only to programs that you would also let run commands on the NAS.
+
+- The line goes to `/bin/sh` in the folder `/`. It gets `PATH`, `HOME`, `LANG` and `TZ`, and none of the variables of tapeshelf. Only programs that are in the container can run: to dump a database of another container, reach it through the network or let that container do it.
+- After an hour, the command is killed with everything that it has started. What it leaves in the background is killed as soon as it ends.
+- The last lines of its output go into the log of the job, which everybody with `read` can see. The command itself can be seen with `read` too, in the settings of the collection. So let it read a password from a file. Neither of them is ever on a tape.
 
 A token works without the sign-in of the proxy, from everywhere. Revoke it in the same place.
 

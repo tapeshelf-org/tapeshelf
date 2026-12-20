@@ -45,6 +45,12 @@ var notOnTapes = []string{
 	// A command can have a password in it. And a recovery must not run a command because a
 	// tape says so.
 	"UPDATE collections SET settings = json_remove(settings, '$.snapshot.pre_command') WHERE json_type(settings, '$.snapshot.pre_command') IS NOT NULL",
+	// The log of these jobs has what the command has written, and that can be a secret too.
+	"DELETE FROM job_log WHERE job IN (SELECT id FROM jobs WHERE kind = 'snapshot')",
+	// The job that describes a tape has read its snapshot back already. Whoever recovers the
+	// catalog from that tape has the snapshot, whatever comes of the job.
+	"UPDATE snapshots SET job_id = NULL WHERE volume_id IS NOT NULL",
+	"DELETE FROM snapshots WHERE volume_id IS NULL",
 	// Where photos were taken says where somebody lives, also on a tape with games. The
 	// photos themselves still say it, and after a recovery it is read from them again.
 	"UPDATE photo_details SET latitude = NULL, longitude = NULL, with_gps = 0 WHERE with_gps = 1",

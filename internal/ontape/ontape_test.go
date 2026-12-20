@@ -112,7 +112,7 @@ func TestLinesKeepEveryName(t *testing.T) {
 			Line{Kind: Whole, Partition: "b", Block: 7, Length: 5, Size: 5, Name: "x", Path: name, Version: 1, Item: name, Modified: noon.Add(123456789), Owner: &filemeta.Owner{UID: 1<<32 - 1, Mode: 0o7777}},
 			Line{
 				Kind: Same, Partition: "a", Offset: 512, Length: 5, Size: 9, PartOffset: 4, Name: "x/y", Path: "p", WrittenAs: name, Version: int64(i),
-				SHA256: Hash{1, 2, 0xff}, PartSHA256: Hash{3, 0xfe}, Outdated: true, WrittenAt: noon, VerifiedAt: noon,
+				SHA256: Hash{1, 2, 0xff}, PartSHA256: Hash{3, 0xfe}, Outdated: true, Snapshots: catalog.SnapshotNumbers{{First: 1, Last: 1}, {First: 3, Last: 12}}, WrittenAt: noon, VerifiedAt: noon,
 				Attributes: filemeta.Attributes{List: []filemeta.Attribute{{Name: "user." + name, Value: []byte(name)}, {Name: "user.empty", Value: []byte{}}}},
 			})
 	}
@@ -149,7 +149,7 @@ func TestLinesKeepEveryName(t *testing.T) {
 func TestLinesOfOthers(t *testing.T) {
 	const hash = "00000000000000000000000000000000000000000000000000000000000000ff"
 	line := func(kind, offset, length, size, at, hash, when, escaped, file, path string) string {
-		return strings.Join([]string{kind, "b", "1", offset, length, size, at, hash, when, "", "", "1", "0", escaped, file, path, "", "", "", "", "", ""}, ",")
+		return strings.Join([]string{kind, "b", "1", offset, length, size, at, hash, when, "", "", "1", "0", escaped, file, path, "", "", "", "", "", "", ""}, ",")
 	}
 	good := line("file", "0", "5", "5", "0", hash, "", "0", `"a"`, `"a"`)
 	read := func(text string, n int64) (lines []Line, err error) {
@@ -184,11 +184,14 @@ func TestLinesOfOthers(t *testing.T) {
 		"number above a byte":     {line("file", "0", "5", "5", "0", hash, "", "1", `"a"`, `"a\0777"`), "column path"},
 		"quotation mark is open":  {line("file", "0", "5", "5", "0", hash, "", "0", `"a`, `a`), "quotation mark"},
 		"text after a quotation":  {line("file", "0", "5", "5", "0", hash, "", "0", `"a"b`, `"a"`), "quotation mark"},
-		"an owner without a mode": {strings.TrimSuffix(good, ",,,") + "1:1,,,", "column mode"},
-		"an owner with a name":    {strings.TrimSuffix(good, ",,,") + "nas:users,0644,,", "column mode"},
-		"a mode that is none":     {strings.TrimSuffix(good, ",,,") + "1:1,77777,,", "column mode"},
-		"an attribute of nothing": {strings.TrimSuffix(good, ",") + "user.a,", "extended attribute"},
-		"part hash too short":     {good + "ff", "column part_sha256"},
+		"an owner without a mode": {strings.TrimSuffix(good, ",,,,") + "1:1,,,,", "column mode"},
+		"an owner with a name":    {strings.TrimSuffix(good, ",,,,") + "nas:users,0644,,,", "column mode"},
+		"a mode that is none":     {strings.TrimSuffix(good, ",,,,") + "1:1,77777,,,", "column mode"},
+		"an attribute of nothing": {strings.TrimSuffix(good, ",,") + "user.a,,", "extended attribute"},
+		"part hash too short":     {strings.TrimSuffix(good, ",") + "ff,", "column part_sha256"},
+		"no snapshot":             {good + "first", "column snapshots"},
+		"snapshots from the end":  {good + "3-1", "column snapshots"},
+		"snapshots out of order":  {good + "2 1", "column snapshots"},
 		"too short":               {"file,b,1", "too short"},
 		"a second one":            {good, "more than 1 lines"},
 	} {
@@ -214,12 +217,12 @@ func TestLinesOfOthers(t *testing.T) {
 	}
 
 	// The first manifests have no owners, modes, attributes and hashes of parts.
-	old := strings.Join(columns[:alwaysThere], ",") + "\n" + strings.TrimSuffix(good, ",,,,") + "\n"
+	old := strings.Join(columns[:alwaysThere], ",") + "\n" + strings.TrimSuffix(good, ",,,,,") + "\n"
 	if lines, err := read(old, 1); err != nil || len(lines) != 1 || lines[0].Path != "a" || lines[0].Owner != nil || !lines[0].Attributes.Empty() {
 		t.Errorf("an old manifest: %+v, %v", lines, err)
 	}
 	// And a later one can have only some of them.
-	some := strings.Join(slices.Concat(columns[:alwaysThere], []string{"attributes"}), ",") + "\n" + strings.TrimSuffix(good, ",,,") + "user.a=0sYg==\n"
+	some := strings.Join(slices.Concat(columns[:alwaysThere], []string{"attributes"}), ",") + "\n" + strings.TrimSuffix(good, ",,,,") + "user.a=0sYg==\n"
 	if lines, err := read(some, 1); err != nil || len(lines) != 1 || lines[0].Owner != nil || lines[0].Attributes.Text() != "user.a=0sYg==" {
 		t.Errorf("a manifest without owners: %+v, %v", lines, err)
 	}
@@ -817,7 +820,7 @@ func TestTheSpecificationIsComplete(t *testing.T) {
 			name := prefix + strings.TrimSuffix(of.Field(i).Tag.Get("json"), ",omitempty")
 			want = append(want, name)
 			switch inner := of.Field(i).Type; {
-			case inner == reflect.TypeFor[[]File]():
+			case inner == reflect.TypeFor[[]File](), inner == reflect.TypeFor[[]Snapshot]():
 				fields(name+"[].", inner.Elem())
 			case inner.Kind() == reflect.Pointer:
 				fields(name+".", inner.Elem())

@@ -2,6 +2,7 @@ package archiving
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path"
 	"path/filepath"
@@ -46,7 +47,9 @@ func (w *work) alive(ctx context.Context) {
 // was gone.
 func (k *Kind) Resume(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	w := &work{Kind: k, run: run, drive: run.Drive()}
-	if err := run.Load(&w.c); err != nil {
+	var err error
+	w.p, err = paramsOf(&run.Record)
+	if err := errors.Join(err, run.Load(&w.c)); err != nil {
 		return job.Outcome{}, err
 	}
 	// A tape that the job leaves needs no repair, so there is nothing to ask.
@@ -144,7 +147,7 @@ func (w *work) adopt(ctx context.Context, v *mounted) error {
 		if err != nil || len(known) == 0 {
 			return nil, err
 		}
-		if _, err := catalog.In(ctx, q).RecordWritten(w.c.Row, w.run.ID, time.Now(), known); err != nil {
+		if err := w.recordWritten(catalog.In(ctx, q), known); err != nil {
 			return nil, err
 		}
 		return w.in(ctx, q, func(tx *library.Tx) error { return tx.Written(w.c.Tape, usage) })
@@ -197,7 +200,7 @@ func (w *work) waits(ctx context.Context, v *mounted, f tape.File) (bool, error)
 // isWaiting says whether a file is going to be written that has this size and time in the
 // catalog and on the NAS. Not every tape keeps parts of a second.
 func (w *work) isWaiting(f catalog.File, size int64, modTime time.Time) bool {
-	if f.NAS != catalog.Present || catalog.Copies(f.Size, f.Locations) > 0 || f.HeldBy(w.c.Row) ||
+	if needed, held := w.needs(f); f.NAS != catalog.Present || !needed || held ||
 		f.Size != size || f.ModTime.Unix() != modTime.Unix() {
 		return false
 	}

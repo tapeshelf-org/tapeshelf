@@ -132,6 +132,15 @@ func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info
 			return nil, err
 		}
 	}
+	snapshots, err := w.Catalog.SnapshotsOnTape(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	for i, s := range snapshots {
+		info.Snapshots = append(info.Snapshots, Snapshot{
+			Number: i + 1, TakenAt: s.TakenAt.UTC(), Full: s.Full, Files: s.Files, Bytes: s.Bytes, New: s.New, Changed: s.Changed, Deleted: s.Deleted, LeftOut: s.LeftOut,
+		})
+	}
 	if err := add(catalogFile, func(out io.Writer) error { return w.Backups.Export(ctx, out) }); err != nil {
 		return nil, err
 	}
@@ -427,7 +436,7 @@ func lineOf(p catalog.TapePath, f tape.File, keep filemeta.Keep) Line {
 		Kind: Whole, Partition: f.Position.Partition, Block: f.Position.Block,
 		Offset: p.Location.Offset, Length: p.Location.Size, Size: version.Size, PartOffset: p.Location.PartOffset,
 		Modified: version.ModTime, WrittenAt: p.Location.WrittenAt, Version: p.N, Outdated: p.Outdated,
-		Name: f.Path, Path: p.File.Path, WrittenAs: p.WrittenAs, Item: p.Item,
+		Name: f.Path, Path: p.File.Path, WrittenAs: p.WrittenAs, Item: p.Item, Snapshots: p.Snapshots,
 	}
 	if version.SHA256 != nil {
 		l.SHA256 = Hash(*version.SHA256)

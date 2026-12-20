@@ -500,6 +500,40 @@ type SetupState struct {
 	EndedAt         *int64
 }
 
+type Snapshot struct {
+	ID           int64
+	CollectionID int64
+	JobID        *int64
+	TakenAt      int64
+	VolumeID     *int64
+	Full         int64
+	Bytes        int64
+	Files        int64
+	New          int64
+	Changed      int64
+	Deleted      int64
+	LeftOut      int64
+}
+
+type SnapshotChange struct {
+	FileID     int64
+	SnapshotID int64
+	State      int64
+	ContentID  *int64
+	Size       int64
+	Mtime      int64
+}
+
+type SnapshotFile struct {
+	SnapshotID int64
+	FileID     int64
+	Since      int64
+	State      int64
+	ContentID  *int64
+	Size       int64
+	Mtime      int64
+}
+
 type Summary struct {
 	CollectionID    int64
 	Run             int64

@@ -34,6 +34,7 @@ var inCopies = map[string]string{
 	"collections": "the catalog", "folders": "the catalog", "scans": "the catalog", "dirs": "the catalog",
 	"volumes": "the tape registry", "tapes": "the tape registry; without it, a number could be used twice",
 	"items": "the catalog", "contents": "the catalog", "files": "the catalog", "past_versions": "the catalog",
+	"snapshots": "the catalog", "snapshot_changes": "the catalog; without it, nobody knows which files a snapshot has",
 	"packs": "the catalog", "pack_members": "the catalog", "tape_files": "the catalog", "dir_tapes": "the catalog",
 	"owners": "they belong to the files", "content_types": "they belong to the contents",
 	"attribute_sets":       "they belong to the files; whoever does not want them anywhere else switches them off, and then they are deleted",
@@ -161,6 +162,9 @@ func TestCopyForTape(t *testing.T) {
 		"INSERT INTO tokens VALUES ('tok_1', 'SECRET-TOKEN', 'admin', CAST('HASH' AS BLOB), 1, 1)",
 		`INSERT INTO collections (slug, name, kind, label_name, created_at, settings)
 			VALUES ('docs', 'Docs', 'snapshot', 'Docs', 1, '{"snapshot":{"every_months":3,"pre_command":"dump --password=SECRET-COMMAND"}}')`,
+		`INSERT INTO jobs (id, kind, title, collection, tapes, params, added_by, automatic, state, rank, access, only_drive, created_at, finished_at)
+			VALUES (901, 'snapshot', '', '', '[]', '{}', '', 0, 'done', 1, 'new', '', 1, 1), (902, 'write', '', '', '[]', '{}', '', 0, 'done', 2, 'new', '', 1, 1)`,
+		"INSERT INTO job_log VALUES (901, 1, 1, '> SECRET-OUTPUT'), (902, 1, 1, 'Done.')",
 		"INSERT INTO photo_details (content_id, version, taken, taken_from, latitude, longitude, with_gps) SELECT min(id), 1, 1, 0, 50.5, 19.5, 1 FROM contents",
 	} {
 		if _, err := s.writer.ExecContext(t.Context(), q); err != nil {
@@ -171,7 +175,7 @@ func TestCopyForTape(t *testing.T) {
 		copy     func(context.Context, string) error
 		secrets  int
 		position string
-	}{"backup": {s.CopyTo, 3, "50.5"}, "tape": {s.CopyForTape, 0, "none"}} {
+	}{"backup": {s.CopyTo, 4, "50.5"}, "tape": {s.CopyForTape, 0, "none"}} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, FileName)
 		if err := test.copy(t.Context(), path); err != nil {
@@ -190,6 +194,7 @@ func TestCopyForTape(t *testing.T) {
 			"SELECT value FROM settings WHERE key = 'numbering.digits'":                   "4",
 			"SELECT settings ->> '$.snapshot.every_months' FROM collections WHERE id = 2": "3",
 			"SELECT settings FROM collections WHERE id = 1":                               "{}",
+			"SELECT text FROM job_log WHERE job = 902":                                    "Done.",
 			"SELECT ifnull(latitude, 'none') FROM photo_details":                          test.position,
 		} {
 			if got := query[string](t, copied.readers, q); got != want {

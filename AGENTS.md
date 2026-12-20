@@ -210,7 +210,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
 | `internal/collection/restoring` | the job kind `restore`, which brings files back from the tapes. Its package comment has from which tape a file is read, and what an interruption leaves. See "Restore files" |
 | `internal/collection/describing` | asks the exporters of collections, for a write job or on request, and has the answers stored. Whatever an exporter does, the last good answer stays. Afterwards it has small pictures made. See "Summaries" |
-| `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, and `Automatic`, which adds such jobs. Its package comment has what is true on the tape and in the catalog at every moment |
+| `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, the kind `snapshot`, which is the same one with another plan (see "Snapshots"), and `Automatic`, which adds write jobs. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/collection/copying` | the job kind `copy`, which makes another copy of a full tape through the staging folder, and which copies are missing. Its package comment has the way of the files and what is true after an interruption. See "Copy tapes" |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library/checking` | the job kind `check`, which reads a whole tape and compares it with the catalog. Its package comment has what is compared and what is stored. See "Check tapes" |
@@ -564,6 +564,7 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 | `s.answer(s.problem(job, problem.PowerCut), problem.Continue)` | what the user does after a power cut while a write job had its tape mounted. `s.finish(job, tapes)` does all of it until the job is done |
 | `s.archive(id)` | queues the job that writes what waits in a collection now, however little that is |
 | `s.wantArchived(id)` | nothing waits any more, `s.checkTapes()` finds nothing, and what each tape says about itself in `/_tapeshelf/` is true |
+| `s.snapshot(id)`, `s.wantSnapshots(tape, want…)` | queues a snapshot; puts every snapshot of a tape together again with nothing but the tape, and compares it with what `s.nas.content` has returned |
 | `s.checkTapes()` | compares the tapes with the catalog, file by file, also in packs. Its comment says what it finds |
 
 - After a power cut, the next process has the transactions that were committed and the files of the last sync. Nothing that the old process does after that moment counts.
@@ -657,7 +658,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds`, `add_summaries` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds`, `add_summaries`, `add_snapshots` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -678,6 +679,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `dir_tapes` | how much of a directory is on a tape |
 | `gone_totals` | what one scan found moved or deleted in a collection, as long as it is gone |
 | `write_holds` | a collection whose last write job has ended without its work, or was finished without files that could not be reached, so that no other one is added by itself |
+| `snapshots`, `snapshot_changes` | a snapshot of a collection, and a file in which it differs from the one before. See "Snapshots" |
 | `unreadable_files` | a file on a tape, or in a pack there, that the last check could not read. See "Check tapes" |
 | `tape_readings` | up to where the last check has read a tape, and when it began. See "Check tapes" |
 | `restore_files`, `restore_reads` | what an unfinished job still has to bring back, see "Restore files" |
@@ -846,6 +848,15 @@ err = folder.Check(ctx)
 - **Never plan for a list or an event.** A plan reads a row for each item that waits. `App.Collection` and `App.Collections` do without, `App.PlannedCollection` makes one. `Collections.NotQueued` and `FirstArchive` are asked after events, so they keep their answers.
 - **What takes space besides the files** is in `capacity.go`, one constant for each assumption, with its reason. Whoever writes something new to a tape, or changes how often a job syncs, changes it there. The job asks `plan.SyncEvery` for that, and keeps `Volume.Keeps` free.
 - Measured with `make test-scale`: 2 ms for a collection with 415,000 files in 2,046 items, and 0.7 s for a million items. `Make` itself takes 0.05 s of it.
+
+### Snapshots
+
+- **A snapshot is a write job** with another answer to two questions: which files, and on which volume. `archiving.Kind` is registered twice, as `write` and as `snapshot`. The comment at the top of `internal/collection/archiving/snapshot.go` has the differences. Before you add another `if w.p.snapshot`, look whether a rule for both is possible.
+- **`catalog.Tx.Freeze` decides what is in it**, from what the last scan has found. Nothing else says that a file is deleted. The table `snapshot_changes` has for each snapshot only what is not as in the one before.
+- **A snapshot counts when its `job_id` is NULL.** `SnapshotDone` sets that in the transaction that closes the tape. Show and restore only those that `Collections.Snapshots` returns.
+- **`Collections.Plan` needs `Tapes.Snapshot`** for such a collection. The plan has the whole snapshot as one item, because an item is never divided. So there is no second rule for the room on a tape.
+- On the tape, the column `snapshots` of the manifest says it all; see "Tapes with snapshots" in `docs/tape-format.md`. `TestReadmeOfSnapshots` rebuilds each one with the README alone.
+- The command before a snapshot and the log of these jobs are in `notOnTapes`.
 
 ### When a job is added by itself
 

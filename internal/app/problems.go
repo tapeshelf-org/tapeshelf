@@ -95,6 +95,7 @@ const (
 	ProblemTapeCheck    = ProblemKind(problem.TapeCheck)
 	ProblemDriveDirty   = ProblemKind(problem.DriveDirty)
 	ProblemDriveGone    = ProblemKind(problem.DriveGone)
+	ProblemCommand      = ProblemKind(problem.CommandFailed)
 )
 
 // Problems returns what waits for the user: the jobs that have stopped, wait for more than a

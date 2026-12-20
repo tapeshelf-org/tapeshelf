@@ -162,12 +162,20 @@ func Run(ctx context.Context, o Options) error {
 	defer runUntilReturn(ctx, summaries.Run)()
 	writer := &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep, Photos: photos,
 		Summaries: &ontape.Summaries{Log: log, Of: summaries.OnTape}}
-	jobs.Register(archiving.Name, archiving.New(archiving.Config{
+	// The jobs need the scanner too, which runs after them.
+	scanner = scan.New(scan.Config{
+		Log: log, Bus: bus, Catalog: files, Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
+		Nightly: scanTime(current), Busy: func(ctx context.Context) (int64, error) { return a.JobWithFiles(ctx) }, Keep: keep,
+	})
+	writes := archiving.New(archiving.Config{
 		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Blank: blank, Folders: folders, Summaries: summaries, Settings: current.Get,
 		Writer:     writer,
 		Previews:   previews,
+		Scanner:    scanner,
 		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value, Boot: o.Boot,
-	}))
+	})
+	jobs.Register(archiving.Name, writes)
+	jobs.Register(archiving.SnapshotName, writes.Snapshots())
 	jobs.Register(restoring.Name, restoring.New(restoring.Config{
 		Log: log, Store: st, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Folders: folders, Settings: current.Get,
 		StorageDir: cfg.StorageDir.Value,
@@ -218,10 +226,6 @@ func Run(ctx context.Context, o Options) error {
 	steps := setup.New(st, bus)
 	a.UseSetup(steps)
 	defer runUntilReturn(ctx, func(ctx context.Context) { a.WatchSetup(ctx, log) })()
-	scanner = scan.New(scan.Config{
-		Log: log, Bus: bus, Catalog: files, Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
-		Nightly: scanTime(current), Busy: a.JobWithFiles, Keep: keep,
-	})
 	a.UseScanner(scanner)
 	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: copies.Add}
 	defer runUntilReturn(ctx, automatic.Run)()

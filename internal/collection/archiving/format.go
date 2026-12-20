@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -148,11 +149,18 @@ func (w *work) formatted(ctx context.Context) (out job.Outcome, err error) {
 			}
 			w.c.UUID, w.c.Row = made.UUID, made.Row
 			for _, older := range w.c.Closing {
-				if known, err := tx.Tape(older); err != nil || known.Condition != library.OK {
+				known, err := tx.Tape(older)
+				if err != nil || known.Condition != library.OK {
 					continue // it was marked as lost meanwhile
 				}
 				if err := tx.Fill(older); err != nil {
 					return err
+				}
+				if w.p.snapshot {
+					// What a cancelled job has left there belongs to no snapshot.
+					if err := catalog.In(ctx, q).ForgetUnread(known.Row); err != nil {
+						return err
+					}
 				}
 			}
 			return nil

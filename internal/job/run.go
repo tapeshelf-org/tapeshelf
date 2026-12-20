@@ -30,6 +30,9 @@ func recordOf(j *gen.Job) Record {
 	return Record{ID: j.ID, State: State(j.State), Wait: waitOf(j), kind: j.Kind, params: j.Params, checkpoint: j.Checkpoint}
 }
 
+// Kind is the name of the kind, for one that is registered under several.
+func (r *Record) Kind() string { return r.kind }
+
 // Params decodes the parameters into v. Describe has accepted them.
 func (r *Record) Params(v any) error {
 	if err := json.Unmarshal([]byte(r.params), v); err != nil {

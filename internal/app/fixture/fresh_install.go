@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
@@ -37,7 +38,7 @@ func freshInstall() *household {
 	rate := int64(95e6)
 	written := job.Amount{Bytes: all.bytes * 38 / 100, Files: all.files * 38 / 100}
 	h.jobs = []job.Job{{
-		ID: 1, Kind: "write", Title: "Projects & docs · Vol. 1", Collection: docs, Tapes: []string{"T001"}, Drive: "HU10427XJK",
+		ID: 1, Kind: collection.SnapshotJob, Title: "Projects & docs · Vol. 1", Collection: docs, Tapes: []string{"T001"}, Drive: "HU10427XJK",
 		State: job.Running, HoldsDrive: true, ItemsFixed: true, AddedBy: user, CreatedAt: on(20, 47), StartedAt: new(on(20, 47)),
 		Progress: &job.Progress{
 			Done: written, Total: job.Amount{Bytes: all.bytes, Files: all.files}, Rate: rate,

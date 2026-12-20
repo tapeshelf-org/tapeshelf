@@ -11,6 +11,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
@@ -146,7 +147,11 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		vm.Title, vm.Meta = copy.ProblemSource, copy.JobMeta(number, copy.ProblemGoesTo(p.CollectionName, p.Tape))
 		vm.Text = []string{sourceText(p)}
 		answer(ui.BtnOutline, copy.ProblemTryNow, problem.Retry)
-		answer(ui.BtnOutline, copy.ProblemFinishWithout, problem.FinishWithout)
+		without := copy.ProblemFinishWithout
+		if p.Job != nil && p.Job.Kind == collection.SnapshotJob {
+			without = copy.ProblemNoSnapshot // a part of one is none
+		}
+		answer(ui.BtnOutline, without, problem.FinishWithout)
 	case app.ProblemWriteError, app.ProblemVerifyFailed:
 		vm.Title, vm.Meta = copy.ProblemWriteError(p.Tape), copy.JobMeta(number, cmp.Or(p.Volume, p.CollectionName))
 		if p.Kind == app.ProblemVerifyFailed {
@@ -159,6 +164,11 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		vm.Title, vm.Meta = copy.ProblemDriveGone, copy.JobMeta(number, cmp.Or(p.CollectionName, p.Job.Title))
 		vm.Box, vm.Text = ui.BoxBad, []string{p.Message}
 		answer(ui.BtnPrimary, copy.ProblemResume, problem.Continue)
+	case app.ProblemCommand:
+		vm.Title, vm.Meta = copy.ProblemCommand(p.CollectionName), copy.JobMeta(number, p.CollectionName)
+		vm.Text = []string{p.Message}
+		answer(ui.BtnPrimary, copy.ProblemRunAgain, problem.Retry)
+		vm.addLink(ui.BtnProps{Label: copy.ProblemCommandLog, Href: routes.JobLog(p.Job.ID)})
 	case app.ProblemTapeCheck:
 		vm.Title, vm.Meta = copy.ProblemTapeCheck(p.Tape), copy.ProblemCheck+" · "+cmp.Or(p.Volume, p.CollectionName)
 		vm.Box = ui.BoxBad

@@ -358,13 +358,19 @@ func (c *Collections) firstTapes(ctx context.Context, in firstInput) (firstTapes
 	}
 	row := in.key.row
 	if Kind(row.Kind) == Snapshot {
-		// A snapshot is all files at one moment. It has no items and waits for no threshold.
-		bytes := row.Statistics.WaitingBytes
-		t := firstTapes{tapes: int(in.plan.TapesFor(bytes)), writes: bytes}
-		if size := min(bytes, in.plan.Capacity); size > 0 {
-			t.first = FirstVolume{Number: 1, Bytes: size, Size: size}
+		// A snapshot is all files at one moment. It waits for no threshold, and goes on one tape
+		// or on none.
+		if row.Statistics.WaitingBytes == 0 {
+			return firstTapes{}, nil
 		}
-		return t, nil
+		whole := []plan.Item{in.rules.asOne(catalog.Amount{Files: row.Statistics.WaitingFiles, Bytes: row.Statistics.WaitingBytes})}
+		in.plan.Items, in.plan.Open, in.plan.Rules = whole, nil, plan.Rules{}
+		p := plan.Make(in.plan)
+		if len(p.TooLarge) > 0 {
+			return firstTapes{tooLarge: 1}, nil
+		}
+		v := p.Volumes[0]
+		return firstTapes{tapes: 1, writes: v.Size, first: FirstVolume{Number: v.Number, Bytes: v.Bytes, Size: v.Size}}, nil
 	}
 	c.first.mu.Lock()
 	defer c.first.mu.Unlock()

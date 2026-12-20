@@ -218,6 +218,7 @@ func JobStatus(title, state string) string { return title + ": " + state + "." }
 // The steps of a job.
 const (
 	JobSummary  = "Summary"
+	JobPrepare  = "Look for changes"
 	JobPlan     = "Plan"
 	JobFormat   = "Format the tape"
 	JobRead     = "Read from the tape"

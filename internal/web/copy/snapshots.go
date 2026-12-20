@@ -49,6 +49,9 @@ func SnapshotsOn(tape string) string { return "Snapshots on " + tape }
 func SnapshotsRowChanged(changed, added string) string {
 	return changed + " changed · " + added + " new"
 }
+
+// SnapshotsLeftOut comes after the number of files that a snapshot has.
+func SnapshotsLeftOut(files string) string    { return ", without " + files + " that changed meanwhile" }
 func SnapshotsRowDeleted(files string) string { return files + " deleted" }
 
 // SnapshotsUsed is how full a tape is and where it is: "0.38 of 1.5 TB · at Home".
@@ -76,6 +79,11 @@ func SnapshotsDays(n, first, last string) string { return n + " from " + first +
 // SnapshotsRoom says how long the tape lasts.
 func SnapshotsRoom(more, time string) string {
 	return "At this pace there's room for about " + more + ", roughly " + time + ". When the next one wouldn't fit, tapeshelf starts"
+}
+
+// SnapshotsMuchRoom has the number that the room is larger than.
+func SnapshotsMuchRoom(more string) string {
+	return "At this pace there's room for more than " + more + " more snapshots. When the next one wouldn't fit, tapeshelf starts"
 }
 
 const SnapshotsNoRoom = "The next snapshot does not fit on this tape any more. For it, tapeshelf starts"

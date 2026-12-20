@@ -263,7 +263,13 @@ type Location struct {
     PartOffset, SizeBytes int64 // a file larger than a tape has several parts
     WrittenAt time.Time; VerifiedAt *time.Time
 }
-type Snapshot struct { ID int; Collection string; Tape string; TakenAt time.Time; Kind string; SizeBytes int64; Files int }
+type Snapshot struct { // planned; the catalog has all of it
+    ID int; Collection string; Tape string; TakenAt time.Time
+    Kind string // "full" | "changes"
+    SizeBytes int64; Files int
+    New, Changed, Deleted int // compared with the snapshot before
+    LeftOut int // files that could not be read or have changed since the scan
+}
 type Preview struct { FileID int; Px int; URL string; Available string } // "local" | "on_tape": only there | "none"; URL is "" unless it is local
 type Photo struct {
     File File; Preview Preview
@@ -285,7 +291,7 @@ type Job struct {
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
     Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, since, snoozed_until}
     Position int; AddedBy string; Automatic bool
-    Steps    []JobStep // {name: summary|plan|format|read|write|verify|finalize|clean, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, warning, rate_bytes_per_second}
+    Steps    []JobStep // {name: summary|prepare|plan|format|read|write|verify|finalize|clean, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, warning, rate_bytes_per_second}
     Progress *Progress // {done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total}
     Problem *int; CreatedAt time.Time; StartedAt, FinishedAt, ScheduledAt *time.Time
 }
@@ -359,7 +365,7 @@ type ChangedFile struct {
     OnTapes []OnTape  // {version, tape, copy_number, condition, written_at, verified}
 }
 type Problem struct {
-    ID int; Kind string // erase|power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty|drive_gone
+    ID int; Kind string // erase|power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty|drive_gone|command_failed
     Job *int; Tape, Drive string; Message string
     Actions []string // the verbs accepted by /problems/{id}/resolve; empty when it is resolved, and while the job tries again
     Action string    // the answer; "" if there was none
@@ -861,12 +867,23 @@ How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionall
 - Files that were not right when they were read back are written to the same tape once more: after `verify` come `write` and `verify` again. If that does not help, the tape is closed and `suspect`, and the job is `stopped` with the problem `verify_failed`.
 - A file that is larger than a tape and whose hash the catalog does not know is read once in the step `plan`, with `progress` in bytes of the file. No tape is needed for that.
 
+How a snapshot works (`POST /jobs` with `kind: "snapshot"` and `collection`, and no other parameter):
+
+- It is a write job, so everything above about tapes, waiting, interruptions and reading back is true for it as well. "Taking a snapshot" in `docs/product.md` has the rules. The differences are here.
+- The answer is `conflict` with the reason if the collection is stopped or of another kind, nothing is in its folders, no tape has room for a whole copy of them, or another job of the collection that writes is not done.
+- The first step is `prepare`. It runs the `pre_command` of the collection, if there is one, and then scans the storage folder. `plan` freezes what that scan has found, and decides between the open tape and a new one.
+- If the command fails or takes longer than an hour, the job is `stopped` with the problem `command_failed`, and nothing was written. The log of the job has the end of its output.
+- `detail` of `prepare` says when the job waits for another one that reads files, because a scan does. It waits with `source` as long as one of the folders is not mounted, or empty although it had files.
+- A file that has changed since the scan, or cannot be read, is not in the snapshot. The log names the first 20.
+- If the tape turns out to have no room for the whole snapshot, what the job has written there is taken off, the tape is closed, and `plan` comes again for a new one, with a full copy. If a new tape is too small as well, the job is `failed`.
+- The snapshot exists as soon as `finalize` has described the tape. A job that is cancelled, fails or is finished without the files leaves no snapshot.
+
 How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples"):
 
 - **What:** `files` are files, each with an optional `version`; without it, it is the current one. `items` and `folders` come back with everything that is or was in them, each file in the last version that a tape has. `photos` are the photos of whole months that a tape has, `{"collection", "first_month", "last_month", "tape", "except"}`, as the buckets of "Photos and previews" count them; everything but `collection` can be left out, and `except` has the ids of photos that stay out. There are at most 10,000 entries together with these ids, and a folder or a range of months counts as one. What is selected twice comes back once.
 - **Where:** `to` is a folder in the storage folder, and every file comes back below it with its path there. The storage folder itself means the places where the files were. Without `to`, it is `restore/<date>`. "Finding and restoring files" in `docs/product.md` says which folders are refused with `bad_request`, and which with `conflict` because nothing can be written there now. In both cases, `details.field` is `to`.
 - **`on_conflict`** is `rename`, `skip` or `overwrite`. The default is `rename`: the file that comes back is `x.restored`, or `x.restored-2`. `skip` reads nothing for a file that is there. `overwrite` replaces only files, not folders or links.
-- **`as_of`** has to be `null`. It is for snapshots, which do not exist yet.
+- **`as_of`** has to be `null`. It is for snapshots, which this version cannot restore yet.
 - The answer is `conflict` if no tape that counts has any of it, and if there is certainly not enough room; then `details` has `free_bytes` and `needed_bytes`.
 - Steps: `plan` makes the list of files and tapes, `read` reads one tape after the other, in its order, and `verify` checks the files that were in parts. All others are checked while they are read, before they get their names.
 - The job waits with `tape` for one tape after the other, but takes each that it still needs. `POST /jobs/{id}/skip` lets other jobs run meanwhile, as for every job that waits. `tape_index` and `tape_count` count the tapes.
@@ -932,9 +949,10 @@ Erasing a tape that has data has no endpoint of its own. The job waits with the 
 
 The other kinds, with their `actions`:
 
-- **`source_unreachable`**: `retry`, `finish_without`. The job waits with `source`, tries again every 15 minutes and is `stopped` after 6 hours; the problem stays the same one. `retry` tries now. `finish_without` ends the job with what it has. The files go on waiting, and `GET /jobs/not-queued` has the reason `unreachable` if they would be enough for a job.
+- **`source_unreachable`**: `retry`, `finish_without`. The job waits with `source`, tries again every 15 minutes and is `stopped` after 6 hours; the problem stays the same one. `retry` tries now. `finish_without` ends the job with what it has; a snapshot is then not taken at all. The files go on waiting, and `GET /jobs/not-queued` has the reason `unreachable` if they would be enough for a job.
 - **`write_error`**, **`verify_failed`**: `use_blank_tape`. The job is `stopped`, and its tape is closed and `suspect`. The answer puts the job into the queue again, and it asks for a blank tape. If nothing is left to write, there is no problem; the tape is `suspect` all the same. To clean the drive first, send `POST /drives/{id}/clean` before the answer: the cleaning stays before the job.
 - **`drive_gone`**: `continue`. The job is `stopped` after the drive was gone three times at the same place.
+- **`command_failed`**: `retry`. The job of a snapshot is `stopped` because the `pre_command` of its collection has failed or took longer than an hour. Nothing was written. `retry` runs the command again, also another one that was saved meanwhile.
 - **`power_cut`**: `continue`, `later`. `later` takes the problem away and leaves the job `stopped`, until `POST /jobs/{id}/resume`. Only a job that had its tape mounted for writing asks, and only if the computer was started anew; after a restart of tapeshelf alone, a job goes on by itself.
 - **`tape_failed_check`**: `check_again` adds a job of the kind `check` for the tape. It is over without an answer when a later check reads everything, or when the tape is marked as lost or destroyed or another one takes its place. `check` in the problem has the numbers as the check has found them: `files`, `unreadable`, and how many of those are `on_nas`, else `on_tapes`, else `lost`. `description_damaged` says that the folder `_tapeshelf` on the tape cannot be read completely, also if every file can. `GET /tapes/{id}/unreadable` has the files.
 - **`drive_dirty`**: none, and there is no `job`. It is over when the drive does not ask any more.

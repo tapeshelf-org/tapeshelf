@@ -14,6 +14,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -65,6 +66,8 @@ type Line struct {
 
 	// PartSHA256 is the hash of the part itself, if the content is one; otherwise zero.
 	PartSHA256 Hash
+	// Snapshots are those on the tape that have the file at Path with this content.
+	Snapshots catalog.SnapshotNumbers
 }
 
 // columns are the header. The columns with names are together and in quotation marks, and no name has one
@@ -73,7 +76,7 @@ type Line struct {
 var columns = []string{
 	"kind", "partition", "block", "offset", "length", "size", "part_offset", "sha256", "modified",
 	"written_at", "verified_at", "version", "outdated", "escaped", "file", "path", "written_as", "item",
-	"owner", "mode", "attributes", "part_sha256",
+	"owner", "mode", "attributes", "part_sha256", "snapshots",
 }
 
 // alwaysThere is how many of the columns a manifest must have. Older ones have only these.
@@ -135,6 +138,7 @@ func (l *Line) appendTo(b []byte) []byte {
 	if l.PartSHA256 != (Hash{}) {
 		b = append(b, l.PartSHA256.String()...)
 	}
+	b = append(append(b, ','), l.Snapshots.String()...)
 	return append(b, '\n')
 }
 
@@ -384,6 +388,12 @@ func parse(fields []string, places []int) (l Line, known bool, err error) {
 	}
 	if text := next(); text != "" && l.PartSHA256.UnmarshalText([]byte(text)) != nil {
 		wrong(text)
+	}
+	if text := next(); text != "" {
+		var numbersErr error
+		if l.Snapshots, numbersErr = catalog.ParseSnapshotNumbers(text); numbersErr != nil {
+			wrong(text)
+		}
 	}
 	if err != nil {
 		return l, false, err

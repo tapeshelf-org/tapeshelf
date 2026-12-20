@@ -202,6 +202,30 @@ func TestTheFirstTapeAfterTheSetup(t *testing.T) {
 	})
 }
 
+// The first tape can be the first snapshot of a collection.
+func TestTheFirstTapeIsASnapshot(t *testing.T) {
+	inSetup(t, nil, func(t *testing.T, w *workshop) {
+		w.waiting(1, "docs", "snapshot", 300, 400)
+		w.insertBlank()
+		w.pass(time.Minute)
+		j := w.started(startFirst)
+		if j == nil || j.Kind != archiving.SnapshotName || j.Collection != "docs" || j.Title != "docs: snapshot → Vol. 1" || fmt.Sprint(j.Tapes) != "[T001]" {
+			t.Fatalf("the first tape gives %+v", j)
+		}
+		if again := w.started(startFirst); again == nil || again.ID != j.ID {
+			t.Errorf("a second click gives %+v", again)
+		}
+		w.pass(time.Minute) // the folder is empty, so the job waits for it
+		w.job("POST", jobURL(j.ID, "/cancel"), "")
+		// A script starts one like every other job.
+		w.wantError(400, "bad_request", "POST", jobsURL, `{"kind":"snapshot","collection":"docs","force":true}`)
+		w.pass(time.Minute)
+		if again := w.job("POST", jobsURL, `{"kind":"snapshot","collection":"docs"}`); again.ID == j.ID || again.Steps[0].Name != "prepare" {
+			t.Errorf("POST /jobs gives %+v", again)
+		}
+	})
+}
+
 // Only a blank tape in a drive is enough, and the message says what else is in the way.
 func TestNothingToStart(t *testing.T) {
 	inSetup(t, nil, func(t *testing.T, w *workshop) {
@@ -215,8 +239,8 @@ func TestNothingToStart(t *testing.T) {
 		w.insertBlank()
 		w.pass(time.Minute)
 		check("without a collection", "conflict", "Nothing is planned")
-		w.waiting(1, "docs", "snapshot", 300)
-		check("with snapshots, which no job can write yet", "conflict", "collection of snapshots")
+		w.waiting(1, "docs", "snapshot", 900, 900)
+		check("with a snapshot that is larger than a tape", "conflict", "no tape has room for")
 		version := w.plan("GET", planURL, "").Version
 		w.plan("PUT", planURL, `{"version":"`+version+`","order":[],"later":["docs"]}`)
 		check("with everything for later", "conflict", "Nothing is planned")

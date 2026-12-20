@@ -19,7 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
-// App is what the page needs. Only fixture.App has Snapshots yet.
+// App is what the page needs.
 type App interface {
 	Collection(ctx context.Context, id string) (*collection.Collection, error)
 	Snapshots(ctx context.Context, collection string) (app.Snapshots, error)
@@ -42,7 +42,7 @@ type Handler struct {
 // New registers the fragment of the page.
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	live.Add(changedID, access.Read, func(context.Context) (templ.Component, error) { return Changed(), nil },
-		events.CollectionUpdated{}, events.TapeUpdated{}, events.QueueChanged{}, events.PlacesChanged{})
+		events.SnapshotTaken{}, events.CollectionUpdated{}, events.TapeUpdated{}, events.QueueChanged{}, events.PlacesChanged{})
 	return &Handler{render: rd, live: live, app: a, now: now}
 }
 

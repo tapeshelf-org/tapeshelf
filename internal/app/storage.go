@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"path"
+	"slices"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -82,18 +84,27 @@ func (a *App) FirstStorageCheck(ctx context.Context) error {
 }
 
 // readingJob returns the number of a job in one of the states that may read files
-// of the user, or 0. except does not count.
+// of the user, or 0. except does not count, and neither does a job that waits for a scan.
 func (a *App) readingJob(ctx context.Context, except int64, states ...job.State) (int64, error) {
 	page, err := a.jobs.List(ctx, states, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return 0, err
 	}
 	for _, j := range page.Items {
-		if j.Kind != selftest.Name && j.ID != except { // it writes data of its own
+		// The test of a drive writes data of its own.
+		if j.Kind != selftest.Name && j.ID != except && !waitsForScan(j) {
 			return j.ID, nil
 		}
 	}
 	return 0, nil
+}
+
+// waitsForScan says whether a job is about to take a snapshot. It reads no files in that step
+// and lets the scanner look at them, which would wait for the job otherwise.
+func waitsForScan(j job.Job) bool {
+	return j.Kind == archiving.SnapshotName && slices.ContainsFunc(j.Steps, func(s job.Step) bool {
+		return s.Name == job.StepPrepare && s.State == job.StepRunning
+	})
 }
 
 func (a *App) describeStorage(ctx context.Context, mounts []storage.Mount) (Storage, error) {

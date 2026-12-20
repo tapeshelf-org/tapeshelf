@@ -1,0 +1,179 @@
+package e2e
+
+import (
+	"io/fs"
+	"maps"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+)
+
+// Every snapshot can be put together again from its tape alone, whatever has happened since.
+
+// content is what a folder on the NAS has now, by the path of each file.
+func (n *nas) content(folder string) map[string]string {
+	n.t.Helper()
+	files := map[string]string{}
+	n.must(fs.WalkDir(os.DirFS(n.root), folder, func(name string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files[name] = string(n.read(name))
+		}
+		return err
+	}))
+	return files
+}
+
+// snapshot queues a snapshot, as a script does.
+func (s *scenario) snapshot(slug string) int64 {
+	s.t.Helper()
+	return s.queue("snapshot", object{"collection": slug})
+}
+
+// wantSnapshots rebuilds every snapshot of a tape with nothing but the tape.
+func (s *scenario) wantSnapshots(t *fake.Tape, want ...map[string]string) {
+	s.t.Helper()
+	folder, err := ontape.Open(s.t.Context(), onTape{t})
+	s.must(err)
+	s.must(folder.Check(s.t.Context()))
+	if len(folder.Snapshots) != len(want) {
+		s.t.Fatalf("the tape has %d snapshots, want %d: %+v", len(folder.Snapshots), len(want), folder.Snapshots)
+	}
+	got := make([]map[string]string, len(want))
+	for i := range got {
+		got[i] = map[string]string{}
+	}
+	s.must(folder.Manifest(s.t.Context(), func(l ontape.Line) error {
+		content, err := t.ReadFile(l.Name)
+		for i := range got {
+			if err == nil && l.Snapshots.Has(i+1) {
+				got[i][l.Path] = string(content[l.Offset:][:l.Length])
+			}
+		}
+		return err
+	}))
+	for i := range want {
+		if !maps.Equal(got[i], want[i]) {
+			s.t.Errorf("snapshot %d has %q, want %q", i+1, slices.Sorted(maps.Keys(got[i])), slices.Sorted(maps.Keys(want[i])))
+		}
+	}
+}
+
+// wantOnPage checks what the page Snapshots says.
+func (s *scenario) wantOnPage(slug string, parts ...string) {
+	s.t.Helper()
+	page, err := s.process.request("GET", "/collections/"+slug+"/snapshots", nil)
+	s.must(err)
+	for _, part := range parts {
+		if !strings.Contains(string(page), part) {
+			s.t.Errorf("the page has no %q:\n%s", part, page)
+		}
+	}
+}
+
+func (s *scenario) setSnapshots(slug string, settings object) {
+	s.t.Helper()
+	send[api.Collection](s, http.MethodPatch, "/api/v1/collections/"+slug, object{"version": s.collection(slug).Version, "snapshot": settings})
+}
+
+// A full copy and two snapshots with changes. The power fails during the second one, and the
+// command before the third one fails.
+func TestSnapshotsOfAFolder(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.projects("docs")
+		docs := s.collect("Projects & docs", collection.Snapshot, "docs")
+		tp := s.blank()
+		s.insert(tp)
+		want := []map[string]string{s.nas.content("docs")}
+		s.wait(s.snapshot(docs), "done")
+
+		// New, changed, moved and deleted.
+		s.nas.write("docs/dokumenty/nowy.txt", noise("new", 30_000))
+		s.nas.write("docs/app/src/a/x/module00.go", noise("changed", 400))
+		s.must(os.Rename(s.nas.path("docs/library/LICENSE"), s.nas.path("docs/library/COPYING")))
+		s.must(os.Remove(s.nas.path("docs/app/src/empty.go")))
+		want = append(want, s.nas.content("docs"))
+		s.drive.PowerOffAtSync(1, fake.AfterIndex)
+		id := s.snapshot(docs)
+		s.awaitPowerCut()
+		s.wantSnapshots(tp, want[0])
+		s.finish(id, []*fake.Tape{tp})
+		s.wasInterrupted(id)
+		s.wantSnapshots(tp, want...)
+
+		s.setSnapshots(docs, object{"pre_command": "echo no connection; exit 2"})
+		id = s.snapshot(docs)
+		p := s.problem(id, problem.CommandFailed)
+		s.wantLog(id, "> no connection")
+		dump := s.nas.path("docs/dump.sql")
+		s.setSnapshots(docs, object{"pre_command": "printf 'create table' > '" + dump + "'"})
+		s.answer(p, problem.Retry)
+		s.wait(id, "done")
+		want = append(want, s.nas.content("docs"))
+		if want[2]["docs/dump.sql"] != "create table" {
+			t.Error("the command has not run before the snapshot")
+		}
+		s.wantSnapshots(tp, want...)
+		s.wantArchived(docs)
+		s.wantOnPage(docs, "Projects &amp; docs", "T001", "Full copy", "1 changed · 2 new", "2 deleted", "65 files")
+	})
+}
+
+// A chain never spans two tapes: what has no room begins anew on the next one.
+func TestSnapshotsGoOnANewTape(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.write("docs/a.img", noise("a", 2_200_000))
+		s.nas.write("docs/b.img", noise("b", 1_200_000))
+		docs := s.collect("Docs", collection.Snapshot, "docs")
+		tapes := s.small(2)
+		s.insert(tapes[0])
+		want := []map[string]string{s.nas.content("docs")}
+		s.wait(s.snapshot(docs), "done")
+
+		s.nas.write("docs/a.img", noise("a again", 2_200_000))
+		want = append(want, s.nas.content("docs"))
+		id := s.snapshot(docs)
+		s.waitFor(id, "blank_tape", "")
+		s.wantSnapshots(tapes[0], want[0])
+		s.insert(tapes[1])
+		s.wait(id, "done")
+		s.wantSnapshots(tapes[0], want[0])
+		s.wantSnapshots(tapes[1], want[1])
+		if got := s.volumes(docs); got != "closed open" {
+			t.Errorf("the volumes are %s", got)
+		}
+		s.wantArchived(docs)
+		s.wantOnPage(docs, "T001", "T002")
+	})
+}
+
+// With "everything", each snapshot writes all files again.
+func TestSnapshotsOfEverything(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.projects("docs")
+		docs := s.collect("Docs", collection.Snapshot, "docs")
+		s.setSnapshots(docs, object{"mode": "full"})
+		tp := s.blank()
+		s.insert(tp)
+		want := []map[string]string{s.nas.content("docs")}
+		s.wait(s.snapshot(docs), "done")
+		once := s.written(tp)
+		s.must(os.Remove(s.nas.path("docs/app/src/empty.go")))
+		want = append(want, s.nas.content("docs"))
+		s.restart()
+		s.wait(s.snapshot(docs), "done")
+		s.wantSnapshots(tp, want...)
+		if twice := s.written(tp); len(twice) != 2*len(once) {
+			t.Errorf("the tape has %q, and after the first snapshot it had %q", twice, once)
+		}
+		s.checkTapes()
+		s.checkDescribed()
+	})
+}

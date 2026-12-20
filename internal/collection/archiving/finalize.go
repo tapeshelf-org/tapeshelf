@@ -118,6 +118,11 @@ func (w *work) describeAll(ctx context.Context) (out job.Outcome, mounted bool, 
 	if v.known.Full, err = w.closes(ctx, v); err != nil {
 		return job.Outcome{}, true, err
 	}
+	if w.p.snapshot && w.c.End == "" && !w.c.Without {
+		if err := w.putOnTape(); err != nil {
+			return job.Outcome{}, true, err
+		}
+	}
 	if w.c.DescribedFrom.IsZero() {
 		w.c.DescribedFrom = time.Now()
 		if err := w.save(nil); err != nil {
@@ -211,7 +216,7 @@ func (w *work) dropWrong(ctx context.Context, v *mounted) error {
 func (w *work) close(forget []int64, usage tape.Usage, full bool) error {
 	w.c.Described = true
 	w.c.Before = append(w.c.Before, done{Volume: w.c.Volume, Tape: w.c.Tape, Cartridge: w.c.Cartridge, Empty: w.c.Read == (job.Amount{}) && w.c.Partly == 0})
-	return w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+	err := w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		if err := catalog.In(ctx, q).Forget(forget); err != nil {
 			return nil, err
 		}
@@ -226,9 +231,16 @@ func (w *work) close(forget []int64, usage tape.Usage, full bool) error {
 			if err == nil {
 				err = tx.Complete(w.c.Tape)
 			}
+			if err == nil && w.p.snapshot {
+				err = w.taken(catalog.In(ctx, q))
+			}
 			return err
 		})
 	})
+	if err == nil && w.c.Snapshot.Done {
+		w.Collections.SnapshotTaken(w.p.Collection)
+	}
+	return err
 }
 
 // checkDescription reads the description back.
@@ -255,6 +267,9 @@ func (w *work) checkDescription(ctx context.Context) (out job.Outcome, done bool
 
 // summary is the last line in the log for a volume.
 func (w *work) summary() string {
+	if w.p.snapshot {
+		return w.summaryOfSnapshot()
+	}
 	text := "Archived " + count(w.c.Read.Files, "file") + ", " + size(w.c.Read.Bytes) + ", on " + w.c.Tape + "."
 	if w.c.Partly > 0 {
 		large := size(w.c.Partly) + " of a file that is larger than a tape"

@@ -112,7 +112,7 @@ func TestChains(t *testing.T) {
 			snapshot(4, "T001", time.October, 30, false), snapshot(3, "T001", time.September, 10, false),
 			snapshot(2, "T102", time.August, 300, true), snapshot(1, "T001", time.August, 300, true),
 		},
-		Next: &app.NextSnapshot{At: time.Date(2027, time.January, 1, 2, 0, 0, 0, golden.Now.Location()), SizeBytes: 100e9}, Room: 6,
+		Next: &app.NextSnapshot{At: time.Date(2027, time.January, 1, 2, 0, 0, 0, golden.Now.Location()), SizeBytes: 100e9}, EachBytes: 100e9, Room: 6,
 	}
 	tapes := []library.Tape{tapeWith("T001", 1, 360, "home"), tapeWith("T003", 2, 400, "home"), tapeWith("T009", 1, 400, "home"), tapeWith("T102", 1, 310, "office")}
 	vm := newPage(c, all, tapes, places, "", golden.Now)
@@ -147,7 +147,7 @@ func TestOneChain(t *testing.T) {
 	tapes := []library.Tape{tapeWith("T001", 1, 800, "home")}
 	all := app.Snapshots{
 		Taken: []app.Snapshot{snapshot(2, "T001", time.July, 400, true), snapshot(1, "T001", time.January, 400, true)},
-		Next:  &app.NextSnapshot{At: golden.Now.AddDate(0, 0, 12), SizeBytes: 400e9},
+		Next:  &app.NextSnapshot{At: golden.Now.AddDate(0, 0, 12), SizeBytes: 400e9}, EachBytes: 400e9,
 	}
 	vm := newPage(c, all, tapes, places[:1], "", golden.Now)
 	chain := vm.Chains[0]
@@ -162,6 +162,21 @@ func TestOneChain(t *testing.T) {
 	vm = newPage(c, all, tapes, places, "", golden.Now)
 	if vm.Chains[0].Pace != "" || !strings.Contains(vm.Risk, "its snapshot goes with it") || vm.Chains[0].Legend[0].Text != "Full copy, Jan 1 · 400 GB" {
 		t.Errorf("one snapshot and nothing scheduled: %+v, %q", vm.Chains[0], vm.Risk)
+	}
+
+	// Without a schedule, the last changes say how many more there is room for.
+	all = app.Snapshots{Taken: []app.Snapshot{snapshot(2, "T001", time.July, 10, false), snapshot(1, "T001", time.January, 400, true)}, EachBytes: 10e9, Room: 59}
+	all.Taken[0].LeftOut = 4
+	chain = newPage(c, all, tapes, places, "", golden.Now).Chains[0]
+	if len(chain.Parts) != 2 || len(chain.Legend) != 2 || !strings.Contains(chain.Pace, "about 59 more snapshots, roughly 30 years") || chain.NextVolume != "Docs Vol. 2" {
+		t.Errorf("with changes and nothing scheduled: %+v", chain)
+	}
+	if got := chain.Rows[0].Files; got != "1,000 files, without 4 that changed meanwhile" {
+		t.Errorf("a snapshot without some files has %q", got)
+	}
+	all.Room = 1000
+	if chain = newPage(c, all, tapes, places, "", golden.Now).Chains[0]; !strings.Contains(chain.Pace, "room for more than 100 more snapshots. When") {
+		t.Errorf("with room for a thousand: %q", chain.Pace)
 	}
 
 	c.Volumes = nil

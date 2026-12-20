@@ -26,6 +26,18 @@ On it:
 {{else}}
 There are no files on it yet.
 {{end}}
+{{- if .Newest}}
+The tape has snapshots: the folders of the collection as they were at different times.
+The first one is a full copy. For each later one, the tape only got what was new or had
+changed, unless it says "full copy". Step 4 says how to get one of them.
+{{if gt (len .Snapshots) (len .Newest)}}
+These are the last ones. The file _tapeshelf/tape.json lists all of them.
+{{end}}
+{{- range .Newest}}
+  snapshot {{.Number}}  {{.TakenAt.Format "2006-01-02 15:04 MST"}}, {{.Files}} files{{if .Full}}, full copy{{else}}: {{.New}} new, {{.Changed}} changed, {{.Deleted}} deleted{{end}}
+{{- if .LeftOut}}, {{.LeftOut}} could not be read{{end}}
+{{- end}}
+{{end}}
 
 BEFORE YOU START
 
@@ -72,15 +84,15 @@ What you see there then:
 {{- end}}
   _tapeshelf/previews.csv.zst   which photo has which preview
 {{- end}}
-
 {{- if .Page}}
 
 To look at the photos, open _tapeshelf/index.html in any browser. It needs no internet
 and no other program. It shows the photos by month, and where each one is on the tape.
 The photos themselves, in their original quality, are the files on the tape. Step 2
 says how to make the page faster.
+{{end}}
 
-{{end}}Copying folders by hand works too. But a tape is slow at jumping back and forth, so
+Copying folders by hand works too. But a tape is slow at jumping back and forth, so
 the steps below read it from its beginning to its end.
 
 The commands are for a terminal on Linux or macOS. They need zstd{{if .Content.Files}}, tar{{end}} and sqlite3;
@@ -190,7 +202,37 @@ of the file again; if not, a piece is missing or damaged:
 
 4. EVERYTHING
 
-This goes through the tape once and writes all files into the folder that you are in,
+{{if .Newest}}Most likely you do not want everything, but one of the snapshots. This gets the one whose
+number is in the first line, also those of its files that were written for an earlier
+one. They go into the folder "snapshot" with that number, which is next to "files". The
+column "snapshots" at the end of the list has the numbers of the snapshots that have the
+file with this content, such as 1-3 5 for the snapshots 1, 2, 3 and 5. A file that was
+deleted before a snapshot does not have its number.
+
+    N={{len .Snapshots}}
+    awk -F'"' -v n="$N" '{ split($9, e, ","); m = split(e[6], r, " "); for (i = 1; i <= m; i++) { c = split(r[i], to, "-"); if (n + 0 >= to[1] + 0 && n + 0 <= to[c] + 0) { print; break } } }' ../manifest.csv > ../snapshot.csv
+    mkdir -p "../snapshot$N"
+    while IFS='"' read -r numbers file _ path _; do
+      case $numbers in *,1,) file=$(printf '%b.' "$file"); file=${file%.}
+                             path=$(printf '%b.' "$path"); path=${path%.} ;; esac
+      to=../snapshot$N/$path
+      mkdir -p "$(dirname "$to")"
+      offset=$(echo "$numbers" | cut -d, -f4)
+      length=$(echo "$numbers" | cut -d, -f5)
+      case $numbers in file,*) cp -p "$TAPE/$file" "$to"; continue ;; esac
+      if [ "$length" = 0 ]; then : > "$to"; continue; fi
+      tail -c +$((offset + 1)) "$TAPE/$file" | head -c "$length" > "$to"
+    done < ../snapshot.csv
+
+This compares the files with their checksums, and prints only what is wrong:
+
+    awk -F'"' '{ split($1, n, ","); if (n[14] == "0") print n[8] "  " $4 }' ../snapshot.csv > ../SNAPSHOT256SUMS
+    (cd "../snapshot$N" && sha256sum -c ../SNAPSHOT256SUMS | grep -v ': OK$')
+
+And this is for really everything, in the newest version that the tape has of each file, also
+of those that were deleted.
+
+{{end}}This goes through the tape once and writes all files into the folder that you are in,
 with their names and dates.{{if .Packed}} It opens the tar files on the way. If tar says something
 about an unknown keyword, that does no harm.{{end}}
 

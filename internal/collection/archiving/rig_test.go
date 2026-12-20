@@ -382,6 +382,7 @@ func (r *rig) start(st *store.Store) {
 		Blank:    s.finder,
 		Writer:   writer,
 		Previews: r.previews,
+		Scanner:  s.scanner,
 		Settings: current.Get, StorageDir: r.nas, StagingDir: filepath.Join(data, "staging"), Boot: fmt.Sprint("boot ", r.cuts),
 	})
 	s.kind.tune, s.kind.capacity = r.tune, r.capacity
@@ -402,6 +403,7 @@ func (r *rig) start(st *store.Store) {
 	}
 	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: s.drives, Explain: explain})
 	s.engine.Register(Name, s.kind)
+	s.engine.Register(SnapshotName, s.kind.Snapshots())
 	s.stop = cancel
 	r.server = s
 	scanned := make(chan struct{})

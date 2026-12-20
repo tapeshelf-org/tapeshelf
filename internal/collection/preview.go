@@ -147,11 +147,17 @@ func (c *Collections) Preview(ctx context.Context, request PreviewRequest) (*Pre
 	if in.Capacity > 0 && result.Waiting != nil {
 		if result.Exact() {
 			in.Items, in.Force = p.tally.waits, true
+			if Kind(row.Kind) == Snapshot && len(in.Items) > 0 {
+				in.Items = []plan.Item{together(in.Items)}
+			}
 			made := plan.Make(in)
 			_, tapes := made.NewTapes()
 			result.TapesNeeded, result.TooLarge = new(int64(tapes)), new(int64(len(made.TooLarge)))
 		} else {
 			result.TapesNeeded = new(in.TapesFor(*result.Waiting))
+			if Kind(row.Kind) == Snapshot {
+				*result.TapesNeeded = min(*result.TapesNeeded, 1)
+			}
 		}
 	}
 	return result, nil

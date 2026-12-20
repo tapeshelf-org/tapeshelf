@@ -205,7 +205,7 @@ func TestSteps(t *testing.T) {
 		t.Errorf("%+v", done)
 	}
 	for name, want := range map[string]string{
-		job.StepPlan: "Plan", job.StepFormat: "Format the tape", job.StepRead: "Read from the tape", job.StepWrite: "Write to T008",
+		job.StepPrepare: "Look for changes", job.StepPlan: "Plan", job.StepFormat: "Format the tape", job.StepRead: "Read from the tape", job.StepWrite: "Write to T008",
 		job.StepFinalize: "Finish", "polish": "polish",
 	} {
 		if got := stepTitle(name, job.Job{Tapes: []string{"T008"}}); got != want {

@@ -204,15 +204,16 @@ func newChains(c *collection.Collection, all app.Snapshots, months int, tapes []
 			}
 		}
 		vm.Legend = newLegend(taken, now)
-		if all.Next != nil && tape.ID == all.Taken[0].Tape {
-			next, day := all.Next, format.Date(all.Next.At, now)
+		newest := tape.ID == all.Taken[0].Tape
+		if next := all.Next; next != nil && newest {
+			day := format.Date(next.At, now)
 			if all.Room > 0 {
 				part(PartNext, next.SizeBytes, copy.SnapshotsNextPart(day, format.Bytes(next.SizeBytes)))
-				vm.Pace = copy.SnapshotsRoom(format.CountOf(all.Room, "more snapshot", "more snapshots"), span(all.Room*months))
-			} else {
-				vm.Pace = copy.SnapshotsNoRoom
 			}
 			vm.Legend = append(vm.Legend, LegendVM{PartNext, copy.SnapshotsNext(day, format.RelDate(next.At, now))})
+		}
+		if all.EachBytes > 0 && newest {
+			vm.Pace = pace(all.Room, months)
 			vm.NextVolume = fmt.Sprintf("%s Vol. %d", c.LabelName, tape.Volume+1)
 		}
 		var titles []string
@@ -232,11 +233,27 @@ func newChains(c *collection.Collection, all app.Snapshots, months int, tapes []
 	return vms
 }
 
+// muchRoom is for how many more snapshots nobody needs a number.
+const muchRoom = 100
+
+func pace(room, months int) string {
+	switch {
+	case room > muchRoom:
+		return copy.SnapshotsMuchRoom(format.Count(muchRoom))
+	case room > 0:
+		return copy.SnapshotsRoom(format.CountOf(room, "more snapshot", "more snapshots"), span(room*months))
+	}
+	return copy.SnapshotsNoRoom
+}
+
 func newRow(collection string, s app.Snapshot, now time.Time) RowVM {
 	row := RowVM{
 		ID: fmt.Sprintf("snapshots-row-%d", s.ID), Day: dayOf(s.TakenAt, now), Full: s.Full, Written: format.Bytes(s.SizeBytes),
 		Changed: copy.SnapshotsEverything, Deleted: copy.SnapshotsNothing, Files: format.CountOf(s.Files, "file", "files"),
 		Restore: routes.SnapshotsAsOf(collection, stamp(s.TakenAt)) + "#snapshots-restore",
+	}
+	if s.LeftOut > 0 {
+		row.Files += copy.SnapshotsLeftOut(format.Count(s.LeftOut))
 	}
 	if !s.Full {
 		row.Changed = copy.SnapshotsRowChanged(format.Count(s.Changed), format.Count(s.New))

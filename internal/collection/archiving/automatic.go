@@ -125,6 +125,7 @@ func (a *Automatic) follow(ctx context.Context) error {
 		return err
 	}
 	for _, j := range page.Items {
+		// A snapshot is planned when it begins, after a scan of its own.
 		if j.Kind != Name || j.ItemsFixed {
 			continue
 		}
