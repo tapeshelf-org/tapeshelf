@@ -84,12 +84,16 @@ type SelectedEntry struct {
 	InPhotos bool
 }
 
-// Selected looks up everything in a selection.
-func (c *Collections) Selected(ctx context.Context, selection Selection) (result Selected, err error) {
+// Selected looks up everything in a selection. better compares two tapes that have the same: the
+// one that comes first is taken. If it is nil, that is the nearer one.
+func (c *Collections) Selected(ctx context.Context, selection Selection, better func(a, b library.Tape) int) (result Selected, err error) {
 	err = c.viewFiles(ctx, func(v files) error {
-		home, err := library.Home(ctx, v.q)
-		if err != nil {
-			return err
+		if better == nil {
+			home, err := library.Home(ctx, v.q)
+			if err != nil {
+				return err
+			}
+			better = Nearer(home)
 		}
 		for part := range slices.Chunk(selection.Files, selectAtOnce) {
 			known, _, err := v.byID(part, 0)
@@ -102,7 +106,7 @@ func (c *Collections) Selected(ctx context.Context, selection Selection) (result
 					result.Unknown++
 					continue
 				}
-				entry, ok := f.Select(one.Version, home)
+				entry, ok := f.choose(one.Version, better)
 				if !ok {
 					result.Unknown++
 					continue
@@ -122,7 +126,7 @@ func (c *Collections) Selected(ctx context.Context, selection Selection) (result
 			if err != nil {
 				return err
 			}
-			result.Entries = append(result.Entries, items[0].Select(home))
+			result.Entries = append(result.Entries, items[0].choose(better))
 		}
 		for _, one := range selection.Folders {
 			folder, err := c.relative(one.Path)
@@ -131,7 +135,7 @@ func (c *Collections) Selected(ctx context.Context, selection Selection) (result
 				if row, err = v.collection(one.Collection); err == nil {
 					var entry FolderEntry
 					if entry, err = v.folder(row, folder); err == nil {
-						result.Entries = append(result.Entries, entry.Select(one.Collection, home))
+						result.Entries = append(result.Entries, entry.choose(one.Collection, better))
 					}
 				}
 			}
@@ -141,7 +145,7 @@ func (c *Collections) Selected(ctx context.Context, selection Selection) (result
 				return err
 			}
 		}
-		return v.selectPhotos(selection.Photos, home, &result)
+		return v.selectPhotos(selection.Photos, better, &result)
 	})
 	if err != nil {
 		return Selected{}, err
@@ -367,7 +371,7 @@ func missing(err error) bool {
 }
 
 // Restorable says whether the version can be restored.
-func (v FileVersion) Restorable() bool { return v.from("") != nil }
+func (v FileVersion) Restorable() bool { return v.from(Nearer("")) != nil }
 
 // Reads returns the places from which all of the version can be read, the beginning of the
 // file first, or nil if a part is missing. Only places that usable accepts count. better
@@ -390,9 +394,9 @@ func (v FileVersion) Reads(usable func(Location) bool, better func(a, b library.
 }
 
 // from returns a tape for each part of the version, or nil if a part is missing.
-func (v FileVersion) from(home string) (tapes []OnTapes) {
+func (v FileVersion) from(better func(a, b library.Tape) int) (tapes []OnTapes) {
 	at := int64(0)
-	for _, l := range v.Reads(func(l Location) bool { return l.Readable }, Nearer(home)) {
+	for _, l := range v.Reads(func(l Location) bool { return l.Readable }, better) {
 		end := l.PartOffset + l.Size
 		one := catalog.Amount{Files: 1, Bytes: end - at}
 		if slices.ContainsFunc(tapes, func(t OnTapes) bool { return t.Tape.ID == l.Tape.ID }) {
@@ -433,6 +437,10 @@ func add(tapes []OnTapes, one OnTapes) []OnTapes {
 // Select returns the entry for a version of a file, 0 for the current one. home is the place
 // with the drive. ok is false if the file has no such version.
 func (f File) Select(version int64, home string) (entry SelectedEntry, ok bool) {
+	return f.choose(version, Nearer(home))
+}
+
+func (f File) choose(version int64, better func(a, b library.Tape) int) (entry SelectedEntry, ok bool) {
 	if version == 0 {
 		version = f.N
 	}
@@ -441,7 +449,7 @@ func (f File) Select(version int64, home string) (entry SelectedEntry, ok bool) 
 		return SelectedEntry{}, false
 	}
 	v := f.Versions[i]
-	entry = SelectedEntry{File: &f, Version: version, Collection: f.Collection, Path: f.Path, Tapes: v.from(home)}
+	entry = SelectedEntry{File: &f, Version: version, Collection: f.Collection, Path: f.Path, Tapes: v.from(better)}
 	if entry.Tapes != nil {
 		entry.Amount = catalog.Amount{Files: 1, Bytes: v.Size}
 	}
@@ -449,16 +457,22 @@ func (f File) Select(version int64, home string) (entry SelectedEntry, ok bool) 
 }
 
 // Select returns the entry for an item.
-func (i Item) Select(home string) SelectedEntry {
-	return selectMany(SelectedEntry{Item: &i, Collection: i.Collection, Path: i.Path}, i.Totals, i.Tapes, home)
+func (i Item) Select(home string) SelectedEntry { return i.choose(Nearer(home)) }
+
+func (i Item) choose(better func(a, b library.Tape) int) SelectedEntry {
+	return selectMany(SelectedEntry{Item: &i, Collection: i.Collection, Path: i.Path}, i.Totals, i.Tapes, better)
 }
 
 // Select returns the entry for a folder of a collection.
 func (f FolderEntry) Select(collection, home string) SelectedEntry {
-	return selectMany(SelectedEntry{Folder: &f, Collection: collection, Path: f.Path}, f.Totals, f.Tapes, home)
+	return f.choose(collection, Nearer(home))
 }
 
-func selectMany(entry SelectedEntry, t catalog.Totals, all []OnTapes, home string) SelectedEntry {
+func (f FolderEntry) choose(collection string, better func(a, b library.Tape) int) SelectedEntry {
+	return selectMany(SelectedEntry{Folder: &f, Collection: collection, Path: f.Path}, f.Totals, f.Tapes, better)
+}
+
+func selectMany(entry SelectedEntry, t catalog.Totals, all []OnTapes, better func(a, b library.Tape) int) SelectedEntry {
 	type volume struct {
 		collection string
 		number     int
@@ -469,7 +483,7 @@ func selectMany(entry SelectedEntry, t catalog.Totals, all []OnTapes, home strin
 			continue
 		}
 		key := volume{on.Tape.Collection, on.Tape.Volume}
-		if known, ok := best[key]; !ok || nearer(on.Tape, known.Tape, home) < 0 {
+		if known, ok := best[key]; !ok || better(on.Tape, known.Tape) < 0 {
 			best[key] = on
 		}
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
@@ -83,6 +84,7 @@ type RestorePlanVM struct {
 	// LeftOutTitle says so if there are more.
 	LeftOut, LeftOutTitle string
 	LeftOutFiles          []string
+	CannotRead            string // about tapes that no drive here can read
 	Free                  string
 	When                  string
 }
@@ -429,7 +431,7 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 		vm.AsOf = copy.RestoreAsOf(at.In(now.Location()).Format("Jan 2, 2006"))
 		vm.Notes = append(vm.Notes, copy.RestoreAsOfNote)
 	}
-	vm.Tapes, vm.TapeTitle = needed(s.Tapes, nil, d.places, d.trips)
+	vm.Tapes, vm.TapeTitle = needed(s.Tapes, nil, nil, d.places, d.trips)
 	vm.Ready = s.Files > 0
 	newDestination(vm, d)
 	if !vm.Ready {
@@ -442,12 +444,15 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 }
 
 // needed are the tapes of a restore, in the order in which it asks for them. inside are the
-// numbers of those in a drive.
-func needed(tapes []collection.OnTapes, inside []string, places []library.Place, trips []library.Trip) (all []NeededVM, title string) {
+// numbers of those in a drive, and never of those that no drive here can read.
+func needed(tapes []collection.OnTapes, inside, never []string, places []library.Place, trips []library.Trip) (all []NeededVM, title string) {
 	for _, on := range tapes {
 		at := where(on.Tape, places, trips)
 		if slices.Contains(inside, on.Tape.ID) {
 			at = copy.RestoreInDrive
+		}
+		if slices.Contains(never, on.Tape.ID) {
+			at = copy.RestoreCannotRead
 		}
 		all = append(all, NeededVM{Tape: on.Tape.ID, Text: join(on.Tape.Name, at), Size: format.Bytes(on.Bytes)})
 	}
@@ -473,11 +478,11 @@ func newDestination(vm *RestoreVM, d restoreData) {
 func newPlan(d planData, now time.Time) RestorePlanVM {
 	vm := RestorePlanVM{ID: d.ask.planID(), Refused: d.refused}
 	if d.plan == nil {
-		vm.Tapes, vm.TapeTitle = needed(d.selected, nil, d.places, d.trips)
+		vm.Tapes, vm.TapeTitle = needed(d.selected, nil, nil, d.places, d.trips)
 		return vm
 	}
 	p := d.plan
-	vm.Tapes, vm.TapeTitle = needed(p.Tapes, p.InDrive, d.places, d.trips)
+	vm.Tapes, vm.TapeTitle = needed(p.Tapes, p.InDrive, p.CannotRead, d.places, d.trips)
 	if p.AsOf != nil {
 		vm.Exact = copy.RestoreExact(countFiles(p.Files), sizeOf(p.Bytes, p.About), format.DateTime(*p.AsOf, now))
 		if p.LeftOut > 0 {
@@ -498,14 +503,23 @@ func newPlan(d planData, now time.Time) RestorePlanVM {
 	if p.Free != nil {
 		vm.Free = copy.RestoreFree(format.Bytes(*p.Free), format.Path(p.To))
 	}
-	var bring []string
+	if len(p.CannotRead) > 0 {
+		vm.CannotRead = copy.RestoreOnlyThere(and(p.CannotRead), len(p.CannotRead) == 1)
+	}
+	if len(p.CannotRead) < len(p.Tapes) {
+		vm.When = copy.RestoreWhen(and(bring(p)), format.About(p.Takes))
+	}
+	return vm
+}
+
+// bring returns the tapes that somebody has to insert, in the order of the job.
+func bring(p *restoring.Plan) (tapes []string) {
 	for _, on := range p.Tapes {
-		if !slices.Contains(p.InDrive, on.Tape.ID) {
-			bring = append(bring, on.Tape.ID)
+		if !slices.Contains(p.InDrive, on.Tape.ID) && !slices.Contains(p.CannotRead, on.Tape.ID) {
+			tapes = append(tapes, on.Tape.ID)
 		}
 	}
-	vm.When = copy.RestoreWhen(and(bring), format.About(p.Takes))
-	return vm
+	return tapes
 }
 
 // valuesOf are the fields that select an entry. The current version of a file has two.

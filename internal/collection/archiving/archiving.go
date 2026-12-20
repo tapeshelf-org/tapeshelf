@@ -54,6 +54,12 @@
 // problem write_error or verify_failed, and goes on with the next blank tape after the answer.
 // suspect.go is about these.
 //
+// If LTFS cannot read the tape at the start of a step, the drive can as well be what is wrong. So
+// the job asks, as tape_unreadable, and marks the tape as suspect only when it goes on or ends
+// without it. The tape is not closed then, but the plan leaves out suspect ones; see unreadable.go.
+// And if nothing that waits fits on an empty tape, the job asks before it takes the next blank one,
+// as tape_too_small; see small.go.
+//
 // # What it may change on a tape
 //
 // This package never erases anything. Format gets only a tape that blanktape.Finder.Find
@@ -508,6 +514,14 @@ func (k *Kind) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (fun
 	if err := errors.Join(err, ended.Load(&c)); err != nil {
 		return nil, err
 	}
+	release := func(tx *library.Tx) error {
+		if c.Doubt { // nobody has found out whether the tape is good
+			if err := distrust(ctx, q, tx, &c); err != nil {
+				return err
+			}
+		}
+		return tx.Release(ended.ID)
+	}
 	if p.Copy > 1 {
 		if err := catalog.In(ctx, q).ForgetSnapshotCopyOf(ended.ID); err != nil {
 			return nil, err
@@ -515,7 +529,7 @@ func (k *Kind) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (fun
 		if err := k.Collections.SnapshotCopyEnded(ctx, q, p.Collection, p.Copy, ended.ID, ended.State, c.Snapshot.Done); err != nil {
 			return nil, err
 		}
-		return k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(ended.ID) })
+		return k.in(ctx, q, release)
 	}
 	if p.snapshot {
 		if err := catalog.In(ctx, q).ForgetSnapshotOf(ended.ID); err != nil {
@@ -524,7 +538,7 @@ func (k *Kind) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (fun
 		if err := k.Collections.SnapshotEnded(ctx, q, p.Collection, ended.Scheduled); err != nil {
 			return nil, err
 		}
-		return k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(ended.ID) })
+		return k.in(ctx, q, release)
 	}
 	// If the last volume got nothing, another job would only use up the next blank tape.
 	n := len(c.Before)
@@ -538,7 +552,7 @@ func (k *Kind) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (fun
 	if err := k.Collections.Ended(ctx, q, p.Collection, ended.ID, ended.State, left); err != nil {
 		return nil, err
 	}
-	return k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(ended.ID) })
+	return k.in(ctx, q, release)
 }
 
 // Look implements job.Kind.
@@ -624,6 +638,9 @@ type checkpoint struct {
 	Keeps int64
 	// End says why nothing more is written to the tape, or is empty.
 	End ending
+	// Doubt means that the job has asked what to do, because LTFS could not read the tape, and
+	// that it could not since. See unreadable.go.
+	Doubt bool `json:",omitempty"`
 	// Left is how many files the job could not write.
 	Left int
 	// Read is what was read back and is right, and Wrong is how many files on the tape were
@@ -646,6 +663,8 @@ type checkpoint struct {
 	// description with everything. Then the volume is the last one of Before. Undescribed
 	// means that the tape had no room for that.
 	Described, Undescribed bool
+	// Unchecked means that nobody could read the last description back.
+	Unchecked bool `json:",omitempty"`
 }
 
 type leftBefore struct{ Volume, Files int }
@@ -693,6 +712,12 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		w.c.Without = true
 		if err := w.save(nil); err != nil {
 			return w.explain(ctx, job.Outcome{}, err)
+		}
+	}
+	if w.goesWithout() {
+		again, err := w.goOnWithout()
+		if err != nil || again {
+			return w.explain(ctx, job.End(job.StepPlan), err)
 		}
 	}
 	if !w.c.Described {
@@ -770,7 +795,8 @@ func (w *work) log(format string, args ...any) error {
 
 // explain turns an error into what the user needs to know.
 func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Outcome, error) {
-	formatting := w.run.Step() == job.StepFormat || w.run.Step() == job.StepPlan || w.run.Step() == job.StepPrepare
+	_, opening := errors.AsType[unopened](err)
+	formatting := !opening && (w.run.Step() == job.StepFormat || w.run.Step() == job.StepPlan || w.run.Step() == job.StepPrepare)
 	_, told := errors.AsType[*fault.Error](err)
 	_, storing := errors.AsType[storeError](err)
 	if errors.Is(err, tape.ErrNoVolume) && !formatting {
@@ -800,18 +826,19 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 			return blanktape.Wait(w.run, "The tape left the drive.", nil, w.becomes()), nil
 		}
 		return w.onTape().Wait("The tape left the drive.", nil), nil
-	case errors.Is(err, tape.ErrMedia) && w.run.Step() == job.StepFormat && w.c.Cartridge != "":
+	case errors.Is(err, tape.ErrMedia) && formatting && w.c.Cartridge != "":
 		if out, err := w.unformatted(ctx, err); err == nil {
 			return out, nil
 		}
 		fallthrough
-	case errors.Is(err, tape.ErrMedia):
-		if w.c.UUID != "" {
-			// What is on it stays, and the next job looks at it once more.
-			if stored := w.doubt(); stored != nil {
-				w.Log.WarnContext(ctx, "cannot mark a tape as suspect", "job", w.run.ID, "tape", w.c.Tape, "err", stored)
-			}
+	case errors.Is(err, tape.ErrMedia) && w.c.UUID != "":
+		w.Log.WarnContext(ctx, "a tape cannot be read", "job", w.run.ID, "tape", w.c.Tape, "err", err)
+		out, err := w.unreadable()
+		if err != nil {
+			return w.explain(ctx, job.Outcome{}, err)
 		}
+		return out, nil
+	case errors.Is(err, tape.ErrMedia):
 		err = failure(err, "The drive reported an error on the tape. Try another tape. If that fails too, clean the drive or have it repaired. Nothing counts as archived that was not read back.")
 	}
 	return out, err

@@ -258,6 +258,9 @@ func Make(in Input) Plan {
 	p.fillOpen(open)
 	if in.Capacity > 0 {
 		total -= p.dropTooLarge(nil)
+	}
+	p.Decision = p.decide(total, len(in.Items)-len(p.TooLarge), continues)
+	if in.Capacity > 0 {
 		p.fillNew()
 	} else {
 		for _, i := range p.rest {
@@ -265,7 +268,6 @@ func Make(in Input) Plan {
 		}
 	}
 
-	p.Decision = p.decide(total, len(in.Items)-len(p.TooLarge), continues)
 	if p.Starts && len(p.Homeless) > 0 && !slices.ContainsFunc(p.Volumes, func(v Volume) bool { return v.Used() }) {
 		p.Decision.Starts, p.Decision.Reason = false, NoDrive
 	}
@@ -442,9 +444,10 @@ func (p *planner) dropTooLarge(open []*space) (bytes int64) {
 	return bytes
 }
 
-// fillNew begins new volumes until everything has a place.
+// fillNew begins new volumes until everything has a place. None of them starts if the job does
+// not, also not one on which a file goes on: it has not begun on the open volume before either.
 func (p *planner) fillNew() {
-	starting := true
+	starting := p.Starts
 	for number := 0; len(p.rest) > 0; {
 		for number++; slices.Contains(p.Taken, number); number++ {
 		}

@@ -34,3 +34,6 @@ UPDATE problems SET resolved_at = ?, action = ? WHERE id = ? AND resolved_at IS 
 UPDATE problems SET resolved_at = sqlc.arg(now)
 WHERE job = sqlc.arg(job) AND id <> sqlc.arg(keep) AND resolved_at IS NULL
 RETURNING id;
+
+-- name: CountAnswers :one
+SELECT COUNT(*) FROM problems WHERE kind = ? AND tape = ? AND action = ?;

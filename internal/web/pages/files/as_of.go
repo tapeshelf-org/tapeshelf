@@ -2,7 +2,6 @@ package files
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
@@ -17,7 +16,7 @@ type AsOfVM struct {
 	Plan   *restoring.Plan
 	AsOf   string   // the time of the snapshot that counts, so that it stays this one
 	Folder string   // the value of the field "folder"
-	Bring  []string // the tapes that are in no drive, in the order of the job
+	Bring  []string // the tapes to insert, in the order of the job
 }
 
 // PlanAsOf asks for that. The files go into a folder of their own. id is that of the element.
@@ -35,11 +34,7 @@ func PlanAsOf(ctx context.Context, a PlanApp, id, collection, folder string, at,
 	if d.plan.AsOf != nil {
 		vm.AsOf = d.plan.AsOf.UTC().Format(time.RFC3339)
 	}
-	for _, on := range d.plan.Tapes {
-		if !slices.Contains(d.plan.InDrive, on.Tape.ID) {
-			vm.Bring = append(vm.Bring, on.Tape.ID)
-		}
-	}
+	vm.Bring = bring(d.plan)
 	return vm, nil
 }
 

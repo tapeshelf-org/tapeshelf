@@ -40,7 +40,7 @@ func (v files) photosOf(one SelectedPhotos) (row catalog.Collection, r catalog.P
 }
 
 // selectPhotos adds the entries for photos, and finds the single files that are in them.
-func (v files) selectPhotos(selected []SelectedPhotos, home string, result *Selected) error {
+func (v files) selectPhotos(selected []SelectedPhotos, better func(a, b library.Tape) int, result *Selected) error {
 	if len(selected) == 0 {
 		return nil
 	}
@@ -82,11 +82,11 @@ func (v files) selectPhotos(selected []SelectedPhotos, home string, result *Sele
 				continue
 			}
 			entry.Add(sum)
-			nearest, err := v.nearestCopy(row, v.tapes[tape], home)
+			chosen, err := v.bestCopy(row, v.tapes[tape], better)
 			if err != nil {
 				return err
 			}
-			entry.Tapes = add(entry.Tapes, OnTapes{nearest, sum})
+			entry.Tapes = add(entry.Tapes, OnTapes{chosen, sum})
 		}
 		slices.SortFunc(entry.Tapes, func(a, b OnTapes) int { return cmp.Compare(a.Tape.ID, b.Tape.ID) })
 		result.Entries = append(result.Entries, entry)
@@ -102,13 +102,13 @@ func (v files) selectPhotos(selected []SelectedPhotos, home string, result *Sele
 	return nil
 }
 
-// nearestCopy returns the tape from which a restore reads what is on a tape: the nearest one
-// with the same volume that has as much.
-func (v files) nearestCopy(row catalog.Collection, first library.Tape, home string) (library.Tape, error) {
+// bestCopy returns the tape from which a restore reads what is on a tape: the first one
+// in the order of better that has the same volume and as much of it.
+func (v files) bestCopy(row catalog.Collection, first library.Tape, better func(a, b library.Tape) int) (library.Tape, error) {
 	best := first
 	var has map[string]int64
 	for _, t := range v.tapes {
-		if t.Collection != first.Collection || t.Volume != first.Volume || t.Condition != library.OK || nearer(t, best, home) >= 0 {
+		if t.Collection != first.Collection || t.Volume != first.Volume || t.Condition != library.OK || better(t, best) >= 0 {
 			continue
 		}
 		if has == nil {

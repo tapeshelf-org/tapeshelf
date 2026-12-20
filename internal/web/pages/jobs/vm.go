@@ -659,6 +659,10 @@ func whyLate(late []app.Setback, now time.Time) string {
 		}
 	case app.ProblemVerifyFailed:
 		why = copy.JobLateVerify(first.Tape)
+	case app.ProblemTapeUnreadable:
+		why = copy.JobLateUnreadable(first.Tape)
+	case app.ProblemTapeTooSmall:
+		why = copy.JobLateTooSmall(first.Tape)
 	}
 	return copy.JobLate(format.DateTime(first.From, now), why, format.DateTime(last.Until, now))
 }

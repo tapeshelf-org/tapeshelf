@@ -139,7 +139,7 @@ func TestCopyASnapshot(t *testing.T) {
 		w.snapshot(true)
 		w.must(w.library.SetBlankTapes(t.Context(), 0))
 		row := func(reason, job string, force bool) string {
-			return fmt.Sprintf(`[{"kind":"snapshot_copy","collection":"docs","tape":"T001","copy":2,"reason":"%s","waiting_bytes":0,"missing_bytes":0,"later":{"items":0,"bytes":0},"job":%s,"can_force":%t}]`, reason, job, force)
+			return fmt.Sprintf(`[{"kind":"snapshot_copy","collection":"docs","tape":"T001","copy":2,"reason":"%s","waiting_bytes":0,"missing_bytes":0,"later":{"items":0,"bytes":0},"job":%s,"can_force":%t,"cannot_read":false}]`, reason, job, force)
 		}
 		w.want(200, row("blank_tape", "null", true), "GET", waiting, "")
 		w.must(w.library.SetBlankTapes(t.Context(), 2))

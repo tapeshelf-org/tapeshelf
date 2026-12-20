@@ -28,6 +28,13 @@ const (
 	// VerifyFailed means that a tape still had something else than what was written after the
 	// job had written it a second time. It is closed and suspect. Its facts are WrittenFacts.
 	VerifyFailed Kind = "verify_failed"
+	// TapeUnreadable means that LTFS cannot open the tape of a job, or cannot read what it needs
+	// besides the files. The tape can be damaged, and the drive can be dirty, so it is not
+	// suspect before the job goes on without it. Its facts are WrittenFacts.
+	TapeUnreadable Kind = "tape_unreadable"
+	// TapeTooSmall means that nothing of what waits fits on a tape that is empty. The job asks
+	// before it begins the next blank one. It has no facts.
+	TapeTooSmall Kind = "tape_too_small"
 	// TapeCheck means that some files on a tape could not be read during a check of the whole
 	// tape. Its facts are CheckFacts.
 	TapeCheck Kind = "tape_failed_check"
@@ -81,6 +88,8 @@ var kinds = []struct {
 	{Source, WaitsThenStops, []string{Retry, FinishWithout}},
 	{WriteError, Stops, []string{UseBlankTape}}, // or POST /drives/{id}/clean first
 	{VerifyFailed, Stops, []string{UseBlankTape}},
+	{TapeUnreadable, Stops, []string{Retry, UseBlankTape}}, // or POST /drives/{id}/clean first
+	{TapeTooSmall, Stops, []string{UseBlankTape}},
 	{TapeCheck, Reports, []string{CheckAgain}}, // or POST /tapes/{id}/rebuild
 	{DriveDirty, Reports, nil},                 // only POST /drives/{id}/clean helps
 	{DriveGone, Stops, []string{Continue}},
@@ -152,7 +161,7 @@ type SourceFacts struct {
 	RetryFor   time.Duration `json:"retry_for"`
 }
 
-// WrittenFacts are those of WriteError and VerifyFailed.
+// WrittenFacts are those of WriteError, VerifyFailed and TapeUnreadable.
 type WrittenFacts struct {
 	Volume int `json:"volume"`
 	// Bytes and Files were read back and are right.

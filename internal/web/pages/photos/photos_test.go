@@ -294,6 +294,8 @@ func TestProgress(t *testing.T) {
 func TestWaitsFor(t *testing.T) {
 	full := library.Volume{Number: 1, State: library.VolumeClosed, Copies: []library.Copy{{Tape: "T004"}}}
 	open := library.Volume{Number: 2, State: library.VolumeOpen, Copies: []library.Copy{{Tape: "T005"}}}
+	suspect := open
+	suspect.Suspect = true
 	for _, tt := range []struct {
 		name    string
 		volumes []library.Volume
@@ -303,6 +305,7 @@ func TestWaitsFor(t *testing.T) {
 		{"too little", nil, 5e9, "waits for 100 GB"},
 		{"enough, and nothing planned", nil, 100e9, ""},
 		{"the last volume is full", []library.Volume{full}, 5e9, "waits for 100 GB"},
+		{"the last volume is suspect", []library.Volume{full, suspect}, 5e9, "waits for 100 GB"},
 		{"the last volume is open", []library.Volume{full, open}, 5e9, "goes to T005"},
 	} {
 		c := someData().collection

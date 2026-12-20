@@ -47,7 +47,7 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 	var then collection.SelectedAsOf
 	if w.c.Snapshot != 0 {
 		selection.Snapshot = w.c.Snapshot
-		if then, err = w.Collections.SelectedAsOf(ctx, selection, better); err != nil {
+		if then, err = w.Collections.SelectedAsOf(ctx, selection, w.never(), better); err != nil {
 			return job.Outcome{}, storeError{err}
 		}
 		better = then.Better

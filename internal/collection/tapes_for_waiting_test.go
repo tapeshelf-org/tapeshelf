@@ -1,6 +1,7 @@
 package collection_test
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -89,6 +90,14 @@ func TestTapesForWaitingWithRoom(t *testing.T) {
 	l.sizes("docs", 900)
 	if n := l.forWaiting(lto5); n != 1 {
 		t.Errorf("%d tapes for changes that are larger than the room", n)
+	}
+	// Nothing goes on a tape that nobody has checked after something was wrong with it.
+	l.sizes("docs", 300)
+	for number, of := range []string{"games", "docs"} {
+		l.must(l.tapes().Change(t.Context(), func(tx *registry.Tx) error { return tx.Suspect(fmt.Sprintf("T%03d", number+1)) }))
+		if n := l.forWaiting(lto5); n != number+1 {
+			t.Errorf("%d tapes when that of %s is suspect", n, of)
+		}
 	}
 }
 

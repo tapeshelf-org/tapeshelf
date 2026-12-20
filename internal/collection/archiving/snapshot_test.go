@@ -285,10 +285,7 @@ func TestSnapshotLargerThanATape(t *testing.T) {
 		r.docs(collection.SnapshotChanges{})
 		r.insert(r.blank())
 		id := r.queueSnapshot()
-		r.until(id, "failed")
-		if text := summary(r.get(id)); !strings.Contains(text, "has no room for a whole snapshot of docs") {
-			t.Errorf("the job says %s", text)
-		}
+		r.wantTooSmall(id, "T001")
 		r.known()
 		if _, err := r.engine.Queue(t.Context(), SnapshotSpec("docs")); err == nil || !strings.Contains(err.Error(), "no tape has room for") {
 			t.Errorf("when that is known: %v", err)

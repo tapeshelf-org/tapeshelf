@@ -184,6 +184,10 @@ func newCheckRow(c app.CheckDue, now time.Time) NotQueuedRowVM {
 	if c.Suspect {
 		row.Pill, row.Tone, row.Caption = copy.NotQueuedSuspect, ui.Bad, copy.NotQueuedSuspectNote
 	}
+	if c.CannotRead {
+		row.Caption, row.Actions = row.Caption+" · "+copy.NotQueuedCannotRead(c.ID), nil
+		return row
+	}
 	first := copy.NotQueuedInsert(c.ID)
 	if c.At != "" {
 		first = copy.NotQueuedAway(c.ID, c.At)

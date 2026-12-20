@@ -180,6 +180,9 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 			return orNone(out), err
 		}
 	}
+	if out, err := w.passesOver(ctx, planned, v); out != nil || err != nil {
+		return orNone(out), err
+	}
 	if err := w.run.SetTitle(title(planned, v, w.p)); err != nil {
 		return job.Outcome{}, err
 	}
@@ -251,11 +254,16 @@ func (c *checkpoint) left() int {
 
 // closing returns the tapes of the open volumes that the plan gives nothing any more: a
 // setting was changed, or gaps are not filled. One with something that nobody has read back
-// yet stays open for the job that does, except for snapshots: the chain there is over. They are
-// closed when the new volume exists, so not if nobody ever inserts a tape for it.
+// yet stays open for the job that does, except for snapshots: the chain there is over. An empty
+// one stays open too, because a closed volume gets copies. They are closed when the new volume
+// exists, so not if nobody ever inserts a tape for it.
 func (w *work) closing(ctx context.Context, planned *collection.Planned) (tapes []string, err error) {
+	empty, err := w.emptyOnes(ctx, planned)
+	if err != nil {
+		return nil, err
+	}
 	for _, v := range planned.Plan.Volumes {
-		if v.New || !v.Closes || v.Used() {
+		if v.New || !v.Closes || v.Used() || empty[v.Number] {
 			continue
 		}
 		t, err := w.Library.Tape(ctx, tapeOf(planned, v.Number, w.p.chain()))

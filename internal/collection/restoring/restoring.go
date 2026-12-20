@@ -259,6 +259,9 @@ type Plan struct {
 	// that are in a drive now.
 	Tapes   []collection.OnTapes
 	InDrive []string
+	// CannotRead are the numbers of those that no drive here can read. What only they have does
+	// not come back.
+	CannotRead []string
 	// Free is how much room there is. It is nil if the files go to several disks.
 	Free *int64
 	// Takes is an estimate, from the moment when the first tape is in the drive.
@@ -310,7 +313,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 		selected, err = k.selected(ctx, r, better)
 	} else {
 		var then collection.SelectedAsOf
-		then, err = k.Collections.SelectedAsOf(ctx, asOf(r, snapshot.ID), better)
+		then, err = k.Collections.SelectedAsOf(ctx, asOf(r, snapshot.ID), k.never(), better)
 		selected, p.LeftOut, p.LeftOutFiles, p.OnNoTape = then.Selected, then.LeftOut, then.LeftOutFiles, then.OnNoTape
 	}
 	if err != nil {
@@ -330,7 +333,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	} else if p.Missing == len(selected.Entries) {
 		return job.Description{}, fault.New(fault.Conflict, "No tape that can be used has what is selected.")
 	}
-	p.estimate(selected.Tapes, better, inside)
+	p.estimate(selected.Tapes, k.never(), better, inside)
 	if err := k.room(ctx, p, to, at, &selected); err != nil {
 		return job.Description{}, aboutFolder(err)
 	}
@@ -372,7 +375,7 @@ func notInSnapshot(p *Plan) error {
 // selected is collection.Selected, with the places that the job takes for a single file: it
 // knows which tape is in the drive, and has a last resort.
 func (k *Kind) selected(ctx context.Context, r Request, better func(a, b library.Tape) int) (collection.Selected, error) {
-	s, err := k.Collections.Selected(ctx, r.Selection())
+	s, err := k.Collections.Selected(ctx, r.Selection(), better)
 	if err != nil {
 		return s, err
 	}
@@ -409,9 +412,13 @@ func (k *Kind) first(ctx context.Context) (better func(a, b library.Tape) int, i
 }
 
 // estimate fills in the tapes and how long the job takes.
-func (p *Plan) estimate(tapes []collection.OnTapes, better func(a, b library.Tape) int, inside []string) {
+func (p *Plan) estimate(tapes []collection.OnTapes, never func(library.Tape) bool, better func(a, b library.Tape) int, inside []string) {
 	p.Tapes = slices.SortedFunc(slices.Values(tapes), func(a, b collection.OnTapes) int { return better(a.Tape, b.Tape) })
 	for _, t := range p.Tapes {
+		if never(t.Tape) {
+			p.CannotRead = append(p.CannotRead, t.Tape.ID)
+			continue
+		}
 		p.Takes += changeTape
 		if _, speed := t.Tape.Generation.Native(); speed > 0 {
 			p.Takes += time.Duration(float64(t.Bytes) / float64(speed) * float64(time.Second))
@@ -433,8 +440,14 @@ func compareBool(a, b bool) int {
 	return 1
 }
 
-// better returns the order in which tapes are read: those that nobody doubts, then those in a
-// drive, by their UUIDs, then those at home.
+// never says which tapes no drive here can read.
+func (k *Kind) never() func(library.Tape) bool {
+	all := k.Drives.List()
+	return func(t library.Tape) bool { return drives.NoneReads(all, t.Generation) }
+}
+
+// better returns the order in which tapes are read: those that a drive here can read, then those
+// that nobody doubts, then those in a drive, by their UUIDs, then those at home.
 func (k *Kind) better(ctx context.Context, inDrive ...string) (func(a, b library.Tape) int, error) {
 	var home string
 	err := k.Store.ReadTx(ctx, func(q *gen.Queries) (err error) {
@@ -442,9 +455,10 @@ func (k *Kind) better(ctx context.Context, inDrive ...string) (func(a, b library
 		return err
 	})
 	nearer := collection.Nearer(home)
+	never := k.never()
 	in := func(t library.Tape) bool { return slices.Contains(inDrive, t.UUID) }
 	return func(a, b library.Tape) int {
-		return cmp.Or(compareBool(a.Suspect, b.Suspect), compareBool(in(b), in(a)), nearer(a, b))
+		return cmp.Or(compareBool(never(a), never(b)), compareBool(a.Suspect, b.Suspect), compareBool(in(b), in(a)), nearer(a, b))
 	}, err
 }
 

@@ -349,6 +349,10 @@ func OverviewSuspect(tape string) string {
 
 // OverviewAway is added to these three.
 func OverviewAway(place string) string { return ", and it is at " + place }
+
+// OverviewCannotRead takes its place, because then nobody has to fetch the tape.
+const OverviewCannotRead = ", and no drive here can read it"
+
 func OverviewNeverRead(tape, day string) string {
 	return tape + " was not read back since it was formatted on " + day
 }

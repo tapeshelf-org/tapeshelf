@@ -180,7 +180,7 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 		}
 		in.Taken = append(in.Taken, v.Number)
 		// Only the first copy gets files. The others are made from it when it is closed.
-		if v.State == library.VolumeOpen && v.Copies[0].State == library.CopyWritten &&
+		if v.GetsMore() && v.Copies[0].State == library.CopyWritten &&
 			tapes.Append != nil && tapes.Append(v.Generation) {
 			usage := v.Usage
 			if mounted, ok := tapes.Usage[v.Number]; ok {
@@ -221,7 +221,7 @@ func (s *state) chainInput(row catalog.Collection, tapes Tapes, files map[int64]
 		in.Taken = append(in.Taken, number)
 	}
 	for _, t := range own {
-		if t.Condition != library.OK || t.Full || tapes.Append == nil || !tapes.Append(t.Generation) {
+		if !t.GetsMore() || tapes.Append == nil || !tapes.Append(t.Generation) {
 			continue
 		}
 		usage := t.Usage

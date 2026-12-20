@@ -105,12 +105,14 @@ type SelectedAsOf struct {
 const MaxLeftOut = 100
 
 // SelectedAsOf looks up everything in a selection of one collection, as it was in the snapshot
-// of the selection. better compares two tapes that have the same.
+// of the selection. better compares two tapes that have the same, and puts those last that nobody
+// can read, which never knows.
 //
 // A snapshot is on one tape, but another chain can have many of the same files, or all. So that
 // nobody has to insert two tapes for what is on one, the tape that has the most is the best,
-// and better decides between several. Only a tape that somebody doubts comes last all the same.
-func (c *Collections) SelectedAsOf(ctx context.Context, selection Selection, better func(a, b library.Tape) int) (result SelectedAsOf, err error) {
+// and better decides between several. Only a tape that nobody can read, or that
+// somebody doubts, comes last all the same.
+func (c *Collections) SelectedAsOf(ctx context.Context, selection Selection, never func(library.Tape) bool, better func(a, b library.Tape) int) (result SelectedAsOf, err error) {
 	err = c.viewFiles(ctx, func(v files) error {
 		result = SelectedAsOf{}
 		var all []snapshotEntry
@@ -168,7 +170,7 @@ func (c *Collections) SelectedAsOf(ctx context.Context, selection Selection, bet
 		if err := result.name(v, all); err != nil {
 			return err
 		}
-		result.choose(all, better)
+		result.choose(all, never, better)
 		return nil
 	})
 	if err != nil {
@@ -291,7 +293,7 @@ func (v files) tapesOf(rows []int64) (all []library.Tape) {
 }
 
 // choose finds the tape for each part, and adds everything up.
-func (s *SelectedAsOf) choose(all []snapshotEntry, better func(a, b library.Tape) int) {
+func (s *SelectedAsOf) choose(all []snapshotEntry, never func(library.Tape) bool, better func(a, b library.Tape) int) {
 	has := map[int64]int64{} // how many of the files each tape has
 	for _, e := range all {
 		if e.twice {
@@ -310,7 +312,7 @@ func (s *SelectedAsOf) choose(all []snapshotEntry, better func(a, b library.Tape
 		}
 	}
 	s.Better = func(a, b library.Tape) int {
-		if a.Suspect != b.Suspect {
+		if a.Suspect != b.Suspect || never(a) != never(b) {
 			return better(a, b)
 		}
 		return cmp.Or(cmp.Compare(has[b.Row], has[a.Row]), better(a, b))

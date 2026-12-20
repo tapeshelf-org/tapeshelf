@@ -49,6 +49,7 @@ type NotQueued struct {
 	Later        ItemAmount        `json:"later"`
 	Job          *int64            `json:"job"`
 	CanForce     bool              `json:"can_force"`
+	CannotRead   bool              `json:"cannot_read"` // no drive here can read the tape to check
 }
 
 func toArchivePlan(p *app.ArchivePlan) ArchivePlan {
@@ -100,7 +101,7 @@ const (
 )
 
 func toDueCheck(c app.CheckDue) NotQueued {
-	result := NotQueued{Kind: checking.Name, Collection: c.Collection, Tape: c.ID, Reason: checkDue}
+	result := NotQueued{Kind: checking.Name, Collection: c.Collection, Tape: c.ID, Reason: checkDue, CannotRead: c.CannotRead}
 	if c.Suspect {
 		result.Reason = suspect
 	}

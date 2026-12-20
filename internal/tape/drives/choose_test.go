@@ -161,3 +161,26 @@ func TestAround(t *testing.T) {
 		t.Errorf("Around = %s", got)
 	}
 }
+
+func TestNoneReads(t *testing.T) {
+	drive := func(g tape.Generation, role Role) Drive {
+		return Drive{DriveInfo: tape.DriveInfo{Generation: g}, Role: role}
+	}
+	for _, tt := range []struct {
+		name string
+		all  []Drive
+		want bool // about an LTO-5 tape
+	}{
+		{"nobody knows without a drive", nil, false},
+		{"nor before one gets jobs", []Drive{drive(8, "")}, false},
+		{"the same generation", []Drive{drive(5, RoleAll)}, false},
+		{"two later", []Drive{drive(7, RoleAll)}, false},
+		{"three later", []Drive{drive(8, RoleAll)}, true},
+		{"a drive that was replaced does not help", []Drive{drive(5, ""), drive(8, RoleAll)}, true},
+		{"one that only reads does", []Drive{drive(5, RoleReadOnly), drive(8, RoleAll)}, false},
+	} {
+		if got := NoneReads(tt.all, 5); got != tt.want {
+			t.Errorf("%s: %t", tt.name, got)
+		}
+	}
+}

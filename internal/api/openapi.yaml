@@ -3474,11 +3474,12 @@ components:
         on_no_tape: { type: integer, format: int64, description: How many files of the snapshot cannot come back because no tape that counts has them any more. }
     RestoreTape:
       type: object
-      required: [id, place, in_drive, files, bytes]
+      required: [id, place, in_drive, cannot_read, files, bytes]
       properties:
         id: { type: string, examples: [T007] }
         place: { type: string, description: "The id of the place where it is.", examples: [home] }
         in_drive: { type: boolean }
+        cannot_read: { type: boolean, description: "No drive here can read a tape of its generation. What only this tape has does not come back." }
         files: { type: integer, format: int64, description: How many files or parts of files are read from it. }
         bytes: { type: integer, format: int64 }
     ArchivePlan:
@@ -3680,7 +3681,7 @@ components:
         contracts: { type: array, items: { type: integer }, description: The versions of the contract that it knows. }
     NotQueued:
       type: object
-      required: [kind, collection, tape, copy, reason, waiting_bytes, missing_bytes, later, job, can_force]
+      required: [kind, collection, tape, copy, reason, waiting_bytes, missing_bytes, later, job, can_force, cannot_read]
       properties:
         kind: { $ref: "#/components/schemas/JobKind" }
         collection: { type: string, examples: [photos] }
@@ -3708,6 +3709,7 @@ components:
         later: { $ref: "#/components/schemas/ItemAmount", description: What is kept for later. }
         job: { type: [integer, "null"], format: int64, description: "The job that has ended, if that is the reason. It can be gone." }
         can_force: { type: boolean, description: "`POST /collections/{id}/archive` with `force` can write it now. For a copy, `POST /tapes/{id}/copy` with `copy` adds its job now. For `snapshot_copy`, it is `POST /jobs`." }
+        cannot_read: { type: boolean, description: "Only for a check: no drive here can read a tape of this generation, so `POST /tapes/{id}/check` is refused." }
     CollectionChanges:
       type: object
       required: [version]
@@ -4966,7 +4968,7 @@ components:
         id: { type: integer }
         kind:
           type: string
-          enum: [erase, power_cut, source_unreachable, write_error, verify_failed, tape_failed_check, drive_dirty, drive_gone, command_failed]
+          enum: [erase, power_cut, source_unreachable, write_error, verify_failed, tape_unreadable, tape_too_small, tape_failed_check, drive_dirty, drive_gone, command_failed]
           description: |
             `erase`: the tape in the drive is not blank; see `erase`. `power_cut`: a job was
             writing when the computer lost its power. `source_unreachable`: files on
@@ -4974,7 +4976,11 @@ components:
             hours. `write_error`: a tape takes nothing more because of an error.
             `verify_failed`: a tape does not have what was written to it, also when it was
             written again. In both cases the tape is closed and `suspect`, and what was read
-            back counts. `tape_failed_check`: files on a tape could not be read in a check.
+            back counts. `tape_unreadable`: LTFS cannot read the tape of a job. The drive can be
+            dirty, so the tape is `suspect` only when the job goes on or ends without it, and it
+            stays open. `tape_too_small`: nothing of what waits fits on a tape that is empty, so
+            the job asks before it takes the next blank one. `tape_failed_check`: files on a tape
+            could not be read in a check.
             `drive_dirty`: the drive asks for cleaning, and no answer helps. It is over when the
             drive does not ask any more. `drive_gone`: the drive was gone several times at the
             same place of a job. `command_failed`: the command before a snapshot has failed or

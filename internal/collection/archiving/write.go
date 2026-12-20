@@ -160,9 +160,9 @@ func (w *work) list(ctx context.Context, v *mounted) (again bool, err error) {
 			return false, storeError{err}
 		}
 		if plan.Empty(usage.Capacity, usage.Free, files[w.c.Row]) {
-			// It would be the same with every tape like this one. The plan has thought that a new
-			// tape has room, so this one is smaller than its generation says. That happens to the
-			// small tapes of tests, and to a real one only if it has less than plan.Capacity.
+			if w.c.Dropped != w.c.Volume {
+				return true, w.noRoom(usage)
+			}
 			return false, failure(nil, "%s A larger item depth or a .tapeshelf-item file in the folders inside it makes smaller items.", text)
 		}
 		// The tape has less room than the registry says, for example because a job that was

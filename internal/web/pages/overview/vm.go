@@ -442,7 +442,7 @@ func nextVolume(c collection.Collection) (ui.VolumeProps, bool) {
 	a, last := c.Settings.Archive, 0
 	for _, v := range c.Volumes {
 		last = max(last, v.Number)
-		if v.State == library.VolumeOpen || v.State == library.VolumePlanned {
+		if v.GetsMore() || v.State == library.VolumePlanned {
 			return ui.VolumeProps{}, false
 		}
 	}
@@ -757,6 +757,10 @@ func newNext(o app.Overview, now time.Time) NextVM {
 		}
 		if t.Suspect {
 			text = copy.OverviewSuspect(t.ID)
+		}
+		if t.CannotRead {
+			add("check-"+t.ID, EntryVM{Title: copy.OverviewCheck(volume), Text: text + copy.OverviewCannotRead})
+			continue
 		}
 		if t.At != "" {
 			text += copy.OverviewAway(t.At)

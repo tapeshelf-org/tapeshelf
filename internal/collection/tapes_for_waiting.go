@@ -148,7 +148,7 @@ func (l *looking) tapesForSnapshot(row catalog.Collection, tapes Tapes) (needed 
 		}
 		if len(chain) > 0 {
 			last := chain[len(chain)-1]
-			if last.Condition == library.OK && !last.Full && row.Statistics.WaitingBytes <= last.Usage.Free {
+			if last.GetsMore() && row.Statistics.WaitingBytes <= last.Usage.Free {
 				continue
 			}
 		}

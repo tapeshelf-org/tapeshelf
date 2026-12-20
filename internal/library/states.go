@@ -263,6 +263,16 @@ func (t *Tx) Written(id string, usage tape.Usage) error {
 	return t.save(row)
 }
 
+// Measured records how much room a tape has that was only formatted. Nothing counts on it yet.
+func (t *Tx) Measured(id string, usage tape.Usage) error {
+	row, err := t.counting(id)
+	if err != nil {
+		return err
+	}
+	row.CapacityBytes, row.UsedBytes = usage.Capacity, usage.Used()
+	return t.save(row)
+}
+
 // Fill records that nothing more is added to a tape. A volume is closed when its
 // first copy is full.
 func (t *Tx) Fill(id string) error {
@@ -578,7 +588,7 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 		result.State = VolumeOpen
 	}
 	if first != nil {
-		result.Row, result.Generation = first.ID, tape.Generation(first.Generation)
+		result.Row, result.Generation, result.Suspect = first.ID, tape.Generation(first.Generation), first.SuspectAt != nil
 	} else {
 		first = last
 	}

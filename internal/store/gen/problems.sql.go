@@ -77,6 +77,23 @@ func (q *Queries) CloseProblemsOfJob(ctx context.Context, arg CloseProblemsOfJob
 	return items, nil
 }
 
+const countAnswers = `-- name: CountAnswers :one
+SELECT COUNT(*) FROM problems WHERE kind = ? AND tape = ? AND action = ?
+`
+
+type CountAnswersParams struct {
+	Kind   string
+	Tape   string
+	Action string
+}
+
+func (q *Queries) CountAnswers(ctx context.Context, arg CountAnswersParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAnswers, arg.Kind, arg.Tape, arg.Action)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const getProblem = `-- name: GetProblem :one
 SELECT id, kind, job, tape, drive, facts, opened_at, resolved_at, "action", message FROM problems WHERE id = ?
 `

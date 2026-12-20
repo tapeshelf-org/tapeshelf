@@ -118,11 +118,17 @@ type Tape struct {
 	Version    int64 // of Place, Note and Condition
 }
 
+// GetsMore says whether jobs add files to the tape of a chain of snapshots, if it is the last one
+// there. It is like Volume.GetsMore.
+func (t Tape) GetsMore() bool { return t.Condition == OK && !t.Full && !t.Suspect }
+
 // Volume is Vol. 1, 2 or 3 of a collection.
 type Volume struct {
 	Collection string // slug
 	Number     int
 	State      VolumeState
+	// Suspect is that of the first copy that counts; see Tape.Suspect.
+	Suspect bool
 	// Usage is that of the first copy that counts.
 	Usage tape.Usage
 	// Row and Generation are those of the tape of that copy. They are 0 if no copy counts.
@@ -138,6 +144,10 @@ type Volume struct {
 	// those that are copies of other volumes.
 	Holders []Copy
 }
+
+// GetsMore says whether jobs add files to the volume. They add nothing to a suspect tape: it
+// may be a good one, so it is not closed, but first a check has to read all of it.
+func (v Volume) GetsMore() bool { return v.State == VolumeOpen && !v.Suspect }
 
 // MissingCopies returns the copies that somebody has to make and that no job makes yet:
 // those that were lost, and those that a full volume does not have so far. A volume without

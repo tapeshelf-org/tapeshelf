@@ -267,6 +267,7 @@ func TestNextVolume(t *testing.T) {
 		{"the first", nil, 0, 50e9, collection.Active, "Vol. 1 starts at 50 GB waiting"},
 		{"after a full one", []library.Volume{volume(1, library.VolumeClosed)}, 49e9, 50e9, collection.Active, "Vol. 2 starts at 50 GB waiting"},
 		{"after an open one", []library.Volume{volume(1, library.VolumeClosed), volume(2, library.VolumeOpen)}, 60e9, 50e9, collection.Active, "Vol. 3 starts when Vol. 2 is full"},
+		{"after a suspect one", []library.Volume{{Number: 1, State: library.VolumeOpen, Suspect: true}}, 49e9, 50e9, collection.Active, "Vol. 2 starts at 50 GB waiting"},
 		{"in the queue", []library.Volume{volume(1, library.VolumePlanned)}, 60e9, 50e9, collection.Active, ""},
 		{"enough", nil, 50e9, 50e9, collection.Active, "Vol. 1 enough is waiting"},
 		{"any amount", nil, 0, 0, collection.Active, "Vol. 1 starts with the next new item"},

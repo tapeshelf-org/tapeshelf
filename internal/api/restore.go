@@ -33,11 +33,12 @@ type RestorePlan struct {
 
 // RestoreTape is a tape that a restore reads, in JSON.
 type RestoreTape struct {
-	ID      string `json:"id"`
-	Place   string `json:"place"`
-	InDrive bool   `json:"in_drive"`
-	Files   int64  `json:"files"`
-	Bytes   int64  `json:"bytes"`
+	ID         string `json:"id"`
+	Place      string `json:"place"`
+	InDrive    bool   `json:"in_drive"`
+	CannotRead bool   `json:"cannot_read"` // no drive here can
+	Files      int64  `json:"files"`
+	Bytes      int64  `json:"bytes"`
 }
 
 func toRestorePlan(p *restoring.Plan) RestorePlan {
@@ -48,7 +49,10 @@ func toRestorePlan(p *restoring.Plan) RestorePlan {
 	return RestorePlan{
 		Title: p.Title, To: p.To, OnConflict: p.OnConflict, Files: p.Files, Bytes: p.Bytes, Estimated: p.About, Missing: p.Missing, FreeBytes: p.Free,
 		Tapes: each(p.Tapes, func(t collection.OnTapes) RestoreTape {
-			return RestoreTape{ID: t.Tape.ID, Place: t.Tape.Place, InDrive: slices.Contains(p.InDrive, t.Tape.ID), Files: t.Files, Bytes: t.Bytes}
+			return RestoreTape{
+				ID: t.Tape.ID, Place: t.Tape.Place, InDrive: slices.Contains(p.InDrive, t.Tape.ID),
+				CannotRead: slices.Contains(p.CannotRead, t.Tape.ID), Files: t.Files, Bytes: t.Bytes,
+			}
 		}),
 		Seconds: int64(p.Takes.Seconds()), Own: p.Own, Original: p.Original,
 		AsOf: asOf, LeftOut: p.LeftOut, LeftOutFiles: append([]string{}, p.LeftOutFiles...), OnNoTape: p.OnNoTape,

@@ -1,6 +1,7 @@
 package restoring
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -149,6 +150,7 @@ type rig struct {
 	mu      sync.Mutex
 	reached func(context.Context, string) error
 	hands   int
+	makes   tape.Generation // of the tapes that are made by hand, or 0 for LTO-5
 	*server
 }
 
@@ -399,9 +401,9 @@ func (r *rig) tape(slug string, volume, copy int, f func(*hand)) (*fake.Tape, st
 	r.t.Helper()
 	r.hands++
 	job, ctx := int64(1000+r.hands), r.t.Context()
-	tp, err := r.shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: capacity})
+	tp, err := r.shelf.AddTape(fake.TapeOptions{Generation: cmp.Or(r.makes, 5), Capacity: capacity})
 	r.must(err)
-	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", r.hands), Generation: 5, Speed: fake.Instant})
+	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", r.hands), Generation: cmp.Or(r.makes, 5), Speed: fake.Instant})
 	r.must(err)
 	r.must(errors.Join(drive.Insert(tp), drive.Load(ctx)))
 	status, err := drive.Status(ctx)
@@ -430,7 +432,7 @@ func (r *rig) fill(tp *fake.Tape, made library.Tape, job int64, f func(*hand)) {
 	r.t.Helper()
 	ctx := r.t.Context()
 	r.hands++
-	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", r.hands), Generation: 5, Speed: fake.Instant})
+	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", r.hands), Generation: cmp.Or(r.makes, 5), Speed: fake.Instant})
 	r.must(err)
 	r.must(errors.Join(drive.Insert(tp), drive.Load(ctx)))
 	v, err := drive.Mount(ctx, tape.ReadWrite)

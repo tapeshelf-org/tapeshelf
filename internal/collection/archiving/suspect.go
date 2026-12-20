@@ -8,7 +8,6 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -156,13 +155,6 @@ func (w *work) failed() problem.New {
 	}
 	p.Message = fmt.Sprintf("%s %s %s is closed and marked as suspect, so it has to be checked before restores rely on it.", what, safe, w.c.Tape)
 	return p
-}
-
-// doubt marks the tape of the job as suspect, without closing it.
-func (w *work) doubt() error {
-	return w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
-		return w.in(ctx, q, func(tx *library.Tx) error { return tx.Suspect(w.c.Tape) })
-	})
 }
 
 // unformatted is for an error on a blank tape that the job was going to use. Its number is used

@@ -18,7 +18,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
 // itself is with, and the server adds jobs by itself.
@@ -284,8 +283,8 @@ func TestAJobDoesNotComeBack(t *testing.T) {
 			r.until(id, "cancelled")
 		}},
 		{"failed", "failed", func(r *rig, id int64) {
-			// The tape has no room for an item.
-			r.insert(must(r.shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: 100_000})))
+			r.drive.set(func() { r.drive.formatError = errors.New("nobody has thought of this") })
+			r.insert(r.blank())
 			r.until(id, "failed")
 		}},
 	} {

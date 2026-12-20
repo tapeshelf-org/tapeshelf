@@ -178,7 +178,6 @@ func TestWritesNothingIfTheTapeDisagrees(t *testing.T) {
 				return errors.Join(v.Remove("_tapeshelf/tape.json"), create(v, "_tapeshelf/tape.json", strings.Replace(info, own.State().Volume.UUID, "another", 1)))
 			})
 		}, "The tape describes itself as a copy of another one"},
-		{"it cannot be listed", func(r *rig, _ *fake.Tape) { r.drive.set(func() { r.drive.listError = tape.ErrMedia }) }, "The drive reported an error on the tape."},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -249,23 +248,6 @@ func TestVolumeIsComparedAfterTheMount(t *testing.T) {
 		r.until(id, "waiting")
 		if got := fmt.Sprint(must(own.Files())); got != before {
 			t.Errorf("the tape had %s and has %s", before, got)
-		}
-	})
-}
-
-// The chip says that the right volume is there, and LTFS cannot read it, as after some power
-// cuts. To ask for the same tape again and again would help nobody.
-func TestVolumeCannotBeReadAnyMore(t *testing.T) {
-	t.Parallel()
-	with(t, 1000, func(t *testing.T, r *rig) {
-		slug, _ := r.archived()
-		r.drive.set(func() { r.drive.mountError = tape.ErrNoVolume })
-		j := r.until(r.queue(slug), "failed")
-		if detail := current(j).Detail; !strings.Contains(detail, "The drive reported an error on the tape.") {
-			t.Errorf("the job says %q", detail)
-		}
-		if tp := r.tapes()[0]; !tp.Suspect {
-			t.Errorf("%s is not suspect", tp.ID)
 		}
 	})
 }

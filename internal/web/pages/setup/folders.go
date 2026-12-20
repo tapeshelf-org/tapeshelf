@@ -15,7 +15,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
@@ -581,7 +580,7 @@ func summary(c collection.Collection, amount *catalog.Amount, tapeBytes int64) s
 	}
 	var free int64
 	for _, v := range c.Volumes {
-		if v.State == library.VolumeOpen {
+		if v.GetsMore() {
 			free = max(v.Usage.Free, 0)
 		}
 	}

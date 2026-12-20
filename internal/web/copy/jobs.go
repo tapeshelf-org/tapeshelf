@@ -217,9 +217,11 @@ const (
 	JobLateOther = "something was in the way"
 )
 
-func JobLateSource(folder string) string { return folder + " could not be reached" }
-func JobLateWrite(tape string) string    { return "the drive could not write on " + tape + " any more" }
-func JobLateVerify(tape string) string   { return tape + " did not keep what was written" }
+func JobLateSource(folder string) string   { return folder + " could not be reached" }
+func JobLateWrite(tape string) string      { return "the drive could not write on " + tape + " any more" }
+func JobLateUnreadable(tape string) string { return tape + " could not be read" }
+func JobLateTooSmall(tape string) string   { return "nothing fitted on " + tape }
+func JobLateVerify(tape string) string     { return tape + " did not keep what was written" }
 
 // JobLate has the time when a job was held up, why, and when that was over.
 func JobLate(from, why, until string) string {

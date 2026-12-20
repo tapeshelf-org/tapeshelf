@@ -152,8 +152,7 @@ func (a *App) timeRebuild(ctx context.Context, p *RecoveryPlan) error {
 		}
 		s.measured, p.New = measured.measured, collection.TapesFor(all).New
 		for _, o := range slices.Concat(p.Others, p.damagedOthers()) {
-			reads := slices.ContainsFunc(all, func(d drives.Drive) bool { return d.Generation.Reads(o.Tape.Generation) })
-			if len(all) > 0 && !reads && !slices.Contains(p.CannotRead, o.Tape.ID) {
+			if drives.NoneReads(all, o.Tape.Generation) && !slices.Contains(p.CannotRead, o.Tape.ID) {
 				p.CannotRead = append(p.CannotRead, o.Tape.ID)
 			}
 		}

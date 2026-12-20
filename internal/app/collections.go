@@ -196,5 +196,5 @@ func (a *App) Search(ctx context.Context, search collection.Search, page paging.
 
 // Selected says what the tapes have of a selection, and which of them a restore needs.
 func (a *App) Selected(ctx context.Context, selection collection.Selection) (collection.Selected, error) {
-	return a.collections.Selected(ctx, selection)
+	return a.collections.Selected(ctx, selection, nil)
 }

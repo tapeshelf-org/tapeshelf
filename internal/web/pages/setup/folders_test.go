@@ -159,6 +159,8 @@ func TestSummary(t *testing.T) {
 		return collection.Collection{Name: "PS5", Kind: collection.Archive, Statistics: catalog.Statistics{Totals: catalog.Totals{WaitingBytes: waiting}}, Volumes: volumes}
 	}
 	open := library.Volume{State: library.VolumeOpen, Usage: tape.Usage{Capacity: 2 * tb, Free: tb}}
+	suspect := open
+	suspect.Suspect = true
 	snapshot := with(0)
 	snapshot.Kind = collection.Snapshot
 	for _, tt := range []struct {
@@ -171,6 +173,7 @@ func TestSummary(t *testing.T) {
 		{"the first folder", with(0), &catalog.Amount{Bytes: tb / 2}, tb, "Adds 500 GB to PS5. It takes about 1 more tape."},
 		{"room on the tape that is needed anyway", with(tb / 4), &catalog.Amount{Bytes: tb / 2}, tb, "Adds 500 GB to PS5. It fits without another tape."},
 		{"room in the open volume", with(0, open), &catalog.Amount{Bytes: tb / 2}, tb, "Adds 500 GB to PS5. It fits without another tape."},
+		{"no room on a suspect tape", with(0, suspect), &catalog.Amount{Bytes: tb / 2}, tb, "Adds 500 GB to PS5. It takes about 1 more tape."},
 		{"more than is free", with(0, open), &catalog.Amount{Bytes: 5 * tb / 2}, tb, "Adds 2.50 TB to PS5. It takes about 2 more tapes."},
 		{"a snapshot", snapshot, &catalog.Amount{Bytes: tb / 2}, tb, "Adds 500 GB to PS5."},
 		{"without a drive", with(0), &catalog.Amount{Bytes: tb / 2}, 0, "Adds 500 GB to PS5."},

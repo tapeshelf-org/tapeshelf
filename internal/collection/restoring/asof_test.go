@@ -380,6 +380,32 @@ func TestAsOfNamesWhatIsLeftOut(t *testing.T) {
 	})
 }
 
+// What a newer chain has of an older snapshot is read from there, if no drive here can read the
+// tape of the older one.
+func TestAsOfWithoutTheOldDrive(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("d/same", 500)
+		r.put("d/changes", 400)
+		r.put("d/more", 600)
+		r.collectAs("d", collection.Snapshot)
+		first := r.chain(1).take()
+		r.write("d/changes", noise("again", 450), day)
+		r.makes = 8
+		r.chain(2).take()
+		newer, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1-NEWER", Generation: 8, Speed: 1000})
+		r.must(err)
+		whole := r.folderOf("d", first.at)
+		if p := r.plan(whole); numbers(p.Tapes) != "T001:3" || p.CannotRead != nil {
+			t.Errorf("with the old drive, it needs %s and cannot read %q", numbers(p.Tapes), p.CannotRead)
+		}
+		r.drive = &guard{Drive: newer, t: t}
+		r.restart()
+		if p := r.plan(whole); numbers(p.Tapes) != "T002:2 T001:1" || !slices.Equal(p.CannotRead, []string{"T001"}) {
+			t.Errorf("with a newer drive, it needs %s and cannot read %q", numbers(p.Tapes), p.CannotRead)
+		}
+	})
+}
+
 // Most files of an old chain are in the next one too, which begins with a full copy. So a
 // restore needs one tape if one has everything, also that of the other chain.
 func TestAsOfWithTwoChains(t *testing.T) {

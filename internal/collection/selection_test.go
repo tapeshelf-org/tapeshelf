@@ -100,7 +100,7 @@ func (s *shelf) change(f func(*registry.Tx) error) {
 // selected describes what can be restored: "2 files, 9 bytes: T001 1+4, T002 1+5 | g/a/x 4, g/b/ 5".
 func (s *shelf) selected(selection collection.Selection) string {
 	s.t.Helper()
-	result, err := s.Selected(s.t.Context(), selection)
+	result, err := s.Selected(s.t.Context(), selection, nil)
 	s.must(err)
 	var tapes, entries []string
 	for _, on := range result.Tapes {

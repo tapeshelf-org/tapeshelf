@@ -401,23 +401,6 @@ func TestHalfOfAnItemThatHasNoRoomAnyMore(t *testing.T) {
 	})
 }
 
-// A tape is much smaller than its generation says, like the simulated ones.
-func TestNothingFits(t *testing.T) {
-	t.Parallel()
-	with(t, 1000, func(t *testing.T, r *rig) {
-		r.put("g/one/huge", capacity+1)
-		g := r.collect("g")
-		r.scan()
-		r.insert(r.blank())
-		id := r.queue(g)
-		if j := r.until(id, "failed"); !strings.Contains(current(j).Detail, "Nothing of what waits in g fits on T001, which has room for 2 MB.") {
-			t.Errorf("the job is %s", summary(j))
-		}
-		r.compare(g)
-		r.described(g)
-	})
-}
-
 // A tape ends in the middle of an item of which a sync has put something on it already. The
 // item before it stays, and that one waits as a whole.
 func TestTapeEndsInAnItem(t *testing.T) {

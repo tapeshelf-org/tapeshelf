@@ -38,6 +38,7 @@
 package drives
 
 import (
+	"slices"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -142,6 +143,13 @@ func ChosenOf(all []Drive) (chosen []Drive) {
 		}
 	}
 	return chosen
+}
+
+// NoneReads says that no drive that gets jobs can read a tape of a generation. Without any drive,
+// nobody knows that yet.
+func NoneReads(all []Drive, g tape.Generation) bool {
+	chosen := ChosenOf(all)
+	return len(chosen) > 0 && !slices.ContainsFunc(chosen, func(d Drive) bool { return d.Generation.Reads(g) })
 }
 
 // Role says which jobs a drive gets.

@@ -601,6 +601,51 @@ func TestAnotherDriveCannotReadTheTape(t *testing.T) {
 	})
 }
 
+// With a drive that cannot read every tape, a restore takes what it can read, also if that is not
+// at home, and the plan names the tapes whose files do not come back.
+func TestPlanWithoutTheOldDrive(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("g/one/large", 200_000)
+		r.put("g/two/large", 300_000)
+		g := r.collect("g")
+		r.scan()
+		write := func(h *hand) { h.files("g/one/large") }
+		_, old := r.tape(g, 1, 1, write)
+		_, only := r.tape(g, 2, 1, func(h *hand) { h.files("g/two/large") })
+		r.makes = 8
+		copied, number := r.tape(g, 1, 2, write)
+		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Suspect(number) }))
+		folder := object{"folders": []object{{"collection": g, "path": r.path("g")}}, "to": r.path("back")}
+		files := object{"files": r.selected("g/one/large", "g/two/large"), "to": r.path("back")}
+		wants := func(what string, params object, cannotRead []string, tapes string) (p *Plan) {
+			t.Helper()
+			p = r.plan(params)
+			if numbers(p.Tapes) != tapes || !slices.Equal(p.CannotRead, cannotRead) {
+				t.Errorf("%s: it needs %s and cannot read %q, want %s and %q", what, numbers(p.Tapes), p.CannotRead, tapes, cannotRead)
+			}
+			return p
+		}
+		wants("files with the old drive", files, nil, old+":1 "+only+":1")
+		wants("a folder with the old drive", folder, nil, old+":1 "+only+":1")
+
+		newer, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1-NEWER", Generation: 8, Speed: 1000})
+		r.must(err)
+		r.drive = &guard{Drive: newer, t: t}
+		r.restart()
+		wants("files", files, []string{only}, number+":1 "+only+":1")
+		if p := wants("a folder", folder, []string{only}, number+":1 "+only+":1"); p.Takes < changeTape || p.Takes >= 2*changeTape {
+			t.Errorf("it takes %v, with the time for a tape that nobody reads", p.Takes)
+		}
+		before := r.tree()
+		id := r.queue(folder)
+		r.asks(id, number)
+		r.insert(copied)
+		r.until(id, job.Done)
+		r.says(id, only+" is an LTO-5 tape, which this drive cannot read")
+		r.wantNew(before, below("back", "g/one/large"))
+	})
+}
+
 // Nobody inserts a tape that was lost, so the job does not wait for that.
 func TestLostWhileTheJobWaits(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {

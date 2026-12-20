@@ -64,6 +64,9 @@ func NoticeCheck(tape string) string { return tape + " is due for a check" }
 
 const NoticeSuspect = "Something went wrong with this tape, so the whole tape has to be read before you rely on it."
 
+// NoticeCannotRead is added to these.
+const NoticeCannotRead = "No drive here can read it, so the check needs another one."
+
 // NoticeChecked has the name of the volume and a day.
 func NoticeChecked(volume, day string) string {
 	return volume + ". The whole tape was read the last time on " + day + "."

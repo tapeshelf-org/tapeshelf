@@ -187,6 +187,10 @@ func TestSelectedPhotosOnACopy(t *testing.T) {
 	want("a copy with only a half", "2 files, 20 bytes: T001 2+20 | .. 20")
 	s.archive(copied, "2019-05-02")
 	want("the first is away", "2 files, 20 bytes: "+copied+" 2+20 | .. 20")
+	byNumber := func(a, b registry.Tape) int { return strings.Compare(a.ID, b.ID) }
+	if got, err := s.Selected(t.Context(), all, byNumber); err != nil || len(got.Tapes) != 1 || got.Tapes[0].Tape.ID != first {
+		t.Errorf("with another order, the tapes are %+v, %v", got.Tapes, err)
+	}
 	s.change(func(t *registry.Tx) error { return t.Lose(first) })
 	all.Photos[0].Tape = ""
 	want("the first is lost", "2 files, 20 bytes: "+copied+" 2+20 | .. 20")

@@ -668,6 +668,16 @@ func TestPlan(t *testing.T) {
 		t.Errorf("the plan for the tape in the drive is %s", body)
 	}
 
+	// Nobody is asked for a tape that no drive here can read.
+	a.plan.Tapes, a.plan.CannotRead = []collection.OnTapes{on("T008"), on("T002"), on("T001")}, []string{"T001"}
+	if body = a.form(address).Body.String(); !strings.Contains(body, "· no drive here can read it ·") || !strings.Contains(body, "No drive here can read T001, so what only this tape has does not come back.") || !strings.Contains(body, "to insert T002;") {
+		t.Errorf("the plan with a tape that is too old is %s", body)
+	}
+	a.plan.Tapes = a.plan.Tapes[2:]
+	if body = a.form(address).Body.String(); strings.Contains(body, "goes into the queue") {
+		t.Errorf("the plan without a tape that can be read is %s", body)
+	}
+
 	// A refusal still shows the tapes.
 	a.refusal = fault.Invalid("to", "must be a folder in /storage.")
 	_, address = plan("file=" + raw2019 + "&to=other&other=/tmp/%3Cb%3E")

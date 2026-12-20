@@ -343,7 +343,7 @@ func TestTellingWhatIsDue(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.pass(10 * time.Second)
-		r.want("a suspect tape", "T001 is due for a check | Something went wrong with this tape, so the whole tape has to be read before you rely on it.")
+		r.want("a suspect tape", "T001 is due for a check | Something went wrong with this tape, so the whole tape has to be read before you rely on it. No drive here can read it, so the check needs another one.")
 	})
 	// Nothing runs in this one, because a year is long also on the fake clock.
 	synctest.Test(t, func(t *testing.T) {

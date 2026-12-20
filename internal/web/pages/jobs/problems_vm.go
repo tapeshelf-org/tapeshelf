@@ -160,6 +160,16 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		vm.Box, vm.Text = ui.BoxBad, []string{p.Message}
 		answer(ui.BtnPrimary, copy.ProblemBlankTape, problem.UseBlankTape)
 		vm.addActions(ui.Action{Label: copy.ProblemClean, Of: vm.Title, URL: routes.DriveClean(p.Drive), Target: "#" + problemsID})
+	case app.ProblemTapeUnreadable:
+		vm.Title, vm.Meta = copy.ProblemTapeUnreadable(p.Tape), copy.JobMeta(number, cmp.Or(p.Volume, p.CollectionName))
+		vm.Box, vm.Text = ui.BoxBad, []string{p.Message}
+		answer(ui.BtnPrimary, copy.ProblemTryAgain, problem.Retry)
+		vm.addActions(ui.Action{Label: copy.ProblemClean, Of: vm.Title, URL: routes.DriveClean(p.Drive), Target: "#" + problemsID})
+		answer(ui.BtnOutline, copy.ProblemWithoutTape(p.Tape), problem.UseBlankTape)
+	case app.ProblemTapeTooSmall:
+		vm.Title, vm.Meta = copy.ProblemTapeTooSmall(p.Tape), copy.JobMeta(number, cmp.Or(p.Volume, p.CollectionName))
+		vm.Text = []string{p.Message}
+		answer(ui.BtnPrimary, copy.ProblemBlankTape, problem.UseBlankTape)
 	case app.ProblemDriveGone:
 		vm.Title, vm.Meta = copy.ProblemDriveGone, copy.JobMeta(number, cmp.Or(p.CollectionName, p.Job.Title))
 		vm.Box, vm.Text = ui.BoxBad, []string{p.Message}

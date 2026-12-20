@@ -3,6 +3,7 @@ package jobs
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
@@ -56,6 +57,18 @@ func TestNewNotQueued(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("%s:\n got %s\nwant %s", tt.n.Reason, got, tt.want)
 		}
+	}
+}
+
+// The check of a tape has a button, unless no drive here can read the tape.
+func TestNewCheckRow(t *testing.T) {
+	check := app.CheckDue{Tape: library.Tape{ID: "T001", Name: "Films Vol. 1", Copy: 1, FormattedAt: golden.Now}, At: "Office", Takes: 3 * time.Hour}
+	if row := newCheckRow(check, golden.Now); !strings.HasSuffix(row.Caption, " · about 3 h · bring T001 back from Office first") || len(row.Actions) != 1 {
+		t.Errorf("the row is %+v", row)
+	}
+	check.CannotRead = true
+	if row := newCheckRow(check, golden.Now); !strings.HasSuffix(row.Caption, "Dec 18 · no drive here can read T001") || len(row.Actions) != 0 {
+		t.Errorf("without a drive for it, the row is %+v", row)
 	}
 }
 

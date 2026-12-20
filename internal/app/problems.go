@@ -70,7 +70,7 @@ type Problem struct {
 	Path, Why            string
 	Items, ItemsLeft     int64
 	RetryEvery, RetryFor time.Duration
-	// Written is for ProblemWriteError and ProblemVerifyFailed: the bytes that are on the tape
+	// Written is for ProblemWriteError, ProblemVerifyFailed and ProblemTapeUnreadable: the bytes that are on the tape
 	// and were read back.
 	Written int64
 	// Check is for ProblemTapeCheck, as the check has found it. CheckNow says the same about this
@@ -92,15 +92,17 @@ const (
 	// ProblemFolder is a folder that the last scan could not judge.
 	ProblemFolder ProblemKind = "folder"
 
-	ProblemErase        = ProblemKind(problem.Erase)
-	ProblemPowerCut     = ProblemKind(problem.PowerCut)
-	ProblemSource       = ProblemKind(problem.Source)
-	ProblemWriteError   = ProblemKind(problem.WriteError)
-	ProblemVerifyFailed = ProblemKind(problem.VerifyFailed)
-	ProblemTapeCheck    = ProblemKind(problem.TapeCheck)
-	ProblemDriveDirty   = ProblemKind(problem.DriveDirty)
-	ProblemDriveGone    = ProblemKind(problem.DriveGone)
-	ProblemCommand      = ProblemKind(problem.CommandFailed)
+	ProblemErase          = ProblemKind(problem.Erase)
+	ProblemPowerCut       = ProblemKind(problem.PowerCut)
+	ProblemSource         = ProblemKind(problem.Source)
+	ProblemWriteError     = ProblemKind(problem.WriteError)
+	ProblemVerifyFailed   = ProblemKind(problem.VerifyFailed)
+	ProblemTapeUnreadable = ProblemKind(problem.TapeUnreadable)
+	ProblemTapeTooSmall   = ProblemKind(problem.TapeTooSmall)
+	ProblemTapeCheck      = ProblemKind(problem.TapeCheck)
+	ProblemDriveDirty     = ProblemKind(problem.DriveDirty)
+	ProblemDriveGone      = ProblemKind(problem.DriveGone)
+	ProblemCommand        = ProblemKind(problem.CommandFailed)
 )
 
 // Problems returns what waits for the user: the jobs that have stopped, wait for more than a
@@ -291,7 +293,7 @@ func (p *Problem) setFacts(stored *problem.Problem, all *drives.Registry) error 
 		err := stored.Facts(&f)
 		p.Path, p.Why, p.Items, p.ItemsLeft, p.RetryEvery, p.RetryFor = f.Path, f.Why, f.Items, f.ItemsLeft, f.RetryEvery, f.RetryFor
 		return err
-	case problem.WriteError, problem.VerifyFailed:
+	case problem.WriteError, problem.VerifyFailed, problem.TapeUnreadable:
 		var f problem.WrittenFacts
 		err := stored.Facts(&f)
 		p.Written = f.Bytes

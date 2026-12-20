@@ -76,8 +76,8 @@ type guard struct {
 	formatError error
 	// uuid is what every mounted volume says, if it is set.
 	uuid string
-	// mountError is the answer to every Mount, if it is set.
-	mountError error
+	// mountError gives the answer to every Mount, if it is set.
+	mountError func(tape.MountMode) error
 	formats    int
 	// allowed is the cartridge for which the test has typed ERASE, until it was erased.
 	allowed string
@@ -148,10 +148,12 @@ func (g *guard) Erase(ctx context.Context, cartridge string) error {
 
 func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
 	g.mu.Lock()
-	err := g.mountError
+	refuse := g.mountError
 	g.mu.Unlock()
-	if err != nil {
-		return nil, err
+	if refuse != nil {
+		if err := refuse(mode); err != nil {
+			return nil, err
+		}
 	}
 	v, err := g.Drive.Mount(ctx, mode)
 	if err != nil {

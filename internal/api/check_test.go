@@ -70,7 +70,7 @@ func TestUnreadableFiles(t *testing.T) {
 		}
 
 		got := w.call("GET", waiting, "").Body.String()
-		if want := `{"kind":"check","collection":"ps5","tape":"T001","copy":null,"reason":"suspect","waiting_bytes":0,"missing_bytes":0,"later":{"items":0,"bytes":0},"job":null,"can_force":false}]`; !strings.HasSuffix(got, want) {
+		if want := `{"kind":"check","collection":"ps5","tape":"T001","copy":null,"reason":"suspect","waiting_bytes":0,"missing_bytes":0,"later":{"items":0,"bytes":0},"job":null,"can_force":false,"cannot_read":false}]`; !strings.HasSuffix(got, want) {
 			t.Errorf("what waits is %s", got)
 		}
 		w.caller = withScope(access.Read)
@@ -84,5 +84,20 @@ func TestUnreadableFiles(t *testing.T) {
 		}
 		w.wantError(404, "not_found", "GET", tapesURL+"/T099/unreadable", "")
 		w.wantError(400, "bad_request", "GET", url+"/unreadable?lost=maybe", "")
+	})
+}
+
+// With a newer drive, the check stays due, and the list says why nobody can add it.
+func TestCheckWithoutTheOldDrive(t *testing.T) {
+	t.Parallel()
+	withDrive(t, 9, func(t *testing.T, w *workshop) {
+		w.call("POST", "/api/v1/collections", `{"name":"PS5","kind":"archive"}`)
+		w.addTape(1, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
+		w.must(w.library.Change(t.Context(), func(tx *library.Tx) error {
+			return errors.Join(tx.Written("T001", tape.Usage{Capacity: 1000, Free: 100}), tx.Suspect("T001"))
+		}))
+		if got := w.call("GET", jobsURL+"/not-queued", "").Body.String(); !strings.Contains(got, `"tape":"T001"`) || !strings.Contains(got, `"cannot_read":true`) {
+			t.Errorf("what waits is %s", got)
+		}
 	})
 }

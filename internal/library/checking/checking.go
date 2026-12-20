@@ -137,9 +137,9 @@ func Takes(t library.Tape, speed int64) time.Duration {
 	return changeTape + time.Duration(float64(t.Usage.Used())/float64(speed)*float64(time.Second))
 }
 
-// Check refuses a tape that cannot be checked, or not now. inDrives are the drives that get
-// jobs; without any, nobody knows which tapes can be read.
-func Check(t library.Tape, inDrives []drives.Drive) error {
+// Check refuses a tape that cannot be checked, or not now. all are the drives, also those that get
+// no jobs.
+func Check(t library.Tape, all []drives.Drive) error {
 	switch {
 	case t.UUID == "" || t.WrittenAt == nil:
 		return fault.New(fault.Conflict, "Nothing was written to %s yet, so there is nothing to check.", t.ID)
@@ -147,7 +147,7 @@ func Check(t library.Tape, inDrives []drives.Drive) error {
 		return fault.New(fault.Conflict, "%s is lost. If you have it again, mark it as found first.", t.ID)
 	case t.Condition != library.OK && t.Condition != library.Damaged:
 		return fault.New(fault.Conflict, "%s is %s, so nobody relies on it, and it needs no check.", t.ID, t.Condition)
-	case len(inDrives) > 0 && !slices.ContainsFunc(inDrives, func(d drives.Drive) bool { return d.Generation.Reads(t.Generation) }):
+	case drives.NoneReads(all, t.Generation):
 		return fault.New(fault.Conflict, "%s is an %s tape, and no drive here can read it.", t.ID, t.Generation.Printed())
 	}
 	return nil
@@ -163,7 +163,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	if err != nil {
 		return job.Description{}, err
 	}
-	if err := Check(t, drives.ChosenOf(k.Drives.List())); err != nil {
+	if err := Check(t, k.Drives.List()); err != nil {
 		return job.Description{}, err
 	}
 	sum, err := k.Catalog.SumToCheck(ctx, t.Row)

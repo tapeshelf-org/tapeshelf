@@ -246,7 +246,7 @@ func TestEveryKindTakesItsActionsOnly(t *testing.T) {
 	t.Parallel()
 	want := map[problem.Kind]string{ // the buttons of the screens, and docs/api.md
 		problem.Erase: "erase", problem.PowerCut: "continue later", problem.Source: "retry finish_without", problem.WriteError: "use_blank_tape",
-		problem.VerifyFailed: "use_blank_tape", problem.TapeCheck: "check_again", problem.DriveDirty: "", problem.DriveGone: "continue",
+		problem.VerifyFailed: "use_blank_tape", problem.TapeUnreadable: "retry use_blank_tape", problem.TapeTooSmall: "use_blank_tape", problem.TapeCheck: "check_again", problem.DriveDirty: "", problem.DriveGone: "continue",
 		problem.CommandFailed: "retry",
 	}
 	actions := []string{"erase", "continue", "retry", "finish_without", "use_blank_tape", "check_again", "later", "", "cancel", "Retry"}

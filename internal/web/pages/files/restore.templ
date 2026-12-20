@@ -316,6 +316,9 @@ templ RestorePlan(vm RestorePlanVM) {
 		}
 		if len(vm.Tapes) > 0 {
 			@tapesNeeded(vm.Tapes, vm.TapeTitle) {
+				if vm.CannotRead != "" {
+					<p class="text-bad small">{ vm.CannotRead }</p>
+				}
 				for _, line := range []string{vm.Exact, vm.Missing, vm.Free, vm.When} {
 					if line != "" {
 						<p class="hint">{ line }</p>

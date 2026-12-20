@@ -120,6 +120,9 @@ func NotQueuedDueNote(day string, read bool) string {
 }
 func NotQueuedTakes(time string) string  { return "about " + time }
 func NotQueuedInsert(tape string) string { return "insert " + tape }
+func NotQueuedCannotRead(tape string) string {
+	return "no drive here can read " + tape
+}
 func NotQueuedAway(tape, place string) string {
 	return "bring " + tape + " back from " + place + " first"
 }

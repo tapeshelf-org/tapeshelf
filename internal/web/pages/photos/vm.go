@@ -193,7 +193,7 @@ func years(months []app.PhotoMonth) string {
 // waitsFor says what has to happen until the photos that no tape has are on one, or "".
 func waitsFor(c *collection.Collection) string {
 	for _, v := range slices.Backward(c.Volumes) {
-		if v.State == library.VolumeOpen {
+		if v.GetsMore() {
 			return copy.PhotosGoTo(v.Copies[0].Tape)
 		}
 	}

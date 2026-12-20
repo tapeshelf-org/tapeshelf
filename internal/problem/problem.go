@@ -210,6 +210,15 @@ func orNil(row gen.Problem, err error, what, which string) (*Problem, error) {
 	return &p, nil
 }
 
+// WasAnswered says whether the user has ever given an answer to a problem of a kind about a tape.
+func WasAnswered(ctx context.Context, q *gen.Queries, kind Kind, number, action string) (bool, error) {
+	n, err := q.CountAnswers(ctx, gen.CountAnswersParams{Kind: string(kind), Tape: number, Action: action})
+	if err != nil {
+		return false, fmt.Errorf("read the answers about the tape %s: %w", number, err)
+	}
+	return n > 0, nil
+}
+
 // Over is the error for an answer that comes too late.
 func Over(id int64) error {
 	return fault.New(fault.Conflict, "Problem %d is over: it was answered already, or something has changed since.", id)

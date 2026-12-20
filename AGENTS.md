@@ -361,7 +361,7 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - The job engine calls `Use` for every job. A kind of job gets the drive from `run.Drive()` and never calls `Use` itself.
 - Code that waits for a person, for example for another tape, must return from the function first. Otherwise nobody can eject the tape. `registry.Status(serial)` has the last answer of the drive without asking it; look there every few seconds, because events can be lost.
 - `List` and `Get` return a `drives.Drive` with the state and the loaded tape in the words of the API. A busy drive is not a lost one: check for `drives.StateGone`. `Loaded.Tape` is looked up in the tape registry at every call, so it is right also after a job has made a tape of a blank one.
-- One drive gets the jobs, and only a person gives them to another one: `App.AdoptDrive`. Every other drive has the state `new` and no role. Plan for `drives.ChosenOf(list)`, not for every drive of `List`. `docs/product.md`, "Another drive takes over", has the rules.
+- One drive gets the jobs, and only a person gives them to another one: `App.AdoptDrive`. Every other drive has the state `new` and no role. Plan for `drives.ChosenOf(list)`, not for every drive of `List`. Ask `drives.NoneReads(list, generation)` before a page offers something for which a tape has to be read. `docs/product.md`, "Another drive takes over", has the rules.
 - A job can get another drive whenever it waits, is paused or has stopped. The new one can be of another generation, and the tape can be gone for good. So a step asks `run.Drive()` and `library.Tape` each time what is possible, and `Look` returns `job.Right` when the tape that the job asks for is of no use any more. `archiving/leave.go` is the example.
 - What a drive does not say is nil in `tape.Status` and `drives.Drive`, and `AlertsKnown` is false. Show it as unknown, never as 0 or as healthy.
 - When a job gives the drive back, the registry stores the read errors and which volumes were written. A job that reads a file and finds other content than it should have calls `drives.ReadWrong(drive)`; failed reads are counted without it.
@@ -912,6 +912,7 @@ err = folder.Check(ctx)
 - **What a damaged tape still has is in `catalog.Reading`**, which `Library.Recovery` returns as `Damage`: everything up to the place in `tape_readings` that was once read back and is not in `unreadable_files`. `SumElsewhere` has this rule in SQL; whoever needs the files themselves uses the same one. It is nil if nobody knows.
 - **A reading is void as soon as something happens to the tape.** `Tx.move` and `Tx.Suspect` call `catalog.Tx.ForgetReading`. Whoever adds another way in which a tape gets worse does that too.
 - **`library.Tx.CheckFailed` and `CheckPassed` are the results for the tape.** The first one is called at the first file that cannot be read, so a cancelled check leaves the tape suspect. The last transaction of the job opens or closes the problem.
+- **`library.Volume.GetsMore` says whether jobs add files to a volume.** Ask it instead of comparing the state with `VolumeOpen`: a suspect tape can be open, and gets nothing before its check.
 - **`App.ChecksDue` has the tapes to check**, for Overview, the page Jobs and the API.
 - **The drive of the tests fails at anything but a read-only mount.**
 

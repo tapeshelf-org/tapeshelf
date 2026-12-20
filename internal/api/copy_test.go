@@ -29,7 +29,7 @@ func TestCopyATape(t *testing.T) {
 
 		row := func(reason, job string, force bool) {
 			t.Helper()
-			want := fmt.Sprintf(`{"kind":"copy","collection":"ps5","tape":"T001","copy":2,"reason":%q,"waiting_bytes":%d,"missing_bytes":0,"later":{"items":0,"bytes":0},"job":%s,"can_force":%v}`,
+			want := fmt.Sprintf(`{"kind":"copy","collection":"ps5","tape":"T001","copy":2,"reason":%q,"waiting_bytes":%d,"missing_bytes":0,"later":{"items":0,"bytes":0},"job":%s,"can_force":%v,"cannot_read":false}`,
 				reason, w.usedOf(first), job, force)
 			if got := w.call("GET", waiting, "").Body.String(); !strings.Contains(got, want) {
 				t.Errorf("what waits is %s, without %s", got, want)

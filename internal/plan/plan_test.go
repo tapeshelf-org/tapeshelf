@@ -267,6 +267,12 @@ V2 part of 1 | 895 GB closes enough
 V3 new part of 1 end | 604 GB enough
 V4 new 2 | 600 GB enough
 job enough`},
+		{"a large file on a tape that was only formatted waits as a whole too", Input{
+			Rules: Rules{StartAt: 2000 * gb}, Open: []Open{{Number: 1, Capacity: 900 * gb, Free: 900 * gb, Empty: true}}, Taken: []int{1}, Items: games(-1500),
+		}, `
+V1 part of 1 | 895 GB closes too_little, 500 GB more
+V2 new part of 1 end | 604 GB too_little, 1395 GB more
+job too_little, 500 GB more`},
 		{"and goes on there", Input{
 			Rules: rules, Open: []Open{{Number: 2, Capacity: 900 * gb, Free: 900 * gb, Empty: true}}, Taken: []int{1, 2}, Items: games(100, -1500), Begun: map[int64]Begun{2: {From: 994 * gb}},
 		}, `

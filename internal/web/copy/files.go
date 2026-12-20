@@ -204,23 +204,24 @@ const (
 	RestoreKeptForLater = "kept for later, so no tape has it"
 	RestoreLostTapes    = "cannot be restored: no tape that can be read has it"
 
-	RestoreAlso     = "Also selected"
-	RestoreInPhotos = "already in the selected months"
-	RestoreGiveUp   = "Cannot be restored"
-	RestorePanel    = "What to restore"
-	RestoreNone     = "Nothing selected"
-	RestoreTick     = "Tick files or folders to restore them."
-	RestoreTo       = "Where to"
-	RestoreOwnNote  = "Nothing on the NAS is touched. You move the files yourself."
-	RestoreOriginal = "Back where they were"
-	RestoreConflict = "A file that's already there is kept; the restored one gets .restored added."
-	RestoreInDrive  = "in the drive"
-	RestoreTape     = "Tape needed"
-	RestoreTapes    = "Tapes needed"
-	RestoreEstimate = "The size is an estimate, because the catalog keeps only totals for folders with deleted or older files."
-	RestoreButton   = "Restore · add to queue"
-	RestoreChecking = "Looking at the drives and at the folder…"
-	RestoreLatest   = "Take the last versions instead"
+	RestoreAlso       = "Also selected"
+	RestoreInPhotos   = "already in the selected months"
+	RestoreGiveUp     = "Cannot be restored"
+	RestorePanel      = "What to restore"
+	RestoreNone       = "Nothing selected"
+	RestoreTick       = "Tick files or folders to restore them."
+	RestoreTo         = "Where to"
+	RestoreOwnNote    = "Nothing on the NAS is touched. You move the files yourself."
+	RestoreOriginal   = "Back where they were"
+	RestoreConflict   = "A file that's already there is kept; the restored one gets .restored added."
+	RestoreInDrive    = "in the drive"
+	RestoreCannotRead = "no drive here can read it"
+	RestoreTape       = "Tape needed"
+	RestoreTapes      = "Tapes needed"
+	RestoreEstimate   = "The size is an estimate, because the catalog keeps only totals for folders with deleted or older files."
+	RestoreButton     = "Restore · add to queue"
+	RestoreChecking   = "Looking at the drives and at the folder…"
+	RestoreLatest     = "Take the last versions instead"
 	// RestoreDate begins the reason why a date is refused, such as "is before the first snapshot".
 	RestoreDate = "The date"
 	// RestoreOtherMissing is the error next to the field for another folder.
@@ -325,6 +326,14 @@ func RestorePathUnknown(path string) string {
 }
 func RestorePathCannot(path, why string) string {
 	return path + ": " + why + "."
+}
+
+// RestoreOnlyThere is about tapes that are too old or too new for the drives.
+func RestoreOnlyThere(tapes string, one bool) string {
+	if one {
+		return "No drive here can read " + tapes + ", so what only this tape has does not come back."
+	}
+	return "No drive here can read " + tapes + ", so what only these tapes have does not come back."
 }
 
 // RestoreWhen says what happens after the button. tapes are those that are in no drive.

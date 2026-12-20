@@ -3,9 +3,11 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,8 +49,10 @@ type waitingSite struct {
 	url, movies string
 	app         *app.App
 	jobs        *job.Engine
+	library     *library.Library
 	shelf       *fake.Shelf
 	drive       *fake.Drive
+	other       atomic.Pointer[fake.Drive] // a second one, if it is connected
 }
 
 func openWaitingSite(t *testing.T) *waitingSite {
@@ -64,7 +68,13 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	s.must(err)
 
 	log, st, bus := slog.New(slog.NewTextHandler(t.Output(), nil)), storetest.New(t), events.New()
-	registry, err := drives.Open(t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{s.drive}, nil })
+	registry, err := drives.Open(t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) {
+		found := []tape.Drive{s.drive}
+		if other := s.other.Load(); other != nil {
+			found = append(found, other)
+		}
+		return found, nil
+	})
 	s.must(err)
 	s.jobs = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	s.jobs.Register("wait", &jobtest.Kind{
@@ -103,6 +113,7 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	s.app.UseEjector(ejector)
 	tapes := library.New(st, bus, current)
 	s.app.UseLibrary(tapes)
+	s.library = tapes
 	blank := blanktape.New(st, tapes, registry)
 	s.app.UseBlankTapes(blank)
 	s.jobs.Register(selftest.Name, selftest.New(registry, blank))
@@ -312,6 +323,45 @@ func TestCleanTheDriveFirst(t *testing.T) {
 	s.must(err)
 	s.must(s.drive.Insert(cleaner))
 	p.waitUntil("nothing is open", shows(problems, "No problem is open"))
+}
+
+// TestUseThisDriveInstead connects a newer drive, presses the button and has the job on that one.
+// A list in another tab says that the old tape cannot be checked any more.
+func TestUseThisDriveInstead(t *testing.T) {
+	t.Parallel()
+	s := openWaitingSite(t)
+	_, err := s.app.CreateCollection(t.Context(), collection.Changes{Name: new("Movies"), Kind: new(collection.Kind("archive"))}, nil)
+	s.must(err)
+	s.must(s.library.Change(t.Context(), func(tx *library.Tx) error {
+		_, reserved := tx.Reserve(900, library.Target{Collection: "movies", Copy: 1})
+		begun, err := tx.Begin(900, tape.Tape{Generation: 5})
+		room := tape.Usage{Capacity: 1000, Free: 100}
+		_, formatted := tx.Formatted(900, tape.VolumeInfo{UUID: "u1", Barcode: begun.Barcode}, room)
+		return errors.Join(reserved, err, formatted, tx.Written("T001", room), tx.Suspect("T001"))
+	}))
+	id := s.queue("Movies Vol. 2", job.Wait{Reason: job.ReasonBlankTape, Generation: 5})
+	jobs, p := s.open(routes.Jobs(), 1440, 900), s.open(routes.SettingsDrives(), 1440, 900)
+	const list = "#jobs-not-queued"
+	jobs.waitUntil("the check has a button", shows(list, "Check Movies Vol. 1")+` && document.querySelector('`+list+" "+button(routes.TapeCheck("T001"))+`')`)
+
+	other, err := s.shelf.AddDrive(fake.DriveOptions{Serial: "HU2", Generation: 8, Speed: fake.Instant})
+	s.must(err)
+	s.other.Store(other)
+	const drivesOf = "#settings-drives-list"
+	adopt := button(routes.DriveAdopt("HU2"))
+	p.waitUntil("the new drive is there, with what it cannot do", shows(drivesOf, "Use this drive instead")+" && "+shows(drivesOf, "It cannot read T001."))
+	p.click(adopt)
+	p.waitUntil("the button is at the old drive", `!document.querySelector('`+adopt+`') && document.querySelector('`+button(routes.DriveAdopt("HU1"))+`')`)
+	jobs.waitUntil("the check has a reason in place of the button", shows(list, "no drive here can read T001")+` && !document.querySelector('`+list+" button')")
+
+	for _, d := range s.app.Drives() {
+		if d.Chosen() != (d.Serial == "HU2") {
+			t.Errorf("after the click, the drive %s has the role %q", d.Serial, d.Role)
+		}
+	}
+	if j, err := s.jobs.Get(t.Context(), id); err != nil || j.Drive == "HU1" {
+		t.Errorf("after the click, the job is on the old drive: %+v, %v", j, err)
+	}
 }
 
 // TestProblemIsSolvedInAnotherTab empties a folder for real, and says so.

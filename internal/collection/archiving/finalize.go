@@ -30,7 +30,7 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 			return out, err
 		}
 	}
-	if w.c.End != damaged && !w.c.Undescribed {
+	if w.c.End != damaged && !w.c.Undescribed && !w.c.Unchecked {
 		why, err := w.unusable(ctx, &w.c, w.drive.Info())
 		if err != nil {
 			return job.Outcome{}, storeError{err}

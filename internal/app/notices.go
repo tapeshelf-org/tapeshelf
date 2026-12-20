@@ -233,6 +233,10 @@ func problemNotice(p Problem) notices.Notice {
 		title = copy.ProblemWriteError(p.Tape)
 	case ProblemVerifyFailed:
 		title = copy.ProblemVerifyFailed(p.Tape)
+	case ProblemTapeUnreadable:
+		title = copy.ProblemTapeUnreadable(p.Tape)
+	case ProblemTapeTooSmall:
+		title = copy.ProblemTapeTooSmall(p.Tape)
 	case ProblemTapeCheck:
 		title = copy.ProblemTapeCheck(p.Tape)
 	case ProblemDriveDirty:
@@ -360,14 +364,16 @@ func (a *App) dueNotices(ctx context.Context, m notices.Moment) (all []notices.N
 		if t.CheckedAt != nil {
 			day, text = *t.CheckedAt, copy.NoticeChecked
 		}
-		n := notices.Notice{
-			Key: fmt.Sprintf("check/%s/%d", t.ID, t.NextCheckAt.Unix()), Page: routes.Tape(t.ID),
-			Message: notices.Text(copy.NoticeCheck(t.ID), text(t.Name, format.Date(day, m.Now))),
-		}
+		why := text(t.Name, format.Date(day, m.Now))
 		if t.Suspect {
-			n.Message = notices.Text(copy.NoticeCheck(t.ID), copy.NoticeSuspect)
+			why = copy.NoticeSuspect
 		}
-		all = append(all, n)
+		if t.CannotRead {
+			why += " " + copy.NoticeCannotRead
+		}
+		all = append(all, notices.Notice{
+			Key: fmt.Sprintf("check/%s/%d", t.ID, t.NextCheckAt.Unix()), Page: routes.Tape(t.ID), Message: notices.Text(copy.NoticeCheck(t.ID), why),
+		})
 	}
 	chains, err := a.ChainsNotQueued(ctx)
 	if err != nil {

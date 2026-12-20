@@ -80,7 +80,7 @@ func (t *Tx) hasSnapshot(row *gen.Tape) bool {
 func (t *Tx) awaits(row *gen.Tape) bool {
 	v := t.volume(row.VolumeID)
 	all := t.facts.chains[v.CollectionID]
-	if len(all) == 0 || row.Copy < 2 || row.FullAt != nil || Condition(row.Condition) != OK {
+	if len(all) == 0 || row.Copy < 2 || row.FullAt != nil || row.SuspectAt != nil || Condition(row.Condition) != OK {
 		return false
 	}
 	newest := all[len(all)-1]

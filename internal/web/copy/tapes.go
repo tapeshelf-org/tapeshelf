@@ -169,7 +169,7 @@ func TapeOnTheWayNote(since, to string) string {
 // A tape about which something is wrong that came after its last check.
 const (
 	TapeSuspect     = "Check this tape first"
-	TapeSuspectNote = "Something on it could not be written or read. Until a check has read the whole tape without a problem, nothing is copied from it."
+	TapeSuspectNote = "Something on it could not be written or read. Until a check has read the whole tape without a problem, nothing more is written to it, and nothing is copied from it."
 )
 
 // The copies of the volume on a tape. copies is "2 copies".

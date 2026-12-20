@@ -283,8 +283,10 @@ func ProblemWriteError(tape string) string {
 	}
 	return "Write error on " + tape
 }
-func ProblemVerifyFailed(tape string) string { return tape + " does not keep what is written to it" }
-func ProblemTapeCheck(tape string) string    { return tape + " failed its check" }
+func ProblemVerifyFailed(tape string) string   { return tape + " does not keep what is written to it" }
+func ProblemTapeUnreadable(tape string) string { return "LTFS can't read " + tape }
+func ProblemTapeTooSmall(tape string) string   { return "Nothing that waits fits on " + tape }
+func ProblemTapeCheck(tape string) string      { return tape + " failed its check" }
 
 const ProblemDriveGone = "The drive was gone several times"
 
@@ -421,6 +423,7 @@ const (
 	ProblemLookAgain     = "Look again"
 	ProblemShowFiles     = "Show the files"
 	ProblemDeleted       = "I deleted them"
+	ProblemTryAgain      = "Try again"
 	ProblemBlankTape     = "Insert a blank tape"
 	ProblemClean         = "Clean the drive first"
 	ProblemRebuild       = "Rebuild the tape"
@@ -428,4 +431,5 @@ const (
 	ProblemLookAtTape    = "Look at the tape"
 )
 
-func ProblemContinue(tape string) string { return "Continue · insert " + tape }
+func ProblemWithoutTape(tape string) string { return "Go on without " + tape }
+func ProblemContinue(tape string) string    { return "Continue · insert " + tape }

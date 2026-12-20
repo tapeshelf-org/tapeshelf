@@ -318,7 +318,7 @@ func waitingFor(c collection.Collection) string {
 }
 
 func openVolume(all []library.Volume) *library.Volume {
-	i := slices.IndexFunc(all, func(v library.Volume) bool { return v.State == library.VolumeOpen })
+	i := slices.IndexFunc(all, library.Volume.GetsMore)
 	if i < 0 {
 		return nil
 	}

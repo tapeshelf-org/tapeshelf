@@ -368,7 +368,7 @@ type ChangedFile struct {
     OnTapes []OnTape  // {version, tape, copy_number, condition, written_at, verified}
 }
 type Problem struct {
-    ID int; Kind string // erase|power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty|drive_gone|command_failed
+    ID int; Kind string // erase|power_cut|source_unreachable|write_error|verify_failed|tape_unreadable|tape_too_small|tape_failed_check|drive_dirty|drive_gone|command_failed
     Job *int; Tape, Drive string; Message string
     Actions []string // the verbs accepted by /problems/{id}/resolve; empty when it is resolved, and while the job tries again
     Action string    // the answer; "" if there was none
@@ -977,7 +977,7 @@ type RestorePlan struct {
     Estimated bool   // about right: the catalog has only totals for folders
     Missing int      // entries of the request of which no tape has anything
     FreeBytes *int64 // where the files go; null if that is on several disks
-    Tapes []struct { ID, Place string; InDrive bool; Files, Bytes int64 } // in the order in which the job asks for them
+    Tapes []struct { ID, Place string; InDrive, CannotRead bool; Files, Bytes int64 } // in the order in which the job asks for them; CannotRead: no drive here can, so what only this tape has does not come back
     Seconds int64    // about how long it takes, without fetching the tapes
     OwnFolder, OriginalFolder string // "to" for a folder of its own, and for where the files were
 
@@ -1001,6 +1001,7 @@ type NotQueued struct {
     Later ItemAmount
     Job *int64    // the one that has ended, if that is the reason
     CanForce bool // POST /collections/{id}/archive with force writes it now
+    CannotRead bool // only for a check: no drive here can read the tape, so the check is refused
 }
 ```
 
@@ -1028,6 +1029,8 @@ The other kinds, with their `actions`:
 
 - **`source_unreachable`**: `retry`, `finish_without`. The job waits with `source`, tries again every 15 minutes and is `stopped` after 6 hours; the problem stays the same one. `retry` tries now. `finish_without` ends the job with what it has; a snapshot is then not taken at all. The files go on waiting, and `GET /jobs/not-queued` has the reason `unreachable` if they would be enough for a job.
 - **`write_error`**, **`verify_failed`**: `use_blank_tape`. The job is `stopped`, and its tape is closed and `suspect`. The answer puts the job into the queue again, and it asks for a blank tape. If nothing is left to write, there is no problem; the tape is `suspect` all the same. To clean the drive first, send `POST /drives/{id}/clean` before the answer: the cleaning stays before the job.
+- **`tape_unreadable`**: `retry`, `use_blank_tape`. The job is `stopped`, because LTFS cannot read its tape. The tape can be damaged and the drive can be dirty, so nothing has changed on the tape so far. `retry` mounts it again; to clean the drive first, send `POST /drives/{id}/clean` before. With `use_blank_tape`, the job goes on without this tape. Then the tape is `suspect`, but not closed, and no job adds anything to it until a check has read all of it. The same happens if the job is cancelled or ends in another way.
+- **`tape_too_small`**: `use_blank_tape`. The job is `stopped` before it takes a blank tape, because the collection has an empty one, `tape`, on which nothing of what waits fits. After the answer, no job asks about the same tape again. It stays open for what fits later.
 - **`drive_gone`**: `continue`. The job is `stopped` after the drive was gone three times at the same place.
 - **`command_failed`**: `retry`. The job of a snapshot is `stopped` because the `pre_command` of its collection has failed or took longer than an hour. Nothing was written. `retry` runs the command again, also another one that was saved meanwhile.
 - **`power_cut`**: `continue`, `later`. `later` takes the problem away and leaves the job `stopped`, until `POST /jobs/{id}/resume`. Only a job that had its tape mounted for writing asks, and only if the computer was started anew; after a restart of tapeshelf alone, a job goes on by itself.

@@ -33,6 +33,8 @@ type CheckDue struct {
 	// read it there.
 	At    string
 	Takes time.Duration // about
+	// CannotRead means that no drive here can read the tape, so a check would be refused.
+	CannotRead bool
 }
 
 // ChecksDue returns the tapes to check: first the suspect ones, then those that have waited the
@@ -65,6 +67,7 @@ func (a *App) ChecksDue(ctx context.Context) ([]CheckDue, error) {
 	}
 	for i, t := range due {
 		_, s.best = t.Generation.Native()
+		due[i].CannotRead = drives.NoneReads(list, t.Generation)
 		due[i].Takes = checking.Takes(t.Tape, s.of(job.Pass{Kind: checking.Name, Step: job.StepVerify}))
 	}
 	return due, nil

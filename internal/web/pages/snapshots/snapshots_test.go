@@ -512,15 +512,16 @@ func TestRestore(t *testing.T) {
 		return all
 	}
 	for _, tt := range []struct {
-		tapes, inside []string
-		want          string
+		tapes, inside, never []string
+		want                 string
 	}{
-		{[]string{"T009"}, []string{"T009"}, ">Restore<"},
-		{[]string{"T009", "T001"}, []string{"T009"}, ">Restore · insert T001<"},
-		{[]string{"T009", "T001"}, nil, ">Restore · insert T009, then T001<"},
-		{[]string{"T009", "T001", "T002"}, nil, ">Restore · insert 3 tapes<"},
+		{[]string{"T009", "T001"}, nil, []string{"T001"}, ">Restore · insert T009<"},
+		{[]string{"T009"}, []string{"T009"}, nil, ">Restore<"},
+		{[]string{"T009", "T001"}, []string{"T009"}, nil, ">Restore · insert T001<"},
+		{[]string{"T009", "T001"}, nil, nil, ">Restore · insert T009, then T001<"},
+		{[]string{"T009", "T001", "T002"}, nil, nil, ">Restore · insert 3 tapes<"},
 	} {
-		a.plan = &restoring.Plan{To: "/storage/restore/x", Tapes: on(tt.tapes...), InDrive: tt.inside, AsOf: new(golden.Now)}
+		a.plan = &restoring.Plan{To: "/storage/restore/x", Tapes: on(tt.tapes...), InDrive: tt.inside, CannotRead: tt.never, AsOf: new(golden.Now)}
 		body := strings.Join(strings.Fields(get(t, a, "projects-docs/snapshots/restore?as_of=2026-06-30T01:00:00Z").Body.String()), " ")
 		if !strings.Contains(strings.NewReplacer("> ", ">", " <", "<").Replace(body), tt.want) {
 			t.Errorf("%v with %v in a drive: no button %q in %s", tt.tapes, tt.inside, tt.want, body)

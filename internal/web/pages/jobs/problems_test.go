@@ -76,8 +76,11 @@ func stored(t *testing.T) map[string]app.Problem {
 	write := app.Problem{ID: 12, Kind: app.ProblemWriteError, Job: &stopped, Drive: "HU1", Collection: "ps5", CollectionName: "PS5", Message: "The drive could not format the blank tape."}
 	verify := write
 	verify.ID, verify.Kind, verify.Tape, verify.Volume, verify.Message = 13, app.ProblemVerifyFailed, "T008", "PS5 Vol. 3", "T008 did not have what was written to it."
+	unreadable, small := verify, verify
+	unreadable.ID, unreadable.Kind, unreadable.Message = 16, app.ProblemTapeUnreadable, "LTFS could not read T008. Clean the drive and try again."
+	small.ID, small.Kind, small.Message = 17, app.ProblemTapeTooSmall, "T008 is empty and has room for only 90 GB, so nothing of what waits in PS5 fits on it."
 	return map[string]app.Problem{
-		"unreachable": unreachable, "trying": trying, "gave up": gaveUp, "write": write, "verify": verify, "snapshot": snapshot,
+		"unreadable": unreadable, "small": small, "unreachable": unreachable, "trying": trying, "gave up": gaveUp, "write": write, "verify": verify, "snapshot": snapshot,
 		"command": {ID: 15, Kind: app.ProblemCommand, Job: &stopped, CollectionName: "Docs", Message: "The command that runs before each snapshot of Docs has failed with the exit code 3."},
 		"drive":   {ID: 14, Kind: app.ProblemDriveGone, Job: &stopped, Drive: "HU1", Message: "The drive was gone 3 times."},
 	}
@@ -142,6 +145,8 @@ func TestProblemCards(t *testing.T) {
 		{stored["gave up"], card{"A folder can't be reached", "job #57 · PS5 → T008", ui.BoxWarn, "tapeshelf has tried again for 6 h and has stopped the job", "Try now=retry, Finish without them, add them later=finish_without"}},
 		{stored["write"], card{"Write error on a blank tape", "job #57 · PS5", ui.BoxBad, "The drive could not format", "*Insert a blank tape=use_blank_tape, Clean the drive first"}},
 		{stored["verify"], card{"T008 does not keep what is written to it", "job #57 · PS5 Vol. 3", ui.BoxBad, "T008 did not have", "*Insert a blank tape=use_blank_tape, Clean the drive first"}},
+		{stored["unreadable"], card{"LTFS can't read T008", "job #57 · PS5 Vol. 3", ui.BoxBad, "Clean the drive and try again.", "*Try again=retry, Clean the drive first, Go on without T008=use_blank_tape"}},
+		{stored["small"], card{"Nothing that waits fits on T008", "job #57 · PS5 Vol. 3", ui.BoxWarn, "has room for only 90 GB", "*Insert a blank tape=use_blank_tape"}},
 		{stored["drive"], card{"The drive was gone several times", "job #57 · PS5: 2 new items → Vol. 3", ui.BoxBad, "The drive was gone 3 times.", "*Continue=continue"}},
 		{stored["command"], card{"The command before the snapshot of Docs has failed", "job #57 · Docs", ui.BoxWarn, "failed with the exit code 3", "*Run it again=retry, Show its output /jobs/57/log"}},
 		{stored["snapshot"], card{"A folder can't be reached", "job #57 · PS5", ui.BoxWarn, "Mount it again.", "Try now=retry, Finish without a snapshot=finish_without"}},

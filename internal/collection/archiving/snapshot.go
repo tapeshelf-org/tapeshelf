@@ -270,6 +270,9 @@ func (w *work) listSnapshot(ctx context.Context, v *mounted) (again bool, err er
 	at := slices.IndexFunc(planned.Plan.Volumes, func(v plan.Volume) bool { return v.Number == w.c.Volume && v.Used() })
 	if at < 0 {
 		if w.c.New {
+			if w.c.Dropped != w.c.Volume {
+				return true, w.noRoom(usage)
+			}
 			return false, w.tooLarge(planned.Collection.Name)
 		}
 		w.c.Dropped = w.c.Volume

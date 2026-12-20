@@ -41,8 +41,17 @@ type mounted struct {
 // counts in the catalog.
 func (w *work) mount(ctx context.Context, mode tape.MountMode) (*mounted, job.Outcome, error) {
 	v, out, err := w.onTape().Mount(ctx, mode, w.begins)
+	if errors.Is(err, tape.ErrMedia) || errors.Is(err, tape.ErrNoVolume) {
+		err = unopened{err}
+	}
 	if v == nil {
 		return nil, out, err
+	}
+	if w.c.Doubt {
+		w.c.Doubt = false
+		if err := w.save(nil); err != nil {
+			return nil, job.Outcome{}, errors.Join(err, v.Unmount())
+		}
 	}
 	if err := w.forget(v.Lost); err != nil {
 		return nil, job.Outcome{}, errors.Join(err, v.Unmount())

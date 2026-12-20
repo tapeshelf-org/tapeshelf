@@ -411,7 +411,7 @@ Its numbers are those of the other pages. What those do not explain:
 | From | To | When |
 | --- | --- | --- |
 | open | full | nothing more is added |
-| open, full | check due | the next check is due. The tape can still get files |
+| open, full | check due | the next check is due. An open tape can still get files, unless it is suspect |
 | open, full, check due | lost | nobody can find it. "Found" undoes it, and the tape is what it was |
 | open, full, check due, lost | damaged | it cannot be read completely. A check without errors undoes it |
 | any | destroyed | it does not exist any more, or its cartridge became another tape. This is final |
@@ -507,7 +507,12 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - Every write is read back and compared with sha256 before the files count as archived. The tape is unmounted and mounted again before that. An item counts as a whole, so after an interruption its files are read once more. A file that is not right is taken off the tape and written to it once more in the same job. If that is not right either, nobody can rely on the tape: it is closed and suspect, and the job asks before it goes on with the next blank tape. If the tape takes no change any more or has no room, the file goes to the next one or goes on waiting.
 - If a job is cancelled, what it has written stays on the tape. Files that were not read back do not count, so they go on waiting. They stay planned for that tape, also if it is full by now: the next job for it reads them back and does not write them again. The rest goes on the next tape.
 - A tape that ends earlier than it says, or that the drive cannot write any more, is closed with what is whole on it. The item that did not fit goes as a whole on the next tape. After an error of the drive, the tape is also suspect, and the job stops before it uses another blank tape, because the drive may be what is wrong: it can be cleaned first. A pause makes no difference: the job is paused, and asks after it goes on. The same happens if the tape refuses to let go of a file.
-- **A suspect tape** still counts, with what was read back from it. But its check of the whole tape is due at once, a restore takes another copy first if there is one, and only a check that finds nothing wrong makes it a normal tape again.
+- **A suspect tape** still counts, with what was read back from it. But its check of the whole tape is due at once, a restore takes another copy first if there is one, and only a check that finds nothing wrong makes it a normal tape again. If it is still open, no job adds anything to it before that, also no snapshot.
+- **A tape that LTFS cannot open or list** when a job needs it can be damaged. But the drive can also be dirty or have a bad cable, and then the tape is a good one. So the job stops and asks, and changes nothing about the tape yet:
+  - "Try again" mounts it once more, for example after a cleaning. If that works, nothing has happened.
+  - "Go on without T001" marks it as suspect and writes what waits on another tape, also what no job has read back on T001. It is not closed, because a check that reads everything shows that it was the drive, and then it gets files again. A check that finds something closes it. A cancel does the same, so no later job asks for the tape before somebody has checked it.
+  - No blank tape is used up without this answer, so a broken drive cannot use up one after the other.
+- **A tape with less room than its generation says** exists: some cartridges are shorter, and bad spots take room. Only the format shows it. A tape gets what fits, and the rest goes on the next one. If nothing of what waits fits on an empty tape, the job stops before it takes another blank tape, and says how much room there is. The next tape can be as small, so "Insert a blank tape" is an answer for this one tape: no job asks about it again, and another small one is a new question. The empty tape stays open and gets what fits later. A job that somebody adds by hand after a cancel comes to the same question. For a snapshot it is the same, but a chain never goes back to an older tape, so the empty one stays empty.
 - A drive that gives no warning before the end can leave a tape on which nothing can be changed any more. Then what the tape has of that item stays on it and does not count, and there is no room for a new manifest, so the one from before the job stays. The log says both, and the catalog has everything that counts.
 - A power cut loses at most what was written since the last LTFS index sync (`TAPESHELF_SYNC_EVERY_GB`); the job resumes from the last synced file. While many files are copied to staging, nothing is synced, so there it is the last batch. Nothing that a sync has saved is written again, also if the power fails before the catalog knows about it.
 - A restart of tapeshelf or of its container is no power cut, also if it was killed: the job goes on by itself. After a real one, which tapeshelf recognises because the computer was started anew, the job asks first, but only if the tape was mounted for writing at that moment. While the job plans, formats, reads back or waits for a tape, nothing can be lost, and it goes on by itself.
@@ -591,6 +596,8 @@ What each kind does to its job, and what the user can answer:
 | The command before a snapshot has failed, or took longer than an hour | has stopped before it has touched a tape | Run it again |
 | Write error on a tape | has stopped. The tape is closed and suspect | Insert a blank tape; Clean the drive first |
 | A tape does not keep what is written to it, also the second time | the same | the same |
+| LTFS can't read the tape of a job | has stopped. The tape is not changed, and it is suspect when the job goes on or ends without it | Try again; Clean the drive first; Go on without the tape |
+| Nothing of what waits fits on an empty tape | has stopped before it takes another blank tape | Insert a blank tape |
 | The drive was gone three times at the same place | has stopped | Continue |
 | Stopped by a power cut | has stopped, and does not keep its drive | Continue; Later, which leaves the job stopped until somebody resumes it on the page Jobs. The tape is not changed before that |
 | A tape has failed its check | is over. The tape is closed and suspect | Rebuild the tape, Check again; the list of the files |
@@ -1076,7 +1083,8 @@ What happens to a job, by its state at the click:
 - Open tapes that it cannot even read stay as they are. The page says that only another drive can read them. If the old drive is chosen again, it adds to them as before.
 - New tapes are of the generation of the new drive, and plans use its capacity. Jobs in the queue get new plans at once.
 - The number of blank tapes is forgotten if the new drive cannot write the generation of the old one, because those tapes are of no use any more. Somebody counts the new ones; until then the pages say that nobody has.
-- A check of a tape that only the old drive can read is refused and says why, and the check stays due. A restore takes the files from another tape, or says which tape it would need.
+- A check of a tape that only the old drive can read stays due, but cannot be added. Overview and the list "Not queued yet" say so in place of the button, and the message about the check says it too.
+- A restore takes the files from a tape that the new drive can read, if there is one, also if another one is closer. If there is none, the page says before the click that no drive here can read the tape, and that what only this tape has does not come back. The rest can be restored all the same.
 - A copy that nobody has finished is not closed, because it must not look like a whole one.
 
 ## Demo mode
