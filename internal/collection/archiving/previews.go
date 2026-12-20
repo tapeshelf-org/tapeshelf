@@ -1,0 +1,105 @@
+package archiving
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+)
+
+// Previews makes the previews of the photos, which a tape with photos gets too. The only real
+// one is *preview.Service.
+type Previews interface {
+	// Missing counts the photos and videos of a collection whose preview can still be made.
+	Missing(ctx context.Context, collection string) (int64, error)
+	// Hurry lets it make them now, although the job with this number runs, until that calls
+	// the result.
+	Hurry(job int64, collection string) (end func())
+	// Left says how many are left, and whether it works on them.
+	Left() (left int64, working bool)
+}
+
+const (
+	// previewsTake is how long a job waits for previews before it writes a volume. Usually
+	// they are made right after the scan that has found the photos. It must not be longer,
+	// because the drive waits too, and the next job for the tape adds what is missing.
+	previewsTake = time.Hour
+	// previewsLook is how often the job looks whether they are there.
+	previewsLook = 2 * time.Second
+)
+
+// waitForPreviews gives the previews of a collection of photos some time before the tape
+// begins. Later nobody makes any, because that would slow the drive down. A job never fails
+// because of them, and never waits for one that cannot come: if the programs for them, the
+// share or a file do not work, or the files are in a cloud, nobody works on it.
+//
+// ready is false if the user wants a pause.
+func (w *work) waitForPreviews(ctx context.Context) (out job.Outcome, ready bool, err error) {
+	if w.Previews == nil || w.c.Listed || w.c.Previewed {
+		return job.Outcome{}, true, nil
+	}
+	c, err := w.Collections.Get(ctx, w.p.Collection)
+	if err != nil || c.Kind != collection.Photos {
+		return job.Outcome{}, true, err
+	}
+	missing, err := w.Previews.Missing(ctx, c.ID)
+	if err != nil && ctx.Err() == nil {
+		w.Log.WarnContext(ctx, "cannot count the previews that are missing", "job", w.run.ID, "err", err)
+		return job.Outcome{}, true, nil
+	}
+	if missing == 0 || err != nil {
+		return job.Outcome{}, true, err
+	}
+	if w.c.PreviewsUntil.IsZero() {
+		// Stored, so that a restart does not begin the time anew.
+		w.c.PreviewsUntil = time.Now().Add(previewsTake)
+		if err := w.save(nil); err != nil {
+			return job.Outcome{}, false, err
+		}
+	}
+	end := w.Previews.Hurry(w.run.ID, c.ID)
+	defer end()
+	for {
+		left, working := w.Previews.Left()
+		if left > 0 {
+			missing = left
+		}
+		rest := time.Until(w.c.PreviewsUntil)
+		if !working || rest <= 0 {
+			break
+		}
+		w.run.Detail(fmt.Sprintf("Waiting for the previews of %s, which go on the tape too. The job goes on without them in %s at the latest.",
+			count(missing, "photo"), count(max(int64(rest.Round(time.Minute)/time.Minute), 1), "minute")))
+		if w.run.PauseRequested() {
+			return job.Pause(), false, nil
+		}
+		select {
+		case <-ctx.Done():
+			return job.Outcome{}, false, ctx.Err()
+		case <-time.After(previewsLook):
+		}
+	}
+	w.c.Previewed = true
+	if missing, err = w.Previews.Missing(ctx, c.ID); err == nil && missing > 0 {
+		err = w.log("%s of %s have no preview yet. The job goes on without them.", count(missing, "photo"), c.Name)
+	}
+	if err != nil && ctx.Err() == nil {
+		w.Log.WarnContext(ctx, "cannot say which previews are missing", "job", w.run.ID, "err", err)
+	}
+	return job.Outcome{}, true, w.save(nil)
+}
+
+// logPreviews says what the page with the photos on the tape has.
+func (w *work) logPreviews(p *ontape.PhotoCount) error {
+	if p == nil {
+		return nil
+	}
+	without := p.Files - p.Previews
+	if without == 0 {
+		return w.log("The page /_tapeshelf/index.html on %s shows %s.", w.c.Tape, count(p.Files, "photo"))
+	}
+	return w.log("The page /_tapeshelf/index.html on %s shows %s, %d of them without a preview.", w.c.Tape, count(p.Files, "photo"), without)
+}

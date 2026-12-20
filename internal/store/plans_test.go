@@ -248,6 +248,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 	want["ListItemsByID"] = []string{byID}
 	want["ListPhotoContents"] = []string{"SEARCH c " + byID, "SEARCH p " + byID}
 	want["ListPhotoDetails"] = []string{byID}
+	want["ListPhotoDetailsByHash"] = []string{"SEARCH c USING COVERING INDEX contents_by_sha256 (sha256=? AND collection_id=?)", "SEARCH p " + byID}
 	want["ListContentOwners"] = []string{"contents_by_sha256 (sha256=?)"}
 	want["DeletePhotoPositions"], want["DeletePhotoDetails"] = []string{}, []string{}
 	// The photos by month, from the end of the index, without sorting.

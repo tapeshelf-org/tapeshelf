@@ -268,7 +268,7 @@ func TestPlanCountsWhatTapeshelfWrites(t *testing.T) {
 	if got, want := size("games"), int64(2*(64<<10+5*150)+3*perItem); got != want {
 		t.Errorf("3 games take %d bytes more, want %d", got, want)
 	}
-	if got, want := size("photos"), int64(2*(64<<10+5*150+100+12_000)+perItem+12_000); got != want {
+	if got, want := size("photos"), int64(2*((64+192)<<10+5*150+100+200)+perItem+200+12_000*24/10); got != want {
 		t.Errorf("a photo on a tape with another one takes %d bytes more, want %d", got, want)
 	}
 }

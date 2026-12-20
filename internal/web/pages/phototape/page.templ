@@ -1,0 +1,106 @@
+package phototape
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Page is the whole document. The addresses in it are those of files next to it.
+templ Page(vm PageVM) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta http-equiv="Content-Security-Policy" content={ vm.Policy }/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="referrer" content="no-referrer"/>
+			<title>{ vm.Title }</title>
+			<link rel="icon" href="data:,"/>
+			<link rel="stylesheet" href={ vm.Style }/>
+		</head>
+		<body>
+			<main class="phototape stack" data-photogrid-page>
+				<header class="stack stack--tight">
+					<h1>{ vm.Title }</h1>
+					<p class="caption">{ vm.Sub }</p>
+					<p class="soft">{ copy.PhotoTapeIntro }</p>
+				</header>
+				<details class="phototape-help">
+					<summary>{ copy.PhotoTapeHelp }</summary>
+					<p>{ copy.PhotoTapeWhat }</p>
+					<p>{ copy.PhotoTapeBack }</p>
+					<ol class="list">
+						<li>{ copy.PhotoTapeSelect }</li>
+						<li>{ copy.PhotoTapeCopy }</li>
+						<li>{ copy.PhotoTapePack }</li>
+					</ol>
+					<p>{ copy.PhotoTapeAll } <a href={ copy.PhotoTapeReadme }>{ copy.PhotoTapeReadme }</a>{ copy.PhotoTapeAllAfter }</p>
+					<p>{ copy.PhotoTapeSlow }</p>
+				</details>
+				<noscript>
+					<p class="soft">{ copy.PhotoTapeNoScript }</p>
+				</noscript>
+				if vm.Missing != "" {
+					<div class="phototape-missing">
+						<p>{ vm.Missing }</p>
+						<ul class="list">
+							for _, reason := range vm.Reasons {
+								<li>{ reason }</li>
+							}
+						</ul>
+					</div>
+				}
+				<form class="photos-filter" role="search" aria-label={ copy.PhotosFilter } data-photogrid-filter>
+					@ui.Field(copy.PhotosJump, "") {
+						<select name="at" autocomplete="off"></select>
+					}
+					if vm.ShowMissing != "" {
+						@ui.Field(copy.PhotoTapeShow, "") {
+							<select name="tape" autocomplete="off">
+								<option value="">{ copy.PhotoTapeShowAll }</option>
+								<option value="missing">{ vm.ShowMissing }</option>
+							</select>
+						}
+					}
+					@ui.Field(copy.PhotosText, "") {
+						<input type="search" name="q" placeholder={ copy.PhotosTextEg } autocomplete="off" spellcheck="false"/>
+					}
+					@ui.Field(copy.PhotosGrid, "") {
+						<select name="size" autocomplete="off">
+							<option value="small">{ copy.PhotosGridSmall }</option>
+							<option value="medium" selected>{ copy.PhotosGridMid }</option>
+							<option value="large">{ copy.PhotosGridLarge }</option>
+						</select>
+					}
+				</form>
+				<div class="photos-page">
+					<div id="photos" class="photogrid">
+						@templ.JSONScript("photos-data", vm.Data)
+					</div>
+					<aside class="photos-side">
+						<section class="photos-selection" aria-label={ copy.PhotosSelection } data-photogrid-selection>
+							@ui.Box(ui.BoxProps{Kind: ui.BoxStrong}) {
+								<div class="heading">
+									<div class="heading-text">
+										<h2 data-photogrid-count>{ copy.PhotosNoSelection }</h2>
+										<span class="caption" data-photogrid-bytes></span>
+									</div>
+									<div data-photogrid-some hidden>
+										<button type="button" class="btn btn--32" data-photogrid-clear>{ copy.PhotosClear }</button>
+									</div>
+								</div>
+								<div class="phototape-places" data-photogrid-some hidden>
+									<h3>{ copy.PhotoTapeSelected }</h3>
+									<ul id="places"></ul>
+								</div>
+								<p class="hint" data-photogrid-none>{ copy.PhotoTapeSelectHow }</p>
+								<p class="visually-hidden" role="status" data-photogrid-status></p>
+							}
+						</section>
+					</aside>
+				</div>
+			</main>
+			<script src={ vm.Script }></script>
+		</body>
+	</html>
+}

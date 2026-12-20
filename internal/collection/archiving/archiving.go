@@ -6,8 +6,9 @@
 //	plan      chooses the volume: the first one that starts in the plan of the collection.
 //	          A new one gets its tape number, unless that was reserved with the job.
 //	format    only for a new volume: puts it on a blank tape, with a first description.
-//	write     makes the list of items, writes them, and syncs the tape now and then.
-//	          What a sync has put on the tape is recorded in the catalog, as not read back.
+//	write     waits for the previews of photos, an hour at most; makes the list of items,
+//	          writes them, and syncs the tape now and then. What a sync has put on the tape
+//	          is recorded in the catalog, as not read back.
 //	verify    mounts the tape again and compares everything on it that nobody has read
 //	          back yet. What is right counts as archived from then on.
 //	finalize  takes the files off the tape that were not right, describes the tape in
@@ -101,6 +102,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -137,7 +139,9 @@ type Config struct {
 	Blank   *blanktape.Finder
 	Folders Folders
 	// Writer describes the tapes. Its backups are also asked for one after each tape.
-	Writer   *ontape.Writer
+	Writer *ontape.Writer
+	// Previews may be nil.
+	Previews Previews
 	Settings func(context.Context) (config.Settings, error)
 	// StorageDir and StagingDir are those of the process.
 	StorageDir, StagingDir string
@@ -474,6 +478,11 @@ type checkpoint struct {
 	New bool
 	// Closing are the tapes of older volumes that are closed when this one begins.
 	Closing []string
+
+	// PreviewsUntil is until when the job waits for previews of photos, and Previewed means
+	// that it has waited.
+	PreviewsUntil time.Time `json:",omitzero"`
+	Previewed     bool      `json:",omitempty"`
 
 	// Items is how many items the list of the job has, once it is made. All up to Next are
 	// done.

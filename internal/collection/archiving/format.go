@@ -220,7 +220,8 @@ func (w *work) formatted(ctx context.Context) (out job.Outcome, err error) {
 			return job.Outcome{}, err
 		}
 	}
-	return job.End(), w.describe(ctx, &mounted{v, &made})
+	_, err = w.describe(ctx, &mounted{v, &made})
+	return job.End(), err
 }
 
 // describeNew is for a tape that is in the registry already, after an interruption.
@@ -231,25 +232,26 @@ func (w *work) describeNew(ctx context.Context) (out job.Outcome, err error) {
 	}
 	defer func() { err = errors.Join(err, v.Unmount()) }()
 	if _, err := ontape.Open(ctx, v); errors.Is(err, ontape.ErrNone) || errors.Is(err, ontape.ErrDamaged) {
-		return job.End(), w.describe(ctx, v)
+		_, err := w.describe(ctx, v)
+		return job.End(), err
 	}
 	return job.End(), nil
 }
 
 // describe writes /_tapeshelf/ and syncs the tape.
-func (w *work) describe(ctx context.Context, v *mounted) error {
+func (w *work) describe(ctx context.Context, v *mounted) (ontape.Info, error) {
 	c, err := w.Collections.Get(ctx, w.p.Collection)
 	if err != nil {
-		return err
+		return ontape.Info{}, err
 	}
-	_, err = w.Writer.Write(ctx, v, *v.known, ontape.Collection{ID: c.ID, Name: c.Name, Kind: string(c.Kind)})
+	info, err := w.Writer.Write(ctx, v, *v.known, ontape.Collection{ID: c.ID, Name: c.Name, Kind: string(c.Kind)})
 	if err == nil || ofTape(err) || ctx.Err() != nil {
-		return err
+		return info, err
 	}
 	if _, told := errors.AsType[*fault.Error](err); told {
-		return err
+		return info, err
 	}
-	return storeError{err} // the copy of the catalog needs room in the data folder
+	return info, storeError{err} // the copy of the catalog needs room in the data folder
 }
 
 // ofTape says whether an error is one of the drive or of the tape.

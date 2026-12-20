@@ -83,23 +83,45 @@ func photoDetails(ctx context.Context, q *gen.Queries, contents []int64) (map[in
 	}
 	details := make(map[int64]PhotoDetails, len(rows))
 	for _, r := range rows {
-		d := PhotoDetails{
-			Version: int(r.Version), Taken: time.Unix(r.Taken, 0).UTC(), TakenFrom: TakenFrom(r.TakenFrom),
-			Camera: r.Camera, WithGPS: r.WithGps != 0,
-		}
-		if r.UtcOffset != nil {
-			offset := time.Duration(*r.UtcOffset) * time.Minute
-			d.UTCOffset = &offset
-		}
-		if r.DurationMs != nil {
-			d.Duration = time.Duration(*r.DurationMs) * time.Millisecond
-		}
-		if r.Latitude != nil && r.Longitude != nil {
-			d.Position = &Position{*r.Latitude, *r.Longitude}
-		}
-		details[r.ContentID] = d
+		details[r.ContentID] = detailsOf(r)
 	}
 	return details, nil
+}
+
+// PhotoDetailsByHash returns the details of some contents of a collection, as far as they
+// are known.
+func (c *Catalog) PhotoDetailsByHash(ctx context.Context, collection int64, hashes []SHA256) (map[SHA256]PhotoDetails, error) {
+	blobs := make([][]byte, len(hashes))
+	for i := range hashes {
+		blobs[i] = hashes[i][:]
+	}
+	rows, err := c.store.Read().ListPhotoDetailsByHash(ctx, gen.ListPhotoDetailsByHashParams{Collection: collection, Hashes: blobs})
+	if err != nil {
+		return nil, err
+	}
+	details := make(map[SHA256]PhotoDetails, len(rows))
+	for _, r := range rows {
+		details[SHA256(r.Sha256)] = detailsOf(r.PhotoDetail)
+	}
+	return details, nil
+}
+
+func detailsOf(r gen.PhotoDetail) PhotoDetails {
+	d := PhotoDetails{
+		Version: int(r.Version), Taken: time.Unix(r.Taken, 0).UTC(), TakenFrom: TakenFrom(r.TakenFrom),
+		Camera: r.Camera, WithGPS: r.WithGps != 0,
+	}
+	if r.UtcOffset != nil {
+		offset := time.Duration(*r.UtcOffset) * time.Minute
+		d.UTCOffset = &offset
+	}
+	if r.DurationMs != nil {
+		d.Duration = time.Duration(*r.DurationMs) * time.Millisecond
+	}
+	if r.Latitude != nil && r.Longitude != nil {
+		d.Position = &Position{*r.Latitude, *r.Longitude}
+	}
+	return d
 }
 
 // SetPhotoDetails stores the details of a content of a collection. It does nothing if

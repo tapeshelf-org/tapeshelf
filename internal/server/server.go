@@ -42,6 +42,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/phototape"
 )
 
 // Options are what differs between the program and a test.
@@ -114,9 +115,25 @@ func Run(ctx context.Context, o Options) error {
 		s, err := current.Get(ctx)
 		return filemeta.KeepOf(s.Catalog), err
 	}
+	// The jobs need the previews, and the previews ask for the jobs, which begin later.
+	var a *app.App
+	var scanner *scan.Scanner
+	var pictures *preview.Service
+	var previews archiving.Previews
+	photos := &ontape.Photos{Log: log, Page: phototape.Write, Assets: phototape.Assets()}
+	if o.Previews != nil {
+		pictures = preview.NewService(preview.Config{
+			Log: log, Bus: bus, Store: st, Catalog: files, Previews: o.Previews.Store, Files: folders, Check: o.Previews.Check, NewMaker: o.Previews.New,
+			Workers: cfg.PreviewWorkers.Value,
+			Busy:    func(ctx context.Context, except int64) (int64, error) { return a.OtherJobWithFiles(ctx, except) },
+			Quiet:   func() bool { return scanner.Quiet() },
+		})
+		photos.Previews, previews = pictures, pictures
+	}
 	jobs.Register(archiving.Name, archiving.New(archiving.Config{
 		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Blank: blank, Folders: folders, Settings: current.Get,
-		Writer:     &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep},
+		Writer:     &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep, Photos: photos},
+		Previews:   previews,
 		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value,
 	}))
 	jobs.Register(restoring.Name, restoring.New(restoring.Config{
@@ -130,7 +147,7 @@ func Run(ctx context.Context, o Options) error {
 	defer jobs.Stop()
 
 	log.Info("listening", "addr", ln.Addr().String())
-	a := app.New(log, st, registry, jobs, o.Versions)
+	a = app.New(log, st, registry, jobs, o.Versions)
 	defer runUntilReturn(ctx, func(ctx context.Context) {
 		if err := files.IndexFiles(ctx); err != nil && ctx.Err() == nil {
 			log.Error("cannot make the index for the search", "err", err)
@@ -153,7 +170,7 @@ func Run(ctx context.Context, o Options) error {
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	a.UseSetup(setup.New(st, bus))
 	defer runUntilReturn(ctx, func(ctx context.Context) { a.WatchSetup(ctx, log) })()
-	scanner := scan.New(scan.Config{
+	scanner = scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: files, Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
 		Nightly: scanTime(current), Busy: a.JobWithFiles, Keep: keep,
 	})
@@ -165,11 +182,7 @@ func Run(ctx context.Context, o Options) error {
 		<-checked // a scan would make the mounts look slower than they are
 		scanner.Run(ctx)
 	})()
-	if o.Previews != nil {
-		pictures := preview.NewService(preview.Config{
-			Log: log, Bus: bus, Store: st, Catalog: files, Previews: o.Previews.Store, Files: folders, Check: o.Previews.Check, NewMaker: o.Previews.New,
-			Workers: cfg.PreviewWorkers.Value, Busy: a.JobWithFiles, Quiet: scanner.Quiet,
-		})
+	if pictures != nil {
 		a.UsePreviews(pictures)
 		defer runUntilReturn(ctx, pictures.Run)()
 	}

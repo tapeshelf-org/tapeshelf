@@ -29,7 +29,12 @@
 // signal. An error with the status 409 means that the photos of the month have changed
 // since the first page. The answer of photogrid is an object with refresh(), which loads
 // what has changed. It does so a moment later while somebody scrolls, and not all the time,
-// so it can be called after every event.
+// so it can be called after every event. The preview of a photo can have, in place of url, a
+// function load(wanted), which returns the address later. The grid forgets that address with
+// the picture. wanted() says whether somebody still wants to see it.
+//
+// The element gets an event "photogrid:selected" when the selection changes. Its detail has
+// the ids of the photos.
 //
 // The JSON in the page can also have these, in each of the three cases:
 //   tapes   [{id, name, place}], for the names in the headings and in the filter
@@ -401,7 +406,7 @@
 			let selected = 0;
 			for (const one of chosen.values()) if (keys.has(one.key)) selected++;
 			if (selected) text = fill(texts.in_month, { files: text, n: count.format(selected) });
-			if (s.buckets[0].previews === "none" && !loaded.get(s.key)?.items.some((one) => one.preview?.url)) text += " · " + texts.no_previews;
+			if (s.buckets[0].previews === "none" && !loaded.get(s.key)?.items.some((one) => one.preview?.url || one.preview?.load)) text += " · " + texts.no_previews;
 			if (!s.tape && texts.waits) text += " · " + texts.waits;
 			set(files, text);
 			more.hidden = !s.more;
@@ -507,13 +512,18 @@
 			tile.ariaLabel = tile.title = labelOf(photo);
 			const name = () => create("span", "photogrid-name", nameOf(photo));
 			const parts = [];
-			if (photo.preview?.url && (photo.preview.available ?? "local") === "local") {
+			if ((photo.preview?.url || photo.preview?.load) && (photo.preview.available ?? "local") === "local") {
 				const picture = create("img");
 				picture.alt = "";
 				picture.decoding = "async";
 				picture.draggable = false;
 				picture.addEventListener("error", () => picture.replaceWith(name()));
-				picture.src = photo.preview.url;
+				if (photo.preview.load) {
+					const wanted = () => tile.isConnected && tile.photo === photo;
+					photo.preview.load(wanted).then((url) => (picture.src = url), () => picture.replaceWith(data.names ? "" : name()));
+				} else {
+					picture.src = photo.preview.url;
+				}
 				parts.push(picture);
 				if (data.names) parts.push(name());
 			} else {
@@ -817,6 +827,7 @@
 		// The selection.
 
 		function drawSelection() {
+			root.dispatchEvent(new CustomEvent("photogrid:selected", { detail: [...chosen.keys()] }));
 			if (!panel) return;
 			const part = (name) => panel.querySelector(`[data-photogrid-${name}]`);
 			const n = chosen.size;
@@ -1086,6 +1097,7 @@
 	}
 
 	photogrid.size = size;
+	photogrid.plain = plain;
 	window.photogrid = photogrid;
 
 	// The script is at the end of the page, or has the attribute defer.

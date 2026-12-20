@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
@@ -46,6 +47,8 @@ type setup struct {
 	// generation is that of the drives and of new tapes. The default is LTO-5.
 	generation tape.Generation
 	env        []string // more variables, such as "TAPESHELF_SCAN_AT=off"
+	// maker makes the previews. The default is that the programs for them are missing.
+	maker preview.Maker
 }
 
 // scenario is a home with a NAS, tape drives and a shelf of tapes, in which
@@ -54,6 +57,7 @@ type setup struct {
 type scenario struct {
 	t     *testing.T
 	env   []string
+	maker preview.Maker
 	shelf *fake.Shelf
 	// generation is that of the drives and of new tapes.
 	generation tape.Generation
@@ -99,7 +103,7 @@ func onTwoGenerations(t *testing.T, f func(t *testing.T, s *scenario)) {
 func open(t *testing.T, with setup) *scenario {
 	t.Helper()
 	dir := t.TempDir()
-	s := &scenario{t: t, env: with.env, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
+	s := &scenario{t: t, env: with.env, maker: with.maker, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
 	var err error
 	s.shelf, err = fake.Open(filepath.Join(dir, "shelf"))
 	s.must(err)

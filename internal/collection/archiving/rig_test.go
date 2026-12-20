@@ -208,6 +208,8 @@ type rig struct {
 	mounts func([]storage.Place) []storage.Place
 	// automatic lets the next server add jobs by itself.
 	automatic bool
+	// previews are those of the next server, or nil.
+	previews Previews
 	// env are settings of the next server, such as "TAPESHELF_KEEP_MIME=false".
 	env []string
 	log serverLog
@@ -368,6 +370,7 @@ func (r *rig) start(st *store.Store) {
 		Log: log, Collections: s.collections, Catalog: s.catalog, Library: s.library, Drives: s.drives, Folders: nasFolders{folders, r},
 		Blank:    s.finder,
 		Writer:   writer,
+		Previews: r.previews,
 		Settings: current.Get, StorageDir: r.nas, StagingDir: filepath.Join(data, "staging"),
 	})
 	s.kind.tune, s.kind.capacity = r.tune, r.capacity

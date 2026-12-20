@@ -71,7 +71,10 @@ const (
 	maxIndexes = 100
 	// minIndexes keeps the interval from being longer than what one wants to lose.
 	minIndexes    = 20
-	directoryBase = 64 << 10 // README.txt, tape.json and an empty catalog are 30 kB; the rest is for the page of a photo tape
+	directoryBase = 64 << 10 // README.txt, tape.json and an empty catalog are 30 kB
+	// pageBase is for the page on a tape with photos: its style sheet and its scripts are
+	// 145 kB.
+	pageBase = 192 << 10
 
 	// catalogRow is what a file takes in the compressed copy of the catalog. Measured:
 	// 43 MB for 300,000 files; see "Backups of the catalog" in docs/product.md.
@@ -80,6 +83,13 @@ const (
 	// 100,000 files, of which 32 are the hash, which cannot be compressed. The rest is for
 	// longer names, and for the lines of files that have the same content as another one.
 	manifestLine = 100
+	// photoLine is what a photo takes in the page and in previews.csv.zst, without its
+	// preview. Measured: 142 bytes for each of 300,000 photos with paths of 50 characters.
+	photoLine = 200
+	// pictureTimes is how many times the size of a preview it takes on the tape, in tenths:
+	// once in a zip file and once as text in a script. See "Tapes with photos" in
+	// docs/tape-format.md.
+	pictureTimes = 24
 	// descriptions is how often a write leaves /_tapeshelf/ on the tape: a new tape gets it
 	// right after it was formatted and again with its files. And one that was interrupted
 	// takes its space too.
@@ -113,13 +123,17 @@ type overhead struct {
 }
 
 func newOverhead(capacity, files, catalogFiles, previewBytes int64) overhead {
-	perFile := manifestLine + previewBytes
+	// What a tape says about a file is written again each time, but a preview is not.
+	base, line := int64(directoryBase), int64(manifestLine)
+	if previewBytes > 0 {
+		base, line = base+pageBase, line+photoLine
+	}
 	// A real tape gets maxIndexes of them with the setting that syncs most often. On a
 	// simulated one of some megabytes, an index does not grow with the files.
 	indexes := min(max(capacity/10e9, 1), maxIndexes)
 	return overhead{
-		fixed:    descriptions * (directoryBase + catalogFiles*catalogRow + files*perFile),
-		perFile:  perFile,
+		fixed:    descriptions * (base + catalogFiles*catalogRow + files*line),
+		perFile:  line + previewBytes*pictureTimes/10,
 		perEntry: indexEntry * (indexes + 1) / 2,
 	}
 }

@@ -56,8 +56,26 @@ What you see there then:
   _tapeshelf/manifest.csv.zst   the list of all files, with their checksums
   _tapeshelf/catalog.db.zst     the list of all tapes of this archive
   _tapeshelf/tape.json          what this tape is, for programs
+{{- if .Page}}
+  _tapeshelf/index.html         a page with small previews of the photos, see below
+  _tapeshelf/photos             what that page needs
+{{- if .Zips}}
+  _tapeshelf/previews.zip       the previews once more, as pictures in a zip file
+{{- if .MoreZips}}
+  _tapeshelf/previews-2.zip     and so on: those of photos that came later
+{{- end}}
+{{- end}}
+  _tapeshelf/previews.csv.zst   which photo has which preview
+{{- end}}
 
-Copying folders by hand works too. But a tape is slow at jumping back and forth, so
+{{- if .Page}}
+
+To look at the photos, open _tapeshelf/index.html in any browser. It needs no internet
+and no other program. It shows the photos by month, and where each one is on the tape.
+The photos themselves, in their original quality, are the files on the tape. Step 2
+says how to make the page faster.
+
+{{end}}Copying folders by hand works too. But a tape is slow at jumping back and forth, so
 the steps below read it from its beginning to its end.
 
 The commands are for a terminal on Linux or macOS. They need zstd{{if .Content.Files}}, tar{{end}} and sqlite3;
@@ -109,6 +127,15 @@ And the kinds:
   part     one piece of a file that is larger than a tape; see step 3
   copy     it is not there itself, because another file has the same content
   unknown  something that does not belong to the archive
+
+{{- if .Page}}
+
+The page with the previews is much faster on a disk than on a tape. This copies it; then
+open index.html in the folder "page", which is next to "files":
+
+    mkdir -p ../page
+    cp -R "$TAPE/_tapeshelf/index.html" "$TAPE/_tapeshelf/photos" "$TAPE/_tapeshelf/README.txt" ../page
+{{- end}}
 
 
 3. ONE FILE
@@ -293,6 +320,11 @@ Every tape has a folder _tapeshelf like this one, so its manifest says the rest.
 - Something on this tape does not belong to the archive: the lines of the kind
   "unknown". Somebody else has written it, or tapeshelf could not delete it any
   more. Nobody has recorded a checksum for it.
+{{- end}}
+{{- if .Zips}}
+- In the zip files with the previews, the name of each picture is the "sha256" of its
+  photo in the list of step 2, with .jpg at the end. previews.csv.zst says in which zip
+  file it is, and for a photo without a preview, why there is none.
 {{- end}}
 - If this tape is damaged, another copy of it may exist. The first query of step 6
   shows the tapes with the same name.

@@ -6,11 +6,13 @@
 package static
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"io/fs"
 	"net/http"
+	"slices"
 )
 
 //go:embed *.css *.js *.svg *-LICENSE.txt fonts
@@ -39,6 +41,29 @@ func version(files fs.FS) string {
 		panic(err) // an embedded file can always be read
 	}
 	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+// PhotoTape returns the script and the style sheet for the page on a tape with photos. Their
+// names change with their content. The fonts stay here: they are larger than everything else,
+// and every computer has some.
+func PhotoTape() map[string][]byte {
+	read := func(name string) []byte {
+		content, err := files.ReadFile(name)
+		if err != nil {
+			panic(err) // an embedded file can always be read
+		}
+		return content
+	}
+	_, app, _ := bytes.Cut(read("app.css"), []byte("/* Elements."))
+	assets := map[string][]byte{}
+	for ending, content := range map[string][]byte{
+		".css": slices.Concat(read("tokens.css"), []byte("\n/* Elements."), app),
+		".js":  slices.Concat(read("photogrid.js"), []byte("\n"), read("phototape.js")),
+	} {
+		sum := sha256.Sum256(content)
+		assets["page-"+hex.EncodeToString(sum[:6])+ending] = content
+	}
+	return assets
 }
 
 // Serve answers with the file named by the path values "version" and "path".

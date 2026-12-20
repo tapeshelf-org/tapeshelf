@@ -41,6 +41,9 @@ func (w *work) write(ctx context.Context) (out job.Outcome, err error) {
 	if none, err := w.missing(ctx); none.is() || err != nil {
 		return w.orUnreachable(ctx, none, err)
 	}
+	if out, ready, err := w.waitForPreviews(ctx); !ready || err != nil {
+		return out, err
+	}
 	v, out, err := w.mount(ctx, tape.ReadWrite)
 	if v == nil {
 		return out, err

@@ -6,6 +6,10 @@ FROM contents c LEFT JOIN photo_details p ON p.content_id = c.id WHERE c.id IN (
 -- name: ListPhotoDetails :many
 SELECT * FROM photo_details WHERE content_id IN (sqlc.slice(contents));
 
+-- name: ListPhotoDetailsByHash :many
+SELECT c.sha256, sqlc.embed(p) FROM contents c JOIN photo_details p ON p.content_id = c.id
+WHERE c.collection_id = @collection AND c.sha256 IN (sqlc.slice(hashes));
+
 -- It writes nothing if the content is gone meanwhile.
 -- name: SetPhotoDetails :exec
 INSERT INTO photo_details (content_id, version, taken, taken_from, utc_offset, camera, duration_ms, latitude, longitude, with_gps)

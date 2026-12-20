@@ -44,6 +44,8 @@ type guide struct {
 	Copies                               bool
 	Outdated, Escaped, Unknown, Versions bool
 	Owners, Attributes                   bool
+	Page                                 bool // the one with the photos
+	Zips, MoreZips                       bool // with their previews
 }
 
 func newGuide(info *Info, f *facts) guide {
@@ -52,6 +54,12 @@ func newGuide(info *Info, f *facts) guide {
 		Whole: f.whole, Packed: f.packed, Part: f.part,
 		Copies: f.copies, Outdated: f.outdated, Escaped: f.escaped, Unknown: f.unknown, Versions: f.versions,
 		Owners: f.owners, Attributes: f.attributes,
+	}
+	for _, file := range info.Files {
+		g.Page = g.Page || file.Name == pageFile
+		if zipName.MatchString(file.Name) {
+			g.Zips, g.MoreZips = true, g.Zips
+		}
 	}
 	for _, item := range f.items {
 		if odd(item) {

@@ -23,6 +23,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -39,7 +40,9 @@ type process struct {
 	dir    string
 	config *config.Config
 	store  *store.Store
-	client *http.Client
+	// previews are nil unless the scenario has a maker.
+	previews *store.Previews
+	client   *http.Client
 
 	quit   context.CancelFunc // nil before start and after stop
 	result chan error
@@ -67,6 +70,10 @@ func newProcess(s *scenario, dir string) *process {
 	}, s.env...))
 	s.must(err)
 	p.store = storetest.Open(s.t, p.config.DataDir.Value)
+	if s.maker != nil {
+		p.previews, _, err = store.OpenPreviews(s.t.Context(), p.config.DataDir.Value)
+		s.must(err)
+	}
 	return p
 }
 
@@ -102,9 +109,16 @@ func (p *process) start() {
 	for _, d := range p.s.drives {
 		found = append(found, d.Drive)
 	}
+	var previews *server.Previews
+	if p.previews != nil {
+		previews = &server.Previews{
+			Store: p.previews, Check: func(context.Context) error { return nil }, New: func() preview.Maker { return p.s.maker },
+		}
+	}
 	go func() {
 		p.result <- server.Run(ctx, server.Options{
-			Log: slog.New(slog.NewTextHandler(p, &slog.HandlerOptions{ReplaceAttr: onlyTheTime})), Config: p.config, Store: p.store, Listener: ln,
+			Previews: previews,
+			Log:      slog.New(slog.NewTextHandler(p, &slog.HandlerOptions{ReplaceAttr: onlyTheTime})), Config: p.config, Store: p.store, Listener: ln,
 			Versions: app.Versions{Tapeshelf: "e2e", LTFS: "simulated"},
 			Drives:   func(context.Context) ([]tape.Drive, error) { return found, nil },
 		})
@@ -120,7 +134,11 @@ func (p *process) stop() error {
 	p.client.CloseIdleConnections()
 	p.quit()
 	p.quit = nil
-	return errors.Join(<-p.result, p.store.Close())
+	err := <-p.result
+	if p.previews != nil {
+		err = errors.Join(err, p.previews.Close())
+	}
+	return errors.Join(err, p.store.Close())
 }
 
 // next is the directory for the process after a power cut.

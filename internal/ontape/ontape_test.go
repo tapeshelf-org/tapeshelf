@@ -801,18 +801,24 @@ func TestTheSpecificationIsComplete(t *testing.T) {
 	for _, r := range rows {
 		documented = append(documented, string(r[1]))
 	}
-	want := slices.Concat(columns, []string{"README.txt", manifestFile, catalogFile, infoFile})
+	want := slices.Concat(columns, previewColumns, []string{
+		"README.txt", manifestFile, catalogFile, infoFile,
+		pageFile, pageFile, photosFolder, previewsFile, "photos/list-NNNN.js", "photos/pictures-NNNN.js",
+		string(NotMade), string(Unreadable), string(Elsewhere), string(NoRoom),
+	})
 	for _, kind := range []Kind{Whole, Packed, Part, Same, Unknown} {
 		want = append(want, string(kind))
 	}
 	var fields func(prefix string, of reflect.Type)
 	fields = func(prefix string, of reflect.Type) {
 		for i := range of.NumField() {
-			name := prefix + of.Field(i).Tag.Get("json")
+			name := prefix + strings.TrimSuffix(of.Field(i).Tag.Get("json"), ",omitempty")
 			want = append(want, name)
 			switch inner := of.Field(i).Type; {
 			case inner == reflect.TypeFor[[]File]():
 				fields(name+"[].", inner.Elem())
+			case inner.Kind() == reflect.Pointer:
+				fields(name+".", inner.Elem())
 			case inner.Kind() == reflect.Struct && inner != reflect.TypeFor[time.Time]():
 				fields(name+".", inner)
 			}

@@ -14,7 +14,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
@@ -29,7 +31,7 @@ func freshInstallation(t *testing.T, source drives.Source) (site string) {
 			t.Fatal(err)
 		}
 	}
-	data, root := t.TempDir(), t.TempDir()
+	root := t.TempDir()
 	long := time.Now().AddDate(-3, 0, 0)
 	for n := range 12 {
 		film := filepath.Join(root, "films", fmt.Sprintf("Film %02d", n+1))
@@ -41,16 +43,37 @@ func freshInstallation(t *testing.T, source drives.Source) (site string) {
 		file := filepath.Join(film, "film.mkv")
 		must(errors.Join(os.WriteFile(file, make([]byte, 2000+n), 0o644), os.Chtimes(file, changed, changed)))
 	}
+	return program(t, root, source, nil)
+}
+
+// program is the whole program with a new data folder. maker makes the previews, if it is not
+// nil.
+func program(t *testing.T, root string, source drives.Source, maker preview.Maker) (site string) {
+	t.Helper()
+	data := t.TempDir()
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + data, "TAPESHELF_STORAGE_DIR=" + root, "TAPESHELF_STAGING_DIR=" + t.TempDir()})
-	must(err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	must(err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var previews *server.Previews
+	if maker != nil {
+		pictures, _, err := store.OpenPreviews(t.Context(), data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { pictures.Close() })
+		previews = &server.Previews{Store: pictures, Check: func(context.Context) error { return nil }, New: func() preview.Maker { return maker }}
+	}
 	ctx, stop := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
 	st := storetest.New(t)
 	go func() {
 		ended <- server.Run(ctx, server.Options{
-			Log: slog.New(slog.NewTextHandler(t.Output(), nil)), Config: cfg, Store: st, Listener: ln, Versions: app.Versions{Tapeshelf: "test"}, Drives: source,
+			Log: slog.New(slog.NewTextHandler(t.Output(), nil)), Config: cfg, Store: st, Listener: ln, Versions: app.Versions{Tapeshelf: "test"}, Drives: source, Previews: previews,
 		})
 	}()
 	t.Cleanup(func() {

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;self&#39;; style-src &#39;self&#39;; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Photos Vol. 1</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="photos/page-0a.css">
+  </head>
+  <body>
+    <main class="phototape stack" data-photogrid-page>
+      <header class="stack stack--tight">
+        <h1>Photos Vol. 1</h1>
+        <p class="caption">Tape T003 · 9,214 photos and videos · 2010–2021 · as of December 18, 2026</p>
+        <p class="soft">These are small previews of the photos and videos on this tape. The tape has each of them in its original quality. Click one to see where.</p>
+      </header>
+      <details class="phototape-help">
+        <summary>What this is, and how to get a photo back</summary>
+        <p>This tape was written by tapeshelf, a program that keeps an archive on LTO tapes. You need no program for this page but a browser, and no internet. It is part of the tape and shows only what is on it.</p>
+        <p>To get a photo back:</p>
+        <ol class="list">
+          <li>Find it by its month, or search for a part of its name or of its folder. Then click it.</li>
+          <li>The page shows its place on the tape. Copy that file from the tape to your computer like any other file. The folder _tapeshelf, which this page is in, is at the top of the tape.</li>
+          <li>Some files are inside a file whose name ends with .tar. Every computer can open it, or a free program such as 7-Zip can. The page says which name the photo has in it.</li>
+        </ol>
+        <p>
+          To get many files back, or all of them, follow&#32;
+          <a href="README.txt">README.txt</a>
+          . It has the commands, and a way to check that every file is right.
+        </p>
+        <p>A tape is slow at jumping back and forth, so pictures can take a minute to appear. It is faster if you first copy index.html and the folder photos next to it to a folder on your computer, and open the page there. The links to the photos work only on the tape itself.</p>
+      </details>
+      <noscript><p class="soft">The photos need JavaScript, which is switched off in this browser. Without it, README.txt and the list manifest.csv.zst next to this page say where every file is.</p></noscript>
+      <div class="phototape-missing">
+        <p>1,207 photos and videos on this tape have no preview. The tape has the originals all the same.</p>
+        <ul class="list">
+          <li>1,200 had none when the tape was written: tapeshelf had not made it yet, or does not read that storage for previews.</li>
+          <li>4 that cannot be shown as a picture, because the file is damaged or of a kind that tapeshelf does not know.</li>
+          <li>1 with a preview that was only on another tape at that time.</li>
+          <li>2 for which the tape had no room, because it was almost full.</li>
+        </ul>
+      </div>
+      <form class="photos-filter" role="search" aria-label="Filter" data-photogrid-filter>
+        <label class="field">
+          Jump to
+          <select name="at" autocomplete="off"></select>
+        </label>
+        <label class="field">
+          Show
+          <select name="tape" autocomplete="off">
+            <option value="">All</option>&#32;
+            <option value="missing">Without a preview (1,207)</option>
+          </select>
+        </label>
+        <label class="field">
+          Folder or name
+          <input type="search" name="q" placeholder="e.g. 2019/12" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field">
+          Grid
+          <select name="size" autocomplete="off">
+            <option value="small">Small</option>&#32;
+            <option value="medium" selected>Medium</option>&#32;
+            <option value="large">Large</option>
+          </select>
+        </label>
+      </form>
+      <div class="photos-page">
+        <div id="photos" class="photogrid">
+          <script id="photos-data" type="application/json">{"folder":"photos/","lists":[[3,0],[4,5000]],"months":[["2021-12",5100,1207],["2010-03",4114,0]],"names":true,"tape":"T003","texts":{"no_previews":"no previews","tape":""},"words":{"elsewhere":"There is no preview of it, but the tape has the photo or video itself.","more":"and {n} more. The list in manifest.csv.zst has all of them.","no_room":"There is no preview of it, but the tape has the photo or video itself.","not_made":"There is no preview of it, but the tape has the photo or video itself.","packed":"In this file, its name is {name}.","part":"This is one part of it, because it is larger than a tape. README.txt says how to put the parts together.","unreadable":"There is no preview of it, but the tape has the photo or video itself."}}
+</script>
+        </div>
+        <aside class="photos-side">
+          <section class="photos-selection" aria-label="Selection" data-photogrid-selection>
+            <div class="box box--strong">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2 data-photogrid-count>Nothing selected</h2>
+                  <span class="caption" data-photogrid-bytes></span>
+                </div>
+                <div data-photogrid-some hidden>
+                  <button type="button" class="btn btn--32" data-photogrid-clear>Clear</button>
+                </div>
+              </div>
+              <div class="phototape-places" data-photogrid-some hidden>
+                <h3>Place on the tape</h3>
+                <ul id="places"></ul>
+              </div>
+              <p class="hint" data-photogrid-none>Click a photo, or go to it with the arrow keys and press Space. Its place on the tape is shown here.</p>
+              <p class="visually-hidden" role="status" data-photogrid-status></p>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </main>
+    <script src="photos/page-0b.js"></script>
+  </body>
+</html>

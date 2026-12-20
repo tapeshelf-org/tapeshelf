@@ -53,8 +53,9 @@ type Config struct {
 	Check    func(context.Context) error
 	NewMaker func() Maker
 	Workers  int // how many files are worked on at the same time
-	// Busy returns the number of a job that uses files of the user now, or 0.
-	Busy func(context.Context) (int64, error)
+	// Busy returns the number of a job that uses files of the user now, or 0. except is a job
+	// that does not count, or 0.
+	Busy func(ctx context.Context, except int64) (int64, error)
 	// Quiet says whether the scanner needs no disk.
 	Quiet func() bool
 }
@@ -82,12 +83,21 @@ type Status struct {
 // Service makes the previews in the background. It is safe for concurrent use.
 type Service struct {
 	Config
+	wake chan struct{}
+
 	mu     sync.Mutex
 	status Status
+	// hurry is the job that waits, or the zero value, and left is about how many files are
+	// left for it. asked counts these jobs, and answered those of which nothing is left to do.
+	hurry           hurry
+	left            int64
+	asked, answered int
 }
 
 // NewService returns a Service. Run does the work.
-func NewService(c Config) *Service { return &Service{Config: c, status: Status{State: Idle}} }
+func NewService(c Config) *Service {
+	return &Service{Config: c, status: Status{State: Idle}, wake: make(chan struct{}, 1)}
+}
 
 // Status returns how far the previews are.
 func (s *Service) Status() Status {
@@ -151,6 +161,8 @@ func (s *Service) Run(ctx context.Context) {
 				return
 			case <-retry:
 				again = true
+			case <-s.wake:
+				known, again = nil, true
 			case m, open := <-sub.C:
 				if !open { // it was too slow
 					sub = s.Bus.Subscribe()
@@ -183,16 +195,21 @@ var errInterrupted = errors.New("the work has to begin again")
 func (s *Service) catchUp(ctx context.Context) error {
 	progress := events.NewProgress(s.Bus, events.PreviewsProgress{})
 	began := false
+	asked, looked := 0, hurry{}
 	defer func() {
+		s.answer(asked)
 		s.update(func(st *Status) { st.State, st.WaitsForJob = Idle, 0 })
 		if began {
 			progress.Done(events.PreviewsProgress{})
 		}
 	}()
+	_, asked = s.hurried()
 	if err := s.count(ctx); err != nil {
 		return err
 	}
 	for {
+		var now hurry
+		now, asked = s.hurried()
 		w, err := s.plan(ctx)
 		if err != nil {
 			return err
@@ -203,6 +220,18 @@ func (s *Service) catchUp(ctx context.Context) error {
 				st.State = Making
 			}
 		})
+		// A job that waits gets its collection first, in a run of its own.
+		w.hurry = now
+		if now != looked {
+			mine := slices.DeleteFunc(slices.Clone(w.todo), func(t todo) bool { return w.collections[t.collection].Slug != now.collection })
+			if len(mine) > 0 {
+				w.todo = mine
+				s.update(func(*Status) { s.left = int64(len(mine)) })
+			} else {
+				looked = now
+				s.answer(asked)
+			}
+		}
 		if len(w.collections) == 0 {
 			return s.sweep(ctx)
 		}
@@ -221,7 +250,13 @@ func (s *Service) catchUp(ctx context.Context) error {
 			return s.sweep(ctx)
 		}
 		w.progress = progress
-		if err := w.run(ctx); !errors.Is(err, errInterrupted) {
+		err = w.run(ctx)
+		if err == nil && w.hurry != looked {
+			looked = w.hurry
+			s.answer(asked)
+			continue
+		}
+		if !errors.Is(err, errInterrupted) {
 			return errors.Join(err, s.sweep(ctx))
 		}
 	}
@@ -229,8 +264,12 @@ func (s *Service) catchUp(ctx context.Context) error {
 
 // free says whether nobody else needs the disk, and which job does.
 func (s *Service) free(ctx context.Context) (free bool, job int64, err error) {
-	job, err = s.Busy(ctx)
-	return err == nil && job == 0 && !s.Files.Measuring() && s.Quiet(), job, err
+	now, _ := s.hurried()
+	waits := now.job
+	job, err = s.Busy(ctx, waits)
+	// While a job waits for the previews, the scanner waits for the job, so it is not quiet
+	// before the previews are made.
+	return err == nil && job == 0 && !s.Files.Measuring() && (waits != 0 || s.Quiet()), job, err
 }
 
 // wait returns when nobody else needs the disk, and whether that took a moment.
@@ -250,6 +289,7 @@ func (s *Service) wait(ctx context.Context, progress *events.Progress) (waited b
 		select {
 		case <-ctx.Done():
 			return waited, ctx.Err()
+		case <-s.wake: // a job waits for the previews, so nobody else needs the disk
 		case <-time.After(waitFor):
 		}
 	}
@@ -343,6 +383,7 @@ type work struct {
 	todo        []todo
 	progress    *events.Progress
 	places      []storage.Place
+	hurry       hurry // the job for which this is done, or the zero value
 
 	mu     sync.Mutex
 	dead   map[int]bool // the places that do not answer
@@ -519,7 +560,8 @@ func (w *work) watch(ctx context.Context, finish <-chan struct{}) error {
 		if err != nil {
 			return err
 		}
-		if !free || !slices.Equal(now, w.collections) {
+		hurry, _ := w.hurried()
+		if !free || !slices.Equal(now, w.collections) || hurry.job != 0 && hurry != w.hurry {
 			return errInterrupted
 		}
 	}
@@ -743,6 +785,7 @@ func (w *work) store(ctx context.Context) error {
 		}
 		return nil
 	})
+	w.update(func(*Status) { w.left = max(w.left-int64(len(done)), 0) })
 	return errors.Join(err, w.count(ctx))
 }
 

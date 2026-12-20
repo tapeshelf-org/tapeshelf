@@ -2445,8 +2445,7 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 }
 
 /* Photos. photogrid.js places the months and their pictures, and its sizes fit to these:
-   GAP, HEAD and NOTE. Everything that begins with .photogrid is also for the page on a
-   tape, which has nothing else from here but the elements and .btn. */
+   GAP, HEAD and NOTE. The page on a tape has all of this too; see static.PhotoTape. */
 .photogrid-canvas {
 	position: relative;
 }
@@ -2696,6 +2695,61 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 	.photos-filter .field, .photos-filter .field:nth-child(n) { flex: 1 1 calc(50% - var(--space-10)); }
 	.photos-filter .field:nth-child(3) { flex-basis: 100%; }
 	.photos-filter select, .photos-filter input { font-size: var(--text-16); } /* iOS would zoom */
+}
+
+/* The page on a tape with photos. It has the classes of the block above, and no sidebar. */
+.phototape {
+	max-width: 1440px;
+	margin: 0 auto;
+	padding: var(--space-24);
+}
+.phototape header p { max-width: 75ch; }
+.phototape-help, .phototape-missing {
+	padding: var(--space-12) var(--space-16);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-10);
+	background: var(--panel);
+	color: var(--text-body);
+	font-size: var(--text-13);
+}
+.phototape-help summary {
+	color: var(--info);
+	cursor: pointer;
+}
+.phototape-help p, .phototape-help ol {
+	max-width: 80ch;
+	margin-top: var(--space-10);
+}
+.phototape-missing .list { margin-top: var(--space-6); }
+.phototape .photogrid-tape { display: none; } /* every photo is on this one */
+.phototape .photogrid--narrow .photogrid-files { grid-column: 1 / 4; }
+/* There is one field less if every photo has a preview. */
+.phototape .photos-filter .field:has(select) { flex: 0 1 170px; }
+.phototape .photos-filter .field:has(input) { flex: 1 1 220px; }
+.phototape-places ul {
+	display: grid;
+	gap: var(--space-10);
+	max-height: 50vh;
+	margin: var(--space-6) 0 0;
+	padding: 0;
+	overflow: auto;
+	list-style: none;
+	font-size: var(--text-12);
+}
+.phototape-places a, .phototape-places code { font-family: ui-monospace, var(--font-mono); } /* its font is not on the tape */
+.phototape-places span {
+	display: block;
+	color: var(--text-muted);
+}
+@media (width < 600px) {
+	.phototape { padding: var(--space-16); }
+	.phototape .photos-filter .field:has(select) { flex: 1 1 calc(33% - var(--space-10)); }
+	.phototape .photos-filter .field:has(input) { flex-basis: 100%; }
+	.phototape-places ul { max-height: none; }
+}
+@media (pointer: coarse) {
+	.phototape-help summary { padding: 12px 0; }
+	.phototape-places a { display: inline-block; padding: 12px 0; }
 }
 
 /* Snapshots. The colours of the parts are those of the mockup: the full copy in the

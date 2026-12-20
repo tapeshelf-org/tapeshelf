@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,6 +23,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -83,7 +85,13 @@ func (r *rig) open() {
 			locked(r, func() int { r.makers++; return 0 })
 			return fake{r}
 		},
-		Busy:  func(context.Context) (int64, error) { return locked(r, func() int64 { return r.job }), nil },
+		Busy: func(_ context.Context, except int64) (int64, error) {
+			job := locked(r, func() int64 { return r.job })
+			if job == except {
+				job = 0
+			}
+			return job, nil
+		},
 		Quiet: func() bool { return locked(r, func() bool { return !r.noisy }) },
 	})
 }
@@ -786,5 +794,106 @@ func TestPictures(t *testing.T) {
 		r.photos("photos", collection.PhotoChanges{PreviewPx: new(96)})
 		settle()
 		picture("1", "400 of a.jpg", preview.Local, false)
+	})
+}
+
+// A job that waits for the previews of its collection gets them although it runs, before
+// those of all others, and also while the scanner waits for the job.
+func TestAJobWaitsForPreviews(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.create("family", collection.Photos)
+		r.write("photos/a.jpg=1", "photos/b.jpg=2", "family/c.jpg=3", "family/broken.jpg=4")
+		r.scan()
+		r.set(func() { r.job, r.noisy = 57, true })
+		r.onMake = func(context.Context, string) (string, error) { time.Sleep(4 * time.Second); return "", nil }
+		r.faults["family/broken.jpg"] = os.ErrPermission
+		r.run()
+		later()
+		r.wantMade("during the job")
+		if n, err := r.Service.Missing(r.t.Context(), "family"); n != 2 || err != nil {
+			t.Errorf("%d are missing, %v", n, err)
+		}
+
+		end := r.Hurry(57, "family")
+		if _, working := r.Left(); !working {
+			t.Error("nobody works for the job")
+		}
+		for range 30 {
+			if _, working := r.Left(); !working {
+				break
+			}
+			pass(time.Second)
+		}
+		if left, working := r.Left(); left != 0 || working {
+			t.Errorf("%d are left, working = %t", left, working)
+		}
+		r.want("for the job", "family", "broken.jpg: nothing", "c.jpg: 256 of c.jpg, details")
+		if n, err := r.Service.Missing(r.t.Context(), "family"); n != 1 || err != nil {
+			t.Errorf("%d are missing, %v", n, err)
+		}
+		end()
+		later()
+		later()
+		r.want("the job writes", "photos", "a.jpg: nothing", "b.jpg: nothing")
+		if n := locked(r, func() int { return r.makers }); n != 0 {
+			t.Errorf("%d makers run while the job writes", n)
+		}
+
+		r.set(func() { r.job, r.noisy = 0, false })
+		later()
+		later()
+		r.want("after the job", "photos", "a.jpg: 256 of a.jpg, details", "b.jpg: 256 of b.jpg, details")
+
+		// Nothing is left to do, so nobody waits long.
+		end = r.Hurry(58, "photos")
+		settle()
+		if _, working := r.Left(); working {
+			t.Error("there is nothing to wait for")
+		}
+		end()
+
+		// The programs are gone.
+		r.write("family/d.jpg=5")
+		r.scan()
+		r.set(func() { r.broken = errors.New("no vips") })
+		later()
+		end = r.Hurry(59, "family")
+		later()
+		if _, working := r.Left(); working {
+			t.Error("nothing comes without the programs")
+		}
+		end()
+	})
+}
+
+// A tape gets what is here, and learns why something is not.
+func TestPreviewsForATape(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.onMake = func(_ context.Context, name string) (string, error) {
+			if name == "bad.jpg" {
+				return "it crashed", nil
+			}
+			return "", nil
+		}
+		r.write("photos/a.jpg=1", "photos/bad.jpg=2")
+		r.scan()
+		r.run()
+		p, err := r.Of(r.t.Context(), "photos")
+		must(t, err)
+		a, bad, unknown := catalog.SHA256(sha256.Sum256([]byte("1"))), catalog.SHA256(sha256.Sum256([]byte("2"))), catalog.SHA256{}
+		known, err := p.Known(r.t.Context(), []catalog.SHA256{a, bad, unknown})
+		must(t, err)
+		if want := map[catalog.SHA256]ontape.Preview{a: {Bytes: int64(len("256 of a.jpg"))}, bad: {Missing: ontape.Unreadable}}; !maps.Equal(known, want) {
+			t.Errorf("known = %v, want %v", known, want)
+		}
+		if picture, err := p.JPEG(r.t.Context(), a); string(picture) != "256 of a.jpg" || err != nil {
+			t.Errorf("the picture is %q, %v", picture, err)
+		}
+		if picture, err := p.JPEG(r.t.Context(), bad); picture != nil || err != nil {
+			t.Errorf("the picture is %q, %v", picture, err)
+		}
+		if _, err := r.Of(r.t.Context(), "games"); err == nil {
+			t.Error("a collection that is not there has previews")
+		}
 	})
 }

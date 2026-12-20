@@ -40,6 +40,8 @@ type Writer struct {
 	// Keep returns what the user wants to know about files. The manifest has nothing else,
 	// also if the catalog still has it. nil means nothing.
 	Keep func(context.Context) (filemeta.Keep, error)
+	// Photos is for tapes with photos. nil means that they get nothing that others do not.
+	Photos *Photos
 }
 
 // Write describes a tape with what the catalog says now, in place of what is there. The
@@ -61,19 +63,36 @@ func (w *Writer) Write(ctx context.Context, v tape.Volume, t library.Tape, c Col
 		Tape: t.ID, Barcode: t.Barcode, Generation: t.Generation, VolumeUUID: t.UUID, VolumeName: t.Name,
 		FormattedAt: t.FormattedAt.UTC(), Collection: c, Volume: t.Volume, Copy: t.Copy, Full: t.Full,
 	}
-	if err := w.write(ctx, v, t.Row, &info); err != nil {
+	photos, err := w.newPhotos(ctx, v, t, c)
+	if err != nil {
+		return Info{}, err
+	}
+	defer photos.close()
+	facts, err := w.write(ctx, v, t.Row, &info, photos)
+	if err != nil {
 		// The space is lost, but the names would be in the way of nobody else either.
 		return Info{}, errors.Join(err, removeUnfinished(v))
 	}
 	// A tape that is full since the last file can refuse new names. But the set is whole, so
 	// Open finds it under the first ones, and whatever part of it has the others.
-	if err := finish(v, info.Files); err != nil && !errors.Is(err, tape.ErrNoSpace) {
+	err = finish(v, info.Files)
+	if err != nil && !errors.Is(err, tape.ErrNoSpace) {
 		return Info{}, err
+	}
+	if photos != nil && err == nil {
+		if info, err = photos.write(ctx, info, facts); err != nil {
+			return Info{}, err
+		}
+		if err := photos.removeUnlisted(info.Files); err != nil && !errors.Is(err, tape.ErrNoSpace) {
+			return Info{}, err
+		}
 	}
 	return info, v.Sync()
 }
 
-func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info) error {
+// write writes everything that every tape has, and lists the files with photos that are there
+// already.
+func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info, photos *photoWork) (*facts, error) {
 	add := func(name string, write func(io.Writer) error) error {
 		f, err := create(ctx, v, name, info.WrittenAt, write)
 		info.Files = append(info.Files, f)
@@ -83,38 +102,52 @@ func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info
 	if w.Keep != nil {
 		var err error
 		if keep, err = w.Keep(ctx); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if !keep.Attributes {
 		// They were deleted when they were switched off. But a scan can have been at work in
 		// that very moment, and a tape cannot be cleaned later.
 		if err := w.Catalog.ForgetAttributes(ctx); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := add(catalogFile, func(out io.Writer) error { return w.Backups.Export(ctx, out) }); err != nil {
-		return err
+		return nil, err
 	}
 	temp, err := tempFile(w.TempDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer temp.Close()
-	facts, err := w.manifest(ctx, v, row, keep, temp)
+	facts, err := w.manifest(ctx, v, row, keep, temp, photos)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := temp.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	if err := add(manifestFile, func(out io.Writer) error { _, err := io.Copy(out, temp); return err }); err != nil {
+		return nil, err
+	}
+	info.ManifestLines, info.Content = facts.lines, facts.Content
+	if photos != nil && slices.Contains(namesOf(photos.carry), pageFile) {
+		info.Photos = photos.before.Photos
+	}
+	if photos != nil {
+		info.Files = append(info.Files, photos.carry...)
+	}
+	return facts, w.describe(ctx, v, info, facts)
+}
+
+// describe writes what depends on all other files: the README and tape.json, which is the
+// last one.
+func (w *Writer) describe(ctx context.Context, v tape.Volume, info *Info, facts *facts) error {
+	f, err := create(ctx, v, readmeFile, info.WrittenAt, func(out io.Writer) error { return readme.Execute(out, newGuide(info, facts)) })
 	if err != nil {
 		return err
 	}
-	if _, err := temp.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	if err := add(manifestFile, func(out io.Writer) error { _, err := io.Copy(out, temp); return err }); err != nil {
-		return err
-	}
-	info.ManifestLines, info.Content = facts.lines, facts.Content
-	if err := add(readmeFile, func(out io.Writer) error { return readme.Execute(out, newGuide(info, facts)) }); err != nil {
-		return err
-	}
+	info.Files = append(info.Files, f)
 	_, err = create(ctx, v, infoFile, info.WrittenAt, func(out io.Writer) error {
 		e := json.NewEncoder(out)
 		e.SetIndent("", "  ")
@@ -126,7 +159,12 @@ func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info
 
 // create writes a file under its first name.
 func create(ctx context.Context, v tape.Volume, name string, at time.Time, write func(io.Writer) error) (File, error) {
-	out, err := v.Create(ctx, folder+name+unfinished, at)
+	return createAs(ctx, v, name, unfinished, at, write)
+}
+
+// createAs writes a file whose name on the tape has an ending that is not in the list.
+func createAs(ctx context.Context, v tape.Volume, name, ending string, at time.Time, write func(io.Writer) error) (File, error) {
+	out, err := v.Create(ctx, folder+name+ending, at)
 	if err != nil {
 		return File{}, err
 	}
@@ -183,7 +221,7 @@ func tidy(ctx context.Context, v tape.Volume) error {
 
 func removeUnfinished(v tape.Volume) error {
 	var all error
-	for _, name := range []string{infoFile, readmeFile, manifestFile, catalogFile} {
+	for _, name := range []string{infoFile, readmeFile, pageFile, previewsFile, manifestFile, catalogFile} {
 		if err := v.Remove(folder + name + unfinished); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			all = errors.Join(all, err)
 		}
@@ -260,7 +298,7 @@ func (f *facts) add(l *Line) {
 
 // manifest writes the manifest of a tape to out. The names are from the volume, because the
 // catalog has only positions.
-func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, keep filemeta.Keep, out io.Writer) (*facts, error) {
+func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, keep filemeta.Keep, out io.Writer, photos *photoWork) (*facts, error) {
 	files, err := v.List(ctx)
 	if err != nil {
 		return nil, err
@@ -278,6 +316,7 @@ func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, keep fi
 		buffer = buffer[:0]
 		return err
 	}
+	photos.see(files)
 	at := newPlaces(files)
 	err = w.Catalog.TapePaths(ctx, row, func(p catalog.TapePath) error {
 		skipped, f, err := at.next(p)
@@ -287,7 +326,8 @@ func (w *Writer) manifest(ctx context.Context, v tape.Volume, row int64, keep fi
 		if err != nil {
 			return err
 		}
-		return put(lineOf(p, f, keep))
+		line := lineOf(p, f, keep)
+		return errors.Join(put(line), photos.note(ctx, p, &line))
 	})
 	for _, f := range at.rest() {
 		err = errors.Join(err, put(unknownLine(f)))

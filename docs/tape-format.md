@@ -60,11 +60,20 @@ The README of each tape with a part has the complete commands.
 | `manifest.csv.zst` | One line for each file, compressed with zstd |
 | `catalog.db.zst` | A copy of the whole catalog, an SQLite database, compressed with zstd |
 
+A tape of the kind `photos` has more files, from the first photo on. No other tape has them. See "Tapes with photos".
+
+| File | Content |
+| --- | --- |
+| `index.html` | A page with the previews of the photos, for any browser |
+| `photos/` | The scripts and the style sheet of that page |
+| `previews.zip`, `previews-2.zip` and so on | The previews as pictures |
+| `previews.csv.zst` | Which photo has which preview, or why it has none |
+
 The folder `versions` has content, see above. A program that copies a tape copies it, and writes the rest of `_tapeshelf` anew for the copy.
 
 While tapeshelf writes a file, its name is `_tapeshelf/unfinished`. It gets its own name when it is complete, so no other file on the tape is a part of one. The file `unfinished` is left only when the writing was interrupted or the tape was full, and means nothing.
 
-These names are reserved for later: `previews.zip`, `index.html`, `summary.jsonl.zst`, the folder `summary`, `REPLACED.txt` and `history`. A reader ignores every file that it does not know.
+These names are reserved for later: `summary.jsonl.zst`, the folder `summary`, `REPLACED.txt` and `history`. A reader ignores every file that it does not know.
 
 ### When it is written
 
@@ -102,8 +111,11 @@ A JSON object. Times are in UTC, as in RFC 3339. A reader looks at `format` and 
 | `content.files` | How many files, in packs or not. What the tape has of a file that goes on on other tapes counts as one |
 | `content.bytes` | How many bytes these files have |
 | `manifest_lines` | How many lines the manifest has, without its header |
-| `files` | The other files of the folder |
-| `files[].name` | The name without a folder |
+| `photos` | Only on a tape with the page `index.html`: how many photos and videos that page has |
+| `photos.files` | How many there are, also those with the same content |
+| `photos.previews` | How many of them have a preview |
+| `files` | The other files of the folder, without those in `versions` |
+| `files[].name` | The name in the folder. It has no folder itself, except for `photos/` |
 | `files[].size` | The size in bytes |
 | `files[].sha256` | The SHA-256 in hexadecimal digits |
 
@@ -162,6 +174,61 @@ The database of tapeshelf at that moment, so every tape lists all others. tapesh
 
 Tapes are kept by other people at other places, so this is not in it: API tokens, the addresses for notifications, the commands that run before a snapshot, and the keys of repeated requests. Passwords are never in the catalog. Paths, names of places and hashes are in it.
 
+## Tapes with photos
+
+Besides the photos themselves, such a tape has small previews of them, made by tapeshelf: JPEG files whose longer side is 96 to 400 pixels, without any metadata. Where a photo was taken is neither in a preview nor in any file of this section. Of a video, the preview shows one frame.
+
+The manifest, the catalog and `README.txt` matter more than the previews. So all files of this section are written after a description without them is complete. If there is not enough room on the tape, some photos have no preview, the older ones first. If even the page has no room, the tape has only the files that every tape has, or the page of an earlier job.
+
+### `previews.zip`
+
+A preview has the name `SHA256.jpg`, with the hash that the photo has in the manifest. So photos with the same content have one preview, and no name of the user is in the file. The previews are stored without another compression. Each zip file has at most 50,000 previews and about 2 GB, so it does not need ZIP64.
+
+A tape does not get the space of a replaced file back. So a zip file is never written again: each job that adds photos adds a zip file with the new previews, with the next number. A preview stays as it is, also if the size of the previews in tapeshelf changes later.
+
+### `previews.csv.zst`
+
+A table in CSV like the manifest, with the same rules. It has one line for each photo and video on the tape, the newest one first. Photos that were moved or have a newer version on the same tape are there only in their last place.
+
+| Column | Meaning |
+| --- | --- |
+| `sha256` | The hash of the photo, as in the manifest |
+| `preview` | The zip file with the preview. Nothing if there is none |
+| `pictures` | The script in `photos/` that has the same preview for the page |
+| `picture` | Its place in that script, from 0 on |
+| `missing` | Why there is no preview, see below. Nothing if there is one |
+| `taken` | When the photo was taken, as a clock there showed it, without a time zone. If the photo does not say it, when the file was changed the last time |
+| `escaped` | 1 if the path is escaped, as in the manifest |
+| `path` | The path below the storage folder of the NAS |
+
+| Reason in `missing` | Meaning |
+| --- | --- |
+| `not_made` | tapeshelf had not made it when the tape was written. tapeshelf does not read the files of a cloud storage for previews, for example |
+| `unreadable` | None can be made, because the file is damaged or of a kind that tapeshelf does not know |
+| `elsewhere` | tapeshelf had it only on another tape |
+| `no_room` | The tape was too full |
+
+The next job that adds something to the tape tries it again for these photos.
+
+### The page
+
+`index.html` works from the tape and from any copy of it, without a server and without internet. It forbids the browser to load anything but its own files. A browser does not let such a page read a file next to it, not even `previews.zip`, but it may load a script. One page with all pictures in it would be too large to open. So the photos and their pictures are in scripts, and the page loads those that it needs for what somebody looks at.
+
+| File | Content |
+| --- | --- |
+| `index.html` | The months with the numbers of their photos, and the numbers of the scripts with the photos |
+| `photos/page-HASH.css`, `photos/page-HASH.js` | The looks and the program of the page. They are written again only when another version of tapeshelf has others |
+| `photos/list-NNNN.js` | Up to 5,000 photos. It calls `tapeshelf.photos(NNNN, [photo, …])`, and the photos are in the order of `previews.csv.zst` |
+| `photos/pictures-NNNN.js` | About 3 MB of pictures. It calls `tapeshelf.pictures(NNNN, ["…", …])` with the previews in base64 |
+
+A photo in a list is an array: the path, the size in bytes, when it was taken, the seconds of a video or 0, the number of the script with its picture or 0, the place in it, and the reason why there is none. If it is not simply at its path on the tape, these follow: `kind` and `file` as in the manifest, but never `copy`, and for a pack the path in it. A byte of a name that is not UTF-8 is replaced by U+FFFD, so the manifest has the last word about names.
+
+The numbers in `photos/` go up with each file and are never used again. The scripts with pictures stay when photos are added, for the same reason as the zip files. The others are small and written anew.
+
+So each preview is on the tape twice, and a photo needs about 2.4 times the size of its preview. With 12 KB for a preview of 256 pixels, that is 29 MB for 1,000 photos, which have about 5 GB themselves. If each job wrote one zip file with all previews again, 300 jobs with 1,000 photos each would use 540 GB for the zip files alone. This way, the previews take 9 GB, and the lists, which are written anew each time, about 6 GB.
+
+While `index.html` and `previews.csv.zst` are replaced, they have `.new` at the end, as every file of the folder. The files with a number or a hash have their names at once, because `tape.json` says which of them count. A file that it does not list is the rest of an interrupted job, and the next job deletes it.
+
 ## Versions of the format
 
 `format_version` goes up when a reader of the older version would misunderstand something. A reader refuses a newer version and writes nothing to such a tape. These changes do not need a new version: another field in `tape.json`, another column at the end of the manifest, another kind of line, another file in the folder.
@@ -170,7 +237,7 @@ Tapes are kept by other people at other places, so this is not in it: API tokens
 
 Anybody can write a tape. A reader of tapeshelf:
 
-- refuses a `tape.json` with more than 1 MiB, a line of the manifest with more than 256 KiB, and more lines than `manifest_lines`;
+- refuses a `tape.json` with more than 16 MiB, a line of the manifest with more than 256 KiB, and more lines than `manifest_lines`;
 - gives a decompressor at most 128 MiB of memory, and writes no more of the catalog than the caller allows;
 - refuses a `path` that is absolute or has a part that is empty, `.` or `..`;
 - compares each file with its hash, and says what is damaged. What was read before the damage can still be used.

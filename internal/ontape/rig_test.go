@@ -50,11 +50,12 @@ type household struct {
 	times      map[string]time.Time
 	seen       map[string]catalog.Seen // what a scan sees of them, if it is in here
 	keep       filemeta.Keep
+	kind       string // of the collection
 }
 
 func newHousehold(t *testing.T) *household {
 	t.Helper()
-	h := &household{T: t, store: storetest.New(t), dir: t.TempDir(), files: map[string]string{}, times: map[string]time.Time{}}
+	h := &household{T: t, kind: "archive", store: storetest.New(t), dir: t.TempDir(), files: map[string]string{}, times: map[string]time.Time{}}
 	h.catalog = catalog.New(h.store)
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
 	h.ok(err)
@@ -278,7 +279,7 @@ func (w *written) record() {
 }
 
 func (w *written) describe(ctx context.Context, v tape.Volume) (Info, error) {
-	return w.h.writer.Write(ctx, v, w.made, Collection{ID: "games", Name: "PS1 & PS2 <games>", Kind: "archive"})
+	return w.h.writer.Write(ctx, v, w.made, Collection{ID: "games", Name: "PS1 & PS2 <games>", Kind: w.h.kind})
 }
 
 // finish records and describes the tape, and mounts it again.

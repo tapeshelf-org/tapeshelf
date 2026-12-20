@@ -33,6 +33,9 @@ func (a *App) ConfirmDeleted(ctx context.Context, path, version string) (scan.St
 }
 
 // JobWithFiles returns the number of a job that uses files of the user now, or 0.
-func (a *App) JobWithFiles(ctx context.Context) (int64, error) {
-	return a.readingJob(ctx, job.Running, job.Pausing)
+func (a *App) JobWithFiles(ctx context.Context) (int64, error) { return a.OtherJobWithFiles(ctx, 0) }
+
+// OtherJobWithFiles is JobWithFiles without one of the jobs.
+func (a *App) OtherJobWithFiles(ctx context.Context, except int64) (int64, error) {
+	return a.readingJob(ctx, except, job.Running, job.Pausing)
 }

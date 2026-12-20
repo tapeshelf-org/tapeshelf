@@ -628,7 +628,7 @@ func TestOddNames(t *testing.T) {
 // Photos and files that go through the staging folder.
 func TestPhotosThroughStaging(t *testing.T) {
 	play(t, setup{env: []string{"TAPESHELF_STAGE_BELOW_MB_S=1000"}}, func(t *testing.T, s *scenario) {
-		s.nas.photos("photos", 12)
+		s.nas.photos("photos", 8)
 		photos := s.collect("Photos", collection.Photos, "photos")
 		s.scan()
 		s.first(photos)

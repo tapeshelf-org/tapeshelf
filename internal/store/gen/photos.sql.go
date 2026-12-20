@@ -404,6 +404,67 @@ func (q *Queries) ListPhotoDetails(ctx context.Context, contents []int64) ([]Pho
 	return items, nil
 }
 
+const listPhotoDetailsByHash = `-- name: ListPhotoDetailsByHash :many
+SELECT c.sha256, p.content_id, p.version, p.taken, p.taken_from, p.utc_offset, p.camera, p.duration_ms, p.latitude, p.longitude, p.with_gps FROM contents c JOIN photo_details p ON p.content_id = c.id
+WHERE c.collection_id = ?1 AND c.sha256 IN (/*SLICE:hashes*/?)
+`
+
+type ListPhotoDetailsByHashParams struct {
+	Collection int64
+	Hashes     [][]byte
+}
+
+type ListPhotoDetailsByHashRow struct {
+	Sha256      []byte
+	PhotoDetail PhotoDetail
+}
+
+func (q *Queries) ListPhotoDetailsByHash(ctx context.Context, arg ListPhotoDetailsByHashParams) ([]ListPhotoDetailsByHashRow, error) {
+	query := listPhotoDetailsByHash
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Collection)
+	if len(arg.Hashes) > 0 {
+		for _, v := range arg.Hashes {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:hashes*/?", strings.Repeat(",?", len(arg.Hashes))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:hashes*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPhotoDetailsByHashRow
+	for rows.Next() {
+		var i ListPhotoDetailsByHashRow
+		if err := rows.Scan(
+			&i.Sha256,
+			&i.PhotoDetail.ContentID,
+			&i.PhotoDetail.Version,
+			&i.PhotoDetail.Taken,
+			&i.PhotoDetail.TakenFrom,
+			&i.PhotoDetail.UtcOffset,
+			&i.PhotoDetail.Camera,
+			&i.PhotoDetail.DurationMs,
+			&i.PhotoDetail.Latitude,
+			&i.PhotoDetail.Longitude,
+			&i.PhotoDetail.WithGps,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPhotoMonthSamples = `-- name: ListPhotoMonthSamples :many
 SELECT m.month, m.tape_id,
     CAST(coalesce((SELECT p.content_id FROM photos p WHERE p.collection_id = m.collection_id AND p.month = m.month AND p.tape_id = m.tape_id

@@ -53,7 +53,7 @@ func (a *App) Storage(ctx context.Context) (Storage, error) {
 //
 // It is refused while a job uses the files, because both would slow each other.
 func (a *App) CheckStorage(ctx context.Context) (Storage, error) {
-	reading, err := a.readingJob(ctx, job.Running, job.Pausing)
+	reading, err := a.readingJob(ctx, 0, job.Running, job.Pausing)
 	if err != nil {
 		return Storage{}, err
 	}
@@ -73,7 +73,7 @@ func (a *App) CheckStorage(ctx context.Context) (Storage, error) {
 // are there when somebody looks. It does nothing while there are jobs that may
 // begin at any moment, as after a restart in the middle of one.
 func (a *App) FirstStorageCheck(ctx context.Context) error {
-	soon, err := a.readingJob(ctx, job.Running, job.Pausing, job.Waiting, job.Queued)
+	soon, err := a.readingJob(ctx, 0, job.Running, job.Pausing, job.Waiting, job.Queued)
 	if err != nil || soon != 0 {
 		return err
 	}
@@ -82,14 +82,14 @@ func (a *App) FirstStorageCheck(ctx context.Context) error {
 }
 
 // readingJob returns the number of a job in one of the states that may read files
-// of the user, or 0.
-func (a *App) readingJob(ctx context.Context, states ...job.State) (int64, error) {
+// of the user, or 0. except does not count.
+func (a *App) readingJob(ctx context.Context, except int64, states ...job.State) (int64, error) {
 	page, err := a.jobs.List(ctx, states, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return 0, err
 	}
 	for _, j := range page.Items {
-		if j.Kind != selftest.Name { // it writes data of its own
+		if j.Kind != selftest.Name && j.ID != except { // it writes data of its own
 			return j.ID, nil
 		}
 	}

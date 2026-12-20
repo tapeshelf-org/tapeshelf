@@ -317,7 +317,7 @@ Its numbers are those of the other pages. What those do not explain:
 - `manifest.csv.zst` — one line per file: path, size, date, sha256, item, block or pack and offset;
 - `catalog.db.zst` — a copy of the whole catalog as of that write, without what is nobody's business: API tokens, the addresses for notifications and the commands that run before a snapshot;
 - `tape.json` — which tape this is and the version of the format, for programs;
-- for Photos tapes: `previews.zip` and a standalone `index.html` (the same month grid, by file name).
+- only on tapes with Photos: `previews.zip` and a standalone `index.html` (the same month grid, by file name). See "Previews on tape".
 
 The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The on-tape format has its own `format_version`, and `docs/tape-format.md` describes it. tapeshelf does not touch a tape that a newer version has written.
 
@@ -524,6 +524,14 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - The same photo twice in a collection is read once. If another Photos collection has it with the same size of previews, its preview is copied.
 - **Another size** makes all previews again, as after a scan. The old one of each photo stays until the new one is there. Photos that are gone from the NAS keep the old size.
 - `previews.db` can be deleted while tapeshelf is stopped. Everything is made again from the files on the NAS. A damaged one is replaced by itself. It is in no backup of the catalog.
+
+**Previews on tape.** A tape with photos gets the previews of all photos and videos on it, in `previews.zip` under the hash of each photo, and the page `index.html`. The page shows them by month, also in many years: it needs a browser, and neither tapeshelf nor internet. Somebody who selects a photo there sees where its original is on the tape.
+
+- Before a job writes a volume, it waits for the previews that can still be made. It says how many are missing, and they are made before those of other collections. It waits for an hour at most, and not at all if nothing can be made, because a program is missing or the files are on a cloud mount, for example. Then it writes without them. While the drive writes, none are made.
+- A missing preview never stops a job. The log says how many photos have none, the page says why and lists them, and the next job that adds something to the tape adds what is there by then.
+- The photos, the manifest and the catalog copy matter more. On a tape that is fuller than planned, the newest photos get their previews first, and the page names the others.
+- A preview stays on the tape as it is. If the size of the previews changes, only later ones have the new size. Nothing that a later job writes needs it from tapeshelf again, so tapeshelf can delete its own.
+- No position of a photo is in these files, also if the collection keeps positions. The copy of the catalog on the tape has those that the collection keeps.
 
 **The date of a photo** decides its month. tapeshelf takes the first of these that can be true:
 

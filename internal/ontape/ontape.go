@@ -34,6 +34,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"time"
 
@@ -95,7 +96,9 @@ type Info struct {
 
 	Content       Content `json:"content"`
 	ManifestLines int64   `json:"manifest_lines"` // without the header
-	Files         []File  `json:"files"`          // of the folder, except for tape.json
+	// Photos is nil on a tape without the previews and the page of them.
+	Photos *PhotoCount `json:"photos,omitempty"`
+	Files  []File      `json:"files"` // of the folder, except for tape.json
 }
 
 // Collection is the collection on a tape.
@@ -143,8 +146,9 @@ type Folder struct {
 	names  map[string]string // where the others are, by their names in Info
 }
 
-// maxInfo is far more than a tape.json has.
-const maxInfo = 1 << 20
+// maxInfo is far more than a tape.json has. It is long only on a tape with photos, where it
+// lists each file with pictures.
+const maxInfo = 16 << 20
 
 // Open finds the description on a volume and reads tape.json. The error is ErrNone,
 // ErrNewer, ErrDamaged or one of the volume. Before something is added to a tape, call it
@@ -199,7 +203,7 @@ func open(ctx context.Context, v pack.Volume, name string) (*Folder, error) {
 		return nil, damaged(name, err)
 	}
 	for _, file := range f.Files {
-		if file.Size < 0 || strings.Contains(file.Name, "/") || tape.ValidatePath(file.Name) != nil {
+		if file.Size < 0 || !ours(file.Name) || tape.ValidatePath(file.Name) != nil {
 			return nil, damaged(name, fmt.Errorf("it lists the file %q with %d bytes", file.Name, file.Size))
 		}
 		// While tape.json has its first name, the others can have it too, and beside them
@@ -216,6 +220,13 @@ func open(ctx context.Context, v pack.Volume, name string) (*Folder, error) {
 		}
 	}
 	return f, nil
+}
+
+// ours says whether tape.json can list a name: one in the folder itself, or in that with the
+// photos.
+func ours(name string) bool {
+	name = strings.TrimPrefix(name, photosFolder)
+	return name != "" && !strings.Contains(name, "/")
 }
 
 // whole says whether every file is there. Whether it is right shows when it is read.
@@ -300,9 +311,20 @@ func (s *source) Read(p []byte) (int, error) {
 
 // Check reads the whole folder and compares it with the hashes. To count as a proof, the
 // volume must have been unmounted after Write, as for pipeline.Verify.
-func (f *Folder) Check(ctx context.Context) error {
+func (f *Folder) Check(ctx context.Context) error { return f.check(ctx, f.Files) }
+
+// CheckNew is Check for what the last Write has written. The previews of earlier ones, which
+// can be many gigabytes, were read back then, and nobody has touched them since.
+func (f *Folder) CheckNew(ctx context.Context) error {
+	return f.check(ctx, slices.DeleteFunc(slices.Clone(f.Files), func(file File) bool {
+		there, err := f.volume.Stat(folder + f.names[file.Name])
+		return err == nil && there.ModTime.Before(f.WrittenAt)
+	}))
+}
+
+func (f *Folder) check(ctx context.Context, files []File) error {
 	var all error
-	for _, file := range f.Files {
+	for _, file := range files {
 		err := f.file(ctx, file.Name, func(io.Reader) error { return nil })
 		if final(ctx, err) {
 			return err

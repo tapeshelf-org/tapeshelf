@@ -107,9 +107,10 @@ func (w *work) describeAll(ctx context.Context) (out job.Outcome, mounted bool, 
 	if v.known.Full, err = w.closes(ctx, v); err != nil {
 		return job.Outcome{}, true, err
 	}
+	var info ontape.Info
 	for described := false; !described; {
 		described = true
-		if err := w.describe(ctx, v); errors.Is(err, tape.ErrNoSpace) {
+		if info, err = w.describe(ctx, v); errors.Is(err, tape.ErrNoSpace) {
 			// The old description is still there, and whole. The catalog has everything.
 			w.c.End, w.c.Undescribed, v.known.Full = noSpace, true, true
 			if err := w.log("%s has no room for a new manifest. It keeps the one from before this job, and the catalog has what came since.", w.c.Tape); err != nil {
@@ -126,6 +127,9 @@ func (w *work) describeAll(ctx context.Context) (out job.Outcome, mounted bool, 
 			}
 			described = !v.known.Full
 		}
+	}
+	if err := w.logPreviews(info.Photos); err != nil {
+		return job.Outcome{}, true, err
 	}
 	usage, err := v.Usage()
 	if err != nil {
@@ -219,7 +223,7 @@ func (w *work) checkDescription(ctx context.Context) (out job.Outcome, done bool
 	defer func() { err = errors.Join(err, v.Unmount()) }()
 	folder, err := ontape.Open(ctx, v)
 	if err == nil {
-		err = folder.Check(ctx)
+		err = folder.CheckNew(ctx)
 	}
 	if errors.Is(err, ontape.ErrDamaged) || errors.Is(err, ontape.ErrNone) {
 		return job.Outcome{}, false, failure(err, "All files are archived and were read back, but the description of %s in /_tapeshelf/ is damaged. The next job for this tape writes it again.", w.c.Tape)
