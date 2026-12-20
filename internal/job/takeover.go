@@ -22,6 +22,7 @@ import (
 //   - A question about a tape in the old drive is over, like after Skip.
 //   - One that has stopped because the old drive was gone too often goes on.
 //   - One for the old drive only, such as its test, is cancelled.
+//   - One that uses two drives gives back both if one of them is the old one.
 //   - Everything else stays: what is paused, a problem that has nothing to do with the drive,
 //     and a source that is tried again.
 //
@@ -60,8 +61,12 @@ func (e *Engine) MayTakeOver(ctx context.Context, c drives.Change) error {
 
 func mayTakeOver(jobs []*gen.Job, c drives.Change) error {
 	for _, j := range jobs {
-		if s := State(j.State); (s == Running || s == Pausing) && isFrom(c, j.Drive) {
-			f := fault.New(fault.DriveBusy, "Job %d is working on the drive %s. Pause or cancel it first, or wait until it notices that the drive is gone.", j.ID, j.Drive)
+		if s := State(j.State); (s == Running || s == Pausing) && (isFrom(c, j.Drive) || isFrom(c, j.SecondDrive)) {
+			drive := j.Drive
+			if !isFrom(c, drive) {
+				drive = j.SecondDrive
+			}
+			f := fault.New(fault.DriveBusy, "Job %d is working on the drive %s. Pause or cancel it first, or wait until it notices that the drive is gone.", j.ID, drive)
 			f.Details = map[string]any{"job": j.ID}
 			return f
 		}
@@ -79,6 +84,9 @@ func (c *change) takeOver(j *gen.Job, to drives.Change, held *bool) error {
 			return err
 		}
 		return c.cancel(j)
+	}
+	if p := pairOf(j); p != nil {
+		return c.takeOverPair(j, p, to)
 	}
 	if !isFrom(to, j.Drive) {
 		return nil
@@ -105,6 +113,37 @@ func (c *change) takeOver(j *gen.Job, to drives.Change, held *bool) error {
 	}
 	if waitOf(j).RetryAt != nil {
 		return c.save(j)
+	}
+	return c.callAgain(j)
+}
+
+// takeOverPair is for a job that can use two drives. It gives back both, and gets two again or one
+// as if it had never had them. The engine asks what is in the new drive.
+func (c *change) takeOverPair(j *gen.Job, p *Pair, to drives.Change) error {
+	if isFrom(to, p.AloneIn) {
+		p.AloneIn = ""
+		j.Pair = new(encode(p))
+	}
+	if !isFrom(to, j.Drive) && !isFrom(to, j.SecondDrive) {
+		return c.save(j)
+	}
+	if State(j.State) == Stopped {
+		if err := c.freed(j); err != nil {
+			return err
+		}
+		return c.save(j)
+	}
+	if j.HoldsDrive == 1 {
+		if err := c.log(j.ID, "Gives back its drives, because %s was chosen in place of one of them.", to.To.Serial); err != nil {
+			return err
+		}
+	}
+	j.HoldsDrive = 0
+	if State(j.State) != Waiting {
+		return c.save(j)
+	}
+	if err := c.withdraw(j); err != nil {
+		return err
 	}
 	return c.callAgain(j)
 }

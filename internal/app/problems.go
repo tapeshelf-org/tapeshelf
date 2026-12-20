@@ -131,7 +131,7 @@ func (a *App) Problems(ctx context.Context) (Problems, error) {
 		case j.State == job.Running, j.State == job.Pausing, waitsForTape(j), j.Wait != nil && j.Wait.Answer != "":
 			continue
 		case j.Wait != nil:
-			one.OpenedAt = j.Wait.Since
+			one.OpenedAt, one.Drive = j.Wait.Since, cmp.Or(j.Wait.Drive, j.Drive)
 		}
 		p.All = append(p.All, one)
 	}

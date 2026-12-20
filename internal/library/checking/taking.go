@@ -28,8 +28,17 @@ type Taker interface {
 	// an error, the file is not the one that was written, or it did not come as a whole.
 	Taken(id int64, f tape.File, err error) error
 	// Volume reads the file that To has got last, so that the files in a pack can be compared
-	// there.
+	// there. It is nil if nobody can read that any more. Then they are compared on the way.
 	Volume() pack.Volume
+}
+
+// Beside is a Taker for TakeBeside.
+type Beside interface {
+	Taker
+	// Opened gets the files on the tape before the first of them comes.
+	Opened(ctx context.Context, files []tape.File) error
+	// Tells reports whether the job itself says how far it is. Otherwise the check does.
+	Tells() bool
 }
 
 // Take reads and compares a tape as a check does, and gives its content to t. done is true if
@@ -40,6 +49,16 @@ type Taker interface {
 // Only what was read back once is taken, and only what the catalog knows.
 func (k *Kind) Take(ctx context.Context, run *job.Run, number string, s *State, t Taker) (out job.Outcome, done bool, err error) {
 	w := &work{Kind: k, run: run, drive: run.Drive(), c: s, taker: t}
+	out, done, err = w.check(ctx, number)
+	out, err = w.explain(ctx, out, err)
+	return out, done && err == nil, err
+}
+
+// TakeBeside is Take in another drive than that of the job, at the same time as the job writes what
+// comes to a tape in its own one. t must be safe for that. Half of the memory of the settings is
+// left to the job.
+func (k *Kind) TakeBeside(ctx context.Context, run *job.Run, drive tape.Drive, number string, s *State, t Beside) (out job.Outcome, done bool, err error) {
+	w := &work{Kind: k, run: run, drive: drive, c: s, taker: t, beside: t}
 	out, done, err = w.check(ctx, number)
 	out, err = w.explain(ctx, out, err)
 	return out, done && err == nil, err
@@ -74,6 +93,9 @@ type saver struct {
 
 func (s saver) Save(also func(context.Context, *gen.Queries) error) error { return s.save(also) }
 
+// tells reports whether the check says how far the job is.
+func (w *work) tells() bool { return w.beside == nil || !w.beside.Tells() }
+
 // errPack means that a pack did not come as a whole, although each file in it can be read.
 var errPack = errors.New("the pack cannot be read in one piece")
 
@@ -91,6 +113,11 @@ func (r *reading) takePack(ctx context.Context, e entry, entries []pack.Entry) (
 	if err != nil {
 		return false, err
 	}
+	var onTheWay *pack.Comparer
+	if r.taker.Volume() == nil {
+		onTheWay = pack.NewComparer(e.at.Path, entries)
+		to = io.MultiWriter(to, onTheWay)
+	}
 	switch size, err := r.whole(ctx, to, e); {
 	case err != nil && (ctx.Err() != nil || tape.IsFinal(err)):
 		return false, err
@@ -101,6 +128,13 @@ func (r *reading) takePack(ctx context.Context, e entry, entries []pack.Entry) (
 		return false, nil
 	}
 	right = len(entries) > 0
+	if onTheWay != nil {
+		if err := onTheWay.Wrong(); err != nil || !right {
+			r.Log.WarnContext(ctx, "a pack is not what was written", "job", r.run.ID, "tape", r.c.Tape, "block", e.Block, "err", err)
+			return false, nil
+		}
+		return true, r.taken(e, nil)
+	}
 	err = pack.Read(ctx, r.taker.Volume(), e.at.Path, entries, nil, func(_ pack.Entry, err error) error {
 		right = right && err == nil
 		return nil

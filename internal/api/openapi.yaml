@@ -3853,7 +3853,7 @@ components:
         blank_tapes: { type: [integer, "null"], description: How many blank tapes there are. Null if nobody has counted them. }
     CopyPlan:
       type: object
-      required: [title, tape, copy, wanted, new_tape, continues, place, files, bytes, staging, read_seconds, write_seconds, verify_seconds, blank_tapes]
+      required: [title, tape, copy, wanted, new_tape, continues, place, two_drives, files, bytes, staging, read_seconds, write_seconds, verify_seconds, blank_tapes]
       properties:
         title: { type: string, description: The title of the job., examples: ["Copy 2 of PS4 Vol. 2"] }
         tape: { type: string, description: The one that is copied., examples: [T004] }
@@ -3862,6 +3862,12 @@ components:
         new_tape: { type: string, description: "The number that the blank tape gets, if no other job takes it first.", examples: [T104] }
         continues: { type: boolean, description: "An earlier job has begun `new_tape` and has not come to its end. This one goes on with it and needs no blank tape." }
         place: { type: string, description: "The id of the place where the copy belongs, or empty.", examples: [family-house] }
+        two_drives:
+          type: boolean
+          description: |
+            One drive can read the original while another one writes the copy, so the files do not
+            go through the staging folder: `needed_bytes` and `read_seconds` are 0. If one of them
+            has no time when the job begins, and the folder has room, it uses that after all.
         files: { type: integer, format: int64, description: Files on the tape. One that has many small files in it counts once. }
         bytes: { type: integer, format: int64 }
         staging:
@@ -5532,7 +5538,7 @@ components:
     Job:
       type: object
       required:
-        [id, kind, title, collection, tapes, tape_index, tape_count, drive, drives, state, wait, position, added_by,
+        [id, kind, title, collection, tapes, tape_index, tape_count, drive, second_drive, drives, state, wait, position, added_by,
          automatic, steps, progress, problem, created_at, started_at, finished_at, scheduled_at]
       properties:
         id: { type: integer }
@@ -5550,6 +5556,7 @@ components:
           type: integer
           description: How many tapes it takes as far as anybody knows now. It can change with each tape. 0 if it does not count them.
         drive: { type: string, description: "The serial number of the drive that runs the job or ran it last, or empty." }
+        second_drive: { type: string, description: "The serial number of the drive that reads for the job while `drive` writes, or empty. Only a copy can have one." }
         drives:
           type: [array, "null"]
           items: { type: string }
@@ -5579,7 +5586,7 @@ components:
       enum: [scheduled, queued, waiting, running, pausing, paused, stopped, done, cancelled, failed]
     JobWait:
       type: object
-      required: [reason, tape, generation, wrong_tape, wrong_tape_number, since, snoozed_until]
+      required: [reason, tape, generation, wrong_tape, wrong_tape_number, since, snoozed_until, drive, also]
       properties:
         reason: { type: string, enum: [tape, blank_tape, drive, source, cleaning, decision] }
         tape: { type: string, description: "The number of the tape to insert, or empty." }
@@ -5588,6 +5595,17 @@ components:
         wrong_tape_number: { type: string, description: "Its number, if it is a tape of the catalog.", examples: [T004] }
         since: { type: string, format: date-time, description: "When it began to wait for this. Each new wait has another one." }
         snoozed_until: { type: [string, "null"], format: date-time }
+        drive: { type: string, description: "The serial number of the drive for which the tape is, if the job uses two drives. Otherwise empty." }
+        also:
+          description: What such a job needs in its other drive at the same time, or null.
+          anyOf:
+            - type: object
+              required: [reason, tape, drive]
+              properties:
+                reason: { type: string, enum: [tape, blank_tape] }
+                tape: { type: string, examples: [T001] }
+                drive: { type: string, description: The serial number of the other drive. }
+            - type: "null"
     Since:
       type: string
       format: date-time

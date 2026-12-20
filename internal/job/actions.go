@@ -141,6 +141,9 @@ func (e *Engine) Queue(ctx context.Context, spec Spec) (*Job, error) {
 		if d.Next != nil {
 			params.NextTapes = new(encode(d.Next))
 		}
+		if d.Pair != nil {
+			params.Pair = new(encode(d.Pair))
+		}
 		if spec.First {
 			params.Rank = c.front()
 		}
@@ -200,6 +203,9 @@ func (e *Engine) describe(ctx context.Context, spec Spec) (Description, error) {
 	if err != nil {
 		return Description{}, err
 	}
+	if _, ok := kind.(Pairer); d.Pair != nil && !ok {
+		return Description{}, fmt.Errorf("the kind %s describes a job for two drives, but cannot look at them", spec.Kind)
+	}
 	return d, d.check(spec.Kind)
 }
 
@@ -222,7 +228,7 @@ func (d Description) check(kind string) error {
 	if err := checkSteps(d.Steps); err != nil {
 		return fmt.Errorf("the kind %s: %w", kind, err)
 	}
-	if !slices.Contains([]Access{ReadTape, WriteNewTape, AppendToTape}, d.Access) {
+	if !slices.Contains([]Access{ReadTape, WriteNewTape, AppendToTape, WriteCopy}, d.Access) {
 		return fmt.Errorf("the kind %s does not say what a job does with its tapes: %q", kind, d.Access)
 	}
 	return nil

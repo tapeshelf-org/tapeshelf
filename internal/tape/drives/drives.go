@@ -211,6 +211,22 @@ func Adds(all []Drive, d Drive, g tape.Generation) bool {
 	return len(chosen) > 1 && !slices.ContainsFunc(chosen, func(d Drive) bool { return d.Role.Allows(OpenVolumes) && d.Generation.Writes(g) })
 }
 
+// Couple reports whether one drive can write a copy while another one reads the original. from is the
+// generation of the original, and onto that of the tape which becomes the copy. For a blank one, onto
+// is 0, and least is the oldest generation with room for everything. A generation that is 0 is
+// unknown, and then the tape itself decides later.
+func Couple(writes, reads Drive, from, onto, least tape.Generation) bool {
+	switch {
+	case writes.Serial == reads.Serial, !writes.Role.Allows(Copies), !reads.Role.Allows(Reading):
+		return false
+	case from != 0 && !reads.Generation.Reads(from):
+		return false
+	case onto != 0:
+		return writes.Generation.Writes(onto)
+	}
+	return writes.Generation >= least
+}
+
 // Loaded is a short description of the tape in a drive.
 type Loaded struct {
 	// Tape is the number of the tape, such as "T007", or empty if it is not in the

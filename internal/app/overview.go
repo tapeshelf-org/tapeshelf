@@ -118,8 +118,10 @@ type TapeChange struct {
 	// the title of the job.
 	Tape  string
 	Blank bool
-	// From is the tape that a copy is made from, or "".
+	// From is the tape that a copy is made from, or "". The job needs it first, or at the same time
+	// in another drive if Both is true.
 	From string
+	Both bool
 	Name string // of the volume, such as "PS5 Vol. 2"
 	Copy int
 	// Trip is the day on which a trip is going to take the tape with it, or nil.
@@ -494,7 +496,10 @@ func (q tapeQueue) describe(c *TapeChange, j job.Job) {
 				c.Tape, c.Copy, c.Name = number, v.Copies[i].Number, library.VolumeName(of.LabelName, v.Number)
 				c.Blank = c.Blank || j.StartedAt == nil && v.Copies[i].State == library.CopyQueued
 				if j.Kind == copying.Name && j.StartedAt == nil && number != j.Tapes[0] {
-					c.From = j.Tapes[0] // the job reads it first
+					c.From, c.Both = j.Tapes[0], j.Pair != nil
+				}
+				if j.Wait != nil && j.Wait.Also != nil {
+					c.From, c.Both = j.Wait.Also.Tape, true
 				}
 				c.Trip = tripWith(q.trips, number)
 				return

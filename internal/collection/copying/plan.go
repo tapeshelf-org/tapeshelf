@@ -8,6 +8,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -54,6 +55,9 @@ type Plan struct {
 	// means that this is enough.
 	Needed, Free int64
 	HasRoom      bool
+	// Pair is set if two drives can do it together, straight from one tape to the other. Then the
+	// job needs no room in the staging folder, and HasRoom is true.
+	Pair *job.Pair
 }
 
 // Block is a reason why a tape cannot be copied. The words are those of app.TapeCopyBlock.
@@ -146,7 +150,8 @@ func (k *Kind) plan(tx *library.Tx, c catalog.Collection, from library.Tape, r R
 		if p.Job, err = tx.JobOf(begun.ID); err != nil {
 			return nil, err
 		}
-		if p.GoesOn && !p.NoDrive && !p.writes.Writes(begun.Generation) {
+		writable := !p.NoDrive && p.writes.Writes(begun.Generation) || k.couple(from, begun, false) != nil
+		if p.GoesOn && !writable && (!p.NoDrive || k.couple(from, nil, false) != nil) {
 			p.Leaves, p.GoesOn = begun.ID, false
 		}
 	}
@@ -171,6 +176,7 @@ func (k *Kind) plan(tx *library.Tx, c catalog.Collection, from library.Tape, r R
 		p.Free = 0 // nothing can be written there, and the message names the folder
 	}
 	p.HasRoom = p.Free >= p.Needed
+	k.pair(p, begun)
 	return p, nil
 }
 

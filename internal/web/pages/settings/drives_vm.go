@@ -179,8 +179,8 @@ type UseVM struct {
 }
 
 // newSummary is the line below the title.
-// refused is how many more drives cannot be used, and direct whether copies can do without the staging folder.
-func newSummary(list []drives.Drive, refused int, direct bool) string {
+// refused is how many more drives cannot be used.
+func newSummary(list []drives.Drive, refused int) string {
 	here := slices.DeleteFunc(slices.Clone(list), func(d drives.Drive) bool { return d.State == drives.StateGone })
 	var text []string
 	if refused > 0 {
@@ -200,25 +200,12 @@ func newSummary(list []drives.Drive, refused int, direct bool) string {
 		text = append(text, copy.SettingsDrivesNewOne)
 	case len(ready) < len(here):
 		text = append(text, copy.SettingsDrivesSomeUsed(format.Count(len(ready)), len(ready) == 1))
-	case direct && copiesDirectly(ready):
+	case app.CopiesDirectly(ready):
 		text = append(text, copy.SettingsDrivesDirect)
 	default:
 		text = append(text, copy.SettingsDrivesStaging)
 	}
 	return strings.Join(text, " · ")
-}
-
-// copiesDirectly reports whether one drive can write a tape while another one reads a
-// tape of the same generation.
-func copiesDirectly(list []drives.Drive) bool {
-	for i, from := range list {
-		for j, to := range list {
-			if i != j && to.Role != drives.RoleReadOnly && from.Generation.Reads(to.Generation) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // howToConnect is for a page without drives. device is app.App.DriveDevice.
@@ -271,7 +258,7 @@ func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job
 
 // newState is the state of a drive with what it works on: "Writing · T008, job #57".
 func newState(shown jobs.DriveVM, d drives.Drive, check *app.DriveCheck, under []job.Job) (string, ui.Tone) {
-	i := slices.IndexFunc(under, func(j job.Job) bool { return j.ID == d.Job || j.HoldsDrive && j.Drive == d.Serial })
+	i := slices.IndexFunc(under, func(j job.Job) bool { return j.ID == d.Job || j.Holds(d.Serial) })
 	switch {
 	case d.State == drives.StateGone || d.State == drives.StateNew:
 		return shown.State, shown.Tone
@@ -281,6 +268,9 @@ func newState(shown jobs.DriveVM, d drives.Drive, check *app.DriveCheck, under [
 		return copy.SettingsDriveChecking + " · " + format.Count(len(check.Checked)) + " of " + format.Count(check.Total), ui.Info
 	case i >= 0 && shown.Note == "":
 		state, tone := working(under[i])
+		if jobs.OnlyReads(under[i], d.Serial) {
+			state = copy.OverviewReading
+		}
 		return state + " · " + copy.SettingsDriveJob(shown.Code, strconv.FormatInt(under[i].ID, 10)), tone
 	case shown.Note != "":
 		return shown.State, shown.Tone

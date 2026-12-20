@@ -214,7 +214,8 @@ func TestTheNextTapeIsInTheOtherDrive(t *testing.T) {
 }
 
 // One drive reads the original, and another one writes the copy on a newer tape, because none of
-// them can do both.
+// them can do both. The second one works for another job when the copy begins, so it goes through the
+// staging folder.
 func TestACopyThroughTwoDrives(t *testing.T) {
 	play(t, setup{}, func(t *testing.T, s *scenario) {
 		s.nas.games("games", 2)
@@ -227,11 +228,18 @@ func TestACopyThroughTwoDrives(t *testing.T) {
 		next := s.connect("NEW", 8)
 		next.adopt()
 		old.setRole(drives.RoleReadOnly)
+		s.nas.games("docs", 4)
+		docs := s.collect("Docs", collection.Archive, "docs")
+		s.scan()
+		next.insert(s.tape(fake.TapeOptions{Generation: 8, Capacity: 2 * tapeSize}))
+		other := s.archive(docs)
+		s.wait(other, "write")
 
 		id := send[api.Job](s, http.MethodPost, "/api/v1/tapes/T001/copy", nil).ID
 		if j := s.waitFor(id, "blank_tape", ""); j.Drive != next.id {
 			t.Errorf("the copy is written by another drive:\n%s", describeJob(j))
 		}
+		s.wait(other, "done")
 		s.cutPower()
 		s.waitFor(id, "blank_tape", "")
 		made := s.tape(fake.TapeOptions{Generation: 8, Capacity: 2 * tapeSize})
@@ -250,7 +258,7 @@ func TestACopyThroughTwoDrives(t *testing.T) {
 				return os.Remove(name)
 			}))
 		}
-		next.insert(made)
+		next.insert2(made)
 		s.awaitPowerCut()
 		s.answer(s.problem(id, problem.PowerCut), problem.Continue)
 		if j := s.waitFor(id, "tape", "Insert the tape T001."); j.Drive != old.id {
@@ -258,7 +266,7 @@ func TestACopyThroughTwoDrives(t *testing.T) {
 		}
 		old.insert2(first)
 		s.ranOn("the copy", id, next)
-		if list := get[[]api.Tape](s, "/api/v1/tapes"); len(list) != 2 {
+		if list := get[[]api.Tape](s, "/api/v1/tapes"); len(list) != 3 {
 			t.Errorf("there are %d tapes, so the job has begun another one", len(list))
 		}
 		s.wantEmptyStaging()

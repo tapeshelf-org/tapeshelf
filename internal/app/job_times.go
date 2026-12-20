@@ -80,7 +80,7 @@ func (s speeds) of(p job.Pass) int64 {
 func passes(j job.Job) (left []string) {
 	all := []string{job.StepRead, job.StepWrite, job.StepVerify}
 	if len(j.Steps) == 0 {
-		if j.Kind == copying.Name {
+		if j.Kind == copying.Name && j.Pair == nil { // with two drives, reading is a part of writing
 			return all
 		}
 		return all[1:]

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"sync"
 	"time"
 
@@ -58,13 +59,15 @@ func (r *Record) Load(v any) error {
 
 // Run is a job while a worker runs it. A kind uses it for everything that the
 // job tells the user and must remember. All methods may be called from several
-// goroutines, except Save, Load and SetNext.
+// goroutines, except Save, Load, SetNext and SetPair.
 type Run struct {
 	Record
 	engine *Engine
 	// ctx does not end with the job, so that a step can store where it stopped.
 	ctx      context.Context
 	drive    tape.Drive
+	second   *held // nil without a second drive
+	pair     *Pair // what is stored
 	role     drives.Role
 	next     gen.SetJobNextParams // what SetNext has stored
 	wake     chan struct{}
@@ -118,6 +121,15 @@ func (r *Run) Step() string {
 // is paused or ends, and it does not work any more then. The user may have
 // inserted another tape since.
 func (r *Run) Drive() tape.Drive { return r.drive }
+
+// Second is a drive that only reads for the job, next to Drive, or nil. The job has it until a step
+// ends after SetPair(nil), or until it gives back Drive. See Pair.
+func (r *Run) Second() tape.Drive {
+	if r.second == nil {
+		return nil
+	}
+	return r.second.drive
+}
 
 // Role is the role that the drive had when the job got it. A new one counts for the next job.
 func (r *Run) Role() drives.Role { return r.role }
@@ -192,6 +204,27 @@ func (r *Run) SetNext(access Access, numbers ...string) error {
 	}
 	return err
 }
+
+// SetPair says what the job does with two drives from now on, and nil that it needs one only. The
+// second drive is free for others when the step ends.
+func (r *Run) SetPair(p *Pair) error {
+	params := gen.SetJobPairParams{ID: r.ID}
+	if p != nil {
+		params.Pair = new(encode(p))
+	}
+	if reflect.DeepEqual(p, r.pair) {
+		return nil
+	}
+	err := r.set("pair of drives", func(q *gen.Queries) error { return q.SetJobPair(r.ctx, params) })
+	if err == nil {
+		r.pair = p
+	}
+	return err
+}
+
+// Pair is what the job does with two drives, or nil if it needs one only. It can be set while Second
+// is nil: the job has said that it needs two again. It gets them when it waits with Outcome.InBoth.
+func (r *Run) Pair() *Pair { return r.pair }
 
 // SetTapeCount says at which of its tapes the job is, from 1 on, and how many it takes as far
 // as anybody knows now.
@@ -315,6 +348,13 @@ func (r *Run) Detail(text string) {
 	r.detail, r.last = cut(text), r.cancelled
 	r.mu.Unlock()
 	r.progress.Report()
+}
+
+// Said returns the last text of Detail, for a step that adds something to it.
+func (r *Run) Said() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.detail
 }
 
 // explained reports whether the kind has said what a cancelled job leaves behind.

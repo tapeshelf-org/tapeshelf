@@ -80,6 +80,22 @@ func another(q *blanktape.Question) {
 	q.Archive = &blanktape.Archive{Tape: "X012", Collection: "Films", Volume: 1, Copy: 1}
 }
 
+// copies makes the job a copy that needs T006 and a blank tape at the same time, in two drives.
+func copies(t *testing.T, change func(second *drives.Drive)) func(r *app.TapeRequest) {
+	return func(r *app.TapeRequest) {
+		original, err := fixture.Open(fixture.Everyday).TapeCase(t.Context(), "T006")
+		if err != nil {
+			t.Fatal(err)
+		}
+		second := drives.Drive{DriveInfo: tape.DriveInfo{Vendor: "HP", Model: "Ultrium 3000", Serial: "HU2", Generation: 5}, State: drives.StateIdle}
+		change(&second)
+		also := job.Wanted{Reason: job.ReasonTape, Tape: "T006", Drive: "HU2"}
+		r.Job.HoldsDrive, r.SeveralDrives = false, true
+		r.Job.Wait = &job.Wait{Reason: job.ReasonBlankTape, Generation: 5, Aside: true, Drive: r.Drive.Serial, Also: &also, Since: *at(21, 23)}
+		r.Also = &app.AlsoWanted{Wanted: also, Want: original, Drive: &second}
+	}
+}
+
 // requests are the states of the page, by the name of their golden file.
 func requests(t *testing.T) map[string]app.TapeRequest {
 	second := sampleRequest(t, fixture.Everyday, 58).Job
@@ -104,6 +120,10 @@ func requests(t *testing.T) map[string]app.TapeRequest {
 		"two-drives": waitsFor(t, func(r *app.TapeRequest) {
 			r.SeveralDrives, r.Others = true, []job.Job{second}
 		}),
+		"both": waitsFor(t, copies(t, func(*drives.Drive) {})),
+		"both-wrong": waitsFor(t, copies(t, func(second *drives.Drive) {
+			second.Loaded = new(ours("T004"))
+		})),
 		"skipped": waitsFor(t, func(r *app.TapeRequest) {
 			r.Job.HoldsDrive, r.Drive, r.Job.Wait.SnoozedUntil = false, nil, at(22, 30)
 		}),
@@ -147,6 +167,8 @@ func TestInsertStates(t *testing.T) {
 		"on-the-way":        {"Insert T101", "It is on the way to Home, and nobody has said yet that it has arrived. Until it is here, you can skip", "Skip, run the next job, Remind me in 1 h", 7},
 		"lost":              {"Insert T006", "It is marked as lost", "Skip, run the next job, Remind me in 1 h", 7},
 		"two-drives":        {"Insert a blank LTO-5 tape", "serial number HU10427XJK", "Skip, run the next job, Remind me in 1 h", 6},
+		"both":              {"Insert a blank LTO-5 tape", "This job needs both tapes at once, each in its drive.", "Remind me in 1 h", 6},
+		"both-wrong":        {"Insert a blank LTO-5 tape", "serial number HU10427XJK", "Remind me in 1 h", 6},
 		"skipped":           {"Insert a blank LTO-5 tape", "You will be reminded on Dec 18, 22:30. You have skipped this job", "Remind me in 1 h", 6},
 		"given-up":          {"This is a tape that you have given up", "Eject this one and insert a blank LTO-5 tape", "Skip, run the next job, Remind me in 1 h", 6},
 		"another-tapeshelf": {"This tape belongs to another catalog", "Eject this one and insert a blank LTO-5 tape", "Skip, run the next job, Remind me in 1 h", 6},
@@ -179,6 +201,29 @@ func TestInsertStates(t *testing.T) {
 	gone := waitsFor(t, func(r *app.TapeRequest) { r.Want, r.Job.Wait.Generation, r.Drive = library.Case{}, 0, nil })
 	if vm := newRequest(gone, golden.Now); vm.Title != "Insert a blank tape" || vm.Becomes != "" || vm.For != "For “"+gone.Job.Title+"”." {
 		t.Errorf("without any details: %+v", vm)
+	}
+}
+
+// A copy with two drives needs two tapes at once, and the page has a part for each of them.
+func TestInsertBothTapes(t *testing.T) {
+	all := requests(t)
+	vm := newRequest(all["both"], golden.Now)
+	if vm.Also == nil || vm.Also.Title != "Insert T006 too" || vm.Also.Wrong != nil || vm.Status != "Insert a blank LTO-5 tape. Insert T006 too." {
+		t.Fatalf("the second part is %+v, and the status %q", vm.Also, vm.Status)
+	}
+	if where := strings.Join(vm.Also.Where, " "); !strings.Contains(where, "It is here (Home), in the case marked T006.") || !strings.Contains(where, "serial number HU2.") {
+		t.Errorf("it says %q", where)
+	}
+	wrong := newRequest(all["both-wrong"], golden.Now)
+	if w := wrong.Also.Wrong; w == nil || w.Title != "That's T004, PS4 Vol. 2." || w.Eject.URL != routes.DriveEject("HU2") || wrong.Wrong != nil {
+		t.Errorf("with a wrong tape in the second drive: %+v", w)
+	}
+	// What another job does with the drive meanwhile is no business of this one.
+	busy := waitsFor(t, copies(t, func(second *drives.Drive) {
+		second.State, second.Job, second.Loaded = drives.StateBusy, 99, new(ours("T004"))
+	}))
+	if vm := newRequest(busy, golden.Now); vm.Also.Wrong != nil {
+		t.Errorf("the tape of another job is wrong: %+v", vm.Also.Wrong)
 	}
 }
 

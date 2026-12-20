@@ -55,6 +55,22 @@ templ Request(vm RequestVM) {
 			if vm.Wrong != nil {
 				@wrongTape(*vm.Wrong)
 			}
+			if vm.Also != nil {
+				<h2 class="insert-title">{ vm.Also.Title }</h2>
+				for _, line := range vm.Also.Where {
+					<p>{ line }</p>
+				}
+				if len(vm.Also.Links) > 0 {
+					<p class="row">
+						for _, l := range vm.Also.Links {
+							<a class="insert-link" href={ l.Href }>{ l.Label }</a>
+						}
+					</p>
+				}
+				if vm.Also.Wrong != nil {
+					@wrongTape(*vm.Also.Wrong)
+				}
+			}
 			if len(vm.Actions) > 0 {
 				<div class="row insert-buttons">
 					for _, a := range vm.Actions {

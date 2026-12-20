@@ -154,10 +154,22 @@ func (a *App) tapeNotices(ctx context.Context, m notices.Moment) (all []notices.
 				text = append(text, copy.NoticeBecomes(want.Number))
 			}
 		}
-		text = append(text, copy.NoticeWaits(number(j), j.Title))
-		if all := drives.Around(a.drives.List()); len(all) > 1 {
-			if i := slices.IndexFunc(all, func(d drives.Drive) bool { return d.Serial == j.Drive }); i >= 0 {
-				text = append(text, copy.NoticeInto(strings.TrimSpace(all[i].Vendor+" "+all[i].Model), j.Drive))
+		around := drives.Around(a.drives.List())
+		nameOf := func(serial string) string {
+			if d := driveWith(around, serial); d != nil {
+				return strings.TrimSpace(d.Vendor + " " + d.Model)
+			}
+			return ""
+		}
+		into := cmp.Or(w.Drive, j.Drive)
+		if also := w.Also; also != nil {
+			title = copy.NoticeInsertAlso(title, also.Tape)
+			text = append(text, copy.NoticeWaitsForBoth(number(j), j.Title),
+				copy.NoticeEachInto(cmp.Or(w.Tape, copy.NoticeTheBlank), nameOf(into), into, also.Tape, nameOf(also.Drive), also.Drive))
+		} else {
+			text = append(text, copy.NoticeWaits(number(j), j.Title))
+			if name := nameOf(into); len(around) > 1 && name != "" {
+				text = append(text, copy.NoticeInto(name, into))
 			}
 		}
 		n.Message = notices.Text(title, lines(text...))
@@ -291,6 +303,9 @@ func problemNotice(p Problem) notices.Notice {
 			title, n.Grace = copy.NoticeClean, waitsFor
 		case reason == job.ReasonDrive:
 			title, n.Grace = copy.NoticeDriveAway, waitsFor
+			if serial := p.Job.Wait.Drive; serial != "" {
+				text = copy.JobWaitsForSecond(serial) // the step knows only what it did
+			}
 		case reason == job.ReasonSource:
 			title, n.Grace = copy.ProblemSource, waitsFor
 		default:

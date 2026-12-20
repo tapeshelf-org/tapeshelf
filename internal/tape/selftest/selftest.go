@@ -145,7 +145,7 @@ func refuse(serial string, unfinished []job.Job) error {
 	for _, j := range unfinished {
 		var f *fault.Error
 		switch {
-		case j.HoldsDrive && j.Drive == serial:
+		case j.Holds(serial):
 			f = fault.New(fault.DriveBusy, "Job %d is using the drive. Wait until it is done, or cancel it.", j.ID)
 		case j.Kind == Name && j.OnlyDrive == serial:
 			f = fault.New(fault.DriveBusy, "Job %d tests this drive and is not done yet. Wait until it is, or cancel it.", j.ID)

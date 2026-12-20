@@ -15,7 +15,7 @@ import (
 // uncopyable says why the job cannot go on with the original, or is "". As soon as all of it is in the staging folder, nobody
 // needs that tape any more.
 func (k *Kind) uncopyable(ctx context.Context, original string, c *checkpoint, drive tape.DriveInfo) (string, error) {
-	if c.Staged {
+	if c.taken() {
 		return "", nil
 	}
 	known, err := k.Library.Tape(ctx, original)
@@ -27,7 +27,7 @@ func (k *Kind) uncopyable(ctx context.Context, original string, c *checkpoint, d
 
 // unusable says why the job cannot go on with its new tape, or is "".
 func (k *Kind) unusable(ctx context.Context, c *checkpoint, drive tape.DriveInfo) (string, error) {
-	if c.Staged {
+	if c.taken() || c.Both {
 		return k.Unusable(ctx, &c.State, drive)
 	}
 	return k.UnusableLater(ctx, &c.State, drive)
@@ -36,7 +36,11 @@ func (k *Kind) unusable(ctx context.Context, c *checkpoint, drive tape.DriveInfo
 // leaveUnusable looks at both tapes before a step. It is an error if the original is of no use.
 func (w *work) leaveUnusable(ctx context.Context) error {
 	info := w.Drive.Info()
-	why, err := w.k.uncopyable(ctx, w.r.Tape, &w.c, info)
+	reads := info
+	if second := w.Run.Second(); second != nil {
+		reads = second.Info()
+	}
+	why, err := w.k.uncopyable(ctx, w.r.Tape, &w.c, reads)
 	if err != nil {
 		return relay.OfStore(err)
 	}

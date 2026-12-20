@@ -48,8 +48,8 @@ func TestRoleOfADrive(t *testing.T) {
 }
 
 // queueOf builds jobs from words like "1:waiting@A/tape", in the order of their
-// ranks: id, state, the drive it holds, what it waits for, and after "=" the only
-// drive that may run it.
+// ranks: id, state, the drive it holds, or two as in "A+B", what it waits for, and after "=" the
+// only drive that may run it.
 func queueOf(t *testing.T, text string) []*gen.Job {
 	t.Helper()
 	var jobs []*gen.Job
@@ -58,7 +58,8 @@ func queueOf(t *testing.T, text string) []*gen.Job {
 		word, reason, _ := strings.Cut(word, "/")
 		word, drive, holds := strings.Cut(word, "@")
 		id, state, _ := strings.Cut(word, ":")
-		j := &gen.Job{State: state, Drive: drive, OnlyDrive: only, Rank: int64(len(jobs))}
+		drive, second, _ := strings.Cut(drive, "+")
+		j := &gen.Job{State: state, Drive: drive, SecondDrive: second, OnlyDrive: only, Rank: int64(len(jobs))}
 		if _, err := fmt.Sscan(id, &j.ID); err != nil {
 			t.Fatal(err)
 		}

@@ -43,6 +43,9 @@ type Info struct {
 	// measured for each one. 0 is unknown, and then the file never goes through
 	// staging.
 	Device uint64
+	// Waited is how long the pipeline has waited for the file before Open. It belongs to the time
+	// that the source needs, for one that has to fetch each file first.
+	Waited time.Duration
 }
 
 // Stamp is the state of a file, by which the product recognises changes.

@@ -313,6 +313,8 @@ type Job struct {
 	TapeCount   int64
 	NextTapes   *string
 	DriveRole   string
+	Pair        *string
+	SecondDrive string
 }
 
 type JobFlow struct {

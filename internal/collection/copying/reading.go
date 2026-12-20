@@ -60,7 +60,7 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 	begun := w.c.Read.Tape != ""
 	if w.c.Missing > 0 {
 		w.Files.Idle = true
-	} else if !whole || !begun || w.c.Read.Read && len(w.Files.Files) == 0 {
+	} else if !whole || !begun || w.c.Read.Read && len(w.Files.Files) == 0 && !w.c.Direct {
 		if err := w.Files.Clear(); err != nil {
 			return job.Outcome{}, relay.FolderError{Err: err}
 		}
@@ -77,6 +77,9 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 			return job.Outcome{}, err
 		}
 		w.Used = from.Usage.Used()
+		if w.c.Direct && len(w.Files.Files) == 0 {
+			w.Used = max(w.Used-w.c.Read.Done.Bytes, 0) // that much is on the copy
+		}
 		if out, ok, err := w.Room("what is on " + w.r.Tape); !ok || err != nil {
 			return out, err
 		}
@@ -85,8 +88,8 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 	if !done || err != nil {
 		return out, err
 	}
-	if missing := cmp.Or(w.c.Read.Unreadable, int64(w.c.Missing)); missing > 0 {
-		return job.Outcome{}, relay.Failure(nil, "%s was not copied, because %s on it cannot be read, or not as it was written. A copy without them would not protect them. The page about %s lists them, and where else they are. No blank tape was used.", w.r.Tape, relay.Count(missing, "file"), w.r.Tape)
+	if missing := w.missing(); missing > 0 {
+		return job.Outcome{}, w.lacks(missing)
 	}
 	if err := w.Files.Flush(); err != nil {
 		return job.Outcome{}, relay.FolderError{Err: err}
@@ -96,6 +99,9 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 		return job.Outcome{}, err
 	}
 	text := fmt.Sprintf("Everything on %s is in the staging folder: %s, %s.", w.r.Tape, relay.Count(w.c.Read.Done.Files, "file"), relay.Size(w.Files.Bytes))
+	if w.c.Direct {
+		text = fmt.Sprintf("Everything on %s that %s does not have is in the staging folder: %s.", w.r.Tape, w.c.Tape, relay.Size(w.Files.Bytes))
+	}
 	w.Run.Detail(text)
 	if err := w.Tell("%s", text); err != nil {
 		return job.Outcome{}, err
@@ -103,8 +109,21 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 	return job.End(), w.Eject(w.c.Read.UUID)
 }
 
+// missing is how many files of the original cannot be read.
+func (w *work) missing() int64 { return cmp.Or(w.c.Read.Unreadable, int64(w.c.Missing)) }
+
+// lacks ends the job because of them.
+func (w *work) lacks(missing int64) error {
+	made := "No blank tape was used."
+	if w.c.UUID != "" {
+		made = w.c.Tape + " is not complete and does not count. The next job for this copy goes on with it."
+	}
+	return relay.Failure(nil, "%s was not copied, because %s on it cannot be read, or not as it was written. A copy without them would not protect them. The page about %s lists them, and where else they are. %s", w.r.Tape, relay.Count(missing, "file"), w.r.Tape, made)
+}
+
 // begin finds out which tape the job goes on with, or which number it has for a new one.
 func (w *work) begin() error {
+	w.first, w.c.Both = true, w.Run.Pair() != nil
 	err := w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		return w.In(ctx, q, func(tx *library.Tx) error {
 			from, err := tx.Tape(w.r.Tape)
@@ -142,6 +161,9 @@ const maxAgain = 2
 // Again implements relay.Owner. It reads the original once more, because the staging folder has lost
 // something or returns something else than it got. The copy stays as it is.
 func (w *work) Again() (job.Outcome, error) {
+	if w.c.Both {
+		return w.lost()
+	}
 	if w.c.Again++; w.c.Again > maxAgain {
 		return job.Outcome{}, relay.Failure(nil, "The staging folder %s does not keep what is written to it, so %s cannot be copied through it.", w.StagingDir, w.r.Tape)
 	}
@@ -155,9 +177,20 @@ func (w *work) Again() (job.Outcome, error) {
 	if err := w.Tell("The staging folder does not have everything any more as it was read. So %s is read again.", w.r.Tape); err != nil {
 		return job.Outcome{}, err
 	}
-	steps := []string{job.StepRead, job.StepWrite, job.StepVerify, job.StepFinalize}
-	if w.c.UUID == "" {
-		steps = []string{job.StepRead, job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize}
+	return job.End(w.c.steps()...), nil
+}
+
+// lost is Again for the way without the folder: the new tape does not have everything.
+func (w *work) lost() (job.Outcome, error) {
+	if w.c.Again++; w.c.Again > maxAgain {
+		return job.Outcome{}, relay.Failure(nil, "%s does not have everything that is on %s, although it was written several times. The log of tapeshelf says more.", w.c.Tape, w.r.Tape)
 	}
-	return job.End(steps...), nil
+	w.c.Over, w.c.Read = false, checking.State{}
+	if err := w.Save(nil); err != nil {
+		return job.Outcome{}, err
+	}
+	if err := w.Tell("%s does not have everything that is on %s. So %s is read again, and only what is missing is written.", w.c.Tape, w.r.Tape, w.r.Tape); err != nil {
+		return job.Outcome{}, err
+	}
+	return job.End(w.c.steps()...), nil
 }

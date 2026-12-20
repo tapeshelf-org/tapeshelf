@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -45,16 +44,16 @@ func (w *work) check(ctx context.Context, number string) (out job.Outcome, done 
 		}
 	}
 	if w.c.Tape == "" || again {
-		sum, err := w.Catalog.SumToCheck(ctx, t.Row)
-		if err != nil {
-			return out, false, storeError{err}
+		if *w.c, err = w.StateOf(ctx, t); err != nil {
+			return out, false, err
 		}
-		*w.c = State{Tape: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Collection: t.Collection, Began: time.Now(), Total: job.Amount{Bytes: sum.Bytes, Files: sum.Files}}
 		if err := w.save(); err != nil { // Look needs it
 			return out, false, err
 		}
 	}
-	w.run.Progress(w.c.Done, w.c.Total)
+	if w.tells() {
+		w.run.Progress(w.c.Done, w.c.Total)
+	}
 	if !w.c.Read {
 		out, done, err := w.read(ctx, t)
 		if !done || err != nil {
@@ -266,7 +265,9 @@ func (p *places) rest() (unknown int64, names []string) {
 
 // description compares the files in /_tapeshelf/ with what they must be.
 func (w *work) description(ctx context.Context, v tape.Volume) error {
-	w.run.Detail("The description of the tape is read")
+	if w.tells() {
+		w.run.Detail("The description of the tape is read")
+	}
 	f, err := ontape.Open(ctx, v)
 	if err == nil && f.VolumeUUID != w.c.UUID {
 		err = fmt.Errorf("%w: it is that of another volume", ontape.ErrDamaged)

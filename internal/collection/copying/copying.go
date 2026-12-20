@@ -1,5 +1,5 @@
 // Package copying is the job kind copy: it makes one more copy of a full tape on a blank one,
-// with one drive. It also decides which copies are made without anybody asking for them.
+// with one drive or with two. It also decides which copies are made without anybody asking for them.
 //
 // # The way of the files
 //
@@ -16,6 +16,10 @@
 //
 // What comes after the step read is in package relay.
 //
+// If two drives can share the work, there is no step read: one of them reads the original while the
+// other one writes the copy, in the step write, and nothing goes through the folder. straight.go has
+// that.
+//
 // # What can go wrong
 //
 // The step read is a check of the original, made by the package checking: it is only mounted
@@ -23,7 +27,7 @@
 // file cannot be read, there is no copy: one that lacks files must not count as one, and a
 // damaged tape is a matter for a rebuild, which can get the files from elsewhere. The job reads
 // to the end all the same, so that the user knows everything that is missing, and no blank tape
-// is used up.
+// is used up. With two drives, one was begun already, and the next job for the copy goes on with it.
 //
 // If the new tape is of no use, or the staging folder has lost something, as after a power cut,
 // package relay says what happens. In the second case, the job reads the original again.
@@ -77,8 +81,9 @@ type Kind struct {
 }
 
 var (
-	_ job.Kind  = (*Kind)(nil)
-	_ job.Ender = (*Kind)(nil)
+	_ job.Kind   = (*Kind)(nil)
+	_ job.Ender  = (*Kind)(nil)
+	_ job.Pairer = (*Kind)(nil)
 )
 
 // New returns the kind. Register it as Name.
@@ -116,10 +121,18 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	if err != nil {
 		return job.Description{}, err
 	}
+	steps := []string{job.StepRead, job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize}
+	if p.GoesOn {
+		steps = slices.Delete(steps, 1, 2)
+	}
+	if p.Pair != nil {
+		steps = steps[1:] // what is read is written at the same time
+	}
 	d := job.Description{
 		Title: fmt.Sprintf("Copy %d of %s", r.Copy, p.From.Name), Collection: p.From.Collection, Drive: p.Drive,
 		Tapes: []string{p.From.ID, p.To}, Access: job.ReadTape, Next: []string{p.From.ID},
-		Steps:   []string{job.StepRead, job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize},
+		Steps:   steps,
+		Pair:    p.Pair,
 		Total:   job.Amount{Bytes: sum.Bytes, Files: sum.Files},
 		Details: p,
 		Refuse: func(unfinished []job.Job) error {
@@ -135,9 +148,6 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 			}
 			return p.noRoom()
 		},
-	}
-	if p.GoesOn {
-		d.Steps = slices.Delete(d.Steps, 1, 2)
 	}
 	of := p.of()
 	d.Added = func(ctx context.Context, q *gen.Queries, id int64) (tapes []string, committed func(), err error) {
@@ -210,7 +220,7 @@ func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, sta
 	if status.Tape == nil {
 		return job.NotYet, nil
 	}
-	if !c.Staged {
+	if !c.taken() {
 		return c.Read.Look(status.Tape), nil
 	}
 	if c.Foreign(status.Tape) == "" && !status.Tape.WriteProtected {
@@ -232,9 +242,27 @@ type checkpoint struct {
 	// the staging folder.
 	Missing int  `json:",omitempty"`
 	Staged  bool `json:",omitempty"`
+	// Both means that the files go straight from one drive to the other one, and Over that all of
+	// them are on the new tape.
+	Both bool `json:",omitempty"`
+	Over bool `json:",omitempty"`
 	// Again is how many times the job had to read the original again, because the staging folder
 	// had lost something.
 	Again int `json:",omitempty"`
+}
+
+// taken reports whether the job has everything from the original, so that it needs the new tape only.
+func (c *checkpoint) taken() bool { return c.Staged || c.Over }
+
+// steps are those that are left, without the one for what is only done once.
+func (c *checkpoint) steps() (steps []string) {
+	if !c.Both && !c.taken() {
+		steps = append(steps, job.StepRead)
+	}
+	if c.UUID == "" {
+		steps = append(steps, job.StepFormat)
+	}
+	return append(steps, job.StepWrite, job.StepVerify, job.StepFinalize)
 }
 
 // Step implements job.Kind.
@@ -247,29 +275,54 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		return w.Explain(ctx, job.Outcome{}, err)
 	}
 	name := run.Step()
+	if !w.c.taken() && (w.c.Both && run.Pair() == nil || !w.c.Both && name != job.StepRead) {
+		return w.alone(ctx)
+	}
 	if w.c.UUID == "" && (name == job.StepWrite || name == job.StepVerify || name == job.StepFinalize) {
-		return job.End(job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize), nil // the last tape was given up
+		if err := w.sayNext(ctx); err != nil {
+			return w.Explain(ctx, job.Outcome{}, relay.OfStore(err))
+		}
+		return job.End(w.c.steps()...), nil // the last tape was given up
+	}
+	write := w.Write
+	if w.c.Both {
+		write = w.straight
 	}
 	step := map[string]func(context.Context) (job.Outcome, error){
-		job.StepRead: w.read, job.StepFormat: w.format, job.StepWrite: w.Write, job.StepVerify: w.Verify, job.StepFinalize: w.finalize,
+		job.StepRead: w.read, job.StepFormat: w.format, job.StepWrite: write, job.StepVerify: w.Verify, job.StepFinalize: w.finalize,
 	}[name]
 	out, err := step(ctx)
 	// Close can change what comes next: it reads the original again, or gives up the new tape.
 	if out, err = w.Close(ctx, out, err); err != nil {
 		return out, err
 	}
-	if err := w.sayNext(); err != nil {
+	if err := w.sayNext(ctx); err != nil {
 		return w.Explain(ctx, out, relay.OfStore(err))
 	}
 	return out, nil
 }
 
 // sayNext says which tape the job needs from now on: the original until all of it is in the staging
-// folder, and then the new one. Another drive can go on with that.
-func (w *work) sayNext() error {
+// folder, and then the new one. Another drive can go on with that. With two drives, the job needs both
+// until everything is on the new tape.
+func (w *work) sayNext(ctx context.Context) error {
+	var pair *job.Pair
+	if w.c.Both && !w.c.Over {
+		from, err := w.Library.Tape(ctx, w.r.Tape)
+		if err != nil {
+			return err
+		}
+		pair = w.k.pairOf(from, &w.c)
+	}
 	access, next := job.ReadTape, w.r.Tape
-	if w.c.Staged {
+	switch {
+	case w.c.Staged:
 		access, next = job.WriteNewTape, w.c.Tape
+	case w.c.Over:
+		access, next = job.WriteCopy, w.c.Tape
+	}
+	if err := w.Run.SetPair(pair); err != nil {
+		return err
 	}
 	return w.Run.SetNext(access, next)
 }
@@ -290,6 +343,8 @@ type work struct {
 	k *Kind
 	r Request
 	c checkpoint
+	// first means that this is the first call for the job.
+	first bool
 }
 
 func (k *Kind) work(run *job.Run) (*work, error) {
@@ -312,6 +367,10 @@ func (w *work) Tapes() []string { return []string{w.r.Tape, w.c.Tape} }
 
 // Reserve implements relay.Owner.
 func (w *work) Reserve(tx *library.Tx) (library.Tape, error) {
+	if w.c.Both || w.c.Direct {
+		// What was on the last tape is nowhere else but on the original.
+		w.c.Read, w.c.Missing, w.c.Staged, w.c.Over = checking.State{}, 0, false, false
+	}
 	from, err := tx.Tape(w.r.Tape)
 	if err != nil {
 		return library.Tape{}, err
@@ -325,6 +384,11 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 		return job.Outcome{}, err
 	}
 	w.Used = from.Usage.Used()
+	if w.c.Both {
+		if out, ok, err := w.bothThere(ctx); !ok || err != nil {
+			return out, err
+		}
+	}
 	return w.Format(ctx)
 }
 

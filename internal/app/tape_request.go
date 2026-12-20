@@ -16,8 +16,11 @@ import (
 // The state and the Wait of Job say whether the job needs a tape now, and which kind.
 type TapeRequest struct {
 	Job job.Job
-	// Drive is the one that waits for the tape, or nil if no drive has the job.
+	// Drive is the one that waits for the tape, or nil if no drive has the job. A job that waits for
+	// tapes in two drives has none, but the user is told which drive each of them is for.
 	Drive *drives.Drive
+	// Also is the other tape that such a job needs, or nil.
+	Also *AlsoWanted
 	// SeveralDrives means that the user has to know which one it is.
 	SeveralDrives bool
 	// Want is the tape that the job needs, with the place where it is. For a blank tape it
@@ -42,6 +45,13 @@ type TapeRequest struct {
 	Notified *Notified
 	// Example means that this is a moment later than the rest of the sample data.
 	Example bool
+}
+
+// AlsoWanted is the tape that a job needs in a second drive.
+type AlsoWanted struct {
+	job.Wanted
+	Want  library.Case
+	Drive *drives.Drive // nil if it is not known any more
 }
 
 // Notified is a message that was sent.
@@ -78,8 +88,19 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (TapeRequest, error) {
 	r.Blank = blank.Count
 	all := a.drives.List()
 	r.SeveralDrives = len(drives.Around(all)) > 1 // the tape must go into the one that gets the jobs
-	if i := slices.IndexFunc(all, func(d drives.Drive) bool { return d.Serial == j.Drive }); i >= 0 && j.HoldsDrive {
-		r.Drive = &all[i]
+	if j.HoldsDrive {
+		r.Drive = driveWith(all, j.Drive)
+	}
+	if w := j.Wait; w != nil && w.Drive != "" && waitsForTape(*j) {
+		r.Drive = driveWith(all, w.Drive)
+		if w.Also != nil {
+			r.Also = &AlsoWanted{Wanted: *w.Also, Drive: driveWith(all, w.Also.Drive)}
+			if w.Also.Tape != "" {
+				if r.Also.Want, err = a.library.Case(ctx, w.Also.Tape); err != nil {
+					return r, err
+				}
+			}
+		}
 	}
 	// The jobs that have not ended are few, so one page has them all.
 	page, err := a.jobs.List(ctx, []job.State{job.Waiting, job.Queued}, paging.Request{Limit: paging.MaxLimit})
@@ -105,6 +126,13 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (TapeRequest, error) {
 		r.Before = &last.Items[i]
 	}
 	return r, err
+}
+
+func driveWith(all []drives.Drive, serial string) *drives.Drive {
+	if i := slices.IndexFunc(all, func(d drives.Drive) bool { return d.Serial == serial }); i >= 0 {
+		return &all[i]
+	}
+	return nil
 }
 
 // wantedTape returns the tape that a job waits for, or else the one that it works

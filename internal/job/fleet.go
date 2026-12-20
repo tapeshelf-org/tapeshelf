@@ -50,11 +50,10 @@ func (f *fleet) find(serial string) *drives.Drive {
 	return &f.drives[i]
 }
 
-// next decides which job a drive takes, or nil. jobs are all unfinished jobs in their
-// order. look returns what Kind.Look says about a waiting job and this drive; it
-// is called only if it matters.
+// decide says which job a drive takes, if any. jobs are all unfinished jobs in their order.
 //
-//  1. While a job runs on the drive or is paused there, nothing else starts.
+//  1. While a job runs on the drive or is paused there, nothing else starts. If the drive only
+//     reads for a job, that one is a matter of the other drive.
 //  2. The job that holds the drive goes on when it was resumed, or when what it
 //     waits for is there.
 //  3. Otherwise a job that was skipped gets the drive when it can go on. If
@@ -64,23 +63,34 @@ func (f *fleet) find(serial string) *drives.Drive {
 //     drive is like a skipped one: it goes where its tape is.
 //  4. If the job that holds the drive must deal with what is there, it is called.
 //  5. A free drive takes the first job of the queue that is for it; see assign.
+//  6. If there is none, a job that waits for tapes in two drives deals with a wrong one.
 //
 // The role of a drive counts when it gets a job. A job that holds the drive
 // already finishes there, also when the user changes the role meanwhile.
-func (f *fleet) next(jobs []*gen.Job, serial string, look func(*gen.Job) Sight) (take, giveBack *gen.Job) {
+func (f *fleet) decide(jobs []*gen.Job, serial string, see eyes) decision {
 	drive := f.find(serial)
 	holder := holderOf(jobs, serial)
 	sight := NotYet
 	if holder != nil {
+		if holder.SecondDrive == serial {
+			return decision{}
+		}
+		if holder.SecondDrive != "" {
+			second := f.find(holder.SecondDrive)
+			if second != nil && silent(second) || State(holder.State) == Waiting && waitOf(holder).Reason == ReasonDrive && !answers(second) {
+				return decision{} // it does not wait for long, see grace
+			}
+		}
+		goesOn := decision{take: holder, second: holder.SecondDrive}
 		switch State(holder.State) {
 		case Queued:
-			return holder, nil
+			return goesOn
 		case Waiting:
-			if sight = look(holder); sight == Right {
-				return holder, nil
+			if sight = see.look(holder); sight == Right {
+				return goesOn
 			}
 		default:
-			return nil, nil
+			return decision{}
 		}
 	}
 
@@ -89,29 +99,47 @@ func (f *fleet) next(jobs []*gen.Job, serial string, look func(*gen.Job) Sight) 
 			if State(j.State) != Waiting || holder != nil && (j == holder || !waitOf(j).Reason.forTape()) {
 				continue
 			}
+			if p := f.pair(j); p != nil {
+				if j.HoldsDrive == 1 {
+					continue
+				}
+				if d := f.goesOn(jobs, j, p, drive, holder, see); d.take != nil {
+					return d
+				}
+				continue
+			}
 			if j.HoldsDrive == 1 && !f.mayLeave(j, drive) || !f.mayRun(drive, j) {
 				continue
 			}
-			if look(j) == Right {
-				return j, holder
+			if see.look(j) == Right {
+				d := decision{take: j}
+				if holder != nil {
+					d.giveBack = []*gen.Job{holder}
+				}
+				return d
 			}
 		}
 	}
 	if holder != nil {
-		if sight == Wrong {
-			return holder, nil
+		if sight == Wrong && !f.leaves(jobs, drive) {
+			return decision{take: holder, second: holder.SecondDrive}
 		}
-		return nil, nil
+		return decision{}
 	}
 	if drive == nil {
-		return nil, nil // a new drive, until the user has decided about it
+		return decision{} // a new drive, until the user has decided about it
 	}
-	return f.assign(jobs, drive), nil
+	if d := f.assign(jobs, drive, see); d.take != nil {
+		return d
+	}
+	return f.clears(jobs, drive, see)
 }
 
-// holderOf returns the job that has a drive, or nil.
+// holderOf returns the job that has a drive, also as its second one, or nil.
 func holderOf(jobs []*gen.Job, serial string) *gen.Job {
-	i := slices.IndexFunc(jobs, func(j *gen.Job) bool { return j.HoldsDrive == 1 && j.Drive == serial })
+	i := slices.IndexFunc(jobs, func(j *gen.Job) bool {
+		return j.HoldsDrive == 1 && (j.Drive == serial || j.SecondDrive == serial)
+	})
 	if i < 0 {
 		return nil
 	}
@@ -140,17 +168,20 @@ func loadedWith(d *drives.Drive, tapes []string) bool {
 }
 
 // assign gives the jobs of the queue to the drives that are free, in their order, and returns the
-// one for a drive, or nil. A job gets the best of the drives that are left for it, and those
+// one for a drive. A job gets the best of the drives that are left for it, and those
 // behind it get the others. It is passed over as long as every tape that it could go on with is
 // in the hands of another job.
-func (f *fleet) assign(jobs []*gen.Job, drive *drives.Drive) *gen.Job {
+//
+// A job that can use two drives gets both if they are free. If one of them works for another job or
+// is switched off, the job goes on alone if it can. Otherwise it is passed over too, so no drive
+// waits for another one.
+func (f *fleet) assign(jobs []*gen.Job, drive *drives.Drive, see eyes) decision {
 	var free []*drives.Drive
 	for i := range f.drives {
 		d := &f.drives[i]
 		// A drive with the number of a job that does not hold it is just about to take that
 		// one, or to give it back.
-		usable := d.State != drives.StateGone && (d.State != drives.StateBusy || d.Job != 0)
-		if d.Serial == drive.Serial || usable && holderOf(jobs, d.Serial) == nil {
+		if (d.Serial == drive.Serial || answers(d)) && holderOf(jobs, d.Serial) == nil {
 			free = append(free, d)
 		}
 	}
@@ -158,16 +189,33 @@ func (f *fleet) assign(jobs []*gen.Job, drive *drives.Drive) *gen.Job {
 		if State(j.State) != Queued || j.HoldsDrive == 1 || f.taken(jobs, j) {
 			continue
 		}
-		best := f.best(jobs, free, j)
+		as := j
+		if p := f.pair(j); p != nil {
+			if w, r := f.bestCouple(free, p); w != nil {
+				if w.Serial == drive.Serial {
+					return decision{take: j, second: r.Serial}
+				}
+				free = slices.DeleteFunc(free, func(d *drives.Drive) bool { return d == w || d == r })
+				continue
+			}
+			soon := func(d *drives.Drive) bool {
+				return slices.Contains(free, d) || silent(d) && holderOf(jobs, d.Serial) == nil
+			}
+			if !f.apart(p, soon) || !see.alone(j) {
+				continue
+			}
+			as = p.alone(j)
+		}
+		best := f.best(jobs, free, as)
 		if best == nil {
 			continue
 		}
 		if best.Serial == drive.Serial {
-			return j
+			return decision{take: j}
 		}
 		free = slices.DeleteFunc(free, func(d *drives.Drive) bool { return d == best })
 	}
-	return nil
+	return decision{}
 }
 
 // taken reports whether other jobs with a drive have every tape that a job could go on with.
@@ -186,10 +234,12 @@ func (f *fleet) taken(jobs []*gen.Job, j *gen.Job) bool {
 // hasInHands reports whether a job with a drive works with a tape now, or with none but this one
 // next. A job that only reads and has several to go needs each of them only for a while.
 func (f *fleet) hasInHands(j *gen.Job, number string) bool {
-	if d := f.find(j.Drive); d != nil && loadedWith(d, []string{number}) {
-		return true
+	for _, serial := range []string{j.Drive, j.SecondDrive} {
+		if d := f.find(serial); d != nil && loadedWith(d, []string{number}) {
+			return true
+		}
 	}
-	if w := waitOf(j); State(j.State) == Waiting && w.Tape == number {
+	if w := waitOf(j); State(j.State) == Waiting && (w.Tape == number || w.Also != nil && w.Also.Tape == number) {
 		return true
 	}
 	next := nextTapes(j)
@@ -295,6 +345,8 @@ func (f *fleet) allows(d *drives.Drive, j *gen.Job) bool {
 	switch Access(j.Access) {
 	case ReadTape:
 		return d.Role.Allows(drives.Reading)
+	case WriteCopy:
+		return d.Role.Allows(drives.Copies)
 	case AppendToTape:
 		return d.Role.Allows(drives.OpenVolumes) || slices.ContainsFunc(f.formatted(j), func(t string) bool { return drives.Adds(f.drives, *d, f.tapes[t]) })
 	}
@@ -325,12 +377,21 @@ func (f *fleet) able(d *drives.Drive, j *gen.Job) bool {
 // candidates returns the serial numbers of the drives that may run a job next.
 func (f *fleet) candidates(j *gen.Job) []string {
 	serials := []string{}
+	p := f.pair(j)
+	if p != nil {
+		j = p.alone(j)
+	}
 	for i := range f.drives {
-		if d := &f.drives[i]; f.mayRun(d, j) {
+		if d := &f.drives[i]; f.mayRun(d, j) || f.pairs(p, d) {
 			serials = append(serials, d.Serial)
 		}
 	}
 	return serials
+}
+
+// pairs reports whether a drive is one of two that can do the job together. p may be nil.
+func (f *fleet) pairs(p *Pair, d *drives.Drive) bool {
+	return p != nil && slices.ContainsFunc(f.drives, func(other drives.Drive) bool { return f.couple(p, d, &other) || f.couple(p, &other, d) })
 }
 
 // mustLeave reports whether a job that has just done something in a drive needs another one for
@@ -338,7 +399,7 @@ func (f *fleet) candidates(j *gen.Job) []string {
 // drive.
 func (f *fleet) mustLeave(j *gen.Job) bool {
 	own := f.find(j.Drive)
-	if own == nil || len(f.drives) < 2 || j.OnlyDrive != "" {
+	if own == nil || len(f.drives) < 2 || j.OnlyDrive != "" || j.SecondDrive != "" {
 		return false
 	}
 	before := *own
@@ -352,7 +413,7 @@ func (f *fleet) mustLeave(j *gen.Job) bool {
 }
 
 // needs returns the first job that can still use the tape in a drive, or 0. tape is the number
-// of the tape, or "" for one without. It decides in the terms of next, and is careful: what is
+// of the tape, or "" for one without. It decides in the terms of decide, and is careful: what is
 // in doubt needs the tape, because a tape that stays in harms nobody, and one that comes out at
 // night stops a job until somebody gets up.
 //
@@ -365,12 +426,12 @@ func (f *fleet) mustLeave(j *gen.Job) bool {
 //   - A job that is scheduled for later counts only if it begins before a time.
 func (f *fleet) needs(jobs []*gen.Job, serial, tape string, blank bool, before time.Time) int64 {
 	drive := f.find(serial)
-	may := func(j *gen.Job) bool { return drive != nil && f.mayRun(drive, j) }
+	may := func(j *gen.Job) bool { return drive != nil && (f.mayRun(drive, j) || f.pairs(f.pair(j), drive)) }
 	for _, j := range jobs {
 		state, free := State(j.State), j.HoldsDrive == 0
 		switch {
 		case state == Scheduled && !time.Unix(*j.ScheduledAt, 0).Before(before):
-		case !free && j.Drive == serial,
+		case !free && (j.Drive == serial || j.SecondDrive == serial),
 			free && state == Queued && may(j),
 			tape != "" && slices.Contains(presentTapes(j), tape),
 			free && blank && writesLater(j) && may(j):

@@ -16,6 +16,7 @@ type CopyPlan struct {
 	NewTape       string  `json:"new_tape"`
 	Continues     bool    `json:"continues"`
 	Place         string  `json:"place"`
+	TwoDrives     bool    `json:"two_drives"`
 	Files         int64   `json:"files"`
 	Bytes         int64   `json:"bytes"`
 	Staging       Staging `json:"staging"`
@@ -32,8 +33,11 @@ type Staging struct {
 }
 
 func toCopyPlan(p *app.CopyPlan) CopyPlan {
+	if p.Pair != nil {
+		p.Needed = 0 // nothing goes through the folder
+	}
 	return CopyPlan{
-		Title: p.Title, Tape: p.From.ID, Copy: p.Copy, Wanted: p.Wanted, NewTape: p.To, Continues: p.GoesOn, Place: p.Place,
+		Title: p.Title, Tape: p.From.ID, Copy: p.Copy, Wanted: p.Wanted, NewTape: p.To, Continues: p.GoesOn, Place: p.Place, TwoDrives: p.Pair != nil,
 		Files: p.Files, Bytes: p.Bytes, Staging: Staging{p.Needed, p.Free},
 		ReadSeconds: int64(p.Read.Seconds()), WriteSeconds: int64(p.Write.Seconds()), VerifySeconds: int64(p.Verify.Seconds()), BlankTapes: p.Blank,
 	}

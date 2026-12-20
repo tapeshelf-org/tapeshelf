@@ -123,7 +123,10 @@ func newRunningCard(jobs []job.Job, list []drives.Drive, times map[int64]app.Job
 	var states []string
 	for _, j := range jobs {
 		c := newCard(j, times[j.ID], now)
-		if len(jobs) > 1 && j.Drive != "" {
+		switch {
+		case j.SecondDrive != "":
+			c.Meta += " · " + copy.JobOnDrives(j.Drive, j.SecondDrive)
+		case len(jobs) > 1 && j.Drive != "":
 			c.Meta += " · " + copy.JobOnDrive(j.Drive)
 		}
 		if i := slices.IndexFunc(list, func(d drives.Drive) bool { return d.Serial == j.Drive }); i >= 0 && j.HoldsDrive {
@@ -346,6 +349,9 @@ func waitingFor(j job.Job) (state, instruction string) {
 		state, instruction = copy.JobWaitsForTape, copy.JobInsertBlank(format.Generation(w.Generation))
 	case job.ReasonDrive:
 		state, instruction = copy.JobWaitsForDrive, copy.JobConnectDrive
+		if w.Drive != "" {
+			return state, copy.JobWaitsForSecond(w.Drive)
+		}
 	case job.ReasonSource:
 		state, instruction = copy.JobWaitsForSource, copy.JobFindSource
 	case job.ReasonCleaning:
@@ -374,6 +380,9 @@ func waitNote(j job.Job, now time.Time) string {
 
 func driveNote(j job.Job) string {
 	if j.HoldsDrive {
+		if j.SecondDrive != "" {
+			return copy.JobHoldsBoth
+		}
 		return copy.JobHoldsDrive
 	}
 	return copy.JobLeftDrive
@@ -564,7 +573,7 @@ func whatToInsert(c app.TapeChange) string {
 	if first == "" && !c.Blank {
 		first = c.Tape
 	}
-	return copy.JobInsertIn(first, c.Blank, becomes, about)
+	return copy.JobInsertIn(first, c.Blank, becomes, about, c.Both)
 }
 
 // doneFor is how long a job stays on the page.
@@ -715,7 +724,7 @@ func NewDrives(list []drives.Drive, jobs []job.Job, now time.Time, fragment stri
 	var vm DrivesVM
 	for _, d := range list {
 		var holder *job.Job
-		if i := slices.IndexFunc(jobs, func(j job.Job) bool { return j.HoldsDrive && j.Drive == d.Serial }); i >= 0 {
+		if i := slices.IndexFunc(jobs, func(j job.Job) bool { return j.Holds(d.Serial) }); i >= 0 {
 			holder = &jobs[i]
 		}
 		one := newDrive(d, holder, now, fragment)
@@ -792,7 +801,7 @@ func newDrive(d drives.Drive, holder *job.Job, now time.Time, fragment string) D
 		if d.Cleaning {
 			vm.State = copy.JobDriveCleans
 		} else if holder != nil && holder.ID == d.Job {
-			vm.State = cmp.Or(workOf(*holder), vm.State)
+			vm.State = cmp.Or(workOf(*holder, d.Serial), vm.State)
 		}
 	}
 	if l := d.Loaded; l != nil {
@@ -821,8 +830,19 @@ func newDrive(d drives.Drive, holder *job.Job, now time.Time, fragment string) D
 	return vm
 }
 
-// workOf says in a word what a job does with the tape at the moment, or "".
-func workOf(j job.Job) string {
+// OnlyReads reports whether a drive reads for a job that writes with another one at this moment.
+func OnlyReads(j job.Job, serial string) bool {
+	return serial != "" && j.SecondDrive == serial && j.State == job.Running && CurrentStep(j).Name == job.StepWrite
+}
+
+// workOf says in a word what a job does with the tape in a drive at the moment, or "".
+func workOf(j job.Job, serial string) string {
+	if serial == j.SecondDrive {
+		if OnlyReads(j, serial) {
+			return copy.JobDriveReads
+		}
+		return ""
+	}
 	if j.State != job.Running && j.State != job.Pausing {
 		return ""
 	}

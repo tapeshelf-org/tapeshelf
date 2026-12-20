@@ -203,10 +203,13 @@ func (c *change) after(f func()) {
 // save stores the changed fields of a job, except for its state, which to
 // changes.
 func (c *change) save(j *gen.Job) error {
+	if j.HoldsDrive == 0 {
+		j.SecondDrive = "" // a job has both drives or none
+	}
 	err := c.q.UpdateJob(c.ctx, gen.UpdateJobParams{
 		State: j.State, Wait: j.Wait, Rank: j.Rank, Drive: j.Drive, HoldsDrive: j.HoldsDrive, DriveRole: j.DriveRole,
 		Interrupted: j.Interrupted, Cancelling: j.Cancelling, Cleanup: j.Cleanup, Problem: j.Problem,
-		StartedAt: j.StartedAt, FinishedAt: j.FinishedAt, ID: j.ID,
+		StartedAt: j.StartedAt, FinishedAt: j.FinishedAt, Pair: j.Pair, SecondDrive: j.SecondDrive, OnlyDrive: j.OnlyDrive, ID: j.ID,
 	})
 	if err != nil {
 		return fmt.Errorf("store job %d: %w", j.ID, err)

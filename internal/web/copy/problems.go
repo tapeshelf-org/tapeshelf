@@ -104,6 +104,12 @@ func InsertIntoDrive(model, serial string) string {
 	return "Use this drive: " + model + ", serial number " + serial + "."
 }
 
+// InsertNamedToo is the title of the second part if a job needs tapes in two drives at once.
+func InsertNamedToo(tape string) string { return "Insert " + tape + " too" }
+
+// InsertBothStatus is read out then. title and too are the titles of the parts.
+func InsertBothStatus(title, too string) string { return title + ". " + too }
+
 // The buttons, and what each does.
 const (
 	JobSkip       = "Skip, run the next job"
@@ -114,6 +120,7 @@ const (
 
 	InsertSnoozeNote = "Remind me: the job goes on waiting, and the reminder comes in an hour. You can insert the tape at any time."
 	InsertAside      = "This job does not keep the drive while it waits, so that no other job has to wait for it. It goes on by itself when you insert its tape while no job is running in the drive. If another tape is in the drive, eject that one first."
+	InsertBothAside  = "This job needs both tapes at once, each in its drive. It does not keep the drives while it waits, so that no other job has to wait for it. It goes on by itself when both tapes are inside and no job is running in these drives."
 	InsertSkipped    = "You have skipped this job, so others may use the drive. It goes on by itself when you insert its tape while no job is running in the drive."
 )
 

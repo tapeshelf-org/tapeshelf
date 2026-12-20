@@ -293,8 +293,9 @@ func New() *Pipeline {
 // caller. No file is open then, so done may use the volume, for example to sync. An
 // error of done ends Write, which returns it. Meanwhile the buffer fills up.
 //
-// files is iterated over on another goroutine, ahead of the tape. It must not
-// block, and not depend on results: write files that have changed in a second call.
+// files is iterated over on another goroutine, ahead of the tape. It must not depend on
+// results: write files that have changed in a second call. It may block if it ends soon
+// after Write, however that ended.
 //
 // No error means that every file has a Result. See the package comment for the
 // others. A file that was only read ahead when Write ended is simply not written.

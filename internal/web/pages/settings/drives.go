@@ -35,7 +35,6 @@ type DrivesApp interface {
 	Tapes(ctx context.Context) ([]library.Tape, error)
 	DriveHistories(ctx context.Context) ([]app.DriveHistory, error)
 	DriveDevice() string
-	DirectCopies() bool
 	DriveWork(ctx context.Context) (app.DriveWork, error)
 	Settings(ctx context.Context) (config.Settings, error)
 	TryAdoptDrive(ctx context.Context, serial string, mode app.AdoptMode) (app.DriveChange, error)
@@ -147,7 +146,7 @@ func (h *DrivesHandler) Check(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *DrivesHandler) summary(context.Context) (templ.Component, error) {
-	return Summary(newSummary(h.app.Drives(), len(h.app.RefusedDrives()), h.app.DirectCopies())), nil
+	return Summary(newSummary(h.app.Drives(), len(h.app.RefusedDrives()))), nil
 }
 
 // begun are the states of a job that can have a drive.

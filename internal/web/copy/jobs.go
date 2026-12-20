@@ -92,8 +92,14 @@ const (
 	JobPausesSoon = "It pauses after the current file. Until then, the drive stays busy."
 	JobEndsSoon   = "It ends as soon as the drive can stop."
 	JobHoldsDrive = "The drive is kept for this job, so no other job starts on it."
+	JobHoldsBoth  = "Both drives are kept for this job, so no other job starts on them."
 	JobLeftDrive  = "Other jobs may use the drive in the meantime."
 )
+
+// JobWaitsForSecond is for a job with two drives of which the one that reads is gone.
+func JobWaitsForSecond(serial string) string {
+	return "The drive " + serial + " does not answer. It reads the tape that is copied. The job goes on by itself when it is back."
+}
 
 // JobNoTapeChange stands before JobDoneIn.
 const JobNoTapeChange = "No tape change needed."
@@ -144,6 +150,11 @@ func JobTapeOf(n, of string) string { return "tape " + n + " of " + of }
 // JobOnDrive tells two drives apart by their serial number.
 func JobOnDrive(serial string) string { return "drive " + serial }
 
+// JobOnDrives is for a job with two drives. reads is the one that only reads.
+func JobOnDrives(serial, reads string) string {
+	return "drive " + serial + ", and " + reads + " reads for it"
+}
+
 // JobPlace is an entry of the queue with its position.
 func JobPlace(position, title string) string { return position + " · " + title }
 
@@ -158,15 +169,18 @@ func JobAddedBy(name string) string { return "added by " + name }
 
 // JobInsertIn says what to insert for a job in the queue: the tape with the number tape if that
 // is not "", and then a blank one if blank is true, which gets the number becomes. about is when,
-// such as "about 15 min", or "".
-func JobInsertIn(tape string, blank bool, becomes, about string) string {
+// such as "about 15 min", or "". both means that two drives need them at the same time.
+func JobInsertIn(tape string, blank bool, becomes, about string, both bool) string {
 	text := "insert "
 	if about != "" {
 		text = "in " + about + ", insert "
 	}
 	text += tape
 	if blank {
-		if tape != "" {
+		switch {
+		case both:
+			text += " and "
+		case tape != "":
 			text += ", then "
 		}
 		text += "a blank tape"

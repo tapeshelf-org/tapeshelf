@@ -130,6 +130,8 @@ type writing struct {
 	bytes   int64   // of them
 	meter   *Meter
 	flow    pipeline.Meter // what Flows is told next
+	// last is called before the last transaction of a sync. It may be nil.
+	last func()
 }
 
 // atOnce is how many files a transaction records, and how many are listed at once. One that is
@@ -228,11 +230,34 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 // compare finds out which files of the folder are not on the tape yet. adopted are there, but
 // the catalog does not know it.
 func (w *Work) compare(ctx context.Context, v *worktape.Mounted) (todo, adopted []*File, err error) {
+	there, recorded, err := w.there(ctx, v, func(name string) (int64, bool) {
+		f := w.Files.named[name]
+		if f == nil {
+			return 0, false
+		}
+		return f.Size, true
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, f := range w.Files.Files {
+		if _, ok := there[f.Name]; !ok {
+			todo = append(todo, f)
+		} else if recorded[f.Name] == 0 {
+			adopted = append(adopted, f)
+		}
+	}
+	return todo, adopted, nil
+}
+
+// there lists what is on the new tape, and how often the catalog has each of it. expected returns the
+// size of a file that belongs there. One that is not whole is removed.
+func (w *Work) there(ctx context.Context, v *worktape.Mounted, expected func(name string) (size int64, ok bool)) (there map[string]tape.File, recorded map[string]int, err error) {
 	at, err := worktape.PlacesOf(ctx, v)
 	if err != nil {
 		return nil, nil, err
 	}
-	recorded := map[string]bool{}
+	recorded = map[string]int{}
 	for after := (catalog.Recorded{}); ; {
 		page, err := w.Catalog.ToCheck(ctx, w.State.Row, after, atOnce)
 		if err != nil {
@@ -244,11 +269,11 @@ func (w *Work) compare(ctx context.Context, v *worktape.Mounted) (todo, adopted 
 		for _, f := range page {
 			after = f.Recorded
 			if on, ok := at.Find(f.Recorded, f.Path); ok {
-				recorded[on.Path] = true
+				recorded[on.Path]++
 			}
 		}
 	}
-	there := map[string]tape.File{}
+	there = map[string]tape.File{}
 	for _, f := range at.Files {
 		there[f.Path] = f
 	}
@@ -257,11 +282,11 @@ func (w *Work) compare(ctx context.Context, v *worktape.Mounted) (todo, adopted 
 	}
 	removed := false
 	for name, f := range there {
-		mine := w.Files.named[name]
+		size, mine := expected(name)
 		switch {
-		case recorded[name], mine != nil && mine.Size == f.Size, mine == nil && w.Adds:
+		case recorded[name] > 0, mine && size == f.Size, !mine && w.Adds:
 			continue // a tape that counted before can have files that nobody knows
-		case mine == nil:
+		case !mine:
 			return nil, nil, Failure(nil, "%s has files that are not on %s, such as “%s”. Nothing more was written to it. Mark it as lost if it must not become %s; then the next job takes a blank tape.", w.State.Tape, w.From, ontape.Original(name), w.Becomes)
 		}
 		if err := v.Remove(name); err != nil {
@@ -275,14 +300,7 @@ func (w *Work) compare(ctx context.Context, v *worktape.Mounted) (todo, adopted 
 			return nil, nil, err
 		}
 	}
-	for _, f := range w.Files.Files {
-		if _, ok := there[f.Name]; !ok {
-			todo = append(todo, f)
-		} else if !recorded[f.Name] {
-			adopted = append(adopted, f)
-		}
-	}
-	return todo, adopted, nil
+	return there, recorded, nil
 }
 
 // written is called when the pipeline is done with a file.
@@ -366,6 +384,7 @@ func (t *writing) record() error {
 		return err
 	}
 	synced := time.Now()
+	left := len(t.pending)
 	for page := range slices.Chunk(t.pending, atOnce) {
 		var all []catalog.Written
 		for _, f := range page {
@@ -379,6 +398,9 @@ func (t *writing) record() error {
 		}
 		if s := t.State.Session; s != nil {
 			s.Synced, s.Alive = synced, synced
+		}
+		if left -= len(page); left == 0 && t.last != nil {
+			t.last()
 		}
 		err := t.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 			known := all[:0:0]

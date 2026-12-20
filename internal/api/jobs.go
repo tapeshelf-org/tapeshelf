@@ -21,6 +21,8 @@ type Job struct {
 	TapeIndex  int      `json:"tape_index"`
 	TapeCount  int      `json:"tape_count"`
 	Drive      string   `json:"drive"`
+	// SecondDrive only reads for the job, while Drive writes.
+	SecondDrive string `json:"second_drive"`
 	// Drives may run it next. It is null once the job has ended.
 	Drives      []string   `json:"drives"`
 	State       job.State  `json:"state"`
@@ -39,13 +41,23 @@ type Job struct {
 
 // JobWait is what a job waits for in JSON.
 type JobWait struct {
-	Reason       job.Reason `json:"reason"`
-	Tape         string     `json:"tape"`
-	Generation   string     `json:"generation"`
-	WrongTape    string     `json:"wrong_tape"`
-	WrongNumber  string     `json:"wrong_tape_number"`
-	Since        time.Time  `json:"since"`
-	SnoozedUntil *time.Time `json:"snoozed_until"`
+	Reason      job.Reason `json:"reason"`
+	Tape        string     `json:"tape"`
+	Generation  string     `json:"generation"`
+	WrongTape   string     `json:"wrong_tape"`
+	WrongNumber string     `json:"wrong_tape_number"`
+	// Drive is for which drive it is, if the job needs two. Also is what is missing in the other one.
+	Drive        string      `json:"drive"`
+	Also         *AlsoWanted `json:"also"`
+	Since        time.Time   `json:"since"`
+	SnoozedUntil *time.Time  `json:"snoozed_until"`
+}
+
+// AlsoWanted is a tape for a second drive in JSON.
+type AlsoWanted struct {
+	Reason job.Reason `json:"reason"`
+	Tape   string     `json:"tape"`
+	Drive  string     `json:"drive"`
 }
 
 // JobStep is a step of a job in JSON.
@@ -78,12 +90,15 @@ type JobLogLine struct {
 func toJob(j job.Job) Job {
 	result := Job{
 		ID: j.ID, Kind: j.Kind, Title: j.Title, Collection: j.Collection, Tapes: each(j.Tapes, same[string]), Drives: j.Drives, TapeIndex: j.TapeIndex, TapeCount: j.TapeCount,
-		Drive: j.Drive, State: j.State, Position: j.Position, AddedBy: j.AddedBy, Automatic: j.Automatic,
+		Drive: j.Drive, SecondDrive: j.SecondDrive, State: j.State, Position: j.Position, AddedBy: j.AddedBy, Automatic: j.Automatic,
 		Steps: each(j.Steps, toJobStep), Problem: j.Problem, CreatedAt: j.CreatedAt.UTC(),
 		StartedAt: utc(j.StartedAt), FinishedAt: utc(j.FinishedAt), ScheduledAt: utc(j.ScheduledAt),
 	}
 	if w := j.Wait; w != nil {
-		result.Wait = &JobWait{Reason: w.Reason, Tape: w.Tape, Generation: generation(w.Generation), WrongTape: w.WrongTape, WrongNumber: w.WrongNumber, Since: w.Since.UTC(), SnoozedUntil: utc(w.SnoozedUntil)}
+		result.Wait = &JobWait{Reason: w.Reason, Tape: w.Tape, Generation: generation(w.Generation), WrongTape: w.WrongTape, WrongNumber: w.WrongNumber, Since: w.Since.UTC(), SnoozedUntil: utc(w.SnoozedUntil), Drive: w.Drive}
+		if w.Also != nil {
+			result.Wait.Also = &AlsoWanted{Reason: w.Also.Reason, Tape: w.Also.Tape, Drive: w.Also.Drive}
+		}
 	}
 	if p := j.Progress; p != nil {
 		result.Progress = &Progress{DoneBytes: p.Done.Bytes, TotalBytes: p.Total.Bytes, Rate: p.Rate, FilesDone: p.Done.Files, FilesTotal: p.Total.Files}

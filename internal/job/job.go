@@ -38,8 +38,10 @@ type Job struct {
 	// takes as far as anybody knows now. Both are 0 for a job that does not count them.
 	TapeIndex, TapeCount int
 	Drive                string // serial number of the drive that runs it or ran it last
-	State                State
-	Wait                 *Wait // only in the state Waiting
+	// SecondDrive is the drive that only reads for the job, next to Drive, or "". See Pair.
+	SecondDrive string
+	State       State
+	Wait        *Wait // only in the state Waiting
 	// Position is the place among the jobs that wait for their turn, from 1: the
 	// queue, then the scheduled ones. It is 0 for all others.
 	Position    int
@@ -57,7 +59,10 @@ type Job struct {
 	// not ended. It is empty if none may, so the job waits until somebody changes a role.
 	Drives []string
 
-	// These four are not in the API.
+	// These five are not in the API.
+
+	// Pair is set as long as the job can use two drives at once.
+	Pair *Pair
 
 	// OnlyDrive is the serial number of the only drive that may run the job, or "".
 	OnlyDrive string
@@ -263,6 +268,11 @@ func unfinishedJobs(ctx context.Context, q *gen.Queries) ([]*gen.Job, error) {
 	return jobs, nil
 }
 
+// Holds reports whether a drive is kept for the job, also while the job waits or is paused.
+func (j Job) Holds(serial string) bool {
+	return j.HoldsDrive && serial != "" && (j.Drive == serial || j.SecondDrive == serial)
+}
+
 // Unfinished is what a rule of another domain needs to know about a job that has
 // not ended.
 type Unfinished struct {
@@ -374,7 +384,7 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, all []drives.Drive,
 	var jobs []Job
 	for _, r := range rows {
 		j := Job{
-			ID: r.ID, Kind: r.Kind, Title: r.Title, Collection: r.Collection, Drive: r.Drive, TapeIndex: int(r.TapeIndex), TapeCount: int(r.TapeCount),
+			ID: r.ID, Kind: r.Kind, Title: r.Title, Collection: r.Collection, Drive: r.Drive, TapeIndex: int(r.TapeIndex), TapeCount: int(r.TapeCount), SecondDrive: r.SecondDrive, Pair: pairOf(r),
 			State: State(r.State), Wait: waitOfWaiting(r), Position: positions[r.ID],
 			AddedBy: r.AddedBy, Automatic: r.Automatic == 1, Steps: steps[r.ID], Problem: r.Problem,
 			CreatedAt: time.Unix(r.CreatedAt, 0), ScheduledAt: timeOf(r.ScheduledAt),

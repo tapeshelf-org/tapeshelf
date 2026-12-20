@@ -87,7 +87,7 @@ func (r *reader) file(file File) (err error) {
 	if err != nil {
 		return r.fail(i, SourceError(err))
 	}
-	r.measured(i, 0, took)
+	r.measured(i, 0, took+i.info.Waited)
 	f.o.Meter.add(i.From, Flow{Largest: i.info.Size})
 
 	through := false // the spool; a file stays there, also if its source gets faster

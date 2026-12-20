@@ -385,7 +385,11 @@ func (b *Base) Sweep(ctx context.Context, jobs *job.Engine, kind string) error {
 
 // HasFiles says whether an unfinished job can have files in the staging folder. They are gone before
 // the next job of these kinds begins, because only one of them works at a time.
-func HasFiles(j job.Job) bool { return j.StartedAt != nil && slices.Contains(kinds, j.Kind) }
+//
+// One that uses two drives has none there.
+func HasFiles(j job.Job) bool {
+	return j.StartedAt != nil && j.Pair == nil && slices.Contains(kinds, j.Kind)
+}
 
 // kinds are the names of those that have a Base.
 var kinds = []string{"copy", "rebuild"}

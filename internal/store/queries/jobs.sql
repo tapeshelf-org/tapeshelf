@@ -1,7 +1,7 @@
 -- name: AddJob :one
 INSERT INTO jobs (kind, title, collection, tapes, params, added_by, automatic, state, rank, access, only_drive,
-    total_bytes, total_files, tape_index, tape_count, created_at, scheduled_at, next_tapes)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    total_bytes, total_files, tape_index, tape_count, created_at, scheduled_at, next_tapes, pair)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: GetJob :one
@@ -26,7 +26,7 @@ SELECT * FROM jobs WHERE cleanup = 1 ORDER BY id;
 
 -- name: UpdateJob :exec
 UPDATE jobs SET state = ?, wait = ?, rank = ?, drive = ?, holds_drive = ?, drive_role = ?, interrupted = ?,
-    cancelling = ?, cleanup = ?, problem = ?, started_at = ?, finished_at = ?
+    cancelling = ?, cleanup = ?, problem = ?, started_at = ?, finished_at = ?, pair = ?, second_drive = ?, only_drive = ?
 WHERE id = ?;
 
 -- name: SetJobTime :exec
@@ -46,6 +46,9 @@ UPDATE jobs SET tapes = ? WHERE id = ?;
 
 -- name: SetJobNext :exec
 UPDATE jobs SET access = ?, next_tapes = ? WHERE id = ?;
+
+-- name: SetJobPair :exec
+UPDATE jobs SET pair = ? WHERE id = ?;
 
 -- The generation of every tape that was formatted.
 -- name: ListTapeGenerations :many

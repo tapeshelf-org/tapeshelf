@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -79,6 +80,10 @@ type Engine struct {
 
 	following sync.Mutex // held while Follow works
 
+	// missing is since when a drive is gone of a job that does not run and keeps two. It is for
+	// watchClock alone.
+	missing map[int64]time.Time
+
 	mu      sync.Mutex
 	workers map[string]chan struct{} // wakes the worker of each drive, by serial
 	runs    map[int64]*Run           // the jobs that workers run now
@@ -96,6 +101,7 @@ func New(cfg Config) *Engine {
 		wakeClean: make(chan struct{}, 1),
 		workers:   map[string]chan struct{}{},
 		runs:      map[int64]*Run{},
+		missing:   map[int64]time.Time{},
 	}
 }
 
@@ -204,7 +210,8 @@ func pause(ctx context.Context, d time.Duration, wake <-chan struct{}) bool {
 	return ctx.Err() == nil
 }
 
-// watchClock queues the scheduled jobs when their time has come, ends snoozes,
+// watchClock queues the scheduled jobs when their time has come, ends snoozes, lets jobs give up
+// two drives of which one does not come back,
 // and starts a worker for every new drive.
 func (e *Engine) watchClock(ctx context.Context) {
 	for {
@@ -235,9 +242,18 @@ func (e *Engine) startWorkers(ctx context.Context) {
 
 // checkTimes writes only when there is something to do. It returns how long nothing is due.
 func (e *Engine) checkTimes(ctx context.Context) (rest time.Duration, err error) {
+	gone := func(serial string) bool {
+		return slices.ContainsFunc(e.drives.List(), func(d drives.Drive) bool { return d.Serial == serial && d.State == drives.StateGone })
+	}
 	due := func(j *gen.Job) (at time.Time, ok bool) {
 		if State(j.State) == Scheduled {
 			return time.Unix(*j.ScheduledAt, 0), true
+		}
+		if at, ok := patience(j); ok {
+			return at, true
+		}
+		if at, ok := e.misses(j, gone); ok {
+			return at, true
 		}
 		if w := waitOf(j); w != nil && w.SnoozedUntil != nil {
 			return *w.SnoozedUntil, true
@@ -270,6 +286,13 @@ func (e *Engine) checkTimes(ctx context.Context) (rest time.Duration, err error)
 				}
 				continue
 			}
+			_, patient := patience(j)
+			if _, misses := e.missing[j.ID]; patient || misses {
+				if err := c.givesUp(j, gone); err != nil {
+					return err
+				}
+				continue
+			}
 			w := waitOf(j)
 			w.SnoozedUntil = nil
 			setWait(j, w)
@@ -284,6 +307,58 @@ func (e *Engine) checkTimes(ctx context.Context) (rest time.Duration, err error)
 	}
 	e.Wake()
 	return 0, nil
+}
+
+// patience returns until when a job keeps two drives of which one is gone.
+func patience(j *gen.Job) (until time.Time, ok bool) {
+	if j.SecondDrive == "" || State(j.State) != Waiting {
+		return time.Time{}, false
+	}
+	w := waitOf(j)
+	return w.Since.Add(grace), w.Reason == ReasonDrive
+}
+
+// misses returns until when a job that does not run keeps two drives of which one is gone: one that
+// somebody has just resumed, or that waits for an answer.
+func (e *Engine) misses(j *gen.Job, gone func(serial string) bool) (until time.Time, ok bool) {
+	state := State(j.State)
+	if j.HoldsDrive == 0 || j.SecondDrive == "" || state != Queued && state != Waiting || !gone(j.Drive) && !gone(j.SecondDrive) {
+		delete(e.missing, j.ID)
+		return time.Time{}, false
+	}
+	if _, known := e.missing[j.ID]; !known {
+		e.missing[j.ID] = time.Now()
+	}
+	return e.missing[j.ID].Add(grace), true
+}
+
+// givesUp lets others have the two drives of a job, because one of them does not come back. A job that
+// is queued is the next one again. Every other one waits for the drive, and a question about the tape
+// in there is taken back.
+func (c *change) givesUp(j *gen.Job, gone func(serial string) bool) error {
+	if err := c.log(j.ID, "The drive has not come back for %.0f minutes, so the job gives the other one to the next jobs.", grace.Minutes()); err != nil {
+		return err
+	}
+	j.HoldsDrive = 0
+	if State(j.State) == Queued {
+		if err := c.goesOn(j); err != nil {
+			return err
+		}
+		return c.save(j)
+	}
+	w := waitOf(j)
+	if w.Reason != ReasonDrive {
+		if err := c.withdraw(j); err != nil {
+			return err
+		}
+		w = &Wait{Reason: ReasonDrive, Since: c.now.Add(-grace)}
+		if !gone(j.Drive) {
+			w.Drive = j.SecondDrive
+		}
+	}
+	w.Aside = true
+	setWait(j, w)
+	return c.save(j)
 }
 
 // watchDrives wakes the workers when something was inserted, so that the user

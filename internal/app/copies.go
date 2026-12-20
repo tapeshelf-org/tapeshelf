@@ -41,7 +41,7 @@ type CopyPlan struct {
 	// Files and Bytes are what goes from the one tape to the other.
 	Files, Bytes int64
 	// Read, Write and Verify are about how long it takes, as fast as the drive was lately, or
-	// else at best.
+	// else at best. With two drives, Read is a part of Write and is 0.
 	Read, Write, Verify time.Duration
 	// Blank are the blank tapes as somebody has counted them, or nil.
 	Blank *int
@@ -69,10 +69,14 @@ func (a *App) PlanCopy(ctx context.Context, r copying.Request) (*CopyPlan, error
 	takes := func(step string) time.Duration {
 		return atSpeed(d.Total.Bytes, s.of(job.Pass{Kind: copying.Name, Step: step}))
 	}
-	return &CopyPlan{
+	result := &CopyPlan{
 		Plan: p, Title: d.Title, Files: d.Total.Files, Bytes: d.Total.Bytes, Blank: blank.Count,
 		Read: takes(job.StepRead), Write: takes(job.StepWrite), Verify: takes(job.StepVerify),
-	}, nil
+	}
+	if p.Pair != nil {
+		result.Read = 0
+	}
+	return result, nil
 }
 
 // CopiesNotQueued returns the copies that are missing and that no job makes, and why.

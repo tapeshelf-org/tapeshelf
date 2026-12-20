@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -96,19 +97,88 @@ func (w *Work) unverified(ctx context.Context, each func([]catalog.Unverified) e
 }
 
 // page reads some files back. Each of them is compared as a whole with what is in the
-// folder, also a pack.
+// folder, also a pack. What the folder does not have, because it came straight from the old tape, is
+// compared with the catalog.
 func (b *back) page(ctx context.Context, page []catalog.Unverified) error {
-	expected := make([]pipeline.Expected, len(page))
+	var expected []pipeline.Expected
+	first := 0 // of those in expected
 	for i, u := range page {
 		f, ok := b.at.Find(u.Recorded, u.Path)
 		if !ok {
 			return fmt.Errorf("%w: nothing is in block %d", errWrong, u.Block)
 		}
-		read := b.Files.named[f.Path]
-		if read == nil {
+		one := pipeline.Expected{Name: f.Path, Size: u.Size, SHA256: u.SHA256}
+		switch read := b.Files.named[f.Path]; {
+		case read != nil:
+			one.Size, one.SHA256 = read.Size, read.hash()
+		case !b.State.Direct:
 			return ErrFolder
+		case u.Pack != 0:
+			// The catalog has no hash for a pack, but one for each file in it.
+			if err := b.files(ctx, page[first:i], expected); err != nil {
+				return err
+			}
+			if err := b.pack(ctx, u, f.Path); err != nil {
+				return err
+			}
+			expected, first = nil, i+1
+			continue
+		case u.Part() && u.PartSHA256 != nil:
+			one.SHA256 = *u.PartSHA256
 		}
-		expected[i] = pipeline.Expected{Name: f.Path, Size: read.Size, SHA256: read.hash()}
+		expected = append(expected, one)
+	}
+	return b.files(ctx, page[first:], expected)
+}
+
+// pack reads a pack back and compares every file in it.
+func (b *back) pack(ctx context.Context, u catalog.Unverified, name string) error {
+	if b.Run.PauseRequested() {
+		return pipeline.ErrStopped
+	}
+	members, err := b.Catalog.PackMembers(ctx, u.Pack)
+	if err != nil {
+		return StoreError{err}
+	}
+	entries := make([]pack.Entry, len(members))
+	for i, m := range members {
+		entries[i] = pack.Entry{Name: m.Path, Offset: m.Offset, Size: m.Size, SHA256: m.SHA256}
+	}
+	b.meter.Again()
+	err = pack.Read(ctx, b.v, name, entries, nil, func(e pack.Entry, err error) error {
+		if err != nil {
+			return b.wrong(err)
+		}
+		b.meter.Show(e.Offset + e.Size)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return b.isRight(u)
+}
+
+// wrong is for a file that did not come back as it was written.
+func (b *back) wrong(err error) error {
+	if errors.Is(err, pipeline.ErrMismatch) {
+		drives.ReadWrong(b.Drive) // it notices by itself what cannot be read
+	}
+	return fmt.Errorf("%w: %w", errWrong, err)
+}
+
+func (b *back) isRight(u catalog.Unverified) error {
+	b.right = append(b.right, u.ID)
+	b.meter.Add(u.Size)
+	if time.Since(b.stored) < storeEvery {
+		return nil
+	}
+	return b.store()
+}
+
+// files reads files that follow each other.
+func (b *back) files(ctx context.Context, page []catalog.Unverified, expected []pipeline.Expected) error {
+	if len(page) == 0 {
+		return nil
 	}
 	next := 0
 	b.meter.Again()
@@ -116,17 +186,9 @@ func (b *back) page(ctx context.Context, page []catalog.Unverified) error {
 		u := page[next]
 		next++
 		if v.Err != nil {
-			if errors.Is(v.Err, pipeline.ErrMismatch) {
-				drives.ReadWrong(b.Drive) // it notices by itself what cannot be read
-			}
-			return fmt.Errorf("%w: %w", errWrong, v.Err)
+			return b.wrong(v.Err)
 		}
-		b.right = append(b.right, u.ID)
-		b.meter.Add(u.Size)
-		if time.Since(b.stored) < storeEvery {
-			return nil
-		}
-		return b.store()
+		return b.isRight(u)
 	})
 	return err
 }
@@ -314,6 +376,9 @@ func (m *Meter) Start(done job.Amount) {
 	m.done, m.before, m.from = done, done.Bytes, done.Bytes
 	m.Show(0)
 }
+
+// At says what is done in all. bytes is how much the present call of the pipeline has done of it.
+func (m *Meter) At(done job.Amount, bytes int64) { m.done, m.before = done, done.Bytes-bytes }
 
 // Again is called before the next call of the pipeline.
 func (m *Meter) Again() { m.before = m.done.Bytes }

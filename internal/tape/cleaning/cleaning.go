@@ -96,7 +96,7 @@ func refuse(serial string, unfinished []job.Job) error {
 		switch {
 		case j.Kind == Name && j.OnlyDrive == serial:
 			f = fault.New(fault.Conflict, "Job %d cleans this drive already. Insert a cleaning cartridge when it asks for one.", j.ID)
-		case j.HoldsDrive && j.Drive == serial && (j.State == job.Waiting || j.State == job.Paused):
+		case j.Holds(serial) && (j.State == job.Waiting || j.State == job.Paused):
 			f = fault.New(fault.DriveBusy, "Job %d keeps the drive until somebody inserts a tape or resumes it. Insert the cleaning cartridge now: the drive cleans itself, and the job goes on after it.", j.ID)
 		default:
 			continue

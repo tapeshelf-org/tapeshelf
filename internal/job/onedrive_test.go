@@ -24,6 +24,15 @@ func next(jobs []*gen.Job, d driveFor, look func(*gen.Job) Sight) (take, giveBac
 	return d.fleet().next(jobs, d.serial, look)
 }
 
+// next is decide for jobs that use one drive.
+func (f *fleet) next(jobs []*gen.Job, serial string, look func(*gen.Job) Sight) (take, giveBack *gen.Job) {
+	d := f.decide(jobs, serial, eyes{look: look})
+	if len(d.giveBack) > 0 {
+		giveBack = d.giveBack[0]
+	}
+	return d.take, giveBack
+}
+
 func needs(jobs []*gen.Job, d driveFor, tape string, blank bool, before time.Time) int64 {
 	return d.fleet().needs(jobs, d.serial, tape, blank, before)
 }

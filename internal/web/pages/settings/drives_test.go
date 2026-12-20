@@ -170,27 +170,26 @@ func TestSummary(t *testing.T) {
 	undecided := drive(t, 7, unchosen)
 	later := drive(t, 7, func(d *drives.Drive) { unchosen(d); d.Dismissed = true })
 	for _, tt := range []struct {
-		want   string
-		list   []drives.Drive
-		direct bool
+		want string
+		list []drives.Drive
 	}{
-		{"No drive is connected", []drives.Drive{drive(t, 5, in(drives.StateGone))}, true},
-		{"1 drive · copies of tapes go through the staging folder", []drives.Drive{five, drive(t, 7, in(drives.StateGone))}, true},
-		{"2 drives · tape copies go straight from one to the other, no staging folder needed", []drives.Drive{five, seven}, true},
-		{"2 drives · copies of tapes go through the staging folder", []drives.Drive{five, seven}, false},
-		{"2 drives · copies of tapes go through the staging folder", []drives.Drive{reads, seven}, true},
-		{"3 drives · tape copies go straight from one to the other, no staging folder needed", []drives.Drive{reads, seven, five}, true},
-		{"2 drives · a new drive waits for your decision", []drives.Drive{five, undecided}, true},
-		{"2 drives · only one of them gets jobs", []drives.Drive{five, later}, true},
-		{"3 drives · only 2 of them get jobs", []drives.Drive{five, seven, later}, true},
-		{"1 drive · it gets no jobs until you choose it", []drives.Drive{drive(t, 5, in(drives.StateGone)), undecided}, true},
-		{"2 drives · none of them gets jobs until you choose one", []drives.Drive{undecided, undecided}, true},
+		{"No drive is connected", []drives.Drive{drive(t, 5, in(drives.StateGone))}},
+		{"1 drive · copies of tapes go through the staging folder", []drives.Drive{five, drive(t, 7, in(drives.StateGone))}},
+		{"2 drives · tape copies go straight from one to the other, no staging folder needed", []drives.Drive{five, seven}},
+		{"2 drives · tape copies go straight from one to the other, no staging folder needed", []drives.Drive{reads, seven}},
+		{"2 drives · copies of tapes go through the staging folder", []drives.Drive{reads, reads}},
+		{"3 drives · tape copies go straight from one to the other, no staging folder needed", []drives.Drive{reads, seven, five}},
+		{"2 drives · a new drive waits for your decision", []drives.Drive{five, undecided}},
+		{"2 drives · only one of them gets jobs", []drives.Drive{five, later}},
+		{"3 drives · only 2 of them get jobs", []drives.Drive{five, seven, later}},
+		{"1 drive · it gets no jobs until you choose it", []drives.Drive{drive(t, 5, in(drives.StateGone)), undecided}},
+		{"2 drives · none of them gets jobs until you choose one", []drives.Drive{undecided, undecided}},
 	} {
-		if got := newSummary(tt.list, 0, tt.direct); got != tt.want {
+		if got := newSummary(tt.list, 0); got != tt.want {
 			t.Errorf("got %q, want %q", got, tt.want)
 		}
 	}
-	if got := newSummary(nil, 1, false) + ", " + newSummary([]drives.Drive{five}, 2, false); got != "1 drive that cannot be used, 1 drive · 2 drives that cannot be used · copies of tapes go through the staging folder" {
+	if got := newSummary(nil, 1) + ", " + newSummary([]drives.Drive{five}, 2); got != "1 drive that cannot be used, 1 drive · 2 drives that cannot be used · copies of tapes go through the staging folder" {
 		t.Errorf("with refused drives: %q", got)
 	}
 }

@@ -220,9 +220,9 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/collection/describing` | asks the exporters of collections, for a write job or on request, and has the answers stored. Whatever an exporter does, the last good answer stays. Afterwards it has small pictures made. See "Summaries" |
 | `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, the kind `snapshot`, which is the same one with another plan (see "Snapshots"), the kind `snapshot_copy`, which writes a snapshot to the chain of copy 2 or 3, and `Automatic`, which adds write jobs. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/collection/snapshotting` | keeps the job for the next snapshot of each collection in the queue. `Collections.SnapshotTimes` says when that is. See "Snapshots" |
-| `internal/collection/copying` | the job kind `copy`, which makes another copy of a full tape through the staging folder, and which copies are missing. Its package comment has the way of the files and what is true after an interruption. See "Copy tapes" |
+| `internal/collection/copying` | the job kind `copy`, which makes another copy of a full tape, through the staging folder or straight from one drive to another, and which copies are missing. Its package comment has the way of the files and what is true after an interruption. See "Copy tapes" |
 | `internal/collection/rebuilding` | the job kind `rebuild`, which makes a new tape for a lost or damaged one out of everything that still has its files, and adds later what was missing then. Its package comment has the order of the sources and what is true after an interruption. See "Rebuild tapes" |
-| `internal/collection/relay` | what `copying` and `rebuilding` share: files go from one tape to another through the staging folder, with one drive. The folder of a job, writing the new tape and reading it back, and what happens when a tape is of no use |
+| `internal/collection/relay` | what `copying` and `rebuilding` share: files go from one tape to another, through the staging folder with one drive, or straight with two (`straight.go`). The folder of a job, writing the new tape and reading it back, and what happens when a tape is of no use |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library/checking` | the job kind `check`, which reads a whole tape and compares it with the catalog. Its package comment has what is compared and what is stored. See "Check tapes" |
 | `internal/library/checking/drivecheck` | the job kind `drive_check`, which reads a few files of the tapes that other drives have written; `Results` has what came of it |
@@ -399,7 +399,7 @@ stats, err := p.Write(ctx, volume, files, o, func(r pipeline.Result) error {
 })
 ```
 
-- `files` is an `iter.Seq[pipeline.File]`. It is read ahead on another goroutine, so it must not depend on results. `pipeline.Disk` is a file under `/storage` or a part of one, and `pack.Pack` is a pack; see "Packs".
+- `files` is an `iter.Seq[pipeline.File]`. It is read ahead on another goroutine, so it must not depend on results. It may wait for the next file if it ends soon after `Write`, and then `Info.Waited` says how long it did, so that a slow source is noticed. `pipeline.Disk` is a file under `/storage` or a part of one, and `pack.Pack` is a pack; see "Packs".
 - A file is on the volume only if it has a `Result` without an error, never in part. Its name is free otherwise, so pass it to `Write` again.
 - `Write` also ends with `pipeline.ErrStopped`, with the error of the context, or with a `*pipeline.TapeError`, in which `errors.Is` finds `tape.ErrNoSpace` or `tape.ErrDriveGone`.
 - **Whoever writes a tape counts how steadily the files come.** Set `Options.Meter` and `File.From`, and give `Meter.Take()` to `buffer.Records.Keep` after each sync and at the end, also after an error. `pipeline.Flow` says what each number means; a wait that is meant, such as a sync, is no stop. An error there never fails a job.
@@ -478,6 +478,14 @@ A kind whose jobs do what there is to do when they begin, and not what there was
 | `job.AppendToTape` | `all`, `finish_volumes`, and `new_volumes` for a tape that no drive with the other two can write |
 
 With several drives, the generation of the tapes counts too: `Description.Tapes`, or `Description.Next` if the job begins with only some of them. A job with a `Description.Drive` gets that one, whatever its tapes are, and a drive that only reads never gets one that writes.
+
+**A job can use two drives at once**, one that writes (`run.Drive()`) and one that only reads (`run.Second()`). `docs/product.md`, "A copy with two drives", has the rules, and `internal/job/pair.go` how they are kept. The kind implements `job.Pairer` and says with `run.SetPair` what the two are for, before it ends the step after which it needs them.
+
+- The job gets both drives in one transaction or none, and gives both back. Never let a step wait for a drive while it has another one, or two jobs can wait for each other; `TestNoTwoJobsWaitForEachOther` looks for that.
+- To wait for a tape, return `WaitFor(…).InBoth(serial, also)`: the serial number is that of the drive in which the tape belongs, and `also` is what is missing in the other one. `LookAtBoth` answers for both.
+- `run.Pair()` is nil when the engine has decided that the job goes on with one drive, which it does only if `Pairer.Alone` allows it. That holds to the end of the job. Without a pair that a kind asks for, nothing is different from a job with one drive.
+- `SetPair(nil)` gives the second drive back after the step. An error of the second drive is `job.SecondGone`.
+- A page that shows what a job does with a drive asks `Job.Holds(serial)`, and shows `Wait.Drive` and `Wait.Also`.
 
 **What a job needs can change on its way.** When a step knows what comes next, it calls `run.SetNext(access, tapes…)`: `archiving` when it has chosen a volume, and `copying` when everything is in the staging folder. If the drive cannot do that and another one can, the engine gives the job to the other one after the step. So `Step` may return `WaitFor` with a tape that only another drive reads, and `Look` must not call that `Right`; `restoring` does so. What the role was when the job got its drive is `run.Role()`, and it holds until the job leaves the drive.
 
@@ -944,8 +952,9 @@ err = folder.Check(ctx)
 - **`Kind.NotQueued` is the only place that says which copies are missing and why.** `archiving.Automatic` adds them after the write jobs, through its field `Also`, with `job.Spec.Still`. The schedule of the snapshots is there too.
 - **A tape can become useless while the job rests**, because somebody marks it or another drive has the jobs. `relay.Base.Unusable` and `leave.go` decide that, for `Look`, `Resume` and each step.
 - **A copy counts only when the tape is complete.** `library.HoldCopy` and the table `copy_holds` keep what a job leaves behind. Before the end, the sizes and hashes of both tapes are compared once more in the catalog (`Tx.SumToCheck`).
+- **With two drives, `straight.go` takes the place of the folder.** It is the same check and the same pipeline, with a pipe between them. A file is complete on the copy only after the check has said that it is right. The checkpoint has the place on the original up to which everything is on the copy and in the catalog, not the one that was read. `Plan.Pair` says whether there are two drives for it, and `alone` goes over to the folder with what is left.
 - **The staging folder** has one folder for each job, which `Kind.Cleanup` deletes. What belongs to no job is deleted once after a start, before the first copies are added. `relay.Needs` has the only formula for its room.
-- **The drive of the tests fails at a mount of the original that is not read-only**, and `TestPowerCutAnywhere` cuts the power at every operation of the drive. Change its number of operations when the job does more.
+- **The drive of the tests fails at a mount of the original that is not read-only**, and `TestPowerCutAnywhere` cuts the power at every operation of the drive, as `TestPowerCutWithTwoDrives` does for both. Change their numbers of operations when the job does more.
 
 ### Rebuild tapes
 

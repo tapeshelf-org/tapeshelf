@@ -477,6 +477,40 @@ func TestDriveOfAPausedJob(t *testing.T) {
 	}
 }
 
+// One drive writes a copy while the other one reads the original.
+func TestTwoDrivesOfAJob(t *testing.T) {
+	list := []drives.Drive{
+		{DriveInfo: tape.DriveInfo{Serial: "HU1", Generation: 5}, State: drives.StateBusy, Job: 7, Loaded: &drives.Loaded{Tape: "T106"}},
+		{DriveInfo: tape.DriveInfo{Serial: "HU2", Generation: 5}, State: drives.StateBusy, Job: 7, Loaded: &drives.Loaded{Tape: "T006"}},
+	}
+	copying := running(t, func(j *job.Job) {
+		j.ID, j.Drive, j.SecondDrive = 7, "HU1", "HU2"
+		j.Steps = []job.Step{{Name: job.StepWrite, State: job.StepRunning}, {Name: job.StepVerify, State: job.StepPending}}
+	})
+	states := func(j job.Job) string {
+		vm := NewDrives(list, []job.Job{j}, golden.Now, drivesID)
+		return vm.Drives[0].State + ", " + vm.Drives[1].State + ", " + vm.Drives[1].Job
+	}
+	if got := states(copying); got != "Writing, Reading, used by job #7" {
+		t.Errorf("the drives say %q", got)
+	}
+	if c := newRunningCard([]job.Job{copying}, list, nil, golden.Now).Cards[0]; !strings.Contains(c.Meta, "drive HU1, and HU2 reads for it") {
+		t.Errorf("the card says %q", c.Meta)
+	}
+	list[0].State, list[0].Job, list[1].State, list[1].Job = drives.StateIdle, 0, drives.StateIdle, 0
+	copying.State = job.Paused
+	if got := states(copying); got != "Busy, Busy, kept for job #7" {
+		t.Errorf("after a pause, the drives say %q", got)
+	}
+	if c := newCard(copying, app.JobTime{}, golden.Now); c.Note != "Both drives are kept for this job, so no other job starts on them." {
+		t.Errorf("after a pause, the card says %q", c.Note)
+	}
+	copying.State, copying.Wait = job.Waiting, &job.Wait{Reason: job.ReasonDrive, Drive: "HU2"}
+	if c := newCard(copying, app.JobTime{}, golden.Now); !strings.HasPrefix(c.Instruction, "The drive HU2 does not answer. It reads the tape that is copied.") {
+		t.Errorf("without the second drive, the card says %q", c.Instruction)
+	}
+}
+
 // A tape can be ejected unless a job needs it in the drive.
 func TestEject(t *testing.T) {
 	loaded := &drives.Loaded{Blank: true}

@@ -82,6 +82,9 @@ type Description struct {
 	// Drive is the serial number of the only drive that may run the job. Usually
 	// it is "", for any drive that can use the tapes.
 	Drive string
+	// Pair is set for a job that goes on faster with two drives. Its kind must be a Pairer then.
+	// Access, Next and Drive say what it does with one drive.
+	Pair  *Pair
 	Steps []string // at least one
 	Total Amount   // zero when it is not known yet
 	// Refuse is optional. It decides whether the job may be added next to the
@@ -139,6 +142,9 @@ const (
 	WriteNewTape Access = "new"
 	// AppendToTape is for jobs that also add to a tape with files on it.
 	AppendToTape Access = "append"
+	// WriteCopy is for jobs that go on with a tape which becomes a copy of one that is there. The
+	// role of a drive can allow that without new volumes.
+	WriteCopy Access = "copy"
 )
 
 // The names of steps.
@@ -167,6 +173,8 @@ type Outcome struct {
 	problem int64
 	opens   *problem.New
 	retry   *Retry
+	// instead means that the steps take the place of this one too.
+	instead bool
 	// interrupted means that the call could not finish, so Resume comes next.
 	interrupted bool
 }
@@ -184,6 +192,10 @@ func EndWithWarning(message string) Outcome {
 	return Outcome{how: ended, warning: true, message: message}
 }
 
+// Instead means that the step cannot do its work in this way, and has done nothing. The steps
+// given here take its place and that of those after it.
+func Instead(steps ...string) Outcome { return Outcome{how: ended, steps: steps, instead: true} }
+
 // Continue is for Resume only: the checkpoint is right again, call Step.
 func Continue() Outcome { return Outcome{how: goesOn} }
 
@@ -199,6 +211,9 @@ func (o Outcome) Aside() Outcome {
 	o.wait.Aside = o.how == waits && o.wait.Reason.forTape()
 	return o
 }
+
+// WaitsForTape reports whether the outcome asks somebody to insert a tape.
+func (o Outcome) WaitsForTape() bool { return o.how == waits && o.wait.Reason.forTape() }
 
 // Pause answers Run.PauseRequested. Use it only after that has returned true.
 func Pause() Outcome { return Outcome{how: paused} }
@@ -289,6 +304,12 @@ type Wait struct {
 	// skipped. See Outcome.Aside.
 	Aside bool `json:"aside,omitempty"`
 
+	// Drive is the serial number of the drive in which the tape belongs, for a job that uses two,
+	// and Also is what belongs in the other one, if that is missing too. See Outcome.InBoth. For
+	// ReasonDrive, Drive is the one that is gone, if it is not that of the job.
+	Drive string  `json:"drive,omitempty"`
+	Also  *Wanted `json:"also,omitempty"`
+
 	// The engine sets the rest.
 
 	// Answer is the action that the user has chosen for the problem of the job. The kind
@@ -303,6 +324,14 @@ type Wait struct {
 	Outage *outage `json:"outage,omitempty"`
 	// RetryAt is for TryAgain: when the step is called again without an answer.
 	RetryAt *time.Time `json:"retry_at,omitempty"`
+}
+
+// Wanted is a tape that belongs in a drive.
+type Wanted struct {
+	Reason     Reason          `json:"reason"` // ReasonTape or ReasonBlankTape
+	Tape       string          `json:"tape,omitempty"`
+	Generation tape.Generation `json:"generation,omitempty"`
+	Drive      string          `json:"drive"` // serial number
 }
 
 // outage counts how often the drive was gone at the same place of a job.

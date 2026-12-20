@@ -47,12 +47,19 @@ func drivesOf(t *testing.T, text string) *fleet {
 }
 
 // withTapes adds to the jobs of queueOf what each one does, such as "read T005,T007". One that
-// writes counts its tapes, as a job for a collection does.
+// writes counts its tapes, as a job for a collection does. "both T005,T015" copies the first one to
+// the second one with two drives, or to a blank one without that.
 func withTapes(jobs []*gen.Job, of string) {
 	for i, what := range strings.Split(of, "; ") {
 		access, tapes, _ := strings.Cut(what, " ")
 		at := slices.IndexFunc(jobs, func(j *gen.Job) bool { return j.ID == int64(i+1) })
 		j := jobs[at]
+		if access == "both" {
+			from, onto, _ := strings.Cut(tapes, ",")
+			j.Access, j.Tapes, j.NextTapes = string(ReadTape), encode([]string{from, onto}), new(encode([]string{from}))
+			j.Pair = new(encode(Pair{Reads: from, Writes: onto, Least: generations[from]}))
+			continue
+		}
 		j.Access, j.Tapes = access, encode(strings.FieldsFunc(tapes, func(r rune) bool { return r == ',' }))
 		if access != string(ReadTape) {
 			j.TapeIndex = 1

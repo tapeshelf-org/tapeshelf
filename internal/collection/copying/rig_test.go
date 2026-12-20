@@ -39,6 +39,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -47,18 +48,54 @@ const capacity = 10_000_000
 // guard is the drive that the jobs get. It fails the test if a job could change an original.
 type guard struct {
 	*jobtest.Drive
-	r *rig
+	r      *rig
+	serial string
+	inside *fake.Tape // of the second drive; that of the first one is in rig
+	speed  int64      // at which it reads, in bytes per second, or 0 for that of the drive
+}
+
+func (g *guard) original() bool {
+	inside := g.inside
+	if g == g.r.drive {
+		inside = g.r.inside
+	}
+	return slices.Contains(g.r.originals, inside)
 }
 
 func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
-	if mode != tape.ReadOnly && slices.Contains(g.r.originals, g.r.inside) {
+	if mode != tape.ReadOnly && g.original() {
 		g.r.t.Error("the job mounts the original so that it can change")
 	}
-	return g.Drive.Mount(ctx, mode)
+	v, err := g.Drive.Mount(ctx, mode)
+	if err != nil || g.speed == 0 {
+		return v, err
+	}
+	return slowVolume{v, g.speed}, nil
+}
+
+type slowVolume struct {
+	tape.Volume
+	speed int64
+}
+
+func (v slowVolume) Open(ctx context.Context, path string, offset, length int64) (io.ReadCloser, error) {
+	r, err := v.Volume.Open(ctx, path, offset, length)
+	return slowReader{r, v.speed}, err
+}
+
+type slowReader struct {
+	io.ReadCloser
+	speed int64
+}
+
+func (r slowReader) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p)
+	time.Sleep(time.Duration(int64(n) * int64(time.Second) / r.speed))
+	return n, err
 }
 
 func (g *guard) Format(ctx context.Context, o tape.FormatOptions) error {
-	if slices.Contains(g.r.originals, g.r.inside) {
+	if g.original() {
 		g.r.t.Error("the job formats the original")
 	}
 	return g.Drive.Format(ctx, o)
@@ -68,8 +105,31 @@ func (g *guard) Format(ctx context.Context, o tape.FormatOptions) error {
 // after App.AdoptDrive.
 func (g *guard) Info() tape.DriveInfo {
 	info := g.Drive.Info()
-	info.Serial = "HU1"
+	info.Serial = g.serial
 	return info
+}
+
+// seeing are drives of which the engine knows everything that the real registry knows.
+type seeing struct {
+	*jobtest.Drives
+	library *library.Library
+}
+
+func (s seeing) List() []drives.Drive {
+	all := s.Drives.List()
+	for i, d := range all {
+		now, err := s.Get(d.Serial)
+		if err != nil {
+			continue
+		}
+		if now.Role = d.Role; now.Loaded != nil && now.Loaded.Cartridge.Volume.UUID != "" {
+			uuid := now.Loaded.Cartridge.Volume.UUID
+			numbers, _ := s.library.Numbers(context.Background(), []string{uuid})
+			now.Loaded.Tape = numbers[uuid]
+		}
+		all[i] = now
+	}
+	return all
 }
 
 // rig is the hardware and a server with one drive. There is no NAS: the tests write into the
@@ -81,7 +141,10 @@ type rig struct {
 	shelf   *fake.Shelf
 	fake    *fake.Drive
 	drive   *guard
-	inside  *fake.Tape
+	// second is another drive that gets jobs, or nil.
+	second *guard
+	other  *fake.Drive // in it
+	inside *fake.Tape
 	// generation is that of the drive and of the blank tapes.
 	generation tape.Generation
 	originals  []*fake.Tape
@@ -90,6 +153,7 @@ type rig struct {
 	open       bool // original leaves its volume open
 	boot       int
 	free       int64
+	busy       time.Duration // how long the kind busy needs
 	env        []string
 	previews   []string // what Previews was told
 	*server
@@ -103,8 +167,12 @@ type server struct {
 	library *library.Library
 	kind    *Kind
 	flows   *buffer.Records
-	drives  *jobtest.Drives
-	stop    func()
+	drives  interface {
+		job.Drives
+		blanktape.Drives
+		Set(...tape.Drive)
+	}
+	stop func()
 }
 
 // with runs f in a bubble with a drive that is much faster than a real one, and a collection
@@ -119,7 +187,7 @@ func with(t *testing.T, f func(*testing.T, *rig), env ...string) {
 		r.must(err)
 		r.fake, err = r.shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: 1000})
 		r.must(err)
-		r.drive = &guard{jobtest.Watch(r.fake), r}
+		r.drive = &guard{Drive: jobtest.Watch(r.fake), r: r, serial: "HU1"}
 		r.start(storetest.New(t))
 		defer func() { r.stop() }()
 		_, err = r.catalog.AddCollection(t.Context(), catalog.Collection{Slug: "games", Name: "Games", Kind: "photos", LabelName: "Games", Copies: 2, CreatedAt: time.Now()})
@@ -161,8 +229,14 @@ func (r *rig) start(st *store.Store) {
 	current, err := settings.Open(ctx, cfg, st)
 	r.must(err)
 	s := &server{store: st, bus: bus, catalog: catalog.New(st), library: library.New(st, bus, current), drives: &jobtest.Drives{}}
+	if r.second != nil {
+		s.drives = seeing{&jobtest.Drives{}, s.library}
+	}
 	setuptest.Done(r.t, st, bus)
 	s.drives.Set(r.drive)
+	if r.second != nil {
+		s.drives.Set(r.drive, r.second)
+	}
 	s.flows = buffer.New(log, st, bus, func(context.Context) string { return "device sdb" })
 	s.kind = New(relay.Config{
 		Log: log, Store: st, Catalog: s.catalog, Library: s.library, Drives: s.drives, Settings: current.Get, Flows: s.flows,
@@ -181,6 +255,14 @@ func (r *rig) start(st *store.Store) {
 		return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
 	}})
 	s.engine.Register(Name, s.kind)
+	s.engine.Register("busy", &jobtest.Kind{OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+		select { // some other job that needs a drive
+		case <-ctx.Done():
+			return job.Outcome{}, ctx.Err()
+		case <-time.After(r.busy):
+			return job.End(), nil
+		}
+	}})
 	r.server = s
 	r.must(s.engine.Start(ctx))
 	s.stop = sync.OnceFunc(func() { s.engine.Stop(); cancel() })
@@ -192,10 +274,16 @@ func (r *rig) crash(meanwhile ...func()) (restart func()) {
 	found := storetest.AfterCrash(r.t, r.store)
 	return func() {
 		r.fake.PowerOff()
+		if r.other != nil {
+			r.other.PowerOff()
+		}
 		r.stop()
 		r.must(r.store.Close())
 		r.boot++
 		r.fake.PowerOn()
+		if r.other != nil {
+			r.other.PowerOn()
+		}
 		for _, f := range meanwhile {
 			f()
 		}
@@ -209,7 +297,7 @@ func (r *rig) another(g tape.Generation) {
 	d, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("NEW", g), Generation: g, Speed: 1000})
 	r.must(err)
 	r.fake, r.inside, r.generation = d, nil, g
-	r.drive = &guard{jobtest.Watch(d), r}
+	r.drive = &guard{Drive: jobtest.Watch(d), r: r, serial: "HU1"}
 	r.drives.Set(r.drive)
 }
 

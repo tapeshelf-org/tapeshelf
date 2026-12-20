@@ -76,6 +76,8 @@ func waitKind() *jobtest.Kind {
 				return job.Stop("The tape is full.", 0), nil
 			case w.Fails:
 				return job.Outcome{}, tape.ErrWrongTape
+			case w.Wait != nil && w.Wait.Drive != "":
+				return job.WaitFor(*w.Wait).InBoth(w.Wait.Drive, w.Wait.Also), nil
 			case w.Wait != nil:
 				return job.WaitFor(*w.Wait), nil
 			}
@@ -211,6 +213,15 @@ func TestTapeRequest(t *testing.T) {
 		jobtest.Settle()
 		want(blank, "no drive wants reserved T002, next next, others [old], before nothing")
 		want(old, "HU2 wants tape T001, next for the other drive, others [], before nothing")
+
+		// A copy with two drives asks for two tapes, and keeps none of the drives.
+		copies := add(waitJob{Title: "both", Drive: "HU1", Tapes: []string{"T001", "T002"}, Wait: &job.Wait{
+			Reason: job.ReasonBlankTape, Generation: 5, Drive: "HU1", Also: &job.Wanted{Reason: job.ReasonTape, Tape: "T001", Drive: "HU2"},
+		}})
+		r = want(copies, "HU1 wants reserved T002, next next, others [old], before earlier")
+		if a := r.Also; r.Job.HoldsDrive || a == nil || a.Want.Number != "T001" || a.Want.Kind != library.CaseTape || a.Drive == nil || a.Drive.Serial != "HU2" {
+			t.Errorf("the other tape is %+v", a)
+		}
 
 		// An old notification leads to a job that is done.
 		want(earlier, "no drive wants  , next nothing, others [], before nothing")

@@ -308,10 +308,10 @@ With 2 copies in the settings, each snapshot goes on two tapes, and each of them
 ### Copying a tape
 
 - **A copy has every file of the original that counts**, with the same name, the same content and the same time. It says on the tape and on both labels which copy it is, and has its own description in `/_tapeshelf/`. Each of its files counts as soon as it was read back, and the tape counts as a copy when all of them have.
-- **The job reads the original, asks for the other tape, writes it and reads it back.** In between, the files are in `/staging`. One drive does both if it can read the one tape and write the other. With two drives that can only do one part each, see "Two drives at work".
+- **The job reads the original, asks for the other tape, writes it and reads it back.** In between, the files are in `/staging`. One drive does both if it can read the one tape and write the other. If two drives can share the work, nothing goes through `/staging`: see "A copy with two drives".
 - **The original is only read.** Reading it is a check at the same time: each file is compared with the catalog, what is wrong with the tape has the same consequences, and if nothing is wrong, its next check is a full interval away.
 - **If a file on the original cannot be read, there is no copy**, also if the NAS or another tape has that file, because a copy without it would pass for a whole one. The job reads to the end, says how many files are missing, and fails before it needs a blank tape. The original is suspect, and the problem lists the files. No copy is made of a suspect tape until a check has read everything on it.
-- **`/staging` must take the whole tape at once.** The job needs as much room as the tape has data, and about 10 % more but at most 100 GB, so that write jobs keep theirs. For a full LTO-5 tape that is about 1.5 TB. With less room, the job is refused and the message has both numbers. tapeshelf does not copy a tape in several rounds: each round would need two more changes of tapes, and a person for them. The room is looked at again when the job begins; if it is gone by then, the job stops and asks.
+- **`/staging` must take the whole tape at once**, unless two drives do the work. The job needs as much room as the tape has data, and about 10 % more but at most 100 GB, so that write jobs keep theirs. For a full LTO-5 tape that is about 1.5 TB. With less room, the job is refused and the message has both numbers. tapeshelf does not copy a tape in several rounds: each round would need two more changes of tapes, and a person for them. The room is looked at again when the job begins; if it is gone by then, the job stops and asks.
 - **`/staging` is emptied** when the job ends, however it ends. A job that is paused, waits for its blank tape or was interrupted keeps its files there, because it goes on with them. If some of them are lost after a power cut, the job asks for the original again, twice at most.
 - **The copy can be on another generation of tape.** If what the original holds does not fit on a new tape for the drive, the job is refused at once. A blank tape that is too small, such as an older one, is ejected and nothing is written to it.
 - If the new tape turns out to be bad, it does not count any more, and the job asks for the next blank one. It does not need the original again for that.
@@ -657,7 +657,7 @@ A drive cannot write as slowly as it likes. If a source gives less, the tape sto
 - **The folder is checked** on the same page: whether something is mounted there, its free room and its speed. A folder that is only inside the container, or on the disk of the slow files, is no buffer, and the page says so.
 - **The speed of the folder** is measured by writing a file and reading it while another part is written, with 1 GB at most and for 10 seconds at most. That happens with "Check again", and once at a start if a job has needed a buffer and no job is about to run. It is refused while a job runs, because the job may use the disk, and it ends when a job begins. The file has no name while something is in it, so nothing stays if the process dies.
 - **Whether it has helped** is said once after the next job: the card shows both jobs for three days, and one message goes out.
-- **A copy or a new tape from other tapes** is always written from `/staging`. If the tape stops too often there, only a faster disk helps.
+- **A copy or a new tape from other tapes** is written from `/staging`. If the tape stops too often there, only a faster disk helps. A copy with two drives comes from the original itself, see "A copy with two drives"; there the buffer helps as for a slow folder, and nothing is counted, because there is no folder to advise about.
 - **Nobody is asked again and again:** "Not now" lasts 30 days, and "never" is for the source. Settings › Drives leads to the page about the buffer, which has the answers and "Ask again". After a change, nothing is asked until the next job shows whether it has helped.
 - None of this ever stops a job or makes it fail.
 
@@ -1222,7 +1222,46 @@ If no drive with a fitting role can use the tape at all, the role alone decides,
 - After three files that cannot be read, the answer is clear, and the next tape follows.
 - A tape that this drive cannot read keeps its state, because the drive can be what is wrong. The job ends with a warning that names such tapes. An ordinary check says what is wrong with a tape.
 
-With one drive that reads the original and another one that writes the copy, a tape is copied through `/staging` as before: the first one reads everything, and then the second one writes.
+### A copy with two drives
+
+One drive reads the original while the other one writes the copy. There is no change of tapes, no room in `/staging` is needed, and it takes about half of the time. Everything in "Copying a tape" holds here too: the same files, the same check of the original, the same reading back.
+
+**Which two drives.** The one that reads must be able to read the original; every role allows that, also `read_only`. The one that writes needs a role for copies, and must be able to write the tape of the copy: a blank one with enough room, or the one that an earlier job has begun. If there is a choice, the tapes that are inside already decide, then the drive that finishes open volumes writes, then the newest one. A copy is planned in this way whenever such a pair is there, and it is then not refused for too little room in `/staging`.
+
+**When the copy is the next job in the queue:**
+
+1. Both drives are free: the job takes both at once, and the copy goes straight from tape to tape.
+2. One of them works for another job, or is switched off: the job does not wait for it. It goes through `/staging` with the drive that is free, if that one can do the job and there is room. It stays on this way to its end, also if the other drive is free a minute later, because a half-filled folder would be of no use otherwise.
+3. One of them has no time, and there is no way through `/staging`: the job is passed over and the jobs behind it go on. It keeps its place in the queue, and starts as soon as both drives are free at the same moment. Nothing is reserved for it, so with a long queue it can be late; moving the other jobs behind it helps.
+
+A job that was added before the second drive goes through `/staging`.
+
+**No two jobs can wait for each other.** A job gets two drives in one step or none, and gives both back together. Nobody who has a drive ever waits for another one. The only exception is a drive that disappears while it works: the job keeps the other one for at most five minutes, in which a cable is in again or the computer has started, and then gives it back too.
+
+**The tapes.** The job asks for both at once and says which one belongs in which drive. It keeps none of the drives meanwhile, so the rest of the queue goes on in both. It starts when both tapes are there and nobody works in the two drives; if they were inserted the other way round and that is fine too, it takes them so. A wrong tape is ejected, and only what is missing is asked for again. If the blank tape is not blank, the question whether to erase it is the usual one, and the job keeps both drives until it is answered, because the original is in the other one.
+
+**What the user does:**
+
+- **Pause** stops after the file that is being written. Both drives are kept, with their tapes.
+- **Skip** gives both drives back. The job goes on when both are free and the tapes are there.
+- **Cancel** gives both back. Nothing that is on the copy counts, and the next job for the same copy goes on with that tape.
+
+**What counts.** Each file is compared with the catalog while it arrives, and is only complete on the copy after that comparison. The catalog has it after the next index sync, and it counts after it was read back, as always. After a power cut, the job finds out what is on the copy, and reads the original again from the first file that is missing there. Nothing is written twice.
+
+**A file on the original that cannot be read** ends the writing, because there is no copy without it, see "Copying a tape". The original is read to its end, so that the problem lists everything. The job fails. Here the new tape was begun already: it does not count, keeps its number, and the next job for this copy goes on with it.
+
+**The speeds.** A drive that reads can be slower than the one that writes, and it stops where the tape has gaps. The memory for the buffer is shared by both sides, and if the drive reads too slowly for the other one, the files go through the buffer in `/staging`, as for a slow folder, if there is one. Files come in the order in which they are on the original, so it is read from its beginning to its end.
+
+**One of the drives is gone in the middle:**
+
+- It is back within five minutes: the job goes on by itself.
+- It stays away: the job gives back the other one, and waits for both. The page names the drive that is missing. The same happens if the drive has gone while the job waited for an answer, or just before somebody has resumed it.
+- Somebody inserts the original in the drive that is left, if that one can do everything: after five minutes, the job reads there what the copy does not have yet, through `/staging` if there is room, and goes on alone. What is on the copy stays there.
+- Another drive can take the place of the broken one as for any job, see "Another drive takes over".
+
+**The new tape is of no use.** The job gives it up, as with one drive. Nothing is in a folder, so everything is read from the original again, and the job needs both tapes for that.
+
+When everything is on the copy, the drive that has read is free for other jobs, and the copy is read back in the one that has written it. The original stays in its drive until the job has ended. After that, "A tape that no job needs" decides about both tapes.
 
 ### Another drive takes over
 

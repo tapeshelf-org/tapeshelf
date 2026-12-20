@@ -112,10 +112,6 @@ func (a *App) UseDriveDevice(device string) { a.driveDevice = device }
 // or "" if it does not look at all.
 func (a *App) DriveDevice() string { return a.driveDevice }
 
-// DirectCopies reports whether a copy goes straight from one drive to the other. Until tapeshelf-hrr.7,
-// it always goes through the staging folder.
-func (a *App) DirectCopies() bool { return false }
-
 // DriveWork is what becomes of the jobs with the roles that the drives have.
 type DriveWork struct {
 	// NoNewVolumes means that drives get jobs, but that none of them begins a tape.
@@ -187,4 +183,19 @@ type CheckedTape struct {
 	// Unreadable of these Files did not come back as they were written. Without any, LTFS could
 	// not open the tape.
 	Files, Unreadable int
+}
+
+// CopiesDirectly reports whether one drive can write a copy of a tape while another one reads it, for
+// the tapes that one of these drives writes.
+func CopiesDirectly(list []drives.Drive) bool {
+	for _, tape := range list {
+		for _, writes := range list {
+			for _, reads := range list {
+				if drives.Couple(writes, reads, tape.Generation, 0, tape.Generation) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

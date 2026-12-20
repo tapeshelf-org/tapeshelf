@@ -23,6 +23,21 @@ func NoticeInto(drive, serial string) string {
 	return "Put it into the drive " + drive + ", " + serial + "."
 }
 
+// A copy with two drives needs two tapes at once. title is one of the texts above.
+func NoticeInsertAlso(title, tape string) string { return title + " and " + tape }
+
+func NoticeWaitsForBoth(job, title string) string {
+	return "Job #" + job + ", “" + title + "”, waits for both."
+}
+
+// NoticeTheBlank stands for a tape without a number in NoticeEachInto.
+const NoticeTheBlank = "The blank tape"
+
+// NoticeEachInto has two tapes, each with the model and the serial number of its drive.
+func NoticeEachInto(tape, drive, serial, also, alsoDrive, alsoSerial string) string {
+	return tape + " goes into the drive " + drive + ", " + serial + ", and " + also + " into the drive " + alsoDrive + ", " + alsoSerial + "."
+}
+
 // Several notices of one kind are one message. n is the number with its noun.
 func NoticeTapes(n string) string    { return n + " to insert" }
 func NoticeProblems(n string) string { return n + " waiting for you" }

@@ -178,6 +178,28 @@ func (r *told) want(when string, want ...string) {
 
 var noon, early = schedule.Daily{Hour: 12}, schedule.Daily{Hour: 5, Minute: 30}
 
+// A copy with two drives needs two tapes at once, and one message names both with their drives.
+func TestTellingAboutBothTapes(t *testing.T) {
+	whenTold(t, noon, func(r *told) {
+		r.watching()
+		add := func(title string, w job.Wait) int64 {
+			return r.add("wait", waitJob{Title: title, Tapes: []string{"T001", "T002"}, Wait: &w})
+		}
+		original := job.Wanted{Reason: job.ReasonTape, Tape: "T001", Drive: "HU2"}
+		id := add("copy", job.Wait{Reason: job.ReasonBlankTape, Generation: 8, Drive: "HU1", Also: &original})
+		r.want("both", "Insert a blank LTO-8 tape and T001 | It becomes T002. / Job #1, “copy”, waits for both. / "+
+			"The blank tape goes into the drive HP Ultrium 8-SCSI, HU1, and T001 into the drive HP Ultrium 8-SCSI, HU2.")
+		if _, err := r.SnoozeJob(r.ctx, id, time.Hour, nil); err != nil {
+			t.Fatal(err)
+		}
+		add("begun", job.Wait{Reason: job.ReasonTape, Tape: "T002", Drive: "HU1", Also: &original})
+		r.want("a tape that was begun", "Insert T002 and T001 | Job #2, “begun”, waits for both. / "+
+			"T002 goes into the drive HP Ultrium 8-SCSI, HU1, and T001 into the drive HP Ultrium 8-SCSI, HU2.")
+		add("one", job.Wait{Reason: job.ReasonTape, Tape: "T001", Drive: "HU2"})
+		r.want("only the original", "Insert T001 | Job #3, “one”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
+	})
+}
+
 func TestTellingWhichTape(t *testing.T) {
 	whenTold(t, noon, func(r *told) {
 		r.watching()

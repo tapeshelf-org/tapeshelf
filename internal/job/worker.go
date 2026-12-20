@@ -54,17 +54,23 @@ func (w *worker) turn(ctx context.Context) bool {
 	if !ok {
 		return false
 	}
-	id, sights, err := w.look(ctx, drive, all)
+	next, seen, err := w.look(ctx, drive, all)
 	w.report(ctx, err)
-	if id == 0 {
+	if next.take == nil {
 		return false
 	}
+	id := next.take.ID
 	// The registry wants to know the job before it gives away the drive, and the
 	// queue can change until then. So claim chooses once more, in the transaction.
 	changed := false
 	state := State("")
-	err = w.drives.Use(ctx, w.serial, id, func(d tape.Drive) error {
-		run, resuming, err := w.claim(ctx, d, id, sights)
+	var second *held
+	if next.second != "" {
+		second, err = w.hold(ctx, next.second, id)
+		defer second.giveBack()
+	}
+	use := func(d tape.Drive) error {
+		run, resuming, err := w.claim(ctx, d, second, next, seen)
 		if err != nil {
 			return err
 		}
@@ -72,7 +78,10 @@ func (w *worker) turn(ctx context.Context) bool {
 			state = w.run(ctx, run, resuming)
 		}
 		return nil
-	})
+	}
+	if err == nil {
+		err = w.drives.Use(ctx, w.serial, id, use)
+	}
 	if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.DriveBusy {
 		return false // a person ejects the tape
 	}
@@ -83,6 +92,7 @@ func (w *worker) turn(ctx context.Context) bool {
 	if state == Waiting {
 		w.waiting, w.waitingUntil = id, time.Now().Add(pollInterval)
 	}
+	second.giveBack() // before others look for their next job
 	if state.Finished() {
 		// Before the next job, which may need the space.
 		w.cleanUp(ctx)
@@ -111,50 +121,132 @@ func (w *worker) report(ctx context.Context, err error) {
 	w.trouble = text
 }
 
+// sights are the answers of the kinds about waiting jobs, and about those of two drives.
+type sights struct {
+	at time.Time
+	// look and alone are by the number of the job, and both also by the drive that reads.
+	look  map[int64]Sight
+	both  map[seenBoth]Sight
+	alone map[int64]bool
+}
+
+type seenBoth struct {
+	job   int64
+	reads string
+}
+
+// eyes decides with the answers that are there. What nobody has asked counts as not yet.
+func (s *sights) eyes() eyes {
+	return eyes{
+		now:   s.at,
+		look:  func(j *gen.Job) Sight { return s.look[j.ID] },
+		both:  func(j *gen.Job, reads string) Sight { return s.both[seenBoth{j.ID, reads}] },
+		alone: func(j *gen.Job) bool { return s.alone[j.ID] },
+	}
+}
+
 // look asks the kinds about the waiting jobs that matter, and returns the job that
-// the drive should run, or 0 if there is none or the drive cannot be used now. No
+// the drive should run, or none if there is none or the drive cannot be used now. No
 // transaction is open meanwhile, so claim decides again with the sights. A job
 // whose kind returns an error goes on waiting; then look returns the error, too.
-func (w *worker) look(ctx context.Context, drive drives.Drive, all []drives.Drive) (int64, map[int64]Sight, error) {
+func (w *worker) look(ctx context.Context, drive drives.Drive, all []drives.Drive) (decision, *sights, error) {
 	jobs, err := unfinishedJobs(ctx, w.store.Read())
 	if err != nil {
-		return 0, nil, err
+		return decision{}, nil, err
 	}
 	w.rest = restFor(jobs)
 	fleet, err := fleetOf(ctx, w.store.Read(), all)
 	if err != nil {
-		return 0, nil, err
+		return decision{}, nil, err
 	}
+	now := time.Now()
 	// A drive that is switched off is no trouble if no job could use it.
-	if take, _ := fleet.next(jobs, w.serial, func(*gen.Job) Sight { return Right }); take == nil {
-		return 0, nil, nil
+	any := fleet.decide(jobs, w.serial, eyes{
+		now:   now,
+		look:  func(*gen.Job) Sight { return Right },
+		both:  func(*gen.Job, string) Sight { return Right },
+		alone: func(*gen.Job) bool { return true },
+	})
+	if any.take == nil {
+		return decision{}, nil, nil
 	}
 	status, err := w.drives.Status(w.serial)
 	if errors.Is(err, tape.ErrBusy) {
-		return 0, nil, nil // an event follows when it is free
+		return decision{}, nil, nil // an event follows when it is free
 	}
 	if err != nil {
-		return 0, nil, err
+		return decision{}, nil, err
 	}
-	sights := map[int64]Sight{}
+	seen := &sights{at: now, look: map[int64]Sight{}, both: map[seenBoth]Sight{}, alone: map[int64]bool{}}
 	var failed error
-	take, _ := fleet.next(jobs, w.serial, func(j *gen.Job) Sight {
-		sight, err := w.lookAt(ctx, j, drive.DriveInfo, status)
-		if err != nil {
-			failed = errors.Join(failed, fmt.Errorf("job %d cannot look whether it can go on: %w", j.ID, err))
-			sight = NotYet
-		}
-		sights[j.ID] = sight
-		return sight
-	})
-	if take == nil {
-		return 0, nil, failed
+	failure := func(j *gen.Job, err error) {
+		failed = errors.Join(failed, fmt.Errorf("job %d cannot look whether it can go on: %w", j.ID, err))
 	}
-	return take.ID, sights, failed
+	next := fleet.decide(jobs, w.serial, eyes{
+		now: now,
+		look: func(j *gen.Job) Sight {
+			sight, err := w.lookAt(ctx, j, drive.DriveInfo, status)
+			if err != nil {
+				failure(j, err)
+				sight = NotYet
+			}
+			seen.look[j.ID] = sight
+			return sight
+		},
+		both: func(j *gen.Job, reads string) Sight {
+			sight, err := w.lookAtBoth(ctx, j, InDrive{drive.DriveInfo, status}, fleet.find(reads).DriveInfo)
+			if err != nil {
+				failure(j, err)
+				sight = NotYet
+			}
+			seen.both[seenBoth{j.ID, reads}] = sight
+			return sight
+		},
+		alone: func(j *gen.Job) bool {
+			alone, err := w.mayGoAlone(ctx, j)
+			if err != nil {
+				failure(j, err)
+			}
+			seen.alone[j.ID] = alone
+			return alone
+		},
+	})
+	return next, seen, failed
+}
+
+// lookAtBoth asks the kind of a job that waits for tapes in this drive and in one that reads.
+func (w *worker) lookAtBoth(ctx context.Context, j *gen.Job, writes InDrive, reads tape.DriveInfo) (Sight, error) {
+	if w.rests(j) {
+		return NotYet, nil
+	}
+	status, err := w.drives.Status(reads.Serial)
+	if errors.Is(err, tape.ErrBusy) || errors.Is(err, tape.ErrDriveGone) {
+		return NotYet, nil
+	}
+	pairer, ok := w.kinds[j.Kind].(Pairer)
+	if err != nil || !ok {
+		return NotYet, err
+	}
+	return guard(func() (Sight, error) {
+		return pairer.LookAtBoth(ctx, recordOf(j), writes, InDrive{reads, status})
+	})
+}
+
+func (w *worker) mayGoAlone(ctx context.Context, j *gen.Job) (bool, error) {
+	pairer, ok := w.kinds[j.Kind].(Pairer)
+	if !ok {
+		return false, nil
+	}
+	return guard(func() (bool, error) { return pairer.Alone(ctx, recordOf(j)) })
+}
+
+// rests reports whether a job has only just begun to wait here.
+func (w *worker) rests(j *gen.Job) bool {
+	return j.ID == w.waiting && time.Now().Before(w.waitingUntil)
 }
 
 func (w *worker) lookAt(ctx context.Context, j *gen.Job, info tape.DriveInfo, status tape.Status) (Sight, error) {
-	if j.ID == w.waiting && time.Now().Before(w.waitingUntil) {
+	if w.rests(j) {
 		return NotYet, nil
 	}
 	switch wait := waitOf(j); {
@@ -174,9 +266,9 @@ func (w *worker) lookAt(ctx context.Context, j *gen.Job, info tape.DriveInfo, st
 }
 
 // claim stores that a job runs on the drive, before its kind is called. The
-// result is nil if the job id is no longer the next one. resuming means that the
-// last call of the kind did not return.
-func (w *worker) claim(ctx context.Context, drive tape.Drive, id int64, sights map[int64]Sight) (run *Run, resuming bool, err error) {
+// result is nil if next is not what the drive has to do any more. resuming means that the
+// last call of the kind did not return. second is the drive that reads for the job, or nil.
+func (w *worker) claim(ctx context.Context, drive tape.Drive, second *held, next decision, seen *sights) (run *Run, resuming bool, err error) {
 	err = w.change(ctx, func(c *change) error {
 		run = nil
 		// The role may have changed, too.
@@ -189,11 +281,12 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, id int64, sights m
 		if err != nil {
 			return err
 		}
-		j, giveBack := fleet.next(c.jobs, w.serial, func(j *gen.Job) Sight { return sights[j.ID] })
-		if j == nil || j.ID != id {
+		now := fleet.decide(c.jobs, w.serial, seen.eyes())
+		j := now.take
+		if j == nil || j.ID != next.take.ID || now.second != next.second {
 			return nil
 		}
-		if giveBack != nil {
+		for _, giveBack := range now.giveBack {
 			if err := c.log(giveBack.ID, "Job %d goes first, because its tape was inserted.", j.ID); err != nil {
 				return err
 			}
@@ -203,15 +296,25 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, id int64, sights m
 			}
 		}
 
+		where := ""
 		if j.StartedAt == nil {
 			now := c.now.Unix()
 			j.StartedAt = &now
-			if err := c.log(j.ID, "Started on drive %s.", w.serial); err != nil {
+			where = "Started on drive " + w.serial
+		} else if j.Drive != w.serial || now.second != "" && j.SecondDrive != now.second {
+			where = "Goes on in drive " + w.serial
+		}
+		if where != "" && now.second != "" {
+			where += ", and " + now.second + " reads for it"
+		}
+		if where != "" {
+			if err := c.log(j.ID, "%s.", where); err != nil {
 				return err
 			}
-		} else if j.Drive != w.serial {
-			if err := c.log(j.ID, "Goes on in drive %s.", w.serial); err != nil {
-				return err
+		}
+		if p := pairOf(j); p != nil && now.second == "" {
+			if j.Pair = nil; p.AloneIn == w.serial {
+				j.OnlyDrive = p.AloneIn
 			}
 		}
 		if j.HoldsDrive == 0 || j.Drive != w.serial {
@@ -226,7 +329,7 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, id int64, sights m
 		if !retrying {
 			j.Problem = nil
 		}
-		j.Drive, j.HoldsDrive, j.Interrupted = w.serial, 1, 1
+		j.Drive, j.HoldsDrive, j.SecondDrive, j.Interrupted = w.serial, 1, now.second, 1
 		if err := c.to(j, Running); err != nil {
 			return err
 		}
@@ -238,6 +341,7 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, id int64, sights m
 			return err
 		}
 		run = w.newRun(ctx, j, step, drive)
+		run.second, run.pair = second, pairOf(j)
 		run.Wait, run.retrying, run.skipped = waited, retrying, skipped
 		if waited != nil && waited.Outage != nil {
 			run.outage = *waited.Outage
@@ -299,14 +403,20 @@ func (w *worker) call(ctx context.Context, kind Kind, run *Run, resuming bool) (
 		err = out.check(resuming, asked)
 	}
 	if errors.Is(err, tape.ErrDriveGone) {
+		serial, wait := w.serial, Wait{Reason: ReasonDrive}
+		if _, second := errors.AsType[SecondGone](err); second && run.second != nil {
+			serial = run.second.drive.Info().Serial
+			wait.Drive = serial
+		}
 		// Somebody will switch it on again. A night of writing must not be lost.
-		w.log.WarnContext(ctx, "the drive was gone during a job, which waits for it", "job", run.ID, "drive", w.serial, "err", err)
+		w.log.WarnContext(ctx, "the drive was gone during a job, which waits for it", "job", run.ID, "drive", serial, "err", err)
 		outage := run.gone()
-		out, err = WaitFor(Wait{Reason: ReasonDrive, Outage: &outage}), nil
+		wait.Outage = &outage
+		out, err = WaitFor(wait), nil
 		if outage.Times >= maxOutages {
 			out = Stop(fmt.Sprintf("The drive was gone %d times at the same place of the job, and came back each time. Nothing that counts is lost. "+
 				"Look at the cable and the power of the drive, and at the log of the server. Then continue with the job.", outage.Times), 0).
-				Opening(problem.New{Kind: problem.DriveGone, Drive: w.serial, Facts: problem.GoneFacts{Times: outage.Times}})
+				Opening(problem.New{Kind: problem.DriveGone, Drive: serial, Facts: problem.GoneFacts{Times: outage.Times}})
 		}
 		out.interrupted = true
 	}
@@ -326,7 +436,7 @@ func (w *worker) settle(ctx context.Context, run *Run, resuming bool, out Outcom
 	}
 	for {
 		var step *gen.JobStep
-		left := false
+		left, second := false, ""
 		storeErr := w.change(run.ctx, func(c *change) error {
 			j, err2 := c.find(run.ID)
 			if err2 != nil {
@@ -337,6 +447,7 @@ func (w *worker) settle(ctx context.Context, run *Run, resuming bool, out Outcom
 				return run.storeProgress(c.ctx, c.q)
 			}
 			state, step, err2 = w.settleIn(c, j, run, resuming, how, out, err)
+			second = j.SecondDrive
 			return err2
 		})
 		if storeErr == nil {
@@ -346,6 +457,10 @@ func (w *worker) settle(ctx context.Context, run *Run, resuming bool, out Outcom
 			}
 			if err != nil {
 				w.logError(ctx, run, state, err)
+			}
+			if second == "" {
+				run.second.giveBack()
+				run.second = nil
 			}
 			run.begin(step)
 			return state, true
@@ -375,10 +490,23 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 		return "", nil, err2
 	}
 	if how == ended && len(out.steps) > 0 {
-		if err := c.addSteps(j.ID, step.N, out.steps); err != nil {
+		after := step.N
+		if out.instead {
+			after--
+		}
+		if err := c.addSteps(j.ID, after, out.steps); err != nil {
 			return "", nil, err
 		}
+		if out.instead {
+			if step, _, err2 = c.currentStep(j.ID); err2 != nil {
+				return "", nil, err2
+			}
+		}
 		last = false
+	}
+	released := j.SecondDrive != "" && j.Pair == nil
+	if released {
+		j.SecondDrive = ""
 	}
 	before, err2 := c.openProblem(j)
 	if err2 != nil {
@@ -393,6 +521,9 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 		}
 	}
 	state, stepState := after(State(j.State), j.Cancelling == 1, how, last)
+	if out.instead && stepState == StepDone {
+		stepState = StepRunning // it is another one, and only begins
+	}
 	if how == ended && state == Running || state == Waiting && out.wait.Reason.forTape() && out.opens == nil {
 		fleet, err := fleetOf(c.ctx, c.q, w.drives.List())
 		if err != nil {
@@ -419,6 +550,9 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 		line = "Stopped: " + step.Detail
 	case Waiting:
 		line = "Waiting: " + waitLines[out.wait.Reason]
+		if out.wait.Also != nil {
+			line = "Waiting: for the tapes in both drives."
+		}
 		if out.retry != nil {
 			step.Detail = cut(out.message)
 		}
@@ -463,6 +597,9 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 			}
 			if j.Problem != nil {
 				return state, step, c.solved(j)
+			}
+			if released {
+				return state, step, c.save(j)
 			}
 			c.updated = append(c.updated, j.ID)
 		}

@@ -1,7 +1,7 @@
-// Package relay is what the jobs share that bring files from some tapes to a new one through the
-// staging folder, with one drive: the copy of a tape (package copying) and the rebuild of a volume
-// (package rebuilding). Such a job first collects everything in a Folder, and needs the new tape
-// only then.
+// Package relay is what the jobs share that bring files from some tapes to a new one: the copy of a
+// tape (package copying) and the rebuild of a volume (package rebuilding). With one drive, such a
+// job first collects everything in a Folder in the staging folder, and needs the new tape only then.
+// With two, the files can go straight from one to the other; see straight.go.
 //
 //	format    a blank tape becomes one of the library
 //	write     staging folder → new tape   every file is compared with what came into the folder
@@ -142,6 +142,9 @@ type State struct {
 	Session *worktape.Session
 	// DescribedFrom is when the job began to write the description of the tape.
 	DescribedFrom time.Time `json:",omitzero"`
+	// Direct means that some files came straight from the old tape, so that the folder does not have
+	// them. See Work.Straight.
+	Direct bool `json:",omitempty"`
 	// Closed means that the tape is complete and that the library knows it. Undescribed means
 	// that it had no room for its description.
 	Closed, Undescribed bool `json:",omitempty"`
@@ -188,6 +191,11 @@ type Work struct {
 func (w *Work) OnTape() *worktape.Job {
 	return &worktape.Job{Log: w.Log, Library: w.Library, Catalog: w.Catalog, Run: w.Run, Own: &w.State.Own, Adds: w.Adds}
 }
+
+// oldTapeError is one of the old tape, or of the drive that reads it next to the one that writes.
+type oldTapeError struct{ error }
+
+func (e oldTapeError) Unwrap() error { return e.error }
 
 // StoreError is an error of the catalog. The tape is fine, and the job can go on later.
 type StoreError struct{ error }
@@ -260,6 +268,9 @@ func (w *Work) Explain(ctx context.Context, out job.Outcome, err error) (job.Out
 		}
 		return w.Explain(ctx, out, err)
 	}
+	if old, ok := errors.AsType[oldTapeError](err); ok {
+		return job.Outcome{}, old.error // it says nothing about the new tape
+	}
 	if _, staging := errors.AsType[FolderError](err); staging {
 		w.Log.ErrorContext(ctx, "a job cannot use the staging folder", "job", w.Run.ID, "err", err)
 		return job.Stop("The staging folder "+w.StagingDir+" does not take the files of the tape. Look whether it is full and whether tapeshelf may write to it. Then resume the job.", 0), nil
@@ -310,6 +321,10 @@ func (w *Work) giveUp(ctx context.Context, kind problem.Kind, mark func(*library
 		return job.Outcome{}, Failure(cause, "%s All files on it were read back, so it counts. But it should be checked as a whole.", why)
 	}
 	bad, cartridge := w.State.Tape, w.State.Cartridge
+	rest := w.Fine + " still in the staging folder. They go on the next blank tape."
+	if w.State.Direct || w.Run.Pair() != nil {
+		rest = w.From + " is fine. The job reads it again, and writes everything on the next blank tape."
+	}
 	facts := problem.WrittenFacts{}
 	err := w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		return w.In(ctx, q, func(tx *library.Tx) error {
@@ -340,11 +355,11 @@ func (w *Work) giveUp(ctx context.Context, kind problem.Kind, mark func(*library
 	}
 	p := problem.New{
 		Kind: kind, Tape: bad, Drive: w.Drive.Info().Serial, Facts: facts,
-		Message: fmt.Sprintf("%s So it does not become %s, and nothing on it counts. %s still in the staging folder. They go on the next blank tape.", why, w.Becomes, w.Fine),
+		Message: fmt.Sprintf("%s So it does not become %s, and nothing on it counts. %s", why, w.Becomes, rest),
 	}
 	if bad == w.State.Tape {
 		p.Tape = ""
-		p.Message = fmt.Sprintf("The drive could not format the blank tape with the cartridge number %s. Do not use that tape any more. %s still in the staging folder. They go on the next blank tape.", cartridge, w.Fine)
+		p.Message = fmt.Sprintf("The drive could not format the blank tape with the cartridge number %s. Do not use that tape any more. %s", cartridge, rest)
 	}
 	return job.Stop(p.Message, 0).Opening(p), nil
 }
@@ -369,7 +384,7 @@ func (w *Work) suspect() error {
 // another gives the job the number of another tape, after it has lost its own.
 func (w *Work) another(tx *library.Tx) error {
 	next, err := w.Reserve(tx)
-	w.State.Own, w.State.Session, w.State.DescribedFrom = worktape.Own{Tape: next.ID}, nil, time.Time{}
+	w.State.Own, w.State.Session, w.State.DescribedFrom, w.State.Direct = worktape.Own{Tape: next.ID}, nil, time.Time{}, false
 	return err
 }
 

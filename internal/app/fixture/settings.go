@@ -83,9 +83,6 @@ func (a *App) Messages(ctx context.Context) ([]app.Messages, error) {
 // DriveDevice returns config.AnyDrive, as the compose file of docs/install.md has it.
 func (*App) DriveDevice() string { return config.AnyDrive }
 
-// DirectCopies is true, because the sample data shows what is planned.
-func (*App) DirectCopies() bool { return true }
-
 // DriveWork is about the jobs of the household. The drives that get jobs have all roles, so each job can run
 // in any of them.
 func (a *App) DriveWork(context.Context) (app.DriveWork, error) {

@@ -257,6 +257,15 @@ func (c *State) is(t *tape.Tape) bool {
 	return c.Cartridge != "" && t.Cartridge == c.Cartridge && (t.Content == tape.ContentVolume || t.Content == tape.ContentUnknown)
 }
 
+// StateOf returns the State of a tape of which nothing was read yet.
+func (k *Kind) StateOf(ctx context.Context, t library.Tape) (State, error) {
+	sum, err := k.Catalog.SumToCheck(ctx, t.Row)
+	if err != nil {
+		return State{}, storeError{err}
+	}
+	return State{Tape: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Collection: t.Collection, Began: time.Now(), Total: job.Amount{Bytes: sum.Bytes, Files: sum.Files}}, nil
+}
+
 // Step implements job.Kind.
 func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	w := &work{Kind: k, run: run, drive: run.Drive(), c: &State{}}
@@ -287,6 +296,8 @@ type work struct {
 	c     *State
 	found []finding // not stored yet
 	taker Taker     // nil for a check
+	// beside is taker if another drive writes at the same time what this one reads.
+	beside Beside
 }
 
 // finding is what came of one file on the tape that can be read no more, or again.

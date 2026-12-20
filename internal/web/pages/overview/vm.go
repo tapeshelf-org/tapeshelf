@@ -697,8 +697,13 @@ func newDrives(list []drives.Drive, under []job.Job, now time.Time) DrivesVM {
 				one.Job = copy.OverviewReplaced
 			}
 		}
-		if at := slices.IndexFunc(under, func(j job.Job) bool { return j.Drive == list[i].Serial && (j.HoldsDrive || j.ID == list[i].Job) }); at >= 0 {
+		if at := slices.IndexFunc(under, func(j job.Job) bool {
+			return j.Holds(list[i].Serial) || j.Drive == list[i].Serial && j.ID == list[i].Job
+		}); at >= 0 {
 			state, tone, percent := doing(under[at])
+			if jobs.OnlyReads(under[at], list[i].Serial) {
+				state = copy.OverviewReading
+			}
 			one.Job = copy.OverviewDriveJob(strconv.FormatInt(under[at].ID, 10))
 			if percent != "" {
 				one.Job += ", " + percent

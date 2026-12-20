@@ -43,12 +43,21 @@ type RequestVM struct {
 	Where       []string
 	Links       []ui.Link
 	Wrong       *WrongVM
+	Also        *AlsoVM // the tape for a second drive, or nil
 	Actions     []ui.Action
 	ActionNotes []string
 	Note        string
 	Kinds       []TapeKindVM // empty if no tape is needed now
 	JobURL      string
 	Others      []ui.Link // jobs at other drives that wait too
+}
+
+// AlsoVM is about another tape that the job needs at the same time.
+type AlsoVM struct {
+	Title string
+	Where []string
+	Links []ui.Link
+	Wrong *WrongVM
 }
 
 // WrongVM is about a tape that is not the right one.
@@ -98,6 +107,12 @@ func asksAboutTape(j job.Job) bool {
 func newRequest(r app.TapeRequest, now time.Time) RequestVM {
 	vm := describe(r, now)
 	vm.Status = vm.Title + "."
+	if vm.Also != nil {
+		vm.Status = copy.InsertBothStatus(vm.Title, vm.Also.Title) + "."
+		if vm.Also.Wrong != nil {
+			vm.Status = vm.Also.Wrong.Title + " " + vm.Status
+		}
+	}
 	if vm.Wrong != nil {
 		vm.Status = vm.Wrong.Title + " " + vm.Status
 	}
@@ -185,7 +200,9 @@ func describe(r app.TapeRequest, now time.Time) RequestVM {
 	vm.Wrong = newWrong(r, erase)
 	vm.Actions, vm.ActionNotes = waitingActions(r, vm.ID)
 	vm.Note = strings.TrimSuffix(waitNote(j, now), driveNote(j))
-	if j.Wait != nil && j.Wait.Aside {
+	if vm.Also = newAlso(r); vm.Also != nil {
+		vm.Note += copy.InsertBothAside
+	} else if j.Wait != nil && j.Wait.Aside {
 		vm.Note += copy.InsertAside
 	} else if !j.HoldsDrive {
 		vm.Note += copy.InsertSkipped
@@ -193,6 +210,21 @@ func describe(r app.TapeRequest, now time.Time) RequestVM {
 	vm.Kinds = tapeKinds(r, blank)
 	for _, other := range r.Others {
 		vm.Others = append(vm.Others, ui.Link{Label: copy.JobMeta(strconv.FormatInt(other.ID, 10), other.Title), Href: routes.JobInsertTape(other.ID)})
+	}
+	return vm
+}
+
+// newAlso is the second part of the page for a job that needs tapes in two drives, or nil.
+func newAlso(r app.TapeRequest) *AlsoVM {
+	if r.Also == nil {
+		return nil
+	}
+	one := app.TapeRequest{Job: r.Job, Drive: r.Also.Drive, SeveralDrives: true, Want: r.Also.Want}
+	one.Job.Wait = &job.Wait{Reason: r.Also.Reason, Tape: r.Also.Tape}
+	vm := &AlsoVM{Title: copy.InsertNamedToo(r.Also.Tape), Wrong: newWrong(one, nil)}
+	vm.Where, vm.Links = whereIs(one)
+	if d := one.Drive; d != nil {
+		vm.Where = append(vm.Where, copy.InsertIntoDrive(copy.JobDriveModel(format.Generation(d.Generation), d.Model), d.Serial))
 	}
 	return vm
 }
@@ -354,7 +386,7 @@ func amount(files, bytes int64) string {
 func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
 	j := r.Job
 	var loaded *drives.Loaded
-	if r.Drive != nil {
+	if r.Drive != nil && (j.HoldsDrive || r.Drive.Job == 0) { // or it is the tape of another job
 		loaded = r.Drive.Loaded
 	}
 	if loaded == nil {

@@ -51,6 +51,11 @@ func (w *work) mounted(ctx context.Context, v tape.Volume) (out job.Outcome, don
 	if err != nil {
 		return out, false, err
 	}
+	if w.beside != nil {
+		if err := w.beside.Opened(ctx, slices.Clone(all)); err != nil {
+			return out, false, err
+		}
+	}
 	s, err := w.Settings(ctx)
 	if err != nil {
 		return out, false, storeError{err}
@@ -58,6 +63,9 @@ func (w *work) mounted(ctx context.Context, v tape.Volume) (out job.Outcome, don
 	r := &reading{work: w, v: v, at: newPlaces(all, w.c.After), options: pipeline.Configured(s.Writing, "", 0), stored: time.Now(), began: time.Now(), from: w.c.Done.Bytes}
 	r.options.Stop = w.run.PauseRequested
 	r.options.Progress = func(p pipeline.Progress) { r.show(r.before + p.Bytes) }
+	if w.beside != nil {
+		r.options.Buffer /= 2
+	}
 	if w.tune != nil {
 		w.tune(&r.options)
 	}
@@ -371,6 +379,9 @@ func (w *work) nothing(ctx context.Context) error {
 
 // show tells the user how far the job is.
 func (r *reading) show(bytes int64) {
+	if !r.tells() {
+		return
+	}
 	done := job.Amount{Bytes: min(max(bytes, r.c.Done.Bytes), r.c.Total.Bytes), Files: r.c.Done.Files}
 	r.run.Progress(done, r.c.Total)
 	r.run.Detail("Everything on the tape is read and compared")

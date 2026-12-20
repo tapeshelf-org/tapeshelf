@@ -292,10 +292,11 @@ type MonthBucket struct { // the photos of one month that are on the same tape, 
 type Job struct {
     ID int; Kind string // write|snapshot|snapshot_copy|copy|check|restore|rebuild|migrate|load_previews|catalog_rebuild|drive_test|clean|drive_check
     Title string; Collection string; Tapes []string; Drive string
+    SecondDrive string // that reads for it while Drive writes, or ""
     Drives []string // that may run it next, by role and generation; empty: none may, until a role changes; null: it has ended
     TapeIndex, TapeCount int // at which of how many tapes the job is, from 1 on; 0 if it does not count them
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
-    Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, since, snoozed_until}
+    Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, since, snoozed_until, drive, also: {reason, tape, drive}}
     Position int; AddedBy string; Automatic bool
     Steps    []JobStep // {name: summary|prepare|plan|format|read|write|verify|finalize|clean, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, warning, rate_bytes_per_second}
     Progress *Progress // {done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total}
@@ -799,6 +800,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
       NewTape string       // the number that the copy gets
       Continues bool       // it goes on with a tape that an earlier job has begun
       Place string         // where the copy belongs, or ""
+      TwoDrives bool       // straight from one tape to the other, so NeededBytes and ReadSeconds are 0
       Files, Bytes int64
       Staging struct { NeededBytes, FreeBytes int64 }
       ReadSeconds, WriteSeconds, VerifySeconds int64
@@ -872,6 +874,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 How the queue works:
 
 - One job runs per drive. A free drive takes the first job of the queue that is for it. `drives` has the drives that may run a job next: their role allows it, and they can read or write the tape that it needs. If the list is empty, the job waits in the queue, and the others go on. `docs/product.md`, "Two drives at work", says which of two drives gets a job. `position` counts the queue from 1, then the scheduled jobs in the order of their time; all other jobs have `0`.
+- A copy can use two drives at once: `drive` writes, and `second_drive` reads the original. `second_drive` is empty for every other job, and when the copy does not need it any more. If such a job waits for tapes, it keeps no drive. Then `wait.drive` is the drive for the tape of the wait, and `wait.also` is `{"reason": "tape", "tape": "T001", "drive": "HU2"}` if the other drive needs one too, and otherwise null. `docs/product.md`, "A copy with two drives", has the rules.
 - A job that waits or is paused keeps its drive, so nothing else starts there. `skip` frees the drive for the next job. A skipped job that waits goes on before the whole queue when a drive is free and what it needs is there. If its tape is inserted while the next job waits for another one, it gets the drive, and that job returns to its place in the queue.
 - `pause` works on a running job, which is `pausing` until the current file is done, and on a waiting one. `resume` continues on the same drive, or at the front of the queue if the job was skipped or has `stopped`. While a job is `pausing`, `resume` takes the pause back.
 - `cancel` works on every job that is not finished. A running one ends a moment later. `DELETE` is for a job that has never started.

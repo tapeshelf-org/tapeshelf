@@ -30,12 +30,32 @@ type Kind struct {
 	OnCleanup  func(r job.Record) error
 	// OnFollow says what is left for a job that has not begun with its items.
 	OnFollow func(params json.RawMessage) (job.Description, error)
+	// OnLookAtBoth and OnAlone are for jobs with a job.Pair.
+	OnLookAtBoth func(r job.Record, writes, reads job.InDrive) (job.Sight, error)
+	OnAlone      func(r job.Record) (bool, error)
 }
 
 var (
 	_ job.Kind     = (*Kind)(nil)
 	_ job.Follower = (*Kind)(nil)
+	_ job.Pairer   = (*Kind)(nil)
 )
+
+// LookAtBoth implements job.Pairer. By default, the job waits for ever.
+func (k *Kind) LookAtBoth(_ context.Context, r job.Record, writes, reads job.InDrive) (job.Sight, error) {
+	if k.OnLookAtBoth != nil {
+		return k.OnLookAtBoth(r, writes, reads)
+	}
+	return job.NotYet, nil
+}
+
+// Alone implements job.Pairer. By default, the job needs both drives.
+func (k *Kind) Alone(_ context.Context, r job.Record) (bool, error) {
+	if k.OnAlone != nil {
+		return k.OnAlone(r)
+	}
+	return false, nil
+}
 
 // Follow implements job.Follower. By default, it is Describe.
 func (k *Kind) Follow(ctx context.Context, r job.Record) (job.Description, error) {
