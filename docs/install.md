@@ -15,6 +15,7 @@ This page is for somebody who has a NAS with Docker and an LTO drive, and has ne
 | [Install](#install) | eight steps; the last three can wait |
 | [Sign-in through a reverse proxy](#sign-in-through-a-reverse-proxy) | Until you do this, everybody in your network can do everything. |
 | [Tokens for scripts](#tokens-for-scripts) | what each scope allows |
+| [A drive in another computer](#a-drive-in-another-computer) | for a drive that is not in the NAS |
 | [What the container may do](#what-the-container-may-do) | |
 | [All variables](#all-variables) | |
 | [Where your data is](#where-your-data-is) | |
@@ -530,6 +531,58 @@ Each scope includes those above it. Give a script the smallest one that is enoug
 
 A token works without the sign-in of the proxy, from everywhere. Revoke it in the same place.
 
+## A drive in another computer
+
+The tape drive does not have to be in the NAS. A computer that is on only for backups can have it, and run the same image with the command `tapeshelf drive-agent`. That program connects to tapeshelf, opens no port and keeps no catalog. Its drive is in Settings › Drives like one in the NAS, and the jobs use it while the computer is on. [drive-agent.md](drive-agent.md) has the design.
+
+### 1. Make a token
+
+In Settings › Access & API, create a token with the scope `drive`, one for each such computer. It can do nothing else. Put its secret into a file next to `compose.agent.yml` on that computer:
+
+```bash
+mkdir -p secrets && (umask 077 && printf '%s' 'ts_…' > secrets/drive_token)
+```
+
+### 2. Write compose.agent.yml
+
+Build the image on that computer too, with `make image`, from the same version as on the NAS: a newer program on either side is refused, and Settings › Drives says which side is older. Copy `compose.agent.yml` from the repository and change three things:
+
+- `TAPESHELF_AGENT_SERVER` is the address of tapeshelf, as in the browser. `http://` with the address of the NAS works too, without a proxy, but then everybody in your network can read the token and the files; the agent says so in its log.
+- `hostname` is the name that Settings › Drives, Jobs and the messages show for the computer.
+- The volume `/spool` should be on a fast disk with room for `TAPESHELF_AGENT_SPOOL_GB`, 200 GB by default. Files wait there until the tape can run without stopping. Settings › Drives shows how fast that disk is, which part of the way to the tape is the slowest, and whether a larger spool would help.
+
+Keep `stop_grace_period: 10m`: when the computer shuts down, LTFS still writes the index to the tape.
+
+**Switch off automatic sleep**, at least while jobs run. A computer that sleeps ends the connection, and whether a drive and LTFS survive sleep is not known yet. While the computer is off, jobs that need its drive wait. Everything else works. Overview and Jobs say "1 job waits. Switch on the computer with the drive.", with about how long the jobs take, and after ten minutes a message says the same, by the rule "A tape needs changing" in Settings › Notifications.
+
+Start it with `docker compose -f compose.agent.yml up -d`. Within a few seconds, Settings › Drives shows the computer, and its drive as a new one: give it a role there.
+
+### 3. Let the upgrade through the proxy
+
+The agent asks for `/api/v1/drive-agent` with the headers `Connection: Upgrade` and `Upgrade: tapeshelf-drive/1`, as a WebSocket does, and the connection then lasts as long as both are on. A proxy has to pass both headers on. Traefik and Caddy do that by themselves. nginx needs a `map` in the block `http`:
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+```
+
+and this location next to the others of tapeshelf. The request has a token, so it needs no sign-in:
+
+```nginx
+    location = /api/v1/drive-agent {
+        proxy_pass         $tapeshelf;
+        proxy_http_version 1.1;
+        proxy_set_header   Host $http_host;
+        proxy_set_header   Remote-User "";
+        proxy_set_header   Upgrade $http_upgrade;
+        proxy_set_header   Connection $connection_upgrade;
+    }
+```
+
+Without the two headers, tapeshelf answers `426`. Settings › Drives then says under "A computer was refused" that the proxy has to pass on the headers `Upgrade` and `Connection`, and so does the log of the agent. Both sides send a ping when nothing has come for 15 seconds, so the 60 seconds of `proxy_read_timeout` are enough.
+
 ## What the container may do
 
 The container runs as root, with fewer rights than root on the NAS. Still, treat it as a part of the NAS: whoever can run commands in it can do much harm.
@@ -592,7 +645,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
 | `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |
 | `TAPESHELF_DEV_DRIVE_GENERATION` | `5` | the generation of the simulated drive, 5 to 10. Without `TAPESHELF_DEV` nothing reads it |
-| `TAPESHELF_AGENT_SERVER` | none | only for `tapeshelf drive-agent` on another computer with a tape drive: the address of tapeshelf, such as `https://tapes.example.org`. tapeshelf itself does not start with it; see [drive-agent.md](drive-agent.md) |
+| `TAPESHELF_AGENT_SERVER` | none | only for `tapeshelf drive-agent` on another computer with a tape drive: the address of tapeshelf, such as `https://tapes.example.org`. tapeshelf itself does not start with it; see "A drive in another computer" above |
 | `TAPESHELF_AGENT_TOKEN_FILE` | none | only for the drive agent: a file with a token that has the scope `drive` |
 | `TAPESHELF_AGENT_SPOOL_DIR` | `/spool` | only for the drive agent: the folder for the spool of its drives |
 | `TAPESHELF_AGENT_SPOOL_GB` | `200` | only for the drive agent: how large the spool of a drive can become. 1 GB of the disk always stays free |
@@ -756,11 +809,12 @@ To remove everything, run `docker compose down`, then `docker image rm tapeshelf
 
 ## What was tried
 
-On 2026-12-19, the commands of this page were run in their order on a fresh Linux system with Docker 29, with empty folders. The catalog was destroyed and restored, and tapeshelf was upgraded and put back. The rules for the proxies were checked with curl and with Chrome. On 2026-12-20, the rule for the page Summary was checked in the same way with nginx 1.29 and a small program in place of Authelia. Not tried:
+On 2026-12-19, the commands of this page were run in their order on a fresh Linux system with Docker 29, with empty folders. The catalog was destroyed and restored, and tapeshelf was upgraded and put back. The rules for the proxies were checked with curl and with Chrome. On 2026-12-20, the rule for the page Summary was checked in the same way with nginx 1.29 and a small program in place of Authelia. On the same day, the container of `compose.agent.yml`, built with `make image` for ARM, connected to tapeshelf with `http://`: directly, and through nginx 1.29 with the lines of "A drive in another computer", also after a minute without jobs. Without them, it was refused with `426`, and Settings › Drives said why. Not tried:
 
 | What | Why |
 | --- | --- |
 | everything with a tape drive: step 7, and the commands with `sg` in step 1 | no drive. It was only tried that the container starts with these lines, and says that there is no drive |
+| a drive in another computer with a real drive, two computers in a real network, TLS through a proxy, sleep | the agent ran on the same computer, without a drive |
 | an x86-64 processor | the image for x86-64 ran on an ARM computer, which translates it |
 | the product of a NAS maker, such as the Linux of Synology, QNAP or TrueNAS | we had none |
 | network shares, also one whose server is gone | we had only local folders. What is said about a share that hangs comes from how Linux works |

@@ -1,0 +1,45 @@
+<div class="box box--info">
+  <p class="small">
+    <b>The network is the slowest part.</b>
+    &#32;Files arrive at 110 MB/s, and the drive writes up to 300 MB/s. So the tape writes what waits in the spool, stops when it is empty, and starts again when enough has come.
+  </p>
+  <div class="table-scroll">
+    <table class="table table--compact" aria-label="The network is the slowest part.">
+      <thead>
+        <tr>
+          <th scope="col">Part</th>
+          <th scope="col">Speed</th>
+          <th scope="col">What it is</th>
+        </tr>
+      </thead>&#32;
+      <tbody>
+        <tr>
+          <th scope="row">
+            <b>The network</b>
+          </th>
+          <td class="nowrap">
+            <b>112 MB/s</b>
+          </td>
+          <td>to workshop, the slowest part</td>
+        </tr>
+        <tr>
+          <th scope="row">The NAS</th>
+          <td class="nowrap">at least 110 MB/s</td>
+          <td>it gives the files as fast as the network takes them</td>
+        </tr>
+        <tr>
+          <th scope="row">The disk of the spool</th>
+          <td class="nowrap">231 MB/s</td>
+          <td>alone: it cannot read and write fast enough at once, so it takes turns</td>
+        </tr>
+        <tr>
+          <th scope="row">The drive</th>
+          <td class="nowrap">177 MB/s to 300 MB/s</td>
+          <td>LTO-9, from its data sheet</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small">A full LTO-9 tape takes about 67 h and stops about 179 times with this spool of 100 GB. With a spool of 200 GB, it would stop about 89 times.&#32;</p>
+  <p class="hint">Only measured speeds count here. What is not measured yet is left out, and so is the advice.</p>
+</div>

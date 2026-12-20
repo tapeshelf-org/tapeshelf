@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
@@ -41,6 +42,8 @@ type DrivesApp interface {
 	AdoptDrive(ctx context.Context, serial string, mode app.AdoptMode) (drives.Drive, error)
 	SetDriveRole(ctx context.Context, serial string, version int64, role drives.Role) (drives.Drive, error)
 	CheckDrive(ctx context.Context, serial string, tapes []string) (*job.Job, error)
+	DriveAgents() remote.HubState
+	Away(ctx context.Context) (app.Away, error)
 }
 
 // The fragments. They are the ids of their elements.
@@ -84,13 +87,15 @@ func NewDrives(rd render.Renderer, live *sse.Live, a DrivesApp, now func() time.
 		return WritingForm(newWriting(s, entry{})), nil
 	}, events.SettingsUpdated{})
 	live.Add(tapesID, access.Read, h.tapes, events.DriveUpdated{}, events.TapeUpdated{})
+	// The progress of a job says how much waits in the spool.
+	live.Add(computersID, access.Read, h.computers, events.DriveUpdated{}, events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.SettingsUpdated{})
 	return h
 }
 
 func (h *DrivesHandler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
 	vm := DrivesPageVM{
-		Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Eject: live.Fragment(ejectID), Writing: live.Fragment(writingID), Device: deviceOf(h.app.Drives()),
+		Computers: live.Fragment(computersID), Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Eject: live.Fragment(ejectID), Writing: live.Fragment(writingID), Device: deviceOf(h.app.Drives()),
 		Finds: h.app.DriveDevice() == config.AnyDrive,
 	}
 	status := live.Fragment(summaryID)

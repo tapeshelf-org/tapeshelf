@@ -26,6 +26,7 @@ import (
 
 type DrivesPageVM struct {
 	Frame         FrameVM
+	Computers     templ.Component // the other computers with drives
 	Drives, Tapes templ.Component
 	Eject         templ.Component
 	Writing       templ.Component
@@ -338,15 +339,18 @@ func newFacts(d drives.Drive, history app.DriveHistory, tapes int, now time.Time
 	if history.TapesWritten > 0 {
 		wrote = copy.SettingsDriveOf(wrote, format.Count(tapes))
 	}
-	facts := []FactVM{
-		device,
+	facts := []FactVM{device}
+	if d.Computer != "" {
+		facts = append(facts, FactVM{Label: copy.ElsewhereComputerFact, Value: d.Computer})
+	}
+	facts = append(facts, []FactVM{
 		{Label: copy.SettingsDriveFirmware, Value: cmp.Or(d.Firmware, copy.SettingsDriveUnknown)},
 		{Label: copy.SettingsDriveHours, Value: hours},
 		{Label: copy.SettingsDriveLoads, Value: count(d.Loads)},
 		{Label: copy.SettingsDriveCleaned, Value: cleaned},
 		alerts,
 		{Label: copy.SettingsDriveWrote, Value: wrote},
-	}
+	}...)
 	if _, speed := d.Generation.Native(); d.State == drives.StateNew && speed > 0 {
 		return append(facts, FactVM{Label: copy.SettingsDriveSpeed, Value: format.Rate(speed)})
 	}

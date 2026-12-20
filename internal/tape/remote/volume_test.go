@@ -82,7 +82,10 @@ func TestOffers(t *testing.T) {
 			t.Errorf("%+v", got)
 		}
 		first := r.drive()
-		if o := r.conn.Offers()[0]; o.Spool != 10_000*MB || o.Without != "" || o.Info != r.real.Info() || first.Info() != r.real.Info() {
+		// The main program knows on which computer the drive is.
+		info := r.real.Info()
+		info.Computer = "pc"
+		if o := r.conn.Offers()[0]; o.Spool != 10_000*MB || o.Without != "" || o.Info != info || first.Info() != info {
 			t.Errorf("%+v", o)
 		}
 		r.ok(v.Unmount())

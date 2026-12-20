@@ -1,0 +1,130 @@
+package settings
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/askbuffer"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/elsewhere"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Computers are the other computers with drives. Without any, the fragment is empty and hidden.
+templ Computers(vm ComputersVM) {
+	<section
+		id="settings-drives-computers"
+		if len(vm.Cards) == 0 && vm.Refused == nil {
+			class="visually-hidden"
+		} else {
+			class="settings-drives settings-computers"
+		}
+		aria-label={ copy.ElsewhereComputers }
+	>
+		for _, c := range vm.Cards {
+			@computerCard(c)
+		}
+		if vm.Refused != nil {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+				@ui.H2(copy.ElsewhereRefused, "")
+				<p class="small">{ vm.Refused.At }</p>
+				<p><b>{ vm.Refused.Reason }</b></p>
+			}
+		}
+	</section>
+}
+
+templ computerCard(c ComputerVM) {
+	<article id={ c.ID } aria-label={ c.Name }>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+			<div class="row">
+				<div class="grow">
+					<h2>{ c.Name }</h2>
+					<p class="caption">{ c.Sub }</p>
+				</div>
+				@ui.Pill(c.State, c.Tone)
+			</div>
+			for _, text := range c.Text {
+				<p class="small">{ text }</p>
+			}
+			if len(c.Facts) > 0 {
+				@facts(c.Facts)
+			}
+			for _, d := range c.Drives {
+				@offer(d)
+			}
+		}
+	</article>
+}
+
+templ offer(d OfferVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+		<div class="row">
+			<code class="settings-generation">{ d.Generation }</code>
+			<div class="grow">
+				<h3>{ d.Name }</h3>
+				<p class="caption">{ copy.SettingsDriveSerial } <code>{ d.Serial }</code></p>
+			</div>
+			if d.State != "" {
+				@ui.Pill(d.State, d.Tone)
+			}
+		</div>
+		if d.Note != "" {
+			<p class="small">{ d.Note }</p>
+		}
+		if d.Spool != nil {
+			<h3>{ copy.ElsewhereSpool }</h3>
+			<p class="caption">{ copy.ElsewhereSpoolIs }</p>
+			@facts(d.Spool)
+			<p class="hint">
+				@askbuffer.Text(copy.ElsewhereSpoolSet)
+				{ " " + copy.ElsewhereSpoolStartSet }
+			</p>
+		} else {
+			<p class="small"><b>{ copy.ElsewhereNoSpool }.</b> { d.NoSpool }</p>
+		}
+		if d.Way != nil {
+			@elsewhere.Way(*d.Way)
+		}
+	}
+}
+
+templ facts(all []FactVM) {
+	<dl class="settings-facts">
+		for _, f := range all {
+			<div>
+				<dt>{ f.Label }</dt>
+				<dd
+					if f.Bad {
+						class="text-bad"
+					}
+				>
+					if f.Code {
+						<code>{ f.Value }</code>
+					} else {
+						{ f.Value }
+					}
+				</dd>
+			</div>
+		}
+	</dl>
+}
+
+// Connect says how a computer with a drive connects.
+templ Connect() {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.ElsewhereConnect, "")
+		<p class="small">
+			@askbuffer.Text(copy.ElsewhereConnectIs)
+		</p>
+		<ol class="small settings-connect">
+			<li>{ copy.ElsewhereConnectToken }</li>
+			<li>
+				@askbuffer.Text(copy.ElsewhereConnectFile)
+			</li>
+		</ol>
+		@Copyable(copy.ElsewhereCompose)
+		<p class="hint">{ copy.ElsewhereConnectProxy }</p>
+		<div class="row">
+			@ui.Btn(ui.BtnProps{Label: copy.ElsewhereMakeToken, Href: routes.SettingsAccess(), Size: ui.Size40})
+		</div>
+	}
+}

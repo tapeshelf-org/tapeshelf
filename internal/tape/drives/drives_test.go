@@ -613,6 +613,34 @@ func TestDriveComesBackUnderAnotherName(t *testing.T) {
 	})
 }
 
+// A drive on another computer stays there in the catalog, so a page can say which computer to
+// switch on after a restart, and a drive that moves to this computer is here.
+func TestDriveOnAnotherComputer(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(t *testing.T, r *room) {
+		d := deviceOf(r.addDrive("HU1"))
+		d.info.Computer = "workshop"
+		r.connect(d)
+		r.run()
+		r.connect()
+		settle(scanEvery)
+		if got := r.wantState("HU1", StateGone); got.Computer != "workshop" {
+			t.Errorf("gone: %+v", got)
+		}
+		r.stop()
+		r.open(r.source)
+		if got := r.get("HU1"); got.Computer != "workshop" {
+			t.Errorf("after a restart: %+v", got)
+		}
+		here := deviceOf(d.Drive)
+		r.connect(here)
+		r.run()
+		if got := r.wantState("HU1", StateIdle); got.Computer != "" {
+			t.Errorf("in this computer: %+v", got)
+		}
+	})
+}
+
 func TestDriveIsSwitchedOff(t *testing.T) {
 	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {

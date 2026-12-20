@@ -206,6 +206,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	// The jobs need the previews, and the previews ask for the jobs, which begin later.
 	a := app.New(log, st, registry, jobs, o.Versions)
 	a.UseDriveAgents(agents)
+	agents.Tell(func() { bus.Publish(events.DriveUpdated{}) })
 	var scanner *scan.Scanner
 	var pictures *preview.Service
 	var previews archiving.Previews

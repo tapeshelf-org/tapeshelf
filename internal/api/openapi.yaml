@@ -2569,6 +2569,22 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/drive-agents:
+    get:
+      operationId: listDriveAgents
+      security: [{ token: [read] }]
+      summary: The computers with tape drives that are connected, and what happened last.
+      description: |
+        Settings › Drives shows the same. A computer that is not connected is not in the list; its drives are
+        `gone` in `GET /drives`, with its name in `computer`. Nothing here is kept over a restart.
+      responses:
+        "200":
+          description: The computers in the order in which they have connected. There may be none.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DriveAgents" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/drives:
     get:
       operationId: listDrives
@@ -5782,7 +5798,7 @@ components:
       type: object
       required:
         [id, kind, title, collection, tapes, tape_index, tape_count, drive, second_drive, drives, blocked, state, wait, position, added_by,
-         automatic, steps, progress, problem, created_at, started_at, finished_at, scheduled_at]
+         automatic, steps, progress, problem, created_at, started_at, finished_at, scheduled_at, spool]
       properties:
         id: { type: integer }
         kind: { $ref: "#/components/schemas/JobKind" }
@@ -5827,6 +5843,25 @@ components:
         started_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
         scheduled_at: { type: [string, "null"], format: date-time }
+        spool:
+          anyOf: [{ $ref: "#/components/schemas/JobSpool" }, { type: "null" }]
+          description: |
+            What waits on the disk of a drive in another computer, see docs/drive-agent.md. Only while the job
+            writes on such a drive with a spool; null otherwise. `progress` does not count what waits.
+    JobSpool:
+      type: object
+      description: A speed is 0 while it is not measured.
+      required: [waiting_bytes, room_bytes, writing, stops, idle_seconds, disk_alone_bytes_per_second, disk_both_bytes_per_second, disk_takes_turns, source_bytes_per_second]
+      properties:
+        waiting_bytes: { type: integer, description: Complete files that the tape has not got yet. }
+        room_bytes: { type: integer, description: How large the spool can become now. Less than its size while other programs use the disk. }
+        writing: { type: boolean, description: The tape runs, or writes its index. }
+        stops: { type: integer, description: How often the tape has waited for files since this tape was mounted. }
+        idle_seconds: { type: integer, description: For how long in all. }
+        disk_alone_bytes_per_second: { type: integer, description: How fast the disk of the spool was read for the tape with nothing else to do. }
+        disk_both_bytes_per_second: { type: integer, description: The same while files arrived on it. }
+        disk_takes_turns: { type: boolean, description: "The disk cannot do both fast enough for the drive, so files arrive only while the tape waits." }
+        source_bytes_per_second: { type: integer, description: How fast the files came the last time that the tape has waited for them, with all pauses. }
     JobKind:
       type: string
       enum: [write, snapshot, snapshot_copy, copy, check, restore, rebuild, migrate, load_previews, catalog_rebuild, drive_test, clean, drive_check]
@@ -6392,7 +6427,7 @@ components:
     Drive:
       type: object
       required:
-        [id, vendor, model, generation, device, firmware, role, version, dismissed, state, loaded, job, cleaning, tape_alerts, power_on_hours,
+        [id, vendor, model, generation, device, computer, firmware, role, version, dismissed, state, loaded, job, cleaning, tape_alerts, power_on_hours,
          loads, last_cleaned_at, added_at, tapes_written, reads, check, calibrating_since, refusal]
       properties:
         id: { type: string, description: The serial number., examples: [HU10427XJK] }
@@ -6400,6 +6435,12 @@ components:
         model: { type: string }
         generation: { type: string, description: "Empty if it is not known.", examples: [lto5] }
         device: { type: string, description: Where the drive is attached now., examples: [/dev/sg3] }
+        computer:
+          type: string
+          description: |
+            The name of another computer that has the drive, see `GET /drive-agents`, or empty for one in this computer.
+            A drive that is `gone` keeps it, so a page can say which computer to switch on.
+          examples: [workshop]
         firmware: { type: string }
         role:
           anyOf: [{ $ref: "#/components/schemas/DriveRole" }, { const: "" }]
@@ -6431,6 +6472,62 @@ components:
             When tapeshelf noticed that the drive measures a new LTO-9 tape, or null. That is normal, happens once for
             each new tape and can take up to two hours. The drive is `busy` meanwhile, and `loaded` is null.
         refusal: { type: string, description: "Why tapeshelf cannot use the drive, for the user, or empty.", examples: ["This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer."] }
+    DriveAgents:
+      type: object
+      required: [computers, refused, ended]
+      properties:
+        computers: { type: array, items: { $ref: "#/components/schemas/DriveComputer" } }
+        refused:
+          anyOf: [{ $ref: "#/components/schemas/AgentEvent" }, { type: "null" }]
+          description: The last computer that was refused since tapeshelf has started, or null.
+        ended:
+          anyOf: [{ $ref: "#/components/schemas/AgentEvent" }, { type: "null" }]
+          description: The last connection that has ended since tapeshelf has started, or null.
+    DriveComputer:
+      type: object
+      required: [name, token, address, program, connected_at, connecting, version, ltfs, sent_bytes, sent_seconds, drives]
+      properties:
+        name: { type: string, description: "What the computer calls itself. Empty while it is `connecting`.", examples: [workshop] }
+        token: { type: string, description: The name of its token. }
+        address: { type: string, description: Where it connects from, as tapeshelf sees it. }
+        program: { type: string, description: Its header User-Agent. }
+        connected_at: { type: string, format: date-time }
+        connecting: { type: boolean, description: It has not said yet which drives it has. }
+        version: { type: string, description: The version of tapeshelf there. }
+        ltfs: { type: string, description: The version of LTFS there, or empty. }
+        sent_bytes: { type: integer, description: How many bytes of files went to it. }
+        sent_seconds:
+          type: number
+          description: How long they took from the moment they were ready until the network had them. Both divided are the speed of the network.
+        drives: { type: array, items: { $ref: "#/components/schemas/AgentDrive" } }
+    AgentDrive:
+      type: object
+      required: [id, vendor, model, generation, device, spool_bytes, without_spool, disk_alone_bytes_per_second, disk_both_bytes_per_second, work, refusal]
+      properties:
+        id: { type: string, description: The serial number. }
+        vendor: { type: string }
+        model: { type: string }
+        generation: { type: string, examples: [lto5] }
+        device: { type: string, description: Where it is attached on that computer. }
+        spool_bytes: { type: integer, description: How large its spool can become, or 0 without one. }
+        without_spool: { type: string, description: Why it has no spool, or empty. }
+        disk_alone_bytes_per_second: { type: integer, description: "How fast the computer has read the disk of the spool, alone. 0 if it has not measured it." }
+        disk_both_bytes_per_second: { type: integer, description: The same while it wrote to it. }
+        work:
+          type: string
+          enum: ["", load, eject, format, erase, chip, write, unmount]
+          description: What still runs in the drive because of an earlier connection. Jobs get it when that is done.
+        refusal: { type: string, description: "Why the jobs do not get this drive, for the user, or empty." }
+    AgentEvent:
+      type: object
+      required: [at, token, address, computer, code, reason]
+      properties:
+        at: { type: string, format: date-time }
+        token: { type: string, description: The name of the token, or empty if it was not known. }
+        address: { type: string }
+        computer: { type: string, description: "The name of the computer, or empty if it never said which drives it has." }
+        code: { type: string, description: "The code of a refusal, see Error; empty for an end." }
+        reason: { type: string, description: In a sentence, for the user. }
     DriveCheck:
       type: object
       description: What came of reading a few files of each tape that another drive has written.

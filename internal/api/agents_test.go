@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
@@ -20,7 +22,10 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
 )
 
-const agentURL = "/api/v1/drive-agent"
+const (
+	agentURL  = "/api/v1/drive-agent"
+	agentsURL = "/api/v1/drive-agents"
+)
 
 // The test of the whole way, with a real server and the registry, is in test/e2e.
 func TestADriveAgentConnects(t *testing.T) {
@@ -34,6 +39,7 @@ func connects(t *testing.T) {
 	defer hub.Close()
 	c.api.app.UseDriveAgents(hub)
 	agent := access.Caller{Name: "garage", Via: access.ViaToken, Scope: access.Drive, Token: "tok_garage"}
+	c.want(http.StatusOK, `{"computers":[],"refused":null,"ended":null}`, "GET", agentsURL, "")
 
 	// Without a token for a drive, and the refusal is kept for Settings › Drives.
 	c.wantError(http.StatusForbidden, "forbidden_scope", "GET", agentURL, "", "Connection", "Upgrade", "Upgrade", remote.Upgrade)
@@ -68,6 +74,16 @@ func connects(t *testing.T) {
 	if s := hub.State().Agents[0]; s.Name != "garage" || s.Computer.Name != "garage" {
 		t.Errorf("the state = %+v", s)
 	}
+	// Settings › Drives has the same.
+	c.caller = accesstest.Owner
+	var agents DriveAgents
+	if err := json.Unmarshal(c.call("GET", agentsURL, "").Body.Bytes(), &agents); err != nil {
+		t.Fatal(err)
+	}
+	if len(agents.Computers) != 1 || agents.Computers[0].Name != "garage" || agents.Computers[0].Token != "garage" || agents.Refused == nil ||
+		agents.Refused.Code != fault.UpgradeRequired || agents.Ended != nil {
+		t.Errorf("GET /drive-agents = %+v", agents)
+	}
 	hub.Close()
 	if err := <-served; err == nil {
 		t.Error("the connection did not end")
@@ -97,4 +113,33 @@ type hijackable struct {
 
 func (h hijackable) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return h.conn, bufio.NewReadWriter(bufio.NewReader(h.conn), bufio.NewWriter(h.conn)), nil
+}
+
+// A computer with a drive and its spool, in JSON.
+func TestDriveAgentsInJSON(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 18, 19, 2, 0, 0, time.UTC)
+	s := remote.HubState{
+		Agents: []remote.AgentState{{
+			Name: "Workshop drive", From: "192.0.2.40:50112", Program: "tapeshelf/0.9.0", Since: at,
+			Computer: remote.Computer{Name: "workshop", Version: "0.9.0", LTFS: "2.4.8.1"}, Sent: 1_210e9, Took: 19516 * time.Second,
+			Drives: []remote.OfferState{{
+				Info:  tape.DriveInfo{Serial: "HU10427XJK", Vendor: "HP", Model: "Ultrium 3000", Device: "/dev/nst0", Generation: 5, Computer: "workshop"},
+				Spool: 200e9, Disk: &remote.DiskSpeed{Alone: 231e6, Both: 182e6}, Work: remote.Writing,
+			}},
+		}},
+		Ended: &remote.Event{At: at.Add(-time.Hour), Name: "Workshop drive", From: "192.0.2.40:50100", Computer: "workshop", Reason: "the other side does not answer"},
+	}
+	got, err := json.Marshal(DriveAgents{Computers: each(s.Agents, toDriveComputer), Refused: toAgentEvent(s.Refused), Ended: toAgentEvent(s.Ended)})
+	want := `{"computers":[{"name":"workshop","token":"Workshop drive","address":"192.0.2.40:50112","program":"tapeshelf/0.9.0","connected_at":"2026-12-18T19:02:00Z",` +
+		`"connecting":false,"version":"0.9.0","ltfs":"2.4.8.1","sent_bytes":1210000000000,"sent_seconds":19516,"drives":[{"id":"HU10427XJK","vendor":"HP",` +
+		`"model":"Ultrium 3000","generation":"lto5","device":"/dev/nst0","spool_bytes":200000000000,"without_spool":"","disk_alone_bytes_per_second":231000000,` +
+		`"disk_both_bytes_per_second":182000000,"work":"write","refusal":""}]}],"refused":null,"ended":{"at":"2026-12-18T18:02:00Z","token":"Workshop drive",` +
+		`"address":"192.0.2.40:50100","computer":"workshop","code":"","reason":"the other side does not answer"}}`
+	if err != nil || string(got) != want {
+		t.Errorf("%v\n%s, want\n%s", err, got, want)
+	}
+	if err := newClient(t, app.Versions{}).spec.checkSchema("DriveAgents", want); err != nil {
+		t.Error(err)
+	}
 }

@@ -53,6 +53,7 @@ type Hub struct {
 	local    map[string]bool // the serial numbers of the drives of this computer
 	refused  *Event
 	ended    *Event
+	told     func() // see Tell
 }
 
 // connected is a computer that has connected.
@@ -79,8 +80,9 @@ type Arrival struct {
 // Event is what has happened last to a computer with drives, for Settings › Drives.
 type Event struct {
 	At time.Time
-	// Name is that of the token, if one was known, and From the address.
-	Name, From string
+	// Name is that of the token, if one was known, and From the address. Computer is the name of the
+	// computer, as in tape.DriveInfo.Computer of its drives, or "" if it never said which it has.
+	Name, From, Computer string
 	// Code is the code of a refusal.
 	Code   fault.Code
 	Reason string
@@ -176,6 +178,7 @@ func (h *Hub) Accept(ctx context.Context, a Arrival, upgrade func() (net.Conn, e
 	h.mu.Lock()
 	h.agents = append(h.agents, c)
 	h.mu.Unlock()
+	h.changed()
 	h.tasks.Go(func() { h.serve(c, conn) })
 	return nil
 }
@@ -191,7 +194,7 @@ func speaks(a Arrival) error {
 	program := cmp.Or(a.Program, "an unknown version")
 	switch n, err := strconv.Atoi(number); {
 	case number == "":
-		f := fault.New(fault.UpgradeRequired, "The request has no upgrade to %s. If it comes through a reverse proxy, the proxy has to pass on the headers Upgrade and Connection; see docs/drive-agent.md.", Upgrade)
+		f := fault.New(fault.UpgradeRequired, "The request has no upgrade to %s. If it comes through a reverse proxy, the proxy has to pass on the headers Upgrade and Connection; see docs/install.md, \"A drive in another computer\".", Upgrade)
 		f.Details = map[string]any{"protocol": Protocol}
 		return f
 	case err != nil || n != Protocol:
@@ -273,6 +276,7 @@ func (h *Hub) serve(c *connected, conn net.Conn) {
 	defer stop()
 	// While the first list comes, only the end of the Hub ends it.
 	made, err := connect(ctx, conn, h.o.Log, h.timing)
+	computer := ""
 	if err == nil {
 		c.mu.Lock()
 		c.conn = made
@@ -281,9 +285,11 @@ func (h *Hub) serve(c *connected, conn net.Conn) {
 		if why != "" { // it was ended meanwhile
 			made.Close()
 		}
-		computer := made.Computer()
-		h.o.Log.Info("a computer with tape drives has connected", "token", c.Name, "from", c.From, "computer", computer.Name,
-			"version", computer.Version, "drives", len(made.Offers()))
+		h.changed()
+		said := made.Computer()
+		computer = cmp.Or(said.Name, unnamed)
+		h.o.Log.Info("a computer with tape drives has connected", "token", c.Name, "from", c.From, "computer", said.Name,
+			"version", said.Version, "drives", len(made.Offers()))
 		err = h.watch(c, made)
 	}
 	c.mu.Lock()
@@ -294,8 +300,9 @@ func (h *Hub) serve(c *connected, conn net.Conn) {
 	}
 	h.mu.Lock()
 	h.agents = slices.DeleteFunc(h.agents, func(other *connected) bool { return other == c })
-	h.ended = &Event{At: time.Now(), Name: c.Name, From: c.From, Reason: reason}
+	h.ended = &Event{At: time.Now(), Name: c.Name, From: c.From, Computer: computer, Reason: reason}
 	h.mu.Unlock()
+	h.changed()
 	if h.ctx.Err() == nil {
 		h.o.Log.Warn("the connection to a computer with tape drives has ended", "token", c.Name, "from", c.From, "reason", reason)
 	}
@@ -334,7 +341,26 @@ func (h *Hub) Refuse(name, from string, err error) {
 	h.mu.Lock()
 	h.refused = e
 	h.mu.Unlock()
+	h.changed()
 	h.o.Log.Warn("a computer with tape drives was refused", "token", name, "from", from, "code", e.Code, "reason", err)
+}
+
+// Tell sets what is called after State has changed: a computer has connected or has said which
+// drives it has, a connection has ended, or one was refused. f must not wait. The Hub lives longer
+// than a round of the server, so each round tells it its own.
+func (h *Hub) Tell(f func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.told = f
+}
+
+func (h *Hub) changed() {
+	h.mu.Lock()
+	f := h.told
+	h.mu.Unlock()
+	if f != nil {
+		f()
+	}
 }
 
 // Beside returns local, a source of the drives of this computer, and remembers their serial

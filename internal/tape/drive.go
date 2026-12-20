@@ -106,6 +106,9 @@ type DriveInfo struct {
 	// Simulated is true for the drive of TAPESHELF_DEV=1, which must never show up
 	// in an instance without that variable.
 	Simulated bool
+	// Computer is the name of another computer that has the drive, see docs/drive-agent.md, or ""
+	// for this one. Only the main program knows it, from the connection, so it never travels.
+	Computer string `json:"-"`
 }
 
 // Status is the state of a drive at one moment.

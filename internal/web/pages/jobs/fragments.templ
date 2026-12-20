@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
@@ -49,6 +50,12 @@ templ card(c CardVM) {
 						}
 					}
 				}
+			}
+			if c.Spool != "" {
+				<p class="small">{ c.Spool }</p>
+			}
+			if c.Way != nil {
+				@elsewhere.Way(*c.Way)
 			}
 			<div class="row">
 				<span class="grow caption">{ c.Note }</span>

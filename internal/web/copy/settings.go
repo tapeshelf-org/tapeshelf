@@ -324,6 +324,11 @@ const (
 	WritingSizeName     = "The size of the buffer"
 	WritingSizeUnit     = "GB, usually 100"
 	WritingSizeIs       = "With more, the tape stops less often, and the disk of the buffer needs more room. The page about the buffer says when it is too small. If the disk has less room, tapeshelf uses less."
+	// A drive on another computer has a spool; see Elsewhere….
+	WritingSpool         = "When the tape starts in a drive on another computer"
+	WritingSpoolInTime   = "As soon as it can run without stopping"
+	WritingSpoolComplete = "When all files of the tape are there"
+	WritingSpoolIs       = "The spool on that computer collects the files first. With the first choice, the tape starts when the rest will come in time; with the second, it waits for all of them, which takes longer. If the spool is full, the tape starts in any case."
 
 	SettingsEject        = "When no job needs the tape"
 	SettingsEjectTick    = "Eject it by itself"

@@ -8,6 +8,8 @@ services:
     pull_policy: never
     command: ["tapeshelf", "drive-agent"]
     restart: unless-stopped
+    # The name that tapeshelf shows for this computer. Without it, Docker makes one up.
+    hostname: workshop
 
     # When it stops, LTFS still writes the index to the tape, which can take
     # minutes. Docker would kill it after 10 seconds.

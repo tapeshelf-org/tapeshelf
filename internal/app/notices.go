@@ -176,7 +176,33 @@ func (a *App) tapeNotices(ctx context.Context, m notices.Moment) (all []notices.
 		n.Message = notices.Text(title, lines(text...))
 		all = append(all, n)
 	}
-	return all, nil
+	away, err := a.awayNotice(ctx)
+	return append(all, away...), err
+}
+
+// awayGrace is how long jobs wait for another computer with their drive before somebody is told. A
+// computer that restarts is back before.
+const awayGrace = 10 * time.Minute
+
+// awayNotice asks to switch on the computer with the drive, because jobs wait for it. Nobody can
+// insert a tape before, so it belongs to the tapes. The key stays as long as the same computers are
+// off, so a job more does not repeat the message.
+func (a *App) awayNotice(ctx context.Context) ([]notices.Notice, error) {
+	away, err := a.Away(ctx)
+	if err != nil || len(away.Jobs) == 0 {
+		return nil, err
+	}
+	computers := slices.Sorted(slices.Values(away.Computers))
+	n := len(away.Jobs)
+	takes := ""
+	if away.Time > 0 {
+		takes = format.About(away.Time)
+	}
+	text := lines(copy.ElsewhereWait(format.CountOf(n, "job", "jobs"), n == 1), copy.ElsewhereWhere(copy.ElsewhereJoin(away.Computers), "", takes), copy.ElsewhereLeaveOn)
+	return []notices.Notice{{
+		Key: "away/" + strings.Join(computers, "/"), Returns: true, Grace: awayGrace, Page: routes.Jobs(),
+		Message: notices.Text(copy.ElsewhereNotice(copy.ElsewhereJoin(away.Computers)), text),
+	}}, nil
 }
 
 func number(j job.Job) string { return strconv.FormatInt(j.ID, 10) }

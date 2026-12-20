@@ -156,7 +156,7 @@ func TestOldTapesAfterTheReplacement(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if again, err := s.Fates(t.Context(), !tt.none, number); err != nil || !reflect.DeepEqual(again, fates) {
+			if again, err := s.Fates(t.Context(), !tt.none, number); err != nil || !reflect.DeepEqual(timeless(again), timeless(fates)) {
 				t.Errorf("the fates change: %+v, %v", again, err)
 			}
 			s.do(func(t *library.Tx) error { return t.TakePlace(number, !tt.none) })
@@ -447,4 +447,18 @@ func TestWhichTapesAreOld(t *testing.T) {
 			t.Errorf("%s, %s, copy %d: Old is %t, want %t", tt.tape.ID, tt.tape.Condition, tt.tape.Copy, got, tt.want)
 		}
 	}
+}
+
+// timeless leaves out when the notes of the fates were made, which is the time of the call to the
+// second, so that two calls can be compared.
+func timeless(fates []library.Fate) []library.Fate {
+	fates = slices.Clone(fates)
+	for i, f := range fates {
+		if f.Tape.Mark != nil {
+			m := *f.Tape.Mark
+			m.At = time.Time{}
+			fates[i].Tape.Mark = &m
+		}
+	}
+	return fates
 }

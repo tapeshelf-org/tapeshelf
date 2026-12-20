@@ -123,6 +123,7 @@ func (a *API) table() []route {
 		{on: "POST /api/v1/jobs/{id}/snooze", scope: access.Queue, do: a.snoozeJob},
 
 		{on: "GET /api/v1/drives", scope: access.Read, do: a.listDrives},
+		{on: "GET /api/v1/drive-agents", scope: access.Read, do: a.listDriveAgents},
 		{on: "GET /api/v1/drives/{id}", scope: access.Read, do: a.getDrive},
 		{on: "PATCH /api/v1/drives/{id}", scope: access.Admin, do: a.changeDrive},
 		{on: "POST /api/v1/drives/{id}/dismiss", scope: access.Admin, do: a.dismissDrive},

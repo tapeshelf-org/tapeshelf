@@ -8,6 +8,7 @@ import (
 
 templ DrivesPage(vm DrivesPageVM) {
 	@Frame(vm.Frame) {
+		@vm.Computers
 		@vm.Drives
 		@ui.Two(ui.RatioEqual) {
 			<div>
@@ -27,6 +28,7 @@ templ DrivesPage(vm DrivesPageVM) {
 					<p class="small">{ copy.DriveUntried }</p>
 					<p class="hint">{ copy.SettingsHotplugSerial }</p>
 				}
+				@Connect()
 			</div>
 		}
 	}

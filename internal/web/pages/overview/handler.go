@@ -26,6 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/askbuffer"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
@@ -42,6 +43,7 @@ type App interface {
 	HideChecklist(ctx context.Context) error
 	DismissDrive(ctx context.Context, serial string) (drives.Drive, error)
 	askbuffer.App
+	elsewhere.App
 }
 
 // The fragments. They are the ids of their elements.
@@ -55,6 +57,7 @@ const (
 	drivesID      = "overview-drives"
 	nextID        = "overview-next"
 	bufferID      = "overview-buffer"
+	awayID        = "overview-away"
 )
 
 type Handler struct {
@@ -74,6 +77,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.Add(firstDayID, access.Read, h.firstDay, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.DriveUpdated{}, events.CollectionUpdated{},
 		events.ScanDone{}, events.SetupUpdated{}, events.BlankTapesChanged{})
 	askbuffer.Add(live, bufferID, a)
+	elsewhere.Add(live, awayID, a, now)
 	live.Add(undecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{})
 
 	// These three show how far a job is, so they are loaded every second while one
@@ -93,6 +97,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 		Status:      live.Fragment(statusID),
 		NewDrives:   live.Fragment(newDrivesID),
 		Buffer:      live.Fragment(bufferID),
+		Away:        live.Fragment(awayID),
 		Tiles:       live.Fragment(tilesID),
 		Collections: live.Fragment(collectionsID),
 		Undecided:   live.Fragment(undecidedID),

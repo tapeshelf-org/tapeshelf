@@ -39,6 +39,21 @@ type Job struct {
 	StartedAt   *time.Time `json:"started_at"`
 	FinishedAt  *time.Time `json:"finished_at"`
 	ScheduledAt *time.Time `json:"scheduled_at"`
+	// Spool is what waits on the disk of a drive on another computer, while the job writes there.
+	Spool *JobSpool `json:"spool"`
+}
+
+// JobSpool is a tape.SpoolState in JSON. A speed is 0 while it is not measured.
+type JobSpool struct {
+	WaitingBytes int64 `json:"waiting_bytes"`
+	RoomBytes    int64 `json:"room_bytes"`
+	Writing      bool  `json:"writing"`
+	Stops        int   `json:"stops"`
+	IdleSeconds  int64 `json:"idle_seconds"`
+	DiskAlone    int64 `json:"disk_alone_bytes_per_second"`
+	DiskBoth     int64 `json:"disk_both_bytes_per_second"`
+	DiskTurns    bool  `json:"disk_takes_turns"`
+	Source       int64 `json:"source_bytes_per_second"`
 }
 
 // JobWait is what a job waits for in JSON.
@@ -102,6 +117,12 @@ func toJob(j job.Job) Job {
 		result.Wait = &JobWait{Reason: w.Reason, Tape: w.Tape, Generation: generation(w.Generation), WrongTape: w.WrongTape, WrongNumber: w.WrongNumber, OutTape: w.OutTape, OutNumber: w.OutNumber, Since: w.Since.UTC(), SnoozedUntil: utc(w.SnoozedUntil), Drive: w.Drive}
 		if w.Also != nil {
 			result.Wait.Also = &AlsoWanted{Reason: w.Also.Reason, Tape: w.Also.Tape, Drive: w.Also.Drive}
+		}
+	}
+	if s := j.Spool; s != nil {
+		result.Spool = &JobSpool{
+			WaitingBytes: s.Waiting, RoomBytes: s.Room, Writing: s.Writing, Stops: s.Stops, IdleSeconds: int64(s.Idle.Seconds()),
+			DiskAlone: s.Speed.Alone, DiskBoth: s.Speed.Both, DiskTurns: s.Speed.Turns, Source: s.Speed.Source,
 		}
 	}
 	if p := j.Progress; p != nil {

@@ -1,0 +1,75 @@
+<section id="jobs-running-card" class="stack" aria-label="Under way">
+  <p class="visually-hidden" role="status">PS5: 2 new items → Vol. 3: Running.</p>
+  <article id="jobs-running-card-57" aria-label="PS5: 2 new items → Vol. 3">
+    <div class="box">
+      <div class="row">
+        <span class="pill pill--info">Running</span>
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>PS5: 2 new items → Vol. 3</h2>
+          </div>
+        </div>
+        <code class="caption">job #57 · T008</code>
+      </div>&#32;
+      <ol class="steps">
+        <li class="step step--current" aria-current="step">
+          <span class="step-marker"></span>
+          <div class="step-text">
+            <b>Write to T008</b>&#32;
+          </div>
+        </li>
+      </ol>
+      <p class="small">34 GB wait in the spool on workshop.</p>&#32;
+      <div class="box box--info">
+        <p class="small">
+          <b>The network is the slowest part.</b>
+          &#32;Files arrive at 62 MB/s, and the drive writes up to 140 MB/s. So the tape writes what waits in the spool, stops when it is empty, and starts again when enough has come.
+        </p>
+        <div class="table-scroll">
+          <table class="table table--compact" aria-label="The network is the slowest part.">
+            <thead>
+              <tr>
+                <th scope="col">Part</th>
+                <th scope="col">Speed</th>
+                <th scope="col">What it is</th>
+              </tr>
+            </thead>&#32;
+            <tbody>
+              <tr>
+                <th scope="row">
+                  <b>The network</b>
+                </th>
+                <td class="nowrap">
+                  <b>62 MB/s</b>
+                </td>
+                <td>to workshop, the slowest part</td>
+              </tr>
+              <tr>
+                <th scope="row">The NAS</th>
+                <td class="nowrap">at least 62 MB/s</td>
+                <td>it gives the files as fast as the network takes them</td>
+              </tr>
+              <tr>
+                <th scope="row">The disk of the spool</th>
+                <td class="nowrap">182 MB/s</td>
+                <td>read for the tape while files arrive</td>
+              </tr>
+              <tr>
+                <th scope="row">The drive</th>
+                <td class="nowrap">47 MB/s to 140 MB/s</td>
+                <td>LTO-5, from its data sheet</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small">A full LTO-5 tape takes about 7 h and stops about 4 times with this spool of 200 GB. That is few: a larger spool would change little. In job #57, the tape has stopped 2 times so far.</p>
+        <p class="hint">Only measured speeds count here. What is not measured yet is left out, and so is the advice.</p>
+      </div>&#32;
+      <div class="row">
+        <span class="grow caption"></span>&#32;
+        <button type="button" id="jobs-running-card:post:/jobs/57/pause" class="btn" hx-action="/jobs/57/pause" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" aria-label="Pause after this file, PS5: 2 new items → Vol. 3">Pause after this file</button>
+        <button type="button" id="jobs-running-card:post:/jobs/57/cancel" class="btn" hx-action="/jobs/57/cancel" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Cancel “PS5: 2 new items → Vol. 3”? A cancelled job cannot go on later." aria-label="Cancel job, PS5: 2 new items → Vol. 3">Cancel job</button>
+      </div>
+    </div>
+  </article>
+</section>

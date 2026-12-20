@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=settings-drives-list,settings-drives-tapes,settings-drives-eject,settings-writing,settings-drives-summary,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=settings-drives-computers,settings-drives-list,settings-drives-tapes,settings-drives-eject,settings-writing,settings-drives-summary,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -48,6 +48,8 @@
         <a class="tab" href="/settings/access">Access &amp; API</a>
         <a class="tab" href="/settings/catalog">Catalog &amp; previews</a>
       </nav>
+      <section id="settings-drives-computers" class="visually-hidden" aria-label="Computers with drives"></section>
+      <div id="settings-drives-computers-error" class="error action-error" role="alert"></div>
       <section id="settings-drives-list" class="settings-drives" aria-label="Drives">
         <article id="settings-drives-list-HU10427XJK" aria-label="HP Ultrium 3000">
           <div class="box box--raised">
@@ -262,7 +264,7 @@
           <form id="settings-writing" class="stack" aria-label="Writing to a tape" data-holds hx-patch="/settings" hx-target="#settings-writing" hx-swap="outerMorph" hx-sync="drop">
             <input type="hidden" name="part" value="settings-writing">
             &#32;
-            <input type="hidden" name="version" value="3-21b3d0f57c6ccafc">
+            <input type="hidden" name="version" value="3-38941ed9d2302bf3">
             <div class="box box--raised">
               <div class="heading">
                 <div class="heading-text">
@@ -323,6 +325,16 @@
                   <span class="muted">GB, usually 100</span>
                 </label>
                 <p class="hint">With more, the tape stops less often, and the disk of the buffer needs more room. The page about the buffer says when it is too small. If the disk has less room, tapeshelf uses less.</p>
+              </div>
+              <div class="settings-value">
+                <label class="field">
+                  When the tape starts in a drive on another computer
+                  <select id="settings-writing-spool-start" class="" name="writing.spool_start">
+                    <option value="in_time" selected>As soon as it can run without stopping</option>
+                    <option value="complete">When all files of the tape are there</option>
+                  </select>
+                </label>
+                <p class="hint">The spool on that computer collects the files first. With the first choice, the tape starts when the rest will come in time; with the second, it waits for all of them, which takes longer. If the spool is full, the tape starts in any case.</p>
               </div>
               <div class="row">
                 <button class="btn btn--primary btn--40" type="submit">Save</button>
@@ -390,6 +402,41 @@
             </div>
             <p class="small">tapeshelf has never used a real tape drive. Until somebody has tried that, use only tapes that may be lost.</p>
             <p class="hint">Drives are matched by serial number, so it does not matter when a drive gets another device name after a reboot.</p>
+          </div>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Connect a computer with a drive</h2>
+              </div>
+            </div>
+            <p class="small">
+              A drive in another computer, such as one that is on only for backups, connects through the network. That computer runs the same image with the command&#32;
+              <code>tapeshelf drive-agent</code>
+              , and opens no port.
+            </p>
+            <ol class="small settings-connect">
+              <li>Make a token with the scope drive in Settings › Access. It is for one computer, and can do nothing else.</li>
+              <li>
+                Put it into&#32;
+                <code>secrets/drive_token</code>
+                &#32;next to&#32;
+                <code>compose.agent.yml</code>
+                &#32;on that computer, with the address of tapeshelf:
+              </li>
+            </ol>
+            <div class="settings-copy">
+              <pre class="code">    environment:
+      TAPESHELF_AGENT_SERVER: https://tapes.example.org
+      TAPESHELF_AGENT_TOKEN_FILE: /run/secrets/drive_token</pre>
+              <div class="row">
+                <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
+                <span class="hint" role="status"></span>
+              </div>
+            </div>
+            <p class="hint">A reverse proxy has to pass on the upgrade of the connection; nginx needs three lines. docs/install.md, “A drive in another computer”, has them, and the rest: the disk for the spool, stop_grace_period, and no automatic sleep.</p>
+            <div class="row">
+              <a class="btn btn--40" href="/settings/access">Make a token</a>
+            </div>
           </div>
         </div>
       </div>

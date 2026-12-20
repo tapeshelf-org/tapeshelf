@@ -3312,6 +3312,14 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	max-width: 100%;
 }
 .settings-drives > .settings-roles { flex-basis: 100%; }
+/* The other computers with drives, each with its drives inside. */
+.settings-computers > * { flex-basis: 100%; }
+.settings-connect {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+	padding-left: var(--space-20);
+}
 .settings-generation {
 	padding: var(--space-4) var(--space-10);
 	border: 1px solid var(--line-input);

@@ -1,6 +1,6 @@
 # Design mockups
 
-50 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
+52 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
 
 The screens are plain HTML with inline styles, exported from the design canvas. Each file repeats the sidebar and the shared `<style>` block, so a change to the sidebar has to be made in every file. When the app is built, these files are the reference for the templ components, not code to reuse.
 
@@ -87,6 +87,8 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 48 | `RestoreSummaries.html` | Find and restore · summaries | planned: the strip “In summaries” above the files, with a game ticked; below, an opened stack, hits in two collections, and entries without pictures |
 | 49 | `SummaryPhone.html` | Find and restore on a phone | planned: three windows of 390 px, from “tomba” to the last button, and the panel over the page Summary; a sheet, not a page |
 | 50 | `RestoreAsOf.html` | Files → Search, in the past | Projects & docs as it was on Jun 30: what was deleted by Sep 30, by folder, selected and restored without knowing a name |
+| 51 | `DrivesAgent.html` | Settings · a drive on another computer | the computer with the drive (address, since when, versions, what was sent), its spool and when the tape starts, the slowest part of the way and what it means for a full tape, how to connect one; below the line, the computer off, back while its drive still finishes, and a computer that was refused, with the other reasons |
+| 52 | `JobsAgent.html` | Jobs · the computer with the drive is off | “3 jobs wait. Switch on the computer with the drive.” with the time they take; the same card is on Overview; below the line, a job with what the tape has and what waits in the spool, and the job after the connection has ended |
 
 46 to 49 are not built yet; `docs/product.md`, "Planned: from a summary to a restore", has their rules. Until then, 18 and 37 are what the pages look like.
 

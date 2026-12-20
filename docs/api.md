@@ -304,9 +304,11 @@ type Job struct {
     Steps    []JobStep // {name: summary|prepare|plan|format|read|write|verify|finalize|clean, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, warning, rate_bytes_per_second}
     Progress *Progress // {done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total}
     Problem *int; CreatedAt time.Time; StartedAt, FinishedAt, ScheduledAt *time.Time
+    Spool *JobSpool // only while it writes on a drive in another computer with a spool: {waiting_bytes, room_bytes, writing, stops, idle_seconds, disk_alone_bytes_per_second, disk_both_bytes_per_second, disk_takes_turns, source_bytes_per_second}; a speed is 0 while it is not measured
 }
 type Drive struct {
     ID, Vendor, Model, Generation, Device, Firmware string
+    Computer string // another computer that has the drive, also while it is "gone"; "" for one in this computer
     Role   string // "all" | "new_volumes" | "finish_volumes" | "read_only"; "" for one that gets no jobs, because nobody has chosen it or another one has replaced it
     Version int   // for PATCH
     Dismissed bool // a new drive about which nobody wants to be asked
@@ -910,6 +912,7 @@ How the queue works:
 | POST `/drives/{id}/check` | read a few files of the tapes that other drives have written | `{tapes}`, optional → Job | Q | Drives · Check the old tapes |
 | POST `/drives/{id}/adopt` | give jobs to this drive, in place of the others or next to them | `{mode: "replace"\|"add"}` → `Drive`, with `dry_run` → `DriveChange` | A | Drives · Keep both drives; Drives, SetupDrive · Use this drive instead; HomeDrive · It replaces the old drive |
 | POST `/drives/{id}/dismiss` | hide the banner | → `Drive` | A | HomeDrive · Later |
+| GET `/drive-agents` | the computers with drives that are connected, the last refusal and the last end of a connection | → `DriveAgents` | R | Drives · Computers with drives |
 | GET `/drive-agent` | a computer with tape drives connects; see below | headers `Connection: Upgrade` and `Upgrade: tapeshelf-drive/1` → `101 Switching Protocols` | drive | none: `tapeshelf drive-agent` |
 | POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R | DriveChange; HomeDrive · See what changes; Drives · What if I buy another drive |
 | POST `/migration/apply` | apply per-collection choices | `{version, generation, keep_both, choices}` → `MigrationPlan` | A | DriveChange · Apply plan |
@@ -945,7 +948,9 @@ How a computer with tape drives connects (`docs/drive-agent.md` has the protocol
 - Another connection with the same token is asked whether it still answers, for at most five seconds. If it answers, the new one gets `409 conflict` with its address. If not, it is closed, and the new one counts.
 - A drive whose serial number another computer or the NAS itself has already is left out, and the other drives come.
 - Revoking the token closes the connection within half a minute.
-- tapeshelf keeps the last refusal and the last end of a connection, with the time, the address and the reason, for Settings › Drives.
+- tapeshelf keeps the last refusal and the last end of a connection, with the time, the address and the reason, for Settings › Drives. `GET /drive-agents` has them, and every computer that is connected: `{computers: [{name, token, address, program, connected_at, connecting, version, ltfs, sent_bytes, sent_seconds, drives: [{id, vendor, model, generation, device, spool_bytes, without_spool, disk_alone_bytes_per_second, disk_both_bytes_per_second, work, refusal}]}], refused, ended}`, where `refused` and `ended` are `{at, token, address, computer, code, reason}` or null. `sent_bytes` divided by `sent_seconds` is the speed of the network. `work` is what still runs in a drive because of an earlier connection; jobs get it afterwards. Nothing of it is kept over a restart.
+- A computer that is not connected is not in that list. Its drives are `gone` in `GET /drives`, and `computer` names it. Jobs that may run on no other drive wait; Overview and Jobs say "N jobs wait. Switch on the computer with the drive.", and after ten minutes the event `tape_needed` of `docs/product.md`, "Notifications", says the same.
+- A job that writes on such a drive has `spool`: what waits there for the tape, how often the tape has stopped, and what was measured. Settings › Drives and Jobs compare these speeds with the network and the drive, and say which part is the slowest.
 
 How drives work:
 

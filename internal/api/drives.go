@@ -13,19 +13,21 @@ import (
 
 // Drive is a tape drive in JSON.
 type Drive struct {
-	ID         string       `json:"id"`
-	Vendor     string       `json:"vendor"`
-	Model      string       `json:"model"`
-	Generation string       `json:"generation"`
-	Device     string       `json:"device"`
-	Firmware   string       `json:"firmware"`
-	Role       drives.Role  `json:"role"`
-	Version    int64        `json:"version"`
-	Dismissed  bool         `json:"dismissed"`
-	State      drives.State `json:"state"`
-	Loaded     *LoadedTape  `json:"loaded"`
-	Job        *int64       `json:"job"`
-	Cleaning   bool         `json:"cleaning"`
+	ID         string `json:"id"`
+	Vendor     string `json:"vendor"`
+	Model      string `json:"model"`
+	Generation string `json:"generation"`
+	Device     string `json:"device"`
+	// Computer is another computer that has the drive, see GET /drive-agents, or empty.
+	Computer  string       `json:"computer"`
+	Firmware  string       `json:"firmware"`
+	Role      drives.Role  `json:"role"`
+	Version   int64        `json:"version"`
+	Dismissed bool         `json:"dismissed"`
+	State     drives.State `json:"state"`
+	Loaded    *LoadedTape  `json:"loaded"`
+	Job       *int64       `json:"job"`
+	Cleaning  bool         `json:"cleaning"`
 	// What the drive does not say is null.
 	TapeAlerts    []string   `json:"tape_alerts"`
 	PowerOnHours  *int       `json:"power_on_hours"`
@@ -94,7 +96,7 @@ type LoadedTape struct {
 
 func toDrive(d drives.Drive, h app.DriveHistory) Drive {
 	result := Drive{
-		ID: d.Serial, Vendor: d.Vendor, Model: d.Model, Generation: generation(d.Generation), Device: d.Device, Firmware: d.Firmware,
+		ID: d.Serial, Vendor: d.Vendor, Model: d.Model, Generation: generation(d.Generation), Device: d.Device, Computer: d.Computer, Firmware: d.Firmware,
 		Role: d.Role, Version: d.Version, Dismissed: d.Dismissed, State: d.State, PowerOnHours: d.PowerOnHours, Loads: d.Loads,
 		Cleaning: d.Cleaning, TapesWritten: h.TapesWritten,
 	}

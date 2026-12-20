@@ -25,10 +25,12 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/askbuffer"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
@@ -65,6 +67,8 @@ type App interface {
 	CleanDrive(ctx context.Context, serial string) (*job.Job, error)
 
 	askbuffer.App
+	elsewhere.App
+	DriveAgents() remote.HubState
 
 	Problems(ctx context.Context) (app.Problems, error)
 	ResolveProblem(ctx context.Context, id int64, action, confirm string) (app.Problem, error)
@@ -82,6 +86,7 @@ const (
 	blankID       = "jobs-blank-tapes"
 	notifyID      = "jobs-notifications"
 	bufferID      = "jobs-buffer"
+	awayID        = "jobs-away"
 
 	// The page "Insert a tape". These two exist once for each job.
 	insertID     = "jobs-insert"
@@ -113,6 +118,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.Add(blankID, access.Read, h.blank, events.BlankTapesChanged{}, events.QueueChanged{}, events.JobUpdated{}, events.TapeUpdated{}, events.CollectionUpdated{},
 		events.ScanDone{}, events.DriveUpdated{})
 	askbuffer.Add(live, bufferID, a)
+	elsewhere.Add(live, awayID, a, now)
 	live.Add(notifyID, access.Read, h.notify) // the settings are on another page
 
 	// A tape can arrive from a trip while somebody looks at the page.
@@ -132,6 +138,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	h.render.OK(w, r, Page(PageVM{
 		RunningCard: live.Fragment(runningCardID),
 		Buffer:      live.Fragment(bufferID),
+		Away:        live.Fragment(awayID),
 		Queue:       live.Fragment(queueID),
 		NotQueued:   live.Fragment(notQueuedID),
 		Done:        live.Fragment(doneID),
@@ -182,7 +189,8 @@ func (h *Handler) runningCard(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return RunningCard(newRunningCard(page.Items, h.app.Drives(), times, h.now())), nil
+	list := h.app.Drives()
+	return RunningCard(withSpools(newRunningCard(page.Items, list, times, h.now()), page.Items, list, h.app.DriveAgents())), nil
 }
 
 func (h *Handler) queue(ctx context.Context) (templ.Component, error) {

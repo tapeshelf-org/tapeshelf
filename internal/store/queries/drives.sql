@@ -2,13 +2,13 @@
 SELECT * FROM drives ORDER BY added_at, serial;
 
 -- name: AddDrive :one
-INSERT INTO drives (serial, vendor, model, firmware, device, generation, simulated, role, added_at, tape_alerts)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'null')
+INSERT INTO drives (serial, vendor, model, firmware, device, computer, generation, simulated, role, added_at, tape_alerts)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'null')
 RETURNING *;
 
 -- What the drive itself says. The role and the version belong to the user.
 -- name: UpdateDriveFacts :exec
-UPDATE drives SET vendor = ?, model = ?, firmware = ?, device = ?, generation = ?,
+UPDATE drives SET vendor = ?, model = ?, firmware = ?, device = ?, computer = ?, generation = ?,
     power_on_hours = ?, loads = ?, tape_alerts = ?, cleaned_at = ?
 WHERE serial = ?;
 

@@ -39,6 +39,9 @@ type computer struct {
 	spool string // the folder on its disk
 	// starts counts how often it was switched on, which the agent says to the main program.
 	starts int
+	// real makes its drive say that it is no simulated one, as on a real computer. The registry
+	// lists a simulated drive only while it is connected.
+	real bool
 
 	mu     sync.Mutex
 	run    *agentRun // nil while the agent does not run
@@ -56,7 +59,18 @@ type agentRun struct {
 // made in the API, as a person does it in Settings › Access.
 func (s *scenario) computerWith(serial string) *computer {
 	s.t.Helper()
-	c := &computer{s: s, spool: s.t.TempDir(), token: s.driveToken(serial)}
+	return s.newComputer(serial, false)
+}
+
+// realComputerWith is computerWith with a drive that is still listed while the computer is off.
+func (s *scenario) realComputerWith(serial string) *computer {
+	s.t.Helper()
+	return s.newComputer(serial, true)
+}
+
+func (s *scenario) newComputer(serial string, real bool) *computer {
+	s.t.Helper()
+	c := &computer{s: s, spool: s.t.TempDir(), token: s.driveToken(serial), real: real}
 	c.drive = &drive{s: s, id: serial}
 	var err error
 	c.drive.Drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: s.generation, Speed: 100})
@@ -78,7 +92,12 @@ func (s *scenario) driveToken(name string) api.NewToken {
 func (c *computer) start() {
 	c.s.t.Helper()
 	log := slog.New(slog.NewTextHandler(agentLog{c.s, c.drive.id}, &slog.HandlerOptions{ReplaceAttr: onlyTheTime}))
-	found := func(context.Context) ([]tape.Drive, error) { return []tape.Drive{c.drive.Drive}, nil }
+	found := func(context.Context) ([]tape.Drive, error) {
+		if c.real {
+			return []tape.Drive{realDrive{c.drive.Drive}}, nil
+		}
+		return []tape.Drive{c.drive.Drive}, nil
+	}
 	agent := remote.NewAgent(remote.AgentOptions{
 		Computer: remote.Computer{Name: strings.ToLower(c.drive.id), Version: "e2e", LTFS: "simulated", Start: fmt.Sprint("start ", c.starts)},
 		// The disk of a scenario is that of the test, so the size does not depend on what is free there.
@@ -160,6 +179,15 @@ func ended() context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	return ctx
+}
+
+// realDrive is a drive of the shelf that says that it is no simulated one.
+type realDrive struct{ tape.Drive }
+
+func (d realDrive) Info() tape.DriveInfo {
+	i := d.Drive.Info()
+	i.Simulated = false
+	return i
 }
 
 // agentLog puts the lines of an agent into the log of the scenario.
@@ -318,6 +346,8 @@ func TestAnAgentIsRefused(t *testing.T) {
 		twin.start()
 		s.pass(10 * time.Second)
 		wantRefused(t, "the twin", twin.lastTry(), http.StatusConflict, "another computer is connected with this token")
+		// Settings › Drives says why, in plain words.
+		s.wantPage("/settings/drives", "A computer was refused", "with the token GARAGE:", "Another computer is connected with this token")
 		twin.stop()
 
 		// A drive that is there already, with its own token.
@@ -360,6 +390,7 @@ func TestAnAgentIsRefused(t *testing.T) {
 			if res.StatusCode != http.StatusUpgradeRequired || !strings.Contains(string(answer), says) {
 				t.Errorf("with %q: %s %s", upgrade, res.Status, answer)
 			}
+			s.wantPage("/settings/drives", "A computer was refused", says)
 		}
 	})
 }

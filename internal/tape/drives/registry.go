@@ -348,6 +348,7 @@ func (f *facts) drive() Drive {
 			Model:      f.row.Model,
 			Firmware:   f.row.Firmware,
 			Device:     f.row.Device,
+			Computer:   f.row.Computer,
 			Generation: tape.Generation(f.row.Generation),
 			Simulated:  f.row.Simulated != 0,
 		},
@@ -472,7 +473,7 @@ func (r *Registry) save(row gen.Drive) error {
 	ctx := context.Background()
 	return r.store.WriteTx(ctx, func(q *gen.Queries) error {
 		return q.UpdateDriveFacts(ctx, gen.UpdateDriveFactsParams{
-			Vendor: row.Vendor, Model: row.Model, Firmware: row.Firmware, Device: row.Device, Generation: row.Generation,
+			Vendor: row.Vendor, Model: row.Model, Firmware: row.Firmware, Device: row.Device, Computer: row.Computer, Generation: row.Generation,
 			PowerOnHours: row.PowerOnHours, Loads: row.Loads, TapeAlerts: row.TapeAlerts, CleanedAt: row.CleanedAt, Serial: row.Serial,
 		})
 	})
@@ -549,7 +550,7 @@ func (r *Registry) attach(d *drive, device tape.Drive) {
 		}
 		f.device = device
 		info := device.Info()
-		f.row.Vendor, f.row.Model, f.row.Firmware, f.row.Device = info.Vendor, info.Model, info.Firmware, info.Device
+		f.row.Vendor, f.row.Model, f.row.Firmware, f.row.Device, f.row.Computer = info.Vendor, info.Model, info.Firmware, info.Device, info.Computer
 		f.row.Generation = int64(info.Generation)
 		return nil
 	})
@@ -562,7 +563,7 @@ func (r *Registry) attach(d *drive, device tape.Drive) {
 func (r *Registry) add(device tape.Drive, chosen bool) error {
 	info := device.Info()
 	row := gen.AddDriveParams{
-		Serial: info.Serial, Vendor: info.Vendor, Model: info.Model, Firmware: info.Firmware, Device: info.Device,
+		Serial: info.Serial, Vendor: info.Vendor, Model: info.Model, Firmware: info.Firmware, Device: info.Device, Computer: info.Computer,
 		Generation: int64(info.Generation), AddedAt: time.Now().Unix(),
 	}
 	if info.Simulated {

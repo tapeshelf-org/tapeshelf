@@ -7,8 +7,88 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
 )
+
+// DriveAgents is remote.HubState in JSON: the computers with tape drives of docs/drive-agent.md.
+type DriveAgents struct {
+	Computers []DriveComputer `json:"computers"`
+	// Refused is the last computer that was refused, and Ended the last connection that has ended,
+	// since tapeshelf has started. They are null if there was none.
+	Refused *AgentEvent `json:"refused"`
+	Ended   *AgentEvent `json:"ended"`
+}
+
+// DriveComputer is a computer that is connected.
+type DriveComputer struct {
+	// Name is what the computer says, and Token the name of its token.
+	Name        string       `json:"name"`
+	Token       string       `json:"token"`
+	Address     string       `json:"address"`
+	Program     string       `json:"program"`
+	ConnectedAt time.Time    `json:"connected_at"`
+	Connecting  bool         `json:"connecting"`
+	Version     string       `json:"version"`
+	LTFS        string       `json:"ltfs"`
+	SentBytes   int64        `json:"sent_bytes"`
+	SentSeconds float64      `json:"sent_seconds"`
+	Drives      []AgentDrive `json:"drives"`
+}
+
+// AgentDrive is a drive of such a computer, and its spool.
+type AgentDrive struct {
+	ID           string `json:"id"`
+	Vendor       string `json:"vendor"`
+	Model        string `json:"model"`
+	Generation   string `json:"generation"`
+	Device       string `json:"device"`
+	SpoolBytes   int64  `json:"spool_bytes"`
+	WithoutSpool string `json:"without_spool"`
+	DiskAlone    int64  `json:"disk_alone_bytes_per_second"`
+	DiskBoth     int64  `json:"disk_both_bytes_per_second"`
+	Work         string `json:"work"`
+	Refusal      string `json:"refusal"`
+}
+
+// AgentEvent is a refusal or the end of a connection.
+type AgentEvent struct {
+	At       time.Time  `json:"at"`
+	Token    string     `json:"token"`
+	Address  string     `json:"address"`
+	Computer string     `json:"computer"`
+	Code     fault.Code `json:"code"`
+	Reason   string     `json:"reason"`
+}
+
+func (a *API) listDriveAgents(*http.Request) (*response, error) {
+	s := a.app.DriveAgents()
+	return ok(DriveAgents{Computers: each(s.Agents, toDriveComputer), Refused: toAgentEvent(s.Refused), Ended: toAgentEvent(s.Ended)})
+}
+
+func toDriveComputer(c remote.AgentState) DriveComputer {
+	return DriveComputer{
+		Name: c.Computer.Name, Token: c.Name, Address: c.From, Program: c.Program, ConnectedAt: c.Since.UTC(), Connecting: c.Connecting,
+		Version: c.Computer.Version, LTFS: c.Computer.LTFS, SentBytes: c.Sent, SentSeconds: c.Took.Seconds(),
+		Drives: each(c.Drives, func(o remote.OfferState) AgentDrive {
+			d := AgentDrive{
+				ID: o.Info.Serial, Vendor: o.Info.Vendor, Model: o.Info.Model, Generation: generation(o.Info.Generation), Device: o.Info.Device,
+				SpoolBytes: o.Spool, WithoutSpool: o.Without, Work: string(o.Work), Refusal: o.Left,
+			}
+			if o.Disk != nil {
+				d.DiskAlone, d.DiskBoth = o.Disk.Alone, o.Disk.Both
+			}
+			return d
+		}),
+	}
+}
+
+func toAgentEvent(e *remote.Event) *AgentEvent {
+	if e == nil {
+		return nil
+	}
+	return &AgentEvent{At: e.At.UTC(), Token: e.Name, Address: e.From, Computer: e.Computer, Code: e.Code, Reason: e.Reason}
+}
 
 // driveAgent answers GET /api/v1/drive-agent: a computer with tape drives asks for the connection
 // that docs/drive-agent.md describes. The answer is 101, and from then on the connection belongs to

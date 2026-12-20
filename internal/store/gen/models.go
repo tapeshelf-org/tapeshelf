@@ -195,6 +195,7 @@ type Drive struct {
 	PowerOnHours *int64
 	Loads        *int64
 	Dismissed    int64
+	Computer     string
 }
 
 type DriveCheck struct {

@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -54,6 +55,7 @@ type waitingSite struct {
 	shelf       *fake.Shelf
 	drive       *fake.Drive
 	other       atomic.Pointer[fake.Drive] // a second one, if it is connected
+	elsewhere   atomic.Pointer[elsewhere]  // one in another computer, if that is on
 	// flows has what jobs have counted, and staging is the folder for the buffer, which is missing.
 	flows   *buffer.Records
 	staging string
@@ -78,15 +80,21 @@ func openWaitingSite(t *testing.T) *waitingSite {
 		if other := s.other.Load(); other != nil {
 			found = append(found, other)
 		}
+		if d := s.elsewhere.Load(); d != nil {
+			found = append(found, *d)
+		}
 		return found, nil
 	})
 	s.must(err)
 	s.jobs = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	s.jobs.Register("wait", &jobtest.Kind{
 		OnDescribe: func(params json.RawMessage) (job.Description, error) {
-			var w struct{ Title string }
+			var w struct {
+				Title  string
+				Access job.Access
+			}
 			err := json.Unmarshal(params, &w)
-			return job.Description{Title: w.Title, Access: job.ReadTape, Steps: []string{job.StepWrite}}, err
+			return job.Description{Title: w.Title, Access: cmp.Or(w.Access, job.ReadTape), Steps: []string{job.StepWrite}}, err
 		},
 		OnStep: func(_ context.Context, run *job.Run) (job.Outcome, error) {
 			var w struct {

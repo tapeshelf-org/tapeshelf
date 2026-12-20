@@ -1,0 +1,45 @@
+<div class="box box--info">
+  <p class="small">
+    <b>The disk of the spool is the slowest part.</b>
+    &#32;The disk of the spool gives the files at 30 MB/s, and the drive writes up to 140 MB/s.
+  </p>
+  <div class="table-scroll">
+    <table class="table table--compact" aria-label="The disk of the spool is the slowest part.">
+      <thead>
+        <tr>
+          <th scope="col">Part</th>
+          <th scope="col">Speed</th>
+          <th scope="col">What it is</th>
+        </tr>
+      </thead>&#32;
+      <tbody>
+        <tr>
+          <th scope="row">The network</th>
+          <td class="nowrap">64 MB/s</td>
+          <td>to workshop</td>
+        </tr>
+        <tr>
+          <th scope="row">The NAS</th>
+          <td class="nowrap">62 MB/s</td>
+          <td>with all its pauses</td>
+        </tr>
+        <tr>
+          <th scope="row">
+            <b>The disk of the spool</b>
+          </th>
+          <td class="nowrap">
+            <b>30 MB/s</b>
+          </td>
+          <td>read for the tape while files arrive, the slowest part</td>
+        </tr>
+        <tr>
+          <th scope="row">The drive</th>
+          <td class="nowrap">47 MB/s to 140 MB/s</td>
+          <td>LTO-5, from its data sheet</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small">A full LTO-5 tape takes about 10 h and stops about 872 times with this spool of 200 GB. The disk of the spool gives at most 40 MB/s, and the drive needs at least 47 MB/s. So the tape stops all the time; only a faster disk for the spool helps. In job #57, the tape has stopped 2 times so far.</p>
+  <p class="hint">Only measured speeds count here. What is not measured yet is left out, and so is the advice.</p>
+</div>

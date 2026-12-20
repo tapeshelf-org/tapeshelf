@@ -1,7 +1,7 @@
 <form id="settings-writing" class="stack" aria-label="Writing to a tape" data-holds hx-patch="/settings" hx-target="#settings-writing" hx-swap="outerMorph" hx-sync="drop">
   <input type="hidden" name="part" value="settings-writing">
   &#32;
-  <input type="hidden" name="version" value="1-c2eb26f30ad4427b">
+  <input type="hidden" name="version" value="1-b152f968c1a2c355">
   <div class="box box--raised">
     <div class="heading">
       <div class="heading-text">
@@ -103,6 +103,24 @@
         </span>
       </p>
       <p class="hint">With more, the tape stops less often, and the disk of the buffer needs more room. The page about the buffer says when it is too small. If the disk has less room, tapeshelf uses less.</p>
+    </div>
+    <div class="settings-value">
+      <label class="field">
+        When the tape starts in a drive on another computer
+        <select id="settings-writing-spool-start" class="" name="" disabled>
+          <option value="in_time">As soon as it can run without stopping</option>
+          <option value="complete" selected>When all files of the tape are there</option>
+        </select>
+      </label>
+      <p class="row hint">
+        <span class="pill pill--small">🔒 set in compose.yml</span>
+        <span>
+          from&#32;
+          <code>TAPESHELF_SPOOL_START</code>
+          . Remove it from compose.yml to change it here.
+        </span>
+      </p>
+      <p class="hint">The spool on that computer collects the files first. With the first choice, the tape starts when the rest will come in time; with the second, it waits for all of them, which takes longer. If the spool is full, the tape starts in any case.</p>
     </div>
   </div>
 </form>

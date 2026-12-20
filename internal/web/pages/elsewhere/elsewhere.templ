@@ -1,0 +1,74 @@
+package elsewhere
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Card asks to switch on the computer with the drive, because jobs wait for it.
+templ Card(vm CardVM) {
+	<section
+		id={ vm.ID }
+		if vm.Title == "" {
+			class="visually-hidden"
+		} else {
+			class="stack"
+		}
+		aria-label={ copy.ElsewhereComputer }
+	>
+		if vm.Title != "" {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+				@ui.H2Large(vm.Title, "")
+				<p>{ vm.Text }</p>
+				<p class="small">{ copy.ElsewhereLeaveOn }</p>
+			}
+		}
+	</section>
+}
+
+// Way is the slowest part of the way of the files, in a box of its own.
+templ Way(vm WayVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+		<p class="small"><b>{ vm.Slowest }</b> { vm.Means }</p>
+		@ui.Table(ui.TableProps{Label: vm.Slowest, Compact: true}) {
+			<thead>
+				<tr>
+					<th scope="col">{ copy.ElsewherePart }</th>
+					<th scope="col">{ copy.ElsewhereSpeed }</th>
+					<th scope="col">{ copy.ElsewhereWhat }</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, p := range vm.Parts {
+					<tr>
+						<th scope="row">
+							if p.Slowest {
+								<b>{ p.Name }</b>
+							} else {
+								{ p.Name }
+							}
+						</th>
+						<td class="nowrap">
+							if p.Slowest {
+								<b>{ p.Speed }</b>
+							} else {
+								{ p.Speed }
+							}
+						</td>
+						<td>{ p.Note }</td>
+					</tr>
+				}
+			</tbody>
+		}
+		<p class="small">
+			{ vm.Full }
+			if vm.Advice != "" {
+				{ " " + vm.Advice }
+			}
+			if vm.Stopped != "" {
+				{ " " + vm.Stopped }
+			}
+		</p>
+		<p class="hint">{ copy.ElsewhereMeasured }</p>
+	}
+}

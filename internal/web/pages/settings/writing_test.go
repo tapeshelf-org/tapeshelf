@@ -109,6 +109,7 @@ func TestWritingFromCompose(t *testing.T) {
 	locked := map[string]struct{ variable, value, other string }{
 		fieldMemory: {"TAPESHELF_BUFFER_MB", "1500", "1000"}, fieldSync: {"TAPESHELF_SYNC_EVERY_GB", "20", "30"}, fieldStagingGB: {"TAPESHELF_STAGING_GB", "150", "200"},
 		fieldStageBelow: {"TAPESHELF_STAGE_BELOW_MB_S", "90", "60"}, stageAlways: {"TAPESHELF_STAGE_ALWAYS", "/storage/tv,/storage/music", "/storage/tv"},
+		fieldSpool: {"TAPESHELF_SPOOL_START", "complete", "in_time"},
 	}
 	var all []string
 	for field, l := range locked {
@@ -177,7 +178,7 @@ func TestMarks(t *testing.T) {
 		seen := map[string]string{markOf(a.now(t), form.places()): "the defaults"}
 		for name := range form.places() {
 			values := map[string]string{
-				fieldEjectAfter: "50", fieldMemory: "500", fieldSync: "5", fieldStagingGB: "5", fieldStageBelow: "5", stageAlways: `["/a"]`,
+				fieldEjectAfter: "50", fieldMemory: "500", fieldSync: "5", fieldStagingGB: "5", fieldStageBelow: "5", stageAlways: `["/a"]`, fieldSpool: `"complete"`,
 				fieldTopic: `"https://ntfy.sh/a"`, fieldMailTo: `"a@example.org"`, fieldSMTP: `"smtps://example.org"`, fieldFrom: `"21:00"`, fieldTo: `"08:00"`,
 				fieldRules: `[{"event":"problem","phone":false,"email":false,"min_job_seconds":0}]`, fieldWeekly: "false", fieldAddress: `"https://example.org"`, fieldHeader: `"X-User"`, fieldProxyOnly: "false", fieldProxy: `"10.0.0.1"`,
 				fieldPrefix: `"X"`, fieldDigits: "4", fieldCopies: `"next_free"`, fieldBackupDir: `"/b"`, fieldBackupKeep: "5", fieldScanAt: `"04:00"`, fieldChecks: "6",

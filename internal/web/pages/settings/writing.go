@@ -24,6 +24,7 @@ const (
 	fieldMemory = "writing.buffer_mb"
 	fieldSync   = "writing.sync_every_gb"
 	fieldStage  = "stage"
+	fieldSpool  = "writing.spool_start"
 )
 
 // The values of fieldStage.
@@ -40,6 +41,8 @@ type WritingVM struct {
 
 	Memory, Sync, Size FieldVM
 	Stage              SelectVM
+	Spool              SelectVM // when the tape starts in a drive on another computer
+	SpoolLock          LockVM
 	Below              FieldVM // counts only with stageOwn
 	Always             FieldVM // a folder on each line
 }
@@ -77,8 +80,21 @@ func newWriting(s config.Settings, e entry) WritingVM {
 		o.Selected = o.Value == chosen
 		vm.Stage.Options = append(vm.Stage.Options, o)
 	}
-	vm.Open = slices.ContainsFunc([]FieldVM{vm.Memory, vm.Sync, vm.Size, vm.Below, vm.Always}, func(f FieldVM) bool { return !f.Locked })
+	spool := newField(writingID, fieldSpool, copy.WritingSpool, "", w.SpoolStart, e)
+	vm.Spool = SelectVM{ID: spool.ID, Name: fieldSpool, Label: copy.WritingSpool, Error: spool.Error, Locked: spool.Locked}
+	vm.SpoolLock = spool.Lock
+	for _, o := range []OptionVM{{Value: config.SpoolInTime, Label: copy.WritingSpoolInTime}, {Value: config.SpoolComplete, Label: copy.WritingSpoolComplete}} {
+		o.Selected = o.Value == spool.Value
+		vm.Spool.Options = append(vm.Spool.Options, o)
+	}
+	vm.Open = slices.ContainsFunc([]FieldVM{vm.Memory, vm.Sync, vm.Size, vm.Below, vm.Always, spool}, func(f FieldVM) bool { return !f.Locked })
 	return vm
+}
+
+// shown is a select that sends nothing, because it cannot be changed.
+func (s SelectVM) shown() SelectVM {
+	s.Name = ""
+	return s
 }
 
 // writingForm is the second form on the page Drives.
@@ -98,6 +114,7 @@ func (writingForm) changes(before config.Settings, sent url.Values) changes {
 	set.number(sent, fieldMemory, w.BufferMB)
 	set.number(sent, fieldSync, w.SyncEveryGB)
 	set.number(sent, fieldStagingGB, w.StagingGB)
+	set.text(sent, fieldSpool, w.SpoolStart)
 	below := url.Values{}
 	switch sent.Get(fieldStage) {
 	case stageSlowest:
@@ -128,4 +145,5 @@ func (writingForm) places() map[string]place { return writingPlaces }
 var writingPlaces = map[string]place{
 	fieldMemory: {fieldMemory, copy.WritingMemory}, fieldSync: {fieldSync, copy.WritingSyncName}, fieldStagingGB: {fieldStagingGB, copy.WritingSizeName},
 	fieldStageBelow: {fieldStageBelow, copy.WritingBelowName}, stageAlways: {stageAlways, copy.WritingAlways},
+	fieldSpool: {fieldSpool, copy.WritingSpool},
 }

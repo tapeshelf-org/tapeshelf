@@ -12,7 +12,7 @@
     <script src="/demo/everyday/static/VERSION/app.js" defer></script>
     <script src="/demo/everyday/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/demo/everyday/events?show=jobs-running-card,jobs-buffer,jobs-queue,jobs-not-queued,jobs-done,jobs-drives,jobs-problem-note,jobs-blank-tapes,jobs-notifications,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/demo/everyday/events?show=jobs-running-card,jobs-buffer,jobs-away,jobs-queue,jobs-not-queued,jobs-done,jobs-drives,jobs-problem-note,jobs-blank-tapes,jobs-notifications,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -62,6 +62,8 @@
             <a class="small" href="/demo/everyday/problems">What a problem looks like</a>
           </section>
           <div id="jobs-problem-note-error" class="error action-error" role="alert"></div>
+          <section id="jobs-away" class="visually-hidden" aria-label="The computer with the drive"></section>
+          <div id="jobs-away-error" class="error action-error" role="alert"></div>
           <section id="jobs-running-card" class="stack" aria-label="Under way">
             <p class="visually-hidden" role="status">PS5: 2 new items → Vol. 3: Running.</p>
             <article id="jobs-running-card-57" aria-label="PS5: 2 new items → Vol. 3">
@@ -110,7 +112,7 @@
                       Manifest and catalog copy on the tape, catalog backup on the NAS&#32;
                     </div>
                   </li>
-                </ol>
+                </ol>&#32;
                 <div class="row">
                   <span class="grow caption">Started Dec 18, 21:13. No tape change needed. Done in about 15 min with read-back.</span>&#32;
                   <button type="button" id="jobs-running-card:post:/jobs/57/pause" class="btn" hx-action="/demo/everyday/jobs/57/pause" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" aria-label="Pause after this file, PS5: 2 new items → Vol. 3">Pause after this file</button>

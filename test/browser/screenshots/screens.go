@@ -87,7 +87,9 @@ var Screens = []Screen{
 // NotServed are the mockups of pages that no address of tapeshelf shows, without .png. 41 is
 // /_tapeshelf/summary/index.html, which a browser opens from the tape. It is the page that
 // "37-CollectionSummary" has in its frame, with another head. TestThePageOnATapeWithPhotos
-// opens it from a tape. 47 and 49 are sheets with several states and windows.
-var NotServed = []string{"41-TapeSummary", "47-SummaryPanelStates", "49-SummaryPhone"}
+// opens it from a tape. 47 and 49 are sheets with several states and windows. 51 and 52 have a drive
+// on another computer, which no scenario has; the golden tests of the packages settings, jobs and
+// elsewhere render their states.
+var NotServed = []string{"41-TapeSummary", "47-SummaryPanelStates", "49-SummaryPhone", "51-DrivesAgent", "52-JobsAgent"}
 
 func in(s fixture.Scenario, page string) string { return demo.URL(s, page) }

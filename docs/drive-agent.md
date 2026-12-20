@@ -347,6 +347,6 @@ Only a real drive or the real computers can confirm these. Each is in the notes 
 | `tapeshelf-63w.3` (built) | `internal/tape/remote`: both halves of the protocol over a connection, with `tapetest` |
 | `tapeshelf-63w.6` (built) | the command `drive-agent`, the route, the scope, the source for the registry, configuration, and the tests with two processes |
 | `tapeshelf-63w.7` (built) | `Digester`: comparing a tape on the side of the agent |
-| `tapeshelf-63w.4` | Settings › Drives, the messages about waiting jobs, and `docs/install.md` |
+| `tapeshelf-63w.4` (built) | Settings › Drives with the computers and their spools, the slowest part of the way (`buffer.Way`, `internal/web/pages/elsewhere`), the card and the message about waiting jobs, `GET /api/v1/drive-agents`, `spool` of a job, the computer of a drive in the catalog, and `docs/install.md`, "A drive in another computer" |
 
 Not planned: Windows on the computer with the drive, switching it on over the network, and a transport for more than one main program. Several computers with drives are not forbidden by anything here, but nobody tests that.

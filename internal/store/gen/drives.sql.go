@@ -10,9 +10,9 @@ import (
 )
 
 const addDrive = `-- name: AddDrive :one
-INSERT INTO drives (serial, vendor, model, firmware, device, generation, simulated, role, added_at, tape_alerts)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'null')
-RETURNING serial, vendor, model, firmware, device, generation, simulated, role, version, tape_alerts, added_at, cleaned_at, power_on_hours, loads, dismissed
+INSERT INTO drives (serial, vendor, model, firmware, device, computer, generation, simulated, role, added_at, tape_alerts)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'null')
+RETURNING serial, vendor, model, firmware, device, generation, simulated, role, version, tape_alerts, added_at, cleaned_at, power_on_hours, loads, dismissed, computer
 `
 
 type AddDriveParams struct {
@@ -21,6 +21,7 @@ type AddDriveParams struct {
 	Model      string
 	Firmware   string
 	Device     string
+	Computer   string
 	Generation int64
 	Simulated  int64
 	Role       *string
@@ -34,6 +35,7 @@ func (q *Queries) AddDrive(ctx context.Context, arg AddDriveParams) (Drive, erro
 		arg.Model,
 		arg.Firmware,
 		arg.Device,
+		arg.Computer,
 		arg.Generation,
 		arg.Simulated,
 		arg.Role,
@@ -56,6 +58,7 @@ func (q *Queries) AddDrive(ctx context.Context, arg AddDriveParams) (Drive, erro
 		&i.PowerOnHours,
 		&i.Loads,
 		&i.Dismissed,
+		&i.Computer,
 	)
 	return i, err
 }
@@ -276,7 +279,7 @@ func (q *Queries) ListDriveWrites(ctx context.Context, drive string) ([]string, 
 }
 
 const listDrives = `-- name: ListDrives :many
-SELECT serial, vendor, model, firmware, device, generation, simulated, role, version, tape_alerts, added_at, cleaned_at, power_on_hours, loads, dismissed FROM drives ORDER BY added_at, serial
+SELECT serial, vendor, model, firmware, device, generation, simulated, role, version, tape_alerts, added_at, cleaned_at, power_on_hours, loads, dismissed, computer FROM drives ORDER BY added_at, serial
 `
 
 func (q *Queries) ListDrives(ctx context.Context) ([]Drive, error) {
@@ -304,6 +307,7 @@ func (q *Queries) ListDrives(ctx context.Context) ([]Drive, error) {
 			&i.PowerOnHours,
 			&i.Loads,
 			&i.Dismissed,
+			&i.Computer,
 		); err != nil {
 			return nil, err
 		}
@@ -425,7 +429,7 @@ func (q *Queries) SetDriveTape(ctx context.Context, arg SetDriveTapeParams) erro
 }
 
 const updateDriveFacts = `-- name: UpdateDriveFacts :exec
-UPDATE drives SET vendor = ?, model = ?, firmware = ?, device = ?, generation = ?,
+UPDATE drives SET vendor = ?, model = ?, firmware = ?, device = ?, computer = ?, generation = ?,
     power_on_hours = ?, loads = ?, tape_alerts = ?, cleaned_at = ?
 WHERE serial = ?
 `
@@ -435,6 +439,7 @@ type UpdateDriveFactsParams struct {
 	Model        string
 	Firmware     string
 	Device       string
+	Computer     string
 	Generation   int64
 	PowerOnHours *int64
 	Loads        *int64
@@ -450,6 +455,7 @@ func (q *Queries) UpdateDriveFacts(ctx context.Context, arg UpdateDriveFactsPara
 		arg.Model,
 		arg.Firmware,
 		arg.Device,
+		arg.Computer,
 		arg.Generation,
 		arg.PowerOnHours,
 		arg.Loads,

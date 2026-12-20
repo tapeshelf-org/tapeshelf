@@ -1,0 +1,150 @@
+<section id="settings-drives-computers" class="settings-drives settings-computers" aria-label="Computers with drives">
+  <article id="settings-drives-computers-1" aria-label="workshop">
+    <div class="box box--raised">
+      <div class="row">
+        <div class="grow">
+          <h2>workshop</h2>
+          <p class="caption">The computer with the drive · token Workshop drive</p>
+        </div>
+        <span class="pill pill--ok">Connected</span>
+      </div>&#32;
+      <dl class="settings-facts">
+        <div>
+          <dt>Address</dt>
+          <dd>
+            <code>192.0.2.40:50112</code>
+          </dd>
+        </div>
+        <div>
+          <dt>Connected since</dt>
+          <dd>Dec 18, 19:02</dd>
+        </div>
+        <div>
+          <dt>tapeshelf</dt>
+          <dd>0.9.0</dd>
+        </div>
+        <div>
+          <dt>LTFS</dt>
+          <dd>2.4.8.1</dd>
+        </div>
+        <div>
+          <dt>Sent to it</dt>
+          <dd>1.21 TB at 62 MB/s</dd>
+        </div>
+      </dl>
+      <div class="box box--inset">
+        <div class="row">
+          <code class="settings-generation">LTO-5</code>
+          <div class="grow">
+            <h3>HP Ultrium 3000</h3>
+            <p class="caption">
+              Serial&#32;
+              <code>HU10427XJK</code>
+            </p>
+          </div>
+          <span class="pill pill--warn">Still busy</span>
+        </div>
+        <p class="small">The computer is connected. Its drive still writes what waited in its spool to the tape, from before the connection ended. After that it comes back by itself.</p>&#32;
+        <h3>Spool</h3>
+        <p class="caption">files wait on the disk of the computer for the tape</p>
+        <dl class="settings-facts">
+          <div>
+            <dt>Size</dt>
+            <dd>200 GB</dd>
+          </div>
+          <div>
+            <dt>The tape starts</dt>
+            <dd>as soon as it can run without stopping</dd>
+          </div>
+        </dl>
+        <p class="hint">
+          The size is set on the computer with the drive:&#32;
+          <code>TAPESHELF_AGENT_SPOOL_GB</code>
+          . When the tape starts is a setting of tapeshelf, in “Writing to a tape” below.
+        </p>&#32;
+      </div>
+      <div class="box box--inset">
+        <div class="row">
+          <code class="settings-generation">LTO-5</code>
+          <div class="grow">
+            <h3>HP Ultrium 3000</h3>
+            <p class="caption">
+              Serial&#32;
+              <code>HU2</code>
+            </p>
+          </div>
+        </div>&#32;
+        <p class="small">
+          <b>No spool.</b>
+          &#32;The folder /spool/HU2 cannot be written.
+        </p>&#32;
+      </div>
+      <div class="box box--inset">
+        <div class="row">
+          <code class="settings-generation">LTO-5</code>
+          <div class="grow">
+            <h3>HP Ultrium 3000</h3>
+            <p class="caption">
+              Serial&#32;
+              <code>HU3</code>
+            </p>
+          </div>
+          <span class="pill pill--bad">Cannot be used</span>
+        </div>
+        <p class="small">Another computer has a drive with the same serial number, and is connected since earlier: 192.0.2.41:50100.</p>&#32;
+        <h3>Spool</h3>
+        <p class="caption">files wait on the disk of the computer for the tape</p>
+        <dl class="settings-facts">
+          <div>
+            <dt>Size</dt>
+            <dd>200 GB</dd>
+          </div>
+          <div>
+            <dt>The tape starts</dt>
+            <dd>as soon as it can run without stopping</dd>
+          </div>
+        </dl>
+        <p class="hint">
+          The size is set on the computer with the drive:&#32;
+          <code>TAPESHELF_AGENT_SPOOL_GB</code>
+          . When the tape starts is a setting of tapeshelf, in “Writing to a tape” below.
+        </p>&#32;
+      </div>
+    </div>
+  </article>
+  <article id="settings-drives-computers-2" aria-label="192.0.2.41:50100">
+    <div class="box box--raised">
+      <div class="row">
+        <div class="grow">
+          <h2>192.0.2.41:50100</h2>
+          <p class="caption">The computer with the drive · token Garage drive</p>
+        </div>
+        <span class="pill pill--info">Connecting</span>
+      </div>
+      <p class="small">It is saying which drives it has.</p>&#32;
+      <dl class="settings-facts">
+        <div>
+          <dt>Address</dt>
+          <dd>
+            <code>192.0.2.41:50100</code>
+          </dd>
+        </div>
+        <div>
+          <dt>Connected since</dt>
+          <dd>Dec 18, 21:24</dd>
+        </div>
+      </dl>
+    </div>
+  </article>
+  <div class="box box--warn">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>A computer was refused</h2>
+      </div>
+    </div>
+    <p class="small">Dec 18, 23:52, from 192.0.2.41:50200, with the token Workshop drive:</p>
+    <p>
+      <b>Another computer is connected with this token, from 192.0.2.40:50112 since 19:02.</b>
+    </p>
+  </div>
+</section>

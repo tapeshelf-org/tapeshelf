@@ -16,9 +16,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/elsewhere"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
@@ -28,7 +30,7 @@ type PageVM struct {
 	Shell                            layout.ShellVM
 	RunningCard, Queue, Done, Drives templ.Component
 	NotQueued, Problems              templ.Component
-	Blank, Notify, Buffer            templ.Component
+	Blank, Notify, Buffer, Away      templ.Component
 }
 
 // RunningCardVM has a card for every job that has begun and not ended: one for each
@@ -54,6 +56,10 @@ type CardVM struct {
 	Note            string
 	InsertURL       string // the page about the tape that the job waits for, or ""
 	Actions         []ui.Action
+	// Spool says what waits on another computer with the drive, see docs/drive-agent.md, and Way
+	// what was measured on the way of the files there. Both are only for such a drive.
+	Spool string
+	Way   *elsewhere.WayVM
 }
 
 type StepVM struct {
@@ -139,6 +145,30 @@ func newRunningCard(jobs []job.Job, list []drives.Drive, times map[int64]app.Job
 		states = append(states, copy.JobStatus(c.Title, c.State))
 	}
 	vm.Status = strings.Join(states, " ")
+	return vm
+}
+
+// withSpools adds to the cards what waits in the spool of a drive on another computer. A job whose
+// drive has gone with its computer hears that the computer goes on alone.
+func withSpools(vm RunningCardVM, jobs []job.Job, list []drives.Drive, hub remote.HubState) RunningCardVM {
+	for i, j := range jobs {
+		k := slices.IndexFunc(list, func(d drives.Drive) bool { return d.Serial == j.Drive })
+		if i >= len(vm.Cards) || k < 0 || list[k].Computer == "" {
+			continue
+		}
+		d, c := list[k], &vm.Cards[i]
+		switch {
+		case j.Spool != nil:
+			c.Spool = copy.ElsewhereWaitsThere(format.Bytes(j.Spool.Waiting), d.Computer)
+			if m, ok := elsewhere.MeasuredOf(hub, d, j.ID, j.Spool); ok {
+				if way := elsewhere.NewWay(m); way.Full != "" {
+					c.Way = &way
+				}
+			}
+		case d.State == drives.StateGone && j.State == job.Waiting:
+			c.Spool = copy.ElsewhereGoesOn(d.Computer)
+		}
+	}
 	return vm
 }
 

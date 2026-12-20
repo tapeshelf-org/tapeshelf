@@ -240,7 +240,7 @@ const sampleJob = `{"id":62,"kind":"restore","title":"Restore 3 files","collecti
 	`"state":"queued","wait":null,"position":4,"added_by":"mikolaj","automatic":false,` +
 	`"steps":[{"name":"plan","state":"done","started_at":null,"finished_at":null,"detail":"","warning":false,"rate_bytes_per_second":0}],` +
 	`"progress":{"done_bytes":0,"total_bytes":144703488,"rate_bytes_per_second":0,"eta_seconds":null,"files_done":0,"files_total":3},` +
-	`"problem":null,"created_at":"2026-12-19T08:14:02Z","started_at":null,"finished_at":null,"scheduled_at":null}`
+	`"problem":null,"created_at":"2026-12-19T08:14:02Z","started_at":null,"finished_at":null,"scheduled_at":null,"spool":null}`
 
 // planSort is the dry run of sortShelf.
 func (a shelfAPI) planSort(r *http.Request) (*response, error) {

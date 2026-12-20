@@ -1,0 +1,123 @@
+<section id="settings-drives-computers" class="settings-drives settings-computers" aria-label="Computers with drives">
+  <article id="settings-drives-computers-1" aria-label="workshop">
+    <div class="box box--raised">
+      <div class="row">
+        <div class="grow">
+          <h2>workshop</h2>
+          <p class="caption">The computer with the drive · token Workshop drive</p>
+        </div>
+        <span class="pill pill--ok">Connected</span>
+      </div>&#32;
+      <dl class="settings-facts">
+        <div>
+          <dt>Address</dt>
+          <dd>
+            <code>192.0.2.40:50112</code>
+          </dd>
+        </div>
+        <div>
+          <dt>Connected since</dt>
+          <dd>Dec 18, 19:02</dd>
+        </div>
+        <div>
+          <dt>tapeshelf</dt>
+          <dd>0.9.0</dd>
+        </div>
+        <div>
+          <dt>LTFS</dt>
+          <dd>2.4.8.1</dd>
+        </div>
+        <div>
+          <dt>Sent to it</dt>
+          <dd>1.21 TB at 62 MB/s</dd>
+        </div>
+      </dl>
+      <div class="box box--inset">
+        <div class="row">
+          <code class="settings-generation">LTO-5</code>
+          <div class="grow">
+            <h3>HP Ultrium 3000</h3>
+            <p class="caption">
+              Serial&#32;
+              <code>HU10427XJK</code>
+            </p>
+          </div>
+        </div>&#32;
+        <h3>Spool</h3>
+        <p class="caption">files wait on the disk of the computer for the tape</p>
+        <dl class="settings-facts">
+          <div>
+            <dt>Size</dt>
+            <dd>200 GB</dd>
+          </div>
+          <div>
+            <dt>Waiting now</dt>
+            <dd>34 GB for T008</dd>
+          </div>
+          <div>
+            <dt>The tape starts</dt>
+            <dd>as soon as it can run without stopping</dd>
+          </div>
+          <div>
+            <dt>Disk, alone</dt>
+            <dd>231 MB/s</dd>
+          </div>
+          <div>
+            <dt>Disk, while files arrive</dt>
+            <dd>182 MB/s</dd>
+          </div>
+        </dl>
+        <p class="hint">
+          The size is set on the computer with the drive:&#32;
+          <code>TAPESHELF_AGENT_SPOOL_GB</code>
+          . When the tape starts is a setting of tapeshelf, in “Writing to a tape” below.
+        </p>&#32;
+        <div class="box box--info">
+          <p class="small">
+            <b>The network is the slowest part.</b>
+            &#32;Files arrive at 62 MB/s, and the drive writes up to 140 MB/s. So the tape writes what waits in the spool, stops when it is empty, and starts again when enough has come.
+          </p>
+          <div class="table-scroll">
+            <table class="table table--compact" aria-label="The network is the slowest part.">
+              <thead>
+                <tr>
+                  <th scope="col">Part</th>
+                  <th scope="col">Speed</th>
+                  <th scope="col">What it is</th>
+                </tr>
+              </thead>&#32;
+              <tbody>
+                <tr>
+                  <th scope="row">
+                    <b>The network</b>
+                  </th>
+                  <td class="nowrap">
+                    <b>62 MB/s</b>
+                  </td>
+                  <td>to workshop, the slowest part</td>
+                </tr>
+                <tr>
+                  <th scope="row">The NAS</th>
+                  <td class="nowrap">at least 62 MB/s</td>
+                  <td>it gives the files as fast as the network takes them</td>
+                </tr>
+                <tr>
+                  <th scope="row">The disk of the spool</th>
+                  <td class="nowrap">182 MB/s</td>
+                  <td>read for the tape while files arrive</td>
+                </tr>
+                <tr>
+                  <th scope="row">The drive</th>
+                  <td class="nowrap">47 MB/s to 140 MB/s</td>
+                  <td>LTO-5, from its data sheet</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="small">A full LTO-5 tape takes about 7 h and stops about 4 times with this spool of 200 GB. That is few: a larger spool would change little. In job #57, the tape has stopped 2 times so far.</p>
+          <p class="hint">Only measured speeds count here. What is not measured yet is left out, and so is the advice.</p>
+        </div>
+      </div>
+    </div>
+  </article>
+</section>

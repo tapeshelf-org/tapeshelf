@@ -12,6 +12,7 @@ templ Page(vm PageVM) {
 	@layout.Shell(vm.Shell) {
 		@header(vm)
 		@vm.NewDrives
+		@vm.Away
 		if vm.FirstDay != nil {
 			@vm.FirstDay
 		}

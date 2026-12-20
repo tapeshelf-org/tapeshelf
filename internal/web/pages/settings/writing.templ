@@ -71,6 +71,20 @@ templ writingFields(vm WritingVM, may bool) {
 			@fieldNotes(vm.Size)
 			<p class="hint">{ copy.WritingSizeIs }</p>
 		</div>
+		<div class="settings-value">
+			@ui.Field(vm.Spool.Label, "") {
+				if may && !vm.Spool.Locked {
+					@selectField(vm.Spool, "", true, "")
+				} else {
+					@selectField(vm.Spool.shown(), "", false, "")
+				}
+			}
+			@fieldError(vm.Spool.ID+"-error", vm.Spool.Error)
+			if vm.Spool.Locked {
+				@Lock(vm.SpoolLock)
+			}
+			<p class="hint">{ copy.WritingSpoolIs }</p>
+		</div>
 		if !may {
 			<p class="hint">{ copy.SettingsReadOnly }</p>
 		} else if vm.Open {

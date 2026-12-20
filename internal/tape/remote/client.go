@@ -2,6 +2,7 @@ package remote
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,9 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
+
+// unnamed is the name of a computer that has not said its own.
+const unnamed = "the computer with the drive"
 
 // Connection is the side of the main program.
 type Connection struct {
@@ -111,6 +115,9 @@ func (c *Connection) follow(listed chan<- struct{}) {
 		default:
 			if err = decode(payload, &list); err == nil {
 				err = list.check()
+			}
+			for i := range list.Drives {
+				list.Drives[i].Info.Computer = cmp.Or(list.Computer.Name, unnamed)
 			}
 		}
 		if err != nil {
