@@ -26,6 +26,7 @@ func TestJobQueriesUseTheirIndexes(t *testing.T) {
 		"ListUnfinishedJobs": "jobs_unfinished",
 		"ListFinishedJobs":   "jobs_finished",
 		"ListJobsToCleanUp":  "jobs_to_clean_up",
+		"LastJobOf":          "jobs_by_collection",
 	} {
 		query, ok := queries[name]
 		if !ok {

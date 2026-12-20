@@ -130,6 +130,8 @@ func TestMoveACollection(t *testing.T) {
 				}
 				s.wantPage("/tapes", "T004", "PS5 Vol. 1–3")
 				s.wantPage("/jobs", "PS5")
+				s.wantPage("/migration/collections/"+games, "PS5 → LTO-7: checked, ready to replace", "Copied", "from 3 tapes", "T001 → T002 → T003 read in order",
+					"1 file is missing on T004", "T002 PS5 Vol. 2 · LTO-5", "→ T004", "is not needed after that", "Replace in library")
 				s.pass(48 * time.Hour)
 				if all := s.unfinished(); len(all) != 0 {
 					t.Errorf("there are jobs: %+v", all)
@@ -176,6 +178,7 @@ func (s *scenario) replaced(games string, moved int64, old []*fake.Tape, made *f
 	s.want("after a refusal", s.states(), "T001 lto5 full", "T002 lto5 check_due", "T003 lto5 check_due", "T004 lto7 standby")
 	send[[]api.Tape](s, http.MethodPost, replace, object{"missing_files": 1})
 	s.want("afterwards", s.states(), "T001 lto5 replaced", "T002 lto5 replaced", "T003 lto5 replaced", "T004 lto7 open")
+	s.wantPage("/migration/collections/"+games, "PS5 → LTO-7: moved", "Replaced in the library", "is not needed any more", "PS5 Vol. 1 · insert it in the")
 	for _, f := range strings.Split(s.foldersOn(games, "games"), "\n") {
 		if strings.Contains(f, "T001") || strings.Contains(f, "T002") || strings.Contains(f, "T003") {
 			s.t.Errorf("a folder is still on an old tape: %s", f)
@@ -212,6 +215,7 @@ func (s *scenario) replaced(games string, moved int64, old []*fake.Tape, made *f
 			s.t.Errorf("the file on %s is %q, %v", s.numbered(i), text, err)
 		}
 	}
+	s.wantPage("/migration/collections/"+games, "PS5 Vol. 2 · Jan 3, ", "marked")
 	kept := send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/retire", object{"disposition": "keep"})
 	if kept.CopyNumber != 2 || kept.OlderCopyOf != "T004" {
 		s.t.Errorf("the kept tape is %+v", kept)

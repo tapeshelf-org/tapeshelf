@@ -1938,3 +1938,37 @@ func TestAStepEndsWithAWarning(t *testing.T) {
 		}
 	})
 }
+
+// The page about a collection finds its newest job of a kind, whatever its state.
+func TestTheLastJobOfACollection(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		kind := &jobtest.Kind{OnDescribe: func(params json.RawMessage) (job.Description, error) {
+			var collection string
+			err := json.Unmarshal(params, &collection)
+			return job.Description{Title: "Test", Collection: collection, Access: job.ReadTape, Steps: []string{job.StepWrite}}, err
+		}}
+		r := start(t, storetest.New(t), one(kind), drive)
+		at := time.Now().Add(time.Hour)
+		queue := func(collection string) int64 {
+			params, _ := json.Marshal(collection)
+			j, err := r.Queue(t.Context(), job.Spec{Kind: "test", Params: params, ScheduledAt: &at})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return j.ID
+		}
+		if j, err := r.Last(t.Context(), "test", "a"); j != nil || err != nil {
+			t.Errorf("before any job, the last one is %+v, %v", j, err)
+		}
+		queue("a")
+		queue("b")
+		last := queue("a")
+		queue("")
+		if j, err := r.Last(t.Context(), "test", "a"); err != nil || j == nil || j.ID != last || j.State != job.Scheduled || j.Collection != "a" {
+			t.Errorf("the last job is %+v, %v; want %d", j, err, last)
+		}
+		if j, err := r.Last(t.Context(), "other", "a"); j != nil || err != nil {
+			t.Errorf("the last job of another kind is %+v, %v", j, err)
+		}
+	})
+}

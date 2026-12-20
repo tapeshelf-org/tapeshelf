@@ -167,7 +167,10 @@ func (t *Tx) TakePlace(id string, keep bool) error {
 		return err
 	}
 	// The last volume has only one tape for each copy, so the new one comes after that.
-	if err := t.q.SetTapeInPlace(t.ctx, row.ID); err != nil {
+	if !t.recovering {
+		row.InPlaceAt = new(t.now.Unix())
+	}
+	if err := t.q.SetTapeInPlace(t.ctx, gen.SetTapeInPlaceParams{InPlaceAt: row.InPlaceAt, ID: row.ID}); err != nil {
 		return err
 	}
 	row.Version++

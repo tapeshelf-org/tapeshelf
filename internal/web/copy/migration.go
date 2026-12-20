@@ -96,7 +96,7 @@ func MigrationAppliedChoice(choice string) string { return "Until you apply it: 
 
 // MigrationOnlyOldReads has tapes such as "11 older tapes", how many of them it is or "" for all, and
 // their names. tapes is "" if one tape is all. moves is true if tapeshelf can copy them to new ones.
-func MigrationOnlyOldReads(to, count, tapes, names string, moves bool) string {
+func MigrationOnlyOldReads(to, count, tapes, names string) string {
 	which, them := names, "it"
 	if tapes != "" {
 		which, them = "your "+tapes+": "+names, "them"
@@ -105,10 +105,7 @@ func MigrationOnlyOldReads(to, count, tapes, names string, moves bool) string {
 		}
 	}
 	s := "An " + to + " drive cannot read " + which + ". Without an older drive that reads " + them + ", nobody can restore from " + them + ", check " + them + " or copy " + them + "."
-	if moves {
-		return s + " Keep the old drive until everything on " + them + " is moved and checked."
-	}
-	return s + " Keep the old drive for as long as you need what is on " + them + "."
+	return s + " Keep the old drive until everything on " + them + " is moved and checked."
 }
 
 func MigrationOption(generation, size string, found bool) string {
@@ -318,25 +315,15 @@ func MigrationHistory(tape, old string, both bool) string {
 
 // MigrationLater has the first generation that does not read the oldest tapes, or "". moves is
 // true if tapeshelf can copy the old tapes to new ones.
-func MigrationLater(to, never, old, oldest string, moves bool) string {
+func MigrationLater(to, never, old, oldest string) string {
 	s := old + " tapes stay readable on " + to + "."
-	switch {
-	case !moves && never != "":
-		s += " An " + never + " drive can't read " + oldest + " tapes at all. " + migrationNoMove
-	case !moves:
-		s += " " + migrationNoMove
-	case never != "":
+	if never != "" {
 		s += " Moving them is optional today, but required before " + never + ": that generation can't read " + oldest + " at all."
 	}
 	return s
 }
 
-const migrationNoMove = "tapeshelf cannot move them to new tapes yet, so they stay in the catalog as they are."
-
-func MigrationNeedsOld(to, old string, moves bool) string {
-	if !moves {
-		return to + " can't read " + old + " tapes, so they need a drive that does. " + migrationNoMove
-	}
+func MigrationNeedsOld(to, old string) string {
 	return to + " can't read " + old + " tapes, so they need a drive that does until they are moved. They stay in the catalog until every file on the new tapes is checked."
 }
 
@@ -402,7 +389,7 @@ const (
 	MoveStaged      = "One old tape at a time through /staging"
 	MoveFromNote    = "The old tapes are the source, not the NAS: they hold every version and every deleted file. If an old tape can't read a file, tapeshelf takes it from the NAS, but only when its sha256 matches the catalog."
 	MoveOld         = "from old tapes, in the same order"
-	MoveAdded       = "waiting files, added in the same pass"
+	MoveAdded       = "waiting files, added after the replacement"
 	MoveNone        = "No collection is chosen"
 	MoveNoneNote    = "Tick a collection on the left to see its new tape."
 	MoveNothing     = "There is nothing to move"
@@ -420,17 +407,14 @@ const (
 func MoveTitle(to string) string { return "Move collections to " + to }
 
 // MoveSummary has tapes such as "3 LTO-5 tapes" and "1 LTO-7".
-func MoveSummary(old string, waiting bool, tapes, size string) string {
-	if waiting {
-		old += " + waiting"
-	}
+func MoveSummary(old, tapes, size string) string {
 	return old + " → " + tapes + " · " + size
 }
 
 func MoveChainOn(tape, size string) string { return "Snapshot chain on " + tape + " · " + size }
 
-func MoveUsuallyLeft(to string) string {
-	return "Usually left as history: the next snapshot starts a fresh chain on " + to + " anyway."
+func MoveNotSnapshots(to string) string {
+	return "Snapshots are not moved: the next one starts a fresh chain on " + to + ", and the old chain stays as history."
 }
 
 func MoveStraight(to string) string { return "Nothing on tape yet, Vol. 1 goes straight to " + to }
@@ -461,11 +445,11 @@ func MoveItemOrder(volumes string) string {
 }
 
 func MoveComesAlong(size string) string {
-	return size + " of new items come along now, no separate job"
+	return size + " of new items follow after the replacement, with the next ordinary job"
 }
 
 func MoveInstead(size, volume string) string {
-	return "The " + size + " waiting for " + volume + " go here instead, no " + volume + " needed"
+	return "The " + size + " waiting for " + volume + " go here after the replacement, no " + volume + " needed"
 }
 
 // MoveKeptFiles has a number such as "9 files".
@@ -545,7 +529,6 @@ const (
 	MovedInLibrary   = "Replaced in the library"
 	MovedReplaceNow  = "Replace in library"
 	MovedInCatalog   = "in catalog"
-	MovedFromPlan    = "from your drive plan: keep old tapes where a second copy is missing"
 	MovedChange      = "change"
 	MovedPrintLabel  = "Print new label"
 	MovedMark        = "Mark the old tapes"
@@ -584,17 +567,17 @@ const (
 	MovedIsReplaced = "moved"
 )
 
-// MovedHolds has the new tapes, the name of the old volumes and what came along, or "".
-func MovedHolds(tapes, name, added string, one bool) string {
+// MovedHolds has the new tapes, the name of the old volumes and what waits for them, or "".
+func MovedHolds(tapes, name, waiting string, one bool) string {
 	s := "The new tapes " + tapes + " hold"
 	if one {
 		s = "The new tape " + tapes + " holds"
 	}
-	s += " every file of " + name
-	if added != "" {
-		s += " plus " + added + " of new items"
+	s += " every file of " + name + ". Nothing changes in the library until you press Replace"
+	if waiting != "" {
+		s += ", and the " + waiting + " of new items that wait go on it afterwards"
 	}
-	return s + ". Nothing changes in the library until you press Replace."
+	return s + "."
 }
 
 func MovedSince(day, tapes string) string {
@@ -621,13 +604,7 @@ func MovedExample(name string) string {
 func MovedCopied(size, tapes string) string { return "Copied " + size + " from " + tapes }
 func MovedCopy(size, tapes string) string   { return "Copy " + size + " from " + tapes }
 
-func MovedOrder(tapes []string, added string) string {
-	s := strings.Join(tapes, " → ") + " read in order"
-	if added != "" {
-		s += ", " + added + " of new items added at the end"
-	}
-	return s
-}
+func MovedOrder(tapes []string) string { return strings.Join(tapes, " → ") + " read in order" }
 
 func MovedEveryByte(tapes, to string) string {
 	return "Every byte of " + tapes + " read again in the " + to + " drive · 0 errors"
@@ -691,12 +668,9 @@ func MovedMarkWhy(name string) string { return "so nobody mistakes them for the 
 func MovedCopyOf(copy, tapes string) string { return "copy " + copy + " of " + tapes }
 func MovedReplacedBy(tapes string) string   { return "replaced by " + tapes }
 
-// MovedTxt has the day of the replacement, or "", and what the tape is now, or "".
-func MovedTxt(tapes, day, now string) string {
+// MovedTxt has what the tape is now, or "".
+func MovedTxt(tapes, now string) string {
 	s := "replaced by " + tapes
-	if day != "" {
-		s += " on " + day
-	}
 	if now != "" {
 		s += ", now " + now
 	}
@@ -724,9 +698,41 @@ func MovedInDrive(old string, replaced bool) string {
 func MovedInsert(old string) string { return "insert it in the " + old + " drive" }
 
 const (
-	MovedChipOnly  = "write-protected: only the chip and the sticker"
-	MovedNeedsMark = "only the sticker"
+	MovedChipOnly    = "only the chip and the sticker: the tape itself could not get the file"
+	MovedNeedsMark   = "only the sticker"
+	MovedMarkedLater = "marked the next time it is in a drive"
+	MovedLacksNote   = "Nobody had them any more: neither the old tape, nor the NAS, nor another copy. Replace says that you know this."
+	MovedLacksList   = "See which ones"
 )
+
+// MovedLacks has a number such as "2 files".
+func MovedLacks(tape, files string, one bool) string {
+	if one {
+		return files + " is missing on " + tape
+	}
+	return files + " are missing on " + tape
+}
+
+// MovedReplaceLacking asks before the new tapes take the place of the old ones without some files.
+func MovedReplaceLacking(files string, one bool) string {
+	are := "are"
+	if one {
+		are = "is"
+	}
+	return files + " " + are + " missing on the new tapes, because nobody had them. Replace the old tapes all the same?"
+}
+
+// MovedKeeping says what happens to old tapes that the collection could use as copies.
+func MovedKeeping(keep bool) string {
+	if keep {
+		return "an old tape stays as a copy where one is missing"
+	}
+	return "no old tape stays as a copy"
+}
+
+func MovedNotKept(volume string) string {
+	return "is not needed after that, because you keep no old tape: " + volume + " has one copy less than it should"
+}
 
 func MovedPrint(stickers string) string { return "Print " + stickers }
 

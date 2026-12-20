@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -147,19 +149,38 @@ func TestOldTapesAfterTheReplacement(t *testing.T) {
 			if tt.change != nil {
 				tt.change(s)
 			}
-			s.do(func(t *library.Tx) error {
-				if tt.full {
-					if err := t.Fill(number); err != nil {
-						return err
-					}
-				}
-				return t.TakePlace(number, !tt.none)
-			})
+			if tt.full {
+				s.do(func(t *library.Tx) error { return t.Fill(number) })
+			}
+			fates, err := s.Fates(t.Context(), !tt.none, number)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if again, err := s.Fates(t.Context(), !tt.none, number); err != nil || !reflect.DeepEqual(again, fates) {
+				t.Errorf("the fates change: %+v, %v", again, err)
+			}
+			s.do(func(t *library.Tx) error { return t.TakePlace(number, !tt.none) })
 			var ids []string
 			for _, word := range strings.Split(tt.want, ", ") {
 				ids = append(ids, word[:4])
 			}
 			s.want("the old tapes", s.roles(ids...), tt.want)
+			// What the page shows before is what happens.
+			var said, did []string
+			for _, f := range fates {
+				said = append(said, fmt.Sprint(f.Tape.ID, " ", f.Copy))
+				now := s.tape(f.Tape.ID)
+				if now.Condition != library.OK {
+					now.Copy = 0
+				}
+				did = append(did, fmt.Sprint(f.Tape.ID, " ", now.Copy))
+			}
+			if len(fates) == 0 || !slices.Equal(said, did) {
+				t.Errorf("the fates were %q, and they are %q", said, did)
+			}
+			if s.tape(number).InPlaceAt == nil || s.tape(number).MovedBy != 0 {
+				t.Errorf("the new tape is %+v", s.tape(number))
+			}
 			s.want("the volume", s.volume(tt.last), tt.volume)
 			if got := s.sets(tt.last); got != tt.sets {
 				t.Errorf("the older copies are %d whole ones, want %d", got, tt.sets)

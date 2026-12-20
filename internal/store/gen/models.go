@@ -856,6 +856,7 @@ type Tape struct {
 	FirstVolume   *int64
 	PartOf        *int64
 	PartAt        *int64
+	InPlaceAt     *int64
 }
 
 type TapeFile struct {

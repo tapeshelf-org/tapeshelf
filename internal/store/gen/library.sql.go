@@ -338,7 +338,7 @@ func (q *Queries) ListTapeMarks(ctx context.Context) ([]TapeMark, error) {
 }
 
 const listTapes = `-- name: ListTapes :many
-SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at, suspect_at, kept_at, leaving, moved_by, first_volume, part_of, part_at FROM tapes ORDER BY prefix, number
+SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at, suspect_at, kept_at, leaving, moved_by, first_volume, part_of, part_at, in_place_at FROM tapes ORDER BY prefix, number
 `
 
 // All tape numbers that are reserved or used, also those that never became a tape.
@@ -385,6 +385,7 @@ func (q *Queries) ListTapes(ctx context.Context) ([]Tape, error) {
 			&i.FirstVolume,
 			&i.PartOf,
 			&i.PartAt,
+			&i.InPlaceAt,
 		); err != nil {
 			return nil, err
 		}
@@ -400,7 +401,7 @@ func (q *Queries) ListTapes(ctx context.Context) ([]Tape, error) {
 }
 
 const listTapesByUUID = `-- name: ListTapesByUUID :many
-SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at, suspect_at, kept_at, leaving, moved_by, first_volume, part_of, part_at FROM tapes WHERE volume_uuid IN (/*SLICE:uuids*/?)
+SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at, suspect_at, kept_at, leaving, moved_by, first_volume, part_of, part_at, in_place_at FROM tapes WHERE volume_uuid IN (/*SLICE:uuids*/?)
 `
 
 func (q *Queries) ListTapesByUUID(ctx context.Context, uuids []*string) ([]Tape, error) {
@@ -456,6 +457,7 @@ func (q *Queries) ListTapesByUUID(ctx context.Context, uuids []*string) ([]Tape,
 			&i.FirstVolume,
 			&i.PartOf,
 			&i.PartAt,
+			&i.InPlaceAt,
 		); err != nil {
 			return nil, err
 		}
@@ -498,7 +500,7 @@ func (q *Queries) ListVolumes(ctx context.Context) ([]Volume, error) {
 }
 
 const reserveTape = `-- name: ReserveTape :one
-INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces, kept_at, moved_by, first_volume) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at, suspect_at, kept_at, leaving, moved_by, first_volume, part_of, part_at
+INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces, kept_at, moved_by, first_volume) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at, suspect_at, kept_at, leaving, moved_by, first_volume, part_of, part_at, in_place_at
 `
 
 type ReserveTapeParams struct {
@@ -562,6 +564,7 @@ func (q *Queries) ReserveTape(ctx context.Context, arg ReserveTapeParams) (Tape,
 		&i.FirstVolume,
 		&i.PartOf,
 		&i.PartAt,
+		&i.InPlaceAt,
 	)
 	return i, err
 }
@@ -687,12 +690,17 @@ func (q *Queries) SetTapeErased(ctx context.Context, arg SetTapeErasedParams) er
 }
 
 const setTapeInPlace = `-- name: SetTapeInPlace :exec
-UPDATE tapes SET moved_by = NULL WHERE id = ?
+UPDATE tapes SET moved_by = NULL, in_place_at = ? WHERE id = ?
 `
 
-// From now on the tape counts like any other.
-func (q *Queries) SetTapeInPlace(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, setTapeInPlace, id)
+type SetTapeInPlaceParams struct {
+	InPlaceAt *int64
+	ID        int64
+}
+
+// From now on the tape counts like any other. in_place_at is NULL after a recovery of the catalog.
+func (q *Queries) SetTapeInPlace(ctx context.Context, arg SetTapeInPlaceParams) error {
+	_, err := q.db.ExecContext(ctx, setTapeInPlace, arg.InPlaceAt, arg.ID)
 	return err
 }
 

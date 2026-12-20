@@ -3,7 +3,7 @@
     <div class="header-text">
       <a class="header-back" href="/migration/collections">← Plan</a>
       <h1>PS5 → LTO-7: checked, ready to replace</h1>
-      <p>The new tape T012 holds every file of PS5 Vol. 1–3 plus 96 GB of new items. Nothing changes in the library until you press Replace.&#32;</p>
+      <p>The new tape T012 holds every file of PS5 Vol. 1–3. Nothing changes in the library until you press Replace, and the 96 GB of new items that wait go on it afterwards.&#32;</p>
     </div>
     <ol class="trail trail--small" aria-label="Migration steps">
       <li class="trail-step trail-step--done">✓ Choose</li>
@@ -21,9 +21,9 @@
           <li class="step step--done">
             <span class="step-marker">✓</span>
             <div class="step-text">
-              <b>Copied 4.20 TB from 3 tapes</b>
-              T001 → T006 → T008 read in order, 96 GB of new items added at the end · 8 h 40 min&#32;
-              <progress class="bar fill--green" max="100" value="100" aria-label="Copied 4.20 TB from 3 tapes"></progress>
+              <b>Copied 4.10 TB from 3 tapes</b>
+              T001 → T006 → T008 read in order · 8 h 40 min&#32;
+              <progress class="bar fill--green" max="100" value="100" aria-label="Copied 4.10 TB from 3 tapes"></progress>
             </div>
           </li>
           <li class="step step--done">
@@ -54,7 +54,7 @@
         <div class="box box--warn">
           <p>
             <b>2 files could not be read from T001 (PS5 Vol. 1).</b>
-            &#32;They were taken from the NAS instead; their sha256 matches the catalog, so the copy is exact.
+            &#32;They were taken from the NAS instead; their sha256 matches the catalog, so the copy is exact.&#32;
           </p>
         </div>
       </div>
@@ -87,8 +87,8 @@
         <p>The catalog points every PS5 file to T012, and new items go there too. Restores, checks and copies use it from then on.</p>
         <div class="box box--inset">
           <p class="hint">
-            The 3 old tapes · from your drive plan: keep old tapes where a second copy is missing ·&#32;
-            <a href="/migration">change</a>
+            The 3 old tapes · an old tape stays as a copy where one is missing ·&#32;
+            <a href="/migration/collections/ps5?keep_old=false">change</a>
           </p>
           <p>
             <code>T001</code>
@@ -146,19 +146,14 @@
             <code>T001</code>&#32;
             <span class="grow">PS5 Vol. 1 · insert it in the LTO-5 drive</span>&#32;
             <span class="small text-warn">waiting</span>&#32;
-            <button type="button" id="migration-move-ps5:post:/tapes/T001/retire:later" class="btn btn--32" hx-action="/tapes/T001/retire" hx-method="post" hx-target="#migration-move-ps5" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;disposition&#34;:&#34;later&#34;}" aria-label="Mark later, T001">Mark later</button>
           </li>
           <li class="">
             <code>T006</code>&#32;
             <span class="grow">PS5 Vol. 2 · insert it in the LTO-5 drive</span>&#32;
             <span class="small text-warn">waiting</span>&#32;
-            <button type="button" id="migration-move-ps5:post:/tapes/T006/retire:later" class="btn btn--32" hx-action="/tapes/T006/retire" hx-method="post" hx-target="#migration-move-ps5" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;disposition&#34;:&#34;later&#34;}" aria-label="Mark later, T006">Mark later</button>
           </li>
         </ul>
         <p class="hint">Only the small index area is written; the data stays exactly as it was. A write-protected tape gets only the chip name and the sticker. If you&#39;d rather not insert them now, they&#39;re marked the next time they&#39;re in the drive, for example at the yearly check.</p>
-        <div class="migration-buttons">
-          <a class="btn btn--40" href="/labels?select=tapes&amp;tapes=T008&amp;tapes=T001&amp;tapes=T006">Print 3 stickers</a>
-        </div>
       </div>
     </div>
     <aside>
@@ -179,15 +174,15 @@
           </li>
           <li>
             <a href="/migration/collections/retro-games">Retro Games</a>&#32;
-            <span class="hint">about 5 h</span>
+            <span class="hint">about 3 h</span>
           </li>
           <li>
             <a href="/migration/collections/photos">Photos</a>&#32;
             <span class="hint">about 6 h</span>
           </li>
         </ul>
-        <progress class="bar" max="100" value="34" aria-label="Data moved and checked"></progress>
-        <p class="hint">4.20 of 12.2 TB moved · you can stop between collections</p>
+        <progress class="bar" max="100" value="35" aria-label="Data moved and checked"></progress>
+        <p class="hint">4.10 of 11.4 TB moved · you can stop between collections</p>
       </div>
       <div class="box box--raised">
         <div class="heading">

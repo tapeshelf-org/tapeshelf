@@ -32,9 +32,9 @@ DELETE FROM tapes WHERE job_id = ? AND begun_at IS NULL;
 -- name: GiveUpBegunTapes :exec
 UPDATE tapes SET job_id = NULL, volume_id = NULL, replaces = NULL, moved_by = NULL, first_volume = NULL WHERE job_id = ? AND begun_at IS NOT NULL;
 
--- From now on the tape counts like any other.
+-- From now on the tape counts like any other. in_place_at is NULL after a recovery of the catalog.
 -- name: SetTapeInPlace :exec
-UPDATE tapes SET moved_by = NULL WHERE id = ?;
+UPDATE tapes SET moved_by = NULL, in_place_at = ? WHERE id = ?;
 
 -- Everything that can change in a tape once it is formatted.
 -- name: SetTape :exec

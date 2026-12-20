@@ -82,7 +82,12 @@ templ steps(vm MoveVM) {
 		}
 		for _, h := range vm.Hard {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
-				<p><b>{ h.Title }.</b> { h.Text }</p>
+				<p>
+					<b>{ h.Title }.</b> { h.Text }
+					if h.Link.Href != "" {
+						<a href={ h.Link.Href }>{ h.Link.Label }</a>
+					}
+				</p>
 			}
 		}
 	}
@@ -166,9 +171,11 @@ templ marks(vm MarksVM) {
 			}
 		</ul>
 		<p class="hint">{ vm.Note }</p>
-		<div class="migration-buttons">
-			@ui.Btn(ui.BtnProps{Label: vm.Print.Label, Href: vm.Print.Href, Size: ui.Size40})
-		</div>
+		if vm.Print.Href != "" {
+			<div class="migration-buttons">
+				@ui.Btn(ui.BtnProps{Label: vm.Print.Label, Href: vm.Print.Href, Size: ui.Size40})
+			</div>
+		}
 	}
 }
 

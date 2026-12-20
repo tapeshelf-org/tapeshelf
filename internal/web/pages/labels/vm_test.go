@@ -65,6 +65,18 @@ func TestWhereTheLabelsGo(t *testing.T) {
 func TestButtons(t *testing.T) {
 	cartridges, cases, inserts := layoutWith(label.Cartridge, same), layoutWith(label.Case, same), layoutWith(label.Insert, same)
 	failed := sheets{kind: label.Cartridge, layout: cartridges, err: fault.New(fault.Conflict, "No.")}
+	old := func(n int) sheets {
+		var all []label.Label
+		for i := range n {
+			all = append(all, label.Label{Number: fmt.Sprintf("T%03d", i+1), Generation: 5, Main: "T012", MainName: "PS5 Vol. 1–3"})
+		}
+		l := layoutWith(label.OldTape, func(l *label.Layout) { l.NextFree = 1 })
+		made, err := l.Sheets(all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sheets{kind: label.OldTape, layout: l, sheets: made}
+	}
 	tests := []struct {
 		prints []sheets
 		want   string
@@ -81,6 +93,11 @@ func TestButtons(t *testing.T) {
 		{[]sheets{sheetsFor(t, cartridges, 4, ""), sheetsFor(t, inserts, 4, "")},
 			"PDF for 4 pairs=cartridge insert, Only cartridge labels=cartridge, Only inserts=insert"},
 		{[]sheets{sheetsFor(t, cartridges, 0, ""), sheetsFor(t, inserts, 1, "")}, "PDF for 1 insert=insert"},
+		// Stickers for old tapes have a button of their own, which is the first one only alone.
+		{[]sheets{old(3)}, "PDF for 3 old tape stickers=old_tape"},
+		{[]sheets{sheetsFor(t, cartridges, 0, ""), sheetsFor(t, cases, 0, ""), old(1)}, "PDF for 1 old tape sticker=old_tape"},
+		{[]sheets{sheetsFor(t, cartridges, 2, ""), sheetsFor(t, cases, 2, ""), old(1)},
+			"PDF for 2 pairs=cartridge case, Only cartridge labels=cartridge, Only case labels=case, PDF for 1 old tape sticker=old_tape"},
 	}
 	for _, tt := range tests {
 		var got []string

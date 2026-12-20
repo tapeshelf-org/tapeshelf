@@ -78,6 +78,7 @@ const (
 	LabelsOnlyCartridges = "Only cartridge labels"
 	LabelsOnlyCases      = "Only case labels"
 	LabelsOnlyInserts    = "Only inserts"
+	LabelsOldTapes       = "Stickers for old tapes"
 	LabelsPDFNote        = "You get a PDF at exact size, one page per sheet. Print it at 100 %."
 	LabelsCountsNote     = "A label counts as printed as soon as the PDF is made. If you lose it, pick the same tapes and set “Start at label” back."
 	LabelsNotYours       = "You may look at the labels, but not print them."

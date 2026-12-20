@@ -21,6 +21,9 @@ SELECT * FROM jobs
 WHERE finished_at <= ? AND (finished_at < ? OR id < ?) AND state IN (sqlc.slice(states))
 ORDER BY finished_at DESC, id DESC LIMIT ?;
 
+-- name: LastJobOf :one
+SELECT * FROM jobs WHERE collection = ? AND kind = ? ORDER BY id DESC LIMIT 1;
+
 -- name: ListJobsToCleanUp :many
 SELECT * FROM jobs WHERE cleanup = 1 ORDER BY id;
 

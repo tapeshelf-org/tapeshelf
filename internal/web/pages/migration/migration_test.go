@@ -41,13 +41,8 @@ func TestMain(m *testing.M) { golden.Main(m) }
 
 func handler(s fixture.Scenario) *Handler {
 	a := fixture.Open(s)
-	return with(a, a)
-}
-
-// with is a handler without a mover if that is nil, as in the real application.
-func with(a *fixture.App, mover Mover) *Handler {
 	rd := render.New(slog.New(slog.DiscardHandler))
-	return New(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, mover, func() time.Time { return golden.Now })
+	return New(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, func() time.Time { return golden.Now })
 }
 
 // get asks for a page in the way of the router.
@@ -300,14 +295,14 @@ func TestEveryPairOfGenerations(t *testing.T) {
 				}
 				c := collection.Collection{ID: "ps5", Name: "PS5", Kind: collection.Archive, State: collection.Active, Copies: 1}
 				state.Collections = []collection.Collection{c}
-				for _, moves := range []bool{false, true} {
-					d := data{plan: app.PlanMigration(state, app.MigrationRequest{Generation: to, Replace: replaces}), collections: named(state.Collections), moves: moves}
+				{
+					d := data{plan: app.PlanMigration(state, app.MigrationRequest{Generation: to, Replace: replaces}), collections: named(state.Collections)}
 					vm := newDrive(d, golden.Now)
 					var body strings.Builder
 					if err := DriveForm(vm.Form).Render(t.Context(), &body); err != nil {
 						t.Fatal(err)
 					}
-					name := fmt.Sprintf("%s to %s, replaces: %t, moves: %t", old, to, replaces, moves)
+					name := fmt.Sprintf("%s to %s, replaces: %t", old, to, replaces)
 					if (vm.Form.OnlyOld != "") == to.Reads(old) || vm.Form.NobodyReads != (replaces && !to.Reads(old)) {
 						t.Errorf("%s: the box says %q, %t", name, vm.Form.OnlyOld, vm.Form.NobodyReads)
 					}
@@ -320,7 +315,7 @@ func TestEveryPairOfGenerations(t *testing.T) {
 					if says := strings.Contains(body.String(), "reads all of your tapes"); says != to.Reads(old) {
 						t.Errorf("%s: the page says that everything can be read: %t", name, says)
 					}
-					if offers := len(vm.Form.Old.Choices) > 0; offers != moves {
+					if offers := len(vm.Form.Old.Choices) > 0; !offers {
 						t.Errorf("%s: there is a choice for the old tapes: %t", name, offers)
 					}
 				}
@@ -345,7 +340,7 @@ func TestMixedGenerations(t *testing.T) {
 		return f, strings.Join(points, " ")
 	}
 	f, points := see(8)
-	if want := "An LTO-8 drive cannot read 2 of your 3 older tapes: T001 and T002."; !strings.HasPrefix(f.OnlyOld, want) || strings.Contains(f.OnlyOld, "moved") {
+	if want := "An LTO-8 drive cannot read 2 of your 3 older tapes: T001 and T002."; !strings.HasPrefix(f.OnlyOld, want) || !strings.Contains(f.OnlyOld, "moved") {
 		t.Errorf("the box says %q", f.OnlyOld)
 	}
 	if want := copy.MigrationStopsReading("LTO-8", "LTO-5") + " " + copy.MigrationKeepsWriting("LTO-8", "LTO-7"); points != want {
@@ -354,32 +349,12 @@ func TestMixedGenerations(t *testing.T) {
 	if tile := f.Tiles[1]; tile.Value != "2" || tile.Small != "not readable" || !tile.Warn {
 		t.Errorf("the tile is %+v", tile)
 	}
-	if !strings.HasPrefix(f.Old.Text, "LTO-8 can't read LTO-5 tapes, so they need a drive that does. tapeshelf cannot move them") {
+	if !strings.HasPrefix(f.Old.Text, "LTO-8 can't read LTO-5 tapes, so they need a drive that does until they are moved.") {
 		t.Errorf("the text about the old tapes is %q", f.Old.Text)
 	}
 	before, tapes = before[:1], []library.Tape{{ID: "T001", Generation: 5, Condition: library.OK}, {ID: "T003", Generation: 6, Condition: library.OK}}
 	if f, _ := see(7); f.Tiles[1].Value != "Readable" || f.Tiles[1].Small != "partly writable" || f.Tiles[1].Note != "on LTO-7, which adds only to the LTO-6 tapes" || f.OnlyOld != "" {
 		t.Errorf("the tile is %+v", f.Tiles[1])
-	}
-}
-
-// As long as nothing can be moved, the page offers it nowhere, also not to somebody with an address
-// from the sample data.
-func TestWithoutMoves(t *testing.T) {
-	h := with(fixture.Open(fixture.Migration), nil)
-	for name, query := range map[string]string{"real": "", "real-unreadable": "generation=8&drives=replace&old=merge&chosen=1&move=ps5&from=staging"} {
-		rec := httptest.NewRecorder()
-		accesstest.As(accesstest.Owner, http.HandlerFunc(h.Drive)).ServeHTTP(rec, httptest.NewRequest("GET", "/migration?"+query, nil))
-		body := rec.Body.String()
-		for _, word := range []string{"Merge", "merge", "/migration/collections", `name="old"`, `name="move"`, "until they are moved", "moved and checked", "Moving them"} {
-			if strings.Contains(body, word) {
-				t.Errorf("%s: the page has %q", name, word)
-			}
-		}
-		if !strings.Contains(body, "tapeshelf cannot move them to new tapes yet") {
-			t.Errorf("%s: the page does not say that nothing can be moved", name)
-		}
-		golden.Check(t, "page-drive-"+name, templ.Raw(dropStream.ReplaceAllString(body, "")))
 	}
 }
 
@@ -425,10 +400,11 @@ func TestUnreadableOldTapes(t *testing.T) {
 
 func TestTapes(t *testing.T) {
 	vm := newTapes(of(t, fixture.Migration, ""))
-	if want := "8 LTO-5 tapes → 4 LTO-7 · 12.2 TB · each collection still on its own tape"; vm.Form.Summary != want {
+	// What waits is not copied: it goes on the new tapes after the replacement.
+	if want := "8 LTO-5 tapes → 4 LTO-7 · 11.4 TB · each collection still on its own tape"; vm.Form.Summary != want {
 		t.Errorf("the summary is %q", vm.Form.Summary)
 	}
-	if want := "Needs 4 blank LTO-7 tapes · about 25 h of copying, limited by the LTO-5 drive reading at 140 MB/s · you can stop after any tape"; vm.Footer.Text != want || vm.Footer.Do.Label != "Start with PS5" {
+	if want := "Needs 4 blank LTO-7 tapes · about 23 h of copying, limited by the LTO-5 drive reading at 140 MB/s · you can stop after any tape"; vm.Footer.Text != want || vm.Footer.Do.Label != "Start with PS5" {
 		t.Errorf("the footer is %+v", vm.Footer)
 	}
 	first := vm.Form.Tapes[0]
@@ -438,9 +414,10 @@ func TestTapes(t *testing.T) {
 	}
 
 	for query, want := range map[string][]string{ // the button, the summary, and the collections with a tick
-		"chosen=1":                       {"", "", ""},
-		"chosen=1&move=photos&move=ps4":  {"Start with PS4", "4 LTO-5 tapes → 2 LTO-7 · 5.92 TB · each collection still on its own tape", "PS4 Photos"},
-		"chosen=1&move=projects-docs":    {"Start with Projects & docs", "1 LTO-5 tape → 1 LTO-7 · 381 GB · each collection still on its own tape", "Projects & docs"},
+		"chosen=1":                      {"", "", ""},
+		"chosen=1&move=photos&move=ps4": {"Start with PS4", "4 LTO-5 tapes → 2 LTO-7 · 5.85 TB · each collection still on its own tape", "PS4 Photos"},
+		// The job refuses snapshots, so nobody can tick them.
+		"chosen=1&move=projects-docs":    {"", "", ""},
 		"drives=replace&chosen=1&move=x": {"", "", ""},
 		// There is no such drive.
 		"generation=6&chosen=1&move=ps4": {"", "2 LTO-5 tapes → 2 LTO-6 · 2.90 TB · each collection still on its own tape", "PS4"},
@@ -454,6 +431,14 @@ func TestTapes(t *testing.T) {
 		}
 		if got := []string{vm.Footer.Do.Label, vm.Form.Summary, strings.Join(ticks, " ")}; !slices.Equal(got, want) {
 			t.Errorf("%s: %q, want %q", query, got, want)
+		}
+	}
+
+	for _, query := range []string{"", "chosen=1&move=projects-docs"} {
+		for _, c := range newTapes(of(t, fixture.Migration, query)).Form.Collections {
+			if c.Value == "projects-docs" && (c.Checked || !c.Disabled || !strings.HasPrefix(c.Hint, "Snapshots are not moved")) {
+				t.Errorf("%q: the snapshots can be chosen: %+v", query, c)
+			}
 		}
 	}
 
@@ -569,7 +554,7 @@ func TestMove(t *testing.T) {
 	} {
 		p := moving(t, tt.change)
 		d, _ := handler(fixture.Migration).app.Collections(t.Context())
-		vm := newMove(p, named(d), golden.Now)
+		vm := newMove(p, named(d), true, golden.Now)
 		current := ""
 		for _, s := range vm.Trail {
 			if s.State == ui.StepCurrent {
@@ -605,7 +590,7 @@ func TestMove(t *testing.T) {
 
 	// Without a drive that writes old tapes, nobody is told to insert them.
 	d, _ := handler(fixture.Migration).app.Collections(t.Context())
-	vm := newMove(moving(t, func(p *app.MoveProgress) { p.Marker = 0 }), named(d), golden.Now)
+	vm := newMove(moving(t, func(p *app.MoveProgress) { p.Marker = 0 }), named(d), true, golden.Now)
 	for _, row := range vm.Marks.Rows {
 		if !strings.HasSuffix(row.Name, "only the sticker") || row.Later != nil || row.State != "" {
 			t.Errorf("only the sticker can say it, but: %+v", row)
@@ -703,10 +688,6 @@ func TestApply(t *testing.T) {
 	if rec.Code != http.StatusOK || a.version != "abc" || !reflect.DeepEqual(a.asked, want) {
 		t.Errorf("%d, %s, %+v", rec.Code, a.version, a.asked)
 	}
-	h.mover, want.OldTapes = nil, app.KeepOldTapes
-	if press(); !reflect.DeepEqual(a.asked, want) {
-		t.Errorf("without a mover, the page asks for %+v", a.asked)
-	}
 	// Without the changed element, nothing would make the form load the new plan.
 	const changed = `<div id="migration-changed" hidden></div>`
 	for _, tt := range []struct {
@@ -742,5 +723,119 @@ func TestStart(t *testing.T) {
 		if (rec.Code == http.StatusOK) != (err == nil) || a.moves != "ps5" || err != nil && !strings.Contains(rec.Body.String(), err.Error()) {
 			t.Errorf("%v: %d %s", err, rec.Code, rec.Body)
 		}
+	}
+}
+
+// replacing notes what the buttons Replace and Mark later send.
+type replacing struct {
+	App
+	job, missing int64
+	keep         bool
+	retired      string
+	disposition  library.Disposition
+}
+
+func (a *replacing) ReplaceTapes(_ context.Context, job, missing int64, keep bool) ([]library.Tape, error) {
+	a.job, a.missing, a.keep = job, missing, keep
+	return nil, nil
+}
+
+func (a *replacing) RetireTape(_ context.Context, id string, d library.Disposition, _, _ int64) (library.Tape, error) {
+	a.retired, a.disposition = id, d
+	return library.Tape{}, nil
+}
+
+// The button Replace says how many files the new tapes lack, and whether old tapes stay as copies. A
+// tape that is to be marked later says so, and only after the replacement is there a button for it.
+func TestReplaceAndMarks(t *testing.T) {
+	h := handler(fixture.Migration)
+	all, _ := h.app.Collections(t.Context())
+	lacking := func(p *app.MoveProgress) { p.Missing = []app.Unreadable{{Tape: "T012", Files: 2}} }
+	id := moving(t, nil).Job.ID
+	vm := newMove(moving(t, lacking), named(all), true, golden.Now)
+	if b := vm.Library.Replace; b.Name != "missing" || b.Value != "2" || !strings.HasPrefix(b.Confirm, "2 files are missing on the new tapes") || b.URL != routes.JobReplace(id) {
+		t.Errorf("the button is %+v", b)
+	}
+	if last := vm.Hard[len(vm.Hard)-1]; last.Title != "2 files are missing on T012" || last.Link.Href != routes.TapeMissing("T012", "") {
+		t.Errorf("what the new tape lacks: %+v", last)
+	}
+	if vm := newMove(moving(t, nil), named(all), true, golden.Now); vm.Library.Replace.Name != "" || vm.Library.Replace.Confirm != "" {
+		t.Errorf("without anything missing, the button is %+v", vm.Library.Replace)
+	}
+
+	// Without old tapes as copies, the page says what that leaves, and the button does it.
+	kept := newMove(moving(t, nil), named(all), true, golden.Now)
+	none := newMove(moving(t, nil), named(all), false, golden.Now)
+	if kept.ID == none.ID || none.Library.Replace.URL != routes.JobReplaceKeeping(id, false) || kept.Library.ChangeURL != routes.MigrationVerifyKeeping("ps5", false) || none.Library.ChangeURL != routes.MigrationVerify("ps5") {
+		t.Errorf("keeping: %s %+v, not keeping: %s %+v", kept.ID, kept.Library, none.ID, none.Library)
+	}
+	if !slices.ContainsFunc(kept.Library.Fate, func(f FateVM) bool { return strings.HasPrefix(f.Text, "becomes copy 2") }) ||
+		slices.ContainsFunc(none.Library.Fate, func(f FateVM) bool { return strings.HasPrefix(f.Text, "becomes copy") }) ||
+		strings.Contains(none.Marks.Sticker, "copy 2") {
+		t.Errorf("the fates are %+v and %+v, the stickers %q", kept.Library.Fate, none.Library.Fate, none.Marks.Sticker)
+	}
+
+	// Marks: later, and a button for it only after the replacement.
+	later := func(p *app.MoveProgress) {
+		p.OldTapes = slices.Clone(p.OldTapes)
+		p.OldTapes[1].Later = true
+	}
+	for _, replaced := range []bool{false, true} {
+		vm := newMove(moving(t, func(p *app.MoveProgress) {
+			later(p)
+			if replaced {
+				day := golden.Now.AddDate(0, 0, -1)
+				p.ReplacedAt = &day
+			}
+		}), named(all), true, golden.Now)
+		buttons := 0
+		for _, row := range vm.Marks.Rows {
+			if row.Number == "T006" && (!strings.HasSuffix(row.Name, "marked the next time it is in a drive") || row.Later != nil) {
+				t.Errorf("a tape marked later: %+v", row)
+			}
+			if row.Later != nil {
+				buttons++
+			}
+		}
+		if (buttons > 0) != replaced || (vm.Marks.Print.Href != "") != replaced {
+			t.Errorf("replaced %t: %d buttons, print %q", replaced, buttons, vm.Marks.Print.Href)
+		}
+	}
+
+	// Snapshots are not moved, so their page offers nothing.
+	snapshots, err := h.app.MigrationMove(t.Context(), "projects-docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vm := newMove(snapshots, named(all), true, golden.Now); vm.Block.Title != "Nothing to move" || !strings.HasPrefix(vm.Block.Text, "Snapshots are not moved") {
+		t.Errorf("the page about snapshots is %+v", vm.Block)
+	}
+
+	// What the buttons send.
+	a := &replacing{App: h.app}
+	h.app = a
+	send := func(target string, form url.Values, path map[string]string, handle http.HandlerFunc) {
+		r := httptest.NewRequest("POST", target, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for k, v := range path {
+			r.SetPathValue(k, v)
+		}
+		rec := httptest.NewRecorder()
+		accesstest.As(accesstest.Owner, handle).ServeHTTP(rec, r)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s: %d %s", target, rec.Code, rec.Body)
+		}
+	}
+	send(routes.JobReplaceKeeping(57, false), url.Values{"missing": {"2"}}, map[string]string{"id": "57"}, h.Replace)
+	if a.job != 57 || a.missing != 2 || a.keep {
+		t.Errorf("Replace sends %+v", a)
+	}
+	send(routes.JobReplace(57), nil, map[string]string{"id": "57"}, h.Replace)
+	if a.missing != 0 || !a.keep {
+		t.Errorf("Replace sends %+v", a)
+	}
+	send(routes.TapeRetire("T006"), url.Values{"disposition": {"later"}}, map[string]string{"id": "T006"}, h.Retire)
+	if a.retired != "T006" || a.disposition != library.Later {
+		t.Errorf("Mark later sends %+v", a)
 	}
 }

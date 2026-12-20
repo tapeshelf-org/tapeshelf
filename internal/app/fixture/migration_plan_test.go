@@ -162,7 +162,8 @@ func TestMigrationMoves(t *testing.T) {
 		want    string
 	}{
 		{app.MigrationRequest{}, mockup},
-		{app.MigrationRequest{Move: []string{ps4, docs, family}}, "T012=T002+T004 T013=T009"},
+		// Snapshots are not moved, whatever the address says.
+		{app.MigrationRequest{Move: []string{ps4, docs, family}}, "T012=T002+T004"},
 		{app.MigrationRequest{Move: []string{}}, ""},
 		// 1.46 TB and 1.49 TB do not fit on 2.5 TB, and what waits comes last.
 		{app.MigrationRequest{Generation: 6, Move: []string{ps5}}, "T012=T001 T013=T006 T014=T008+new"},

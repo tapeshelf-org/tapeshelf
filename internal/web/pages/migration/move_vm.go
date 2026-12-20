@@ -63,8 +63,11 @@ type StepVM struct {
 	Bar  bool
 }
 
-// HardVM are files that an old tape could not give.
-type HardVM struct{ Title, Text string }
+// HardVM are files that an old tape could not give, or that a new one lacks.
+type HardVM struct {
+	Title, Text string
+	Link        ui.Link
+}
 
 // LibraryVM is the replacement. It is empty before the check.
 type LibraryVM struct {
@@ -76,7 +79,7 @@ type LibraryVM struct {
 	FateTitle, FateNote string
 	Fate                []FateVM
 	After               string
-	ChangeURL           string // "" after the replacement
+	ChangeURL           string // to keep old tapes or not; "" after the replacement
 	Label               ui.Link
 	Replace             ui.Action
 }
@@ -122,11 +125,13 @@ type RestRowVM struct {
 // NewVM is a new tape.
 type NewVM struct{ Label, Code, Used, Folder string }
 
-func newMove(p app.MoveProgress, all map[string]collection.Collection, now time.Time) MoveVM {
+// newMove builds the page. keep is what the button Replace sends: whether old tapes become copies where
+// the collection wants more.
+func newMove(p app.MoveProgress, all map[string]collection.Collection, keep bool, now time.Time) MoveVM {
 	m, to := p.Move, format.Generation(p.Generation)
 	d := data{collections: all}
 	name := d.name(m.Collection)
-	vm := MoveVM{ID: sse.ID(moveID, m.Collection)}
+	vm := MoveVM{ID: sse.ID(moveID, moveArg(m.Collection, keep))}
 	vm.Header = ui.HeaderProps{Back: ui.Link{Label: copy.MovedBack, Href: routes.MigrationPlan()}}
 	if p.Example {
 		for _, other := range p.All {
@@ -138,6 +143,11 @@ func newMove(p app.MoveProgress, all map[string]collection.Collection, now time.
 	if len(m.Old) == 0 {
 		vm.Header.Title = copy.MovedTitle(name, to, "")
 		vm.Block = BlockVM{copy.MovedNothing, copy.MovedNothingNote(name)}
+		return vm
+	}
+	if all[m.Collection].Kind == collection.Snapshot && !m.Begun() { // the job refuses it
+		vm.Header.Title = copy.MovedTitle(name, to, "")
+		vm.Block = BlockVM{copy.MovedNothing, copy.MoveNotSnapshots(to)}
 		return vm
 	}
 
@@ -198,10 +208,23 @@ func newMove(p app.MoveProgress, all map[string]collection.Collection, now time.
 		if i := slices.IndexFunc(m.Old, func(t library.Tape) bool { return t.ID == u.Tape }); i >= 0 {
 			where += " (" + m.Old[i].Name + ")"
 		}
-		vm.Hard = append(vm.Hard, HardVM{copy.MovedHard(format.CountOf(u.Files, "file", "files"), where), copy.MovedHardNote})
+		vm.Hard = append(vm.Hard, HardVM{Title: copy.MovedHard(format.CountOf(u.Files, "file", "files"), where), Text: copy.MovedHardNote})
 	}
-	vm.Library = newLibrary(p, name, tapes, newIDs)
-	vm.Marks = newMarks(p, name, tapes, copy.And(newNames...), now)
+	for _, u := range p.Missing {
+		vm.Hard = append(vm.Hard, HardVM{
+			Title: copy.MovedLacks(u.Tape, format.CountOf(u.Files, "file", "files"), u.Files == 1), Text: copy.MovedLacksNote,
+			Link: ui.Link{Label: copy.MovedLacksList, Href: routes.TapeMissing(u.Tape, "")},
+		})
+	}
+	vm.Library = newLibrary(p, name, tapes, newIDs, vm.ID, keep)
+	marks := p
+	if !keep && p.ReplacedAt == nil { // what the button would do
+		marks.OldTapes = slices.Clone(p.OldTapes)
+		for i := range marks.OldTapes {
+			marks.OldTapes[i].KeepAs = 0
+		}
+	}
+	vm.Marks = newMarks(marks, name, tapes, copy.And(newNames...), vm.ID, now)
 	return vm
 }
 
@@ -253,7 +276,7 @@ func newSteps(p app.MoveProgress, old string, oldIDs []string, tapes, name, adde
 	m := p.Move
 	size, from := format.Bytes(m.Bytes()), format.CountOf(len(m.Old), "tape", "tapes")
 	steps := []StepVM{
-		{StepProps: ui.StepProps{Title: copy.MovedCopy(size, from)}, Text: copy.MovedOrder(oldIDs, added)},
+		{StepProps: ui.StepProps{Title: copy.MovedCopy(size, from)}, Text: copy.MovedOrder(oldIDs)},
 		{StepProps: ui.StepProps{Title: copy.MovedReading}, Text: copy.MovedWhyRead},
 		{StepProps: ui.StepProps{Title: copy.MovedComparing}, Text: copy.MovedWhyCompare},
 		{StepProps: ui.StepProps{Title: copy.MovedWriting}, Text: copy.MovedWhyWrite},
@@ -307,7 +330,7 @@ func newSteps(p app.MoveProgress, old string, oldIDs []string, tapes, name, adde
 
 func (s *StepVM) done() { s.State, s.Bar, s.Pct, s.Fill = ui.StepDone, true, 100, ui.FillGreen }
 
-func newLibrary(p app.MoveProgress, name, tapes string, newIDs []string) LibraryVM {
+func newLibrary(p app.MoveProgress, name, tapes string, newIDs []string, target string, keep bool) LibraryVM {
 	vm := LibraryVM{
 		Title: copy.MovedReplace, Done: p.ReplacedAt != nil, Text: copy.MovedPoints(name, tapes), After: copy.MovedAfter,
 		FateTitle: copy.MovedOldTapes(format.CountOf(len(p.OldTapes), "old tape", "old tapes")),
@@ -327,6 +350,8 @@ func newLibrary(p app.MoveProgress, name, tapes string, newIDs []string) Library
 		vm.Rows = append(vm.Rows, OldRowVM{Number: t.ID, Name: t.Name + " · " + format.Generation(t.Generation), To: "→ " + newTapeOf(p.New, t.ID)})
 		one := FateVM{Number: t.ID}
 		switch {
+		case t.KeepAs > 0 && !keep && !vm.Done:
+			one.Text, retired = copy.MovedNotKept(volume(t.Volume)), true
 		case t.KeepAs > 0:
 			one.Text = copy.MovedBecomes(strconv.Itoa(t.KeepAs), volume(t.Volume), vm.Done)
 		case t.Copy != "":
@@ -345,9 +370,19 @@ func newLibrary(p app.MoveProgress, name, tapes string, newIDs []string) Library
 	if vm.Done {
 		return vm
 	}
-	vm.FateNote, vm.ChangeURL = copy.MovedFromPlan, routes.Migration()
+	vm.FateNote, vm.ChangeURL = copy.MovedKeeping(keep), routes.MigrationVerifyKeeping(p.Collection, !keep)
 	if p.Job != nil {
-		vm.Replace = ui.Action{Label: copy.MovedReplaceNow, URL: routes.JobReplace(p.Job.ID), Target: "#" + sse.ID(moveID, p.Collection), Kind: ui.BtnPrimary, Size: ui.Size40}
+		missing := 0
+		for _, u := range p.Missing {
+			missing += u.Files
+		}
+		vm.Replace = ui.Action{
+			Label: copy.MovedReplaceNow, URL: routes.JobReplaceKeeping(p.Job.ID, keep), Target: "#" + target, Kind: ui.BtnPrimary, Size: ui.Size40,
+		}
+		if missing > 0 { // the server wants to know that somebody has seen it
+			vm.Replace.Name, vm.Replace.Value = "missing", strconv.Itoa(missing)
+			vm.Replace.Confirm = copy.MovedReplaceLacking(format.CountOf(missing, "file", "files"), missing == 1)
+		}
 	}
 	return vm
 }
@@ -362,16 +397,11 @@ func newTapeOf(all []app.NewTape, id string) string {
 	return ""
 }
 
-func newMarks(p app.MoveProgress, name, tapes, newName string, now time.Time) MarksVM {
+func newMarks(p app.MoveProgress, name, tapes, newName, target string, now time.Time) MarksVM {
 	vm := MarksVM{Title: copy.MovedMark, Why: copy.MovedMarkWhy(name), Note: copy.MovedMarkNote, StickerOnly: p.Marker == 0}
 	if vm.StickerOnly {
 		vm.Note = copy.MovedStickerOnly
 	}
-	day := ""
-	if p.ReplacedAt != nil {
-		day = format.Date(*p.ReplacedAt, now)
-	}
-
 	// The texts are those of a tape that is kept, if there is one: it has the most to say.
 	order := slices.Clone(p.OldTapes)
 	slices.SortStableFunc(order, func(a, b app.OldTape) int { return cmp.Compare(b.KeepAs, a.KeepAs) })
@@ -385,17 +415,19 @@ func newMarks(p app.MoveProgress, name, tapes, newName string, now time.Time) Ma
 	if len(order) > 0 {
 		t := order[0]
 		what := newTapeOf(p.New, t.ID)
-		vm.Chip, vm.ChipStrong, vm.Txt = t.Name+" · ", copy.MovedReplacedBy(what), copy.MovedTxt(what, day, "")
+		vm.Chip, vm.ChipStrong, vm.Txt = t.Name+" · ", copy.MovedReplacedBy(what), copy.MovedTxt(what, "")
 		if t.KeepAs > 0 {
 			n := strconv.Itoa(t.KeepAs)
-			vm.ChipStrong, vm.Txt = copy.MovedCopyOf(n, what), copy.MovedTxt(what, day, copy.MovedCopyOf(n, volume(t.Volume)))
+			vm.ChipStrong, vm.Txt = copy.MovedCopyOf(n, what), copy.MovedTxt(what, copy.MovedCopyOf(n, volume(t.Volume)))
 			vm.Sticker = copy.MovedStickerCopy(n, newName, tapes) + " "
 		}
 	}
 	if len(retired) > 0 {
 		vm.Sticker += copy.MovedStickerRetired(copy.And(retired...), len(retired) == 1)
 	}
-	vm.Print = ui.Link{Label: copy.MovedPrint(format.CountOf(len(order), "sticker", "stickers")), Href: routes.TapeStickers(numbers...)}
+	if p.ReplacedAt != nil { // before, the old tapes are what they were, and their stickers say nothing yet
+		vm.Print = ui.Link{Label: copy.MovedPrint(format.CountOf(len(order), "sticker", "stickers")), Href: routes.TapeStickers(numbers...)}
+	}
 
 	// The one in the drive comes first.
 	slices.SortStableFunc(order, func(a, b app.OldTape) int {
@@ -408,19 +440,13 @@ func newMarks(p app.MoveProgress, name, tapes, newName string, now time.Time) Ma
 		return in(a) - in(b)
 	})
 	for _, t := range order {
-		vm.Rows = append(vm.Rows, newMark(p, t, now))
+		vm.Rows = append(vm.Rows, newMark(p, t, target, now))
 	}
 	return vm
 }
 
-func newMark(p app.MoveProgress, t app.OldTape, now time.Time) MarkVM {
+func newMark(p app.MoveProgress, t app.OldTape, target string, now time.Time) MarkVM {
 	vm := MarkVM{Number: t.ID, Name: t.Name + " · "}
-	later := func() {
-		vm.Later = &ui.Action{
-			Label: copy.MovedMarkLater, Of: t.ID, URL: routes.TapeRetire(t.ID), Name: "disposition", Value: "later",
-			Target: "#" + sse.ID(moveID, p.Collection), Size: ui.Size32,
-		}
-	}
 	marker := format.Generation(p.Marker)
 	switch {
 	case t.MarkedAt != nil:
@@ -434,10 +460,18 @@ func newMark(p app.MoveProgress, t app.OldTape, now time.Time) MarkVM {
 	case t.Drive != "":
 		vm.Name += copy.MovedInDrive(marker, p.ReplacedAt != nil)
 		vm.State, vm.Tone, vm.Next = copy.MovedMarkNext, ui.Info, true
+	case t.Later:
+		vm.Name += copy.MovedMarkedLater
+		vm.State, vm.Tone = copy.MovedMarkWaiting, ui.Muted
 	default:
 		vm.Name += copy.MovedInsert(marker)
 		vm.State, vm.Tone = copy.MovedMarkWaiting, ui.Warn
-		later()
+		if p.ReplacedAt != nil { // before, nothing is to be marked yet
+			vm.Later = &ui.Action{
+				Label: copy.MovedMarkLater, Of: t.ID, URL: routes.TapeRetire(t.ID), Name: "disposition", Value: string(library.Later),
+				Target: "#" + target, Size: ui.Size32,
+			}
+		}
 	}
 	return vm
 }

@@ -181,6 +181,68 @@ func (t *Tx) settle(by *gen.Tape, firsts, further []*gen.Tape, complete map[int6
 	return nil
 }
 
+// Fate is what becomes of an old tape when a tape on Standby takes its place.
+type Fate struct {
+	Tape Tape // as it is then
+	// Copy is the copy that it is afterwards, or 0 if it does not count then.
+	Copy int
+}
+
+// Fates says what TakePlace would do with the old tapes of tapes on Standby, one after the other in
+// this order, with the same keep. It changes nothing: it does what TakePlace does, looks, and rolls it
+// back, because each old tape changes what the next one becomes. The first copies of each new tape come
+// first, in the order of their volumes. A tape that is not on Standby has none.
+func (l *Library) Fates(ctx context.Context, keep bool, ids ...string) (all []Fate, err error) {
+	err = l.store.WriteTx(ctx, func(q *gen.Queries) error {
+		t, err := l.In(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			some, err := t.fates(id, keep)
+			if err != nil {
+				return err
+			}
+			all = append(all, some...)
+		}
+		return errOnlyLooking
+	})
+	if errors.Is(err, errOnlyLooking) {
+		err = nil
+	}
+	return all, err
+}
+
+var errOnlyLooking = errors.New("only looking: roll back")
+
+// fates changes the transaction as TakePlace does; see Fates.
+func (t *Tx) fates(id string, keep bool) ([]Fate, error) {
+	by, err := t.tape(id)
+	if err != nil {
+		return nil, err
+	}
+	if Condition(by.Condition) != Standby {
+		return nil, nil
+	}
+	if err := t.prepare(); err != nil {
+		return nil, err
+	}
+	firsts, further := t.covered(by)
+	if err := t.TakePlace(id, keep); err != nil {
+		return nil, err
+	}
+	var all []Fate
+	for _, row := range slices.Concat(firsts, further) {
+		one := Fate{Tape: t.view(row)}
+		if Condition(row.Condition) == OK {
+			one.Copy = int(row.Copy)
+		}
+		all = append(all, one)
+	}
+	slices.SortStableFunc(all[:len(firsts)], func(a, b Fate) int { return a.Tape.Volume - b.Tape.Volume })
+	return all, nil
+}
+
 // giveWay replaces an old tape by another one. A damaged one stays Suspect, because nothing else says
 // later that nobody should write to it or rely on it.
 func (t *Tx) giveWay(row, by *gen.Tape) error {

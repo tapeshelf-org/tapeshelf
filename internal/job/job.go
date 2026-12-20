@@ -144,6 +144,31 @@ func (e *Engine) Get(ctx context.Context, id int64) (*Job, error) {
 	return job, err
 }
 
+// Last returns the newest job of a kind for a collection, finished or not, or nil if there is none.
+func (e *Engine) Last(ctx context.Context, kind, collection string) (*Job, error) {
+	var job *Job
+	all := e.allDrives()
+	err := e.store.ReadTx(ctx, func(q *gen.Queries) error {
+		row, err := q.LastJobOf(ctx, gen.LastJobOfParams{Collection: collection, Kind: kind})
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("find the last job of %s: %w", collection, err)
+		}
+		unfinished, err := unfinishedJobs(ctx, q)
+		if err != nil {
+			return err
+		}
+		jobs, err := e.toJobs(ctx, q, all, []*gen.Job{&row}, positions(unfinished))
+		if err == nil {
+			job = &jobs[0]
+		}
+		return err
+	})
+	return job, err
+}
+
 // List returns the jobs with one of the states, or all jobs if there are none.
 // The unfinished ones come first: those that hold a drive, those that were
 // skipped, the queue, the scheduled ones, and those that the user has put aside.

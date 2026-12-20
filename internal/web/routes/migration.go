@@ -27,10 +27,27 @@ func MigrationVerify(collection string) string {
 	return MigrationPlan() + "/" + url.PathEscape(collection)
 }
 
+// MigrationVerifyKeeping is the page about a collection that shows what the button Replace does with
+// old tapes that the collection could use as copies, or without them.
+func MigrationVerifyKeeping(collection string, keep bool) string {
+	if keep {
+		return MigrationVerify(collection)
+	}
+	return MigrationVerify(collection) + "?" + url.Values{"keep_old": {"false"}}.Encode()
+}
+
 func MigrationStart(collection string) string { return MigrationVerify(collection) + "/start" }
 
 // JobReplace puts the new tapes of a job in the place of the old ones.
 func JobReplace(id int64) string { return Job(id) + "/replace" }
+
+// JobReplaceKeeping is JobReplace without old tapes that become copies, if keep is false.
+func JobReplaceKeeping(id int64, keep bool) string {
+	if keep {
+		return JobReplace(id)
+	}
+	return JobReplace(id) + "?" + url.Values{"keep_old": {"false"}}.Encode()
+}
 
 // TapeRetire says what happens to a tape that was replaced.
 func TapeRetire(id string) string { return Tape(id) + "/retire" }

@@ -569,3 +569,29 @@ func TestEdit(t *testing.T) {
 	one, _ = d.tape("T008")
 	golden.Check(t, "edit-in-drive", Edit(newEdit(d, one)))
 }
+
+// The panel of an old tape says what its note says, and whether the note is there yet.
+func TestTheNoteOnAnOldTape(t *testing.T) {
+	d := mixed(t)
+	at := now.Add(-time.Hour)
+	for _, tt := range []struct {
+		mark library.Mark
+		want string
+	}{
+		{library.Mark{State: library.MarkWaiting}, "the next time the tape is in a drive"},
+		{library.Mark{State: library.MarkLater}, "the next time the tape is in a drive"},
+		{library.Mark{State: library.MarkDone, At: at}, "In the chip and on the tape since"},
+		{library.Mark{State: library.MarkPartly, At: at, Missing: []string{library.MarkFile}}, "The tape itself could not get the file"},
+	} {
+		tt.mark.Main, tt.mark.MainName = "T012", "PS5 Vol. 1–3"
+		d.change("T005", func(t *library.Tape) { t.Mark = &tt.mark })
+		notices := newPanel(d, "T005", now).Notices
+		last := notices[len(notices)-1]
+		if !strings.HasPrefix(last.Title, "Note on the tape: ") || !strings.HasSuffix(last.Title, "replaced by T012") || !strings.Contains(last.Text, tt.want) {
+			t.Errorf("%s: the notices are %+v", tt.mark.State, notices)
+		}
+	}
+	if notices := newPanel(d, "T001", now).Notices; slices.ContainsFunc(notices, func(n NoticeVM) bool { return strings.HasPrefix(n.Title, "Note on") }) {
+		t.Errorf("a tape without a note has %+v", notices)
+	}
+}

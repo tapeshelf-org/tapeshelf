@@ -177,8 +177,9 @@ type Move struct {
 	// any there is nothing to copy, and the first volume goes straight on a new tape.
 	Old []library.Tape
 	New []NewTape
-	// Added is what waits and comes along, and Gone how many files of the old tapes are not
-	// on the NAS any more. They are copied too.
+	// Added is what waits and goes on the last new tape with the next ordinary job, after the
+	// replacement: the move does not copy it. Gone is how many files of the old tapes are not on the
+	// NAS any more. They are copied.
 	Added int64
 	Gone  int64
 	// Copy and Check are estimates.
@@ -200,10 +201,14 @@ func (m Move) Begun() bool {
 // it safe to replace the old ones.
 func (m Move) Checked() bool { return m.ReplacedAt != nil || m.Job != nil && m.Job.State == job.Done }
 
-// Bytes returns how much goes on the new tapes.
+// Bytes returns how much the job copies from the old tapes. What waits comes later; see Added.
 func (m Move) Bytes() (sum int64) {
 	for _, t := range m.New {
-		sum += t.Bytes()
+		for _, p := range t.Parts {
+			if p.Tape != "" {
+				sum += p.Bytes
+			}
+		}
 	}
 	return sum
 }
@@ -223,7 +228,7 @@ type TapePart struct {
 	Bytes  int64
 }
 
-// Bytes returns how much is on the tape.
+// Bytes returns how much is on the tape, with what waits for it.
 func (t NewTape) Bytes() (sum int64) {
 	for _, p := range t.Parts {
 		sum += p.Bytes
@@ -236,7 +241,7 @@ func (t NewTape) Bytes() (sum int64) {
 type MoveProgress struct {
 	Move
 	Generation tape.Generation // of the new tapes
-	// Marker is the generation of a drive that can write the note on the old tapes, or 0.
+	// Marker is the generation of a drive that can mark the old tapes, at least in their chip, or 0.
 	Marker tape.Generation
 	// All are the moves of the same plan, with this one if it belongs to it.
 	All []Move
@@ -247,6 +252,8 @@ type MoveProgress struct {
 	Items, Files int64
 	// FromNAS are the files that an old tape could not give. The NAS had the same.
 	FromNAS []Unreadable
+	// Missing are the files that a new tape lacks, because nobody had them. Replace needs their sum.
+	Missing []Unreadable
 	// OldTapes has an entry for each of Old. Before the replacement it is only a proposal.
 	OldTapes []OldTape
 	// Example means that this is sample data from another moment than the rest.
@@ -268,8 +275,12 @@ type OldTape struct {
 	Copy string
 	// MarkedAt is when the tape itself got the note that it was replaced, or nil.
 	MarkedAt *time.Time
-	// ChipOnly means that it is write-protected, so only its chip can say it.
+	// ChipOnly means that only its chip says it, because the tape itself could not get the file, as
+	// one that is write-protected.
 	ChipOnly bool
+	// Later means that nobody wants to insert it only for the note. It gets the note the next time
+	// that it is in a drive.
+	Later bool
 	// Drive is the serial number of the drive that has the tape now, or "".
 	Drive string
 }

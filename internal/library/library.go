@@ -92,6 +92,9 @@ type Tape struct {
 	Full      bool // nothing more is added
 	// MovedBy is the job that makes a tape on Standby. Otherwise it is 0.
 	MovedBy int64
+	// InPlaceAt is when a tape that a move has made took the place of the old ones, or nil. A recovery of
+	// the catalog does not know it.
+	InPlaceAt *time.Time
 	// Suspect means that the tape must be checked as a whole before anybody relies on it: a
 	// drive could not write on it, or it had something else than what was written. What was
 	// read back still counts. A restore takes another copy first if there is one.
@@ -672,7 +675,7 @@ func (t *Tx) view(row *gen.Tape) Tape {
 		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Suspect: row.SuspectAt != nil, Leaving: row.Leaving == 1,
 		Place: t.at(row), PlacedAt: moment(row.PlacedAt),
 		Usage:     tape.Usage{Capacity: row.CapacityBytes, Free: row.CapacityBytes - row.UsedBytes},
-		WrittenAt: moment(row.WrittenAt), CheckedAt: moment(row.CheckedAt), NextCheckAt: t.nextCheck(row),
+		WrittenAt: moment(row.WrittenAt), CheckedAt: moment(row.CheckedAt), NextCheckAt: t.nextCheck(row), InPlaceAt: moment(row.InPlaceAt),
 		Missing: t.lacks[row.ID],
 		Note:    row.Note, Version: row.Version,
 	}

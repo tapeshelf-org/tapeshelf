@@ -275,6 +275,58 @@ func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
 	return i, err
 }
 
+const lastJobOf = `-- name: LastJobOf :one
+SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count, next_tapes, drive_role, pair, second_drive FROM jobs WHERE collection = ? AND kind = ? ORDER BY id DESC LIMIT 1
+`
+
+type LastJobOfParams struct {
+	Collection string
+	Kind       string
+}
+
+func (q *Queries) LastJobOf(ctx context.Context, arg LastJobOfParams) (Job, error) {
+	row := q.db.QueryRowContext(ctx, lastJobOf, arg.Collection, arg.Kind)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Title,
+		&i.Collection,
+		&i.Tapes,
+		&i.Params,
+		&i.Checkpoint,
+		&i.AddedBy,
+		&i.Automatic,
+		&i.State,
+		&i.Wait,
+		&i.Rank,
+		&i.Access,
+		&i.OnlyDrive,
+		&i.Drive,
+		&i.HoldsDrive,
+		&i.Interrupted,
+		&i.Cancelling,
+		&i.Cleanup,
+		&i.Problem,
+		&i.DoneBytes,
+		&i.DoneFiles,
+		&i.TotalBytes,
+		&i.TotalFiles,
+		&i.CreatedAt,
+		&i.ScheduledAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.ItemsFixed,
+		&i.TapeIndex,
+		&i.TapeCount,
+		&i.NextTapes,
+		&i.DriveRole,
+		&i.Pair,
+		&i.SecondDrive,
+	)
+	return i, err
+}
+
 const listAnnouncedFiles = `-- name: ListAnnouncedFiles :many
 SELECT tape, files FROM announced_files WHERE job = ? ORDER BY id
 `

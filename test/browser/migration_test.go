@@ -1,12 +1,20 @@
 package browser
 
 import (
+	"context"
+	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/chromedp/chromedp"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
@@ -77,4 +85,98 @@ func TestThePlanOnAPhone(t *testing.T) {
 	}).length`); cut > 0 {
 		t.Errorf("%d choices are not in sight", cut)
 	}
+}
+
+// TestMoveAndReplace moves a small collection from an LTO-5 tape to an LTO-7 one, with a drive for
+// each, from the plan to the replacement. The old tape gets its note by itself when it is in a drive
+// that writes to it again, and Print labels has a sticker for it.
+func TestMoveAndReplace(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for _, name := range []string{"One", "Two", "Three"} {
+		path := filepath.Join(root, "games", name, "disc.iso")
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte("the content of "+name), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shelf, err := fake.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blank, err := shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: 20_000_000})
+	if err := errors.Join(err, old.Insert(blank)); err != nil {
+		t.Fatal(err)
+	}
+	var plugged sync.Mutex
+	connected := []tape.Drive{old}
+	source := func(context.Context) ([]tape.Drive, error) {
+		plugged.Lock()
+		defer plugged.Unlock()
+		return slices.Clone(connected), nil
+	}
+	p := open(t, program(t, root, source, nil)+routes.Setup())
+	p.waitUntil("the tape is in the drive", shows("#setup-drive-checks", "HU1"))
+	p.writeFirstTape(object{"name": "Games", "kind": "archive", "folders": []object{{"path": filepath.Join(root, "games")}}})
+
+	// The new drive comes with a blank tape, and gets jobs.
+	next, err := shelf.AddDrive(fake.DriveOptions{Serial: "NEW", Generation: 7, Speed: fake.Instant})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lto7, err := shelf.AddTape(fake.TapeOptions{Generation: 7, Capacity: 60_000_000})
+	if err := errors.Join(err, next.Insert(lto7)); err != nil {
+		t.Fatal(err)
+	}
+	plugged.Lock()
+	connected = append(connected, next)
+	plugged.Unlock()
+	p.run(`(async () => {
+		while (!(await (await fetch("/api/v1/drives")).text()).includes('"NEW"')) await new Promise((done) => setTimeout(done, 100));
+		const answer = await fetch("/api/v1/drives/NEW/adopt", {method: "POST", headers: {"Content-Type": "application/json"}, body: '{"mode": "add"}'});
+		if (!answer.ok) throw new Error(await answer.text());
+	})()`)
+
+	// The plan has the collection, and starts it.
+	p.run(`location.href = "` + routes.MigrationPlan() + `"`)
+	const start = "#migration-footer .btn--primary"
+	p.waitUntil("the plan has Games", at(routes.MigrationPlan(), start)+` && `+shows(start, "Start with Games"))
+	p.click(start)
+	p.waitUntil("the plan follows the job", shows("#migration-tapes", "Games"))
+	p.run(`location.href = "` + routes.MigrationVerify("games") + `"`)
+	const replace = `button[hx-action$="/replace"]`
+	p.waitUntil("the move is checked", shows("main", "Games → LTO-7: checked, ready to replace")+` && document.querySelector('`+replace+`')`)
+	for _, want := range []string{"Copied", "from 1 tape", "T001 read in order", "T001 Games Vol. 1 · LTO-5", "→ T002"} {
+		if !value[bool](p, shows("main", want)) {
+			t.Errorf("the page does not say %q:\n%s", want, value[string](p, `document.querySelector("main").innerText`))
+		}
+	}
+	if got := value[string](p, `fetch("/api/v1/tapes/T001").then(r => r.json()).then(t => t.state)`); got == "replaced" {
+		t.Error("the old tape is replaced before anybody has pressed Replace")
+	}
+
+	// Replace. The old tape is in a drive that writes to it, and gets its note by itself.
+	p.click(replace)
+	p.waitUntil("the new tape counts", shows("main", "Games → LTO-7: moved")+` && `+shows("main", "Replaced in the library"))
+	mark := func(text string) string {
+		return `[...document.querySelectorAll(".migration-rows li")].some(row => row.textContent.includes("T001") && row.textContent.includes("` + text + `"))`
+	}
+	p.waitUntil("the page asks for the old tape", mark("insert it in the LTO-5 drive"))
+	if err := errors.Join(old.PullOut(), old.Insert(blank)); err != nil {
+		t.Fatal(err)
+	}
+	p.waitUntil("the old tape is marked", mark("marked")+` && !`+mark("waiting"))
+	if got := value[string](p, `fetch("/api/v1/tapes/T001").then(r => r.json()).then(t => t.state + " " + t.mark.state)`); got != "replaced done" {
+		t.Errorf("the old tape is %q", got)
+	}
+	if !value[bool](p, `fetch("`+routes.TapesWith(routes.TapesView{Tape: "T001"})+`").then(r => r.text()).then(page => page.includes("Note on the tape: Games Vol. 1 · replaced by T002"))`) {
+		t.Error("the panel of the old tape does not show its note")
+	}
+
+	// Its sticker.
+	p.click(`.migration-buttons a[href="` + routes.TapeStickers("T001") + `"]`)
+	p.waitUntil("Print labels has the sticker", shows("main", "Stickers for old tapes")+` && `+shows("main", "PDF for 1 old tape sticker"))
 }

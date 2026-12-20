@@ -740,3 +740,25 @@ const (
 func CopyWhyNote(volume string) string {
 	return volume + " is full, so it never changes again. A copy of the tape is exactly what writing the files again would give, and it works even for items no longer on your NAS."
 }
+
+// TapeMarkTitle has what the chip of an old tape says, such as "PS5 Vol. 1 · replaced by T012".
+func TapeMarkTitle(text string) string { return "Note on the tape: " + text }
+
+const (
+	TapeMarkWriting = "It is being written now."
+	TapeMarkWaiting = "It is written into the chip and onto the tape the next time the tape is in a drive that has time for it."
+)
+
+// TapeMarkDone has the day on which the note was written.
+func TapeMarkDone(day string) string { return "In the chip and on the tape since " + day + "." }
+
+// TapeMarkPartly says which part of the note is missing.
+func TapeMarkPartly(day string, chip, file bool) string {
+	switch {
+	case chip && file:
+		return "Neither the chip nor the tape could get it on " + day + ": only a sticker can say it."
+	case chip:
+		return "On the tape since " + day + ", but the chip could not get it."
+	}
+	return "In the chip since " + day + ". The tape itself could not get the file, because the drive cannot write to it or the tape is write-protected."
+}

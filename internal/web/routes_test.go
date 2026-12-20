@@ -524,14 +524,14 @@ func TestPagesThatWait(t *testing.T) {
 		t.Errorf("the sample data lacks methods of %v", waiting)
 	}
 
-	// The move to a new generation is only in the sample data so far.
+	// A page that waits for a method of app.App which only the sample data has.
 	type later interface {
-		MigrationMove(ctx context.Context, collection string) (app.MoveProgress, error)
+		MeltTapes(ctx context.Context) error
 	}
 	for _, tt := range []struct {
 		app  App
 		want bool
-	}{{(*app.App)(nil), false}, {fixture.Open(fixture.Everyday), true}} {
+	}{{(*app.App)(nil), false}, {demoOnly{fixture.Open(fixture.Everyday)}, true}} {
 		s := &site{app: tt.app, mux: newMux(render.New(slog.New(slog.DiscardHandler)))}
 		if _, ok := appFor[later](s); ok != tt.want || ok == (len(s.mux.waiting) == 1) {
 			t.Errorf("%T has the page: %t, and waiting are %v", tt.app, ok, s.mux.waiting)
@@ -546,6 +546,11 @@ func TestPagesThatWait(t *testing.T) {
 		t.Errorf("found %q, want only the method Drive", got)
 	}
 }
+
+// demoOnly is sample data with a method that app.App does not have.
+type demoOnly struct{ *fixture.App }
+
+func (demoOnly) MeltTapes(context.Context) error { return nil }
 
 func mismatches(page, application reflect.Type) (problems []string) {
 	for i := range page.NumMethod() {

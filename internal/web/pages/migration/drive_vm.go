@@ -151,7 +151,7 @@ func newDrive(d data, now time.Time) DrivePageVM {
 		if len(p.OnlyOldDrive) < all {
 			count = format.Count(len(p.OnlyOldDrive))
 		}
-		f.OnlyOld = copy.MigrationOnlyOldReads(to, count, tapes, someTapes(p.OnlyOldDrive), d.moves)
+		f.OnlyOld = copy.MigrationOnlyOldReads(to, count, tapes, someTapes(p.OnlyOldDrive))
 		f.NobodyReads = p.OldDrive != nil && p.Request.Replace
 	}
 	vm.Form = f
@@ -363,7 +363,7 @@ func newTiles(d data) (tiles []TileVM) {
 		blank.Value = copy.MigrationBuy(format.Count(p.Buy), to)
 	}
 	merged := ""
-	if d.moves && p.CanMerge && p.Request.OldTapes == app.KeepOldTapes {
+	if p.CanMerge && p.Request.OldTapes == app.KeepOldTapes {
 		merged = format.Count(p.IfMerged)
 	}
 	blank.Note = copy.MigrationBuyNote(begins(d), merged)
@@ -542,13 +542,10 @@ func newOld(d data) (vm OldVM) {
 		}
 	}
 	vm.Title = copy.MigrationYours(oldTapes(p))
-	vm.Text = copy.MigrationLater(to, never, old, oldest, d.moves)
+	vm.Text = copy.MigrationLater(to, never, old, oldest)
 	if !p.Reads() {
 		old = names(p, unreadable)
-		vm.Text = copy.MigrationNeedsOld(to, old, d.moves)
-	}
-	if !d.moves {
-		return vm
+		vm.Text = copy.MigrationNeedsOld(to, old)
 	}
 
 	merge, keepNote := "", copy.MigrationMergeKeep

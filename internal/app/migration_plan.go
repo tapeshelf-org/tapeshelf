@@ -229,7 +229,8 @@ func (m *migrator) lookAtTapes() {
 	}
 }
 
-// moves designs the new tapes as the job does; see library.Merge. What waits comes last.
+// moves designs the new tapes as the job does; see library.Merge. What waits comes last, after the
+// replacement, and is not copied.
 func (m *migrator) moves() (all []Move) {
 	capacity := m.plan.PerTape
 	_, speed := m.to.Native()
@@ -244,10 +245,11 @@ func (m *migrator) moves() (all []Move) {
 			}
 			move.New = append(move.New, to)
 		}
+		// The job refuses to move snapshots: the next one begins a chain of its own anyway.
 		move.Usual = move.Usual && len(move.Old) > 0
 		move.Chosen = move.Usual
 		if chosen := m.plan.Request.Move; chosen != nil {
-			move.Chosen = len(move.Old) > 0 && slices.Contains(chosen, c.ID)
+			move.Chosen = move.Usual && slices.Contains(chosen, c.ID)
 		}
 		// The next snapshot begins a chain of its own.
 		waiting := waitingIn(c)
@@ -262,11 +264,6 @@ func (m *migrator) moves() (all []Move) {
 				made++
 			}
 		}
-		rate := speed
-		if m.Source > 0 {
-			rate = min(rate, m.Source)
-		}
-		move.Copy += atSpeed(move.Added, rate)
 		move.Check = atSpeed(move.Bytes(), speed)
 		if m.plan.Request.Staged {
 			move.Copy += move.Check // written after it was read

@@ -36,18 +36,13 @@ type App interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	MigrationPlan(ctx context.Context, r app.MigrationRequest) (app.MigrationPlan, error)
 	ApplyMigration(ctx context.Context, r app.MigrationRequest, version string) (app.MigrationPlan, error)
+	MigrationMove(ctx context.Context, collection string) (app.MoveProgress, error)
 	MoveCollection(ctx context.Context, collection string) (*job.Job, error)
 	ReplaceTapes(ctx context.Context, job, missing int64, keepOld bool) ([]library.Tape, error)
 	RetireTape(ctx context.Context, id string, d library.Disposition, missing, version int64) (library.Tape, error)
 }
 
 var _ App = (*app.App)(nil)
-
-// Mover copies whole collections onto new tapes. fixture.App has it with the sample data, and app.App
-// will have it.
-type Mover interface {
-	MigrationMove(ctx context.Context, collection string) (app.MoveProgress, error)
-}
 
 // The fragments. changedID is an empty element for the first two pages. What they show
 // depends on their address, so the stream cannot send it; this element tells the form to
@@ -61,20 +56,16 @@ type Handler struct {
 	render render.Renderer
 	live   *sse.Live
 	app    App
-	mover  Mover // nil as long as nothing can be moved
 	now    func() time.Time
 }
 
-// New registers the fragments of the pages. now is time.Now, except in tests. Without a mover, which
-// is nil, the page about the new drive offers no move, and the other pages cannot be used.
-func New(rd render.Renderer, live *sse.Live, a App, mover Mover, now func() time.Time) *Handler {
-	h := &Handler{render: rd, live: live, app: a, mover: mover, now: now}
+// New registers the fragments of the pages. now is time.Now, except in tests.
+func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
+	h := &Handler{render: rd, live: live, app: a, now: now}
 	live.Add(changedID, access.Read, func(context.Context) (templ.Component, error) { return Changed(), nil },
 		events.DriveUpdated{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{})
-	if mover != nil {
-		live.AddFor(moveID, access.Read, h.loadMove,
-			events.JobUpdated{}, events.JobProgress{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.DriveUpdated{})
-	}
+	live.AddFor(moveID, access.Read, h.loadMove,
+		events.JobUpdated{}, events.JobProgress{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.DriveUpdated{})
 	return h
 }
 
@@ -97,7 +88,7 @@ func (h *Handler) Drive(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Apply(w http.ResponseWriter, r *http.Request) {
 	version := r.FormValue("version") // which also reads the form
 	asked, _ := readRequest(r.PostForm)
-	_, err := h.app.ApplyMigration(r.Context(), h.possible(asked), version)
+	_, err := h.app.ApplyMigration(r.Context(), asked, version)
 	if app.IsStale(err) {
 		// The element makes the form load the new plan, with what is chosen in it now.
 		h.live.AnswerStale(w, r, changedID, fault.New(fault.Conflict, copy.MigrationStale))
@@ -127,21 +118,33 @@ func (h *Handler) Tapes(w http.ResponseWriter, r *http.Request) {
 	h.render.OK(w, r, TapesPage(vm))
 }
 
-// Move is the page about one collection.
+// Move is the page about one collection. Its address says whether the button Replace keeps old tapes
+// as copies, which it does unless keep_old is false.
 func (h *Handler) Move(w http.ResponseWriter, r *http.Request) {
 	live, id := h.live.Page(r), r.PathValue("id")
-	if _, err := h.mover.MigrationMove(r.Context(), id); err != nil {
+	if _, err := h.app.MigrationMove(r.Context(), id); err != nil {
 		live.Fail(w, layout.Settings, err)
 		return
 	}
 	h.render.OK(w, r, MovePage(MovePageVM{
-		Move:  live.Fragment(sse.ID(moveID, id)),
+		Move:  live.Fragment(sse.ID(moveID, moveArg(id, r.URL.Query().Get("keep_old") != "false"))),
 		Shell: live.Shell(copy.MigrationVerify, layout.Settings),
 	}))
 }
 
-func (h *Handler) loadMove(ctx context.Context, id string) (templ.Component, error) {
-	m, err := h.mover.MigrationMove(ctx, id)
+// moveArg is the argument of the fragment: the collection, and whether old tapes are kept.
+func moveArg(collection string, keep bool) string {
+	if keep {
+		return collection
+	}
+	return collection + "?" + noKeep
+}
+
+const noKeep = "keep_old=false"
+
+func (h *Handler) loadMove(ctx context.Context, arg string) (templ.Component, error) {
+	id, rest, _ := strings.Cut(arg, "?")
+	m, err := h.app.MigrationMove(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +152,7 @@ func (h *Handler) loadMove(ctx context.Context, id string) (templ.Component, err
 	if err != nil {
 		return nil, err
 	}
-	return Move(newMove(m, named(all), h.now())), nil
+	return Move(newMove(m, named(all), rest != noKeep, h.now())), nil
 }
 
 // data is what the first two pages are made from.
@@ -157,15 +160,6 @@ type data struct {
 	asked       app.MigrationRequest // what the address says
 	plan        app.MigrationPlan
 	collections map[string]collection.Collection
-	moves       bool // whole collections can be moved
-}
-
-// possible leaves out what is about a move as long as there is none.
-func (h *Handler) possible(r app.MigrationRequest) app.MigrationRequest {
-	if h.mover == nil {
-		r.OldTapes, r.Move, r.Staged = app.KeepOldTapes, nil, false
-	}
-	return r
 }
 
 func (h *Handler) load(r *http.Request) (d data, err error) {
@@ -178,7 +172,7 @@ func (h *Handler) load(r *http.Request) (d data, err error) {
 			asked.Choices[id] = choice
 		}
 	}
-	d.asked, d.moves = h.possible(asked), h.mover != nil
+	d.asked = asked
 	if d.plan, err = h.app.MigrationPlan(r.Context(), d.asked); err != nil {
 		return d, err
 	}

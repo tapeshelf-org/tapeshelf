@@ -192,6 +192,8 @@ func heading(kind label.Kind) string {
 		return copy.LabelsCases
 	case label.Insert:
 		return copy.LabelsInserts
+	case label.OldTape:
+		return copy.LabelsOldTapes
 	}
 	return copy.LabelsCartridges
 }
@@ -266,6 +268,7 @@ func newButtons(prints []sheets) []ButtonVM {
 		noun   string // how many labels
 	}
 	var all []some
+	var old *ButtonVM // stickers for old tapes have a button of their own
 	for _, p := range prints {
 		if tapes := printed(p.sheets); len(tapes) > 0 {
 			one := some{p.kind, tapes, copy.LabelsOnlyCartridges, format.CountOf(len(tapes), "cartridge label", "cartridge labels")}
@@ -274,21 +277,30 @@ func newButtons(prints []sheets) []ButtonVM {
 				one.button, one.noun = copy.LabelsOnlyCases, format.CountOf(len(tapes), "case label", "case labels")
 			case label.Insert:
 				one.button, one.noun = copy.LabelsOnlyInserts, format.CountOf(len(tapes), "insert", "inserts")
+			case label.OldTape:
+				old = &ButtonVM{Label: copy.LabelsPDFPairs(format.CountOf(len(tapes), "old tape sticker", "old tape stickers")), Kinds: string(p.kind)}
+				continue
 			}
 			all = append(all, one)
 		}
 	}
+	var buttons []ButtonVM
 	switch len(all) {
 	case 0:
-		return nil
 	case 1:
-		return []ButtonVM{{Label: copy.LabelsPDFPairs(all[0].noun), Kinds: string(all[0].kind), Primary: true}}
+		buttons = []ButtonVM{{Label: copy.LabelsPDFPairs(all[0].noun), Kinds: string(all[0].kind), Primary: true}}
+	default:
+		both := ButtonVM{Label: copy.LabelsPDFBoth(all[0].noun, all[1].noun), Kinds: string(all[0].kind) + " " + string(all[1].kind), Primary: true}
+		if slices.Equal(all[0].tapes, all[1].tapes) {
+			both.Label = copy.LabelsPDFPairs(format.CountOf(len(all[0].tapes), "pair", "pairs"))
+		}
+		buttons = []ButtonVM{both, {Label: all[0].button, Kinds: string(all[0].kind)}, {Label: all[1].button, Kinds: string(all[1].kind)}}
 	}
-	both := ButtonVM{Label: copy.LabelsPDFBoth(all[0].noun, all[1].noun), Kinds: string(all[0].kind) + " " + string(all[1].kind), Primary: true}
-	if slices.Equal(all[0].tapes, all[1].tapes) {
-		both.Label = copy.LabelsPDFPairs(format.CountOf(len(all[0].tapes), "pair", "pairs"))
+	if old != nil {
+		old.Primary = len(buttons) == 0
+		buttons = append(buttons, *old)
 	}
-	return []ButtonVM{both, {Label: all[0].button, Kinds: string(all[0].kind)}, {Label: all[1].button, Kinds: string(all[1].kind)}}
+	return buttons
 }
 
 // LayoutVM is the form with the sheets of one kind. Its values are texts, because it

@@ -1109,7 +1109,7 @@ The panel of an entry, the selection of several and the hits in Find and restore
 - A tape in whose place there is another one gets a sticker over its old label, so that nobody mistakes it: "T003 · COPY 2", "T001 · REPLACED" or "T002 · RETIRED". Below are the number and the volumes of the main tape.
 - It is a kind of label of its own, with its own sheet. The default is the sheet of the cartridge labels. It never has a barcode, and it counts by itself as printed. When the tape becomes something else, it is offered again.
 - "Not printed yet" and "All" mean the old tapes here: those that have or need a note, see "Old tapes after the replacement". It cannot be printed for any other tape, and not in advance.
-- The page Print labels does not offer it, because it has to do with tapes that were just replaced. The API prints it.
+- The page Print labels offers it when only old tapes are chosen, as the link "Print stickers" on the page of a moved collection does, and with "Not printed yet" and "All" next to the labels of the other tapes, with a button of its own. Its sheet can be changed only with the API.
 
 **Paper inserts for the cases**
 
@@ -1550,11 +1550,17 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 - Optional migration copies whole collections onto new-generation tapes, verifies every file against the catalog, then replaces the old tapes in the library. Old tapes get "replaced" in the cartridge chip, a `REPLACED.txt`, and a sticker; they can become copy 2 or be retired. See "Replacing the old tapes".
 - The plan can be looked at for every generation that is newer than the oldest tape, also without such a drive: Settings › Drives has the link "What if I buy another drive". Without any tape, the oldest drive that has jobs counts in place of the oldest tape, and then the new one. The suggestion is the generation of a connected newer drive, or else the newest that still reads the old tapes. The choices are in the address of the page. Without such a drive, nothing can be applied or started.
 - A drive that cannot read the old tapes, such as LTO-8 for LTO-5, should replace the old drive only after everything is moved. The plan names the tapes that only the old drive reads in a box of its own, above the choice of the drives, with what it means to give that drive away. It says how many missing copies nobody could make any more, and offers no move with the new drive alone. It can still be applied, because the old drive may be broken.
-- Merging is offered only if it needs fewer tapes than the collections have now. A volume is never divided between two new tapes, and what waits goes on the last one. Snapshot collections are not a part of it unless somebody ticks them.
+- Merging is offered only if it needs fewer tapes than the collections have now. A volume is never divided between two new tapes. What waits is no part of the move: it goes on the last new tape with the next ordinary job, after the replacement, so the plan counts only what is on the old tapes. Snapshot collections are never moved, because the job refuses them: the next snapshot begins a chain on the new generation, and the plan shows the old chain without a box to tick.
 - One collection is moved at a time, and nobody has to finish: between two collections everything is in order. The page about a collection shows its state at any time: not started, in the queue, copying, waiting for a tape, checking, checked, replaced, or ended early.
 - Before the check is over and Replace is pressed, the old tapes are the ones that count, and no page says that one of them is not needed. Afterwards, an old tape becomes copy 2 where the collection wants two copies and has one. Any other one is replaced, stays as it is, and the user decides whether to reuse it.
 
-The job that copies a collection to new tapes and reads them back is built, and so is the step after it that puts them in the place of the old ones. Both can be started with the API; see "Moving a collection to new tapes" and "Replacing the old tapes". The pages for them are not built yet, so the real pages do not offer it, and only the demo shows them.
+The job that copies a collection to new tapes and reads them back is built, and so is the step after it that puts them in the place of the old ones. The pages Move collections and Verify and replace start them, and so does the API; see "Moving a collection to new tapes" and "Replacing the old tapes".
+
+- The page about a collection follows the newest move job of the collection, also after the replacement. Before the replacement it says what each old tape will become, as the library would decide it at that moment.
+- Files that no new tape has, because nobody had them any more, are listed with a link to them. Replace then asks first, and sends their number, which the server wants.
+- "change" next to what becomes of the old tapes switches to a replacement that keeps no old tape as a copy. It is in the address of the page, and the button sends it.
+- After the replacement, every old tape has a row with the state of its note. "Mark later" for a tape that is not in a drive stops the page from asking for it; the note is then written whenever the tape is in a drive. "Print stickers" leads to Print labels with these tapes.
+- The panel of a tape on the page Tapes shows the note of an old tape and whether it is written.
 
 ### The plan and its choices
 

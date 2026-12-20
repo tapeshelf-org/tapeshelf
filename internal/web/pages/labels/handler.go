@@ -10,6 +10,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -272,6 +273,21 @@ func (h *Handler) load(ctx context.Context, c choice) (PageVM, error) {
 	}
 	var prints []sheets
 	kinds := []label.Kind{label.Cartridge, form}
+	switch old := oldTapes(tapes); {
+	case c.Select == printing.Chosen && len(c.Tapes) > 0 && !slices.ContainsFunc(c.Tapes, func(id string) bool { return !old[id] }):
+		// Old tapes keep their labels and get a sticker next to them.
+		kinds = []label.Kind{label.OldTape}
+	case c.Select == printing.All && len(old) > 0:
+		kinds = append(kinds, label.OldTape)
+	case c.Select == printing.Unprinted && len(old) > 0:
+		some, err := h.app.UnprintedLabels(ctx, []label.Kind{label.OldTape})
+		if err != nil {
+			return PageVM{}, err
+		}
+		if len(some) > 0 {
+			kinds = append(kinds, label.OldTape)
+		}
+	}
 	for _, kind := range kinds {
 		one := sheets{kind: kind}
 		if one.layout, err = h.app.LabelLayout(ctx, kind); err != nil {
@@ -295,6 +311,17 @@ func (h *Handler) load(ctx context.Context, c choice) (PageVM, error) {
 		return PageVM{}, err
 	}
 	return newPage(c, tapes, prints, len(unprinted), printed(next)[0]), nil
+}
+
+// oldTapes are those that get a sticker of label.OldTape: others have taken their place.
+func oldTapes(tapes []library.Tape) map[string]bool {
+	old := map[string]bool{}
+	for _, t := range tapes {
+		if t.Role() != "" && t.Condition != library.Destroyed {
+			old[t.ID] = true
+		}
+	}
+	return old
 }
 
 // forTheUser separates the errors that the page explains from those that prevent it.

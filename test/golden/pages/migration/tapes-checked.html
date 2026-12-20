@@ -9,7 +9,7 @@
           &#32;
           <span class="choice-text">
             <span class="choice-title">PS5</span>&#32;
-            <span class="choice-note">3 LTO-5 tapes + waiting → 1 LTO-7 · 4.20 TB</span>
+            <span class="choice-note">3 LTO-5 tapes → 1 LTO-7 · 4.10 TB</span>
             <span class="hint">checked · waiting for you</span>
           </span>
         </label>
@@ -26,7 +26,7 @@
           &#32;
           <span class="choice-text">
             <span class="choice-title">Retro Games</span>&#32;
-            <span class="choice-note">1 LTO-5 tape + waiting → 1 LTO-7 · 2.10 TB</span>
+            <span class="choice-note">1 LTO-5 tape → 1 LTO-7 · 1.47 TB</span>
           </span>
         </label>
         <label class="choice choice--card">
@@ -34,7 +34,7 @@
           &#32;
           <span class="choice-text">
             <span class="choice-title">Photos</span>&#32;
-            <span class="choice-note">2 LTO-5 tapes + waiting → 1 LTO-7 · 3.02 TB</span>
+            <span class="choice-note">2 LTO-5 tapes → 1 LTO-7 · 2.95 TB</span>
           </span>
         </label>
         <label class="choice choice--card">
@@ -46,12 +46,12 @@
           </span>
         </label>
         <label class="choice choice--card">
-          <input type="checkbox" name="move" value="projects-docs">
+          <input type="checkbox" name="move" value="projects-docs" disabled>
           &#32;
           <span class="choice-text">
             <span class="choice-title">Projects &amp; docs</span>&#32;
             <span class="choice-note">Snapshot chain on T009 · 381 GB</span>
-            <span class="hint">Usually left as history: the next snapshot starts a fresh chain on LTO-7 anyway.</span>
+            <span class="hint">Snapshots are not moved: the next one starts a fresh chain on LTO-7, and the old chain stays as history.</span>
           </span>
         </label>
       </fieldset>
@@ -70,7 +70,7 @@
       <div class="heading">
         <div class="heading-text">
           <h2>2 · New tapes, as designed</h2>
-          <span class="caption">8 LTO-5 tapes → 4 LTO-7 · 12.2 TB · each collection still on its own tape</span>
+          <span class="caption">8 LTO-5 tapes → 4 LTO-7 · 11.4 TB · each collection still on its own tape</span>
         </div>
       </div>
       <div class="box">
@@ -107,7 +107,7 @@
         <p class="hint">Replaces T001, T006 and T008 (LTO-5 Vol. 1–3) after every file is checked</p>
         <ul class="list">
           <li>Items stay in the order they were archived, so Vol. 1–3 read like before</li>
-          <li>96 GB of new items come along now, no separate job</li>
+          <li>96 GB of new items follow after the replacement, with the next ordinary job</li>
           <li>9 files that you deleted from the NAS are still kept, as on the old tapes</li>
           <li>Duplicates are skipped only inside PS5, so restoring from it never needs another tape</li>
         </ul>
@@ -163,7 +163,7 @@
         </svg>
         <p class="hint">Replaces T007 (LTO-5 Vol. 1) after every file is checked</p>
         <ul class="list">
-          <li>The 630 GB waiting for Vol. 2 go here instead, no Vol. 2 needed</li>
+          <li>The 630 GB waiting for Vol. 2 go here after the replacement, no Vol. 2 needed</li>
           <li>4 files that you deleted from the NAS are still kept, as on the old tapes</li>
         </ul>
       </div>
@@ -195,7 +195,7 @@
         <p class="hint">Replaces T003 and T005 (LTO-5 Vol. 1–2) after every file is checked</p>
         <ul class="list">
           <li>Folders stay in their order</li>
-          <li>The 74 GB waiting for Vol. 3 go here instead, no Vol. 3 needed</li>
+          <li>The 74 GB waiting for Vol. 3 go here after the replacement, no Vol. 3 needed</li>
           <li>109 files that you deleted from the NAS are still kept, as on the old tapes</li>
         </ul>
       </div>
@@ -210,7 +210,7 @@
           <svg width="10" height="10" aria-hidden="true">
             <rect class="migration-new" width="10" height="10" rx="2"></rect>
           </svg>
-          &#32;waiting files, added in the same pass
+          &#32;waiting files, added after the replacement
         </li>
       </ul>
       <div class="box box--raised">
@@ -222,7 +222,7 @@
 <div id="migration-footer">
   <footer class="footer">
     <a class="btn btn--40" href="/migration">Back</a>
-    <p class="grow caption" role="status">Needs 3 blank LTO-7 tapes · about 16 h of copying, limited by the LTO-5 drive reading at 140 MB/s · you can stop after any tape</p>&#32;
+    <p class="grow caption" role="status">Needs 3 blank LTO-7 tapes · about 15 h of copying, limited by the LTO-5 drive reading at 140 MB/s · you can stop after any tape</p>&#32;
     <button type="button" id="migration-changed:post:/migration/collections/ps4/start" class="btn btn--primary btn--40" hx-action="/migration/collections/ps4/start" hx-method="post" hx-target="#migration-changed" hx-swap="outerMorph" hx-sync="#migration-changed:queue all" form="migration-tapes">Start with PS4</button>
   </footer>
 </div>
