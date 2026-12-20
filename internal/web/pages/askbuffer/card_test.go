@@ -27,7 +27,7 @@ func news(folder storage.OwnFolder, records ...buffer.Record) app.Buffer {
 }
 
 func record(job int64, source string, f pipeline.Flow) buffer.Record {
-	f.Bytes, f.Largest, f.Took, f.Read, f.ReadTime = 300e9, 40e9, 3*time.Hour, 300e9, 10_000*time.Second
+	f.Bytes, f.Took, f.Read, f.ReadTime = 300e9, 3*time.Hour, 300e9, 10_000*time.Second
 	return buffer.Record{Job: job, Source: source, At: golden.Now.Add(time.Duration(job) * time.Minute), Tape: buffer.TapeFor(5), Disk: "device sdb", Flow: f}
 }
 

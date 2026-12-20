@@ -367,9 +367,16 @@ func LostIsReplaced(tape string) string { return tape + " was replaced" }
 
 func LostIsReplacedNote(by string) string {
 	if by == "" {
-		return "Another tape has everything that was on it."
+		return "Another tape has taken its place."
 	}
-	return by + " has everything that was on it."
+	return by + " has taken its place."
+}
+
+// LostKeep and LostKeepNote are about a replaced tape that can become a copy with a number.
+func LostKeep(tape, number string) string { return "Keep " + tape + " as copy " + number }
+
+func LostKeepNote(number string) string {
+	return "If you have the tape and it can be read, it can count again as copy " + number + ". Then check it before you rely on it."
 }
 
 func LostIsRetired(tape string) string { return tape + " was retired" }

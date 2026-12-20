@@ -25,7 +25,7 @@
     </div>&#32;
     <div class="tile">
       <div class="caption">Blank tapes you have</div>
-      <form id="setup-plan-blank" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="queue last">
+      <form id="setup-plan-blank" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all">
         <input class="setup-blank" type="number" name="count" value="6" min="0" max="9999" required aria-label="Blank tapes you have" aria-describedby="setup-plan-blank-note">
       </form>
       <div id="setup-plan-blank-note" class="hint">Enough for the whole plan. Buy 1 more: to have a spare one</div>
@@ -41,10 +41,10 @@
           </div>
           <button type="button" id="setup-plan:post:/plan/reset" class="btn btn--32" hx-action="/plan/reset" hx-method="post" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="drop">Reset to our order</button>
         </div>
-        <form id="setup-plan-order" class="stack" data-instant hx-action="/plan" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="queue last">
+        <form id="setup-plan-order" class="stack" data-instant hx-action="/plan" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all">
           <p class="small">Each collection gets its own tapes, so moving a row never mixes them.</p>
           <div class="setup-order">
-            <ol class="rows" aria-label="Order of writing" data-sortable hx-action="/plan" hx-method="put" hx-trigger="end" hx-target="#setup-plan" hx-swap="outerMorph">
+            <ol class="rows" aria-label="Order of writing" data-sortable hx-action="/plan" hx-method="put" hx-trigger="end" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all">
               <li id="setup-plan-projects-docs">
                 <input type="hidden" name="item" value="projects-docs">
                 &#32;
@@ -62,8 +62,8 @@
                 <div class="setup-moves">
                   <code>tape 1</code>&#32;
                   <span class="row row--tight">
-                    <button type="button" id="setup-plan:put:/plan:up:projects-docs" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" hx-vals="{&#34;move&#34;:&#34;up:projects-docs&#34;}" aria-label="Move up, Projects &amp; docs" aria-disabled="true">↑</button>
-                    <button type="button" id="setup-plan:put:/plan:down:projects-docs" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" hx-vals="{&#34;move&#34;:&#34;down:projects-docs&#34;}" aria-label="Move down, Projects &amp; docs">↓</button>
+                    <button type="button" id="setup-plan:put:/plan:up:projects-docs" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;move&#34;:&#34;up:projects-docs&#34;}" aria-label="Move up, Projects &amp; docs" aria-disabled="true">↑</button>
+                    <button type="button" id="setup-plan:put:/plan:down:projects-docs" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;move&#34;:&#34;down:projects-docs&#34;}" aria-label="Move down, Projects &amp; docs">↓</button>
                   </span>&#32;
                   <label class="choice">
                     <input id="setup-plan-projects-docs-later" type="checkbox" name="later" value="projects-docs" aria-label="Later, Projects &amp; docs">
@@ -88,8 +88,8 @@
                 <div class="setup-moves">
                   <code>tape 2</code>&#32;
                   <span class="row row--tight">
-                    <button type="button" id="setup-plan:put:/plan:up:family-archive" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" hx-vals="{&#34;move&#34;:&#34;up:family-archive&#34;}" aria-label="Move up, Family archive">↑</button>
-                    <button type="button" id="setup-plan:put:/plan:down:family-archive" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" hx-vals="{&#34;move&#34;:&#34;down:family-archive&#34;}" aria-label="Move down, Family archive">↓</button>
+                    <button type="button" id="setup-plan:put:/plan:up:family-archive" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;move&#34;:&#34;up:family-archive&#34;}" aria-label="Move up, Family archive">↑</button>
+                    <button type="button" id="setup-plan:put:/plan:down:family-archive" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;move&#34;:&#34;down:family-archive&#34;}" aria-label="Move down, Family archive">↓</button>
                   </span>&#32;
                   <label class="choice">
                     <input id="setup-plan-family-archive-later" type="checkbox" name="later" value="family-archive" aria-label="Later, Family archive">
@@ -114,8 +114,8 @@
                 <div class="setup-moves">
                   <code>tapes 3–4</code>&#32;
                   <span class="row row--tight">
-                    <button type="button" id="setup-plan:put:/plan:up:ps4" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" hx-vals="{&#34;move&#34;:&#34;up:ps4&#34;}" aria-label="Move up, PS4">↑</button>
-                    <button type="button" id="setup-plan:put:/plan:down:ps4" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" hx-vals="{&#34;move&#34;:&#34;down:ps4&#34;}" aria-label="Move down, PS4">↓</button>
+                    <button type="button" id="setup-plan:put:/plan:up:ps4" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;move&#34;:&#34;up:ps4&#34;}" aria-label="Move up, PS4">↑</button>
+                    <button type="button" id="setup-plan:put:/plan:down:ps4" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;move&#34;:&#34;down:ps4&#34;}" aria-label="Move down, PS4">↓</button>
                   </span>&#32;
                   <label class="choice">
                     <input id="setup-plan-ps4-later" type="checkbox" name="later" value="ps4" aria-label="Later, PS4">
@@ -140,8 +140,8 @@
                 <div class="setup-moves">
                   <code>tapes 5–6</code>&#32;
                   <span class="row row--tight">
-                    <button type="button" id="setup-plan:put:/plan:up:retro-games" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" hx-vals="{&#34;move&#34;:&#34;up:retro-games&#34;}" aria-label="Move up, Retro Games">↑</button>
-                    <button type="button" id="setup-plan:put:/plan:down:retro-games" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" hx-vals="{&#34;move&#34;:&#34;down:retro-games&#34;}" aria-label="Move down, Retro Games" aria-disabled="true">↓</button>
+                    <button type="button" id="setup-plan:put:/plan:up:retro-games" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;move&#34;:&#34;up:retro-games&#34;}" aria-label="Move up, Retro Games">↑</button>
+                    <button type="button" id="setup-plan:put:/plan:down:retro-games" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;move&#34;:&#34;down:retro-games&#34;}" aria-label="Move down, Retro Games" aria-disabled="true">↓</button>
                   </span>&#32;
                   <label class="choice">
                     <input id="setup-plan-retro-games-later" type="checkbox" name="later" value="retro-games" aria-label="Later, Retro Games">

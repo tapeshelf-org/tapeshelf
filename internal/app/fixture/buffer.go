@@ -46,7 +46,7 @@ func (a *App) unsteady() []buffer.Record {
 	return []buffer.Record{{
 		Job: j.ID, Source: storageDir + "/projects", At: Now, Tape: buffer.TapeFor(5),
 		Flow: pipeline.Flow{
-			Bytes: written, Largest: 4 * gb, Took: took, Stops: 46, Idle: 4 * time.Minute, Read: written, ReadTime: took,
+			Bytes: written, Took: took, Stops: 46, Idle: 4 * time.Minute, Read: written, ReadTime: took,
 		},
 	}}
 }

@@ -355,4 +355,17 @@ func TestLoseATapeAndRebuildIt(t *testing.T) {
 	if got := value[string](p, `fetch("/api/v1/tapes/T002").then(r => r.json()).then(t => t.state + " " + t.missing_files)`); got != "full 1" {
 		t.Errorf("the new tape is %q", got)
 	}
+
+	// The old one turns up. It even has the file that the new one lacks.
+	p.run(`location.href = "` + routes.TapeLost("T001") + `"`)
+	p.waitUntil("the old tape can come back", at(routes.TapeLost("T001"), `button[id$="/keep"]`)+` && `+shows("#recovery-lost-T001", "T001 was replaced"))
+	if wide := value[string](p, tooWide); wide != "" {
+		t.Errorf("the page about a replaced tape is too wide: %s", wide)
+	}
+	p.run(`document.querySelector('button[id$="/keep"]').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("it counts again", `!document.querySelector('button[id$="/keep"]') && !`+shows("#recovery-lost-T001", "T001 was replaced"))
+	if got := value[string](p, `fetch("/api/v1/tapes/T001").then(r => r.json()).then(t => t.state + " " + t.copy_number)`); got != "check_due 2" {
+		t.Errorf("the old tape is %q", got)
+	}
 }

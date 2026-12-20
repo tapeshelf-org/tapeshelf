@@ -63,7 +63,7 @@
           </div>&#32;
           <div class="tile">
             <div class="caption">Blank tapes you have</div>
-            <form id="setup-plan-blank" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="queue last">
+            <form id="setup-plan-blank" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all">
               <input class="setup-blank" type="number" name="count" value="3" min="0" max="9999" required aria-label="Blank tapes you have" aria-describedby="setup-plan-blank-note">
             </form>
             <div id="setup-plan-blank-note" class="hint">Enough for the whole plan. 2 to spare.</div>
@@ -79,10 +79,10 @@
                 </div>
                 <button type="button" id="setup-plan:post:/plan/reset" class="btn btn--32" hx-action="/plan/reset" hx-method="post" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Reset to our order</button>
               </div>
-              <form id="setup-plan-order" class="stack" data-instant hx-action="/plan" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="queue last">
+              <form id="setup-plan-order" class="stack" data-instant hx-action="/plan" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all">
                 <p class="small">Our guess: what you can&#39;t get back anywhere else first, then the biggest that could be found again. Each collection gets its own tapes, so moving a row never mixes them.</p>
                 <div class="setup-order">
-                  <ol class="rows" aria-label="Order of writing" data-sortable hx-action="/plan" hx-method="put" hx-trigger="end" hx-target="#setup-plan" hx-swap="outerMorph">
+                  <ol class="rows" aria-label="Order of writing" data-sortable hx-action="/plan" hx-method="put" hx-trigger="end" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all">
                     <li id="setup-plan-family-archive">
                       <input type="hidden" name="item" value="family-archive">
                       &#32;
@@ -100,8 +100,8 @@
                       <div class="setup-moves">
                         <code>tape 1</code>&#32;
                         <span class="row row--tight">
-                          <button type="button" id="setup-plan:put:/plan:up:family-archive" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" hx-vals="{&#34;move&#34;:&#34;up:family-archive&#34;}" aria-label="Move up, Family archive" aria-disabled="true">↑</button>
-                          <button type="button" id="setup-plan:put:/plan:down:family-archive" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" hx-vals="{&#34;move&#34;:&#34;down:family-archive&#34;}" aria-label="Move down, Family archive" aria-disabled="true">↓</button>
+                          <button type="button" id="setup-plan:put:/plan:up:family-archive" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;move&#34;:&#34;up:family-archive&#34;}" aria-label="Move up, Family archive" aria-disabled="true">↑</button>
+                          <button type="button" id="setup-plan:put:/plan:down:family-archive" class="btn btn--32 btn--glyph" hx-action="/plan" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;move&#34;:&#34;down:family-archive&#34;}" aria-label="Move down, Family archive" aria-disabled="true">↓</button>
                         </span>&#32;
                         <label class="choice">
                           <input id="setup-plan-family-archive-later" type="checkbox" name="later" value="family-archive" aria-label="Later, Family archive">

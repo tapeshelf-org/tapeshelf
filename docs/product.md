@@ -418,7 +418,7 @@ Its numbers are those of the other pages. What those do not explain:
 | open, full, check due | lost | nobody can find it. "Found" undoes it, and the tape is what it was |
 | open, full, check due, lost | damaged | it cannot be read completely. A check without errors undoes it |
 | any | destroyed | it does not exist any more, or its cartridge became another tape. This is final |
-| open, full, check due, lost, damaged | replaced | another tape has everything. It can come back as another copy |
+| open, full, check due, lost, damaged | replaced | another tape has everything. "Keep it" brings it back as one more copy |
 | open, full, check due, damaged, replaced | retired | nobody needs it |
 
 - Only an open or full tape counts as a copy, also when its check is due.
@@ -435,6 +435,7 @@ Its numbers are those of the other pages. What those do not explain:
 - "Lost" can be undone, as long as no other tape is complete in its place. "Damaged" is undone only by a check that reads the whole tape without an error, and "destroyed" by nothing, so both ask first.
 - **A page that is out of date marks nothing.** If the tape has changed since the page was made, for example because somebody has found it, the action is refused, and the page shows how things are now. A script can leave this check out.
 - **A lost tape that turns up while a new one is made** counts again at once. The job goes on, and at its end the new tape takes the place of the old one all the same, so the page says that the job can be cancelled.
+- **A replaced tape that is found, or that can be read after all, can count again**, as the first copy of its volume that nobody has or makes: copy 2, or copy 3 if there is a copy 2. The button is on the page about a lost tape, and the Tapes page and the page behind the code on its case lead there. The tape gets no more files, and its check is due at once: nobody knows any more whether it was lost or damaged, so restores take another copy first. The page says why it cannot be kept: it was never complete, it has snapshots, its files are in another volume now, the tape in its place still gets files, or the volume has every copy that it can have.
 - A tape that is packed for a trip can be marked too, and the trip does not wait for it. One that was still open gets no more files: the next ones go on the next volume.
 - A tape cannot be marked while a job that needs it is in the queue or at work. If that job waits for somebody, is paused or has stopped, the tape can be marked, and the job goes on without it: a tape that is stuck in a broken drive never comes out. A tape in the drive is neither lost nor destroyed.
 - **Rebuilding is a step of its own.** "Mark lost and rebuild" marks the tape and shows the plan; nothing is written before "Rebuild now". The files come from the closest place: what the old tape can still read, then the NAS, then another tape. If that one is away, the new tape can be written without its files and get them later, or the job waits for it.

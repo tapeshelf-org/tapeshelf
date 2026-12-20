@@ -5,7 +5,7 @@
         <h2>Blank tapes</h2>
       </div>
     </div>
-    <form id="jobs-blank-form" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#jobs-blank-tapes" hx-swap="outerMorph" hx-sync="queue last">
+    <form id="jobs-blank-form" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#jobs-blank-tapes" hx-swap="outerMorph" hx-sync="#jobs-blank-tapes:queue all">
       <input id="jobs-blank-count" class="blank-count" type="number" name="count" value="" min="0" max="9999" required aria-label="How many blank tapes you have" aria-describedby="jobs-blank-notes">
     </form>&#32;
     <div id="jobs-blank-notes">

@@ -14,8 +14,6 @@ type Flow struct {
 	// and Refused should have, because the source is slow. Obstacle says why it did not.
 	Bytes, Staged, Refused int64
 	Obstacle               Obstacle
-	// Largest is the size of the largest file that was opened.
-	Largest int64
 	// Took is how long the tape took for these files, with every wait for them, but without the
 	// time before the first file and without the function done.
 	Took time.Duration
@@ -48,8 +46,7 @@ func (f *Flow) Add(g Flow) {
 	if g.Obstacle != "" {
 		f.Obstacle = g.Obstacle
 	}
-	f.Largest, f.Took = max(f.Largest, g.Largest), f.Took+g.Took
-	f.Stops, f.Idle = f.Stops+g.Stops, f.Idle+g.Idle
+	f.Took, f.Stops, f.Idle = f.Took+g.Took, f.Stops+g.Stops, f.Idle+g.Idle
 	f.Refills, f.Cramped, f.Filling = f.Refills+g.Refills, f.Cramped+g.Cramped, f.Filling+g.Filling
 	f.Read, f.ReadTime = f.Read+g.Read, f.ReadTime+g.ReadTime
 	f.Spooled, f.SpoolTime = f.Spooled+g.Spooled, f.SpoolTime+g.SpoolTime

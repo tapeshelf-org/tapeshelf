@@ -16,7 +16,7 @@
     </div>&#32;
     <div class="tile">
       <div class="caption">Blank tapes you have</div>
-      <form id="setup-plan-blank" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="queue last">
+      <form id="setup-plan-blank" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all">
         <input class="setup-blank" type="number" name="count" value="6" min="0" max="9999" required aria-label="Blank tapes you have" aria-describedby="setup-plan-blank-note">
       </form>
       <div id="setup-plan-blank-note" class="hint">The plan needs none yet.</div>

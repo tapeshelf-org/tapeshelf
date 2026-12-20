@@ -162,6 +162,20 @@ func (a *API) findTape(r *http.Request) (*response, error) {
 	return ok(toTape(t))
 }
 
+func (a *API) keepReplaced(r *http.Request) (*response, error) {
+	var body struct {
+		Version int64 `json:"version"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	t, err := a.app.KeepReplaced(r.Context(), r.PathValue("id"), body.Version)
+	if err != nil {
+		return nil, err
+	}
+	return ok(toTape(t))
+}
+
 func (a *API) rebuildTape(r *http.Request) (*response, error) {
 	var body struct {
 		WaitForCopy bool `json:"wait_for_copy"`

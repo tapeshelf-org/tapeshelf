@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -58,7 +59,9 @@ func (a *planned) ChangePlan(_ context.Context, version string, order []string, 
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if version != a.plan.Version {
-		return app.FirstPlan{}, fault.New(fault.Conflict, "The plan was changed in the meantime.")
+		stale := fault.New(fault.Conflict, "The plan was changed in the meantime.")
+		stale.Details = map[string]any{"version": a.plan.Version}
+		return app.FirstPlan{}, stale
 	}
 	place := func(r app.FirstPlanRow) int { return slices.Index(order, r.Collection) }
 	all := slices.Concat(a.plan.Order, a.plan.Later)
@@ -141,21 +144,214 @@ func TestSetupPlan(t *testing.T) {
 	}
 }
 
-// drag takes an element of a list by its handle to the place of one below it. The returned
+// drag takes an element of a list by its handle to the place of another one. The returned
 // function lets it go.
-func (p *page) drag(handle, below string) (drop func()) {
+func (p *page) drag(handle, to string) (drop func()) {
 	p.t.Helper()
+	p.center(handle)
+	_, end := p.center(to) // which can scroll the page
 	x, y := p.center(handle)
-	_, down := p.center(below)
+	end += 10
+	passed := "FOLLOWING" // how the place of the dragged element follows from the other one
+	if end < y {
+		end -= 20
+		passed = "PRECEDING"
+	}
 	mouse := func(typ input.DispatchMouseEventType, y float64) {
 		p.t.Helper()
 		p.do("move the mouse", chromedp.MouseEvent(typ, x, y, chromedp.ButtonLeft, chromedp.ClickCount(1)))
 	}
 	mouse(chromedp.MousePressed, y)
 	for i := range 10 {
-		mouse(chromedp.MouseMoved, y+(down-y+10)*float64(i+1)/10)
+		mouse(chromedp.MouseMoved, y+(end-y)*float64(i+1)/10)
 	}
-	return func() { mouse(chromedp.MouseReleased, down+10) }
+	// Sortable looks where the mouse is only some times in a second.
+	p.waitUntil("the element has its new place", fmt.Sprintf(`(() => {
+		const entry = [...document.querySelectorAll(%q)].find(e => !e.closest(".sortable-fallback")).closest("li");
+		return !!(document.querySelector(%q).closest("li").compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_%s);
+	})()`, handle, to, passed))
+	return func() { mouse(chromedp.MouseReleased, end) }
+}
+
+const (
+	planOrder = `[...document.querySelectorAll("#setup-plan-order ol > li:not(.sortable-fallback)")].map(e => e.id.replace("setup-plan-", "")).join(" ")`
+	planError = `document.querySelector("#setup-plan-error").textContent`
+)
+
+// heldPlan is the plan of the sample data, whose changes get their answers when the test says so.
+// The page has no news of a change by somebody else.
+func heldPlan(t *testing.T) (p *page, a *planned, h *held, sent *recorder) {
+	t.Helper()
+	a = &planned{App: fixture.Open(fixture.FreshInstall)}
+	a.plan, _ = a.App.FirstPlan(t.Context())
+	sent = record(web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: a, Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused()}))
+	h = hold(sent, "PUT "+routes.Plan())
+	p = open(t, serve(t, behindGate(t, h))+routes.SetupPlan())
+	p.waitUntil("the plan is there", planOrder+` === "projects-docs family-archive photos ps5 ps4 retro-games"`)
+	p.do("make room for the whole list", chromedp.EmulateViewport(1280, 1400))
+	p.run(`window.answers = 0; document.addEventListener("htmx:finally:request", () => answers++)`)
+	return p, a, h, sent
+}
+
+func (a *planned) order() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var order []string
+	for _, r := range a.plan.Order {
+		order = append(order, r.Collection)
+	}
+	return strings.Join(order, " ")
+}
+
+func planHandle(id string) string { return "#setup-plan-" + id + " .sortable-handle" }
+
+// TestFastChangesOfThePlan makes the next change while the request of the last one still runs, or
+// before its answer is on the page. All of them hold, in their order, and nobody is told that
+// somebody else has changed the plan.
+func TestFastChangesOfThePlan(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		do      func(p *page, next func()) // next lets one answer go and waits until it is on the page
+		answers int                        // that are left for the end
+		want    string
+	}{
+		"two drags": {func(p *page, _ func()) {
+			p.drag(planHandle("projects-docs"), planHandle("photos"))()
+			p.drag(planHandle("retro-games"), planHandle("ps5"))()
+		}, 2, "family-archive photos projects-docs retro-games ps5 ps4"},
+		"the same entry twice": {func(p *page, _ func()) {
+			p.drag(planHandle("projects-docs"), planHandle("photos"))()
+			p.drag(planHandle("projects-docs"), planHandle("family-archive"))()
+		}, 2, "projects-docs family-archive photos ps5 ps4 retro-games"},
+		"an answer during the next drag": {func(p *page, next func()) {
+			p.drag(planHandle("projects-docs"), planHandle("photos"))()
+			drop := p.drag(planHandle("ps5"), planHandle("retro-games"))
+			next()
+			drop()
+		}, 1, "family-archive photos projects-docs ps4 retro-games ps5"},
+		"arrows, then a drag": {func(p *page, _ func()) {
+			p.run(`document.querySelector("#setup-plan-photos [aria-label^='Move up']").focus()`)
+			p.press(kb.Enter)
+			p.press(kb.Enter)
+			p.drag(planHandle("ps5"), planHandle("retro-games"))()
+		}, 3, "photos projects-docs family-archive ps4 retro-games ps5"},
+		"the turn of an arrow during a drag": {func(p *page, next func()) {
+			p.run(`document.querySelector("#setup-plan-photos [aria-label^='Move up']").focus()`)
+			p.press(kb.Enter)
+			p.press(kb.Enter)
+			drop := p.drag(planHandle("ps5"), planHandle("retro-games"))
+			next()
+			next()
+			drop()
+		}, 1, "photos projects-docs family-archive ps4 retro-games ps5"},
+		"a drag, then an arrow and a tick": {func(p *page, _ func()) {
+			p.drag(planHandle("projects-docs"), planHandle("photos"))()
+			p.click("#setup-plan-ps4 [aria-label^='Move up']")
+			p.click("#setup-plan-retro-games-later")
+		}, 3, "family-archive photos projects-docs ps4 ps5"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p, a, h, sent := heldPlan(t)
+			answered := 0
+			next := func() {
+				t.Helper()
+				h.wait(t)
+				h.release <- struct{}{}
+				answered++
+				p.waitUntil("the answer is on the page", fmt.Sprintf("answers === %d", answered))
+			}
+			tt.do(p, next)
+			// What the page shows from now on, as often as the browser paints it.
+			p.run(`window.seen = []; (function look() { const now = ` + planOrder + `; if (seen.at(-1) !== now) seen.push(now); requestAnimationFrame(look) })()`)
+			for range tt.answers {
+				next()
+			}
+			p.waitUntil("the order of the server is there", planOrder+fmt.Sprintf(" === %q", tt.want))
+			if got := a.order(); got != tt.want {
+				t.Errorf("the server has %q, want %q", got, tt.want)
+			}
+			if got := value[string](p, planError); got != "" {
+				t.Errorf("the page says %q", got)
+			}
+			if n := len(sent.all("PUT " + routes.Plan())); n != answered {
+				t.Errorf("there were %d changes, want %d", n, answered)
+			}
+			if name != "two drags" && name != "the same entry twice" {
+				return // an arrow and a tick show nothing before their answer
+			}
+			if got := value[string](p, `seen.join(" | ")`); got != tt.want {
+				t.Errorf("the page showed %q, want only the last order", got)
+			}
+		})
+	}
+}
+
+// TestADragThatFails refuses the first one of two fast changes, because somebody else has changed
+// the plan. What was done on top of it does not happen either, and the reason stays on the page.
+func TestADragThatFails(t *testing.T) {
+	t.Parallel()
+	for name, second := range map[string]func(*page){
+		"then a drag":   func(p *page) { p.drag(planHandle("retro-games"), planHandle("ps5"))() },
+		"then an arrow": func(p *page) { p.click("#setup-plan-ps4 [aria-label^='Move up']") },
+		"during a drag": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p, a, h, sent := heldPlan(t)
+			p.expect("/plan: status 409")
+			if _, err := a.ChangePlan(t.Context(), a.plan.Version, []string{"photos", "ps5", "projects-docs", "ps4", "retro-games"}, nil); err != nil {
+				t.Fatal(err)
+			}
+			const theirs = "photos ps5 projects-docs ps4 retro-games"
+			p.drag(planHandle("projects-docs"), planHandle("photos"))()
+			requests, drop := 1, func() {}
+			if second != nil {
+				second(p)
+			} else {
+				p.expect("/plan: status 409")
+				requests, drop = 2, p.drag(planHandle("ps5"), planHandle("retro-games"))
+			}
+			h.wait(t)
+			h.release <- struct{}{}
+			p.waitUntil("the page says why", planError+`.includes("Somebody else has changed the plan")`)
+			close(h.release)
+			drop()
+			p.waitUntil("the page has the plan of the other one", planOrder+fmt.Sprintf(" === %q && !document.querySelector('#setup-plan .htmx-request') && answers >= 2", theirs))
+			if got := value[string](p, planError); got == "" {
+				t.Error("the reason is gone")
+			}
+			if got, n := a.order(), len(sent.all("PUT "+routes.Plan())); got != theirs || n != requests {
+				t.Errorf("the server has %q after %d changes, want %q after %d", got, n, theirs, requests)
+			}
+			// The next one goes on from there.
+			p.click("#setup-plan-ps5 [aria-label^='Move up']")
+			p.waitUntil("the next change works", planOrder+` === "ps5 photos projects-docs ps4 retro-games" && `+planError+` === ""`)
+		})
+	}
+}
+
+// TestATickBehindADragThatFails: a tick does not depend on the order, so it counts. But its success
+// does not take away the reason why the drag has failed.
+func TestATickBehindADragThatFails(t *testing.T) {
+	t.Parallel()
+	p, a, h, _ := heldPlan(t)
+	p.expect("/plan: status 409")
+	if _, err := a.ChangePlan(t.Context(), a.plan.Version, []string{"photos", "ps5", "projects-docs", "ps4", "retro-games"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.drag(planHandle("projects-docs"), planHandle("photos"))()
+	p.click("#setup-plan-ps4-later")
+	h.wait(t)
+	close(h.release)
+	const want = "photos ps5 projects-docs retro-games"
+	p.waitUntil("both have their answers", "answers === 2 && "+planOrder+fmt.Sprintf(" === %q", want))
+	if got := a.order(); got != want {
+		t.Errorf("the server has %q, want %q", got, want)
+	}
+	if got := value[string](p, planError); !strings.Contains(got, "Somebody else has changed the plan") {
+		t.Errorf("the page says %q", got)
+	}
 }
 
 // TestPlanInTwoTabs changes the plan of the real application in one tab. Another one follows
@@ -199,7 +395,25 @@ func TestPlanInTwoTabs(t *testing.T) {
 		t.Errorf("the number that somebody types is %q after a scan", got)
 	}
 
+	// The second tab changes the plan while somebody drags in the first one. That one has not
+	// seen it, so it is told.
+	first.expect("/plan: status 409")
 	drop := first.drag("#setup-plan-music .sortable-handle", "#setup-plan-photos .sortable-handle")
+	second.click("#setup-plan-photos [aria-label^='Move up']")
+	second.waitUntil("Photos has moved", order("films photos music"))
+	second.click("#setup-plan-photos [aria-label^='Move up']")
+	second.waitUntil("Photos is the first", order("photos films music"))
+	second.run(`[...document.querySelectorAll("#setup-plan button")].find(b => b.textContent.includes("Reset to our order")).click()`)
+	second.waitUntil("everything is as suggested", order("films music photos"))
+	second.click("#setup-plan-music [aria-label^='Move up']")
+	second.waitUntil("Music is the first", order("music films photos"))
+	first.waitUntil("the first tab has heard of it", `document.querySelector("#setup-plan [role=status]").textContent.includes("1st: Music")`)
+	drop()
+	first.waitUntil("it gets the new plan, and the reason", order("music films photos")+" && "+shows("#setup-plan-error", "Somebody else has changed the plan in the meantime")+free)
+	second.run(`[...document.querySelectorAll("#setup-plan button")].find(b => b.textContent.includes("Reset to our order")).click()`)
+	first.waitUntil("everything is as suggested again", order("films music photos")+free)
+
+	drop = first.drag("#setup-plan-music .sortable-handle", "#setup-plan-photos .sortable-handle")
 	first.waitUntil("the list shows the new order", order("films photos music"))
 	drop()
 	first.waitUntil("Music has moved", order("films photos music")+` && document.querySelector("#setup-plan-music .setup-place").textContent === "3"`+free)

@@ -259,6 +259,134 @@ func TestFoundIsAsBefore(t *testing.T) {
 }
 
 // Somebody looks at a page on which the tape is something else than it is now.
+// rebuilt gives a tape a successor, as a rebuild does.
+func (s *shelf) rebuilt(id string, target library.Target) (successor string) {
+	s.Helper()
+	successor = s.write(target)
+	s.do(func(t *library.Tx) error {
+		return errors.Join(t.Written(successor, empty), t.Fill(successor), t.Complete(successor))
+	})
+	s.want("the state of "+id, string(s.tape(id).State), "replaced")
+	return successor
+}
+
+// keeps wants a replaced tape to count again as a copy, or the refusal of it, which is the message
+// that Recovery has for the page.
+func (s *shelf) keeps(id string, as int, refusal string) {
+	s.Helper()
+	before := s.tape(id)
+	r, err := s.Recovery(s.Context(), id)
+	s.must(err)
+	if r.KeepAs != as || !strings.Contains(r.KeepRefused, refusal) || (refusal == "") != (r.KeepRefused == "") {
+		s.Errorf("%s can be kept as copy %d, %q, want %d, %q", id, r.KeepAs, r.KeepRefused, as, refusal)
+	}
+	kept, err := s.KeepReplaced(s.Context(), id, before.Version)
+	if refusal != "" {
+		wantFault(s.T, err, fault.Conflict, refusal)
+		if after := s.tape(id); !reflect.DeepEqual(after, before) {
+			s.Errorf("a refusal changed %s", id)
+		}
+		return
+	}
+	s.must(err)
+	if kept.Copy != as || kept.Condition != library.OK || kept.State != library.StateCheckDue || !kept.Suspect || !kept.Full || kept.ReplacedBy != "" {
+		s.Errorf("the kept tape is %+v", kept)
+	}
+}
+
+// A tape that has a successor was found, or can be read after all.
+func TestKeepReplaced(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.write(ps5(0, 1))
+	s.onTape("T001", "games/a")
+	s.do(func(t *library.Tx) error { return t.Written("T001", empty) })
+	_, err := s.KeepReplaced(t.Context(), "T001", 0)
+	wantFault(t, err, fault.Conflict, "T001 still counts, so it cannot be kept as a copy")
+	s.mark("T001", library.Lost)
+	s.want("the new tape", s.rebuilt("T001", ps5(1, 1)), "T002")
+	_, err = s.KeepReplaced(t.Context(), "T001", s.tape("T001").Version+1)
+	wantFault(t, err, fault.Conflict, "")
+	_, err = s.KeepReplaced(t.Context(), "T099", 0)
+	wantFault(t, err, fault.NotFound, "T099")
+
+	s.keeps("T001", 2, "")
+	s.want("the volume", s.volume(1), "closed T002 written, T001 written")
+	s.do(func(t *library.Tx) error { return t.Checked("T001") })
+	if checked := s.tape("T001"); checked.Suspect || checked.State != library.StateFull {
+		t.Errorf("after its check, the tape is %+v", checked)
+	}
+
+	// Copy 2 is there now, so the next one becomes copy 3, and then there is no number left.
+	s.mark("T002", library.Damaged)
+	s.want("the next new tape", s.rebuilt("T002", ps5(1, 1)), "T003")
+	s.keeps("T002", 3, "")
+	s.mark("T003", library.Lost)
+	s.rebuilt("T003", ps5(1, 1))
+	s.keeps("T003", 0, "the volume has every copy that it can have")
+}
+
+// What was copy 2 becomes copy 3, also while copy 2 is only being made or is lost itself.
+func TestKeepReplacedBesideACopyThatIsMissing(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.write(ps5(0, 1))
+	s.onTape("T001", "games/a")
+	s.do(func(t *library.Tx) error { return t.Written("T001", empty) })
+	s.mark("T001", library.Lost)
+	s.rebuilt("T001", ps5(1, 1))
+	copied := s.write(ps5(1, 2))
+	s.mark(copied, library.Lost)
+	s.keeps("T001", 3, "")
+}
+
+func TestKeepReplacedIsRefused(t *testing.T) {
+	t.Parallel()
+	t.Run("its place is open", func(t *testing.T) {
+		t.Parallel()
+		s := newShelf(t)
+		s.write(ps5(0, 1))
+		s.onTape("T001", "games/a")
+		s.do(func(t *library.Tx) error { return t.Written("T001", empty) })
+		s.mark("T001", library.Lost)
+		successor := s.write(ps5(1, 1))
+		s.do(func(t *library.Tx) error { return t.Complete(successor) })
+		s.keeps("T001", 0, successor+" still gets files that it does not have")
+	})
+	t.Run("another volume", func(t *testing.T) {
+		t.Parallel()
+		s := newShelf(t)
+		s.write(ps5(0, 1))
+		s.onTape("T001", "games/a")
+		s.do(func(t *library.Tx) error { return t.Written("T001", empty) })
+		s.do(func(t *library.Tx) error { return t.Fill("T001") })
+		other := s.write(ps5(0, 1))
+		s.do(func(t *library.Tx) error { return errors.Join(t.Fill(other), t.Replace("T001", other)) })
+		s.keeps("T001", 0, "its files are in another volume now")
+	})
+	t.Run("never complete", func(t *testing.T) {
+		t.Parallel()
+		s := newShelf(t)
+		s.write(ps5(0, 1))
+		s.onTape("T001", "games/a")
+		s.do(func(t *library.Tx) error { return t.Written("T001", empty) })
+		s.do(func(t *library.Tx) error { return t.Fill("T001") })
+		part := s.write(ps5(1, 2)) // and its job was cancelled
+		s.mark(part, library.Lost)
+		s.rebuilt(part, ps5(1, 2))
+		s.keeps(part, 0, "it was never complete")
+	})
+	t.Run("snapshots", func(t *testing.T) {
+		t.Parallel()
+		s := newChains(t)
+		one := s.write(snaps(0, 1))
+		s.snapshot(one)
+		s.mark(one, library.Lost)
+		s.rebuilt(one, snaps(1, 1))
+		s.keeps(one, 0, "it has snapshots")
+	})
+}
+
 func TestMarkAnOldVersion(t *testing.T) {
 	t.Parallel()
 	s := newShelf(t)

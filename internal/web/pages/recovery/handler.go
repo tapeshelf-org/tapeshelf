@@ -44,6 +44,7 @@ type App interface {
 	JobRebuilding(ctx context.Context, id string) (*job.Job, error)
 	MarkTape(ctx context.Context, id string, reason library.Condition, version int64) (library.Tape, error)
 	FindTape(ctx context.Context, id string, version int64) (library.Tape, error)
+	KeepReplaced(ctx context.Context, id string, version int64) (library.Tape, error)
 	SecondCopies(ctx context.Context, collection string) (app.SecondCopies, error)
 	Trips(ctx context.Context) ([]library.Trip, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
@@ -179,6 +180,13 @@ func (h *Handler) Mark(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Find(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	_, err := h.app.FindTape(r.Context(), id, version(r))
+	h.answer(w, r, sse.ID(lostID, id), err)
+}
+
+// Keep records that a replaced tape is there and counts again, as one more copy.
+func (h *Handler) Keep(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, err := h.app.KeepReplaced(r.Context(), id, version(r))
 	h.answer(w, r, sse.ID(lostID, id), err)
 }
 

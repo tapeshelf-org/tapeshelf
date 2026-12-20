@@ -21,9 +21,7 @@ type PageVM struct {
 	// Notice is about a tape that does not count any more. Tone is its box.
 	Notice string
 	Tone   ui.BoxKind
-	// FoundURL is the action that marks a lost tape as found, and LostURL the page with its
-	// button. Both are empty for every other tape.
-	FoundURL, LostURL string
+	Found  FoundVM // the way back of a tape that is in somebody's hand; empty if there is none
 
 	Where, WhereNote     string
 	Belongs, BelongsNote string // empty if nobody has an opinion
@@ -35,6 +33,13 @@ type PageVM struct {
 	Others    []Choice
 
 	SummaryURL string // of what is on the tape; "" if there is nothing to show
+}
+
+// FoundVM leads to the page with the button for a tape that can count again.
+type FoundVM struct {
+	Label     string
+	ActionURL string // of that button; who may not press it gets no link to the page
+	PageURL   string
 }
 
 // Fact is a line about the tape.
@@ -61,7 +66,9 @@ func newPage(c library.Case, problem string, now time.Time) PageVM {
 	}
 	vm.Notice, vm.Tone = notice(t)
 	if t.Condition == library.Lost {
-		vm.FoundURL, vm.LostURL = routes.TapeFound(c.Number), routes.TapeLost(c.Number)
+		vm.Found = FoundVM{copy.TapeMarkFound, routes.TapeFound(c.Number), routes.TapeLost(c.Number)}
+	} else if t.Condition == library.Replaced {
+		vm.Found = FoundVM{copy.TapeKeep, routes.TapeKeep(c.Number), routes.TapeLost(c.Number)}
 	}
 	name := func(id string) string {
 		for _, p := range c.Places {

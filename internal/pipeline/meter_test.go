@@ -47,7 +47,7 @@ func TestASteadySourceThatIsTooSlow(t *testing.T) {
 			if f.Stops != stats.Stops || f.Stops != tt.stops || (f.Idle > 0) != (tt.stops > 0) {
 				t.Errorf("%d stops, want %d: %+v", f.Stops, tt.stops, f)
 			}
-			if f.Bytes != 3000*kB || f.Staged+f.Refused != 0 || f.Obstacle != "" || f.Refills != 0 || f.Largest != 1000*kB {
+			if f.Bytes != 3000*kB || f.Staged+f.Refused != 0 || f.Obstacle != "" || f.Refills != 0 {
 				t.Errorf("%+v", f)
 			}
 			if read := float64(f.Read) / f.ReadTime.Seconds(); read < tt.rate*0.95 || read > tt.rate*1.05 {
@@ -294,10 +294,10 @@ func TestAlwaysThroughStaging(t *testing.T) {
 // Take forgets, so nothing counts twice.
 func TestTake(t *testing.T) {
 	var m Meter
-	m.add("/a", Flow{Bytes: 5, Stops: 1, Obstacle: NoRoom, Largest: 5, Took: time.Second})
-	m.add("/a", Flow{Bytes: 2, Idle: time.Second, Largest: 2})
+	m.add("/a", Flow{Bytes: 5, Stops: 1, Obstacle: NoRoom, Took: time.Second})
+	m.add("/a", Flow{Bytes: 2, Idle: time.Second})
 	m.add("/b", Flow{Refills: 1})
-	want := map[string]Flow{"/a": {Bytes: 7, Stops: 1, Idle: time.Second, Obstacle: NoRoom, Largest: 5, Took: time.Second}, "/b": {Refills: 1}}
+	want := map[string]Flow{"/a": {Bytes: 7, Stops: 1, Idle: time.Second, Obstacle: NoRoom, Took: time.Second}, "/b": {Refills: 1}}
 	if first := m.Take(); !maps.Equal(first, want) {
 		t.Errorf("%+v", first)
 	}

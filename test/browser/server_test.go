@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 )
@@ -172,6 +173,16 @@ type held struct {
 	http.Handler
 	ready   chan struct{} // receives a value when an answer is ready
 	release chan struct{} // an answer leaves for each value, or all when it is closed
+}
+
+// wait returns when an answer is ready. A request that never comes must not stop all the tests.
+func (s *held) wait(t *testing.T) {
+	t.Helper()
+	select {
+	case <-s.ready:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the request never came")
+	}
 }
 
 // hold keeps back the answers to requests such as "POST /dev/ui/57/pause".

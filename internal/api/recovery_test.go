@@ -104,6 +104,39 @@ func TestRecoveryPlan(t *testing.T) {
 	})
 }
 
+// A tape that another one has replaced is in somebody's hand again.
+func TestKeepAReplacedTape(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.must(os.Mkdir(w.storage+"/projects", 0o755))
+		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"PS5","kind":"archive","folders":[{"path":%q}]}`, w.storage+"/games"))
+		used := tape.Usage{Capacity: 1500, Free: 100}
+		old := w.addTape(1, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
+		w.change(func(t *library.Tx) error { return errors.Join(t.Written(old, used), t.Lose(old)) })
+		successor := w.addTape(2, library.Target{Collection: "ps5", Volume: 1, Copy: 1}, tape.VolumeInfo{UUID: "u2"})
+		w.change(func(t *library.Tx) error {
+			return errors.Join(t.Written(successor, used), t.Fill(successor), t.Complete(successor))
+		})
+
+		const url = tapesURL + "/T001"
+		var before, kept Tape
+		w.must(json.Unmarshal(w.call("GET", url, "").Body.Bytes(), &before))
+		w.wantError(409, "conflict", "POST", url+"/keep", fmt.Sprintf(`{"version":%d}`, before.Version-1))
+		w.wantError(409, "conflict", "POST", tapesURL+"/T002/keep", "")
+		w.wantError(404, "not_found", "POST", tapesURL+"/T099/keep", "")
+		w.wantError(400, "bad_request", "POST", url+"/keep", `{"version":"2"}`)
+		w.caller = withScope(access.Queue)
+		w.wantError(403, "forbidden_scope", "POST", url+"/keep", "")
+		w.caller = withScope(access.Manage)
+		rec := w.call("POST", url+"/keep", fmt.Sprintf(`{"version":%d}`, before.Version))
+		w.must(json.Unmarshal(rec.Body.Bytes(), &kept))
+		if rec.Code != 200 || before.State != "replaced" || kept.State != "check_due" || kept.CopyNumber != 2 {
+			t.Errorf("%d: a tape that was %s is %s", rec.Code, before.State, rec.Body)
+		}
+		w.wantError(409, "conflict", "POST", url+"/keep", "")
+	})
+}
+
 // After a failed check, the plan says what the tape still has, without reading it again.
 func TestDamageInARecoveryPlan(t *testing.T) {
 	t.Parallel()

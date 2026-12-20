@@ -19,6 +19,7 @@ document.addEventListener("htmx:error", (e) => {
 	const ctx = e.detail.ctx;
 	if (ctx && ctx.text === undefined) {
 		report("request", true);
+		failed.set(syncOf(ctx.sourceElement), steps);
 		takeBack(ctx.sourceElement);
 	}
 });
@@ -28,7 +29,11 @@ document.addEventListener("htmx:after:request", (e) => {
 	const form = e.detail.ctx.sourceElement;
 	// What is wrong with a field stands next to it, and what was typed stays there.
 	const keep = e.detail.ctx.response.headers.has("X-Tapeshelf-Typed");
-	if (!ours || (e.detail.ctx.response.status >= 400 && !keep)) takeBack(form);
+	const behind = behindFailure(e.detail.ctx); // before this one counts as a failure itself
+	if (!ours || e.detail.ctx.response.status >= 400) {
+		failed.set(syncOf(form), steps);
+		if (!ours || !keep) takeBack(form);
+	}
 	if (ours) {
 		// A button in a form that saves by itself sends something else than its fields.
 		const sent = form.matches("form") ? form : form.closest("form:not([data-instant])");
@@ -38,7 +43,7 @@ document.addEventListener("htmx:after:request", (e) => {
 	// The user has gone on, so the error of the last action is over. The answer may
 	// bring a new one. GET is not an action: pages load fragments with it.
 	else if (e.detail.ctx.request.method !== "GET") {
-		for (const place of document.querySelectorAll(".action-error")) place.replaceChildren();
+		if (!behind) for (const place of document.querySelectorAll(".action-error")) place.replaceChildren();
 		// A form that adds an entry is empty again for the next one.
 		if (e.detail.ctx.response.status < 400 && form.matches("form[data-reset]")) form.reset();
 	}
@@ -67,8 +72,22 @@ document.addEventListener("htmx:before:swap", (e) => {
 	}
 });
 
+// A request that waits for another one was made before anybody knew how that one ends. If it fails,
+// the message stays on the page, also when the next one has worked. And what goes on from a step
+// that has failed is not done either: the next "+", or the next entry that somebody has dragged.
+let steps = 0; // counts the requests as somebody makes them, whether they have to wait or not
+const madeAt = new WeakMap();
+const failed = new Map(); // by the queue: the last step before something in it has failed
+const syncOf = (element) => element.getAttribute("hx-sync");
+const behindFailure = (ctx) => madeAt.get(ctx) <= failed.get(syncOf(ctx.sourceElement));
+document.addEventListener("htmx:config:request", (e) => madeAt.set(e.detail.ctx, ++steps));
+
 document.addEventListener("htmx:before:request", (e) => {
 	const ctx = e.detail.ctx;
+	if (ctx.sourceElement.matches("button[data-repeats], [data-sortable]") && behindFailure(ctx)) {
+		e.preventDefault();
+		return;
+	}
 	// The turn of a button that waited for the request before its own, such as that of the
 	// arrow of an entry, which has come to the top meanwhile.
 	if (ctx.sourceElement.matches('button[aria-disabled="true"]')) {
@@ -83,12 +102,15 @@ document.addEventListener("htmx:before:request", (e) => {
 	if (ctx.sourceElement.matches("form[hx-get]")) {
 		for (const control of ctx.sourceElement.elements) touched.delete(control);
 	}
-	if (!ctx.request.body || !ctx.sourceElement.getAttribute("hx-sync")?.includes("queue")) return;
-	if (!form) {
+	if (!ctx.request.body || !syncOf(ctx.sourceElement)?.includes("queue")) return;
+	if (ctx.sourceElement.matches("[data-sortable]")) {
+		ctx.request.body = bodyOfDrag(ctx);
+	} else if (!form) {
 		// A button by itself, such as the one that counts one more than the page shows.
 		ctx.request.body = new URLSearchParams(JSON.parse(ctx.sourceElement.getAttribute("hx-vals") ?? "{}"));
 	} else if (form.isConnected) {
 		const fields = new FormData(form);
+		takeOrder(fields, form);
 		for (const name in ctx.vals ?? {}) fields.set(name, ctx.vals[name]);
 		ctx.request.body = new URLSearchParams(fields);
 		for (const control of form.elements) touched.delete(control);
@@ -249,9 +271,15 @@ document.addEventListener("htmx:after:settle", (e) => {
 // click, which would then hit the button that took the place of the first one. A
 // button that submits a plain form would send it twice: the browser then throws the
 // first answer away, and with it the PDF of labels that count as printed.
+//
+// A button with data-repeats does one more step with each click, also with a fast one. It must
+// be the button of the first click: the arrow of another entry can have come under the mouse.
+let clicked = null; // the button of the first one of several fast clicks
 document.addEventListener("click", (e) => {
 	const button = e.target.closest("button[hx-action], button[type=submit]");
-	if (button && (e.detail > 1 || button.ariaDisabled === "true")) {
+	if (e.detail <= 1) clicked = button;
+	const again = e.detail > 1 && !(button === clicked && button?.matches("[data-repeats]"));
+	if (button && (again || button.ariaDisabled === "true")) {
 		e.preventDefault();
 		e.stopPropagation();
 	}
@@ -330,18 +358,33 @@ document.addEventListener("click", (e) => {
 	lastBox = e.target.id;
 });
 
-// ui.SortableList. Sortable fires the event "end" on the list, which sends the
-// new order. Until then, live updates leave the list alone. The fallback mode
-// works in the same way with a mouse and a finger.
-const entriesBeforeDrag = new WeakMap(); // the entries of a list in their old order
+// ui.SortableList. Sortable fires the event "end" on the list, which sends the new order. Until
+// then, live updates leave the list alone. The fallback mode works in the same way with a mouse
+// and a finger.
+//
+// Somebody can drag the next entry while the request of the last one still runs. So a drag is
+// remembered as what it is, "this entry after that one". When its turn comes, it is made in the
+// order that the server has sent by then, with the version of that order. Until its answer is
+// there, the page shows it on top of whatever the server sends, so no answer puts an older order
+// back.
+//
+// For each list: the order and the version that the server has sent last, the drags without an
+// answer, and the one that goes on now.
+const lists = new WeakMap();
+const itemsOf = (list) => [...list.querySelectorAll("[name=item]")].map((field) => field.value);
+const entryOf = (list, item) => [...list.children].find((entry) => entry.querySelector("[name=item]").value === item);
+const sentWith = (list) => ({ order: itemsOf(list), version: list.querySelector("[name=version]")?.value });
 document.addEventListener("htmx:after:process", () => {
 	for (const list of document.querySelectorAll("[data-sortable]")) {
 		if (!Sortable.get(list)) {
+			const state = { ...sentWith(list), drags: [], now: null };
+			lists.set(list, state);
 			new Sortable(list, {
 				handle: ".sortable-handle",
 				forceFallback: true,
 				onStart: () => {
-					entriesBeforeDrag.set(list, [...list.children].filter((entry) => !entry.matches(".sortable-fallback")));
+					// late means that somebody else has changed the order since then.
+					state.now = { version: state.version, late: false };
 					list.setAttribute("hx-morph-skip", "");
 				},
 				onEnd: () => list.removeAttribute("hx-morph-skip"),
@@ -351,6 +394,81 @@ document.addEventListener("htmx:after:process", () => {
 			list.addEventListener("change", (e) => {
 				if (e.target === list) e.stopPropagation();
 			});
+		}
+	}
+});
+// The end of a drag, before htmx hears of it.
+document.addEventListener("end", (e) => {
+	const { target: list, item: entry } = e;
+	const state = lists.get(list);
+	if (!state?.now) return;
+	const after = e.newIndex > e.oldIndex || !entry.nextElementSibling;
+	const by = after ? entry.previousElementSibling : entry.nextElementSibling;
+	const item = (entry) => entry?.querySelector("[name=item]").value;
+	state.drags.push({ item: item(entry), by: item(by), after, seen: itemsOf(list), ...state.now });
+	state.now = null;
+}, true);
+document.addEventListener("htmx:config:request", ({ detail: { ctx } }) => {
+	const drag = lists.get(ctx.sourceElement)?.drags.at(-1);
+	if (drag) drag.ctx = ctx;
+});
+// bodyOfDrag returns what a drag sends when its turn comes. If it was late, or if one of its two
+// entries is gone, that is what somebody has seen, with its old version. Then the server says
+// that the order has changed.
+function bodyOfDrag(ctx) {
+	const { order, version, drags } = lists.get(ctx.sourceElement);
+	const drag = drags.find((drag) => drag.ctx === ctx);
+	const fits = !drag.late && order.includes(drag.item) && order.includes(drag.by);
+	let items = drag.seen;
+	if (fits) {
+		items = order.filter((item) => item !== drag.item);
+		items.splice(items.indexOf(drag.by) + (drag.after ? 1 : 0), 0, drag.item);
+	}
+	const body = new URLSearchParams(items.map((item) => ["item", item]));
+	if (version !== undefined) body.append("version", fits ? version : drag.version);
+	return body;
+}
+// takeOrder puts the order of the server into the fields of a form with a list. The page can show
+// a drag that comes later, and a list in which somebody is dragging has missed the last updates.
+function takeOrder(fields, form) {
+	const list = form.querySelector("[data-sortable]"), state = lists.get(list);
+	if (!state) return;
+	const others = [...form.querySelectorAll("[name=item]")].filter((field) => !list.contains(field)).map((field) => field.value);
+	fields.delete("item");
+	for (const item of [...state.order, ...others]) fields.append("item", item);
+	if (state.version !== undefined) fields.set("version", state.version);
+}
+const acting = new Set(); // the actions that run
+document.addEventListener("htmx:before:request", ({ detail: { ctx } }) => {
+	if (ctx.request.method !== "GET") acting.add(ctx);
+});
+document.addEventListener("htmx:finally:request", (e) => acting.delete(e.detail.ctx));
+document.addEventListener("htmx:after:request", ({ detail: { ctx } }) => {
+	const state = lists.get(ctx.sourceElement);
+	if (state) state.drags = state.drags.filter((drag) => drag.ctx !== ctx); // the answer has it, or why not
+});
+document.addEventListener("htmx:before:swap", (e) => {
+	if (e.defaultPrevented) return;
+	for (const list of document.querySelectorAll("[data-sortable]")) {
+		const state = lists.get(list);
+		for (const { fragment } of e.detail.tasks) {
+			const same = [...fragment?.querySelectorAll("[data-sortable]") ?? []].find((other) => other.getAttribute("hx-action") === list.getAttribute("hx-action"));
+			if (!state || !same) continue;
+			const sent = sentWith(same);
+			// A change that comes while nothing of this page is on its way is that of somebody else.
+			if (state.now && sent.version !== state.version && acting.size === 0) state.now.late = true;
+			Object.assign(state, sent);
+		}
+	}
+});
+document.addEventListener("htmx:after:swap", () => {
+	for (const list of document.querySelectorAll("[data-sortable]")) {
+		const state = lists.get(list);
+		if (!state || state.now) continue;
+		for (const { item, by, after } of state.drags) {
+			const entry = entryOf(list, item), other = entryOf(list, by);
+			if (!entry || !other || entry === (after ? other.nextElementSibling : other.previousElementSibling)) continue;
+			if (after) other.after(entry); else other.before(entry);
 		}
 	}
 });
@@ -382,10 +500,12 @@ document.addEventListener("submit", (e) => {
 // A list that was dragged and an InstantForm show a change before the server has agreed.
 // If it does not, they go back to what it sent last.
 function takeBack(element) {
-	if (element.matches("[data-sortable]")) {
-		for (const entry of entriesBeforeDrag.get(element) ?? []) {
-			if (entry.parentNode === element) element.append(entry);
-		}
+	const state = lists.get(element);
+	if (state) {
+		state.drags = [];
+		// Nothing moves under the mouse. What is dragged now was begun in the order that has failed.
+		if (state.now) state.now.late = true;
+		else element.append(...state.order.map((item) => entryOf(element, item)).filter(Boolean));
 	}
 	if (element.matches("form[data-instant]")) element.reset();
 }

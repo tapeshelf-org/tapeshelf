@@ -794,6 +794,7 @@ func newGone(t library.Tape, snapshots bool) NoticeVM {
 		if t.ReplacedBy != "" {
 			n.Links = []ui.Link{{Label: copy.TapeSeeNew, Href: show(t.ReplacedBy)}}
 		}
+		n.Links = append(n.Links, ui.Link{Label: copy.TapeKeep, Href: routes.TapeLost(t.ID)})
 	default: // library.Retired
 		n.Text = copy.CaseRetired
 	}

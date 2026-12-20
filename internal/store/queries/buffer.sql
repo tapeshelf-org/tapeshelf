@@ -1,11 +1,11 @@
 -- name: AddJobFlow :exec
-INSERT INTO job_flows (job, source, at, generation, capacity, disk, bytes, staged, refused, obstacle, largest, took,
+INSERT INTO job_flows (job, source, at, generation, capacity, disk, bytes, staged, refused, obstacle, took,
     stops, idle, refills, cramped, filling, read, read_time, spooled, spool_time)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (job, source) DO UPDATE SET
     at = excluded.at, generation = excluded.generation, capacity = excluded.capacity, disk = excluded.disk,
     bytes = bytes + excluded.bytes, staged = staged + excluded.staged, refused = refused + excluded.refused,
-    obstacle = iif(excluded.obstacle = '', obstacle, excluded.obstacle), largest = max(largest, excluded.largest),
+    obstacle = iif(excluded.obstacle = '', obstacle, excluded.obstacle),
     took = took + excluded.took, stops = stops + excluded.stops, idle = idle + excluded.idle,
     refills = refills + excluded.refills, cramped = cramped + excluded.cramped, filling = filling + excluded.filling,
     read = read + excluded.read, read_time = read_time + excluded.read_time,

@@ -42,11 +42,11 @@ func TestKeep(t *testing.T) {
 	changes := bus.Subscribe()
 	defer changes.Close()
 	first := pipeline.Flow{
-		Bytes: 1, Staged: 2, Refused: 3, Obstacle: pipeline.NoRoom, Largest: 40, Took: 5 * time.Millisecond, Stops: 6, Idle: 7 * time.Second,
+		Bytes: 1, Staged: 2, Refused: 3, Obstacle: pipeline.NoRoom, Took: 5 * time.Millisecond, Stops: 6, Idle: 7 * time.Second,
 		Refills: 8, Cramped: 9, Filling: 10 * time.Minute, Read: 11, ReadTime: 12 * time.Second, Spooled: 13, SpoolTime: 14 * time.Second,
 	}
 	second := first
-	second.Obstacle, second.Largest = "", 30
+	second.Obstacle = ""
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel() // a job that stops has counted too
 	r.Keep(cancelled, job, TapeFor(5), map[string]pipeline.Flow{"/storage/a": first, "/storage/b": {Bytes: 1}})
@@ -61,7 +61,7 @@ func TestKeep(t *testing.T) {
 	if a := got[0]; a.Job != job || a.Source != "/storage/a" || a.Tape != TapeFor(6) || a.Disk != "device sdc" || time.Since(a.At) > time.Minute || !reflect.DeepEqual(a.Flow, want) {
 		t.Errorf("%+v\nwant %+v", a, want)
 	}
-	if want.Obstacle != pipeline.NoRoom || want.Largest != 40 {
+	if want.Obstacle != pipeline.NoRoom {
 		t.Errorf("%+v", want)
 	}
 	if all, err := r.Since(t.Context(), time.Now().Add(-time.Hour)); err != nil || len(all) != 2 {

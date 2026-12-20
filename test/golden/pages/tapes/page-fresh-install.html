@@ -42,11 +42,11 @@
         </div>
         <div id="tapes-blank" class="tapes-blank" role="group" aria-label="Blank tapes on the shelf">
           <span class="caption">Blank tapes on the shelf</span>
-          <button type="button" id="tapes-blank:put:/inventory/blank-tapes:fewer" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="#tapes-blank:queue all" hx-vals="{&#34;count&#34;:&#34;4&#34;}" aria-label="One fewer">−</button>
-          <form id="tapes-blank-form" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="queue last">
+          <button type="button" id="tapes-blank:put:/inventory/blank-tapes:fewer" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="#tapes-blank:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;4&#34;}" aria-label="One fewer">−</button>
+          <form id="tapes-blank-form" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="#tapes-blank:queue all">
             <input id="tapes-blank-count" class="tapes-count" type="number" name="count" value="5" min="0" max="9999" required autocomplete="off" placeholder="–" aria-label="How many blank tapes you have">
           </form>
-          <button type="button" id="tapes-blank:put:/inventory/blank-tapes:more" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="#tapes-blank:queue all" hx-vals="{&#34;count&#34;:&#34;6&#34;}" aria-label="One more">+</button>
+          <button type="button" id="tapes-blank:put:/inventory/blank-tapes:more" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="#tapes-blank:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;6&#34;}" aria-label="One more">+</button>
         </div>
         <div id="tapes-blank-error" class="error action-error" role="alert"></div>
       </header>

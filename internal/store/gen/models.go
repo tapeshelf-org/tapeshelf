@@ -333,7 +333,6 @@ type JobFlow struct {
 	Staged     int64
 	Refused    int64
 	Obstacle   string
-	Largest    int64
 	Took       int64
 	Stops      int64
 	Idle       int64

@@ -56,6 +56,11 @@ func (f *fake) FindTape(_ context.Context, id string, version int64) (library.Ta
 	return library.Tape{}, f.fail
 }
 
+func (f *fake) KeepReplaced(_ context.Context, id string, version int64) (library.Tape, error) {
+	f.did = append(f.did, fmt.Sprintf("keep %s, version %d", id, version))
+	return library.Tape{}, f.fail
+}
+
 func now() time.Time { return golden.Now }
 
 func handler(a *fake) *Handler {
@@ -246,6 +251,8 @@ func TestActions(t *testing.T) {
 		},
 		{"found", routes.TapeFound("T005"), "version=4", func(h *Handler) http.HandlerFunc { return h.Find }, nil, "find T005, version 4", 200, "", `id="recovery-lost-T005"`},
 		{"not found", routes.TapeFound("T005"), "", func(h *Handler) http.HandlerFunc { return h.Find }, fault.New(fault.Conflict, "T005 still counts."), "find T005, version 0", 409, "", "T005 still counts."},
+		{"kept", routes.TapeKeep("T005"), "version=4", func(h *Handler) http.HandlerFunc { return h.Keep }, nil, "keep T005, version 4", 200, "", `id="recovery-lost-T005"`},
+		{"not kept", routes.TapeKeep("T005"), "", func(h *Handler) http.HandlerFunc { return h.Keep }, fault.New(fault.Conflict, "T005 still counts."), "keep T005, version 0", 409, "", "T005 still counts."},
 	}
 	for _, tt := range tests {
 		a := &fake{App: fixture.Open(fixture.Everyday), fail: tt.fail}
@@ -292,6 +299,11 @@ func replaced(p *app.RecoveryPlan) {
 		p.Tape.ReplacedBy = "T012"
 	}
 	p.Successor, p.Can = "T012", slices.DeleteFunc(p.Can, func(c library.Condition) bool { return c == library.OK })
+}
+
+func keepAs(p *app.RecoveryPlan) { p.KeepAs = 3 }
+func notKept(p *app.RecoveryPlan) {
+	p.KeepRefused = "T001 cannot count as a copy again: it was never complete."
 }
 
 // reads says what a check has found on a tape. The files that nobody else has are the last ones.
@@ -343,7 +355,8 @@ func TestLost(t *testing.T) {
 		{"too late", of(t, fixture.Everyday, "T005", is(library.Lost), replaced), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as lost", "damaged destroyed", ""},
 		{"damaged", of(t, fixture.Everyday, "T005", is(library.Damaged)), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as damaged", "destroyed", ""},
 		{"destroyed", of(t, fixture.Everyday, "T005", is(library.Destroyed)), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as destroyed", "", ""},
-		{"replaced", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was replaced", "destroyed", ""},
+		{"replaced", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced, keepAs), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was replaced", "destroyed", "Keep T001 as copy 3"},
+		{"replaced for good", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced, notKept), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was replaced", "destroyed", ""},
 		{"retired", of(t, fixture.Everyday, "T001", is(library.Retired)), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was retired", "destroyed", ""},
 		{"the only one", of(t, fixture.Everyday, "T005", onlyThere, noEstimate), "Nothing else has what is on T005: 24,310 files.", "", "lost damaged destroyed", ""},
 	}

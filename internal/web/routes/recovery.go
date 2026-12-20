@@ -17,6 +17,9 @@ func TapeLostFiles(id string) string { return TapeLost(id) + "/files" }
 // TapeFound records that a lost tape has turned up.
 func TapeFound(id string) string { return Tape(id) + "/found" }
 
+// TapeKeep makes a replaced tape count again, as one more copy.
+func TapeKeep(id string) string { return Tape(id) + "/keep" }
+
 // TapeRebuild is the page with the plan for a new tape, and with POST the action that
 // queues the job.
 func TapeRebuild(id string) string { return Tape(id) + "/rebuild" }

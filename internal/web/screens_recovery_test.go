@@ -6,6 +6,7 @@ var recoveryBuilders = map[string]builder{
 	"TapeLost":           {"GET", routes.TapeLost("a b/c"), "GET /tapes/{id}/lost"},
 	"TapeLostAndRebuild": {"POST", routes.TapeLostAndRebuild("a b/c"), "POST /tapes/{id}/lost"},
 	"TapeLostFiles":      {"GET", routes.TapeLostFiles("a b/c"), "GET /tapes/{id}/lost/files"},
+	"TapeKeep":           {"POST", routes.TapeKeep("a b/c"), "POST /tapes/{id}/keep"},
 	"TapeFound":          {"POST", routes.TapeFound("a b/c"), "POST /tapes/{id}/found"},
 
 	"TapeRebuild": {"POST", routes.TapeRebuild("a b/c"), "POST /tapes/{id}/rebuild"},

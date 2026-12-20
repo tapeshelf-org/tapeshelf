@@ -196,6 +196,13 @@ func newNow(d data) *NoticeVM {
 		n.Kind, n.Title, n.Text, n.Links = ui.BoxInfo, copy.LostIsDestroyed(t.ID), copy.LostIsDestroyedNote, []ui.Link{rebuild}
 	case library.Replaced:
 		n.Kind, n.Title, n.Text = ui.BoxInfo, copy.LostIsReplaced(t.ID), copy.LostIsReplacedNote(t.ReplacedBy)
+		if p.KeepAs > 0 {
+			as := strconv.Itoa(p.KeepAs)
+			n.Text += " " + copy.LostKeepNote(as)
+			n.Actions = []ui.Action{{Label: copy.LostKeep(t.ID, as), URL: routes.TapeKeep(t.ID), Version: t.Version, Target: "#" + sse.ID(lostID, t.ID), Kind: ui.BtnOutline, Size: ui.Size40}}
+		} else {
+			n.Text = join2(n.Text, p.KeepRefused)
+		}
 	default: // library.Retired
 		n.Kind, n.Title, n.Text = ui.BoxInfo, copy.LostIsRetired(t.ID), copy.LostIsRetiredNote
 	}

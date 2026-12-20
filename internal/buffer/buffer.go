@@ -94,7 +94,7 @@ func (r *Records) Keep(ctx context.Context, job int64, t Tape, flows map[string]
 			tell = tell || f.Stops+f.Refills > 0
 			err := q.AddJobFlow(ctx, gen.AddJobFlowParams{
 				Job: job, Source: source, At: now, Generation: int64(t.Generation), Capacity: t.Capacity, Disk: disk,
-				Bytes: f.Bytes, Staged: f.Staged, Refused: f.Refused, Obstacle: string(f.Obstacle), Largest: f.Largest, Took: f.Took.Milliseconds(),
+				Bytes: f.Bytes, Staged: f.Staged, Refused: f.Refused, Obstacle: string(f.Obstacle), Took: f.Took.Milliseconds(),
 				Stops: int64(f.Stops), Idle: f.Idle.Milliseconds(), Refills: int64(f.Refills), Cramped: int64(f.Cramped), Filling: f.Filling.Milliseconds(),
 				Read: f.Read, ReadTime: f.ReadTime.Milliseconds(), Spooled: f.Spooled, SpoolTime: f.SpoolTime.Milliseconds(),
 			})
@@ -130,7 +130,7 @@ func recordsOf(rows []gen.JobFlow) []Record {
 		records[i] = Record{
 			Job: f.Job, Source: f.Source, At: time.Unix(f.At, 0), Tape: Tape{tape.Generation(f.Generation), f.Capacity}, Disk: f.Disk,
 			Flow: pipeline.Flow{
-				Bytes: f.Bytes, Staged: f.Staged, Refused: f.Refused, Obstacle: pipeline.Obstacle(f.Obstacle), Largest: f.Largest, Took: ms(f.Took),
+				Bytes: f.Bytes, Staged: f.Staged, Refused: f.Refused, Obstacle: pipeline.Obstacle(f.Obstacle), Took: ms(f.Took),
 				Stops: int(f.Stops), Idle: ms(f.Idle), Refills: int(f.Refills), Cramped: int(f.Cramped), Filling: ms(f.Filling),
 				Read: f.Read, ReadTime: ms(f.ReadTime), Spooled: f.Spooled, SpoolTime: ms(f.SpoolTime),
 			},

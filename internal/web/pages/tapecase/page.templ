@@ -26,8 +26,8 @@ templ Page(vm PageVM) {
 			if vm.Notice != "" {
 				@ui.Box(ui.BoxProps{Kind: vm.Tone}) {
 					<p>{ vm.Notice }</p>
-					if vm.FoundURL != "" && ui.May(ctx, "POST", vm.FoundURL) {
-						@ui.Btn(ui.BtnProps{Label: copy.TapeMarkFound, Href: vm.LostURL, Kind: ui.BtnPrimary, Size: ui.Size48})
+					if vm.Found.Label != "" && ui.May(ctx, "POST", vm.Found.ActionURL) {
+						@ui.Btn(ui.BtnProps{Label: vm.Found.Label, Href: vm.Found.PageURL, Kind: ui.BtnPrimary, Size: ui.Size48})
 					}
 				}
 			}

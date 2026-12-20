@@ -10,13 +10,13 @@ import (
 )
 
 const addJobFlow = `-- name: AddJobFlow :exec
-INSERT INTO job_flows (job, source, at, generation, capacity, disk, bytes, staged, refused, obstacle, largest, took,
+INSERT INTO job_flows (job, source, at, generation, capacity, disk, bytes, staged, refused, obstacle, took,
     stops, idle, refills, cramped, filling, read, read_time, spooled, spool_time)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (job, source) DO UPDATE SET
     at = excluded.at, generation = excluded.generation, capacity = excluded.capacity, disk = excluded.disk,
     bytes = bytes + excluded.bytes, staged = staged + excluded.staged, refused = refused + excluded.refused,
-    obstacle = iif(excluded.obstacle = '', obstacle, excluded.obstacle), largest = max(largest, excluded.largest),
+    obstacle = iif(excluded.obstacle = '', obstacle, excluded.obstacle),
     took = took + excluded.took, stops = stops + excluded.stops, idle = idle + excluded.idle,
     refills = refills + excluded.refills, cramped = cramped + excluded.cramped, filling = filling + excluded.filling,
     read = read + excluded.read, read_time = read_time + excluded.read_time,
@@ -34,7 +34,6 @@ type AddJobFlowParams struct {
 	Staged     int64
 	Refused    int64
 	Obstacle   string
-	Largest    int64
 	Took       int64
 	Stops      int64
 	Idle       int64
@@ -59,7 +58,6 @@ func (q *Queries) AddJobFlow(ctx context.Context, arg AddJobFlowParams) error {
 		arg.Staged,
 		arg.Refused,
 		arg.Obstacle,
-		arg.Largest,
 		arg.Took,
 		arg.Stops,
 		arg.Idle,
@@ -111,7 +109,7 @@ func (q *Queries) ListBufferAnswers(ctx context.Context) ([]BufferAnswer, error)
 }
 
 const listJobFlows = `-- name: ListJobFlows :many
-SELECT job, source, at, generation, capacity, disk, bytes, staged, refused, obstacle, largest, took, stops, idle, refills, cramped, filling, read, read_time, spooled, spool_time FROM job_flows WHERE job = ? ORDER BY source
+SELECT job, source, at, generation, capacity, disk, bytes, staged, refused, obstacle, took, stops, idle, refills, cramped, filling, read, read_time, spooled, spool_time FROM job_flows WHERE job = ? ORDER BY source
 `
 
 func (q *Queries) ListJobFlows(ctx context.Context, job int64) ([]JobFlow, error) {
@@ -134,7 +132,6 @@ func (q *Queries) ListJobFlows(ctx context.Context, job int64) ([]JobFlow, error
 			&i.Staged,
 			&i.Refused,
 			&i.Obstacle,
-			&i.Largest,
 			&i.Took,
 			&i.Stops,
 			&i.Idle,
@@ -160,7 +157,7 @@ func (q *Queries) ListJobFlows(ctx context.Context, job int64) ([]JobFlow, error
 }
 
 const listJobFlowsSince = `-- name: ListJobFlowsSince :many
-SELECT job, source, at, generation, capacity, disk, bytes, staged, refused, obstacle, largest, took, stops, idle, refills, cramped, filling, read, read_time, spooled, spool_time FROM job_flows WHERE at >= ? ORDER BY at DESC, job DESC
+SELECT job, source, at, generation, capacity, disk, bytes, staged, refused, obstacle, took, stops, idle, refills, cramped, filling, read, read_time, spooled, spool_time FROM job_flows WHERE at >= ? ORDER BY at DESC, job DESC
 `
 
 // The newest first.
@@ -184,7 +181,6 @@ func (q *Queries) ListJobFlowsSince(ctx context.Context, at int64) ([]JobFlow, e
 			&i.Staged,
 			&i.Refused,
 			&i.Obstacle,
-			&i.Largest,
 			&i.Took,
 			&i.Stops,
 			&i.Idle,

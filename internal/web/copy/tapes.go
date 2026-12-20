@@ -148,6 +148,7 @@ const (
 	TapeCheckNow    = "Check now"
 	TapePrintLabel  = "Print label"
 	TapeMarkFound   = "Mark it as found"
+	TapeKeep        = "I still have this tape"
 	TapeMarkLost    = "Mark as lost or damaged…"
 	TapeCopyThis    = "Copy just this tape"
 	TapeCopyDetails = "See the copy"

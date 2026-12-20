@@ -33,7 +33,7 @@ type Action struct {
 	// Repeats is for a button that stays after its action and then does one more step, such as
 	// the arrow that moves an entry. Each press counts: it waits for the request before it,
 	// because the event stream often shows the step before that one has its answer. Any other
-	// button ignores a press until then.
+	// button ignores a press until then, and the second one of two fast clicks.
 	Repeats bool
 	// Form is the id of a form that the button sends, if it is not in one. It is for forms
 	// that save every change at once: the button waits for their requests, and then sends
@@ -41,13 +41,17 @@ type Action struct {
 	Form string
 }
 
-// sync is the attribute hx-sync. The requests of one fragment wait for each other.
+// sync is the attribute hx-sync.
 func (a Action) sync() string {
 	if a.Form != "" || a.Repeats {
-		return a.Target + ":queue all"
+		return queueOf(a.Target)
 	}
 	return "drop"
 }
+
+// queueOf is the attribute hx-sync for everything in a fragment whose requests wait for each
+// other, because each one goes on from what the last one has left.
+func queueOf(target string) string { return target + ":queue all" }
 
 func (a Action) method() string { return strings.ToLower(cmp.Or(a.Method, "POST")) }
 

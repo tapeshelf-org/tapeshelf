@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
@@ -22,6 +23,10 @@ type Recovery struct {
 	Can []Condition
 	// Successor is the tape that has taken its place, or is being made for it, or "".
 	Successor string
+	// KeepAs is the copy that a replaced tape can become with KeepReplaced, or 0. KeepRefused is
+	// the message for the user then.
+	KeepAs      int
+	KeepRefused string
 	// Next is the number that a new tape in its place would get now.
 	Next string
 
@@ -128,6 +133,62 @@ func (t *Tx) Mark(id string, is Condition) (Tape, error) {
 	return t.view(row), nil
 }
 
+// KeepReplaced makes a replaced tape count again, as the first copy of its volume that nobody has
+// or makes: somebody has found it, or it can be read after all. Nobody knows any more whether it
+// was lost or damaged before, so it must be checked before anybody relies on it. version is as for
+// MarkAs.
+func (t *Tx) KeepReplaced(id string, version int64) (Tape, error) {
+	row, err := t.tape(id)
+	if err != nil {
+		return Tape{}, err
+	}
+	if version != 0 {
+		if err := fault.CheckVersion(row.Version, version); err != nil {
+			return Tape{}, err
+		}
+	}
+	if err := t.prepare(); err != nil {
+		return Tape{}, err
+	}
+	as := 2
+	if Condition(row.Condition) == Replaced { // Keep refuses any other one
+		n, refused := t.keepAs(row)
+		if refused != nil {
+			return Tape{}, refused
+		}
+		as = n
+	}
+	// Its volume is closed, so it gets no more files either.
+	if err := errors.Join(t.Keep(id, as), t.Fill(id), t.suspect(row)); err != nil {
+		return Tape{}, err
+	}
+	return t.view(row), nil
+}
+
+// keepAs returns which copy of its volume a replaced tape can become, or why it cannot.
+func (t *Tx) keepAs(row *gen.Tape) (int, *fault.Error) {
+	refuse := func(why string) (int, *fault.Error) {
+		return 0, fault.New(fault.Conflict, "%s cannot count as a copy again: %s", number(row), why)
+	}
+	by := t.row(row.ReplacedBy)
+	switch {
+	case by == nil || by.VolumeID == nil || *by.VolumeID != *row.VolumeID:
+		return refuse("its files are in another volume now.")
+	case t.isChain(t.volume(row.VolumeID)):
+		return refuse("it has snapshots, and the new tape goes on with them.")
+	case row.WrittenAt == nil || row.Copy > 1 && row.FullAt == nil:
+		return refuse("it was never complete.")
+	case by.FullAt == nil:
+		return refuse(number(by) + " still gets files that it does not have.")
+	}
+	for n := int64(2); n <= MaxCopies; n++ {
+		if t.current(*row.VolumeID, n) == nil && t.making(*row.VolumeID, n) == nil && t.missing(*row.VolumeID, n) == nil {
+			return int(n), nil
+		}
+	}
+	return refuse("the volume has every copy that it can have.")
+}
+
 // Recovery looks for everything that is on a tape in the other places. It takes longer
 // than the other methods, because it looks at each file.
 func (t *Tx) Recovery(id string) (r Recovery, err error) {
@@ -145,6 +206,12 @@ func (t *Tx) Recovery(id string) (r Recovery, err error) {
 	r = Recovery{Tape: t.view(row), InDrive: t.inDrive(row), Job: use.Job, JobRests: use.Rests, Can: CanMark(Condition(row.Condition))}
 	if other := t.successor(row); other != nil {
 		r.Successor = number(other)
+	}
+	if Condition(row.Condition) == Replaced {
+		n, refused := t.keepAs(row)
+		if r.KeepAs = n; refused != nil {
+			r.KeepRefused = refused.Message
+		}
 	}
 	if t.inPlaceOf(row) != nil {
 		r.Can = slices.DeleteFunc(r.Can, func(c Condition) bool { return c == OK })
@@ -235,6 +302,11 @@ func (l *Library) Mark(ctx context.Context, id string, is Condition) (Tape, erro
 // MarkAs records it only if the tape has still the given version; see Tx.MarkAs.
 func (l *Library) MarkAs(ctx context.Context, id string, is Condition, version int64) (Tape, error) {
 	return change(ctx, l, func(t *Tx) (Tape, error) { return t.MarkAs(id, is, version) })
+}
+
+// KeepReplaced makes a replaced tape count again; see Tx.KeepReplaced.
+func (l *Library) KeepReplaced(ctx context.Context, id string, version int64) (Tape, error) {
+	return change(ctx, l, func(t *Tx) (Tape, error) { return t.KeepReplaced(id, version) })
 }
 
 // Recovery looks for everything that is on a tape in the other places.

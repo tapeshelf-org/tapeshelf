@@ -88,7 +88,7 @@ func (r *rig) fill(gb ...int) (slug string, tp *fake.Tape) {
 // real returns the record that a real tape would have.
 func real(f buffer.Record) buffer.Record {
 	f.Tape.Capacity *= small
-	for _, n := range []*int64{&f.Bytes, &f.Staged, &f.Refused, &f.Largest, &f.Read, &f.Spooled} {
+	for _, n := range []*int64{&f.Bytes, &f.Staged, &f.Refused, &f.Read, &f.Spooled} {
 		*n *= small
 	}
 	return f

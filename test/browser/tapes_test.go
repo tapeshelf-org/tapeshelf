@@ -15,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
@@ -28,10 +29,11 @@ import (
 // changingTapes is the sample data with tapes that can change.
 type changingTapes struct {
 	*fixture.App
-	bus *events.Bus
-	mu  sync.Mutex
-	set library.Changes // of T007
-	did int64           // its version
+	bus   *events.Bus
+	mu    sync.Mutex
+	set   library.Changes // of T007
+	fails error           // for the next SetBlankTapes
+	did   int64           // its version
 
 	blank int
 	many  bool // 200 tapes
@@ -45,8 +47,14 @@ func (a *changingTapes) BlankShelf(context.Context) (library.Blank, error) {
 
 func (a *changingTapes) SetBlankTapes(_ context.Context, n int) (int, error) {
 	a.mu.Lock()
-	a.blank = n
+	fails := a.fails
+	if a.fails = nil; fails == nil {
+		a.blank = n
+	}
 	a.mu.Unlock()
+	if fails != nil {
+		return 0, fails
+	}
 	a.bus.Publish(events.BlankTapesChanged{})
 	return n, nil
 }
@@ -94,7 +102,7 @@ func (a *changingTapes) EditTape(ctx context.Context, id string, version int64, 
 }
 
 // tapesSite serves the page with changingTapes, and everything else with the sample data.
-func tapesSite(t *testing.T) (string, *changingTapes) {
+func tapesSite(t *testing.T, around ...func(http.Handler) http.Handler) (string, *changingTapes) {
 	log := slog.New(slog.NewTextHandler(t.Output(), nil))
 	a := &changingTapes{App: fixture.Open(fixture.Everyday), bus: events.New(), blank: 3}
 	now := func() time.Time { return fixture.Now }
@@ -107,10 +115,14 @@ func tapesSite(t *testing.T) (string, *changingTapes) {
 	mux.HandleFunc("PUT /inventory/blank-tapes", setup.New(rd, live, a, now).SetBlankTapes)
 	mux.HandleFunc("GET /events", live.Events)
 	mux.Handle("/", web.DemoRoutes(log, web.Demo{App: a.App, Now: now, Refusal: fixture.Refused()}))
-	return serve(t, behindGate(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var site http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Tapeshelf", "1") // without it, app.js takes this for a proxy
 		mux.ServeHTTP(w, r)
-	}))), a
+	})
+	for _, wrap := range around {
+		site = wrap(site)
+	}
+	return serve(t, behindGate(t, site)), a
 }
 
 const (
@@ -225,4 +237,77 @@ func TestBlankTapes(t *testing.T) {
 	p.waitUntil("the number is saved", `document.querySelector("#tapes-blank button:last-of-type").getAttribute("hx-vals").includes("13")`)
 	p.run(`document.querySelector("#tapes-blank button").click()`)
 	p.waitUntil("the button goes on from it", `document.querySelector("#tapes-blank-count").value === "11"`)
+}
+
+// TestFastClicksOnPlus: each click of a mouse counts, however fast the next one comes, and whether
+// the server is fast or not.
+func TestFastClicksOnPlus(t *testing.T) {
+	t.Parallel()
+	const (
+		put         = "PUT /inventory/blank-tapes"
+		fewer, more = "#tapes-blank button:first-of-type", "#tapes-blank button:last-of-type"
+	)
+	says := func(n string) string { return `document.querySelector("#tapes-blank-count").value === "` + n + `"` }
+	t.Run("fast server", func(t *testing.T) {
+		t.Parallel()
+		server, _ := tapesSite(t)
+		p := open(t, server+routes.Tapes())
+		p.fastClicks(more, 5)
+		p.waitUntil("five more", says("8"))
+		p.fastClicks(fewer, 3)
+		p.waitUntil("three fewer", says("5"))
+		p.fastClicks(fewer, 7)
+		p.waitUntil("none is left", says("0")+` && !!document.querySelector("#tapes-blank button:first-of-type[aria-disabled=true]")`)
+		// The second click of a double click is not for a button that the first one has not hit.
+		p.click(more)
+		p.waitUntil("one", says("1"))
+		x, y := p.center(fewer)
+		p.do("click for the second time", chromedp.MouseClickXY(x, y, chromedp.ClickCount(2)))
+		p.click(more)
+		p.waitUntil("two", says("2"))
+		// Somebody types a number and clicks at once.
+		p.run(`{ const i = document.querySelector("#tapes-blank-count"); i.focus(); i.select() }`)
+		p.press("12")
+		p.fastClicks(more, 2)
+		p.waitUntil("two more than that", says("14"))
+	})
+	t.Run("slow server", func(t *testing.T) {
+		t.Parallel()
+		var h *held
+		var sent *recorder
+		server, _ := tapesSite(t, func(site http.Handler) http.Handler {
+			sent = record(site)
+			h = hold(sent, put)
+			return h
+		})
+		p := open(t, server+routes.Tapes())
+		p.fastClicks(more, 5)
+		h.wait(t)
+		close(h.release)
+		p.waitUntil("five more", says("8"))
+		if n := len(sent.all(put)); n != 5 {
+			t.Errorf("there were %d requests, want 5", n)
+		}
+	})
+	t.Run("the first one fails", func(t *testing.T) {
+		t.Parallel()
+		var h *held
+		server, a := tapesSite(t, func(site http.Handler) http.Handler {
+			h = hold(site, put)
+			return h
+		})
+		a.fails = fault.New(fault.Conflict, "Not now.")
+		p := open(t, server+routes.Tapes())
+		p.expect("/inventory/blank-tapes: status 409")
+		p.run(`window.answers = 0; document.addEventListener("htmx:finally:request", () => answers++)`)
+		p.fastClicks(more, 3)
+		h.wait(t)
+		close(h.release)
+		p.waitUntil("all three are over", `answers === 3`)
+		if got := value[string](p, `document.querySelector("#tapes-blank-error").textContent`); got != "Not now." || !value[bool](p, says("3")) {
+			t.Errorf("the page says %q, or the number is another one", got)
+		}
+		p.click(more)
+		p.waitUntil("the next click works", says("4")+` && document.querySelector("#tapes-blank-error").textContent === ""`)
+	})
 }

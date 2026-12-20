@@ -50,7 +50,7 @@ type slow struct {
 func slowly(t *testing.T, flow func(*pipeline.Flow), env ...string) *slow {
 	t.Helper()
 	f := pipeline.Flow{
-		Bytes: 300e9, Refused: 300e9, Obstacle: pipeline.NoFolder, Largest: 40e9, Took: 3 * time.Hour, Stops: 220, Idle: 30 * time.Minute,
+		Bytes: 300e9, Refused: 300e9, Obstacle: pipeline.NoFolder, Took: 3 * time.Hour, Stops: 220, Idle: 30 * time.Minute,
 		Read: 300e9, ReadTime: 10_000 * time.Second,
 	}
 	if flow != nil {
@@ -285,7 +285,7 @@ func TestBufferWorks(t *testing.T) {
 	a := slowly(t, nil)
 	good := a.records[0]
 	good.Job, good.At = 8, golden.Now
-	good.Flow = pipeline.Flow{Bytes: 474e9, Staged: 474e9, Largest: 40e9, Took: 84 * time.Minute, Refills: 1, Read: 474e9, ReadTime: 84 * time.Minute}
+	good.Flow = pipeline.Flow{Bytes: 474e9, Staged: 474e9, Took: 84 * time.Minute, Refills: 1, Read: 474e9, ReadTime: 84 * time.Minute}
 	a.records = append([]buffer.Record{good}, a.records...)
 	vm := a.steps(t)
 	if len(vm.Better) != 1 || len(vm.Steps)+len(vm.Happens)+len(vm.Waits) != 0 || vm.Fine {

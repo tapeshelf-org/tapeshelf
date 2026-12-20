@@ -18,7 +18,7 @@
     </div>&#32;
     <div class="tile">
       <div class="caption">Blank tapes you have</div>
-      <form id="setup-plan-blank" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="queue last">
+      <form id="setup-plan-blank" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all">
         <input class="setup-blank" type="number" name="count" value="6" min="0" max="9999" required aria-label="Blank tapes you have" aria-describedby="setup-plan-blank-note">
       </form>
       <div id="setup-plan-blank-note" class="hint">The plan needs none yet.</div>
@@ -34,7 +34,7 @@
           </div>
           <button type="button" id="setup-plan:post:/plan/reset" class="btn btn--32" hx-action="/plan/reset" hx-method="post" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="drop">Reset to our order</button>
         </div>
-        <form id="setup-plan-order" class="stack" data-instant hx-action="/plan" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="queue last">
+        <form id="setup-plan-order" class="stack" data-instant hx-action="/plan" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all">
           <p class="small">Each collection gets its own tapes, so moving a row never mixes them.</p>
           <p>Nothing goes on tape yet. Every collection is kept for later, and you can start one from Overview whenever you like.</p>&#32;
           <h3>Later</h3>

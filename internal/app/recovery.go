@@ -276,6 +276,12 @@ func (a *App) FindTape(ctx context.Context, id string, version int64) (library.T
 	return a.library.MarkAs(ctx, id, library.OK, version)
 }
 
+// KeepReplaced makes a tape count again that another one has replaced, as one more copy of its volume.
+// version is as for MarkTape.
+func (a *App) KeepReplaced(ctx context.Context, id string, version int64) (library.Tape, error) {
+	return a.library.KeepReplaced(ctx, id, version)
+}
+
 // CatalogRecovery is how far a catalog is that comes back from the tapes, because the data
 // folder was empty.
 type CatalogRecovery struct {

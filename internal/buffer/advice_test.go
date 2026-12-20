@@ -55,7 +55,7 @@ func adviceOf(t *testing.T, now Now, records ...Record) Source {
 // Every reason why a tape stops too often, and what to do about it, when the job is over.
 func TestReasons(t *testing.T) {
 	refused := func(o pipeline.Obstacle) Record {
-		return wrote(pipeline.Flow{Stops: 220, Refused: 300 * gb, Obstacle: o, Largest: 40 * gb})
+		return wrote(pipeline.Flow{Stops: 220, Refused: 300 * gb, Obstacle: o})
 	}
 	for _, tt := range []struct {
 		name   string
@@ -81,7 +81,7 @@ func TestReasons(t *testing.T) {
 		// Somebody has changed something since, so the next job has to show it.
 		{"a folder is there now", refused(pipeline.NoFolder), nil, NoFolder, "[]"},
 		{"another disk is there now", refused(pipeline.SlowDisk), func(n *Now) { n.Folder.Disk = "device nvme0n1" }, SlowDisk, "[]"},
-		{"less room than the largest file has, which is enough", refused(pipeline.NoRoom), func(n *Now) { n.Folder.FreeBytes = 35 * gb }, TooSmall, "[]"},
+		{"more room is there now", refused(pipeline.NoRoom), func(n *Now) { n.Folder.FreeBytes = 35 * gb }, TooSmall, "[]"},
 		{"it goes there always now", fast(pipeline.Flow{Stops: 220}), func(n *Now) { n.Always = []string{"/storage"} }, Gaps, "[]"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -191,9 +191,8 @@ func TestBeforeTheFirstTape(t *testing.T) {
 func TestProposal(t *testing.T) {
 	now := usual()
 	now.Folder.State = storage.Missing
-	p := adviceOf(t, now, wrote(pipeline.Flow{Stops: 220, Refused: 300 * gb, Obstacle: pipeline.NoFolder, Largest: 140 * gb})).Proposal
-	// 220 stops for 300 GB, and three hours. A buffer takes no longer, and the largest file does
-	// not have to fit.
+	p := adviceOf(t, now, wrote(pipeline.Flow{Stops: 220, Refused: 300 * gb, Obstacle: pipeline.NoFolder})).Proposal
+	// 220 stops for 300 GB, and three hours. A buffer takes no longer.
 	if p.Size != 100*gb || p.Room != 101*gb || p.DiskSpeed != 47*mb || !p.Measured || p.Without.Stops != 1100 || p.With.Stops != 12 ||
 		p.Without.Time != 15*time.Hour || p.With.Time != 15*time.Hour {
 		t.Errorf("%+v", p)
@@ -201,7 +200,7 @@ func TestProposal(t *testing.T) {
 
 	// Half of the room is enough as well, but with a tenth, the tape would stop more than 100 times
 	// for a source that gives next to nothing.
-	job := wrote(pipeline.Flow{Stops: 220, Refused: 300 * gb, Obstacle: pipeline.NoFolder, Largest: 5 * gb})
+	job := wrote(pipeline.Flow{Stops: 220, Refused: 300 * gb, Obstacle: pipeline.NoFolder})
 	for free, want := range map[int64]string{56 * gb: "50 GB, 24 stops, []", 16 * gb: "100 GB, 12 stops, [make_room]"} {
 		now := usual()
 		now.Folder.FreeBytes = free
@@ -216,7 +215,7 @@ func TestProposal(t *testing.T) {
 func TestNotWorthIt(t *testing.T) {
 	now := usual()
 	now.Generation, now.StageBelow = 8, 112*mb
-	job := fast(pipeline.Flow{Stops: 105, Bytes: 12e12, Largest: gb})
+	job := fast(pipeline.Flow{Stops: 105, Bytes: 12e12})
 	job.Tape = TapeFor(8)
 	s := adviceOf(t, now, job)
 	if s.State != Stops || s.Proposal.Size != 150*gb || s.Proposal.Without.Stops != 105 || s.Proposal.With.Stops != 53 || s.Proposal.Worth || s.Ask {

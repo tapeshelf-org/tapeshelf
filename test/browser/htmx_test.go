@@ -98,10 +98,13 @@ const longText = 30
 
 // doubleClick sends what a mouse sends: two clicks, and the second one says that
 // it is the second.
-func (p *page) doubleClick(selector string) {
+func (p *page) doubleClick(selector string) { p.t.Helper(); p.fastClicks(selector, 2) }
+
+// fastClicks is doubleClick with more clicks.
+func (p *page) fastClicks(selector string, n int) {
 	p.t.Helper()
 	x, y := p.center(selector)
-	for count := range 2 {
+	for count := range n {
 		p.do("click "+selector, chromedp.MouseClickXY(x, y, chromedp.ClickCount(count+1)))
 	}
 }
@@ -417,6 +420,21 @@ func TestDoubleClick(t *testing.T) {
 		p.waitUntil("step 1 and the answer", shows(card, "step 1")+" && window.answers === 1")
 		p.press(kb.Enter)
 		p.waitUntil("step 2", shows(card, "step 2"))
+	})
+	// The answer is there before the second click, and another button has come under the mouse.
+	t.Run("between the clicks", func(t *testing.T) {
+		t.Parallel()
+		app := record(application(t))
+		p := openDemo(t, serve(t, app))
+		x, y := p.center(button(pause))
+		p.do("click once", chromedp.MouseClickXY(x, y))
+		p.waitUntil("the card says paused", shows(card, "Resume"))
+		p.do("click for the second time", chromedp.MouseClickXY(x, y, chromedp.ClickCount(2)))
+		p.click(button(step))
+		p.waitUntil("step 1", shows(card, "step 1"))
+		if n := len(app.all("POST " + resume)); n != 0 {
+			t.Error("the second click has resumed the job")
+		}
 	})
 	t.Run("slow server", func(t *testing.T) {
 		t.Parallel()

@@ -167,6 +167,10 @@ func (a *App) FindTape(context.Context, string, int64) (library.Tape, error) {
 	return library.Tape{}, Refused()
 }
 
+func (a *App) KeepReplaced(context.Context, string, int64) (library.Tape, error) {
+	return library.Tape{}, Refused()
+}
+
 // CatalogRecovery is what the page would show if the data folder of the household was
 // lost, which has not happened:
 //

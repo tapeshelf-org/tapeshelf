@@ -31,6 +31,9 @@ templ actionBtn(a Action) {
 		if a.Form != "" {
 			form={ a.Form }
 		}
+		if a.Repeats {
+			data-repeats
+		}
 		if a.Name != "" || a.Version != 0 {
 			hx-vals={ a.values() }
 		}
@@ -84,6 +87,7 @@ templ SortableList(p SortableProps) {
 			hx-trigger="end"
 			hx-target={ p.Target }
 			hx-swap="outerMorph"
+			hx-sync={ queueOf(p.Target) }
 		}
 	>
 		{ children... }
@@ -114,7 +118,7 @@ templ InstantForm(p InstantProps) {
 			hx-trigger="change"
 			hx-target={ p.Target }
 			hx-swap="outerMorph"
-			hx-sync="queue last"
+			hx-sync={ queueOf(p.Target) }
 		>
 			{ children... }
 		</form>

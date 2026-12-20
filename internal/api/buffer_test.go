@@ -41,7 +41,7 @@ func TestBuffer(t *testing.T) {
 		stream := w.listen("")
 		defer stream.close()
 		w.flows.Keep(t.Context(), j.ID, buffer.TapeFor(5), map[string]pipeline.Flow{"/storage/movies": {
-			Bytes: 300e9, Refused: 300e9, Obstacle: pipeline.NoFolder, Largest: 40e9, Took: 3 * time.Hour, Stops: 220, Idle: 30 * time.Minute,
+			Bytes: 300e9, Refused: 300e9, Obstacle: pipeline.NoFolder, Took: 3 * time.Hour, Stops: 220, Idle: 30 * time.Minute,
 			Read: 300e9, ReadTime: 8000 * time.Second,
 		}})
 		flow := fmt.Sprintf(`{"job":%d,"source":"/storage/movies","at":%q,"tape_generation":"lto5","tape_bytes":1500000000000,"bytes":300000000000,"staged_bytes":0,`+

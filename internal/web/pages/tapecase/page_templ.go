@@ -174,8 +174,8 @@ func Page(vm PageVM) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					if vm.FoundURL != "" && ui.May(ctx, "POST", vm.FoundURL) {
-						templ_7745c5c3_Err = ui.Btn(ui.BtnProps{Label: copy.TapeMarkFound, Href: vm.LostURL, Kind: ui.BtnPrimary, Size: ui.Size48}).Render(ctx, templ_7745c5c3_Buffer)
+					if vm.Found.Label != "" && ui.May(ctx, "POST", vm.Found.ActionURL) {
+						templ_7745c5c3_Err = ui.Btn(ui.BtnProps{Label: vm.Found.Label, Href: vm.Found.PageURL, Kind: ui.BtnPrimary, Size: ui.Size48}).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
