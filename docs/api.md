@@ -169,9 +169,10 @@ type PhotoSettings struct {
 type Volume struct {
     Collection string; Number int
     State      string // "planned" | "open" | "closed" | "replaced"
+    FirstVolume *int // of a tape with several volumes the first one, and Number is the last one; else null
     UsedBytes, CapacityBytes int64
     PlannedBytes, MissingBytes *int64 // see "Volumes"; null where nobody makes a plan
-    Copies     []Copy
+    Copies, OlderCopies []Copy // OlderCopies: old tapes that have a part of it and still count
 }
 type Copy struct { Number int; Tape string; Place string; State string } // planned|queued|written|lost
 type Tape struct {
@@ -185,6 +186,8 @@ type Tape struct {
     WrittenAt, LastCheckAt, NextCheckAt *time.Time
     LabelPrinted bool; ReplacedBy string; Note string // LabelPrinted: the one for the cartridge
     MissingFiles int64 // what a rebuilt tape lacks
+    FirstVolume *int; OlderCopyOf string // as for Volume; the tape that has all that is on this one and maybe more
+    Mark *struct { State, Text string; Missing []string; At time.Time } // the note on an old tape. State: waiting|later|writing|done|partly; Missing: chip, file
 }
 type Place struct { ID, Name string; HasDrive bool; DistanceKm *int; Tapes, Version int }
 type Trip struct {
@@ -678,7 +681,7 @@ type ArchivePlan struct {
     BlankTapes *int          // null if nobody has counted them
 }
 type ArchiveVolume struct {
-    Number int; Tape *string; New bool; Items int
+    Number int; FirstVolume *int; Tape *string; New bool; Items int
     Bytes, SizeOnTapeBytes, MissingBytes, WriteSeconds, VerifySeconds int64
     Closes bool // nothing more is added to it afterwards
 }
@@ -781,7 +784,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | POST `/tapes/{id}/keep` | a replaced tape counts again, as one more copy | `{version?}` → `Tape` | M | TapeLost · Keep T005 as copy 2 |
 | POST `/tapes/{id}/rebuild` | rebuild the volume | `{wait_for_copy: bool}` → Job | Q | Rebuild now, Wait for T101; Problems · Rebuild the tape |
 | GET `/tapes/{id}/missing?cursor=` | what a rebuilt tape lacks, and where else it is | page of `UnreadableFile` | R | Tapes · See which ones |
-| POST `/tapes/{id}/retire` | after migration; `later` marks the tape the next time it is in the drive | `{disposition: keep\|later\|discard}` | M | MigrateVerify · Mark later |
+| POST `/tapes/{id}/retire` | what happens to an old tape; `later` marks the tape the next time it is in the drive | `{disposition: keep\|later\|discard, missing_files?, version?}` → `Tape` | M | MigrateVerify · Mark later |
 
 - **The list** has every tape that was ever formatted, by number. The number that a queued job has is not a tape yet; it is in the volumes of its collection.
 - **`state`** is explained in `docs/product.md`, "States of a tape". `check_due` hides whether the tape is open or full.
@@ -791,7 +794,9 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 - **What speaks against these numbers** is in it too. `not_seen` has the folders of the collection that the last scan could not judge: their files count in `on_nas`, but nobody knows whether they are there. `other_tapes` has the tapes behind `on_tapes`; `away` says that somebody has to bring one of them. `rebuild_refused` is why `/tapes/{id}/rebuild` would be refused now. It is empty if nothing speaks against it, and while there is a `rebuild_job`.
 - **`damage`** in it says what a tape still has that is damaged or has failed its check: `{"read_at": "2026-12-15T18:02:11Z", "percent": 71, "readable": {"files": 10763, "bytes": …}, "unreadable": …, "not_read": …, "on_nas": …, "on_tapes": …, "only_here": …, "nowhere": …, "other_tapes": […]}`. It comes from the last check, also from one that was cancelled, and never needs the tape again. `read_at` is when that check began, and `percent` how far along the tape its first unreadable file is. Each file on the tape is in one of `readable`, `unreadable` and `not_read`. Each one of the last two is also in one of `on_nas`, `on_tapes`, `only_here` (not read, and nothing else has it) and `nowhere` (unreadable, and nothing else has it). It is `null` for every other tape, and if nobody has read the tape since something happened to it; `check` does that then.
 - **`snapshots`** in it is for a tape of snapshots, and `null` for every other one: `{"on_tape": 3, "also_elsewhere": 1, "tapes": ["T109"], "newest_on": [{"tape": "T109", "lacks": 2}], "begins_again": true, "next_at": "2026-12-30T01:00:00Z", "job": null, "refused": ""}`. Such a tape is never rebuilt, so `rebuild_refused` always says so. If `newest_on` is empty, no other tape has the last state of the folders: `POST /collections/{id}/snapshot` puts what is on the NAS on a tape at once, unless `refused` says why not, and `next_at` is when that happens by itself. Nothing writes the older snapshots again; `also_elsewhere` says how many of them are on `tapes` with all of their files.
-- **`keep`** is for a tape with the state `replaced` that was found, or that can be read after all. It becomes the first copy of its volume that nobody has or makes, 2 or 3, gets no more files, and its check is due at once. It is refused with `conflict` for every other tape, for one that was never complete, that has snapshots or whose files are in another volume now, while the tape in its place still gets files, and if the volume has every copy.
+- **`keep`** is for a tape with the state `replaced` that was found, or that can be read after all. It becomes the first copy of its volume that nobody has or makes, 2 or 3, gets no more files, and its check is due at once. It is refused with `conflict` for every other tape, for one that was never complete, that has snapshots or whose files are in another volume now, and if the volume has every copy. If the tape in its place has other volumes too, or still gets files, `older_copy_of` names that one.
+- **`retire`** decides about a tape in whose place there is another one, and never erases anything. `keep` is the same as `/keep`. `later` puts off the note on the tape until it is inserted the next time. `discard` makes it `retired`; no old tape becomes that by itself. It is `conflict` for a tape that nothing has replaced, and `discard` also while a job needs the tape (`details.job`), and if `missing_files` is not the number of files on it that are neither on the NAS nor on another tape that counts; `details.missing_files` has that number. Without `missing_files`, it is 0.
+- **`mark`** is the note on an old tape that says what has become of it, or `null` for a tape that needs none: `{"state": "partly", "text": "PS5 Vol. 2 · replaced by T012", "missing": ["file"], "at": "2027-01-09T21:14:00Z"}`. tapeshelf writes it by itself. `docs/product.md`, "Old tapes after the replacement", has the rules.
 - **`check`** adds a job that reads the whole tape; "Jobs and the queue" says how it works. It is refused with `conflict` for a tape without anything on it, for one that is lost, destroyed, replaced or retired, if no drive can read it, and while there is another check of it. A tape in another place is not refused: the job waits for it.
 - **`copy`** adds a job that copies a full tape to a blank one. `docs/product.md`, "Copying a tape", says what it does and when it is refused with `conflict`: `details` has `needed_bytes` and `free_bytes` if the staging folder has not enough room, and `job` if one makes this copy already. tapeshelf adds the jobs for the copies that a collection keeps by itself. With `?dry_run=true`, nothing is stored, and the answer is a `CopyPlan`:
 
@@ -842,15 +847,16 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
-| GET, PUT `/labels/layouts/{kind}` | sheet geometry; `cartridge`, `case` or `insert` | `LabelLayout` | R / M | LabelsCol · size, margins, gaps, shift; width, height and spine of an insert |
+| GET, PUT `/labels/layouts/{kind}` | sheet geometry; `cartridge`, `case`, `insert` or `old_tape` | `LabelLayout` | R / M | LabelsCol · size, margins, gaps, shift; width, height and spine of an insert |
 | GET, PUT `/labels/case-form` | whether the cases get stickers (`case`) or paper inserts (`insert`) | `{form}` | R / M | LabelsCol · Sticker, Paper insert |
 | POST `/labels/sheet` | what would be printed where | `LabelRequest` → `[]LabelSheet` | R | live preview |
 | POST `/labels/pdf` | the PDF; marks tapes printed and advances "start at" | `LabelRequest` → `application/pdf` | M | PDF for 4 pairs, Print label(s) |
 | POST `/labels/test-print` | alignment sheet, records nothing | `{kind?}` → PDF, without `kind` one page for each | R | Test print |
 
-`LabelRequest` = `{select: "unprinted" | "all" | "tapes" | "next_blank", tapes?, count?, kinds: ["cartridge","case","insert"], start_at?}`, such as `{"select": "unprinted", "kinds": ["cartridge", "case"], "start_at": {"cartridge": 5}}`. `docs/product.md`, "Labels", says which tapes these are and when a label counts as printed.
+`LabelRequest` = `{select: "unprinted" | "all" | "tapes" | "next_blank", tapes?, count?, kinds: ["cartridge","case","insert","old_tape"], start_at?}`, such as `{"select": "unprinted", "kinds": ["cartridge", "case"], "start_at": {"cartridge": 5}}`. `docs/product.md`, "Labels", says which tapes these are and when a label counts as printed.
 
 - **The same request to `/labels/sheet` and `/labels/pdf`** gives the same labels in the same places, as long as nothing changes in between. The PDF has the sheets with a cell in the state `now`, those for cartridges first, then those for cases and inserts. An insert has a sheet of its own.
+- **`old_tape`** is the sticker for a tape that has a `mark`. `unprinted` and `all` are those tapes for it, any other tape is `conflict`, and `next_blank` is `bad_request`.
 - **`start_at`** is the first free label on the sheet of a kind, for this request. Without it, it is `next_free` of the layout. The PDF stores the label behind its last one as `next_free`.
 - **A lost answer of `/labels/pdf`:** repeat the request with the same `Idempotency-Key` within 24 hours. The PDF is small enough to be kept, except for stickers together with inserts for more than about 150 tapes, and nothing is printed twice. Without a key, or if the server stopped in between, name the tapes (`"select": "tapes"`, or the same `next_blank` again) and where the print began (`start_at`). That gives the same PDF again and leaves everything as it was after the first one.
 - **PUT** needs all fields of the layout, and `version`. The version changes with every print, so nobody sets `next_free` back without having seen the print. Until the first change, the layout is that of the most common sheets, with the version 1.
@@ -907,7 +913,7 @@ How the queue works:
 | POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R | DriveChange; HomeDrive · See what changes; Drives · What if I buy another drive |
 | POST `/migration/apply` | apply per-collection choices | `{version, generation, keep_both, choices}` → `MigrationPlan` | A | DriveChange · Apply plan |
 | POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q | MigratePlan · Start with PS5 |
-| POST `/jobs/{id}/replace` | swap verified new tapes into the library | → `[]Tape` | A | MigrateVerify · Replace in library |
+| POST `/jobs/{id}/replace` | swap verified new tapes into the library | `{missing_files?, keep_old?}` → `[]Tape` | A | MigrateVerify · Replace in library |
 
 How a migration works:
 
@@ -923,7 +929,12 @@ How a migration works:
   - another collection moves, or a job writes to this one or rebuilds a tape of it; the number is in `details.job`
   - with one drive, not enough room in the staging folder; `details.needed_bytes` and `details.free_bytes` have both sizes
 - A new tape has the state `standby` until something replaces the old ones, also during the job. It counts for nothing until then, and no file points to it. `GET /tapes/{id}/missing` lists what it lacks because nobody has the content any more; the job is `done` all the same. Meanwhile, nothing more of the collection is written: `GET /jobs/not-queued` has the reason `moving`, and a job for it is `conflict`.
-- `replace` is not built yet. It is `conflict` until the job is `done`, which means that every file on the new tapes was read back and has the `sha256` of the catalog. Until then, the old tapes are the ones that count.
+- `replace` lets all new tapes of the collection count at once, or none. The answer has these and the old ones, as they are then. `keep_old` is `true` unless the request says `false`: an old first copy becomes copy 2 or 3 if the collection wants more copies than it has. `docs/product.md`, "Replacing the old tapes", has the rules. It is `conflict` in these cases:
+  - the job is not `done`. Done means that every file on the new tapes was read back and has the `sha256` of the catalog
+  - no new tape waits any more, for example because the same request came twice
+  - an unfinished job needs the collection or one of its tapes; the number is in `details.job`
+  - something on an old tape is on no new one that is good; `details.tapes` has those old tapes
+  - the new tapes lack files that nobody had, and `missing_files` is not their number; `details.missing_files` has it. Show the lists of `GET /tapes/{id}/missing` before you send it
 
 How drives work:
 

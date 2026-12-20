@@ -879,6 +879,37 @@ func (d *Drive) label(cartridge, text, barcode string) error {
 	return nil
 }
 
+// WriteChip implements tape.ChipWriter.
+func (d *Drive) WriteChip(ctx context.Context, cartridge, text string) error {
+	end, err := d.begin(ctx, "writing to the chip")
+	if err != nil {
+		return err
+	}
+	defer end()
+	id, err := d.loaded(ctx, false)
+	if err != nil {
+		return err
+	}
+	if cartridge == "" || id.Cartridge != cartridge {
+		return fmt.Errorf("the cartridge in the drive is %q, not %q: %w", id.Cartridge, cartridge, tape.ErrWrongTape)
+	}
+	d.refreshed = time.Time{} // so that the next look shows the new text
+	err = d.with(true, func(dev *scsi.Device) error {
+		return repeatUnlessLost(func() error {
+			return dev.WriteLabel(cartridge, scsi.Label{VolumeName: labelText(text), Protected: true})
+		})
+	})
+	switch {
+	case errors.Is(err, scsi.ErrDeferred):
+		return fmt.Errorf("%w: %w", tape.ErrMedia, err)
+	case errors.Is(err, scsi.ErrWriteProtected):
+		return fmt.Errorf("%w: %w", tape.ErrWriteProtected, err)
+	case err != nil:
+		return fmt.Errorf("write the chip of the cartridge: %w", err)
+	}
+	return nil
+}
+
 // repeatUnlessLost is repeat, except that an earlier write that failed is reported.
 func repeatUnlessLost(f func() error) (err error) {
 	for range maxNews {

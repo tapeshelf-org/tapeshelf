@@ -135,6 +135,19 @@ func TestWriteLabelRefusals(t *testing.T) {
 		t.Errorf("a device opened with Open: %v, %d commands", err, len(d.sent))
 	}
 
+	// With a write-protected cartridge, the drive decides.
+	for _, refuses := range []bool{false, true} {
+		d := newDrive(t)
+		d.mode = fixture(t, "mode-hp-lto5-protected").response()
+		want := error(nil)
+		if refuses {
+			d.write, want = checkCondition(7, 0x27, 0), ErrWriteProtected
+		}
+		if err := NewWritable(d).WriteLabel(serial, Label{VolumeName: "Photos Vol. 1", Protected: true}); !errors.Is(err, want) || d.writes() != 1 {
+			t.Errorf("write-protected, and the drive refuses: %v: %v, %d writes", refuses, err, d.writes())
+		}
+	}
+
 	// Failures of the write itself.
 	d = newDrive(t)
 	d.forget = true

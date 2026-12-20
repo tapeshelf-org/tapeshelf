@@ -34,6 +34,7 @@ type moving struct {
 	to     tape.Generation
 	other  *fake.Drive              // reads the old tapes next to r.fake, or nil
 	copy   int                      // which one the next tape is, or 0 for the first
+	open   bool                     // the next old tape can still get files
 	has    map[string][]byte        // what is on the old tapes, by its path; the last version
 	on     map[string][]onOld       // by the number of the old tape
 	places map[string]map[int64]int // what the catalog said before the job
@@ -175,7 +176,12 @@ func (m *moving) volume(n int, all ...onOld) {
 	r.must(err)
 	usage, err := v.Usage()
 	r.must(errors.Join(err, v.Unmount(), drive.Eject(), drive.TakeOut()))
-	r.must(r.library.Change(ctx, func(t *library.Tx) error { return errors.Join(t.Written(made.ID, usage), t.Fill(made.ID)) }))
+	r.must(r.library.Change(ctx, func(t *library.Tx) error {
+		if err := t.Written(made.ID, usage); err != nil || m.open {
+			return err
+		}
+		return t.Fill(made.ID)
+	}))
 	r.old = append(r.old, tp)
 	if r.second != nil {
 		r.second.r.old = append(r.second.r.old, tp)
@@ -463,10 +469,17 @@ func TestMoveWithUnreadableFiles(t *testing.T) {
 						t.Errorf("the job says %+v, want %+v", got, want)
 					}
 				}
+				m.notReplaced(id, Replacement{}, "2 files are missing on the new tapes", map[string]any{"missing_files": int64(2)})
+				m.notReplaced(id, Replacement{Missing: 1}, "2 files are missing on the new tapes", map[string]any{"missing_files": int64(2)})
 				for number, has := range m.on { // reading has found it, so the old tape is suspect, but it counts
 					if now := m.tapeOf(number); now.Condition != library.OK || now.Missing != 0 || len(has) == 0 {
 						t.Errorf("%s is %+v", number, now)
 					}
+				}
+				_, err := m.mover.Replace(t.Context(), id, Replacement{Missing: 2})
+				m.must(err)
+				if tp := m.tapeOf("T004"); tp.Condition != library.OK || tp.Missing != 2 {
+					t.Errorf("the new tape is %+v", tp)
 				}
 			})
 		})

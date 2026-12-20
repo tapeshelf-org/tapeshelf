@@ -172,7 +172,7 @@ func TestChanges(t *testing.T) {
 				"moved": {"files": 1, "bytes": 2},
 				"deleted": {"files": 2, "bytes": 8},
 				"deleted_not_on_tape": {"files": 1, "bytes": 5},
-				"later_items": 0, "later_bytes": 0, "volumes": [{"collection": "ps5", "number": 1, "state": "open", "used_bytes": 1000000000, "capacity_bytes": 1400000000000, "planned_bytes": null, "missing_bytes": null, "copies": [
+				"later_items": 0, "later_bytes": 0, "volumes": [{"collection": "ps5", "number": 1, "first_volume": null, "older_copies": [], "state": "open", "used_bytes": 1000000000, "capacity_bytes": 1400000000000, "planned_bytes": null, "missing_bytes": null, "copies": [
 					{"number": 1, "tape": "T001", "place": "home", "state": "written"}, {"number": 2, "tape": "T101", "place": "home", "state": "queued"}]}]
 			}, {
 				"collection": "projects", "name": "Projects", "kind": "archive", "state": "active", "copies": 1, "scanned_at": "SCANNED", "since": null,

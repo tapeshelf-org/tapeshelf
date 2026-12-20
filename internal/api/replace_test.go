@@ -1,0 +1,109 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// The buttons of the pages about moving collections, without the job before them: T001 has volume 1 and
+// T002 volume 2, and both are on the new tape T003.
+func TestReplaceTapesAndRetireThem(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.must(os.Mkdir(w.storage+"/projects", 0o755))
+		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"PS5","kind":"archive","folders":[{"path":%q}]}`, w.storage+"/games"))
+		used := tape.Usage{Capacity: 1500, Free: 100}
+		for job := range int64(2) {
+			id := w.addTape(1001+job, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: fmt.Sprint("old ", job)})
+			w.change(func(t *library.Tx) error { return errors.Join(t.Written(id, used), t.Fill(id), t.Complete(id)) })
+		}
+		var job int64
+		add := func(state string) {
+			w.must(w.store.WriteTx(t.Context(), func(q *gen.Queries) (err error) {
+				job, err = q.AddJob(t.Context(), gen.AddJobParams{Kind: collection.MoveJob, Collection: "ps5", Tapes: "[]", Params: "{}", State: state, Rank: 1000, Access: "read"})
+				return errors.Join(err, q.UpdateJob(t.Context(), gen.UpdateJobParams{State: state, Rank: 1000, StartedAt: new(int64(1)), FinishedAt: new(int64(2)), ID: job}))
+			}))
+		}
+		add("cancelled")
+		w.wantError(409, "conflict", "POST", fmt.Sprintf("/api/v1/jobs/%d/replace", job), "")
+		add("done")
+		url := fmt.Sprintf("/api/v1/jobs/%d/replace", job)
+		w.wantError(409, "conflict", "POST", url, "")
+		number := w.addTape(job, library.Target{Collection: "ps5", Volume: 2, Copy: 1, Instead: true, Moves: true, From: 1}, tape.VolumeInfo{UUID: "new"})
+		w.change(func(t *library.Tx) error { return errors.Join(t.Written(number, used), t.Complete(number)) })
+
+		w.wantError(404, "not_found", "POST", "/api/v1/jobs/99/replace", "")
+		w.wantError(400, "bad_request", "POST", url, `{"missing_files":"none"}`)
+		w.wantError(409, "conflict", "POST", url, `{"missing_files":3}`)
+		w.wantError(409, "conflict", "POST", tapesURL+"/T001/retire", `{"disposition":"discard"}`)
+		w.caller = withScope(access.Manage)
+		w.wantError(403, "forbidden_scope", "POST", url, "")
+		w.caller = withScope(access.Admin)
+		var all []Tape
+		rec := w.call("POST", url, `{"missing_files":0,"keep_old":false}`)
+		if rec.Code != 200 {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		w.must(json.Unmarshal(rec.Body.Bytes(), &all))
+		said := ""
+		for _, t := range all {
+			said += fmt.Sprintf("%s %s %q; ", t.ID, t.State, t.ReplacedBy)
+		}
+		if want := `T001 replaced "T003"; T002 replaced "T003"; T003 open ""; `; said != want {
+			t.Fatalf("the tapes are %s, want %s", said, want)
+		}
+		if new := all[2]; new.FirstVolume == nil || *new.FirstVolume != 1 || new.Volume != 2 || new.Mark != nil {
+			t.Errorf("the new tape is %+v", new)
+		}
+		if m := all[0].Mark; m == nil || m.State != library.MarkWaiting || m.Text != "PS5 Vol. 1 · replaced by T003" || m.Missing == nil {
+			t.Errorf("the note on T001 is %+v", m)
+		}
+
+		retire := func(id, body string) (one Tape) {
+			t.Helper()
+			rec := w.call("POST", tapesURL+"/"+id+"/retire", body)
+			w.must(json.Unmarshal(rec.Body.Bytes(), &one))
+			if rec.Code != 200 {
+				t.Errorf("%s: %d %s", body, rec.Code, rec.Body)
+			}
+			return one
+		}
+		w.wantError(400, "bad_request", "POST", tapesURL+"/T001/retire", `{"disposition":"burn"}`)
+		w.wantError(404, "not_found", "POST", tapesURL+"/T099/retire", `{"disposition":"keep"}`)
+		w.wantError(409, "conflict", "POST", tapesURL+"/T003/retire", `{"disposition":"keep"}`)
+		w.caller = withScope(access.Queue)
+		w.wantError(403, "forbidden_scope", "POST", tapesURL+"/T001/retire", `{"disposition":"keep"}`)
+		w.caller = withScope(access.Manage)
+		if one := retire("T001", `{"disposition":"later"}`); one.Mark.State != library.MarkLater {
+			t.Errorf("later: %+v", one.Mark)
+		}
+		if one := retire("T001", `{"disposition":"keep"}`); one.OlderCopyOf != "T003" || one.CopyNumber != 2 || one.ReplacedBy != "" {
+			t.Errorf("kept: %+v", one)
+		}
+		if one := retire("T002", `{"disposition":"discard","missing_files":0}`); one.State != "retired" || one.Mark.Text != "PS5 Vol. 2 · retired" {
+			t.Errorf("discarded: %+v with %+v", one, one.Mark)
+		}
+		var volumes []Volume
+		w.must(json.Unmarshal(w.call("GET", "/api/v1/collections/ps5/volumes", "").Body.Bytes(), &volumes))
+		if last := volumes[len(volumes)-1]; last.FirstVolume == nil || *last.FirstVolume != 1 || fmt.Sprint(last.OlderCopies) != "[{2 T001 home written}]" {
+			t.Errorf("the volumes are %+v", volumes)
+		}
+		// The sticker says which tape has the files now.
+		var sheets []LabelSheet
+		w.must(json.Unmarshal(w.call("POST", "/api/v1/labels/sheet", `{"select":"unprinted","kinds":["old_tape"]}`).Body.Bytes(), &sheets))
+		if got, want := fmt.Sprintf("%q %q", sheets[0].Cells[0].Lines, sheets[0].Cells[1].Lines), `["T001 · COPY 2" "The main tape is T003" "PS5 Vol. 1–2"] ["T002 · RETIRED" "The main tape is T003" "PS5 Vol. 1–2"]`; got != want {
+			t.Errorf("the stickers say %s, want %s", got, want)
+		}
+		w.wantError(409, "conflict", "POST", "/api/v1/labels/sheet", `{"select":"tapes","tapes":["T003"],"kinds":["old_tape"]}`)
+		w.wantError(400, "bad_request", "POST", "/api/v1/labels/sheet", `{"select":"next_blank","count":1,"kinds":["old_tape"]}`)
+	})
+}

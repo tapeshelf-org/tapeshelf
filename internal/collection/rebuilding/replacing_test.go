@@ -1,0 +1,117 @@
+package rebuilding
+
+import (
+	"crypto/sha256"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// notReplaced says that Replace refuses something and changes nothing.
+func (m *moving) notReplaced(id int64, r Replacement, says string, details map[string]any) {
+	m.t.Helper()
+	before, err := m.library.Tapes(m.t.Context())
+	m.must(err)
+	_, err = m.mover.Replace(m.t.Context(), id, r)
+	if f, ok := errors.AsType[*fault.Error](err); !ok || !strings.Contains(f.Message, says) || details != nil && !reflect.DeepEqual(f.Details, details) {
+		m.t.Errorf("Replace gives %v, want %q with %v", err, says, details)
+	}
+	after, err := m.library.Tapes(m.t.Context())
+	m.must(err)
+	if !reflect.DeepEqual(before, after) {
+		m.t.Errorf("a refusal has changed the tapes from %+v to %+v", before, after)
+	}
+}
+
+// unfinished adds a job that needs a tape, and returns how to remove it.
+func (m *moving) unfinished(collection, number string) (id int64, remove func()) {
+	m.t.Helper()
+	m.must(m.store.WriteTx(m.t.Context(), func(q *gen.Queries) (err error) {
+		id, err = q.AddJob(m.t.Context(), gen.AddJobParams{Kind: Name, Collection: collection, Tapes: `["` + number + `"]`, Params: "{}", State: "paused", Rank: 1000, Access: "read"})
+		return err
+	}))
+	return id, func() {
+		m.must(m.store.WriteTx(m.t.Context(), func(q *gen.Queries) error { return q.DeleteJob(m.t.Context(), id) }))
+	}
+}
+
+// What has changed between the end of the job and the button. Nothing may be lost then.
+func TestReplaceLooksAtEverythingOnceMore(t *testing.T) {
+	withMoves(t, true, func(t *testing.T, m *moving) {
+		m.three()
+		m.mover.Capacity = m.tapeOf("T001").Usage.Used() + m.tapeOf("T002").Usage.Used() + 1
+		id := m.start()
+		m.done(id)
+		m.wantMoved("T004", []string{"T001", "T002"})
+		m.wantMoved("T005", []string{"T003"})
+
+		for collection, number := range map[string]string{"games": "T099", "": "T002"} {
+			other, remove := m.unfinished(collection, number)
+			m.notReplaced(id, Replacement{}, "still works on the collection or with one of its tapes", map[string]any{"job": other})
+			remove()
+		}
+		other, remove := m.unfinished("", "T005")
+		m.notReplaced(id, Replacement{}, "still works", map[string]any{"job": other})
+		remove()
+
+		// Either everything happens or nothing: the power fails before the transaction ends.
+		cut := errors.New("the power is gone")
+		if err := m.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			tx, err := m.library.In(t.Context(), q)
+			if err != nil {
+				return err
+			}
+			all, err := replace(t.Context(), q, tx, id, Replacement{})
+			if err != nil || len(all) != 5 {
+				t.Errorf("%d tapes, %v", len(all), err)
+			}
+			return cut
+		}); !errors.Is(err, cut) {
+			t.Error(err)
+		}
+		m.wantOld()
+		m.wantMoved("T004", []string{"T001", "T002"})
+
+		// One of the two new tapes is damaged, so nothing takes the place of anything.
+		m.must(m.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Damage("T005") }))
+		m.notReplaced(id, Replacement{}, "What is on T003 is on no new tape yet.", map[string]any{"tapes": []string{"T003"}})
+		m.wantOld()
+		again := m.start()
+		m.done(again)
+		m.wantMoved("T006", []string{"T003"})
+		_, err := m.mover.Replace(t.Context(), again, Replacement{})
+		m.must(err)
+		for number, want := range map[string]library.Condition{"T003": library.Replaced, "T004": library.OK, "T005": library.Replaced, "T006": library.OK} {
+			if got := m.tapeOf(number).Condition; got != want {
+				t.Errorf("%s is %s, want %s", number, got, want)
+			}
+		}
+	})
+}
+
+// An old tape can get a file after the new one was made, such as one that somebody has found again.
+func TestReplaceWithMoreOnTheOldTape(t *testing.T) {
+	withMoves(t, true, func(t *testing.T, m *moving) {
+		m.volume(1, one("a/1"))
+		m.open = true
+		m.volume(2, one("e/1"))
+		m.remember()
+		id := m.start()
+		m.done(id)
+		m.put("a/late", content("a/late"))
+		m.scan("a/late")
+		f := m.known("a/late")
+		entries := []catalog.Written{{Size: f.Size, Content: &catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: sha256.Sum256(content("a/late"))}}}
+		ids, err := m.catalog.RecordWritten(t.Context(), m.tapeOf("T002").Row, 1, time.Now(), entries)
+		m.must(errors.Join(err, m.catalog.Verified(t.Context(), ids, time.Now())))
+		m.notReplaced(id, Replacement{}, "T002 has 1 file that T003 does not have.", map[string]any{"tapes": []string{"T002"}})
+		m.wantOld()
+	})
+}

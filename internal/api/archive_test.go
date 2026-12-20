@@ -26,8 +26,8 @@ func TestArchiveACollection(t *testing.T) {
 		w.choice("", `{"version":1,"changes":[{"path":"$/games/retro/quake","choice":"later"}]}`)
 
 		w.want(200, strings.ReplaceAll(`{"collection":"games","title":"Games: 1 new item → Vol. 1",`+
-			`"volume":{"number":1,"tape":"T001","new":true,"items":1,"bytes":40000000000,"size_on_tape_bytes":40000279504,"missing_bytes":0,"write_seconds":285,"verify_seconds":285,"closes":false},`+
-			`"next_volumes":[{"number":2,"tape":null,"new":true,"items":1,"bytes":1400000000000,"size_on_tape_bytes":1400000184684,"missing_bytes":0,"write_seconds":10000,"verify_seconds":10000,"closes":true}],`+
+			`"volume":{"number":1,"first_volume":null,"tape":"T001","new":true,"items":1,"bytes":40000000000,"size_on_tape_bytes":40000279504,"missing_bytes":0,"write_seconds":285,"verify_seconds":285,"closes":false},`+
+			`"next_volumes":[{"number":2,"first_volume":null,"tape":null,"new":true,"items":1,"bytes":1400000000000,"size_on_tape_bytes":1400000184684,"missing_bytes":0,"write_seconds":10000,"verify_seconds":10000,"closes":true}],`+
 			`"waiting_volumes":[],"later":{"items":1,"bytes":20000000000},"too_large":[{"path":"$/games/huge/x","size_bytes":3000002971848,"room_bytes":1417874867128}],"more_too_large":0,"tapes_needed":2,"blank_tapes":null}`,
 			"$", w.storage), "POST", archiveURL+"?dry_run=true", "")
 		w.call("PUT", "/api/v1/inventory/blank-tapes", `{"count":0}`)

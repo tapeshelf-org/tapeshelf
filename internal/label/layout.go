@@ -37,13 +37,13 @@ func (l Layout) sheet(first int, labels []Label) (Sheet, error) {
 			if err := label.check(l); err != nil {
 				return Sheet{}, err
 			}
-			draw := map[Kind]func(*pen, Rect, Label) error{Cartridge: l.drawCartridge, Case: l.drawCase, Insert: l.drawInsert}[l.Kind]
+			draw := map[Kind]func(*pen, Rect, Label) error{Cartridge: l.drawCartridge, Case: l.drawCase, Insert: l.drawInsert, OldTape: l.drawOldTape}[l.Kind]
 			p := &pen{}
 			if err := draw(p, l.box(i), label); err != nil {
 				return Sheet{}, err
 			}
 			c.State, c.Tape, c.Lines = Now, label.Number, p.lines
-			if l.Kind != Cartridge {
+			if l.Kind == Case || l.Kind == Insert {
 				c.URL = label.URL
 			}
 			c.from = len(s.Shapes)
@@ -210,6 +210,25 @@ func (l Layout) drawCartridge(p *pen, box Rect, label Label) error {
 	p.text(content.X, content.Y+(content.H-capHeight*number.size)/2, number)
 	left := content.X + number.width() + 3*k
 	p.block(Rect{left, content.Y, content.right() - left, content.H}, words)
+	return nil
+}
+
+// drawOldTape says in large letters what an old tape is now, and which tape has its files. It has the
+// number too, because it is printed together with those for other tapes.
+func (l Layout) drawOldTape(p *pen, box Rect, label Label) error {
+	k := box.H / 16.9
+	head := "REPLACED"
+	switch {
+	case label.Retired:
+		head = "RETIRED"
+	case label.CopyNumber > 1:
+		head = fmt.Sprintf("COPY %d", label.CopyNumber)
+	}
+	p.block(box.inset(2, 1).within(printable), []line{
+		{Bold, 5.5 * k, label.Number + " · " + head, false},
+		{Regular, 2.9 * k, "The main tape is " + label.Main, false},
+		{Regular, 2.9 * k, label.MainName, true},
+	})
 	return nil
 }
 

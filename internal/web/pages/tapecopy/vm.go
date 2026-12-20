@@ -114,7 +114,7 @@ func (d data) place(id string) library.Place {
 }
 
 // volume is "Vol. 2".
-func (d data) volume() string { return copy.TapesVolume(strconv.Itoa(d.plan.From.Volume)) }
+func (d data) volume() string { return copy.TapesVolume(d.plan.From.Volumes()) }
 
 func countCopies(n int) string { return format.CountOf(n, "copy", "copies") }
 func countBlank(n int) string  { return format.CountOf(n, "blank tape", "blank tapes") }
@@ -285,6 +285,9 @@ func newBlock(d data) BlockVM {
 		return BlockVM{copy.CopyChainTitle(d.collection.Name), copy.CopyChainNote, []ui.Link{settings, tapeLink}}
 	case app.CopySuspect:
 		return BlockVM{copy.CopySuspectTitle(t.ID), copy.CopySuspectNote, []ui.Link{tapeLink}}
+	case app.CopyOlder:
+		whole := ui.Link{Label: copy.CopyShowTape, Href: routes.TapesWith(routes.TapesView{Tape: t.PartOf})}
+		return BlockVM{copy.CopyOlderTitle(t.ID), copy.CopyOlderNote(t.PartOf), []ui.Link{whole}}
 	case app.CopyEnough:
 		return BlockVM{copy.CopyEnoughTitle(t.Name, countCopies(d.plan.Has)), copy.CopyEnoughNote, []ui.Link{tapeLink}}
 	}

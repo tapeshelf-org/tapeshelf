@@ -80,6 +80,8 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 		return refuse(p, "Nothing was written to %s yet, so there is nothing to rebuild.", t.ID)
 	case t.Condition == library.Standby:
 		return refuse(p, "%s has not taken the place of the old tapes yet, and these have everything that is on it. If something is wrong with it, mark it as damaged and move the collection again.", t.ID)
+	case t.PartOf != "":
+		return refuse(p, "%s is an older copy, and %s has everything that was on it. If the collection needs another copy, copy %s when it is full.", t.ID, t.PartOf, t.PartOf)
 	case t.ReplacedBy != "":
 		return refuse(p, "%s has taken the place of %s already.", t.ReplacedBy, t.ID)
 	case t.Condition == library.Replaced || t.Condition == library.Retired:

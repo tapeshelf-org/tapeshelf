@@ -17,6 +17,9 @@ type Label struct {
 	VolumeName string
 	// Barcode is what the label on the cartridge says, such as "T00007L5".
 	Barcode string
+	// Protected allows to try it with a write-protected cartridge too. The sources do not say that
+	// every drive takes it, so the answer can be ErrWriteProtected all the same.
+	Protected bool
 }
 
 // Lengths of the two attributes ([HP5] p. 149, [IBM] 6.5.2.4). A drive rejects
@@ -35,7 +38,7 @@ const (
 //     written. Attribute 080Ch, by which LTFS knows that its index is up to
 //     date, cannot be reached from here.
 //   - It reads the chip first and refuses if the serial number is another one,
-//     or if the cartridge is not for data or is write-protected.
+//     or if the cartridge is not for data, or is write-protected without Label.Protected.
 //     If the tape is changed after that, the drive answers the write with
 //     ErrMediumChanged instead of carrying it out.
 //   - It reads the chip again and returns ErrNotStored if it differs. Such a
@@ -73,7 +76,7 @@ func (d *Device) WriteLabel(serial string, l Label) error {
 	if err != nil {
 		return err
 	}
-	if m.WriteProtected {
+	if m.WriteProtected && !l.Protected {
 		return refuse(ErrWriteProtected, "")
 	}
 

@@ -584,6 +584,11 @@ func CopyEnoughTitle(volume, copies string) string { return volume + " has " + c
 
 const CopyEnoughNote = "A volume cannot have more."
 
+func CopyOlderTitle(tape string) string { return tape + " is an older copy" }
+func CopyOlderNote(whole string) string {
+	return whole + " has everything that is on it. Copy that one when it is full."
+}
+
 const (
 	CopyShowTape = "Show the tape"
 	CopyRebuild  = "Rebuild it"

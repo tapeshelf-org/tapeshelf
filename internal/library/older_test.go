@@ -1,0 +1,409 @@
+package library_test
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// moved writes full tapes of PS5, such as "1", or "1/2" for copy 2 of volume 1, each with a file, and
+// a new tape with volumes from first to last. It returns the number of that one, which is on standby.
+func (s *shelf) moved(first, last int, old ...string) string {
+	s.Helper()
+	for _, one := range old {
+		volume, copy := 0, 1
+		_, err := fmt.Sscanf(one, "%d/%d", &volume, &copy)
+		if copy == 1 {
+			_, err = fmt.Sscan(one, &volume)
+			volume = 0 // the next one
+		}
+		s.must(err)
+		id := s.write(ps5(volume, copy))
+		s.onTape(id, "games/"+id)
+		s.do(func(t *library.Tx) error { return errors.Join(t.Written(id, empty), t.Fill(id)) })
+	}
+	number := s.write(to(first, last))
+	s.onTape(number, "games/new")
+	s.do(func(t *library.Tx) error { return errors.Join(t.Written(number, empty), t.Complete(number)) })
+	return number
+}
+
+// roles says what has become of some tapes.
+func (s *shelf) roles(ids ...string) string {
+	s.Helper()
+	var all []string
+	for _, id := range ids {
+		t := s.tape(id)
+		text := fmt.Sprintf("%s %s", id, t.Condition)
+		if t.Condition == library.OK {
+			text = fmt.Sprintf("%s copy %d", id, t.Copy)
+		}
+		if t.PartOf != "" {
+			text += " of " + t.PartOf
+		}
+		all = append(all, text)
+	}
+	return strings.Join(all, ", ")
+}
+
+// wants changes how many copies PS5 has.
+func (s *shelf) wants(copies int) {
+	s.Helper()
+	s.must(s.store.WriteTx(s.Context(), func(q *gen.Queries) error {
+		all, err := q.ListCollections(s.Context())
+		for _, row := range all {
+			if c := row.Collection; c.Slug == "ps5" {
+				err = errors.Join(err, q.SetCollection(s.Context(), gen.SetCollectionParams{
+					Name: c.Name, Kind: c.Kind, State: c.State, LabelName: c.LabelName, Copies: int64(copies), Color: c.Color, Settings: c.Settings, Version: c.Version, ID: c.ID,
+				}))
+			}
+		}
+		return err
+	}))
+}
+
+// gone says that files are not on the NAS any more.
+func (s *shelf) gone(files ...int64) {
+	s.Helper()
+	scan, err := s.catalog.StartScan(s.Context(), catalogtest.Now)
+	s.must(err)
+	_, err = s.catalog.RecordScan(s.Context(), catalog.Batch{Scan: scan, Collection: s.ps5, Gone: files})
+	s.must(err)
+}
+
+// needs says whether a tape needs a sticker that says what has become of it.
+func (s *shelf) needs(id string) (needs bool) {
+	s.Helper()
+	one := s.tape(id)
+	s.do(func(t *library.Tx) error {
+		needs = t.NeedsLabel(one, label.OldTape)
+		return nil
+	})
+	return needs
+}
+
+// sets is how many whole copies the older copies of a volume are.
+func (s *shelf) sets(volume int) (n int) {
+	s.Helper()
+	volumes, err := s.Volumes(s.Context(), "ps5")
+	s.must(err)
+	for _, v := range volumes {
+		if v.Number == volume {
+			n = v.OlderSets
+		}
+	}
+	return n
+}
+
+// What becomes of old tapes when a new one takes their place. PS5 wants two copies.
+func TestOldTapesAfterTheReplacement(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name        string
+		old         []string
+		first, last int
+		copies      int
+		full, none  bool // the new tape is full; nobody wants to keep anything
+		change      func(s *shelf)
+		want        string // of the old tapes
+		volume      string // the last one
+		sets        int
+	}{
+		{name: "the same volume on a full tape", old: []string{"1"}, first: 1, last: 1, full: true, want: "T001 copy 2", volume: "closed T002 written, T001 written"},
+		{name: "one that is open", old: []string{"1"}, first: 1, last: 1, want: "T001 copy 2 of T002", volume: "open T002 written", sets: 1},
+		{name: "merged", old: []string{"1", "2"}, first: 1, last: 2, full: true, want: "T001 copy 2 of T003, T002 copy 2 of T003", volume: "closed T003 written", sets: 1},
+		{name: "merged, and not wanted", old: []string{"1", "2"}, first: 1, last: 2, full: true, none: true, want: "T001 replaced, T002 replaced", volume: "closed T003 written, planned"},
+		{name: "one copy is enough", old: []string{"1", "2"}, first: 1, last: 2, copies: 1, full: true, want: "T001 replaced, T002 replaced", volume: "closed T003 written"},
+		// Copies that are there already always stay, also if nobody wants more of them.
+		{name: "copy 2 is there", old: []string{"1", "1/2", "2"}, first: 1, last: 2, full: true, want: "T001 replaced, T101 copy 2 of T003, T002 copy 2 of T003", volume: "closed T003 written", sets: 1},
+		{name: "copy 2 is there, and one is enough", old: []string{"1", "1/2", "2"}, first: 1, last: 2, copies: 1, full: true, want: "T001 replaced, T101 copy 2 of T003, T002 replaced", volume: "closed T003 written"},
+		{name: "copy 2 is lost", old: []string{"1", "1/2"}, first: 1, last: 1, full: true, change: func(s *shelf) { s.mark("T101", library.Lost) }, want: "T001 copy 3, T101 lost", volume: "closed T002 written, T101 lost, T001 written"},
+		{name: "copy 2 is destroyed, merged", old: []string{"1", "1/2", "2"}, first: 1, last: 2, full: true, change: func(s *shelf) { s.mark("T101", library.Destroyed) }, want: "T001 copy 2 of T003, T101 destroyed, T002 copy 2 of T003", volume: "closed T003 written", sets: 1},
+		{name: "a tape with errors", old: []string{"1", "2"}, first: 1, last: 2, full: true, change: func(s *shelf) {
+			s.do(func(t *library.Tx) error { return t.Suspect("T002") })
+		}, want: "T001 copy 2 of T003, T002 replaced", volume: "closed T003 written, planned"},
+		{name: "a first copy that is destroyed", old: []string{"1", "1/2"}, first: 1, last: 1, full: true, change: func(s *shelf) { s.mark("T001", library.Destroyed) }, want: "T001 destroyed, T101 copy 2", volume: "closed T002 written, T101 written"},
+		{name: "a tape that is damaged", old: []string{"1"}, first: 1, last: 1, full: true, change: func(s *shelf) { s.mark("T001", library.Damaged) }, want: "T001 replaced", volume: "closed T002 written, planned"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := newShelf(t)
+			if copies := cmp.Or(tt.copies, 2); copies != 2 {
+				s.wants(copies)
+			}
+			number := s.moved(tt.first, tt.last, tt.old...)
+			if tt.change != nil {
+				tt.change(s)
+			}
+			s.do(func(t *library.Tx) error {
+				if tt.full {
+					if err := t.Fill(number); err != nil {
+						return err
+					}
+				}
+				return t.TakePlace(number, !tt.none)
+			})
+			var ids []string
+			for _, word := range strings.Split(tt.want, ", ") {
+				ids = append(ids, word[:4])
+			}
+			s.want("the old tapes", s.roles(ids...), tt.want)
+			s.want("the volume", s.volume(tt.last), tt.volume)
+			if got := s.sets(tt.last); got != tt.sets {
+				t.Errorf("the older copies are %d whole ones, want %d", got, tt.sets)
+			}
+			// Each first copy says what it is now, and no tape that was no first copy does.
+			for _, id := range ids {
+				one := s.tape(id)
+				if one.Condition == library.Replaced && tt.name == "a tape that is damaged" && !one.Suspect {
+					t.Errorf("nothing says that %s is bad", id)
+				}
+				if first := id < "T100" && one.Condition != library.Destroyed; (one.Mark != nil) != first || first && (one.Mark.State != library.MarkWaiting || one.Mark.Main != number) {
+					t.Errorf("the note on %s is %+v", id, one.Mark)
+				}
+				if one.PartOf != "" && !one.Full {
+					t.Errorf("%s can still get files", id)
+				}
+			}
+		})
+	}
+}
+
+// As soon as the new tape gets files that the older copies do not have, they are no whole copy any more,
+// and a whole one is made when it is full.
+func TestOlderCopiesAreNoWholeCopyForever(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := newShelf(t)
+		number := s.moved(1, 2, "1", "2")
+		s.do(func(t *library.Tx) error { return t.TakePlace(number, true) })
+		s.want("the volume", s.volume(2), "open T003 written")
+		time.Sleep(time.Hour)
+		s.onTape(number, "games/later")
+		s.do(func(t *library.Tx) error { return errors.Join(t.Written(number, empty), t.Fill(number)) })
+		if s.sets(2) != 0 {
+			t.Error("the older copies count as a whole one")
+		}
+		s.want("the volume after more files", s.volume(2), "closed T003 written, planned")
+		s.want("the old tapes", s.roles("T001", "T002"), "T001 copy 2 of T003, T002 copy 2 of T003")
+		s.want("their names", s.tape("T001").Name+", "+s.tape("T002").Name, "PS5 Vol. 1, PS5 Vol. 2")
+		// The ordinary copy does not need the numbers of the older ones.
+		made := s.write(ps5(2, 2))
+		s.onTape(made, "games/copy")
+		s.do(func(t *library.Tx) error { return errors.Join(t.Written(made, empty), t.Fill(made)) })
+		s.want("the copy", s.roles(made)+" of "+s.tape(made).Name, made+" copy 2 of PS5 Vol. 1–2")
+		s.want("the volume with it", s.volume(2), "closed T003 written, "+made+" written")
+
+		// With the next move, the older copies go on as those of the tape that has everything then.
+		next := s.write(library.Target{Collection: "ps5", Volume: 2, Copy: 1, Instead: true, Moves: true, From: 1})
+		s.onTape(next, "games/next")
+		s.do(func(t *library.Tx) error {
+			return errors.Join(t.Written(next, empty), t.Complete(next), t.TakePlace(next, true))
+		})
+		s.want("after the next move", s.roles("T001", "T002", number, made), strings.ReplaceAll("T001 copy 2 of N, T002 copy 2 of N, T003 replaced, "+made+" copy 2 of N", "N", next))
+		if s.sets(2) != 1 { // the other copy 2 has everything
+			t.Errorf("%d whole copies", s.sets(2))
+		}
+	})
+}
+
+// Somebody decides about an old tape. Nothing on it is changed.
+func TestDecideAboutAnOldTape(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.wants(1)
+	number := s.moved(1, 2, "1", "2")
+	s.gone(1, 2)
+	decide := func(id string, d library.Disposition, nowhere int64) (library.Tape, error) {
+		return s.Decide(t.Context(), id, d, "stay 1", nowhere, 0)
+	}
+	_, err := decide("T001", library.Discard, 0)
+	wantFault(t, err, fault.Conflict, "No other tape has taken the place of T001")
+	s.do(func(t *library.Tx) error { return t.TakePlace(number, true) })
+	_, err = decide(number, library.Discard, 0)
+	wantFault(t, err, fault.Conflict, "No other tape has taken the place of "+number)
+	_, err = decide("T001", "burn", 0)
+	wantFault(t, err, fault.BadRequest, "keep, later or discard")
+	_, err = s.Decide(t.Context(), "T001", library.Keep, "", 0, 99)
+	wantFault(t, err, fault.Conflict, "")
+
+	later, err := decide("T001", library.Later, 0)
+	s.must(err)
+	if later.Mark.State != library.MarkLater || later.Condition != library.Replaced {
+		t.Errorf("later: %+v", later)
+	}
+	kept, err := decide("T001", library.Keep, 0)
+	s.must(err)
+	s.want("kept", s.roles("T001"), "T001 copy 2 of "+number)
+	if kept.Mark.State != library.MarkWaiting { // the note would say something else now
+		t.Errorf("the note is %+v", kept.Mark)
+	}
+	if again, err := decide("T001", library.Keep, 0); err != nil || again.Version != kept.Version {
+		t.Errorf("kept once more: %+v, %v", again, err)
+	}
+
+	// The files of T002 are nowhere else, because this test has not moved them.
+	_, err = decide("T002", library.Discard, 0)
+	wantFault(t, err, fault.Conflict, "Files on T002 that are neither on the NAS nor on another tape that counts: 1.")
+	if f, _ := errors.AsType[*fault.Error](err); f.Details["missing_files"] != int64(1) {
+		t.Errorf("the details are %v", f.Details)
+	}
+	gone, err := decide("T002", library.Discard, 1)
+	s.must(err)
+	if gone.Condition != library.Retired || gone.ReplacedBy != number || gone.Role() != "retired" {
+		t.Errorf("discarded: %+v", gone)
+	}
+	archived := s.archived()
+	_, err = decide("T001", library.Discard, 1)
+	s.must(err)
+	if s.archived() != archived-5 || s.tape("T001").PartOf != "" || s.tape("T001").ReplacedBy != number {
+		t.Errorf("%+v, and %d of %d bytes are archived", s.tape("T001"), s.archived(), archived)
+	}
+}
+
+// A job that reads an old tape keeps it.
+func TestATapeThatAJobNeedsIsNotDiscarded(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	number := s.moved(1, 1, "1")
+	s.do(func(t *library.Tx) error { return t.TakePlace(number, true) })
+	s.job("queued", "T001")
+	_, err := s.Decide(t.Context(), "T001", library.Discard, "", 1, 0)
+	wantFault(t, err, fault.Conflict, "T001 is needed by job")
+	s.want("the tape", s.roles("T001"), "T001 copy 2 of "+number)
+}
+
+// Older copies that are somewhere else protect the new tape, and so does an old first copy when it has
+// travelled.
+func TestOlderCopiesAreSomewhereElse(t *testing.T) {
+	t.Parallel()
+	s := newShelfWithPlaces(t)
+	s.pairs(1)
+	s.full(ps5(0, 1)) // volume 2 has no copy yet
+	s.pack(1)
+	s.must(s.arrived(1))
+	exposed := func(when, want string) {
+		t.Helper()
+		e, err := s.Exposure(t.Context())
+		s.must(err)
+		s.want(when, fmt.Sprintf("%d of %d, %d after the next trip", e.Bytes, e.Of.Bytes, e.AfterNextTrip.Bytes), want)
+	}
+	exposed("before", "400 of 800, 400 after the next trip")
+	number := s.write(to(1, 2))
+	s.do(func(t *library.Tx) error {
+		return errors.Join(t.Written(number, tape.Usage{Capacity: 1000, Free: 200}), t.Fill(number))
+	})
+	exposed("with a new tape on which nobody relies", "400 of 800, 400 after the next trip")
+	s.do(func(t *library.Tx) error { return errors.Join(t.Complete(number), t.TakePlace(number, true)) })
+	s.want("the old tapes", s.roles("T001", "T101", "T002"), "T001 replaced, T101 copy 2 of T003, T002 copy 2 of T003")
+	exposed("after the replacement", "400 of 800, 0 after the next trip")
+	s.want("the old tape belongs", s.belongs("T002"), "family-house copy")
+	_, err := s.Arrive(t.Context(), "T002", "family-house")
+	s.must(err)
+	exposed("with both old tapes there", "0 of 800, 0 after the next trip")
+	s.mark("T101", library.Lost)
+	exposed("without one of them", "400 of 800, 400 after the next trip")
+}
+
+// The note on an old tape, as it goes through a drive.
+func TestMarksOfOldTapes(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	number := s.moved(1, 2, "1", "2")
+	s.gone(1, 2)
+	uuid := s.tape("T001").UUID
+	wants := func(stay string, want bool) {
+		t.Helper()
+		one, err := s.WantsMark(t.Context(), uuid, stay)
+		if s.must(err); (one != nil) != want {
+			t.Errorf("in stay %q, the tape wants its note: %v, want %v", stay, one != nil, want)
+		}
+	}
+	state := func() string {
+		m := s.tape("T001").Mark
+		return strings.TrimSpace(fmt.Sprint(m.State, " ", strings.Join(m.Missing, ",")))
+	}
+	wants("a", false)
+	s.do(func(t *library.Tx) error { return t.TakePlace(number, true) })
+	wants("a", true)
+	s.want("the note", s.tape("T001").MarkText(), "PS5 Vol. 1 · copy 2 of "+number)
+
+	_, err := s.Decide(t.Context(), "T001", library.Later, "a", 0, 0)
+	s.must(err)
+	wants("a", false)
+	wants("b", true)
+
+	begin := func(stay string) (one *library.Tape, again bool) {
+		t.Helper()
+		s.do(func(t *library.Tx) (err error) {
+			one, again, err = t.BeginMark(uuid, stay)
+			return err
+		})
+		return one, again
+	}
+	end := func(one *library.Tape, stay string, missing ...string) {
+		t.Helper()
+		s.do(func(t *library.Tx) error { return t.EndMark(*one, missing, stay) })
+	}
+	one, again := begin("b")
+	if one == nil || again {
+		t.Fatalf("it begins with %v, again %v", one, again)
+	}
+	// Tapeshelf was stopped in the middle.
+	if one, again = begin("c"); one == nil || !again {
+		t.Fatalf("after an interruption, it begins with %v, again %v", one, again)
+	}
+	end(one, "c", library.MarkFile)
+	s.want("with the tab set", state(), "partly file")
+	wants("c", false)
+	wants("d", true)
+	one, _ = begin("d")
+	end(one, "d")
+	s.want("at last", state(), "done")
+	wants("e", false)
+	if one, _ := begin("e"); one != nil {
+		t.Error("it begins once more")
+	}
+
+	// A sticker was printed, and then the tape becomes something else.
+	s.do(func(t *library.Tx) error { return t.SetPrinted("T001", label.OldTape) })
+	if s.needs("T001") {
+		t.Error("it needs a sticker that it has")
+	}
+	_, err = s.Decide(t.Context(), "T001", library.Discard, "", 1, 0)
+	s.must(err)
+	s.want("after that", state(), "waiting")
+	s.want("the note", s.tape("T001").MarkText(), "PS5 Vol. 1 · retired")
+	if !s.needs("T001") {
+		t.Error("it keeps the sticker that is wrong now")
+	}
+	// While a note is written, somebody decides something else: the note that ends then is wrong.
+	one, _ = begin("f")
+	s.do(func(t *library.Tx) error { _, err := t.Discard("T002", library.Discarded{Nowhere: 1}); return err })
+	two := s.tape("T002")
+	if two.Mark.State != library.MarkWaiting {
+		t.Errorf("T002 has %+v", two.Mark)
+	}
+	end(&two, "f") // nobody has begun it
+	if got := s.tape("T002").Mark.State; got != library.MarkWaiting {
+		t.Errorf("a note that was never begun is %s", got)
+	}
+	end(one, "f")
+	s.want("the right one", state(), "done")
+	s.mark("T001", library.Destroyed)
+	if m := s.tape("T001").Mark; m != nil {
+		t.Errorf("a destroyed tape has the note %+v", m)
+	}
+}

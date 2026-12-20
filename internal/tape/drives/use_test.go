@@ -272,6 +272,33 @@ func TestEjectDoesNotKeepTheServerFromStopping(t *testing.T) {
 
 // While a job waits for another tape it does not hold the drive, so the wrong one
 // can be ejected.
+// Tapeshelf itself works with the tape that it has looked at, or with none.
+func TestUseStay(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(t *testing.T, r *room) {
+		d := r.withDrive()
+		r.insert(d, fake.TapeOptions{Content: tape.ContentOther})
+		settle(time.Minute)
+		stay, calls := r.List()[0].Loaded.Stay, 0
+		f := func(tape.Drive) error {
+			calls++
+			err := r.Use(t.Context(), "HU1", 57, func(tape.Drive) error { return nil })
+			if wantFault(t, "Use", err, fault.DriveBusy); err == nil || err.Error() != "It writes a note." {
+				t.Errorf("a job gets %v", err)
+			}
+			return nil
+		}
+		must(t, r.UseStay(t.Context(), "HU1", stay, "It writes a note.", f))
+		wantFault(t, "another stay", r.UseStay(t.Context(), "HU1", stay+"0", "It writes a note.", f), fault.Conflict)
+		must(t, d.Eject())
+		must(t, d.TakeOut())
+		wantFault(t, "no tape", r.UseStay(t.Context(), "HU1", stay, "It writes a note.", f), fault.Conflict)
+		if calls != 1 {
+			t.Errorf("%d calls", calls)
+		}
+	})
+}
+
 func TestWaitingJobLooksAndLetsOthersEject(t *testing.T) {
 	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {

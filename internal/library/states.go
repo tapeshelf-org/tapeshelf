@@ -125,6 +125,11 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 	if err := t.save(row); err != nil {
 		return err
 	}
+	if a.to == Destroyed {
+		if err := t.dropMark(row); err != nil {
+			return err
+		}
+	}
 	if a.to != OK && a.to != Damaged {
 		// Whoever has lost a tape or does not need it any more cannot do anything about what
 		// its check has found.
@@ -193,16 +198,19 @@ func (t *Tx) Replace(id, by string) error {
 	if t.volume(other.VolumeID).CollectionID != t.volume(row.VolumeID).CollectionID {
 		return fault.New(fault.Conflict, "%s cannot take the place of %s, because it has another collection.", by, id)
 	}
-	before := row.ReplacedBy
-	row.ReplacedBy = &other.ID
+	before := *row
+	// KeepReplaced needs to know whether the other one gets more files from now on.
+	if row.ReplacedBy, row.PartOf, row.PartAt = &other.ID, nil, nil; !t.recovering {
+		row.PartAt = other.WrittenAt
+	}
 	if Condition(row.Condition) == Destroyed {
 		return t.save(row) // it stays destroyed, but nobody misses it any more
 	}
 	if err := t.move(replace, row); err != nil {
-		row.ReplacedBy = before
+		*row = before
 		return err
 	}
-	return nil
+	return t.follow(row, other)
 }
 
 // Complete says that a tape has everything that it was made for. If it was made in
@@ -242,6 +250,9 @@ func (t *Tx) Keep(id string, copy int) error {
 // inPlaceOf returns the tape that has taken the place of one that does not count
 // now, or nil.
 func (t *Tx) inPlaceOf(row *gen.Tape) *gen.Tape {
+	if row.PartOf != nil {
+		return nil // an older copy is in nobody's way
+	}
 	if old := t.row(row.Replaces); old != nil { // it was lost before it was complete
 		if other := t.row(old.ReplacedBy); other != nil {
 			return other
@@ -344,6 +355,12 @@ func (t *Tx) Checked(id string) error {
 	if err != nil {
 		return err
 	}
+	if m, marked := t.marks[row.ID]; marked && row.SuspectAt != nil && MarkState(m.State) == MarkPartly {
+		// Nothing was written to the tape as long as nobody knew whether it is good.
+		if err := t.setMark(row, MarkWaiting, "", ""); err != nil {
+			return err
+		}
+	}
 	row.CheckedAt, row.SuspectAt = new(t.now.Unix()), nil
 	return t.save(row)
 }
@@ -428,7 +445,7 @@ func isCopy(row *gen.Tape, volume, copy int64) bool {
 // current returns the tape that counts as a copy of a volume, or nil.
 func (t *Tx) current(volume, copy int64) *gen.Tape {
 	for _, row := range t.tapes {
-		if isCopy(row, volume, copy) && row.VolumeUuid != nil && Condition(row.Condition) == OK && row.Replaces == nil {
+		if isCopy(row, volume, copy) && row.PartOf == nil && row.VolumeUuid != nil && Condition(row.Condition) == OK && row.Replaces == nil {
 			return row
 		}
 	}
@@ -438,7 +455,7 @@ func (t *Tx) current(volume, copy int64) *gen.Tape {
 // making returns the tape that is going to be a copy of a volume, or nil.
 func (t *Tx) making(volume, copy int64) *gen.Tape {
 	for _, row := range t.tapes {
-		if isCopy(row, volume, copy) && inUse(row) && (row.VolumeUuid == nil || row.Replaces != nil || Condition(row.Condition) == Standby) {
+		if isCopy(row, volume, copy) && row.PartOf == nil && inUse(row) && (row.VolumeUuid == nil || row.Replaces != nil || Condition(row.Condition) == Standby) {
 			return row
 		}
 	}
@@ -449,7 +466,7 @@ func (t *Tx) making(volume, copy int64) *gen.Tape {
 // or destroyed, or nil. One that could still come back goes before a destroyed one.
 func (t *Tx) missing(volume, copy int64) (found *gen.Tape) {
 	for _, row := range t.tapes {
-		if !isCopy(row, volume, copy) || row.ReplacedBy != nil || row.Replaces != nil {
+		if !isCopy(row, volume, copy) || row.ReplacedBy != nil || row.Replaces != nil || row.PartOf != nil {
 			continue
 		}
 		switch Condition(row.Condition) {
@@ -557,10 +574,10 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 		if row.VolumeUuid != nil {
 			formatted, last = true, row
 		}
-		if row.Copy == 1 && Condition(row.Condition) == Replaced {
+		if row.Copy == 1 && Condition(row.Condition) == Replaced || row.PartOf != nil {
 			replaced = row
 		}
-		if exists(row) {
+		if exists(row) && row.PartOf == nil {
 			copies = max(copies, row.Copy)
 		}
 	}
@@ -597,6 +614,19 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 		}
 		result.Copies = append(result.Copies, one)
 	}
+	if one := t.current(v.ID, 1); one != nil && !result.Chains {
+		for _, row := range t.older(one) {
+			one := Copy{Number: int(row.Copy), Tape: number(row), Place: t.at(row), State: CopyWritten, Incomplete: !t.complete(row)}
+			result.Older = append(result.Older, OlderCopy{one, t.nameOf(row)})
+		}
+		result.OlderSets = t.olderSets(one)
+		// So many copies need not be made.
+		for range result.OlderSets {
+			if last := len(result.Copies) - 1; last > 0 && result.Copies[last].State == CopyPlanned {
+				result.Copies = result.Copies[:last]
+			}
+		}
+	}
 	if len(result.Copies) == 0 { // every volume has one, whatever has become of its tape
 		result.Copies = []Copy{{Number: 1, State: CopyPlanned}}
 	}
@@ -613,6 +643,9 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 	}
 	if first != nil {
 		result.Row, result.Generation = first.ID, tape.Generation(first.Generation)
+		if first.FirstVolume != nil {
+			result.First = int(*first.FirstVolume)
+		}
 		result.Suspect, result.Leaving = first.SuspectAt != nil, first.Leaving == 1
 	} else {
 		first = last

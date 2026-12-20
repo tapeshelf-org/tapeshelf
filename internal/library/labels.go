@@ -25,6 +25,9 @@ func (t *Tx) Printed(number string, kind label.Kind) bool {
 // lists what is on the tape, so one from before the tape was full is out of date.
 func (t *Tx) NeedsLabel(of Tape, kind label.Kind) bool {
 	complete, printed := t.printed[printedLabel{of.ID, kind}]
+	if kind == label.OldTape && of.Role() == "" {
+		return false
+	}
 	return !printed || kind == label.Insert && of.Full && !complete
 }
 
@@ -52,9 +55,12 @@ func (t *Tx) SetPrinted(number string, kind label.Kind) error {
 
 // Original returns the number of the tape of which this one is a copy, as its
 // label says it. That is the first copy of the volume, also if it is lost or only
-// going to be made. It is empty for a first copy, when there is none, and for a chain of
+// going to be made, and for an older copy the tape of which it has a part. It is empty for a first copy, when there is none, and for a chain of
 // snapshots, which is not made from another tape.
 func (t *Tx) Original(of Tape) string {
+	if of.PartOf != "" {
+		return of.PartOf
+	}
 	for _, v := range t.volumes {
 		if of.Copy > 1 && int(v.Number) == of.Volume && t.slug(v.CollectionID) == of.Collection && !t.isChain(v) {
 			return t.volumeView(v).Copies[0].Tape

@@ -37,8 +37,8 @@ type SummaryEntry struct {
 func (e SummaryEntry) Needs(home string) (tapes []library.Tape) {
 	nearer := Nearer(home)
 	for _, t := range e.Tapes {
-		if t.Condition != library.OK {
-			continue
+		if t.Condition != library.OK || slices.ContainsFunc(e.Tapes, func(whole library.Tape) bool { return whole.ID == t.PartOf && whole.Condition == library.OK }) {
+			continue // the tape of which it is an older copy has it too
 		}
 		i := slices.IndexFunc(tapes, func(known library.Tape) bool { return known.Volume == t.Volume })
 		if i < 0 {

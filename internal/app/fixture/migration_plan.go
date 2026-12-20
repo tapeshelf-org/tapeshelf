@@ -25,6 +25,15 @@ func (a *App) ApplyMigration(context.Context, app.MigrationRequest, string) (app
 // MoveCollection is refused too.
 func (a *App) MoveCollection(context.Context, string) (*job.Job, error) { return nil, Refused() }
 
+// ReplaceTapes is refused too, and so is RetireTape.
+func (a *App) ReplaceTapes(context.Context, int64, int64, bool) ([]library.Tape, error) {
+	return nil, Refused()
+}
+
+func (a *App) RetireTape(context.Context, string, library.Disposition, int64, int64) (library.Tape, error) {
+	return library.Tape{}, Refused()
+}
+
 // migrate collects what the household has, and leaves the rest to app.
 func (h *household) migrate(r app.MigrationRequest) app.MigrationPlan {
 	s := app.MigrationState{

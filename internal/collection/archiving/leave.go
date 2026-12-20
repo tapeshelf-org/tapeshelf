@@ -67,7 +67,7 @@ func (w *work) takesOpen(ctx context.Context) (bool, error) {
 	if err != nil || v == nil || v.New {
 		return false, err
 	}
-	if err := w.log("Vol. %d can get more now, so the job does not need a blank tape.", v.Number); err != nil {
+	if err := w.log("%s can get more now, so the job does not need a blank tape.", volumeOf(v)); err != nil {
 		return false, err
 	}
 	w.c = w.c.again()

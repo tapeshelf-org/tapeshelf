@@ -71,10 +71,16 @@ type Choice struct {
 // Share is the part of a choice that goes on one volume.
 type Share struct {
 	Volume int    // its number
+	First  int    // that of library.Volume
 	Tape   string // "" for a new one
 	// Capacity is that of the tape. Used is what the volume has already, and Added what the
 	// choice adds.
 	Capacity, Used, Added int64
+}
+
+// Volumes is library.Volume.Numbers.
+func (s Share) Volumes() string {
+	return library.Tape{FirstVolume: s.First, Volume: s.Volume}.Volumes()
 }
 
 // maxShares is more than somebody reads, and less than a mistake with the sizes gives.
@@ -213,7 +219,7 @@ func ShareOut(in plan.Input, bytes int64) (shares []Share, tapes *int64) {
 	}
 	for _, v := range in.Open {
 		if bytes > 0 && v.Free > 0 {
-			add(Share{Volume: v.Number, Capacity: v.Capacity, Used: v.Capacity - v.Free}, v.Free)
+			add(Share{Volume: v.Number, First: v.First, Capacity: v.Capacity, Used: v.Capacity - v.Free}, v.Free)
 		}
 	}
 	if in.Capacity == 0 {

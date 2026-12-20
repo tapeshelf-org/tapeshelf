@@ -110,7 +110,12 @@ func steps(format bool) []string {
 
 // title is such as "PS5: 2 new items → Vol. 3".
 func title(p *collection.Planned, v *plan.Volume, of params) string {
-	return fmt.Sprintf("%s: %s → Vol. %d%s", p.Collection.Name, what(p, v), v.Number, of.onCopy())
+	return fmt.Sprintf("%s: %s → %s%s", p.Collection.Name, what(p, v), volumeOf(v), of.onCopy())
+}
+
+// volumeOf is such as "Vol. 3", or "Vol. 1–3" if the tape has several volumes.
+func volumeOf(v *plan.Volume) string {
+	return "Vol. " + library.Tape{FirstVolume: v.First, Volume: v.Number}.Volumes()
 }
 
 func what(p *collection.Planned, v *plan.Volume) string {

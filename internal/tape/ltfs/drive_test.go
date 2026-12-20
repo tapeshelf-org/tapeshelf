@@ -352,6 +352,23 @@ func TestLabelOfTheChip(t *testing.T) {
 	}
 }
 
+func TestWriteChip(t *testing.T) {
+	r := newRig(t)
+	r.must(r.Format(t.Context(), options))
+	r.want("another cartridge", r.WriteChip(t.Context(), "other", "text"), tape.ErrWrongTape)
+	r.tape.tab = true
+	r.must(r.WriteChip(t.Context(), r.tape.serial, "replaced by T012"))
+	if got := r.loadedTape().Label; got != "replaced by T012" {
+		t.Errorf("the chip says %q", got)
+	}
+	r.scsi.refuse[0x8D] = sense{key: 7, code: 0x2700}
+	r.want("a drive that refuses it", r.WriteChip(t.Context(), r.tape.serial, "text"), tape.ErrWriteProtected)
+	r.scsi.refuse[0x8D] = unsupported
+	if err := r.WriteChip(t.Context(), r.tape.serial, "text"); err == nil {
+		t.Error("a drive that cannot write the chip gave no error")
+	}
+}
+
 // TestLostWrites has a drive that says after the unmount that data did not reach the
 // tape.
 func TestLostWrites(t *testing.T) {

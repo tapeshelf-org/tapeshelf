@@ -71,6 +71,7 @@ const (
 	BlockNotCounted Block = "not_counted" // it is lost, damaged, destroyed, replaced or retired
 	BlockEnough     Block = "enough"      // the volume has all copies that it can have
 	BlockSuspect    Block = "suspect"     // it has to be checked first
+	BlockOlder      Block = "older"       // another tape has everything that is on it, and gets the copies
 )
 
 // Plan says what a job for a request would do. A Request without a Copy means the first one that
@@ -119,6 +120,8 @@ func (k *Kind) plan(tx *library.Tx, c catalog.Collection, from library.Tape, r R
 		p.Block = BlockNotCounted
 	case collection.Kind(c.Kind) == collection.Snapshot:
 		p.Block = BlockSnapshot
+	case from.PartOf != "":
+		p.Block = BlockOlder
 	case !from.Full:
 		p.Block = BlockOpen
 	case from.Suspect:
@@ -299,6 +302,8 @@ func (p *Plan) Refused() error {
 		return refuse("%s is a tape of snapshots. Each copy of them is written from the NAS, so a tape cannot be copied.", id)
 	case BlockOpen:
 		return refuse("%s is still open: more files go on it. It can be copied when it is full.", id)
+	case BlockOlder:
+		return refuse("%s is an older copy: %s has everything that is on it. Copy that one when it is full.", id, p.From.PartOf)
 	case BlockSuspect:
 		return refuse("%s is suspect, so it has to be checked first.", id)
 	case BlockEnough:

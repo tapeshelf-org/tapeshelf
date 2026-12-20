@@ -397,7 +397,12 @@ func (vm *SettingsVM) copies(k known, v url.Values, wrong problem) {
 	var at, missing []string
 	var bytes int64
 	for _, volume := range c.Volumes {
-		written := 0
+		written := volume.OlderSets
+		for _, one := range volume.Older {
+			if name := placeName(k.places, one.Place); !slices.Contains(at, name) {
+				at = append(at, name)
+			}
+		}
 		for _, one := range volume.Copies {
 			if one.State != library.CopyWritten {
 				continue
@@ -409,7 +414,7 @@ func (vm *SettingsVM) copies(k known, v url.Values, wrong problem) {
 		}
 		queued := slices.ContainsFunc(volume.Copies, func(one library.Copy) bool { return one.State == library.CopyQueued })
 		if volume.State == library.VolumeClosed && written == 1 && !queued {
-			missing = append(missing, copy.CollectionVolumeName(strconv.Itoa(volume.Number)))
+			missing = append(missing, copy.CollectionVolumeName(volume.Numbers()))
 			bytes += volume.Usage.Used()
 		}
 	}
@@ -609,7 +614,7 @@ func deleteAction(c collection.Collection, target string) *ui.Action {
 }
 
 func newTape(c collection.Collection, v library.Volume) TapeVM {
-	vm := TapeVM{Volume: copy.CollectionVolumeName(strconv.Itoa(v.Number))}
+	vm := TapeVM{Volume: copy.CollectionVolumeName(v.Numbers())}
 	if len(v.Copies) > 0 {
 		vm.Tape = v.Copies[0].Tape
 	}

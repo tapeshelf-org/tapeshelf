@@ -5,6 +5,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 )
 
 // UseMoves sets the kind of the jobs that move a collection to tapes of a newer generation.
@@ -21,4 +22,12 @@ func (a *App) MoveCollection(ctx context.Context, collection string) (*job.Job, 
 		return nil, err
 	}
 	return a.QueueJob(ctx, rebuilding.MoveRequest{Collection: collection}.Spec())
+}
+
+// ReplaceTapes lets the new tapes that a job of MoveCollection has made count instead of the old ones. It
+// happens at once for all new tapes of the collection, or not at all. missing is how many files the user
+// knows about that are on none of them, because nobody had them. With keepOld, old tapes go on counting
+// if the collection wants more copies than it has then. It returns the new tapes and the old ones.
+func (a *App) ReplaceTapes(ctx context.Context, job, missing int64, keepOld bool) ([]library.Tape, error) {
+	return a.moves.Replace(ctx, job, rebuilding.Replacement{Missing: missing, KeepNone: !keepOld})
 }

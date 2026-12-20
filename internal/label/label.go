@@ -58,6 +58,9 @@ const (
 	// Insert is the sheet of paper around a case, with its back, spine and front. It and
 	// Case are two forms for the same place.
 	Insert Kind = "insert"
+	// OldTape goes on a cartridge next to its label. It says that another tape has taken the place of
+	// this one, and what this one is now.
+	OldTape Kind = "old_tape"
 )
 
 // Layout describes the sheets with labels that the user has bought, and the
@@ -85,7 +88,7 @@ type Layout struct {
 }
 
 // Default returns the layout of the most common sheets: 70 × 16.9 mm, 51 per
-// sheet, for cartridges and 99.1 × 67.7 mm, 8 per sheet, for cases. The insert is that of
+// sheet, for cartridges and old tapes, and 99.1 × 67.7 mm, 8 per sheet, for cases. The insert is that of
 // the case of an HPE LTO-5 cartridge, as somebody has measured it with a tape measure.
 func Default(kind Kind) Layout {
 	switch kind {
@@ -94,7 +97,7 @@ func Default(kind Kind) Layout {
 	case Insert:
 		return Layout{Kind: Insert, Width: 225, Height: 108, Spine: 22}.Centred()
 	}
-	return Layout{Kind: Cartridge, Width: 70, Height: 16.9, Columns: 3, Rows: 17, Top: 4.85, NextFree: 1}
+	return Layout{Kind: kind, Width: 70, Height: 16.9, Columns: 3, Rows: 17, Top: 4.85, NextFree: 1}
 }
 
 // PerSheet is the number of labels on a sheet.
@@ -108,13 +111,13 @@ func (l Layout) After(n int) int { return (l.NextFree-1+n)%l.PerSheet() + 1 }
 func (l Layout) Validate() error {
 	minWidth, minHeight, maxWidth, maxHeight := minCartridgeWidth, minCartridgeHeight, maxCartridgeWidth, maxCartridgeHeight
 	switch l.Kind {
-	case Cartridge:
+	case Cartridge, OldTape:
 	case Case:
 		minWidth, minHeight, maxWidth, maxHeight = minCaseWidth, minCaseHeight, SheetWidth, SheetHeight
 	case Insert:
 		return l.validateInsert()
 	default:
-		return fault.Invalid("kind", `must be "cartridge", "case" or "insert".`)
+		return fault.Invalid("kind", `must be "cartridge", "case", "insert" or "old_tape".`)
 	}
 	if l.Spine != 0 || l.SpineUp {
 		return fault.Invalid("spine_mm", "is only for an insert.")
@@ -196,6 +199,10 @@ type Label struct {
 	Contents string
 	// Inside is for inserts, which have room for more.
 	Inside Inside
+	// Main is the tape that has taken the place of this one, and MainName its name, such as "PS5 Vol.
+	// 1–3". Retired says that nobody needs this one any more. Only for old tapes.
+	Main, MainName string
+	Retired        bool
 	// URL is the address in the QR code. Not for cartridges; without it there is no
 	// code.
 	URL string
@@ -214,6 +221,9 @@ func (l Label) check(layout Layout) error {
 	}
 	if l.CopyOf != "" && !validNumber.MatchString(l.CopyOf) {
 		return fmt.Errorf("label %s: %q is not the number of a tape", l.Number, l.CopyOf)
+	}
+	if layout.Kind == OldTape && !validNumber.MatchString(l.Main) {
+		return fmt.Errorf("label %s: %q is not the number of the tape that has taken its place", l.Number, l.Main)
 	}
 	if (l.Colour == "") != (l.Collection == "") || l.Colour != "" && !slices.Contains(Colours(), l.Colour) {
 		return fmt.Errorf("label %s: the colour %q does not go with the collection %q", l.Number, l.Colour, l.Collection)

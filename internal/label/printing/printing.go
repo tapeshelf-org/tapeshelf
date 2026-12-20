@@ -175,13 +175,32 @@ func (p *Printing) Unprinted(ctx context.Context, kinds []label.Kind) (numbers [
 			return err
 		}
 		for _, t := range tapes.Tapes() {
-			if t.Condition == library.OK && slices.ContainsFunc(kinds, func(kind label.Kind) bool { return tapes.NeedsLabel(t, kind) }) {
+			if slices.ContainsFunc(kinds, func(kind label.Kind) bool {
+				return gets(t, kind) && t.Condition != library.Standby && tapes.NeedsLabel(t, kind)
+			}) {
 				numbers = append(numbers, t.ID)
 			}
 		}
 		return nil
 	})
 	return numbers, err
+}
+
+// gets says whether a tape gets a label of a kind without being named: one that counts, and for
+// label.OldTape one that another tape has taken the place of.
+func gets(t library.Tape, kind label.Kind) bool {
+	if kind == label.OldTape {
+		return t.Role() != ""
+	}
+	return t.InUse()
+}
+
+// mainOf returns the tape that has the files of an old one now, or "".
+func mainOf(t library.Tape) string {
+	if t.Mark == nil {
+		return ""
+	}
+	return t.Mark.Main
 }
 
 // Preview returns the sheets as PDF would print them now, and changes nothing. A
@@ -274,12 +293,12 @@ func (p *Printing) TestPrint(ctx context.Context, kinds []label.Kind) ([]byte, e
 }
 
 // Kinds are all kinds of labels, in the order in which they are printed.
-var Kinds = []label.Kind{label.Cartridge, label.Case, label.Insert}
+var Kinds = []label.Kind{label.Cartridge, label.Case, label.Insert, label.OldTape}
 
 func known(kind label.Kind) bool { return slices.Contains(Kinds, kind) }
 
 func noSuchKind(kind label.Kind) error {
-	return fault.New(fault.NotFound, `There are no labels of the kind %q. There are "cartridge", "case" and "insert".`, kind)
+	return fault.New(fault.NotFound, `There are no labels of the kind %q. There are "cartridge", "case", "insert" and "old_tape".`, kind)
 }
 
 // onePrint is what a request prints of one kind.
@@ -319,7 +338,12 @@ func (p *Printing) plan(ctx context.Context, q *gen.Queries, tapes *library.Tx, 
 			}
 			one.layout.NextFree = at
 		}
-		some := slices.DeleteFunc(slices.Clone(all), func(c chosen) bool { return r.Select == Unprinted && !tapes.NeedsLabel(c.tape, kind) })
+		some := slices.DeleteFunc(slices.Clone(all), func(c chosen) bool {
+			return r.Select != Chosen && r.Select != NextBlank && !gets(c.tape, kind) || r.Select == Unprinted && !tapes.NeedsLabel(c.tape, kind)
+		})
+		if i := slices.IndexFunc(some, func(c chosen) bool { return kind == label.OldTape && c.tape.Role() == "" }); i >= 0 {
+			return nil, fault.New(fault.Conflict, "No new tape has taken the place of %s, so it needs no such sticker.", some[i].tape.ID)
+		}
 		if len(some) > MaxTapes {
 			return nil, fault.New(fault.BadRequest, "These are labels for %d tapes, and a request can have %d. Choose the tapes.", len(some), MaxTapes)
 		}
@@ -364,8 +388,10 @@ func (r Request) Check() error {
 		return fault.Invalid("count", `is only for the selection "next_blank".`)
 	case r.Select == NextBlank && (r.Count < 1 || r.Count > MaxTapes):
 		return fault.Invalid("count", fmt.Sprintf("must be between 1 and %d.", MaxTapes))
+	case r.Select == NextBlank && slices.Contains(r.Kinds, label.OldTape):
+		return fault.Invalid("kinds", `cannot have "old_tape" for new tapes.`)
 	case len(r.Kinds) == 0:
-		return fault.Invalid("kinds", `must have "cartridge", "case" or "insert".`)
+		return fault.Invalid("kinds", `must have "cartridge", "case", "insert" or "old_tape".`)
 	}
 	for i, id := range r.Tapes {
 		if slices.Contains(r.Tapes[:i], id) {
@@ -374,7 +400,7 @@ func (r Request) Check() error {
 	}
 	for i, kind := range r.Kinds {
 		if !known(kind) || slices.Contains(r.Kinds[:i], kind) {
-			return fault.Invalid("kinds", `must have "cartridge", "case" or "insert", each once.`)
+			return fault.Invalid("kinds", `must have "cartridge", "case", "insert" or "old_tape", each once.`)
 		}
 	}
 	for kind := range r.StartAt {
@@ -417,7 +443,7 @@ func choose(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) (
 		}
 	} else {
 		for _, t := range tapes.Tapes() {
-			if t.InUse() {
+			if t.InUse() || t.Role() != "" {
 				some = append(some, t)
 			}
 		}
@@ -433,6 +459,9 @@ func choose(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) (
 	}
 	for _, t := range some {
 		one := chosen{label: LabelOf(t, tapes.Original(t), files[t.Row]), tape: t}
+		if main, err := tapes.Tape(mainOf(t)); err == nil {
+			one.label.Main, one.label.MainName, one.label.Retired = main.ID, main.Name, t.Condition == library.Retired
+		}
 		for _, c := range collections {
 			if c.Slug == t.Collection {
 				one.label.Collection, one.label.Colour, one.kind = c.LabelName, label.Colour(c.Colour), c.Kind

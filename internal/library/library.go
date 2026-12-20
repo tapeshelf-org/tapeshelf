@@ -46,7 +46,9 @@ package library
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -121,8 +123,13 @@ type Tape struct {
 	// Replaces is the tape whose place this one takes when it is complete.
 	Replaces   string
 	ReplacedBy string
-	Note       string
-	Version    int64 // of Place, Note and Condition
+	// PartOf is set on an older copy: the tape that has everything that this one has, and maybe more.
+	// See older.go.
+	PartOf string
+	// Mark is the note that says on an old tape what has become of it, or nil if it needs none.
+	Mark    *Mark
+	Note    string
+	Version int64 // of Place, Note and Condition
 }
 
 // GetsMore says whether jobs add files to the tape of a chain of snapshots, if it is the last one
@@ -137,7 +144,9 @@ func (t Tape) CanGetMore() bool { return t.Condition == OK && !t.Full && !t.Susp
 type Volume struct {
 	Collection string // slug
 	Number     int
-	State      VolumeState
+	// First is set if the tape of the first copy has several volumes, from this one to Number.
+	First int
+	State VolumeState
 	// Suspect and Leaving are those of the first copy that counts; see Tape.
 	Suspect, Leaving bool
 	// Usage is that of the first copy that counts.
@@ -148,6 +157,10 @@ type Volume struct {
 	// Copies has every copy that the collection wants, and every one that exists. With Chains, it has
 	// only those that have or had a tape, so the first one need not be copy 1.
 	Copies []Copy
+	// Older are the tapes from before a move that have a part of what is on the first copy. They are
+	// not among Copies. OlderSets is how many whole copies they make together.
+	Older     []OlderCopy
+	OlderSets int
 	// Chains means that the tapes have snapshots. Then each copy is a chain of its own, which is
 	// written from the NAS, and not a copy of copy 1. See chains.go.
 	Chains bool
@@ -180,6 +193,25 @@ func (v Volume) MissingCopies() []Copy {
 		}
 	}
 	return missing
+}
+
+// Numbers returns the number of a volume, or such as "1–3" if its tape has several.
+func (v Volume) Numbers() string { return numbers(v.First, v.Number) }
+
+// Volumes is Volume.Numbers for a tape.
+func (t Tape) Volumes() string { return numbers(t.FirstVolume, t.Volume) }
+
+func numbers(first, last int) string {
+	if first == 0 || first == last {
+		return strconv.Itoa(last)
+	}
+	return fmt.Sprintf("%d–%d", first, last)
+}
+
+// OlderCopy is an old tape that has a part of a volume; see older.go.
+type OlderCopy struct {
+	Copy
+	Name string // of the tape, such as "PS5 Vol. 1"
 }
 
 // Copy is one copy of a volume.
@@ -216,7 +248,7 @@ func (v Volume) Empty() *Copy {
 // GoodCopies returns how many copies protect the volume. A copy that is not complete protects
 // nothing, except that the only one is better than none. Without a tape that counts, it is 0, and
 // also while the first files are written. With Chains, it is the number of
-// Holders, if there are any.
+// Holders, if there are any. Older copies count if they have everything together.
 func (v Volume) GoodCopies() int {
 	if len(v.Holders) > 0 {
 		return len(v.Holders)
@@ -229,6 +261,9 @@ func (v Volume) GoodCopies() int {
 				good++
 			}
 		}
+	}
+	if good > 0 {
+		good += v.OlderSets
 	}
 	return max(good, written)
 }
@@ -505,6 +540,8 @@ type Tx struct {
 	drives      func() []string // can be nil
 	facts       facts
 	lacks       map[int64]int64 // see Tape.Missing
+	marks       map[int64]gen.TapeMark
+	recovering  bool // the tapes say what they have, and nobody knows in which order it was written
 
 	changedTapes, changedCollections []string
 	changedTrips, endedProblems      []int64
@@ -542,6 +579,9 @@ func in(ctx context.Context, q *gen.Queries, current config.Settings) (*Tx, erro
 		return nil, err
 	}
 	if t.lacks, err = catalog.In(ctx, q).CountMissing(); err != nil {
+		return nil, err
+	}
+	if err := t.loadMarks(); err != nil {
 		return nil, err
 	}
 	return t, t.loadTrips()
@@ -605,6 +645,7 @@ func (t *Tx) save(row *gen.Tape) error {
 	return t.q.SetTape(t.ctx, gen.SetTapeParams{
 		ID: row.ID, Copy: row.Copy, Replaces: row.Replaces, UsedBytes: row.UsedBytes, CapacityBytes: row.CapacityBytes,
 		WrittenAt: row.WrittenAt, CheckedAt: row.CheckedAt, SuspectAt: row.SuspectAt, FullAt: row.FullAt, Condition: condition, ReplacedBy: row.ReplacedBy,
+		PartOf: row.PartOf, PartAt: row.PartAt,
 		Place: row.Place, Note: row.Note, Version: row.Version,
 	})
 }
@@ -657,6 +698,10 @@ func (t *Tx) view(row *gen.Tape) Tape {
 	if other := t.row(row.ReplacedBy); other != nil {
 		result.ReplacedBy = id(other.Prefix, other.Number, other.Digits)
 	}
+	if other := t.row(row.PartOf); other != nil {
+		result.PartOf = number(other)
+	}
+	result.Mark = t.viewMark(row)
 	return result
 }
 

@@ -209,6 +209,6 @@ func TestNothingIsWrittenDuringAMove(t *testing.T) {
 	}))
 	end()
 	want("after the move", "moving", "Games has moved to new tapes, and "+number+" has not taken the place")
-	l.must(l.tapes().Change(t.Context(), func(tx *registry.Tx) error { return tx.TakePlace(number) }))
+	l.must(l.tapes().Change(t.Context(), func(tx *registry.Tx) error { return tx.TakePlace(number, false) }))
 	want("after the new tape counts", "soon", "")
 }

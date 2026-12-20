@@ -82,7 +82,9 @@ While tapeshelf writes a file, its name is `_tapeshelf/unfinished`. It gets its 
 
 A tape to which the files of older tapes have moved has the folder `history`. `history/T001.csv.zst` is the `manifest.csv.zst` of the tape T001 as it was then, with the places of the files on that tape. It is missing if that tape could not give it. A copy of the new tape does not have this folder. Nothing needs it to read the files.
 
-The name `REPLACED.txt` is reserved for later. A reader ignores every file that it does not know.
+A tape in whose place there is another one can have the file `REPLACED.txt`. It is a text for a person and says which tape has the files now, and whether this one still counts as a copy. `tape.json` does not list it, because it is written later, after the last job of the tape, and nothing else on the tape changes then. Its first name is `REPLACED.txt.new`; a file with this name was not finished and means nothing. A reader does not need either of them, and a missing one proves nothing: a write-protected tape does not get it. A copy of the tape does not have it.
+
+A reader ignores every file that it does not know.
 
 ### When it is written
 

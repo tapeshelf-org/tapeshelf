@@ -31,7 +31,7 @@ func (a *App) LabelLayout(_ context.Context, kind label.Kind) (label.Layout, err
 	l.Version = 1
 	if a.scenario != FreshInstall {
 		l.ShiftX, l.ShiftY, l.Version = 0.3, -0.5, 4
-		l.NextFree = map[label.Kind]int{label.Cartridge: 5, label.Case: 3, label.Insert: 1}[kind]
+		l.NextFree = map[label.Kind]int{label.Cartridge: 5, label.Case: 3, label.Insert: 1, label.OldTape: 1}[kind]
 	}
 	return l, nil
 }
@@ -71,7 +71,7 @@ func (a *App) LabelSheets(ctx context.Context, r printing.Request) ([]label.Shee
 	}
 	var all []label.Sheet
 	for _, kind := range printing.Kinds {
-		if !slices.Contains(r.Kinds, kind) {
+		if !slices.Contains(r.Kinds, kind) || kind == label.OldTape { // no tape of the mockups was replaced
 			continue
 		}
 		layout, err := a.LabelLayout(ctx, kind)

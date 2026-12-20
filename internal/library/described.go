@@ -139,20 +139,31 @@ func (t *Tx) CloseDescribed(d Described) error {
 	if err := t.save(row); err != nil {
 		return err
 	}
+	t.recovering = true
+	if err := t.prepare(); err != nil {
+		return err
+	}
 	number := id(row.Prefix, row.Number, row.Digits)
 	if Condition(row.Condition) == Standby {
-		if d.Incomplete || d.Partly && slices.ContainsFunc(t.covered(row), func(old *gen.Tape) bool { return Condition(old.Condition) == OK }) {
+		if d.Incomplete || d.Partly && slices.ContainsFunc(first(t.covered(row)), func(old *gen.Tape) bool { return Condition(old.Condition) == OK }) {
 			return nil // the old tapes are the ones that count
 		}
 		// Everything on it was read back before it has said that it is complete, so nothing is missing
 		// for it to take its place. The job that would have asked is gone with the catalog.
-		return t.TakePlace(number)
+		return t.TakePlace(number, false)
 	}
-	if by := t.coveredBy(row); by != nil {
-		return t.Replace(number, id(by.Prefix, by.Number, by.Digits))
+	if by := t.coveredBy(row); by != nil && row.PartOf == nil {
+		row.Replaces = nil // Describe has seen only that the place is taken
+		complete := map[int64]bool{row.ID: t.complete(row)}
+		if row.Copy == 1 {
+			return t.settle(by, []*gen.Tape{row}, nil, complete, false)
+		}
+		return t.settle(by, nil, []*gen.Tape{row}, complete, false)
 	}
 	return t.Complete(number)
 }
+
+func first(firsts, _ []*gen.Tape) []*gen.Tape { return firsts }
 
 func (t *Tx) byUUID(uuid string) *gen.Tape {
 	for _, row := range t.tapes {

@@ -206,6 +206,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/blanktape` | finds the blank tape for every job that formats one, and is the only place that erases the tape of somebody else, after the word ERASE. Its package comment has the rules |
 | `internal/tape/cleaning` | the job kind `clean`, and the watcher that stores as a problem that a drive asks for cleaning |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
+| `internal/tape/marking` | writes the note on an old tape, in its chip and in `REPLACED.txt`, when it is in a drive that nobody needs. It is the only code that writes to such a tape. Its package comment has the rules, and `library.Mark` is what is known about the note |
 | `internal/tape/ejecting` | ejects a tape that no job needs any more, if the user has switched that on. `job.NeedsTape` decides whether one does, next to how the queue chooses a job. Its package comment has the rules |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
 | `internal/tape/spool` | a drive around any other one that gives its volumes a spool: files wait on a disk next to the drive. Its package comment has when the tape runs and what can fail, and `docs/drive-agent.md` what it is for. Nothing uses it yet |
@@ -981,6 +982,7 @@ err = folder.Check(ctx)
 - **It is the rebuild once for each old tape**, and uses its lists, its sources and its steps. `relay.Joining` is what differs when several tapes become one. Do not write a third way to bring files from tape to tape.
 - **A new tape is on `library.Standby`**: its condition is `ok`, and `moved_by` has the number of the job. Every query that counts what is on tape leaves such tapes out. A new query on `tape_files` or `tapes` has to do it too, and asks `Tape.InUse` only where the cartridge matters, as for labels and blank tapes.
 - **Only `library.Tx.TakePlace` ends that state.** `Covered` has the tapes that it replaces. The recovery of the catalog does the same by itself for a tape that was complete.
+- **`Mover.Replace` in `replacing.go` is the button**: everything it checks and changes is in one transaction. What becomes of the old tapes is in `internal/library/older.go`, also for `/tapes/{id}/keep` and the recovery. `part_of` of a tape means that it is an older copy: it counts, but every query for "the copy n of a volume" leaves it out.
 - **`collection.Writable` refuses jobs for a collection with such tapes**, and `NotMoved` is the reason that the pages show.
 - **`Mover.Moved` reads from the record of a job** what came from where. Keep old fields of the checkpoint readable, because the pages read those of jobs that are over.
 

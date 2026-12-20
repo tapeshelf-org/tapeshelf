@@ -309,7 +309,7 @@ func held(waits []collection.NotQueued, id string) jobspage.Why {
 // waitingFor says where what waits is going to be, for a collection without a job.
 func waitingFor(c collection.Collection) string {
 	if v := openVolume(c.Volumes); v != nil {
-		return copy.CollectionGoesTo(copy.CollectionVolumeName(strconv.Itoa(v.Number)))
+		return copy.CollectionGoesTo(copy.CollectionVolumeName(v.Numbers()))
 	}
 	if at := c.Settings.Archive.StartVolumeAt; c.Statistics.WaitingBytes < at {
 		return copy.CollectionStartsAt(format.Bytes(at))
@@ -348,7 +348,7 @@ func (card *CardVM) volumes(c collection.Collection, jobs []job.Job) {
 }
 
 func newVolume(c collection.Collection, v library.Volume, jobs []job.Job) ui.VolumeProps {
-	name := copy.CollectionVolumeName(strconv.Itoa(v.Number))
+	name := copy.CollectionVolumeName(v.Numbers())
 	chip := ui.VolumeProps{Title: name, Large: true}
 	first := library.Copy{}
 	if len(v.Copies) > 0 {
@@ -447,7 +447,7 @@ func nextVolume(c collection.Collection) (ui.VolumeProps, bool) {
 	next := ui.VolumeProps{Title: copy.CollectionVolumeName(strconv.Itoa(number)), State: ui.VolumePlanned, Large: true}
 	switch open := openVolume(c.Volumes); {
 	case open != nil:
-		next.Note = copy.CollectionVolumeAfter(copy.CollectionVolumeName(strconv.Itoa(open.Number)))
+		next.Note = copy.CollectionVolumeAfter(copy.CollectionVolumeName(open.Numbers()))
 	case c.State == collection.Later:
 		next.Note = copy.CollectionVolumeAfterOther
 	case c.Statistics.WaitingBytes == 0 && a.NewItems == collection.ItemsLater:

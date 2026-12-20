@@ -71,43 +71,6 @@ func OnStandby(ctx context.Context, q *gen.Queries) (map[string][]string, error)
 	return all, nil
 }
 
-// covered returns the tapes whose place another one takes. One that has only a single volume leaves
-// its other copies as they are, because they have the same files. With several volumes, only a tape
-// with the same volumes is a copy of it.
-func (t *Tx) covered(by *gen.Tape) (all []*gen.Tape) {
-	for _, row := range t.tapes {
-		if row.VolumeUuid != nil && row.VolumeID != nil && row.ReplacedBy == nil && t.hasPlaceOf(by, row) &&
-			slices.Contains([]Condition{OK, Lost, Damaged, Destroyed}, Condition(row.Condition)) {
-			all = append(all, row)
-		}
-	}
-	return all
-}
-
-// hasPlaceOf says whether a tape has what another one was made for, as covered describes it.
-func (t *Tx) hasPlaceOf(by, row *gen.Tape) bool {
-	v, of := t.volume(by.VolumeID), t.volume(row.VolumeID)
-	same := of.ID == v.ID && (by.FirstVolume == nil) == (row.FirstVolume == nil)
-	switch {
-	case row == by || of.CollectionID != v.CollectionID:
-		return false
-	case same:
-		return row.Copy == by.Copy
-	}
-	return by.FirstVolume != nil && *by.FirstVolume <= of.Number && of.Number <= v.Number
-}
-
-// coveredBy returns the tape with several volumes that has taken the place of a tape, or nil. It is
-// for a tape that the catalog learns of only after that one.
-func (t *Tx) coveredBy(row *gen.Tape) *gen.Tape {
-	for _, by := range t.tapes {
-		if by.FirstVolume != nil && by.VolumeUuid != nil && Condition(by.Condition) == OK && row.FirstVolume == nil && t.hasPlaceOf(by, row) {
-			return by
-		}
-	}
-	return nil
-}
-
 // Merged is what goes on one new tape when a collection moves: whole volumes, one after the other.
 type Merged struct {
 	Name        string // such as "PS5 Vol. 1–3"
@@ -125,6 +88,10 @@ func Merge(all []Tape, collection, label string, to tape.Generation, room int64)
 	sources := map[int]Tape{}
 	for _, t := range all {
 		if t.Collection != collection || t.Condition != OK || t.Generation >= to || t.Usage.Used() == 0 {
+			continue
+		}
+		// The tape of which it is a part has all of it. Only if that one is lost, its parts are what is left.
+		if t.PartOf != "" && slices.ContainsFunc(all, func(whole Tape) bool { return whole.ID == t.PartOf && whole.Condition == OK }) {
 			continue
 		}
 		if best, ok := sources[t.Volume]; !ok || better(t, best) {
@@ -155,21 +122,27 @@ func better(t, than Tape) bool {
 	return cmp.Or(cmp.Compare(missing(t), missing(than)), cmp.Compare(t.Copy, than.Copy)) < 0
 }
 
-// Covered returns the tapes whose place a tape on Standby will take.
-func (t *Tx) Covered(id string) (all []Tape, err error) {
+// Covered returns the old tapes of the volumes on a tape on Standby: the first copies, whose place it
+// will take, and the further ones.
+func (t *Tx) Covered(id string) (firsts, further []Tape, err error) {
 	row, err := t.tape(id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	for _, old := range t.covered(row) {
-		all = append(all, t.view(old))
+	one, two := t.covered(row)
+	for _, old := range one {
+		firsts = append(firsts, t.view(old))
 	}
-	return all, nil
+	for _, old := range two {
+		further = append(further, t.view(old))
+	}
+	return firsts, further, nil
 }
 
-// TakePlace lets a tape on Standby count in the place of the old ones, which are Replaced from now on.
-// The caller makes sure that everything on it was read back. The tape stays open unless it is full.
-func (t *Tx) TakePlace(id string) error {
+// TakePlace lets a tape on Standby count in the place of the old ones. With keep, those of them that
+// the collection still needs as copies go on counting; see settle. The caller makes sure that
+// everything on it was read back. The tape stays open unless it is full.
+func (t *Tx) TakePlace(id string, keep bool) error {
 	row, err := t.tape(id)
 	if err != nil {
 		return err
@@ -177,16 +150,21 @@ func (t *Tx) TakePlace(id string) error {
 	if Condition(row.Condition) != Standby {
 		return fault.New(fault.Conflict, "%s is %s, so it cannot take the place of other tapes.", id, row.Condition)
 	}
-	old := t.covered(row)
+	if err := t.prepare(); err != nil {
+		return err
+	}
+	firsts, further := t.covered(row)
+	complete := map[int64]bool{} // as long as the old tapes are the ones that count
+	for _, one := range slices.Concat(firsts, further) {
+		complete[one.ID] = t.complete(one)
+	}
 	// The files are on both for a moment, so none of them begins to wait.
 	if err := catalog.In(t.ctx, t.q).SetReadable(row.ID, true); err != nil {
 		return err
 	}
 	row.Condition, row.MovedBy, row.Replaces = string(OK), nil, nil
-	for _, one := range old {
-		if err := t.Replace(number(one), id); err != nil {
-			return err
-		}
+	if err := t.settle(row, firsts, further, complete, keep); err != nil {
+		return err
 	}
 	// The last volume has only one tape for each copy, so the new one comes after that.
 	if err := t.q.SetTapeInPlace(t.ctx, row.ID); err != nil {

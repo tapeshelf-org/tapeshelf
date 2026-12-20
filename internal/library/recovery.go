@@ -150,43 +150,65 @@ func (t *Tx) KeepReplaced(id string, version int64) (Tape, error) {
 	if err := t.prepare(); err != nil {
 		return Tape{}, err
 	}
-	as := 2
-	if Condition(row.Condition) == Replaced { // Keep refuses any other one
-		n, refused := t.keepAs(row)
-		if refused != nil {
-			return Tape{}, refused
-		}
-		as = n
+	if Condition(row.Condition) != Replaced {
+		return Tape{}, t.move(keep, row) // which says why not
 	}
-	// Its volume is closed, so it gets no more files either.
-	if err := errors.Join(t.Keep(id, as), t.Fill(id), t.suspect(row)); err != nil {
+	n, by, refused := t.keepAs(row)
+	if refused != nil {
+		return Tape{}, refused
+	}
+	row.Copy = int64(n)
+	if !equal(row, by) || by.FullAt == nil {
+		// It has only a part. If files were added to the other tape since, it lacks them.
+		if row.PartOf = &by.ID; !same(row, by) || row.ReplacedBy == nil || *row.ReplacedBy != by.ID {
+			row.PartAt = nil
+		}
+	} else {
+		row.PartAt = nil
+	}
+	row.ReplacedBy = nil
+	// It gets no more files.
+	if err := errors.Join(t.move(keep, row), t.Fill(id), t.suspect(row)); err != nil {
 		return Tape{}, err
+	}
+	if _, marked := t.marks[row.ID]; marked {
+		if err := t.newMark(row); err != nil {
+			return Tape{}, err
+		}
 	}
 	return t.view(row), nil
 }
 
-// keepAs returns which copy of its volume a replaced tape can become, or why it cannot.
-func (t *Tx) keepAs(row *gen.Tape) (int, *fault.Error) {
-	refuse := func(why string) (int, *fault.Error) {
-		return 0, fault.New(fault.Conflict, "%s cannot count as a copy again: %s", number(row), why)
+// keepAs returns which copy of its volume a replaced tape can become, and the tape that has its place
+// now, or why it cannot. If that one has other files too, it becomes an older copy of it.
+func (t *Tx) keepAs(row *gen.Tape) (int, *gen.Tape, *fault.Error) {
+	refuse := func(why string) (int, *gen.Tape, *fault.Error) {
+		return 0, nil, fault.New(fault.Conflict, "%s cannot count as a copy again: %s", number(row), why)
 	}
 	by := t.row(row.ReplacedBy)
+	for range t.tapes { // the one that has taken its place can be replaced too
+		if by == nil || by.ReplacedBy == nil {
+			break
+		}
+		by = t.row(by.ReplacedBy)
+	}
 	switch {
-	case by == nil || by.VolumeID == nil || *by.VolumeID != *row.VolumeID:
+	case by == nil || by.VolumeID == nil || t.volume(by.VolumeID).CollectionID != t.volume(row.VolumeID).CollectionID || !t.has(by, t.volume(row.VolumeID).Number):
 		return refuse("its files are in another volume now.")
 	case t.isChain(t.volume(row.VolumeID)):
 		return refuse("it has snapshots, and the new tape goes on with them.")
 	case row.WrittenAt == nil || row.Copy > 1 && row.FullAt == nil:
 		return refuse("it was never complete.")
-	case by.FullAt == nil:
-		return refuse(number(by) + " still gets files that it does not have.")
 	}
-	for n := int64(2); n <= MaxCopies; n++ {
-		if t.current(*row.VolumeID, n) == nil && t.making(*row.VolumeID, n) == nil && t.missing(*row.VolumeID, n) == nil {
-			return int(n), nil
-		}
+	if n := t.copyNumber(row); n != 0 {
+		return int(n), by, nil
 	}
 	return refuse("the volume has every copy that it can have.")
+}
+
+// sameOrMore says whether a tape that is complete has everything that another one has.
+func (t *Tx) sameOrMore(other, row *gen.Tape) bool {
+	return *other.VolumeID == *row.VolumeID || row.PartOf != nil && *row.PartOf == other.ID
 }
 
 // Recovery looks for everything that is on a tape in the other places. It takes longer
@@ -208,7 +230,7 @@ func (t *Tx) Recovery(id string) (r Recovery, err error) {
 		r.Successor = number(other)
 	}
 	if Condition(row.Condition) == Replaced {
-		n, refused := t.keepAs(row)
+		n, _, refused := t.keepAs(row)
 		if r.KeepAs = n; refused != nil {
 			r.KeepRefused = refused.Message
 		}
@@ -221,10 +243,10 @@ func (t *Tx) Recovery(id string) (r Recovery, err error) {
 	}
 
 	for _, other := range t.tapes {
-		if other == row || other.VolumeID == nil || !t.complete(other) {
-			continue
+		if other == row || other.VolumeID == nil || !t.complete(other) || other.PartOf != nil {
+			continue // an older copy need not have everything
 		}
-		if t.isChain(t.volume(row.VolumeID)) && t.covers(other, row) || !t.isChain(t.volume(row.VolumeID)) && *other.VolumeID == *row.VolumeID {
+		if t.isChain(t.volume(row.VolumeID)) && t.covers(other, row) || !t.isChain(t.volume(row.VolumeID)) && t.sameOrMore(other, row) {
 			r.Copies = append(r.Copies, t.view(other))
 			if t.away(other) {
 				r.CopiesAway = append(r.CopiesAway, number(other))
@@ -255,7 +277,7 @@ func (t *Tx) away(row *gen.Tape) bool { return !t.inDrive(row) && Away(t.view(ro
 // takes its place.
 func (t *Tx) others(on []catalog.FolderOnTape, except *gen.Tape) (all []OtherTape) {
 	whole := func(row *gen.Tape) bool {
-		return t.complete(row) && row.FullAt != nil && row.SuspectAt == nil && t.lacks[row.ID] == 0
+		return t.reliable(row) && row.PartOf == nil
 	}
 	for _, o := range on {
 		row := t.row(&o.Tape)

@@ -28,20 +28,33 @@ type Tape struct {
 	NextCheckAt   *time.Time    `json:"next_check_at"`
 	LabelPrinted  bool          `json:"label_printed"`
 	ReplacedBy    string        `json:"replaced_by"`
+	FirstVolume   *int          `json:"first_volume"`  // of several, up to volume
+	OlderCopyOf   string        `json:"older_copy_of"` // the tape that has everything that is on this one
+	Mark          *Mark         `json:"mark"`          // null for a tape that needs no note
 	MissingFiles  int64         `json:"missing_files"`
 	Note          string        `json:"note"`
+}
+
+// Mark is the note on an old tape that says what has become of it, in JSON.
+type Mark struct {
+	State   library.MarkState `json:"state"`
+	Text    string            `json:"text"`
+	Missing []string          `json:"missing"` // what could not be written
+	At      time.Time         `json:"at"`
 }
 
 // Volume is a volume of a collection in JSON.
 type Volume struct {
 	Collection    string              `json:"collection"`
 	Number        int                 `json:"number"`
+	FirstVolume   *int                `json:"first_volume"` // of several on its tape, up to number
 	State         library.VolumeState `json:"state"`
 	UsedBytes     int64               `json:"used_bytes"`
 	CapacityBytes int64               `json:"capacity_bytes"`
 	PlannedBytes  *int64              `json:"planned_bytes"` // null where nobody makes a plan
 	MissingBytes  *int64              `json:"missing_bytes"` // null where nobody makes a plan
 	Copies        []Copy              `json:"copies"`
+	OlderCopies   []Copy              `json:"older_copies"` // tapes with a part of the volume
 }
 
 // Copy is a copy of a volume in JSON.
@@ -62,14 +75,26 @@ func toTape(t library.Tape) Tape {
 	if t.Trip != 0 {
 		result.Trip = &t.Trip
 	}
+	if t.FirstVolume != 0 {
+		result.FirstVolume = &t.FirstVolume
+	}
+	result.OlderCopyOf = t.PartOf
+	if m := t.Mark; m != nil {
+		result.Mark = &Mark{m.State, t.MarkText(), append([]string{}, m.Missing...), m.At.UTC()}
+	}
 	return result
 }
 
 func toVolume(v library.Volume) Volume {
-	return Volume{
+	toCopy := func(c library.Copy) Copy { return Copy{c.Number, c.Tape, c.Place, c.State} }
+	result := Volume{
 		Collection: v.Collection, Number: v.Number, State: v.State, UsedBytes: v.Usage.Used(), CapacityBytes: v.Usage.Capacity,
-		Copies: each(v.Copies, func(c library.Copy) Copy { return Copy{c.Number, c.Tape, c.Place, c.State} }),
+		Copies: each(v.Copies, toCopy), OlderCopies: each(v.Older, func(c library.OlderCopy) Copy { return toCopy(c.Copy) }),
 	}
+	if v.First != 0 {
+		result.FirstVolume = &v.First
+	}
+	return result
 }
 
 func toPlannedVolume(v collection.PlannedVolume) Volume {

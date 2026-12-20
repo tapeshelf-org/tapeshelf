@@ -353,6 +353,20 @@ func (d *Drive) Erase(ctx context.Context, cartridge string) error {
 	return d.overwrite(ctx, eraseTime, func() error { return t.clear(tape.ContentBlank) })
 }
 
+// WriteChip implements tape.ChipWriter. The fake cartridge takes it also if it is write-protected.
+func (d *Drive) WriteChip(_ context.Context, cartridge, text string) error {
+	d.shelf.mu.Lock()
+	defer d.shelf.mu.Unlock()
+	if err := d.checkReadable(); err != nil {
+		return err
+	}
+	if cartridge == "" || d.tape.meta.Serial != cartridge {
+		return fmt.Errorf("%w: %s instead of %s", tape.ErrWrongTape, d.tape.meta.Serial, cartridge)
+	}
+	d.tape.meta.Label = tape.FitLabel(text)
+	return d.tape.save()
+}
+
 // overwrite runs an operation that leaves neither a blank tape nor a volume
 // when it does not finish.
 func (d *Drive) overwrite(ctx context.Context, duration time.Duration, finish func() error) error {

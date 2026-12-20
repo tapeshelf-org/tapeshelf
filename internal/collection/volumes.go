@@ -188,7 +188,7 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 				usage = mounted
 			}
 			in.Open = append(in.Open, plan.Open{
-				Number: v.Number, Capacity: usage.Capacity, Free: usage.Free, Files: files[v.Row],
+				Number: v.Number, First: v.First, Capacity: usage.Capacity, Free: usage.Free, Files: files[v.Row],
 				Empty: plan.Empty(usage.Capacity, usage.Free, files[v.Row]), Leaving: v.Leaving,
 			})
 			open[v.Row] = v.Number

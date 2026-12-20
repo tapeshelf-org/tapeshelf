@@ -757,6 +757,27 @@ func testLabel(t *testing.T, b Bench) {
 	if loaded.Volume.Name != names.Name {
 		t.Errorf("volume name = %q, want it unchanged", loaded.Volume.Name)
 	}
+	if _, ok := b.Drive.(tape.ChipWriter); ok {
+		testChip(t, b, loaded.Cartridge)
+	}
+}
+
+// testChip writes the label without a volume.
+func testChip(t *testing.T, b Bench, cartridge string) {
+	if err := tape.WriteChip(t.Context(), b.Drive, cartridge+"0", "wrong"); !errors.Is(err, tape.ErrWrongTape) {
+		t.Errorf("WriteChip with another cartridge: %v, want ErrWrongTape", err)
+	}
+	v := mount(t, b.Drive, tape.ReadOnly)
+	if err := tape.WriteChip(t.Context(), b.Drive, cartridge, "wrong"); !errors.Is(err, tape.ErrBusy) {
+		t.Errorf("WriteChip while mounted: %v, want ErrBusy", err)
+	}
+	unmount(t, v)
+	if err := tape.WriteChip(t.Context(), b.Drive, cartridge, "PS5 Vol. 1 · replaced by T003"); err != nil {
+		t.Fatal(err)
+	}
+	if loaded := loadedTape(t, b.Drive); loaded.Label != "PS5 Vol. 1 · replaced by T003" || loaded.Volume.Name != names.Name {
+		t.Errorf("after WriteChip: %+v", loaded)
+	}
 }
 
 // testStatusWhileWriting is mainly for the race detector.

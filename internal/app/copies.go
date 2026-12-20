@@ -144,7 +144,7 @@ type SecondCopies struct {
 func SecondCopiesOf(c collection.Collection) (s SecondCopies) {
 	for _, v := range c.Volumes {
 		written := tapeWith(v) != ""
-		second := slices.ContainsFunc(v.Copies, func(one library.Copy) bool {
+		second := v.OlderSets > 0 || slices.ContainsFunc(v.Copies, func(one library.Copy) bool {
 			return one.Number > 1 && (one.State == library.CopyWritten || one.State == library.CopyQueued)
 		})
 		switch {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"slices"
@@ -159,17 +160,93 @@ func TestMoveACollection(t *testing.T) {
 					t.Errorf("the tape has %q and says %+v", history, folder.Info)
 				}
 
-				// What comes next, and what waited goes on the new tape.
-				s.must(s.library().Change(t.Context(), func(tx *library.Tx) error { return tx.TakePlace("T004") }))
-				s.restart()
-				s.want("in the end", s.states(), "T001 lto5 replaced", "T002 lto5 replaced", "T003 lto5 replaced", "T004 lto7 open")
-				next.eject()
-				s.must(next.PullOut())
-				next.insert(made)
-				s.wait(s.archive(games), "done")
-				s.want("after one more job", s.states(), "T001 lto5 replaced", "T002 lto5 replaced", "T003 lto5 replaced", "T004 lto7 open")
+				s.replaced(games, j.ID, old, made, next, two, onlyOnTape)
 			})
 		})
+	}
+}
+
+// replaced is what comes after the move: the new tape takes the place of the old ones. onlyOnTape is a file
+// that the NAS does not have.
+func (s *scenario) replaced(games string, moved int64, old []*fake.Tape, made *fake.Tape, next *drive, two bool, onlyOnTape string) {
+	s.t.Helper()
+	replace := jobPath(moved) + "/replace"
+	s.refused("conflict", replace, nil) // a file is missing
+	s.refused("conflict", replace, object{"missing_files": 2})
+	s.want("after a refusal", s.states(), "T001 lto5 full", "T002 lto5 check_due", "T003 lto5 check_due", "T004 lto7 standby")
+	send[[]api.Tape](s, http.MethodPost, replace, object{"missing_files": 1})
+	s.want("afterwards", s.states(), "T001 lto5 replaced", "T002 lto5 replaced", "T003 lto5 replaced", "T004 lto7 open")
+	for _, f := range strings.Split(s.foldersOn(games, "games"), "\n") {
+		if strings.Contains(f, "T001") || strings.Contains(f, "T002") || strings.Contains(f, "T003") {
+			s.t.Errorf("a folder is still on an old tape: %s", f)
+		}
+	}
+	if f := s.foldersOn(games, "games"); !strings.Contains(f, "Game 02 (World) T004") {
+		s.t.Errorf("the folders are\n%s", f)
+	}
+	s.restart()
+
+	// The notes come when the tapes are in a drive again. The new drive reads the old tapes and cannot
+	// write to them. The second one is protected, and the third one has a file that nobody could read.
+	s.must(old[1].SetWriteProtected(true))
+	reader := next
+	if two {
+		reader = s.drives[0]
+	}
+	for i, tp := range old {
+		s.must(reader.PullOut())
+		reader.insert(tp)
+		s.pass(time.Hour)
+		want, text := "partly [file]", fmt.Sprintf("PS5 Vol. %d · replaced by T004", i+1)
+		if two && i == 0 {
+			want = "done []"
+		}
+		m := get[api.Tape](s, "/api/v1/tapes/"+s.numbered(i)).Mark
+		if m == nil || fmt.Sprint(m.State, " ", m.Missing) != want || m.Text != text {
+			s.t.Errorf("the note on %s is %+v, want %s", s.numbered(i), m, want)
+		}
+		if status, err := reader.Drive.Status(s.t.Context()); err != nil || status.Tape == nil || status.Tape.Label != text {
+			s.t.Errorf("the chip of %s says %+v, want %q", s.numbered(i), status.Tape, text)
+		}
+		if text, err := tp.ReadFile("_tapeshelf/REPLACED.txt"); (err == nil) != (want == "done []") {
+			s.t.Errorf("the file on %s is %q, %v", s.numbered(i), text, err)
+		}
+	}
+	kept := send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/retire", object{"disposition": "keep"})
+	if kept.CopyNumber != 2 || kept.OlderCopyOf != "T004" {
+		s.t.Errorf("the kept tape is %+v", kept)
+	}
+
+	// What waited goes on the new tape with the next ordinary job, and not by itself before that.
+	if all := get[[]api.NotQueued](s, "/api/v1/jobs/not-queued"); !slices.ContainsFunc(all, func(n api.NotQueued) bool {
+		return n.Kind == collection.WriteJob && n.Reason != collection.NotMoved && n.CanForce
+	}) {
+		s.t.Errorf("what is not queued is %+v", all)
+	}
+	s.must(next.PullOut())
+	next.insert(made)
+	id := s.archive(games)
+	if j := s.job(id); !strings.HasSuffix(j.Title, "→ Vol. 1–3") {
+		s.t.Errorf("the job is %q", j.Title)
+	}
+	s.wait(id, "done")
+
+	// The file that only the first old tape had comes from the new one.
+	found := get[struct{ Items []api.File }](s, "/api/v1/search?include_deleted=true&q="+url.QueryEscape(s.nas.path(onlyOnTape))).Items
+	if len(found) != 1 {
+		s.t.Fatalf("the search finds %+v", found)
+	}
+	gone := found[0].ID
+	plan := send[api.RestorePlan](s, http.MethodPost, "/api/v1/jobs?dry_run=true", object{"kind": "restore", "files": []object{{"id": gone}}, "to": s.nas.path("back")})
+	if len(plan.Tapes) != 1 || plan.Tapes[0].ID != "T004" {
+		s.t.Errorf("the restore reads %+v", plan.Tapes)
+	}
+	s.restore(object{"files": []object{{"id": gone}}, "to": s.nas.path("back")})
+	if len(s.nas.read("back/"+onlyOnTape)) == 0 {
+		s.t.Error("nothing was restored")
+	}
+	if todo := s.toCheck(); slices.Contains(todo, "T002") || slices.Contains(todo, "T003") {
+		s.t.Errorf("the checks that are due are %q", todo)
 	}
 }
 
@@ -187,14 +264,16 @@ func (s *scenario) locations(slug string) string {
 	return strings.Join(all, "\n")
 }
 
-// foldersOn says for each folder in one of a collection on which tapes it is.
+// foldersOn says for each folder in one of a collection on which tapes it is, without replaced ones.
 func (s *scenario) foldersOn(slug, in string) string {
 	s.t.Helper()
 	var all []string
 	for _, f := range get[struct{ Items []api.FolderEntry }](s, "/api/v1/collections/"+slug+"/files?path="+s.nas.path(in)).Items {
 		one := f.Folder.Name
 		for _, on := range f.Folder.OnTapes {
-			one += fmt.Sprint(" ", on.Tape)
+			if on.Condition != library.Replaced {
+				one += fmt.Sprint(" ", on.Tape)
+			}
 		}
 		all = append(all, one)
 	}

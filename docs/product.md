@@ -418,8 +418,8 @@ Its numbers are those of the other pages. What those do not explain:
 | open, full, check due | lost | nobody can find it. "Found" undoes it, and the tape is what it was |
 | open, full, check due, lost | damaged | it cannot be read completely. A check without errors undoes it |
 | any | destroyed | it does not exist any more, or its cartridge became another tape. This is final |
-| open, full, check due, lost, damaged | replaced | another tape has everything. "Keep it" brings it back as one more copy |
-| open, full, check due, damaged, replaced | retired | nobody needs it |
+| open, full, check due, lost, damaged | replaced | another tape has everything, after a rebuild or a move. "Keep it" brings it back as one more copy |
+| open, full, check due, damaged, replaced | retired | nobody needs it: somebody has said so, or the job that made it was cancelled |
 
 - Only an open or full tape counts as a copy, also when its check is due.
 - A tape that is made in place of another one counts only when it is complete. Until then the old tape keeps its place, and can be found again.
@@ -435,7 +435,7 @@ Its numbers are those of the other pages. What those do not explain:
 - "Lost" can be undone, as long as no other tape is complete in its place. "Damaged" is undone only by a check that reads the whole tape without an error, and "destroyed" by nothing, so both ask first.
 - **A page that is out of date marks nothing.** If the tape has changed since the page was made, for example because somebody has found it, the action is refused, and the page shows how things are now. A script can leave this check out.
 - **A lost tape that turns up while a new one is made** counts again at once. The job goes on, and at its end the new tape takes the place of the old one all the same, so the page says that the job can be cancelled.
-- **A replaced tape that is found, or that can be read after all, can count again**, as the first copy of its volume that nobody has or makes: copy 2, or copy 3 if there is a copy 2. The button is on the page about a lost tape, and the Tapes page and the page behind the code on its case lead there. The tape gets no more files, and its check is due at once: nobody knows any more whether it was lost or damaged, so restores take another copy first. The page says why it cannot be kept: it was never complete, it has snapshots, its files are in another volume now, the tape in its place still gets files, or the volume has every copy that it can have.
+- **A replaced tape that is found, or that can be read after all, can count again**, as the first copy of its volume that nobody has or makes: copy 2, or copy 3 if there is a copy 2. The button is on the page about a lost tape, and the Tapes page and the page behind the code on its case lead there. The tape gets no more files, and its check is due at once: nobody knows any more whether it was lost or damaged, so restores take another copy first. The page says why it cannot be kept: it was never complete, it has snapshots, its files are in another volume now, or the volume has every copy that it can have. If the tape in its place has other volumes too, or still gets files, see "Old tapes after the replacement".
 - A tape that is packed for a trip can be marked too, and the trip does not wait for it. One that was still open gets no more files: the next ones go on the next volume.
 - A tape cannot be marked while a job that needs it is in the queue or at work. If that job waits for somebody, is paused or has stopped, the tape can be marked, and the job goes on without it: a tape that is stuck in a broken drive never comes out. A tape in the drive is neither lost nor destroyed.
 - **Rebuilding is a step of its own.** "Mark lost and rebuild" marks the tape and shows the plan; nothing is written before "Rebuild now". The files come from the closest place: what the old tape can still read, then the NAS, then another tape. If that one is away, the new tape can be written without its files and get them later, or the job waits for it.
@@ -1104,6 +1104,13 @@ The panel of an entry, the selection of several and the hits in Find and restore
 - **The QR code** has the address of the tape in tapeshelf, such as `https://tapes.example.org/tapes/T007`. It begins with `TAPESHELF_BASE_URL`. Without this setting, it is the address under which tapeshelf is open when the labels are printed, but only if nobody can forge it and a phone can use it: a private IP address, a name without a dot, one with a private ending or from `TAPESHELF_HOSTS`, not `localhost`, and not through a reverse proxy. Otherwise the labels have no QR code, because a wrong one would stay on the case for years. A change of the address makes the codes on old labels useless, so choose one that stays.
 - The test print has the outline of every label, marks with millimetres and a line of 100 mm to check the scale.
 
+**Stickers for old tapes**
+
+- A tape in whose place there is another one gets a sticker over its old label, so that nobody mistakes it: "T003 · COPY 2", "T001 · REPLACED" or "T002 · RETIRED". Below are the number and the volumes of the main tape.
+- It is a kind of label of its own, with its own sheet. The default is the sheet of the cartridge labels. It never has a barcode, and it counts by itself as printed. When the tape becomes something else, it is offered again.
+- "Not printed yet" and "All" mean the old tapes here: those that have or need a note, see "Old tapes after the replacement". It cannot be printed for any other tape, and not in advance.
+- The page Print labels does not offer it, because it has to do with tapes that were just replaced. The API prints it.
+
 **Paper inserts for the cases**
 
 An insert is one sheet of paper that goes around the case, with a front, a spine and a back.
@@ -1540,14 +1547,14 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 
 - A new drive is detected automatically. The user chooses "keep both drives" (old one finishes its volumes and makes copies) or "the new drive replaces it". Both work without a plan: see "Two drives at work" and "Another drive takes over".
 - Per collection the plan says what changes (e.g. open LTO-5 volume finishes on LTO-5, next volume on LTO-7; snapshot chains start fresh on the new generation). See "The plan and its choices".
-- Optional migration copies whole collections onto new-generation tapes, verifies every file against the catalog, then replaces the old tapes in the library. Old tapes get "replaced" in the cartridge chip, a `REPLACED.txt`, and a sticker; they can become copy 2 or be retired.
+- Optional migration copies whole collections onto new-generation tapes, verifies every file against the catalog, then replaces the old tapes in the library. Old tapes get "replaced" in the cartridge chip, a `REPLACED.txt`, and a sticker; they can become copy 2 or be retired. See "Replacing the old tapes".
 - The plan can be looked at for every generation that is newer than the oldest tape, also without such a drive: Settings › Drives has the link "What if I buy another drive". Without any tape, the oldest drive that has jobs counts in place of the oldest tape, and then the new one. The suggestion is the generation of a connected newer drive, or else the newest that still reads the old tapes. The choices are in the address of the page. Without such a drive, nothing can be applied or started.
 - A drive that cannot read the old tapes, such as LTO-8 for LTO-5, should replace the old drive only after everything is moved. The plan names the tapes that only the old drive reads in a box of its own, above the choice of the drives, with what it means to give that drive away. It says how many missing copies nobody could make any more, and offers no move with the new drive alone. It can still be applied, because the old drive may be broken.
 - Merging is offered only if it needs fewer tapes than the collections have now. A volume is never divided between two new tapes, and what waits goes on the last one. Snapshot collections are not a part of it unless somebody ticks them.
 - One collection is moved at a time, and nobody has to finish: between two collections everything is in order. The page about a collection shows its state at any time: not started, in the queue, copying, waiting for a tape, checking, checked, replaced, or ended early.
-- Before the check is over and Replace is pressed, the old tapes are the ones that count, and no page says that one of them is not needed. Afterwards, an old tape becomes copy 2 where the collection wants two copies and has one. Any other one is retired, stays as it is, and the user decides whether to reuse it.
+- Before the check is over and Replace is pressed, the old tapes are the ones that count, and no page says that one of them is not needed. Afterwards, an old tape becomes copy 2 where the collection wants two copies and has one. Any other one is replaced, stays as it is, and the user decides whether to reuse it.
 
-The job that copies a collection to new tapes and reads them back is built, and can be started with the API; see "Moving a collection to new tapes". The step after it is not built yet: nothing can put the new tapes in the place of the old ones. So the real pages do not offer it, and only the demo shows them.
+The job that copies a collection to new tapes and reads them back is built, and so is the step after it that puts them in the place of the old ones. Both can be started with the API; see "Moving a collection to new tapes" and "Replacing the old tapes". The pages for them are not built yet, so the real pages do not offer it, and only the demo shows them.
 
 ### The plan and its choices
 
@@ -1621,6 +1628,50 @@ The job says for each old tape how many files came from it, from the NAS and fro
 - **Photos whose previews are only on the old tapes.** The job writes the previews that tapeshelf has. If some are missing here, it is refused, and says from which tape to load them first.
 
 **What a new tape says about itself.** It has a manifest, a copy of the catalog and the manifests of its old tapes; see `history` in `docs/tape-format.md`. If the catalog is lost and comes back from the tapes, a new tape that was complete takes the place of its old ones at once, because it has all that they have, and nobody could press a button of a job that is gone. No file counts twice, in whatever order the tapes are read. A new tape that was not complete never counts in this way.
+
+### Replacing the old tapes
+
+Nothing changes in the library until somebody presses "Replace in library". Then all new tapes of the collection take the place of the old ones in one step: after a power cut, either all of it has happened or nothing. Nothing is written to any tape for that, and nothing is erased.
+
+**It is refused, with the reason,** in these cases:
+
+- The job is not done. So every byte of the new tapes was read back and compared before. If a job was cancelled after one of several new tapes, that tape waits for the next move, which brings the rest. A collection is never half on new tapes.
+- A job that is not finished needs the collection or one of its tapes, also one that is planned for later.
+- A volume of the old tapes is on no new tape that is good, for example because a new one was marked as lost or damaged since. The answer names those tapes. The next move makes a new tape for them.
+- An old tape has a file that the new one does not have and that nobody has reported as missing.
+- **Files are missing on the new tapes because nobody had them,** and the request does not say how many. The API has their number and the list, so that whoever presses the button can see both before. If the number has changed since, it is refused again.
+
+**Afterwards everything uses the new tapes:** restores, checks that are due, missing copies, trips, "only one copy", and the inserts and labels. A folder that was renamed after it was written is found on the new tape as well. The last new tape is the open volume. What has waited on the NAS goes on it with the next ordinary job, by the same rules as for any open tape; "Not queued yet" says when. The catalog on the new tape says it from its next job on; a recovery from the tapes comes to the same result by itself before that.
+
+### Old tapes after the replacement
+
+**What happens to each old tape.** A copy that is good is never thrown away without need:
+
+- **Copies 2 and 3 that count go on counting.**
+- **A first copy becomes copy 2, or 3,** if the collection wants more copies than its volume has then. It must be complete and without errors. This can be switched off for the request.
+- **Every other old tape is replaced.** It counts for nothing, stays as it is, and waits for a decision. A destroyed tape stays destroyed, and a damaged one is replaced.
+
+**Older copies.** A new tape often has several volumes, or is still open, and no old tape has all of that. An old tape that still counts is an *older copy* of it: "copy 2 of T012", with the volume that it had.
+
+- It counts for the files that are on it: in restores, in the numbers of what would be lost, on trips, and in the yearly checks. It gets no more files, is not copied, and is not rebuilt.
+- If older copies with the same copy number have every volume of the new tape together, they are a whole copy of it, and no other one is made. That holds until the new tape gets more files. Then no set of old tapes has everything, so an ordinary copy is due as soon as the new tape is full. When that copy is complete, the older ones with its number are replaced.
+- Whoever moves three volumes with two copies each to one tape has the new tape and three older copies 2 afterwards. If only Vol. 3 has no copy 2, the old first copy of Vol. 3 becomes one, and those of Vol. 1 and 2 are replaced.
+- If the new tape has only the same volume and is full, the old one is an ordinary copy of it.
+- After a recovery of the catalog from the tapes, nobody knows whether the new tape has got files since. So older copies are no whole copy then, and a new one is made when the tape is full.
+
+**What somebody can decide about an old tape:**
+
+- **Keep it:** a replaced tape becomes the first copy that its volume lacks. It is the same as "Keep it" for a tape that was found again, with the same rules. Its check is due at once.
+- **Later:** the note is not written while the tape is in the drive now, but when it is inserted the next time.
+- **Nobody needs it:** the tape is retired, and may be used as a blank one. Nothing is erased; that happens only when a job takes the tape and somebody confirms it. It is refused while a job needs the tape, and if files of it are neither on the NAS nor on another tape that counts, unless the request says how many. No old tape is retired by itself.
+
+**The note on an old tape** says which tape has the files now, so that nobody mistakes the cartridge. It consists of the name in the chip of the cartridge, such as "PS5 Vol. 3 · copy 2 of T012", the file `/_tapeshelf/REPLACED.txt`, and the sticker, which a person puts on. The sticker is in "Labels".
+
+- **tapeshelf writes it by itself**, as soon as such a tape is in a drive that has nothing to do. Nobody has to insert a tape only for that; the yearly check is soon enough. A job that needs the tape or the drive goes first, also one that is planned for the next 15 minutes. A drive that only reads by its role writes no note.
+- It is the only thing that is ever written to an old tape. It changes no other file, and the file gets its name only when it is complete.
+- **Some tapes get only the chip:** a write-protected one, one that the drive can only read, one that has errors or has to be checked first, and one that is almost full or was not ejected properly the last time. A write can do harm there, and the note is not worth it. The API says what is missing, in `mark` of the tape, and tapeshelf tries again when the tape is inserted the next time. Some drives may refuse to write to the chip of a write-protected cartridge; then that is missing too.
+- If writing fails, the tape is brought back to its last good state at once. After a power cut, that happens as soon as tapeshelf runs again and has the tape in a drive. The files of the tape are not affected by either.
+- When the tape becomes something else, for example because it is kept, the note is written again.
 
 ## Deliberately not in v1
 

@@ -63,27 +63,30 @@ func TestAMovedTapeWaits(t *testing.T) {
 
 	var covered []string
 	s.do(func(t *library.Tx) error {
-		all, err := t.Covered(number)
-		for _, one := range all {
+		firsts, further, err := t.Covered(number)
+		for _, one := range append(firsts, further...) {
 			covered = append(covered, one.ID)
 		}
-		return errors.Join(err, t.TakePlace(number))
+		return errors.Join(err, t.TakePlace(number, false))
 	})
 	s.want("the tapes that it replaces", fmt.Sprint(covered), "[T001 T002 T101]")
 	made = s.tape(number)
 	if made.Condition != library.OK || made.MovedBy != 0 || made.State != library.StateOpen || made.Name != "PS5 Vol. 1–2" {
 		t.Errorf("now the tape is %+v", made)
 	}
-	for _, id := range covered {
+	for _, id := range covered[:2] {
 		if one := s.tape(id); one.Condition != library.Replaced || one.ReplacedBy != number {
 			t.Errorf("%s is %+v", id, one)
 		}
 	}
-	if got := s.archived(); got != 5 { // in this test, only one file is on the new tape
+	if one := s.tape("T101"); one.Condition != library.OK || one.PartOf != number || one.Copy != 2 || one.Mark != nil {
+		t.Errorf("copy 2 of volume 1 is %+v", one)
+	}
+	if got := s.archived(); got != 10 { // in this test, only one file is on the new tape
 		t.Errorf("%d bytes are archived", got)
 	}
 	s.want("the volumes", s.volume(1)+" | "+s.volume(2), "replaced planned, planned | open T003 written, planned")
-	wantFault(t, s.Change(t.Context(), func(t *library.Tx) error { return t.TakePlace(number) }), fault.Conflict, "T003 is ok, so it cannot take the place")
+	wantFault(t, s.Change(t.Context(), func(t *library.Tx) error { return t.TakePlace(number, false) }), fault.Conflict, "T003 is ok, so it cannot take the place")
 	// The next volume comes after those that are on the tape.
 	if next := s.write(ps5(0, 1)); s.tape(next).Volume != 3 {
 		t.Errorf("the next tape is %+v", s.tape(next))

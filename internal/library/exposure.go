@@ -61,15 +61,15 @@ func (t *Tx) Exposure() (Exposure, error) {
 			continue // it would count twice
 		}
 		result.Of.add(first.UsedBytes)
-		if place := t.onlyPlace(v.ID, nil); place != "" {
-			result.add(first.UsedBytes)
+		if place, bytes := t.atRisk(v.ID, first, nil); place != "" {
+			result.add(bytes)
 			if byPlace[place] == nil {
 				byPlace[place] = &Amount{}
 			}
-			byPlace[place].add(first.UsedBytes)
+			byPlace[place].add(bytes)
 		}
-		if t.onlyPlace(v.ID, next) != "" {
-			result.AfterNextTrip.add(first.UsedBytes)
+		if place, bytes := t.atRisk(v.ID, first, next); place != "" {
+			result.AfterNextTrip.add(bytes)
 		}
 	}
 	for _, p := range t.places {
@@ -80,14 +80,43 @@ func (t *Tx) Exposure() (Exposure, error) {
 	return result, nil
 }
 
-// onlyPlace returns the place where every copy of a volume is, or "" if there are two.
-// With after, it answers for the time when that trip and all others have arrived.
-func (t *Tx) onlyPlace(volume int64, after *trip) string {
-	var complete, rest [][]string
+// atRisk returns the place where every copy of a volume is, or "" if there are two, and how much
+// would be gone with it. first is the first copy that counts. Older copies at another place have a
+// part of it, so only the rest is at risk. With after, it answers for the time when that trip and all
+// others have arrived.
+func (t *Tx) atRisk(volume int64, first *gen.Tape, after *trip) (place string, bytes int64) {
 	rows, _ := t.protects(volume)
 	if rows == nil {
-		rows = slices.DeleteFunc(slices.Clone(t.tapes), func(row *gen.Tape) bool { return row.VolumeID == nil || *row.VolumeID != volume })
+		rows = slices.DeleteFunc(slices.Clone(t.tapes), func(row *gen.Tape) bool {
+			return row.VolumeID == nil || *row.VolumeID != volume || row.PartOf != nil
+		})
 	}
+	if place = t.onlyPlace(rows, after); place == "" {
+		return "", 0
+	}
+	from, to := t.span(first)
+	bytes = first.UsedBytes
+	everything := true
+	var safe []*gen.Tape
+	for n := from; n <= to; n++ {
+		older := slices.DeleteFunc(t.older(first), func(row *gen.Tape) bool {
+			return !t.has(row, n) || !t.complete(row) || t.onlyPlace(append(slices.Clone(rows), row), after) != ""
+		})
+		everything = everything && slices.ContainsFunc(older, func(row *gen.Tape) bool { return same(row, first) && t.lacks[row.ID] == 0 })
+		if len(older) > 0 && !slices.Contains(safe, older[0]) {
+			safe = append(safe, older[0])
+			bytes -= older[0].UsedBytes
+		}
+	}
+	if everything {
+		return "", 0
+	}
+	return place, max(bytes, 0)
+}
+
+// onlyPlace returns the place where all of these tapes are that count, or "" if they are in two.
+func (t *Tx) onlyPlace(rows []*gen.Tape, after *trip) string {
+	var complete, rest [][]string
 	for _, row := range rows {
 		if Condition(row.Condition) != OK {
 			continue

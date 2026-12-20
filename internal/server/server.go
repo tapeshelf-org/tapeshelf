@@ -57,6 +57,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ejecting"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/marking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/phototape"
@@ -179,6 +180,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	ejector := ejecting.New(ejecting.Config{Log: log, Store: st, Bus: bus, Drives: registry, Settings: current.Get, Ready: steps.Done})
 	registry.AnnounceEjects(ejector.Leaving)
 	defer runUntilReturn(ctx, registry.Run)()
+	marker := marking.New(marking.Config{Log: log, Store: st, Bus: bus, Library: tapes, Drives: registry, Ready: steps.Done})
 	dirty := cleaning.Watcher{Log: log, Store: st, Bus: bus, Drives: registry}
 	defer runUntilReturn(ctx, dirty.Run)()
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
@@ -334,6 +336,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	defer runUntilReturn(ctx, automatic.Run)()
 	// After the jobs have started, which can end a job of the last process.
 	defer runUntilReturn(ctx, ejector.Run)()
+	defer runUntilReturn(ctx, marker.Run)()
 	checked := make(chan struct{})
 	defer runUntilReturn(ctx, func(ctx context.Context) {
 		<-checked // a scan would make the mounts look slower than they are

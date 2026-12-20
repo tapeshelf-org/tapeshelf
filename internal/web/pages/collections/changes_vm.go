@@ -229,7 +229,7 @@ func waitsFor(c collection.Collection, jobs []job.Job, waits []collection.NotQue
 		return why.Short
 	}
 	if v := openVolume(c.Volumes); v != nil {
-		return copy.ChangesGoesTo(copy.CollectionVolumeName(strconv.Itoa(v.Number)))
+		return copy.ChangesGoesTo(copy.CollectionVolumeName(v.Numbers()))
 	}
 	return copy.ChangesEnough
 }
@@ -250,7 +250,7 @@ func secondCopies(c collection.Collection) (string, ui.Tone) {
 			// Only the newest snapshot still goes on another tape, so older volumes stay as they are.
 			missing = nil
 			if v.GoodCopies() < c.Copies {
-				missing = []string{copy.CollectionVolumeName(strconv.Itoa(v.Number))}
+				missing = []string{copy.CollectionVolumeName(v.Numbers())}
 			}
 			continue
 		}
@@ -258,7 +258,7 @@ func secondCopies(c collection.Collection) (string, ui.Tone) {
 		if i < 0 {
 			continue
 		}
-		name := copy.CollectionVolumeName(strconv.Itoa(v.Number))
+		name := copy.CollectionVolumeName(v.Numbers())
 		switch state := v.Copies[i].State; {
 		case v.Copies[i].Incomplete:
 			unfinished = append(unfinished, name)

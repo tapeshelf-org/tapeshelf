@@ -116,8 +116,11 @@ const (
 	lost
 )
 
-// user is a job, or with the number 0 a person who ejects the tape.
-type user struct{ job int64 }
+// user is a job, or with the number 0 a person who ejects the tape, or tapeshelf itself.
+type user struct {
+	job   int64
+	doing string // what tapeshelf does itself, as a sentence, or ""
+}
 
 // poll is a question to a drive.
 type poll struct {

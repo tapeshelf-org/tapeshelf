@@ -129,6 +129,11 @@ func (d *Drive) Erase(ctx context.Context, cartridge string) error {
 	return d.operation("erase", func() error { return d.Drive.Erase(ctx, cartridge) })
 }
 
+// WriteChip implements tape.ChipWriter.
+func (d *Drive) WriteChip(ctx context.Context, cartridge, text string) error {
+	return d.operation("chip", func() error { return tape.WriteChip(ctx, d.Drive, cartridge, text) })
+}
+
 func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
 	var v tape.Volume
 	err := d.operation("mount", func() (err error) {

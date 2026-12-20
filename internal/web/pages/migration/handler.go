@@ -23,6 +23,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -36,6 +37,8 @@ type App interface {
 	MigrationPlan(ctx context.Context, r app.MigrationRequest) (app.MigrationPlan, error)
 	ApplyMigration(ctx context.Context, r app.MigrationRequest, version string) (app.MigrationPlan, error)
 	MoveCollection(ctx context.Context, collection string) (*job.Job, error)
+	ReplaceTapes(ctx context.Context, job, missing int64, keepOld bool) ([]library.Tape, error)
+	RetireTape(ctx context.Context, id string, d library.Disposition, missing, version int64) (library.Tape, error)
 }
 
 var _ App = (*app.App)(nil)
@@ -265,4 +268,20 @@ func address(r app.MigrationRequest) url.Values {
 		q.Set(fieldFrom, staging)
 	}
 	return q
+}
+
+// Replace lets the new tapes of a job count instead of the old ones.
+func (h *Handler) Replace(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)           // no job has the number 0
+	missing, _ := strconv.ParseInt(r.FormValue("missing"), 10, 64) // a wrong number is refused
+	_, err := h.app.ReplaceTapes(r.Context(), id, missing, r.FormValue("keep_old") != "false")
+	h.live.Answer(w, r, changedID, err)
+}
+
+// Retire says what happens to an old tape after that.
+func (h *Handler) Retire(w http.ResponseWriter, r *http.Request) {
+	missing, _ := strconv.ParseInt(r.FormValue("missing"), 10, 64)
+	version, _ := strconv.ParseInt(r.FormValue("version"), 10, 64) // 0 means that nobody knows
+	_, err := h.app.RetireTape(r.Context(), r.PathValue("id"), library.Disposition(r.FormValue("disposition")), missing, version)
+	h.live.Answer(w, r, changedID, err)
 }

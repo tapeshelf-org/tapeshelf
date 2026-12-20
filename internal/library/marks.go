@@ -1,0 +1,179 @@
+package library
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// This file is about the note on an old tape that says what has become of it: in the chip of its
+// cartridge and in a file. The package marking writes it. Here is only what is known about it.
+
+// MarkState says how far the note on an old tape is.
+type MarkState string
+
+const (
+	MarkWaiting MarkState = "waiting" // for the moment when the tape is in a drive that has time
+	MarkLater   MarkState = "later"   // the same, and the user does not want to be asked for the tape
+	MarkWriting MarkState = "writing" // it has begun, so the file may be there already
+	MarkDone    MarkState = "done"
+	MarkPartly  MarkState = "partly" // something could not be written
+)
+
+// The parts of a note.
+const (
+	MarkChip = "chip"
+	MarkFile = "file"
+)
+
+// Mark is the note on an old tape.
+type Mark struct {
+	State MarkState
+	// Missing are the parts that could not be written, if the state is MarkPartly.
+	Missing []string
+	// Stay is that of the tape in a drive during which nothing more is tried.
+	Stay string
+	At   time.Time
+	// Main is the tape that has the files now, and MainName its name, such as "PS5 Vol. 1–3".
+	Main, MainName string
+}
+
+// MarkText is what the chip of an old tape says, such as "PS5 Vol. 3 · copy 2 of T012". It is "" for a
+// tape that needs no note.
+func (t Tape) MarkText() string {
+	if role := t.Role(); role != "" {
+		return t.Name + " · " + role
+	}
+	return ""
+}
+
+// Role says what an old tape is now in relation to the one that has taken its place, such as "copy 2 of
+// T012". It is "" for a tape without a Mark.
+func (t Tape) Role() string {
+	switch {
+	case t.Mark == nil || t.Mark.Main == "":
+		return ""
+	case t.Condition == Retired:
+		return "retired"
+	case t.Condition == Replaced:
+		return "replaced by " + t.Mark.Main
+	case t.Copy > 1:
+		return fmt.Sprintf("copy %d of %s", t.Copy, t.Mark.Main)
+	}
+	return ""
+}
+
+func (t *Tx) loadMarks() error {
+	rows, err := t.q.ListTapeMarks(t.ctx)
+	t.marks = map[int64]gen.TapeMark{}
+	for _, m := range rows {
+		t.marks[m.TapeID] = m
+	}
+	return err
+}
+
+func (t *Tx) viewMark(row *gen.Tape) *Mark {
+	m, ok := t.marks[row.ID]
+	if !ok {
+		return nil
+	}
+	result := &Mark{State: MarkState(m.State), Stay: m.Stay, At: *moment(&m.At)}
+	for _, other := range []*gen.Tape{t.row(row.PartOf), t.row(row.ReplacedBy), t.current(*row.VolumeID, 1)} {
+		if other != nil && other != row {
+			result.Main, result.MainName = number(other), t.name(t.volume(other.VolumeID))
+			break
+		}
+	}
+	if m.Missing != "" {
+		result.Missing = strings.Split(m.Missing, ",")
+	}
+	return result
+}
+
+// newMark is for a tape that is something else now: its note has to be written anew, and a sticker from
+// before is wrong.
+func (t *Tx) newMark(row *gen.Tape) error {
+	delete(t.printed, printedLabel{number(row), label.OldTape})
+	return errors.Join(t.q.DeletePrintedLabel(t.ctx, gen.DeletePrintedLabelParams{Number: number(row), Kind: string(label.OldTape)}), t.setMark(row, MarkWaiting, "", ""))
+}
+
+func (t *Tx) setMark(row *gen.Tape, state MarkState, missing, stay string) error {
+	m := gen.TapeMark{TapeID: row.ID, State: string(state), Missing: missing, Stay: stay, At: t.now.Unix()}
+	t.marks[row.ID] = m
+	t.changed(row)
+	return t.q.SetTapeMark(t.ctx, gen.SetTapeMarkParams(m))
+}
+
+func (t *Tx) dropMark(row *gen.Tape) error {
+	if _, ok := t.marks[row.ID]; !ok {
+		return nil
+	}
+	delete(t.marks, row.ID)
+	return t.q.DeleteTapeMark(t.ctx, row.ID)
+}
+
+// BeginMark records that the note is being written to a tape now, and returns the tape. It is nil if
+// that is not wanted any more. again says that an earlier attempt has ended in the middle, so it is
+// possible that the tape was not unmounted.
+func (t *Tx) BeginMark(uuid, stay string) (one *Tape, again bool, err error) {
+	row := t.byUUID(uuid)
+	if row == nil || !wantsMark(t.view(row), stay) {
+		return nil, false, nil
+	}
+	again = MarkState(t.marks[row.ID].State) == MarkWriting
+	if err := t.setMark(row, MarkWriting, "", stay); err != nil {
+		return nil, false, err
+	}
+	return new(t.view(row)), again, nil
+}
+
+// EndMark records what has become of a note that BeginMark has begun. of is the tape that BeginMark has
+// returned: if it has another role since, the note is wrong already and waits again.
+func (t *Tx) EndMark(of Tape, missing []string, stay string) error {
+	row, err := t.tape(of.ID)
+	if err != nil {
+		return err
+	}
+	if m, ok := t.marks[row.ID]; !ok || MarkState(m.State) != MarkWriting || t.view(row).MarkText() != of.MarkText() {
+		return nil
+	}
+	if len(missing) > 0 {
+		return t.setMark(row, MarkPartly, strings.Join(missing, ","), stay)
+	}
+	return t.setMark(row, MarkDone, "", "")
+}
+
+// wantsMark says whether a tape that is in a drive gets its note now.
+func wantsMark(t Tape, stay string) bool {
+	if t.MarkText() == "" {
+		return false
+	}
+	switch t.Mark.State {
+	case MarkWaiting, MarkWriting:
+		return true
+	case MarkLater:
+		return t.Mark.Stay != stay
+	case MarkPartly:
+		// With another stay, somebody may have moved the tab, but nothing else ever gets better.
+		return t.Mark.Stay != stay && slices.Contains(t.Mark.Missing, MarkFile) && t.Condition != Damaged
+	}
+	return false
+}
+
+// WantsMark returns the tape with a volume if it gets its note as soon as a drive with it has time, or
+// nil. stay is that of the tape in the drive.
+func (l *Library) WantsMark(ctx context.Context, uuid, stay string) (one *Tape, err error) {
+	err = l.read(ctx, func(t *Tx) error {
+		if row := t.byUUID(uuid); row != nil && wantsMark(t.view(row), stay) {
+			one = new(t.view(row))
+		}
+		return nil
+	})
+	return one, err
+}

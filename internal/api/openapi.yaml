@@ -1696,6 +1696,48 @@ paths:
               schema: { $ref: "#/components/schemas/Tape" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/tapes/{id}/retire:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: T001 }
+    post:
+      operationId: retireTape
+      security: [{ token: [manage] }]
+      summary: Says what happens to an old tape in whose place there is another one.
+      description: |
+        Nothing is erased, whatever you choose.
+
+        - `keep`: the tape goes on counting as a further copy, or does again. For a `replaced` tape,
+          this is `POST /tapes/{id}/keep`.
+        - `later`: the note in the chip and in `/_tapeshelf/REPLACED.txt` is not written during this
+          stay in the drive, but when the tape is inserted the next time.
+        - `discard`: nobody needs the tape any more, and its cartridge can be used again. The tape
+          is `retired`.
+
+        It is refused with `conflict` if no other tape has taken the place of this one. `discard` is
+        refused too while a job needs the tape, then `details.job` has its number, and if
+        `missing_files` is not the number of its files that are neither on the NAS nor on another
+        tape that counts, then `details.missing_files` has the right one.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [disposition]
+              properties:
+                disposition: { type: string, enum: [keep, later, discard] }
+                missing_files: { type: integer, format: int64, minimum: 0, default: 0, description: "Only for `discard`: how many files the user gives up with the tape, because they are nowhere else." }
+                version: { type: integer, format: int64, minimum: 1, description: "The version of the tape that the user has seen. Refused with `conflict` if it is another one by now." }
+      responses:
+        "200":
+          description: The tape.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tape" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/tapes/{id}/keep:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string }, example: T005 }
@@ -1706,9 +1748,10 @@ paths:
       description: |
         For a tape in whose place another one was made, and that was found or can be read after
         all. It becomes the first copy of its volume that nobody has or makes, 2 or 3, and gets
-        no more files. Its check is due at once. Refused for a tape that is not `replaced`, that
-        was never complete, that has snapshots or whose files are in another volume now, while
-        the tape in its place still gets files, and if the volume has every copy.
+        no more files. Its check is due at once. If the tape in its place has other volumes too, or
+        still gets files, this one is an older copy of it and has `older_copy_of`. Refused for a tape
+        that is not `replaced`, that was never complete, that has snapshots or whose files are in
+        another volume now, and if the volume has every copy.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -2336,6 +2379,47 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/jobs/{id}/replace:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: replaceTapes
+      security: [{ token: [admin] }]
+      summary: Lets the new tapes of a collection count instead of the old ones.
+      description: |
+        For a job of the kind `migrate` that is done. All new tapes of its collection take the
+        place of the old ones at once, or none does. From then on, restores, checks and new files
+        use the new tapes, and the last one is the open volume if it has room. Nothing on any
+        tape is changed or erased.
+
+        Copies 2 and 3 that are good go on counting. With `keep_old`, an old first copy does too
+        if the collection wants more copies than it has then; it becomes copy 2 or 3. If the new
+        tape has other volumes as well or still gets files, such a tape is an older copy of it, and
+        has `older_copy_of`. All other old tapes are `replaced`.
+
+        The answer is `conflict` as long as the job is not done, or an unfinished job still needs the
+        collection or one of its tapes, then `details.job` has its number; if something on an old tape
+        is on no new one, then `details.tapes` has those; if no tape of the job waits any more; and if
+        `missing_files` is not the number of files that the new tapes lack, then
+        `details.missing_files` has the right one. `GET /tapes/{id}/missing` lists them.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                missing_files: { type: integer, format: int64, minimum: 0, default: 0, description: "How many files the user knows about that are on none of the new tapes, because nobody had them." }
+                keep_old: { type: boolean, default: true, description: "Old first copies go on counting if the collection wants more copies than it has." }
+      responses:
+        "200":
+          description: "The new tapes and the old ones, as they are now."
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Tape" } }
         default: { $ref: "#/components/responses/Error" }
 
   /api/v1/jobs/{id}/cancel:
@@ -3990,9 +4074,10 @@ components:
         blank_tapes: { type: [integer, "null"], description: How many blank tapes there are. Null if nobody has counted them. }
     ArchiveVolume:
       type: object
-      required: [number, tape, new, items, bytes, size_on_tape_bytes, missing_bytes, write_seconds, verify_seconds, closes]
+      required: [number, first_volume, tape, new, items, bytes, size_on_tape_bytes, missing_bytes, write_seconds, verify_seconds, closes]
       properties:
         number: { type: integer }
+        first_volume: { type: [integer, "null"], description: "If its tape has several volumes, the first one of them. `number` is the last one." }
         tape: { type: [string, "null"], description: "The number of its tape. The one of a new tape can still be another one, if a job takes it first. Null for the new ones after the first." }
         new: { type: boolean, description: Its tape has to be formatted. }
         items: { type: integer }
@@ -5855,10 +5940,11 @@ components:
 
     Volume:
       type: object
-      required: [collection, number, state, used_bytes, capacity_bytes, planned_bytes, missing_bytes, copies]
+      required: [collection, number, first_volume, state, used_bytes, capacity_bytes, planned_bytes, missing_bytes, copies, older_copies]
       properties:
         collection: { type: string, examples: [retro-games] }
         number: { type: integer, minimum: 1 }
+        first_volume: { type: [integer, "null"], description: "If its tape has several volumes, the first one of them. `number` is the last one. The others are `replaced`." }
         state:
           type: string
           enum: [planned, open, closed, replaced]
@@ -5881,11 +5967,22 @@ components:
                 type: string
                 enum: [planned, queued, written, lost]
                 description: "`queued` has a job, also one that replaces a lost tape. `written` has a tape, also while a job writes the first files; `written_at` of the tape is `null` until they count. The tape of `lost` is lost, damaged or destroyed."
+        older_copies:
+          type: array
+          description: "Tapes from before a move to new tapes that still count. Each has a part of this volume, and none is in `copies`. Their `older_copy_of` is the tape of this volume."
+          items:
+            type: object
+            required: [number, tape, place, state]
+            properties:
+              number: { type: integer, minimum: 2, maximum: 3 }
+              tape: { type: string }
+              place: { type: string }
+              state: { type: string, enum: [written] }
     Tape:
       type: object
       required:
         [id, barcode, generation, collection, volume, copy_number, state, suspect, version, place, trip, used_bytes, capacity_bytes,
-         written_at, last_check_at, next_check_at, label_printed, replaced_by, missing_files, note]
+         written_at, last_check_at, next_check_at, label_printed, replaced_by, first_volume, older_copy_of, mark, missing_files, note]
       properties:
         id: { type: string, description: The number on the label. It never changes., examples: [T007] }
         barcode: { type: string, minLength: 8, maxLength: 8, examples: [T00007L5] }
@@ -5908,6 +6005,22 @@ components:
         next_check_at: { type: [string, "null"], format: date-time, description: Null for a tape that does not count any more. }
         label_printed: { type: boolean, description: "A cartridge label with this number was printed, also before there was the tape." }
         replaced_by: { type: string, description: The number of the tape that has its files now. Empty if there is none. }
+        first_volume: { type: [integer, "null"], description: "If the tape has several volumes, the first one of them. `volume` is the last one." }
+        older_copy_of: { type: string, description: "The number of the tape that has everything that is on this one, and maybe more. Such a tape counts, but gets no more files and is never made again. Empty for every other tape." }
+        mark:
+          description: "The note on an old tape that says what has become of it, or null for a tape that needs none. tapeshelf writes it by itself when the tape is in a drive that nobody needs."
+          anyOf:
+            - type: object
+              required: [state, text, missing, at]
+              properties:
+                state:
+                  type: string
+                  enum: [waiting, later, writing, done, partly]
+                  description: "`later` is like `waiting`, after somebody has said so. `partly` means that something could not be written; a missing file is tried again when the tape is inserted the next time."
+                text: { type: string, description: "What the chip says, or will say.", examples: ["PS5 Vol. 3 · copy 2 of T012"] }
+                missing: { type: array, items: { type: string, enum: [chip, file] }, description: "What could not be written, if the state is `partly`. With a write-protected tape, that is at least the file." }
+                at: { type: string, format: date-time, description: Since when it is in this state. }
+            - type: "null"
         missing_files: { type: integer, format: int64, description: "How many files a rebuilt tape lacks. `GET /tapes/{id}/missing` lists them. 0 for a tape that was never rebuilt." }
         note: { type: string }
 
@@ -6150,8 +6263,10 @@ components:
 
     LabelKind:
       type: string
-      enum: [cartridge, case, insert]
+      enum: [cartridge, case, insert, old_tape]
       description: |
+        `old_tape` is a sticker for a tape in whose place there is another one. It says what the
+        tape is now, and which one has its files.
         `case` is a sticker on the case. `insert` is a sheet of paper that goes around the
         case, with a front, a spine and a back that lists what is on the tape.
     LabelCaseForm:
@@ -6210,7 +6325,8 @@ components:
             `unprinted` and `all` are tapes that count, so not those that are lost, damaged,
             destroyed, replaced or retired. `unprinted` looks at each kind of label by
             itself. It has an insert once more when its tape is full, if it was printed
-            before that. `tapes` are the ones in `tapes`. `next_blank` are the numbers that the
+            before that. For the kind `old_tape`, both are the tapes that have a `mark` instead.
+            `tapes` are the ones in `tapes`. `next_blank` are the numbers that the
             next new tapes get; their labels have only the number.
         tapes:
           type: [array, "null"]
@@ -6218,7 +6334,7 @@ components:
           items: { type: string, examples: [T007] }
           description: The tapes in the order of the labels, only for `tapes`. Any tape except a destroyed one.
         count: { type: integer, minimum: 0, maximum: 200, description: "How many numbers, only for `next_blank`." }
-        kinds: { type: array, minItems: 1, maxItems: 3, items: { $ref: "#/components/schemas/LabelKind" }, description: "`cartridge` and `case`, or `cartridge` and `insert`, for pairs." }
+        kinds: { type: array, minItems: 1, maxItems: 4, items: { $ref: "#/components/schemas/LabelKind" }, description: "`cartridge` and `case`, or `cartridge` and `insert`, for pairs." }
         start_at:
           type: [object, "null"]
           description: The first free label on the sheet of a kind. Without it, `next_free` of the layout.

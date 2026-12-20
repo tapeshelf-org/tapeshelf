@@ -55,7 +55,7 @@ func TestEveryFaultCanBeTriggered(t *testing.T) {
 		"Tape.FilesDir": "for a look at the files, not a fault",
 		"Tape.Files":    "the same for tests", "Tape.ReadFile": "the same for tests",
 	}
-	application := reflect.TypeFor[tape.Drive]()
+	application := reflect.TypeFor[tape.ChipWriter]()
 	for prefix, of := range map[string]reflect.Type{"Drive.": reflect.TypeFor[*fake.Drive](), "Tape.": reflect.TypeFor[*fake.Tape]()} {
 		for m := range of.Methods() {
 			if _, ok := application.MethodByName(m.Name); ok && prefix == "Drive." {

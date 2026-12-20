@@ -351,7 +351,11 @@ func TestKeepReplacedIsRefused(t *testing.T) {
 		s.mark("T001", library.Lost)
 		successor := s.write(ps5(1, 1))
 		s.do(func(t *library.Tx) error { return t.Complete(successor) })
-		s.keeps("T001", 0, successor+" still gets files that it does not have")
+		// It has a part of what the other one will have.
+		s.keeps("T001", 2, "")
+		if kept := s.tape("T001"); kept.PartOf != successor {
+			t.Errorf("the kept tape is %+v", kept)
+		}
 	})
 	t.Run("another volume", func(t *testing.T) {
 		t.Parallel()

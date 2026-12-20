@@ -138,6 +138,8 @@ const (
 	CopyNotCounted TapeCopyBlock = "not_counted"
 	// CopyEnough: there are as many copies as a volume can have.
 	CopyEnough TapeCopyBlock = "enough"
+	// CopyOlder: it is an older copy, and the tape with everything that is on it gets the copies.
+	CopyOlder TapeCopyBlock = "older"
 	// CopySuspect: the tape has to be checked first.
 	CopySuspect TapeCopyBlock = "suspect"
 )

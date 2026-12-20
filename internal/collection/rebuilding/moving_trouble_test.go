@@ -117,6 +117,9 @@ func TestCancelAMove(t *testing.T) {
 		if left, err := m.store.Read().ListMissingFiles(t.Context(), allMissing); err != nil || len(left) > 0 {
 			t.Errorf("the list still has %v, %v", left, err)
 		}
+		// One new tape is ready, but the other volume is only on an old one.
+		m.notReplaced(id, Replacement{}, "was not done, so not everything is on new tapes", nil)
+
 		again := m.start()
 		m.done(again)
 		m.wantMoved("T005", threeOld)
@@ -289,7 +292,9 @@ func TestSeveralNewTapes(t *testing.T) {
 		used := m.tapeOf("T001").Usage.Used() + m.tapeOf("T002").Usage.Used()
 		m.mover.Capacity = used + 1
 		id := m.start()
+		m.notReplaced(id, Replacement{}, "has not read back everything on the new tapes yet", nil)
 		m.serve(id, func(*job.Job) bool { return m.moved(id) != nil && m.moved(id).At == 1 })
+		m.notReplaced(id, Replacement{}, "has not read back everything on the new tapes yet", nil)
 		m.wantMoved("T004", []string{"T001", "T002"})
 		if tp := m.tapeOf("T004"); tp.Name != "Games Vol. 1–2" || !tp.Full {
 			t.Errorf("the first new tape is %+v", tp)
@@ -317,8 +322,21 @@ func TestSeveralNewTapes(t *testing.T) {
 		m.wantEmpty()
 		m.refused(fault.Conflict, "Everything on the old tapes of Games was moved already.")
 
-		// The place of the old ones, as the button of the page Verify and replace is going to do it.
-		m.must(m.library.Change(t.Context(), func(tx *library.Tx) error { return errors.Join(tx.TakePlace("T004"), tx.TakePlace(number)) }))
+		m.notReplaced(again, Replacement{Missing: 1}, "Nothing is missing on the new tapes now", map[string]any{"missing_files": int64(0)})
+		m.notReplaced(id, Replacement{}, "was not done", nil) // although its tape is good
+		m.notReplaced(999, Replacement{}, "There is no job 999", nil)
+		changed, err := m.mover.Replace(t.Context(), again, Replacement{})
+		m.must(err)
+		var ids []string
+		for _, tp := range changed {
+			ids = append(ids, tp.ID)
+		}
+		if want := []string{"T001", "T002", "T003", "T004", number}; !slices.Equal(ids, want) {
+			t.Errorf("Replace returns %v, want %v", ids, want)
+		}
+		if _, err := m.mover.Replace(t.Context(), again, Replacement{}); err == nil || !strings.Contains(err.Error(), "waits for the place of an old one") {
+			t.Errorf("the second time: %v", err)
+		}
 		for name, on := range m.counted() {
 			for row := range on {
 				if row <= 3 {

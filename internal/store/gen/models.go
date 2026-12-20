@@ -847,6 +847,8 @@ type Tape struct {
 	Leaving       int64
 	MovedBy       *int64
 	FirstVolume   *int64
+	PartOf        *int64
+	PartAt        *int64
 }
 
 type TapeFile struct {
@@ -865,6 +867,14 @@ type TapeFile struct {
 	Readable   int64
 	PartSha256 []byte
 	HashState  []byte
+}
+
+type TapeMark struct {
+	TapeID  int64
+	State   string
+	Missing string
+	Stay    string
+	At      int64
 }
 
 type TapeReading struct {

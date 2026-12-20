@@ -75,6 +75,7 @@ type Begun struct {
 // Open is a volume that is not closed yet, and whose tape can be written now.
 type Open struct {
 	Number   int
+	First    int // if the tape has several volumes, from this one to Number
 	Capacity int64
 	Free     int64 // as the volume says
 	Files    int64 // that it has
@@ -159,6 +160,7 @@ type Plan struct {
 // Volume is what a volume gets.
 type Volume struct {
 	Number int
+	First  int  // that of Open
 	New    bool // its tape has to be formatted
 	Decision
 	// Part is the part of a file that is larger than a tape, or nil. It comes before Items.
@@ -322,7 +324,7 @@ func (p *planner) openSpaces() []*space {
 	open := slices.SortedFunc(slices.Values(p.Open), func(a, b Open) int { return cmp.Compare(a.Number, b.Number) })
 	spaces := make([]*space, 0, len(open))
 	for i, o := range open {
-		s := p.space(Volume{Number: o.Number, Capacity: o.Capacity, Free: o.Free}, o.Files, o.Empty)
+		s := p.space(Volume{Number: o.Number, First: o.First, Capacity: o.Capacity, Free: o.Free}, o.Files, o.Empty)
 		// Nothing can fill the gaps before the newest volume any more.
 		s.Closes = o.Leaving || !o.Empty && Closes(o.Capacity, o.Free, p.Rules.KeepOpenAbove) || !p.Rules.FillGaps && i < len(open)-1
 		s.empty = o.Empty

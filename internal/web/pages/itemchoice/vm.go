@@ -462,7 +462,7 @@ func (d data) volumes(vm *SummaryVM) {
 			vm.More = copy.ChooseMoreVolumes(format.Count(*c.TapesNeeded-int64(d.blankBefore(i))), *c.TapesNeeded-int64(d.blankBefore(i)) == 1)
 			break
 		}
-		v := VolumeVM{Name: copy.CollectionVolumeName(strconv.Itoa(s.Volume)), Tape: s.Tape, Pct: format.Percent(s.Used+s.Added, s.Capacity)}
+		v := VolumeVM{Name: copy.CollectionVolumeName(s.Volumes()), Tape: s.Tape, Pct: format.Percent(s.Used+s.Added, s.Capacity)}
 		free := copy.ChooseFree(format.Bytes(max(s.Capacity-s.Used-s.Added, 0)))
 		switch {
 		case s.Tape != "":

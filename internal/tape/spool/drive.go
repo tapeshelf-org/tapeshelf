@@ -128,6 +128,11 @@ func folderName(serial string) string {
 	return "drive-" + name.String()
 }
 
+// WriteChip implements tape.ChipWriter.
+func (d *Drive) WriteChip(ctx context.Context, cartridge, text string) error {
+	return tape.WriteChip(ctx, d.Drive, cartridge, text)
+}
+
 // Room returns how large the spool can become now, or why it cannot be used. It writes to the
 // folder to find out. The computer with the drive can show it before anything is mounted.
 func (d *Drive) Room() (int64, error) { return d.room(d.speeds(d.Info().Generation)) }

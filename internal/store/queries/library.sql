@@ -39,8 +39,20 @@ UPDATE tapes SET moved_by = NULL WHERE id = ?;
 -- Everything that can change in a tape once it is formatted.
 -- name: SetTape :exec
 UPDATE tapes SET copy = ?, replaces = ?, used_bytes = ?, capacity_bytes = ?, written_at = ?, checked_at = ?, suspect_at = ?, full_at = ?,
-    condition = ?, replaced_by = ?, place = ?, note = ?, version = ?
+    condition = ?, replaced_by = ?, part_of = ?, part_at = ?, place = ?, note = ?, version = ?
 WHERE id = ?;
+
+-- name: ListTapeMarks :many
+SELECT * FROM tape_marks;
+
+-- name: SetTapeMark :exec
+REPLACE INTO tape_marks (tape_id, state, missing, stay, at) VALUES (?, ?, ?, ?, ?);
+
+-- name: DeleteTapeMark :exec
+DELETE FROM tape_marks WHERE tape_id = ?;
+
+-- name: DeletePrintedLabel :exec
+DELETE FROM printed_labels WHERE number = ? AND kind = ?;
 
 -- name: ListPrintedLabels :many
 SELECT * FROM printed_labels;

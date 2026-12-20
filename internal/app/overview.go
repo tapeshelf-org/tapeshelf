@@ -305,7 +305,7 @@ func missingCopies(all []collection.Collection) (missing []MissingCopy) {
 		}
 		for _, v := range c.Volumes {
 			for _, one := range v.MissingCopies() {
-				missing = append(missing, MissingCopy{Name: library.VolumeName(c.LabelName, v.Number), Copy: one.Number, From: tapeWith(v)})
+				missing = append(missing, MissingCopy{Name: library.VolumeNameOf(c.LabelName, v), Copy: one.Number, From: tapeWith(v)})
 			}
 		}
 	}
@@ -394,6 +394,9 @@ func copyPlaces(all []collection.Collection, places []library.Place) (names []st
 				if one.Number > 1 && one.State == library.CopyWritten && !one.Incomplete {
 					has[one.Place] = true
 				}
+			}
+			for _, one := range v.Older {
+				has[one.Place] = has[one.Place] || !one.Incomplete
 			}
 		}
 	}
@@ -491,11 +494,14 @@ func (q tapeQueue) describe(c *TapeChange, j job.Job) {
 	for _, number := range slices.Backward(numbers) { // a copy has the original first
 		for _, of := range q.volumes {
 			for _, v := range of.Volumes {
+				if i := slices.IndexFunc(v.Older, func(one library.OlderCopy) bool { return one.Tape == number }); i >= 0 && !c.Blank {
+					c.Tape, c.Copy, c.Name = number, v.Older[i].Number, v.Older[i].Name
+				}
 				i := slices.IndexFunc(v.Copies, func(one library.Copy) bool { return one.Tape == number })
 				if i < 0 || c.Blank && v.Copies[i].State != library.CopyQueued {
 					continue
 				}
-				c.Tape, c.Copy, c.Name = number, v.Copies[i].Number, library.VolumeName(of.LabelName, v.Number)
+				c.Tape, c.Copy, c.Name = number, v.Copies[i].Number, library.VolumeNameOf(of.LabelName, v)
 				c.Blank = c.Blank || j.StartedAt == nil && v.Copies[i].State == library.CopyQueued
 				if j.Kind == copying.Name && j.StartedAt == nil && number != j.Tapes[0] {
 					c.From, c.Both = j.Tapes[0], j.Pair != nil

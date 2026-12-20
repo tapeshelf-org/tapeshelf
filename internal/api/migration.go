@@ -6,6 +6,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
@@ -167,4 +168,39 @@ func migrationPlan(p app.MigrationPlan, err error) (*response, error) {
 
 func (a *API) moveCollection(r *http.Request) (*response, error) {
 	return acceptedJob(a.app.MoveCollection(r.Context(), r.PathValue("id")))
+}
+
+func (a *API) replaceTapes(r *http.Request) (*response, error) {
+	id, err := readID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	var body struct {
+		MissingFiles int64 `json:"missing_files"`
+		KeepOld      *bool `json:"keep_old"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	tapes, err := a.app.ReplaceTapes(r.Context(), id, body.MissingFiles, body.KeepOld == nil || *body.KeepOld)
+	if err != nil {
+		return nil, err
+	}
+	return ok(each(tapes, toTape))
+}
+
+func (a *API) retireTape(r *http.Request) (*response, error) {
+	var body struct {
+		Disposition  library.Disposition `json:"disposition"`
+		MissingFiles int64               `json:"missing_files"`
+		Version      int64               `json:"version"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	t, err := a.app.RetireTape(r.Context(), r.PathValue("id"), body.Disposition, body.MissingFiles, body.Version)
+	if err != nil {
+		return nil, err
+	}
+	return ok(toTape(t))
 }

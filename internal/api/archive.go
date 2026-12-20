@@ -26,7 +26,8 @@ type ArchivePlan struct {
 // ArchiveVolume is a volume of an ArchivePlan in JSON.
 type ArchiveVolume struct {
 	Number        int     `json:"number"`
-	Tape          *string `json:"tape"` // null if nobody can know it yet
+	FirstVolume   *int    `json:"first_volume"` // of several on its tape, up to number
+	Tape          *string `json:"tape"`         // null if nobody can know it yet
 	New           bool    `json:"new"`
 	Items         int     `json:"items"`
 	Bytes         int64   `json:"bytes"`
@@ -65,6 +66,9 @@ func toArchiveVolume(v app.ArchiveVolume) ArchiveVolume {
 	result := ArchiveVolume{
 		Number: v.Number, New: v.New, Items: v.Items, Bytes: v.Bytes, SizeOnTape: v.Size, MissingBytes: v.Missing,
 		WriteSeconds: int64(v.Write.Seconds()), VerifySeconds: int64(v.Read.Seconds()), Closes: v.Closes,
+	}
+	if v.First != 0 {
+		result.FirstVolume = &v.First
 	}
 	if v.Tape != "" {
 		result.Tape = &v.Tape

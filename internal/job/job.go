@@ -318,6 +318,19 @@ func IsScheduled(ctx context.Context, q *gen.Queries, id int64) (bool, error) {
 	return err == nil && State(j.State) == Scheduled, err
 }
 
+// Ended says in the transaction of the caller of which kind a job is and how it has ended. The state is
+// "" for a job that has not. An unknown job is a fault.NotFound.
+func Ended(ctx context.Context, q *gen.Queries, id int64) (kind string, is State, err error) {
+	j, err := findJob(ctx, q, id)
+	if err != nil {
+		return "", "", err
+	}
+	if j.FinishedAt == nil {
+		return j.Kind, "", nil
+	}
+	return j.Kind, State(j.State), nil
+}
+
 // Writer is an unfinished job that has an item on its list.
 type Writer struct {
 	ID         int64

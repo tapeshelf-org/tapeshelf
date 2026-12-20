@@ -372,7 +372,7 @@ func newRow(c collection.Collection, d rowData) RowVM {
 
 // newVolume has how many copies there are. keeps is how many the collection keeps.
 func newVolume(v library.Volume, keeps int, connected []drives.Drive) ui.VolumeProps {
-	p := ui.VolumeProps{Title: copy.OverviewVolume(format.Count(v.Number))}
+	p := ui.VolumeProps{Title: copy.OverviewVolume(v.Numbers())}
 	have, lost, making, queued := v.GoodCopies(), false, false, ""
 	for _, c := range v.Copies {
 		switch c.State {
@@ -393,7 +393,7 @@ func newVolume(v library.Volume, keeps int, connected []drives.Drive) ui.VolumeP
 		return p
 	}
 
-	want := len(v.Copies)
+	want := len(v.Copies) + v.OlderSets
 	if v.Chains {
 		want = max(have, keeps)
 	}
@@ -631,7 +631,7 @@ func whyQueued(c collection.Collection, all []collection.Collection, j job.Job, 
 func copiesNote(c collection.Collection) string {
 	var queued, missing []string // each has the sentence for one
 	for _, v := range c.Volumes {
-		volume := copy.OverviewVolume(format.Count(v.Number))
+		volume := copy.OverviewVolume(v.Numbers())
 		for _, one := range v.Copies {
 			if one.State == library.CopyQueued && v.State != library.VolumePlanned {
 				queued = append(queued, copy.OverviewOneCopyQueued(volume))

@@ -46,6 +46,8 @@ type ArchivePlan struct {
 // ArchiveVolume is a volume in an ArchivePlan.
 type ArchiveVolume struct {
 	Number int
+	// First is that of library.Volume.
+	First int
 	// Tape is the number of its tape. A new one gets the next number, if no other job takes
 	// that first. It is "" for the new volumes after the first one.
 	Tape  string
@@ -75,7 +77,7 @@ func (a *App) PlanArchive(ctx context.Context, id string, force bool) (*ArchiveP
 	planned := d.Details.(*archiving.Details)
 	generation := collection.TapesFor(a.drives.List()).New
 	show := func(v plan.Volume) ArchiveVolume {
-		one := ArchiveVolume{Number: v.Number, New: v.New, Items: len(v.Items), Bytes: v.Bytes, Size: v.Size, Missing: v.Missing, Closes: v.Closes}
+		one := ArchiveVolume{Number: v.Number, First: v.First, New: v.New, Items: len(v.Items), Bytes: v.Bytes, Size: v.Size, Missing: v.Missing, Closes: v.Closes}
 		if v.Part != nil {
 			one.Items++
 		}

@@ -20,6 +20,8 @@ func migrationScreens(s *site) {
 	s.mux.HandleFunc("GET /migration", access.Read, h.Drive)
 	s.mux.HandleFunc("POST /migration/apply", access.Admin, h.Apply)
 	s.mux.HandleFunc("POST /migration/collections/{id}/start", access.Queue, h.Start)
+	s.mux.HandleFunc("POST /jobs/{id}/replace", access.Admin, h.Replace)
+	s.mux.HandleFunc("POST /tapes/{id}/retire", access.Manage, h.Retire)
 	if moves {
 		s.mux.HandleFunc("GET /migration/collections", access.Read, h.Tapes)
 		s.mux.HandleFunc("GET /migration/collections/{id}", access.Read, h.Move)
@@ -27,6 +29,4 @@ func migrationScreens(s *site) {
 		s.mux.HandleFunc("GET /migration/collections", access.Read, s.soon.Section(layout.Settings, copy.MigrationPlan))
 		s.mux.HandleFunc("GET /migration/collections/{id}", access.Read, s.soon.Section(layout.Settings, copy.MigrationVerify))
 	}
-	s.mux.Later("POST /jobs/{id}/replace", access.Admin)
-	s.mux.Later("POST /tapes/{id}/retire", access.Manage)
 }

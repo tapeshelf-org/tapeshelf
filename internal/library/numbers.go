@@ -380,30 +380,38 @@ func VolumeName(label string, number int) string {
 	return tape.FitVolumeName(fmt.Sprintf("%s Vol. %d", label, number))
 }
 
+// VolumeNameOf is VolumeName for all volumes that the tape of one has.
+func VolumeNameOf(label string, v Volume) string { return MergedName(label, v.First, v.Number) }
+
 // MergedName is VolumeName for a tape that has several volumes, such as "PS5 Vol. 1–3".
 func MergedName(label string, first, last int) string {
 	if first == 0 || first == last {
 		return VolumeName(label, last)
 	}
-	return tape.FitVolumeName(fmt.Sprintf("%s Vol. %d–%d", label, first, last))
+	return tape.FitVolumeName(label + " Vol. " + numbers(first, last))
 }
 
 // nameOf is MergedName for a tape.
 func (t *Tx) nameOf(row *gen.Tape) string {
 	v := t.volume(row.VolumeID)
-	for _, c := range t.collections {
-		if c.ID == v.CollectionID && row.FirstVolume != nil {
-			return MergedName(c.LabelName, int(*row.FirstVolume), int(v.Number))
-		}
+	if row.FirstVolume != nil {
+		return MergedName(t.labelName(v), int(*row.FirstVolume), int(v.Number))
 	}
-	return t.name(v)
+	return VolumeName(t.labelName(v), int(v.Number))
 }
 
-// name is VolumeName for a volume.
+// name is the name of a volume, with the others on its tape.
 func (t *Tx) name(v gen.Volume) string {
+	if row := t.current(v.ID, 1); row != nil {
+		return t.nameOf(row)
+	}
+	return VolumeName(t.labelName(v), int(v.Number))
+}
+
+func (t *Tx) labelName(v gen.Volume) string {
 	for _, c := range t.collections {
 		if c.ID == v.CollectionID {
-			return VolumeName(c.LabelName, int(v.Number))
+			return c.LabelName
 		}
 	}
 	return ""

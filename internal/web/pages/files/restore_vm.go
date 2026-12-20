@@ -377,7 +377,7 @@ func tapesOf(all []collection.OnTapes) (tapes, volume string) {
 		numbers = append(numbers, on.Tape.ID)
 	}
 	if len(all) == 1 {
-		volume = copy.TapesVolume(strconv.Itoa(all[0].Tape.Volume))
+		volume = copy.TapesVolume(all[0].Tape.Volumes())
 	}
 	return strings.Join(numbers, ", "), volume
 }

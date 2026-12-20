@@ -72,6 +72,7 @@ var inCopies = map[string]string{
 	"write_holds":    "a recovered instance must not repeat a job that the user has cancelled",
 	"snapshot_skips": "a recovered instance must not take the snapshot that the user has skipped",
 	"copy_holds":     "the same for the jobs that copy a tape",
+	"tape_marks":     "a recovered instance has to know which old tapes still need their note",
 	"snapshot_holds": "the same for the jobs that write a snapshot to another chain",
 	"blank_tapes":    "the user has counted them, and does not count them again only because the NAS has burned",
 	"setup_state":    "a recovered instance must not ask again for what was done or closed",

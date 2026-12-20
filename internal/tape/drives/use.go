@@ -32,13 +32,52 @@ var ErrGivenBack = errors.New("the tape drive was given back")
 // must expect that the drive disappears: then its methods fail with
 // tape.ErrDriveGone, and f returns.
 func (r *Registry) Use(ctx context.Context, serial string, job int64, f func(tape.Drive) error) error {
-	l, err := r.take(ctx, serial, user{job})
+	l, err := r.take(ctx, serial, user{job: job})
 	if err != nil {
 		return err
 	}
 	defer l.giveBack()
 	return f(l)
 }
+
+// UseStay is Use for tapeshelf itself, for something short that is no job. stay is the Loaded.Stay of
+// the tape that it is for: with another tape, the error is a fault.Conflict. doing is a sentence for
+// everybody who wants the drive meanwhile.
+func (r *Registry) UseStay(ctx context.Context, serial, stay, doing string, f func(tape.Drive) error) error {
+	l, err := r.take(ctx, serial, user{doing: doing})
+	if err != nil {
+		return err
+	}
+	defer l.giveBack()
+	if there, err := l.stays(ctx, stay); err != nil {
+		return err
+	} else if !there {
+		return errAnotherTape
+	}
+	return f(l)
+}
+
+// stays asks the drive whether the tape is in it that was there during a stay. The registry looks
+// only every few seconds, so it can be behind. It is false without an error if somebody has taken the
+// tape out.
+func (l *lease) stays(ctx context.Context, stay string) (bool, error) {
+	status, err := l.Status(ctx)
+	if err != nil {
+		return false, err
+	}
+	l.registry.mu.Lock()
+	now := l.drive.loaded
+	l.registry.mu.Unlock()
+	if now == nil && status.State != tape.StateMoving {
+		return false, nil
+	}
+	if now == nil || now.Stay != stay {
+		return false, errAnotherTape
+	}
+	return true, nil
+}
+
+var errAnotherTape = fault.New(fault.Conflict, "That is not the same tape any more, or the drive was away in the meantime. Nothing was done with it. Look at what is in the drive now.")
 
 // ejectLimit is how long Eject waits. A healthy drive needs four minutes at most: up to a
 // minute to rewind a tape, and up to 180 seconds to unload it (Quantum LTO-9 HH SAS User's
@@ -131,19 +170,8 @@ func (l *lease) ejectAndGiveBack(stay string, allow func() (bool, error)) (eject
 	}()
 	defer l.giveBack()
 	if stay != "" {
-		// The registry looks only every few seconds, so it can be behind.
-		status, err := l.Status(context.Background())
-		if err != nil {
+		if there, err := l.stays(context.Background(), stay); !there || err != nil {
 			return false, err
-		}
-		l.registry.mu.Lock()
-		now := l.drive.loaded
-		l.registry.mu.Unlock()
-		if now == nil && status.State != tape.StateMoving {
-			return false, nil // somebody has taken it out already
-		}
-		if now == nil || now.Stay != stay {
-			return false, fault.New(fault.Conflict, "That is not the same tape any more, or the drive was away in the meantime. Nothing was ejected. Look at what is in the drive now.")
 		}
 	}
 	if allow != nil {
@@ -157,6 +185,9 @@ func (l *lease) ejectAndGiveBack(stay string, allow func() (bool, error)) (eject
 
 // refusal is the error for everybody else who wants the drive.
 func (u user) refusal() error {
+	if u.doing != "" {
+		return fault.New(fault.DriveBusy, "%s", u.doing)
+	}
 	if u.job == 0 {
 		return fault.New(fault.DriveBusy, "The drive is ejecting a tape already.")
 	}
@@ -296,6 +327,11 @@ func (l *lease) Format(ctx context.Context, opts tape.FormatOptions) error {
 
 func (l *lease) Erase(ctx context.Context, cartridge string) error {
 	return l.do(ctx, func() error { return l.changing(func() error { return l.device.Erase(ctx, cartridge) }) })
+}
+
+// WriteChip implements tape.ChipWriter.
+func (l *lease) WriteChip(ctx context.Context, cartridge, text string) error {
+	return l.do(ctx, func() error { return tape.WriteChip(ctx, l.device, cartridge, text) })
 }
 
 func (l *lease) Mount(ctx context.Context, mode tape.MountMode) (volume tape.Volume, err error) {

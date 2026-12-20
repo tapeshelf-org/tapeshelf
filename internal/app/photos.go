@@ -201,6 +201,9 @@ func (s previewSources) of(m PhotoMonth, some []catalog.SHA256, known map[catalo
 		if t.Collection != s.tapes[i].Collection || t.Volume != s.tapes[i].Volume {
 			continue
 		}
+		if t.PartOf != "" && t.ID != m.Tape {
+			continue // it need not have all of that tape
+		}
 		if s.known[t.UUID] {
 			return ""
 		}

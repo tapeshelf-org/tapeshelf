@@ -230,6 +230,9 @@ func (d data) original(t library.Tape) string {
 	if d.collection(t.Collection).Kind == collection.Snapshot {
 		return "" // it is a chain of its own
 	}
+	if t.PartOf != "" {
+		return t.PartOf
+	}
 	for _, v := range d.collection(t.Collection).Volumes {
 		if v.Number != t.Volume {
 			continue
@@ -278,6 +281,9 @@ func (c copies) unknown() bool { return c.have == 0 && c.missing == nothing }
 func (d data) copies(t library.Tape) copies {
 	c := d.collection(t.Collection)
 	result := copies{wanted: c.Copies}
+	if t.PartOf != "" {
+		return result // the page of the other tape says how many there are
+	}
 	for _, v := range c.Volumes {
 		if v.Number != t.Volume || v.State == library.VolumeReplaced {
 			continue
@@ -423,7 +429,7 @@ func status(t library.Tape) PillVM {
 // splitName returns the name of the collection on the tape and the volume. The tape
 // keeps its name when the collection gets another one.
 func splitName(t library.Tape) (name, volume string) {
-	volume = volumeName(t.Volume)
+	volume = copy.TapesVolume(t.Volumes())
 	return strings.TrimSuffix(t.Name, " "+volume), volume
 }
 
@@ -860,7 +866,15 @@ func newCopiesNotice(d data, t library.Tape) NoticeVM {
 		}
 		if has.have > 1 {
 			var all []string
-			for _, one := range has.made {
+			made := has.made
+			for _, v := range c.Volumes {
+				for _, one := range v.Older {
+					if v.Number == t.Volume {
+						made = append(made, one.Copy)
+					}
+				}
+			}
+			for _, one := range made {
 				at := copy.TapeCopyAt(one.Tape, d.place(one.Place))
 				if t, known := d.tape(one.Tape); known && d.trip(t) != nil {
 					at = one.Tape + " " + copy.TapesOnTheWayTo(d.place(d.trip(t).To))

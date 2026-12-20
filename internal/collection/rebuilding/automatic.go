@@ -89,7 +89,7 @@ func (k *Kind) canGet(ctx context.Context, q *gen.Queries) ([]library.Tape, erro
 	}
 	var all []library.Tape
 	for _, t := range tx.Tapes() {
-		if _, held := holds[copyOf(t)]; held || counts[t.Row] == 0 || t.Condition != library.OK || t.Suspect {
+		if _, held := holds[copyOf(t)]; held || counts[t.Row] == 0 || t.Condition != library.OK || t.Suspect || t.PartOf != "" {
 			continue
 		}
 		if collection.State(relay.CollectionOf(collections, t).State) == collection.Stopped {
