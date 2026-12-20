@@ -140,7 +140,8 @@ const (
 	TapeCollection  = "Collection"
 	TapeLastCheck   = "Last check"
 	TapeNeverRead   = "not read back yet"
-	TapeReadOnce    = "none of the whole tape yet; each file was read back after it was written"
+	TapeNotWhole    = "none of the whole tape yet" // of a suspect one, nobody knows more
+	TapeReadOnce    = TapeNotWhole + "; each file was read back after it was written"
 	TapeBarcode     = "Barcode"
 	TapeNote        = "Note"
 	TapeBrowse      = "Browse files"
@@ -152,6 +153,11 @@ const (
 	TapeCopyDetails = "See the copy"
 	TapeCopyMake    = "Make the copy"
 )
+
+// TapeCannotCheck takes the place of the button for a check, on every page that has one.
+func TapeCannotCheck(tape string) string {
+	return "No drive here can read " + tape + ", so it cannot be checked."
+}
 
 func TapeUnknown(tape string) string { return "tapeshelf knows no tape " + tape + "." }
 

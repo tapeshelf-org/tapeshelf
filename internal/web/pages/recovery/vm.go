@@ -51,6 +51,7 @@ type data struct {
 	places     []library.Place
 	trips      []library.Trip
 	second     *app.SecondCopies // what follows if the collection keeps two copies; nil if it does not have the choice
+	cannotRead bool              // no drive here can read the tape
 }
 
 // snapshots says whether the tape has snapshots, which nothing rebuilds.

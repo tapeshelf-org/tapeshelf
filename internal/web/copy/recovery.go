@@ -506,6 +506,16 @@ func RebuildInUse(tape, job string) string {
 	return "Job #" + job + " needs " + tape + " now. This page changes when the job knows more."
 }
 
+// RebuildTooOld is about a tape of a generation that no drive here reads. only is "109 files", or
+// empty.
+func RebuildTooOld(tape, only string) string {
+	text := "No drive here can read " + tape + ", so the job takes nothing from it."
+	if only != "" {
+		text += " Nothing else has " + only + " of it, so keep " + tape + " safe."
+	}
+	return text
+}
+
 // RebuildUnknownReads is about a tape that nobody has read since it was damaged. only is
 // "109 files", or empty.
 func RebuildUnknownReads(tape, only string) string {

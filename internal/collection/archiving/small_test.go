@@ -35,7 +35,8 @@ func TestNothingFits(t *testing.T) {
 		r.put("g/one/more", 1_500_000)
 		g := r.collect("g")
 		r.scan()
-		r.insert(r.blank())
+		first := r.blank()
+		r.insert(first)
 		id := r.queue(g)
 		r.wantTooSmall(id, "T001")
 		r.described(g)
@@ -54,7 +55,13 @@ func TestNothingFits(t *testing.T) {
 		}
 
 		// The next one is as small, so the question comes again.
+		r.insert(first)
 		r.answer(id, problem.UseBlankTape)
+		// The job has ejected the tape itself, so nobody has inserted a wrong one.
+		if j := r.follow(id, asksForBlank); j.Wait.WrongNumber != "" || !first.State().Ejected {
+			t.Errorf("the job waits for %+v", j.Wait)
+		}
+		r.insert(spare)
 		r.wait(time.Minute)
 		r.wantTooSmall(id, "T002")
 		if len(r.tapes()) != 2 || spare.State().Drive == "" {
@@ -78,6 +85,35 @@ func TestNothingFits(t *testing.T) {
 		if j := r.get(id); j.Wait == nil || j.Wait.Tape != "T001" {
 			t.Errorf("the job does not ask for T001: %s", summary(j))
 		}
+	})
+}
+
+// A new tape has not even room for its own description, so it is of no use for anything. That is a
+// damage, and not a question about what fits.
+func TestNoRoomForTheDescription(t *testing.T) {
+	t.Parallel()
+	with(t, 1000, func(t *testing.T, r *rig) {
+		r.item("g/one")
+		g := r.collect("g")
+		r.scan()
+		tiny := r.blank()
+		r.must(tiny.Shrink(1000))
+		r.insert(tiny)
+		id := r.queue(g)
+		r.until(id, "stopped")
+		if p := r.problem(id); p.Kind != problem.WriteError || p.Tape != "T001" || !strings.HasPrefix(p.Message, "The drive could not write on T001 any more. Nothing on it counts as archived.") {
+			t.Errorf("the problem is %+v", p)
+		}
+		if all := r.tapes(); len(all) != 1 || !all[0].Full || !all[0].Suspect {
+			t.Errorf("the tapes are %+v", all)
+		}
+		r.answer(id, problem.UseBlankTape)
+		r.follow(id, asksForBlank)
+		r.insert(r.blank())
+		if j := r.until(id, "done"); fmt.Sprint(j.Tapes) != "[T001 T002]" {
+			t.Errorf("the job has %v", j.Tapes)
+		}
+		r.nothingLeft(g)
 	})
 }
 

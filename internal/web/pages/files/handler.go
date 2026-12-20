@@ -36,6 +36,7 @@ type App interface {
 	Tapes(ctx context.Context) ([]library.Tape, error)
 	Places(ctx context.Context) ([]library.Place, error)
 	Trips(ctx context.Context) ([]library.Trip, error)
+	CannotRead(t library.Tape) bool
 
 	Files(ctx context.Context, id string, filter collection.FolderFilter, page paging.Request) (paging.Page[collection.Entry], error)
 	Folder(ctx context.Context, id, folder string) (collection.FolderEntry, error)
@@ -84,7 +85,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.AddFor(filesListID, access.Read, h.list, append(slices.Clone(changes), events.QueueChanged{}, events.JobUpdated{})...)
 	live.AddFor(filesOneID, access.Read, h.one, append(slices.Clone(changes), events.QueueChanged{}, events.JobUpdated{})...)
 	live.AddFor(tapeListID, access.Read, h.tapeList, changes...)
-	live.AddFor(tapePanelID, access.Read, h.tapePanel, append(slices.Clone(changes), events.TripUpdated{}, events.SummaryUpdated{})...)
+	live.AddFor(tapePanelID, access.Read, h.tapePanel, append(slices.Clone(changes), events.TripUpdated{}, events.SummaryUpdated{}, events.DriveUpdated{})...)
 	return h
 }
 
@@ -403,7 +404,7 @@ func (h *Handler) tapePanel(ctx context.Context, id string) (templ.Component, er
 	if err != nil {
 		return nil, err
 	}
-	d := panelData{tape: t}
+	d := panelData{tape: t, cannotRead: h.app.CannotRead(t)}
 	all, err := h.app.Collections(ctx)
 	if err == nil {
 		d.collection, _ = find(all, t.Collection)

@@ -467,6 +467,25 @@ func TestGoneTapeOfSnapshots(t *testing.T) {
 	}
 }
 
+// Where no drive can read the tape, a reason stands in place of the button. Everything else stays.
+func TestNoDriveCanCheck(t *testing.T) {
+	d := everyday(t)
+	if vm := newPanel(d, "T007", now); vm.Check.URL != routes.TapeCheck("T007") || vm.CannotCheck != "" {
+		t.Errorf("with the drive: %+v, %q", vm.Check, vm.CannotCheck)
+	}
+	d.cannotRead = true
+	vm := newPanel(d, "T007", now)
+	if vm.Check.Label != "" || vm.CannotCheck != "No drive here can read T007, so it cannot be checked." || vm.LabelURL == "" || vm.LostURL == "" {
+		t.Errorf("without one: %+v, %q, %q, %q", vm.Check, vm.CannotCheck, vm.LabelURL, vm.LostURL)
+	}
+	golden.Check(t, "panel-no-drive-reads", Panel(vm))
+	// A tape that does not count gets neither.
+	d.change("T007", func(t *library.Tape) { t.Condition, t.State = library.Lost, library.State(library.Lost) })
+	if vm := newPanel(d, "T007", now); vm.Check.Label != "" || vm.CannotCheck != "" {
+		t.Errorf("a lost one: %+v, %q", vm.Check, vm.CannotCheck)
+	}
+}
+
 // A tape about which something is wrong says so before everything else.
 func TestSuspectTape(t *testing.T) {
 	d := everyday(t)
@@ -475,6 +494,11 @@ func TestSuspectTape(t *testing.T) {
 	vm := newList(d, routes.TapesView{}, now)
 	if a, b := row(t, vm, "T007").Status, row(t, vm, "T003").Status; a != (PillVM{"Suspect", ui.Bad}) || b != (PillVM{"Lacks files", ui.Bad}) {
 		t.Errorf("the list says %+v and %+v", a, b)
+	}
+	// Not every file has to be read back by now, so the page does not say so.
+	d.change("T009", func(t *library.Tape) { t.Suspect, t.State = true, library.StateCheckDue })
+	if got := newPanel(d, "T009", now).Facts[1].Text; !strings.HasPrefix(got, "none of the whole tape yet") || strings.Contains(got, "each file") {
+		t.Errorf("the last check of T009 is %q", got)
 	}
 	if got := newPanel(d, "T007", now); got.Notices[0].Title != "Check this tape first" || got.Check.URL == "" {
 		t.Errorf("the details are %+v", got)

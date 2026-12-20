@@ -398,6 +398,9 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	if err := d.operate(ctx, duration); err != nil {
 		return nil, err
 	}
+	if t.meta.NoMount {
+		return nil, tape.ErrMedia
+	}
 
 	read := t.readIndex
 	if repair {

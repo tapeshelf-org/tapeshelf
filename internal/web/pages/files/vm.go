@@ -881,6 +881,8 @@ type TapePanelVM struct {
 	RestoreURL string
 	SummaryURL string // "" if there is nothing to show
 	Check      ui.Action
+	// CannotCheck says why there is no button for a check, or is "".
+	CannotCheck string
 }
 
 type panelData struct {
@@ -889,6 +891,7 @@ type panelData struct {
 	places     []library.Place
 	trips      []library.Trip
 	summary    bool // the summary of the collection has an entry for the tape
+	cannotRead bool // no drive here can read the tape
 }
 
 // Where is where for the other pages.
@@ -961,7 +964,11 @@ func newTapePanel(d panelData, now time.Time) TapePanelVM {
 	switch t.Condition {
 	case library.OK:
 		vm.RestoreURL = routes.RestoreWith(routes.RestoreView{Tape: t.ID})
-		vm.Check = ui.Action{Label: copy.TapeFilesCheck, Of: t.ID, URL: routes.TapeCheck(t.ID)}
+		if d.cannotRead {
+			vm.CannotCheck = copy.TapeCannotCheck(t.ID)
+		} else {
+			vm.Check = ui.Action{Label: copy.TapeFilesCheck, Of: t.ID, URL: routes.TapeCheck(t.ID)}
+		}
 	case library.Lost:
 		vm.Out = copy.TapeFilesLost
 	default:

@@ -49,7 +49,8 @@ func TestEveryFaultCanBeTriggered(t *testing.T) {
 		"Drive.OnPowerOff":       "a hook for tests, not a fault",
 		"Tape.SetWriteProtected": "FailTape", "Tape.FailWritesAt": "FailTape", "Tape.EndAt": "FailTape",
 		"Tape.EndWithoutWarningAt": "FailTape",
-		"Tape.MakeUnreadable":      "FailTape", "Tape.Corrupt": "FailTape", "Tape.ClearFaults": "FailTape",
+		"Tape.Shrink":              "FailTape", "Tape.FailMounts": "FailTape",
+		"Tape.MakeUnreadable": "FailTape", "Tape.Corrupt": "FailTape", "Tape.ClearFaults": "FailTape",
 		"Tape.ID": "State", "Tape.State": "State",
 		"Tape.FilesDir": "for a look at the files, not a fault",
 		"Tape.Files":    "the same for tests", "Tape.ReadFile": "the same for tests",
@@ -183,7 +184,7 @@ func TestTapeFaults(t *testing.T) {
 	s := start(t, t.TempDir())
 	must(t, s.AddTape(TapeBlank, 5, false))
 	faulty := func() bool { return s.State().Tapes[0].Faulty }
-	for _, f := range []TapeFault{FaultBadSpot, FaultShort, FaultShortFinal, FaultUnreadable, FaultCorrupt} {
+	for _, f := range []TapeFault{FaultBadSpot, FaultShort, FaultShortFinal, FaultSmaller, FaultNoMount, FaultUnreadable, FaultCorrupt} {
 		must(t, s.FailTape("tape-1", f, "games/a.pkg", 100))
 		if !faulty() {
 			t.Errorf("%s: the tape is not damaged", f)
@@ -200,6 +201,7 @@ func TestTapeFaults(t *testing.T) {
 	must(t, s.FailTape("tape-1", FaultUnprotect, "", 0))
 
 	wantFault(t, "no offset", s.FailTape("tape-1", FaultBadSpot, "", 0), fault.BadRequest)
+	wantFault(t, "no size", s.FailTape("tape-1", FaultSmaller, "", 0), fault.BadRequest)
 	wantFault(t, "no path", s.FailTape("tape-1", FaultCorrupt, "", 1), fault.BadRequest)
 	wantFault(t, "negative offset", s.FailTape("tape-1", FaultCorrupt, "a", -1), fault.BadRequest)
 	wantFault(t, "unknown fault", s.FailTape("tape-1", "mould", "", 1), fault.BadRequest)

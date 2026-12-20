@@ -29,6 +29,7 @@ import (
 //
 // While such a job waits for its tape, other jobs can use the drive, and the tape of the first
 // chain stays in it. So the next snapshot needs nobody, although nobody has come for the last one.
+// The job does not need that tape, so the package ejecting can take it out if the user wants that.
 //
 // Whatever becomes of such a job, the snapshot and the first chain are as they were.
 
@@ -146,14 +147,14 @@ func (w *work) leavesFirstChain(ctx context.Context) (out job.Outcome, left bool
 	if t := known.Tape; err != nil || known.Keep == "" || t.Collection != w.p.Collection || t.Copy != 1 {
 		return out, false, err
 	}
-	// Somebody can take that tape out while the job waits, and the text must be true then too.
-	text := known.Tape.ID + " was left in the drive for the next snapshot. This job needs "
+	// That tape can come out while the job waits, also by itself, and the text must be true then too.
+	text := "This job has not ejected " + known.Tape.ID + ", because the next snapshot may go there too. It needs "
 	if w.run.Step() == job.StepFormat {
 		generation := w.drive.Info().Generation
-		w.run.Detail(text + "a blank " + generation.Printed() + " tape instead.")
+		w.run.Detail(text + "a blank " + generation.Printed() + " tape.")
 		return job.WaitFor(job.Wait{Reason: job.ReasonBlankTape, Generation: generation}), true, nil
 	}
-	w.run.Detail(text + "the tape " + w.c.Tape + " instead.")
+	w.run.Detail(text + "the tape " + w.c.Tape + ".")
 	return job.WaitFor(job.Wait{Reason: job.ReasonTape, Tape: w.c.Tape}), true, nil
 }
 

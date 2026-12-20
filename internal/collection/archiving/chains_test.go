@@ -294,7 +294,7 @@ func TestSecondWriteWaits(t *testing.T) {
 		first := r.takes()
 		id := r.queueCopy(2)
 		j := r.until(id, "waiting")
-		if j.HoldsDrive || !j.Wait.Aside || j.Wait.Reason != job.ReasonBlankTape || !strings.HasPrefix(current(j).Detail, "T001 was left in the drive for the next snapshot. This job needs a blank LTO-5 tape instead.") {
+		if j.HoldsDrive || !j.Wait.Aside || j.Wait.Reason != job.ReasonBlankTape || !strings.HasPrefix(current(j).Detail, "This job has not ejected T001, because the next snapshot may go there too. It needs a blank LTO-5 tape.") {
 			t.Errorf("the job waits for %+v: %s", j.Wait, summary(j))
 		}
 		r.put("docs/new", 1000)

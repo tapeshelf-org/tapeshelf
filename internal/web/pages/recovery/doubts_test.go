@@ -123,6 +123,7 @@ func TestRebuildSays(t *testing.T) {
 	shelf := func(blank, planned int) func(*app.RecoveryPlan) {
 		return func(p *app.RecoveryPlan) { p.Blank, p.BlankPlanned = &blank, planned }
 	}
+	noDrive := func(d data) data { d.cannotRead = true; return d }
 	for _, tt := range []struct {
 		name    string
 		d       data
@@ -132,6 +133,13 @@ func TestRebuildSays(t *testing.T) {
 	}{
 		{"refused", of(t, fixture.Everyday, "T005", is(library.Lost), refused), nil, []string{"This cannot be done now", "The staging folder has no room"}, []string{"Rebuild now"}},
 		{"too old", of(t, fixture.Everyday, "T001", is(library.Lost), tooOld), []string{"Rebuild now"}, []string{"No drive here can read T101, so the new tape does not get 9 files"}, nil},
+		{
+			"the tape itself is too old", noDrive(of(t, fixture.Everyday, "T005", is(library.Damaged))), []string{"Rebuild now"},
+			[]string{"No drive here can read T005, so it cannot be checked.", "so the job takes nothing from it. Nothing else has 109 files of it, so keep T005 safe."},
+			[]string{"Check the tape", "asks you to insert it"},
+		},
+		{"too old and suspect", noDrive(of(t, fixture.Everyday, "T005", suspect)), nil, []string{"T005 has to be checked first", "No drive here can read T005, so it cannot be checked."}, []string{"Check the tape"}},
+		{"too old and read once", noDrive(of(t, fixture.Everyday, "T001")), []string{"Rebuild now", "Wait for T101"}, []string{"No drive here can read T001, so the job takes nothing from it."}, []string{"The job reads them once more"}},
 		{
 			"one away", of(t, fixture.Everyday, "T001", is(library.Lost)), []string{"Rebuild now", "Wait for T101"},
 			[]string{"Without T101, the new tape gets 12,894 files. The other 9 files can follow the next time T101 is in the drive. Until then, nothing else has them.", "asks for T101, copy 2 at Family house"}, nil,

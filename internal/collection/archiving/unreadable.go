@@ -2,6 +2,7 @@ package archiving
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
@@ -9,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
 // This file is about a tape that LTFS cannot read when the job needs it. The tape can be damaged,
@@ -47,7 +49,7 @@ func (w *work) goesWithout() bool {
 
 // goOnWithout marks the tape as suspect. If the job is not done with it, it has to plan again: what
 // was read back there counts, and the rest is written again.
-func (w *work) goOnWithout() (again bool, err error) {
+func (w *work) goOnWithout(ctx context.Context) (again bool, err error) {
 	left := w.c
 	if again = !w.c.Described; again {
 		w.c = w.c.again()
@@ -61,9 +63,22 @@ func (w *work) goOnWithout() (again bool, err error) {
 		return false, err
 	}
 	if again {
+		w.putAside(ctx, left.Cartridge)
 		return true, w.log("The job goes on without %s, which is suspect now. What was not read back there is written again.", left.Tape)
 	}
 	return false, w.log("%s is suspect now, because its description could not be read back.", left.Tape)
+}
+
+// putAside ejects a tape of this job that it goes on without. Otherwise the next step would say that
+// somebody has inserted a wrong one. If it stays in, that is all that happens.
+func (w *work) putAside(ctx context.Context, cartridge string) {
+	in, err := tape.Inside(ctx, w.drive)
+	if err == nil && in != nil && cartridge != "" && in.Cartridge == cartridge {
+		err = w.drive.Eject()
+	}
+	if err != nil && !errors.Is(err, tape.ErrNoTape) {
+		w.Log.WarnContext(ctx, "cannot eject a tape that the job goes on without", "job", w.run.ID, "err", err)
+	}
 }
 
 // distrust marks the tape of a job as suspect. No job is going to read back what a job has left

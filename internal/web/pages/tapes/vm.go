@@ -114,6 +114,7 @@ type PanelVM struct {
 	SummaryURL   string // "" if there is nothing to show
 	// These are empty for a tape that does not count any more.
 	Check             ui.Action
+	CannotCheck       string // why there is no button for it, or ""
 	LabelURL, LostURL string
 }
 
@@ -162,6 +163,7 @@ type data struct {
 	chains      []app.ChainDue    // the same for the newest snapshots
 	second      *app.SecondCopies // what follows if the collection of the open tape keeps two copies, or nil
 	summary     bool              // the summary of the collection has an entry for the tape of the panel
+	cannotRead  bool              // no drive here can read that tape
 }
 
 func (d data) tape(id string) (library.Tape, bool) {
@@ -726,6 +728,9 @@ func newPanel(d data, id string, now time.Time) PanelVM {
 	}
 	if counts(t) {
 		vm.Check = ui.Action{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + vm.ID, Size: ui.Size44}
+		if d.cannotRead {
+			vm.Check, vm.CannotCheck = ui.Action{}, copy.TapeCannotCheck(id)
+		}
 		vm.LabelURL, vm.LostURL = routes.TapeLabels(id), routes.TapeLost(id)
 	}
 	return vm
@@ -890,6 +895,9 @@ func newFacts(d data, t library.Tape, now time.Time) []FactVM {
 	check := FactVM{Label: copy.TapeLastCheck, Text: copy.TapeNeverRead}
 	if t.CheckedAt == nil && t.WrittenAt != nil {
 		check.Text = copy.TapeReadOnce
+		if t.Suspect {
+			check.Text = copy.TapeNotWhole
+		}
 	} else if t.CheckedAt != nil {
 		items := ""
 		// Else more came after it, or something has gone wrong since.

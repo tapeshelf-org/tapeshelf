@@ -124,6 +124,7 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	s.jobs.Register(selftest.Name, selftest.New(registry, blank))
 	s.jobs.Register(cleaning.Name, cleaning.New(registry))
 	files := storage.New(storage.Config{Root: root, Staging: s.staging, Log: log, Bus: bus, Trial: 2 << 20})
+	s.app.UseCatalog(catalog.New(st), nil)
 	s.app.UseStorage(files, current.Get)
 	s.flows = buffer.New(log, st, bus, func(context.Context) string { return "" })
 	s.app.UseFlows(s.flows)
@@ -340,7 +341,8 @@ func TestCleanTheDriveFirst(t *testing.T) {
 }
 
 // TestUseThisDriveInstead connects a newer drive, presses the button and has the job on that one.
-// A list in another tab says that the old tape cannot be checked any more.
+// A list in another tab, and the two pages about the old tape, say that it cannot be checked any
+// more.
 func TestUseThisDriveInstead(t *testing.T) {
 	t.Parallel()
 	s := openWaitingSite(t)
@@ -358,6 +360,11 @@ func TestUseThisDriveInstead(t *testing.T) {
 	const list = "#jobs-not-queued"
 	jobs.waitUntil("the check has a button", shows(list, "Check Movies Vol. 1")+` && document.querySelector('`+list+" "+button(routes.TapeCheck("T001"))+`')`)
 
+	about := []*page{s.open(routes.TapesWith(routes.TapesView{Tape: "T001"}), 1440, 900), s.open(routes.TapeFiles("T001"), 1440, 900)}
+	for _, one := range about {
+		one.waitUntil("the page of the tape has the button", `document.querySelector('`+button(routes.TapeCheck("T001"))+`')`)
+	}
+
 	other, err := s.shelf.AddDrive(fake.DriveOptions{Serial: "HU2", Generation: 8, Speed: fake.Instant})
 	s.must(err)
 	s.other.Store(other)
@@ -367,6 +374,9 @@ func TestUseThisDriveInstead(t *testing.T) {
 	p.click(adopt)
 	p.waitUntil("the button is at the old drive", `!document.querySelector('`+adopt+`') && document.querySelector('`+button(routes.DriveAdopt("HU1"))+`')`)
 	jobs.waitUntil("the check has a reason in place of the button", shows(list, "no drive here can read T001")+` && !document.querySelector('`+list+" button')")
+	for _, one := range about {
+		one.waitUntil("the page of the tape has the reason", shows("main", "No drive here can read T001, so it cannot be checked.")+` && !document.querySelector('`+button(routes.TapeCheck("T001"))+`')`)
+	}
 
 	for _, d := range s.app.Drives() {
 		if d.Chosen() != (d.Serial == "HU2") {

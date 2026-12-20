@@ -359,12 +359,17 @@ templ TapePanel(vm TapePanelVM) {
 				<div class="row">
 					if vm.RestoreURL != "" {
 						@ui.Btn(ui.BtnProps{Label: copy.TapeFilesRestore, Href: vm.RestoreURL, Kind: ui.BtnPrimary})
-						@ui.ActionBtn(vm.Check)
+						if vm.Check.Label != "" {
+							@ui.ActionBtn(vm.Check)
+						}
 					}
 					if vm.SummaryURL != "" {
 						@ui.Btn(ui.BtnProps{Label: copy.Summary, Href: vm.SummaryURL})
 					}
 				</div>
+			}
+			if vm.CannotCheck != "" {
+				<p class="small muted">{ vm.CannotCheck }</p>
 			}
 		}
 	</section>

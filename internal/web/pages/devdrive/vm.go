@@ -87,6 +87,8 @@ var tapeFaults = []Option{
 	{string(simulator.FaultBadSpot), copy.DevDriveBadSpot},
 	{string(simulator.FaultShort), copy.DevDriveShort},
 	{string(simulator.FaultShortFinal), copy.DevDriveShortFinal},
+	{string(simulator.FaultSmaller), copy.DevDriveSmaller},
+	{string(simulator.FaultNoMount), copy.DevDriveNoMount},
 	{string(simulator.FaultUnreadable), copy.DevDriveUnreadable},
 	{string(simulator.FaultCorrupt), copy.DevDriveCorrupt},
 	{string(simulator.FaultNone), copy.DevDriveRepair},

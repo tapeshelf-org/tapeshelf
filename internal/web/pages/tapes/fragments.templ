@@ -162,6 +162,9 @@ templ Panel(vm PanelVM) {
 						@ui.Btn(ui.BtnProps{Label: copy.TapePrintLabel, Href: vm.LabelURL, Size: ui.Size44})
 					}
 				</div>
+				if vm.CannotCheck != "" {
+					<p class="small muted">{ vm.CannotCheck }</p>
+				}
 				if vm.LostURL != "" {
 					<a class="small" href={ vm.LostURL }>{ copy.TapeMarkLost }</a>
 				}

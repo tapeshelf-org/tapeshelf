@@ -109,6 +109,10 @@ func offerCheck(d data, n *NoticeVM) {
 		n.Links = append(n.Links, ui.Link{Label: copy.RecoverySeeJob, Href: routes.Jobs()})
 		return
 	}
+	if d.cannotRead {
+		n.Text += " " + copy.TapeCannotCheck(id)
+		return
+	}
 	n.Text += " " + copy.RebuildCheckNote
 	n.Actions = append(n.Actions, ui.Action{Label: copy.RebuildCheck, URL: routes.TapeCheck(id), Target: "#" + sse.ID(rebuildID, id), Kind: ui.BtnOutline, Size: ui.Size40})
 }
@@ -207,10 +211,17 @@ func newRebuildSources(d data, now time.Time) []SourceVM {
 	case p.Damage != nil:
 		onNAS, gone = p.Damage.OnNAS, p.Damage.Nowhere
 		if still := p.Damage.Readable.Files; still > 0 {
-			all = append(all, SourceVM{Title: copy.RebuildStillReads(t.ID), Note: copy.RebuildReadOn(format.Date(p.Damage.At, now)), Amount: files(still), Tone: ui.Ok})
+			one := SourceVM{Title: copy.RebuildStillReads(t.ID), Note: copy.RebuildReadOn(format.Date(p.Damage.At, now)), Amount: files(still), Tone: ui.Ok}
+			if d.cannotRead {
+				one.Note, one.Tone = copy.RebuildTooOld(t.ID, ""), ui.Warn
+			}
+			all = append(all, one)
 		}
 	case hasTape(d):
 		one := SourceVM{Title: copy.RebuildStillReads(t.ID), Note: copy.RebuildUnknownReads(t.ID, filesOrNone(gone)), Amount: copy.RebuildNotRead, Tone: ui.Muted}
+		if d.cannotRead {
+			one.Note = copy.RebuildTooOld(t.ID, filesOrNone(gone))
+		}
 		if gone.Files > 0 {
 			one.Tone, one.Link = ui.Warn, ui.Link{Label: copy.RecoverySeeFiles(files(gone.Files)), Href: routes.TapeLostFiles(t.ID)}
 		}

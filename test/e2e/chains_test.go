@@ -64,7 +64,7 @@ func TestTwoChainsOfSnapshots(t *testing.T) {
 		one := s.nas.content("docs")
 		s.wait(s.snapshot(docs), "done")
 		id := s.second(docs).ID
-		s.waitFor(id, "blank_tape", "T001 was left in the drive")
+		s.waitFor(id, "blank_tape", "This job has not ejected T001")
 		s.pass(12 * time.Hour) // the night is no time for this, also without quiet hours
 		if m := s.wantTold("the second chain waits", "Insert a blank LTO-5 tape")[0]; !strings.HasPrefix(m.Text, "It becomes T101.\nJob #2, “Docs: snapshot → Vol. 1, copy 2”, waits for it.") {
 			t.Errorf("%+v", m)

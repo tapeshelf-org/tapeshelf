@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
@@ -12,6 +13,12 @@ import (
 // Drives returns all drives that were ever connected, the oldest first. There may
 // be none.
 func (a *App) Drives() []drives.Drive { return a.drives.List() }
+
+// CannotRead says that no drive here can read a tape, so nothing that has to read it is possible.
+// A page says so in place of the button.
+func (a *App) CannotRead(t library.Tape) bool {
+	return a.drives != nil && drives.NoneReads(a.drives.List(), t.Generation) // it is nil in tests without a drive
+}
 
 // RefusedDrives returns the drives that are connected but that tapeshelf cannot use, such as
 // an LTO-4 drive. No other method knows them.

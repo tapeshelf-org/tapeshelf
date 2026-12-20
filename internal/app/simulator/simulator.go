@@ -193,6 +193,10 @@ const (
 	FaultShort TapeFault = "short"
 	// FaultShortFinal is the same, and then nothing on the tape can be changed or removed.
 	FaultShortFinal TapeFault = "short_final"
+	// FaultSmaller gives the tape less room than its generation says, so many bytes.
+	FaultSmaller TapeFault = "smaller"
+	// FaultNoMount makes a tape that LTFS cannot read.
+	FaultNoMount TapeFault = "no_mount"
 	// FaultUnreadable makes a file unreadable from an offset on.
 	FaultUnreadable TapeFault = "unreadable"
 	// FaultCorrupt changes the byte at an offset of a file.
@@ -212,7 +216,7 @@ func (s *Simulator) FailTape(id string, f TapeFault, path string, n int64) error
 		return err
 	}
 	switch f {
-	case FaultBadSpot, FaultShort, FaultShortFinal:
+	case FaultBadSpot, FaultShort, FaultShortFinal, FaultSmaller:
 		if n < 1 {
 			return badNumber(false)
 		}
@@ -235,6 +239,10 @@ func (s *Simulator) FailTape(id string, f TapeFault, path string, n int64) error
 		return t.EndAt(n)
 	case FaultShortFinal:
 		return t.EndWithoutWarningAt(n)
+	case FaultSmaller:
+		return t.Shrink(n)
+	case FaultNoMount:
+		return t.FailMounts()
 	case FaultUnreadable:
 		return t.MakeUnreadable(path, n)
 	case FaultCorrupt:

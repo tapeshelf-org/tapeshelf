@@ -59,8 +59,12 @@ type cartridge struct {
 	// BadSpot and End are offsets, or 0 when there is none.
 	BadSpot, End int64
 	// Final is true if the tape takes no change at all once it has ended.
-	Final  bool
-	Damage []damage
+	Final bool
+	// Holds is how much the tape has room for in place of Capacity, or 0 for all of it.
+	Holds int64 `json:",omitempty"`
+	// NoMount means that LTFS cannot read the tape.
+	NoMount bool `json:",omitempty"`
+	Damage  []damage
 }
 
 // damage is a fault of one file that shows when the file is read.
@@ -200,9 +204,9 @@ func (t *Tape) State() TapeState {
 	defer t.shelf.mu.Unlock()
 	m := t.meta
 	s := TapeState{
-		ID: t.id, Generation: m.Generation, Capacity: m.Capacity, Content: m.Content, Volume: m.Volume,
+		ID: t.id, Generation: m.Generation, Capacity: t.capacity(), Content: m.Content, Volume: m.Volume,
 		WriteProtected: m.WriteProtected, Cleaning: m.Cleaning, CleaningsLeft: m.CleaningsLeft,
-		Faulty: m.BadSpot > 0 || m.End > 0 || len(m.Damage) > 0,
+		Faulty: m.BadSpot > 0 || m.End > 0 || m.Holds > 0 || m.NoMount || len(m.Damage) > 0,
 	}
 	if t.drive != nil {
 		s.Drive, s.Ejected = t.drive.info.Serial, t.drive.saved.Ejected
@@ -243,6 +247,18 @@ func (t *Tape) EndWithoutWarningAt(offset int64) error {
 	return t.change(func() { t.meta.End, t.meta.Final = offset, true })
 }
 
+// Shrink gives the tape less room than its generation says. Nobody knows that before it is
+// mounted, and then Usage tells, other than with EndAt. It does not change how long writing takes.
+func (t *Tape) Shrink(capacity int64) error {
+	return t.change(func() { t.meta.Holds = capacity })
+}
+
+// FailMounts makes the tape one that LTFS cannot read. The chip still says what is on it, and a
+// blank one can be formatted, but not mounted after that.
+func (t *Tape) FailMounts() error {
+	return t.change(func() { t.meta.NoMount = true })
+}
+
 // MakeUnreadable damages a file, so that reading it fails from an offset on. If
 // no file has the path yet, it damages the next one written there. A file that
 // is written to the same path later is fine.
@@ -258,7 +274,9 @@ func (t *Tape) Corrupt(path string, offset int64) error {
 
 // ClearFaults removes all faults of the tape.
 func (t *Tape) ClearFaults() error {
-	return t.change(func() { t.meta.BadSpot, t.meta.End, t.meta.Final, t.meta.Damage = 0, 0, false, nil })
+	return t.change(func() {
+		t.meta.BadSpot, t.meta.End, t.meta.Final, t.meta.Holds, t.meta.NoMount, t.meta.Damage = 0, 0, false, 0, false, nil
+	})
 }
 
 func (t *Tape) change(f func()) error {
@@ -463,7 +481,15 @@ func (t *Tape) free(position int64) int64 {
 	if t.meta.End > 0 && position >= t.meta.End {
 		return 0
 	}
-	return max(0, t.meta.Capacity-position)
+	return max(0, t.capacity()-position)
+}
+
+// capacity is how much the tape has room for.
+func (t *Tape) capacity() int64 {
+	if t.meta.Holds > 0 {
+		return t.meta.Holds
+	}
+	return t.meta.Capacity
 }
 
 func blocks(size int64) int64 { return (size + blockSize - 1) / blockSize }

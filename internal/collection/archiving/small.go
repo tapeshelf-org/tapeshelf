@@ -64,6 +64,13 @@ func (w *work) passesOver(ctx context.Context, planned *collection.Planned, next
 			return nil, err
 		}
 		if agreed {
+			if w.run.Wait != nil && w.run.Wait.Answer == problem.UseBlankTape { // a moment ago
+				known, err := w.Library.Tape(ctx, number)
+				if err != nil {
+					return nil, storeError{err}
+				}
+				w.putAside(ctx, known.Cartridge)
+			}
 			continue
 		}
 		text := fmt.Sprintf("%s is empty and has room for only %s, so nothing of what waits in %s fits on it.", number, size(max(v.Free-v.Keeps, 0)), planned.Collection.Name)

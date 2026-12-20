@@ -92,6 +92,8 @@ const (
 	DevDriveBadSpot         = "Writing fails from a byte on"
 	DevDriveShort           = "The tape ends early, at a byte"
 	DevDriveShortFinal      = "The same, and then nothing can be deleted from it"
+	DevDriveSmaller         = "It has room for only so many bytes"
+	DevDriveNoMount         = "LTFS cannot read it"
 	DevDriveUnreadable      = "A file cannot be read from a byte on"
 	DevDriveCorrupt         = "A file has one wrong byte"
 	DevDriveRepair          = "Repair everything"

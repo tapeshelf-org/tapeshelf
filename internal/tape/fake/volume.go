@@ -74,7 +74,7 @@ func (v *volume) Usage() (tape.Usage, error) {
 	if err := v.check(); err != nil {
 		return tape.Usage{}, err
 	}
-	return tape.Usage{Capacity: v.t.meta.Capacity, Free: v.t.free(v.position)}, nil
+	return tape.Usage{Capacity: v.t.capacity(), Free: v.t.free(v.position)}, nil
 }
 
 func (v *volume) List(ctx context.Context) ([]tape.File, error) {
@@ -409,7 +409,7 @@ func (w *writer) write(p []byte) (int, error) {
 		return 0, err
 	}
 	n, full := int64(len(p)), false
-	end := t.meta.Capacity
+	end := t.capacity()
 	if t.meta.End > 0 {
 		end = min(end, t.meta.End)
 	}

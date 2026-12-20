@@ -719,7 +719,7 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		}
 	}
 	if w.goesWithout() {
-		again, err := w.goOnWithout()
+		again, err := w.goOnWithout(ctx)
 		if err != nil || again {
 			return w.explain(ctx, job.End(job.StepPlan), err)
 		}
@@ -830,7 +830,8 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 			return blanktape.Wait(w.run, "The tape left the drive.", nil, w.becomes()), nil
 		}
 		return w.onTape().Wait("The tape left the drive.", nil), nil
-	case errors.Is(err, tape.ErrMedia) && formatting && w.c.Cartridge != "":
+	case w.c.Cartridge != "" && (errors.Is(err, tape.ErrMedia) && formatting || errors.Is(err, tape.ErrNoSpace) && w.run.Step() == job.StepFormat):
+		// A new tape without room for its own description is of no use either.
 		if out, err := w.unformatted(ctx, err); err == nil {
 			return out, nil
 		}

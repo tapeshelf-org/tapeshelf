@@ -8,6 +8,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
@@ -88,6 +89,8 @@ func (a *App) JobsUnderWay(context.Context) (int64, error) {
 
 // Drives returns the drives of the household.
 func (a *App) Drives() []drives.Drive { return slices.Clone(a.home.drives) }
+
+func (a *App) CannotRead(t library.Tape) bool { return drives.NoneReads(a.home.drives, t.Generation) }
 
 func (a *App) RefusedDrives() []drives.Refused { return nil }
 

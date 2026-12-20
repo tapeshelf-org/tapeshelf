@@ -46,6 +46,7 @@ type recorder struct {
 	past func(*collection.PastPage) // changes every list of a snapshot
 	*fixture.App
 	lost     string // a tape
+	tooOld   string // a tape that no drive reads
 	empty    int    // how many pages of a list have nothing before the first one that has
 	asked    int    // how often a list was asked for
 	noTapes  bool
@@ -80,6 +81,8 @@ func (a *recorder) Tapes(ctx context.Context) ([]library.Tape, error) {
 	}
 	return all, err
 }
+
+func (a *recorder) CannotRead(t library.Tape) bool { return t.ID == a.tooOld || a.App.CannotRead(t) }
 
 // lose changes a file as if a tape was lost.
 func (a *recorder) lose(f collection.File) collection.File {
@@ -253,6 +256,27 @@ func TestPages(t *testing.T) {
 			}
 			golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
 		})
+	}
+}
+
+// The reason stands in place of the button. Another tape can have the same files, so they can
+// still be restored.
+func TestNoDriveCanCheck(t *testing.T) {
+	a := newRecorder(fixture.Everyday)
+	const reason = "No drive here can read T007, so it cannot be checked."
+	for _, tt := range []struct {
+		lost, tooOld            string
+		button, reason, restore bool
+	}{
+		{"", "", true, false, true},
+		{"", "T007", false, true, true},
+		{"T007", "T007", false, false, false},
+	} {
+		a.lost, a.tooOld = tt.lost, tt.tooOld
+		body := a.get(routes.TapeFiles("T007")).Body.String()
+		if strings.Contains(body, routes.TapeCheck("T007")) != tt.button || strings.Contains(body, reason) != tt.reason || strings.Contains(body, "Restore from this tape") != tt.restore {
+			t.Errorf("%+v: the page is\n%s", tt, body)
+		}
 	}
 }
 

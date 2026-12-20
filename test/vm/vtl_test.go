@@ -50,6 +50,7 @@ func TestVirtualDrives(t *testing.T) {
 	t.Run("reading the drive while LTFS writes", func(t *testing.T) { m.with(t).readWhileWriting() })
 	t.Run("killed in the middle of a write", func(t *testing.T) { m.with(t).killed() })
 	t.Run("power cut in the middle of a write", func(t *testing.T) { m.with(t).powerCut() })
+	t.Run("summary that is replaced", func(t *testing.T) { m.with(t).summaries() })
 	t.Run("full tape", func(t *testing.T) { m.with(t).full() })
 }
 
@@ -125,7 +126,7 @@ func (m machine) install() {
 		systemctl restart vtltape@12
 		systemctl restart vtltape@13
 		rm -rf /var/lib/mhvtl/*L5 /var/lib/mhvtl/*L9 /var/lib/mhvtl/*[LP]A`)
-	host(`COPYFILE_DISABLE=1 tar cz Dockerfile .dockerignore Makefile compose.yml go.mod go.sum cmd internal |
+	host(`COPYFILE_DISABLE=1 tar cz Dockerfile .dockerignore Makefile compose.yml go.mod go.sum cmd internal exporters |
 		test/vm/vm.sh ssh tar xz -C /srv/repo`)
 
 	binary := filepath.Join(m.t.TempDir(), "ltfs.test")
@@ -464,7 +465,7 @@ func (m machine) compare(folder string, tapes ...string) {
 	for line := range strings.Lines(m.run("cd /mnt/nas/" + folder + " && find . -type f -exec sha256sum {} +")) {
 		sum, name, _ := strings.Cut(strings.TrimSpace(line), " ")
 		files++
-		if !found[sum] {
+		if !found[strings.TrimPrefix(sum, `\`)] { // sha256sum marks a name with a line break
 			m.t.Errorf("%s is not on the tapes %q, or it is damaged", name, tapes)
 		}
 	}

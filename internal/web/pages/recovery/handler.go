@@ -48,6 +48,7 @@ type App interface {
 	Trips(ctx context.Context) ([]library.Trip, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Places(ctx context.Context) ([]library.Place, error)
+	CannotRead(t library.Tape) bool
 }
 
 // The fragments. The argument of both is the number of the tape. Each is everything on
@@ -111,6 +112,7 @@ func (h *Handler) load(ctx context.Context, id string) (d data, err error) {
 	if err != nil {
 		return d, err
 	}
+	d.cannotRead = h.app.CannotRead(d.plan.Tape)
 	slug := d.plan.Tape.Collection
 	d.collection = collection.Collection{ID: slug, Name: slug, Copies: 1}
 	for _, c := range all {

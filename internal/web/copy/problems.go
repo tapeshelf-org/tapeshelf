@@ -113,7 +113,7 @@ const (
 	JobOpenInsert = "Insert the tape"
 
 	InsertSnoozeNote = "Remind me: the job goes on waiting, and the reminder comes in an hour. You can insert the tape at any time."
-	InsertAside      = "This job does not keep the drive while it waits, so that the next snapshot needs nobody. It goes on by itself when you insert its tape while no job is running in the drive. If another tape is in the drive, eject that one first."
+	InsertAside      = "This job does not keep the drive while it waits, so that no other job has to wait for it. It goes on by itself when you insert its tape while no job is running in the drive. If another tape is in the drive, eject that one first."
 	InsertSkipped    = "You have skipped this job, so others may use the drive. It goes on by itself when you insert its tape while no job is running in the drive."
 )
 

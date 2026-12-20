@@ -826,6 +826,54 @@ func TestTapeEndsEarly(t *testing.T) {
 	})
 }
 
+// Other than one that ends early, a tape that is smaller than its generation says tells so as soon
+// as it is mounted.
+func TestSmallerTape(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
+		c, v := insertVolume(t, s, d)
+		must(t, writeFile(t.Context(), v, "first", data(2000)))
+		must(t, v.Unmount())
+		must(t, c.Shrink(5000))
+		v = mount(t, d, tape.ReadWrite)
+		u, err := v.Usage()
+		if err != nil || u.Capacity != 5000 || u.Free == 0 || u.Free > 3000 {
+			t.Errorf("usage = %+v, %v", u, err)
+		}
+		wantError(t, "Write", writeFile(t.Context(), v, "does not fit", data(int(u.Free)+1)), tape.ErrNoSpace)
+		must(t, v.Unmount())
+		if got := c.State(); got.Capacity != 5000 || !got.Faulty {
+			t.Errorf("State = %+v", got)
+		}
+		must(t, c.ClearFaults())
+		if got := c.State(); got.Capacity != 1_000_000 || got.Faulty {
+			t.Errorf("after ClearFaults: %+v", got)
+		}
+	})
+}
+
+// The chip still says what is on a tape that LTFS cannot read, and nothing on it changes.
+func TestTapeThatCannotBeMounted(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
+		c, v := insertVolume(t, s, d)
+		must(t, writeFile(t.Context(), v, "first", data(1000)))
+		must(t, v.Unmount())
+		must(t, c.FailMounts())
+		for _, mode := range []tape.MountMode{tape.ReadOnly, tape.ReadWrite} {
+			_, err := d.Mount(t.Context(), mode)
+			wantError(t, "Mount", err, tape.ErrMedia)
+		}
+		if st, err := d.Status(t.Context()); err != nil || st.Tape == nil || st.Tape.Volume.Name != "PS5 Vol. 3" || !c.State().Faulty {
+			t.Errorf("the drive says %+v, %v", st, err)
+		}
+		must(t, c.ClearFaults())
+		v = mount(t, d, tape.ReadOnly)
+		if got := paths(t, v); got != "first" {
+			t.Errorf("files = %s", got)
+		}
+		must(t, v.Unmount())
+	})
+}
+
 // After the end, a drive that gives no warning leaves LTFS no room for any change.
 func TestTapeEndsWithoutWarning(t *testing.T) {
 	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {

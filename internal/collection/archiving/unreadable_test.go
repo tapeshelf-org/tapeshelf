@@ -101,7 +101,10 @@ func TestGoesOnWithoutTheTape(t *testing.T) {
 		id := r.queue(slug)
 		r.wantUnreadable(id)
 		r.answer(id, problem.UseBlankTape)
-		r.follow(id, asksForBlank)
+		// The job has ejected the tape itself, so nobody has inserted a wrong one.
+		if j := r.follow(id, asksForBlank); j.Wait.WrongNumber != "" || own.State().Drive != "" && !own.State().Ejected {
+			t.Errorf("the job waits for %+v", j.Wait)
+		}
 		r.wantState("T001", true)
 		r.readsAgain()
 		r.insert(r.blank())

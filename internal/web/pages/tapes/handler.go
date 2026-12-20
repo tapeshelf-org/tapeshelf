@@ -45,6 +45,7 @@ type App interface {
 	Places(ctx context.Context) ([]library.Place, error)
 	Trips(ctx context.Context) ([]library.Trip, error)
 	Drives() []drives.Drive
+	CannotRead(t library.Tape) bool
 	TapeHasSummary(ctx context.Context, t library.Tape) (bool, error)
 
 	EditTape(ctx context.Context, id string, version int64, set library.Changes) (library.Tape, error)
@@ -186,6 +187,7 @@ func (h *Handler) panel(ctx context.Context, tape string) (templ.Component, erro
 		if d.summary, err = h.app.TapeHasSummary(ctx, t); err != nil {
 			return nil, err
 		}
+		d.cannotRead = h.app.CannotRead(t)
 	}
 	if t, ok := d.tape(tape); ok && counts(t) && collections.CanKeepTwo(d.collection(t.Collection)) {
 		follows, err := h.app.SecondCopies(ctx, t.Collection)
