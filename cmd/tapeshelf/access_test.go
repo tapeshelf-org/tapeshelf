@@ -108,6 +108,7 @@ const proxyAddress, otherAddress = "172.20.0.5", "192.168.1.9"
 // and compares the answers with the row of the table in docs/api.md, "Access", that
 // fits first.
 func TestDecisions(t *testing.T) {
+	t.Parallel()
 	document, err := os.ReadFile("../../docs/api.md")
 	if err != nil {
 		t.Fatal(err)
@@ -244,6 +245,7 @@ func (i *instance) check(name string, want access.Caller, from string, headers [
 // A website that the owner visits makes the browser send these, through the proxy
 // with the sign-in of the owner, or to an open instance.
 func TestOtherWebsitesCanDoNothing(t *testing.T) {
+	t.Parallel()
 	proxied, open := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress), newInstance(t)
 	for name, send := range map[string]func(method, path string, headers ...string) *httptest.ResponseRecorder{
 		"proxy": func(method, path string, headers ...string) *httptest.ResponseRecorder {
@@ -285,6 +287,7 @@ func TestOtherWebsitesCanDoNothing(t *testing.T) {
 }
 
 func TestLifeOfATokenThroughTheAPI(t *testing.T) {
+	t.Parallel()
 	i := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress)
 	asOwner := func(method, path, body string) *httptest.ResponseRecorder {
 		return i.ask(proxyAddress, method, path, body, "Remote-User", "mikolaj", "Idempotency-Key", "k")
@@ -330,6 +333,7 @@ func TestLifeOfATokenThroughTheAPI(t *testing.T) {
 // TestLifeOfATokenOnThePage is the same with the buttons of Settings. The secret is in the
 // answer of the button, and neither on a page, nor in a fragment, nor in the log.
 func TestLifeOfATokenOnThePage(t *testing.T) {
+	t.Parallel()
 	i := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress)
 	asOwner := func(method, path, body string) *httptest.ResponseRecorder {
 		return i.ask(proxyAddress, method, path, body, "Remote-User", "alex", "HX-Request", "true", "Content-Type", "application/x-www-form-urlencoded")

@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -84,6 +85,7 @@ type walk func(visit func(pattern string, scope access.Scope, handlers ...any))
 // cannot do everything yet that they need. Their buttons must fit to the API before the
 // page gets its real data.
 func TestRoutes(t *testing.T) {
+	t.Parallel()
 	log := slog.New(slog.DiscardHandler)
 	real := web.Routes(log, nil, nil, &simulator.Simulator{})
 	demo := web.DemoRoutes(log, web.Demo{App: fixture.Open(fixture.Everyday), Now: time.Now, Refusal: fixture.Refused()})
@@ -95,6 +97,7 @@ func TestRoutes(t *testing.T) {
 // TestOpenDuringTheSetup finds an entry that is left over in the list of what works before the
 // setup has ended, or that has a typing error.
 func TestOpenDuringTheSetup(t *testing.T) {
+	t.Parallel()
 	log, known := slog.New(slog.DiscardHandler), map[string]bool{}
 	note := func(pattern string, _ access.Scope, _ ...any) {
 		known[strings.Replace(pattern, " /api/v1/", " /", 1)] = true
@@ -255,15 +258,11 @@ func appCalls(handler any) ([]string, error) {
 
 func methodBody(dir, receiver, method string) (*ast.BlockStmt, error) {
 	var body *ast.BlockStmt
-	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	files, err := parsed(dir)
 	if err != nil {
 		return nil, err
 	}
-	for _, path := range files {
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return nil, err
-		}
+	for _, file := range files {
 		for _, decl := range file.Decls {
 			f, ok := decl.(*ast.FuncDecl)
 			if !ok || f.Recv == nil || f.Name.Name != method {
@@ -282,6 +281,35 @@ func methodBody(dir, receiver, method string) (*ast.BlockStmt, error) {
 		return nil, fmt.Errorf("%s.%s is not in %s: %w", receiver, method, dir, fs.ErrNotExist)
 	}
 	return body, nil
+}
+
+// folders has the files of the packages that were parsed already, by the folder. Dozens of
+// handlers are in one package.
+var folders = struct {
+	sync.Mutex
+	files map[string][]*ast.File
+}{files: map[string][]*ast.File{}}
+
+func parsed(dir string) ([]*ast.File, error) {
+	folders.Lock()
+	defer folders.Unlock()
+	if files, ok := folders.files[dir]; ok {
+		return files, nil
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		return nil, err
+	}
+	var files []*ast.File
+	for _, path := range paths {
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, file)
+	}
+	folders.files[dir] = files
+	return files, nil
 }
 
 // imaginary has handlers as a page or the API would have them.

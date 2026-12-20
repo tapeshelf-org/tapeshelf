@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -36,6 +38,36 @@ func testNotification(t *testing.T, addr, channel string) (result api.Notificati
 	return result
 }
 
+// mailServerWithoutTLS returns the address of a mail server that does not offer TLS, so it must
+// not get the password.
+func mailServerWithoutTLS(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				io.WriteString(conn, "220 mail.example.org\r\n")
+				for lines := bufio.NewScanner(conn); lines.Scan(); {
+					if strings.Contains(lines.Text(), "AUTH") {
+						t.Errorf("the mail server without TLS got %q", lines.Text())
+					}
+					io.WriteString(conn, "250 mail.example.org\r\n")
+				}
+			}()
+		}
+	}()
+	return ln.Addr().String()
+}
+
 // The program gets each secret from a file, sends it to its service, and leaves it
 // neither in the log nor in the data directory.
 func TestRunKeepsTheSecretsOfNotifications(t *testing.T) {
@@ -56,8 +88,7 @@ func TestRunKeepsTheSecretsOfNotifications(t *testing.T) {
 
 	dir, secrets := t.TempDir(), t.TempDir()
 	environ := append(environment("127.0.0.1:0", dir), "TAPESHELF_NTFY_URL="+services.URL+"/topic",
-		// It offers no TLS, so it does not get the password.
-		"TAPESHELF_SMTP_URL=smtp://me@"+services.Listener.Addr().String(), "TAPESHELF_MAIL_TO=you@example.org")
+		"TAPESHELF_SMTP_URL=smtp://me@"+mailServerWithoutTLS(t), "TAPESHELF_MAIL_TO=you@example.org")
 	for name, secret := range map[string]string{
 		"TAPESHELF_NTFY_TOKEN_FILE": token, "TAPESHELF_SMTP_PASSWORD_FILE": password, "TAPESHELF_NOTIFY_URLS_FILE": "generic+" + services.URL + "/" + key,
 	} {

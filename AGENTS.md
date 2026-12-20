@@ -848,7 +848,7 @@ err = folder.Check(ctx)
 
 ### Overview
 
-`App.Overview` asks the domains and has no formula of its own, except `BlankTapes.advise` for what to buy. Every open tab loads it once in a second while a job runs. So nothing in it may read a table that grows with the files, unless the answer is kept until something changes. `make test-scale` fails if it does: with a million items it takes some milliseconds, also while a job writes and while a scan runs.
+`App.Overview` asks the domains and has no formula of its own, except `BlankTapes.advise` for what to buy. Every open tab loads it once in a second while a job runs. The page loads it once for all its fragments, see `once` in `internal/web/pages/overview`. So nothing in it may read a table that grows with the files, unless the answer is kept until something changes. `make test-scale` fails if it does: with a million items it takes some milliseconds, also while a job writes and while a scan runs.
 
 ### Scans
 

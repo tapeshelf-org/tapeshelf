@@ -9,6 +9,7 @@ package overview
 import (
 	"context"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/a-h/templ"
@@ -80,6 +81,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 }
 
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
+	r = r.WithContext(h.once(r.Context()))
 	live := h.live.Page(r)
 	vm := PageVM{
 		Status:      live.Fragment(statusID),
@@ -97,6 +99,23 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	}
 	vm.Shell = live.Shell(copy.Overview, layout.Overview)
 	h.render.OK(w, r, Page(vm))
+}
+
+// onceKey is the key of what once adds to a context.
+type onceKey struct{}
+
+// once lets all fragments of a page share one answer of app.Overview, which takes several
+// queries. So their numbers also fit together.
+func (h *Handler) once(ctx context.Context) context.Context {
+	return context.WithValue(ctx, onceKey{}, sync.OnceValues(func() (app.Overview, error) { return h.app.Overview(ctx) }))
+}
+
+// overview returns the answer of the page, or a new one for a fragment that is loaded alone.
+func (h *Handler) overview(ctx context.Context) (app.Overview, error) {
+	if shared, ok := ctx.Value(onceKey{}).(func() (app.Overview, error)); ok {
+		return shared()
+	}
+	return h.app.Overview(ctx)
 }
 
 // HideChecklist closes the card "Setup is done" for good.
@@ -117,7 +136,7 @@ func (h *Handler) jobs(ctx context.Context, states []job.State) ([]job.Job, erro
 }
 
 func (h *Handler) status(ctx context.Context) (templ.Component, error) {
-	o, err := h.app.Overview(ctx)
+	o, err := h.overview(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +162,7 @@ func ofCollections(jobs []job.Job) (all []job.Job) {
 
 // fromOverview loads a fragment that needs nothing else.
 func (h *Handler) fromOverview(ctx context.Context, show func(app.Overview) templ.Component) (templ.Component, error) {
-	o, err := h.app.Overview(ctx)
+	o, err := h.overview(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +187,7 @@ func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
 }
 
 func (h *Handler) next(ctx context.Context) (templ.Component, error) {
-	o, err := h.app.Overview(ctx)
+	o, err := h.overview(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +204,7 @@ func (h *Handler) next(ctx context.Context) (templ.Component, error) {
 // onFirstDay returns nothing on all other days, and also if nobody can say. The fragments
 // that need the rest of Overview have the error then, and these show what they can.
 func (h *Handler) onFirstDay(ctx context.Context) (o app.Overview, is bool) {
-	o, err := h.app.Overview(ctx)
+	o, err := h.overview(ctx)
 	if err != nil || o.FirstDay == nil {
 		return app.Overview{}, false
 	}
@@ -193,7 +212,7 @@ func (h *Handler) onFirstDay(ctx context.Context) (o app.Overview, is bool) {
 }
 
 func (h *Handler) firstDay(ctx context.Context) (templ.Component, error) {
-	o, err := h.app.Overview(ctx)
+	o, err := h.overview(ctx)
 	if err != nil {
 		return nil, err
 	}

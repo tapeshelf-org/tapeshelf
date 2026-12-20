@@ -38,9 +38,11 @@ type sample struct {
 	bus    *events.Bus
 	broken error         // what Overview returns
 	loads  [][]job.State // of Jobs
+	asked  int           // for Overview
 }
 
 func (a *sample) Overview(ctx context.Context) (app.Overview, error) {
+	a.asked++
 	if a.broken != nil {
 		return app.Overview{}, a.broken
 	}
@@ -81,6 +83,9 @@ func TestPage(t *testing.T) {
 			if n := strings.Count(rec.Body.String(), ` id="`+id+`"`); n != 1 {
 				t.Errorf("%s: the page has the fragment %s %d times", s, id, n)
 			}
+		}
+		if a.asked != 1 {
+			t.Errorf("%s: the page has asked %d times for the same numbers", s, a.asked)
 		}
 		want := 0
 		if s == fixture.FreshInstall {

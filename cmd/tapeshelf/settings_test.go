@@ -34,6 +34,7 @@ func (i *instance) change(from, groups string, headers ...string) (status int, f
 
 // Whoever changes the sign-in can still send the next request.
 func TestNobodyLocksThemselvesOut(t *testing.T) {
+	t.Parallel()
 	user := []string{"Remote-User", "mikolaj"}
 	public := append([]string{"Host", "tapes.example.org"}, user...)
 	for _, tt := range []struct {
@@ -92,6 +93,7 @@ func TestNobodyLocksThemselvesOut(t *testing.T) {
 
 // The way that docs/api.md describes for an owner without a token.
 func TestSignInCanBeTurnedOnStepByStep(t *testing.T) {
+	t.Parallel()
 	i := newInstance(t)
 	user := []string{"Remote-User", "mikolaj", "Host", "tapes.example.org"}
 	must := func(status int, _, message string) {
@@ -114,6 +116,7 @@ func TestSignInCanBeTurnedOnStepByStep(t *testing.T) {
 }
 
 func TestAccessCannotBeWeakened(t *testing.T) {
+	t.Parallel()
 	i := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress, "TAPESHELF_PROXY_ONLY=true")
 	const open = `"access":{"proxy_only":false}`
 	for _, scope := range []access.Scope{access.Read, access.Queue, access.Manage} {
@@ -144,6 +147,7 @@ func TestAccessCannotBeWeakened(t *testing.T) {
 
 // An open page of somebody who has no access any more ends with its next heartbeat.
 func TestStreamsEndWhenTheSignInChanges(t *testing.T) {
+	t.Parallel()
 	i := newInstance(t)
 	var open *http.Request
 	gate := access.NewGate(i.app.Settings, i.app.CallerWithToken, "")
