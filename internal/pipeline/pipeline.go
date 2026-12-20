@@ -313,7 +313,7 @@ func (p *Pipeline) Write(ctx context.Context, v tape.Volume, files iter.Seq[File
 	f.start(ctx, func() { newReader(f).run(files) }, true)
 	defer f.stop(patience)
 	w := &writer{f: f, ctx: ctx, volume: v, done: done}
-	w.supply = supply{slowest: float64(f.o.Slowest), memory: float64(f.o.DriveMemory)}
+	w.supply = NewSupply(f.o.Slowest, f.o.DriveMemory)
 	w.prime = true
 	err = w.run()
 	stats := f.stats()

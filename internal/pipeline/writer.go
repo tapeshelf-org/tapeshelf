@@ -27,7 +27,7 @@ type writer struct {
 	begun      bool // something was written already
 	// collecting means that files were copied to staging while the tape has waited.
 	collecting bool
-	supply     supply
+	supply     Supply
 	// since is when the file before was done, or when the first one began.
 	since time.Time
 
@@ -107,7 +107,7 @@ func (w *writer) count(p piece) {
 	}
 	waited := time.Since(w.emptySince)
 	if !w.starving {
-		stopped, still := w.supply.waited(waited)
+		stopped, still := w.supply.Waited(waited)
 		if stopped {
 			w.stops++
 			w.f.o.Meter.add(p.From, Flow{Stops: 1})
@@ -116,7 +116,7 @@ func (w *writer) count(p piece) {
 		}
 		return
 	}
-	w.supply.full()
+	w.supply.Full()
 	switch {
 	case w.collecting && p.spooled:
 		w.refills++
@@ -159,7 +159,7 @@ func (w *writer) handle(p piece) error {
 		began := time.Now()
 		n, err := w.out.Write(p.data)
 		w.written += int64(n)
-		w.supply.got(n, time.Since(began))
+		w.supply.Got(n, time.Since(began))
 		if err != nil {
 			return w.tapeError(p.item, err)
 		}
@@ -202,7 +202,7 @@ func (w *writer) report(i *item, r Result) error {
 	began := time.Now()
 	err := w.done(r)
 	if time.Since(began) >= starvedAfter {
-		w.supply.full() // it was a sync, and the buffer was filled meanwhile
+		w.supply.Full() // it was a sync, and the buffer was filled meanwhile
 	}
 	w.since = time.Now()
 	return err

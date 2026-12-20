@@ -147,6 +147,9 @@ type watched struct {
 	changed atomic.Bool
 }
 
+// Unwrap lets tape.As find the spool of a drive.
+func (w *watched) Unwrap() tape.Volume { return w.Volume }
+
 func (w *watched) Open(ctx context.Context, path string, offset, length int64) (io.ReadCloser, error) {
 	r, err := w.Volume.Open(ctx, path, offset, length)
 	if err != nil {

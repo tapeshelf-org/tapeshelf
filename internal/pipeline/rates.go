@@ -71,3 +71,14 @@ func (r *rates) below(device uint64, limit int64) bool {
 	return s != nil && time.Since(s.last) <= forgetAfter && s.busy >= r.enough &&
 		float64(s.bytes) < float64(limit)*s.busy.Seconds()
 }
+
+// speed returns how fast a device is, in bytes per second, or 0 if that is not known.
+func (r *rates) speed(device uint64) int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.byDevice[device]
+	if s == nil || time.Since(s.last) > forgetAfter || s.busy < r.enough {
+		return 0
+	}
+	return int64(float64(s.bytes) / s.busy.Seconds())
+}

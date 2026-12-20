@@ -117,12 +117,10 @@ func (f *flow) keep(c chunk) {
 // that a wrong guess costs one stop.
 func (f *flow) enough() bool {
 	left, took := f.o.Total-f.got, time.Since(f.since)
-	if f.pouring || f.early || f.o.Fastest == 0 || f.o.Total == 0 || left < 0 || took < time.Minute {
+	if f.pouring || f.early || f.o.Total == 0 || left < 0 {
 		return false
 	}
-	source := float64(f.collected) / took.Seconds()
-	waiting := f.spool.bytes + int64(f.ready.len())*int64(f.o.Block)
-	f.early = float64(waiting+left)*source >= safety*float64(left)*float64(f.o.Fastest)
+	f.early = InTime(f.spool.bytes+int64(f.ready.len())*int64(f.o.Block), left, f.collected, took, f.o.Fastest)
 	return f.early
 }
 
@@ -377,11 +375,7 @@ func (f *flow) readChunk(c chunk, block []byte) (err error, gone bool) {
 		return fmt.Errorf("%s: %w: the content is different", c.Name, ErrStaging), false
 	}
 	f.o.Meter.add(c.From, Flow{Spooled: c.size, SpoolTime: min(took, longestOp)})
-	if alone {
-		f.p.disks.add(s.device, len(p), took)
-		return nil, false
-	}
-	if f.p.both.add(s.device, len(p), took); f.p.both.below(s.device, f.o.needs()) {
+	if (SpoolDisks{f.p.disks, f.p.both}).Read(s.device, len(p), took, alone, f.o.needs()) {
 		f.mu.Lock()
 		f.inTurns = true
 		f.mu.Unlock()

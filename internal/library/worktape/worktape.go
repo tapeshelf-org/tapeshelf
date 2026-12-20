@@ -152,6 +152,9 @@ type Mounted struct {
 	Lost []int64
 }
 
+// Unwrap lets tape.As find the spool of a drive.
+func (m *Mounted) Unwrap() tape.Volume { return m.Volume }
+
 // Mount opens the volume of the job. If the result is nil without an error, the outcome
 // says what the job waits for. A volume that is mounted for writing has everything that
 // counts in the catalog, and a description that this version may replace. begins is called

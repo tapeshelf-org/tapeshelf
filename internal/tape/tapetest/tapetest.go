@@ -1046,14 +1046,17 @@ func check(t *testing.T, v tape.Volume, want map[string][]byte) {
 	if len(files) != len(want) {
 		t.Errorf("%d files, want %d: %+v", len(files), len(want), files)
 	}
+	// Before anything is read: a volume with a spool writes an index first, and then knows the places.
+	for _, f := range files {
+		if st, err := v.Stat(f.Path); err != nil || !sameFile(st, f) {
+			t.Errorf("Stat(%q) = %+v, %v; want %+v as in List", f.Path, st, err, f)
+		}
+	}
 	for _, f := range files {
 		data, ok := want[f.Path]
 		if !ok {
 			t.Errorf("unexpected file %+v", f)
 			continue
-		}
-		if st, err := v.Stat(f.Path); err != nil || !sameFile(st, f) {
-			t.Errorf("Stat(%q) = %+v, %v; want %+v as in List", f.Path, st, err, f)
 		}
 		if f.Size != int64(len(data)) {
 			t.Errorf("%s has %d bytes, want %d", f.Path, f.Size, len(data))

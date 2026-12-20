@@ -36,6 +36,9 @@ type mounted struct {
 	unknown []tape.File
 }
 
+// Unwrap lets tape.As find the spool of a drive.
+func (m *mounted) Unwrap() tape.Volume { return m.Volume }
+
 // mount opens the volume of the job. If the result is nil without an error, the outcome
 // says what the job waits for. A volume that is mounted for writing has everything that
 // counts in the catalog.

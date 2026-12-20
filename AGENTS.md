@@ -199,15 +199,16 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/ontape` | the format of the tapes: the names of the files, and the folder `/_tapeshelf/` with README, manifest, catalog copy and `tape.json`, and the previews on a tape with photos, written and read. `docs/tape-format.md` is the specification. See "The description of a tape" |
 | `internal/pack` | tar files with many small files: how they are written, how one file is read back by its offset, their names. Its package comment has the format and the commands to unpack one by hand. See "Packs" |
 | `internal/filemeta` | owner, mode, type and extended attributes of a file: which are kept, how they are stored and written, and `Apply`, which gives them to a restored file. Its package comment has the limits; `filemetatest/` sets attributes in tests. See "Owner, type and extended attributes" |
-| `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
+| `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. `rules.go` has the rules that `internal/tape/spool` shares. See "Write files to a tape" |
 | `internal/problem` | what waits for an answer of the user, in the table `problems`. Its package comment says who opens and closes one, and `kinds.go` has the only list of the kinds, with what each does to its job and which answers it takes |
 | `internal/summary` | the contract with exporters: asks an exporter, reads its bundle as foreign input with limits, writes `summary.jsonl` for a tape. `docs/exporters.md` is the specification, also for views; a test compares its tables with the code. It is a promise, so only add to it. `summarytest/` has an exporter for tests, in memory or on a port, and starts those in Python |
-| `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
+| `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations. `Spooled` is for a volume that collects files on a disk of its own; get it with `tape.As`, because volumes are wrapped |
 | `internal/tape/blanktape` | finds the blank tape for every job that formats one, and is the only place that erases the tape of somebody else, after the word ERASE. Its package comment has the rules |
 | `internal/tape/cleaning` | the job kind `clean`, and the watcher that stores as a problem that a drive asks for cleaning |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
 | `internal/tape/ejecting` | ejects a tape that no job needs any more, if the user has switched that on. `job.NeedsTape` decides whether one does, next to how the queue chooses a job. Its package comment has the rules |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
+| `internal/tape/spool` | a drive around any other one that gives its volumes a spool: files wait on a disk next to the drive. Its package comment has when the tape runs and what can fail, and `docs/drive-agent.md` what it is for. Nothing uses it yet |
 | `internal/tape/selftest` | the job kind `drive_test`; its package comment says when it may erase a tape |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |
