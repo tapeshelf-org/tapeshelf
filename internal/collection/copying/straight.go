@@ -263,7 +263,7 @@ func (w *work) original(ctx context.Context, second tape.Drive) (missing *job.Wa
 	if w.c.Read.Look(in) == job.Right {
 		return nil, "", nil
 	}
-	why = fmt.Sprintf("The tape “%s” in the drive %s was not %s. It was ejected, and nothing was written to it.", in.KnownAs(), relay.NameOf(second), w.r.Tape)
+	why = job.Another(second, &job.Wait{}, in, "", fmt.Sprintf("The tape “%s” in the drive %s was not %s.", in.KnownAs(), relay.NameOf(second), w.r.Tape))
 	if w.c.Read.Locked {
 		why = w.r.Tape + " needs its write-protect tab closed, because it was not ejected properly the last time."
 	}

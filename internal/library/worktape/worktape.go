@@ -94,13 +94,16 @@ func (j *Job) Number(t *tape.Tape) string {
 	return numbers[t.Volume.UUID]
 }
 
-// Wait asks for the tape of the job. wrong is the one that was in the drive instead, or nil.
-func (j *Job) Wait(why string, wrong *tape.Tape) job.Outcome {
+// Wait asks for the tape of the job. other is the one that was in the drive instead, or nil.
+func (j *Job) Wait(why string, other *tape.Tape) job.Outcome {
 	wait := job.Wait{Reason: job.ReasonTape, Tape: j.Own.Tape}
-	if wrong != nil {
-		wait.WrongTape, wait.WrongNumber = wrong.KnownAs(), j.Number(wrong)
-		why += " It was ejected, and nothing was written to it."
+	if other != nil {
+		why = job.Another(j.Run.Drive(), &wait, other, j.Number(other), why)
 	}
+	return j.insert(wait, why)
+}
+
+func (j *Job) insert(wait job.Wait, why string) job.Outcome {
 	j.Run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert the tape %s.", why, j.Own.Tape)))
 	return job.WaitFor(wait)
 }
@@ -127,7 +130,9 @@ func (j *Job) Inside(ctx context.Context) (*library.Tape, job.Outcome, error) {
 		return nil, j.Wait(why, in), drive.Eject()
 	}
 	if in.WriteProtected {
-		return nil, j.Wait("The tape is write-protected. Slide the red tab on the cartridge back.", in), drive.Eject()
+		wait := job.Wait{Reason: job.ReasonTape, Tape: j.Own.Tape}
+		why := job.Useless(j.Run.Drive(), &wait, in, j.Own.Tape, "The tape is write-protected. Slide the red tab on the cartridge back.")
+		return nil, j.insert(wait, why), drive.Eject()
 	}
 	return &known, job.Outcome{}, nil
 }
@@ -232,7 +237,7 @@ func (j *Job) compare(ctx context.Context, v *Mounted) error {
 		return err
 	}
 	if folder != nil && folder.VolumeUUID != j.Own.UUID {
-		return failure("The tape describes itself as a copy of another one, with the number %s. Nothing was written to it.", folder.Tape)
+		return failure("The tape describes itself as a copy of another one, with the number %s, so nothing more is written to it.", folder.Tape)
 	}
 	at, err := PlacesOf(ctx, v)
 	if err != nil {
@@ -262,7 +267,7 @@ func (j *Job) compare(ctx context.Context, v *Mounted) error {
 		if missing != 1 {
 			files = fmt.Sprintf("%d files", missing)
 		}
-		return failure("%s does not have %s that the catalog has on it. Nothing was written to it. Check the tape before you use it again.", j.Own.Tape, files)
+		return failure("%s does not have %s that the catalog has on it, so nothing more is written to it. Check the tape before you use it again.", j.Own.Tape, files)
 	}
 	v.Unknown = slices.SortedFunc(maps.Values(at.Files), func(a, b tape.File) int {
 		return cmp.Or(cmp.Compare(a.Position.Partition, b.Position.Partition), cmp.Compare(a.Position.Block, b.Position.Block))

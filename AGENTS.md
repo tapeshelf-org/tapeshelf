@@ -370,6 +370,7 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - A job can get another drive whenever it waits, is paused or has stopped. The new one can be of another generation, and the tape can be gone for good. So a step asks `run.Drive()` and `library.Tape` each time what is possible, and `Look` returns `job.Right` when the tape that the job asks for is of no use any more. `archiving/leave.go` is the example.
 - What a drive does not say is nil in `tape.Status` and `drives.Drive`, and `AlertsKnown` is false. Show it as unknown, never as 0 or as healthy.
 - When a job gives the drive back, the registry stores the read errors and which volumes were written. A job that reads a file and finds other content than it should have calls `drives.ReadWrong(drive)`; failed reads are counted without it.
+- A job that ejects a tape because it needs another one calls `run.Another`, and says nothing itself: only the registry knows whether somebody has inserted a wrong tape, or whether it is the one of the job before. A job that only reads its own tape says so with `drives.Uses(drive)`; mounting for writing and formatting do it by themselves.
 - There may be no drive at all. That is a normal state.
 - A new LTO-9 tape is calibrated for up to two hours. `Drive.Calibrating` says since when, and `Load` waits for it. Give no other time limit to a tape that gets ready.
 - What cannot be used, a drive or a tape, is decided by `tape.Refusal` alone, which has a sentence for each reason. Show that sentence. `Generation.Reads` and `Writes` know only generations, and not WORM or M8.
@@ -726,6 +727,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 
 - **Tapes hold contents, not paths.** Files and versions refer to contents. So a moved file, a duplicate in the same collection and a file that comes back are on tape without another write. Data that depends only on the bytes, such as the metadata of a photo, belongs to `contents`.
 - **A row in `files` or `dirs` keeps its path for ever.** A move is a new row, and the old one gets `moved_to`. A tape may know the old path.
+- **`File.NeverHere` is a path that the file has left, and under which nothing was ever written.** A tape can have its content, under another path. Leave such a file out of everything that can be restored or that a tape is said to have, and show it where somebody looks for a file. `docs/product.md`, "Finding and restoring files", has the rule.
 - **A copy of a tape has the same packs.** It adds one row to `tape_files` for each pack, not one for each file.
 - **What left its collection stays if a tape has it.** `catalog.Tx.Leave` gives such files the status `left`, in the version that the tape has, and deletes the rest, so nothing of it waits for a tape. It takes about 12 seconds for a million files, in one transaction.
 - **A row in `tape_files` needs a tape that is open and has the same collection.** Triggers refuse anything else. In tests, `catalogtest.Tape` adds such a tape.

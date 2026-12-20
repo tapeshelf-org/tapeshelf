@@ -153,7 +153,7 @@ func TestWritesNothingIfTheTapeDisagrees(t *testing.T) {
 	}{
 		{"a file is gone", func(r *rig, own *fake.Tape) {
 			r.change(own, func(v tape.Volume) error { return v.Remove("g/one/large") })
-		}, "T001 does not have 1 file that the catalog has on it. Nothing was written to it."},
+		}, "T001 does not have 1 file that the catalog has on it, so nothing more is written to it."},
 		{"an empty file is gone", func(r *rig, own *fake.Tape) {
 			r.must(r.drive.Drive.Eject())
 			for _, f := range must(own.Files()) {

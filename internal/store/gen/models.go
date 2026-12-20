@@ -177,6 +177,13 @@ type DriveRead struct {
 	Failed    int64
 }
 
+type DriveTape struct {
+	Drive     string
+	Cartridge *string
+	Volume    *string
+	Used      int64
+}
+
 type DriveWrite struct {
 	Drive      string
 	VolumeUuid string

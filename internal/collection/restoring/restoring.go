@@ -342,6 +342,10 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	if p.Missing == len(selected.Entries) && p.AsOf != nil && p.OnNoTape == 0 {
 		return job.Description{}, notInSnapshot(p)
 	} else if p.Missing == len(selected.Entries) {
+		if i := slices.IndexFunc(selected.Entries, func(e collection.SelectedEntry) bool { return e.File != nil && e.File.NeverHere }); i >= 0 {
+			f := selected.Entries[i].File
+			return job.Description{}, fault.New(fault.Conflict, "“%s” was moved to “%s”, and no tape has anything under the old path. Select it there.", shown(f.Path), shown(f.MovedTo))
+		}
 		return job.Description{}, fault.New(fault.Conflict, "No tape that can be used has what is selected.")
 	}
 	p.estimate(selected.Tapes, k.never(), better, inside)

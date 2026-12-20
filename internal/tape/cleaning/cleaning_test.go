@@ -191,7 +191,7 @@ func TestCleaning(t *testing.T) {
 		}
 		id := r.queue(cleaning.Spec(serial))
 		r.wait(time.Minute)
-		j := r.want(id, "waiting cleaning", "The tape “BACKUP” was in the drive, and was ejected. Nothing was written to it. Insert a cleaning cartridge.")
+		j := r.want(id, "waiting cleaning", "The tape “BACKUP” was in the drive. It was ejected, and nothing was written to it. Insert a cleaning cartridge.")
 		if j.Wait.WrongTape != "BACKUP" || j.Wait.WrongNumber != "" || !data.State().Ejected || data.State().Volume != volume {
 			t.Errorf("the wait is %+v, and the tape %+v", j.Wait, data.State())
 		}
@@ -206,7 +206,7 @@ func TestCleaning(t *testing.T) {
 		// A tape of the library has a number, and people look for that on its label.
 		r.ours.Store(true)
 		r.insert(fake.TapeOptions{Content: tape.ContentVolume})
-		if j = r.want(id, "waiting cleaning", "The tape T001, “BACKUP”, was in the drive, and was ejected."); j.Wait.WrongTape != "BACKUP" || j.Wait.WrongNumber != "T001" {
+		if j = r.want(id, "waiting cleaning", "The tape T001, “BACKUP”, was in the drive. It was ejected, "); j.Wait.WrongTape != "BACKUP" || j.Wait.WrongNumber != "T001" {
 			t.Errorf("the wait for the cartridge is %+v", j.Wait)
 		}
 

@@ -157,13 +157,20 @@ func (f *Finder) find(ctx context.Context, run *job.Run, becomes string) (*tape.
 	if in == nil {
 		return nil, Wait(run, "", nil, becomes), nil
 	}
-	eject := func(why string, number string) (*tape.Tape, job.Outcome, error) {
-		return nil, Wait(run, why+" It was ejected, and nothing was written to it.", &Ejected{in, number}, becomes), drive.Eject()
+	another := func(why string, number string) (*tape.Tape, job.Outcome, error) {
+		return nil, Another(run, why, in, number, becomes), drive.Eject()
 	}
 	// Only a tape that the drive can identify, and that tapeshelf would use, is worth a question.
 	erasable := in.Cartridge != "" && tape.Refusal(drive.Info(), in) == "" && (in.Content == tape.ContentVolume || in.Content == tape.ContentOther)
 	if unfit := tape.Unfit(in, drive.Info()); unfit != "" && !erasable {
-		return eject(unfit, "")
+		numbers, err := f.library.Numbers(ctx, []string{in.Volume.UUID})
+		if err != nil {
+			return nil, job.Outcome{}, err
+		}
+		if number := numbers[in.Volume.UUID]; in.Volume.UUID != "" && number != "" {
+			return another(unfit, number)
+		}
+		return nil, Useless(run, unfit, in, "", becomes), drive.Eject()
 	}
 	known, err := f.library.Cartridge(ctx, *in)
 	if err != nil {
@@ -173,13 +180,13 @@ func (f *Finder) find(ctx context.Context, run *job.Run, becomes string) (*tape.
 	switch {
 	case blank && known.Keep != "" && known.Tape.Condition != library.Replaced:
 		number := known.Tape.ID
-		return eject(fmt.Sprintf("This cartridge is %s, and the catalog still counts on it, although it is blank. If it was erased, mark %s as destroyed first.", number, number), number)
+		return another(fmt.Sprintf("This cartridge is %s, and the catalog still counts on it, although it is blank. If it was erased, mark %s as destroyed first.", number, number), number)
 	case blank:
 		return in, job.Outcome{}, nil
 	case known.Keep != "":
-		return eject(known.Keep, known.Tape.ID)
+		return another(known.Keep, known.Tape.ID)
 	case in.WriteProtected:
-		return eject(fmt.Sprintf("The tape “%s” is not blank, and it is write-protected. If it may be erased, slide the red tab on the cartridge back and insert it again.", in.KnownAs()), "")
+		return nil, Useless(run, fmt.Sprintf("The tape “%s” is not blank, and it is write-protected. If it may be erased, slide the red tab on the cartridge back and insert it again.", in.KnownAs()), in, "", becomes), drive.Eject()
 	}
 	out, err := f.ask(ctx, run, in, known)
 	return nil, out, err
@@ -200,15 +207,35 @@ type Ejected struct {
 // Wait asks for a blank tape. why says what was wrong with the one in the drive, in whole
 // sentences; it can be "", and wrong can be nil.
 func Wait(run *job.Run, why string, wrong *Ejected, becomes string) job.Outcome {
-	generation := run.Drive().Info().Generation
-	wait := job.Wait{Reason: job.ReasonBlankTape, Generation: generation}
+	wait := wait(run)
 	if wrong != nil {
 		wait.WrongTape, wait.WrongNumber = wrong.Tape.KnownAs(), wrong.Number
 	}
+	return ask(run, wait, why, becomes)
+}
+
+// Another is Wait for a tape that the caller ejects because it is another one; see job.Another.
+func Another(run *job.Run, why string, in *tape.Tape, number, becomes string) job.Outcome {
+	wait := wait(run)
+	return ask(run, wait, job.Another(run.Drive(), &wait, in, number, why), becomes)
+}
+
+// Useless is Wait for a tape that the caller ejects because nobody can use it as it is; see
+// job.Useless.
+func Useless(run *job.Run, why string, in *tape.Tape, number, becomes string) job.Outcome {
+	wait := wait(run)
+	return ask(run, wait, job.Useless(run.Drive(), &wait, in, number, why), becomes)
+}
+
+func wait(run *job.Run) job.Wait {
+	return job.Wait{Reason: job.ReasonBlankTape, Generation: run.Drive().Info().Generation}
+}
+
+func ask(run *job.Run, wait job.Wait, why, becomes string) job.Outcome {
 	if becomes != "" {
 		becomes = " It becomes " + becomes + "."
 	}
-	run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert a blank %s tape.%s", why, generation.Printed(), becomes)))
+	run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert a blank %s tape.%s", why, wait.Generation.Printed(), becomes)))
 	return job.WaitFor(wait)
 }
 

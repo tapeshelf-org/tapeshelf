@@ -274,7 +274,7 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 		vm.Path, vm.Size, vm.Collection = format.Path(i.Path)+"/", sizeOf(entry.Bytes, entry.About), names[i.Collection]
 		vm.Note = copy.RestoreWholeItem(countFiles(entry.Files))
 		if vm.Value == "" {
-			vm.Size, vm.Note = format.Bytes(i.Bytes), cannot(i.Totals)
+			vm.Size, vm.Note = format.Bytes(i.Bytes), cannot(i.Totals, i.Tapes)
 		}
 		vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
 	case one.folder != nil:
@@ -287,7 +287,7 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 			vm.Note = join(vm.Note, copy.FilesNew(format.Count(f.WaitingFiles+f.LaterFiles)))
 		}
 		if vm.Value == "" {
-			vm.Size, vm.Note = format.Bytes(f.Bytes), cannot(f.Totals)
+			vm.Size, vm.Note = format.Bytes(f.Bytes), cannot(f.Totals, f.Tapes)
 		}
 		vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
 	}
@@ -321,18 +321,23 @@ func sizeOf(bytes int64, about bool) string {
 }
 
 // cannot says why nothing of a folder can be restored.
-func cannot(t catalog.Totals) string {
+func cannot(t catalog.Totals, on []collection.OnTapes) string {
 	switch {
 	case t.WaitingFiles > 0:
 		return copy.RestoreNotYet
 	case t.LaterFiles > 0:
 		return copy.RestoreKeptForLater
+	case len(on) == 0:
+		return copy.RestoreNothingHere // what was in it, or is, was written under other paths
 	}
 	return copy.RestoreLostTapes
 }
 
 // fileNote says what is special about a file, of which version is selected.
 func fileNote(f collection.File, version int64, restorable bool, now time.Time) string {
+	if !restorable && f.NeverHere {
+		return copy.RestoreNeverHere(format.Path(f.MovedTo))
+	}
 	if !restorable {
 		switch f.TapeStatus {
 		case catalog.Waiting, catalog.Queued:

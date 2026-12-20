@@ -3,6 +3,7 @@ package collection_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -263,6 +264,70 @@ func TestAtPath(t *testing.T) {
 }
 
 // Every tape with something of an entry is named, also those that cannot be read any more.
+// One game was renamed before a tape had it, and one after that. A folder brings back what a tape
+// had and what the NAS has had, but not the name under which nothing was ever written.
+func TestARenamedGameIsSelectedOnce(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	s := &shelf{l, l.tapes()}
+	ctx := t.Context()
+	rename := func(from, to, text string) {
+		t.Helper()
+		scan, err := s.catalog.StartScan(ctx, catalogtest.Now)
+		s.must(err)
+		_, err = s.catalog.RecordScan(ctx, catalog.Batch{Scan: scan, Collection: s.number("games"), Found: []catalog.Found{{
+			Path: to, Item: strings.TrimSuffix(to, "/x"), Size: int64(len(text)), ModTime: catalogtest.Now, SHA256: catalogtest.Hash(text), MovedFrom: s.file(from).ID,
+		}}})
+		s.must(err)
+		s.must(s.catalog.FinishScan(ctx, scan, catalogtest.Now, nil))
+	}
+	s.found("g/early/x=four", "g/late/x=seventy")
+	rename("g/early/x", "g/early, renamed/x", "four")
+	tape := s.tape(1, 0, 1)
+	s.put(tape, "g/early, renamed/x=four", "g/late/x=seventy")
+	rename("g/late/x", "g/late, renamed/x", "seventy")
+
+	comes := func(selection collection.Selection) string {
+		t.Helper()
+		var all []string
+		for at := (collection.SelectionCursor{}); !at.Done; {
+			files, next, unknown, err := s.Chosen(ctx, selection, at, 1)
+			s.must(err)
+			if unknown > 0 {
+				t.Errorf("the catalog does not know %d entries", unknown)
+			}
+			for _, f := range files {
+				all = append(all, strings.TrimPrefix(f.Path, s.storage+"/"))
+			}
+			at = next
+		}
+		slices.Sort(all)
+		return strings.Join(all, ", ")
+	}
+	old := s.file("g/early/x")
+	for _, test := range []struct{ folder, want string }{
+		{"g", "g/early, renamed/x, g/late, renamed/x, g/late/x"},
+		{"g/early", ""},
+		{"g/late", "g/late/x"},
+	} {
+		if got := comes(collection.Selection{Folders: []collection.SelectedFolder{{Collection: "games", Path: s.path(test.folder)}}}); got != test.want {
+			t.Errorf("%s brings back %q, want %q", test.folder, got, test.want)
+		}
+	}
+	if got := comes(collection.Selection{Items: []int64{old.Item}}); got != "" {
+		t.Errorf("the item that was renamed early brings back %q", got)
+	}
+	if got, want := s.selected(collection.Selection{Files: []collection.SelectedFile{{ID: old.ID}}}), "0 files, 0 bytes:  | g/early/x 0"; got != want {
+		t.Errorf("the file alone is %q, want %q", got, want)
+	}
+	e, err := s.AtPath(ctx, "g/early/x")
+	s.must(err)
+	if held := e.Held(); len(held) != 0 || old.MovedTo != s.path("g/early, renamed/x") {
+		t.Errorf("the old path is on %+v and has moved to %q", held, old.MovedTo)
+	}
+}
+
 func TestHeld(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t, "g")

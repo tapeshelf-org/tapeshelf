@@ -93,6 +93,9 @@ func (t Tx) places(entries []ViewedEntry) error {
 		fileOnNAS[f.ID] = f.NAS == Present
 		var on []int64
 		for _, v := range f.Versions {
+			if f.NeverHere {
+				break
+			}
 			for _, l := range v.Locations {
 				if l.VerifiedAt != nil {
 					on = append(on, l.Tape)

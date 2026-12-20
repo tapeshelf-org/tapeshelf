@@ -46,6 +46,8 @@ type JobWait struct {
 	Generation  string     `json:"generation"`
 	WrongTape   string     `json:"wrong_tape"`
 	WrongNumber string     `json:"wrong_tape_number"`
+	OutTape     string     `json:"ejected_tape"`
+	OutNumber   string     `json:"ejected_tape_number"`
 	// Drive is for which drive it is, if the job needs two. Also is what is missing in the other one.
 	Drive        string      `json:"drive"`
 	Also         *AlsoWanted `json:"also"`
@@ -95,7 +97,7 @@ func toJob(j job.Job) Job {
 		StartedAt: utc(j.StartedAt), FinishedAt: utc(j.FinishedAt), ScheduledAt: utc(j.ScheduledAt),
 	}
 	if w := j.Wait; w != nil {
-		result.Wait = &JobWait{Reason: w.Reason, Tape: w.Tape, Generation: generation(w.Generation), WrongTape: w.WrongTape, WrongNumber: w.WrongNumber, Since: w.Since.UTC(), SnoozedUntil: utc(w.SnoozedUntil), Drive: w.Drive}
+		result.Wait = &JobWait{Reason: w.Reason, Tape: w.Tape, Generation: generation(w.Generation), WrongTape: w.WrongTape, WrongNumber: w.WrongNumber, OutTape: w.OutTape, OutNumber: w.OutNumber, Since: w.Since.UTC(), SnoozedUntil: utc(w.SnoozedUntil), Drive: w.Drive}
 		if w.Also != nil {
 			result.Wait.Also = &AlsoWanted{Reason: w.Also.Reason, Tape: w.Also.Tape, Drive: w.Also.Drive}
 		}

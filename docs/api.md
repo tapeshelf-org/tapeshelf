@@ -296,7 +296,7 @@ type Job struct {
     Drives []string // that may run it next, by role and generation; empty: none may, until a role changes; null: it has ended
     TapeIndex, TapeCount int // at which of how many tapes the job is, from 1 on; 0 if it does not count them
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
-    Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, since, snoozed_until, drive, also: {reason, tape, drive}}
+    Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, ejected_tape, ejected_tape_number, since, snoozed_until, drive, also: {reason, tape, drive}}
     Position int; AddedBy string; Automatic bool
     Steps    []JobStep // {name: summary|prepare|plan|format|read|write|verify|finalize|clean, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, warning, rate_bytes_per_second}
     Progress *Progress // {done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total}
@@ -308,7 +308,7 @@ type Drive struct {
     Version int   // for PATCH
     Dismissed bool // a new drive about which nobody wants to be asked
     State  string // "new" | "idle" | "busy" | "needs_cleaning" | "gone" | "unusable"
-    Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign, refusal, stay, ejects_at, kept, stuck}
+    Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign, used, refusal, stay, ejects_at, kept, stuck}; used: a job has worked with it since it was inserted, or may have
     Job *int               // that uses the drive now; not one that only waits for a tape
     Cleaning bool          // a cleaning cartridge is at work; the state is "busy" then
     TapeAlerts []string    // the names in the SCSI standard, e.g. "Clean Now"; null if the drive has not said which are active
@@ -949,6 +949,7 @@ How a job gets a blank tape, in the step `format`:
 
 - It takes a tape only if the drive has proved that it is blank. `docs/product.md`, "Which tape a job takes", has the whole table.
 - A tape that counts in the library, is write-protected, cannot be identified or cannot be written by the drive is ejected unchanged. The job goes on waiting with `blank_tape`. `wrong_tape` has the name of that tape, and `wrong_tape_number` its number if it is in the library.
+- A tape of the catalog that a job has used since it was inserted is no wrong one. The next job ejects it too, and then `ejected_tape` and `ejected_tape_number` have its name and its number, and `wrong_tape` is empty. The same goes for every other job that needs another tape. After a restart, nobody knows whether the same tape was out of the drive in between, so it counts as used.
 - For any other tape that is not blank, the job waits with `decision`, and `problem` is the question. The tape stays in the drive. `GET /problems/{id}` says what is on it. To erase it, resolve the problem. To use another one, eject it and insert that; the job takes it by itself.
 
 How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionally `force: true`, which is the same as `POST /collections/{id}/archive`):
@@ -989,7 +990,7 @@ How the second copy of a snapshot works (`POST /jobs` with `kind: "snapshot_copy
 
 How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples"):
 
-- **What:** `files` are files, each with an optional `version`; without it, it is the current one. `items` and `folders` come back with everything that is or was in them, each file in the last version that a tape has. `photos` are the photos of whole months that a tape has, `{"collection", "first_month", "last_month", "tape", "except"}`, as the buckets of "Photos and previews" count them; everything but `collection` can be left out, and `except` has the ids of photos that stay out. There are at most 10,000 entries together with these ids, and a folder or a range of months counts as one. What is selected twice comes back once.
+- **What:** `files` are files, each with an optional `version`; without it, it is the current one. `items` and `folders` come back with everything that is or was in them, each file in the last version that a tape has. A path that a file has left, and under which nothing was ever written, is not among them. As the only one in `files` it is `409 conflict`, with the path where the file is now in the message; "Finding and restoring files" in `docs/product.md` has the rule. `photos` are the photos of whole months that a tape has, `{"collection", "first_month", "last_month", "tape", "except"}`, as the buckets of "Photos and previews" count them; everything but `collection` can be left out, and `except` has the ids of photos that stay out. There are at most 10,000 entries together with these ids, and a folder or a range of months counts as one. What is selected twice comes back once.
 - **Where:** `to` is a folder in the storage folder, and every file comes back below it with its path there. The storage folder itself means the places where the files were. Without `to`, it is `restore/<date>`. "Finding and restoring files" in `docs/product.md` says which folders are refused with `bad_request`, and which with `conflict` because nothing can be written there now. In both cases, `details.field` is `to`.
 - **`on_conflict`** is `rename`, `skip` or `overwrite`. The default is `rename`: the file that comes back is `x.restored`, or `x.restored-2`. `skip` reads nothing for a file that is there. `overwrite` replaces only files, not folders or links.
 - **`as_of`** is a time. `files`, `items` and `folders` of one collection of the kind Snapshot come back as the last snapshot at that time or before has them, so a time to come means the newest. The `taken_at` of a snapshot means exactly this one, also if the clock was wrong and a later snapshot has an earlier time. `null` or nothing means the last versions, as above. Not with `version` or `photos`. Without `to`, the folder is `restore/<collection>-<date>-<time>` with the time of the snapshot.

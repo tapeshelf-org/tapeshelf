@@ -154,13 +154,16 @@ func (q *Queries) DeleteTapeSummary(ctx context.Context, tapeID int64) error {
 
 const fileIsOnTape = `-- name: FileIsOnTape :one
 SELECT CAST(EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
-    OR EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
-    OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id) AS INTEGER) AS on_tape
+    OR EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id AND (f.nas <> 2 OR t.file_id = f.id))
+    OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id
+        WHERE m.content_id = f.content_id AND (f.nas <> 2 OR m.file_id = f.id)) AS INTEGER) AS on_tape
 FROM files f WHERE f.id = ?
 `
 
 // Whether a tape has content of a file, whatever path the content was written under. An
-// earlier version is only there if a tape has it.
+// earlier version is only there if a tape has it. A file that was moved (nas = 2) before anything was
+// written under its path counts for no tape: this is File.NeverHere of internal/catalog, as in the
+// two queries about a folder below.
 func (q *Queries) FileIsOnTape(ctx context.Context, id int64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, fileIsOnTape, id)
 	var on_tape int64
@@ -212,8 +215,9 @@ WITH RECURSIVE tree (id) AS (
     SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
 SELECT f.id FROM tree CROSS JOIN files f ON f.dir_id = tree.id
 WHERE EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id AND v.size > 0)
-    OR f.size > 0 AND (EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
-        OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id))
+    OR f.size > 0 AND (EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id AND (f.nas <> 2 OR t.file_id = f.id))
+        OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id
+            WHERE m.content_id = f.content_id AND (f.nas <> 2 OR m.file_id = f.id)))
 LIMIT 1
 `
 
@@ -983,19 +987,22 @@ WITH RECURSIVE tree (id) AS (
     SELECT d.id FROM dirs d WHERE d.id = ?1
     UNION ALL
     SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id),
-content (id) AS (
-    SELECT f.content_id FROM tree CROSS JOIN files f ON f.dir_id = tree.id WHERE f.size > 0 AND f.content_id IS NOT NULL
+content (id, written_as) AS (
+    SELECT f.content_id, CASE WHEN f.nas = 2 AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id) THEN f.id END
+    FROM tree CROSS JOIN files f ON f.dir_id = tree.id WHERE f.size > 0 AND f.content_id IS NOT NULL
     UNION ALL
-    SELECT v.content_id FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN past_versions v ON v.file_id = f.id WHERE v.size > 0)
+    SELECT v.content_id, NULL FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN past_versions v ON v.file_id = f.id WHERE v.size > 0)
 SELECT DISTINCT tape_id FROM (
-    SELECT t.tape_id FROM content CROSS JOIN tape_files t ON t.content_id = content.id WHERE t.verified_at IS NOT NULL
+    SELECT t.tape_id FROM content CROSS JOIN tape_files t ON t.content_id = content.id
+    WHERE t.verified_at IS NOT NULL AND (content.written_as IS NULL OR t.file_id = content.written_as)
     UNION ALL
     SELECT t.tape_id FROM content CROSS JOIN pack_members m ON m.content_id = content.id CROSS JOIN tape_files t ON t.pack_id = m.pack_id
-    WHERE t.verified_at IS NOT NULL)
+    WHERE t.verified_at IS NOT NULL AND (content.written_as IS NULL OR m.file_id = content.written_as))
 `
 
 // The tapes that have content of a file below a directory, or in it, whatever path the content
-// was written under. Empty files do not count, as in FindFileOnTapeBelow.
+// was written under. Empty files do not count, as in FindFileOnTapeBelow. written_as is the file
+// under whose path it must have been written, or NULL for any.
 func (q *Queries) ListTapesBelow(ctx context.Context, dir int64) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, listTapesBelow, dir)
 	if err != nil {

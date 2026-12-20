@@ -92,8 +92,8 @@ func TestTapesOfNoUse(t *testing.T) {
 		needed bool      // the tape looks like one of ours
 	}{
 		"blank":                {foreign(fake.TapeOptions{}), "The tape in the drive is blank.", "", false},
-		"data without LTFS":    {foreign(fake.TapeOptions{Content: tape.ContentOther}), "tapeshelf has not written the tape", FoundForeign, false},
-		"of another program":   {foreign(fake.TapeOptions{Content: tape.ContentVolume}), "tapeshelf has not written the tape", FoundForeign, false},
+		"data without LTFS":    {foreign(fake.TapeOptions{Content: tape.ContentOther}), "tapeshelf has not archived anything on the tape", FoundForeign, false},
+		"of another program":   {foreign(fake.TapeOptions{Content: tape.ContentVolume}), "tapeshelf has not archived anything on the tape", FoundForeign, false},
 		"of a newer version":   {changed(func(f map[string]any) { f["format_version"] = 2 }), "A newer version of tapeshelf has written this tape.", FoundNewer, true},
 		"not JSON":             {func(r *rig) *fake.Tape { tp := r.one(); r.must(tp.Corrupt(description, 0)); return tp }, "cannot be read", FoundDamaged, true},
 		"unreadable":           {func(r *rig) *fake.Tape { tp := r.one(); r.must(tp.MakeUnreadable(description, 0)); return tp }, "cannot be read", FoundDamaged, true},

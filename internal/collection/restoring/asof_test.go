@@ -198,6 +198,41 @@ func (r *rig) versions() (c *chain, all []taken) {
 	return c, append(all, c.take())
 }
 
+// Nothing was ever written under the path of a duplicate. It was moved since, so only the snapshot
+// brings it back there. The list on the tape still has it, because it is how a snapshot is put
+// together without tapeshelf.
+func TestAsOfHasADuplicateThatWasMoved(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("d/a.bin", 700)
+		r.write("d/b.bin", noise("d/a.bin", 700), day)
+		r.collectAs("d", collection.Snapshot)
+		c := r.chain(1)
+		first := c.take()
+		r.must(os.Rename(r.path("d/b.bin"), r.path("d/c.bin")))
+		c.take()
+		r.insert(c.tape)
+
+		params := r.folderOf("d", first.at)
+		params["to"] = r.path("back")
+		r.until(r.queue(params), job.Done)
+		r.wantBack("the first snapshot", "back", first.tree)
+
+		delete(params, "as_of")
+		r.until(r.queue(params), job.Done)
+		r.wantBack("now", "back", r.docs("d"))
+
+		var listed []string
+		r.must(catalog.New(r.store).TapePaths(t.Context(), c.made.Row, func(p catalog.TapePath) error {
+			listed = append(listed, p.File.Path+" "+p.Snapshots.String())
+			return nil
+		}))
+		slices.Sort(listed)
+		if want := []string{"d/a.bin 1-2", "d/b.bin 1", "d/c.bin 2"}; !slices.Equal(listed, want) {
+			t.Errorf("the list on the tape has %q, want %q", listed, want)
+		}
+	})
+}
+
 // Every snapshot comes back as the folder was, file for file, also a part of it. Then the tape
 // is in another drive, and everything on the NAS is gone.
 func TestAsOf(t *testing.T) {

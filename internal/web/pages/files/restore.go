@@ -671,7 +671,7 @@ func (h *RestoreHandler) selectPath(ctx context.Context, d *restoreData) error {
 		why = fileNote(*one.file, one.file.N, false, h.now())
 		d.ask.Text, d.ask.Collection, d.ask.Path = searchFor(name), "", "" // a copy of it can be anywhere
 	} else {
-		why = cannot(one.folder.Totals)
+		why = cannot(one.folder.Totals, one.folder.Tapes)
 	}
 	d.note = copy.RestorePathCannot(format.Path(entry.Path), why)
 	return nil

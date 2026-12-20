@@ -636,6 +636,8 @@ func newOne(d oneData, now time.Time) OneVM {
 	case current:
 	case earlier:
 		vm.Why = copy.FilesOnlyEarlier
+	case f.NeverHere:
+		vm.Why = copy.FilesNeverHere
 	case f.NAS == catalog.Present:
 		vm.Why = copy.FilesCannotYet
 	default:

@@ -1,0 +1,204 @@
+package catalog_test
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// Every file here was moved, some before a tape had it, some after that, and some both times. Only
+// from a path under which nothing was written does nothing come back.
+func TestMovedBeforeATapeHadIt(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	move := func(from, to, text string) {
+		t.Helper()
+		l.nextScan()
+		f := found(to, text, 0)
+		f.MovedFrom, f.Item = l.at(from).ID, to
+		l.record(f)
+	}
+	l.record(found("before/a", "before", 0), found("after/a", "after", 0), found("both/a", "both", 0),
+		found("twin/a", "twin", 0), found("twin/b", "twin", 0), found("changed/a", "old", 0), found("empty/a", "", 0), found("packed/a", "packed", 0))
+	move("before/a", "before/b", "before")
+	l.archive(1, "before/b", "before")
+	l.archive(1, "after/a", "after")
+	move("after/a", "after/b", "after")
+	move("both/a", "both/b", "both")
+	l.archive(1, "both/b", "both")
+	move("both/b", "both/c", "both")
+	move("both/c", "both/d", "both")
+	// A duplicate is on tape without being written, and then it goes somewhere else.
+	l.archive(1, "twin/a", "twin")
+	move("twin/b", "twin/c", "twin")
+	// A tape has an earlier version of this one.
+	l.archive(1, "changed/a", "old")
+	l.record(found("changed/a", "new", 1))
+	move("changed/a", "changed/b", "new")
+	l.archive(1, "changed/b", "new")
+	move("empty/a", "empty/b", "")
+	l.archive(1, "empty/b", "")
+	move("packed/a", "packed/b", "packed")
+	b := l.at("packed/b")
+	l.verified(l.put(1, catalog.Written{Size: 512, Pack: &catalog.WrittenPack{Item: b.Item, Members: []catalog.PackMember{{Offset: 512, WrittenContent: content(b, "packed")}}}}))
+
+	want := map[string]bool{"before/a": true, "both/a": true, "both/c": true, "twin/b": true, "empty/a": true, "packed/a": true}
+	var all []string
+	for _, dir := range []string{"before", "after", "both", "twin", "changed", "empty", "packed"} {
+		folder, err := l.Folder(t.Context(), l.collection, dir)
+		l.must(err)
+		for _, f := range l.files(folder.ID, 100) {
+			all = append(all, f.Path)
+			if f.NeverHere != want[f.Path] {
+				t.Errorf("%s: NeverHere = %t, want %t", f.Path, f.NeverHere, want[f.Path])
+			}
+			if f.NeverHere && l.at(f.Path).MovedTo == 0 {
+				t.Errorf("nobody learns where %s has gone", f.Path)
+			}
+		}
+	}
+	if len(all) != 17 {
+		t.Errorf("the catalog has %q", all)
+	}
+
+	var onTape []string
+	l.must(l.TapePaths(t.Context(), 1, func(p catalog.TapePath) error { onTape = append(onTape, p.File.Path); return nil }))
+	slices.Sort(onTape)
+	onTape = slices.Compact(onTape)
+	var lists []string
+	for _, path := range all {
+		if !want[path] {
+			lists = append(lists, path)
+		}
+	}
+	if slices.Sort(lists); !slices.Equal(onTape, lists) {
+		t.Errorf("the manifest lists %q, want %q", onTape, lists)
+	}
+
+	// The summary of the tape follows, for files and for folders.
+	entries := []string{"before/a=1", "before/b=2", "after/a=3", "after/b=4", "packed/a=5", "packed/b=6", "twin=7"}
+	l.summarize(described(entries...)...)
+	if got, want := l.onTape(1), "after/a after/b before/b packed/b twin"; got != want {
+		t.Errorf("the summary of the tape has %q, want %q", got, want)
+	}
+
+	// When everything is gone from the NAS, only what can come back is "only on tape".
+	l.nextScan()
+	l.gone(l.at("before/b").ID, l.at("after/b").ID)
+	var only []string
+	for _, dir := range []string{"before", "after"} {
+		l.must(l.store.ReadTx(t.Context(), func(q *gen.Queries) error {
+			page, err := catalog.In(t.Context(), q).List(l.collection, dir, catalog.Listing{Filter: catalog.OnlyOnTape}, paging.Request{Limit: 10})
+			for _, e := range page.Items {
+				only = append(only, e.File.Path)
+			}
+			return err
+		}))
+	}
+	if want := []string{"before/b", "after/a", "after/b"}; !slices.Equal(only, want) {
+		t.Errorf("only on tape are %q, want %q", only, want)
+	}
+}
+
+// The entry of a path stays what it was until the exporter is asked again, so the tape has to know
+// by itself which of them it has. A folder that was moved as a whole before it was written has no
+// tape, and one that was moved after that has.
+func TestEntriesOfAPathThatWasLeftEarly(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	l.record(found("early/x/a", "a", 0), found("late/x/a", "b", 0), found("mixed/a", "c", 0), found("mixed/b", "d", 0))
+	l.archive(1, "late/x/a", "b")
+	l.summarize(described("early/x=1", "early/x/a=2", "late/x=3", "late/x/a=4", "mixed=5")...)
+	l.nextScan()
+	for from, text := range map[string]string{"early": "a", "late": "b"} {
+		f := found(from+"/y/a", text, 0)
+		f.MovedFrom = l.at(from + "/x/a").ID
+		l.record(f)
+	}
+	f := found("else/c", "c", 0)
+	f.MovedFrom = l.at("mixed/a").ID
+	l.record(f)
+	l.archive(1, "early/y/a", "a")
+	l.archive(2, "else/c", "c") // and the folder it has left is on another tape
+	l.archive(1, "mixed/b", "d")
+	if got, want := l.onTape(1), "late/x late/x/a mixed"; got != want {
+		t.Errorf("the summary of the tape has %q, want %q", got, want)
+	}
+	if got := l.onTape(2); got != "" {
+		t.Errorf("the summary of the second tape has %q", got)
+	}
+	// The next answer does not keep them either.
+	l.summarize()
+	l.wantEntries("later", "late/x=3(kept) late/x/a=4(kept)")
+}
+
+// Whatever happens to files: what a tape has can come back from at least one path, and the queries
+// agree with NeverHere.
+func TestNothingOnATapeIsHidden(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	r := rand.New(rand.NewPCG(1, 2))
+	var paths []string
+	for step := range 150 {
+		l.nextScan()
+		path, text := fmt.Sprintf("%c/%d", 'a'+r.IntN(4), r.IntN(6)), strings.Repeat("x", r.IntN(12))
+		if len(paths) == 0 || r.IntN(5) == 0 {
+			l.record(found(path, text, step))
+			paths = append(paths, path)
+			continue
+		}
+		f := l.at(paths[r.IntN(len(paths))])
+		if f.NAS != catalog.Present {
+			continue
+		}
+		switch r.IntN(5) {
+		case 0, 1:
+			if path != f.Path {
+				moved := catalog.Found{Path: path, Size: f.Size, ModTime: f.ModTime, SHA256: f.SHA256, MovedFrom: f.ID}
+				l.record(moved)
+				paths = append(paths, path)
+			}
+		case 2, 3:
+			if f.TapeStatus(false) == catalog.Waiting { // jobs write nothing else
+				l.archive(int64(1+r.IntN(4)), f.Path, strings.Repeat("x", int(f.Size)))
+			}
+		case 4:
+			l.gone(f.ID)
+		}
+	}
+	can, there, hidden := map[catalog.SHA256]bool{}, map[catalog.SHA256]string{}, 0
+	for _, f := range l.checkTotals(false) {
+		on := false
+		for _, v := range f.Versions {
+			if len(v.Locations) > 0 {
+				on = true
+				there[*v.SHA256] = f.Path
+				can[*v.SHA256] = can[*v.SHA256] || !f.NeverHere
+			}
+		}
+		if f.NeverHere && on {
+			hidden++
+		}
+		l.must(l.store.ReadTx(t.Context(), func(q *gen.Queries) error {
+			said, err := q.FileIsOnTape(t.Context(), f.ID)
+			if (said != 0) != (on && !f.NeverHere) {
+				t.Errorf("%s: the query says %d, and the file has versions on a tape: %t, was never here: %t", f.Path, said, on, f.NeverHere)
+			}
+			return err
+		}))
+	}
+	for hash, path := range there {
+		if !can[hash] {
+			t.Errorf("a tape has the content of %s, and no path brings it back", path)
+		}
+	}
+	if hidden == 0 {
+		t.Error("no file was moved before a tape had it, so this has tested nothing")
+	}
+}

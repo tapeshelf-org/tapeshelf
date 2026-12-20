@@ -294,6 +294,10 @@ type Wait struct {
 	// its number, if it is one of the library.
 	WrongTape   string `json:"wrong_tape,omitempty"`
 	WrongNumber string `json:"wrong_number,omitempty"`
+	// OutTape and OutNumber are the same for a tape that the job has ejected although nobody
+	// has made a mistake, because a job had used it before. See Another.
+	OutTape   string `json:"out_tape,omitempty"`
+	OutNumber string `json:"out_number,omitempty"`
 	// Problem is the id of the problem that the user must answer, or 0.
 	Problem int64 `json:"problem,omitempty"`
 	// Otherwise is for ReasonDecision, if the question is about the tape in the drive: the

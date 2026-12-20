@@ -17,8 +17,9 @@ import (
 //
 // A tape has content of a file if one of its versions is on it and was read back, and of a
 // folder if it has something from below it. Under which path that was written does not matter,
-// because a file can have been moved since, or be a duplicate of one that was written. Only an
-// empty file says nothing about its folder, because all of them have the same content.
+// because a file can have been moved since, or be a duplicate of one that was written. Two things
+// say nothing: a path with File.NeverHere, and for its folder an empty file, because all of them
+// have the same content.
 //
 // asked are the tapes that the caller wants to know about.
 func (t Tx) tapesOf(e ViewedEntry, asked []int64) ([]int64, error) {

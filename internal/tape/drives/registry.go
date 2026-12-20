@@ -75,10 +75,11 @@ type drive struct {
 	simulated bool
 	addedAt   int64
 
-	asked, saved problemLog
-	wake         chan struct{} // asks watch to poll at once
+	asked, saved, savedSeen problemLog
+	wake                    chan struct{} // asks watch to poll at once
 
-	stored gen.Drive // the row in the catalog; guarded by Registry.changing
+	stored     gen.Drive // the row in the catalog; guarded by Registry.changing
+	storedSeen seen      // what the catalog says about the tape; guarded like stored
 
 	facts // written under Registry.changing and Registry.mu; read under either
 	// asking is the poll that runs now, or nil. It needs Registry.mu.
@@ -98,6 +99,8 @@ type facts struct {
 	// unsure means that the drive could not say anything the last time, not even that it is
 	// gone.
 	unsure bool
+	// seen is what is known about the tape beyond the answers of the drive.
+	seen seen
 	// user is who uses the drive, or nil. The registry itself does not count.
 	user *user
 }
@@ -140,6 +143,16 @@ func Open(ctx context.Context, log *slog.Logger, st *store.Store, bus *events.Bu
 			return nil, err
 		}
 		r.drives[row.Serial] = d
+	}
+	tapes, err := st.Read().ListDriveTapes(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read which tapes were in the drives: %w", err)
+	}
+	for _, row := range tapes {
+		if d := r.drives[row.Drive]; d != nil {
+			d.seen = seenOf(row)
+			d.storedSeen = d.seen
+		}
 	}
 	return r, nil
 }
@@ -396,6 +409,13 @@ func (r *Registry) change(d *drive, f func(*facts) error) error {
 		}
 		d.saved.report(r.log, "cannot store the state of a tape drive", err, "serial", d.serial)
 	}
+	if next.seen != d.storedSeen {
+		err := r.saveSeen(d.serial, next.seen)
+		if err == nil {
+			d.storedSeen = next.seen
+		}
+		d.savedSeen.report(r.log, "cannot store which tape is in a drive", err, "serial", d.serial)
+	}
 
 	r.mu.Lock()
 	before, was := d.view()
@@ -411,8 +431,10 @@ func (r *Registry) change(d *drive, f func(*facts) error) error {
 	return nil
 }
 
-// follow names the stay of the tape that is in the drive now. See Loaded.Stay.
+// follow names the stay of the tape that is in the drive now, see Loaded.Stay, and finds out
+// whether a job has used it.
 func (r *Registry) follow(before, now *facts) {
+	now.see(before)
 	if now.loaded == nil {
 		return
 	}
@@ -425,9 +447,9 @@ func (r *Registry) follow(before, now *facts) {
 			stay = fmt.Sprintf("%s-%d", r.process, r.stays)
 		}
 	}
-	if now.loaded.Stay != stay {
+	if now.loaded.Stay != stay || now.loaded.Used != now.seen.used {
 		loaded := *now.loaded // others may have the old one
-		loaded.Stay = stay
+		loaded.Stay, loaded.Used = stay, now.seen.used
 		now.loaded = &loaded
 	}
 }
@@ -560,6 +582,7 @@ func (r *Registry) add(device tape.Drive, chosen bool) error {
 		return fmt.Errorf("store the new drive %s: %w", info.Serial, err)
 	}
 	d.device = device
+	d.seen = seen{known: true} // no job has had this drive
 	r.mu.Lock()
 	r.drives[info.Serial] = d
 	r.mu.Unlock()

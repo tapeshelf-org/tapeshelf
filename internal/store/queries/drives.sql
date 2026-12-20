@@ -60,3 +60,12 @@ SELECT * FROM drive_checks WHERE drive = ? ORDER BY checked_at, volume_uuid;
 
 -- name: ListDriveWrites :many
 SELECT volume_uuid FROM drive_writes WHERE drive = ?;
+
+-- name: ListDriveTapes :many
+SELECT * FROM drive_tapes;
+
+-- name: SetDriveTape :exec
+REPLACE INTO drive_tapes (drive, cartridge, volume, used) VALUES (?, ?, ?, ?);
+
+-- name: DeleteDriveTapes :exec
+DELETE FROM drive_tapes;

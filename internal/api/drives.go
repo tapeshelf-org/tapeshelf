@@ -79,6 +79,8 @@ type LoadedTape struct {
 	WriteProtected bool   `json:"write_protected"`
 	LTFS           bool   `json:"ltfs"`
 	Foreign        bool   `json:"foreign"`
+	// Used means that a job has worked with the tape since it was inserted, or may have.
+	Used bool `json:"used"`
 	// Refusal says why tapeshelf never writes to this kind of tape in this drive.
 	Refusal string `json:"refusal"`
 	// Stay is another one as soon as it may be another tape.
@@ -115,7 +117,7 @@ func toDrive(d drives.Drive, h app.DriveHistory) Drive {
 		}
 	}
 	if l := d.Loaded; l != nil {
-		result.Loaded = &LoadedTape{Tape: l.Tape, Blank: l.Blank, WriteProtected: l.WriteProtected, LTFS: l.LTFS, Foreign: l.Foreign, Refusal: d.Refusal(), Stay: l.Stay, Kept: l.Leaving.Kept, Stuck: l.Leaving.Stuck}
+		result.Loaded = &LoadedTape{Tape: l.Tape, Blank: l.Blank, WriteProtected: l.WriteProtected, LTFS: l.LTFS, Foreign: l.Foreign, Used: l.Used, Refusal: d.Refusal(), Stay: l.Stay, Kept: l.Leaving.Kept, Stuck: l.Leaving.Stuck}
 		if at := l.Leaving.At; !at.IsZero() {
 			result.Loaded.EjectsAt = new(at.UTC())
 		}

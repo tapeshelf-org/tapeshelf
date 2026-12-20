@@ -15,10 +15,12 @@ import (
 )
 
 // full writes a volume that is full after one job, and returns its tape, which stays in the drive.
-func (s *scenario) full(d *drive) *fake.Tape {
+func (s *scenario) full(d *drive) *fake.Tape { return s.fullOf(d, "PS5", "games") }
+
+func (s *scenario) fullOf(d *drive, name, folder string) *fake.Tape {
 	s.t.Helper()
-	s.nas.games("games", 3)
-	games := s.collectSmall("PS5", collection.Archive, "games")
+	s.nas.games(folder, 3)
+	games := s.collectSmall(name, collection.Archive, folder)
 	s.change(games, object{"keep_open_above_bytes": tapeSize - 1_000_000})
 	s.scan()
 	first := s.blank()
@@ -112,5 +114,35 @@ func TestADriveBreaksDuringACopy(t *testing.T) {
 		s.wantEmptyStaging()
 		s.wantIdentical(first, made, "T101", 2)
 		s.checkTapes()
+	})
+}
+
+// Both drives still have the tapes of the copy before when the next one needs two others. Nobody has
+// made a mistake, in neither of the drives.
+func TestTheTapesOfTheCopyBefore(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		old := s.drive
+		first := s.full(old)
+		next := s.connect("NEW", 5)
+		next.adopt()
+		s.fullOf(next, "PS4", "ps4")
+		copyOf := func(number string) int64 {
+			return send[api.Job](s, http.MethodPost, "/api/v1/tapes/"+number+"/copy", nil).ID
+		}
+		id := copyOf("T002")
+		s.waitFor(id, "blank_tape", "Insert a blank LTO-5 tape")
+		s.blamesNobody("the first copy", id, "T001")
+		old.insert(s.blank())
+		s.wait(id, "done")
+
+		id = copyOf("T001")
+		j := s.waitUntil(id, "both tapes", func(j api.Job) bool { return j.Wait != nil && j.Wait.Also != nil })
+		s.blamesNobody("the second copy", id, map[string]string{old.id: "T102", next.id: "T002"}[j.Wait.Drive])
+		made := s.blank()
+		drives := map[string]*drive{old.id: old, next.id: next}
+		drives[j.Wait.Drive].insert(made)
+		drives[j.Wait.Also.Drive].insert2(first)
+		s.wait(id, "done")
+		s.wantIdentical(first, made, "T101", 2)
 	})
 }

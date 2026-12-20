@@ -5,10 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"maps"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -206,6 +208,8 @@ func (y *year) next(want string) api.Job {
 func (y *year) give(j api.Job) {
 	y.t.Helper()
 	y.pass(5 * time.Second) // so that the message about it is sent
+	// This owner makes no mistakes. What is in the drive is the tape of the job before.
+	y.blamesNobodyIn(describeJob(j) + j.Wait.WrongTape)
 	number := wanted(j)
 	var t *fake.Tape
 	if j.Wait.Reason == job.ReasonBlankTape {
@@ -275,6 +279,9 @@ func (y *year) told(titles ...string) []notifytest.Message {
 	y.monday = monday
 	var got []string
 	for _, m := range all {
+		if strings.HasPrefix(m.Title, "Insert ") {
+			y.blamesNobodyIn(m.Text)
+		}
 		got = append(got, m.Title)
 		path, ok := strings.CutPrefix(m.Link, baseURL)
 		if !ok {
@@ -512,6 +519,9 @@ func (y *year) comparePlaces(tapes []api.Tape) {
 // nonsense is what no page should say.
 var nonsense = []string{"%!", "NaN", "&lt;nil&gt;", "Jan 1, 0001", "Jan 1, 1970", ">-1 ", ">1 files", " 1 files", ">1 tapes", " 1 tapes", ">1 items", " 1 items", ">1 days", " 1 days"}
 
+// randomKey is the part of an address that can have any letters, also "NaN".
+var randomKey = regexp.MustCompile(`/summary/view/[^/"]+`)
+
 // look opens the pages that somebody opens on a normal evening. A tape and a collection have pages of
 // their own, which are only opened again when something has changed there.
 func (y *year) look(tapes []api.Tape) {
@@ -560,7 +570,7 @@ func (y *year) look(tapes []api.Tape) {
 			y.t.Error(err)
 			continue
 		}
-		_, main, _ := bytes.Cut(answer, []byte("<main"))
+		_, main, _ := bytes.Cut(randomKey.ReplaceAll(answer, nil), []byte("<main"))
 		for _, text := range nonsense {
 			if at := bytes.Index(main, []byte(text)); at >= 0 {
 				y.t.Errorf("%s says %q", page, main[max(0, at-80):min(len(main), at+80)])
@@ -638,7 +648,8 @@ func (y *year) unpack(tapes ...string) {
 }
 
 // bringBack restores a folder of a collection to another place, and compares some files. They are
-// also those that were deleted on the NAS long ago.
+// also those that were deleted on the NAS long ago. The items have to be those of these files, so
+// that none comes twice.
 func (y *year) bringBack(slug, folder string, want map[string]string, tapes ...string) {
 	y.t.Helper()
 	y.queue("restore", object{"folders": []object{{"collection": slug, "path": y.nas.path(folder)}}, "to": y.nas.path("restore/back")})
@@ -648,6 +659,17 @@ func (y *year) bringBack(slug, folder string, want map[string]string, tapes ...s
 		if got["restore/back/"+name] != content {
 			y.t.Errorf("%s has not come back as it was", name)
 		}
+	}
+	items := func(files iter.Seq[string]) []string {
+		var all []string
+		for name := range files {
+			all = append(all, strings.Split(strings.TrimPrefix(name, "restore/back/"), "/")[1])
+		}
+		slices.Sort(all)
+		return slices.Compact(all)
+	}
+	if back, wanted := items(maps.Keys(got)), items(maps.Keys(want)); !slices.Equal(back, wanted) {
+		y.t.Errorf("these have come back: %q, want %q", back, wanted)
 	}
 	y.remove("restore/back")
 }

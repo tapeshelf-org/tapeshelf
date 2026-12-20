@@ -115,7 +115,7 @@ templ Request(vm RequestVM) {
 }
 
 templ wrongTape(vm WrongVM) {
-	@ui.Box(ui.BoxProps{Kind: ui.BoxBad}) {
+	@ui.Box(ui.BoxProps{Kind: boxOf(vm)}) {
 		<div class="row">
 			<div class="grow insert-wrong">
 				<p><b>{ vm.Title }</b></p>

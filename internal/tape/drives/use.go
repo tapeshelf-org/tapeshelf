@@ -291,14 +291,17 @@ func (l *lease) Eject() error {
 }
 
 func (l *lease) Format(ctx context.Context, opts tape.FormatOptions) error {
-	return l.do(ctx, func() error { return l.device.Format(ctx, opts) })
+	return l.do(ctx, func() error { return l.changing(func() error { return l.device.Format(ctx, opts) }) })
 }
 
 func (l *lease) Erase(ctx context.Context, cartridge string) error {
-	return l.do(ctx, func() error { return l.device.Erase(ctx, cartridge) })
+	return l.do(ctx, func() error { return l.changing(func() error { return l.device.Erase(ctx, cartridge) }) })
 }
 
 func (l *lease) Mount(ctx context.Context, mode tape.MountMode) (volume tape.Volume, err error) {
+	if mode == tape.ReadWrite {
+		l.Uses() // only a job that knows its tape mounts it like that
+	}
 	err = l.do(ctx, func() error {
 		// The last answer is enough: nothing was read since.
 		l.registry.mu.Lock()

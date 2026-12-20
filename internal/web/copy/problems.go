@@ -143,14 +143,27 @@ const (
 	WrongIsBlank       = "That's a blank tape."
 	WrongForeign       = "That tape is not in your catalog, and it is not blank."
 	WrongProtected     = "This tape is write-protected."
-	WrongCatalogNote   = "tapeshelf never writes over a tape from your catalog. Nothing was written."
-	WrongBlankNote     = "The job needs a tape that has something on it already. Nothing was written."
-	WrongForeignNote   = "It may hold data that exists nowhere else. Nothing was written."
-	WrongProtectedNote = "Eject it, slide the red tab on the cartridge back, and insert it again. Nothing was written."
-	WrongEjected       = "It was ejected, and nothing was written to it."
+	WrongCatalogNote   = "tapeshelf never writes over a tape from your catalog."
+	WrongBlankNote     = "The job needs a tape that has something on it already."
+	WrongForeignNote   = "It may hold data that exists nowhere else."
+	WrongProtectedNote = "Eject it, slide the red tab on the cartridge back, and insert it again."
+	WrongEjected       = "It was ejected."
 	WrongRefused       = "tapeshelf cannot write to this tape."
-	WrongRefusedNote   = "Nothing was written."
+	WrongUntouched     = "Nothing was written."
 )
+
+// A tape that is in the drive because a job has used it, and not because somebody has made a mistake.
+
+func OtherInside(tape string) string { return tape + " is still in the drive." }
+func OtherOut(tape string) string    { return tape + " is out of the drive." }
+func OtherNamed(tape, name string) string {
+	if tape == "" {
+		return "“" + name + "”"
+	}
+	return tape + ", " + name + ","
+}
+
+const OtherNote = "That is all right: this job needs another one."
 
 // EraseLabel names what is erased: the name of the tape, and the number that the cartridge has
 // from the factory.

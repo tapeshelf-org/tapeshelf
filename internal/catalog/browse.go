@@ -36,6 +36,12 @@ type File struct {
 	Path       string
 	NAS        NASStatus
 	MovedTo    int64 // the File that has the content now, if NAS is Moved
+	// NeverHere means that the file was moved, and that no tape ever got anything under this path.
+	// A tape can have the content, but it comes back where the file went. As of a snapshot it is
+	// false, because the snapshot has the path.
+	//
+	// It is the only definition of that, together with the queries that begin with "f.nas <> 2".
+	NeverHere bool
 	// ChangedBy is the scan that found the file new, changed, deleted, moved or
 	// back.
 	ChangedBy int64
@@ -675,6 +681,8 @@ func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
 			file.Photo = &d
 		}
 		file.contentOnNAS = file.NAS == Present || current.onNAS
+		// The catalog keeps an earlier version only if a tape has it, so the path had its time.
+		file.NeverHere = file.NAS == Moved && len(past[f.ID]) == 0 && !slices.ContainsFunc(current.locations, func(l Location) bool { return l.WrittenAs == f.ID })
 		// Of a file that is gone, others have the content, and one that is ticked is enough.
 		file.later = file.NAS != Present && !current.chosen || file.NAS == Present && slices.Contains(later, file.Item)
 		files[i] = file

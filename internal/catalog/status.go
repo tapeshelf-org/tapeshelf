@@ -145,7 +145,7 @@ func (f Filter) shows(file File) bool {
 	case KeptForLater:
 		return file.NAS == Present && file.TapeStatus(false) == Later
 	case OnlyOnTape:
-		return !file.contentOnNAS && file.TapeStatus(false) != Lost
+		return !file.contentOnNAS && !file.NeverHere && file.TapeStatus(false) != Lost
 	case DeletedFiles:
 		return file.NAS == Deleted
 	}

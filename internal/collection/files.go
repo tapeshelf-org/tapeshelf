@@ -40,6 +40,8 @@ type FileVersion struct {
 	WrittenAt *time.Time
 	Job       int64
 	Locations []Location
+	// neverHere is that of the file: Locations are where the content is under another path.
+	neverHere bool
 }
 
 // Location is a place on a tape.
@@ -212,7 +214,7 @@ func (v files) all(list []catalog.File) ([]File, error) {
 			result[i].MovedTo = v.absolute(to)
 		}
 		for _, version := range f.Versions {
-			one := FileVersion{Version: version}
+			one := FileVersion{Version: version, neverHere: f.NeverHere}
 			for _, l := range version.Locations { // in the order in which they were written
 				if one.WrittenAt == nil {
 					one.WrittenAt, one.Job = &l.WrittenAt, l.Job

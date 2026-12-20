@@ -27,7 +27,8 @@ const manifestPage = 1000
 // TapePaths calls each for everything that a tape is good for, in the order of the tape:
 // first the file that was written, then all others that have or had the same content. It
 // does not matter whether a file is still on the NAS. A path is there once for each of its
-// contents, or for each part of one.
+// contents, or for each part of one. One with File.NeverHere is not there, unless
+// a snapshot on the tape has it.
 //
 // It reads page by page, so it needs no more memory for a tape with millions of files,
 // except for the numbers of the files that share a content. An error of each ends it.
@@ -62,6 +63,9 @@ func (c *Catalog) TapePaths(ctx context.Context, tape int64, each func(TapePath)
 				return err
 			}
 			for _, p := range found {
+				if p.File.NeverHere && len(p.Snapshots) == 0 {
+					continue
+				}
 				p.Outdated = slices.ContainsFunc(p.File.Versions, func(v Version) bool {
 					return v.N > p.N && slices.ContainsFunc(v.Locations, func(l Location) bool { return l.Tape == tape })
 				})

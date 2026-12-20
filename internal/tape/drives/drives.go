@@ -28,6 +28,11 @@
 // A drive is identified by its serial number. One that comes back under another
 // device name is the same drive, with its role.
 //
+// # Whether somebody has inserted a wrong tape
+//
+// Only the registry knows that: a tape that a job has worked with since it was inserted is not
+// wrong when the next job needs another one. used.go decides it, for every drive by itself.
+//
 // # Which drive gets the jobs
 //
 // Those with a role. An instance that finds exactly one drive when it looks for the
@@ -248,6 +253,9 @@ type Loaded struct {
 	// drive was gone or another program has used it, when what is on the tape has changed,
 	// and after a restart of tapeshelf. It is "" while the registry does not know.
 	Stay string
+	// Used means that a job has worked with the tape since it was inserted, or may have: then
+	// nobody has inserted a wrong one, whatever the next job needs. See the function Used.
+	Used bool
 	// Leaving says what becomes of the tape without a person. See Registry.AnnounceEjects.
 	Leaving Leaving
 }

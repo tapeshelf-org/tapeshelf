@@ -33,6 +33,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // Name is the name of the kind in the API.
@@ -275,6 +276,9 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 	case w.c.Locked && !in.WriteProtected:
 		return w.wait(ctx, locked(w.tape.ID), nil), w.drive.Eject()
 	}
+	if in.Volume.UUID != "" { // otherwise LTFS says which tape it is
+		drives.Uses(w.drive)
+	}
 	v, err := w.drive.Mount(ctx, tape.ReadOnly)
 	switch {
 	case err == nil && v.Info().UUID != w.tape.UUID:
@@ -284,6 +288,7 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 		}
 		return w.wait(ctx, "The tape in the drive has another volume.", in), w.drive.Eject()
 	case err == nil:
+		drives.Uses(w.drive)
 		out, err := w.load(ctx, v)
 		return out, errors.Join(err, v.Unmount())
 	case errors.Is(err, tape.ErrNeedsRepair) && !w.c.Locked:
@@ -297,7 +302,7 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 	}
 	w.Log.WarnContext(ctx, "cannot mount a tape to load previews from it", "job", w.run.ID, "tape", w.tape.ID, "err", err)
 	if errors.Is(err, tape.ErrMedia) || errors.Is(err, tape.ErrNoVolume) || errors.Is(err, tape.ErrGeneration) {
-		failed := fault.New(fault.Conflict, "The drive cannot read %s. Nothing was written to it.", w.tape.ID)
+		failed := fault.New(fault.Conflict, "The drive cannot read %s. The job has only tried to read it, so nothing on it has changed.", w.tape.ID)
 		failed.Cause = err
 		return job.Outcome{}, failed
 	}
@@ -308,20 +313,20 @@ func locked(id string) string {
 	return id + " was not ejected properly the last time. Nothing must change on it now: close its write-protect tab, so that the word or the lock shows."
 }
 
-// wait asks for the tape. wrong is the one that was in the drive instead, or nil.
-func (w *work) wait(ctx context.Context, why string, wrong *tape.Tape) job.Outcome {
+// wait asks for the tape. other is the one that was in the drive instead, or nil.
+func (w *work) wait(ctx context.Context, why string, other *tape.Tape) job.Outcome {
 	wait := job.Wait{Reason: job.ReasonTape, Tape: w.tape.ID}
-	if wrong != nil {
-		wait.WrongTape = wrong.KnownAs()
-		if uuid := wrong.Volume.UUID; uuid != "" {
+	if other != nil {
+		number := ""
+		if uuid := other.Volume.UUID; uuid != "" {
 			// It is only for a text, so an error does not matter.
 			numbers, err := w.Library.Numbers(ctx, []string{uuid})
 			if err != nil {
 				w.Log.ErrorContext(ctx, "cannot find out the number of a tape", "err", err)
 			}
-			wait.WrongNumber = numbers[uuid]
+			number = numbers[uuid]
 		}
-		why += " It was ejected, and nothing was written to it."
+		why = job.Another(w.drive, &wait, other, number, why)
 	}
 	insert := "Insert the tape " + w.tape.ID + "."
 	if w.c.Locked {

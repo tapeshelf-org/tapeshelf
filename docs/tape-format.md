@@ -182,7 +182,7 @@ A reader finds the columns by their names in the header. Later writers can add c
 | `file` | `file` is the whole content |
 | `pack` | The content is in the pack `file` |
 | `part` | `file` is one part of the content |
-| `copy` | The file at `path` was not written, because `written_as` has the same content: it is a duplicate, or the file was moved. The line says where that content is. These lines come right after the one of the file that was written |
+| `copy` | The file at `path` was not written, because `written_as` has the same content: it is a duplicate, or the file was moved. The line says where that content is. These lines come right after the one of the file that was written. A path that the file has left, and under which no tape has anything, has no line, unless a snapshot on this tape has it. The first tapes can have such lines |
 | `unknown` | Something is on the tape that tapeshelf did not write, or that does not count and could not be deleted. `path` is the same as `file` |
 
 Whatever the kind is, `length` bytes of `file` from `offset` on are the content or the part of it. A reader skips lines of a kind that it does not know.

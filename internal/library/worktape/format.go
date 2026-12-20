@@ -19,7 +19,7 @@ func (o *Own) LeftFormatted(in *tape.Tape) bool {
 // Eject ejects a tape that the job must not format after all, and asks for another one. becomes
 // is the number that the next blank tape gets, or "".
 func (j *Job) Eject(why string, in *tape.Tape, becomes string) (job.Outcome, error) {
-	return blanktape.Wait(j.Run, why+" It was ejected, and nothing was written to it.", &blanktape.Ejected{Tape: in, Number: j.Number(in)}, becomes), j.Run.Drive().Eject()
+	return blanktape.Useless(j.Run, why, in, j.Number(in), becomes), j.Run.Drive().Eject()
 }
 
 // Format formats the blank tape that blank has found for the job. begun is the number that the

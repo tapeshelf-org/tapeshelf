@@ -351,10 +351,9 @@ func TestAYear(t *testing.T) {
 			y.told("Insert T006", "Insert T008", "Insert T009", "Insert T010")
 
 			// Each tape has the summary of its own games. The exporter knows game 7 only by its old
-			// name, under which nothing was written. The catalog knows this name too, so the tape
-			// that was written again has both.
+			// name, under which nothing was written, so no tape has that entry.
 			y.wantEntries("T104", 1, 2, 3, 4, 5, 6)
-			y.wantEntries("T008", 1, 2, 3, 4, 5, 6, 7)
+			y.wantEntries("T008", 1, 2, 3, 4, 5, 6)
 			y.wantEntries("T105", 8, 9, 10, 11, 12, 13, 14)
 			y.wantEntries("T006", 8, 9, 10, 11, 12, 13, 14)
 			y.wantEntries("T009", 15, 16)

@@ -17,7 +17,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -186,12 +185,11 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	ask := "Insert a cleaning cartridge. The drive cleans itself, and ejects it when it is done."
 	wait := job.Wait{Reason: job.ReasonCleaning}
 	if in := status.Tape; in != nil {
-		wait.WrongTape = in.KnownAs()
-		name := "“" + in.KnownAs() + "”"
+		number, name := "", "“"+in.KnownAs()+"”"
 		if l := d.Loaded; l != nil && l.Tape != "" && l.Cartridge.Volume.UUID == in.Volume.UUID {
-			wait.WrongNumber, name = l.Tape, l.Tape+", "+name+","
+			number, name = l.Tape, l.Tape+", "+name+","
 		}
-		run.Detail(fmt.Sprintf("The tape %s was in the drive, and was ejected. Nothing was written to it. %s", name, ask))
+		run.Detail(strings.TrimSpace(job.Another(run.Drive(), &wait, in, number, "The tape "+name+" was in the drive.") + " " + ask))
 		return job.WaitFor(wait), drive.Eject()
 	}
 	if c.Expired != expired(status) {

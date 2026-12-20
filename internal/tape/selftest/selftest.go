@@ -266,7 +266,7 @@ func (t *test) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 		if formatting {
 			return blanktape.Wait(t.run, "The tape left the drive.", nil, ""), nil
 		}
-		return t.waitForOwn("The tape left the drive."), nil
+		return t.waitForOwn(job.Wait{Reason: job.ReasonTape}, "The tape left the drive."), nil
 	case errors.Is(err, tape.ErrMedia), errors.Is(err, tape.ErrNoSpace):
 		err = failure(err, "The drive reported an error on the tape. Test the drive with another tape. If that fails too, clean the drive or have it repaired. "+leftovers)
 	}
@@ -281,10 +281,10 @@ func failure(cause error, message string) error {
 }
 
 // waitForOwn asks for the tape that the job has formatted.
-func (t *test) waitForOwn(why string) job.Outcome {
+func (t *test) waitForOwn(wait job.Wait, why string) job.Outcome {
 	t.run.Detail(strings.TrimSpace(fmt.Sprintf("%s Insert the tape of this test again; its cartridge has the number %s. "+
 		"If you cancel the test instead, that tape is not blank.", why, t.c.Cartridge)))
-	return job.WaitFor(job.Wait{Reason: job.ReasonTape})
+	return job.WaitFor(wait)
 }
 
 func (t *test) format(ctx context.Context) (job.Outcome, error) {
@@ -329,7 +329,7 @@ func (t *test) format(ctx context.Context) (job.Outcome, error) {
 	t.changed = true
 	err = t.drive.Format(ctx, tape.FormatOptions{Name: t.c.volumeName(), Barcode: fmt.Sprintf("TEST00L%d", int(in.Generation))})
 	if errors.Is(err, tape.ErrNotBlank) {
-		return blanktape.Wait(t.run, "The drive has found data on the tape. It was ejected, and nothing was written to it.", &blanktape.Ejected{Tape: in}, ""), t.drive.Eject()
+		return blanktape.Useless(t.run, "The drive has found data on the tape.", in, "", ""), t.drive.Eject()
 	}
 	if err != nil {
 		return job.Outcome{}, err
@@ -357,15 +357,16 @@ func (t *test) formatted(in *tape.Tape) (job.Outcome, error) {
 // is ejected.
 func (t *test) own(ctx context.Context) (*tape.Tape, job.Outcome, error) {
 	in, err := tape.Inside(ctx, t.drive)
+	wait := job.Wait{Reason: job.ReasonTape}
 	switch {
 	case err != nil:
 		return nil, job.Outcome{}, err
 	case in == nil:
-		return nil, t.waitForOwn(""), nil
+		return nil, t.waitForOwn(wait, ""), nil
 	case in.Cartridge != t.c.Cartridge:
-		return nil, t.waitForOwn("Another tape was in the drive. It was ejected, and nothing was written to it."), t.drive.Eject()
+		return nil, t.waitForOwn(wait, job.Another(t.drive, &wait, in, "", "Another tape was in the drive.")), t.drive.Eject()
 	case in.WriteProtected:
-		return nil, t.waitForOwn("The tape is write-protected now. Slide the red tab on the cartridge back."), t.drive.Eject()
+		return nil, t.waitForOwn(wait, "The tape is write-protected now. Slide the red tab on the cartridge back."), t.drive.Eject()
 	}
 	return in, job.Outcome{}, nil
 }

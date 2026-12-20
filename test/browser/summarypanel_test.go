@@ -229,6 +229,9 @@ func TestAnOpenEntryFollowsTheSummary(t *testing.T) {
 	s.exporter.Says(`{"path":"work/a","title":"Golden"}`, `{"path":"work/b","title":"Silver"}`)
 	s.ask()
 	p := open(t, s.url+routes.CollectionSummaryEntryOpen("work", "", "work/a"))
+	// Each change gives the frame a new address. A frame that still loads gets no files any more from
+	// the old one.
+	p.allow("/collections/work/summary/view/")
 	p.waitUntil("the entry is open", openPath+` === "work/a"`)
 	p.run(`document.querySelector(".summary-path").scrollIntoView(); document.querySelector(".summary-panel a").focus(); window.focused = document.activeElement`)
 	s.exporter.Says(`{"path":"work/a","title":"Gold"}`)

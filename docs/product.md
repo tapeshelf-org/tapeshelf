@@ -525,7 +525,7 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - It is written right after the format and again at the end of every job that adds something. At every moment, the tape has a whole description, also after a power cut.
 - The files of the user are in their folders, as on the NAS. A later version of a file goes to `/_tapeshelf/versions/2/` and so on, because nothing is overwritten.
 - A folder `_tapeshelf` of the user at the top of the storage folder is archived too, in packs.
-- A file that has the same content as another one is not written, but it has its line in the manifest.
+- A file that has the same content as another one is not written, but it has its line in the manifest. A path that a file has left, and under which nothing was ever written, has none; see "Finding and restoring files".
 
 ## Writing and verifying
 
@@ -561,14 +561,14 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 
 ### Which tape a job takes
 
-A job that needs its own tape takes only that one: the same cartridge with the same volume on it, whatever the labels say. Everything else is ejected, and nothing is written to it.
+A job that needs its own tape takes only that one: the same cartridge with the same volume on it, whatever the labels say. Everything else is ejected, and nothing is written to it. "Whose tape is in the drive" below says when that is a mistake to talk about.
 
 A job that needs a blank tape, also a drive test, does this:
 
 | In the drive | What happens |
 | --- | --- |
 | a blank tape that the drive can write | It is used. Blank means that the drive has proved it. Any doubt, such as an error while reading, counts as "not blank". |
-| a tape of the library | Ejected. The message names it and its number. |
+| a tape of the library | Ejected. If somebody has inserted it by mistake, the message names it and its number. |
 | a blank tape on a cartridge of the library | Ejected, as long as the catalog counts on that cartridge. |
 | a tape with data that nobody here counts on | The job asks. The user types ERASE, or inserts another tape. |
 | a write-protected tape | Ejected, with a note about the red tab. |
@@ -589,6 +589,14 @@ A job that needs a blank tape, also a drive test, does this:
 - If the job was skipped, paused or cancelled meanwhile, the answer comes too late and is refused. If the job does not need a tape any more, nothing is erased.
 - If erasing is interrupted, the job does not go on by itself: it asks again. If the drive cannot erase the tape, or the tape is not blank after that, it is ejected, and the message says not to use it any more.
 
+**Whose tape is in the drive.** The tape of the job before is usually still there when the next job needs another one. That is no mistake, so the job ejects it and only asks for its own tape: no message, no page and no log says a word about a wrong tape. The page "Insert a tape" says that this one is out of the drive and into which case it goes.
+
+- A tape is "done with" as soon as a job has used it: written, formatted or erased it, or read it because it was the right one. It stays that until it leaves the drive. A job that has only looked at a tape to see whether it is blank has not used it.
+- Any other tape is one that somebody has inserted, so the job names it and says that nothing was written to it. The same goes for a tape that was ejected and is inserted again, and for one that is taken out and put back between two looks of tapeshelf at the drive.
+- Each drive has its own answer. It is stored, so it survives a restart of tapeshelf, and of the drive.
+- **What nobody can know:** while tapeshelf or the drive is off, somebody can take a tape out and put the same one in again. It counts as done with then, like the tape that is in the drive when a version without this rule is updated. The sentences are true in both cases, because they only say that the job needs another tape.
+- If a tape cannot be used for a reason that matters, such as the red tab, the job says that in any case. It says "nothing was written to it" only if no job has used the tape since it was inserted.
+
 ### The page Jobs
 
 - **How long something takes** comes from how fast the drive was lately. For each kind of job and each of its steps that moves data, it is the middle one of the last five that took at least a minute. As long as nobody has measured that, it is the speed that the drive can reach with the tape, which is the best case. With several drives, nobody knows which one takes a job, so there are no times.
@@ -603,7 +611,7 @@ A job that needs a blank tape, also a drive test, does this:
 The page "Insert a tape" of a job (`/jobs/{id}/insert-tape`) is for somebody who stands at the drive with a phone. It follows the job by itself.
 
 - It says which tape the job needs, where that tape is, which drive to use if there are several, and what happens with every other tape. If the tape is at another place or on the way to one, it says so and proposes to skip the job.
-- For another tape in the drive it says what that tape is, and what happens with it. One from the catalog is never offered for erasing. For a tape with data that nobody here counts on, somebody types ERASE; a click is not enough. The field and the button name the tape that is erased. The page shows how many files are on it and the first folders, so that people recognise their own tape.
+- For another tape in the drive it says what that tape is, and what happens with it. If a job has used that tape, nothing is wrong, and the page only says that it can go back into its case. One from the catalog is never offered for erasing. For a tape with data that nobody here counts on, somebody types ERASE; a click is not enough. The field and the button name the tape that is erased. The page shows how many files are on it and the first folders, so that people recognise their own tape.
 - The second copy of a snapshot waits without the drive from the beginning, as if somebody had skipped it. The user is asked for its tape all the same.
 - For copy 2 or 3, the page says which copy the tape is or becomes, and where it belongs afterwards.
 - **Skip, run the next job** gives the drive to the next job in the queue. The skipped one is not lost: it goes on when its tape is inserted while no job runs in the drive. If it has asked about the tape in the drive, the question is gone, and it does not ask about that tape again: it goes on with a blank one.
@@ -739,6 +747,16 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - **A refusal** stands next to what it concerns, the folder or the selection, and what was typed stays. The button is checked again when somebody presses it.
 - **A link with a path** (`/restore?select=…`) selects a file or a folder, also one that is gone from the NAS. The path is absolute, or begins below the storage folder. Of a file it is the newest version that a tape has. If several collections have had the path, it is the one whose tapes have it, and then the one to which the path belongs now. If the catalog does not have it, the page says so and looks for the last part of it.
 - What overlaps is restored once. An older version of a file is something of its own.
+- **A folder, an item or a collection brings back everything that is in it now, and every path in it that is gone from the NAS,** as far as a tape has the content. Only a path that a file has left, and under which nothing was ever written, does not come back. So for a file that was moved or renamed, this is what counts:
+
+  | The file was moved | What comes back |
+  | --- | --- |
+  | before it was written | only the new path |
+  | after it was written | both. The old path is what the tape has, and the new one is what the NAS has had since |
+  | several times | the path under which it was written, and the last one. Those in between do not |
+
+  A path without anything written under it is in nothing that can be restored: not in the manifest and the README of a tape, not in its summary, and not under "Only on tape". But nobody loses sight of it. The search and the lists of files still have the old path and say where the file is now, and who wants to restore it is sent there. If a tape has an earlier version of the file under the old path, that comes back too. A restore as of a snapshot brings the paths that the snapshot had, and so its tape lists them.
+- Two files with the same content that were never moved are two files, and both come back, also if only one of them was written.
 - A file can be restored if a tape that counts has the version, with every part of it. One on no tape yet, or only on tapes that are lost, damaged, destroyed, replaced or retired, cannot be selected, and the page says why.
 - Of several copies, the one in the drive is read, then one at home, and then the one with the lowest number. A suspect tape is read only if no other tape has the file. A copy that was never read back is the last resort: the job takes it if no other tape has the file, because its checksum says whether it is right. The page does not offer such a file, and the API does.
 - **Where it goes:** into a folder of its own, `/storage/restore/<date>`, with the paths below the storage folder; to the places where the files were; or into another folder. It never overwrites: a file that comes to a place where one is already gets another name, such as `x.restored`, also if both are the same. The API can also leave such files out or replace what is there.
@@ -931,7 +949,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 - An entry belongs to a file or a folder of the collection, compared byte by byte. Only if there is none, the same name in another Unicode form counts, because a Mac writes "é" in another way; and only if exactly one has it.
 - An entry for a path that the collection does not have is counted and not kept. So is the number of items without any entry, which no exporter has to avoid.
 - **An entry stays when its files are only on a tape.** If a path is gone from the NAS and the exporter does not name it any more, its last entry stays as long as a tape has something of it. If files are still on the NAS, the exporter decides, and an entry that it leaves out is gone.
-- A file that was moved is a new path. The entry of the old one stays with what the tape has.
+- A file that was moved is a new path. The entry of the old one stays with what the tape has. If nothing was ever written under the old path, its entry does not stay.
 - Another exporter takes the place of the first one at its first good answer, by the same rules. "Remove" deletes the entries at once, except those whose files a tape has.
 
 **Pictures.** tapeshelf makes a JPEG with at most 400 pixels on the longer side of each picture, and shows only those. What was transparent becomes white, and nothing else that was in the file, such as a position or a comment, stays.
@@ -1112,7 +1130,7 @@ An insert is one sheet of paper that goes around the case, with a front, a spine
 - Events: tape needs changing, a problem (repeated every morning while open), job finished (only if it ran longer than N min), check or copy due, an exporter has failed, a tape came out by itself (only if that is switched on), a folder makes the tape stop too often, weekly summary. Quiet hours: problems are sent anyway, and everything else waits for the morning.
 - **Quiet hours** may go over midnight. The same time twice means no quiet hours, and that is how they are switched off. They go by the clock on the wall, also in the nights when it changes. Only problems are sent in them, and a reminder, because the user has chosen its time ("Remind me in 1 h").
 - **The morning** is the end of the quiet hours, whatever time that is, and 07:00 without quiet hours. What has waited is sent then, if it is still so: nobody hears of a tape that was changed during the night.
-- **A tape needs changing:** one message for every tape that a job asks for, and another one when somebody has inserted a wrong tape. A job that was skipped asks for nothing. The text names the tape, or the generation of the blank one, with the number that it gets and the job. If the tape is at another place or on the way to one, the text says where. A snapshot begins at night because of its schedule, so its message waits for the next morning even without quiet hours. The same goes for the second copy of that snapshot.
+- **A tape needs changing:** one message for every tape that a job asks for, and another one when somebody has inserted a wrong tape. The tape of the job before is no wrong one; see "Which tape a job takes". A job that was skipped asks for nothing. The text names the tape, or the generation of the blank one, with the number that it gets and the job. If the tape is at another place or on the way to one, the text says where. A snapshot begins at night because of its schedule, so its message waits for the next morning even without quiet hours. The same goes for the second copy of that snapshot.
 - **A problem** is everything on the page Problems. A job that waits for its drive or for a cleaning cartridge counts after five minutes. Two more are only in the messages: a job that has failed, which is told once and not repeated, because nothing about it can be decided, and a catalog without a new backup for two days while the tries fail. In the morning, all open problems are in one message. One that was told less than an hour before waits for the next morning.
 - **A job finished** is told when it ran longer than the limit of the rule, from its start to its end, with the time that it waited for tapes. It says what the job has done with each tape, as the history does, so also how many files were left out. Nothing is said about a cancelled job, as somebody was there, or about one that ended more than a day ago.
 - **A check is due:** at most one message a day, with all tapes that have become due since the last one. Each tape is told once; the weekly summary names it until it is checked. A tape whose check has just failed is a problem, and not due for another check. **A missing copy** is told once for each reason that only you can change: no blank tape, no drive for it, no room in `/staging`, or a tape that is too large.
@@ -1484,7 +1502,7 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 | new or changed, then written but not read back yet | still new or changed. "Unverified" says so |
 | its only tape was lost | new or changed again, because it has to be written once more. "Lost" says so |
 | moved, not changed | moved. The new path waits for nothing if a tape has the content |
-| moved before it was ever written | moved at the old path, new at the new one |
+| moved before it was ever written | moved at the old path, new at the new one. Only the new one can be restored later |
 | moved and changed between two scans | deleted at the old path, new at the new one. Nobody can know that it is the same |
 | moved twice | two moves, each with the path to which it went |
 | moved to a folder of another collection | moved in the old collection, new in the other one, because each has its own tapes |

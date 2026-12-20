@@ -108,6 +108,15 @@ func (q *Queries) CountTapesWritten(ctx context.Context, drive string) (int64, e
 	return count, err
 }
 
+const deleteDriveTapes = `-- name: DeleteDriveTapes :exec
+DELETE FROM drive_tapes
+`
+
+func (q *Queries) DeleteDriveTapes(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteDriveTapes)
+	return err
+}
+
 const dismissDrive = `-- name: DismissDrive :exec
 UPDATE drives SET dismissed = 1 WHERE serial = ?
 `
@@ -193,6 +202,38 @@ func (q *Queries) ListDriveChecks(ctx context.Context, drive string) ([]DriveChe
 			&i.Files,
 			&i.Unreadable,
 			&i.Readable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDriveTapes = `-- name: ListDriveTapes :many
+SELECT drive, cartridge, volume, used FROM drive_tapes
+`
+
+func (q *Queries) ListDriveTapes(ctx context.Context) ([]DriveTape, error) {
+	rows, err := q.db.QueryContext(ctx, listDriveTapes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DriveTape
+	for rows.Next() {
+		var i DriveTape
+		if err := rows.Scan(
+			&i.Drive,
+			&i.Cartridge,
+			&i.Volume,
+			&i.Used,
 		); err != nil {
 			return nil, err
 		}
@@ -359,6 +400,27 @@ type SetDriveRoleParams struct {
 // Who gets the jobs again was not dismissed.
 func (q *Queries) SetDriveRole(ctx context.Context, arg SetDriveRoleParams) error {
 	_, err := q.db.ExecContext(ctx, setDriveRole, arg.Role, arg.Serial)
+	return err
+}
+
+const setDriveTape = `-- name: SetDriveTape :exec
+REPLACE INTO drive_tapes (drive, cartridge, volume, used) VALUES (?, ?, ?, ?)
+`
+
+type SetDriveTapeParams struct {
+	Drive     string
+	Cartridge *string
+	Volume    *string
+	Used      int64
+}
+
+func (q *Queries) SetDriveTape(ctx context.Context, arg SetDriveTapeParams) error {
+	_, err := q.db.ExecContext(ctx, setDriveTape,
+		arg.Drive,
+		arg.Cartridge,
+		arg.Volume,
+		arg.Used,
+	)
 	return err
 }
 

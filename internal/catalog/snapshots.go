@@ -490,7 +490,7 @@ func (t Tx) AsOf(snapshot int64, files []File) (had, leftOut []File, err error) 
 		case r.State != inSnapshot:
 			continue
 		}
-		f.Version = Version{Size: r.Size}
+		f.Version, f.NeverHere = Version{Size: r.Size}, false
 		if hash := hashOf(r.Sha256); hash != nil {
 			// It can have had the same content twice, perhaps with another owner.
 			for _, v := range f.Versions {

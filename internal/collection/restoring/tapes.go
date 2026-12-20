@@ -50,6 +50,9 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 		if n.Locked && !in.WriteProtected {
 			return w.wait(ctx, *n, locked(n.ID), nil), w.drive.Eject()
 		}
+		if in.Volume.UUID != "" { // otherwise LTFS says which tape it is
+			drives.Uses(w.drive)
+		}
 		v, err := w.drive.Mount(ctx, tape.ReadOnly)
 		switch {
 		case err == nil && v.Info().UUID != n.UUID:
@@ -59,6 +62,7 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 			}
 			return w.wait(ctx, *n, "The tape in the drive has another volume.", in), w.drive.Eject()
 		case err == nil:
+			drives.Uses(w.drive)
 		case errors.Is(err, tape.ErrNeedsRepair) && !n.Locked:
 			n.Locked = true
 			if err := w.save(nil); err != nil {
@@ -136,20 +140,20 @@ type volume struct {
 	names map[tape.Position]string
 }
 
-// wait asks for a tape. wrong is the one that was in the drive instead, or nil.
-func (w *work) wait(ctx context.Context, n need, why string, wrong *tape.Tape) job.Outcome {
+// wait asks for a tape. other is the one that was in the drive instead, or nil.
+func (w *work) wait(ctx context.Context, n need, why string, other *tape.Tape) job.Outcome {
 	wait := job.Wait{Reason: job.ReasonTape, Tape: n.ID}
-	if wrong != nil {
-		wait.WrongTape = wrong.KnownAs()
-		if uuid := wrong.Volume.UUID; uuid != "" {
+	if other != nil {
+		number := ""
+		if uuid := other.Volume.UUID; uuid != "" {
 			// It is only for a text, so an error does not matter.
 			numbers, err := w.Library.Numbers(ctx, []string{uuid})
 			if err != nil {
 				w.Log.ErrorContext(ctx, "cannot find out the number of a tape", "err", err)
 			}
-			wait.WrongNumber = numbers[uuid]
+			number = numbers[uuid]
 		}
-		why += " It was ejected, and nothing was written to it."
+		why = job.Another(w.drive, &wait, other, number, why)
 	}
 	insert := "Insert the tape " + n.ID + "."
 	if n.Locked {

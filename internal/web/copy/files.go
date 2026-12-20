@@ -111,6 +111,7 @@ const (
 	FilesRestoreOld  = "Restore this version"
 	FilesCannot      = "It cannot be restored, because no tape that can be read has it."
 	FilesCannotYet   = "There is nothing to restore yet: it is only on the NAS."
+	FilesNeverHere   = "It was moved, and no tape has anything under this path. Select it where it is now."
 	FilesOnlyEarlier = "The last version is on no tape that can be read. An earlier one is, see Versions."
 )
 
@@ -203,6 +204,7 @@ const (
 	RestoreNotYet       = "not on tape yet, so there is nothing to restore"
 	RestoreKeptForLater = "kept for later, so no tape has it"
 	RestoreLostTapes    = "cannot be restored: no tape that can be read has it"
+	RestoreNothingHere  = "no tape has anything under this path"
 
 	// The hits in the summaries, above the files.
 	FoundInSummaries = "In summaries"
@@ -291,6 +293,11 @@ func RestorePacked(size string) string {
 	return "inside a pack: only these " + size + " are read, not the whole pack"
 }
 func RestoreMoved(to string) string { return "moved on the NAS to " + to }
+
+// RestoreNeverHere is for a catalog.File.NeverHere.
+func RestoreNeverHere(to string) string {
+	return RestoreMoved(to) + ", and " + RestoreNothingHere + ". Select it there"
+}
 func RestoreWholeItem(files string) string {
 	return "the whole item these files belong to, " + files
 }

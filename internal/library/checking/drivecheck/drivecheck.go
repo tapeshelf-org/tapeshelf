@@ -274,6 +274,10 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		}
 		run.Progress(job.Amount{Files: int64(w.c.Count-len(w.c.Left)) * Files}, total(w.c.Count))
 		var found sampled
+		why := ""
+		if in != nil && w.c.inside(in) < 0 {
+			why = job.Another(run.Drive(), &job.Wait{}, in, "", fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()))
+		}
 		out, done, err := k.Checking.Use(ctx, run, t, &w.c.Ask, w.save, func(v tape.Volume) (out job.Outcome, done bool, err error) {
 			found, err = w.sample(ctx, v, t)
 			if errors.Is(err, errPause) {
@@ -286,10 +290,6 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		}
 		if !done {
 			if w.c.inside(in) < 0 {
-				why := ""
-				if in != nil {
-					why = fmt.Sprintf("The tape in the drive was “%s”. It was ejected, and nothing was written to it.", in.KnownAs())
-				}
 				w.ask(why)
 			}
 			return out.Aside(), nil // whoever fetches the tapes decides when

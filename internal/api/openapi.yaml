@@ -5655,13 +5655,15 @@ components:
       enum: [scheduled, queued, waiting, running, pausing, paused, stopped, done, cancelled, failed]
     JobWait:
       type: object
-      required: [reason, tape, generation, wrong_tape, wrong_tape_number, since, snoozed_until, drive, also]
+      required: [reason, tape, generation, wrong_tape, wrong_tape_number, ejected_tape, ejected_tape_number, since, snoozed_until, drive, also]
       properties:
         reason: { type: string, enum: [tape, blank_tape, drive, source, cleaning, decision] }
         tape: { type: string, description: "The number of the tape to insert, or empty." }
         generation: { type: string, description: "The generation of the tape to insert, or empty.", examples: [lto5] }
         wrong_tape: { type: string, description: "The name of the tape that was inserted instead, or empty." }
         wrong_tape_number: { type: string, description: "Its number, if it is a tape of the catalog.", examples: [T004] }
+        ejected_tape: { type: string, description: "The name of the tape that the job has ejected because it needs another one, if nobody has made a mistake: another job had used it since it was inserted, or may have. Otherwise empty." }
+        ejected_tape_number: { type: string, description: "Its number, if it is a tape of the catalog.", examples: [T005] }
         since: { type: string, format: date-time, description: "When it began to wait for this. Each new wait has another one." }
         snoozed_until: { type: [string, "null"], format: date-time }
         drive: { type: string, description: "The serial number of the drive for which the tape is, if the job uses two drives. Otherwise empty." }
@@ -6278,13 +6280,14 @@ components:
         failed: { type: integer, description: How often a file could not be read or came back wrong. }
     LoadedTape:
       type: object
-      required: [tape, blank, write_protected, ltfs, foreign, refusal, stay, ejects_at, kept, stuck]
+      required: [tape, blank, write_protected, ltfs, foreign, used, refusal, stay, ejects_at, kept, stuck]
       properties:
         tape: { type: string, description: "The number of the tape, or empty if it is not in the catalog." }
         blank: { type: boolean }
         write_protected: { type: boolean }
         ltfs: { type: boolean, description: There is a volume that can be mounted. }
         foreign: { type: boolean, description: The tape is not blank and not in the catalog. }
+        used: { type: boolean, description: "A job has worked with the tape since it was inserted. It is also true if nobody knows that, because tapeshelf was not running meanwhile." }
         refusal:
           type: string
           description: Why tapeshelf never writes to this kind of tape in this drive, for the user, or empty.

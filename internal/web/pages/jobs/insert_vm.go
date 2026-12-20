@@ -63,8 +63,16 @@ type AlsoVM struct {
 // WrongVM is about a tape that is not the right one.
 type WrongVM struct {
 	Title, Text string
+	Fine        bool      // nobody has made a mistake: a job has used the tape
 	Eject       ui.Action // its URL is empty if the tape is out already
 	Erase       *EraseVM  // only as the answer to a question
+}
+
+func boxOf(vm WrongVM) ui.BoxKind {
+	if vm.Fine {
+		return ui.BoxInfo
+	}
+	return ui.BoxBad
 }
 
 // EraseVM is the only way to erase a tape with data: somebody types a word.
@@ -390,6 +398,9 @@ func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
 		loaded = r.Drive.Loaded
 	}
 	if loaded == nil {
+		if name := j.Wait.OutTape; name != "" {
+			return newOther(copy.OtherOut, j.Wait.OutNumber, name)
+		}
 		if j.Wait.WrongTape == "" {
 			return nil
 		}
@@ -406,6 +417,20 @@ func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
 	if generation == 0 && loaded.Cartridge.Variant == tape.Ordinary {
 		refusal = "" // nobody knows what it is, which the job finds out
 	}
+	if loaded.Used && erase == nil {
+		switch {
+		case loaded.Tape != "" && loaded.Tape != r.Want.Number, loaded.Tape == "" && !wantsBlank && r.Want.Number != "":
+			other := newOther(copy.OtherInside, loaded.Tape, loaded.Cartridge.KnownAs())
+			other.Eject = vm.Eject
+			return other
+		case !wantsBlank:
+			return nil // the right one, or the job knows its tape without a number
+		}
+	}
+	untouched := ""
+	if !loaded.Used {
+		untouched = " " + copy.WrongUntouched
+	}
 	switch {
 	case erase != nil:
 		vm.Title, vm.Text = erase.Title, erase.Text+" "+copy.EraseStaysAsItIs
@@ -414,17 +439,26 @@ func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
 		if wantsBlank {
 			vm.Title += " " + copy.WrongNotBlank
 		}
-		vm.Text = copy.WrongCatalogNote + " " + copy.WrongPutBack(loaded.Tape)
+		vm.Text = copy.WrongCatalogNote + untouched + " " + copy.WrongPutBack(loaded.Tape)
 	case refusal != "" && (wantsBlank || !r.Drive.Generation.Reads(generation)):
-		vm.Title, vm.Text = copy.WrongRefused, refusal+" "+copy.WrongRefusedNote
+		vm.Title, vm.Text = copy.WrongRefused, refusal+untouched
 	case loaded.Foreign:
-		vm.Title, vm.Text = copy.WrongForeign, copy.WrongForeignNote
+		vm.Title, vm.Text = copy.WrongForeign, copy.WrongForeignNote+untouched
 	case loaded.Blank && !wantsBlank:
-		vm.Title, vm.Text = copy.WrongIsBlank, copy.WrongBlankNote
+		vm.Title, vm.Text = copy.WrongIsBlank, copy.WrongBlankNote+untouched
 	case wantsBlank && loaded.WriteProtected:
-		vm.Title, vm.Text = copy.WrongProtected, copy.WrongProtectedNote
+		vm.Title, vm.Text = copy.WrongProtected, copy.WrongProtectedNote+untouched
 	default: // the right one, so the job goes on in a moment
 		return nil
+	}
+	return vm
+}
+
+// newOther is about a tape that a job has used, so that it is in nobody's way.
+func newOther(is func(string) string, number, name string) *WrongVM {
+	vm := &WrongVM{Fine: true, Title: is(copy.OtherNamed(number, name)), Text: copy.OtherNote}
+	if number != "" {
+		vm.Text += " " + copy.WrongPutBack(number)
 	}
 	return vm
 }

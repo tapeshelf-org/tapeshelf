@@ -411,20 +411,20 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 	return job.Outcome{}, err
 }
 
-// wait asks for the tape. wrong is the one that was in the drive instead, or nil.
-func (w *work) wait(ctx context.Context, why string, wrong *tape.Tape) job.Outcome {
+// wait asks for the tape. other is the one that was in the drive instead, or nil.
+func (w *work) wait(ctx context.Context, why string, other *tape.Tape) job.Outcome {
 	wait := job.Wait{Reason: job.ReasonTape, Tape: w.c.Tape}
-	if wrong != nil {
-		wait.WrongTape = wrong.KnownAs()
-		if uuid := wrong.Volume.UUID; uuid != "" {
+	if other != nil {
+		number := ""
+		if uuid := other.Volume.UUID; uuid != "" {
 			// It is only for a text, so an error does not matter.
 			numbers, err := w.Library.Numbers(ctx, []string{uuid})
 			if err != nil {
 				w.Log.ErrorContext(ctx, "cannot find out the number of a tape", "err", err)
 			}
-			wait.WrongNumber = numbers[uuid]
+			number = numbers[uuid]
 		}
-		why += " It was ejected, and nothing was written to it."
+		why = job.Another(w.drive, &wait, other, number, why)
 	}
 	insert := "Insert the tape " + w.c.Tape + "."
 	if w.c.Locked {

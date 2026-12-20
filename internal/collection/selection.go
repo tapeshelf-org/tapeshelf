@@ -283,7 +283,7 @@ func (e SelectedEntry) Held() (tapes []Held) {
 	case e.File != nil:
 		for _, v := range e.File.Versions {
 			for _, l := range v.Locations {
-				if v.N == e.Version {
+				if v.N == e.Version && !v.neverHere {
 					on(OnTapes{l.Tape, catalog.Amount{Files: 1, Bytes: l.Size}}, l.Readable)
 				}
 			}
@@ -409,7 +409,9 @@ func (c *Collections) Chosen(ctx context.Context, selection Selection, at Select
 				return err
 			}
 			for _, f := range shown {
-				list = append(list, ChosenFile{File: f})
+				if !f.NeverHere { // it comes back where it was moved to
+					list = append(list, ChosenFile{File: f})
+				}
 			}
 			if next.Page = page.Next; next.Page == "" {
 				next.Entry++
@@ -459,13 +461,18 @@ func missing(err error) bool {
 	return errors.As(err, &f) && (f.Code == fault.NotFound || f.Code == fault.BadRequest)
 }
 
-// Restorable says whether the version can be restored.
+// Restorable says whether the version can be restored. One with
+// catalog.File.NeverHere cannot, because it comes back where the file went.
 func (v FileVersion) Restorable() bool { return v.from(Nearer("")) != nil }
 
 // Reads returns the places from which all of the version can be read, the beginning of the
 // file first, or nil if a part is missing. Only places that usable accepts count. better
-// compares two tapes that have the same: the one that comes first is taken.
+// compares two tapes that have the same: the one that comes first is taken. It is nil too for
+// catalog.File.NeverHere.
 func (v FileVersion) Reads(usable func(Location) bool, better func(a, b library.Tape) int) (places []Location) {
+	if v.neverHere {
+		return nil
+	}
 	for at := int64(0); at < v.Size || len(places) == 0; {
 		var best *Location
 		for i, l := range v.Locations {

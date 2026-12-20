@@ -21,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // Name is the name of the kind of job in the API.
@@ -211,13 +212,22 @@ func (w *work) read(ctx context.Context) (out job.Outcome, done bool, err error)
 }
 
 const (
-	notOurs      = "tapeshelf has not written the tape in the drive, so it has no catalog. Nothing was written to it."
-	otherLibrary = "This tape belongs to another tapeshelf, so it says nothing about this library. Nothing was written to it."
+	notOurs      = "tapeshelf has not archived anything on the tape in the drive, so it has no catalog."
+	otherLibrary = "This tape belongs to another tapeshelf, so it says nothing about this library."
+	newerVersion = "A newer version of tapeshelf has written this tape. Update tapeshelf, and then read it again."
 )
 
 // notUsable ends the job, and remembers why for the page.
 func (w *work) notUsable(in *tape.Tape, kind FoundKind, message string) job.Outcome {
 	w.remember(Found{Kind: kind, Name: in.Volume.Name, Barcode: in.Volume.Barcode})
+	return w.useless(message)
+}
+
+// useless ends the job with a message about the tape in the drive.
+func (w *work) useless(message string) job.Outcome {
+	if !drives.Used(w.drive) { // a test of the drive can have left it there
+		message += " Nothing was written to it."
+	}
 	return job.EndWithWarning(message)
 }
 
@@ -310,6 +320,7 @@ func (w *work) keepDescription(ctx context.Context, v tape.Volume, in *tape.Tape
 	if !same {
 		return w.notUsable(in, FoundOther, otherLibrary), true, nil
 	}
+	drives.Uses(w.drive)
 	w.run.Detail("Reading the list of files on " + i.Tape + ".")
 	limit, err := w.room()
 	if err != nil {
@@ -333,8 +344,6 @@ func (w *work) keepDescription(ctx context.Context, v tape.Volume, in *tape.Tape
 	w.c.Read = i.VolumeUUID
 	return out, false, w.run.Save(&w.c, nil)
 }
-
-const newerVersion = "A newer version of tapeshelf has written this tape. Update tapeshelf, and then read it again. Nothing was written to it."
 
 // implausible says why a description cannot be of this tape, or "". What it has is stored and
 // shown, so it must be what tapeshelf would write.
@@ -542,7 +551,7 @@ func (w *work) other(c *collected) (job.Outcome, error) {
 	f := c.found()
 	f.Kind, f.Copy = FoundOther, nil
 	w.remember(f)
-	return job.EndWithWarning(otherLibrary), err
+	return w.useless(otherLibrary), err
 }
 
 // useNow adds the files on a tape to the catalog in use.

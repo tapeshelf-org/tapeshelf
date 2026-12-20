@@ -278,8 +278,27 @@ func TestWrongTapes(t *testing.T) {
 			wants(t, "T006", nothing)(r)
 			inDrive(drives.Loaded{Tape: "T006"})(r)
 		}, "", "", false, ""},
-		"one of ours, ejected": {func(r *app.TapeRequest) { r.Job.Wait.WrongTape, r.Job.Wait.WrongNumber = "PS4 Vol. 2", "T004" }, "That's T004, PS4 Vol. 2.", "It was ejected, and nothing was written to it.", false, ""},
-		"ejected":              {func(r *app.TapeRequest) { r.Job.Wait.WrongTape = "PS4" }, "That was “PS4”, not the right tape.", "It was ejected, and nothing was written to it.", false, ""},
+		"one of ours, ejected": {func(r *app.TapeRequest) { r.Job.Wait.WrongTape, r.Job.Wait.WrongNumber = "PS4 Vol. 2", "T004" }, "That's T004, PS4 Vol. 2.", "It was ejected.", false, ""},
+		"ejected":              {func(r *app.TapeRequest) { r.Job.Wait.WrongTape = "PS4" }, "That was “PS4”, not the right tape.", "It was ejected.", false, ""},
+		// A job has used these, so nobody has inserted a wrong one.
+		"used, of ours": {func(r *app.TapeRequest) {
+			l := ours("T004")
+			l.Used = true
+			inDrive(l)(r)
+		}, "T004, PS4 Vol. 2, is still in the drive.", "this job needs another one. It goes back into the case marked T004.", true, ""},
+		"used, for T006": {func(r *app.TapeRequest) {
+			wants(t, "T006", nothing)(r)
+			l := ours("T004")
+			l.Used = true
+			inDrive(l)(r)
+		}, "T004, PS4 Vol. 2, is still in the drive.", "this job needs another one.", true, ""},
+		"used and the right one": {func(r *app.TapeRequest) {
+			wants(t, "T006", nothing)(r)
+			inDrive(drives.Loaded{Tape: "T006", Used: true})(r)
+		}, "", "", false, ""},
+		"used and ejected": {func(r *app.TapeRequest) { r.Job.Wait.OutTape, r.Job.Wait.OutNumber = "PS4 Vol. 2", "T004" },
+			"T004, PS4 Vol. 2, is out of the drive.", "That is all right: this job needs another one. It goes back into the case marked T004.", false, ""},
+		"a used one that is not of the library": {func(r *app.TapeRequest) { r.Job.Wait.OutTape = "TEST" }, "“TEST” is out of the drive.", "this job needs another one.", false, ""},
 	} {
 		vm := newRequest(waitsFor(t, tt.change), golden.Now)
 		if (vm.Wrong != nil) != (tt.title != "") {

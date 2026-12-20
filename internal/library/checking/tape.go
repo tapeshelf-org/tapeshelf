@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // check reads what is left of the tape and stores the result. done is false if the job has to wait.
@@ -96,6 +97,9 @@ func (w *work) open(ctx context.Context, t library.Tape) (v tape.Volume, dead bo
 	case w.c.Locked && !in.WriteProtected:
 		return nil, false, w.wait(ctx, w.locked(), nil), w.drive.Eject()
 	}
+	if in.Volume.UUID != "" { // otherwise LTFS says which tape it is
+		drives.Uses(w.drive)
+	}
 	v, err = w.drive.Mount(ctx, tape.ReadOnly)
 	switch {
 	case err == nil && v.Info().UUID != w.c.UUID:
@@ -105,6 +109,7 @@ func (w *work) open(ctx context.Context, t library.Tape) (v tape.Volume, dead bo
 		}
 		return nil, false, w.wait(ctx, "The tape in the drive has another volume.", in), w.drive.Eject()
 	case err == nil:
+		drives.Uses(w.drive)
 		return v, false, out, nil
 	case errors.Is(err, tape.ErrNeedsRepair) && !w.c.Locked:
 		w.c.Locked = true
@@ -117,6 +122,7 @@ func (w *work) open(ctx context.Context, t library.Tape) (v tape.Volume, dead bo
 		return nil, false, w.wait(ctx, w.locked(), nil), w.drive.Eject()
 	case errors.Is(err, tape.ErrMedia), errors.Is(err, tape.ErrNoVolume):
 		// It is the right tape, and this is what its check is for.
+		drives.Uses(w.drive)
 		w.Log.WarnContext(ctx, "cannot mount a tape to read it", "job", w.run.ID, "tape", t.ID, "err", err)
 		return nil, true, out, w.log("LTFS cannot open %s any more, so nothing on it can be read in this drive.", t.ID)
 	case errors.Is(err, tape.ErrNoTape), errors.Is(err, tape.ErrDriveGone), errors.Is(err, tape.ErrBusy), ctx.Err() != nil:
