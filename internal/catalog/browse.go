@@ -421,6 +421,57 @@ func (c *Catalog) File(ctx context.Context, id int64) (file File, err error) {
 	return file, err
 }
 
+// FilesAt returns the files that a collection has at some paths, by their path, also those
+// that are not on the NAS any more. A path without one is missing.
+func (c *Catalog) FilesAt(ctx context.Context, slug string, paths []string) (files map[string]File, err error) {
+	files = make(map[string]File, len(paths))
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		collections, err := In(ctx, q).Collections()
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(collections, func(c Collection) bool { return c.Slug == slug })
+		if i < 0 {
+			return nil
+		}
+		dirs := map[string]int64{} // 0 for one that is not there
+		var ids []int64
+		for _, path := range paths {
+			folder, name := split(path)
+			dir, known := dirs[folder]
+			if !known {
+				found, err := findDir(ctx, q, collections[i].ID, folder)
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return err
+				}
+				dir, dirs[folder] = found.ID, found.ID
+			}
+			if dir == 0 {
+				continue
+			}
+			f, err := q.FindFile(ctx, gen.FindFileParams{DirID: dir, Name: name})
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			ids = append(ids, f.ID)
+		}
+		for part := range slices.Chunk(ids, paging.MaxLimit) {
+			some, err := In(ctx, q).FilesByID(part)
+			if err != nil {
+				return err
+			}
+			for _, f := range some {
+				files[f.Path] = f
+			}
+		}
+		return nil
+	})
+	return files, err
+}
+
 // FindSHA256 returns the files of a collection that have a content now or had it
 // in a version that is on tape, the oldest entry first.
 func (c *Catalog) FindSHA256(ctx context.Context, collection int64, hash SHA256, page paging.Request) (paging.Page[File], error) {

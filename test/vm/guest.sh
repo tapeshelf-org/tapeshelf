@@ -84,6 +84,9 @@ ExecStop=/usr/local/bin/vtlcmd %i exit
 TimeoutStopSec=10
 END
 systemctl daemon-reload
+# As in docs/install.md. A container that Docker starts again with the computer gets no access
+# to a kind of device that the kernel does not know yet.
+printf 'sg\nst\n' > /etc/modules-load.d/tapeshelf.conf
 modprobe -a sg st fuse mhvtl
 # One after the other, so that the first is always /dev/sg0.
 for n in 0 1 2; do

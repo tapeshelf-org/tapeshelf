@@ -49,6 +49,7 @@ func TestVirtualDrives(t *testing.T) {
 	})
 	t.Run("reading the drive while LTFS writes", func(t *testing.T) { m.with(t).readWhileWriting() })
 	t.Run("killed in the middle of a write", func(t *testing.T) { m.with(t).killed() })
+	t.Run("power cut in the middle of a write", func(t *testing.T) { m.with(t).powerCut() })
 	t.Run("full tape", func(t *testing.T) { m.with(t).full() })
 }
 
@@ -269,33 +270,88 @@ func (m machine) killed() {
 	m.insert(hp, "K00001L5")
 	m.await("the blank tape", func() bool { return m.loaded().Blank })
 	m.collect("photos")
-	// The whole job can take less than two seconds, so the VM itself looks how much is on
-	// the tape. It does that a hundred times in a second.
-	m.run(`
-		pid=$(docker inspect --format '{{.State.Pid}}' $(` + m.compose + `ps --quiet tapeshelf))
-		(
-			for _ in $(seq 6000); do
-				if [ "$(du -sb /var/lib/mhvtl/K00001L5 | cut -f 1)" -gt 100000000 ]; then kill -9 $pid; break; fi
-				sleep 0.01
-			done
-		) > /dev/null 2>&1 < /dev/null &`)
+	m.when("K00001L5", 100_000_000, "kill -9 $pid")
 	id := m.write("photos")
 	m.finished(id)
 	if log := m.log(id); !strings.Contains(log, "tapeshelf was stopped while this job ran.") {
 		m.t.Errorf("the job was not interrupted:\n%s", log)
 	}
-	left := regexp.MustCompile("LTFS has completed the last session|the volume was not unmounted properly")
-	if log := m.run(m.compose + "logs --no-color 2>&1"); !left.MatchString(log) {
-		m.t.Errorf("the tape was not left open, so the kill did not hit the write:\n%s", tail(log))
+	m.photosAre("K00001L5")
+}
+
+// when lets the VM itself do something as soon as a tape has more than some bytes, because a
+// whole job can take less than two seconds. It looks a hundred times in a second. In the
+// script, $pid is the first process of the container.
+func (m machine) when(tape string, bytes int, script string) {
+	m.t.Helper()
+	m.run(fmt.Sprintf(`
+		pid=$(docker inspect --format '{{.State.Pid}}' $(%sps --quiet tapeshelf))
+		(
+			for _ in $(seq 6000); do
+				if [ "$(du -sb /var/lib/mhvtl/%s | cut -f 1)" -gt %d ]; then %s; break; fi
+				sleep 0.01
+			done
+		) > /dev/null 2>&1 < /dev/null &`, m.compose, tape, bytes, script))
+}
+
+// photosAre checks that a job has brought all photos to one tape, whose end it had to repair.
+func (m machine) photosAre(tape string) {
+	m.t.Helper()
+	if log := m.run(m.compose + "logs --no-color 2>&1"); !strings.Contains(log, "LTFS has completed the last session") && !strings.Contains(log, "the volume was not unmounted properly") {
+		m.t.Errorf("the tape was not left open, so the interruption did not hit the write:\n%s", tail(log))
 	}
 	if n := m.waiting("photos"); n != 0 {
 		m.t.Errorf("%d bytes wait for a tape after the job", n)
 	}
-	m.restore("photos", "K00001L5")
+	m.run("rm -rf /mnt/nas/restore/back")
+	m.restore("photos", tape)
 	m.check("T001")
 	m.end()
-	m.eject(hp, "K00001L5")
-	m.compare("photos", "K00001L5")
+	m.eject(hp, tape)
+	m.compare("photos", tape)
+}
+
+// powerCut kills LTFS and everything else in the middle of a write, and starts the whole
+// computer again, with the photos of killed. The tape keeps what the drive has got; what a
+// real drive loses of that is for docs/hardware-runs.md. The job asks before it goes on.
+func (m machine) powerCut() {
+	m.begin()
+	m.blank("C00001L5")
+	m.insert(hp, "C00001L5")
+	m.await("the blank tape", func() bool { return m.loaded().Blank })
+	m.collect("photos")
+	const boot = "cat /proc/sys/kernel/random/boot_id"
+	before := m.run(boot)
+	// Docker must not start the container again. mhvtl has to end properly, because it does not
+	// find its own list of blocks after a reset, and then writes over the beginning of the tape.
+	m.when("C00001L5", 100_000_000, "pkill -STOP dockerd; kill -9 $pid; vtlcmd 11 exit; sync; echo b > /proc/sysrq-trigger")
+	id := m.write("photos")
+	m.await("the computer to start again", func() bool {
+		now, err := m.try(boot, "")
+		return err == nil && now != before
+	})
+	if out, err := exec.Command("./vm.sh", "up").CombinedOutput(); err != nil {
+		m.t.Fatalf("vm.sh up: %v\n%s", err, out)
+	}
+	var j struct {
+		State   string `json:"state"`
+		Problem *int64 `json:"problem"`
+	}
+	m.await("the question after the power cut", func() bool {
+		return m.ask("GET", fmt.Sprintf("/jobs/%d", id), nil, &j) == nil && j.State == "stopped" && j.Problem != nil
+	})
+	var p struct {
+		Kind string `json:"kind"`
+		Tape string `json:"tape"`
+	}
+	m.must(m.ask("GET", fmt.Sprintf("/problems/%d", *j.Problem), nil, &p))
+	if p.Kind != "power_cut" || p.Tape != "T001" {
+		m.t.Fatalf("the problem is %+v", p)
+	}
+	m.insert(hp, "C00001L5") // a virtual drive does not keep its tape
+	m.must(m.ask("POST", fmt.Sprintf("/problems/%d/resolve", *j.Problem), map[string]any{"action": "continue"}, nil))
+	m.finished(id)
+	m.photosAre("C00001L5")
 }
 
 // full writes more than a tape holds. tapeshelf takes a new one for what it is sold with,

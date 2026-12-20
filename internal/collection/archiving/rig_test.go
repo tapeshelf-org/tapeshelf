@@ -70,8 +70,10 @@ type guard struct {
 	// formatError is the answer to the next Format, if it is set.
 	formatError error
 	// uuid is what every mounted volume says, if it is set.
-	uuid    string
-	formats int
+	uuid string
+	// mountError is the answer to every Mount, if it is set.
+	mountError error
+	formats    int
 	// allowed is the cartridge for which the test has typed ERASE, until it was erased.
 	allowed string
 }
@@ -137,6 +139,12 @@ func (g *guard) Erase(ctx context.Context, cartridge string) error {
 }
 
 func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
+	g.mu.Lock()
+	err := g.mountError
+	g.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
 	v, err := g.Drive.Mount(ctx, mode)
 	if err != nil {
 		return nil, err
@@ -213,6 +221,8 @@ type rig struct {
 	// env are settings of the next server, such as "TAPESHELF_KEEP_MIME=false".
 	env []string
 	log serverLog
+	// cuts is how often the power was gone, so how often the computer was started.
+	cuts int
 	*server
 }
 
@@ -371,7 +381,7 @@ func (r *rig) start(st *store.Store) {
 		Blank:    s.finder,
 		Writer:   writer,
 		Previews: r.previews,
-		Settings: current.Get, StorageDir: r.nas, StagingDir: filepath.Join(data, "staging"),
+		Settings: current.Get, StorageDir: r.nas, StagingDir: filepath.Join(data, "staging"), Boot: fmt.Sprint("boot ", r.cuts),
 	})
 	s.kind.tune, s.kind.capacity = r.tune, r.capacity
 	disk := s.kind.source
@@ -423,6 +433,7 @@ func (r *rig) cutPower() (found *store.Store) {
 	r.drive.OnPowerOff(func() { found = storetest.AfterCrash(r.t, r.store) })
 	r.drive.PowerOff()
 	r.stop()
+	r.cuts++
 	r.drive.OnPowerOff(nil)
 	r.look(found)
 	r.drive.PowerOn()
@@ -586,11 +597,16 @@ func (r *rig) until(id int64, what string) *job.Job {
 }
 
 // untilNext waits for the moment when the job is done or asks for the next blank tape. If it
-// has stopped because of a tape, the answer is to take another one.
+// has stopped because of a tape, the answer is to take another one, and after a power cut it
+// is to go on.
 func (r *rig) untilNext(id int64) *job.Job {
 	r.t.Helper()
 	next := func(j *job.Job) bool { return j.State.Finished() || j.State == job.Stopped || asksForBlank(j) }
 	j := r.follow(id, next)
+	if j.State == job.Stopped && j.Problem != nil && r.problem(id).Kind == problem.PowerCut {
+		r.answer(id, problem.Continue)
+		j = r.follow(id, next)
+	}
 	if j.State == job.Stopped && j.Problem != nil {
 		if kind := r.problem(id).Kind; kind == problem.WriteError || kind == problem.VerifyFailed {
 			r.answer(id, problem.UseBlankTape)
@@ -626,8 +642,10 @@ func (r *rig) answer(id int64, action string) {
 	must(r.engine.Answer(r.t.Context(), p.ID, action, nil))
 }
 
+// asksForBlank says whether a blank tape is an answer. It also is if the format was interrupted:
+// then the job asks for ERASE or another tape.
 func asksForBlank(j *job.Job) bool {
-	return j.State == job.Waiting && j.Wait.Reason == job.ReasonBlankTape
+	return j.State == job.Waiting && (j.Wait.Reason == job.ReasonBlankTape || j.Wait.Reason == job.ReasonDecision)
 }
 
 // finish gives the job a blank tape whenever it asks for one, until it is done.

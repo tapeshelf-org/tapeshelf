@@ -24,7 +24,6 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 		return job.End(job.StepPlan), w.save(nil)
 	}
 	w.run.Progress(job.Amount{}, job.Amount{})
-	w.run.Detail("Writing the manifest and a copy of the catalog on the tape.")
 	if !w.c.Described {
 		if out, done, err := w.settle(ctx); !done || err != nil {
 			return out, err
@@ -102,6 +101,7 @@ func (w *work) describeAll(ctx context.Context) (out job.Outcome, mounted bool, 
 		return out, false, err
 	}
 	defer func() { err = errors.Join(err, v.Unmount()) }()
+	w.run.Detail("Writing the manifest and a copy of the catalog on the tape.")
 	if err := w.dropWrong(ctx, v); err != nil {
 		return job.Outcome{}, true, err
 	}
@@ -255,8 +255,8 @@ func (w *work) summary() string {
 		}
 		text += " That counts as archived when a tape has the rest."
 	}
-	if w.c.Left > 0 {
-		text += " " + count(w.c.Left, "file") + " could not be read and go on waiting."
+	if left := w.c.left(); left > 0 {
+		text += " " + count(left, "file") + " could not be read and go on waiting."
 	}
 	if w.c.Again > 0 {
 		text += " " + count(w.c.Again, "file") + " had to be written a second time."

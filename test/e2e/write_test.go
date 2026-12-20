@@ -321,33 +321,6 @@ func TestReadBackFindsWhatIsWrong(t *testing.T) {
 	})
 }
 
-// What a sync has put on the tape is in the catalog, and nothing else, also when the power
-// is cut during the sync. Nothing counts as archived before it was read back.
-func TestPowerCutDuringEverySync(t *testing.T) {
-	for n := 1; n <= 5; n++ {
-		for _, phase := range []fake.SyncPhase{fake.BeforeIndex, fake.AfterIndex} {
-			t.Run(fmt.Sprintf("%d, %v", n, phase), func(t *testing.T) {
-				play(t, setup{}, func(t *testing.T, s *scenario) {
-					s.nas.games("games", 3)
-					games := s.collectSmall("PS5", collection.Archive, "games")
-					s.scan()
-					tp := s.blank()
-					s.insert(tp)
-					s.drive.PowerOffAtSync(n, phase)
-					job := s.archive(games)
-					s.awaitPowerCut()
-					s.claimsNothingWrong()
-					s.wait(job, "done")
-					s.wasInterrupted(job)
-					s.wantWaiting(games, 0)
-					s.claimsNothingWrong()
-					s.checkDescribed()
-				})
-			})
-		}
-	}
-}
-
 // claimsNothingWrong is checkTapes for a tape that may have more than the catalog knows.
 func (s *scenario) claimsNothingWrong() {
 	s.t.Helper()

@@ -834,3 +834,15 @@ func TestTheSpecificationIsComplete(t *testing.T) {
 		t.Errorf("docs/tape-format.md does not say that it is about version %d", FormatVersion)
 	}
 }
+
+func TestCutPart(t *testing.T) {
+	names := newHousehold(t).newTape().names
+	if file, offset, ok := CutPart(names.Part("d/big.iso", 1_425_000_000_000)); !ok || file != "d/big.iso" || offset != 1_425_000_000_000 {
+		t.Errorf("CutPart = %q, %d, %v", file, offset, ok)
+	}
+	for _, name := range []string{"", "a", ".part-000000000000000", "a.part-00000000000000x", "a.part--00000000000001", "a.part-+00000000000001", "a.tart-000000000000000"} {
+		if file, offset, ok := CutPart(name); ok {
+			t.Errorf("CutPart(%q) = %q, %d", name, file, offset)
+		}
+	}
+}

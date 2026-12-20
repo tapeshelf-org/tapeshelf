@@ -3,6 +3,7 @@ package pack
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -203,6 +204,38 @@ func TestCommandsForOneFile(t *testing.T) {
 		run(t, dir, "sh", "-c", command)
 		if got, err := os.ReadFile(filepath.Join(dir, "b.txt")); err != nil || sha256.Sum256(got) != e.SHA256 {
 			t.Errorf("dd gives %d bytes for %q, want %d; %v", len(got), e.Name, e.Size, err)
+		}
+	}
+}
+
+// inMemory is a volume with one file.
+type inMemory struct {
+	Volume
+	content []byte
+}
+
+func (m inMemory) Open(context.Context, string, int64, int64) (io.ReadCloser, error) {
+	return io.NopCloser(bytes.NewReader(m.content)), nil
+}
+
+func TestMembers(t *testing.T) {
+	t.Parallel()
+	content, want := made(t, members())
+	got, err := Members(t.Context(), inMemory{content: content}, "pack")
+	if err != nil || len(got) != len(want) {
+		t.Fatalf("%d files, want %d; %v", len(got), len(want), err)
+	}
+	for i, m := range got {
+		if m.Name != want[i].Name || m.Size != want[i].Size {
+			t.Errorf("%+v, want %+v", m, want[i])
+		}
+		if m.Name == "short" && !m.ModTime.Equal(time.Date(2021, 3, 4, 5, 6, 7, 123456789, time.UTC)) {
+			t.Errorf("the time of %s is %v", m.Name, m.ModTime)
+		}
+		if end := want[i].Offset + m.Size/2; m.Size > 1 {
+			if got, err := Members(t.Context(), inMemory{content: content[:end]}, "pack"); err == nil {
+				t.Errorf("a pack that ends in %s has %v", m.Name, got)
+			}
 		}
 	}
 }

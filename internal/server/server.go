@@ -60,6 +60,8 @@ type Options struct {
 	Versions app.Versions
 	// Drives finds the tape drives. nil means that there are none.
 	Drives drives.Source
+	// Boot is archiving.Config.Boot.
+	Boot string
 	// Previews makes the previews of photos. nil means that there are none.
 	Previews *Previews
 	// DialExporter opens the connections to the exporters of summaries. nil is for real ones.
@@ -159,7 +161,7 @@ func Run(ctx context.Context, o Options) error {
 		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Blank: blank, Folders: folders, Summaries: summaries, Settings: current.Get,
 		Writer:     &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep, Photos: photos},
 		Previews:   previews,
-		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value,
+		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value, Boot: o.Boot,
 	}))
 	jobs.Register(restoring.Name, restoring.New(restoring.Config{
 		Log: log, Store: st, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Folders: folders, Settings: current.Get,

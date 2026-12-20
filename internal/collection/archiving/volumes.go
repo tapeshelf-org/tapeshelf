@@ -191,7 +191,23 @@ func (w *work) choose(ctx context.Context, planned *collection.Planned, v *plan.
 
 // again returns what the next volume begins with.
 func (c *checkpoint) again() checkpoint {
-	return checkpoint{Before: c.Before, Leave: c.Leave, Dropped: c.Dropped, Without: c.Without}
+	return checkpoint{Before: c.Before, Leave: c.Leave, Dropped: c.Dropped, Without: c.Without, LeftBefore: c.LeftBefore}
+}
+
+// planAgain is again before the job has finished the volume. The summary still says what was
+// left out so far.
+func (c *checkpoint) planAgain() checkpoint {
+	next := c.again()
+	next.LeftBefore = leftBefore{c.Volume, c.left()}
+	return next
+}
+
+// left is how many files the job could not write to its volume.
+func (c *checkpoint) left() int {
+	if c.LeftBefore.Volume == c.Volume {
+		return c.LeftBefore.Files + c.Left
+	}
+	return c.Left
 }
 
 // closing returns the tapes of the open volumes that the plan gives nothing any more: a
@@ -273,8 +289,8 @@ func (w *work) ends(why string) (job.Outcome, error) {
 	return job.End(job.StepFinalize), w.run.SetTapes(w.c.written()...)
 }
 
-// maxLeave is how many items with unreadable files a job leaves out when it plans the next
-// volume. With more of them, something else is wrong.
+// maxLeave is how many items with unreadable or changed files a job leaves out when it plans
+// the next volume. With more of them, something else is wrong.
 const maxLeave = 1000
 
 // leave notes that the job does not try an item again.

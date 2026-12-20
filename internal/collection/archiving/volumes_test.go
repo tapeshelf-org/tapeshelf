@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -713,7 +714,11 @@ func interruptVolumes(t *testing.T, every int) {
 				r.strike(how, release, func() { r.compare(g) })
 			}
 			j := r.finish(id)
-			r.wantAll(g)
+			for number, found := range r.wantAll(g) {
+				if len(found.unknown) > 0 {
+					t.Errorf("%s has %v twice", number, found.unknown)
+				}
+			}
 			if at == 0 {
 				total = len(r.watch.Operations())
 			}
@@ -730,5 +735,76 @@ func interruptVolumes(t *testing.T, every int) {
 		for at := 1 + offset*every/5; at <= total; at += every {
 			t.Run(fmt.Sprintf("%s at %d", how, at), func(t *testing.T) { t.Parallel(); run(t, at, how) })
 		}
+	}
+}
+
+// The files of an item have changed since the last scan. Until the next one, the catalog does not know that the
+// tape has what is on the NAS now. The job must not write them to one tape after the other.
+func TestChangedSinceTheScan(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		file   string
+		size   int
+		others []int // sizes of files beside it
+		cut    bool  // the power, when the tape is ahead of the catalog
+		end    int64
+		number string // of the tape that has it
+	}{
+		"own file":            {file: "g/0/+", size: capacity * 7 / 10, number: "T001"},
+		"in a pack":           {file: "g/0/+", size: 20_000, others: slices.Repeat([]int{20_000}, 69), number: "T001"},
+		"power cut":           {file: "g/0/+", size: capacity * 7 / 10, cut: true, number: "T001"},
+		"item that comes off": {file: "g/0/+", size: 300_000, others: []int{1_000_000}, end: 1_000_000, number: "T002"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			with(t, 1000, func(t *testing.T, r *rig) {
+				r.put("g/+first", 50_000)
+				r.put(tt.file, tt.size)
+				for n, size := range tt.others {
+					r.put(fmt.Sprintf("g/0/%d", n), size)
+				}
+				r.put("g/1/a", capacity*7/10)
+				r.put("g/2/a", capacity*7/10)
+				g := r.collect("g")
+				r.scan()
+				r.replace(tt.file, tt.size+20, false)
+				for n, size := range tt.others {
+					r.replace(fmt.Sprintf("g/0/%d", n), size+20, false)
+				}
+				tp := r.blank()
+				if tt.end > 0 {
+					r.must(tp.EndAt(tt.end))
+				}
+				r.insert(tp)
+				var id int64
+				if tt.cut {
+					var found *store.Store
+					id, found = r.cutAtSync(2, g)
+					r.start(found)
+				} else {
+					id = r.queue(g)
+				}
+				if j := r.finish(id); len(j.Tapes) > 4 {
+					t.Errorf("the job has used %v", j.Tapes)
+				}
+				r.scan()
+				if w := r.waiting(g); len(w) > 0 {
+					t.Errorf("%v wait", w)
+				}
+				r.compare(g)
+				r.wholeItems(g, nil)
+				var on []string
+				for _, known := range r.tapes() {
+					for _, e := range r.entries(known.Row) {
+						if e.File.Path == tt.file {
+							on = append(on, known.ID)
+						}
+					}
+				}
+				if !slices.Equal(on, []string{tt.number}) {
+					t.Errorf("%s is on %v, not on %s", tt.file, on, tt.number)
+				}
+			})
+		})
 	}
 }

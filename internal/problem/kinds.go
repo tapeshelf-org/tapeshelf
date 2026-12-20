@@ -16,7 +16,8 @@ const (
 	// Erase is the question whether the tape in the drive may be erased. See the package
 	// blanktape, which has its facts.
 	Erase Kind = "erase"
-	// PowerCut is a job that a power cut has ended while it wrote. Its facts are PowerCutFacts.
+	// PowerCut is a job that a power cut has ended while its tape was mounted for writing. A
+	// restart of tapeshelf alone is none. Its facts are PowerCutFacts.
 	PowerCut Kind = "power_cut"
 	// Source means that files on the NAS that a job has to read cannot be reached. Its facts
 	// are SourceFacts.
@@ -127,8 +128,9 @@ func (p *Problem) Check(action string) error {
 
 // PowerCutFacts are those of PowerCut.
 type PowerCutFacts struct {
-	// StoppedAt is when the job stopped, and SafeUntil the time of the last index on the tape.
-	// Everything that was written before that is on the tape.
+	// StoppedAt is when the job was at work for the last time, to the minute, and SafeUntil the
+	// time of the last index on the tape that it knows of. Everything that was written before
+	// that is on the tape.
 	StoppedAt time.Time `json:"stopped_at"`
 	SafeUntil time.Time `json:"safe_until"`
 }

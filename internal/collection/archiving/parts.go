@@ -170,6 +170,9 @@ func (t *writing) giveUp(ctx context.Context, item itemOnList, why error) error 
 	}
 	t.pending = kept
 	if len(names) > 0 {
+		if err := t.announce(); err != nil { // this is a sync, too
+			return err
+		}
 		if err := t.takeOff(t.v, names); err != nil {
 			return &pipeline.TapeError{Err: err}
 		}

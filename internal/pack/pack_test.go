@@ -644,6 +644,9 @@ func TestNames(t *testing.T) {
 	if got := NamesAfter([]tape.File{{Path: "pack-9999.tar"}}).Next("a"); got != "a/pack-10000.tar" {
 		t.Errorf("after 9999 comes %s", got)
 	}
+	if !IsName("pack-0414.tar") || IsName("pack-414.tar") || IsName("a.tar") {
+		t.Error("IsName does not know the names of packs")
+	}
 	for name, want := range map[string]bool{
 		"a/b": true, "a/pack-0001.tar": false, "pack-12345.tar/b": false, "pack-1.tar": true, "pack-0001.tar.gz": true,
 		"a\nb": false, "pack--001.tar": true, "pack-+001.tar": true, "pack-0001": true,

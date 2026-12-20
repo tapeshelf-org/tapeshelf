@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
@@ -116,7 +117,13 @@ func (r *rig) interrupt(i int, slug, how string) {
 
 	// Help until the job has ended.
 	var second *fake.Tape
+	asked := false
 	j := r.follow(id, func(j *job.Job) bool {
+		if j.State == job.Stopped && !asked && r.problem(id).Kind == problem.PowerCut {
+			asked = true
+			r.answer(id, problem.Continue)
+			return false
+		}
 		if j.State == job.Waiting && j.Wait.Reason == job.ReasonDecision && second == nil {
 			// A tape whose format was interrupted is not blank, so the job asks.
 			r.must(r.drive.Eject())
@@ -127,6 +134,9 @@ func (r *rig) interrupt(i int, slug, how string) {
 	})
 	if j.State != job.Done {
 		t.Fatalf("%s: the job is %s\n%s", where, summary(j), r.lines(id))
+	}
+	if asked && !strings.HasPrefix(how, "power cut") {
+		t.Errorf("%s: the job asks whether to go on after a power cut", where)
 	}
 	if second != nil && at != "load format" {
 		t.Errorf("%s: the job needs a second tape", where)
@@ -140,8 +150,7 @@ func (r *rig) interrupt(i int, slug, how string) {
 		if found.claimed != 4 {
 			t.Errorf("%s: the catalog has %d files on %s", where, found.claimed, number)
 		}
-		// Only then the tape is ahead of the catalog.
-		if len(found.unknown) > 0 && how != "server killed" && how != "power cut afterwards" && how != "power cut" {
+		if len(found.unknown) > 0 {
 			t.Errorf("%s: %s has %v twice", where, number, found.unknown)
 		}
 	}
@@ -183,6 +192,7 @@ func (r *rig) strike(how string, release, check func()) {
 		r.drive.PowerOff()
 		release()
 		r.stop()
+		r.cuts++
 		r.drive.OnPowerOff(nil)
 	}
 	r.wait(15 * time.Second)

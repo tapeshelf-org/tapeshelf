@@ -4267,7 +4267,7 @@ components:
           enum: [erase, power_cut, source_unreachable, write_error, verify_failed, tape_failed_check, drive_dirty, drive_gone]
           description: |
             `erase`: the tape in the drive is not blank; see `erase`. `power_cut`: a job was
-            writing when the server or the drive lost its power. `source_unreachable`: files on
+            writing when the computer lost its power. `source_unreachable`: files on
             the NAS cannot be reached. The job tries again every 15 minutes, and stops after 6
             hours. `write_error`: a tape takes nothing more because of an error.
             `verify_failed`: a tape does not have what was written to it, also when it was

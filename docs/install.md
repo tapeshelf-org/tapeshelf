@@ -60,7 +60,7 @@ grep -lx 1 /sys/class/scsi_generic/*/device/type
 
 The second command prints a line for each tape drive, such as `/sys/class/scsi_generic/sg3/device/type`. If it prints nothing or `No such file or directory`, the NAS does not see the drive: check the power and the cable. Disks also have an `sg` device, and the command leaves them out.
 
-To load the module also after the next start of the NAS:
+To load the module also after the next start of the NAS, before Docker starts the container:
 
 ```bash
 echo sg | sudo tee /etc/modules-load.d/tapeshelf.conf
@@ -704,7 +704,7 @@ To remove everything, run `docker compose down`, then `docker image rm tapeshelf
 | no drive is found | Is `TAPESHELF_DRIVE_DEVICE: auto` there? The log then says what is wrong with each drive. Does step 1 show the drive on the NAS? |
 | "Cannot be used" next to a drive | The page says why: it is older than LTO-5, or LTFS has no support for it. No setting changes that. |
 | "Calibrating a new tape" | That is normal with a new LTO-9 tape, once, and can take up to two hours. Leave the tape in and the drive on, or it begins again. You may stop and start tapeshelf meanwhile. |
-| `add "c 21:* rmw" to device_cgroup_rules` | The container may not open the drive. Compare your file with step 7. |
+| `add "c 21:* rmw" to device_cgroup_rules` | The container may not open the drive. Compare your file with step 7. If the lines are there, the module `sg` was loaded after the container had started, and Docker has left out the rule: load the module at every start of the NAS as in step 1, and restart the container once. |
 
 ## What was tried
 

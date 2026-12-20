@@ -382,6 +382,22 @@ func TestADuplicateIsOnTapeOnlyInItsCollection(t *testing.T) {
 	l.want("f", catalog.Present, catalog.Waiting, "v1=one")
 }
 
+func TestFilesAt(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	l.record(found("a/one", "one", 0), found("a/b/two", "two", 0), found("three", "three", 0))
+	l.archive(1, "a/one", "one")
+	l.gone(l.at("a/one").ID)
+	files, err := l.FilesAt(t.Context(), "retro-games", []string{"a/one", "a/b/two", "three", "a/b/three", "x/y", "a", ""})
+	l.must(err)
+	if len(files) != 3 || files["a/one"].NAS != catalog.Deleted || len(files["a/one"].Locations) != 1 || files["a/b/two"].Size != 3 || files["three"].ID != l.at("three").ID {
+		t.Errorf("the files are %+v", files)
+	}
+	if files, err := l.FilesAt(t.Context(), "nothing", []string{"three"}); err != nil || len(files) > 0 {
+		t.Errorf("a collection that does not exist has %v, %v", files, err)
+	}
+}
+
 func TestAFileThatChangedWhileItWasWritten(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t)

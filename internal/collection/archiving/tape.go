@@ -1,9 +1,12 @@
 package archiving
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -96,6 +99,9 @@ func (w *work) own(ctx context.Context) (*library.Tape, job.Outcome, error) {
 type mounted struct {
 	tape.Volume
 	known *library.Tape
+	// unknown is what a volume that is mounted for writing has and the catalog has not, in
+	// the order of the tape.
+	unknown []tape.File
 }
 
 // mount opens the volume of the job. If the result is nil without an error, the outcome
@@ -109,9 +115,15 @@ func (w *work) mount(ctx context.Context, mode tape.MountMode) (*mounted, job.Ou
 	if known.Full && mode == tape.ReadWrite {
 		return nil, job.Outcome{}, failure(nil, "%s was closed in the meantime, so nothing more is written to it.", known.ID)
 	}
+	if mode == tape.ReadWrite {
+		if err := w.begins(); err != nil {
+			return nil, job.Outcome{}, err
+		}
+	}
 	v, err := w.drive.Mount(ctx, mode)
 	if errors.Is(err, tape.ErrNeedsRepair) {
 		// After a power cut. Only a mount for writing repairs the volume, and it is ours.
+		w.run.Detail("Checking the end of " + w.c.Tape + ", because it was not unmounted. That can take long on a full tape.")
 		if v, err = w.drive.Mount(ctx, tape.ReadWrite); err == nil {
 			err = v.Unmount()
 		}
@@ -128,7 +140,7 @@ func (w *work) mount(ctx context.Context, mode tape.MountMode) (*mounted, job.Ou
 	if err != nil {
 		return nil, job.Outcome{}, err
 	}
-	m := &mounted{v, known}
+	m := &mounted{Volume: v, known: known}
 	// The tape could have been changed since own has looked at it.
 	if v.Info().UUID != w.c.UUID {
 		err = tape.ErrWrongTape
@@ -170,7 +182,8 @@ func (v fullVolume) Sync() error { return nil }
 
 // compare returns an error unless the tape has everything that the catalog has on it, and
 // a description that this version may replace. It forgets files that were never read back
-// and are not on the tape: a job had removed them and could not store that.
+// and are not on the tape: a job had removed them and could not store that. What the tape has
+// besides is in v.unknown afterwards.
 func (w *work) compare(ctx context.Context, v *mounted) error {
 	folder, err := ontape.Open(ctx, v)
 	if err != nil && !errors.Is(err, ontape.ErrNone) && !errors.Is(err, ontape.ErrDamaged) {
@@ -184,14 +197,15 @@ func (w *work) compare(ctx context.Context, v *mounted) error {
 		return err
 	}
 	var lost []int64
-	missing, empty := 0, 0
+	missing, empty, empties := 0, 0, 0
 	err = w.Catalog.Recorded(ctx, w.c.Row, func(r catalog.Recorded) error {
 		switch f, there := at.files[placeOf(r)]; {
 		case r.Partition == "": // only its name says where it is
-			if r.Verified {
+			if empties++; r.Verified {
 				empty++
 			}
 		case there && f.Size == r.Size:
+			delete(at.files, placeOf(r))
 		case r.Verified:
 			missing++
 		default:
@@ -204,6 +218,12 @@ func (w *work) compare(ctx context.Context, v *mounted) error {
 	}
 	if missing += max(0, empty-len(at.empty)); missing > 0 {
 		return failure(nil, "%s does not have %s that the catalog has on it. Nothing was written to it. Check the tape before you use it again.", w.c.Tape, count(missing, "file"))
+	}
+	v.unknown = slices.SortedFunc(maps.Values(at.files), func(a, b tape.File) int {
+		return cmp.Or(cmp.Compare(a.Position.Partition, b.Position.Partition), cmp.Compare(a.Position.Block, b.Position.Block))
+	})
+	if len(at.empty) > empties {
+		v.unknown = append(v.unknown, slices.Collect(maps.Values(at.empty))...)
 	}
 	return w.forget(lost)
 }

@@ -915,8 +915,8 @@ func (r *rig) wholeItems(slug string, except map[string]bool) {
 			if e.Location.VerifiedAt == nil || except[item] || e.File.Size == 0 {
 				continue
 			}
-			if before := on[item]; e.Location.Size < e.File.Size {
-				continue // a part
+			if before := on[item]; e.Location.Size < e.File.Size || known.Suspect {
+				continue // a part, or a tape that was damaged in the middle of an item and takes no changes
 			} else if before != 0 && before != known.Row {
 				r.t.Errorf("%s is on two tapes", item)
 			}

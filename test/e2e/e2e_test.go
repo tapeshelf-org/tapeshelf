@@ -78,9 +78,12 @@ type scenario struct {
 	nas    *nas
 	// exporter answers at every address, if it is set. Real connections are for real ones.
 	exporter *summarytest.Exporter
-	// process is the application that runs now.
+	// process is the application that runs now, and cuts how often the power was gone.
 	process *process
-	log     logBuffer
+	cuts    int
+	// dark is what somebody does in the house while the power is off, or nil.
+	dark func()
+	log  logBuffer
 }
 
 // drive is a tape drive with what a person does to it. The methods of fake.Drive
@@ -368,6 +371,11 @@ func (s *scenario) awaitPowerCut() {
 		d.CrashApp()
 		d.PowerOn()
 	}
+	if s.dark != nil {
+		s.dark()
+		s.dark = nil
+	}
+	s.cuts++ // so the computer was started anew
 	s.process = newProcess(s, old.next())
 	s.process.start()
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
@@ -106,6 +107,7 @@ func (p *process) start() {
 	p.client = &http.Client{Transport: &http.Transport{DialContext: ln.dial}}
 	ctx, quit := context.WithCancel(p.s.t.Context())
 	p.quit = quit
+	boot := fmt.Sprint("boot ", p.s.cuts)
 	var found []tape.Drive
 	for _, d := range p.s.drives {
 		found = append(found, d.Drive)
@@ -126,6 +128,7 @@ func (p *process) start() {
 			Previews: previews, Sender: sender,
 			Log: slog.New(slog.NewTextHandler(p, &slog.HandlerOptions{ReplaceAttr: onlyTheTime})), Config: p.config, Store: p.store, Listener: ln,
 			Versions:     app.Versions{Tapeshelf: "e2e", LTFS: "simulated"},
+			Boot:         boot,
 			Drives:       func(context.Context) ([]tape.Drive, error) { return found, nil },
 			DialExporter: p.s.dialExporter,
 		})
@@ -147,6 +150,9 @@ func (p *process) stop() error {
 		return nil
 	}
 	p.client.CloseIdleConnections()
+	// If a query sleeps because it met a write, and its context ends, database/sql waits for it
+	// with a mutex. The fake clock stands still meanwhile, so the query would sleep for ever.
+	jobtest.Settle()
 	p.quit()
 	p.quit = nil
 	err := <-p.result

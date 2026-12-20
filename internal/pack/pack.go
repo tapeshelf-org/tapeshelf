@@ -140,6 +140,13 @@ func (n *Names) Next(item string) string {
 
 func nameOf(n int) string { return fmt.Sprintf("pack-%04d.tar", n) }
 
+// IsName says whether a file on a volume has the name of a pack. No other file of tapeshelf
+// has one; see Storable.
+func IsName(name string) bool {
+	_, ok := number(name)
+	return ok
+}
+
 // number returns the number in the name of a pack.
 func number(name string) (int, bool) {
 	digits, ok := strings.CutPrefix(name, "pack-")

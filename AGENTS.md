@@ -142,7 +142,7 @@ A tier without tests prints "no checks yet" and does not claim to have passed.
 
 ### Virtual drives
 
-`make test-vtl` starts a throwaway Debian in QEMU with three drives of [mhvtl](https://github.com/markh794/mhvtl), builds the production image there, and runs it with `compose.yml`. The drives are an HP LTO-5, an IBM LTO-9 and an IBM LTO-10. Only `TAPESHELF_DRIVE_DEVICE` is added. The tests are in `test/vm/vtl_test.go`: what a drive says, the conformance suite with a full tape, reading the drive while LTFS writes, a write job that is killed with `SIGKILL` and goes on by itself, a restore from its tape, a write-protected tape, and a tape that is full too early. What the jobs wrote is read back without tapeshelf and compared by checksum.
+`make test-vtl` starts a throwaway Debian in QEMU with three drives of [mhvtl](https://github.com/markh794/mhvtl), builds the production image there, and runs it with `compose.yml`. The drives are an HP LTO-5, an IBM LTO-9 and an IBM LTO-10. Only `TAPESHELF_DRIVE_DEVICE` is added. The tests are in `test/vm/vtl_test.go`: what a drive says, the conformance suite with a full tape, reading the drive while LTFS writes, a write job that is killed with `SIGKILL` and goes on by itself, one that asks after a reset of the whole VM, a restore from its tape, a write-protected tape, and a tape that is full too early. What the jobs wrote is read back without tapeshelf and compared by checksum.
 
 - **Where it runs:** on an ARM Mac and on Linux x86-64 with KVM. Only the Mac was tried; the Linux VM was started once under emulation, without the tests. On any other computer, and without QEMU or KVM, the tier fails and says what is missing. It needs no root, 20 GB of free disk and 4 GB of memory.
 - **The VM** is `test/vm/vm.sh`, with `up`, `ssh`, `down` and `clean`; `guest.sh` sets it up from inside. Its disk and the download stay in `test/vm/.cache` for the next run; `TAPESHELF_VM_DIR` names another folder. The tests use a VM that runs already and leave it on, so start it with `test/vm/vm.sh up` while you work on them.
@@ -557,6 +557,7 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 | `s.restart()` | stops the application as `docker stop` does, and starts it again |
 | `s.cutPower()` | cuts the power of the server and of all drives now, and starts everything again |
 | `s.drive.PowerOffAtSync(2, fake.AfterIndex)`, then `s.awaitPowerCut()` | the same at a moment inside a write or a sync. All faults of `internal/tape/fake` are there |
+| `s.answer(s.problem(job, problem.PowerCut), problem.Continue)` | what the user does after a power cut while a write job had its tape mounted. `s.finish(job, tapes)` does all of it until the job is done |
 | `s.archive(id)` | queues the job that writes what waits in a collection now, however little that is |
 | `s.wantArchived(id)` | nothing waits any more, `s.checkTapes()` finds nothing, and what each tape says about itself in `/_tapeshelf/` is true |
 | `s.checkTapes()` | compares the tapes with the catalog, file by file, also in packs. Its comment says what it finds |

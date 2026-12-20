@@ -246,6 +246,23 @@ func TestVolumeIsComparedAfterTheMount(t *testing.T) {
 	})
 }
 
+// The chip says that the right volume is there, and LTFS cannot read it, as after some power
+// cuts. To ask for the same tape again and again would help nobody.
+func TestVolumeCannotBeReadAnyMore(t *testing.T) {
+	t.Parallel()
+	with(t, 1000, func(t *testing.T, r *rig) {
+		slug, _ := r.archived()
+		r.drive.set(func() { r.drive.mountError = tape.ErrNoVolume })
+		j := r.until(r.queue(slug), "failed")
+		if detail := current(j).Detail; !strings.Contains(detail, "The drive reported an error on the tape.") {
+			t.Errorf("the job says %q", detail)
+		}
+		if tp := r.tapes()[0]; !tp.Suspect {
+			t.Errorf("%s is not suspect", tp.ID)
+		}
+	})
+}
+
 // Somebody changes the tape while the job stores the number for the first one. The registry
 // must not have the number on the wrong cartridge.
 func TestBlankTapeIsChangedBeforeTheFormat(t *testing.T) {

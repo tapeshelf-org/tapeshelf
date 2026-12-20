@@ -57,13 +57,16 @@ func (w *work) write(ctx context.Context) (out job.Outcome, err error) {
 		}
 		err = errors.Join(err, unmounted)
 	}()
+	if err := w.adopt(ctx, v); err != nil {
+		return job.Outcome{}, err
+	}
 	if !w.c.Listed {
 		again, err := w.list(ctx, v)
 		if err != nil {
 			return job.Outcome{}, err
 		}
 		if again {
-			w.c = w.c.again()
+			w.c = w.c.planAgain()
 			return job.End(job.StepPlan), w.save(nil)
 		}
 	}
@@ -219,6 +222,7 @@ func (w *work) dropHalves(ctx context.Context, v *mounted, elsewhere map[int64]b
 // writing is one call of the step write with a mounted volume.
 type writing struct {
 	*work
+	ctx     context.Context // for the log
 	v       *mounted
 	list    *walk
 	sources sources
@@ -258,6 +262,23 @@ type finished struct {
 	files   []int
 }
 
+// changed says whether a file has another size or time than the last scan has found. A file
+// that is larger than a tape has its own rules, see hash.go.
+func (f *finished) changed() bool {
+	if f.u.piece != nil {
+		return false
+	}
+	if f.u.pack == nil {
+		return f.size != f.u.files[0].Size || !f.source.ModTime.Equal(f.u.files[0].modTime)
+	}
+	for i, m := range f.members {
+		if of := f.u.files[f.files[i]]; m.Size != of.Size || !m.Source.ModTime.Equal(of.modTime) {
+			return true
+		}
+	}
+	return false
+}
+
 // failed is a file that is not on the tape.
 type failed struct {
 	waiting
@@ -278,7 +299,7 @@ func (w *work) newWriting(ctx context.Context, v *mounted) (*writing, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &writing{work: w, v: v, capacity: usage.Capacity, began: time.Now()}
+	t := &writing{work: w, ctx: ctx, v: v, capacity: usage.Capacity, began: time.Now()}
 	if t.sources, err = w.newSources(ctx); err != nil {
 		return nil, err
 	}
@@ -343,7 +364,7 @@ func (t *writing) all(ctx context.Context) (job.Outcome, error) {
 			if dropped > 0 {
 				t.c.Dropped = t.c.Volume // once is enough, whatever the plan says then
 			}
-			t.c = t.c.again()
+			t.c = t.c.planAgain()
 			return job.End(job.StepPlan), t.save(nil)
 		}
 	}
@@ -537,6 +558,9 @@ func reasonOf(err error) (reason string, more bool) {
 // is dealt with.
 func (t *writing) flush(all bool) error {
 	if len(t.pending) > 0 {
+		if err := t.announce(); err != nil {
+			return err
+		}
 		began := time.Now()
 		err := t.v.Sync()
 		if t.syncing += time.Since(began); err != nil {
@@ -551,19 +575,23 @@ func (t *writing) flush(all bool) error {
 }
 
 // record stores what the last sync has put on the tape, and takes other entries out of the
-// catalog. A power cut before that leaves a tape with files that the catalog does not know,
-// which does no harm.
+// catalog. After an interruption before that, adopt does it.
 func (t *writing) record(all bool, forget []int64, end ending) error {
 	usage, err := t.v.Usage()
 	if err != nil {
 		return err
 	}
+	synced := time.Now()
 	var next []catalog.Written
 	members := 0
 	store := func(last bool) error {
 		if last {
 			t.advance(all)
-			t.c.End = end
+			t.c.End, t.c.Announced = end, nil
+			if t.c.Session != nil {
+				t.c.Session.Synced = synced
+				t.c.Session.Alive = synced
+			}
 		}
 		err := t.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 			tx := catalog.In(ctx, q)
@@ -710,10 +738,13 @@ func (t *writing) full(ctx context.Context, cause error) error {
 			kept = append(kept, f)
 		}
 	}
+	t.pending = kept
+	if err := t.announce(); err != nil {
+		return err
+	}
 	if err := t.takeOff(t.v, names); err != nil {
 		return err
 	}
-	t.pending = kept
 	if err := t.logEnd(item, begun, "%s was full earlier than expected."); err != nil {
 		return err
 	}
@@ -766,7 +797,7 @@ func (t *writing) broken(ctx context.Context, cause error) (job.Outcome, error) 
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	t.pending = nil
+	t.pending, t.c.Announced = nil, nil
 	t.Log.WarnContext(ctx, "a tape cannot be written any more", "job", t.run.ID, "tape", t.c.Tape, "err", cause)
 	if err := t.logEnd(item, begun, "The drive could not write on %s any more."); err != nil {
 		return job.Outcome{}, err
@@ -812,8 +843,12 @@ func (t *writing) unfinished(cause error) (itemOnList, bool) {
 }
 
 // remains returns what the catalog has of some items on this tape and was not read back yet,
-// with the names on the tape. It leaves out the pieces of a file that is larger than a tape.
+// with the names on the tape. It leaves out the pieces of a file that is larger than a tape. The
+// items go to the next tape, also those with a file that has changed since the last scan.
 func (t *writing) remains(ctx context.Context, items []itemOnList) (ids []int64, names []string, err error) {
+	t.c.Leave = slices.DeleteFunc(t.c.Leave, func(id int64) bool {
+		return slices.ContainsFunc(items, func(item itemOnList) bool { return item.id == id })
+	})
 	items = slices.DeleteFunc(slices.Clone(items), t.isPart)
 	if len(items) == 0 {
 		return nil, nil, nil
@@ -849,6 +884,7 @@ func (t *writing) remains(ctx context.Context, items []itemOnList) (ids []int64,
 
 // progress is told what the pipeline does.
 func (t *writing) progress(p pipeline.Progress) {
+	t.alive(t.ctx)
 	t.show(max(0, p.Bytes-t.completed))
 	if p.Phase == pipeline.Staging {
 		t.run.Detail("Copying slow files to the staging folder first, " + t.item())

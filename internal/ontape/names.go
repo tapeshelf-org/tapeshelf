@@ -84,6 +84,17 @@ func (n *Names) Part(file string, offset int64) string {
 
 func partEnd(offset int64) string { return fmt.Sprintf(".part-%015d", offset) }
 
+// CutPart returns the file and the offset for a name from Part. The file is not certain: it
+// can have had a longer name, and any file can be called like this.
+func CutPart(name string) (file string, offset int64, ok bool) {
+	at := len(name) - len(partEnd(0))
+	if at <= 0 {
+		return "", 0, false
+	}
+	offset, err := strconv.ParseInt(strings.TrimPrefix(name[at:], ".part-"), 10, 64)
+	return name[:at], offset, err == nil && offset >= 0 && name[at:] == partEnd(offset)
+}
+
 // Pack returns the name for the next pack of an item. It is in the folder of the item, or
 // in the nearest one above where a file can be.
 func (n *Names) Pack(item string) string {

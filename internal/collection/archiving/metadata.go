@@ -2,6 +2,7 @@ package archiving
 
 import (
 	"sync"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
@@ -17,10 +18,12 @@ type details struct {
 	// kind finds out the type while the file is read, or is nil if that is not needed. Most
 	// files of a new collection are read for the first time here, and not by a scan.
 	kind *kind
+	// modTime is what the last scan has found.
+	modTime time.Time
 }
 
 func detailsOf(f catalog.File, keep filemeta.Keep) details {
-	var d details
+	d := details{modTime: f.ModTime}
 	if keep.Owner {
 		d.owner = f.Owner
 	}

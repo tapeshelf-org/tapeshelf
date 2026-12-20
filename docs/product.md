@@ -346,6 +346,7 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 
 - One job runs per drive at a time. When the next job needs another tape, the job waits and the user gets a notification naming the tape.
 - A file whose size or date changes while it is written is not kept on the tape. It is written again at the end, once. If that fails too, it goes on waiting for the next job, like a file that is gone or cannot be read, and the log of the job says so. If its content is another one than the last scan has read, but its size and date are the same, the tape has what the file is now, and the catalog learns that.
+- A file that has changed between the last scan and the write is written as it is now, and the same job does not write it again. It counts as archived after the next scan.
 - If the share of a collection is not mounted, a write job waits before it touches a tape, or after what it has in hand. The same goes for many unreadable files in a row. The job tries again every 15 minutes for 6 hours and goes on by itself when the files are there. After that it stops, so that the drive is free for others. "Try now" tries at once. "Finish without them, add them later" ends the job with what it has: that counts, the rest goes on waiting, and no job begins for it by itself, as after a job that was cancelled. Files never look deleted because of a share that is gone.
 - A source that is too slow for the tape, which depends on its generation, is copied to `/staging` first, and then written in one go. If that folder is missing, full or on the same disk, the file is written directly, and the tape stops more often.
 - The number next to Jobs in the sidebar counts the jobs that have begun and not ended, also while one waits for a tape or is paused. Jobs that are only in the queue do not count.
@@ -354,7 +355,9 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 - A tape that ends earlier than it says, or that the drive cannot write any more, is closed with what is whole on it. The item that did not fit goes as a whole on the next tape. After an error of the drive, the tape is also suspect, and the job stops before it uses another blank tape, because the drive may be what is wrong: it can be cleaned first.
 - **A suspect tape** still counts, with what was read back from it. But its check of the whole tape is due at once, a restore takes another copy first if there is one, and only a check that finds nothing wrong makes it a normal tape again.
 - A drive that gives no warning before the end can leave a tape on which nothing can be changed any more. Then what the tape has of that item stays on it and does not count, and there is no room for a new manifest, so the one from before the job stays. The log says both, and the catalog has everything that counts.
-- A power cut loses at most what was written since the last LTFS index sync (`TAPESHELF_SYNC_EVERY_GB`); the job resumes from the last synced file. While many files are copied to staging, nothing is synced, so there it is the last batch.
+- A power cut loses at most what was written since the last LTFS index sync (`TAPESHELF_SYNC_EVERY_GB`); the job resumes from the last synced file. While many files are copied to staging, nothing is synced, so there it is the last batch. Nothing that a sync has saved is written again, also if the power fails before the catalog knows about it.
+- A restart of tapeshelf or of its container is no power cut, also if it was killed: the job goes on by itself. After a real one, which tapeshelf recognises because the computer was started anew, the job asks first, but only if the tape was mounted for writing at that moment. While the job plans, formats, reads back or waits for a tape, nothing can be lost, and it goes on by itself.
+- After a power cut or a kill, LTFS has to find the end of the tape before anything else is written. On a full tape that can take long. The job says so, and can be cancelled meanwhile. Then the job compares the tape with the catalog. What the last sync has brought to the tape is recorded and read back like everything else. Files that nobody has recorded are taken off the tape if the NAS still has exactly the same ones, because then they are written again. Anything else that the catalog does not know stays on the tape and does not count.
 - A job writes as many volumes as it needs, one after the other. Each is read back and described before the job asks for the next blank tape, and each time the job looks again at what waits: what somebody has kept for later meanwhile is not written. What is left for another volume has to reach the threshold of the collection by itself, unless somebody has said "write now". Otherwise the job ends, and the rest waits.
 - The job says which tape of how many it is at. The number of tapes is what the plan says now, so it can change while the job runs. Only the tape in hand has its number; the next one gets it when it is its turn.
 - A job ends if nothing on a new tape was right, so that a broken drive or a bad folder does not use up the blank tapes. An item that could not be written is not tried again by the same job.
@@ -423,7 +426,7 @@ What each kind does to its job, and what the user can answer:
 | Write error on a tape | has stopped. The tape is closed and suspect | Insert a blank tape; Clean the drive first |
 | A tape does not keep what is written to it, also the second time | the same | the same |
 | The drive was gone three times at the same place | has stopped | Continue |
-| Stopped by a power cut | has stopped | Continue, Later |
+| Stopped by a power cut | has stopped, and does not keep its drive | Continue; Later, which leaves the job stopped until somebody resumes it on the page Jobs. The tape is not changed before that |
 | A tape has failed its check | is over. The tape is closed and suspect | Rebuild the tape, Check again; the list of the files |
 | The drive asks for cleaning | goes on | Clean the drive first. It ends when the drive does not ask any more |
 
@@ -721,7 +724,7 @@ Docker gives the container access to new drives without a restart through the vo
 
 - The second rule is for all SCSI generic devices, and disks have one, too. Docker cannot tell them apart, so it is only tapeshelf that leaves them alone.
 - With one line such as `/dev/sg1:/dev/sg1` under `devices:`, the container has this one device. A drive that gets another name is lost until the container starts again, and Docker does not start it while the device is missing.
-- The host needs the kernel module `sg` (`modprobe sg`). The container sees `/sys` of the host without a setting.
+- The host needs the kernel module `sg` (`modprobe sg`) before the container starts. Docker can leave out the rule for a kind of device that the kernel does not know yet, and then the drive stays closed until the container starts again. The container sees `/sys` of the host without a setting.
 - If the host itself does not notice a drive that was switched on later, let it look: `echo "- - -" > /sys/class/scsi_host/host0/scan`, with the number of the controller.
 
 ## Demo mode

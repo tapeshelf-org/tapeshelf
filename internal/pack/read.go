@@ -1,6 +1,7 @@
 package pack
 
 import (
+	"archive/tar"
 	"bufio"
 	"cmp"
 	"context"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -99,6 +101,33 @@ func Read(ctx context.Context, v Volume, name string, entries []Entry, to func(E
 		}
 	}
 	return nil
+}
+
+// Header is what a pack itself says about a file in it.
+type Header struct {
+	Name    string
+	Size    int64
+	ModTime time.Time
+}
+
+// Members returns what is in a pack that nobody has a list of. It reads the whole pack, and
+// compares nothing.
+func Members(ctx context.Context, v Volume, name string) (members []Header, err error) {
+	in, err := v.Open(ctx, name, 0, tape.ToEnd)
+	if err != nil {
+		return nil, err
+	}
+	defer in.Close()
+	for r := tar.NewReader(bufio.NewReaderSize(in, 1<<20)); ; {
+		h, err := r.Next()
+		if err == io.EOF {
+			return members, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		members = append(members, Header{Name: h.Name, Size: h.Size, ModTime: h.ModTime})
+	}
 }
 
 // target remembers the error of a writer, to tell it from one of the tape.

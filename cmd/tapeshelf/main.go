@@ -121,7 +121,7 @@ func run(environ []string, logOutput io.Writer) error {
 				Store: previews, Check: preview.Tools{}.Check, New: preview.Tools{}.New,
 				CheckEntries: preview.Tools{}.CheckEntryPictures, MakeEntry: preview.Tools{}.EntryPicture,
 			},
-			Versions: app.Versions{Tapeshelf: buildVersion(), LTFS: installed},
+			Versions: app.Versions{Tapeshelf: buildVersion(), LTFS: installed}, Boot: bootID(),
 		})
 	}, previews, st)
 	if err != nil {
@@ -129,6 +129,13 @@ func run(environ []string, logOutput io.Writer) error {
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// bootID is new after each start of the computer, and the same in a container that was started
+// again. It is "" where the system has none, as on macOS.
+func bootID() string {
+	id, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	return strings.TrimSpace(string(id))
 }
 
 // openPreviews opens the database with the previews. One that is damaged is replaced,

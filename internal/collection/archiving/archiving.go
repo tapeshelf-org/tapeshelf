@@ -61,8 +61,8 @@
 // erases a tape only if the user types ERASE for it. A volume gets files only if its
 // UUID and the serial number of its cartridge are those of the registry, the registry
 // counts on it, and everything is on it that the catalog has there. In every doubt the job
-// writes nothing and says why. A file is only removed from a tape by the job that wrote it,
-// and before it counted as archived.
+// writes nothing and says why. A file is only removed from a tape before it counted as
+// archived, and only if this job wrote it or if the NAS has the same file, which waits.
 //
 // # What is true when the job ends at any moment
 //
@@ -76,8 +76,9 @@
 //	after it, before that is stored   an empty volume          the same; format knows it again
 //	between two syncs                 what the last sync had,  that too, as not read back
 //	                                  perhaps more
-//	between a sync and its transaction  files that the         what was recorded before
-//	                                  catalog does not know
+//	between a sync and its transaction  files that the         what was recorded before,
+//	                                  catalog does not know    and in the checkpoint what
+//	                                                           the sync was about to save
 //	during verify                     everything               the items read back until a
 //	                                                           minute ago are archived
 //	during finalize                   the old or the new       everything is archived, and
@@ -85,16 +86,21 @@
 //	between two volumes               nothing new              the number of the next tape is
 //	                                                           taken or free
 //
-// Every step looks at the tape and the catalog first and goes on from there, so Resume has
-// nothing to do. Files that the catalog has on the tape are not written again, also if
-// another job wrote them and was cancelled before it could read them back. Files that are
-// only on the tape stay there as the manifest has them, as unknown, and are written again
-// under another name.
+// Every step looks at the tape and the catalog first and goes on from there. Files that the
+// catalog has on the tape are not written again, also if another job wrote them and was
+// cancelled before it could read them back. Resume only finds out whether to ask the user
+// after a power cut.
+//
+// Files that are only on the tape are recorded if the checkpoint has them, and then they are
+// read back like all others. If it has not, such as when LTFS has gone on alone after the end
+// of tapeshelf, they leave the tape if the same files wait on the NAS, and are written again.
+// All others stay as the manifest has them, as unknown. interrupted.go is about this.
 package archiving
 
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -147,6 +153,10 @@ type Config struct {
 	Settings func(context.Context) (config.Settings, error)
 	// StorageDir and StagingDir are those of the process.
 	StorageDir, StagingDir string
+	// Boot stands for the time since the computer was switched on. After a power cut it is
+	// another one, and not after a restart of the process or of its container. Without it, a
+	// job that finds its tape not unmounted asks as after a power cut.
+	Boot string
 }
 
 // Kind implements job.Kind, job.Ender and job.Follower.
@@ -172,6 +182,9 @@ var (
 
 // New returns the kind. Register it as Name.
 func New(c Config) *Kind {
+	if c.Boot == "" {
+		c.Boot = "process " + rand.Text() // the next process has another one
+	}
 	return &Kind{
 		Config: c, pipelines: map[string]*pipeline.Pipeline{},
 		source: func(d pipeline.Disk) pipeline.Source { return d },
@@ -439,9 +452,6 @@ func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, sta
 	return job.Wrong, nil // Step ejects it and says why
 }
 
-// Resume implements job.Kind. Every step finds out by itself what has happened.
-func (k *Kind) Resume(context.Context, *job.Run) (job.Outcome, error) { return job.Continue(), nil }
-
 // Cleanup implements job.Kind. The pipeline leaves nothing behind.
 func (k *Kind) Cleanup(context.Context, job.Record) error { return nil }
 
@@ -454,7 +464,7 @@ type checkpoint struct {
 	Before []done
 	// Leave are the items with something that the job could not write. It leaves them to the
 	// next job, so that it does not begin one tape after the other for a file that cannot be
-	// read.
+	// read. The same goes for what it has written in another version than the last scan has found.
 	Leave []int64
 	// Dropped is the volume for which the job has planned again because an item had no room
 	// there any more, or 0.
@@ -464,6 +474,9 @@ type checkpoint struct {
 	Without bool `json:",omitempty"`
 	// Reading is what the job has read of a file to find out its hash, or nil.
 	Reading *hashing
+	// LeftBefore is how many files the job could not write to the volume Volume, if it has
+	// planned a second time for it.
+	LeftBefore leftBefore
 
 	// Volume is the number of the volume. It is 0 before the plan, and if there is nothing
 	// to write.
@@ -488,6 +501,10 @@ type checkpoint struct {
 	// that it has waited.
 	PreviewsUntil time.Time `json:",omitzero"`
 	Previewed     bool      `json:",omitempty"`
+	// Session is the last mount of the tape for writing, or nil.
+	Session *session
+	// Announced is what the sync in hand puts on the tape, until it is recorded.
+	Announced []announced
 
 	// Items is how many items the list of the job has, once it is made. All up to Next are
 	// done.
@@ -523,6 +540,8 @@ type checkpoint struct {
 	// means that the tape had no room for that.
 	Described, Undescribed bool
 }
+
+type leftBefore struct{ Volume, Files int }
 
 // done is a volume that the job has written.
 type done struct {
@@ -630,6 +649,13 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 	formatting := w.run.Step() == job.StepFormat || w.run.Step() == job.StepPlan
 	_, told := errors.AsType[*fault.Error](err)
 	_, storing := errors.AsType[storeError](err)
+	if errors.Is(err, tape.ErrNoVolume) && !formatting {
+		// If the tape is still there, LTFS cannot read the beginning of it, and it would be wrong
+		// to ask for the tape again and again.
+		if in, gone := tape.Inside(ctx, w.drive); gone == nil && in != nil && w.c.foreign(in) == "" {
+			err = fmt.Errorf("%w: %s", tape.ErrMedia, err)
+		}
+	}
 	switch {
 	case err == nil:
 		return out, nil

@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -72,7 +73,7 @@ func (s *scenario) wantItemsWhole(tapes ...*fake.Tape) {
 // application, and the power fails.
 func TestThreeVolumes(t *testing.T) {
 	play(t, setup{}, func(t *testing.T, s *scenario) {
-		s.nas.games("games", 8)
+		s.nas.games("games", 9)
 		games := s.collect("PS5", collection.Archive, "games")
 		s.scan()
 		tapes := s.small(3)
@@ -88,18 +89,19 @@ func TestThreeVolumes(t *testing.T) {
 
 		s.restart()
 		s.waitForBlank(job, 2)
+		s.cutPower() // nothing was being written, so there is nothing to ask
+		s.waitForBlank(job, 2)
 		s.drive.PowerOffAtSync(3, fake.AfterIndex)
 		s.insert(tapes[1])
 		s.awaitPowerCut()
+		s.answer(s.problem(job, problem.PowerCut), problem.Continue)
 		s.waitForBlank(job, 3)
 		s.insert(tapes[2])
 		j = s.wait(job, "done")
 		if j.TapeIndex != 3 || j.TapeCount != 3 || !slices.Equal(j.Tapes, []string{"T001", "T002", "T003"}) {
 			t.Errorf("the job is %+v", j)
 		}
-		s.wantWaiting(games, 0)
-		s.claimsNothingWrong()
-		s.checkDescribed()
+		s.wantArchived(games)
 		s.wantItemsWhole(tapes...)
 		if got := s.volumes(games); got != "closed closed closed" {
 			t.Errorf("the volumes are %s", got)
@@ -217,15 +219,14 @@ func TestFileLargerThanATape(t *testing.T) {
 		s.waitForBlank(job, 1)
 		s.insert(tapes[0])
 		s.awaitPowerCut()
+		s.answer(s.problem(job, problem.PowerCut), problem.Continue)
 		s.waitForBlank(job, 2)
 		if got := s.waiting(video); !slices.Contains(got, "video/Wedding.mkv") {
 			t.Errorf("after the first part, only %q waits", got)
 		}
 		s.insert(tapes[1])
 		s.wait(job, "done")
-		s.wantWaiting(video, 0)
-		s.claimsNothingWrong()
-		s.checkDescribed()
+		s.wantArchived(video)
 		if got := s.volumes(video); got != "closed open" {
 			t.Errorf("the volumes are %s", got)
 		}

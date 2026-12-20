@@ -220,7 +220,7 @@ func (w *work) formatted(ctx context.Context) (out job.Outcome, err error) {
 			return job.Outcome{}, err
 		}
 	}
-	_, err = w.describe(ctx, &mounted{v, &made})
+	_, err = w.describe(ctx, &mounted{Volume: v, known: &made})
 	return job.End(), err
 }
 
