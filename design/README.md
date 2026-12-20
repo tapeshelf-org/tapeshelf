@@ -1,6 +1,6 @@
 # Design mockups
 
-45 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
+49 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
 
 The screens are plain HTML with inline styles, exported from the design canvas. Each file repeats the sidebar and the shared `<style>` block, so a change to the sidebar has to be made in every file. When the app is built, these files are the reference for the templ components, not code to reuse.
 
@@ -82,5 +82,11 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 41 | `TapeSummary.html` | Summary on a tape | the page `/_tapeshelf/summary/index.html` of T007, opened from the tape without tapeshelf; a search |
 | 42 | `CollectionSummaryTape.html` | Summary · one tape | T007 chosen in the menu above the frame: the entries that the tape has, where it is, and which summary is on the tape itself; no drive is needed |
 | 43 | `TapeCase.html` | The code on a case | what a phone shows after scanning the code of T007: where the tape is and belongs, and the link “Summary” |
+| 46 | `CollectionSummaryPanel.html` | Summary · the panel of an entry | planned: tapeshelf shows the chosen game beside the frame, with its versions, its tape and “Restore”; the frame only marks it |
+| 47 | `SummaryPanelStates.html` | Summary · the states of the panel | planned: the panel for one tape, two copies, a lost tape, no tape yet, a game that is gone from the NAS, a folder on two tapes, and several selected; a sheet, not a page |
+| 48 | `RestoreSummaries.html` | Find and restore · summaries | planned: the strip “In summaries” above the files, with a game ticked; below, an opened stack, hits in two collections, and entries without pictures |
+| 49 | `SummaryPhone.html` | Find and restore on a phone | planned: three windows of 390 px, from “tomba” to the last button, and the panel over the page Summary; a sheet, not a page |
+
+46 to 49 are not built yet; `docs/product.md`, "Planned: from a summary to a restore", has their rules. Until then, 18 and 37 are what the pages look like.
 
 The summary screens have notes in violet that begin with “mockup:”, and a dashed line of the same colour around what is inside the frame. Both are only in the mockups. The covers are drawn from plain shapes; no real cover art is used.
