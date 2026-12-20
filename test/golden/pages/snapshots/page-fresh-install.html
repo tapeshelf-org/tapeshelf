@@ -34,30 +34,33 @@
       <a class="sidebar-link" href="/settings">Settings&#32;</a>
     </nav>
     <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
-      <header class="header">
-        <div class="header-text">
-          <a class="header-back" href="/collections">← Collections</a>
-          <h1>Projects &amp; docs</h1>
-          <p>Snapshot collection, frozen every 3 months. Each tape starts with one full copy; later snapshots add only what changed, on the same tape.&#32;</p>
-        </div>
-        <button type="button" id="snapshots-changed:post:/collections/projects-docs/snapshot" class="btn btn--primary btn--44" hx-action="/collections/projects-docs/snapshot" hx-method="post" hx-target="#snapshots-changed" hx-swap="outerMorph" hx-sync="drop">Take a snapshot now</button>
-      </header>
+      <div id="snapshots-head">
+        <header class="header">
+          <div class="header-text">
+            <a class="header-back" href="/collections">← Collections</a>
+            <h1>Projects &amp; docs</h1>
+            <p>Snapshot collection, frozen every 3 months. Each tape starts with one full copy; later snapshots add only what changed, on the same tape.&#32;</p>
+          </div>
+          <button type="button" id="snapshots-changed:post:/collections/projects-docs/snapshot" class="btn btn--primary btn--44" hx-action="/collections/projects-docs/snapshot" hx-method="post" hx-target="#snapshots-changed" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Take a snapshot now</button>
+        </header>
+      </div>
       <div id="snapshots-changed" hidden></div>
       <div id="snapshots-changed-error" class="error action-error" role="alert"></div>
-      <div id="snapshots-content" hx-get="/collections/projects-docs/snapshots" hx-trigger="htmx:after:settle from:#snapshots-changed delay:50ms" hx-select="#snapshots-content" hx-target="#snapshots-content" hx-swap="outerMorph" hx-sync="replace">
+      <div id="snapshots-content" hx-get="/collections/projects-docs/snapshots" hx-trigger="htmx:after:settle from:#snapshots-changed delay:50ms" hx-select="#snapshots-content" hx-select-oob="#snapshots-head:outerMorph" hx-target="#snapshots-content" hx-swap="outerMorph" hx-sync="replace">
         <div class="two">
           <div>
-            <div class="box">
-              <div class="heading">
-                <div class="heading-text">
-                  <h2>No snapshot is complete yet</h2>
+            <section id="snapshots-status" aria-label="A snapshot is on its way">
+              <div class="box box--info">
+                <div class="row">
+                  <h2>A snapshot is on its way</h2>
+                  <span class="pill pill--small pill--info">Running</span>
+                </div>
+                <p>It appears here when it was written and read back. Until then, no other one can be taken.</p>
+                <div class="row">
+                  <a class="btn" href="/jobs">Open Jobs</a>
                 </div>
               </div>
-              <p>The first one is a full copy. It appears here when it was written and read back.</p>
-              <div class="row">
-                <a class="btn" href="/jobs">Open Jobs</a>
-              </div>
-            </div>
+            </section>
           </div>
           <aside>
             <div class="box box--raised">
@@ -82,6 +85,8 @@
                 </dd>
                 <dt>How often</dt>
                 <dd>every 3 months</dd>
+                <dt>Next</dt>
+                <dd>counted from the one on its way</dd>
                 <dt>Write</dt>
                 <dd>only changes</dd>
                 <dt>Copies</dt>

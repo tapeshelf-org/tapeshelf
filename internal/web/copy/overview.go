@@ -189,9 +189,12 @@ const (
 	OverviewQueuedNext   = "Queued · next"
 	OverviewInTurn       = "waits for its turn"
 	OverviewNoSnapshot   = "no snapshot is scheduled"
-	OverviewStopped      = "Stopped"
-	OverviewStoppedNote  = "nothing more is written; the tapes stay"
-	OverviewLater        = "Later"
+	// OverviewFirstSnapshot is for a collection without a tape, whose first one has no date.
+	OverviewFirstSnapshot = "there is no snapshot yet"
+	OverviewLaterSnapshot = "no snapshot is taken until you start it"
+	OverviewStopped       = "Stopped"
+	OverviewStoppedNote   = "nothing more is written; the tapes stay"
+	OverviewLater         = "Later"
 )
 
 // OverviewNow is "Writing now".

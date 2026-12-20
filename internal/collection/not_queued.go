@@ -100,7 +100,7 @@ func (n NotQueued) CanForce() bool {
 // Only a collection that has enough is planned, and the answer is kept until something
 // changes on which it depends.
 func (c *Collections) NotQueued(ctx context.Context, tapes Tapes) ([]NotQueued, error) {
-	all, err := c.notQueued(ctx, tapes)
+	all, err := c.Due(ctx, tapes)
 	return slices.DeleteFunc(all, func(n NotQueued) bool { return n.Snapshot }), err
 }
 
@@ -108,11 +108,13 @@ func (c *Collections) NotQueued(ctx context.Context, tapes Tapes) ([]NotQueued, 
 // and the collections that have not got their first snapshot yet. That one has no date, so it
 // follows the plan for the first archive like everything else.
 func (c *Collections) ToQueue(ctx context.Context, tapes Tapes) ([]NotQueued, error) {
-	all, err := c.notQueued(ctx, tapes)
+	all, err := c.Due(ctx, tapes)
 	return slices.DeleteFunc(all, func(n NotQueued) bool { return n.Reason != NotYet }), err
 }
 
-func (c *Collections) notQueued(ctx context.Context, tapes Tapes) ([]NotQueued, error) {
+// Due returns all collections that a job could write and none does, with those that wait for
+// their first snapshot.
+func (c *Collections) Due(ctx context.Context, tapes Tapes) ([]NotQueued, error) {
 	type found struct {
 		NotQueued
 		row   catalog.Collection

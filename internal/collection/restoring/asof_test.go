@@ -562,3 +562,29 @@ func TestInterruptedAsOf(t *testing.T) {
 		}
 	}
 }
+
+// The clock of the server was an hour fast for the first snapshot. Whoever chooses one by its
+// time gets that one, and not a later one with an earlier time.
+func TestAsOfWithAWrongClock(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("d/a", 100)
+		r.collectAs("d", collection.Snapshot)
+		c := r.chain(1)
+		first := c.take()
+		r.put("d/b", 200)
+		r.scan()
+		r.wait(time.Minute) // until every file was read
+		var id int64
+		second := first.at.Add(-time.Hour)
+		r.must(r.store.WriteTx(t.Context(), func(q *gen.Queries) (err error) {
+			id, err = catalog.In(t.Context(), q).Freeze("d", 6000, second)
+			return err
+		}))
+		c.finish(id, 6000)
+		for at, files := range map[time.Time]int64{first.at: 1, second: 2, time.Now(): 2} {
+			if p := r.plan(r.folderOf("d", at)); p.Files != files {
+				t.Errorf("as of %v, there are %d files of the snapshot of %v, want %d", at, p.Files, p.AsOf, files)
+			}
+		}
+	})
+}

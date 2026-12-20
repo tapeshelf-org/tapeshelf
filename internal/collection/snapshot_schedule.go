@@ -113,6 +113,22 @@ func (c *Collections) SnapshotEnded(ctx context.Context, q *gen.Queries, id stri
 	return s.tx.SkipSnapshot(row.ID, *scheduled)
 }
 
+// SkippedSnapshot returns the last turn of a collection if that has passed without a snapshot, or
+// if somebody has taken its job out of the queue. Then it can be still to come. It is zero if
+// there was a complete snapshot since.
+func (c *Collections) SkippedSnapshot(ctx context.Context, id string) (at time.Time, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		at = time.Time{}
+		s, row, err := c.one(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		at, err = s.tx.SkippedSnapshot(row.ID)
+		return err
+	})
+	return at, err
+}
+
 // snapshots is what the schedules of all collections depend on, in one transaction.
 type snapshots struct {
 	turns map[int64]time.Time

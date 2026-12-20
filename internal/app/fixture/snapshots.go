@@ -33,8 +33,12 @@ func (a *App) Snapshots(_ context.Context, id string) (app.Snapshots, error) {
 		return app.Snapshots{}, fault.New(fault.NotFound, "%s is not a collection of snapshots.", c.Name)
 	}
 	all := app.Snapshots{Taken: slices.Clone(c.snapshots)}
-	for _, j := range h.jobs {
-		if j.Collection == id && j.State == job.Scheduled {
+	for i, j := range h.jobs {
+		switch {
+		case j.Collection != id || j.Kind != collection.SnapshotJob:
+		case j.State != job.Scheduled:
+			all.Job = &h.jobs[i]
+		default:
 			all.Next = &app.NextSnapshot{At: *j.ScheduledAt, SizeBytes: c.waiting.bytes}
 		}
 	}

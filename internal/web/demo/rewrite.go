@@ -41,8 +41,10 @@ func (w *rewriter) begin() {
 	kind := w.Header().Get("Content-Type")
 	w.html = strings.HasPrefix(kind, "text/html") || strings.HasPrefix(kind, "text/event-stream")
 	w.json = strings.HasPrefix(kind, "application/json")
-	if to := w.Header().Get("Location"); strings.HasPrefix(to, "/") {
-		w.Header().Set("Location", w.place(to))
+	for _, name := range []string{"Location", "HX-Replace-Url"} {
+		if to := w.Header().Get(name); strings.HasPrefix(to, "/") {
+			w.Header().Set(name, w.place(to))
+		}
 	}
 }
 

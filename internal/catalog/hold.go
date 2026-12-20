@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"math"
+	"slices"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -65,6 +67,22 @@ func (t Tx) SnapshotTurns(now time.Time) (map[int64]time.Time, error) {
 		}
 	}
 	return turns, err
+}
+
+// SkippedSnapshot returns the turn that SkipSnapshot has recorded for a collection, or zero if
+// there is none or if there was a complete snapshot since.
+func (t Tx) SkippedSnapshot(collection int64) (time.Time, error) {
+	skips, err := t.q.ListSnapshotSkips(t.ctx, math.MaxInt64)
+	i := slices.IndexFunc(skips, func(s gen.SnapshotSkip) bool { return s.CollectionID == collection })
+	if err != nil || i < 0 {
+		return time.Time{}, err
+	}
+	at := time.Unix(skips[i].SkippedAt, 0)
+	taken, err := t.Snapshots(collection)
+	if slices.ContainsFunc(taken, func(s Snapshot) bool { return !s.TakenAt.Before(at) }) {
+		return time.Time{}, err
+	}
+	return at, err
 }
 
 // SkipSnapshot records a turn of a collection that has passed without a snapshot, or that is not

@@ -2858,7 +2858,7 @@ input.tapes-count {
 .snapshots-legend svg { margin-right: var(--space-4); }
 .snapshots-rows > tr > * { white-space: nowrap; }
 .snapshots-rows > tr > .snapshots-wrap {
-	min-width: 190px;
+	min-width: 115px;
 	white-space: normal;
 }
 .snapshots-rows td {
@@ -2871,9 +2871,12 @@ input.tapes-count {
 	align-items: flex-end;
 	gap: var(--space-14);
 }
+.snapshots-restore > * { min-width: 0; }
+.snapshots-restore select { max-width: 100%; }
 .snapshots-path { flex: 1 1 200px; }
-.snapshots-path input { width: 100%; }
-.snapshots-folder { overflow-wrap: anywhere; }
+.snapshots-path select { width: 100%; }
+/* Paths can be longer than a phone is wide. */
+.snapshots-folder, #snapshots-plan { overflow-wrap: anywhere; }
 
 /* Places and trips. Somebody uses this page with a phone, next to a box of tapes. The
    block for small screens is at the end. */

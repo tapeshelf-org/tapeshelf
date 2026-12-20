@@ -250,7 +250,15 @@ A snapshot is the state of all folders of the collection at one moment. Each one
 - **The user is asked for the tape in the morning**, also without quiet hours; see "Notifications". If the tape is in the drive already, the snapshot is done by then.
 - A snapshot with a date more than a day ahead was taken while the clock was wrong. It does not count for the schedule.
 
-The page Snapshots shows the tapes with their chains, and how many more snapshots like the last ones fit. `docs/tape-format.md`, "Tapes with snapshots", says how each one can be put together from its tape without tapeshelf.
+**The page Snapshots**
+
+- It shows each tape with its chain: what every snapshot has added, how full the tape is, and how many more snapshots like the last ones fit. The newest chain comes first. The chain on a tape that was retired or replaced stays in the list, because it is history.
+- A chain on a tape that is lost, damaged, suspect or not at home says so, and what that means for a restore. Nothing more is written to such a tape, so the page does not say how many more fit.
+- Above the chains stands why there is no next snapshot, if there is a reason: a job takes one now or waits for a tape, the collection is stopped or kept for later, no file was found yet, the NAS has not been seen since the catalog came back from the tapes, or the last one was skipped.
+- "Take a snapshot now" rests while a job for a snapshot is in the queue. "Snapshot now" on Overview does the same.
+- A page that stays open shows each new snapshot by itself. What somebody has chosen in the form for a restore stays.
+
+`docs/tape-format.md`, "Tapes with snapshots", says how each one can be put together from its tape without tapeshelf.
 
 ### Copies, places, trips
 
@@ -628,13 +636,21 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 
 ### Restoring a snapshot
 
-A collection of the kind Snapshot comes back as it was at a time. `as_of` in the API and the link from the page Snapshots do that; without it, a restore brings the last versions, as for every other collection. Everything in "Finding and restoring files" holds here too.
+A collection of the kind Snapshot comes back as it was at a time. The form "Restore as of" on the page Snapshots and `as_of` in the API do that; without it, a restore brings the last versions, as for every other collection. Everything in "Finding and restoring files" holds here too.
 
 **Which snapshot**
 
 - It is the last one that was taken at that time or before. So a time between two snapshots means the earlier one, and a time to come means the newest. The plan and the log say when it was taken. Only a snapshot that is whole counts, and never one that a job is still writing.
 - A time before the first snapshot is refused, and so is a collection that has none or is of another kind. One restore is for one collection.
+- If a clock was wrong, a later snapshot can have an earlier time. Whoever gives the exact time of a snapshot gets that one.
 - The job decides when it begins. A snapshot that is taken later does not change it.
+
+**On the page Snapshots**
+
+- Somebody chooses one of the snapshots, and everything or one folder of the collection. There is no field for a time, so nobody has to know the time zone, and nobody gets another snapshot than the one he sees. Two snapshots of one day have their times, and two of the hour that comes twice in autumn also have their time zones.
+- **What comes back stands there before anything begins:** the snapshot, the files and their size, what was left out, what no tape has any more, the tape with its place, how long it takes, and the folder. Only then there is a button, and it says which tape to insert. It restores what is written above it, also if somebody has changed the form since or if there is a newer snapshot.
+- The page always restores into a folder of its own, and says so. For another place, for a smaller folder or for single files it leads to "Find and restore" with the same snapshot.
+- **A single file that was deleted long ago** is easier to find there: the search knows every file that was ever on a tape, with its versions, and needs no date.
 
 **What comes back**
 

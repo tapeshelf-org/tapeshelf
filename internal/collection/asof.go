@@ -72,7 +72,12 @@ func (c *Collections) SnapshotAt(ctx context.Context, selection Selection, at ti
 		if len(all) == 0 {
 			return fault.Invalid("as_of", "needs a snapshot, and "+row.Name+" has none yet.")
 		}
-		i := slices.IndexFunc(all, func(s catalog.Snapshot) bool { return !s.TakenAt.After(at) }) // the newest comes first
+		// Somebody who has chosen a snapshot by its time gets that one, also if a clock that was
+		// wrong has given a later one an earlier time. The newest comes first.
+		i := slices.IndexFunc(all, func(s catalog.Snapshot) bool { return s.TakenAt.Equal(at) })
+		if i < 0 {
+			i = slices.IndexFunc(all, func(s catalog.Snapshot) bool { return !s.TakenAt.After(at) })
+		}
 		if i < 0 {
 			return fault.Invalid("as_of", "is before the first snapshot of "+row.Name+", which was taken at "+all[len(all)-1].TakenAt.UTC().Format(time.RFC3339)+".")
 		}

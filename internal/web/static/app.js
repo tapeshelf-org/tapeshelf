@@ -113,6 +113,21 @@ new MutationObserver((changes) => {
 	}
 }).observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["checked", "selected", "value"] });
 
+// A list of choices that gets longer while somebody looks at it, such as that of the snapshots.
+// When a new choice comes first, the browser takes it for the one that is chosen, if nobody has
+// touched the list yet. So what it shows stays.
+const shownChoices = new Map(); // by the id of the list
+document.addEventListener("htmx:before:swap", () => {
+	for (const list of document.querySelectorAll("select[data-keeps]")) shownChoices.set(list.id, list.value);
+});
+document.addEventListener("htmx:after:swap", () => {
+	for (const list of document.querySelectorAll("select[data-keeps]")) {
+		const value = shownChoices.get(list.id);
+		if (list.value !== value && [...list.options].some((option) => option.value === value)) list.value = value;
+	}
+	shownChoices.clear();
+});
+
 // The event stream. A proxy can answer it with its login page, too, and htmx then
 // takes the end of that page for a lost connection and asks again after half a
 // second. A connection can also die without a word. So only a message proves that the

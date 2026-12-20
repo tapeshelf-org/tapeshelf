@@ -3,6 +3,7 @@ package fixture
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 )
@@ -37,6 +38,18 @@ func TestSnapshots(t *testing.T) {
 	}
 	if got, err := Open(FreshInstall).Snapshots(t.Context(), docs); err != nil || len(got.Taken) > 0 || got.Next != nil {
 		t.Errorf("right after the setup: %+v, %v", got, err)
+	}
+	// Everything as it was at a time is what that snapshot has.
+	a := Open(Everyday)
+	all, err := a.Snapshots(t.Context(), docs)
+	if err != nil || all.Job != nil {
+		t.Fatalf("the snapshots are %+v, %v", all, err)
+	}
+	for _, s := range all.Taken {
+		plan, err := a.DryRunJob(t.Context(), "restore", []byte(`{"folders":[{"collection":"projects-docs","path":"/storage"}],"as_of":"`+s.TakenAt.UTC().Format(time.RFC3339)+`"}`))
+		if err != nil || plan.Files != s.Files || plan.About || !plan.AsOf.Equal(s.TakenAt) || len(plan.Tapes) != 1 || plan.Tapes[0].Files != s.Files {
+			t.Errorf("the plan for %v is %+v, %v, want %d files", s.TakenAt, plan, err, s.Files)
+		}
 	}
 	for _, id := range []string{ps5, "nothing"} {
 		if _, err := Open(Everyday).Snapshots(t.Context(), id); !isNotFound(err) {

@@ -125,3 +125,41 @@ func TestTakeASnapshot(t *testing.T) {
 		w.wantError(404, "not_found", "POST", "/api/v1/collections/nothing/snapshot", "")
 	})
 }
+
+// What the page Snapshots says about the next snapshot, besides its date.
+func TestWhyNoSnapshot(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.docs()
+		want := func(when string, first, job, skipped bool) {
+			t.Helper()
+			got, err := w.app.Snapshots(t.Context(), "docs")
+			w.must(err)
+			if (got.First != nil) != first || (got.Job != nil) != job || got.Skipped.IsZero() == skipped {
+				t.Errorf("%s: first %+v, job %+v, skipped %v", when, got.First, got.Job, got.Skipped)
+			}
+		}
+		want("before the first one", true, false, false)
+		spec := archiving.SnapshotSpec("docs")
+		spec.Automatic, spec.ScheduledAt = true, new(time.Now().AddDate(0, 3, 0))
+		scheduled, err := w.app.QueueJob(t.Context(), spec)
+		w.must(err)
+		jobtest.Settle()
+		want("scheduled", false, false, false)
+		w.job("POST", docsURL+"/snapshot", "")
+		want("in the queue", false, true, false)
+		w.call("POST", jobURL(scheduled.ID, "/cancel"), "")
+		w.pass(time.Minute)
+		want("cancelled", false, false, true)
+		w.snapshot(true)
+		want("after a snapshot", false, false, false)
+		w.call("PATCH", docsURL, `{"version":1,"state":"stopped"}`)
+		want("stopped", false, false, false)
+
+		// What is on a tape that is gone is still history.
+		w.must(w.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Retire("T001") }))
+		got, err := w.app.Snapshots(t.Context(), "docs")
+		if err != nil || len(got.Taken) != 1 || got.Taken[0].Tape != "T001" {
+			t.Errorf("with a retired tape: %+v, %v", got.Taken, err)
+		}
+	})
+}

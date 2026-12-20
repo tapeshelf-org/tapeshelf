@@ -1,0 +1,165 @@
+<div id="snapshots-content" hx-get="/collections/docs/snapshots" hx-trigger="htmx:after:settle from:#snapshots-changed delay:50ms" hx-select="#snapshots-content" hx-select-oob="#snapshots-head:outerMorph" hx-target="#snapshots-content" hx-swap="outerMorph" hx-sync="replace">
+  <div class="two">
+    <div>
+      <section id="snapshots-status" aria-label="A snapshot is on its way">
+        <div class="box box--warn">
+          <div class="row">
+            <h2>A snapshot is on its way</h2>
+            <span class="pill pill--small pill--warn">Waiting for a tape</span>
+          </div>
+          <p>It appears here when it was written and read back. Until then, no other one can be taken.</p>
+          <div class="row">
+            <a class="btn" href="/jobs/61/insert-tape">Insert the tape</a>
+            <a class="btn" href="/jobs">Open Jobs</a>
+          </div>
+        </div>
+      </section>
+      <section id="snapshots-T001" class="stack" aria-label="Docs Vol. 1">
+        <div class="box box--raised">
+          <div class="row snapshots-head">
+            <h2>Docs Vol. 1</h2>
+            <a href="/tapes/T001">
+              <code>T001</code>
+            </a>&#32;
+            <span class="snapshots-used">300 GB of 1.00 TB · at Home</span>
+          </div>
+          <svg class="snapshots-bar" width="100%" height="28" role="img" aria-label="Full copy, Nov 1 · 300 GB">
+            <rect class="snapshots-full" x="0.00%" width="30.00%" height="100%">
+              <title>Full copy, Nov 1 · 300 GB</title>
+            </rect>
+          </svg>
+          <ul class="snapshots-legend">
+            <li>
+              <svg width="10" height="10" aria-hidden="true">
+                <rect class="snapshots-full" width="10" height="10" rx="2"></rect>
+              </svg>
+              &#32;Full copy, Nov 1 · 300 GB
+            </li>
+          </ul>&#32;
+        </div>
+        <div class="box box--flush">
+          <div class="table-scroll">
+            <table class="table" aria-label="Snapshots on T001">
+              <thead>
+                <tr>
+                  <th scope="col">Snapshot</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Written</th>
+                  <th scope="col">Changed</th>
+                  <th scope="col">Deleted</th>
+                  <th scope="col">Folder state</th>
+                  <th scope="col">
+                    <span class="visually-hidden">Restore</span>
+                  </th>
+                </tr>
+              </thead>&#32;
+              <tbody class="snapshots-rows">
+                <tr id="snapshots-row-1">
+                  <th scope="row">Nov 1, 2026</th>
+                  <td>
+                    <span class="pill pill--small pill--warn">Full</span>
+                  </td>
+                  <td>
+                    <code>300 GB</code>
+                  </td>
+                  <td class="snapshots-wrap">everything</td>
+                  <td>–</td>
+                  <td class="snapshots-wrap">1,000 files</td>
+                  <td class="num">
+                    <a href="/collections/docs/snapshots?as_of=2026-11-01T01%3A00%3A00Z#snapshots-restore">
+                      Restore
+                      <span class="visually-hidden">&#32;Nov 1, 2026</span>
+                    </a>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section id="snapshots-restore" aria-label="Restore as of">
+        <div class="box">
+          <form id="snapshots-choice" class="snapshots-restore" autocomplete="off" action="/collections/docs/snapshots" data-refills hx-get="/collections/docs/snapshots/restore" hx-trigger="change, submit" hx-target="#snapshots-plan" hx-swap="outerMorph" hx-sync="#snapshots-plan:replace">
+            <label class="field">
+              Restore as of
+              <select id="snapshots-as-of" data-keeps name="as_of" autocomplete="off">
+                <option id="snapshots-as-of-1" value="2026-11-01T01:00:00Z">Nov 1, 2026</option>
+              </select>
+            </label>
+            <div class="snapshots-path">
+              <label class="field">
+                What
+                <select id="snapshots-what" name="path" autocomplete="off">
+                  <option value="/storage">Everything in the collection</option>
+                  <option value="/storage/a">/storage/a/</option>
+                  <option value="/storage/b">/storage/b/</option>
+                </select>
+              </label>
+            </div>
+            <button class="btn btn--solid btn--40" type="submit">Show what comes back</button>
+          </form>&#32;
+          <p class="hint">
+            Files are picked from the full copy and the later changes as needed. Folders come back exactly as they were at that moment, without files deleted before it, into a folder of their own. Looking for a single file, also one that you have deleted?&#32;
+            <a href="/restore?collection=docs">Search everything that was ever on tape</a>
+            .
+          </p>
+          <div id="snapshots-plan-place" aria-live="polite" hx-morph-skip>
+            <section id="snapshots-plan" hidden></section>
+            <div id="snapshots-plan-error" class="error action-error" role="alert"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <aside>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Settings</h2>
+          </div>
+          <a class="small" href="/collections/docs/settings">
+            Change
+            <span class="visually-hidden">&#32;Settings</span>
+          </a>
+        </div>
+        <dl class="kv">
+          <dt>Folders</dt>
+          <dd>
+            <div>
+              <code class="snapshots-folder">/storage/a</code>
+            </div>
+            <div>
+              <code class="snapshots-folder">/storage/b</code>
+            </div>
+          </dd>
+          <dt>How often</dt>
+          <dd>every month</dd>
+          <dt>Next</dt>
+          <dd>counted from the one on its way</dd>
+          <dt>Write</dt>
+          <dd>only changes</dd>
+          <dt>Copies</dt>
+          <dd>1 · only at Home</dd>
+          <dt>Run before each</dt>
+          <dd>nothing</dd>
+        </dl>
+        <p class="hint">A full tape is kept. It is history that you can still open in 10 years.</p>
+      </div>
+      <div class="box box--warn">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>One tape holds the whole chain</h2>
+          </div>
+        </div>
+        <p>If T001 breaks, its snapshot goes with it. Your NAS still has today&#39;s files, so you&#39;d lose history, not your work. tapeshelf cannot write a second chain for another place yet.</p>
+      </div>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>How changes are found</h2>
+          </div>
+        </div>
+        <p>Each snapshot stores a full list of all folders at that moment. Files with the same content are not written again, even if they were renamed or moved. Anything that changes while it is read, like a live database, should be dumped first by a command that runs before each snapshot.</p>
+      </div>
+    </aside>
+  </div>
+</div>

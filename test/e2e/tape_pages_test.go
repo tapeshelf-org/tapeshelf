@@ -26,7 +26,10 @@ func (s *scenario) wantPage(path string, parts ...string) {
 	s.t.Helper()
 	page, err := s.process.request(http.MethodGet, path, nil)
 	s.must(err)
-	_, main, _ := strings.Cut(string(page), "<main")
+	_, main, ok := strings.Cut(string(page), "<main")
+	if !ok {
+		main = string(page) // a fragment
+	}
 	for _, part := range parts {
 		if text := words(main); !strings.Contains(text, part) {
 			s.t.Errorf("%s does not say %q:\n%s", path, part, text)

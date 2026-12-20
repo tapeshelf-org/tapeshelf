@@ -887,6 +887,11 @@ type panelData struct {
 	summary    bool // the summary of the collection has an entry for the tape
 }
 
+// Where is where for the other pages.
+func Where(t library.Tape, places []library.Place, trips []library.Trip) string {
+	return where(t, places, trips)
+}
+
 // where says where a tape is, in words that follow its number.
 func where(t library.Tape, places []library.Place, trips []library.Trip) string {
 	name := func(id string) string {

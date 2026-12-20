@@ -282,21 +282,23 @@ func TestWithoutASnapshot(t *testing.T) {
 		how  ending
 		do   func(*rig)
 		want string
+		// skipped is the time without a snapshot that the page names, to the minute.
+		skipped time.Time
 	}{
-		{"cancelled on its day", waits, func(r *rig) { r.to(due); cancel(r) }, "scheduled docs Jul 3 02:00"},
-		{"cancelled days later", waits, func(r *rig) { r.to(due); r.off(day(2000, time.April, 10, 9)); cancel(r) }, "scheduled docs Jul 10 02:00"},
-		{"failed", fails, func(r *rig) { r.to(due) }, "scheduled docs Jul 3 02:00"},
-		{"done without one", none, func(r *rig) { r.to(due) }, "scheduled docs Jul 3 02:00"},
+		{"cancelled on its day", waits, func(r *rig) { r.to(due); cancel(r) }, "scheduled docs Jul 3 02:00", due},
+		{"cancelled days later", waits, func(r *rig) { r.to(due); r.off(day(2000, time.April, 10, 9)); cancel(r) }, "scheduled docs Jul 10 02:00", day(2000, time.April, 10, 9)},
+		{"failed", fails, func(r *rig) { r.to(due) }, "scheduled docs Jul 3 02:00", due},
+		{"done without one", none, func(r *rig) { r.to(due) }, "scheduled docs Jul 3 02:00", due},
 		// The turn is skipped, and the next one is three months after it.
-		{"cancelled before its day", takes, cancel, "scheduled docs Jul 3 02:00"},
-		{"removed before its day", takes, func(r *rig) { r.must(r.engine.Remove(r.Context(), r.only().ID)); r.settle() }, "scheduled docs Jul 3 02:00"},
+		{"cancelled before its day", takes, cancel, "scheduled docs Jul 3 02:00", due},
+		{"removed before its day", takes, func(r *rig) { r.must(r.engine.Remove(r.Context(), r.only().ID)); r.settle() }, "scheduled docs Jul 3 02:00", due},
 		// This one was additional, so the date stays.
 		{"run early and cancelled", waits, func(r *rig) {
 			r.pass(5 * 24 * time.Hour)
 			must(r.engine.RunNow(r.Context(), r.only().ID))
 			r.settle()
 			cancel(r)
-		}, "scheduled docs Apr 3 02:00"},
+		}, "scheduled docs Apr 3 02:00", time.Time{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			with(t, func(r *rig) {
@@ -306,10 +308,17 @@ func TestWithoutASnapshot(t *testing.T) {
 				r.want("at once", 1, tt.want)
 				r.off(time.Now().Add(48 * time.Hour))
 				r.want("after a restart", 1, tt.want)
+				skipped := func(when string, want time.Time) {
+					if got, err := r.collections.SkippedSnapshot(r.Context(), "docs"); err != nil || got.Sub(want).Abs() > time.Minute {
+						t.Errorf("%s, the turn without a snapshot is %v, %v, want %v", when, got, err, want)
+					}
+				}
+				skipped("after a restart", tt.skipped)
 				r.how = takes
 				next := *r.only().ScheduledAt
 				r.to(next)
 				r.want("the next time", 2, "scheduled docs "+next.AddDate(0, 3, 0).Format("Jan 2 15:04"))
+				skipped("after the next snapshot", time.Time{})
 			})
 		})
 	}

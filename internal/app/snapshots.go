@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
@@ -10,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 )
 
 // Snapshots is what the page Snapshots shows about a collection of the kind snapshot.
@@ -21,6 +24,15 @@ type Snapshots struct {
 	// how many more of these fit on the newest tape.
 	EachBytes int64
 	Room      int
+	// Job takes a snapshot or is in the queue for one, so that no other can be taken now. It is
+	// nil if there is none, or if it is only scheduled.
+	Job *job.Job
+	// Skipped is the last turn of the schedule, if it has passed without a snapshot or if
+	// somebody has taken it out of the queue. Then it can be a day to come. Otherwise it is zero.
+	Skipped time.Time
+	// First says why no job takes the first snapshot yet. It is nil if there is one, if the
+	// collection has a snapshot, or if it cannot get one; see collection.Collections.ToQueue.
+	First *collection.NotQueued
 }
 
 // Snapshot is the folders of a collection at one time. The snapshots on one tape are a
@@ -65,7 +77,13 @@ func (a *App) Snapshots(ctx context.Context, id string) (Snapshots, error) {
 	for _, v := range c.Volumes {
 		tapes[v.Number] = v.Copies[0].Tape
 	}
+	if err := a.oldTapes(ctx, id, tapes); err != nil {
+		return Snapshots{}, err
+	}
 	var all Snapshots
+	if err := a.whyNoSnapshot(ctx, c, len(taken) > 0, &all); err != nil {
+		return Snapshots{}, err
+	}
 	for _, s := range taken {
 		all.Taken = append(all.Taken, Snapshot{
 			ID: s.ID, Tape: tapes[s.Volume], TakenAt: s.TakenAt, Full: s.Full, SizeBytes: s.Bytes, Files: s.Files,
@@ -92,6 +110,54 @@ func (a *App) Snapshots(ctx context.Context, id string) (Snapshots, error) {
 		all.Next.SizeBytes = planned.Snapshot.Bytes
 	}
 	return all, nil
+}
+
+// oldTapes adds the tape to each volume that has none in use any more, such as one that was
+// retired. What is on it is still history.
+func (a *App) oldTapes(ctx context.Context, id string, tapes map[int]string) error {
+	if !slices.Contains(slices.Collect(maps.Values(tapes)), "") {
+		return nil
+	}
+	all, err := a.library.Tapes(ctx)
+	for _, t := range all {
+		if number, ok := tapes[t.Volume]; ok && number == "" && t.Collection == id && t.Copy == 1 && t.UUID != "" {
+			tapes[t.Volume] = t.ID
+		}
+	}
+	return err
+}
+
+// whyNoSnapshot fills in Job, Skipped and First.
+func (a *App) whyNoSnapshot(ctx context.Context, c *collection.Collection, has bool, all *Snapshots) error {
+	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return err
+	}
+	all.Job = snapshotJob(page.Items, c.ID)
+	if all.Skipped, err = a.collections.SkippedSnapshot(ctx, c.ID); err != nil {
+		return err
+	}
+	if has || all.Job != nil || c.State != collection.Active || !all.Skipped.IsZero() {
+		return nil
+	}
+	// This also looks at the other collections, because they may need the last blank tape.
+	due, err := a.collections.Due(ctx, collection.TapesFor(a.drives.List()))
+	if i := slices.IndexFunc(due, func(n collection.NotQueued) bool { return n.Snapshot && n.Collection == c.ID }); i >= 0 {
+		all.First = &due[i]
+	}
+	return err
+}
+
+// snapshotJob returns the job of a collection that takes a snapshot and is not only scheduled,
+// or nil. There is one at most.
+func snapshotJob(jobs []job.Job, id string) *job.Job {
+	i := slices.IndexFunc(jobs, func(j job.Job) bool {
+		return j.Kind == collection.SnapshotJob && j.Collection == id && j.State != job.Scheduled
+	})
+	if i < 0 {
+		return nil
+	}
+	return &jobs[i]
 }
 
 // TakeSnapshot is "Snapshot now". If the next snapshot of the collection is scheduled, its job

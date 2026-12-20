@@ -477,6 +477,12 @@ func newState(c collection.Collection, d rowData) StateVM {
 		if waits == 0 {
 			vm.State, vm.Tone = copy.OverviewNoChanges, ui.Ok
 		}
+		if len(c.Volumes) == 0 {
+			vm.Note = copy.OverviewFirstSnapshot
+		}
+		if c.State == collection.Later {
+			vm = StateVM{State: copy.OverviewLater, Note: copy.OverviewLaterSnapshot, Tone: ui.Muted}
+		}
 		if scheduled != nil && scheduled.ScheduledAt != nil {
 			vm.Note = copy.OverviewNextSnapshot(format.Date(*scheduled.ScheduledAt, d.now), format.RelDate(*scheduled.ScheduledAt, d.now))
 		}

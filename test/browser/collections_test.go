@@ -101,19 +101,21 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs.Register(archiving.Name, archiving.New(archiving.Config{
-		Log: log, Collections: collections, Catalog: catalog.New(st), Library: tapes, Drives: registry, Blank: blank, Folders: files, Settings: current.Get,
-		Writer:     &ontape.Writer{Catalog: catalog.New(st), Backups: backups, TempDir: data, Program: "tapeshelf test"},
-		StorageDir: root, StagingDir: filepath.Join(data, "staging"),
-	}))
-	jobs.Register(restoring.Name, restoring.New(restoring.Config{
-		Log: log, Store: st, Collections: collections, Catalog: catalog.New(st), Library: tapes, Drives: registry, Folders: files, Settings: current.Get, StorageDir: root,
-	}))
 	scanner := scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: files, Root: root,
 		Nightly: func(context.Context) (*schedule.Daily, error) { return nil, nil },
 		Busy:    func(context.Context) (int64, error) { return 0, nil },
 	})
+	writes := archiving.New(archiving.Config{
+		Log: log, Collections: collections, Catalog: catalog.New(st), Library: tapes, Drives: registry, Blank: blank, Folders: files, Settings: current.Get, Scanner: scanner,
+		Writer:     &ontape.Writer{Catalog: catalog.New(st), Backups: backups, TempDir: data, Program: "tapeshelf test"},
+		StorageDir: root, StagingDir: filepath.Join(data, "staging"),
+	})
+	jobs.Register(archiving.Name, writes)
+	jobs.Register(archiving.SnapshotName, writes.Snapshots())
+	jobs.Register(restoring.Name, restoring.New(restoring.Config{
+		Log: log, Store: st, Collections: collections, Catalog: catalog.New(st), Library: tapes, Drives: registry, Folders: files, Settings: current.Get, StorageDir: root,
+	}))
 	a.UseScanner(scanner)
 	ctx, stop := context.WithCancel(t.Context())
 	ended := make(chan struct{})

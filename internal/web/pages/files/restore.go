@@ -34,13 +34,20 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
+// PlanApp is what the plan of a restore needs.
+type PlanApp interface {
+	Places(ctx context.Context) ([]library.Place, error)
+	Trips(ctx context.Context) ([]library.Trip, error)
+	DryRunJob(ctx context.Context, kind string, params json.RawMessage) (*restoring.Plan, error)
+}
+
 // RestoreApp is what the page Find and restore needs.
 type RestoreApp interface {
 	App
+	PlanApp
 	AtPath(ctx context.Context, path string) (collection.SelectedEntry, error)
 	RestoreFolders() app.RestoreFolders
 	Thumbnails(ctx context.Context, files []int64) (map[int64]app.Thumbnail, error)
-	DryRunJob(ctx context.Context, kind string, params json.RawMessage) (*restoring.Plan, error)
 	QueueJob(ctx context.Context, spec job.Spec) (*job.Job, error)
 }
 
@@ -349,7 +356,12 @@ func (h *RestoreHandler) Page(w http.ResponseWriter, r *http.Request) {
 func (h *RestoreHandler) Plan(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	ask := readRequest(r.URL.Query())
-	d, err := h.plan(r.Context(), ask)
+	d, err := plan(r.Context(), h.app, ask)
+	if err == nil && d.plan == nil {
+		var selected collection.Selected
+		selected, err = h.app.Selected(r.Context(), ask.selection())
+		d.selected = selected.Tapes
+	}
 	if err != nil {
 		h.render.FailLoad(w, r, ask.planID(), err)
 		return
@@ -366,19 +378,20 @@ type planData struct {
 	selected []collection.OnTapes // the tapes, if it is refused
 }
 
-func (h *RestoreHandler) plan(ctx context.Context, ask request) (d planData, err error) {
+// plan asks for the dry run. A restore that is refused has the reason, but not yet its tapes.
+func plan(ctx context.Context, a PlanApp, ask request) (d planData, err error) {
 	d.ask = ask
-	if d.places, err = h.app.Places(ctx); err != nil {
+	if d.places, err = a.Places(ctx); err != nil {
 		return d, err
 	}
-	if d.trips, err = h.app.Trips(ctx); err != nil {
+	if d.trips, err = a.Trips(ctx); err != nil {
 		return d, err
 	}
 	params, err := json.Marshal(ask.job())
 	if err != nil {
 		return d, err
 	}
-	d.plan, err = h.app.DryRunJob(ctx, restoring.Name, params)
+	d.plan, err = a.DryRunJob(ctx, restoring.Name, params)
 	if err == nil {
 		return d, nil
 	}
@@ -387,9 +400,7 @@ func (h *RestoreHandler) plan(ctx context.Context, ask request) (d planData, err
 		return d, err
 	}
 	d.refused = refusal(f, ask.job().To)
-	selected, err := h.app.Selected(ctx, ask.selection())
-	d.selected = selected.Tapes
-	return d, err
+	return d, nil
 }
 
 // refusal is the message of a fault. The folder or "The date" takes the place of the name of
@@ -423,8 +434,15 @@ func (h *RestoreHandler) Queue(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("HX-Redirect", routes.Jobs())
 }
 
-// refuse answers with an error next to the field that it names, or above the form.
+// refuse answers with an error next to the field that it names, or above the form. The button of
+// another page, such as Snapshots, has one place for all errors.
 func (h *RestoreHandler) refuse(w http.ResponseWriter, r *http.Request, ask request, err error) {
+	if _, target, ok := strings.Cut(r.Header.Get("HX-Target"), "#"); ok && target != restoreID {
+		shown := *app.Explain(err)
+		shown.Message = refusal(&shown, ask.job().To)
+		h.render.FailAction(w, r, target, &shown)
+		return
+	}
 	f := app.Explain(err)
 	place := ""
 	switch f.Details["field"] {

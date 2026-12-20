@@ -592,6 +592,19 @@ func TestRefused(t *testing.T) {
 	}
 }
 
+// The button on the page Snapshots has one place for everything that is wrong.
+func TestRefusedOnAnotherPage(t *testing.T) {
+	a := newRecorder(fixture.Everyday)
+	a.err = fault.Invalid("as_of", "is before the first snapshot of Docs.")
+	r := httptest.NewRequest("POST", "/jobs", strings.NewReader("folder=docs:/storage&as_of=2026-09-30T00:00:00Z"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("HX-Target", "section#snapshots-plan")
+	rec := a.serve(r)
+	if body := rec.Body.String(); rec.Code < 400 || !strings.Contains(body, "snapshots-plan-error") || strings.Contains(body, restoreID) || !strings.Contains(body, "The date is before the first snapshot of Docs.") {
+		t.Errorf("a refusal answers %d %s", rec.Code, body)
+	}
+}
+
 var planOf = regexp.MustCompile(`<section id="(restore-plan-\w+)"[^>]* hx-get="([^"]+)"`)
 
 // The dry run asks the drives and the disks, so it runs once for each selection and folder.

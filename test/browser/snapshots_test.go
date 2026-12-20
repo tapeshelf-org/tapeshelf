@@ -1,43 +1,149 @@
 package browser
 
 import (
-	"log/slog"
+	"context"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
-// TestSnapshots uses the page with the keyboard: a snapshot from the table, a folder, and
-// on to the page Restore. In between, something changes on the server.
+// below returns the content of every file in a folder of the storage, by its path in there.
+func (n *nas) below(folder string) map[string]string {
+	n.t.Helper()
+	files := map[string]string{}
+	root := os.DirFS(filepath.Join(n.root, folder))
+	err := fs.WalkDir(root, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		content, err := fs.ReadFile(root, name)
+		files[name] = string(content)
+		return err
+	})
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	return files
+}
+
+// TestSnapshots takes two snapshots with the keyboard on a small screen, and brings the older
+// one back. What somebody has chosen stays when the newer one arrives, and so does the plan.
 func TestSnapshots(t *testing.T) {
 	t.Parallel()
-	pages := demo.New(slog.New(slog.DiscardHandler), false)
-	p := openSized(t, serve(t, behindGate(t, pages))+demo.URL(fixture.Everyday, routes.Snapshots("projects-docs")), 390, 844)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	shelf, err := fake.Open(t.TempDir())
+	must(err)
+	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant})
+	must(err)
+	blank, err := shelf.AddTape(fake.TapeOptions{Generation: 5, Content: tape.ContentBlank, Capacity: 50_000_000})
+	must(err)
+	must(drive.Insert(blank))
+	n := newNASWith(t, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{drive}, nil })
+	_, err = n.app.CreateCollection(t.Context(), collection.Changes{Name: new("Docs"), Kind: new(collection.Snapshot)}, []collection.NewFolder{{Path: n.root + "/work", IncludeSubfolders: true}})
+	must(err)
+	n.write("work/plan.txt", "work/deleted later.txt", "work/app/main.go")
+	before := n.below("work")
+	n.work()
 
-	p.run(`document.querySelector("#snapshots-row-1 a").focus()`)
+	server := record(behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))
+	url := serve(t, server)
+	p := openSized(t, url+routes.Snapshots("docs"), 390, 844)
+	p.waitUntil("the stream is open", `document.body._htmx?.sse?.status === 200`)
+	take := button(routes.CollectionSnapshot("docs"))
+	free := `!document.querySelector('` + take + `').matches(".htmx-request, [aria-disabled=true]")`
+	rows := func(count string) string {
+		return `document.querySelectorAll(".snapshots-rows tr").length === ` + count
+	}
+	p.waitUntil("the files are known", free+" && "+shows("#snapshots-status", copy.SnapshotsNotYet))
+
+	p.run(`document.querySelector('` + take + `').focus()`)
 	p.press(kb.Enter)
-	p.waitUntil("the snapshot is chosen", `document.querySelector("#snapshots-restore select")?.value === "2026-03-31T01:00:00Z" && location.hash === "#snapshots-restore"`)
+	p.waitUntil("the first snapshot is there", rows("1")+" && "+free)
+	if got := value[string](p, `document.activeElement.id + " " + (document.querySelector("#snapshots-status")?.textContent ?? "")`); got != value[string](p, `document.querySelector('`+take+`').id`)+" " {
+		t.Errorf("afterwards, the focus and the status are %q", got)
+	}
+	first, err := n.app.Snapshots(t.Context(), "docs")
+	must(err)
 
-	p.run(`document.querySelector("#snapshots-restore-path").select()`)
-	p.press("/storage/docs/contracts/")
-	// What the event stream sends after any change.
-	p.run(`document.querySelector("#snapshots-T009 h2").textContent = "old"`)
-	p.swap(`<hx-partial hx-target="#snapshots-changed" hx-swap="outerMorph"><div id="snapshots-changed" hidden></div></hx-partial>`)
-	p.waitUntil("the page has loaded itself again", `document.querySelector("#snapshots-T009 h2").textContent === "Projects & docs Vol. 1"`)
-	if typed := value[string](p, `document.activeElement.value`); typed != "/storage/docs/contracts/" {
-		t.Errorf("the field has %q", typed)
+	// Nothing asks for a plan before somebody wants it: that goes through all files.
+	if asked := len(server.all("GET /collections/{id}/snapshots/restore")); asked != 0 {
+		t.Errorf("the page has asked for %d plans by itself", asked)
+	}
+	p.run(`document.querySelector("#snapshots-choice button").focus()`)
+	p.press(kb.Enter)
+	const plan = "#snapshots-plan:not(.lazy)"
+	p.waitUntil("the plan is there", shows(plan, "3 files")+" && "+shows(plan, "T001"))
+	p.run(`document.querySelector("#snapshots-as-of").focus(); window.planned = document.querySelector("#snapshots-plan h2").textContent`)
+
+	// Another snapshot. The catalog knows a time only to the second.
+	must(os.Remove(filepath.Join(n.root, "work", "deleted later.txt")))
+	must(os.WriteFile(filepath.Join(n.root, "work", "plan.txt"), []byte("a better plan"), 0o600))
+	after := n.below("work")
+	for time.Now().Unix() == first.Taken[0].TakenAt.Unix() {
+		time.Sleep(5 * time.Millisecond)
+	}
+	_, err = n.app.TakeSnapshot(access.With(t.Context(), accesstest.Owner), "docs")
+	must(err)
+	p.waitUntil("the second snapshot is there", rows("2")+" && "+free+` && document.querySelectorAll("#snapshots-as-of option").length === 2`)
+	older := first.Taken[0].TakenAt.UTC().Format(time.RFC3339)
+	if got := value[string](p, `[document.activeElement.id, document.querySelector("#snapshots-as-of").value, document.querySelector("#snapshots-plan h2").textContent === window.planned].join()`); got != "snapshots-as-of,"+older+",true" {
+		t.Errorf("after the second snapshot, the form has %q, want the one of %s", got, older)
+	}
+	if got := value[string](p, `document.querySelector('#snapshots-plan [name="as_of"]').value`); got != older {
+		t.Errorf("the button restores the snapshot of %s, want %s", got, older)
+	}
+	if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
+		t.Errorf("the page is %d px wide", wide)
 	}
 
+	// Another choice, and its plan. The address follows, so a reload shows the same.
+	p.run(`{ const list = document.querySelector("#snapshots-as-of"); list.selectedIndex = 0; list.dispatchEvent(new Event("change", { bubbles: true })); }`)
+	p.waitUntil("the plan is that of the newer one", shows(plan, "2 files")+` && !location.search.includes("`+strings.ReplaceAll(older, ":", "%3A")+`") && location.search.includes("as_of")`)
+
+	// The link in the table chooses the older one, and the page shows what comes back.
+	p.run(`document.querySelector(".snapshots-rows tr:last-child a").focus()`)
 	p.press(kb.Enter)
-	p.do("wait for the page Restore", chromedp.WaitNotPresent(chromedp.CSS("#snapshots-restore")))
-	got := value[string](p, `decodeURIComponent(location.pathname + location.search)`)
-	if want := "/demo/everyday/restore?collection=projects-docs&as_of=2026-03-31T01:00:00Z&path=/storage/docs/contracts/&to=/storage/restore/"; !strings.HasPrefix(got, want) {
-		t.Errorf("the form leads to %s, want %s", got, want)
+	p.waitUntil("the older one is chosen", shows(plan, "3 files")+` && document.querySelector("#snapshots-as-of").value === "`+older+`" && location.hash === "#snapshots-restore"`)
+	p.run(`document.querySelector('#snapshots-plan ` + button(routes.QueueJob()) + `').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("the job is on Jobs", `location.pathname === "/jobs" && `+shows("#jobs-done", "3 files were restored to "+n.root+"/restore/docs-"))
+
+	list, err := n.app.Jobs(t.Context(), []job.State{job.Running, job.Waiting, job.Stopped, job.Failed}, paging.Request{Limit: 10})
+	if err != nil || len(list.Items) != 0 {
+		t.Errorf("there are other jobs: %+v, %v", list.Items, err)
+	}
+	back, err := filepath.Glob(filepath.Join(n.root, "restore", "docs-*"))
+	if err != nil || len(back) != 1 {
+		t.Fatalf("the folders that came back are %q, %v", back, err)
+	}
+	if got := n.below(strings.TrimPrefix(back[0], n.root)); !maps.Equal(got, map[string]string{
+		"work/plan.txt": before["plan.txt"], "work/deleted later.txt": before["deleted later.txt"], "work/app/main.go": before["app/main.go"],
+	}) {
+		t.Errorf("%q came back", got)
+	}
+	if got := n.below("work"); !maps.Equal(got, after) {
+		t.Errorf("the folder has %q now, want %q", got, after)
 	}
 }

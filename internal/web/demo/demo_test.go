@@ -309,6 +309,7 @@ func TestRewriter(t *testing.T) {
 		w := &rewriter{ResponseWriter: rec, prefix: "/demo/everyday"}
 		w.Header().Set("Content-Type", tt.kind)
 		w.Header().Set("Location", "/tapes")
+		w.Header().Set("HX-Replace-Url", "/tapes?tape=T001")
 		if n, err := w.Write([]byte(tt.from)); n != len(tt.from) || err != nil {
 			t.Errorf("Write = %d, %v", n, err)
 		}
@@ -317,6 +318,9 @@ func TestRewriter(t *testing.T) {
 		}
 		if got := rec.Header().Get("Location"); got != "/demo/everyday/tapes" {
 			t.Errorf("the redirect leads to %s", got)
+		}
+		if got := rec.Header().Get("HX-Replace-Url"); got != "/demo/everyday/tapes?tape=T001" {
+			t.Errorf("the address becomes %s", got)
 		}
 	}
 }

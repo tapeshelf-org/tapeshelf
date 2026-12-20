@@ -2,14 +2,44 @@ package copy
 
 // The page with the snapshots of a collection.
 const (
-	Snapshots     = "Snapshots"
-	SnapshotsTake = "Take a snapshot now"
-	SnapshotsNone = "No snapshot is complete yet"
-	// SnapshotsFirst is for a collection whose first snapshot has not begun.
-	SnapshotsFirst     = "The first one is a full copy on a tape of its own."
-	SnapshotsFirstRuns = "The first one is a full copy. It appears here when it was written and read back."
-	SnapshotsJobs      = "Open Jobs"
+	Snapshots      = "Snapshots"
+	SnapshotsTake  = "Take a snapshot now"
+	SnapshotsNone  = "No snapshot is complete yet"
+	SnapshotsFirst = "The first one is a full copy on a tape of its own. It is added by itself, or with the button above."
 )
+
+// What keeps the next snapshot away, or what it waits for.
+const (
+	SnapshotsJob         = "A snapshot is on its way"
+	SnapshotsJobNote     = "It appears here when it was written and read back. Until then, no other one can be taken."
+	SnapshotsJobQueued   = "In the queue"
+	SnapshotsJobs        = "Open Jobs"
+	SnapshotsInsert      = "Insert the tape"
+	SnapshotsStopped     = "This collection is stopped"
+	SnapshotsStoppedNote = "No snapshot is taken until it is active again. What is on tape stays, and you can restore it."
+	SnapshotsOpenSetting = "Open its settings"
+	SnapshotsLater       = "This collection is kept for later"
+	SnapshotsLaterNote   = "No snapshot is taken by itself. Take one now, and the collection starts with it."
+	SnapshotsNoFiles     = "There is nothing to take a snapshot of"
+	SnapshotsNoFilesNote = "No scan has found a file in its folders so far."
+	SnapshotsUnseen      = "The next snapshot waits for the NAS"
+	SnapshotsNotYet      = "The first snapshot"
+	SnapshotsSkipped     = "One snapshot was skipped"
+)
+
+// SnapshotsUnseenNote is for a folder after the catalog came back from the tapes.
+func SnapshotsUnseenNote(folder string) string {
+	return "The catalog came back from the tapes, and no scan has found the files of " + folder + " since. As soon as one finds most of them, the snapshots go on. Those on tape are not affected."
+}
+
+// SnapshotsSkippedNote is about a turn that has passed, or is to come and was taken out of the
+// queue.
+func SnapshotsSkippedNote(day string, toCome bool) string {
+	if toCome {
+		return "The one of " + day + " was taken out of the queue. The schedule goes on after it."
+	}
+	return "On " + day + ", a job ended without a snapshot: it was cancelled or has failed. Jobs says why. The schedule goes on from that day."
+}
 
 // SnapshotsIntro explains the collection. every is "every 3 months".
 func SnapshotsIntro(every string, full bool) string {
@@ -51,11 +81,19 @@ func SnapshotsRowChanged(changed, added string) string {
 }
 
 // SnapshotsLeftOut comes after the number of files that a snapshot has.
-func SnapshotsLeftOut(files string) string    { return ", without " + files + " that changed meanwhile" }
+func SnapshotsLeftOut(files string) string {
+	return ", without " + files + " that changed meanwhile or could not be read"
+}
 func SnapshotsRowDeleted(files string) string { return files + " deleted" }
 
-// SnapshotsUsed is how full a tape is and where it is: "0.38 of 1.5 TB · at Home".
-func SnapshotsUsed(used, place string) string { return used + " · at " + place }
+// What became of the tape of a chain.
+const (
+	SnapshotsTapeLost    = "Nobody knows where this tape is. What other tapes have of its snapshots can still come back, and everything if it is found."
+	SnapshotsTapeDamaged = "This tape cannot be read completely. What other tapes have of its snapshots can still come back."
+	SnapshotsTapeGone    = "This tape is not in use any more. What other tapes have of its snapshots can still come back."
+	SnapshotsTapeMoved   = "Another tape has taken the place of this one, and a restore asks for that."
+	SnapshotsTapeSuspect = "Something on this tape could not be written or read. Let a check read all of it before you rely on it."
+)
 
 // SnapshotsOneFull and the three after it are the entries of the legend.
 func SnapshotsOneFull(day, size string) string { return "Full copy, " + day + " · " + size }
@@ -73,6 +111,9 @@ func SnapshotsNextPart(day, size string) string { return "Next, " + day + " · a
 
 func SnapshotsTwoDays(first, second string) string { return first + " and " + second }
 
+// SnapshotsSameDay is for several on one day.
+func SnapshotsSameDay(n, day string) string { return n + " on " + day }
+
 // SnapshotsDays is for more than two.
 func SnapshotsDays(n, first, last string) string { return n + " from " + first + " to " + last }
 
@@ -86,7 +127,10 @@ func SnapshotsMuchRoom(more string) string {
 	return "At this pace there's room for more than " + more + " more snapshots. When the next one wouldn't fit, tapeshelf starts"
 }
 
-const SnapshotsNoRoom = "The next snapshot does not fit on this tape any more. For it, tapeshelf starts"
+const (
+	SnapshotsNoRoom = "The next snapshot does not fit on this tape any more. For it, tapeshelf starts"
+	SnapshotsNoMore = "Nothing more is written to this tape. For the next snapshot, tapeshelf starts"
+)
 
 // SnapshotsNewTape is the end of both, after the name of the next volume.
 const SnapshotsNewTape = "with a fresh full copy, so a chain never spans two tapes."
@@ -95,14 +139,46 @@ const SnapshotsNewTape = "with a fresh full copy, so a chain never spans two tap
 const (
 	SnapshotsAsOf       = "Restore as of"
 	SnapshotsWhat       = "What"
-	SnapshotsTo         = "To"
-	SnapshotsToDefault  = "/storage/restore/"
-	SnapshotsRestoreHow = "Files are picked from the full copy and the later changes as needed, all from one tape. " +
-		"Folders come back exactly as they were on that day, without files deleted before it."
+	SnapshotsShow       = "Show what comes back"
+	SnapshotsRestoreHow = "Files are picked from the full copy and the later changes as needed. " +
+		"Folders come back exactly as they were at that moment, without files deleted before it, into a folder of their own."
+	SnapshotsPlan     = "What comes back"
+	SnapshotsChecking = "Looking up every file of the snapshot…"
+	SnapshotsOneFile  = "Looking for a single file, also one that you have deleted?"
+	SnapshotsFind     = "Search everything that was ever on tape"
+	SnapshotsOthers   = "Choose single files, or another place for them"
+	SnapshotsInto     = "It goes into a folder of its own:"
+	SnapshotsStays    = "Your folders stay as they are. Nothing in them is changed or overwritten; you move the files yourself."
 )
 
-func SnapshotsOnTape(day, tape string) string   { return day + " · " + tape }
-func SnapshotsRestoreInsert(tape string) string { return "Restore · insert " + tape }
+// SnapshotsAll is the choice of everything in a collection.
+const SnapshotsAll = "Everything in the collection"
+
+func SnapshotsOnTape(day, tape string) string { return day + " · " + tape }
+
+// SnapshotsAllAsOf and SnapshotsFolderAsOf are the titles of a plan.
+func SnapshotsAllAsOf(at string) string            { return "Everything as it was on " + at }
+func SnapshotsFolderAsOf(folder, at string) string { return folder + " as it was on " + at }
+
+// SnapshotsRestoreInsert is the button for a restore that needs tapes that are in no drive.
+// second is "" for one tape.
+func SnapshotsRestoreInsert(first, second string) string {
+	if second == "" {
+		return "Restore · insert " + first
+	}
+	return "Restore · insert " + first + ", then " + second
+}
+
+// SnapshotsRestoreMany is the same for more than two.
+func SnapshotsRestoreMany(tapes string) string { return "Restore · insert " + tapes + " tapes" }
+
+// SnapshotsNearest says that there is no snapshot of the time in the address.
+func SnapshotsNearest(at string) string {
+	return "Nothing was taken at " + at + ". The last snapshot before it is chosen."
+}
+func SnapshotsTooEarly(at string) string {
+	return "The first snapshot was taken after " + at + ", so nothing can come back from then."
+}
 
 // The settings of the collection, which are changed on its own page.
 const (
@@ -116,7 +192,9 @@ const (
 	SnapshotsCopies       = "Copies"
 	SnapshotsBefore       = "Run before each"
 	SnapshotsNoCommand    = "nothing"
-	SnapshotsSecondChain  = "every snapshot is also written to a second chain"
+	SnapshotsNextDate     = "Next"
+	SnapshotsNoNext       = "none is scheduled"
+	SnapshotsNextAfter    = "counted from the one on its way"
 	SnapshotsKept         = "A full tape is kept. It is history that you can still open in 10 years."
 	SnapshotsOneTape      = "One tape holds the whole chain"
 	SnapshotsHowFound     = "How changes are found"
@@ -129,17 +207,17 @@ func SnapshotsMoreCopies(copies, places string) string {
 	return copies + " · also at " + places
 }
 
-// SnapshotsIfLost warns about a chain without a copy. place is where a second one could
-// be, or "".
-func SnapshotsIfLost(tape, snapshots string, one bool, place string) string {
+// SnapshotsOnlyOne is for a collection that wants more copies than it has.
+func SnapshotsOnlyOne(copies string) string {
+	return copies + " wanted · only one is written so far"
+}
+
+// SnapshotsIfLost warns about a chain without a copy.
+func SnapshotsIfLost(tape, snapshots string, one bool) string {
 	lost := "all " + snapshots + " snapshots go with it"
 	if one {
 		lost = "its snapshot goes with it"
 	}
-	where := ""
-	if place != "" {
-		where = " that lives at " + place
-	}
 	return "If " + tape + " breaks, " + lost + ". Your NAS still has today's files, so you'd lose history, not your work. " +
-		"Set Copies to 2, and " + SnapshotsSecondChain + where + "."
+		"tapeshelf cannot write a second chain for another place yet."
 }

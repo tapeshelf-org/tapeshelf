@@ -1,0 +1,28 @@
+<section id="snapshots-plan" class="stack" aria-label="What comes back">
+  <h2>Everything as it was on Jun 30, 2026</h2>
+  <section id="snapshots-plan-needs" class="stack" aria-label="What the restore needs">
+    <div class="box box--inset">
+      <b>Tape needed</b>&#32;
+      <div class="small">
+        <code>T009</code>
+        &#32;· Projects &amp; docs Vol. 1 · at Home ·&#32;
+        <span class="nowrap">322 GB</span>
+      </div>&#32;
+      <p class="hint">22,016 files, 322 GB from the snapshot of Jun 30, 02:00.</p>
+      <p class="hint">3.20 TB free at /storage/restore/projects-docs-2026-06-30-020000</p>
+      <p class="hint">It goes into the queue. When it&#39;s its turn you get a notification to insert T009; finding and reading the files takes about 40 min.</p>&#32;
+    </div>
+  </section>
+  <p>
+    It goes into a folder of its own:
+    <br>
+    <code class="snapshots-folder">/storage/restore/projects-docs-2026-06-30-020000/</code>
+  </p>
+  <p>Your folders stay as they are. Nothing in them is changed or overwritten; you move the files yourself.</p>
+  <form class="row">
+    <input type="hidden" name="as_of" value="2026-06-30T01:00:00Z">
+    <input type="hidden" name="folder" value="projects-docs:/storage">
+    <button type="button" id="snapshots-plan:post:/jobs" class="btn btn--primary btn--44" hx-action="/jobs" hx-method="post" hx-target="#snapshots-plan" hx-swap="outerMorph" hx-sync="drop">Restore · insert T009</button>
+    <a class="small" href="/restore?collection=projects-docs&amp;as_of=2026-06-30T01%3A00%3A00Z">Choose single files, or another place for them</a>
+  </form>
+</section>

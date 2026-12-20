@@ -11,13 +11,28 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/files"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
+
+// pageData is what the page shows.
+type pageData struct {
+	collection *collection.Collection
+	all        app.Snapshots
+	tapes      []library.Tape
+	places     []library.Place
+	trips      []library.Trip
+	root       string // the storage folder
+	want       wanted
+	now        time.Time
+}
 
 // PageVM is the whole page.
 type PageVM struct {
@@ -27,13 +42,22 @@ type PageVM struct {
 	Name, Intro string
 	URL         string // of this page, to load it again
 	Take        ui.Action
-	// Empty says why there is no chain, with a link to the job that makes the first one.
-	Empty     string
-	EmptyJobs bool
-	Chains    []ChainVM // the newest volume first
-	Restore   RestoreVM
-	Settings  SettingsVM
-	Risk      string // "" if a chain has a copy
+	// Status is what keeps the next snapshot away, or that a job takes one. Its title is empty if
+	// there is nothing to say.
+	Status   StatusVM
+	Empty    string    // if there is no chain and the status does not say why
+	Chains   []ChainVM // the newest volume first
+	Restore  *RestoreVM
+	Settings SettingsVM
+	Risk     string // "" if a chain has a copy
+}
+
+type StatusVM struct {
+	Kind        ui.BoxKind
+	Title, Text string
+	Pill        string
+	PillTone    ui.Tone
+	Links       []ui.Link
 }
 
 // ChainVM is the snapshots on one tape.
@@ -42,6 +66,8 @@ type ChainVM struct {
 	Name       string // of the volume
 	Tape, URL  string
 	Used       string
+	Pill, Note string // what is wrong with the tape, or ""
+	PillTone   ui.Tone
 	Parts      []PartVM
 	PartsLabel string // the bar in words
 	Legend     []LegendVM
@@ -81,18 +107,34 @@ type RowVM struct {
 	Restore          string // link to this page with the snapshot in the form
 }
 
-// RestoreVM is the form. It leads to the page Restore, which knows the rest.
+// RestoreVM is the form. It asks for PlanVM, which has the button for the restore.
 type RestoreVM struct {
-	Collection string
-	AsOf       []AsOfVM
-	Folders    []string
-	Button     string
+	Page, URL string // of the page, and of the plan
+	AsOf      []OptionVM
+	Folders   []OptionVM
+	Note      string // if the address has a time without a snapshot
+	Find      string // where to look for a single file
+	Plan      *ui.LazyProps
 }
 
-type AsOfVM struct {
-	Value, Label string
-	Selected     bool
+type OptionVM struct {
+	ID, Value, Label string
+	Selected         bool
 }
+
+// PlanVM is what comes back from a snapshot, what that takes, and where it goes.
+type PlanVM struct {
+	PageURL string // the page with this choice
+	Title   string
+	Needs   files.RestorePlanVM
+	// The rest is empty if nothing can come back.
+	To     string
+	Fields []FieldVM // of the request for the restore
+	Queue  ui.Action
+	Others string // the page that can restore a part of it, or to another place
+}
+
+type FieldVM struct{ Name, Value string }
 
 type SettingsVM struct {
 	URL     string
@@ -101,66 +143,132 @@ type SettingsVM struct {
 	Write   string
 	Copies  string
 	Before  string // "" for nothing
+	Next    string // when the next snapshot begins by itself
 }
 
-func newPage(c *collection.Collection, all app.Snapshots, tapes []library.Tape, places []library.Place, asOf string, now time.Time) PageVM {
+func newPage(d pageData) PageVM {
+	c, all, now := d.collection, d.all, d.now
 	set := collection.SnapshotSettings{EveryMonths: 1}
 	if c.Settings.Snapshot != nil {
 		set = *c.Settings.Snapshot
 	}
-	full := set.Mode == "full"
+	full := set.Mode == collection.SnapshotFull
 	every := copy.SnapshotsEvery(format.Count(set.EveryMonths), set.EveryMonths == 1)
 	vm := PageVM{
 		Name: c.Name, Intro: copy.SnapshotsIntro(every, full), URL: routes.Snapshots(c.ID),
-		Take: ui.Action{Label: copy.SnapshotsTake, URL: routes.CollectionSnapshot(c.ID), Target: "#" + changedID, Kind: ui.BtnPrimary, Size: ui.Size44},
+		Take: ui.Action{
+			Label: copy.SnapshotsTake, URL: routes.CollectionSnapshot(c.ID), Target: "#" + changedID, Kind: ui.BtnPrimary, Size: ui.Size44,
+			Disabled: all.Job != nil || c.State == collection.Stopped, // Status says why
+		},
+		Status: newStatus(d),
 		Settings: SettingsVM{
-			URL: routes.CollectionSettings(c.ID), Every: every, Write: copy.SnapshotsOnlyChanges, Before: set.PreCommand,
+			URL: routes.CollectionSettings(c.ID), Every: every, Write: copy.SnapshotsOnlyChanges, Before: set.PreCommand, Next: copy.SnapshotsNoNext,
 		},
 	}
-	if asOf != "" {
-		vm.URL = routes.SnapshotsAsOf(c.ID, asOf)
+	if d.want.asOf != "" {
+		vm.URL = routes.SnapshotsFolder(c.ID, d.want.asOf, files.FolderField(d.want.folder))
 	}
 	if full {
 		vm.Settings.Write = copy.SnapshotsFullEach
 	}
+	switch {
+	case all.Next != nil:
+		vm.Settings.Next = format.DateTime(all.Next.At, now)
+	case all.Job != nil:
+		vm.Settings.Next = copy.SnapshotsNextAfter
+	}
 	for _, f := range c.Folders {
-		vm.Settings.Folders = append(vm.Settings.Folders, f.Path)
+		vm.Settings.Folders = append(vm.Settings.Folders, format.Path(f.Path))
 	}
-
-	home, away := "", ""
-	names := map[string]string{}
-	for _, p := range places {
-		names[p.ID] = p.Name
-		switch {
-		case p.HasDrive:
-			home = p.Name
-		case away == "":
-			away = p.Name
-		}
-	}
-	vm.Settings.Copies = newCopies(c, names, home)
+	vm.Settings.Copies = newCopies(d)
 
 	if len(all.Taken) == 0 {
-		vm.Empty = copy.SnapshotsFirst
-		if len(c.Volumes) > 0 {
-			vm.Empty, vm.EmptyJobs = copy.SnapshotsFirstRuns, true
+		if vm.Status.Title == "" {
+			vm.Empty = copy.SnapshotsFirst
 		}
 		return vm
 	}
-	vm.Chains = newChains(c, all, set.EveryMonths, tapes, names, now)
-	vm.Restore = newRestore(c, all.Taken, asOf, now)
-	if c.Copies < 2 {
-		newest := all.Taken[0].Tape
+	vm.Chains = newChains(d, set.EveryMonths)
+	vm.Restore = newRestore(d)
+	newest := all.Taken[0].Tape
+	if t := tapeOf(d.tapes, newest); t.Condition == library.OK && !hasCopy(d) {
 		n := len(chain(all.Taken, newest))
-		vm.Risk = copy.SnapshotsIfLost(newest, format.Count(n), n == 1, away)
+		vm.Risk = copy.SnapshotsIfLost(newest, format.Count(n), n == 1)
 	}
 	return vm
 }
 
+// newStatus looks for the first of these: a job that takes a snapshot, what the user has decided,
+// what is missing, and what has happened to the last one.
+func newStatus(d pageData) StatusVM {
+	c, all := d.collection, d.all
+	settings := []ui.Link{{Label: copy.SnapshotsOpenSetting, Href: routes.CollectionSettings(c.ID)}}
+	unseen := slices.IndexFunc(c.Folders, func(f collection.Folder) bool { return f.Unseen })
+	switch {
+	case all.Job != nil:
+		vm := StatusVM{Kind: ui.BoxInfo, Title: copy.SnapshotsJob, Text: copy.SnapshotsJobNote, Pill: copy.SnapshotsJobQueued, PillTone: ui.Muted}
+		if all.Job.State != job.Queued {
+			vm.Pill, vm.PillTone = jobs.StateOf(*all.Job)
+		}
+		switch w := all.Job.Wait; {
+		case all.Job.State == job.Stopped:
+			vm.Kind = ui.BoxBad
+		case all.Job.State == job.Waiting && w != nil && (w.Reason == job.ReasonTape || w.Reason == job.ReasonBlankTape):
+			vm.Kind, vm.Links = ui.BoxWarn, []ui.Link{{Label: copy.SnapshotsInsert, Href: routes.JobInsertTape(all.Job.ID)}}
+		case all.Job.State == job.Waiting:
+			vm.Kind = ui.BoxWarn
+		}
+		vm.Links = append(vm.Links, ui.Link{Label: copy.SnapshotsJobs, Href: routes.Jobs()})
+		return vm
+	case c.State == collection.Stopped:
+		return StatusVM{Kind: ui.BoxInset, Title: copy.SnapshotsStopped, Text: copy.SnapshotsStoppedNote, Links: settings}
+	case c.Statistics.Files == 0:
+		return StatusVM{Kind: ui.BoxInset, Title: copy.SnapshotsNoFiles, Text: copy.SnapshotsNoFilesNote, Links: settings}
+	case c.State == collection.Later:
+		return StatusVM{Kind: ui.BoxInset, Title: copy.SnapshotsLater, Text: copy.SnapshotsLaterNote}
+	case unseen >= 0:
+		return StatusVM{Kind: ui.BoxWarn, Title: copy.SnapshotsUnseen, Text: copy.SnapshotsUnseenNote(format.Path(c.Folders[unseen].Path))}
+	case all.First != nil:
+		why := jobs.WhyNot(*all.First)
+		return StatusVM{Kind: ui.BoxInset, Title: copy.SnapshotsNotYet, Text: copy.SnapshotsFirst, Pill: why.Short, PillTone: why.Tone}
+	case !all.Skipped.IsZero():
+		day := format.DateTime(all.Skipped, d.now)
+		vm := StatusVM{Kind: ui.BoxInset, Title: copy.SnapshotsSkipped, Text: copy.SnapshotsSkippedNote(day, all.Skipped.After(d.now))}
+		if !all.Skipped.After(d.now) { // the job is there, and says why
+			vm.Links = []ui.Link{{Label: copy.SnapshotsJobs, Href: routes.Jobs()}}
+		}
+		return vm
+	}
+	return StatusVM{}
+}
+
+func tapeOf(tapes []library.Tape, id string) library.Tape {
+	if i := slices.IndexFunc(tapes, func(t library.Tape) bool { return t.ID == id }); i >= 0 {
+		return tapes[i]
+	}
+	return library.Tape{}
+}
+
+// hasCopy says whether one of the chains is a second copy.
+func hasCopy(d pageData) bool {
+	return slices.ContainsFunc(d.all.Taken, func(s app.Snapshot) bool { return tapeOf(d.tapes, s.Tape).Copy > 1 })
+}
+
 // newCopies says how many chains there are, and where.
-func newCopies(c *collection.Collection, names map[string]string, home string) string {
+func newCopies(d pageData) string {
+	c, home := d.collection, ""
+	names := map[string]string{}
+	for _, p := range d.places {
+		names[p.ID] = p.Name
+		if p.HasDrive {
+			home = p.Name
+		}
+	}
 	if c.Copies < 2 {
 		return copy.SnapshotsOneCopy(home)
+	}
+	if !hasCopy(d) {
+		return copy.SnapshotsOnlyOne(format.Count(c.Copies))
 	}
 	var where []string
 	for _, id := range c.CopyPlaces {
@@ -179,16 +287,23 @@ func chain(all []app.Snapshot, tape string) []app.Snapshot {
 
 // newChains puts the snapshots of each tape together. A second copy is a chain of its
 // own. The tape of the newest snapshot also gets the next one.
-func newChains(c *collection.Collection, all app.Snapshots, months int, tapes []library.Tape, places map[string]string, now time.Time) []ChainVM {
+func newChains(d pageData, months int) []ChainVM {
 	var vms []ChainVM
-	for _, tape := range tapes {
+	c, all, now := d.collection, d.all, d.now
+	labels := labelsOf(all.Taken, now)
+	for _, tape := range d.tapes {
 		taken := chain(all.Taken, tape.ID)
 		if len(taken) == 0 {
 			continue
 		}
 		vm := ChainVM{
 			ID: "snapshots-" + tape.ID, Name: tape.Name, Tape: tape.ID, URL: routes.Tape(tape.ID),
-			Used: copy.SnapshotsUsed(format.BytesOf(tape.Usage.Used(), tape.Usage.Capacity), places[tape.Place]),
+			Used: format.BytesOf(tape.Usage.Used(), tape.Usage.Capacity),
+		}
+		vm.Pill, vm.PillTone, vm.Note = conditionOf(tape)
+		usable := tape.Condition == library.OK
+		if at := files.Where(tape, d.places, d.trips); usable && at != "" {
+			vm.Used += " · " + at
 		}
 		end := int64(0)
 		part := func(kind PartKind, size int64, title string) {
@@ -212,8 +327,11 @@ func newChains(c *collection.Collection, all app.Snapshots, months int, tapes []
 			}
 			vm.Legend = append(vm.Legend, LegendVM{PartNext, copy.SnapshotsNext(day, format.RelDate(next.At, now))})
 		}
-		if all.EachBytes > 0 && newest {
-			vm.Pace = pace(all.Room, months)
+		if more := usable && !tape.Full; newest && (all.EachBytes > 0 || !more) {
+			vm.Pace = copy.SnapshotsNoMore
+			if more {
+				vm.Pace = pace(all.Room, months)
+			}
 			vm.NextVolume = fmt.Sprintf("%s Vol. %d", c.LabelName, tape.Volume+1)
 		}
 		var titles []string
@@ -222,7 +340,7 @@ func newChains(c *collection.Collection, all app.Snapshots, months int, tapes []
 		}
 		vm.PartsLabel = strings.Join(titles, "; ")
 		for _, s := range taken {
-			vm.Rows = append(vm.Rows, newRow(c.ID, s, now))
+			vm.Rows = append(vm.Rows, newRow(c.ID, s, labels[s.ID], s.ID == all.Taken[len(all.Taken)-1].ID))
 		}
 		vms = append(vms, vm)
 	}
@@ -231,6 +349,26 @@ func newChains(c *collection.Collection, all app.Snapshots, months int, tapes []
 		return newest(b).Compare(newest(a))
 	})
 	return vms
+}
+
+// conditionOf says what is wrong with the tape of a chain.
+func conditionOf(t library.Tape) (pill string, tone ui.Tone, note string) {
+	switch t.Condition {
+	case library.Lost:
+		return copy.TapesLost, ui.Bad, copy.SnapshotsTapeLost
+	case library.Damaged:
+		return copy.TapesDamaged, ui.Bad, copy.SnapshotsTapeDamaged
+	case library.Destroyed:
+		return copy.TapesDestroyed, ui.Muted, copy.SnapshotsTapeGone
+	case library.Retired:
+		return copy.TapesRetired, ui.Muted, copy.SnapshotsTapeGone
+	case library.Replaced:
+		return copy.TapesReplaced, ui.Muted, copy.SnapshotsTapeMoved
+	}
+	if t.Suspect {
+		return copy.TapesSuspect, ui.Bad, copy.SnapshotsTapeSuspect
+	}
+	return "", "", ""
 }
 
 // muchRoom is for how many more snapshots nobody needs a number.
@@ -246,9 +384,9 @@ func pace(room, months int) string {
 	return copy.SnapshotsNoRoom
 }
 
-func newRow(collection string, s app.Snapshot, now time.Time) RowVM {
+func newRow(collection string, s app.Snapshot, label string, first bool) RowVM {
 	row := RowVM{
-		ID: fmt.Sprintf("snapshots-row-%d", s.ID), Day: dayOf(s.TakenAt, now), Full: s.Full, Written: format.Bytes(s.SizeBytes),
+		ID: fmt.Sprintf("snapshots-row-%d", s.ID), Day: label, Full: s.Full, Written: format.Bytes(s.SizeBytes),
 		Changed: copy.SnapshotsEverything, Deleted: copy.SnapshotsNothing, Files: format.CountOf(s.Files, "file", "files"),
 		Restore: routes.SnapshotsAsOf(collection, stamp(s.TakenAt)) + "#snapshots-restore",
 	}
@@ -257,6 +395,8 @@ func newRow(collection string, s app.Snapshot, now time.Time) RowVM {
 	}
 	if !s.Full {
 		row.Changed = copy.SnapshotsRowChanged(format.Count(s.Changed), format.Count(s.New))
+	}
+	if !first { // the full copy of a new tape is compared with the snapshot before too
 		row.Deleted = copy.SnapshotsRowDeleted(format.Count(s.Deleted))
 	}
 	return row
@@ -280,6 +420,8 @@ func newLegend(taken []app.Snapshot, now time.Time) []LegendVM {
 		}
 		when, each := days[0], format.Bytes(size/int64(n))
 		switch {
+		case n > 1 && days[0] == days[n-1]:
+			when = copy.SnapshotsSameDay(format.Count(n), days[0])
 		case n == 2:
 			when = copy.SnapshotsTwoDays(days[0], days[1])
 		case n > 2:
@@ -299,31 +441,113 @@ func newLegend(taken []app.Snapshot, now time.Time) []LegendVM {
 	return legend
 }
 
-func newRestore(c *collection.Collection, taken []app.Snapshot, asOf string, now time.Time) RestoreVM {
-	vm := RestoreVM{Collection: c.ID, Button: copy.SnapshotsRestoreInsert(taken[0].Tape)}
-	for _, f := range c.Folders {
-		vm.Folders = append(vm.Folders, f.Path+"/")
+// countsAt returns the place of the snapshot that counts for a time, as
+// collection.Collections.SnapshotAt finds it, or -1.
+func countsAt(taken []app.Snapshot, at time.Time) int {
+	if i := slices.IndexFunc(taken, func(s app.Snapshot) bool { return s.TakenAt.Equal(at) }); i >= 0 {
+		return i
+	}
+	return slices.IndexFunc(taken, func(s app.Snapshot) bool { return !s.TakenAt.After(at) })
+}
+
+func newRestore(d pageData) *RestoreVM {
+	c, taken := d.collection, d.all.Taken
+	vm := &RestoreVM{
+		Page: routes.Snapshots(c.ID), URL: routes.SnapshotsRestore(c.ID),
+		Find: routes.RestoreWith(routes.RestoreView{Collection: c.ID}),
+	}
+	chosen := -1
+	if at, err := time.Parse(time.RFC3339, d.want.asOf); err == nil {
+		chosen = countsAt(taken, at)
+		switch when := format.DateTime(at, d.now); {
+		case chosen < 0:
+			vm.Note = copy.SnapshotsTooEarly(when)
+		case !taken[chosen].TakenAt.Equal(at):
+			vm.Note = copy.SnapshotsNearest(when)
+		}
 	}
 	several := len(chain(taken, taken[0].Tape)) < len(taken)
-	if several {
-		vm.Button = copy.SnapshotsRestore // which tape, depends on the choice
-	}
-	for _, s := range taken {
-		one := AsOfVM{Value: stamp(s.TakenAt), Label: dayOf(s.TakenAt, now)}
-		one.Selected = one.Value == asOf
+	labels := labelsOf(taken, d.now)
+	for i, s := range taken {
+		one := OptionVM{ID: fmt.Sprintf("snapshots-as-of-%d", s.ID), Value: stamp(s.TakenAt), Label: labels[s.ID], Selected: i == chosen}
 		if several {
 			one.Label = copy.SnapshotsOnTape(one.Label, s.Tape)
 		}
 		vm.AsOf = append(vm.AsOf, one)
 	}
+	folder := ""
+	vm.Folders = []OptionVM{{Value: files.FolderField(d.root), Label: copy.SnapshotsAll}}
+	for _, f := range c.Folders {
+		one := OptionVM{Value: files.FolderField(f.Path), Label: format.Path(f.Path) + "/", Selected: f.Path == d.want.folder}
+		if one.Selected {
+			folder = one.Value
+		}
+		vm.Folders = append(vm.Folders, one)
+	}
+	if chosen >= 0 {
+		vm.Plan = &ui.LazyProps{ID: planID, URL: routes.SnapshotsRestoreOf(c.ID, stamp(taken[chosen].TakenAt), folder)}
+	}
+	return vm
+}
+
+// newPlan is about the snapshot of the time at, or about a refusal.
+func newPlan(c *collection.Collection, taken []app.Snapshot, plan files.AsOfVM, folder, root string, at, now time.Time) PlanVM {
+	label := format.DateTime(at, now)
+	if i := countsAt(taken, at); i >= 0 {
+		label = labelsOf(taken, now)[taken[i].ID]
+	}
+	vm := PlanVM{PageURL: routes.SnapshotsAsOf(c.ID, stamp(at)), Title: copy.SnapshotsAllAsOf(label), Needs: plan.RestorePlanVM}
+	if folder != root {
+		vm.PageURL = routes.SnapshotsFolder(c.ID, stamp(at), files.FolderField(folder))
+		vm.Title = copy.SnapshotsFolderAsOf(format.Path(folder)+"/", label)
+	}
+	if plan.Plan == nil {
+		return vm
+	}
+	vm.To = format.Path(plan.Plan.To)
+	vm.Fields = []FieldVM{{"as_of", plan.AsOf}, {"folder", plan.Folder}}
+	vm.Queue = ui.Action{Label: copy.SnapshotsRestore, URL: routes.QueueJob(), Target: "#" + planID, Kind: ui.BtnPrimary, Size: ui.Size44}
+	switch n := len(plan.Bring); n {
+	case 0:
+	case 1:
+		vm.Queue.Label = copy.SnapshotsRestoreInsert(plan.Bring[0], "")
+	case 2:
+		vm.Queue.Label = copy.SnapshotsRestoreInsert(plan.Bring[0], plan.Bring[1])
+	default:
+		vm.Queue.Label = copy.SnapshotsRestoreMany(format.Count(n))
+	}
+	vm.Others = routes.RestoreWith(routes.RestoreView{Collection: c.ID, AsOf: plan.AsOf})
 	return vm
 }
 
 // stamp is a time as the API writes it.
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-// dayOf always has the year, because snapshots are kept for many.
-func dayOf(t, now time.Time) string { return t.In(now.Location()).Format("Jan 2, 2006") }
+// labelsOf names each snapshot by its day, always with the year, because snapshots are kept for
+// many. Those of the same day also get the time, and as much more as it takes to tell them
+// apart: in the night when the clocks go back, 02:30 comes twice.
+func labelsOf(taken []app.Snapshot, now time.Time) map[int64]string {
+	labels := map[int64]string{}
+	layouts := []string{"Jan 2, 2006", "Jan 2, 2006, 15:04", "Jan 2, 2006, 15:04 MST", "Jan 2, 2006, 15:04:05", "Jan 2, 2006, 15:04:05 MST"}
+	for i, layout := range layouts {
+		same := map[string][]int64{}
+		for _, s := range taken {
+			if labels[s.ID] == "" {
+				text := s.TakenAt.In(now.Location()).Format(layout)
+				same[text] = append(same[text], s.ID)
+			}
+		}
+		for text, all := range same {
+			if len(all) > 1 && i < len(layouts)-1 {
+				continue
+			}
+			for _, id := range all {
+				labels[id] = text
+			}
+		}
+	}
+	return labels
+}
 
 func percent(part, whole int64) string {
 	if whole <= 0 {

@@ -740,7 +740,8 @@ func (a *App) snapshotAt(ctx context.Context, restore app.Restore) (of collectio
 	}
 	for _, s := range all.Taken { // the newest comes first
 		if !s.TakenAt.After(*restore.AsOf) {
-			of.TakenAt = s.TakenAt
+			// The folders are about as large as they were at the first one.
+			of.TakenAt, of.Files, of.Bytes = s.TakenAt, s.Files, all.Taken[len(all.Taken)-1].SizeBytes
 			return of, nil
 		}
 	}
@@ -753,11 +754,8 @@ func (a *App) DryRunJob(ctx context.Context, _ string, params json.RawMessage) (
 	if err := json.Unmarshal(params, &restore); err != nil {
 		return nil, err
 	}
-	s, err := a.Selected(ctx, restore.Selection())
-	if err != nil {
-		return nil, err
-	}
 	folders, free := a.RestoreFolders(), int64(3_200_000_000_000)
+	selection, whole := restore.Selection(), catalog.Amount{}
 	var asOf *time.Time
 	if restore.AsOf != nil {
 		of, err := a.snapshotAt(ctx, restore)
@@ -765,6 +763,21 @@ func (a *App) DryRunJob(ctx context.Context, _ string, params json.RawMessage) (
 			return nil, err
 		}
 		folders.Own, asOf = restoring.OwnOf(storageDir, of), &of.TakenAt
+		// The storage folder itself means everything in the collection, as it was then.
+		if len(selection.Folders) == 1 && selection.Folders[0].Path == storageDir {
+			selection.Folders, whole = nil, catalog.Amount{Files: of.Files, Bytes: of.Bytes}
+			for _, folder := range a.home.collection(of.Collection).Folders {
+				selection.Folders = append(selection.Folders, collection.SelectedFolder{Collection: of.Collection, Path: folder.Path})
+			}
+		}
+	}
+	s, err := a.Selected(ctx, selection)
+	if err != nil {
+		return nil, err
+	}
+	if whole.Files > 0 {
+		s.Amount, s.About = whole, false
+		s.Tapes[0].Amount = whole // all snapshots of the samples are on one
 	}
 	plan := &restoring.Plan{
 		To: cmp.Or(restore.To, folders.Own), Amount: s.Amount, About: s.About, Tapes: s.Tapes, Free: &free,

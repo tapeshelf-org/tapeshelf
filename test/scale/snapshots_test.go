@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -153,6 +154,25 @@ func TestRestoreAsOf(t *testing.T) {
 				t.Errorf("the folder has %d files", p.Files)
 			}
 		})
+	}
+	// The page shows all snapshots without looking at the files.
+	setuptest.Done(t, st, bus) // so there is a next one
+	a := app.New(log, st, registry, jobs, app.Versions{})
+	a.UseCollections(collections)
+	a.UseLibrary(tapes)
+	took := time.Hour
+	for range 3 {
+		began := time.Now()
+		all, err := a.Snapshots(ctx, "docs")
+		must(err)
+		took = min(took, time.Since(began))
+		if len(all.Taken) != snapshots || all.Next == nil {
+			t.Fatalf("the page has %d snapshots, and the next one is %+v", len(all.Taken), all.Next)
+		}
+	}
+	t.Logf("%-40s %8v", "the page Snapshots", took.Round(time.Microsecond))
+	if took > 100*time.Millisecond {
+		t.Errorf("the page takes %v", took)
 	}
 	// The list that the job makes, page by page. A page must not take longer near the end.
 	selection := collection.Selection{Folders: []collection.SelectedFolder{{Collection: "docs", Path: root + "/docs"}}}

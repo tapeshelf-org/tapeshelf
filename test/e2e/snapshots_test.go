@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"io/fs"
 	"maps"
 	"net/http"
@@ -143,6 +144,9 @@ func TestSnapshotsOfAFolder(t *testing.T) {
 		taken := s.wantSnapshots(tp, want...)
 		s.wantArchived(docs)
 		s.wantOnPage(docs, "Projects &amp; docs", "T001", "Full copy", "1 changed · 2 new", "2 deleted", "65 files")
+		for i, tree := range want {
+			s.wantPage(planOf(docs, taken[i].TakenAt), "Everything as it was on", fmt.Sprintf("%d files", len(tree)), "T001 · Projects & docs Vol. 1 · in the drive", "Your folders stay as they are.")
+		}
 		s.wantPage("/tapes?tape=T001", "Projects & docs Vol. 1 Snapshot 3 snapshots", "In the drive now")
 		s.wantPage("/tapes/T001/copy", "Projects & docs has a chain of snapshots")
 
@@ -156,6 +160,11 @@ func TestSnapshotsOfAFolder(t *testing.T) {
 			s.restoreAsOf(docs, "docs/library", taken[i].TakenAt, part)
 		}
 	})
+}
+
+// planOf is the address of what the page Snapshots shows for one of them.
+func planOf(slug string, takenAt time.Time) string {
+	return "/collections/" + slug + "/snapshots/restore?as_of=" + takenAt.UTC().Format(time.RFC3339)
 }
 
 // restoreAsOf restores a folder as it was and compares it with want, file for file. Then it
@@ -203,6 +212,10 @@ func TestSnapshotsGoOnANewTape(t *testing.T) {
 		}
 		s.wantArchived(docs)
 		s.wantOnPage(docs, "T001", "T002")
+		// The page says which tape the older one needs, also if the next one has most of it.
+		taken := get[[]api.Snapshot](s, "/api/v1/collections/"+docs+"/snapshots")
+		s.wantPage(planOf(docs, taken[1].TakenAt), "2 files", "Restore · insert T001")
+		s.wantPage(planOf(docs, taken[0].TakenAt), "2 files", "T002 · Docs Vol. 2 · in the drive")
 	})
 }
 

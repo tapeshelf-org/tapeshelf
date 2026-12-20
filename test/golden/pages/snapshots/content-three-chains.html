@@ -1,4 +1,4 @@
-<div id="snapshots-content" hx-get="/collections/docs/snapshots" hx-trigger="htmx:after:settle from:#snapshots-changed delay:50ms" hx-select="#snapshots-content" hx-target="#snapshots-content" hx-swap="outerMorph" hx-sync="replace">
+<div id="snapshots-content" hx-get="/collections/docs/snapshots" hx-trigger="htmx:after:settle from:#snapshots-changed delay:50ms" hx-select="#snapshots-content" hx-select-oob="#snapshots-head:outerMorph" hx-target="#snapshots-content" hx-swap="outerMorph" hx-sync="replace">
   <div class="two">
     <div>
       <section id="snapshots-T003" class="stack" aria-label="Docs Vol. 1">
@@ -31,7 +31,7 @@
               </svg>
               &#32;Next: Jan 1, 2027, in 14 days
             </li>
-          </ul>
+          </ul>&#32;
           <p>
             At this pace there&#39;s room for about 6 more snapshots, roughly 6 months. When the next one wouldn&#39;t fit, tapeshelf starts&#32;
             <b>Docs Vol. 3</b>
@@ -64,8 +64,8 @@
                     <code>400 GB</code>
                   </td>
                   <td class="snapshots-wrap">everything</td>
-                  <td>–</td>
-                  <td>1,000 files</td>
+                  <td>3 deleted</td>
+                  <td class="snapshots-wrap">1,000 files</td>
                   <td class="num">
                     <a href="/collections/docs/snapshots?as_of=2026-12-01T01%3A00%3A00Z#snapshots-restore">
                       Restore
@@ -114,7 +114,7 @@
               </svg>
               &#32;Changes, 3 from Sep 1 to Nov 1 · about 20 GB each
             </li>
-          </ul>
+          </ul>&#32;
         </div>
         <div class="box box--flush">
           <div class="table-scroll">
@@ -143,7 +143,7 @@
                   </td>
                   <td class="snapshots-wrap">1 changed · 2 new</td>
                   <td>3 deleted</td>
-                  <td>1,000 files</td>
+                  <td class="snapshots-wrap">1,000 files</td>
                   <td class="num">
                     <a href="/collections/docs/snapshots?as_of=2026-11-01T01%3A00%3A00Z#snapshots-restore">
                       Restore
@@ -161,7 +161,7 @@
                   </td>
                   <td class="snapshots-wrap">1 changed · 2 new</td>
                   <td>3 deleted</td>
-                  <td>1,000 files</td>
+                  <td class="snapshots-wrap">1,000 files</td>
                   <td class="num">
                     <a href="/collections/docs/snapshots?as_of=2026-10-01T01%3A00%3A00Z#snapshots-restore">
                       Restore
@@ -179,7 +179,7 @@
                   </td>
                   <td class="snapshots-wrap">1 changed · 2 new</td>
                   <td>3 deleted</td>
-                  <td>1,000 files</td>
+                  <td class="snapshots-wrap">1,000 files</td>
                   <td class="num">
                     <a href="/collections/docs/snapshots?as_of=2026-09-01T01%3A00%3A00Z#snapshots-restore">
                       Restore
@@ -197,7 +197,7 @@
                   </td>
                   <td class="snapshots-wrap">everything</td>
                   <td>–</td>
-                  <td>1,000 files</td>
+                  <td class="snapshots-wrap">1,000 files</td>
                   <td class="num">
                     <a href="/collections/docs/snapshots?as_of=2026-08-01T01%3A00%3A00Z#snapshots-restore">
                       Restore
@@ -219,12 +219,12 @@
             </a>&#32;
             <span class="snapshots-used">310 GB of 1.00 TB · at Office</span>
           </div>
-          <svg class="snapshots-bar" width="100%" height="28" role="img" aria-label="Full copy, Aug 1 · 300 GB; Changes, Nov 1 · 10 GB">
+          <svg class="snapshots-bar" width="100%" height="28" role="img" aria-label="Full copy, Jul 31 · 300 GB; Changes, Oct 31 · 10 GB">
             <rect class="snapshots-full" x="0.00%" width="30.00%" height="100%">
-              <title>Full copy, Aug 1 · 300 GB</title>
+              <title>Full copy, Jul 31 · 300 GB</title>
             </rect>
             <rect class="snapshots-changes" x="30.00%" width="1.00%" height="100%">
-              <title>Changes, Nov 1 · 10 GB</title>
+              <title>Changes, Oct 31 · 10 GB</title>
             </rect>
           </svg>
           <ul class="snapshots-legend">
@@ -232,15 +232,15 @@
               <svg width="10" height="10" aria-hidden="true">
                 <rect class="snapshots-full" width="10" height="10" rx="2"></rect>
               </svg>
-              &#32;Full copy, Aug 1 · 300 GB
+              &#32;Full copy, Jul 31 · 300 GB
             </li>
             <li>
               <svg width="10" height="10" aria-hidden="true">
                 <rect class="snapshots-changes" width="10" height="10" rx="2"></rect>
               </svg>
-              &#32;Changes, Nov 1 · 10 GB
+              &#32;Changes, Oct 31 · 10 GB
             </li>
-          </ul>
+          </ul>&#32;
         </div>
         <div class="box box--flush">
           <div class="table-scroll">
@@ -260,7 +260,7 @@
               </thead>&#32;
               <tbody class="snapshots-rows">
                 <tr id="snapshots-row-6">
-                  <th scope="row">Nov 1, 2026</th>
+                  <th scope="row">Oct 31, 2026</th>
                   <td>
                     <span class="pill pill--small">Changes</span>
                   </td>
@@ -269,16 +269,16 @@
                   </td>
                   <td class="snapshots-wrap">1 changed · 2 new</td>
                   <td>3 deleted</td>
-                  <td>1,000 files</td>
+                  <td class="snapshots-wrap">1,000 files</td>
                   <td class="num">
-                    <a href="/collections/docs/snapshots?as_of=2026-11-01T01%3A00%3A00Z#snapshots-restore">
+                    <a href="/collections/docs/snapshots?as_of=2026-10-31T01%3A00%3A00Z#snapshots-restore">
                       Restore
-                      <span class="visually-hidden">&#32;Nov 1, 2026</span>
+                      <span class="visually-hidden">&#32;Oct 31, 2026</span>
                     </a>
                   </td>
                 </tr>
                 <tr id="snapshots-row-2">
-                  <th scope="row">Aug 1, 2026</th>
+                  <th scope="row">Jul 31, 2026</th>
                   <td>
                     <span class="pill pill--small pill--warn">Full</span>
                   </td>
@@ -286,12 +286,12 @@
                     <code>300 GB</code>
                   </td>
                   <td class="snapshots-wrap">everything</td>
-                  <td>–</td>
-                  <td>1,000 files</td>
+                  <td>3 deleted</td>
+                  <td class="snapshots-wrap">1,000 files</td>
                   <td class="num">
-                    <a href="/collections/docs/snapshots?as_of=2026-08-01T01%3A00%3A00Z#snapshots-restore">
+                    <a href="/collections/docs/snapshots?as_of=2026-07-31T01%3A00%3A00Z#snapshots-restore">
                       Restore
-                      <span class="visually-hidden">&#32;Aug 1, 2026</span>
+                      <span class="visually-hidden">&#32;Jul 31, 2026</span>
                     </a>
                   </td>
                 </tr>
@@ -302,39 +302,40 @@
       </section>
       <section id="snapshots-restore" aria-label="Restore as of">
         <div class="box">
-          <form class="snapshots-restore" action="/restore">
-            <input type="hidden" name="collection" value="docs">
+          <form id="snapshots-choice" class="snapshots-restore" autocomplete="off" action="/collections/docs/snapshots" data-refills hx-get="/collections/docs/snapshots/restore" hx-trigger="change, submit" hx-target="#snapshots-plan" hx-swap="outerMorph" hx-sync="#snapshots-plan:replace">
             <label class="field">
               Restore as of
-              <select name="as_of" autocomplete="off">
-                <option value="2026-12-01T01:00:00Z">Dec 1, 2026 · T003</option>
-                <option value="2026-11-01T01:00:00Z">Nov 1, 2026 · T102</option>
-                <option value="2026-11-01T01:00:00Z">Nov 1, 2026 · T001</option>
-                <option value="2026-10-01T01:00:00Z">Oct 1, 2026 · T001</option>
-                <option value="2026-09-01T01:00:00Z">Sep 1, 2026 · T001</option>
-                <option value="2026-08-01T01:00:00Z">Aug 1, 2026 · T102</option>
-                <option value="2026-08-01T01:00:00Z">Aug 1, 2026 · T001</option>
+              <select id="snapshots-as-of" data-keeps name="as_of" autocomplete="off">
+                <option id="snapshots-as-of-7" value="2026-12-01T01:00:00Z">Dec 1, 2026 · T003</option>
+                <option id="snapshots-as-of-6" value="2026-10-31T01:00:00Z">Oct 31, 2026 · T102</option>
+                <option id="snapshots-as-of-5" value="2026-11-01T01:00:00Z">Nov 1, 2026 · T001</option>
+                <option id="snapshots-as-of-4" value="2026-10-01T01:00:00Z">Oct 1, 2026 · T001</option>
+                <option id="snapshots-as-of-3" value="2026-09-01T01:00:00Z">Sep 1, 2026 · T001</option>
+                <option id="snapshots-as-of-2" value="2026-07-31T01:00:00Z">Jul 31, 2026 · T102</option>
+                <option id="snapshots-as-of-1" value="2026-08-01T01:00:00Z">Aug 1, 2026 · T001</option>
               </select>
             </label>
             <div class="snapshots-path">
               <label class="field">
                 What
-                <input id="snapshots-restore-path" class="mono" name="path" value="/storage/a/" required list="snapshots-restore-folders" autocomplete="off" spellcheck="false">
-              </label>
-              <datalist id="snapshots-restore-folders">
-                <option value="/storage/a/"></option>
-                <option value="/storage/b/"></option>
-              </datalist>
-            </div>
-            <div class="snapshots-path">
-              <label class="field">
-                To
-                <input id="snapshots-restore-to" class="mono" name="to" value="/storage/restore/" required autocomplete="off" spellcheck="false">
+                <select id="snapshots-what" name="path" autocomplete="off">
+                  <option value="/storage">Everything in the collection</option>
+                  <option value="/storage/a">/storage/a/</option>
+                  <option value="/storage/b">/storage/b/</option>
+                </select>
               </label>
             </div>
-            <button class="btn btn--solid btn--40" type="submit">Restore</button>
-          </form>
-          <p class="hint">Files are picked from the full copy and the later changes as needed, all from one tape. Folders come back exactly as they were on that day, without files deleted before it.</p>
+            <button class="btn btn--solid btn--40" type="submit">Show what comes back</button>
+          </form>&#32;
+          <p class="hint">
+            Files are picked from the full copy and the later changes as needed. Folders come back exactly as they were at that moment, without files deleted before it, into a folder of their own. Looking for a single file, also one that you have deleted?&#32;
+            <a href="/restore?collection=docs">Search everything that was ever on tape</a>
+            .
+          </p>
+          <div id="snapshots-plan-place" aria-live="polite" hx-morph-skip>
+            <section id="snapshots-plan" hidden></section>
+            <div id="snapshots-plan-error" class="error action-error" role="alert"></div>
+          </div>
         </div>
       </section>
     </div>
@@ -361,6 +362,8 @@
           </dd>
           <dt>How often</dt>
           <dd>every month</dd>
+          <dt>Next</dt>
+          <dd>Jan 1, 2027, 02:00</dd>
           <dt>Write</dt>
           <dd>only changes</dd>
           <dt>Copies</dt>
